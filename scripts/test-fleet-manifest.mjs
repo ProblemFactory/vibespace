@@ -8,6 +8,10 @@
 //   §2 the facts of one release: every fact the plan reads, typed; a Deployment that could not be read leaves its facts UNREAD; the
 //      seed's PRESENCE only — its bytes never in the facts
 //   §3 the status words: a fact unread, no road, the loud pending template NOT held, staged and held, at the target, releasing
+//   §4 the cure round (主开发 r7313): the claims a workload's template names (M2), the reader's hazards — CRLF, no last newline,
+//      a kind line inside a data block, a quoted kind and name, «---» inside a block scalar, a flow key whose value holds a colon,
+//      two objects of one kind and name counted unread (S7) — a presence never read is null (M1), a newest revision not deployed
+//      is a loud status (S5); each with its RED
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +39,7 @@ const STREAM = (o = {}) => [
   '          env:', '            - name: VIBESPACE_PASSWORD', '              valueFrom: { secretKeyRef: { name: vibespace-ada, key: password } }',
   '            - name: TOKEN', '              valueFrom:', '                secretKeyRef:', '                  name: vibespace-ada', '                  key: token',
   '          ports:', '          - containerPort: 3456', `        - name: ${o.second || 'second'}`,
+  '      volumes:', '        - name: home', `          persistentVolumeClaim: { claimName: ${o.claim || 'vibespace-ada'} }`, '        - name: scratch', '          persistentVolumeClaim:', `            claimName: "${o.claim2 || 'scratch-ada'}"`, '            readOnly: true',
   '---', 'apiVersion: v1', 'kind: PersistentVolumeClaim', 'metadata:', '  name: vibespace-ada', 'spec: { accessModes: [ReadWriteOnce] }',
   '---', '# Source: an empty document', '---', 'apiVersion: v1', 'kind: ConfigMap', 'data: { a: b }', ''].join('\n');
 const by = (objs, kind, name) => objs.find((x) => x.kind === kind && x.name === name);
@@ -67,7 +72,7 @@ console.log('§2 the facts of one release');
   const f = M.factsOf({ row: { name: 'u-ada', status: 'deployed' }, namespace: 'fleet-users', values, deployment: dep }, P.classOf);
   ok(P.unreadOf(f).length === 0 && f.deployment === 'vibespace-ada' && f.adopted && f.overrideFile && f.hasKey === true && f.pendingTemplate && f.builtFor === '2026-12-a' && f.replicas === 1 && f.updatedReplicas === 0, 'every fact the plan reads is read and typed (a held template pending, its built-for id, the seed\'s PRESENCE)', f);
   ok(!JSON.stringify(f).includes(seed), 'the seed\'s bytes are in no fact');
-  const leaky = mutant('    hasKey: typeof pr.key === \'string\' && pr.key.length > 0,', '    hasKey: pr.key,', 'the seed copied into the facts');
+  const leaky = mutant('    hasKey: read ? typeof pr.key === \'string\' && pr.key.length > 0 : null,', '    hasKey: pr.key,', 'the seed copied into the facts');
   ok(JSON.stringify(leaky.factsOf({ row: { name: 'u-ada', status: 'deployed' }, namespace: 'fleet-users', values, deployment: dep }, P.classOf)).includes(seed), 'RED: a copy that copies the key into the facts carries the seed (the law above bites)');
   const none = M.factsOf({ row: { name: 'u-ada', status: 'deployed' }, namespace: 'fleet-users', values, deployment: null }, P.classOf);
   ok(JSON.stringify(P.unreadOf(none)) === JSON.stringify(['paused', 'pendingTemplate', 'generation', 'observedGeneration', 'replicas', 'updatedReplicas', 'templateClass', 'kind', 'builtFor']), 'a Deployment that could not be read leaves every Deployment fact UNREAD (the plan then refuses it by those names)', P.unreadOf(none));
@@ -77,9 +82,46 @@ console.log('§2 the facts of one release');
 
 console.log('§3 the status words');
 {
-  const base = { release: 'u-ada', overrideFile: true, hasKey: true, paused: true, pendingTemplate: true, builtFor: '2026-12-a', replicas: 1, updatedReplicas: 0 };
+  const base = { release: 'u-ada', revisionStatus: 'deployed', overrideFile: true, hasKey: true, paused: true, pendingTemplate: true, builtFor: '2026-12-a', replicas: 1, updatedReplicas: 0 };
   const w = (o) => M.statusOf({ ...base, ...o }, '2026-12-a', { unread: () => [] }).word;
   ok(w({}) === 'staged and held' && w({ paused: false, pendingTemplate: false, updatedReplicas: 1 }) === 'at the target' && w({ paused: false, pendingTemplate: true }) === 'pending template, NOT held' && w({ builtFor: '2026-11-a' }) === 'held for another target' && w({ paused: false, pendingTemplate: false, builtFor: '2026-11-a', updatedReplicas: 0 }) === 'releasing' && w({ hasKey: false }) === 'no road (by hand)' && w({ paused: false, pendingTemplate: false, builtFor: '2026-11-a', updatedReplicas: 1 }) === 'not staged', 'each status word from the facts and the target\'s id');
   ok(M.statusOf(base, '2026-12-a', { unread: () => ['paused'] }).word === 'a fact unread: paused' && M.statusOf({ ...base, paused: false, pendingTemplate: true }, '2026-12-a').loud === true, 'a fact unread comes first and is loud; so is a pending template NOT held');
+}
+
+console.log('§4 the cure round (主开发 r7313)');
+{
+  const dep = by(M.manifestObjects(STREAM()).objects, 'Deployment', 'vibespace-ada'), moved = by(M.manifestObjects(STREAM({ claim: 'home-bo' })).objects, 'Deployment', 'vibespace-ada');
+  ok(JSON.stringify(dep.claims) === '["scratch-ada","vibespace-ada"]' && JSON.stringify(moved.claims) === '["home-bo","scratch-ada"]', 'M2: the claims a workload\'s template names — the chart\'s flow form and the block form, quotes off — kept apart from «the template changes»', { dep: dep.claims, moved: moved.claims });
+  const blindClaims = mutant(', claims: claimsOf(tpl) };', ' };', 'the claims not kept');
+  ok(by(blindClaims.manifestObjects(STREAM({ claim: 'home-bo' })).objects, 'Deployment', 'vibespace-ada').claims === undefined, 'RED: a reader that keeps no claim starves the plan\'s refusal of its fact (the law above bites)');
+  const names = (t) => { const m = M.manifestObjects(t); return JSON.stringify([m.unread, m.objects.map((x) => `${x.kind}/${x.name}:${x.digest}:${(x.keys || []).join('+')}`)]); };
+  const crlf = STREAM().replace(/\n/g, '\r\n'), crOnly = STREAM().replace(/\n/g, '\r'), noLast = STREAM().replace(/\n$/, '');
+  ok(names(crlf) === names(STREAM()) && names(crOnly) === names(STREAM()) && names(noLast) === names(STREAM()), 'S7: a CRLF stream, a CR-only stream and a stream with no last newline read as the same objects, digests and keys', [names(crlf), names(crOnly)]);
+  const noCrlf = mutant(".replace(/\\r\\n?/g, '\\n')", '', 'the CR not read as LF');
+  const kn = (mod, t) => mod.manifestObjects(t).objects.map((x) => `${x.kind}/${x.name}`).join();
+  ok(kn(noCrlf, crlf) === kn(M, STREAM()) && noCrlf.manifestObjects(crOnly).objects.length === 0, 'RED: a reader that cuts lines on LF only reads a CR-only stream as nothing at all (the law above bites); CRLF needs no cure — the multiline «$» takes CR as a line end and the line cleaner strips it');
+  const tricky = ['apiVersion: v1', 'kind: ConfigMap', 'metadata:', '  name: cm-ada', 'data:', '  kind: Secret', '  name: not-this', '  script: |', '    ---', '    kind: Deployment',
+    '---', 'apiVersion: v1', 'kind: "Secret"', 'metadata:', "  name: 'q-ada'", 'stringData: { "a.b": "http://made-up.svc:8080", c: \'y, z: w\', d: plain }', ''].join('\n');
+  const t = M.manifestObjects(tricky);
+  ok(t.unread === 0 && t.objects.map((x) => `${x.kind}/${x.name}`).join() === 'ConfigMap/cm-ada,Secret/q-ada' && JSON.stringify(by(t.objects, 'Secret', 'q-ada').keys) === '["a.b","c","d"]', 'S7: a kind line inside a data block, «---» inside a block scalar, a quoted kind and name, a flow mapping whose values hold a colon and a comma — each read as written (no key from a value)', t.objects);
+  const oldFlow = mutant('    if (flow.startsWith(\'{\')) { for (const k of flowKeys(flow)) keys.add(k); continue; }', '    if (flow.startsWith(\'{\')) { for (const m of flow.matchAll(/([A-Za-z0-9._-]+)\\s*:/g)) keys.add(m[1]); continue; }', 'a key taken from a value');
+  ok(by(oldFlow.manifestObjects(tricky).objects, 'Secret', 'q-ada').keys.includes('http'), 'RED: a reader that takes every «word:» as a key reads a URL value as a key (the law above bites)');
+  const twice = STREAM() + ['---', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: vibespace-ada', 'data:', '  other: eA==', ''].join('\n');
+  ok(M.manifestObjects(twice).unread === 2 && M.manifestObjects(twice).objects.length === 4, 'S7: a SECOND object of one kind and name is counted unread (the stage refuses it), never silently kept over the first');
+  const oneWins = mutant('    if (!o || seen.has(`${o.kind}/${o.name}`)) { unread++; continue; }', '    if (!o) { unread++; continue; }', 'two of one name kept');
+  ok(oneWins.manifestObjects(twice).unread === 1, 'RED: a reader that keeps both hides the second from the unread count (the law above bites)');
+  const dp = { kind: 'Deployment', metadata: { name: 'vibespace-ada', generation: 5 }, spec: { replicas: 1, paused: true, template: { metadata: { annotations: {} }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: 5, updatedReplicas: 1 } };
+  const lost = M.factsOf({ row: { name: 'u-ada', status: 'deployed' }, namespace: 'fleet-users', values: null, deployment: dp }, P.classOf);
+  ok(lost.adopted === null && lost.overrideFile === null && lost.hasKey === null && JSON.stringify(P.unreadOf(lost)) === '["adopted","hasKey","overrideFile"]', 'M1: stored values that were NOT read leave the presences NULL — never «not adopted», «an override file», «no key» — and the plan names them unread', P.unreadOf(lost));
+  const tipForm = mutant(`    adopted: read ? ro.hold === true : null,
+    overrideFile: read ? String(presets.volume) !== 'false' : null,
+    hasKey: read ? typeof pr.key === 'string' && pr.key.length > 0 : null,`, `    adopted: ro.hold === true,
+    overrideFile: String(presets.volume) !== 'false',
+    hasKey: typeof pr.key === 'string' && pr.key.length > 0,`, 'unread taken for absent');
+  const tf = tipForm.factsOf({ row: { name: 'u-ada', status: 'deployed' }, namespace: 'fleet-users', values: null, deployment: dp }, P.classOf);
+  ok(P.unreadOf(tf).length === 0 && tf.hasKey === false && tf.overrideFile === true, 'RED: the form of the round\'s tip reads an unread values read as «not adopted, an override file, no key» — clean facts (the law above bites)', tf);
+  const st = { release: 'u-ada', revisionStatus: 'failed', overrideFile: true, hasKey: true, paused: false, pendingTemplate: false, builtFor: '2026-12-a', replicas: 1, updatedReplicas: 1 };
+  const loud = M.statusOf(st, '2026-12-a', { unread: () => [], revision: P.revisionWords });   // the revision's own words (a whole release's unread facts are §3's)
+  ok(loud.loud && /failed and is left behind .*roll it back/.test(loud.word) && M.statusOf({ ...st, revisionStatus: 'pending-upgrade' }, '2026-12-a', { revision: P.revisionWords }).loud && M.statusOf({ ...st, revisionStatus: 'deployed' }, '2026-12-a', { revision: P.revisionWords }).word === 'at the target', 'S5: a newest revision pending or failed is a LOUD status line with the owner\'s next step — never «at the target» over a revision left behind', loud);
 }
 report();

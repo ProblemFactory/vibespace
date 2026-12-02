@@ -11,11 +11,18 @@
 //   an interrupted run prints the closing block and leaves no folder · a leftover folder NAMED, never removed · the child's
 //   environment an allowlist plus --pass-env (RED) · a child that fails before the server is told so with the flag · a child's
 //   timeout · the status lines · the rights read, read-only
+// THE CURE ROUND (主开发 r7313), each law over the fakes' log with its RED: an adopt whose values read failed writes nothing (M1;
+//   RED: the round's tip) · a home claim changed by a set is refused (M2) · a closed output leaves no seed folder (M3; RED: the
+//   tip) · a Secret outside the release is named, never a removed key (M4) · a stop sent to the command alone during a dry run
+//   starts no write (S1; RED) · every dry run judged before the first write (S2) · the adopt read back from the live workload
+//   (S3) · the list asks every status by name, past the row cap, on helm 3 and helm 4 (S4; REDs) · a pending revision a loud
+//   status line, the closing word true (S5) · the rights read bounded, one plain line on a refusal (S6) · a child that ignores
+//   the first end ended hard (S8; RED)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { scratchDir, removeOwnTree } from './scratch.mjs';
@@ -29,7 +36,7 @@ const ALLOW = new Set(['PATH', 'HOME', 'KUBECONFIG', 'USER', 'LOGNAME', 'TZ', 'H
 const ORIGIN = 'http://releaser.rollout-system.svc:8080';   // made up
 const seed = () => crypto.randomBytes(32).toString('base64');
 const REL = (user, o = {}) => ({ status: 'deployed', revision: 3, stuck: !!o.stuck,
-  values: { user, presets: { volume: true }, podUpdate: { generation: '2026-11-a' }, ...(o.adopted === false ? {} : { rollout: { hold: true }, podRelease: { url: ORIGIN, key: seed() } }) },
+  values: { user, presets: { volume: true }, podUpdate: { generation: '2026-11-a' }, ...(o.claim ? { storage: { existingClaim: o.claim } } : {}), ...(o.opslog ? { opslog: { enabled: true } } : {}), ...(o.adopted === false ? {} : { rollout: { hold: true }, podRelease: { url: ORIGIN, key: seed() } }) },
   deployment: { kind: 'Deployment', metadata: { name: `vibespace-${user}`, generation: 3 }, spec: { replicas: 1, paused: !(o.adopted === false || o.midRollout), template: { metadata: { annotations: { 'vibespace-built-for': '2026-11-a' } }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: o.midRollout ? 2 : 3, updatedReplicas: 1 } } });
 let n = 0;
 /** a fresh world: a copy of the runner tree (a mutant when asked), the fakes, the fleet, a runtime folder of the user's own */
@@ -37,9 +44,9 @@ function world(releases, { mutate = null, extra = {} } = {}) {
   const w = path.join(S, `w${++n}`), W = { w, tree: path.join(w, 't'), fake: path.join(w, 'fake'), run: path.join(w, 'run'), home: path.join(w, 'home') };
   for (const d of [path.join(W.tree, 'deploy/fleet-release'), path.join(W.tree, 'src'), path.join(W.fake, 'bin'), W.run, W.home]) fs.mkdirSync(d, { recursive: true });
   fs.chmodSync(W.run, 0o700);
-  for (const f of ['runner.mjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
+  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
   for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
-  if (mutate) { const [rel, from, to] = mutate, p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
+  for (const [rel, from, to] of mutate ? (Array.isArray(mutate[0]) ? mutate : [mutate]) : []) { const p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
   fs.copyFileSync(path.join(ROOT, 'scripts/fixtures/fleet-stage/fake-cluster.cjs'), path.join(W.fake, 'fake-cluster.cjs'));
   for (const p of ['helm', 'kubectl']) fs.writeFileSync(path.join(W.fake, 'bin', p), `#!${process.execPath}\nrequire('../fake-cluster.cjs')(${JSON.stringify(p)}, process.argv.slice(2));\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(W.fake, 'state.json'), JSON.stringify({ releases, pods: {}, ...extra }));
@@ -71,7 +78,7 @@ const A = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') });
   const before = acts(A).length, s = cmd(A, 'stage.mjs', [...STAGE, '--yes']);
   scene('a clean stage', s);
   const w = writes(acts(A).slice(before)), st = stateOf(A);
-  ok(s.code === 0 && /STAGED: every listed release held for 2026-12-a/.test(s.out) && w.map((a) => `${a.prog} ${a.argv[0]} ${a.argv[1] === 'deployment' ? a.argv[2] : a.argv[1]}`).join() === 'helm upgrade u-ada,kubectl patch vibespace-ada,helm upgrade u-bo', 'with --yes: the proving release staged, released by the owner\'s own patch and back first; then the rest staged HELD', w.map((a) => a.argv.slice(0, 3).join(' ')));
+  ok(s.code === 0 && /STAGED for 2026-12-a: the proving release\(s\) u-ada released and rebuilt on it; every other listed release HELD/.test(s.out) && w.map((a) => `${a.prog} ${a.argv[0]} ${a.argv[1] === 'deployment' ? a.argv[2] : a.argv[1]}`).join() === 'helm upgrade u-ada,kubectl patch vibespace-ada,helm upgrade u-bo', 'with --yes: the proving release staged, released by the owner\'s own patch and back first; then the rest staged HELD', w.map((a) => a.argv.slice(0, 3).join(' ')));
   ok(st.releases['u-ada'].deployment.spec.paused === false && st.pods.ada[0].metadata.annotations['vibespace-built-for'] === '2026-12-a' && st.releases['u-bo'].deployment.spec.paused === true && st.releases['u-bo'].deployment.status.updatedReplicas === 0 && /u-bo: held; template for 2026-12-a/.test(s.out), 'what stands: the proving pod rebuilt on the target, the rest HELD with the target pending (the closing block reads it again)');
   ok(holdLaw(acts(A)) && cleanLaw(acts(A)) && acts(A).filter((a) => a.argv[0] === 'upgrade').every((a) => a.argv.includes('--reuse-values')), 'every upgrade carries the hold and --reuse-values; never --atomic, --force, --install, --wait; never rollout status or restart');
   const b2 = acts(A).length, again = cmd(A, 'stage.mjs', [...STAGE, '--yes']);
@@ -107,9 +114,27 @@ console.log('§3 the adopt and the seed');
   const L = world({ 'u-ada': REL('ada', { adopted: false }) }, { mutate: ['deploy/fleet-release/runner.mjs', "      fs.writeFileSync(p, text, { mode: 0o600, flag: 'wx' });", "      fs.writeFileSync(p, text, { mode: 0o600, flag: 'wx' }); process.stdout.write(text);"] });
   const lr = cmd(L, 'stage.mjs', [...ADOPT, '--yes']), lk = (stateOf(L).releases['u-ada'].values.podRelease || {}).key;
   ok(!!lk && lr.out.includes(lk), 'RED: a copy that prints the values file puts the seed in the output — the leg above bites');
-  const K = world({ 'u-ada': REL('ada', { adopted: false }) }, { mutate: ['deploy/fleet-release/stage.mjs', '  try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }', '  try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { }'] });
+  const K = world({ 'u-ada': REL('ada', { adopted: false }) }, { mutate: [['deploy/fleet-release/stage.mjs', '  try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }', '  try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { }'], ['deploy/fleet-release/stage.mjs', "process.on('exit', () => { if (scratch) scratch.remove(); });\n", '']] });
   cmd(K, 'stage.mjs', [...ADOPT, '--yes']);
   ok(leftIn(K).length === 1, 'RED: a copy that skips the removal leaves the private folder (and its seed) behind — the leg above bites');
+  // r7313 M1: a values read that FAILED for an adopted release — never «not adopted, no key»: refused by name, nothing written
+  const keyOf = (W, r) => ((stateOf(W).releases[r].values || {}).podRelease || {}).key;
+  const V = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo', { adopted: false }) }, { extra: { failValues: 'u-ada' } }), before = keyOf(V, 'u-ada');
+  const v = cmd(V, 'stage.mjs', [...ADOPT, '--yes']);
+  ok(v.code === 1 && /REFUSED u-ada: a fact unread: adopted, hasKey, /.test(v.out) && /NOTHING WRITTEN: the plan above has a refusal/.test(v.out) && writes(acts(V)).length === 0 && keyOf(V, 'u-ada') === before, 'M1: an adopt whose read of a release\'s stored values FAILED refuses that release by name and writes NOTHING — its standing seed untouched', v.out);
+  const VR = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo', { adopted: false }) }, { extra: { failValues: 'u-ada' }, mutate: [
+    ['src/fleet-manifest.js', "    adopted: read ? ro.hold === true : null,\n    overrideFile: read ? String(presets.volume) !== 'false' : null,\n    hasKey: read ? typeof pr.key === 'string' && pr.key.length > 0 : null,", "    adopted: ro.hold === true,\n    overrideFile: String(presets.volume) !== 'false',\n    hasKey: typeof pr.key === 'string' && pr.key.length > 0,"],
+    ['deploy/fleet-release/stage.mjs', '    const c = P.adoptChoice(f);', "    const c = f.revisionStatus !== 'deployed' ? { refused: 'not deployed' } : f.adopted ? { skip: 'already adopted' } : !f.overrideFile ? { skip: 'no override file' } : f.hasKey ? { refused: 'a key stands' } : { act: 'adopt' };"]] });
+  const vb = keyOf(VR, 'u-ada'), vr = cmd(VR, 'stage.mjs', [...ADOPT, '--yes']);
+  ok(writes(acts(VR)).some((a) => a.argv[1] === 'u-ada') && keyOf(VR, 'u-ada') !== vb, 'RED: the form of the round\'s tip takes «not read» for «absent» and gives the adopted pod a NEW seed (the leg above bites)', vr.out);
+  // r7313 S2: every release's dry run and difference judged BEFORE the first write — a later refusal leaves nothing half done
+  const H2 = world({ 'u-ada': REL('ada', { adopted: false }), 'u-bo': REL('bo', { adopted: false }) }, { extra: { failManifest: 'u-bo' } });
+  const h2 = cmd(H2, 'stage.mjs', [...ADOPT, '--yes']);
+  ok(h2.code === 1 && /REFUSED u-bo: its stored manifest could not be read.* — NOTHING WRITTEN/.test(h2.out) && writes(acts(H2)).length === 0 && leftIn(H2).length === 0, 'S2: the adopt judges EVERY release\'s dry run and difference before its first write — a refusal of the second release leaves the first unwritten', h2.out);
+  // r7313 S3: the adopt's outcome from the LIVE workload — a tool that exits 0 while the live object never moved is said so
+  const D2 = world({ 'u-ada': REL('ada', { adopted: false }) }, { extra: { silentDrop: 'u-ada' } });
+  const d2 = cmd(D2, 'stage.mjs', [...ADOPT, '--yes']);
+  ok(d2.code === 1 && /STOPPED: u-ada read back not held/.test(d2.out) && !/adopted u-ada:/.test(d2.out), 'S3: an adopt the tool took while the live workload never moved is read back from the LIVE object and STOPS — never «adopted» from the tool\'s exit', d2.out);
 }
 
 console.log('§4 an interruption; a leftover folder');
@@ -123,6 +148,38 @@ console.log('§4 an interruption; a leftover folder');
   child.kill('SIGTERM');   // OUR OWN child, through the handle we hold
   const code = await closed;
   ok(code === 130 && /INTERRUPTED \(SIGTERM\) — the last act begun: /.test(text) && /WHAT STANDS NOW:/.test(text) && leftIn(E).length === 0 && !writes(acts(E)).some((a) => a.argv[1] === 'u-bo'), 'an interrupted run prints the closing block (read again), says the last act begun, leaves no private folder and starts no further act', text);
+  // r7313 S1: a stop sent to the command ALONE (its child untouched, answering ok) during the adopt's dry run starts NO write
+  const stopDuringDry = async (W) => {
+    const ch = spawn(process.execPath, [path.join(W.tree, 'deploy/fleet-release/stage.mjs'), ...ADOPT, '--yes'], { env: envOf(W) });
+    let t = ''; ch.stdout.on('data', (d) => { t += d; }); ch.stderr.on('data', (d) => { t += d; });
+    const done = new Promise((res) => ch.on('close', (c) => res(c)));
+    const until2 = Date.now() + 30000;
+    while (!fs.existsSync(path.join(W.fake, 'inflight-dry')) && Date.now() < until2) await new Promise((r) => setTimeout(r, 100));
+    ch.kill('SIGTERM');   // OUR OWN child, through the handle we hold
+    return { code: await done, text: t };
+  };
+  const T = world({ 'u-ada': REL('ada', { adopted: false }) }, { extra: { slowDry: 3 } });
+  const t1 = await stopDuringDry(T);
+  ok(t1.code === 130 && /INTERRUPTED \(SIGTERM\)/.test(t1.text) && writes(acts(T)).length === 0 && leftIn(T).length === 0, 'S1: a stop sent to the command alone during the adopt\'s dry run starts NO write (the turn before every write handles it)', t1.text);
+  const TR = world({ 'u-ada': REL('ada', { adopted: false }) }, { extra: { slowDry: 3 }, mutate: ['deploy/fleet-release/stage.mjs', '    await beforeWrite();   // r7313 S1: a stop sent during the dry runs (to this command alone) starts no write\n', ''] });
+  const t2 = await stopDuringDry(TR);
+  ok(writes(acts(TR)).length === 1, 'RED: a copy with no turn between the dry run and the write WRITES after the stop (the leg above bites)', t2.text);
+  // r7313 M3: the command's output closed under it (a pager quit, `| head`): no folder of the seed left; the closing on the error stream
+  const closeOut = async (W) => {
+    const ch = spawn(process.execPath, [path.join(W.tree, 'deploy/fleet-release/stage.mjs'), ...ADOPT, '--yes'], { env: envOf(W), stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = ''; ch.stderr.on('data', (d) => { err += d; }); ch.stdout.on('data', () => {});
+    const done = new Promise((res) => ch.on('close', (c) => res(c)));
+    const until2 = Date.now() + 30000;
+    while (!fs.existsSync(path.join(W.fake, 'inflight')) && Date.now() < until2) await new Promise((r) => setTimeout(r, 100));
+    ch.stdout.destroy();   // the reader goes away: OUR end of OUR child's output
+    return { code: await done, err };
+  };
+  const Q = world({ 'u-ada': REL('ada', { adopted: false }), 'u-bo': REL('bo', { adopted: false }) }, { extra: { slow: 2 } });
+  const q = await closeOut(Q);
+  ok(q.code === 1 && leftIn(Q).length === 0 && /the output closed under the command/.test(q.err) && /WHAT STANDS NOW:/.test(q.err) && !writes(acts(Q)).some((a) => a.argv[1] === 'u-bo'), 'M3: an output closed mid-run ends the run through the closing (said on the error stream), starts no further act and leaves NO folder of the seed', q.err);
+  const QR = world({ 'u-ada': REL('ada', { adopted: false }), 'u-bo': REL('bo', { adopted: false }) }, { extra: { slow: 2 }, mutate: [['deploy/fleet-release/stage.mjs', "process.on('exit', () => { if (scratch) scratch.remove(); });\n", ''], ['deploy/fleet-release/stage.mjs', "process.stdout.on('error', ", "process.stdout.on('unheard-error', "]] });
+  const qr = await closeOut(QR);
+  ok(leftIn(QR).length === 1, 'RED: the form of the round\'s tip dies of the closed output past its closing and LEAVES the seed\'s folder (the leg above bites)', qr);
   const F = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }), old = path.join(F.run, 'vs-fleet-stage-older');
   fs.mkdirSync(old, { mode: 0o700 });
   const r = cmd(F, 'stage.mjs', STAGE);
@@ -145,6 +202,14 @@ console.log('§5 the child\'s environment, a failure before the server, a child\
   const J = world({ 'u-ada': REL('ada') }, { extra: { hang: { helm: 'list' } } });
   const t = cmd(J, 'stage.mjs', [...STAGE, '--timeout-seconds', '1']);
   ok(t.code === 1 && /no answer in 1 s — stopped \(its own child only\)/.test(t.out) && t.ms < 20000, 'every child has a timeout: a hung read is stopped through its own handle and said', t.out);
+  // r7313 S8: a child that IGNORES the first end is ended hard after the grace, through the same handle
+  const IG = { ignoreTerm: { helm: 'list' }, ignoreTermSeconds: 12 };
+  const U = world({ 'u-ada': REL('ada') }, { extra: IG });
+  const u = cmd(U, 'status.mjs', ['--id', '2026-12-a', '--timeout-seconds', '1']);
+  ok(u.code === 1 && /no answer in 1 s — stopped \(its own child only; it ignored the first end and was ended HARD after 5 s\)/.test(u.out) && !fs.existsSync(path.join(U.fake, 'ignored.done')) && u.ms < 11000, 'S8: a child that ignores the first end is ended HARD after the grace (the bound holds its handle) — the command never waits on it', u.out);
+  const UR = world({ 'u-ada': REL('ada') }, { extra: IG, mutate: ['deploy/fleet-release/child-bound.cjs', "  hardTimer = setTimeout(() => { hard = true; child.kill('SIGKILL'); }, graceMs);\n", ''] });
+  const ur = cmd(UR, 'status.mjs', ['--id', '2026-12-a', '--timeout-seconds', '1']);
+  ok(fs.existsSync(path.join(UR.fake, 'ignored.done')) && ur.ms >= 11000, 'RED: a bound with no hard end waits on that child until it runs to its own end (the leg above bites)', { ms: ur.ms, out: ur.out });
 }
 
 console.log('§6 the status lines and the rights read');
@@ -153,8 +218,18 @@ console.log('§6 the status lines and the rights read');
   scene('the status after the clean stage', s);
   ok(s.code === 0 && /u-ada: at the target/.test(s.out) && /u-bo: staged and held/.test(s.out) && /THE FENCE: its policy absent · its binding absent/.test(s.out) && /THE GRANT: the access rule absent · its binding absent/.test(s.out), 'one line a release in closed words; the fence and the grant present or absent', s.out);
   const c = cmd(A, 'check-rights.sh', []);
-  ok(c.code === 0 && /what system:serviceaccount:rollout-system:releaser may do in fleet-users/.test(c.out) && acts(A).some((a) => a.prog === 'kubectl' && a.argv.join(' ') === 'auth can-i --list --as=system:serviceaccount:rollout-system:releaser -n fleet-users'), 'the rights read as the service\'s account, read-only (a can-i list)', c.out);
+  ok(c.code === 0 && /what system:serviceaccount:rollout-system:releaser may do in fleet-users/.test(c.out) && acts(A).some((a) => a.prog === 'kubectl' && a.argv.join(' ') === 'auth can-i --list --as=system:serviceaccount:rollout-system:releaser -n fleet-users --request-timeout=30s'), 'the rights read as the service\'s account, read-only (a can-i list), each ask with its own time limit (r7313 S6)', c.out);
   ok(cmd(A, 'check-rights.sh', ['--namespace', 'A B']).code === 2, 'a name that is no name is refused before any read');
+  const mv = cmd(A, 'check-rights.sh', ['--account']);
+  ok(mv.code === 2 && /^--account needs a value$/m.test(mv.out), 'S6: a flag without its value is said BY NAME (never a silent exit)', { code: mv.code, lines: mv.out.trimEnd().split('\n') });
+  const RI = world({ 'u-ada': REL('ada') }, { extra: { refuseImpersonate: true } }), ri = cmd(RI, 'check-rights.sh', []);
+  const riLines = ri.out.trimEnd().split('\n');
+  ok(ri.code === 1 && riLines.length === 2 && /^could not ask what system:serviceaccount:rollout-system:releaser may do in fleet-users: refused \(your rights may not impersonate that account\), no answer in 30 s, or no cluster — kubectl: Error from server \(Forbidden\)/.test(riLines[1]), 'S6: an ask the cluster refuses (the impersonation itself) ends in ONE plain line (bash\'s own words only: the PATH here holds no other tool)', { code: ri.code, lines: riLines });
+  const emptyBin = path.join(A.w, 'empty-bin'); fs.mkdirSync(emptyBin, { recursive: true });
+  const nk = cmd(A, 'check-rights.sh', [], { extra: { PATH: emptyBin } });
+  ok(nk.code === 1 && nk.out.trimEnd() === 'kubectl is not on PATH: the rights could not be read (nothing was asked)', 'S6: kubectl absent ends in ONE plain line', { code: nk.code, lines: nk.out.trimEnd().split('\n') });
+  const FB = world({ 'u-ada': REL('ada') }, { extra: { forbid: ['validatingadmissionpolicy'] } }), fb = cmd(FB, 'status.mjs', ['--id', '2026-12-a']);
+  ok(/THE FENCE: its policy not read · its binding absent/.test(fb.out), 'a get the cluster REFUSES reads «not read» in the status — never «absent»', fb.out);
 }
 console.log('§7 the record and the live object part (主开发 r7262): outcomes from the LIVE object; a cut or a refused act named');
 {
@@ -165,6 +240,8 @@ console.log('§7 the record and the live object part (主开发 r7262): outcomes
   const c1 = cmd(C, 'stage.mjs', [...STAGE, '--yes']);
   const st = stateOf(C); delete st.cutAfterStore; fs.writeFileSync(path.join(C.fake, 'state.json'), JSON.stringify(st));
   const b2 = acts(C).length, c2 = cmd(C, 'stage.mjs', [...STAGE, '--yes']);
+  const cs = cmd(C, 'status.mjs', ['--id', '2026-12-a']), firstRel = cs.out.split('\n').find((l) => /^ {2}u-/.test(l)) || '';
+  ok(/^ {2}u-bo: its last revision is pending-upgrade — stored, maybe never applied/.test(firstRel), 'S5: the status says a pending newest revision in a LOUD line, first, with the owner\'s next step', cs.out);
   ok(c1.code === 1 && /STOPPED at stage u-bo/.test(c1.out) && c2.code === 1 && /REFUSED u-bo: its last revision is pending-upgrade — stored, maybe never applied: when no command runs on it, roll it back \(helm rollback\), read the live Deployment, then run again/.test(c2.out) && writes(acts(C).slice(b2)).length === 0, 'a run CUT after the tool stored its revision: the second run never concludes «done» from the record — the pending revision is NAMED with the owner\'s next step, nothing written', c2.out);
   const F = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { extra: { refuseUpgrade: 'u-bo' } });
   cmd(F, 'stage.mjs', [...STAGE, '--yes']);
@@ -175,5 +252,29 @@ console.log('§7 the record and the live object part (主开发 r7262): outcomes
   const E = world({ 'u-ada': REL('ada'), 'u-bo': lag });
   const e = cmd(E, 'stage.mjs', [...STAGE, '--yes']);
   ok(e.code === 0 && writes(acts(E)).some((a) => a.argv[0] === 'upgrade' && a.argv[1] === 'u-bo') && /read back u-bo: staged and held/.test(e.out), 'a record EQUAL to the target while the live object lags: the plan stages by the LIVE object (never skipped by the record) and reads it back', e.out);
+  // r7313 S4: the list asks every status by name — the stand-in hides a pending release from a list that does not ask for it
+  const CR = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { extra: { cutAfterStore: 'u-bo' }, mutate: ['deploy/fleet-release/facts.mjs', "'--failed', '--pending', ", "'--failed', "] });
+  cmd(CR, 'stage.mjs', [...STAGE, '--yes']);
+  const crs = stateOf(CR); delete crs.cutAfterStore; fs.writeFileSync(path.join(CR.fake, 'state.json'), JSON.stringify(crs));
+  const cr2 = cmd(CR, 'stage.mjs', [...STAGE, '--yes']);
+  ok(!/REFUSED u-bo: its last revision is pending-upgrade/.test(cr2.out), 'RED: a list that does not ask for pending releases never sees the cut one — the second run is blind to it (the leg above bites)', cr2.out);
+  const two = { 'u-ada': REL('ada'), 'u-bo': REL('bo') };
+  const capped = cmd(world(two, { extra: { listCap: 1 } }), 'status.mjs', ['--id', '2026-12-a']), h4 = cmd(world(two, { extra: { helm4: true } }), 'status.mjs', ['--id', '2026-12-a']);
+  ok(/: 2 release\(s\) in fleet-users/.test(capped.out) && /: 2 release\(s\) in fleet-users/.test(h4.out), 'S4: every release is read past the tool\'s own row cap (asked by --max, paged by --offset), on helm 3 and on helm 4 (which has no --all)', { capped: capped.out, h4: h4.out });
+  const capRed = cmd(world(two, { extra: { listCap: 1 }, mutate: ['deploy/fleet-release/facts.mjs', "'--max', String(page), ", ''] }), 'status.mjs', ['--id', '2026-12-a']);
+  const allRed = cmd(world(two, { extra: { helm4: true }, mutate: ['deploy/fleet-release/facts.mjs', "...LIST_STATUS_FLAGS, '--max'", "'--all', '--max'"] }), 'status.mjs', ['--id', '2026-12-a']);
+  ok(/: 1 release\(s\) in fleet-users/.test(capRed.out) && /the releases could not be read/.test(allRed.out), 'RED: a list without --max stops at the cap (one release of two), and the round\'s tip form (--all) cannot list at all on helm 4 (the legs above bite)', { capRed: capRed.out, allRed: allRed.out });
+  const FM = await import(pathToFileURL(path.join(ROOT, 'deploy/fleet-release/facts.mjs')).href);
+  const pageOf = (names, asked) => (prog, args) => { const max = Number(args[args.indexOf('--max') + 1]), off = Number(args[args.indexOf('--offset') + 1]); asked.push(off); return { ok: true, stdout: JSON.stringify(names.slice(off, off + max).map((name) => ({ name, status: 'deployed' }))), words: '' }; };
+  const five = ['u-a', 'u-b', 'u-c', 'u-d', 'u-e'], a5 = [], a4 = [];
+  const r5 = FM.readReleases(pageOf(five, a5), 'fleet-users', { page: 2 }), r4 = FM.readReleases(pageOf(five.slice(0, 4), a4), 'fleet-users', { page: 2 });
+  ok(r5.ok && r5.rows.map((x) => x.name).join() === five.join() && a5.join() === '0,2,4' && r4.ok && r4.rows.length === 4 && a4.join() === '0,2,4', 'S4: the read pages until a page comes back short (5 rows in pages of 2: offsets 0, 2, 4; 4 rows: an empty third page ends it)', { a5, a4 });
+  // r7313 M2: a home claim changed by a set is REFUSED with the review flag on; M4: a Secret outside the release is NAMED, never a removed key
+  const HC = world({ 'u-ada': REL('ada', { claim: 'home-ada' }), 'u-bo': REL('bo') });
+  const hc = cmd(HC, 'stage.mjs', [...STAGE, '--set', 'storage.existingClaim=home-other', '--side-objects-reviewed', '--yes']);
+  ok(hc.code === 1 && /REFUSED u-ada: PersistentVolumeClaim\/home-ada no longer mounted by vibespace-ada — a person's volume or the workload's kind is never staged/.test(hc.out) && writes(acts(HC)).length === 0, 'M2: a stage that changes the claim a workload mounts (by a set; no claim document in either stream) is REFUSED, the review flag on — nothing written', hc.out);
+  const OL = world({ 'u-ada': REL('ada', { opslog: true }), 'u-bo': REL('bo') });
+  const ol = cmd(OL, 'stage.mjs', [...STAGE, '--yes']);
+  ok(ol.code === 0 && /u-ada: the Secret u-ada-opslog is OUTSIDE the release/.test(ol.out) && !/REFUSED/.test(ol.out), 'M4: a release whose template names a Secret minted outside it (the operations log) is staged — that Secret NAMED outside the release, never a removed key', ol.out);
 }
 report();

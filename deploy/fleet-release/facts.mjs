@@ -1,7 +1,8 @@
 // THE OWNER's READ OF THE FLEET (row B-079b K5's runners, part R1; lane bl-jobs): the one read the stage and status commands share,
 // with the owner's own rights, through the one child seam (./runner.mjs). It hands the PURE plan TYPED FACTS (src/fleet-manifest.js
 // factsOf) and nothing else: a release's stored values carry its seed, so they are read into memory, judged and dropped — only the
-// seed's PRESENCE leaves (hasKey). A read that failed leaves its facts UNREAD: the plan refuses that release by those names.
+// seed's PRESENCE leaves (hasKey). A read that failed leaves its facts UNREAD — a presence too (null, never «absent»; r7313 M1):
+// the plan refuses that release by those names.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -13,11 +14,27 @@ export const M = require(path.join(HERE, '..', '..', 'src', 'fleet-manifest.js')
 export const W = require(path.join(HERE, '..', '..', 'src', 'pod-release-wire.js'));
 
 const json = (r) => { if (!r.ok) return null; try { return JSON.parse(r.stdout); } catch { return null; } };
-/** every release of the users' namespace (every status: a pending or failed one is refused by name, never skipped) */
-export function readReleases(run, namespace) {
-  const r = run('helm', ['list', '-n', namespace, '--all', '-o', 'json'], { act: 'read the releases (helm list)' });
-  const rows = json(r);
-  return { ok: Array.isArray(rows), rows: Array.isArray(rows) ? rows.filter((x) => x && typeof x.name === 'string').map((x) => ({ name: x.name, status: x.status })) : [], words: r.words };
+/** THE LIST ASKS EVERY STATUS BY NAME (主开发 r7313 S4): a pending or failed release is refused by name, never skipped. helm 3
+ *  (cmd/helm/list.go at v3.17.0) says «By default, it lists only releases that are deployed or failed.» and «Flags like
+ *  '--uninstalled' and '--all' will alter this behavior.»; helm 4 (its list page at 4.3.1) has NO --all and «By default, it lists
+ *  all releases in any status.» — both versions take these six flags, the set helm 3's --all stands for (no readme of the chart
+ *  names a version). */
+export const LIST_STATUS_FLAGS = Object.freeze(['--deployed', '--failed', '--pending', '--superseded', '--uninstalling', '--uninstalled']);
+/** THE LIST's PAGE: both versions' help says «By default, up to 256 items may be returned.», «Setting '--max' to 0 will not return
+ *  all results.» and «Pairing the '--max' flag with the '--offset' flag allows you to page through results.» — so the read pages,
+ *  until a page comes back short, at most LIST_PAGES_MAX pages (a list that does not end is refused, never cut) */
+export const LIST_PAGE = 256, LIST_PAGES_MAX = 64;
+/** every release of the users' namespace → { ok, rows: [{ name, status }], words, interrupted } */
+export function readReleases(run, namespace, { page = LIST_PAGE } = {}) {
+  const rows = [];
+  for (let p = 0; p < LIST_PAGES_MAX; p++) {
+    const r = run('helm', ['list', '-n', namespace, ...LIST_STATUS_FLAGS, '--max', String(page), '--offset', String(p * page), '-o', 'json'], { act: 'read the releases (helm list)' });
+    const got = json(r);
+    if (!Array.isArray(got)) return { ok: false, rows: [], words: r.words, interrupted: r.interrupted };
+    rows.push(...got.filter((x) => x && typeof x.name === 'string').map((x) => ({ name: x.name, status: x.status })));
+    if (got.length < page) return { ok: true, rows, words: r.words };
+  }
+  return { ok: false, rows: [], words: `the list did not end in ${LIST_PAGES_MAX} pages of ${page}` };
 }
 /** ONE release's facts: its stored values (in memory only) and its Deployment */
 export function readFacts(run, namespace, row) {
@@ -29,7 +46,7 @@ export function readFacts(run, namespace, row) {
 /** the whole fleet → { ok, facts: [...], words } */
 export function readFleet(run, namespace) {
   const rel = readReleases(run, namespace);
-  return { ok: rel.ok, facts: rel.rows.map((row) => readFacts(run, namespace, row)), words: rel.words };
+  return { ok: rel.ok, facts: rel.rows.map((row) => readFacts(run, namespace, row)), words: rel.words, interrupted: rel.interrupted };
 }
 /** the pods of one release (by the chart's own instance label — a READ; nothing is ever removed by a label) */
 export function readPods(run, namespace, user) {

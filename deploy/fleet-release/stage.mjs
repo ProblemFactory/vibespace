@@ -7,6 +7,9 @@
 // interruption's too (which act was in flight, said). Every act on a cluster is the owner's own hand: no lane, gate or suite
 // runs this against one (scripts/test-fleet-stage.mjs runs it against fake programs).
 // R2 brings the open (the record, the access rule, the proofs, the service, the target), close and the by-hand verbs.
+// THE CURE ROUND (主开发 r7313): the seed's folder goes on EVERY exit (the process's own exit event too, an uncaught error and a
+// closed output included); a tick and a stop check before every write that follows reads; the adopt judges every release's facts
+// (an unread one refuses), dry run and difference BEFORE its first write, and reads its outcome from the LIVE workload.
 import crypto from 'node:crypto';
 import { childEnv, makeRun, makeScratch, leftovers, waitUntilAsync, tick } from './runner.mjs';
 import { P, M, readFleet, readFacts, readPods, podWords, readStanding } from './facts.mjs';
@@ -37,8 +40,11 @@ function parse(argv) {
   return o;
 }
 
-const out = (l) => process.stdout.write(l + '\n');
-let inFlight = null, scratch = null, ctx = null;
+// THE OUTPUT (r7313 M3): an output closed under the command (a pager quit, `| head`) is no crash past the closing — the rest, the
+// closing block included, goes to the error stream, and the run ends through the closing like any stop
+let outGone = false;
+const out = (l) => { (outGone ? process.stderr : process.stdout).write(l + '\n'); };
+let inFlight = null, scratch = null, ctx = null, stopping = null;
 function closing(why) {
   if (why) out(why);
   if (!ctx) return;
@@ -51,7 +57,14 @@ function finish(code, why) {
 }
 // a signal is handled at the command's next turn (between two acts, or in a wait): the act it came during cannot be known then —
 // the last act BEGUN is said (a child the terminal's own interrupt stopped is said by stoppedBy, with its act)
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => finish(130, `INTERRUPTED (${sig}) — the last act begun: ${inFlight || 'no act'}; the closing block is read again below`));
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopping = sig; finish(130, `INTERRUPTED (${sig}) — the last act begun: ${inFlight || 'no act'}; the closing block is read again below`); });
+// THE SEED's FOLDER GOES ON EVERY EXIT (r7313 M3): the process's own exit event fires on process.exit AND on an uncaught error; the
+// removal is synchronous and idempotent — no exit path keeps the folder, a thrown one included
+process.on('exit', () => { if (scratch) scratch.remove(); });
+process.stdout.on('error', () => { if (outGone) return; outGone = true; finish(1, `the output closed under the command (its reader went away) — the last act begun: ${inFlight || 'no act'}; the closing block follows on the error stream`); });
+/** r7313 S1: THE TURN BEFORE A WRITE — a signal that came during the reads before it (sent to this command alone, its child
+ *  untouched) is handled HERE, and with a stop pending no act starts */
+async function beforeWrite() { await tick(); if (stopping) finish(130, `INTERRUPTED (${stopping}) — no further act started`); }
 
 async function main() {
   let o;
@@ -61,6 +74,8 @@ async function main() {
   const run = makeRun({ env: childEnv(process.env, o.pass), defaultTimeoutMs: o.timeoutSeconds * 1000, onAct: (a) => { inFlight = a; } });
   ctx = { run, o };
   const fleet = readFleet(run, o.namespace);
+  await tick();   // r7313 S1: the terminal's interrupt during the reads ends the run HERE, said as INTERRUPTED — never as a refusal of what it cut
+  stoppedBy(fleet);
   if (!fleet.ok) finish(1, `the releases could not be read${fleet.words ? ` — ${fleet.words}` : ''}`);
   return o.adopt ? adopt(o, run, fleet) : stage(o, run, fleet);
 }
@@ -73,29 +88,38 @@ const stoppedBy = (r) => { if (r && r.interrupted) finish(130, `INTERRUPTED (${r
 function dryObjects(run, argv, release) {
   const r = run('helm', [...argv, '--dry-run=server', '-o', 'json'], { act: `the dry run of ${release}` });
   let man = null; try { man = JSON.parse(r.stdout).manifest; } catch { /* unread */ }
-  if (!r.ok || typeof man !== 'string') return { why: `its dry run could not be read${r.words ? ` — ${r.words}` : ''}` };
+  if (!r.ok || typeof man !== 'string') return { why: `its dry run could not be read${r.words ? ` — ${r.words}` : ''}`, interrupted: r.interrupted };
   const m = M.manifestObjects(man);
-  return m.unread ? { why: `${m.unread} document(s) of its dry run had no kind or name` } : { objects: m.objects };
+  return m.unread ? { why: `${m.unread} document(s) of its dry run had no kind or name, or named an object twice` } : { objects: m.objects };
 }
 function storedObjects(run, namespace, release) {
   const r = run('helm', ['get', 'manifest', release, '-n', namespace], { act: `read ${release}'s stored manifest` });
-  if (!r.ok) return { why: `its stored manifest could not be read${r.words ? ` — ${r.words}` : ''}` };
+  if (!r.ok) return { why: `its stored manifest could not be read${r.words ? ` — ${r.words}` : ''}`, interrupted: r.interrupted };
   const m = M.manifestObjects(r.stdout);
-  return m.unread ? { why: `${m.unread} document(s) of its stored manifest had no kind or name` } : { objects: m.objects };
+  return m.unread ? { why: `${m.unread} document(s) of its stored manifest had no kind or name, or named an object twice` } : { objects: m.objects };
 }
 const diffWords = (name, d) => [
   `  diff ${P.shown(name)}: ${d.template ? 'the pod template changes (held: nothing running moves)' : 'no template change'}${d.side.length ? `; ${d.side.length} side object(s): ${d.side.map((x) => `${x.kind}/${P.shown(x.name)} ${x.change}`).join(', ')}` : ''}`,
   ...d.refusedObjects.map((x) => `  REFUSED ${P.shown(name)}: ${x.kind}/${P.shown(x.name)} ${x.change} — a person's volume or the workload's kind is never staged`),
   ...d.removedKeys.map((x) => `  REFUSED ${P.shown(name)}: the Secret key ${P.shown(x.key)} of ${P.shown(x.secret)} is gone from the render while the running template names it (staging only adds keys)`),
+  ...(d.outside || []).map((x) => `  ${P.shown(name)}: the Secret ${P.shown(x)} is OUTSIDE the release — its running template names it, neither stream renders it (minted by hand): the stage neither renders nor removes it`),
 ];
+/** r7313: a read-back right after an upgrade with no wait may meet a controller that has not yet observed the new generation —
+ *  that one answer is read again, bounded (30 s, every 2 s); every other answer stands at once */
+async function readBackLive(run, namespace, release, judge) {
+  const w = await waitUntilAsync(() => { const b = judge(readFacts(run, namespace, { name: release, status: 'deployed' })); return { done: b.why !== 'not observed yet', b }; }, { deadlineMs: 30000, everyMs: 2000 });
+  return w.last.b;
+}
 
 async function stage(o, run, fleet) {
   let pre, acts;
   try { pre = P.preflight(fleet.facts, { id: o.id, proving: o.prove }); } catch (e) { finish(2, String(e.message)); }
   const staged = new Set(Object.values(pre.classes).flat()), lines = [], diffRefused = [];
   for (const f of fleet.facts.filter((x) => staged.has(x.release))) {
+    await tick();   // r7313 S1: a stop during the reads ends the run here (INTERRUPTED), before the next release is read
     let argv; try { argv = P.stageArgv({ release: f.release, namespace: o.namespace, chart: o.chart, id: o.id, sets: o.sets }); } catch (e) { finish(2, String(e.message)); }
     const s = storedObjects(run, o.namespace, f.release), r = s.why ? s : dryObjects(run, argv, f.release);
+    stoppedBy(s); stoppedBy(r);
     if (s.why || r.why) { diffRefused.push(f.release); lines.push(`  REFUSED ${P.shown(f.release)}: ${s.why || r.why}`); continue; }
     const d = P.diffOf({ stored: s.objects, rendered: r.objects, secretRefs: M.storedSecretRefs(s.objects) }, { sideReviewed: o.reviewed });
     lines.push(...diffWords(f.release, d));
@@ -103,11 +127,12 @@ async function stage(o, run, fleet) {
   }
   try { acts = P.stageActs({ id: o.id, releases: fleet.facts.filter((x) => staged.has(x.release) && !diffRefused.includes(x.release)), proving: pre.proving.filter((p) => !diffRefused.includes(p)), chart: o.chart, sets: o.sets }); } catch (e) { finish(2, String(e.message)); }
   for (const l of [...P.planLines({ id: o.id, pre, acts }), ...lines]) out(l);
+  await tick();
   if (!pre.ok || diffRefused.length) finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
   if (!o.yes) finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above');
   const byName = new Map(fleet.facts.map((f) => [f.release, f]));
   for (const a of acts) {
-    await tick();   // a signal that came during the last act is handled before the next
+    await beforeWrite();   // a signal that came during the last act (or the reads before the first) is handled before the next act
     const f = byName.get(a.release), user = f.deployment.replace(/^vibespace-/, '');
     if (a.act === 'skip') { out(`  skip ${P.shown(a.release)} (${a.why})`); continue; }
     if (a.act === 'stage' || a.act === 'release') {
@@ -117,7 +142,7 @@ async function stage(o, run, fleet) {
       out(`  ran ${a.act} ${P.shown(a.release)} (the tool's exit — what stands is read from the live object next)`); continue;   // r7262 (1): an outcome is said only from the LIVE object
     }
     if (a.act === 'readBack') {
-      const b = P.readBack(readFacts(run, o.namespace, { name: a.release, status: 'deployed' }), o.id);
+      const b = await readBackLive(run, o.namespace, a.release, (x) => P.readBack(x, o.id));
       if (!b.ok) finish(1, `STOPPED at the read-back of ${P.shown(a.release)}: ${b.why}`);
       out(`  read back ${P.shown(a.release)}: ${b.why}`); continue;
     }
@@ -130,43 +155,51 @@ async function stage(o, run, fleet) {
       out(`  ${a.act === 'awaitReady' ? 'back' : 'built for'} ${P.shown(a.release)}: ${P.shown(o.id, 40)}`);
     }
   }
-  finish(0, `STAGED: every listed release held for ${P.shown(o.id, 40)}; nothing opened yet (the open is the next command)`);
+  // r7313 S5: the closing word is TRUE for the proving releases — released and rebuilt on the target, not held
+  const proved = pre.proving.filter((p) => !diffRefused.includes(p));
+  finish(0, `STAGED for ${P.shown(o.id, 40)}: ${proved.length ? `the proving release(s) ${proved.map((p) => P.shown(p)).join(', ')} released and rebuilt on it; ` : ''}every other listed release HELD; nothing opened yet (the open is the next command)`);
 }
 
 async function adopt(o, run, fleet) {
   const plan = [], refused = [];
   for (const f of fleet.facts) {
-    if (f.revisionStatus !== 'deployed') { refused.push(`${P.shown(f.release)}: its last revision is not deployed`); continue; }
-    if (f.adopted) { plan.push({ f, skip: 'already adopted' }); continue; }
-    if (!f.overrideFile) { plan.push({ f, skip: 'no override file: it stays on the by-hand road' }); continue; }
-    if (f.hasKey) { refused.push(`${P.shown(f.release)}: a key stands but the release is not adopted — rekey it (R2) or adopt it by hand`); continue; }
-    plan.push({ f });
+    const c = P.adoptChoice(f);   // r7313 M1 / S3: every fact read first (an unread one refuses by name), the revision, the LIVE workload
+    if (c.refused) refused.push(`${P.shown(f.release)}: ${c.refused}`); else plan.push({ f, skip: c.skip || null });
   }
   out(`adopt: ${plan.filter((x) => !x.skip).length} release(s) to adopt, ${plan.filter((x) => x.skip).length} skipped, ${refused.length} refused`);
   for (const x of plan) out(x.skip ? `  skip ${P.shown(x.f.release)} (${x.skip})` : `  WRITE adopt ${P.shown(x.f.release)} (the new chart, HELD, its road's field from a private values file; nothing restarts)`);
   for (const r of refused) out(`  REFUSED ${r}`);
   if (refused.length) finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
   scratch = makeScratch();
-  for (const x of plan.filter((y) => !y.skip)) {
+  // r7313 S2: EVERY release's dry run and difference is judged BEFORE the first write, as the stage does — never a half-done adopt
+  // stopped by a later refusal; the seed file each dry run read is the one its write hands helm
+  const todo = plan.filter((y) => !y.skip);
+  for (const x of todo) {
     await tick();
-    let file, argv;
     try {
-      file = scratch.file(`${x.f.release}.json`, P.seedValuesText({ url: o.url, key: crypto.randomBytes(32).toString('base64') }));
-      argv = P.adoptArgv({ release: x.f.release, namespace: o.namespace, chart: o.chart, valuesFile: file });
+      x.file = scratch.file(`${x.f.release}.json`, P.seedValuesText({ url: o.url, key: crypto.randomBytes(32).toString('base64') }));
+      x.argv = P.adoptArgv({ release: x.f.release, namespace: o.namespace, chart: o.chart, valuesFile: x.file });
     } catch (e) { finish(2, String(e.message)); }
-    const s = storedObjects(run, o.namespace, x.f.release), r = s.why ? s : dryObjects(run, argv, x.f.release);
-    if (s.why || r.why) finish(1, `REFUSED ${P.shown(x.f.release)}: ${s.why || r.why}`);
-    const ok = P.adoptDiffOk(P.diffOf({ stored: s.objects, rendered: r.objects, secretRefs: M.storedSecretRefs(s.objects) }, { sideReviewed: true }), { deployment: x.f.deployment });
-    if (!ok.ok) finish(1, `REFUSED ${P.shown(x.f.release)}: its adopt would change more than the hold, the road's field and the egress entry (${ok.template ? 'the pod template' : ok.extra.map((e) => P.shown(e, 80)).join(', ')})`);
-    if (!o.yes) continue;
-    const u = run('helm', argv, { act: `adopt ${x.f.release}` });
-    stoppedBy(u);
-    if (!u.ok) finish(1, `STOPPED at adopt ${P.shown(x.f.release)}${u.words ? ` — ${u.words}` : ''}`);
-    const b = readFacts(run, o.namespace, { name: x.f.release, status: 'deployed' });
-    if (b.paused !== true || b.updatedReplicas !== b.replicas) finish(1, `STOPPED: ${P.shown(x.f.release)} read back ${b.paused !== true ? 'not held' : 'with a pod restarting'}`);
-    out(`  adopted ${P.shown(x.f.release)}: held, nothing restarted`);
+    const s = storedObjects(run, o.namespace, x.f.release), r = s.why ? s : dryObjects(run, x.argv, x.f.release);
+    stoppedBy(s); stoppedBy(r);
+    if (s.why || r.why) finish(1, `REFUSED ${P.shown(x.f.release)}: ${s.why || r.why} — NOTHING WRITTEN`);
+    const d = P.diffOf({ stored: s.objects, rendered: r.objects, secretRefs: M.storedSecretRefs(s.objects) }, { sideReviewed: true });
+    for (const sec of d.outside || []) out(`  ${P.shown(x.f.release)}: the Secret ${P.shown(sec)} is OUTSIDE the release (minted by hand): the adopt neither renders nor removes it`);
+    const ok = P.adoptDiffOk(d, { deployment: x.f.deployment });
+    if (!ok.ok) finish(1, `REFUSED ${P.shown(x.f.release)}: its adopt would change more than the hold, the road's field and the egress entry (${ok.template ? 'the pod template' : [...ok.extra, ...(d.removedKeys || []).map((k) => `the key ${k.key} of ${k.secret} removed`), ...(d.refusedObjects || []).map((k) => `${k.kind}/${k.name} ${k.change}`)].map((e) => P.shown(e, 80)).join(', ')}) — NOTHING WRITTEN`);
   }
-  finish(0, o.yes ? 'ADOPTED: every listed release held with its road' : 'NOTHING WRITTEN: add --yes to run the WRITE acts above (each dry run was accepted)');
+  if (!o.yes) finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above (each dry run was accepted)');
+  for (const x of todo) {
+    await beforeWrite();   // r7313 S1: a stop sent during the dry runs (to this command alone) starts no write
+    const u = run('helm', x.argv, { act: `adopt ${x.f.release}` });
+    stoppedBy(u);
+    if (!u.ok) finish(1, `STOPPED at adopt ${P.shown(x.f.release)}${u.words ? ` — ${u.words}` : ''}: nothing after it was run`);
+    out(`  ran adopt ${P.shown(x.f.release)} (the tool's exit — what stands is read from the live workload next)`);
+    const b = await readBackLive(run, o.namespace, x.f.release, P.adoptReadBack);   // r7313 S3: the LIVE workload, «not read» never «not held»
+    if (!b.ok) finish(1, `STOPPED: ${P.shown(x.f.release)} read back ${b.why}`);
+    out(`  adopted ${P.shown(x.f.release)}: ${b.why} (read from the live workload)`);
+  }
+  finish(0, 'ADOPTED: every listed release held with its road');
 }
 
 main().catch((e) => finish(1, `STOPPED: ${P.shown(String(e && e.message), 200)}`));

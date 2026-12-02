@@ -32,7 +32,7 @@ const shown = (x, max = 64) => String(x).replace(/[^A-Za-z0-9._:/=|,+-]/g, '?').
 /** the workload objects and the person's volume: a change to them is REFUSED by name, never reviewed through (r7201 (1)) */
 const WORKLOAD = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Pod']);
 /** THE FACTS the runner hands in, each judged by its read type — an unread one REFUSES by its name (r7201 (2)) */
-const FACT_TYPES = Object.freeze({ adopted: 'boolean', paused: 'boolean', pendingTemplate: 'boolean', overrideFile: 'boolean', generation: 'count', observedGeneration: 'count', replicas: 'count', updatedReplicas: 'count', revisionStatus: 'word', templateClass: 'word', kind: 'word', builtFor: 'id-or-none' });
+const FACT_TYPES = Object.freeze({ adopted: 'boolean', hasKey: 'boolean', paused: 'boolean', pendingTemplate: 'boolean', overrideFile: 'boolean', generation: 'count', observedGeneration: 'count', replicas: 'count', updatedReplicas: 'count', revisionStatus: 'word', templateClass: 'word', kind: 'word', builtFor: 'id-or-none' });
 const readAs = (t, v) => (t === 'boolean' ? typeof v === 'boolean' : t === 'count' ? Number.isInteger(v) && v >= 0 : t === 'word' ? typeof v === 'string' && v.length > 0 : v === null || typeof v === 'string');
 const refusal = (why) => { const e = new Error(why); e.refusal = true; return e; };
 
@@ -55,6 +55,18 @@ function classOf(podSpec) {
   return `caps=${list(caps)}|dev=${list(dev)}|vol=${list(vol)}|sec=${list(sec)}`;
 }
 
+/** r7262 (4): the release tool STORES a revision before it applies it, and a refused or cut act leaves that revision behind — a
+ *  release whose newest revision is not deployed is NAMED with what the owner does next, never skipped, never «not found». ONE
+ *  set of words for the stage, the adopt and the status command (r7313 S3 / S5); null when the newest revision is deployed. */
+function revisionWords(status) {
+  if (status === 'deployed') return null;
+  const st = /^[a-z-]{1,30}$/.test(String(status)) ? status : 'unknown';
+  return st === 'failed' ? 'its last revision failed and is left behind (the release is not untouched): roll it back to its last deployed revision (helm rollback), read the live Deployment, then run again'
+    : /^pending-/.test(st) ? `its last revision is ${st} — stored, maybe never applied: when no command runs on it, roll it back (helm rollback), read the live Deployment, then run again`
+      : st === 'uninstalled' ? 'uninstalled with its history kept (no workload of it stands): look whether its volume claim still stands, then remove its history by hand (helm uninstall without --keep-history) and run again'
+        : `its last revision is ${st}: settle it first, read the live Deployment, then run again`;
+}
+
 /** THE PREFLIGHT over every release's facts (read-only, the owner's rights; booleans, counts, names and status words only):
  *  { release, namespace, deployment, kind, revisionStatus, adopted, paused, pendingTemplate, generation, observedGeneration,
  *    replicas, updatedReplicas, overrideFile, builtFor (an id, or null when the template carries none), templateClass }
@@ -69,19 +81,14 @@ function preflight(releases, { proving = [], id = null } = {}) {
     const name = r && r.release;
     if (!named(RELEASE_RE, name) || seen.has(name)) { refused.push({ release: shown(name), why: 'not a release name, or named twice' }); continue; }
     seen.add(name);
-    if (!named(NS_RE, r.namespace) || !named(NAME_RE, r.deployment)) { refused.push({ release: name, why: 'its namespace or Deployment name is not a name' }); continue; }
-    const unread = Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], r[f]));
+    // r7262 (4): a newest revision not deployed is NAMED with the next step FIRST — the list read it; a pending install or an
+    // uninstalled one has no workload to read, and its true words are the revision's, never «a fact unread»
+    const rev = typeof r.revisionStatus === 'string' && r.revisionStatus ? revisionWords(r.revisionStatus) : null;
+    if (rev) { refused.push({ release: name, why: rev }); continue; }
+    const unread = Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], r[f]));   // then: an unread values read leaves no Deployment name either (r7313 M1)
     if (unread.length) { refused.push({ release: name, why: `a fact unread: ${unread.join(', ')}` }); continue; }
+    if (!named(NS_RE, r.namespace) || !named(NAME_RE, r.deployment)) { refused.push({ release: name, why: 'its namespace or Deployment name is not a name' }); continue; }
     if (r.kind !== 'Deployment') { refused.push({ release: name, why: `a workload not of the chart's kind (${shown(r.kind, 20)})` }); continue; }
-    // r7262 (4): the release tool STORES a revision before it applies it, and a refused or cut act leaves that revision behind —
-    // a release whose newest revision is pending or failed is NAMED with what the owner does next, never skipped, never «not found»
-    if (r.revisionStatus !== 'deployed') {
-      const st = /^[a-z-]{1,30}$/.test(String(r.revisionStatus)) ? r.revisionStatus : 'unknown';
-      const next = st === 'failed' ? 'its last revision failed and is left behind (the release is not untouched): roll it back to its last deployed revision (helm rollback), read the live Deployment, then run again'
-        : /^pending-/.test(st) ? `its last revision is ${st} — stored, maybe never applied: when no command runs on it, roll it back (helm rollback), read the live Deployment, then run again`
-          : `its last revision is ${st}: settle it first, read the live Deployment, then run again`;
-      refused.push({ release: name, why: next }); continue;
-    }
     if (r.adopted !== true) { refused.push({ release: name, why: 'not adopted yet: --adopt first' }); continue; }
     if (r.pendingTemplate === true && r.paused !== true) { refused.push({ release: name, why: 'a pending template, NOT held' }); continue; }
     if (r.paused === true && r.pendingTemplate === true && r.builtFor !== id) { refused.push({ release: name, why: `already held for another target (${r.builtFor === null ? 'no id' : shown(r.builtFor, 40)}): release it or roll it back first` }); continue; }
@@ -99,8 +106,10 @@ function preflight(releases, { proving = [], id = null } = {}) {
 
 /** THE DIFF of one release, in memory: the stored manifest's objects against the new render's, each { kind, name, digest } (a
  *  digest of the object with every Secret's data left out), the Deployment with { specDigest (the spec minus its pod template),
- *  templateDigest }, each Secret with { keys } and the stored Deployment's template with { secretRefs: [{ secret, key }] }.
- *  → { template: bool, side: [{ kind, name, change }], removedKeys: [{ secret, key }], ok, needsSideReview } */
+ *  templateDigest, claims (the volume claims its template names) }, each Secret with { keys } and the stored Deployment's
+ *  template with { secretRefs: [{ secret, key }] }.
+ *  → { template: bool, side: [{ kind, name, change }], removedKeys: [{ secret, key }], refusedObjects, outside: [secret], ok,
+ *      needsSideReview } */
 function diffOf({ stored = [], rendered = [], secretRefs = [] } = {}, { sideReviewed = false } = {}) {
   const key = (o) => `${o.kind}/${o.name}`, S = new Map(stored.map((o) => [key(o), o])), R = new Map(rendered.map((o) => [key(o), o]));
   // A PERSON's VOLUME AND THE WORKLOAD's KIND ARE REFUSED, NEVER REVIEWED (r7201 (1)): a volume claim removed or changed
@@ -112,19 +121,31 @@ function diffOf({ stored = [], rendered = [], secretRefs = [] } = {}, { sideRevi
   for (const [k, o] of R) {
     const s = S.get(k);
     if (!s) { sideOr(o, 'added'); continue; }
-    if (o.kind === 'Deployment') { if (o.templateDigest !== s.templateDigest) template = true; if (o.specDigest !== s.specDigest) side.push({ kind: o.kind, name: o.name, change: 'changed outside its pod template' }); continue; }
+    if (o.kind === 'Deployment') {
+      if (o.templateDigest !== s.templateDigest) template = true;
+      if (o.specDigest !== s.specDigest) side.push({ kind: o.kind, name: o.name, change: 'changed outside its pod template' });
+      // r7313 M2: THE HOME A WORKLOAD MOUNTS — a claim the stored template names, gone from the render (another existingClaim by a
+      // set, a home volume dropped or renamed by a new chart), is REFUSED whatever the review flag says; a newly named one rides it
+      const was = s.claims || [], now = o.claims || [];
+      for (const c of was) if (!now.includes(c)) refusedObjects.push({ kind: 'PersistentVolumeClaim', name: c, change: `no longer mounted by ${o.name}` });
+      for (const c of now) if (!was.includes(c)) side.push({ kind: 'PersistentVolumeClaim', name: c, change: `newly mounted by ${o.name}` });
+      continue;
+    }
     if (o.digest !== s.digest || (o.kind === 'Secret' && JSON.stringify([...(o.keys || [])].sort()) !== JSON.stringify([...(s.keys || [])].sort()))) sideOr(o, 'changed');
   }
   for (const [k, s] of S) if (!R.has(k)) sideOr(s, 'removed');
   // STAGING ONLY ADDS KEYS: a Secret key the RUNNING (old) template names, gone from the render, would stop that pod's next
   // container start (platform read B6) — refused outright, never reviewed through
-  const removedKeys = [];
+  const removedKeys = [], outside = new Set();
   for (const ref of secretRefs || []) {
     const now = R.get(`Secret/${ref.secret}`);
+    // r7313 M4: a Secret NEITHER stream renders is minted outside the release (the chart's operations-log Secret): the stage neither
+    // renders nor removes it — NAMED «outside the release», never counted as a removed key
+    if (!now && !S.has(`Secret/${ref.secret}`)) { outside.add(ref.secret); continue; }
     if (!now || !(now.keys || []).includes(ref.key)) removedKeys.push({ secret: ref.secret, key: ref.key });
   }
   side.sort((a, b) => key(a).localeCompare(key(b))); refusedObjects.sort((a, b) => key(a).localeCompare(key(b)));
-  return { template, side, removedKeys, refusedObjects, needsSideReview: side.length > 0, ok: removedKeys.length === 0 && refusedObjects.length === 0 && (side.length === 0 || sideReviewed === true) };
+  return { template, side, removedKeys, refusedObjects, outside: [...outside].sort(), needsSideReview: side.length > 0, ok: removedKeys.length === 0 && refusedObjects.length === 0 && (side.length === 0 || sideReviewed === true) };
 }
 
 /** one owner's `--set key=value`, checked: a key path of plain names, never the road's own keys, a value of one line (≤ 200) */
@@ -211,6 +232,35 @@ function adoptDiffOk(d, { deployment }) {
   const extra = (d.side || []).map((x) => `${x.kind}/${x.name}/${x.change}`).filter((k) => !allowed.has(k));
   return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };
 }
+/** THE ADOPT's CHOICE for one release (主开发 r7313 M1 / S3), from the facts the runner read: every fact judged by its read type
+ *  FIRST — a presence never read is null, never «absent», so a values read that failed or timed out REFUSES by name and never
+ *  mints a new seed over a standing one; the newest revision deployed (else named with the next step); the chart's kind; the
+ *  LIVE workload observed and settled; then adopted (skipped, the live state said), no override file (skipped: by hand), a key
+ *  standing on a release not adopted (refused). → { act: 'adopt' } | { skip: words } | { refused: words } */
+function adoptChoice(f) {
+  const r = f || {}, rev = typeof r.revisionStatus === 'string' && r.revisionStatus ? revisionWords(r.revisionStatus) : null;
+  if (rev) return { refused: rev };
+  const unread = Object.keys(FACT_TYPES).filter((k) => !readAs(FACT_TYPES[k], r[k]));
+  if (unread.length) return { refused: `a fact unread: ${unread.join(', ')}` };
+  if (r.kind !== 'Deployment') return { refused: `a workload not of the chart's kind (${shown(r.kind, 20)})` };
+  if (!named(NAME_RE, r.deployment)) return { refused: 'its Deployment name is not a name' };
+  if (r.observedGeneration !== r.generation || (r.paused !== true && r.updatedReplicas !== r.replicas)) return { refused: 'its live workload is mid-rollout (a change not yet observed, or pods not yet updated): run again when it settles' };
+  if (r.adopted === true) return { skip: `already adopted — the live workload ${r.paused === true ? 'held' : 'running'}, its last change observed` };
+  if (r.overrideFile !== true) return { skip: 'no override file: it stays on the by-hand road' };
+  if (r.hasKey === true) return { refused: 'a key stands but the release is not adopted — rekey it (R2) or adopt it by hand' };
+  return { act: 'adopt' };
+}
+/** THE ADOPT's READ-BACK (r7313 S3), from the LIVE workload read again after the act: held, its generation observed, nothing
+ *  restarted, the record carrying the road — a fact not read is «not read», never «not held». → { ok, why } */
+function adoptReadBack(f) {
+  const d = f || {}, unread = ['paused', 'generation', 'observedGeneration', 'replicas', 'updatedReplicas', 'adopted', 'hasKey'].filter((k) => !readAs(FACT_TYPES[k], d[k]));
+  if (unread.length) return { ok: false, why: `not read (${unread.join(', ')})` };
+  if (d.paused !== true) return { ok: false, why: 'not held' };
+  if (d.observedGeneration !== d.generation) return { ok: false, why: 'not observed yet' };
+  if (d.updatedReplicas !== d.replicas) return { ok: false, why: 'with a pod restarting' };
+  if (d.adopted !== true || d.hasKey !== true) return { ok: false, why: 'its record does not carry the road' };
+  return { ok: true, why: 'held, nothing restarted' };
+}
 
 /** THE READ-BACK of a staged release (the Deployment's own fields, platform read D1): held, observed, nothing rebuilt, the pending
  *  template carrying the id → { ok, why } */
@@ -269,5 +319,5 @@ function closingBlock(f) {
 /** the names of a release's facts that are not of their read type (the preflight's own judgement, for the status command) */
 const unreadOf = (r) => Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], (r || {})[f]));
 
-module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, unreadOf, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
-  ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk };
+module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, unreadOf, revisionWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+  ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk, adoptChoice, adoptReadBack };

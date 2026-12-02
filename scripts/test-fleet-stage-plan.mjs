@@ -10,6 +10,8 @@
 //      never touches the road's keys; the release patch from constants and the id only
 //   §5 the acts: proving releases first (stage, read back, release, ready, read the pod's id), then the rest; a re-run skips what
 //      already carries the id; the read-back; the printed plan marks every writing act; the closing block says what stands
+//   §7 the cure round (主开发 r7313): the home a workload mounts (M2), a Secret outside the release (M4), the adopt's choice and
+//      read-back from facts read whole and the LIVE workload (M1 / S3), the closing block's «not read», the revision first
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +32,7 @@ const mutant = (from, to, name) => MC.load(REL, anchored(SRC, from, to, name), n
 const threw = (fn) => { try { fn(); return null; } catch (e) { return String(e.message); } };
 
 // a planted fleet (made-up names): two classes, one release by hand
-const base = (over = {}) => ({ release: 'u-ada', namespace: 'fleet-users', deployment: 'vibespace-ada', kind: 'Deployment', revisionStatus: 'deployed', adopted: true, paused: true, pendingTemplate: false, generation: 4, observedGeneration: 4, replicas: 1, updatedReplicas: 0, overrideFile: true, builtFor: '2026-11-a', templateClass: 'caps=|dev=|vol=persistentVolumeClaim|sec=', ...over });
+const base = (over = {}) => ({ release: 'u-ada', namespace: 'fleet-users', deployment: 'vibespace-ada', kind: 'Deployment', revisionStatus: 'deployed', adopted: true, hasKey: true, paused: true, pendingTemplate: false, generation: 4, observedGeneration: 4, replicas: 1, updatedReplicas: 0, overrideFile: true, builtFor: '2026-11-a', templateClass: 'caps=|dev=|vol=persistentVolumeClaim|sec=', ...over });
 const FLEET = [base(), base({ release: 'u-bo', deployment: 'vibespace-bo' }), base({ release: 'u-cy', deployment: 'vibespace-cy', templateClass: 'caps=SYS_ADMIN|dev=|vol=persistentVolumeClaim|sec=appArmor:Unconfined' }), base({ release: 'u-di', deployment: 'vibespace-di', overrideFile: false })];
 
 console.log('§1 the preflight');
@@ -51,7 +53,7 @@ console.log('§1 the preflight');
   ok(!P.preflight(FLEET, { id: '2026-12-a', proving: ['u-ada', 'u-cy', 'u-di'] }).ok, 'a proving release that is not staged (by hand) is refused by name');
   // r7201 (2) UNREAD REFUSES: each fact dropped in turn is refused BY ITS NAME
   const dropped = Object.keys(P.FACT_TYPES).map((f) => { const r = base(); delete r[f]; const g2 = P.preflight([r, base({ release: 'u-bo', deployment: 'vibespace-bo' })], { id: '2026-12-a', proving: ['u-bo'] }); return [f, !g2.ok && g2.refused.length === 1 && g2.refused[0].why === `a fact unread: ${f}`]; });
-  ok(dropped.length === 12 && dropped.every(([, x]) => x), `A FACT NEVER READ REFUSES BY ITS NAME, never passes as clean — each of the ${dropped.length} dropped in turn (${dropped.map(([f]) => f).join(', ')})`, dropped.filter(([, x]) => !x));
+  ok(dropped.length === 13 && dropped.every(([, x]) => x), `A FACT NEVER READ REFUSES BY ITS NAME, never passes as clean — each of the ${dropped.length} dropped in turn (${dropped.map(([f]) => f).join(', ')})`, dropped.filter(([, x]) => !x));
   ok(/a fact unread: paused, generation/.test((P.preflight([base({ paused: 'true', generation: 4.5 })], { id: '2026-12-a', proving: ['u-ada'] }).refused[0] || {}).why || ''), 'a fact of the wrong type is unread too (a string for a boolean, a fraction for a count), every one named');
   const blind = mutant("    if (unread.length) { refused.push({ release: name, why: `a fact unread: ${unread.join(', ')}` }); continue; }\n", '', 'the unread check dropped');
   const empty = base(); for (const f of ['paused', 'pendingTemplate', 'generation', 'observedGeneration', 'replicas', 'updatedReplicas']) delete empty[f];
@@ -182,5 +184,42 @@ console.log('§6 the seed (the wire\'s form) and the adopt');
   ok(!bad.ok && JSON.stringify(bad.extra) === '["Service/vibespace-ada/changed"]' && !tpl.ok, 'anything more — another object, a pod-template change (a restart) — refuses the adopt by name', { bad, tpl });
   const red = mutant("  return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };", "  return { ok: extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };", 'the template change let through');
   ok(red.adoptDiffOk({ ...good, template: true }, { deployment: 'vibespace-ada' }).ok === true, 'RED: an adopt that lets a pod-template change through would restart pods (the law above bites)');
+}
+
+console.log('§7 the cure round (主开发 r7313)');
+{
+  const dep = (t, claims) => ({ kind: 'Deployment', name: 'vibespace-ada', specDigest: 'spec-1', templateDigest: t, claims });
+  const moved = P.diffOf({ stored: [dep('t1', ['home-ada'])], rendered: [dep('t2', ['home-bo'])] }, { sideReviewed: true });
+  const gone = P.diffOf({ stored: [dep('t1', ['home-ada'])], rendered: [dep('t2', [])] }, { sideReviewed: true });
+  ok(!moved.ok && moved.refusedObjects.some((x) => x.kind === 'PersistentVolumeClaim' && x.name === 'home-ada' && x.change === 'no longer mounted by vibespace-ada') && moved.side.some((x) => x.name === 'home-bo' && x.change === 'newly mounted by vibespace-ada') && !gone.ok && gone.refusedObjects.length === 1, 'M2: THE HOME A WORKLOAD MOUNTS — a claim the stored template names, changed (another existingClaim) or gone (the home volume dropped), is REFUSED with the review flag on: never only «the pod template changes»', { moved, gone });
+  const more = P.diffOf({ stored: [dep('t1', ['home-ada'])], rendered: [dep('t2', ['home-ada', 'scratch-ada'])] }), moreOk = P.diffOf({ stored: [dep('t1', ['home-ada'])], rendered: [dep('t2', ['home-ada', 'scratch-ada'])] }, { sideReviewed: true });
+  ok(!more.ok && more.needsSideReview && more.refusedObjects.length === 0 && moreOk.ok, 'M2: a NEWLY named claim loses nothing of a person — it rides the review flag', { more, moreOk });
+  const homeless = mutant("      for (const c of was) if (!now.includes(c)) refusedObjects.push({ kind: 'PersistentVolumeClaim', name: c, change: `no longer mounted by ${o.name}` });\n", '', 'the home claim not judged');
+  ok(homeless.diffOf({ stored: [dep('t1', ['home-ada'])], rendered: [dep('t2', ['home-bo'])] }, { sideReviewed: true }).ok === true, 'RED: without the rule a reviewed stage remounts a person\'s pod on another claim (the law above bites)');
+  const sec = (name, keys) => ({ kind: 'Secret', name, digest: 'd', keys });
+  const refs = [{ secret: 'vibespace-ada', key: 'password' }, ...['mons', 'fsName', 'client', 'key', 'path'].map((key) => ({ secret: 'u-ada-opslog', key }))];
+  const ext = P.diffOf({ stored: [dep('t1', []), sec('vibespace-ada', ['password'])], rendered: [dep('t2', []), sec('vibespace-ada', ['password'])], secretRefs: refs });
+  const own = P.diffOf({ stored: [dep('t1', []), sec('vibespace-ada', ['password']), sec('own-ada', ['k'])], rendered: [dep('t1', []), sec('vibespace-ada', ['password'])], secretRefs: [{ secret: 'own-ada', key: 'k' }] }, { sideReviewed: true });
+  ok(ext.ok && ext.removedKeys.length === 0 && JSON.stringify(ext.outside) === '["u-ada-opslog"]' && !own.ok && JSON.stringify(own.removedKeys) === JSON.stringify([{ secret: 'own-ada', key: 'k' }]), 'M4: a Secret NEITHER stream renders (the chart\'s operations-log Secret, minted by hand) is named OUTSIDE the release — never a removed key; a Secret the release rendered and drops still is one', { ext, own: own.removedKeys });
+  const counted = mutant("    if (!now && !S.has(`Secret/${ref.secret}`)) { outside.add(ref.secret); continue; }\n", '', 'the outside Secret counted removed');
+  ok(counted.diffOf({ stored: [dep('t1', []), sec('vibespace-ada', ['password'])], rendered: [dep('t2', []), sec('vibespace-ada', ['password'])], secretRefs: refs }).removedKeys.length === 5, 'RED: the form of the round\'s tip refuses every stage of such a release with false words (the law above bites)');
+  const nr = P.closingBlock({ releases: [], record: null, code: null, role: null, binding: null, serviceReplicas: null, target: null, policy: null, policyBinding: null });
+  ok(/the record not read · the code not read · the access rule not read · its binding not read · the service not read · the target not read/.test(nr[1]) && /the fence not read · its binding not read/.test(nr[2]), 'the closing block says «not read» for a presence never read — never «absent» (a get that timed out or was refused)', nr);
+  const absentForUnread = mutant("yes = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read')", "yes = (b) => (b ? 'present' : 'absent')", 'unread said absent');
+  ok(/the record absent/.test(absentForUnread.closingBlock({ releases: [], record: null })[1]), 'RED: the present/absent form says «absent» for a presence never read (the law above bites)');
+  const fa = (o = {}) => base({ adopted: false, hasKey: false, paused: false, pendingTemplate: false, updatedReplicas: 1, ...o });
+  ok(JSON.stringify(P.adoptChoice(fa())) === '{"act":"adopt"}', 'the adopt\'s choice: a release read whole, deployed, settled, not adopted, no key — adopt it');
+  const unr = P.adoptChoice(fa({ adopted: null, hasKey: null, overrideFile: null }));
+  ok(unr.refused === 'a fact unread: adopted, hasKey, overrideFile', 'M1: stored values that were NOT read refuse the adopt BY NAME — never a new seed minted over a standing one', unr);
+  const takes = mutant("  if (unread.length) return { refused: `a fact unread: ${unread.join(', ')}` };\n", '', 'the adopt reads unread as a choice');
+  ok(!takes.adoptChoice(fa({ adopted: null, hasKey: null, overrideFile: null })).refused, 'RED: without the check an unread release gets a choice of its own (the law above bites)');
+  const words = (o) => P.adoptChoice(fa(o));
+  const said = { failed: words({ revisionStatus: 'failed' }), observed: words({ observedGeneration: 3 }), settling: words({ updatedReplicas: 0 }), adopted: words({ adopted: true, hasKey: true, paused: true, updatedReplicas: 0 }), key: words({ hasKey: true }), byHand: words({ overrideFile: false }), kind: words({ kind: 'StatefulSet' }) };
+  ok(/roll it back to its last deployed revision \(helm rollback\)/.test(said.failed.refused || '') && /mid-rollout/.test(said.observed.refused || '') && /mid-rollout/.test(said.settling.refused || '') && /already adopted — the live workload held, its last change observed/.test(said.adopted.skip || '') && /a key stands/.test(said.key.refused || '') && /by-hand road/.test(said.byHand.skip || '') && /not of the chart's kind/.test(said.kind.refused || ''), 'S3: a newest revision not deployed named with the next step (as the stage names it); the LIVE workload observed and settled; adopted skipped with the live state said; a standing key refused; no override file skipped', said);
+  const back = { paused: true, generation: 4, observedGeneration: 4, replicas: 1, updatedReplicas: 1, adopted: true, hasKey: true };
+  ok(P.adoptReadBack(back).ok && P.adoptReadBack({ ...back, paused: undefined }).why === 'not read (paused)' && P.adoptReadBack({ ...back, paused: false }).why === 'not held' && P.adoptReadBack({ ...back, observedGeneration: 3 }).why === 'not observed yet' && P.adoptReadBack({ ...back, updatedReplicas: 0 }).why === 'with a pod restarting' && P.adoptReadBack({ ...back, hasKey: false }).why === 'its record does not carry the road', 'S3: the adopt\'s read-back from the LIVE workload — held, observed, nothing restarted, the record carrying the road; a fact not read is «not read», never «not held»');
+  const notHeld = mutant("  if (unread.length) return { ok: false, why: `not read (${unread.join(', ')})` };\n", '', 'unread read back as not held');
+  ok(notHeld.adoptReadBack({ ...back, paused: undefined }).why === 'not held', 'RED: without the check a Deployment never read back reads «not held» (the law above bites)');
+  ok(/pending-install — stored, maybe never applied/.test((P.preflight([base({ revisionStatus: 'pending-install', paused: undefined, generation: undefined, kind: undefined })], { id: '2026-12-a', proving: ['u-ada'] }).refused[0] || {}).why || '') && /uninstalled with its history kept/.test((P.preflight([base({ revisionStatus: 'uninstalled', deployment: null })], { id: '2026-12-a', proving: ['u-ada'] }).refused[0] || {}).why || ''), 'a newest revision not deployed is named FIRST with its true words — a pending install or an uninstalled release has no workload to read, never «a fact unread»');
 }
 report();

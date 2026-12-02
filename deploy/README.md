@@ -592,14 +592,24 @@ NOW» is read again and printed.
   chart, HELD, the release's road (its address and a freshly minted seed) from a private values file; nothing restarts. The
   seed is written only into a private folder (the user's runtime folder when set, else the temp folder; mode 0700, the file
   0600), handed to helm by `-f` and removed at every exit; a folder of the command's prefix left by a hard stop is NAMED at the
-  next start, never removed by the command.
+  next start, never removed by the command. Every release's facts are read whole first — a release whose stored values could
+  not be read is refused by name, never adopted anew over a standing seed — and every dry run is judged before the first write;
+  what stands after each write is read from the live workload.
 - `deploy/fleet-release/stage.mjs --id <target> --chart <chart> [--set key=value …] --prove <release>[,…] [--side-objects-reviewed] [--yes]`
-  — the preflight and the diff for every release (refusals by name; a person's volume or the workload's kind is never staged),
+  — the preflight and the diff for every release (refusals by name; a person's volume — a claim document, or the claim the
+  workload mounts — or the workload's kind is never staged; a Secret the release does not render, minted by hand, is named
+  «outside the release» and left as it stands),
   then each proving release staged held, released by the owner's own patch and read back on its pod (a bounded wait: it never
   runs `kubectl rollout status`), then every other release staged HELD. A re-run writes nothing it already wrote.
 - `deploy/fleet-release/status.mjs --id <target>` — one line a release (at the target · staged and held · releasing · not back ·
-  not staged · no road), the loud lines first, the fence and the grant present or absent. Read-only.
-- `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names). Read-only.
+  not staged · no road · a fact unread · a newest revision pending or failed, with the next step), the loud lines first, the
+  fence and the grant present, absent or not read (a read that failed or was refused is never «absent»). Read-only.
+- `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
+  refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
+The commands read every release: the list asks each status by name (helm 3 shows only deployed and failed releases by default;
+helm 4 has no `--all`) and pages past the tool's 256-row cap. Every helm and kubectl call has a limit; a call that ignores the
+first end is ended hard after 5 s. An output closed under a command (a pager quit, `| head`) ends it through the closing block,
+said on the error stream.
 helm and kubectl run with a SHORT environment (PATH, HOME, KUBECONFIG, the proxy and locale names, XDG_* and HELM_*): a sign-in
 helper your cluster's config starts may need one more NAME — pass it with `--pass-env NAME`. The open (the record, the access
 rule, the proofs, the service, the target), close and the by-hand verbs are the commands' second part.

@@ -1,7 +1,9 @@
 // THE OWNER's COMMANDS' OWN ROAD (row B-079b K5's runners, part R1; lane bl-jobs; 主开发 r7245 / r7254). Not PURE: the one place the
 // owner's stage, status and close commands start a child, keep a private folder and wait. Every law here is said once:
 //   · ONE CHILD SEAM: a program and an ARGUMENT ARRAY (no shell, no text built into a command), a timeout on every child, and the
-//     child signalled only through the handle the seam holds (spawnSync's own timeout) — never by a name or a looked-up pid.
+//     child signalled only through the handle held for it — never by a name or a looked-up pid: every call runs under the bound
+//     ./child-bound.cjs, which ends it with SIGTERM at the timeout and HARD (SIGKILL) after a short grace when it ignores that
+//     first end (主开发 r7313 S8); the bound itself is this seam's own child, with a last limit of its own.
 //   · THE CHILD's ENVIRONMENT is an allowlist in ONE constant (ENV_NAMES / ENV_PREFIXES): wide enough for a person's real road to a
 //     cluster; `--pass-env NAME` passes one more NAME (names only). A child that fails before it reaches the server is told so,
 //     with the flag named. The seed is NEVER in an environment.
@@ -13,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const ENV_NAMES = Object.freeze(['PATH', 'HOME', 'KUBECONFIG', 'USER', 'LOGNAME', 'TZ',
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy',
@@ -30,23 +33,32 @@ export const SHORT_ENV_WORDS = 'this command runs helm and kubectl with a SHORT 
 /** a child that failed before it reached the server (its program missing, or a sign-in helper that could not start) */
 const BEFORE_SERVER_RE = /executable file not found|getting credentials|exec plugin|no such file or directory|command not found|ENOENT/i;
 
-/** THE ONE CHILD SEAM → run(program, args, { input, timeoutMs, act }) → { ok, status, stdout, stderr, timedOut, words } */
-export function makeRun({ env, defaultTimeoutMs = 120000, onAct = () => {} } = {}) {
+/** the bound every child runs under (./child-bound.cjs) and the grace it gives a child that ignores the first end */
+export const BOUND = path.join(path.dirname(fileURLToPath(import.meta.url)), 'child-bound.cjs');
+export const GRACE_MS = 5000;
+/** THE ONE CHILD SEAM → run(program, args, { input, timeoutMs, act }) → { ok, status, stdout, stderr, timedOut, interrupted, hard, words } */
+export function makeRun({ env, defaultTimeoutMs = 120000, graceMs = GRACE_MS, onAct = () => {} } = {}) {
   const notes = new Set();   // words said ONCE at the command's end (a child that failed before it reached the server)
   const run = function run(program, args, { input = undefined, timeoutMs = defaultTimeoutMs, act = null } = {}) {
     if (!Array.isArray(args) || args.some((a) => typeof a !== 'string')) throw new Error('the seam takes an argument array');
     onAct(act || `${program} ${args[0] || ''}`.trim());
-    const r = spawnSync(program, args, { env, input, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGTERM', maxBuffer: 64 * 1024 * 1024, shell: false, windowsHide: true });
-    const timedOut = !!(r.error && r.error.code === 'ETIMEDOUT');
-    const stderr = String(r.stderr || '') + (r.error && !timedOut ? String(r.error.code || r.error.message) : '');
-    const ok = !r.error && r.status === 0;
+    // the bound (our own child) runs the program; its LAST limit — past the program's timeout and grace — ends the bound itself
+    const r = spawnSync(process.execPath, [BOUND, String(timeoutMs), String(graceMs), program, ...args], { env, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe', 'pipe'], timeout: timeoutMs + graceMs + 10000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024, shell: false, windowsHide: true });
+    let rep = null; try { rep = JSON.parse(String((r.output || [])[3] || '').trim() || 'null'); } catch { rep = null; }
+    const timedOut = !!(rep && rep.timedOut) || !!(r.error && r.error.code === 'ETIMEDOUT');
+    const hard = !!(rep && rep.hard);
+    const failedStart = rep && rep.error ? String(rep.error) : '';
+    const stderr = String(r.stderr || '') + failedStart + (r.error && !timedOut ? String(r.error.code || r.error.message) : '');
+    const ok = !r.error && !!rep && !failedStart && !rep.timedOut && rep.code === 0;
     // a child that died by the terminal's own interrupt (Ctrl-C reaches the whole foreground group) IS the owner's stop
-    const interrupted = !timedOut && (r.signal === 'SIGINT' || r.signal === 'SIGTERM' || r.signal === 'SIGHUP') ? r.signal : null;
+    const sig = rep ? rep.signal : r.signal;
+    const interrupted = !timedOut && (sig === 'SIGINT' || sig === 'SIGTERM' || sig === 'SIGHUP') ? sig : null;
     let words = '';
     if (interrupted) words = `${program} ${args[0] || ''}: stopped by ${interrupted}`;
-    else if (timedOut) words = `${program} ${args[0] || ''}: no answer in ${Math.round(timeoutMs / 1000)} s — stopped (its own child only)`;
+    else if (timedOut) words = `${program} ${args[0] || ''}: no answer in ${Math.round(timeoutMs / 1000)} s — stopped (its own child only${hard ? `; it ignored the first end and was ended HARD after ${Math.round(graceMs / 1000)} s` : ''})`;
+    else if (!rep && !r.error) words = `${program} ${args[0] || ''}: its bound gave no report — read as failed`;
     else if (!ok && BEFORE_SERVER_RE.test(stderr)) { words = `${program} ${args[0] || ''} failed before it reached the server — ${SHORT_ENV_WORDS}`; notes.add(`a child failed before it reached the server — ${SHORT_ENV_WORDS}`); }
-    return { ok, status: r.status, stdout: String(r.stdout || ''), stderr, timedOut, interrupted, words };
+    return { ok, status: rep ? rep.code : r.status, stdout: String(r.stdout || ''), stderr, timedOut, interrupted, hard, words };
   };
   run.notes = notes;
   return run;

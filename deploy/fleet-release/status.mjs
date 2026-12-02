@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // THE OWNER's STATUS COMMAND (row B-079b K5's runners, part R1; lane bl-jobs; memo-3 «ownerStepsEachUpdate» 3). READ-ONLY, the
 // owner's own rights, through the one child seam: one line a release in closed words (src/fleet-manifest.js statusOf), the LOUD
-// lines first («pending template, NOT held», a fact unread, held for another target), a release coming back with the minutes and
+// lines first («pending template, NOT held», a fact unread, a newest revision pending or failed, held for another target), a release coming back with the minutes and
 // the kubelet's own reason word, and the fence's policy and binding and the grant (the access rule and its binding) each printed
 // present, absent or not read. Nothing is written; no value of a release is printed.
 import { childEnv, makeRun } from './runner.mjs';
@@ -28,7 +28,7 @@ const run = makeRun({ env: childEnv(process.env, o.pass), defaultTimeoutMs: o.ti
 const fleet = readFleet(run, o.namespace);
 if (!fleet.ok) { out(`the releases could not be read${fleet.words ? ` — ${fleet.words}` : ''}`); for (const n of run.notes) out(n); process.exit(1); }
 const now = Date.now(), lines = fleet.facts.map((f) => {
-  const s = M.statusOf(f, o.id, { unread: P.unreadOf });
+  const s = M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords });   // r7313 S5: a pending or failed newest revision is LOUD, with the next step
   let word = s.word;
   if (word === 'releasing' && f.deployment) {
     const pods = readPods(run, o.namespace, f.deployment.replace(/^vibespace-/, '')) || [];

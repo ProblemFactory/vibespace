@@ -1,12 +1,15 @@
 'use strict';
 // ROW B-079b K5's RUNNERS, part R1 (lane bl-jobs; 主开发 r7254): THE MANIFEST READER — PURE (no file, no socket, no clock, no child;
 // a row of test-architecture's PURE set). Helm hands the owner's stage command two YAML streams — a release's STORED manifest
-// (`helm get manifest`) and the new render of a server dry run with the secrets hidden — and the tree carries no YAML parser. This
+// (`helm get manifest`) and the new render of a server dry run, its Secrets INCLUDED (no --hide-secret: the add-only key rule
+// reads the render's key names; their data is cut out here, never kept) — and the tree carries no YAML parser. This
 // reader cuts each stream into its objects by the TEXT helm writes (documents split on «---», keys at a fixed indent) and keeps,
 // per object, only what the plan's diff compares: the kind, the name, DIGESTS, a Secret's key NAMES, a Deployment's digest with
-// and without its pod template, the Secret keys its template names. Values never leave it: a digest is FNV-1a over the text.
+// and without its pod template, the Secret keys and the volume CLAIMS its template names. Values never leave it: a digest is
+// FNV-1a over the text.
 // Nothing here is printed; the stage plan (src/fleet-stage-plan.js diffOf) prints kinds and names only. factsOf turns the owner's
-// reads of a release into the plan's typed facts (an unread one stays unread: the plan refuses it by name).
+// reads of a release into the plan's typed facts (an unread one stays unread — a presence never read is NULL, never «absent»
+// (主开发 r7313 M1): the plan refuses it by name).
 
 const OFFSET = 0xcbf29ce484222325n, PRIME = 0x100000001b3n, MASK = 0xffffffffffffffffn;
 /** FNV-1a 64 of a text — change detection only, never a secret's hash for anyone to read */
@@ -19,8 +22,8 @@ function digestOf(text) {
 function cleanLines(doc) {
   return String(doc).split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l !== '' && !/^#/.test(l));
 }
-/** the documents of a stream */
-function docsOf(text) { return String(text == null ? '' : text).split(/^---[ \t]*$/m).map(cleanLines).filter((ls) => ls.length > 0); }
+/** the documents of a stream (a CRLF stream read as LF: helm writes LF, a copy through another tool may not) */
+function docsOf(text) { return String(text == null ? '' : text).replace(/\r\n?/g, '\n').split(/^---[ \t]*$/m).map(cleanLines).filter((ls) => ls.length > 0); }
 const indentOf = (l) => l.length - l.trimStart().length;
 /** the lines of the block under `key:` that starts at `at` (the key's own line excluded): every following line indented deeper */
 function blockAt(lines, at) {
@@ -44,6 +47,13 @@ function scalarAt(lines, key, indent) {
   const v = lines[i].slice(indent + key.length + 1).trim();
   return v === '' ? null : v.replace(/^(["'])(.*)\1$/, '$2');
 }
+/** the KEYS of a flow mapping `{ a: x, "b.c": "y: z" }` — each entry's key only: a colon or a comma inside a quoted value is text,
+ *  and an unquoted value's own colon (a URL's) follows a key, never starts an entry */
+function flowKeys(flow) {
+  const qs = [], t = flow.replace(/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'/g, (m) => `\u0000${qs.push(m) - 1}\u0000`);
+  const unq = (k) => { const m = /^\u0000(\d+)\u0000$/.exec(k); if (!m) return k; const q = qs[Number(m[1])]; return q[0] === "'" ? q.slice(1, -1).replace(/''/g, "'") : q.slice(1, -1).replace(/\\(.)/g, '$1'); };
+  return [...t.matchAll(/[{,]\s*([A-Za-z0-9._-]+|\u0000\d+\u0000)\s*:/g)].map((m) => unq(m[1]));
+}
 /** the key NAMES of a Secret's data and stringData blocks (block form `name: …`, or flow form `{ a: …, b: … }`) */
 function secretKeysOf(lines) {
   const keys = new Set();
@@ -51,7 +61,7 @@ function secretKeysOf(lines) {
     const i = keyIndex(lines, k, 0);
     if (i < 0) continue;
     const flow = lines[i].slice(k.length + 1).trim();
-    if (flow.startsWith('{')) { for (const m of flow.matchAll(/([A-Za-z0-9._-]+)\s*:/g)) keys.add(m[1]); continue; }
+    if (flow.startsWith('{')) { for (const k of flowKeys(flow)) keys.add(k); continue; }
     for (const l of blockAt(lines, i)) { const m = /^ {2}([A-Za-z0-9._-]+):/.exec(l); if (m) keys.add(m[1]); }
   }
   return [...keys].sort();
@@ -63,7 +73,14 @@ function secretRefsOf(lines) {
   for (const m of text.matchAll(/secretKeyRef:\n(\s+)name:\s*["']?([^"'\s]+)["']?\n\1key:\s*["']?([^"'\s]+)["']?/g)) refs.push({ secret: m[2], key: m[3] });
   return refs;
 }
-/** ONE object of a document → { kind, name, digest, keys?, specDigest?, templateDigest?, secretRefs? } or null (no kind / name) */
+/** the CLAIM names a pod template's volumes name — `persistentVolumeClaim: { claimName: x }` (the chart's flow form) or the block
+ *  form (主开发 r7313 M2: the home a workload mounts is a fact of the diff, never only «the pod template changes») */
+function claimsOf(lines) {
+  const out = new Set();
+  for (const m of lines.join('\n').matchAll(/(?:^|[\s{,])claimName:\s*["']?([^,"'}\s]+)["']?/gm)) out.add(m[1]);
+  return [...out].sort();
+}
+/** ONE object of a document → { kind, name, digest, keys?, specDigest?, templateDigest?, secretRefs?, claims? } or null (no kind / name) */
 function objectOf(lines) {
   const kind = scalarAt(lines, 'kind', 0), mi = keyIndex(lines, 'metadata', 0);
   const name = mi < 0 ? null : scalarAt(blockAt(lines, mi), 'name', 2);
@@ -78,14 +95,19 @@ function objectOf(lines) {
     const si = keyIndex(lines, 'spec', 0), spec = si < 0 ? [] : blockAt(lines, si);
     const ti = keyIndex(spec, 'template', 2), tpl = ti < 0 ? [] : blockAt(spec, ti);
     const rest = ti < 0 ? spec : [...spec.slice(0, ti), ...spec.slice(ti + 1 + tpl.length)];
-    return { kind, name, digest: digestOf(lines.join('\n')), specDigest: digestOf(rest.join('\n')), templateDigest: digestOf(tpl.join('\n')), secretRefs: secretRefsOf(tpl) };
+    return { kind, name, digest: digestOf(lines.join('\n')), specDigest: digestOf(rest.join('\n')), templateDigest: digestOf(tpl.join('\n')), secretRefs: secretRefsOf(tpl), claims: claimsOf(tpl) };
   }
   return { kind, name, digest: digestOf(lines.join('\n')) };
 }
-/** a stream's objects (a document with no kind or name is left out and COUNTED, never guessed) → { objects, unread } */
+/** a stream's objects (a document with no kind or name is left out and COUNTED, never guessed; so is a SECOND object of one kind
+ *  and name — the reader never chooses between two) → { objects, unread } */
 function manifestObjects(text) {
-  const objects = []; let unread = 0;
-  for (const d of docsOf(text)) { const o = objectOf(d); if (o) objects.push(o); else unread++; }
+  const objects = [], seen = new Set(); let unread = 0;
+  for (const d of docsOf(text)) {
+    const o = objectOf(d);
+    if (!o || seen.has(`${o.kind}/${o.name}`)) { unread++; continue; }
+    seen.add(`${o.kind}/${o.name}`); objects.push(o);
+  }
   return { objects, unread };
 }
 /** the Secret keys the STORED Deployment's template names — the diff's add-only rule reads them */
@@ -96,16 +118,18 @@ function storedSecretRefs(objects) { return (objects || []).filter((o) => o.kind
  *  (null when it could not be read: every Deployment fact then stays UNREAD and the plan refuses the release by those names). The
  *  seed's PRESENCE only (`hasKey`, a boolean) — its bytes never leave this function. `classOf` is the plan's own. */
 function factsOf({ row, namespace, values, deployment }, classOf) {
-  const v = values && typeof values === 'object' ? values : {}, d = deployment && typeof deployment === 'object' ? deployment : null;
+  const read = !!values && typeof values === 'object' && !Array.isArray(values);   // r7313 M1: the stored values ANSWERED
+  const v = read ? values : {}, d = deployment && typeof deployment === 'object' ? deployment : null;
   const user = typeof v.user === 'string' ? v.user : null, ro = v.rollout || {}, pr = v.podRelease || {}, presets = v.presets || {};
   const spec = (d && d.spec) || {}, status = (d && d.status) || {}, meta = (d && d.metadata) || {};
   const tpl = spec.template || {}, ann = ((tpl.metadata || {}).annotations) || {};
   const f = {
     release: row && row.name, namespace, deployment: user ? `vibespace-${user}` : null,
     revisionStatus: row && typeof row.status === 'string' ? row.status : undefined,
-    adopted: ro.hold === true,
-    overrideFile: String(presets.volume) !== 'false',
-    hasKey: typeof pr.key === 'string' && pr.key.length > 0,
+    // r7313 M1: a presence that was NOT read is null — never «not adopted», «an override file», «no key»: the plan refuses it by name
+    adopted: read ? ro.hold === true : null,
+    overrideFile: read ? String(presets.volume) !== 'false' : null,
+    hasKey: read ? typeof pr.key === 'string' && pr.key.length > 0 : null,
   };
   if (d) {
     const replicas = Number.isInteger(spec.replicas) ? spec.replicas : 1;                     // the platform's own default
@@ -121,11 +145,14 @@ function factsOf({ row, namespace, values, deployment }, classOf) {
 }
 
 /** THE STATUS WORD of one release for the owner's status command (closed words; the target's id given): a fact unread first, then
- *  no road, the loud «pending template, NOT held», staged and held, at the target, releasing, not staged. `types` = the plan's
- *  facts that are unread come from the plan's own judgement (`unread`, handed in). → { word, loud } */
-function statusOf(f, id, { unread = () => [] } = {}) {
+ *  a newest revision not deployed (loud, with the owner's next step — r7313 S5), no road, the loud «pending template, NOT held»,
+ *  staged and held, at the target, releasing, not staged. The facts that are unread and the revision's words come from the
+ *  plan's own judgement (`unread`, `revision`, handed in). → { word, loud } */
+function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deployed' ? null : `its newest revision is ${st}`) } = {}) {
   const u = unread(f);
   if (u.length) return { word: `a fact unread: ${u.join(', ')}`, loud: true };
+  const rw = revision(f.revisionStatus);
+  if (rw) return { word: rw, loud: true };
   if (!f.overrideFile || !f.hasKey) return { word: 'no road (by hand)', loud: false };
   if (f.pendingTemplate && !f.paused) return { word: 'pending template, NOT held', loud: true };
   if (f.paused && f.pendingTemplate && f.builtFor === id) return { word: 'staged and held', loud: false };
