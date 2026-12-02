@@ -433,6 +433,8 @@ try {
     const s = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: r.x, y: r.y, width: Math.min(r.w, 1500), height: Math.min(r.h, 900), scale: 1 } });
     fs.writeFileSync(path.join(SHOTS, name), Buffer.from(s.data, 'base64'));
   };
+  // the suite's waitFor answers TRUE once its expression is truthy — this scene compares the VALUE found, so its wait hands that back
+  const waitVal = async (expr, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await evalJs(expr); if (v) return v; await sleep(150); } return evalJs(expr); };
   const afterErrorScene = async (lang) => {
     const sv = `__nf_${lang}`, st = `__st_${lang}`;
     const sid = await createChat(sv, { cwd: CWD, name: `agy-notfound-${lang}`, mode: 'chat', backend: 'antigravity', model: 'gemini-4-argon-high' });
@@ -443,7 +445,7 @@ try {
     check(`⑦ ${lang}: premise — the window knows its conversation's id before the turn (its spec, backfilled from the list)`, known === true);
     liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'notfound please' }));
     const NOTICE = say(lang, 'notice', { error: NF });
-    const got = await waitFor(`(() => { const v = ${viewOf(sv)}; if (!v) return null; const t = [...v._messageList.querySelectorAll('.chat-harness-notice .chat-system-text')].map((x) => x.textContent.trim()); return t.find((x) => x === ${JSON.stringify(NOTICE)}) || null; })()`, 25000);
+    const got = await waitVal(`(() => { const v = ${viewOf(sv)}; if (!v) return null; const t = [...v._messageList.querySelectorAll('.chat-harness-notice .chat-system-text')].map((x) => x.textContent.trim()); return t.find((x) => x === ${JSON.stringify(NOTICE)}) || null; })()`, 25000);
     const notices = await evalJs(`(() => { const v = ${viewOf(sv)}; return v ? [...v._messageList.querySelectorAll('.chat-harness-notice .chat-system-text')].filter((x) => x.textContent.trim() === ${JSON.stringify(NOTICE)}).length : -1; })()`);
     const logWords = await evalJs(`(() => { const v = ${viewOf(sv)}; return !!v && [...v._messageList.querySelectorAll('.chat-msg')].some((e) => /agy-wrapper\\.log/.test(e.textContent)); })()`);
     check(`⑦ ${lang}: REAL — the vendor's NOT_FOUND ended the turn and agy exited 3 by itself: ONE notice, worded by the page from the wrapper's facts: 「${NOTICE}」 — no promise of a start, no «see agy-wrapper.log»`, got === NOTICE && notices === 1 && logWords === false, { got, notices, logWords });
@@ -451,7 +453,7 @@ try {
     let rec = null; for (let i = 0; i < 100 && !rec; i++) { rec = bsid ? recordOf(bsid) : null; if (!rec) await sleep(100); }
     check(`⑦ ${lang}: REAL — the hub kept its record on disk (exited-after-error, the vendor's words, count 1, not started)`, !!rec && rec.afterError && rec.afterError.count === 1 && !rec.afterError.startedAt && /NOT_FOUND/.test(rec.afterError.error), rec && rec.afterError);
     const ONCE = say(lang, 'once', { error: NF });
-    const note = await waitFor(`(() => { const v = ${viewOf(sv)}; const n = v && v._resumeBar && v._resumeBar.querySelector('.chat-resume-note'); return n && n.textContent.startsWith(${JSON.stringify(ONCE)}) ? n.textContent : null; })()`, 25000);
+    const note = await waitVal(`(() => { const v = ${viewOf(sv)}; const n = v && v._resumeBar && v._resumeBar.querySelector('.chat-resume-note'); return n && n.textContent.startsWith(${JSON.stringify(ONCE)}) ? n.textContent : null; })()`, 25000);
     check(`⑦ ${lang}: REAL — the stopped row reached the page and the window's bar says its ONE sentence from the record: 「${ONCE}」`, typeof note === 'string' && note.startsWith(ONCE), note);
     await shotView(sv, `agy-after-error-${lang}.png`);
     // PLANT (said): the hub's facts after the one start and a second stop SEEN by its teardown — the row's count 2, ONE message waiting refused «stopped again»
@@ -461,7 +463,7 @@ try {
     await shotView(sv, `agy-stopped-again-${lang}.png`);
     // PLANT (said): the one start's line on a live conversation's composer — the hub's line shape handed to its own setResumedBy
     const sid2 = await createChat(st, { cwd: CWD, name: `agy-started-${lang}`, mode: 'chat', backend: 'antigravity', model: 'gemini-4-argon-high' });
-    const line = sid2 ? await waitFor(`(() => { const v = ${viewOf(st)}; if (!v || !v._chatInput) return null; v._chatInput.setResumedBy({ key: ${JSON.stringify(K.started)}, params: { what: 'lane-a' }, at: Date.now(), afterError: true }); const el = v._container.querySelector('.chat-resumed-line'); return el && !el.hidden ? el.textContent : null; })()`, 15000) : null;
+    const line = sid2 ? await waitVal(`(() => { const v = ${viewOf(st)}; if (!v || !v._chatInput) return null; v._chatInput.setResumedBy({ key: ${JSON.stringify(K.started)}, params: { what: 'lane-a' }, at: Date.now(), afterError: true }); const el = v._container.querySelector('.chat-resumed-line'); return el && !el.hidden ? el.textContent : null; })()`, 15000) : null;
     const tail = say(lang, 'started', { what: 'lane-a', when: '\u0000' }).split('\u0000')[1];
     check(`⑦ ${lang}: PLANT — the one start's line, drawn by the composer's own renderer: «…${tail}»`, typeof line === 'string' && line.endsWith(tail) && line.length > tail.length, line);
     await shotView(st, `agy-started-once-${lang}.png`);
