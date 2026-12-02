@@ -548,7 +548,9 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (bindIds.length) this.sidebar?._registerPendingTaskBind?.(msg.sessionId, bindIds, { notId: fork ? (backendSessionId || resumeId || null) : null });
         if (msg.mode === 'chat' || sessionMode === 'chat') {
           const chatView = new ChatView(winInfo, this.ws, msg.sessionId, this);
+          chatView._saidShown = true;   // C2: the hub counts the creating page as showing the window it opened
           this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
+          chatView._noteShownWord?.(msg);   // C2: a hub that reads view-shown said so on `created`; a hider applied at birth is said
           this._mobileNav?.updateTitle?.();   // the top bar's search door follows the conversation now on show (its view is registered after its window became active — a view-only window's magnifier stayed off; lane mask-value-shape)
           // Commanded-at-spawn effort (the CLI never reports effort back, so
           // the commanded value is the display source — same as the server's
@@ -1087,7 +1089,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (msg.mode === 'chat' || isChat) {
           const chatView = new ChatView(winInfo, this.ws, serverId, this);
           if (shown === false) chatView._restoredHidden = true;   // STAGE B: the restore held this window off-screen — its view waits for the restore's chain step before it judges itself displayed
-          this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
+          chatView._saidShown = shown !== false;   // C2: the first attach's own word
+          this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); chatView._noteShownWord?.(msg);   // C2: the first attach's own word, then the hub's shownWord (a hider applied meanwhile is said) // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
           this._mobileNav?.updateTitle?.();   // the top bar's search door follows the conversation now on show (its view is registered after its window became active — a view-only window's magnifier stayed off; lane mask-value-shape)
           if (msg.messages?.length) {
             // The attach payload IS the meta (2.368.4): this hand-copied key

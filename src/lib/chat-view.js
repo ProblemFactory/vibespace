@@ -1498,6 +1498,7 @@ class ChatView {
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
         if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
+        this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
         if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: a re-attach whose history waits on the reader
         else this._historyLoadedNow(msg);   // B-a60e (r2439 (2)): a rollout found absent ends in its final word
       } else if (msg.type === 'history-ready' && msg.sessionId === sessionId) {
@@ -3343,6 +3344,7 @@ class ChatView {
     // and its slot is cancelled (perf ⑤b): no displayed window ever shows
     // stale content longer than it would without the queue.
     if (!on && this.app?._reconnectQueue?.take(this)) this._runQueuedReattach('unhide');
+    this._sayShown(!on);   // C2 (stage C): a hub that reads it learns the window stopped / started being shown
   }
 
   _clearResumeRetail() {
@@ -3995,6 +3997,20 @@ class ChatView {
     this._historyLineSay(t('Loading its saved history…'));
     this._reaskEvent({ type: 'due' });
     return true;
+  }
+  /** C2 OF STAGE C (memo 2): THE PAGE SAYS WHEN A WINDOW STARTS OR STOPS BEING SHOWN — to a hub that reads it (its `attached` said
+   *  `shownWord`; an older hub hears nothing). The attach's own word is the first value (`_saidShown`, set where the attach is sent);
+   *  each change after it is one `view-shown` frame; a closed window says «not shown» (dispose). A view-only window says nothing. */
+  _sayShown(shown) {
+    shown = !!shown;
+    if (!this._hubShownWord || this._readOnly || this._disposedSaid || !this.sessionId || this._saidShown === shown) return;
+    this._saidShown = shown;
+    try { this.ws?.send?.({ type: 'view-shown', sessionId: this.sessionId, shown }); } catch { }
+  }
+  /** the answer of an attach: does this hub read `view-shown`? — and what the page shows NOW, if it changed while the attach flew */
+  _noteShownWord(msg) {
+    this._hubShownWord = !!(msg && msg.shownWord === true);
+    if (this._hubShownWord) this._sayShown(!this._suspended);
   }
   /** STAGE B (r7043): a view whose history the hub kept back (`not_shown`) is ON SCREEN — it asks ONCE (a shown attach) with its line;
    *  the answer with the history removes the line (_historyLoadedNow), a second `not_shown` asks nothing more */
@@ -7481,6 +7497,7 @@ class ChatView {
     this._liveAttachId = attachId;
     const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
     if (this._suspended) this._historyShowAsked = false;   // STAGE B: a hidden ask supersedes a shown one (its late answer is dropped by its id) — the next show asks again
+    this._saidShown = !this._suspended;   // C2: this attach's own word is the hub's first value
     // …unless an op this view was handed FAILED to apply (perf r1): the
     // watermark then no longer means "everything up to here is on screen", so
     // the resume asks for no seq — the server answers the full rung and the
@@ -9294,6 +9311,7 @@ class ChatView {
     try { this._outboxOff?.(); } catch { } // lane outbox-session-chip: the chip stops hearing the outbox feed
     try { this._needsCards?.stop(); } catch { } // lane chat-needs-you-card
     try { this._signInCard?.destroy(); } catch { } // lane door-signin-card
+    try { this._sayShown(false); } catch { } this._disposedSaid = true;   // C2: a closed window is not shown — said once, then nothing more
     this._disposed = true;
     this._connNotice?.dispose();
     try { this.app?._reconnectQueue?.cancel(this); } catch { } // a disposed view never takes its reconnect slot (perf ⑤b)

@@ -752,7 +752,7 @@ export function installSidebarRail(Sidebar) {
     _serverMemoryHtml(c, fmt) {
       const v = censusRows(c);
       if (!v) return '';
-      const row = (label, bytes, sub) => `<span class="sys-mem-name">${escHtml(label)}</span><span class="sys-mem-mb">${escHtml(bytes == null ? '—' : fmt(bytes))}</span><span class="sys-mem-sub">${escHtml(sub || '')}</span>`;
+      const row = (label, bytes, sub, said = null) => `<span class="sys-mem-name">${escHtml(label)}</span><span class="sys-mem-mb">${escHtml(said != null ? said : bytes == null ? '—' : fmt(bytes))}</span><span class="sys-mem-sub">${escHtml(sub || '')}</span>`;   // `said`: a value in its own unit (C2's weights)
       const used = (r) => (r.used != null ? tr(MEMORY_WORDS.used, { used: fmt(r.used) }) : '');
       const out = [`<div class="usage-section-title">${escHtml(tr(MEMORY_WORDS.title))}</div>`, '<div class="sys-mem">'];
       for (const r of v.rows) {
@@ -762,9 +762,14 @@ export function installSidebarRail(Sidebar) {
         for (const w of v.workers) out.push(`<div class="sys-mem-row sys-mem-worker">${row(w.name, w.bytes, w.unknown ? tr(MEMORY_WORDS.unknown) : used(w))}</div>`);
         out.push('</details>');
       }
-      if (v.caches && v.caches.length) { // B-9428: each bounded cache inside the main heap, by name, against its ceiling
-        out.push(`<details class="sys-mem-fold"${this._railMemOpen ? ' open' : ''}><summary class="sys-mem-row sys-mem-caches">${row(tr(MEMORY_WORDS.caches), v.caches.reduce((t, x) => t + (x.kind === 'arraybuffers' ? 0 : x.bytes || 0), 0), '')}</summary>`); // the main heap's share only (ArrayBuffers live in External)
-        for (const x of v.caches) out.push(`<div class="sys-mem-row sys-mem-worker">${row(x.name, x.bytes, `${x.count} ${x.unit}${x.ceiling ? ' · ≤ ' + fmt(x.ceiling) : ''}${x.kind === 'arraybuffers' ? ' · ArrayBuffers' : ''}${x.over ? ' · OVER' : ''}`)}</div>`);
+      if ((v.caches && v.caches.length) || c.histories) { // B-9428: each bounded cache inside the main heap, by name, against its ceiling
+        out.push(`<details class="sys-mem-fold"${this._railMemOpen ? ' open' : ''}><summary class="sys-mem-row sys-mem-caches">${row(tr(MEMORY_WORDS.caches), (v.caches || []).reduce((t, x) => t + (x.kind === 'arraybuffers' ? 0 : x.bytes || 0), 0), '')}</summary>`); // the main heap's share only (ArrayBuffers live in External)
+        for (const x of v.caches || []) out.push(`<div class="sys-mem-row sys-mem-worker">${row(x.name, x.bytes, `${x.count} ${x.unit}${x.ceiling ? ' · ≤ ' + fmt(x.ceiling) : ''}${x.kind === 'arraybuffers' ? ' · ArrayBuffers' : ''}${x.over ? ' · OVER' : ''}`)}</div>`);
+        // C2 (stage C, r7676): lane lg-rewind's weight of the loaded histories (src/history-weight.js — characters fed, never bytes: never
+        // summed above) and the part a release would let go first (src/shown-clock.js offScreenPart, beside it on GET /api/sysinfo)
+        const h = c.histories, off = c.historiesOff, mi = (n) => ((Number(n) || 0) / 1048576).toFixed(1) + ' Mi';
+        if (h) out.push(`<div class="sys-mem-row sys-mem-worker">${row('chat histories loaded', null, `${h.loaded} conversations · characters${h.ceiling ? ' · ≤ ' + mi(h.ceiling) + (h.proposed ? ' proposed' : '') : ''}`, mi(h.loadedChars))}</div>`);
+        if (h && off) out.push(`<div class="sys-mem-row sys-mem-worker">${row('chat histories off screen', null, `${off.conversations} conversations · characters · off screen ${off.floorMin} min or more`, mi(off.chars))}</div>`);
         out.push('</details>');
       }
       out.push('</div>', `<div class="empty-hint empty-hint-inline sys-mem-note">${escHtml(tr(v.note.words, { anon: v.note.anon != null ? fmt(v.note.anon) : '' }))}</div>`);

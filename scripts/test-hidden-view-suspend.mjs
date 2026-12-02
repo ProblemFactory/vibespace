@@ -1027,5 +1027,44 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   else { const R = probes(PCV.prototype, { historyNotLoaded: 'not_shown' }); ok(`⑦ STAGE B RED control (M3, a copy without the ring-slab check): the hidden window asks the turn map and the gap probe (${R.fetches.length} fetch, ${R.gaps} probe)`, R.fetches.length === 1 && R.gaps === 1, JSON.stringify(R)); }
 }
 
+// ── 8. C2 OF STAGE C (memo 2's «budget» unit 2): THE PAGE SAYS WHEN A WINDOW STARTS OR STOPS BEING SHOWN ──
+// To a hub whose answer said `shownWord` (an older hub hears nothing): the attach's own word first, then one `view-shown` frame per
+// change (every hider of the reason set), a closed window «not shown» once. RED: a copy whose suspend says nothing.
+console.log('— C2: the page\'s view-shown word');
+{
+  const cvSrc = read('src/lib/chat-view.js'), slSrc = read('src/lib/session-lifecycle.js');
+  const shownView = (proto, { word = true, said = true } = {}) => {
+    const v = mkView({ proto }), sent = [];
+    Object.assign(v, { sessionId: 'sess-c2', _readOnly: false, ws: { send: (m) => sent.push(m) }, _saidShown: said, _sent: sent });
+    v._noteShownWord({ type: 'attached', ...(word ? { shownWord: true } : {}) });
+    return v;
+  };
+  const words = (v) => v._sent.filter((m) => m.type === 'view-shown').map((m) => m.shown);
+  const A = shownView(ChatView.prototype);
+  const atAnswer = words(A).length;
+  A.setHidden('minimized', true); A.setHidden('tab', true); A.setHidden('minimized', false); A.setHidden('tab', false); A._clearResumeRetail();
+  const afterCycle = words(A);
+  A._sayShown(false); A._disposedSaid = true; A._sayShown(true);
+  ok('⑧ C2: a view shown by its attach says nothing at the answer; hidden by two hiders in turn and shown again it says ONE «not shown» and ONE «shown» (the reason set\'s edges, not each hider)',
+    atAnswer === 0 && afterCycle.join() === 'false,true', JSON.stringify(afterCycle));
+  ok('⑧ C2: a closed window says «not shown» once and nothing after it', words(A).join() === 'false,true,false', JSON.stringify(words(A)));
+  const O = shownView(ChatView.prototype, { word: false }); O.setHidden('minimized', true); O.setHidden('minimized', false); O._clearResumeRetail();
+  ok('⑧ C2: to an OLDER hub (no shownWord in its answer) the page says nothing', words(O).length === 0, JSON.stringify(words(O)));
+  const Hn = mkView(); const sentH = []; Object.assign(Hn, { sessionId: 'sess-c2h', _readOnly: false, ws: { send: (m) => sentH.push(m) }, _saidShown: true });
+  Hn.setHidden('minimized', true);   // hidden while its attach flew: the hub still holds «shown» from the attach's word
+  Hn._noteShownWord({ type: 'attached', shownWord: true });
+  ok('⑧ C2: a window hidden while its attach flew says «not shown» at the answer (the hub held the attach\'s word)', sentH.filter((m) => m.type === 'view-shown').map((m) => m.shown).join() === 'false', JSON.stringify(sentH));
+  const RO = shownView(ChatView.prototype); RO._readOnly = true; RO.setHidden('minimized', true);
+  ok('⑧ C2: a view-only window says nothing (no live conversation to weigh)', words(RO).length === 0);
+  ok('⑧ C2 (wiring): the restore\'s first attach and a re-attach carry the attach\'s own word into _saidShown; a created window counts as shown; dispose says «not shown»',
+    slSrc.includes("chatView._saidShown = shown !== false;   // C2: the first attach's own word\n          this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); chatView._noteShownWord?.(msg);") && slSrc.includes('chatView._saidShown = true;   // C2')
+    && cvSrc.includes('    this._saidShown = !this._suspended;   // C2: this attach\'s own word is the hub\'s first value') && cvSrc.includes("try { this._sayShown(false); } catch { } this._disposedSaid = true;")
+    && cvSrc.includes('        this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page\'s state now)'));
+  let RCV2 = null, err2 = null;
+  try { ({ ChatView: RCV2 } = await import(mutantCopies('c2-say', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    this._sayShown(!on);   // C2 (stage C): a hub that reads it learns the window stopped / started being shown\n', '', 'c2-no-say'), 'c2-no-say', { esm: true }))); } catch (e) { err2 = String(e && e.message || e); }
+  if (!RCV2) ok('⑧ C2 RED control: the copy could not be built — the control is not the control it says', false, err2);
+  else { const R2 = shownView(RCV2.prototype); R2.setHidden('minimized', true); ok(`⑧ C2 RED control (a suspend that says nothing): the hub would hold a hidden window as shown (${words(R2).length} words)`, words(R2).length === 0); }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

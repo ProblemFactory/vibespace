@@ -1974,6 +1974,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
           session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
           activeSessions.set(id, session);
+          if (sessionMode === 'chat' && ws && typeof ws.send === 'function') require('./shown-clock.js').noteShown(session, ws, true, Date.now());   // C2 (stage C): the creating page shows the window it opened
           // the B-f276 remainder, its read r3 (M4): a pin this create OWED may have been judged while it was still spawning (the read
           // landed in its awaits: the keeper's hook found no session holding the key) — the session takes the keeper's answer now and
           // its record keeps no facts to re-judge; still owed (held), the hook finds it from here on
@@ -2331,6 +2332,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
           ws.send(JSON.stringify({
             type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, reqId: data.reqId || undefined,
+            ...(sessionMode === 'chat' ? { shownWord: true } : {}),   // C2 (stage C): this hub reads the page's view-shown frames
             // POST-FACTO billing truth (B-f531): what the spawn ACTUALLY
             // resolved to — the client persists/labels from this, never from
             // the requested intent (the badge-vs-reality split class)

@@ -910,6 +910,43 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       })();
       ok(twin.len > 65536 && twin.at > 0 && twin.at < 4000 && twin.messages > 0 && twin.full === 0,
         `STAGE B — r7403 (2), the heavy read's premise: a hidden window's answer carrying its ring (${twin.messages} messages) is a frame over 64 KB (${twin.len} bytes) whose cause stands in its first 4000 bytes (at ${twin.at}) — where test-boot-resume-shape reads it`, JSON.stringify(twin));
+      // ── C2 OF STAGE C (memo 2's «budget» unit 2; r7067 «C2 stands»): THE HUB LEARNS WHAT IS ON SCREEN — the shown clock on the real
+      // attach. The first value is the attach's OWN word; the END of a showing is stamped on every way out: the page's view-shown false, the
+      // socket closing while showing, a replacing attach that says hidden. A word from a socket not attached is ignored; an older page's
+      // shown:false (no caps word) is shown. RED: a copy whose close handler forgets the clock — the closed page's showing never ends
+      const HWm = require(path.join(REPO, 'src/shown-clock.js'));   // r7676: the shown clock's own file
+      const clockScene = async (WSHx, tag) => {
+        LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+        const R = rigB(WSHx, 1, tag), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect(), B = R.connect();
+        const st = () => ({ shown: HWm.shownNow(s), end: s._shown ? s._shown.endAt : 0 });
+        const out = {};
+        A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS }));
+        await until(() => R.attached(A, sid).length === 1, 4000);
+        out.word = (R.attached(A, sid)[0] || {}).shownWord === true; out.a = st();
+        const t1 = Date.now(); A.h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: false })); await turns(5);
+        out.hidden = st(); out.hiddenEnd = out.hidden.end >= t1;
+        A.h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: true })); await turns(5); out.again = st();
+        const t2 = Date.now(); A.sock.readyState = 3; try { A.h.close && A.h.close(); } catch { } await turns(5);
+        out.closed = st(); out.closedEnd = out.closed.end >= t2;
+        B.h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: true })); await turns(5); out.unattached = st();
+        B.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 2, caps: SHOW_CAPS }));
+        await until(() => R.attached(B, sid).length === 1, 4000); out.bShown = st();
+        const t3 = Date.now(); B.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 3, caps: SHOW_CAPS, shown: false }));
+        await until(() => R.attached(B, sid).length === 2, 4000); out.replaced = st(); out.replacedEnd = out.replaced.end >= t3;
+        const C = R.connect(); C.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 4, caps: ['op-seq'], shown: false }));
+        await until(() => R.attached(C, sid).length === 1, 4000); out.older = st();
+        return out;
+      };
+      const K = await clockScene(WSH, 'clock');
+      ok(K.word && K.a.shown && !K.hidden.shown && K.hiddenEnd && K.again.shown,
+        'C2 (the real attach): a page\'s attach is shown by its own word, and its answer says the hub reads view-shown (shownWord); the page\'s view-shown false ends the showing (its end stamped), true starts it again', JSON.stringify(K));
+      ok(!K.closed.shown && K.closedEnd && !K.unattached.shown,
+        'C2: the socket CLOSING while it showed the conversation ends the showing (its end stamped at the close); a view-shown from a socket not attached to it is ignored', JSON.stringify({ closed: K.closed, unattached: K.unattached }));
+      ok(K.bShown.shown && !K.replaced.shown && K.replacedEnd && K.older.shown,
+        'C2: an attach of the same socket that says hidden REPLACES a shown one — the showing ends then; an older page\'s shown:false (no caps word) is shown', JSON.stringify({ bShown: K.bShown, replaced: K.replaced, older: K.older }));
+      const noGone = copy('c2-no-gone', [['          SHOWN.noteGone(session, ws, Date.now());   // C2: the socket closing while it showed the conversation ends that showing\n', '          /* C2 RED: the close forgets the clock */\n']]);
+      const KR = await clockScene(noGone, 'clock-red');
+      ok(KR.closed.shown === true, 'RED CONTROL (a close handler that forgets the clock): the closed page still «shows» the conversation — a release would never see it go off screen', JSON.stringify(KR.closed));
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }
 
@@ -1648,6 +1685,60 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   ok(/msg\.noticeKind === 'notices-dropped'/.test(rend) && /t\('\{n\} earlier VibeSpace notices of this conversation were not kept', \{ n \}\)/.test(rend) && zh.includes('"{n} earlier VibeSpace notices of this conversation were not kept": "这个对话较早的 {n} 条 VibeSpace 提示没有保留"') && ja.includes('"{n} earlier VibeSpace notices of this conversation were not kept":'),
     'C1: the page draws the counted line by its number in this device\'s language (en / zh / ja)');
+}
+
+// ── C2 OF STAGE C (主开发 r7043 / r7047 / r7067; RE-FORMED r7676 on lane lg-rewind's weight): THE HUB LEARNS WHAT IS ON SCREEN, INERT ─
+// PURE src/shown-clock.js (the shown clock, the held verdict, the off-screen part). THE WEIGHT IS LANE lg-rewind's (src/history-weight.js
+// recordWeight / historyCensus, MessageWindow.fedChars — their legs: test-memory-census §7): C2 hands their census the «off» sessions
+// only, and keeps no weight, no census row and no budget of its own. Each leg with its red (a mutant copy that forgets the piece).
+{
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored } = await import('./scratch.mjs');
+  const MC2 = mutantCopies('c2-shown', REPO);
+  const SC = require(path.join(REPO, 'src/shown-clock.js'));
+  const HW = require(path.join(REPO, 'src/history-weight.js'));   // lane lg-rewind's weight (read, never changed)
+  // ① THE MUST (memo 2's skeptic): a window shown for TWO HOURS and hidden ONE MINUTE ago is one minute off screen — held, never released;
+  // the end of a showing is its own time; two pages: one hiding keeps it shown while the other shows it
+  const T0 = 1_800_000_000_000, H2 = 2 * 3600 * 1000, M1 = 60 * 1000;
+  const clock = (SCx) => {
+    const s = {}; SCx.noteShown(s, 'page-a', true, T0); SCx.noteShown(s, 'page-a', false, T0 + H2);
+    const s2 = {}; SCx.noteShown(s2, 'a', true, T0); SCx.noteShown(s2, 'b', true, T0 + 10); SCx.noteShown(s2, 'a', false, T0 + 20);
+    const mid = SCx.shownNow(s2); SCx.noteGone(s2, 'b', T0 + 30);
+    return { off: SCx.offScreenFor(s, T0 + H2 + M1), verdict: SCx.heldVerdict(s, T0 + H2 + M1), late: SCx.heldVerdict(s, T0 + H2 + 11 * M1), mid, end2: s2._shown.endAt, never: SCx.offScreenFor({}, T0) };
+  };
+  const C0 = clock(SC);
+  ok(C0.off === M1 && C0.verdict === 'recent' && C0.late === 'off' && C0.mid === true && C0.end2 === T0 + 30 && C0.never === null,
+    'C2 THE MUST: a window shown for two hours and hidden one minute ago is ONE MINUTE off screen — held («recent»), off only past the ten-minute floor; one of two pages hiding leaves it shown; the end is the last page\'s; a conversation no page has shown is «unknown», never «off for ever»', JSON.stringify(C0));
+  const scSrc = fs.readFileSync(path.join(REPO, 'src/shown-clock.js'), 'utf8');
+  const SCR = require(MC2.write('src/shown-clock.js', anchored(scSrc, '  if (was && !is) c.endAt = Number(now) || 0;', '  if (was && !is) c.endAt = c.startAt;   // C2 RED: the end read off the start', 'c2-end-from-start'), 'c2-end-from-start'));
+  const CR = clock(SCR);
+  ok(CR.verdict === 'off' && CR.off === H2 + M1, `RED CONTROL (the showing's end read off its START): the window shown two hours and hidden one minute ago counts ${Math.round(CR.off / 60000)} minutes off screen — «${CR.verdict}», a release would take it`, JSON.stringify(CR));
+  // ② THE OFF-SCREEN PART, weighed by THEIR count: five loaded conversations, one of each holding (shown / a turn running / a question
+  // waiting / shown within the floor / off screen), one not loaded: lg-rewind's historyCensus handed the «off» one only
+  const now = T0 + H2;
+  const mk = (w, { shown = false, endAgo = null, running = false, asking = false, loaded = true } = {}) => {
+    const s = { _historyLoaded: loaded, _isStreaming: running, _normalizer: { fedChars: w, pendingAsks: () => (asking ? [{ id: 'q' }] : []) } };
+    if (shown) SC.noteShown(s, 'p', true, now - 1000); else if (endAgo != null) { SC.noteShown(s, 'p', true, now - endAgo - 1000); SC.noteShown(s, 'p', false, now - endAgo); }
+    return s;
+  };
+  const map = new Map([['a', mk(100, { shown: true })], ['b', mk(200, { running: true, endAgo: 3600e3 })], ['c', mk(300, { asking: true, endAgo: 3600e3 })], ['d', mk(400, { endAgo: M1 })], ['e', mk(500, { endAgo: 11 * M1 })], ['f', mk(9999, { loaded: false })]]);
+  const handed = []; const spy = (ss) => { const list = [...ss]; handed.push(list.length); return HW.historyCensus(list); };
+  const part = SC.offScreenPart(map.values(), now, spy), all = HW.historyCensus(map.values());
+  const before = [...map.values()].map((x) => [x._historyLoaded, x._normalizer]);
+  ok(part.conversations === 1 && part.chars === 500 && part.floorMin === 10 && handed.join() === '1' && all.loadedChars === 1500 && SC.offScreenPart(map.values(), now, null) === null
+    && [...map.values()].every((x, i) => x._historyLoaded === before[i][0] && x._normalizer === before[i][1]),
+    `C2 THE OFF-SCREEN PART: lg-rewind's census handed the one «off» conversation only — ${part.chars} characters of ${all.loadedChars} loaded (shown, running, asking, recent held); INERT: nothing is let go; no census handed, no part`, JSON.stringify({ part, handed, all: all.loadedChars }));
+  const PR = require(MC2.write('src/shown-clock.js', anchored(scSrc, "heldVerdict(s, now, factsOf(s)) === 'off'", "heldVerdict(s, now, factsOf(s)) !== 'shown'   /* C2 RED: every conversation not shown counted off */", 'c2-off-not-shown'), 'c2-off-not-shown'));
+  const partR = PR.offScreenPart(map.values(), now, HW.historyCensus);
+  ok(partR.conversations === 4 && partR.chars === 1400, `RED CONTROL (a part that counts every conversation not on screen): a running turn, a waiting question and a window hidden a minute ago weighed as «off» — ${partR.conversations} conversations, ${partR.chars} characters`, JSON.stringify(partR));
+  // ③ NO SECOND WEIGHT, NO SECOND CENSUS, NO BUDGET of C2's own: the shown clock exports none; the sampler's caches list is the release's;
+  // the System window reads lg-rewind's histories field and the part beside it on GET /api/sysinfo
+  const srvSrc = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), railSrc = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-rail.js'), 'utf8');
+  ok(SC.OFF_SCREEN_FLOOR_MS === 10 * 60 * 1000 && !Object.keys(SC).some((k) => /BUDGET|WEIGHT|textWeight|census/i.test(k)) && !/\brequire\(/.test(scSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')),
+    'C2: the shown clock is PURE (it requires nothing — their census is handed in) and holds no weight, no census and no budget (the ten-minute floor only)', JSON.stringify(Object.keys(SC)));
+  ok(srvSrc.includes("historiesOff: require('./src/shown-clock.js').offScreenPart(activeSessions.values(), Date.now(), require('./src/history-weight.js').historyCensus)") && !srvSrc.includes('history-census')
+    && railSrc.includes("const h = c.histories, off = c.historiesOff") && railSrc.includes("row('chat histories loaded', null,") && railSrc.includes("row('chat histories off screen', null,"),
+    'C2 (wiring): GET /api/sysinfo hands the off-screen part beside the census\'s histories field; the System window draws both as characters (never summed into the caches\' heap bytes)');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -12,6 +12,7 @@ const { createWsHeartbeat } = require('./server/ws-heartbeat');
 const { readOffLoop, ATTACH_ACK_MS } = require('./attach-read'); // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits
 const BULK = require('./bulk-read');   // B-cd4b: the bulk mark's ONE place (isBulk / replied at the doors / personAct)
 const LOAD_LINE = require('./server/load-line.js');   // r6974 THE LOAD LINE: at most two conversations hub-wide between «history read asked» and «rebuild settled»
+const SHOWN = require('./shown-clock.js');   // C2 of stage C: the shown clock (which page sockets show a conversation; when the last showing ENDED)
 const { addressableId } = require('./claude-lock-capture');   // the id a live session may be addressed by (a pending fork's borrowed id is nobody's)
 const { listCodexThreads } = require('./codex-session-store');
 const { findCodexSessionJsonlPath, extractCodexThreadMeta } = require('./adapters/codex');
@@ -1670,6 +1671,11 @@ function registerWsHandler(wss, ctx) {
           break;
         }
 
+        case 'view-shown': {   // C2 of stage C: the page says a window of this conversation started or stopped being shown (hidden, or closed) — the shown clock; no reply
+          const s = activeSessions.get(data.sessionId);
+          if (s && s.mode === 'chat' && s.clients && s.clients.has(ws)) SHOWN.noteShown(s, ws, data.shown === true, Date.now());
+          break;
+        }
         case 'view-close': { try { require('./session-store').dropJsonlView(ws, data.sessionId); } catch { } break; } // B-360d (A) r1374: a history window closed — its tail's hold goes with it
         // ROW B-422c (主开发 r1461 (3)): THE PAGE'S RE-ASK OF A HISTORY ANSWERED «NOT LOADED», CHEAP. The reader reads again — the warm,
         // then the read (off the loop; a refused file answered from memory) — and NOTHING is rebuilt: still «not loaded» ⇒ the door and
@@ -1910,6 +1916,7 @@ function registerWsHandler(wss, ctx) {
             // once `attached` is written below).
             session.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data) });
             attachedSessions.add(data.sessionId);
+            if (session.mode === 'chat') SHOWN.noteShown(session, ws, !(data.shown === false && (clientCaps(data) || []).includes(HISTORY_ON_SHOW)), Date.now());   // C2: the first value is the attach's OWN word (no default of «not shown»); a hidden attach replacing a shown one is a way out of shown
             if (session.mode === 'chat') {
               // Remote session: pull its transcript into the local cache BEFORE
               // the first history load, so pre-resume history renders and the
@@ -2216,6 +2223,7 @@ function registerWsHandler(wss, ctx) {
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
+                shownWord: true,   // C2: this hub reads the page's `view-shown` frames (an older hub never says so: the page sends none)
               };
               // + `opSeq` on both rungs (the capability advert: the last seq this
               // socket is current to), then the replay OR the slab. Written to
@@ -2522,6 +2530,7 @@ function registerWsHandler(wss, ctx) {
       for (const sid of attachedSessions) {
         const session = activeSessions.get(sid);
         if (session) {
+          SHOWN.noteGone(session, ws, Date.now());   // C2: the socket closing while it showed the conversation ends that showing
           session.clients.delete(ws);
           resizeSessionToMin(session, sid);
         }

@@ -52,7 +52,7 @@ for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace'
 const chromeDir = scratch('ui-fit-chrome');
 const stubDir = path.join(root, 'stub');
 const CWD = path.join(stubDir, 'work');
-const SHOTS = arg('--shots') ? path.resolve(arg('--shots')) : scratch('ui-fit-shots');
+const SHOTS = arg('--shots') ? path.resolve(arg('--shots')) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'ui-fit-chrome') : scratch('ui-fit-shots');   // the kit's shots flag (r7351) hands VS_UI_SHOTS_DIR
 for (const d of [stubDir, CWD, SHOTS]) fs.mkdirSync(d, { recursive: true });
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 let pass = 0, fail = 0;
@@ -175,6 +175,17 @@ const openRail = async (id) => {
   for (let k = 0; k < 2; k++) { if (await evalJs(`!!(app.sidebar.isOpen && app.sidebar._activeTab === ${JSON.stringify(id)})`)) break; await press(`.rail-item[data-rail="${id}"]`); await sleep(400); }
   return evalJs(`!!(app.sidebar.isOpen && app.sidebar._activeTab === ${JSON.stringify(id)})`);
 };
+// C2 OF STAGE C (memo 2): the System column's memory list — both folds opened by a real press (the workers fold carries the open state
+// the 5 s refresh keeps), then the loaded chat histories' two rows read: a WEIGHT in characters («… Mi», «characters»), never MB
+const openMemFolds = async () => {
+  for (const sel of ['.sys-mem-fold > summary.sys-mem-workers', '.sys-mem-fold > summary.sys-mem-caches']) {
+    const open = await evalJs(`(() => { const s = document.querySelector('#all-sessions-list ${sel}'); return s ? s.parentElement.open : null; })()`);
+    if (open === false) { await press(`#all-sessions-list ${sel}`); await sleep(400); }
+  }
+  await evalJs(`(() => { const r = [...document.querySelectorAll('#all-sessions-list .sys-mem-row')].find((x) => ((x.querySelector('.sys-mem-name') || {}).textContent || '').startsWith('chat histories')); if (r) r.scrollIntoView({ block: 'center' }); return !!r; })()`); await sleep(300);   // the picture shows the two rows (the list is longer than the window)
+  return evalJs(`[...document.querySelectorAll('#all-sessions-list .sys-mem-row')].map((r) => ({ name: (r.querySelector('.sys-mem-name') || {}).textContent || '', mb: (r.querySelector('.sys-mem-mb') || {}).textContent || '', sub: (r.querySelector('.sys-mem-sub') || {}).textContent || '', drawn: r.getClientRects().length > 0 })).filter((r) => r.name.startsWith('chat histories'))`);
+};
+const memRowsRead = (mr) => Array.isArray(mr) && mr.length === 2 && mr.every((r) => r.drawn && r.mb.endsWith(' Mi') && r.sub.includes('characters') && r.sub.includes('conversations'));
 const UNDO_ROW = `.btn-bar, .rail-panel .agent-actions, .rail-row, .rail-row > .rail-row-ctl { flex-wrap: nowrap !important; } .btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button { white-space: normal !important; flex: 0 1 auto !important; }`;
 
 try {
@@ -207,6 +218,7 @@ try {
         check(`① «agents» at ${w}: every census fold stands on its OWN full row — its left and width its id row's content box, CLOSED (${rowsClosed.n - rowsClosed.bad.length} of ${rowsClosed.n}) and OPEN (${rowsOpen.n - rowsOpen.bad.length} of ${rowsOpen.n})`, rowsClosed.n > 0 && !rowsClosed.bad.length && rowsOpen.n > 0 && !rowsOpen.bad.length, { rowsClosed, rowsOpen });
         check(`① «agents» at ${w}: the census folds («found by your shell at …») opened by a real press (${fo.opened} of ${fo.n}) — measured OPEN`, fo.n > 0 && fo.opened === fo.n, fo);
       }
+      if (id === 'system') { await waitFor(`!!document.querySelector('#all-sessions-list .sys-mem-fold')`, 10000); const mr = await openMemFolds(); check(`C2: «system» at ${w}: the memory list draws the loaded chat histories' two rows as a WEIGHT (characters, «Mi»), never MB — ${(mr || []).map((r) => r.name + ' ' + r.mb).join(' · ')}`, memRowsRead(mr), mr); }
       const f = await evalJs(FIT_FACTS('#all-sessions-list'));
       await shot(`rail-${id}.${w}.png`);
       check(`① «${id}» at a ${w} px sidebar (${sw} px drawn, its column ${f && f.w} px): it reads — ${f ? f.controls + ' controls' : 'no column'}`, reads(f), f);
@@ -336,6 +348,19 @@ try {
     const red = await evalJs(BAR);
     check('⑤ RED CONTROL: the plant is in place (the notice inside the bar, as the release drew it) — and the own-row leg reads it red', plant === true && !!red && red.inBar && !(red.shown && !red.inBar && red.below && red.rows === 1), { plant, red });
   } else check('⑤ the editor opened the file', false);
+  // C2 (r7403 (1)): the same System column in ENGLISH — its own language script for one load, then taken away
+  {
+    const enId = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('vibespace.lang', 'en'); } catch {}" }))?.identifier;
+    await desk();   // the walk before it ended at a phone's size (⑤ 390 × 844): the desktop's rail again
+    await evalJs(`localStorage.setItem('sidebarWidth', '260'); true`); await load();
+    if (await openRail('system')) {
+      await waitFor(`!!document.querySelector('#all-sessions-list .sys-mem-fold')`, 10000); await sleep(800);
+      const mr = await openMemFolds(); await shot('rail-system.en.260.png');
+      const lang = await evalJs(`(document.querySelector('#all-sessions-list .sys-mem-caches .sys-mem-name') || {}).textContent || ''`);
+      check(`C2: the System column in English («${lang}»): the loaded chat histories' two rows drawn as a weight — ${(mr || []).map((r) => r.name + ' ' + r.mb + ' (' + r.sub + ')').join(' · ')}`, lang === 'Caches in the main heap' && memRowsRead(mr), mr);
+    } else check('C2: the System column opens (English)', false);
+    if (enId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: enId });
+  }
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 5));
 } catch (e) {
   check('the suite ran to its end', false, String(e && e.stack || e));
