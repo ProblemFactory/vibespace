@@ -62,6 +62,7 @@ async function lastRecordOf(fp) {
 }
 /** A repair or a migration of THIS process rewrote anchors files under `dir`: every store over it reads its kept last lines
  *  again (off the loop); until that read lands, lastAnchor answers as before it (a whole read). */
+const _unreadSaid = new Set();   // r7436 (2): «<file>|<cause>» already said — a lasting fault is said once, not at every sweep
 function noteAnchorsRewritten(dir) {
   const set = _storesByDir.get(path.resolve(String(dir || '')));
   if (!set) return 0;
@@ -94,10 +95,22 @@ class UsageAnchors {
       // r1976 (d): a missing folder is no anchors yet; any other listing error leaves the store NOT ready (thrown: the next sweep primes again),
       // never an empty store marked ready (every identity would read as fresh and append its last line again)
       try { names = (await fs.promises.readdir(this.dir)).filter((f) => /^anchors-.*\.ndjson$/.test(f)); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; names = []; }
-      for (const name of names) kept.set(name, await lastRecordOf(path.join(this.dir, name)));
+      // r7436 (2): ONE FILE THAT CANNOT BE READ FOR GOOD MUST NOT STOP THE STORE FOR EVER — a short read (the file moved under it)
+      // rejects this prime (the next sweep primes again); any other fault (EIO, EACCES, a folder by the name) makes THAT file «not read»,
+      // said once a file and cause: the others are read and the store is ready; lastAnchor reads that one whole at each ask, as before a prime
+      const unread = new Set();
+      for (const name of names) {
+        try { kept.set(name, await lastRecordOf(path.join(this.dir, name))); }
+        catch (e) {
+          if (e && e.code === 'ESHORTREAD') throw e;
+          unread.add(name);
+          const said = `${name}|${(e && e.code) || 'error'}`;
+          if (!_unreadSaid.has(said)) { _unreadSaid.add(said); console.warn(`[usage-anchors] ${name} could not be read (${(e && e.code) || (e && e.message) || e}) — not read: the store is ready without it; its last record is read whole when asked`); }
+        }
+      }
       if (epoch !== this._epoch) return false;
-      for (const [name, rec] of this._since) kept.set(name, rec);
-      this._kept = kept; this._ready = true;
+      for (const [name, rec] of this._since) { kept.set(name, rec); unread.delete(name); }
+      this._kept = kept; this._unread = unread; this._ready = true;
       return true;
     })().finally(() => { if (this._primeP === p) this._primeP = null; });
     this._primeP = p;
@@ -107,7 +120,7 @@ class UsageAnchors {
   // Last recorded anchor for a key (tail line) — used by the engine to compute
   // the cost delta window and by future prediction code as the base point.
   lastAnchor(key) {
-    if (this._ready) { const r = this._kept.get(this._name(key)); return r ? JSON.parse(JSON.stringify(r)) : null; }
+    if (this._ready && !(this._unread && this._unread.has(this._name(key)))) { const r = this._kept.get(this._name(key)); return r ? JSON.parse(JSON.stringify(r)) : null; }
     this.syncReads++;
     try {
       const data = fs.readFileSync(this._file(key), 'utf-8');

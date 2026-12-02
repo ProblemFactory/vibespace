@@ -11,6 +11,7 @@
 //  ③ a store whose last lines are not read yet: the sweep waits for that read (off the loop), then steps reading nothing
 //  ④ a repair that rewrites a file (the real repairAnchors) says so: the next sweep judges by the rewritten last line, as the
 //     release reads it
+//  ⑩ (r7436 (2)) one file with a LASTING fault is «not read», said once; the store ready without it (RED: every fault rethrown)
 //  ⑩ (r7308) a last line read SHORT at the prime ⇒ the prime rejects, the store not ready, lastAnchor reads whole (RED: the release
 //     parses the short text: an earlier line kept as the last)
 //  ⑤ RED CONTROLS (copies through scratch.mjs anchored): the kept line cut (the release's whole read every minute), the view
@@ -344,5 +345,25 @@ const shortPrime = async (Mod, tag) => {
   const Rel = M.load('src/usage-anchors.js', anchored(A_SRC, NOW_SR, '', 'r7308 the release: a short read parsed'), 'r7308-release-short');
   const r = await shortPrime(Rel, 'release');
   ok(!!(r.ready === true && r.last === 2), `⑩ RED CONTROL (the release: a short read parsed): the store is ready with line ${r.last} kept as the last record (red)`, r);
+  // r7436 (2): ONE FILE THAT CANNOT BE READ FOR GOOD (a folder by an anchors file's name: EISDIR at its read) never stops the store —
+  // that file «not read», said ONCE over two primes; the other file kept; the store READY; the bad one asked → its own whole read (null)
+  const lasting = async (Mod, tag) => {
+    const root = path.join(ROOT, 'lasting-' + tag), store = new Mod.UsageAnchors({ dataDir: root });
+    fs.mkdirSync(store.dir, { recursive: true });
+    fs.writeFileSync(store._file('acct-good-' + tag), JSON.stringify({ fetchedAt: 1790000000000, n: 7 }) + '\n');
+    fs.mkdirSync(store._file('acct-bad-' + tag));
+    const warns = [], wo = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+    let threw = null;
+    try { for (let i = 0; i < 2; i++) { store._ready = false; try { await store.prime(); } catch (e) { threw = (e && e.code) || 'error'; } } } finally { console.warn = wo; }
+    const good = store.lastAnchor('acct-good-' + tag), reads0 = store.syncReads, bad = store.lastAnchor('acct-bad-' + tag);
+    return { ready: store.ready(), threw, good: good && good.n, goodNoRead: reads0 === 0, bad, badRead: store.syncReads === 1, said: warns.filter((l) => /could not be read/.test(l)).length };
+  };
+  const L = await lasting(A, 'tree');
+  ok(!!(L.ready === true && !L.threw && L.good === 7 && L.goodNoRead && L.bad === null && L.badRead && L.said === 1),
+    `⑩ r7436 (2) one anchors file with a lasting fault (EISDIR): «not read», said ONCE over two primes (${L.said}); the other kept (n ${L.good}, no read); the store READY; the bad one asked reads itself whole (null)`, L);
+  const NOW_LAST = "          if (e && e.code === 'ESHORTREAD') throw e;\n          unread.add(name);\n";
+  const RelL = M.load('src/usage-anchors.js', anchored(A_SRC, NOW_LAST, '          throw e;\n', 'r7436 the tip before: every fault rethrown'), 'r7436-rethrow-all');
+  const Lr = await lasting(RelL, 'rethrow');
+  ok(!!(Lr.ready === false && Lr.threw === 'EISDIR'), `⑩ RED CONTROL (every fault rethrown, the tip before r7436): the store is NEVER ready while that one file is bad (${Lr.threw})`, Lr);
 }
 report();

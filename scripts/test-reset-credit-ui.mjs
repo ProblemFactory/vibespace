@@ -1741,7 +1741,7 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
       ok('§4e ⑧ r7308 RED CONTROL: the release\'s read (its count unread) re-feeds the push whose answer was in the bytes it did not read — as live',
         !!r.fed && Array.isArray(r.fed.fed) && r.fed.fed.some((x) => /^rate_limits_updated:beforeReset/.test(x)), { fed: r.fed });
       r.w.killTimers();
-      J.length = 0; }   // the journal as the legs above found it: their catch-ups wrote «read back from its buffer file» lines, and the leg below reads J for its own call
+      J.length = 0; }   // the shared journal EMPTIED (as each of these legs starts it): their catch-ups wrote «read back from its buffer file» lines, and the leg below reads J for its own call
     // (§4e ⑧ the catch-up's source pins — MOVED to the fast scripts/test-reset-credit-ui-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
     { const w = world(); ok('§4e ⑧ a session with no open attempt costs no file read (null, no journal line)', jl(() => w.eng.catchUpResetCreditFromBuffer(w.s1, 'cx1')) === null && !J.some((l) => /buffer file/.test(l))); w.killTimers(); }
   }

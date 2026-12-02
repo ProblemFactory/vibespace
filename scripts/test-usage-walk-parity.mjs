@@ -869,9 +869,11 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     ok(t.cold && t.planted > 0 && t.cut.r && t.cut.r.dropped === 'tail-unread' && t.cut.r.added === 0 && t.cut.kept && t.mid.length === 2 && t.rows.length === 2 && new Set(t.rows).size === 2 && t.after.r.added === 0 && t.after.r.reWalked === 2,
       'r7308 THE COLD LEDGER\'s TAIL READ SHORT: «not read» — the walk appends nothing (dropped `tail-unread`), `_cursors` as it found it; the next walk refuses the two re-read rows: every request once', t.say);
     const src0 = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf-8');
-    const NOW_TAIL = "            const b = Buffer.alloc(n); let got = 0;\n            while (got < n) { const { bytesRead } = await fh.read(b, got, n - got, st.size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }\n            if (got < n) { tailUnread = `${path.basename(shard)}: ${got} of ${n} bytes`; break; }\n";
+    const NOW_TAIL = "            const b = Buffer.alloc(n); let got = 0;\n            while (got < n) { const { bytesRead } = await fh.read(b, got, n - got, st.size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }\n            if (got < n) { tailUnread = `${path.basename(shard)}: ${got} of ${n} bytes`; tailCause = `${path.basename(shard)}|short`; break; }\n";
     const OLD_TAIL = "            const b = Buffer.alloc(n); await fh.read(b, 0, n, st.size - n);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
     const { UsageHistory: Rel } = mutantCopies('walkpar-short-read', REPO).load('src/usage-history.js', editAnchor(src0, NOW_TAIL, OLD_TAIL, 'r7308 the release tail read'), 'release-tail-read');
+    // the red's copy runs with the ledger's window and hot bound wide open (1e15): the release's knobs at that tip would warm the ledger at
+    // once and skip the cold road this red is about — said, as the round asked (r7436)
     class RelLedger extends Rel { constructor(o) { super(o); this.ledgerWindowMs = this.ledgerHotMaxBytes = 1e15; } }
     const r = await tailLeg(RelLedger);
     ok(r.planted > 0 && r.cut.r && !r.cut.r.dropped && r.rows.length > new Set(r.rows).size,
@@ -884,12 +886,14 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
       sc.add(sc.A, S1, 3, 11);
       const dec = path.join(sc.h.dir, 'events-2026-12.ndjson');
       fs.mkdirSync(dec);
-      const cut = await sc.walk(), mid = sc.rows().length;
+      const warns = [], wo = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+      let cut, cut2; try { cut = await sc.walk(); cut2 = await sc.walk(); } finally { console.warn = wo; }
+      const mid = sc.rows().length, said = warns.filter((l) => /tail was not read/.test(l)).length;
       fs.rmdirSync(dec);
       const after = await sc.walk(), rows = sc.rows();
-      ok(cut.r && cut.r.dropped === 'tail-unread' && cut.r.added === 0 && cut.kept && mid === 2 && after.r.added === 3 && rows.length === 5 && new Set(rows).size === 5,
-        'r7308 a shard\'s tail read that answers an error other than «no shard yet» (a directory at the path: EISDIR) is «not read» too: the walk appends nothing, `_cursors` as it found it; the fault cleared, every request once',
-        `the cut walk ${JSON.stringify(cut.r && { added: cut.r.added, dropped: cut.r.dropped, error: cut.r.error })}, map ${cut.kept ? 'as found' : 'ADVANCED'}, ${mid} rows then; the next walk added ${after.r && after.r.added}; ${rows.length} rows / ${new Set(rows).size}`);
+      ok(cut.r && cut.r.dropped === 'tail-unread' && cut.r.added === 0 && cut.kept && cut2.r && cut2.r.dropped === 'tail-unread' && said === 1 && mid === 2 && after.r.added === 3 && rows.length === 5 && new Set(rows).size === 5,
+        'r7308 a shard\'s tail read that answers an error other than «no shard yet» (a directory at the path: EISDIR) is «not read» too: the walk appends nothing, `_cursors` as it found it; r7436 (2): two walks over the lasting fault, said ONCE; the fault cleared, every request once',
+        `said ${said}×; the cut walk ${JSON.stringify(cut.r && { added: cut.r.added, dropped: cut.r.dropped, error: cut.r.error })}, map ${cut.kept ? 'as found' : 'ADVANCED'}, ${mid} rows then; the next walk added ${after.r && after.r.added}; ${rows.length} rows / ${new Set(rows).size}`);
     }
   }
 

@@ -623,7 +623,6 @@ await leg('⑫ a failed close', async () => {
     `⑫ the archive append whose destination cannot open: the run throws (${c3.threw && c3.threw.code}), its source is closed — every descriptor closed exactly once (${c3.opens} / ${c3.closes}${c3.bad.length ? ' — ' + c3.bad.join('; ') : ''}) — and the shard stays whole`);
 });
 
-fs.rmSync(tmp, { recursive: true, force: true });
 // ⑬ THE SHORT-READ LAW (主开发 r7297 / r7308 / r7322, lane card-door-in-chat): a positional read of a shard that answers short is
 // «not read». The run throws it by name, the shard stays byte for byte, the tmp files go and the archive is untouched: never a row
 // judged, copied or renamed from an unread part of a buffer, never a hole stepped over for a short count. Placed by a stand-in
@@ -677,20 +676,50 @@ await leg('⑬ a short read', async () => {
   ok(c.threw && c.threw.code === 'ESHORTREAD' && c.lines === 0, `⑬ eachLine: a zero count before the end it was asked for throws by name (${c.threw && c.threw.code}), no line handed on`);
   ok(!cr.threw && cr.out === 0 && cr.lines === 0, `⑬ RED CONTROL: the release's eachLine answers the place it started (${cr.out}) as «the last whole line» — its caller takes the unread rows for an unfinished tail`);
   // (4) THE ARCHIVE's APPEND: the differing copies are appended WHOLE before the rewrite, or nothing is rewritten
-  const arch = (L, tag) => {
+  const arch = (L, tag, { step = undefined, plan = (k) => (k === 0 ? 0 : undefined) } = {}) => {
     const d = path.join(tmp, `sr-arch-${tag}`), f = shardIn(d, rowsOf([1, 2, 3, 4, 5]) + JSON.stringify({ rid: 'r3', ts: FDC_T0 + 3, n: 2 }) + '\n' + JSON.stringify({ rid: 'r2', ts: FDC_T0 + 2, n: 1 }) + '\n');
-    const opts = { archiveDir: path.join(d, 'arch') }, af = path.join(opts.archiveDir, `usage-ledger-dedup-${path.basename(f).replace(/\.ndjson$/, '')}.ndjson`);
+    const opts = { archiveDir: path.join(d, 'arch'), ...(step ? { step } : {}) }, af = path.join(opts.archiveDir, `usage-ledger-dedup-${path.basename(f).replace(/\.ndjson$/, '')}.ndjson`);
     fs.mkdirSync(opts.archiveDir, { recursive: true }); fs.writeFileSync(af, '{"rid":"r0","ts":1,"n":9}\n');   // an archive that exists: the copies are APPENDED to it (read back from its .part)
-    const before = fs.readFileSync(f), r = run(L, f, opts, af + '.part', (k) => (k === 0 ? 0 : undefined));
+    const before = fs.readFileSync(f), r = run(L, f, opts, af + '.part', plan);
     const archived = fs.readFileSync(af, 'utf8'), now = fs.readFileSync(f, 'utf8');
-    return { ...r, whole: fs.readFileSync(f).equals(before), archUnchanged: archived === '{"rid":"r0","ts":1,"n":9}\n', copyLost: !now.includes('"n":2') && !archived.includes('"n":2'), partGone: !fs.existsSync(af + '.part') };
+    return { ...r, whole: fs.readFileSync(f).equals(before), archUnchanged: archived === '{"rid":"r0","ts":1,"n":9}\n', partial: archived !== '{"rid":"r0","ts":1,"n":9}\n' && archived.startsWith('{"rid":"r0","ts":1,"n":9}\n'), copyLost: !now.includes('"n":2') && !archived.includes('"n":2'), partGone: !fs.existsSync(af + '.part') };
   };
   const e = arch(LD, 'tree');
   ok(e.threw && e.threw.code === 'ESHORTREAD' && e.whole && e.archUnchanged && e.partGone, `⑬ the archive's copies read back short for their append: thrown by name, the shard byte for byte (${e.whole}), the archive as it was (${e.archUnchanged}), its .part gone`);
   const er = arch(red('release-append', [APPEND]), 'release');
   ok(er.res && er.res.renamed && er.copyLost, `⑬ RED CONTROL: the release's append stops at the zero count, removes the .part and renames — the differing copy is in neither the shard nor the archive (lost: ${er.copyLost})`);
+  // (4b) r7436 (1): THE COPY WHOLE OR NOT AT ALL — its append in 16-byte steps, the SECOND read answering nought: the archive cut back to
+  // where this copy began (never a partial block, nor a torn line the next run appends again)
+  const two = { step: 16, plan: (k) => (k === 1 ? 0 : undefined) };
+  const e2 = arch(LD, 'second-tree', two);
+  ok(e2.threw && e2.threw.code === 'ESHORTREAD' && e2.whole && e2.archUnchanged && e2.partGone, `⑬ the archive's copies read short at their SECOND step (16-byte steps): thrown by name, the shard byte for byte (${e2.whole}), the archive CUT BACK to its bytes before the copy (${e2.archUnchanged})`);
+  const CUTBACK = ['    catch (e) { try { fs.ftruncateSync(dst, at); fs.fsyncSync(dst); } catch { /* the throw below names the read */ } throw e; }', '    catch (e) { throw e; }'];
+  const e2r = arch(red('no-cut-back', [CUTBACK]), 'second-red', two);
+  ok(e2r.threw && e2r.partial, `⑬ RED CONTROL: an append with no cut-back leaves its first step in the archive — a partial block the next run appends again (partial: ${e2r.partial})`);
+  // (5) r7436 (3): THE HOLD ROAD's INLINE INDEX read short: the index dropped and the batch DEFERRED, nothing appended, nothing thrown;
+  // the next ingest reads the index whole and appends the batch once
+  const holdLeg = async (patch, tag) => {
+    const d = path.join(tmp, `sr-hold-${tag}`); fs.mkdirSync(path.join(d, 'usage-history'), { recursive: true });
+    fs.writeFileSync(shardOf(d), [1, 2, 3, 4, 5].map((i) => row(i)).join('\n') + '\n');
+    const uh = newUh(d), before = fs.readFileSync(shardOf(d));
+    if (patch) uh._ingestIndex = patch;
+    const warns = [], wo = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+    let r1 = null, threw = null;
+    try { r1 = plantReads(shardOf(d), (k) => (k === 0 ? 0 : undefined), () => uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 3))); } catch (e) { threw = (e && e.code) || String(e); } finally { console.warn = wo; }
+    const mid = fs.readFileSync(shardOf(d)).equals(before);
+    const r2 = threw ? null : uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 3));
+    return { r1, threw, mid, r2, said: warns.filter((l) => /ingest index/.test(l)).length };
+  };
+  const h = await holdLeg(null, 'tree');
+  ok(!h.threw && h.r1 && h.r1.deferred === 'ledger-index-loading' && h.r1.appended === 0 && h.mid && h.said === 1 && h.r2 && h.r2.appended === 3,
+    `⑬ the hold road's inline index read short: the index DROPPED, the batch DEFERRED (${h.r1 && h.r1.deferred}), nothing appended, said once; the next ingest appends the three (${h.r2 && h.r2.appended})`, h);
+  const HOLD_SRC = fs.readFileSync(path.join(REPO, 'src/usage-hold-road.js'), 'utf8');
+  const holdRed = MC.load('src/usage-hold-road.js', anchored(HOLD_SRC, /      try \{ ix\.size = this\._readRids\(shard, ix, ix\.size, st\.size\); \} catch \(e\) \{ [^\n]*\n/, '      ix.size = this._readRids(shard, ix, ix.size, st.size);\n', 'test-ledger-dedup-law ⑬ hold road with no catch'), 'hold-no-catch');
+  const hr = await holdLeg(holdRed.UsageHoldRoad.prototype._ingestIndex, 'red');
+  ok(hr.threw === 'ESHORTREAD', `⑬ RED CONTROL: an inline index read with no catch throws the short read out of the ingest (${hr.threw}) — no defer, the batch's caller gets the throw`, hr);
 });
 
+fs.rmSync(tmp, { recursive: true, force: true });   // r7436 (4): after ⑬ too — its legs make their folders under it
 console.log('  · ' + legMs.join(' · '));
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

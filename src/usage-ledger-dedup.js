@@ -88,7 +88,7 @@ const shapeEnd = (out, seen, perHost) => {
  * THE SAMPLED SHAPE of one shard → { file, size, ino, mtimeMs, rows, unique, ratio, hosts: [{host, rows}], sampled,
  * windows } — `ratio` = rows / unique over the union of the windows (null when they held no row: a sparse or empty file);
  * `windows` = where each window starts, evenly from the head (0) to the tail (size − a window). A file of at most
- * SAMPLES × SAMPLE_BYTES is counted whole (exactly). Throws only when the file cannot be stat'ed. A sample of windows sees
+ * SAMPLES × SAMPLE_BYTES is counted whole (exactly). Throws when the file cannot be stat'ed, or (r7308) when a read of it answers short (ESHORTREAD: «not read»; both callers catch it). A sample of windows sees
  * a repeat only when both copies fall in it — a re-sent window far from its first copy reads ≈ 1× here, so the ingest
  * judges by its index's exact count once it has read the shard (usage-history `_shapeVerdict`, lane ledger-dedup-law r2).
  */
@@ -223,13 +223,16 @@ function writerOf(file, step) {
   };
   return w;
 }
-/** `from`'s bytes appended to `to` (a rename when `to` does not exist yet), a step at a time. */
+/** `from`'s bytes appended to `to` (a rename when `to` does not exist yet), a step at a time — WHOLE OR NOT AT ALL (主开发 r7436 (1)):
+ *  a read that answers short after a step was written cuts `to` back to its size before this copy, then throws. */
 function appendFile(to, from, step) {
   if (!fs.existsSync(to)) { fs.renameSync(from, to); fs.writeFileSync(from, ''); return; }
   const src = fs.openSync(from, 'r'), buf = Buffer.alloc(step);
   try {   // r611: each descriptor has one owner and one close — the source's is closed even when the destination never opens
     const dst = fs.openSync(to, 'a');
-    try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }   // r7308: the archive's copies are appended WHOLE (to the size read at the start) or it throws before its tmp is removed
+    const at = fs.fstatSync(dst).size;   // r7436 (1): where this copy began — a copy cut short is cut back to it (never a partial or torn block the next run appends again)
+    try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }
+    catch (e) { try { fs.ftruncateSync(dst, at); fs.fsyncSync(dst); } catch { /* the throw below names the read */ } throw e; }   // r7308: the archive's copies are appended WHOLE (to the size read at the start) or it throws before its tmp is removed
     finally { fs.closeSync(dst); }
   } finally { fs.closeSync(src); }
 }

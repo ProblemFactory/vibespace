@@ -259,13 +259,13 @@ try {
   // the month's figure (Settings › Spending): read off the loop when the engine starts — read short ⇒ null (no figure)
   const MONTH_NOW = "      let got = 0;\n      while (got < n) { const { bytesRead } = await fh.read(buf, got, n - got, size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }\n      if (got < n) return null;   // r7308: a tail read short is NO FIGURE (null, as an unread journal), never a smaller month\n";
   const MONTH_OLD = "      await fh.read(buf, 0, n, size - n);\n";   // stale-pins: kept
-  const runM = async (Mod, tag) => {
+  const runM = async (Mod, tag, plan = () => 0) => {   // r7436 (3): plan(k) → how many bytes the k-th read of the journal answers (0: none)
     const w = world(tag);
     fs.writeFileSync(w.F.usage, usageDoc(0.001)); fs.writeFileSync(w.F.journal, journalOf(0.05));
     const realOpenP = fs.promises.open; let closed = false;
     fs.promises.open = async function (p, ...a) {
       const fh = await realOpenP.call(this, p, ...a);
-      if (String(p) === w.F.journal) { const close = fh.close.bind(fh); fh.read = async (b) => ({ bytesRead: 0, buffer: b }); fh.close = async () => { try { return await close(); } finally { closed = true; } }; }
+      if (String(p) === w.F.journal) { const close = fh.close.bind(fh), read = fh.read.bind(fh); let k = 0; fh.read = async (b, off, len, pos) => { const c = plan(k++); return c > 0 ? read(b, off, Math.min(c, len), pos) : { bytesRead: 0, buffer: b }; }; fh.close = async () => { try { return await close(); } finally { closed = true; } }; }
       return fh;
     };
     let e; try { e = w.engine({}, Mod); for (let i = 0; i < 300 && !closed; i++) await sleep(10); } finally { fs.promises.open = realOpenP; }
@@ -273,6 +273,8 @@ try {
     return { closed, month: e.status().month };
   };
   const gM = await runM(E, 'l4m'), rM = await runM(engineCopy([[MONTH_NOW, MONTH_OLD]], 'release-month-read'), 'l4mr');
+  const gMs = await runM(E, 'l4ms', (k) => (k === 0 ? 40 : 0));   // r7436 (3): a SHORT count (40 bytes, then nought), not only a nought one
+  ok(gMs.closed && gMs.month === null, `L4s the month's tail read SHORT (40 bytes, then nought): NO FIGURE (month ${JSON.stringify(gMs.month)})`, gMs);
   ok(gM.closed && gM.month === null, `L4s the month's tail read short: NO FIGURE (month ${JSON.stringify(gM.month)}), never a smaller sum`, gM);
   ok(rM.closed && rM.month && typeof rM.month.usd === 'number' && rM.month.usd < 0.05, `L4s RED CONTROL: the release's month read (its count unread) shows a figure below the journal's 0.05 USD (${rM.month && rM.month.usd} USD)`, rM);   // the month is { usd, calls, days } (decision-model monthSpend)
 

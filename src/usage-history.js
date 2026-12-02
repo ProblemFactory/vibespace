@@ -862,7 +862,7 @@ class UsageHistory {
       // r7308 (the short-read law, lane card-door-in-chat): a tail read short of what it asked at its start, or any error but «no
       // shard yet», is «not read»: this walk is dropped before anything is appended (as a reloaded cursor store drops it below) —
       // never rows appended again because their request ids were in bytes not read. The next scan walks again from the same cursors
-      let tailRids = null, tailUnread = null;
+      let tailRids = null, tailUnread = null, tailCause = null;
       if (!this._evCache || (typeof this.ledgerLoading === 'function' && this.ledgerLoading())) {
         tailRids = new Set();
         for (const [shard, lines] of Object.entries(shardBuffers)) {
@@ -873,12 +873,16 @@ class UsageHistory {
             const st = await fh.stat(), want = Math.min(TAIL_DEDUP_MAX, Math.max(TAIL_DEDUP_MIN, 2 * lines.reduce((a, l) => a + l.length + 1, 0))), n = Math.min(st.size, want);
             const b = Buffer.alloc(n); let got = 0;
             while (got < n) { const { bytesRead } = await fh.read(b, got, n - got, st.size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }
-            if (got < n) { tailUnread = `${path.basename(shard)}: ${got} of ${n} bytes`; break; }
+            if (got < n) { tailUnread = `${path.basename(shard)}: ${got} of ${n} bytes`; tailCause = `${path.basename(shard)}|short`; break; }
             for (const l of b.toString('utf8').split('\n')) { if (!l) continue; let rid = null; try { rid = JSON.parse(l).rid; } catch { rid = null; } if (rid) tailRids.add(rid); }
-          } catch (e) { if (!(e && e.code === 'ENOENT')) { tailUnread = `${path.basename(shard)}: ${(e && e.code) || (e && e.message) || e}`; break; } } finally { try { if (fh) await fh.close(); } catch { } }
+          } catch (e) { if (!(e && e.code === 'ENOENT')) { tailUnread = `${path.basename(shard)}: ${(e && e.code) || (e && e.message) || e}`; tailCause = `${path.basename(shard)}|${(e && e.code) || 'error'}`; break; } } finally { try { if (fh) await fh.close(); } catch { } }
         }
+        if (!tailUnread && this._tailSaid) this._tailSaid.clear();   // r7436 (2): read whole again — a later fault is said anew
       }
-      if (tailUnread) { console.warn(`[usage] a shard's tail was not read (${tailUnread}) — this walk appends nothing; the next scan walks again from the same cursors`); return { added: 0, filesTouched, dropped: 'tail-unread' }; }
+      if (tailUnread) {   // r7436 (2): a lasting fault is said ONCE a cause (each scan still drops its walk while it stands)
+        if (!(this._tailSaid ||= new Set()).has(tailCause)) { this._tailSaid.add(tailCause); console.warn(`[usage] a shard's tail was not read (${tailUnread}) — this walk appends nothing; the next scan walks again from the same cursors (said once while this cause stands)`); }
+        return { added: 0, filesTouched, dropped: 'tail-unread' };
+      }
       // A repair re-read the cursor store WHILE this walk was parked at a
       // budget point (reloadCursors after a migration): the walk advanced the
       // map the repair replaced, so writing it back would resurrect what the

@@ -46,6 +46,13 @@ console.log('\n§3 the route over the real engine');
 console.log('\n§4e the revived press — two pushes, a SENT press revived, the clocks, another conversation, the orphan, the items, the word a restart LOSES (verify r10 T1 ①–⑤ ⑦ + the buffer-file catch-up + the double charge)');
 {
   const esrc10 = read('src/server/usage-pool-engine.js');
+  // r7436 (3): the catch-up's buffer read COUNTED, pinned here too (its behaviour leg lives in the heavy suite, §4e ⑧ r7308): a count
+  // short of the ask feeds nothing — RED: the release's single read (its count unread) in its place
+  const COUNTED = ['while (got < take) { const n = fs.readSync(fd, b, got, take - got, st.size - take + got); if (!(n > 0)) break; got += n; }', 'if (got < take) { console.warn(`[reset-credit] ${id}: the buffer file\'s tail was not read'];
+  const counted = (t) => COUNTED.every((a) => t.split(a).length === 2) && !t.includes('fs.readSync(fd, b, 0, take, st.size - take); text = b.toString(\'utf8\');');
+  ok('§4e ⑧ r7308 the buffer file\'s tail read COUNTED: read to the ask, a short count feeds nothing and is said (source pins)', counted(esrc10));
+  const relText = esrc10.split(COUNTED[0]).join('fs.readSync(fd, b, 0, take, st.size - take);');
+  ok('§4e ⑧ r7308 RED CONTROL: the release\'s single read in its place is seen by the pin above', !counted(relText));
 
     ok('§4e ⑧ the catch-up is BOUNDED and keyed: nothing is read when no attempt of the session is open (null), a remote session is never read, and a reading older than LATE_MS is dropped by name (source pins)', /if \(!open\.size\) return null;/.test(esrc10) && /if \(!session \|\| !id \|\| session\.host\) return null;/.test(esrc10) && /const RESET_CATCHUP_TAIL_BYTES = 512 \* 1024;/.test(esrc10) && /Date\.now\(\) - at > recordLateness\.LATE_MS\)\) \{ dropped\.push/.test(esrc10) && /recordCodexQuotaSignal\(session, p, null, \{ asOf: at \}\)/.test(esrc10));
 
