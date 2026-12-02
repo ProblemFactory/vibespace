@@ -1505,7 +1505,7 @@ function startHungServe() {
  *             that is not running: the dead-pid arm, behind the 1.5s timeout.
  *  `autostart:false` = the ladder may clean up but may never spawn (the
  *  positive control that an UNCANCELLED ladder still clears a dead record). */
-async function r9Run(mod, { window: win, disable = true, enable = true, autostart = true } = {}) {
+async function r9Run(mod, { window: win, disable = true, enable = true, autostart = true, birthless = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-r9-data-'));
   const ocHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-r9-home-'));
   const storeDir = path.join(ocHome, '.local/share/opencode');
@@ -1535,7 +1535,10 @@ async function r9Run(mod, { window: win, disable = true, enable = true, autostar
     RECORDED_PID = kid.pid;
     for (let i = 0; i < 40 && !isAlive(RECORDED_PID); i++) await sleep(25);
   }
-  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: recPort, pid: RECORDED_PID, startedAt: Date.now(), cwd: dir }));
+  // B-0bd4 U1 (主开发 r7434): the record carries the BIRTH the spawn tick writes (start + bootId, as round 8's does): a record with none
+  // is never signalled — the replace door PARKS it (its own leg below, `birthless`); 'dead' records a pid that runs nothing: no birth
+  const birth = win === 'bad' && !birthless ? { start: PIs9.startToken(RECORDED_PID), bootId: PIs9.bootToken() } : {};
+  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: recPort, pid: RECORDED_PID, ...birth, startedAt: Date.now(), cwd: dir }));
   const facts = mod.install({
     dataDir: dir, command: '/usr/bin/opencode', log: { warn() { }, error() { }, log() { } }, guardSampleMs: 0,
     autostart: () => wantUp, readProc: () => ({ cpuTicks: 0, rssBytes: 1024 }),
@@ -1562,6 +1565,7 @@ async function r9Run(mod, { window: win, disable = true, enable = true, autostar
     // THE FAILURE, named: a serve we started is running and nothing on disk says so
     orphaned: !!lst.ready && lst.source === 'spawned' && (!rec || rec.port !== lst.port),
     killsOfRecorded: kills.filter(([p]) => p === RECORDED_PID).length, recordedPid: RECORDED_PID,
+    parked: !!lst.parked, lastError: lst.lastError || null,
   };
   mod.uninstall();
   if (kid) { try { process.kill(kid.pid, 'SIGKILL'); } catch { } }
@@ -1607,6 +1611,12 @@ for (const [win, label] of [['bad', "the reuse VERDICT probe on a '/'-worktree l
     ok('NEGATIVE CONTROL: with ONLY the dead-pid arm\'s `cancelled(epoch)` removed, the stale ladder reaches the clear and the OWNERSHIP layer alone holds the record (the two layers are independent — the pre-fix control above needs both gone)',
       ctl.record === ctl.port && ctl.orphaned === false, ctl);
   }
+  // B-0bd4 U1 (主开发 r7434): the SAME leftover whose record holds NO birth (a record from before 2.369.242) is PARKED by name on the
+  // replace door — nothing signalled, no second serve, the record kept for the person; the rounds above write the birth
+  const park = await r9Run(serve, { window: 'bad', disable: false, birthless: true });
+  ok(`a leftover whose record holds NO birth is PARKED by name on the replace door: nothing signalled, no second serve, the record kept («${String(park.lastError || '').slice(0, 140)}»)`,
+    park.ready === false && park.parked === true && park.spawns === 0 && park.killsOfRecorded === 0 && park.record === park.recordedPort && park.recordPid === park.recordedPid
+    && /should be replaced \(.*\), but it was NOT stopped: its record holds no birth, or its start could not be read — VibeSpace will NOT start a second serve over it/.test(String(park.lastError || '')), park);
   // THE POSITIVE CONTROL the guards must not break: an UNCANCELLED ladder still
   // cleans up after a record whose pid is genuinely dead (autostart off, so the
   // rung may clear but may not spawn — the cleanup is the only thing measured)
