@@ -37,7 +37,7 @@ const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const BUNDLE = path.join(REPO, 'data/bin/vibespace-agentd.js');
 const NOVNC = path.join(REPO, 'public/novnc.js');
-const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i > 0 ? process.argv[i + 1] : null; })();
+const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i > 0 ? process.argv[i + 1] : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'desktop-v2-latency-chrome') : null; })();   // the kit's shots flag (r7351) hands VS_UI_SHOTS_DIR
 let pass = 0, fail = 0;
 const ok = (c, msg, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (detail !== undefined ? '\n      ' + JSON.stringify(detail).slice(0, 900) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -288,7 +288,7 @@ console.log('① – ⑥ desk 1280 px (127.0.0.1 — a secure context)');
   const e0 = log(0, 'enc');
   ok(gateOf(up) && e0.length === 1 && e0[0].q === 8 && e0[0].c === 2, '① the first rung (8 / 2) rides noVNC\'s FIRST SetEncodings — nothing extra on connect', vnc.seen.log.slice(0, 6));
   const s1 = await strip(p);
-  ok(JSON.stringify(s1) === JSON.stringify(['WIN-DESK1 ▾', '1 · 2 · 全部', '⤢ 全屏', '⌨ 捕获快捷键', '已连接 · N ms · N fps', '清晰']), '① the strip: [WIN-DESK1 ▾][1 · 2 · 全部][⤢ 全屏][⌨ 捕获快捷键][已连接 · N ms · F fps][清晰]', s1);
+  ok(JSON.stringify(s1) === JSON.stringify(['WIN-DESK1 ▾', '1 · 2 · 全部', '⤢ 全屏', '⌨ 捕获快捷键', '交给 agent', '已连接 · N ms · N fps', '清晰']), '① the strip: [WIN-DESK1 ▾][1 · 2 · 全部][⤢ 全屏][⌨ 捕获快捷键][交给 agent][已连接 · N ms · F fps][清晰] (the hand-over button of row B-cef0, record 2976, beside the keys button)', s1);
 
   await seg(p, '2');
   await sleep(300);
@@ -387,7 +387,7 @@ console.log('⑧ phone 390');
   await connected(p);
   await sleep(600);
   const row = await p.ev(`(() => { const s = document.querySelector('${WIN} .desktop-strip'); const kids = [...s.children].filter((e) => !e.hidden).map((e) => e.getBoundingClientRect()); return { n: kids.length, h: Math.round(s.getBoundingClientRect().height), oneRow: Math.max(...kids.map((r) => r.top)) < Math.min(...kids.map((r) => r.bottom)), scrolls: s.scrollWidth > s.clientWidth }; })()`);
-  ok(row.n === 6 && gateOf(row.oneRow) && row.h <= 34, '⑧ the phone\'s strip with ⌨ and the rung is still ONE row (it scrolls sideways)', row);
+  ok(row.n === 7 && gateOf(row.oneRow) && row.h <= 34, '⑧ the phone\'s strip with ⌨, the hand-over button and the rung is still ONE row (it scrolls sideways)', row);
   await p.shot('phone.png');
   p.close();
 }
