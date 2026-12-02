@@ -349,7 +349,7 @@ function matchesExpected(actual, expected, secrets) {
 }
 
 /** Execute an array of table cells against a given `Dm` (`browser-dialogs`) + repo modules. */
-export async function executeCellSet(cellsToRun, mods) {   // (exported: a slice of the table can be driven alone)
+export async function executeCellSet(cellsToRun, mods, { liftRecheckInWindow = false, stallBeforeDoorTwoMs = 0 } = {}) {   // (exported: a slice of the table can be driven alone; the options are Leg 2b's red control and its stall)
   const { express, WebSocket, WebSocketServer, LF, VE, GS, BK, Lm, Dm, CM, Rm, startFakeKernel } = mods;
   const ORIGIN = 'https://r32table.example.test';
   const U0 = `${ORIGIN}/login`;
@@ -382,9 +382,27 @@ export async function executeCellSet(cellsToRun, mods) {   // (exported: a slice
   const rawWs = await openCdpClient(WebSocket, fk.wsUrl);
 
   const throwBudget = new Map();
+  // 主开发 r7587 (the placement r7542): every check of a tab that STARTED, thrown or not, counted per tab — the fact the lift's own
+  // recheck is read by; a wait here is a count reached (bounded), never a time
+  const checksStarted = new Map();
+  const checkWaits = new Set();
+  const untilChecksStarted = (tid, n, boundMs) => new Promise((resolve) => {
+    if ((checksStarted.get(tid) || 0) >= n) { resolve(true); return; }
+    const w = { tid, n, resolve, timer: null };
+    w.timer = setTimeout(() => { checkWaits.delete(w); resolve(false); }, boundMs);
+    checkWaits.add(w);
+  });
+  // the oracle's «lifted» branch (expectedVerdictForCell: a live fill, a clean page, a check that cannot look, connected): door one's
+  // look lifts the fill, and the lift schedules ITS OWN recheck 35 ms later (browser-dialogs, clearLiveFillOnTab 'box-empty')
+  const liftedAtDoorOne = (c) => c.fence === 'live' && c.conn === 'connected' && c.page === 'clean' && c.check === 'throw';
   const origWipe = LF.wipeTabTypedInputs;
   LF.wipeTabTypedInputs = (opts, ...rest) => {
     const tid = opts && opts.targetId ? String(opts.targetId) : '';
+    if (tid) {
+      const n = (checksStarted.get(tid) || 0) + 1;
+      checksStarted.set(tid, n);
+      for (const w of [...checkWaits]) if (w.tid === tid && n >= w.n) { checkWaits.delete(w); clearTimeout(w.timer); w.resolve(true); }
+    }
     const left = tid ? (throwBudget.get(tid) || 0) : 0;
     if (left > 0) {
       if (left <= 1) throwBudget.delete(tid);
@@ -592,13 +610,22 @@ export async function executeCellSet(cellsToRun, mods) {   // (exported: a slice
       for (const c of b.cells) {
         const expNow = restartUnlockedPass && c.expectedUnlocked ? c.expectedUnlocked : c.expected;   // (amendment 2: a cold restart's two phases)
         const putVal = secretForCell(c);
+        const liftPaused = !restartUnlockedPass && !liftRecheckInWindow && liftedAtDoorOne(c);
+        let checksAtPlant = 0;
         if (!restartUnlockedPass) {
           if (c.conn !== 'hub_restart') {
             await rawWs.writePw(c.tid, c.page === 'putback' ? putVal : '');
           }
           // lane chrome-157 (the take-over): «the check cannot look» holds for the WHOLE of this cell's two reads — every wipe of the tab throws
           // until both doors answered (the bucket's one clock can age a held fence past its ceiling, whose own wipe would spend a throw first)
-          if (c.check === 'throw') throwBudget.set(c.tid, Number.MAX_SAFE_INTEGER);
+          // — EXCEPT THE LIFT'S OWN RECHECK (主开发 r7587, the placement r7542), a check neither door made: on a slow runner it landed
+          // between the doors, the third failed look in a row held the tab (FAILED_CHECKS_BOUND) and door two read the unknown-typed hold.
+          // In a «lifted» cell door one gets ONE throw (its own check is the first wipe after this plant: the look reads the box by
+          // another call), and the throw is planted again for door two once that recheck has started and ended (below)
+          if (c.check === 'throw') {
+            checksAtPlant = checksStarted.get(c.tid) || 0;
+            throwBudget.set(c.tid, liftPaused ? 1 : Number.MAX_SAFE_INTEGER);
+          }
         }
 
         const r1 = await post('/api/agent/browser/resolve', {
@@ -623,6 +650,19 @@ export async function executeCellSet(cellsToRun, mods) {   // (exported: a slice
           await rawWs.writePw(c.tid, putVal);
         }
 
+        if (liftPaused) {
+          // THE FACT: door one's own check (its one throw) and the lift's own recheck have both STARTED; that recheck is then awaited
+          // to its end (one recheck a tab at a time: a call while it runs answers ITS promise). Only then the throw again, for door two
+          const started = await untilChecksStarted(c.tid, checksAtPlant + 2, 5000);
+          if (!started) {
+            throwBudget.delete(c.tid);
+            results.push({ cell: c, pass: false, detail: { why: 'the_lift_s_own_recheck_never_started', r1, checksAtPlant, checksNow: checksStarted.get(c.tid) || 0 } });
+            continue;
+          }
+          await dialogs1.recheckPostLift(c.pid, c.tid);
+          throwBudget.set(c.tid, Number.MAX_SAFE_INTEGER);
+        }
+        if (stallBeforeDoorTwoMs > 0 && !restartUnlockedPass && liftedAtDoorOne(c)) await sleep(stallBeforeDoorTwoMs);   // (Leg 2b: a slow runner between the doors, placed)
         const medRes = await medClient.readPw(c.tid);
         throwBudget.delete(c.tid);
 
@@ -1224,6 +1264,31 @@ export async function runR32LoginTable({ repoDir, ok: okRaw }) {
       cellResults.length === tableSpec.cells.length && red.length === 0,
       `R32-Table (Exhaustive 6-axis generated table): ${cellResults.length}/${tableSpec.cells.length} cells match pure law oracle (generated=${tableSpec.generated}, pruned=${tableSpec.prunedCount}: ${JSON.stringify(tableSpec.pruned)})`,
       red.length ? { redCount: red.length, firstTen: red.slice(0, 10).map((r) => ({ id: r.cell.id, detail: r.detail })) } : undefined,
+    );
+  }
+
+  // ── Leg 2b (主开发 r7587, the placement r7542): THE LIFT'S OWN RECHECK IS NO DOOR ─────────────────────────────────────
+  // The placed cell went red at a hosted proof: the lift's own recheck (35 ms after door one's look lifted the fill) landed between
+  // the doors on a slow runner, inside the window where every check throws, and door two's look was the third failed one in a row
+  // (the unknown-typed hold). The table now reads that recheck as a fact outside the window. RED CONTROL: the old window (every check
+  // throws until both doors answered) with a placed 150 ms stall before door two ⇒ the cell RED, door two naming the unknown-typed
+  // hold; the cured road under the SAME stall ⇒ GREEN.
+  {
+    const mods = { express, WebSocket, WebSocketServer, LF, VE, GS, BK, Lm, Dm, CM, Rm, startFakeKernel };
+    const placed = tableSpec.cells.filter((c) => c.id === 'live|g1|throw|clean|same|connected');
+    const inWindow = placed.length === 1 ? await executeCellSet(placed, mods, { liftRecheckInWindow: true, stallBeforeDoorTwoMs: 150 }) : [];
+    const a = inWindow.length === 1 && inWindow[0].detail ? inWindow[0].detail.actual : null;
+    ok(
+      placed.length === 1 && inWindow.length === 1 && !inWindow[0].pass && Boolean(a) && a.resolveCode === 'login_check_failed'
+        && a.med && a.med.ok === false && /^login_fill_live\b/.test(String(a.med.error)) && /can no longer verify/.test(String(a.med.error)) && a.followUpOk === false,
+      'R32-LiftWindow RED CONTROL: the lift\'s own recheck left inside the throw window, a 150 ms stall before door two ⇒ the placed cell RED (door one: could not check; door two: the unknown-typed hold)',
+      { placed: placed.length, inWindow },
+    );
+    const cured = placed.length === 1 ? await executeCellSet(placed, mods, { stallBeforeDoorTwoMs: 150 }) : [];
+    ok(
+      placed.length === 1 && cured.length === 1 && cured[0].pass === true,
+      'R32-LiftWindow: the same stall on the cured road ⇒ the placed cell GREEN (the lift\'s own recheck started and ended outside the window)',
+      { placed: placed.length, cured },
     );
   }
 
