@@ -519,7 +519,7 @@ async function hubLegs() {
     await killFrpc();
     try { P.v.close(); } catch { }
 
-    console.log('  f2 — an OLDER build\'s frpc survives the hub upgrade: the boot replay mints and restarts it onto the identity');
+    console.log('  f2 — an OLDER build\'s frpc survives the hub upgrade: its record holds NO run — not proven this instance\'s own (B-0bd4 U2 I, 主开发 r6855 (c): the legacy flag retired): the unlock mints the identity and the old frpc is LEFT ALONE');
     {
       const DO = path.join(ROOT, 'upgrade', 'data'); fs.mkdirSync(DO, { recursive: true });
       const O = boot({ dataDir: DO });
@@ -545,9 +545,11 @@ async function hubLegs() {
       const recO = recOf(DO);
       check('the locked vault keeps the shared token closed: nothing is minted yet, the old frpc keeps running', !!sawOld && !sawOld.user && !recO && verdictOf(alive(old.pid)), { minted: !!recO });
       await O2.v.unlock(PW, {});
-      const sawNew = await nextSaw(n1);
+      const sawNew = await nextSaw(n1, 3000);
       const recO2 = recOf(DO);
-      check('the unlock MINTS and restarts the old frpc onto the identity (user + its own token), the knock still sent', !!recO2 && !!sawNew && sawNew.user === recO2.instanceId && sawNew.relaySha === sha(recO2.token) && sawNew.knockSha === sha(KNOCK) && !alive(old.pid), sawNew && { user: sawNew.user });
+      // B-0bd4 U2 (I): no run record ⇒ never this instance's own by assumption — never restarted nor signalled (the person's take-over is
+      // its road); the identity is minted all the same
+      check('the unlock MINTS the identity, and the older build\'s frpc with no run record is LEFT ALONE — not restarted, never signalled, still running (the legacy flag retired)', !!recO2 && !sawNew && alive(old.pid), { minted: !!recO2, restarted: !!sawNew, alive: alive(old.pid) });
       const n2 = sawAll().length;
       O2.pm.bootReplay();
       await sleep(400);

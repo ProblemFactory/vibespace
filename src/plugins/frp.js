@@ -51,22 +51,25 @@ function takeoverEnded(st, startNow, start) {
 // start, bootId)` = src/proc-identity.js tokenVerdict over the start token and the boot the writer recorded at the spawn). No run
 // recorded (the legacy flag — an older build's own start — RETIRED), a run with no start or an older build's start (not a token), or a
 // start not read now ⇒ NOT ours: never judged, restarted or signalled; every door that would act on it says why (relay_run_unproven)
-function ownRunOf(run, pid, verdictOf, { by = '', sameBy = null } = {}) {
+function ownRunOf(run, pid, verdictOf, { by = '', sameBy = null, startNowOf = null } = {}) {
   if (!pid || !run || !run.pid || run.pid !== pid) return false;
   if (run.by && by && !(sameBy ? sameBy(run.by, by) : run.by === by)) return false;
+  // an older build's record (B-1217) holds the raw kernel start time, a number: it names its run only while the start read NOW equals
+  // it (`startNowOf`); a start not read now ⇒ not ours
+  if (typeof run.start === 'number') { const st = startNowOf ? startNowOf(pid) : null; return st != null && st === run.start; }
   if (typeof run.start !== 'string' || !run.start) return false;
   return verdictOf(pid, run.start, run.bootId || '') === 'same';
 }
 /** B-0bd4 U2 (I): the pid file's client looks like THIS instance's run but is not proven so — its run record names that pid (its folder
  *  this one's, or none recorded) with no birth that names it now, or no run is recorded where an older build's own start left the
  *  service wanted (the retired legacy flag). Left alone like another instance's run; said in its own words. PURE */
-function unprovenRunOf(run, pid, verdictOf, { by = '', sameBy = null, wanted = false } = {}) {
+function unprovenRunOf(run, pid, verdictOf, { by = '', sameBy = null, wanted = false, startNowOf = null } = {}) {
   if (!pid) return false;
   if (!run || !run.pid) return !!wanted;
   if (run.pid !== pid) return false;
   const ownFolder = !run.by || !by || (sameBy ? sameBy(run.by, by) : run.by === by);   // another data folder's run is another instance's
   if (!ownFolder) return false;
-  return !ownRunOf(run, pid, verdictOf, { by, sameBy });
+  return !ownRunOf(run, pid, verdictOf, { by, sameBy, startNowOf });
 }
 
 module.exports = {
@@ -277,7 +280,8 @@ module.exports = {
     const ownUnknown = () => {
       const pid = frpDaemonPid(), run = h.peek().frpcRun, mine = dataFolder();
       if (!pid || !run || run.pid !== pid || !run.by || !mine || run.by === mine) return false;
-      if (run.start != null && verdictOf(pid, String(run.start), run.bootId || '') === 'pid-recycled') return false;   // B-0bd4 U2 (I): the record's birth by the one road (its start is a token now, never the raw start time)
+      if (typeof run.start === 'number') { const st = startOf(pid); if (st != null && st !== run.start) return false; }   // an older build's raw start time
+      else if (run.start != null && verdictOf(pid, String(run.start), run.bootId || '') === 'pid-recycled') return false;   // B-0bd4 U2 (I): the record's birth token, by the one road
       const a = realKept.get(run.by), b = realKept.get(mine);
       return !(a && a.v === null) && !(a && typeof a.v === 'string' && b && typeof b.v === 'string');
     };
@@ -293,7 +297,7 @@ module.exports = {
     const heldElsewhere = () => !!frpDaemonPid() && !ownRunPid();
     // B-0bd4 U2 (I, 主开发 r7640 (1)): a client that looks like this instance's own run but whose run record proves no birth — left alone,
     // and the refusal TEACHES THE WAY (what to run here to see it and end it, or the card's take-over)
-    const unprovenNow = () => { try { const pid = frpDaemonPid(), p = h.peek(); return pid && unprovenRunOf(p.frpcRun, pid, verdictOf, { by: dataFolder(), sameBy, wanted: p.desiredUp === true }) ? pid : null; } catch { return null; } };
+    const unprovenNow = () => { try { const pid = frpDaemonPid(), p = h.peek(); return pid && unprovenRunOf(p.frpcRun, pid, verdictOf, { by: dataFolder(), sameBy, wanted: p.desiredUp === true, startNowOf: startOf }) ? pid : null; } catch { return null; } };
     const unprovenRefusal = (pid) => Object.assign(new Error(`This home's relay client frpc (pid ${pid}) is not proven this instance's own: its run record holds no birth — VibeSpace never judges, restarts or signals it. ${'On this machine, «ps -p ' + pid + ' -o args» shows what it is, and if it is this VibeSpace\'s relay client, «kill ' + pid + '» ends it; or take it over from its card.'}`), { code: 'relay_run_unproven', pid });   // the two commands joined as words, never a shell line
     const heldRefusal = () => (ownUnknown() ? unknownRefusal() : ((up) => (up ? unprovenRefusal(up) : Object.assign(new Error('Another VibeSpace instance in this home runs the relay client — this instance leaves it alone'), { code: 'relay_held_elsewhere' })))(unprovenNow()));   // r2638: in the minute nobody knows, said so
     let otherSaid = 0;
@@ -303,10 +307,10 @@ module.exports = {
     const heldNow = () => { const any = frpDaemonPid(); return { any, own: any ? ownOf(any) : null }; };
     const ownOf = (pid) => {
       const p = h.peek();
-      if (ownRunOf(p.frpcRun, pid, verdictOf, { by: dataFolder(), sameBy })) return pid;
+      if (ownRunOf(p.frpcRun, pid, verdictOf, { by: dataFolder(), sameBy, startNowOf: startOf })) return pid;
       if (otherSaid !== pid) {
         otherSaid = pid;
-        if (unprovenRunOf(p.frpcRun, pid, verdictOf, { by: dataFolder(), sameBy, wanted: p.desiredUp === true })) console.log(`[plugins] frp: the relay client (pid ${pid}) looks like this instance's run, but its run record holds no birth that names it now (B-0bd4 U2) — this instance leaves it alone (no judgement, no restart, no signal)`);
+        if (unprovenRunOf(p.frpcRun, pid, verdictOf, { by: dataFolder(), sameBy, wanted: p.desiredUp === true, startNowOf: startOf })) console.log(`[plugins] frp: the relay client (pid ${pid}) looks like this instance's run, but its run record holds no birth that names it now (B-0bd4 U2) — this instance leaves it alone (no judgement, no restart, no signal)`);
         else console.log(`[plugins] frp: another instance holds this home's relay folder — its relay client (pid ${pid}) is not this instance's run; this instance leaves it alone (no judgement, no restart, no signal)`);
       }
       return null;

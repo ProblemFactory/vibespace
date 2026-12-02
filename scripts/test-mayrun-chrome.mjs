@@ -102,6 +102,9 @@ const openPage = async (lang = 'en') => {
 const WHY = (reason) => `([...document.querySelectorAll('.session-card-why')].find((e) => e.dataset.stopReason === ${JSON.stringify(reason)} && e.getClientRects().length > 0) || null)`;
 /** the row (its card's stop line), then the window opened from that card (its read-only note) — each with its picture */
 const scene = async (lang, SENT) => {
+  // the session sidebar opened as a person opens it (the rail's toggle; the page starts with it closed — the first heavy read found
+  // the cards in the document and none drawn)
+  await evalJs('(app.sidebar.toggle(true), true)');
   const row = await waitFor(`!!${WHY('may-run')}`, 30000);
   const rowText = await evalJs(`(() => { const e = ${WHY('may-run')}; if (!e) return null; e.scrollIntoView({ block: 'center' }); return e.textContent; })()`);
   const ctl = await evalJs(`(() => { const e = ${WHY('dead-socket-at-boot')}; return e ? e.textContent : null; })()`);

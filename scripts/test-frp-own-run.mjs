@@ -90,10 +90,11 @@ try {
   const vt = (v) => () => v, TOK = 'l5';   // the identity verdict the plugin's verdictOf answers (proc-identity tokenVerdict), a start token
   ok(ownRunOf({ pid: 10, start: TOK, bootId: 'b' }, 10, vt('same')) === true && ownRunOf({ pid: 10, start: TOK }, 11, vt('same')) === false && ownRunOf({ pid: 10, start: TOK }, 10, vt('pid-recycled')) === false
     && ownRunOf({ pid: 10, start: TOK }, 10, vt('unknown')) === false && ownRunOf({ pid: 10 }, 10, vt('same')) === false && ownRunOf({ pid: 10, start: 5 }, 10, vt('same')) === false
+    && ownRunOf({ pid: 10, start: 5 }, 10, vt('unknown'), { startNowOf: () => 5 }) === true && ownRunOf({ pid: 10, start: 5 }, 10, vt('same'), { startNowOf: () => 6 }) === false && ownRunOf({ pid: 10, start: 5 }, 10, vt('same'), { startNowOf: () => null }) === false
     && ownRunOf(null, 10, vt('same')) === false && ownRunOf({ pid: 10, start: TOK }, 0, vt('same')) === false
     && ownRunOf({ pid: 10, start: TOK, by: '/a/data' }, 10, vt('same'), { by: '/b/data' }) === false && ownRunOf({ pid: 10, start: TOK, by: '/a/data' }, 10, vt('same'), { by: '/a/data' }) === true
     && ownRunOf({ pid: 10, start: TOK, by: '/a/data' }, 10, vt('same'), { by: '/b/data', sameBy: () => true }) === true && ownRunOf({ pid: 10, start: TOK, by: '/a/data' }, 10, vt('same'), { by: '/b/data', sameBy: () => false }) === false,
-    '① «ours» ONLY for its own pid whose RECORDED BIRTH names it now (B-0bd4 U2 I): another pid, a recycled pid, a start not read now, no start, an older build\'s start (not a token), no run at all ⇒ not; a run another data folder recorded ⇒ not');
+    '① «ours» ONLY for its own pid whose RECORDED BIRTH names it now (B-0bd4 U2 I): its start token judged same, or an older build\'s raw start time equal to the one read now; another pid, a recycled pid, a start not read now, no start, no run at all ⇒ not; a run another data folder recorded ⇒ not');
   ok(unprovenRunOf({ pid: 10 }, 10, vt('same')) === true && unprovenRunOf({ pid: 10, start: TOK }, 10, vt('unknown')) === true && unprovenRunOf(null, 10, vt('same'), { wanted: true }) === true
     && unprovenRunOf(null, 10, vt('same')) === false && unprovenRunOf({ pid: 10, start: TOK }, 10, vt('same')) === false && unprovenRunOf({ pid: 11 }, 10, vt('same')) === false && unprovenRunOf({ pid: 10, by: '/a' }, 10, vt('same'), { by: '/b' }) === false,
     '① UNPROVEN, said in its own words: the pid its record names with no birth that names it now, or no record where an older build left the service wanted; never another pid nor another folder\'s run');
