@@ -1266,6 +1266,16 @@ async function autoPass({ lang, viewport }) {
   log(`=== AUTO PASS ${tag} ===`);
   if (srv) { srv.kill('SIGKILL'); await waitDown(); srv = null; }
   resetData();
+  // THE ACCOUNT's SIGN-IN EVIDENCE, A PLANT said (heavy run 5a1ab9fcc-20261202065347h-box: the card's lines never drew): the panel says
+  // «connected» — and draws the health line the fetch by itself's lines hang under — only from the RECORD's evidence (a token, an
+  // expiry or its scopes: channel-caps authState); the engine's own stand-in seed writes none. The stand-in account is written here,
+  // as the IM pass writes it, WITH the scopes a sign-in writes; the store then holds no other account (the engine seeds only an empty one)
+  {
+    const { createChannelStore } = require(path.join(wt, 'src/channel-store.js'));
+    const st0 = createChannelStore({ dir: path.join(wt, 'data/channels'), log: { log() {}, warn() {}, error() {} } });
+    await st0.adapters.update((ad) => { ad.adapters.push({ id: AUTO_ACCT, kind: AUTO_ACCT, label: AUTO_ACCT, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: ['fake'] }, lastPass: null, consecutiveFailures: 0 }); });
+    st0.close && st0.close();
+  }
   const FAKE_ROOMS = { VIBESPACE_CHANNELS_FAKE_CONVS: '8' };
   srv = bootServer(FAKE_ROOMS); if (!(await waitServer())) throw new Error('server did not boot (AUTO)');
   const CC = require(path.join(wt, 'src/channel-caps.js'));
@@ -1281,11 +1291,11 @@ async function autoPass({ lang, viewport }) {
   // THE ACCOUNT CARD (desktop: the rail panel's section; phone: the Channels window's «Accounts» part, unfolded as a person does)
   const card = async (page) => {
     if (!mobile) await openPanel(page);
-    else {
-      await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
-      await waitFor(page, `!!document.querySelector('.chan-window [data-part="accounts"]')`, 40);
-      await page.evaljs(`(() => { const p = document.querySelector('.chan-window [data-part="accounts"]'); if (p && p.classList.contains('chan-part-collapsed')) p.querySelector('.chan-part-head').click(); return 1; })()`);
-    }
+    else await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
+    // «Accounts» unfolded as a person does, on every width (the desktop panel folds it too — the run above shot it folded)
+    await waitFor(page, `!!document.querySelector('[data-part="accounts"]')`, 40);
+    await page.evaljs(`(() => { for (const p of document.querySelectorAll('[data-part="accounts"]')) if (p.classList.contains('chan-part-collapsed')) p.querySelector('.chan-part-head').click(); return 1; })()`);
+    await page.evaljs(`(() => { const s = document.querySelector('[data-adapter=${JSON.stringify(AUTO_ACCT)}].chan-collapsed'); if (s) { const h = s.querySelector('.chan-sec-head'); if (h) h.click(); } return 1; })()`);
     const drawn = await waitFor(page, `!!document.querySelector('[data-chan-auto=${JSON.stringify(AUTO_ACCT)}]')`, 60);
     await page.evaljs(`(() => { for (const e of document.querySelectorAll('[data-shot="card"]')) delete e.dataset.shot; const l = document.querySelector('[data-chan-auto=${JSON.stringify(AUTO_ACCT)}]'); const c = l && (l.closest('.chan-sec') || l.parentElement); if (c) c.dataset.shot = 'card'; return !!c; })()`);
     return drawn;
@@ -1295,7 +1305,7 @@ async function autoPass({ lang, viewport }) {
   let page = await open();
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).filter((x) => /^fake-poll-room-/.test(x.id || '')).length >= 8) break; await sleep(250); }
   const paused = (await card(page)) && (await lineText(page, 'data-chan-auto')).includes(CC.autoFetchText({ mb: 200, paused: { why: 'unread' }, waiting: null, queued: 1 }, { t: tr, vendor: '' }).trim());
-  scene(tag, 'the account card: «fetching attachments by themselves: paused — the disk\'s free space could not be read» (REAL: this base\'s floor reader is not wired, its seam holds)', paused, `the card line says «${await lineText(page, 'data-chan-auto')}»`);
+  scene(tag, 'the account card: «fetching attachments by themselves: paused — the disk\'s free space could not be read» (the pause REAL: this base\'s floor reader is not wired, its seam holds; the account\'s sign-in evidence a PLANT, said)', paused, `the card line says «${await lineText(page, 'data-chan-auto')}»`);
   await capture(page, tag, 'card-paused', '[data-shot="card"]', { pad: 4 });
   // a room opened: its pictures DRAW (a person's open: unit 1 keeps each) — the card's kept line follows its tally
   if (mobile) await closeAllWindows(page);
@@ -1306,7 +1316,7 @@ async function autoPass({ lang, viewport }) {
   await capture(page, tag, 'tile-kept', '[data-shot="win"]');
   await closeAllWindows(page);
   const keptLine = await card(page) && await waitFor(page, `!!document.querySelector('[data-chan-kept=${JSON.stringify(AUTO_ACCT)}]')`, 60);
-  scene(tag, 'the account card: its KEPT line under the paused one («Attachments kept: N files · X KB», REAL: unit 1\'s tally)', keptLine, 'no kept line on the card');
+  scene(tag, 'the account card: its KEPT line under the paused one («Attachments kept: N files · X KB», REAL: unit 1\'s tally; the account\'s sign-in evidence a PLANT, said)', keptLine, 'no kept line on the card');
   await capture(page, tag, 'card-kept', '[data-shot="card"]', { pad: 4 });
   await page.close();
   // ── THE PLANTS (between two boots): five «notes» files of the rooms, never fetched, each given a find by unit 1's OWN door ──
@@ -1344,7 +1354,10 @@ async function autoPass({ lang, viewport }) {
     await capture(page, tag, name, '[data-shot="win"]');
     if (name === 'tile-over-open') {
       // THE PERSON's OPEN: the tile's own route (what its press asks) — the file lands, the word goes
-      const got = await page.evaljs(`fetch('/api/channels/' + encodeURIComponent(${JSON.stringify(AUTO_ACCT)}) + '/' + encodeURIComponent(${JSON.stringify(p.conv)}) + '/attachment/' + encodeURIComponent(${JSON.stringify(p.att)}) + '?msg=' + encodeURIComponent(${JSON.stringify(p.msg)})).then((r) => r.status)`);
+      // its body READ to its end (the landing completes with the read — the run above read only the status, and the record was not kept yet)
+      const got = await page.evaljs(`fetch('/api/channels/' + encodeURIComponent(${JSON.stringify(AUTO_ACCT)}) + '/' + encodeURIComponent(${JSON.stringify(p.conv)}) + '/attachment/' + encodeURIComponent(${JSON.stringify(p.att)}) + '?msg=' + encodeURIComponent(${JSON.stringify(p.msg)})).then(async (r) => { await r.arrayBuffer(); return r.status; })`);
+      const keptNow = async () => { const m = (await api('GET', `/api/channels/${encodeURIComponent(AUTO_ACCT)}/${encodeURIComponent(p.conv)}/messages?limit=200`)).json; const recs = (m && (m.records || m.messages)) || (Array.isArray(m) ? m : []); for (const r of recs) for (const a of (r && r.attachments) || []) if (String(a.id) === p.att) return !!(a.keptState && a.keptState.kept); return false; };
+      for (let i = 0; i < 40 && !(await keptNow()); i++) await sleep(250);   // KEPT, said by the messages answer, before the page reads it again
       await page.close(); page = await open();   // the page READ AGAIN (as a person's reload): the room's messages and their finds asked anew
       for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === p.conv)) break; await sleep(250); }
       await openWin(page, AUTO_ACCT, p.conv);
