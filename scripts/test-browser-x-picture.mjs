@@ -55,6 +55,7 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const F = require('../src/browser-facts.js');
 const { driverAtLeast: abAtLeast, ATTACH_MIN_DRIVER } = require('../src/browser-attach.js');   // the attach road's own minimum, never a version typed here (r2876)
 const PIC = require('../src/browser-picture.js');
+const PIC_W = require('../src/browser-windows.js'); // B-4de8 (r7762): the capture claim's window, said beside its measure
 const DD = require('../src/desktop-display.js');
 const { WebSocket } = require('ws');
 
@@ -698,6 +699,33 @@ console.log('— ⑨ r7593: a person watches a tab hidden in its window on the X
   const chipOn = (V, id) => V.l(`const c = L.el().querySelector('.browser-live-tabchip[data-target="${id}"]'); if (c) c.click(); return !!c;`);
   // the watch, then its HOLD: 8 s sampled every 100 ms (the hub's flip was 1.1–1.4 s) — every X mount counted
   const toastsOf = (V) => V.ev(`[...document.querySelectorAll('#global-toasts .global-toast')].map((e) => e.textContent.trim().slice(0, 160))`).then((r) => (r && r.result && r.result.result ? r.result.result.value : r)).catch(() => null);
+  // B-4de8 THE MEASURE (主开发 r7762), said as facts before any watch: is a capture of a VISIBLE, still tab (the agent's red tab, in
+  // front) answered by a screencast frame, and how soon after its answer does a HIDDEN tab's (the green one's) frame come — the window a
+  // capture's claim on one frame stands (src/browser-windows.js CAPTURE_FRAME_MS) rests on it. Over this suite's own CDP socket to each
+  // tab (an oracle beside the hub's): a screencast started, the tab quiet for 1 s (bounded 8 s), ONE capture, its frames counted 2 s.
+  const captureFrameOf = async (urlPart) => {
+    const Q = DIR ? await agentPage(DIR, urlPart) : null;
+    if (!Q) return null;
+    const frames = []; let acks = 900000;
+    Q.ws.on('message', (d) => { let m9 = null; try { m9 = JSON.parse(String(d)); } catch { return; } if (m9 && m9.method === 'Page.screencastFrame' && m9.params) { frames.push(Date.now()); try { Q.ws.send(JSON.stringify({ id: ++acks, method: 'Page.screencastFrameAck', params: { sessionId: m9.params.sessionId } })); } catch { /* closed */ } } });
+    await Q.call('Page.enable');
+    await Q.call('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: 1600, maxHeight: 1600, everyNthFrame: 1 });
+    const q0 = Date.now(); let quiet = false;
+    while (Date.now() - q0 < 8000) { const last = frames.length ? frames[frames.length - 1] : q0; if (Date.now() - last >= 1000) { quiet = true; break; } await sleep(100); }
+    const before = frames.length, sentAt = Date.now();
+    const r = await Q.call('Page.captureScreenshot', { format: 'jpeg', quality: 70, fromSurface: true, captureBeyondViewport: false });
+    const answeredAt = Date.now();
+    await sleep(2000);
+    const after = frames.slice(before);
+    await Q.call('Page.stopScreencast'); Q.close();
+    return { quiet, answered: !!(r && r.result && typeof r.result.data === 'string'), answerMs: answeredAt - sentAt, frames: after.length, firstAfterAnswerMs: after.length ? after[0] - answeredAt : null };
+  };
+  const visible9 = await captureFrameOf('/red');
+  const hidden9 = await captureFrameOf('/blk');
+  const yes = (m) => (m && m.frames > 0 ? 'YES' : 'NO');
+  console.log(`  · ⑨ MEASURE (r7762): a capture of a VISIBLE, still tab answered by a frame: ${yes(visible9)} ${JSON.stringify(visible9)}; of a HIDDEN tab: ${yes(hidden9)} ${JSON.stringify(hidden9)} (CAPTURE_FRAME_MS ${PIC_W.CAPTURE_FRAME_MS})`);
+  ok(!!visible9 && !!hidden9 && visible9.quiet === true && hidden9.quiet === true && visible9.answered === true && hidden9.answered === true,
+    `⑨ THE MEASURE is read (r7762): a capture of a visible still tab answered by a frame — ${yes(visible9)}; of a hidden tab — ${yes(hidden9)}${hidden9 && hidden9.firstAfterAnswerMs !== null ? `, its frame ${hidden9.firstAfterAnswerMs} ms after the capture's answer (a claim stands ${PIC_W.CAPTURE_FRAME_MS} ms)` : ''}`, JSON.stringify({ visible9, hidden9 }));
   const watchAndHold = async (V, holdMs) => {
     // r7637: the chip is WAITED FOR (the second viewer's row draws after its own hello and the replayed owners) — never a press before it stands
     const clicked = greenId ? !!(await until(() => chipOn(V, greenId), 15000, 200)) : false;

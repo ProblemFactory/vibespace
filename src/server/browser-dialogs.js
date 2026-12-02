@@ -1975,8 +1975,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!e) return { ok: false, code: 'no_loop', error: 'no tab of yours is looping' };
     if (!e.sid) return { ok: false, code: 'not_watched', error: 'VibeSpace is not attached to that tab' };
     const loop = e.loop ? { ...ST.loopBlock(e.loop) } : null;
-    try { VP().noteCapture(e.targetId); } catch { /* a copy of this file beside the dialog modules alone: nothing watches there */ } // B-4de8: counted for every watch of the tab
+    let claimed = () => {}; try { claimed = VP().noteCapture(e.targetId); } catch { /* a copy of this file beside the dialog modules alone: nothing watches there */ } // B-4de8: a claim on one frame for every watch of the tab
     const r = await call(w, 'Page.captureScreenshot', { format: 'png' }, e.sid, timeoutMs);
+    claimed(!!(r && !r.timeout && !r.error && r.result && typeof r.result.data === 'string'));
     if (!r || r.timeout || r.error || !(r.result && typeof r.result.data === 'string')) return { ok: false, code: 'no_picture', error: ST.noPictureText(loop), loop };
     return { ok: true, data: r.result.data, url: ST.pageText(e.url, 300), title: ST.pageText(e.title, 120), loop, targetId: e.targetId };
   }

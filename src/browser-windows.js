@@ -174,12 +174,23 @@ function watchModeVerdict({ framesSeen = 0, waitedMs = 0, firstFrameMs = WATCH_F
  *  `Page.captureScreenshot` makes it produce one screencast frame; read as a paint it set the screencast again, a second later
  *  the polling again, each flip said to the page. While polling, a frame moves the mode back to the screencast only when NO
  *  capture stands between it and the frame before it (no clock of its own). PURE → `{paints}` (+ `why` when it does not). */
-// B-4de8 (主开发 r7688): IN EITHER MODE. A watch that joins a tab another page's watch already polls starts in «screencast»; the other
-// watch's capture frames reached it before it ever polled, so «while polling» let them read as paints and it never left the screencast
-// (the second page drew the agent's window). `mode` is kept in the signature; a frame with a capture between is the capture's in both.
+// B-4de8 (主开发 r7688 / r7762): A CAPTURE's FRAME NEVER COUNTS AS A PAINT, IN EITHER MODE — and it is SHOWN unless the watch polls.
+// A watch that joins a tab another page's watch already polls starts in «screencast»; the other watch's capture frames reached it
+// before it ever polled, so under «while polling» they read as paints and it never left the screencast (the second page drew the
+// agent's window). Now `paints` (the watch's clock and its mode) is false for a capture's frame in both modes; `shows` (the picture
+// handed to the page) is false only while polling (r7593: the poll's own picture stands). In the screencast a capture's frame is a
+// true render of the tab, so it is shown: a person's picture is never older than on the release. → {paints, shows} (+ why).
 function watchFrameVerdict({ mode = 'screencast', captureBetween = false } = {}) {
-  return captureBetween === true ? { paints: false, why: 'the-capture-own-frame' } : { paints: true };
+  if (captureBetween !== true) return { paints: true, shows: true };
+  return { paints: false, shows: mode !== 'polling', why: 'the-capture-own-frame' };
 }
+/** B-4de8 (主开发 r7762): A FRAME IS A CAPTURE's OWN ONLY WHEN A CAPTURE STANDS CLOSE BEFORE IT. Each capture the hub makes of a watched
+ *  tab is a CLAIM on one frame from its note until CAPTURE_FRAME_MS after its answer; a failed capture is forgotten at once, one never
+ *  answered after CAPTURE_CLAIM_MAX_MS. A claim no frame paid is forgotten: it never swallows a later paint. The window stands on the
+ *  measure of a hidden tab's capture (its frame follows its answer — the box row's fact) and stays under one poll (WATCH_POLL_MS), so
+ *  a watch's own polls never stack claims; the outer bound is the captures' own (READ_MS 2.5 s) with room. */
+const CAPTURE_FRAME_MS = 400;
+const CAPTURE_CLAIM_MAX_MS = 5000;
 
 /**
  * WHAT A CLICK ON A TAB CHIP DOES (U3 + U0b) — `{act, why}`:
@@ -523,6 +534,7 @@ const CREATE_SITE_FILES = Object.freeze(['src/server/browser-viewport.js', 'src/
 const CREATE_SITE_RE = /Target\.createTarget'|['"]tab['"], ?['"]new['"]|window\.open\(/;
 
 module.exports = {
+  CAPTURE_FRAME_MS, CAPTURE_CLAIM_MAX_MS, // B-4de8 (主开发 r7762): a capture's claim on one frame, bounded
   WINDOWS_PROOF, ownWindowParams, windowCreateParams, instanceOf, hasOwnWindow, windowMates,
   TAB_LABELS_MAX, withTabLabel, labelTargetOf, withLabelsOnRows,
   stuckPolledVerdict, broughtFrontVerdict, ownPictureVerdict, WATCH_FIRST_FRAME_MS, WATCH_POLL_MS, watchModeVerdict, watchFrameVerdict /* r7593 */, TAB_CLICK_ACTS, tabClickVerdict, currentTabFront /* r4412 */, BACKGROUND_SILENCE_MS, UNRESPONSIVE_MS,
