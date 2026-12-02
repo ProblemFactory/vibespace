@@ -17017,4 +17017,6 @@ export default {
   "The export waits until the rest is read": "导出要等其余部分读完",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "1 earlier VibeSpace notice of this conversation was not kept": "这个对话较早的 1 条 VibeSpace 提示没有保留",   // C1 (stage C, r7047): the notices past the conversation's bound
   "{n} earlier VibeSpace notices of this conversation were not kept": "这个对话较早的 {n} 条 VibeSpace 提示没有保留",   // C1 (stage C, r7047): the notices past the conversation's bound
+  "The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.": "请求发出后，对方的 VibeSpace 没有回答：不知道关联是否已建立。这里没有保留任何东西；这个代码只能用一次——请向它的所有者要一个新的。",   // row B-98ea lane B (主开发 r7348 (3)): the pairing's «outcome unknown» answers, said by their code
+  "The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.": "无法读取对方 VibeSpace 的回答：不知道关联是否已建立。这里没有保留任何东西；这个代码只能用一次——请向它的所有者要一个新的。",   // row B-98ea lane B (主开发 r7348 (3)): the pairing's «outcome unknown» answers, said by their code
 };

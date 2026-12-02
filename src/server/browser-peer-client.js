@@ -109,21 +109,25 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   }
   load(readStore());
   const docOf = () => JSON.stringify({ v: 1, links: [...rows.values(), ...kept], syncVersion: sync.version }, null, 1);
-  let writeOwed = false;            // r7199 (a) / (f): a write not yet on disk — the disk may still name an entry memory no longer does
+  // r7199 (a) / (f), r7348 (1): what the disk holds — each land() numbers the change (seq); the bytes a write carries are the state at
+  // its produce (producedSeq); a landed write lands THAT number. Owed while the disk is behind memory: an earlier write's landing never
+  // clears the mark of a change made after its bytes were taken (two Removes in a row)
+  let seq = 0, producedSeq = 0, landedSeq = 0;
+  const writeOwed = () => landedSeq < seq;
   const inFlight = new Set();       // r7199 (1): the entries an add in flight has sealed (no row names them yet)
   function land() {
-    writeOwed = true;   // r7306 (2): owed from the write's START — nothing is swept while the disk may still name a row memory dropped
+    seq++;   // r7306 (2): owed from the write's START — nothing is swept while the disk may still name a row memory dropped
     try {
-      W().dirty(FILE, { name: 'peer-link-copies.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf, onWritten: (ok, e) => { if (ok) writeOwed = false; else if (e && e.code === 'EEXIST') hold.appeared(); } });
+      W().dirty(FILE, { name: 'peer-link-copies.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: () => { producedSeq = seq; return docOf(); }, onWritten: (ok, e) => { if (ok) landedSeq = Math.max(landedSeq, producedSeq); else if (e && e.code === 'EEXIST') hold.appeared(); } });
       // r7306 (4): the sweep rides a write that LANDED (an add, a remove) — never a page's read
-      return Promise.resolve(W().durable(FILE)).then((ok) => { if (ok === false) { writeOwed = true; return false; } sweepOrphans(V()); return true; }, () => { writeOwed = true; return false; });
-    } catch (e) { writeOwed = true; try { log.warn(`[peer-links] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
+      return Promise.resolve(W().durable(FILE)).then((ok) => { if (ok === false) return false; sweepOrphans(V()); return true; }, () => false);
+    } catch (e) { try { log.warn(`[peer-links] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
   }
   /** r7199 (a): an entry of this kind that no row names (a hub that died between the seal and the row; a removed link once its file is
    *  on disk) is dropped at the next unlocked add or landed write (r7306 (4): never at a read) — never while the store is unread or a write is owed (the disk may still name
    *  it), never one an add in flight holds */
   function sweepOrphans(v) {
-    if (!v || unread() || writeOwed || typeof v.secretNames !== 'function') return 0;
+    if (!v || unread() || writeOwed() || typeof v.secretNames !== 'function') return 0;
     let st = null; try { st = typeof v.state === 'function' ? v.state() : null; } catch { st = null; }
     if (st !== 'unlocked') return 0;
     const named = new Set([...[...rows.values()].map((r) => r.entry), ...kept.map((r) => (isObj(r) ? r.entry : null)), ...inFlight]);
@@ -174,7 +178,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     let r; try { r = await fenced(`${d.u}/api/peer-link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: PL.V, nonce: d.n, proof, name: myName }), allowPrivate: privateMode() }); } catch (e) { r = { ok: false, code: 'refused', error: e && e.message, sent: false }; }
     if (!r || !r.ok) {
       drop();
-      if (r && r.code === 'lost') return refused('outcome_unknown', 'The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.');
+      if (r && r.code === 'lost') return refused('outcome_unknown', 'The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.', { reason: 'lost' });
       let j = null; try { j = r && r.body ? JSON.parse(r.body) : null; } catch { j = null; }
       if (r && (r.status === 404 || r.status === 401) && !(j && j.code)) return refused('too_old', PL.wordsOf('too_old').key);
       const said = saidCode(j && j.code, null);
@@ -184,7 +188,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     }
     let j = null; try { j = JSON.parse(r.body); } catch { j = null; }
     // r7306 (3): a 2xx this side cannot read may carry a row the other side made: the outcome is unknown, and the code is spent
-    if (!isObj(j)) { drop(); return refused('outcome_unknown', `${r.cut ? 'The other VibeSpace\'s answer passed its bound and was cut' : 'The other VibeSpace\'s answer could not be read'}: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.`); }
+    if (!isObj(j)) { drop(); return refused('outcome_unknown', `${r.cut ? 'The other VibeSpace\'s answer passed its bound and was cut' : 'The other VibeSpace\'s answer could not be read'}: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.`, { reason: 'unread' }); }
     if (j.v !== PL.V || !GM.PEER_LINK_RE.test(String(j.link || '')) || rows.has(j.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
     const row = { id: j.link, name: str(j.name, PL.NAME_MAX) || d.m, address: d.u, asks: listOf(j.asks).filter((a) => PL.ASKS.includes(a)), verbs: listOf(j.verbs), limits: isObj(j.limits) ? j.limits : {}, addedAt: now(), entry, last: null };
     rows.set(row.id, row); sync.set(row.id, pub(row));

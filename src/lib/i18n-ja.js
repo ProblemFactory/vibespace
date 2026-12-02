@@ -17016,4 +17016,6 @@ export default {
   "The export waits until the rest is read": "エクスポートは残りの読み込みが終わってからです",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "1 earlier VibeSpace notice of this conversation was not kept": "この会話の以前の VibeSpace のお知らせ 1 件は保持されていません",   // C1 (stage C, r7047): the notices past the conversation's bound
   "{n} earlier VibeSpace notices of this conversation were not kept": "この会話の以前の VibeSpace のお知らせ {n} 件は保持されていません",   // C1 (stage C, r7047): the notices past the conversation's bound
+  "The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.": "リクエスト送信後、相手の VibeSpace から応答がありませんでした：リンクが作られたかどうかは不明です。ここには何も残していません。コードは1回しか使えません — 所有者に新しいコードを頼んでください。",   // row B-98ea lane B (主开发 r7348 (3)): the pairing's «outcome unknown» answers, said by their code
+  "The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.": "相手の VibeSpace の応答を読めませんでした：リンクが作られたかどうかは不明です。ここには何も残していません。コードは1回しか使えません — 所有者に新しいコードを頼んでください。",   // row B-98ea lane B (主开发 r7348 (3)): the pairing's «outcome unknown» answers, said by their code
 };

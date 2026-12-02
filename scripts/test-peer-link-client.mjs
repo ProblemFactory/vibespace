@@ -52,6 +52,11 @@ const REFUSED = (code) => () => ({ ok: false, status: 409, body: J({ ok: false, 
 function rig({ answer = PAIRED(), vault = 'open', dir = null, mod = PC } = {}) {
   const R = { answer, locked: vault === 'locked', private: false, lands: true, order: [], sent: [], entries: new Map(), pending: [], flushers: [] };
   R.flush = () => { while (R.flushers.length) R.flushers.shift()(); };   // lands 'later': the writes land only when the suite says so
+  // lands 'inflight' (r7348 (1)): the store writer's own way — ONE write at a time, its bytes produced when it STARTS; a change made
+  // during it makes the next write; R.flushOne() lands the write in flight
+  R.inflight = null; R.again = null; R.waitersNext = [];
+  const startNext = () => { if (R.inflight || !R.again) return; const { file, o } = R.again; R.again = null; R.inflight = { file, o, bytes: o.produce(), waiters: R.waitersNext.splice(0) }; };
+  R.flushOne = () => { const w = R.inflight; if (!w) return; R.inflight = null; fs.mkdirSync(path.dirname(w.file), { recursive: true }); fs.writeFileSync(w.file, w.bytes); try { w.o.onWritten && w.o.onWritten(true); } catch { } for (const res of w.waiters) res(true); startNext(); };
   let k = 0;
   const V = {
     secretPut: (e, s) => { R.order.push('seal'); if (vault === 'refuses') return { ok: false, code: 'vault_locked' }; R.entries.set(e, String(s)); return { ok: true }; },
@@ -61,8 +66,9 @@ function rig({ answer = PAIRED(), vault = 'open', dir = null, mod = PC } = {}) {
   };
   // a writer that writes what the store produces — or, with R.lands false, lands nothing (the store writer's «not yet on disk»)
   const write = (file, o) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce()); try { o.onWritten && o.onWritten(true); } catch { } };
-  const writer = { dirty: (file, o) => { if (R.lands === false) { try { o.onWritten && o.onWritten(false, new Error('stand-in: not landed')); } catch { } return; } if (R.lands === 'later') { R.pending.push(() => write(file, o)); return; } write(file, o); },
-    durable: () => (R.lands === 'later' ? new Promise((res) => R.flushers.push(() => { const f = R.pending.shift(); if (f) f(); res(true); })) : Promise.resolve(R.lands !== false)) };
+  const writer = { dirty: (file, o) => { if (R.lands === false) { try { o.onWritten && o.onWritten(false, new Error('stand-in: not landed')); } catch { } return; } if (R.lands === 'later') { R.pending.push(() => write(file, o)); return; } if (R.lands === 'inflight') { R.again = { file, o }; startNext(); return; } write(file, o); },
+    durable: () => (R.lands === 'later' ? new Promise((res) => R.flushers.push(() => { const f = R.pending.shift(); if (f) f(); res(true); }))
+      : R.lands === 'inflight' ? new Promise((res) => (R.inflight && !R.again ? R.inflight.waiters : R.waitersNext).push(res)) : Promise.resolve(R.lands !== false)) };
   const fenced = async (url, o) => { R.order.push('send'); R.sent.push({ url, ...o }); return R.answer(url, o); };
   R.dir = dir || dataDir(); R.file = path.join(R.dir, PC.FILE_NAME);
   R.client = mod.create({ dataDir: R.dir, wss: { clients: new Set() }, vault: () => (R.locked ? null : V), writer, fenced, now: () => T + 1000, allowPrivate: () => R.private === true, log: quiet, rand: () => Buffer.alloc(32, ++k) });
@@ -312,7 +318,7 @@ console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
   P2.flush();
   const [rmA] = await Promise.all([rm, pr]);
   ok(keptInWindow && rmA.ok === true && rmA.written === true && !P2.entries.has(e1), 'r7306 (2): a write is owed from its start — a press while a removal\'s write is in flight sweeps nothing the disk may still name; the entry goes once that write lands', { keptInWindow, rmA, entries: [...P2.entries.keys()] });
-  const M2 = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, '  function land() {\n    writeOwed = true;', '  function land() {', 'owed-late'), 'owed-late') });
+  const M2 = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, '  function land() {\n    seq++;', '  function land() {', 'owed-late'), 'owed-late') });
   const m1 = [...M2.entries.keys()][0];
   M2.lands = 'later';
   const rmM = M2.client.remove(LINK), prM = M2.client.pair(codeOf(++dirs), NAMED);
@@ -328,7 +334,35 @@ console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
     'r7306 (3): a pairing answer cut at its bound or not readable — the outcome is unknown, ask for a NEW code; nothing kept here', { u1, u2 });
   // (6) the missing name is said by its code with the page's own words
   const PAGE = fs.readFileSync(path.join(REPO, 'src/lib/browser-peer-links.js'), 'utf8');
-  ok(PAGE.includes("r && r.code === 'name_needed' ? t('Type the name its owner will see for this VibeSpace.')"), 'r7306 (6): the missing name is said by its code with the page\'s own words (zh / ja rows), never the hub\'s English handed to the dictionary');
+  const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+  const PAIR_ROWS = [...PAGE.matchAll(/^  '?([\w:]+)'?: \(\) => t\('([^']+)'\),$/gm)].map((m) => [m[1], m[2]]);
+  const keys = PAIR_ROWS.map(([k]) => k).sort().join(',');
+  ok(keys === 'name_needed,outcome_unknown:lost,outcome_unknown:unread' && PAIR_ROWS.every(([, w]) => ZH.includes(`\n  "${w}": `) && JA.includes(`\n  "${w}": `)) && PAGE.includes('said.textContent = pairWords(r) ||'),
+    'r7306 (6) / r7348 (3): the missing name and both «outcome unknown» answers are said by their code with the page\'s own words (zh / ja rows), never the hub\'s English handed to the dictionary', PAIR_ROWS);
+  const lostA = rig({ answer: () => ({ ok: false, code: 'lost', sent: true }) }), lostR = await lostA.client.pair(codeOf(++dirs), NAMED);
+  const unrA = rig({ answer: () => ({ ok: true, status: 200, body: 'not json' }) }), unrR = await unrA.client.pair(codeOf(++dirs), NAMED);
+  ok(lostR.code === 'outcome_unknown' && lostR.reason === 'lost' && unrR.code === 'outcome_unknown' && unrR.reason === 'unread', 'r7348 (3): the two «outcome unknown» answers carry their reason, by which the page words them', { lostR, unrR });
+  // r7348 (1): two Removes in a row — the first write's landing never clears the mark of the second change (its bytes were taken before it)
+  const LINK2 = 'pl-2b3c4d5e';
+  const TW = rig(); await TW.client.pair(codeOf(++dirs), NAMED); TW.answer = PAIRED({ link: LINK2 }); await TW.client.pair(codeOf(++dirs), NAMED);
+  const [eA, eB] = [...TW.entries.keys()];
+  TW.lands = 'inflight';
+  const rA = TW.client.remove(LINK), rB = TW.client.remove(LINK2);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  TW.flushOne();
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  const midA = TW.entries.has(eA), midB = TW.entries.has(eB);
+  TW.flushOne(); await Promise.all([rA, rB]);
+  ok(!midA && midB && !TW.entries.has(eB) && TW.entries.size === 0, 'r7348 (1): two Removes in a row — when the first write lands, the second link\'s entry is still kept (the disk still names it); it goes when its own write lands', { midA, midB, entries: [...TW.entries.keys()] });
+  const TM = await (async () => { const M = rig({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'if (ok) landedSeq = Math.max(landedSeq, producedSeq);', 'if (ok) landedSeq = seq;', 'owed-cleared'), 'owed-cleared') }); await M.client.pair(codeOf(++dirs), NAMED); M.answer = PAIRED({ link: LINK2 }); await M.client.pair(codeOf(++dirs), NAMED); return M; })();
+  const [, mB] = [...TM.entries.keys()];
+  TM.lands = 'inflight';
+  const mA1 = TM.client.remove(LINK), mB1 = TM.client.remove(LINK2);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  TM.flushOne();
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  const mMid = TM.entries.has(mB); TM.flushOne(); await Promise.all([mA1, mB1]);
+  ok(!mMid, 'RED: a copy whose landed write clears the whole mark drops the second link\'s entry while the disk still names it (the leg above can fail)');
 }
 
 report();

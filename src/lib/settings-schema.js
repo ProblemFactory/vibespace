@@ -1115,6 +1115,8 @@ const SETTINGS_SCHEMA = {
     category: t('Session'), liveApply: true,
   },
   'peerLinks.privateAddresses': {   // row B-98ea unit 1 (lane bl-tests-chrome): the asking side's ONE allowPrivate (src/server/browser-peer-client.js)
+    // 主开发 r7399 (1): HELD — no row is drawn for a thing that cannot be used; lifted in the commit that lets a person make a link
+    held: 'a linked VibeSpace is made only from the Agent browser panel\'s «Linked VibeSpaces» rows, which no page draws until lane A\'s panel imports them (row B-98ea) — lifted in that commit',
     tier: 'advanced',
     type: 'boolean', default: false, category: t('Session'),
     label: t('Let a linked VibeSpace be reached on a private address'),

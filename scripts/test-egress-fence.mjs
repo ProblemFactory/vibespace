@@ -99,7 +99,9 @@ try {
     // 主开发 r7306 (1): the families addressVerdict unwraps — 6to4, Teredo (server and client), the local-use translator's prefix (whole)
     const fam = ['64:ff9b:1::a9fe:a9fe', '2002:a9fe:a9fe::1', '2002:7f00:1::1', '2001:0:a9fe:a9fe::1', '2001:0:4136:e378:8000:63bf:80ff:fffe'].map((a) => EF.machineVerdict(a));
     const famOk = ['2002:c633:6401::1', '2001:0:4136:e378:8000:63bf:3fff:fdd2'].map((a) => EF.machineVerdict(a));
-    ok(gateOf(fam.every((x) => typeof x === 'string')) && verdictOf(famOk.every((x) => x === null)), 'r7306 (1): «network» judges what the 6to4, Teredo and local-use translator forms carry — this machine or its link inside one is refused; a public one is not', { fam, famOk });
+    const compat = ['::a9fe:a9fe', '::a01:203', '::c633:6401'].map((a) => EF.machineVerdict(a));   // r7348 (2): the IPv4-compatible form, refused whole
+    ok(compat.every((x) => typeof x === 'string'), 'r7348 (2): «network» refuses the IPv4-compatible form whole (the first 96 bits nought), as the ordinary verdict does', compat);
+    ok(fam.every((x) => typeof x === 'string') && famOk.every((x) => x === null), 'r7306 (1): «network» judges what the 6to4, Teredo and local-use translator forms carry — this machine or its link inside one is refused; a public one is not', { fam, famOk });
     const src3 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
     const mut3 = MC2.load('src/egress-fence.js', anchored(src3, "  if (g[0] === 0x2002) return machineVerdict(v4(g[1], g[2]));\n", '', 'no-6to4'), 'no-6to4');
     ok(mut3.machineVerdict('2002:a9fe:a9fe::1') === null, 'RED: a copy that does not unwrap 6to4 admits a link-local address inside it (the leg above can fail)'); }

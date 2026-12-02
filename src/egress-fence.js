@@ -77,6 +77,7 @@ function machineVerdict(ip) {
   if (g[0] === 0x2002) return machineVerdict(v4(g[1], g[2]));
   if (g[0] === 0x2001 && g[1] === 0) return machineVerdict(v4(g[2], g[3])) || machineVerdict(v4(~g[6] & 0xffff, ~g[7] & 0xffff));
   if (g.every((x) => x === 0) || (g.slice(0, 7).every((x) => x === 0) && g[7] === 1)) return `${s} is this machine`;
+  if (g.slice(0, 6).every((x) => x === 0)) return `${s} is an IPv4-compatible address (refused whole, as the ordinary verdict does — 主开发 r7348 (2))`;
   if ((g[0] & 0xffc0) === 0xfe80) return `${s} is a link-local address`;
   return null;
 }

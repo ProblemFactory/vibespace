@@ -24,6 +24,15 @@ function stateWords(r) {
   return t('The last ask did not go through ({code}).', { code: o });
 }
 
+/** r7306 (6), r7348 (3): the pairing's refusals said by their CODE (and the lost answer's reason) with this page's words — never the hub's
+ *  English handed to the dictionary */
+const PAIR_WORDS = Object.freeze({
+  name_needed: () => t('Type the name its owner will see for this VibeSpace.'),
+  'outcome_unknown:lost': () => t('The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.'),
+  'outcome_unknown:unread': () => t('The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.'),
+});
+const pairWords = (r) => { const w = r && (PAIR_WORDS[r.code + ':' + r.reason] || PAIR_WORDS[r.code]); return w ? w() : null; };
+
 function openAddDialog(onAdded) {
   // one subject: the one paste of a new link — whichever code is pasted, it is the same act
   const shell = createModalShell({ id: 'peer-link-add', opener: 'person', title: t('Add a linked VibeSpace'), dialogClass: 'bwho-dialog peer-link-add', kind: 'form' });
@@ -62,8 +71,7 @@ function openAddDialog(onAdded) {
     const r = await post('/api/browser/peer-links', { code, name: nameInput.value.trim() });
     adding = false;
     if (r && r.ok) { showToast(t('Linked: {name}', { name: r.link && r.link.name })); shell.close?.(); onAdded?.(); return; }
-    // r7306 (6): the missing name is said by its CODE with this page's words — never the hub's English handed to the dictionary
-    said.textContent = r && r.code === 'name_needed' ? t('Type the name its owner will see for this VibeSpace.') : r && r.error ? t(r.error) : t('That VibeSpace could not be linked.');
+    said.textContent = pairWords(r) || (r && r.error ? t(r.error) : t('That VibeSpace could not be linked.'));
     spent = !!(r && r.code === 'outcome_unknown');   // the code is single use: a NEW code is needed — the words say so
     says.refresh();
   }
