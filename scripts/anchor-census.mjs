@@ -83,13 +83,34 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
     const s = product(rel);
     return { t: 'text', s: s == null ? null : String(s), file: label || rel, missing: s == null };
   };
-  /** the literal anchors a test asks about — `x.includes('a')`, `x.indexOf('a')`, `x.split('a')` — which guard what follows it */
+  /** the literal anchors a test asks about — `x.includes('a')`, `x.indexOf('a')`, `x.split('a')` — each with the TEXT it asks (the
+   *  subject's value when the test is read: a guard is judged on what it tested, never on the text a chain leaves after an earlier
+   *  edit, never on another file's text) and its own source (the call, for a check that says the same test). A guard under `!`, or an
+   *  indexOf compared to -1 / below 0, asks the other way: it guards the test's OTHER branch → { pos, neg } */
+  const isIndexCall = (n) => n && n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && /^(?:indexOf|lastIndexOf)$/.test(n.callee.property.name || '');
+  const minusOne = (n) => n && n.type === 'UnaryExpression' && n.operator === '-' && n.argument.type === 'Literal' && n.argument.value === 1;
   const guardsOf = (test, scope) => {
-    const out = new Set();
-    const go = (n) => { if (!n || typeof n.type !== 'string' || FN.has(n.type)) return; if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && /^(?:includes|indexOf|split|lastIndexOf)$/.test(n.callee.property.name || '') && n.arguments[0]) { const v = ev(n.arguments[0], scope, { silent: true }); if (isStr(v)) out.add(v.s); } for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach(go); else if (c && typeof c.type === 'string') go(c); } };
-    go(test); return out;
+    const out = { pos: [], neg: [] };
+    const go = (n, neg) => {
+      if (!n || typeof n.type !== 'string' || FN.has(n.type)) return;
+      if (n.type === 'UnaryExpression' && n.operator === '!') { go(n.argument, !neg); return; }
+      if (n.type === 'BinaryExpression' && isIndexCall(n.left) && ((/^===?$/.test(n.operator) && minusOne(n.right)) || (n.operator === '<' && n.right.type === 'Literal' && n.right.value === 0))) { go(n.left, !neg); return; }
+      if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && /^(?:includes|indexOf|split|lastIndexOf)$/.test(n.callee.property.name || '') && n.arguments[0]) {
+        const v = ev(n.arguments[0], scope, { silent: true });
+        if (isStr(v)) {
+          const o = ev(n.callee.object, scope, { silent: true });
+          const text = o && o.t === 'text' ? (o.missing ? '' : textS(o)) : null;   // null: a subject the census cannot read (the guard is not judged)
+          (neg ? out.neg : out.pos).push({ s: v.s, text, call: src.slice(n.start, n.end) });
+        }
+      }
+      for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach((x) => go(x, neg)); else if (c && typeof c.type === 'string') go(c, neg); }
+    };
+    go(test, false); return out;
   };
-  const withGuards = (ctx, test, scope) => { const g = guardsOf(test, scope); if (!g.size) return ctx; return { ...ctx, guards: new Set([...(ctx.guards || []), ...g]) }; };
+  /** a branch's context: the guards it runs under, and its SITE (the if / ?: / && that guards it, the other branch, the name its value
+   *  is kept under) — what tells a dead branch beside a live one from a guarded edit that silently builds nothing */
+  const guardedCtx = (ctx, gs, site) => (gs.length ? { ...ctx, guards: [...(ctx.guards || []), ...gs.map((g) => ({ ...g, site }))], site } : ctx);
+  const declNameOf = (node, ctx) => (ctx.declInit === node ? ctx.declName : null);
   const calleeName = (c) => (c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' ? c.property.name : null);
 
   function ev(node, scope, ctx) {
@@ -145,7 +166,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
       case 'CallExpression': return call(node, scope, ctx);
       case 'LogicalExpression': {
         const l = ev(node.left, scope, ctx);
-        if (node.operator === '&&') return ev(node.right, scope, withGuards(ctx, node.left, scope));
+        if (node.operator === '&&') return ev(node.right, scope, guardedCtx(ctx, guardsOf(node.left, scope).pos, { kind: '&&', alt: null, name: declNameOf(node, ctx) }));
         const r = ev(node.right, scope, ctx);
         if (l !== undefined) return l;
         // a fallback is the value only when the left is an environment word the census cannot read (the root's `process.env.REPO ||`);
@@ -154,8 +175,9 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
       }
       case 'ConditionalExpression': {
         const t = ev(node.test, scope, ctx);
-        const a = ev(node.consequent, scope, withGuards(ctx, node.test, scope));
-        const b = ev(node.alternate, scope, ctx);
+        const G = guardsOf(node.test, scope), name = declNameOf(node, ctx);
+        const a = ev(node.consequent, scope, guardedCtx(ctx, G.pos, { kind: '?:', alt: node.alternate, name }));
+        const b = ev(node.alternate, scope, guardedCtx(ctx, G.neg, { kind: '?:', alt: node.consequent, name }));
         if (t && t.t === 'bool') return t.b ? a : b;   // a choice the census can make (a known word compared)
         const nothing = (n) => !n || (n.type === 'Literal' && n.value == null) || (n.type === 'Identifier' && n.name === 'undefined');
         return nothing(node.alternate) ? a : undefined;   // `cond ? copy : null`: the copy; any other choice: not known
@@ -178,11 +200,14 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
     const base = srcV.missing ? null : textS(srcV);
     // a guarded edit that does not apply today (its branch's guard, or its own anchor, does not stand): listed — the same class as a stale anchor
     // when nothing says the skip (a control that builds less than it says)
-    const skip = (why) => out.skips.push({ line: lineOf(at), product: srcV.file, anchor: JSON.stringify(anchorV.s).slice(0, 62), family, why });
-    if (ctx.guards && base != null && [...ctx.guards].some((g) => g !== anchorV.s && countOf(base, g) === 0)) { unread('guarded', at, `${family} — a branch whose guard does not stand`); skip('its branch\'s guard does not stand'); return { t: 'text', s: null, file: srcV.file }; }
-    if (ctx.guards && ctx.guards.has(anchorV.s)) {   // the suite asks first: counted, and its edit still read for the chain after it
+    const skip = (why, g) => out.skips.push({ line: lineOf(at), product: srcV.file, anchor: JSON.stringify(anchorV.s).slice(0, 62), family, why, guardCall: g ? g.call : null, site: (g && g.site) || ctx.site || null });   // classified at the site of the guard that does not stand
+    const gs = ctx.guards || [];
+    // a guard judged on the text IT tested: one that does not stand there means this branch does not run today
+    const dead = gs.find((g) => g.text != null && countOf(g.text, g.s) === 0);
+    if (dead) { unread('guarded', at, `${family} — a branch whose guard does not stand`); skip(dead.s === anchorV.s ? 'its own anchor does not stand' : 'its branch\'s guard does not stand', dead); return { t: 'text', s: null, file: srcV.file }; }
+    if (gs.some((g) => g.s === anchorV.s)) {   // the suite asks first: counted, and its edit still read for the chain after it
       unread('guarded', at, family);
-      if (base != null && countOf(base, anchorV.s) === 0) skip('its own anchor does not stand');
+      if (base != null && countOf(base, anchorV.s) === 0) skip('its own anchor does not stand', gs.find((g) => g.s === anchorV.s));
       return base != null && isStr(toV) ? { t: 'text', s: base, ops: [[op, anchorV.s, toV.s]], file: srcV.file } : { t: 'text', s: null, file: srcV.file };
     }
     if (base == null && !srcV.missing) { unread('replacement', at, `${family} on ${srcV.file}`); return undefined; }
@@ -306,8 +331,8 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
     for (const p of fn.params) namesOf(p).forEach((n) => inner.declare(n, PARAM));
     if (fn.body.type === 'BlockStatement') { hoist(fn.body.body, inner); fn.body.body.forEach((s) => stmt(s, inner)); } else ev(fn.body, inner, { silent: false });
   }
-  function stmt(s, scope, g = null) {
-    const ctx = g ? { silent: false, guards: g } : { silent: false };
+  function stmt(s, scope, gc = null) {
+    const ctx = gc ? { silent: false, guards: gc.guards, site: gc.site } : { silent: false };
     if (!s) return;
     switch (s.type) {
       case 'ImportDeclaration': {
@@ -320,20 +345,25 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
         return;
       }
       case 'VariableDeclaration':
-        for (const d of s.declarations) { const v = d.init ? ev(d.init, scope, ctx) : undefined; const ns = namesOf(d.id); ns.forEach((n) => scope.declare(n, d.id.type === 'Identifier' ? v : undefined)); }
+        for (const d of s.declarations) { const v = d.init ? ev(d.init, scope, d.id.type === 'Identifier' ? { ...ctx, declInit: d.init, declName: d.id.name } : ctx) : undefined; const ns = namesOf(d.id); ns.forEach((n) => scope.declare(n, d.id.type === 'Identifier' ? v : undefined)); }
         return;
       case 'FunctionDeclaration': walkFn(s, scope, ctx); return;
       case 'ClassDeclaration': ev(s.body, scope, ctx); return;
       case 'ExpressionStatement': ev(s.expression, scope, ctx); return;
       case 'ReturnStatement': case 'ThrowStatement': ev(s.argument, scope, ctx); return;
-      case 'BlockStatement': { const b = new Scope(scope); hoist(s.body, b); s.body.forEach((x) => stmt(x, b, g)); return; }
-      case 'IfStatement': { ev(s.test, scope, ctx); const g2 = guardsOf(s.test, scope); stmt(s.consequent, scope, g2.size ? new Set([...(g || []), ...g2]) : g); stmt(s.alternate, scope, g); return; }
-      case 'ForStatement': { const b = new Scope(scope); if (s.init) (s.init.type === 'VariableDeclaration' ? stmt(s.init, b) : ev(s.init, b, ctx)); ev(s.test, b, ctx); ev(s.update, b, ctx); stmt(s.body, b); return; }
-      case 'ForOfStatement': case 'ForInStatement': { const b = new Scope(scope); ev(s.right, b, ctx); if (s.left.type === 'VariableDeclaration') for (const d of s.left.declarations) namesOf(d.id).forEach((n) => b.declare(n, undefined)); stmt(s.body, b); return; }
-      case 'WhileStatement': case 'DoWhileStatement': ev(s.test, scope, ctx); stmt(s.body, scope); return;
-      case 'TryStatement': stmt(s.block, scope); if (s.handler) { const b = new Scope(scope); namesOf(s.handler.param).forEach((n) => b.declare(n, undefined)); stmt(s.handler.body, b); } stmt(s.finalizer, scope); return;
-      case 'SwitchStatement': ev(s.discriminant, scope, ctx); for (const cs of s.cases) { ev(cs.test, scope, ctx); cs.consequent.forEach((x) => stmt(x, scope)); } return;
-      case 'LabeledStatement': stmt(s.body, scope); return;
+      case 'BlockStatement': { const b = new Scope(scope); hoist(s.body, b); s.body.forEach((x) => stmt(x, b, gc)); return; }
+      case 'IfStatement': {
+        ev(s.test, scope, ctx);
+        const G = guardsOf(s.test, scope);
+        const into = (gs, alt) => { if (!gs.length) return gc; const site = { kind: 'if', alt, name: null }; return { guards: [...((gc && gc.guards) || []), ...gs.map((g) => ({ ...g, site }))], site }; };
+        stmt(s.consequent, scope, into(G.pos, s.alternate)); stmt(s.alternate, scope, into(G.neg, s.consequent)); return;
+      }
+      case 'ForStatement': { const b = new Scope(scope); if (s.init) (s.init.type === 'VariableDeclaration' ? stmt(s.init, b, gc) : ev(s.init, b, ctx)); ev(s.test, b, ctx); ev(s.update, b, ctx); stmt(s.body, b, gc); return; }
+      case 'ForOfStatement': case 'ForInStatement': { const b = new Scope(scope); ev(s.right, b, ctx); if (s.left.type === 'VariableDeclaration') for (const d of s.left.declarations) namesOf(d.id).forEach((n) => b.declare(n, undefined)); stmt(s.body, b, gc); return; }
+      case 'WhileStatement': case 'DoWhileStatement': ev(s.test, scope, ctx); stmt(s.body, scope, gc); return;
+      case 'TryStatement': stmt(s.block, scope, gc); if (s.handler) { const b = new Scope(scope); namesOf(s.handler.param).forEach((n) => b.declare(n, undefined)); stmt(s.handler.body, b, gc); } stmt(s.finalizer, scope, gc); return;
+      case 'SwitchStatement': ev(s.discriminant, scope, ctx); for (const cs of s.cases) { ev(cs.test, scope, ctx); cs.consequent.forEach((x) => stmt(x, scope, gc)); } return;
+      case 'LabeledStatement': stmt(s.body, scope, gc); return;
       case 'ExportNamedDeclaration': case 'ExportDefaultDeclaration': if (s.declaration) { if (s.declaration.type === 'FunctionDeclaration' || s.declaration.type === 'VariableDeclaration' || s.declaration.type === 'ClassDeclaration') stmt(s.declaration, scope); else ev(s.declaration, scope, ctx); } return;
       default: return;
     }
@@ -347,8 +377,55 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
   } catch (e) {
     unread('error', null, String((e && e.message) || e).slice(0, 160));
   }
+  classifySkips(out.skips, ast, src);
   out.ms.walk = Date.now() - tWalk;
   return out;
+}
+
+/** THE CLASSES OF A GUARDED EDIT THAT DOES NOT APPLY (主开发 r7555): 'live sibling' — the guard's other branch builds a copy itself
+ *  (a two-form switch: the copy comes from today's form), not stale; 'said' — the suite says it: a check (ok / check / assert / fail /
+ *  expect / verdict), a throw or a printed skip names the same guard test or the name the copy is kept under, or stands in the other
+ *  branch (that check reads red today, by name); 'silent' — neither: a control that builds nothing and says nothing, the class of the
+ *  stale controls of 2.369.428 / .429. Each row leaves with its class and its site as plain words. */
+export const SKIP_CLASSES = Object.freeze(['silent', 'said', 'live sibling']);
+const SAY_FN = /^(?:ok|check|assert|fail|expect|verdict)$/;
+function classifySkips(skips, ast, src) {
+  if (!skips.length) return;
+  const visit = (n, f) => { if (!n || typeof n.type !== 'string') return; if (f(n) === false) return; for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach((x) => visit(x, f)); else if (c && typeof c.type === 'string') visit(c, f); } };
+  const nameOfCallee = (c) => (c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' ? c.property.name : null);
+  const isSay = (n) => {
+    if (n.type === 'ThrowStatement') return true;
+    if (n.type !== 'CallExpression') return false;
+    const nm = nameOfCallee(n.callee) || '';
+    if (SAY_FN.test(nm) || (n.callee.type === 'MemberExpression' && n.callee.object.type === 'Identifier' && n.callee.object.name === 'assert')) return true;
+    return /^(?:log|error|warn)$/.test(nm) && n.callee.type === 'MemberExpression' && n.callee.object.type === 'Identifier' && n.callee.object.name === 'console' && /(?<![\w-])SKIP(?:PED)?(?![\w-])/.test(src.slice(n.start, n.end));
+  };
+  const isEdit = (n) => { if (n.type !== 'CallExpression') return false; const nm = nameOfCallee(n.callee); return nm === 'anchored' || nm === 'editAnchor' || ((nm === 'replace' || nm === 'replaceAll') && n.callee.type === 'MemberExpression') || (nm === 'join' && n.callee.type === 'MemberExpression' && n.callee.object.type === 'CallExpression' && nameOfCallee(n.callee.object.callee) === 'split'); };
+  const holds = (root, pred) => { let hit = false; visit(root, (x) => { if (hit) return false; if (pred(x)) { hit = true; return false; } return undefined; }); return hit; };
+  // every saying call, with the names whose truthiness gates it: a check inside «if (copy)» / «copy ? … :» / «copy && …» is not
+  // run when the copy is missing, so it does not say the copy is missing
+  const gateName = (t) => (!t ? null : t.type === 'Identifier' ? t.name : t.type === 'UnaryExpression' && t.operator === '!' && t.argument.type === 'UnaryExpression' && t.argument.operator === '!' && t.argument.argument.type === 'Identifier' ? t.argument.argument.name : null);
+  const says = [];
+  const walk = (n, gates) => {
+    if (!n || typeof n.type !== 'string') return;
+    if (isSay(n)) says.push({ text: src.slice(n.start, n.end), gates });
+    if (n.type === 'IfStatement' || n.type === 'ConditionalExpression') { walk(n.test, gates); const g = gateName(n.test); walk(n.consequent, g ? new Set([...gates, g]) : gates); walk(n.alternate, gates); return; }
+    if (n.type === 'LogicalExpression' && n.operator === '&&') { walk(n.left, gates); const g = gateName(n.left); walk(n.right, g ? new Set([...gates, g]) : gates); return; }
+    for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach((x) => walk(x, gates)); else if (c && typeof c.type === 'string') walk(c, gates); }
+  };
+  walk(ast, new Set());
+  for (const k of skips) {
+    const site = k.site;
+    let cls = 'silent';
+    if (site && site.alt && holds(site.alt, isEdit)) cls = 'live sibling';
+    else if ((site && site.alt && holds(site.alt, isSay))
+      || (k.guardCall && says.some((x) => x.text.includes(k.guardCall)))
+      || (site && site.name && says.some((x) => !x.gates.has(site.name) && new RegExp(`(?<![\\w$])${site.name.replace(/\$/g, '\\$')}(?![\\w$])`).test(x.text)))) cls = 'said';
+    k.class = cls;
+    k.guard = k.guardCall ? k.guardCall.slice(0, 80) : null;
+    k.site = site ? { kind: site.kind, name: site.name || null } : null;
+    delete k.guardCall;
+  }
 }
 
 /** THE TREE's CENSUS over `names` (suite files under scripts/): each read and judged here (a worker runs one slice), the results

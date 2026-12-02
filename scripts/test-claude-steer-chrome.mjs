@@ -55,7 +55,7 @@ import http from 'node:http';
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, runnerFontEnv, realClicker, stopWrapper, CHROME_STORE, CHROME_QUIET, handedCliCandidates, handedCliNamed, fencedVerdict, fencedProgram } from './scratch.mjs';
+import { anchored, freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, runnerFontEnv, realClicker, stopWrapper, CHROME_STORE, CHROME_QUIET, handedCliCandidates, handedCliNamed, fencedVerdict, fencedProgram } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
@@ -595,7 +595,11 @@ const r2Clock = LANE_SRC.includes('const OWED_BACKSTOP_MS = 30000;') && LANE_SRC
   ? wrapperCopy('r2-clock', noHold(LANE_SRC).replace('const OWED_BACKSTOP_MS = 30000;', 'const OWED_BACKSTOP_MS = 2000;').replace("if (msg.type === 'system' && msg.hook_event === 'UserPromptSubmit' && !msg.parent_tool_use_id", "if (false && msg.type === 'system' && msg.hook_event === 'UserPromptSubmit' && !msg.parent_tool_use_id"))
   : null;
 // r5's RED controls: the 6334e9a8 rules, replayed — a prompt-hook pause with no bound, a second Stop written raw
-const noHookBound = LANE_SRC.includes('const PRODUCT_PROMPT_HOOK_MS = 10000 + 5000;') ? wrapperCopy('no-hook-bound', LANE_SRC.replace('const PRODUCT_PROMPT_HOOK_MS = 10000 + 5000;', 'const PRODUCT_PROMPT_HOOK_MS = 1e9;').replace('const OWN_PROMPT_HOOK_MS = 600000 + 5000;', 'const OWN_PROMPT_HOOK_MS = 1e9;')) : null;
+// 主开发 r7555 (lane bl-tests-a, the anchor census's SILENT row): since r6 (1f8de7524) every road's bound is its hook's timeout PLUS
+// PROMPT_HOOK_MARGIN_MS (the product's own constant PRODUCT_PROMPT_HOOK_MS is no longer read), so r5's two anchors stood 0 times, the
+// copy was null and ⑲'s control never ran, silently. The pause with no bound is now planted where every road adds it, through a
+// named anchor (a move fails by name)
+const noHookBound = wrapperCopy('no-hook-bound', anchored(LANE_SRC, 'const PROMPT_HOOK_MARGIN_MS = 5000;', 'const PROMPT_HOOK_MARGIN_MS = 1e9;', 'r5 RED: the prompt-hook pause with no bound (6334e9a8): no road\'s bound ever fires'));
 const r5CountBound = LANE_SRC.includes('  const b = promptHookBound(hooksStarted);') ? wrapperCopy('r5-count-bound', noHold(LANE_SRC).replace('  const b = promptHookBound(hooksStarted);', "  const b = { ms: promptHooks.size > 1 ? OWN_PROMPT_HOOK_MS : PRODUCT_PROMPT_HOOK_MS, why: 'r5: by count' };")) : null;
 // r7's RED controls: r6's census that never asks where the CLI runs (no remote line), and r6's settle of `kept` alone
 const r6NoRemote = LANE_SRC.includes('  if (process.env.VIBESPACE_REMOTE_SID) return') ? wrapperCopy('r6-no-remote', noHold(LANE_SRC).replace('  if (process.env.VIBESPACE_REMOTE_SID) return', '  if (false) return')) : null;
@@ -619,7 +623,7 @@ const [wedged, lone, loneCtl, wedgedCtl, secondStop, secondStopCtl] = await Prom
   leg(legHookWedged(LANE_WRAPPER, 'wedged')),
   leg(legLoneUserHook(LANE_WRAPPER, 'lone-hook')),
   r5CountBound ? leg(legLoneUserHook(r5CountBound, 'lone-hook-ctl')) : null,
-  noHookBound ? leg(legHookWedged(noHookBound, 'wedged-ctl')) : null,
+  leg(legHookWedged(noHookBound, 'wedged-ctl')),
   leg(legSecondStop(LANE_WRAPPER, 'second-stop')),
   rawSecondStop ? leg(legSecondStop(rawSecondStop, 'second-stop-ctl')) : null,
 ]);
@@ -701,7 +705,7 @@ if (remoteHookCtl) ok(gateOf(remoteHookCtl.answeredB) && verdictOf(remoteHookCtl
 ok(riding.before === 1 && riding.after === 0 && gateOf(riding.riding) && verdictOf(riding.said), '⑮b (r7) a frame RIDING at Stop whose follow-up the window interrupted SETTLES by name: its kept file goes', riding);
 if (ridingCtl) ok(ridingCtl.before === 1 && ridingCtl.after === 1, '⑮b RED CONTROL: r6\'s settle of `kept` alone — the riding frame\'s kept file LEAKS', ridingCtl);
 if (loneCtl) ok(gateOf(loneCtl.answeredB) && verdictOf(loneCtl.closedEarly), '⑲b RED CONTROL: r5\'s bound by COUNT (a lone hook = the product\'s 15 s) — the window closed inside the hook and B was ANSWERED after Stop', loneCtl);
-if (wedgedCtl) ok(gateOf(wedgedCtl.dHeld) && !wedgedCtl.dReached && !wedgedCtl.neverAnswered && !wedgedCtl.backstop, '⑲ RED CONTROL: the pause with no bound (6334e9a8) — D is still held when the leg gives up, nothing said', wedgedCtl);
+ok(!!wedgedCtl && gateOf(wedgedCtl.dHeld) && !wedgedCtl.dReached && !wedgedCtl.neverAnswered && !wedgedCtl.backstop, '⑲ RED CONTROL: the pause with no bound (6334e9a8) — D is still held when the leg gives up, nothing said', wedgedCtl);
 ok(S(secondStop.kept) === S(['B handed mid tool']) && !secondStop.dropped?.length && secondStop.interrupts?.[secondStop.interrupts.length - 1] === 'person-stop-2' && !secondStop.interrupts.some((x) => /^vs-stop-follow/.test(x)) && S(secondStop.drops?.map((d) => d.keptIds)) === S([['m-b']]), '⑳ (r5) a second Stop inside the follow-up\'s prompt hook is HELD and becomes THE one interrupt on its init: B stays in the conversation, as the record says («kept»)', secondStop);
 if (secondStopCtl) ok(S(secondStopCtl.dropped) === S(['B handed mid tool']) && S(secondStopCtl.drops?.map((d) => d.keptIds)) === S([['m-b']]), '⑳ RED CONTROL: written raw (6334e9a8) it cancels the hook and the CLI DROPS B — while the record still says «kept»', secondStopCtl);
 ok(sameTick.inproc?.length === 1 && sameTick.inproc[0].sameTick === true && !sameTick.answered, '⑭ the follow-up interrupt is written IN THE SAME TICK as the init line\'s parse (the in-process CLI saw it before init() returned)', sameTick);

@@ -10,8 +10,11 @@
 //  ① ITS OWN CONTROLS — a fixture suite over fixture products, in memory: an anchor MOVED (found 0), one standing TWICE (found 2), a
 //     CHAIN whose second anchor the first edit removes (found 0 after it) — each red by name; an anchor that stands once, a 'first'
 //     mode, a const anchor in a bare replace on a data/bin text — judged, no miss; a closure helper — said at the CALL's line; a
-//     computed anchor, a RegExp anchor, a non-product source — each counted in its family.
-//  ② THE TREE — every suite, every literal anchor: one red a miss, the counts of what it read and could not, its own time.
+//     computed anchor, a RegExp anchor, a non-product source — each counted in its family. THE GUARDED EDITS (主开发 r7555): a guard
+//     is judged on the text IT tested (a chain under a test of both anchors, a guard on another file's text: no row), and an edit
+//     that does not apply today is told by its class — beside a live sibling, said by the suite, or SILENT.
+//  ② THE TREE — every suite, every literal anchor: one red a miss, the counts of what it read and could not, the guarded edits that
+//     do not apply by class (listed, never red), its own time.
 import './scratch.mjs';   // test-architecture §113 PICK C: every suite takes the scratch import first
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +23,7 @@ import { performance } from 'node:perf_hooks';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { checker } from './lib/check.mjs';
-import { censusOf, UNREAD } from './anchor-census.mjs';
+import { censusOf, UNREAD, SKIP_CLASSES } from './anchor-census.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -28,7 +31,7 @@ const t0 = performance.now();
 
 console.log("① the census's own controls — a fixture suite over fixture products, in memory");
 {
-  const PRODUCTS = { 'src/fx.js': 'const a = 1;\nconst b = 2;\nreturn b;\nreturn b;\n', 'data/bin/fx': '#!/bin/sh\necho one\n' };
+  const PRODUCTS = { 'src/fx.js': 'const a = 1;\nconst b = 2;\nreturn b;\nreturn b;\n', 'data/bin/fx': '#!/bin/sh\necho one\n', 'src/fy.js': 'let p = 1;\nlet q = 2;\n' };
   const LINES = [
     "import fs from 'node:fs';",
     "import path from 'node:path';",
@@ -51,6 +54,15 @@ console.log("① the census's own controls — a fixture suite over fixture prod
     "const scratchCopy = editAnchor(fs.readFileSync(process.env.X, 'utf8'), 'a', 'b', 'copy');",
     "const guarded = SRC.includes('const q = 7;') ? SRC.replace('const q = 7;', 'x') : null;",
     "const bareTwice = SRC.replace('return b;', 'return 2;');",
+    "const SRC2 = fs.readFileSync(path.join(REPO, 'src/fy.js'), 'utf8');",
+    "const chainGuard = SRC.includes('const a = 1;') && SRC.includes('const b = 2;') ? anchored(anchored(SRC, 'const a = 1;', 'const a = 8;', 'x'), 'const b = 2;', 'const b = 8;', 'y') : null;",
+    "const otherText = SRC2.includes('let p = 1;') ? editAnchor(SRC, 'const a = 1;', 'const a = 7;', 'src/fx.js') : null;",
+    "const deadLive = SRC.includes('const gone = 0;') ? editAnchor(SRC, 'const gone = 0;', 'g', 'src/fx.js') : editAnchor(SRC, 'const a = 1;', 'const a = 6;', 'src/fx.js');",
+    "const deadSaid = SRC.includes('const gone = 1;') ? editAnchor(SRC, 'const gone = 1;', 'g', 'src/fx.js') : null;",
+    "ok(!!deadSaid, 'the control could be built');",
+    "const deadSilent = SRC.includes('const gone = 2;') ? editAnchor(SRC, 'const gone = 2;', 'g', 'src/fx.js') : null;",
+    "if (deadSilent) ok(deadSilent.length > 0, 'the control');",
+    "if (!SRC.includes('const gone = 3;')) ok(false, 'the anchor is gone'); else editAnchor(SRC, 'const gone = 3;', 'g', 'src/fx.js');",
   ];
   const at = (needle) => LINES.findIndex((l) => l.startsWith(needle)) + 1;
   const r = censusOf('scripts/test-fixture-anchors.mjs', LINES.join('\n'), { readProduct: (rel) => PRODUCTS[rel] ?? null });
@@ -61,11 +73,19 @@ console.log("① the census's own controls — a fixture suite over fixture prod
   ok(tw.length === 1 && tw[0].found === 2 && tw[0].meant === 'once', `① CONTROL — an anchor standing TWICE is red by name: ${tw.map(said).join(' ') || '(nothing said)'}`, r.misses);
   ok(ch.length === 1 && ch[0].found === 0 && ch[0].anchor.includes('const b = 2;'), `① CONTROL — a CHAIN whose second anchor the first edit removes is red by name, judged on the text the first leaves: ${ch.map(said).join(' ') || '(nothing said)'}`, r.misses);
   ok(vh.length === 1 && vh[0].found === 0, `① a closure helper's anchor is judged at the CALL that hands it (line ${at('const viaHelper')}, not the helper's own line ${at('const mut')}): ${vh.map(said).join(' ') || '(nothing said)'}`, r.misses);
-  ok(!missAt(at('const good')).length && !missAt(at('const first')).length && !missAt(at('const bin')).length && !missAt(at('const bareTwice')).length && r.judged === 9,
-    `① an anchor that stands once, a 'first' mode, a const anchor in a bare replace on a data/bin text, a bare .replace whose anchor stands twice (it cuts the first: at least once): judged, no miss — ${r.judged} judged of the fixture's 9, ${r.misses.length} misses (the three controls and the helper's)`, r);
+  ok(!missAt(at('const good')).length && !missAt(at('const first')).length && !missAt(at('const bin')).length && !missAt(at('const bareTwice')).length && !missAt(at('const otherText')).length && !missAt(at('const deadLive')).length && r.judged === 11,
+    `① an anchor that stands once, a 'first' mode, a const anchor in a bare replace on a data/bin text, a bare .replace whose anchor stands twice (it cuts the first: at least once), an edit under a guard that stands on another file's text, a live sibling's edit: judged, no miss — ${r.judged} judged of the fixture's 11, ${r.misses.length} misses (the three controls and the helper's)`, r);
   const famAt = (fam, line) => (r.unread[fam] || []).some((x) => x.line === line);
   ok(famAt('anchor', at('const computed')) && famAt('regexp', at('const re')) && famAt('source', at('const scratchCopy')) && famAt('guarded', at('const guarded')) && !missAt(at('const guarded')).length,
     `① what it cannot read is COUNTED by family: a computed anchor (${UNREAD.anchor.slice(0, 40)}…), a RegExp anchor, a source not read from the tree's product files, and an edit under a test of its own anchor (guarded: never a miss)`, r.unread);
+  // 主开发 r7555 (a): a guard judged on the text IT tested, and a guarded edit that does not apply told by its class
+  const rowsAt = (needle) => r.skips.filter((k) => k.line === at(needle));
+  const clsAt = (needle) => rowsAt(needle).map((k) => k.class).join(',') || '(no row)';
+  const NEG = "if (!SRC.includes('const gone = 3;'))";
+  ok(!rowsAt('const chainGuard').length && !rowsAt('const otherText').length && famAt('guarded', at('const chainGuard')),
+    `① a guard is judged on the text IT tested: a chain under a test of both its anchors (its first edit removes its own) and a guard on another file's text leave no «not applied» row (${rowsAt('const chainGuard').length + rowsAt('const otherText').length})`, r.skips);
+  ok(clsAt('const deadLive') === 'live sibling' && clsAt('const deadSaid') === 'said' && clsAt('const deadSilent') === 'silent' && clsAt(NEG) === 'said' && clsAt('const guarded') === 'silent' && !missAt(at(NEG)).length,
+    `① CONTROL — a guarded edit that does not apply is told by its CLASS: its guard's other branch builds a copy (${clsAt('const deadLive')}); a check of the copy's name (${clsAt('const deadSaid')}); a check only inside «if (copy)», which never runs without it (${clsAt('const deadSilent')}); the other branch of a «!» test that says it (${clsAt(NEG)}, and never a miss); nothing at all (${clsAt('const guarded')})`, r.skips);
 }
 
 console.log('② the tree — every literal anchor of every suite under scripts/, against the product file it edits');
@@ -109,7 +129,10 @@ for (const [fam, why] of Object.entries(UNREAD)) {
 // 主开发 r7482 (4): the guarded edits that do not apply today — a control that builds less than it says when nothing says so: LISTED,
 // never red. No printed line here says the launcher's skip word: a row that led with it would count as this suite's own skip
 skips.sort((a, b) => (a.suite < b.suite ? -1 : a.suite > b.suite ? 1 : a.line - b.line));
-console.log(`  GUARDED EDITS THAT DO NOT APPLY TODAY — ${skips.length} of the ${(unread.guarded && unread.guarded.count) || 0} guarded (listed, never red; the same class as a stale anchor when the suite says nothing of it):`);
-for (const x of skips) console.log(`    NOT APPLIED ${x.suite}:${x.line} (${x.product}, ${x.family}): ${x.anchor} — ${x.why}`);
+// 主开发 r7555 (a): each by its class — SILENT (it builds nothing and nothing says so: the class of the stale controls), said by the
+// suite (a check of the same guard or of the copy, or the other branch: that check reads red), beside a live sibling (not stale)
+const byClass = Object.fromEntries(SKIP_CLASSES.map((c) => [c, skips.filter((x) => x.class === c)]));
+console.log(`  GUARDED EDITS THAT DO NOT APPLY TODAY — ${skips.length} of the ${(unread.guarded && unread.guarded.count) || 0} guarded, each by its class (listed, never red): ${byClass.silent.length} SILENT (it builds nothing and nothing says so: the class of a stale control), ${byClass.said.length} said by the suite (a check of the same guard or of the copy, or the guard's other branch: that check reads red), ${byClass['live sibling'].length} beside a live sibling (the other branch builds the copy from today's form):`);
+for (const c of SKIP_CLASSES) for (const x of byClass[c]) console.log(`    NOT APPLIED, ${c.toUpperCase()} ${x.suite}:${x.line} (${x.product}, ${x.family}): ${x.anchor} — ${x.why}${x.guard ? `; the guard ${x.guard}` : ''}${x.site && x.site.name ? `; the copy kept as ${x.site.name}` : ''}`);
 console.log(`  the census's own time: ${Math.round(performance.now() - t0)} ms on ${N} worker thread(s) (${read} suites read, ${products} product files in the largest slice; the parse ${msParse} ms and the walk ${msWalk} ms summed over the workers)`);
 report();
