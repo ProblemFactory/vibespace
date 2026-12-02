@@ -12,7 +12,7 @@
 // Both are reached from Settings → Spending (the auto-resume row) and the session list's ⋯ menu.
 import { t } from './i18n.js';
 import { api, fetchJson, createModalShell, showToast, toastWordsInto } from './utils.js';   // toastWordsInto: a sentence's settings link drawn as its door
-import { autoResumeAllWords, resumeButtonWords, waitingCount, skipGroups, summaryWords, refusedWords, memberWords, pressWords } from '../stopped-by.js';
+import { autoResumeAllWords, resumeButtonWords, waitingCount, skipGroups, summaryWords, refusedWords, memberWords, pressWords, markTryOutcomeWords } from '../stopped-by.js';
 import { costWords } from '../bulk-resume-cost.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { spendRowLink } from '../spend-authorizer.js';   // PURE: the row a refusal names, as its link (test-setting-links: a sentence naming a ROW carries its link)
@@ -29,13 +29,10 @@ export async function continueMarkTry(sessionId) {
   catch (e) { showToast(codeOf(e) === 'in_flight' ? t('Not continued: another press is resuming stopped sessions right now — press again when it ends.') : (answerWords(e) || t('Could not continue it — try again.')), { type: 'error' }); return null; }
   // 主开发 r7990 (4): A PRESS NEVER ENDS IN SILENCE — its batch is followed to its end, and anything but «continued» is said in words
   for (let i = 0; rec && rec.batchId && !rec.done && i < 120; i++) { await new Promise((r) => setTimeout(r, POLL_MS)); try { const next = await fetchJson('/api/sessions/resume-stopped/' + encodeURIComponent(rec.batchId)); if (next && !next.error) rec = next; } catch { } }
-  const id = String(sessionId);
-  if (rec && rec.refused) { showToast(t('Not continued: {why}', { why: batchRefusalWords(rec.refused) }), { type: 'error' }); return rec; }
-  if (rec && Array.isArray(rec.resumed) && rec.resumed.some((x) => x && x.id === id)) return rec;   // its «tries» line says the rest in the conversation
-  const sk = rec && [...(Array.isArray(rec.skipped) ? rec.skipped : []), ...(Array.isArray(rec.failed) ? rec.failed : [])].find((x) => x && x.id === id);
-  if (sk && sk.why === 'walled') showToast(t('Not continued: the reset mark\'s one try was taken by another conversation, or is no longer open.'), { type: 'error' });
-  else if (sk && sk.why) showToast(t('Not continued ({why}).', { why: String(sk.why) }), { type: 'error' });
-  else showToast(t('Not continued: the reset mark\'s one try is not open for this conversation now.'), { type: 'error' });
+  // 主开发 r7999 (1): the outcome in the resume dialog's OWN words for its rows (stopped-by markTryOutcomeWords), never a batch code
+  const w = markTryOutcomeWords(rec, sessionId, t);
+  if (w && w.refused) showToast(t('Not continued: {why}', { why: batchRefusalWords(w.refused) }), { type: 'error' });
+  else if (w) showToast(w, { type: 'error' });
   return rec;
 }
 

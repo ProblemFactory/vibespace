@@ -1014,7 +1014,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           if (beforeFire) {
             let timer = null;
             const late = new Promise((r) => { timer = setTimeout(() => r('no-answer'), bulkGateWaitMs); if (timer.unref) timer.unref(); });
-            try { gateP = Promise.resolve(beforeFire(e.id, session, v && v.attended ? { personAsked: true, ...(e.markTry ? { markTry: true } : {}) } : undefined)); gate = await Promise.race([gateP, late, stopped]); }   // r5863 (1): a person's press is counted against no unpressed floor
+            try { gateP = Promise.resolve(beforeFire(e.id, session, v && v.attended ? { personAsked: true, ...(e.markTry ? { markTry: String(e.markTry.member) } : {}) } : undefined)); gate = await Promise.race([gateP, late, stopped]); }   // r5863 (1): a person's press is counted against no unpressed floor
             catch (err) { log(`[auto-resume] ${e.id}: pre-fire gate threw in the bulk resume — skipping (fail closed): ${(err && err.message) || err}`); gate = false; }
             finally { clearTimeout(timer); }
           }

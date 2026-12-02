@@ -4981,7 +4981,11 @@ const MARK_PROOF_WHY = Object.freeze({ 'late-end': 'its turn\'s end came as a la
 function markProofEnded(sid, p, why) {
   _markProofs.delete(sid);
   if (p && p.cause === 'press') { markTryEnded(sid, p, p.sentAt ? { kind: 'no-answer', why: why === 'gone' ? 'gone' : 'lost' } : { kind: 'not-run', why }); return; }
-  if (p && p.member) setImmediate(() => markProofPushStatus(p.member));   // r7990 M2: its try may be open again (given back) — or for good gone: the buttons follow
+  // 主开发 r7990 (3) / r7999 (3) — ONE RULE AT THE PROOF's END: EVERY UNSENT END of a person's try (a failed write, a row the batch passed
+  // over — storage busy, a Stop asked after the placement —, its hold lapsing) puts its link back on the member it named, before the mark
+  // is given back: else its next turn bills the marked account outside any proof
+  if (p && !p.sentAt && p.cause === 'continue' && p.prev && p.prev !== p.member && p.sess) { try { if (sessionBillingMember(p.sess, p.poolId).id === p.member) accounts.ensureSessionPoolLink(p.poolId, sid, p.prev, { why: 'mark-proof' }); } catch (e) { console.warn(`[pool] ${sid}: the unsent try's link could not go back to ${p.prev} (${e.message})`); } }
+  if (p && p.member) markProofPushSoon(p.member);   // r7990 M2: its try may be open again (given back) — or for good gone: the buttons follow
   if (p && p.sess && p.cause === 'start') p.sess._markProofStart = null;
   // 主开发 r7270 THE LAW: only a proof ended UNSENT says «not tried» and gives its mark back — a SENT one was tried: its end is said in the
   // journal only, and the mark keeps its one proof
@@ -5082,7 +5086,7 @@ function markProofPlace(id, session, armWall, now = Date.now(), { only = null, c
   const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session, cause, goesAt: cause === 'press' ? now : nearAt };   // sess: 主开发 r7378 (2) — the process it was placed in
   _markProofs.set(id, mp); markProofSpend(mp.keys);
   console.log(`[pool] ${id}: ${pm.member}, marked reset by a person and unconfirmed, takes this conversation as its one proof — its own continue in ${MARK_PROOF_NEAR_MS / 1000} s`);
-  markProofPushStatus(pm.member);   // r7990 M2
+  markProofPushSoon(pm.member);   // r7990 M2
   markProofLine(session, mp, 'tries');
   return true;
 }
@@ -5091,15 +5095,15 @@ function markProofPlace(id, session, armWall, now = Date.now(), { only = null, c
  *  whose processes take a proof, one proof out a member and none while a press's test is out, a standing plan mark, never a test that
  *  could be paid for); its link placed on the marked member, its «tries» line said; the person's continue then goes there, counted as
  *  the person's, and its delivery stamps it SENT (markProofDelivered). No arm: the person's press IS the fire. → true | false */
-function markProofOnContinue(id, session, now = Date.now()) {
-  const pm = markProofAtWall(session, now);
+function markProofOnContinue(id, session, now = Date.now(), only = null) {
+  const pm = markProofAtWall(session, now, only);   // `only`: the member the press's plan named (r7999 (2))
   if (!pm) return false;
   let on0 = null; try { on0 = sessionBillingMember(session, session._accountId).id || null; } catch { on0 = null; }
   try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
   catch (e) { console.warn(`[pool] ${id}: a person's Continue could not be placed on ${pm.member}, marked reset (${e.message}) — the continue is held as before`); return false; }
   const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now, sess: session, cause: 'continue', goesAt: now, prev: on0 };   // prev: r7990 (3) — the member its link named before
   _markProofs.set(id, mp); markProofSpend(mp.keys);   // the person's Continue: spent as it goes
-  markProofPushStatus(pm.member);   // r7990 M2: the other conversations' buttons leave the page (the mark's one try is out)
+  markProofPushSoon(pm.member);   // r7990 M2: the other conversations' buttons leave the page (the mark's one try is out) — after this run (r7999 (4))
   console.log(`[pool] ${id}: a person's Continue finds no member usable — ${pm.member}, marked reset by a person and unconfirmed, takes it as the mark's one proof (the person's own turn)`);
   markProofLine(session, mp, 'tries');
   return true;
@@ -5120,6 +5124,13 @@ function markProofTryOf(session, now = Date.now(), only = null) {
 /** 主开发 r7990 M2 — A DOOR A SENTENCE NAMES IS ON THE PAGE WHEN THE SENTENCE IS SAID, AND LEAVES WHEN IT NO LONGER HOLDS: the status of
  *  every stopped conversation of the pools listing `member` is pushed (auto-resume refreshStatus — its `markTry`, the button's own fact)
  *  at the press, and wherever a try of that member's mark is placed or ended (the pattern of the pool's own waits, clearStoppedBy) */
+const _markProofPushSoon = new Set();
+/** r7999 (4): the push COALESCED and run after the current synchronous run — never inside the run that writes a person's typed words */
+function markProofPushSoon(member) {
+  if (!member || _markProofPushSoon.has(member)) return;
+  _markProofPushSoon.add(member);
+  setImmediate(() => { _markProofPushSoon.delete(member); markProofPushStatus(member); });
+}
 function markProofPushStatus(member) {
   try {
     const ar = getAutoResume();
@@ -5175,9 +5186,6 @@ function markProofDelivered(id, ok, why = null, now = Date.now()) {
   // its own delivery answers for it (the two delivery sites pass no why)
   if (why && p.cause !== 'continue') return;
   if (why) console.log(`[pool] ${id}: the reset mark's proof on ${p.member} — its continue was passed over (${String(why).slice(0, 80)}): ended now, never at its hold (主开发 r7633 (1))`);
-  // 主开发 r7990 (3): A WRITE THAT FAILS LEAVES NOTHING HALF — a person's try that never went: its link goes back to the member it named
-  // (else its next turn bills the marked account outside any proof), then the mark is given back
-  if (p.cause === 'continue' && p.prev && p.prev !== p.member && p.sess) { try { if (sessionBillingMember(p.sess, p.poolId).id === p.member) accounts.ensureSessionPoolLink(p.poolId, id, p.prev, { why: 'mark-proof' }); } catch (e) { console.warn(`[pool] ${id}: the unsent try's link could not go back to ${p.prev} (${e.message})`); } }
   markProofEnded(id, p, 'not-delivered');
 }
 /** THE PROOF's TURN RAN (noteTurnEnd, a turn not walled): the member served it — its reading settles the mark; the proof is over */
@@ -5405,7 +5413,7 @@ function markTryAnswered(sid, session, mp, { sigs = [], slot = null, said = null
 function claimPressTest(key, lanes, { pressed = null } = {}) {
   const ar = getAutoResume();
   if (!key || !ar || typeof ar.resumeBatch !== 'function') return null;
-  setImmediate(() => markProofPushStatus(key));   // r7990 M2: the toast's door is on every open stopped conversation of its pools when the toast is said
+  markProofPushSoon(key);   // r7990 M2: the toast's door is on every open stopped conversation of its pools when the toast is said
   const now = Date.now();
   const marked = (Array.isArray(lanes) ? lanes : []).map(String);
   // r8829 (3): THE MARK PRESSED AGAIN WHILE ITS TRY IS OUT IS THE SAME CLAIM — that try carries the parts marked now too (of its model), its
@@ -5701,7 +5709,9 @@ async function beforeAutoResumeFire(id, session, { personAsked = false, markTry 
       if (mp && markProofGate(id, session, mp)) return true; }   // 主开发 r6978: the reset mark's proof — its own gate (no pool pass, no probe: its turn is the test)
     // 主开发 r7990 (1): THE PLAN's REASON IS THE MARK's ONE TRY (a person's press of its button, or the dialog's try row): placed with NO
     // read — the try goes to the MARKED account, so the walled one's usage is not asked; a try no longer open is no continue at all
-    if (personAsked && markTry) return markProofOnContinue(id, session, Date.now());
+    // r7999 (2): on the member THE PLAN NAMED, only (a try no longer open there is said by the press); (low) and only while no member can
+    // serve it on the kept readings — a member usable since the plan takes the ordinary road at the person's next press, never this try
+    if (personAsked && markTry) return markProofContinueTakes(session) && markProofOnContinue(id, session, Date.now(), typeof markTry === 'string' ? markTry : null);
     const now = Date.now();
     const model = sessionModelFor(session);
     const scope = _wallScope(session);
@@ -8661,6 +8671,7 @@ function onMemberReadingFresh(memberId, why = 'reading', { at = Date.now(), plac
   const out = { member: memberId || null, why, acted: false, reason: null, detail: null, pools: [], fired: [], skipped: [] };
   try {
     if (!memberId || typeof memberId !== 'string') { out.reason = 'no-member'; return out; }
+    markProofPushSoon(memberId);   // 主开发 r7999 (5): a reading SETTLES a mark on this member — its try's buttons leave (or stay) by the page's next status
     try { memberServeLapsed(memberId); } catch { } // a fresh reading of its own window IS the evidence that re-admits a lapsed member — at once
     let snap = null;
     try { snap = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, memberId.replace(/[^\w.-]/g, '_') + '.json'), { via: RR }); } catch { }
@@ -11863,7 +11874,7 @@ function maybeStopOnFallback(session, id, from, to) {
     _memberWakeAt, _loginReadAt, MEMBER_WAKE_FLOOR_MS, MEMBER_READING_FRESH_MS, LOGIN_READ_FLOOR_MS, // the wake's floors are WALL-CLOCK: a suite winds them back instead of sleeping through them (same seam as _poolAutoLast)
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
-    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind, markProofRests, markProofTryOf, markProofOnTyped,
+    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind, markProofRests, markProofTryOf, markProofOnTyped, markProofPushSoon,
     _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first

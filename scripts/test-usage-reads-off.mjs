@@ -740,7 +740,7 @@ console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a h
   const p1 = await pressAll(null);
   if (p1) { ok(p1.asks >= 1 && p1.stamp === null, `(1) «Resume all» pressed: the gate reads as the person's press (${p1.asks} asked) and moves no unpressed stamp (auto-resume.json: ${p1.stamp === null ? 'none' : p1.stamp})`, { asks: p1.asks, stamp: p1.stamp, refused: p1.batch && p1.batch.refused }); stopTimers(p1.w); }
   const AR0 = read('src/server/auto-resume.js'), MA = mutantCopies('usage-reads-off-r5863-ar', REPO);
-  const a1 = MA.load('src/server/auto-resume.js', anchored(AR0, "beforeFire(e.id, session, v && v.attended ? { personAsked: true, ...(e.markTry ? { markTry: true } : {}) } : undefined)", `(${PLANT('H8').slice(0, -1)}, beforeFire(e.id, session))`, 'the press as an unpressed read'), 'a1');
+  const a1 = MA.load('src/server/auto-resume.js', anchored(AR0, "beforeFire(e.id, session, v && v.attended ? { personAsked: true, ...(e.markTry ? { markTry: String(e.markTry.member) } : {}) } : undefined)", `(${PLANT('H8').slice(0, -1)}, beforeFire(e.id, session))`, 'the press as an unpressed read'), 'a1');
   plantReset('H8'); const p1r = await pressAll(a1);
   if (!p1r || !plantRead('H8')) skip('RED CONTROL (1) (the press gated as nobody\'s): its plant was never read — not judged');
   else { ok(p1r.stamp !== null, `RED (1): at b7876fbd3 the bulk resume gates the press as nobody's — its read stamps the account's unpressed floor (${p1r.stamp})`, { stamp: p1r.stamp }); stopTimers(p1r.w); }

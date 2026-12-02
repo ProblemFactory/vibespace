@@ -194,7 +194,7 @@ function getOAuthToken(callback) {
   return token;
 }
 
-function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, markTryRowFor = null, markTryWithdrawn = null, heldFiveHourFor = null, markRestsOf = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
+function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, markTryRowFor = null, markTryWithdrawn = null, heldFiveHourFor = null, markRestsOf = null, markTryPush = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
 const https = require('https');
 function readUsageCache() {
   try {
@@ -1895,6 +1895,7 @@ app.post('/api/accounts/:id/reset-claim/dismiss', (req, res) => {
   const lane = req.body && typeof req.body.lane === 'string' ? req.body.lane.slice(0, 80) : null;
   { const w = typeof resetClaims.unreadWords === 'function' ? resetClaims.unreadWords() : null; if (w) return res.status(503).json({ ok: false, code: 'reset_claims_unread', error: w }); }   // r3003 (b): held — refused by name
   const ok = resetClaims.dismiss(String(req.params.id || ''), lane);   // 主开发 r8829 (1): the row's Dismiss (no lane) takes its notes AND the row's record
+  if (ok && typeof markTryPush === 'function') { try { markTryPush(String(req.params.id || '')); } catch { } }   // 主开发 r7999 (5): a mark withdrawn — its try's buttons leave the open pages
   const notDurable = () => res.status(503).json({ ok, code: 'not-durable', error: NOT_DURABLE_WORDS });   // the dismissal applied, not on disk yet (law F)
   (ok ? resetClaims.persisted() : Promise.resolve(true)).then((durable) => (durable === false ? notDurable() : res.json({ ok: true, ...(ok ? {} : { nothing: true }) })), notDurable);   // nothing left: said, never «try again»
 });
