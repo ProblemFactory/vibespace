@@ -131,7 +131,7 @@ const boot = () => spawn(process.execPath, ['server.js'], {
   cwd: wt, stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_CHANNELS_FAKE_BIG: '120', VIBESPACE_CHANNELS_FAKE_FILES: '1' },
 });
-const srv = boot();
+let srv = boot();   // r7331: a hub that ended naming «address in use» is started again (bootOwn, below), so the handle moves
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900', '--disable-background-timer-throttling',
   `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
@@ -161,8 +161,38 @@ const listeningOf = (child, o, port, ms) => new Promise((res) => {
   look(); if (o.exited) gone(o.exited.code, o.exited.signal);
 });
 let quitting = false; process.on('exit', () => { quitting = true; });
-const srvOut = outOf(srv);
-srv.on('exit', (code, signal) => { if (!quitting) console.error(`  [harness] the scratch hub (pid ${srv.pid}) exited mid-run (code ${code}, signal ${signal}); its last words: ${srvOut.text.slice(-800)}`); });
+let srvOut = outOf(srv), booted = false;   // read at once, in this tick: an output never read is dropped at the child's exit (r6493)
+const midRun = (c, o) => c.on('exit', (code, signal) => { if (!quitting && booted) console.error(`  [harness] the scratch hub (pid ${c.pid}) exited mid-run (code ${code}, signal ${signal}); its last words: ${o.text.slice(-800)}`); });
+midRun(srv, srvOut);
+// r7331 (lane bl-tests-a; the class of record line 2859 — the shared booter's same cure in scripts/hub-boot.mjs): PORT was taken by
+// binding 0 and closing it, and the hub binds it only seconds later (the worktree, the copies, the build). A hub that EXITED naming
+// «address in use» — the port taken in that gap — is booted again on the SAME port once the taker lets go (asked every 100 ms on
+// 0.0.0.0, which every address the hub may bind meets): at most TAKEN_TRIES times, each said with the seconds waited; then a red BY NAME, never a hang, never a silent pass
+const TAKEN = /EADDRINUSE|address already in use/, TAKEN_TRIES = 3, TAKEN_WAIT_MS = 10000;
+// the port asked on 0.0.0.0: free there = free on every address the hub may bind
+const portLetGo = async (port, ms) => {
+  const net = require('net'), t0 = Date.now();
+  for (;;) {
+    const free = await new Promise((res) => { const s = net.createServer(); s.once('error', () => res(false)); s.listen({ port, host: '0.0.0.0', exclusive: true }, () => s.close(() => res(true))); });
+    if (free) return (Date.now() - t0) / 1000;
+    if (Date.now() - t0 >= ms) return null;
+    await sleep(100);
+  }
+};
+/** `first` = { child, out } already started; `restart()` → a fresh child (its output read at once here); → { ok, why, child, out, reboots } */
+const bootOwn = async (first, restart, port, ms, { tries = TAKEN_TRIES, waitMs = TAKEN_WAIT_MS } = {}) => {
+  let { child, out } = first, r = await listeningOf(child, out, port, ms), reboots = 0;
+  while (!r.ok && TAKEN.test(r.why) && reboots < tries) {
+    const waited = await portLetGo(port, waitMs);
+    if (waited == null) return { ok: false, why: `${r.why} — the taker held port ${port} past ${(waitMs / 1000).toFixed(1)} s`, child, out, reboots };
+    reboots++;
+    console.log(`  [harness] the hub ended naming «address in use» on port ${port} (taken between its choosing and its bind); the taker let go after ${waited.toFixed(1)} s — booting it again on the same port (re-boot ${reboots} of ${tries})`);
+    child = restart(); out = outOf(child);
+    r = await listeningOf(child, out, port, ms);
+  }
+  if (!r.ok && TAKEN.test(r.why)) return { ok: false, why: `${r.why} — ${tries} re-boot(s) spent`, child, out, reboots };
+  return { ...r, child, out, reboots };
+};
 // r6869 RED CONTROL, PLACED (a port another program answers, the hub itself gone — never waited for): the release's wait (any
 // answer on the port) reads «booted»; the hub's own listening line never came — not booted, its exit said by name
 {
@@ -177,8 +207,27 @@ srv.on('exit', (code, signal) => { if (!quitting) console.error(`  [harness] the
   decoy.close();
   ok(releaseSaid === true && own.ok === false && verdictOf(/EXITED \(code 3/.test(own.why)), 'RED CONTROL (placed: another program answers on the port, the hub itself exited): the release\'s wait reads «booted»; the hub\'s own listening line never came — not booted, its exit said by name', own.why);
 }
-const L0 = await listeningOf(srv, srvOut, PORT, 90000);
-ok(verdictOf(L0.ok), `the worktree server booted — its OWN listening line on port ${PORT} (the fake accounts + a disabled Lark account)`, L0.why);
+// r7331 PLACED (a port taken in the gap; the taker lets go at the hub's own end — a fact, never a clock): a stand-in hub that says
+// the real hub's listening line and then ends itself, started while a holder of this suite holds its port — it EXITS naming
+// «address in use»; bootOwn starts it again on the SAME port: booted, one re-boot, said. RED (no re-boot): not booted, named
+{
+  const net = require('net');
+  const hold = (p) => new Promise((res, rej) => { const s = net.createServer((c) => c.destroy()); s.once('error', rej); s.listen({ port: p, host: '0.0.0.0', exclusive: true }, () => res(s)); });
+  const standInOn = (p) => () => spawn(process.execPath, ['-e', `require('http').createServer((q, s) => s.end('{}')).listen(${p}, '0.0.0.0', () => { console.log('  VibeSpace vstand-in running at http://localhost:${p}'); setTimeout(() => process.exit(0), 1000); });`], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const p3 = await freePort(), h3 = await hold(p3), start3 = standInOn(p3), c3 = start3(), o3 = outOf(c3);
+  c3.once('exit', () => h3.close());
+  const B = await bootOwn({ child: c3, out: o3 }, start3, p3, 10000);
+  ok(B.ok && B.reboots === 1 && TAKEN.test(o3.text), `r7331 PLACED — a port taken in the gap (a holder of this suite, letting go at the stand-in's own end): the stand-in ended naming «address in use» and was booted again on the SAME port (${p3}): its own line came, one re-boot`, B.why);
+  const p4 = await freePort(), h4 = await hold(p4), start4 = standInOn(p4), c4 = start4(), o4 = outOf(c4);
+  c4.once('exit', () => h4.close());
+  const R = await bootOwn({ child: c4, out: o4 }, start4, p4, 10000, { tries: 0 });
+  ok(!R.ok && TAKEN.test(R.why) && /re-boot\(s\) spent/.test(R.why), 'r7331 RED CONTROL (no re-boot): the stand-in that met a taken port stays ended — not booted, named', R.why);
+}
+const B0 = await bootOwn({ child: srv, out: srvOut }, () => { srv = boot(); midRun(srv, outOf(srv)); return srv; }, PORT, 90000);
+srv = B0.child; srvOut = B0.out;
+const L0 = B0;
+booted = L0.ok;
+ok(L0.ok, `the worktree server booted — its OWN listening line on port ${PORT} (the fake accounts + a disabled Lark account)`, L0.why);
 if (!L0.ok) { console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`); process.exit(1); }
 const api = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); let j = {}; try { j = await r.json(); } catch {} return { status: r.status, json: j }; };
 // the fake accounts ingest their rooms (a pass each; the big room holds 120)
