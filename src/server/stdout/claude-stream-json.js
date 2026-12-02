@@ -59,6 +59,14 @@ function setHelperRearm(on) { helperRearm = on !== false; return helperRearm; }
 // What a RE-ARMED helper keeps, on EITHER road that tells its records (its own transcript, or the parent's stdout): at most
 // REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text — the oldest dropped, counted — and its running TOTAL (the earlier
 // count + every record told since), carried on each record's frame: a page opened after the count frame draws the whole number too
+/** H3 (主开发 r7440): the watch's feed INTO A STORED HELPER VIEW passes over a record that view already holds — a view a viewer built
+ *  from disk keeps the ids it read and joined (`_heldIds`, on the view itself: it goes with the view); a record the watch tells again
+ *  from its end (written between its look and its arm, already read by that viewer) is drawn once. The main conversation's feed, the
+ *  stream's own feed and the live parse's emitted set are untouched. */
+function feedStoredHelperView(view, msg) {
+  if (view && view._heldIds && msg && msg.uuid && view._heldIds.has(msg.uuid)) return;
+  view.processLive(msg);
+}
 function keepRearmed(session, tuid, len, uuid) {
   const rq = session._helperRearm?.get(tuid);
   if (!rq) return null;
@@ -516,7 +524,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
                 session._subNormalizers.set(toolUseId, subMM);
                 session._subNormalizers.get(toolUseId).processLive(msg);
                 seedHelperView(session, toolUseId, subMM); // lane S1: an ask the parent already holds (a restart re-armed this watcher) — after the record that may carry its tool card
-              } else session._subNormalizers.get(toolUseId).processLive(msg);
+              } else feedStoredHelperView(session._subNormalizers.get(toolUseId), msg);
             } catch {}
           }
         } catch {} finally { if (fh) await fh.close().catch(() => { }); }

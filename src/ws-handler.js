@@ -1754,7 +1754,7 @@ function registerWsHandler(wss, ctx) {
                     else {
                       // H3: records the watcher kept WHILE this view was read and built (a re-armed helper has no view to feed) — fed here, in
                       // the turn of the set below, so none falls between; never one twice (by the object, or its uuid)
-                      if (rq) { const had = new Set(history), ids = new Set(history.map((m) => m && m.uuid).filter(Boolean)); for (const m of (sess.subagentBuffers.get(toolUseId) || [])) if (m && !had.has(m) && !(m.uuid && ids.has(m.uuid))) fresh.processLive(m); }
+                      if (rq) { const had = new Set(history), ids = new Set(history.map((m) => m && m.uuid).filter(Boolean)); for (const m of (sess.subagentBuffers.get(toolUseId) || [])) if (m && !had.has(m) && !(m.uuid && ids.has(m.uuid))) { fresh.processLive(m); if (m.uuid) ids.add(m.uuid); } fresh._heldIds = ids; }   // r7440: the ids this view holds go WITH it (the watch's feed passes over them)
                       subMM = fresh;
                       sess._subNormalizers.set(toolUseId, subMM);
                       if (rq) { rq.notShown = joined ? null : failed; notShown = rq.notShown; }
