@@ -12,9 +12,9 @@
 import { createRequire } from 'module';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 import { spawn, spawnSync } from 'child_process';
-import { bornSinceRun } from './lib/ends-by-identity.mjs';   // r7707 (3): a leaked value stands only in a process born since the run
 import { CHROME_QUIET } from './scratch.mjs'; import { launchChrome, waitPortFile } from './cdp-page-target.mjs';   // B-9dd0 unit 2: a suite's Chrome starts with its background network roads off
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { bornSinceRun } from './lib/ends-by-identity.mjs';   // r7707 (3): a leaked value stands only in a process born since the run
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const M = require(path.join(ROOT, 'src/desktop-apps.js')), D = require(path.join(ROOT, 'src/desktop-display.js'));

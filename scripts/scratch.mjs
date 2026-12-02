@@ -1580,20 +1580,13 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
 }
 export const ROOTED_GRACE_MS = 2000;   // r7311: endRootedProcesses' wait between SIGTERM and the hard end (ends early when all are gone)
 export const ROOTED_LATE_MS = 500;     // r7620 (4): the late listing's own short grace (a child started inside the first one)
-/** r7706 (1): THE START BEFORE WHICH NOTHING CAN CARRY `root` — in the stat file's clock (ticks since boot, USER_HZ 100), the LATER of
- *  this run's own start (`self`'s field 22) and the root's own making (its birth time, when the file system keeps one — on the real
- *  /proc only), less 2 ticks (hub-boot's rule 1 keeps the same margin). 0 when neither can be read (then nothing is left out by it). */
+/** r7706 (1): THE START BEFORE WHICH NOTHING CAN CARRY `root` — in the stat file's clock (ticks since boot, USER_HZ 100): THIS RUN's own
+ *  start (`self`'s field 22) less 2 ticks (hub-boot's rule 1 keeps the same margin). Never the root folder's birth time: a daemon makes
+ *  its own root AFTER it starts (it would be skipped), and the boot clock's btime is whole seconds (a process started within the
+ *  second after a folder was made read as older). 0 when unreadable (then nothing is left out by it). */
 function rootSince(r, { procRoot = '/proc', self = process.pid, read = fs.readFileSync } = {}) {
   let selfStart = 0; try { const st = read(`${procRoot}/${self}/stat`, 'latin1'); selfStart = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[19]) || 0; } catch { }
-  let born = 0;
-  if (procRoot === '/proc') {
-    try {
-      const b = fs.statSync(r).birthtimeMs;
-      const btime = Number((/^btime (\d+)$/m.exec(read('/proc/stat', 'latin1')) || [])[1]);
-      if (b > 0 && btime > 0) born = Math.floor((b / 1000 - btime) * 100);
-    } catch { }
-  }
-  return Math.max(0, Math.max(selfStart, born) - 2);
+  return Math.max(0, selfStart - 2);
 }
 /** THE DEVICE DAEMON's NAME (the one gate both rooted ends keep before an environment is opened — r7706): its comm (title-rewritten,
  *  `vibespace-device` cut to 15) or an argv naming an agentd bundle (a re-exec child before it renames itself). */

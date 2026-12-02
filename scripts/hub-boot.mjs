@@ -251,6 +251,21 @@ export function rootedVia(pid, r, procRoot = '/proc') {
   return { via: null, near: null };
 }
 
+/** r7706: THE HUB's KIN, recorded WHILE IT LIVES — its end (and a hub-only restart) orphans its detached children (their parent becomes
+ *  1 or the session's reaper), so a lineage read after it finds nothing. Before the hub is signalled, every process born since the root
+ *  whose parents lead to the hub (or to this process, or to one recorded) is recorded by its identity (pid:start): stat files only,
+ *  nothing opened. A later listing counts a recorded identity as this run's. resolved root → Set('pid:starttime'). */
+const KIN = new Map();
+function recordKin(r, hubPid, procRoot = '/proc') {
+  const since = procRoot === '/proc' ? (MINTED.get(r)?.since || selfSince()) : 0;
+  let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return; }
+  const born = new Map();
+  for (const p of pids) { const f = statFields(p, procRoot); if (f && f.starttime >= since) born.set(p, f); }
+  const kin = KIN.get(r) || new Set(); KIN.set(r, kin);
+  const kinPids = new Set([...kin].map((k) => Number(k.split(':')[0])));
+  const leads = (q0) => { for (let q = q0, k = 0; q > 1 && k < 64; k++) { if (q === hubPid || q === process.pid || kinPids.has(q)) return true; const b = born.get(q); if (!b) return false; q = b.ppid; } return false; };
+  for (const [p, f] of [...born].sort((a, b) => a[1].starttime - b[1].starttime)) if (p !== hubPid && leads(f.ppid)) { kin.add(`${p}:${f.starttime}`); kinPids.add(p); }
+}
 /** r7706: is `pid` NEAR the root — its cwd or an argv path in it (the facts the judgement says as «near»)? → 'cwd' | 'argv' | null.
  *  No environ read. */
 function nearOf(pid, r, procRoot = '/proc') {
@@ -297,7 +312,7 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
   // a stranger's. Parents before their children (start order), so a child's lineage meets its parent's selection.
   born.sort((a, b) => a.f.starttime - b.f.starttime || a.pid - b.pid);
   const byPid = new Map(born.map((b) => [b.pid, b]));
-  const chosen = new Set();
+  const chosen = new Set(), kin = KIN.get(r) || new Set();   // kin: the hub's processes recorded while it lived (recordKin)
   const leadsHere = (ppid) => { for (let q = ppid, k = 0; q > 1 && k < 64; k++) { if (q === self || chosen.has(q)) return true; const b = byPid.get(q); if (!b) return false; q = b.f.ppid; } return false; };
   for (const { pid, f } of born) {
     const st0 = f.starttime;
@@ -305,7 +320,7 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
     // r7711: the session keeper by its command and arguments (nothing opened); a process of this run's lineage or the daemon by its
     // name by the environment it was handed; EVERY OTHER near process is said as near and left — its environment never opened
     const nr = nearOf(pid, r, procRoot);
-    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };
+    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || kin.has(`${pid}:${st0}`) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };
     if (!j.via && !j.near) continue;
     if (starttimeOf(pid, procRoot) !== st0) continue;   // the judgement read another process than the start time did
     if (j.via) { out.push({ pid, starttime: st0, via: j.via }); chosen.add(pid); }
@@ -408,6 +423,7 @@ export function heldNote(stuck, { procRoot = '/proc', env = process.env } = {}) 
  *  rooted in its root. → { signalled: [{pid, via}], left: [{pid, why}] } */
 export function endHub({ pid, starttime, root, hubOnly = false, signal = 'SIGKILL', procRoot = '/proc', kill, graceMs = GRACE_MS } = {}) {
   root = endsRoot(root, 'endHub');   // before a single read or signal — the hub's own too
+  recordKin(root, pid, procRoot);   // r7706: its children's lineage, recorded while the hub lives (its end orphans them)
   const own = starttime == null ? { signalled: [], left: [{ pid, why: 'no start time recorded at its spawn' }] }
     : endGraced([{ pid, starttime, via: 'the hub' }], { signal, procRoot, kill, graceMs });   // r7311: the hub too — SIGTERM first
   if (hubOnly) return own;
