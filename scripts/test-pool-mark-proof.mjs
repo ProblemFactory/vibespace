@@ -91,7 +91,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ t, key: (o && o.i18n && o.i18n.key) || null }), serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }), getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-      getAutoResume: () => ar, getQuotaProbe: () => null, getSessionMetaStore: () => null,
+      getAutoResume: () => ar, getQuotaProbe: () => { if (probeAsks) probeAsks.push(Date.now()); return null; }, getSessionMetaStore: () => null,   // probeAsks: every ask of the usage door's probe (r7990 (1))
     });
     eng.usageEstimator.burnFor = () => ({});
     eng.usageEstimator.predictVerdict = () => ({ state: 'on', n: 99 });

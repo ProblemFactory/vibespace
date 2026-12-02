@@ -170,7 +170,7 @@ await guard('§3 the typing path', () => {
   send('w1', 'held', { msgId: 'mq', origin: 'ws' });
   send('w1', '/compact', { msgId: 'md', origin: 'dispatch', steer: true });
   ok(lines[0].webui_steer === true && !('webui_steer' in lines[1]) && !('webui_steer' in lines[2]) && lines[2].webui_origin === 'dispatch', 'THE ONE typing path: the person\'s door rides to the wrapper; a dispatch never hands over', lines);
-  ok(verdictOf(/sendUserInput\(data\.sessionId, data\.text, \{ msgId: data\.msgId, origin: 'ws', steer: data\.steer === true \}\)/.test(read('src/ws-handler.js'))), 'ws `chat-input`: only `steer: true` counts');
+  ok(/sendUserInput\(data\.sessionId, data\.text, \{ msgId: data\.msgId, origin: 'ws', steer: data\.steer === true, personPage: ws\._personPage === true \}\)/.test(read('src/ws-handler.js')), 'ws `chat-input`: only `steer: true` counts');
 });
 
 // ── §4 THE NORMALIZER ──

@@ -15303,6 +15303,10 @@ export default {
   "Send a message in one, or press «{button}» in it: it goes to this account first, as your mark's one try.": "どれか 1 件でメッセージを送るか、その中の「{button}」を押すと、まずこのアカウントへ移り、この印の 1 回の試しになります。",
   "Send a message there, or press «{button}» in it: it goes to this account first, as your mark's one try.": "そこでメッセージを送るか、その中の「{button}」を押すと、まずこのアカウントへ移り、この印の 1 回の試しになります。",
   "Not continued: the reset mark's one try is not open for this conversation now.": "続行されませんでした：この会話は今、リセットの印の 1 回の試しを使えません。",
+  "Not continued: another press is resuming stopped sessions right now — press again when it ends.": "続行されませんでした：別の押下が停止中のセッションを再開しています——終わってからもう一度押してください。",
+  "Not continued: {why}": "続行されませんでした：{why}",
+  "Not continued: the reset mark's one try was taken by another conversation, or is no longer open.": "続行されませんでした：リセットの印の 1 回の試しは別の会話が使ったか、もう開いていません。",
+  "Not continued ({why}).": "続行されませんでした（{why}）。",
   "Could not continue it — try again.": "続行できませんでした——もう一度お試しください。",
   "«{name}» goes to {account} first: your reset mark's one try.": "「{name}」はまず {account} へ移ります：リセットの印の 1 回の試しです。",
   "A new conversation of the pool also starts on this account.": "プールの新しい会話もこのアカウントで始まります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)

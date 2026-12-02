@@ -996,7 +996,7 @@ if (!probe) {
 {
   // THE GATE PROBES THE MEMBER IT IS MOVING TO (R4): the switch runs BEFORE the probe target is read
   const eng = read('src/server/usage-pool-engine.js');
-  const body = (() => { const i = eng.indexOf('async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {'); return i < 0 ? '' : eng.slice(i, eng.indexOf('\n}\n', i)); })();
+  const body = (() => { const i = eng.indexOf('async function beforeAutoResumeFire(id, session, { personAsked = false, markTry = false } = {}) {'); return i < 0 ? '' : eng.slice(i, eng.indexOf('\n}\n', i)); })();
   const sw = body.indexOf('maybePoolAutoSwitch(session, { now });'), tg = body.indexOf('sessionBillingMember(session, scope).id'), pr = body.indexOf('await preFireProbe(target'), vd = body.indexOf('quotaVerdictFor(scope, { model, session, now: at })'); // (acceptance r3: the ONE shared probe per target)
   // (acceptance r2) …and the probe's fresh reading may re-decide ONCE (forced, at the clock after the probe) before the
   // verdict, which reads that SAME instant (`at` = the switch's `now` when nothing was probed)

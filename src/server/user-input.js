@@ -80,7 +80,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     let row = null; try { row = capsOf(session.backend || 'claude').inputModes; } catch { row = null; }
     return sendDoors(doorCapsOf(row, wc.queueVerbs)).enterDoor === 'steer';
   }
-  function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null } = {}) {
+  function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null, personPage = false } = {}) {
     const session = activeSessions.get(sessionId);
     if (!session) return { ok: false, code: 'no_session', error: 'no live session ' + sessionId };
     if (!session.pty && typeof session._attachPending === 'function') session._attachPending();   // B-cd4b: a restored survivor whose batched attach still waits is attached at its first use
@@ -204,7 +204,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // conversation may take (the engine's own answer — the same as its Continue button's): its link is placed on the marked account BEFORE
     // the words go (its process reads the link at its next request); the try is SENT when the write lands, ended unsent if it does not
     let proofTurn = null;
-    if (human && !handing && !steer && !requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }) && typeof onPersonTurn === 'function') { try { proofTurn = onPersonTurn(sessionId, session); } catch { proofTurn = null; } }
+    // r7990 M1: THE GATE READS «NO TURN IS RUNNING», NOT THE STAMP (the page's box stamps every plain Enter «steer»; a stamped frame with no
+    // turn running is a plain send) — and (5) only the PERSON's own page asks (`personPage`: proven at its handshake, or the owner's reply door)
+    if (human && !handing && personPage === true && !requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }) && typeof onPersonTurn === 'function') { try { proofTurn = onPersonTurn(sessionId, session); } catch { proofTurn = null; } }
     const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
     session._isStreaming = true;
     session._lastSendLocal = localCommandText(text);   // B-ba09 r1282 (2): is this send itself a local command (no prompt behind it)?

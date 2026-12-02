@@ -15304,6 +15304,10 @@ export default {
   "Send a message in one, or press «{button}» in it: it goes to this account first, as your mark's one try.": "在其中一个里发一条消息，或按它里面的「{button}」：它会先到这个账号上，作为你这个标记的那一次尝试。",
   "Send a message there, or press «{button}» in it: it goes to this account first, as your mark's one try.": "在那里发一条消息，或按它里面的「{button}」：它会先到这个账号上，作为你这个标记的那一次尝试。",
   "Not continued: the reset mark's one try is not open for this conversation now.": "没有继续：这个会话现在不能用重置标记的那一次尝试。",
+  "Not continued: another press is resuming stopped sessions right now — press again when it ends.": "没有继续：另一次按下正在恢复已停止的会话——等它结束后再按一次。",
+  "Not continued: {why}": "没有继续：{why}",
+  "Not continued: the reset mark's one try was taken by another conversation, or is no longer open.": "没有继续：重置标记的那一次尝试已被另一个会话用掉，或已不再开放。",
+  "Not continued ({why}).": "没有继续（{why}）。",
   "Could not continue it — try again.": "没能继续——请再试一次。",
   "«{name}» goes to {account} first: your reset mark's one try.": "「{name}」会先到 {account} 上：你的重置标记的那一次尝试。",
   "A new conversation of the pool also starts on this account.": "池里的新会话也会从这个账号开始。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
