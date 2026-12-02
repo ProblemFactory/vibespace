@@ -11,6 +11,8 @@
 //      over a line of suite B, B's line wrapped — SCRIPT · GONE; a line moved to another script (MOVED), a common line (GENERIC), a
 //      fixture's row, a bare kept mark (no reason: keeps nothing), a kept mark with its reason; B's own literal of its old line is never
 //      judged against B. RED: the product-only list (the port's) names nothing.
+//   ⑤ THE MEMORY LAW (主开发 r7739, the kit's cost probe died ENOBUFS over a train): each distinct version read once, in bounded
+//      reads — the same lines whatever the read size; a range past the bound refused BY NAME (exit 2), never a child's buffer error.
 import './scratch.mjs';   // FIRST: its re-home at import (a suite's HOME, never the person's)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,7 +41,7 @@ function repoAt(name) {
   const commit = (files, msg) => { put(files); G(['add', '-A']); const tree = G(['write-tree']); head = G(['commit-tree', tree, ...(head ? ['-p', head] : []), '-m', msg]); G(['update-ref', 'HEAD', head]); return head; };
   return { dir, commit };
 }
-const runIn = (dir, argv, lanes = ROOT) => { const out = [], err = []; const code = SP.main(argv, { cwd: dir, lanes, out: (s) => out.push(s), err: (s) => err.push(s) }); return { code, out, err }; };
+const runIn = (dir, argv, lanes = ROOT, extra = {}) => { const out = [], err = []; const code = SP.main(argv, { cwd: dir, lanes, out: (s) => out.push(s), err: (s) => err.push(s), ...extra }); return { code, out, err }; };
 
 try {
   console.log('① the PURE readers, as the old tool read');
@@ -144,6 +146,15 @@ try {
     && SP.keptOf(`x(); // ${KM} ${KM}`).reason === false && SP.keptOf(`x(); // src/* — ${KM}`).reason === true && SP.keptOf(`x(); /* ${KM} */ runTheRest();`).reason === false
     && SP.keptOf(`ok(c, 'the old line gone — ${KM}'), runTheRest();`).reason === true,
     'the kept mark\'s reason is read in its own comment, before or after it (a `//` comment to the line\'s end); two marks are no reason; code after a closed comment is none; a mark in a leg\'s name reads its own literal');
+
+  console.log('⑤ THE MEMORY LAW: each distinct version read once, in bounded reads; a range past the bound refused by name');
+  const oneByOne = SP.scan({ repo: R.dir, base: c0, tip: c3, batchBytes: 1 }), allAtOnce = SP.scan({ repo: R.dir, base: c0, tip: c3 });
+  ok(JSON.stringify(oneByOne.lines) === JSON.stringify(allAtOnce.lines) && oneByOne.code === allAtOnce.code && allAtOnce.stats.distinct < allAtOnce.stats.versions && allAtOnce.stats.bytes < SP.MEMORY_BOUND_BYTES,
+    `the same lines whether each distinct version is its own read or one read holds them all — ${allAtOnce.stats.versions} versions held as ${allAtOnce.stats.distinct} distinct objects, ${allAtOnce.stats.bytes} bytes of git's answers`, allAtOnce.stats);
+  const named = (r) => r.code === 2 && r.out.length === 0 && /^stale-pins: the range is past the scan's memory bound \(/.test(r.err[0] || '') && !/ENOBUFS/.test(r.err.join(' '));
+  const child = runIn(R.dir, [c0, c3], ROOT, { memoryBound: 16 }), held = runIn(R.dir, [c0, c3], ROOT, { memoryBound: 2048 });
+  ok(named(child) && named(held), 'a range past the bound is refused BY NAME with exit 2 — when a git answer passes it (a 16-byte bound) and when the answers held pass it (2 KiB) — never a child\'s buffer error', { child: child.err, held: held.err });
+  ok(runIn(R.dir, [c0, c3]).code === 1, 'CONTROL: the default bound (1 GiB) judges the same range (its findings, exit 1)');
 
   console.log('③ the command line');
   const cli = (argv, cwd) => spawnSync(process.execPath, [TOOL, ...argv], { cwd, encoding: 'utf8', env: gitEnvFrom(process.env) });

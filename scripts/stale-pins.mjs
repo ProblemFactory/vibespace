@@ -62,6 +62,14 @@ export const PRODUCT = Object.freeze(['src', 'public', 'data/bin', 'server.js'])
 export const KEEP_MARK = 'stale-pins: kept';
 export const HOLDERS = Object.freeze([...PRODUCT, 'scripts']);   // r7630: the files a pin may name — the product AND scripts/
 export const K = 8;   // the shingle length of the quick filter (≤ --min)
+// THE MEMORY LAW (主开发 r7739): a scan holds at most MEMORY_BOUND_BYTES of git's answers — every diff and listing it keeps and every
+// DISTINCT file version it reads — whatever the range's size; a range past it is refused BY NAME (exit 2), never a child's buffer
+// error. A version is read ONCE by its object id (a train's range walks 49 941 versions of 699 distinct blobs: 6.23 GiB as asked,
+// 302 MiB read), in reads of at most BATCH_BYTES each.
+export const MEMORY_BOUND_BYTES = 1024 * 1024 * 1024;
+export const BATCH_BYTES = 256 * 1024 * 1024;
+const mib = (n) => (n / 1048576).toFixed(1);
+const pastBound = (what, bound) => `the range is past the scan's memory bound (${mib(bound)} MiB of git's answers, r7739): ${what} — judge a shorter range (a commit's own, or the range in parts)`;
 const USAGE = 'usage: stale-pins.mjs [--repo DIR] [--min N] [--strict] BASE TIP';
 
 class Die extends Error { constructor(msg, code = 2) { super(msg); this.code = code; } }
@@ -89,28 +97,46 @@ export function pyInt(s, base) {
 }
 const pyChr = (v) => { if (v === null || v < 0 || v > 0x10ffff) throw new RangeError('chr'); return String.fromCodePoint(v); };
 
-function git(repo, args, data) {
-  const r = spawnSync('git', ['-C', repo, ...args], { input: data, env: gitEnvFrom(process.env), maxBuffer: 1 << 30 });
+function git(repo, args, data, mem = null, maxBuf = 0) {
+  const bound = mem ? mem.bound : MEMORY_BOUND_BYTES;
+  const r = spawnSync('git', ['-C', repo, ...args], { input: data, env: gitEnvFrom(process.env), maxBuffer: maxBuf || bound });
+  if (r.error && r.error.code === 'ENOBUFS') die(pastBound(`git ${args[0]} answered more than ${mib(maxBuf || bound)} MiB`, bound));   // named, never the child's error
   if (r.error) die(`git ${args.slice(0, 4).join(' ')} failed: ${String(r.error.message || r.error).trim().slice(0, 300)}`);
   if (r.status !== 0) die(`git ${args.slice(0, 4).join(' ')} failed: ${cpCut(pyStrip((r.stderr || Buffer.alloc(0)).toString('utf8')), 300)}`);
+  if (mem && args[0] !== 'cat-file') { mem.used += r.stdout.length; if (mem.used > mem.bound) die(pastBound(`git's answers reached ${mib(mem.used)} MiB at its ${args[0]}`, mem.bound)); }
   return r.stdout;
 }
 
-/** rev:path → text (null when missing), through ONE git cat-file --batch. */
-function blobs(repo, specs) {
+/** rev:path → text (null when missing). r7739: ONE git cat-file --batch-check names every version's object and size; each DISTINCT
+ *  object is then read ONCE, in --batch reads of at most mem.batch bytes, and counted against the scan's bound before it is read. */
+function blobs(repo, specs, mem = null) {
   const out = new Map();
   if (!specs.length) return out;
-  const raw = git(repo, ['cat-file', '--batch'], Buffer.from(specs.map((s) => s + '\n').join(''), 'utf8'));
-  let i = 0;
-  for (const s of specs) {
-    const nl = raw.indexOf(0x0a, i);
-    const head = raw.subarray(i, nl).toString('utf8');
-    i = nl + 1;
-    if (head.endsWith(' missing') || head.endsWith(' ambiguous')) { out.set(s, null); continue; }
-    const size = Number(head.split(/\s+/)[2]);
-    out.set(s, raw.subarray(i, i + size).toString('utf8'));
-    i += size + 1;
+  const m = mem || { bound: MEMORY_BOUND_BYTES, batch: BATCH_BYTES, used: 0, versions: 0, distinct: 0 };
+  const heads = git(repo, ['cat-file', '--batch-check'], Buffer.from(specs.map((s) => s + '\n').join(''), 'utf8'), m).toString('utf8').split('\n');
+  const idOf = new Map(), sizeOf = new Map();
+  specs.forEach((s, k) => {
+    const h = heads[k] || '';
+    if (!h || h.endsWith(' missing') || h.endsWith(' ambiguous')) { idOf.set(s, null); return; }
+    const [id, , size] = h.split(' ');
+    idOf.set(s, id); sizeOf.set(id, Number(size));
+  });
+  const ids = [...new Set([...idOf.values()].filter(Boolean))], need = ids.reduce((x, id) => x + sizeOf.get(id), 0);
+  m.versions += specs.length; m.distinct += ids.length;
+  if (m.used + need > m.bound) die(pastBound(`its ${specs.length} file versions are ${ids.length} distinct ones, ${mib(need)} MiB, beside ${mib(m.used)} MiB held`, m.bound));
+  m.used += need;
+  const textOf = new Map();
+  for (let i = 0; i < ids.length;) {
+    const chunk = []; let bytes = 0;
+    while (i < ids.length && (!chunk.length || bytes + sizeOf.get(ids[i]) <= m.batch)) { bytes += sizeOf.get(ids[i]); chunk.push(ids[i]); i += 1; }
+    const raw = git(repo, ['cat-file', '--batch'], Buffer.from(chunk.map((s) => s + '\n').join(''), 'utf8'), null, bytes + chunk.length * 128 + 1048576);
+    let j = 0;
+    for (const id of chunk) {
+      const nl = raw.indexOf(0x0a, j), size = Number(raw.subarray(j, nl).toString('utf8').split(/\s+/)[2]);
+      j = nl + 1; textOf.set(id, raw.subarray(j, j + size).toString('utf8')); j += size + 1;
+    }
   }
+  for (const s of specs) out.set(s, idOf.get(s) ? textOf.get(idOf.get(s)) : null);
   return out;
 }
 
@@ -311,8 +337,10 @@ const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const realOf = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
 /** THE SCAN — { lines, code } (code 0 / 1); throws Die (code 2) on a usage or git error. */
-export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLDERS }) {
-  const revs = git(repo, ['rev-list', '--reverse', '--first-parent', `${base}..${tip}`]).toString('utf8').split('\n').filter(Boolean);
+export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLDERS, memoryBound = MEMORY_BOUND_BYTES, batchBytes = BATCH_BYTES }) {
+  const mem = { bound: memoryBound, batch: batchBytes, used: 0, versions: 0, distinct: 0 };   // r7739: ONE budget for the whole scan
+  const G = (args) => git(repo, args, undefined, mem), B = (specs) => blobs(repo, specs, mem);
+  const revs = G(['rev-list', '--reverse', '--first-parent', `${base}..${tip}`]).toString('utf8').split('\n').filter(Boolean);
   // 1 · the product files BASE..TIP touched — by its net diff and by EVERY commit of the range (text added and then rewritten
   //     inside the range counts) — their removed lines, the lines around each change, and the versions that held text
   const removed = new Map(), touched = new Map(), nameSet = new Set(), binaryNames = new Set();
@@ -327,11 +355,11 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
       else if (line.startsWith(' ')) push(touched, cur, line.slice(1));
     }
   };
-  eat(git(repo, ['diff', '--no-renames', '-U1', base, tip, '--', ...holders]).toString('utf8'));
-  if (revs.length > 1) eat(git(repo, ['log', '-p', '--first-parent', '-m', '--no-renames', '-U1', '--format=', `${base}..${tip}`, '--', ...holders]).toString('utf8'));
+  eat(G(['diff', '--no-renames', '-U1', base, tip, '--', ...holders]).toString('utf8'));
+  if (revs.length > 1) eat(G(['log', '-p', '--first-parent', '-m', '--no-renames', '-U1', '--format=', `${base}..${tip}`, '--', ...holders]).toString('utf8'));
   const names = [...nameSet].sort(byCode);
   const heldAt = [base, ...revs.slice(1).map((r) => `${r}^`)];   // every version a commit of the range changed FROM
-  const text = blobs(repo, [...heldAt.flatMap((h) => names.map((f) => `${h}:${f}`)), ...names.map((f) => `${tip}:${f}`)]);
+  const text = B([...heldAt.flatMap((h) => names.map((f) => `${h}:${f}`)), ...names.map((f) => `${tip}:${f}`)]);
   // r7630: the same version of a file is read once (a file most commits of the range leave alone repeats) — the same answer
   const held = new Map(names.map((f) => [f, [...new Set(heldAt.map((h) => text.get(`${h}:${f}`)).filter((x) => x))]]));
   const after = new Map(names.map((f) => [f, text.get(`${tip}:${f}`) || '']));
@@ -341,9 +369,9 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
   const remSh = shingles(remAll), tchSh = shingles(tchAll);
 
   // 2 · every literal of every scripts/ file at TIP
-  const scripts = git(repo, ['ls-tree', '-r', '--name-only', tip, '--', 'scripts']).toString('utf8').split('\n')
+  const scripts = G(['ls-tree', '-r', '--name-only', tip, '--', 'scripts']).toString('utf8').split('\n')
     .filter((p) => p.endsWith('.mjs') || p.endsWith('.js') || p.endsWith('.cjs'));
-  const stext = blobs(repo, scripts.map((p) => `${tip}:${p}`));
+  const stext = B(scripts.map((p) => `${tip}:${p}`));
   const ci = stext.get(`${tip}:scripts/ci.mjs`) || '';
   const tier = (p) => {
     const b = path.basename(p), dot = b.lastIndexOf('.'), nm = dot >= 0 ? b.slice(0, dot) : b;
@@ -378,9 +406,9 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
   // 4 · the class of each: is the text still in the product at TIP (another file), and was it common at BASE?
   const elsewhereTip = new Map(), elsewhereBase = new Map();
   if (findings.length) {
-    const prod = (rev) => git(repo, ['ls-tree', '-r', '--name-only', rev, '--', ...PRODUCT]).toString('utf8').split('\n').filter((p) => p && textual(p));
+    const prod = (rev) => G(['ls-tree', '-r', '--name-only', rev, '--', ...PRODUCT]).toString('utf8').split('\n').filter((p) => p && textual(p));
     const tipFiles = prod(tip), baseFiles = prod(base);
-    const allText = blobs(repo, [...tipFiles.map((p) => `${tip}:${p}`), ...baseFiles.map((p) => `${base}:${p}`)]);
+    const allText = B([...tipFiles.map((p) => `${tip}:${p}`), ...baseFiles.map((p) => `${base}:${p}`)]);
     for (const [fm, , hit] of findings) {
       elsewhereTip.set(fm, tipFiles.filter((p) => !hit.includes(p) && (allText.get(`${tip}:${p}`) || '').includes(fm)));
       elsewhereBase.set(fm, baseFiles.filter((p) => !hit.includes(p) && (allText.get(`${base}:${p}`) || '').includes(fm)));
@@ -391,8 +419,8 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
   let scriptText = null;
   const scriptKlass = (fm, hit, where) => {
     if (!scriptText) {
-      const list = (rev) => git(repo, ['ls-tree', '-r', '--name-only', rev, '--', 'scripts']).toString('utf8').split('\n').filter((p) => p && isScriptHolder(p));
-      const tipS = list(tip), baseS = list(base), all = blobs(repo, [...tipS.map((p) => `${tip}:${p}`), ...baseS.map((p) => `${base}:${p}`)]);
+      const list = (rev) => G(['ls-tree', '-r', '--name-only', rev, '--', 'scripts']).toString('utf8').split('\n').filter((p) => p && isScriptHolder(p));
+      const tipS = list(tip), baseS = list(base), all = B([...tipS.map((p) => `${tip}:${p}`), ...baseS.map((p) => `${base}:${p}`)]);
       scriptText = { tipS, baseS, all };
     }
     const skip = new Set([...hit, ...where.map(([p]) => p)]);
@@ -446,11 +474,11 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
       + 're-point it at the file that holds the text now), or — a deliberate absence check or an older-tree fallback — '
       + 'mark its line «stale-pins: kept — <why>», the reason in the same comment.');
   }
-  return { lines, code: fail.length ? 1 : 0 };
+  return { lines, code: fail.length ? 1 : 0, stats: { versions: mem.versions, distinct: mem.distinct, bytes: mem.used } };
 }
 
 /** THE COMMAND LINE — its exit code; `lanes` is the root a repository must sit under (a suite hands its own scratch root). */
-export function main(argv, { cwd = process.cwd(), lanes = LANES, out = (s) => process.stdout.write(s + '\n'), err = (s) => process.stderr.write(s + '\n') } = {}) {
+export function main(argv, { cwd = process.cwd(), lanes = LANES, out = (s) => process.stdout.write(s + '\n'), err = (s) => process.stderr.write(s + '\n'), memoryBound = MEMORY_BOUND_BYTES, batchBytes = BATCH_BYTES } = {}) {
   try {
     let repo = null, mn = 16, strict = false;
     const pos = [];
@@ -470,7 +498,7 @@ export function main(argv, { cwd = process.cwd(), lanes = LANES, out = (s) => pr
     const root = realOf(top.stdout.trim());
     if (!(root + '/').startsWith(realOf(lanes) + '/')) die(`${root} is not under ${lanes} — this tool reads the lanes repository only`);
     const rev = (r) => git(root, ['rev-parse', '--verify', '--quiet', r + '^{commit}']).toString('utf8').trim();
-    const r = scan({ repo: root, base: rev(pos[0]), tip: rev(pos[1]), min: mn, strict });
+    const r = scan({ repo: root, base: rev(pos[0]), tip: rev(pos[1]), min: mn, strict, memoryBound, batchBytes });
     for (const l of r.lines) out(l);
     return r.code;
   } catch (e) {
@@ -495,5 +523,6 @@ const HELP = [
   'it (at BASE or a commit of the range) and holds it no more at TIP — never against its own file. Classes: GONE · MOVED · GENERIC',
   '(apart; fails only with --strict) · SCRIPT · GONE / MOVED / GENERIC (the holder is a script) · KEPT (marked «stale-pins: kept» with its',
   'reason in the same comment). Exit 1 on a GONE / MOVED / SCRIPT finding (a GENERIC one with --strict), 0 on none, 2 on a usage or git error.',
+  'Its memory: at most 1 GiB of git\'s answers, each distinct file version read once; a range past it is refused by name (exit 2).',
 ].join('\n');
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
