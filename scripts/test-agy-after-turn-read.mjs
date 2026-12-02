@@ -387,7 +387,7 @@ console.log('⑨ the judge\'s STOP — one stop for every automatic caller; ⑩ 
   await pass_(FLOOR + 60e3);
   const n1b = logs.length;
   await turn(mkRoad(), sess(V0));
-  ok('…the other way: Antigravity\'s own row OFF (antigravity.autoUsageReads = off) ⇒ the door refuses its after-turn read by name (auto-reads-off), nothing spawned', runsOf(V0) === 1 && logs.slice(n1b).some((l) => /read nothing \(auto-reads-off/.test(l)), logs.slice(n1b).join(' | '));
+  ok('…the other way: Antigravity\'s own row OFF (antigravity.autoUsageReads = off) ⇒ the door refuses its after-turn read by name (auto-reads-off), nothing spawned', runsOf(V0) === 1 && logs.slice(n1b).some((l) => /read nothing — the automatic reads are off \(Antigravity CLI's automatic usage reads are off/.test(l)), logs.slice(n1b).join(' | '));
   agyRow = 'on';
   // THE COUNT FIRST, FAIL CLOSED (law A3 b)
   const Bc = mkAcct('Count');
