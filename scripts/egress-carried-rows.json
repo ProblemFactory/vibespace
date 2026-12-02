@@ -98,6 +98,7 @@
   "test-page-attachments",
   "test-paging-collapse-guard",
   "test-path-candidates",
+  "test-permission-mode-ack",
   "test-phone-chip",
   "test-phone-composer",
   "test-phone-desktop-sync-pins",
@@ -149,6 +150,7 @@
   "test-late-focus": "in-process, no child: the reader stays in its own process; nothing to carry",
   "test-phone-surface-fit": "in-process, no child: the reader stays in its own process; nothing to carry",
   "test-strip-table": "in-process, no child: the reader stays in its own process; nothing to carry",
-  "test-ui-language": "one child, `git grep` (not node, so counted «other» and never shimmed), and worker threads of its own process (no child): nothing on node to carry"
+  "test-ui-language": "one child, `git grep` (not node, so counted «other» and never shimmed), and worker threads of its own process (no child): nothing on node to carry",
+  "test-permission-mode-ack": "in-process, no child: the reader stays in its own process; nothing to carry — it left the readers' scope when B-0bd4 U1 (record line 2876) took the adapter's one use of the process-identity reader out of src/adapters/claude-code.js and the display probe (record line 2878) moved from src/server/cli-env.js to src/x-env.js (int361 at the 2.369.429 candidate, 主开发 r7389)"
  }
 }
