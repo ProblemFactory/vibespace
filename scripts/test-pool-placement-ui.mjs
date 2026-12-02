@@ -292,7 +292,7 @@ console.log('§r1e a removed member, in the act\'s own words');
   const ma = fs3.readFileSync(path.resolve('src/lib/manage-agents.js'), 'utf8').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
   ok((ma.match(/const kept = evictedWords\(r\?\.evicted, t\); if \(kept\) showToast\(kept, \{ type: 'error', duration: 10000 \}\);/g) || []).length === 2, 'WIRING PIN: BOTH ways a member leaves a pool (Members… Save, the member\'s own Exclude) say it');
   const tip = 'Removes “{name}” from the pool’s member list. The pool’s conversations running on it move to another member at once — or, when no other member can take them, stop after their current turn and wait; conversations that picked it directly keep running on it.';
-  ok(gateOf(ma.includes(`title: t('${tip}', { name: a.name }),`)) && !/member list; conversations that picked it directly keep running on it\./.test(ma) && gateOf(zh[tip]) && verdictOf(ja[tip]), 'the Exclude row says BEFORE the click that the pool\'s conversations on it move at once (en / zh / ja)');
+  ok(gateOf(ma.includes(`t('${tip}', { name: a.name }),`) && ma.includes("title: p.memberBound ? t('Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.', { name: a.name })")) && !/member list; conversations that picked it directly keep running on it\./.test(ma) && gateOf(zh[tip]) && verdictOf(ja[tip]), 'the Exclude row says BEFORE the click that the pool\'s conversations on it move at once (en / zh / ja)');
 }
 
 // §r1 (verify r1, authority): THE PIN'S RESUME CARRIER. The billing submenu saves the pin into the

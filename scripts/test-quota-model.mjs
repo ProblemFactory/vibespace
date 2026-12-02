@@ -3357,7 +3357,8 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
   const RAW22 = /\b(?:utilization|usedPercent|usedPct|remainingPct|fiveHour|sevenDay|scopedWeekly)\b|conic-gradient\(|% used|% left/;
   const VIA22 = /\bbucketView\(|\bwindowDisplay\(|\b(?:v|v5|v7|vSc|cv5|cv7)\.reading\b/;
   const ALLOW22 = {
-    'account-wall-words.js': [["if (o.state === 'reset-seen') return t(", 'lane account-reset-door: an OUTCOME\'s words — the percents the hub\'s settle recorded from a READING newer than the claim (usage-reset-claim settle / noteResetSeen), never a stored bucket drawn'],
+    'account-wall-words.js': [["return group ? t('Started on {member}: {pct} % left for {group} (read {age} ago).'", 'B-4373 unit C (r7362): the line after a create — the PICK\'s own percent (memberBoundPick over the readings held), its age said beside it; never a stored bucket drawn'],
+      ["if (o.state === 'reset-seen') return t(", 'lane account-reset-door: an OUTCOME\'s words — the percents the hub\'s settle recorded from a READING newer than the claim (usage-reset-claim settle / noteResetSeen), never a stored bucket drawn'],
       ["if (o.state === 'contradicted') return t(", '…the contradicted claim: its reading\'s own percent, said once'],
       ["if (o.state === 'confirmed') return t(", '…the confirmed claim: its reading\'s own percent, said once'],
       ["if (o.state === 'fall-unconfirmed') return t(", '…an UNCONFIRMED FALL (lane readings-attribution-2 P3, law 3): the held reading\'s percent and the account\'s own, as the store recorded them at the hold (usage-reset-claim noteFallHeld) — never a stored bucket drawn']],
