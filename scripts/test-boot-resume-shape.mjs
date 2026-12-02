@@ -241,9 +241,10 @@ const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); }
  *  conversation's in-memory source — set but unwritten tells apart from never set); one survivor's buffer file now. Printed only, judged
  *  nothing: the ✗ above is the leg. */
 async function saySilentBackfill(tag) {
-  const lines = logOf(tag).split('\n').filter((l) => /\[boot-restore\]|fence|catch-up|threw|Error|backfill|billing|apiKeySource|loop-turn|a turn/.test(l));
+  const lines = logOf(tag).split('\n').filter((l) => /\[boot-restore\]|fence|catch-up|threw|Error|backfill|billing|apiKeySource|loop-turn|a turn|⏸|could not be read|Found \d+ existing|✗ Dead socket/.test(l));   // r7457 (2) / r7464 (4): + an unread record's two lines (src/server/boot-restore.js «⏸ … LISTED», src/server/session-stdout.js «… could not be read»), the sockets the restore found, a dead socket's line
   console.log(`  W1's end marker never came — the scene's hub log, ${lines.length} line(s) naming the restore, a fence, a catch-up, a throw or the billing source (the last 40):`);
   for (const l of lines.slice(-40)) console.log(`    ${l.slice(0, 300)}`);
+  console.log(`  its «✓ Reconnected» lines (one a registered survivor — counted here, not printed: they would push the restore's own lines out of the last 40): ${(logOf(tag).match(/✓ Reconnected: /g) || []).length}`);
   const vals = {}; try { for (const f of fs.readdirSync(META)) { if (!f.endsWith('.json')) continue; const m = readJson(path.join(META, f)); const v = m && 'apiKeySource' in m ? String(m.apiKeySource) : '(absent)'; vals[v] = (vals[v] || 0) + 1; } } catch { }
   console.log(`  the metas' billing source by value: ${S(vals)}`);
   const act = await getJson('/api/active'), rows = ((act && act.sessions) || []).filter((r) => liveIds.has(r.id)), bill = {};
@@ -251,6 +252,37 @@ async function saySilentBackfill(tag) {
   console.log(`  the hub's live rows' billing (auth, from each conversation's in-memory source): ${S(bill)} — ${rows.length} of ${liveIds.size} rows read`);
   const one = [...liveIds][0]; let buf = null; try { buf = fs.readFileSync(path.join(BUF, one + '.buf'), 'utf8'); } catch { }
   console.log(`  one survivor's buffer file now: ${buf == null ? 'none' : `${buf.length} chars, ${buf.split('apiKeySource":"').length - 1} billing record(s), its last line ${S(buf.trimEnd().split('\n').pop().slice(0, 160))}`}`);
+}
+/** r7457 (2): EVERY CONVERSATION THE RESTORE DID NOT REGISTER, BY ITS ID — the witnessed ids missing from the hub's own live rows
+ *  (/api/active), each said with: its process alive or not by number and start AT the restore (read right after ready), its record on
+ *  disk and whether it parses, its socket file there or not, its place and its age at the kill, and every hub line that names its
+ *  socket or its id. The chat wrappers keep ONE shared log whose lines name no conversation: for one whose process was gone at the
+ *  restore, that log's lines from the kill to ready are printed beside it. It SAYS only: every leg judges as before */
+async function sayUnregistered(tag, { witness, atRestore, tKill, tReady }) {
+  const act = await getJson('/api/active');
+  if (!act || !Array.isArray(act.sessions)) { console.log(`  the hub's live rows could not be read (/api/active): the restore's registration is not said by id`); return; }
+  const reg = new Set(act.sessions.map((r) => r && r.id));
+  const missing = [...liveIds].filter((id) => !reg.has(id));
+  if (!missing.length) return;
+  const log = logOf(tag).split('\n');
+  let wlog = []; try { wlog = fs.readFileSync(path.join(BUF, 'chat-wrapper.log'), 'utf8').split('\n'); } catch { }
+  const inWindow = wlog.filter((l) => { const t = Date.parse((/^\[([^\]]+)\]/.exec(l) || [])[1] || ''); return t >= tKill - 5000 && t <= tReady; });
+  console.log(`  ${missing.length} of ${liveIds.size} conversation(s) the witness saw alive are NOT in the hub's live rows after the restore (${reg.size} rows):`);
+  for (const id of missing) {
+    const w = witness.get(id) || {}, r = atRestore.get(id) || {}, mk = madeAt.get(id), sock = r.sock;
+    const proc = !(w.pid && w.born) ? 'not judged' : r.now === w.born ? 'ALIVE' : `GONE (${r.now ? `another start ${r.now}` : 'no process'})`;
+    const rec = r.metaOnDisk == null ? 'not known (no record named it before the restart)' : !r.metaOnDisk ? 'NOT on disk' : r.metaReads ? 'on disk, parses' : 'on disk, does NOT parse';
+    console.log(`    ${id}${sock ? ` (${sock})` : ''}: ${mk ? `${mk.place}, made ${((tKill - mk.at) / 1000).toFixed(1)} s before the kill` : 'its making not recorded'}`);
+    console.log(`      AT the restore (right after ready): its wrapper ${w.pid || 'none'} born ${w.born || 'none'} ${proc}; its record ${rec}; its socket file ${r.sockThere == null ? 'not known' : r.sockThere ? 'there' : 'NOT there'}`);
+    const recNow = sock && fs.existsSync(path.join(META, sock + '.json')) ? readJson(path.join(META, sock + '.json')) : undefined, scNow = readJson(path.join(BUF, id + '.json'));
+    const scPid = scNow && Number(scNow.pid) > 1 ? Number(scNow.pid) : null, scBorn = scNow && typeof scNow.pidStart === 'string' ? scNow.pidStart : null;
+    console.log(`      NOW: its socket file ${!sock ? 'not known' : fs.existsSync(path.join(wt, 'data', 'sockets', sock)) ? 'there' : 'NOT there'}; its record ${recNow === undefined ? (sock ? 'NOT on disk' : 'not known') : recNow ? `parses, its fields: ${Object.keys(recNow).join(', ')}` : 'does NOT parse'}; its side file ${scNow ? `pid ${scPid || 'none'} pidStart ${scBorn || 'none'} — the process table now: ${scPid ? (birthNow(scPid) == null ? 'no process' : birthNow(scPid) === scBorn ? 'the same process' : `another start ${birthNow(scPid)}`) : 'not judged'}` : 'none or unparsable'}`);
+    const named = log.filter((l) => l.includes(id) || (sock && l.includes(sock)));
+    console.log(`      the hub's lines naming it: ${named.length}`);
+    for (const l of named.slice(-12)) console.log(`        ${l.slice(0, 300)}`);
+    console.log(`      the chat wrappers' log from the kill to ready (ONE log for every wrapper, data/session-buffers/chat-wrapper.log; its lines name no conversation — a «Child exited …» or «wrapper received SIG…» line there is some wrapper's end): ${inWindow.length} line(s), the last ${Math.min(20, inWindow.length)}`);
+    for (const l of inWindow.slice(-20)) console.log(`        ${l.slice(0, 300)}`);
+  }
 }
 const logOf = (tag) => (hubs[tag] ? hubs[tag].log() : '');
 const startAux = (tag) => {
@@ -264,13 +296,14 @@ const stopAux = async () => { for (const p of [smp, ctl]) { if (!p) continue; tr
 const WebSocket = require('ws');
 async function socket() {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { maxPayload: 512 * 1024 * 1024 });
-  const ends = new Map(), attached = new Map(), errs = []; let inFlight = 0;
+  const ends = new Map(), attached = new Map(), errs = [], killed = new Map(); let inFlight = 0;   // killed: each kill frame's answer (r7457 (2))
   ws.on('message', (d) => {
     let m = null;
     if (d.length <= 65536) { try { m = JSON.parse(String(d)); } catch { return; } }
     else { const h = String(d.subarray(0, 400)); const ty = /"type":"([^"]+)"/.exec(h), sid = /"sessionId":"([^"]+)"/.exec(h); m = { type: ty && ty[1], sessionId: sid && sid[1], big: d.length }; }
     if (!m) return;
     if (m.reqId && (m.type === 'created' || m.type === 'error')) { const f = ends.get(m.reqId); if (f) f(m); }
+    if (m.type === 'killed' && m.sessionId) killed.set(m.sessionId, { ok: m.ok === true, reason: m.reason || null, at: Date.now() });
     if (m.type === 'attached' && m.sessionId) { const f = attached.get(m.sessionId); if (f) f(m); }
     else if (m.type === 'error' && m.sessionId && attached.has(m.sessionId)) { errs.push(m); const f = attached.get(m.sessionId); if (f) f(m); }
   });
@@ -281,7 +314,7 @@ async function socket() {
   // the page's slab (src/lib/view-visibility.js attachSlab): the full text window while no other attach of this socket is
   // unanswered, the floor behind one
   const attach = (sessionId) => new Promise((r) => { const slab = inFlight >= 1 ? 'floor' : 'text'; inFlight++; attached.set(sessionId, (m) => { attached.delete(sessionId); inFlight--; r(m); }); if (ws.readyState !== 1) { attached.delete(sessionId); inFlight--; r({ type: 'closed' }); return; } ws.send(S({ type: 'attach', sessionId, slab })); });
-  return { ws, create, attach, errs };
+  return { ws, create, attach, errs, killed };
 }
 const resumeFrame = (c, reqId, bulk = false) => ({ type: 'create', backend: 'claude', mode: 'chat', cwd: c.cwd, sessionName: c.name, resume: true, resumeId: c.sid, cols: 120, rows: 30, reqId, ...(bulk ? { bulk: true } : {}) });
 
@@ -391,6 +424,8 @@ console.log(`① setup: ${N} claude chat conversations on the stand-in`);
 boot('setup', false);
 check('the setup boot answers ready', !!(await ready()));
 const live = new Map(), liveIds = new Set();   // liveIds: the server ids of the conversations running NOW (their buffers <id>.buf)
+const madeAt = new Map();   // r7457 (2): id → { at, place } — when and where each live conversation was made (said for one the restore did not register)
+let lastWitness = new Map();   // r7457 (2): the last restart's witness, id → { id, pid, born } (endLive says a killed one's process by it)
 const leftScene = new Set();   // r6806 / r6813 (a): conversations whose OWN process the suite saw gone (by number and start) before a restart
 /** a pid's birth now, in the wrapper's own form (src/proc-identity.js startToken: «l» + its start ticks); null when gone or a zombie */
 const birthNow = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); const rest = st.slice(st.lastIndexOf(')') + 2).split(' '); return rest[0] === 'Z' ? null : (rest[19] ? 'l' + rest[19] : null); } catch { return null; } };
@@ -399,7 +434,7 @@ const birthNow = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`
   for (const v of convs) {
     if (left() < 600000 || hubDied) break;
     const m = await c.create(resumeFrame(v, 'setup-' + v.i), 120000);
-    if (m.type === 'created') { live.set(v.sid, m.sessionId); liveIds.add(m.sessionId); } else refused.push({ i: v.i, type: m.type, code: m.code, message: String(m.message || m.error || '').slice(0, 160) });
+    if (m.type === 'created') { live.set(v.sid, m.sessionId); liveIds.add(m.sessionId); madeAt.set(m.sessionId, { at: Date.now(), place: `the setup's #${v.i}` }); } else refused.push({ i: v.i, type: m.type, code: m.code, message: String(m.message || m.error || '').slice(0, 160) });
   }
   console.log(`  ${live.size} of ${N} created in ${((Date.now() - t0) / 1000).toFixed(1)} s${refused.length ? '; not: ' + S(refused.slice(0, 3)) : ''}`);
   check(`all ${N} conversations created live (the stand-in behind the real chat wrapper)`, live.size === N, refused.slice(0, 3));
@@ -505,7 +540,7 @@ async function deadShape(tag, { red = null } = {}) {
       if (left() < 150000 || hubDied) break;
       const t = Date.now(); const m = await pages[p].create(resumeFrame(v, `r${p}-${v.i}`, k > 0), Math.min(180000, Math.max(10000, left() - 60000)));
       ends.push({ i: v.i, ms: Date.now() - t, type: m.type, code: m.code });
-      if (m.type === 'created') { liveIds.add(m.sessionId); const ta = Date.now(); attaches.push(pages[p].attach(m.sessionId).then((a) => ({ i: v.i, ms: Date.now() - ta, type: a.type, at: Date.now() }))); }
+      if (m.type === 'created') { liveIds.add(m.sessionId); madeAt.set(m.sessionId, { at: Date.now(), place: `resumed #${v.i}` }); const ta = Date.now(); attaches.push(pages[p].attach(m.sessionId).then((a) => ({ i: v.i, ms: Date.now() - ta, type: a.type, at: Date.now() }))); }
     }
   }));
   const tLastCreate = Date.now();
@@ -535,13 +570,28 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   // conversations); every other scene's, the scene as asked. Beneath it the leg is RED by its own name, «the scene did not form»,
   // and nothing of the scene is judged over too few
   const asked = liveIds.size;
-  const goneW = [...liveIds].map((id) => { const sc = readJson(path.join(BUF, id + '.json')); const pid = sc && Number(sc.pid) > 1 ? Number(sc.pid) : null, born = sc && typeof sc.pidStart === 'string' ? sc.pidStart : null; return { id, pid, born }; })
-    .filter((w) => w.pid && w.born && birthNow(w.pid) !== w.born);
+  const seenW = [...liveIds].map((id) => { const sc = readJson(path.join(BUF, id + '.json')); const pid = sc && Number(sc.pid) > 1 ? Number(sc.pid) : null, born = sc && typeof sc.pidStart === 'string' ? sc.pidStart : null; return { id, pid, born }; });
+  const witness = new Map(seenW.map((w) => [w.id, w])); lastWitness = witness;   // r7457 (2): kept for the restore's own facts below (the witness itself is never moved)
+  const goneW = seenW.filter((w) => w.pid && w.born && birthNow(w.pid) !== w.born);
   for (const w of goneW) { liveIds.delete(w.id); leftScene.add(w.id); }
+  // r7457 (2): A SIDE FILE THE WITNESS CANNOT JUDGE (none, unparsable, no pid or no birth) IS UNWITNESSED — never counted alive: each
+  // one is named, ended by the hub's own kill while this hub is up (its wrapper files gone, as endLive ends an extra) and it leaves the
+  // scene by name, so the restore never holds a conversation the scene does not count
+  const unW = seenW.filter((w) => !(w.pid && w.born));
+  if (unW.length) {
+    const c = await socket();
+    for (const w of unW) { try { c.ws.send(JSON.stringify({ type: 'kill', sessionId: w.id })); } catch { } liveIds.delete(w.id); leftScene.add(w.id); }
+    const outW = await until(() => unW.every((w) => c.killed.has(w.id) && !fs.existsSync(path.join(BUF, w.id + '.buf'))), 30000, 250);
+    c.ws.close();
+    check(`${label}: ${unW.length} UNWITNESSED (a side file the witness cannot judge) left the scene by the hub's own kill, each one's wrapper files gone: ${unW.slice(0, 5).map((w) => `${w.id} (${w.pid ? `pid ${w.pid}` : 'no pid'}, ${w.born ? `born ${w.born}` : 'no birth'}; ${(madeAt.get(w.id) || {}).place || 'its making not recorded'}; its kill ${c.killed.has(w.id) ? (c.killed.get(w.id).ok ? 'answered' : `answered NOT ok (${c.killed.get(w.id).reason})`) : 'NOT answered'})`).join(', ')}${unW.length > 5 ? `, +${unW.length - 5}` : ''}`, !!outW);
+  }
+  // r7457 (2): each witnessed conversation's socket name, from its record before the hub goes down (said for one the restore did not register)
+  const sockOf = new Map(); try { for (const f of fs.readdirSync(META)) { if (!f.endsWith('.json')) continue; const m = readJson(path.join(META, f)); if (m && m.webuiSessionId && liveIds.has(m.webuiSessionId)) sockOf.set(m.webuiSessionId, f.slice(0, -5)); } } catch { }
   const floor = red === 'one-pass-attach' ? Math.ceil(HOLD_LAW_MS / RED_ATTACH_MS_A_CONV) : asked, formed = liveIds.size >= floor;
   const goneWords = goneW.length ? `; ${goneW.length} gone (${goneW.slice(0, 3).map((w) => `${w.id}: pid ${w.pid}, born ${w.born}, ${birthNow(w.pid) || 'no process'} now`).join('; ')})` : '';
   check(formed ? `${label}: THE SCENE FORMED — ${liveIds.size} of ${asked} conversations alive before the restart (the suite's own witness: each one's process by number and start${goneWords}), its floor ${floor}`
     : `${label}: THE SCENE DID NOT FORM — ${liveIds.size} of ${asked} conversations alive before the restart (the suite's own witness${goneWords}), under its floor ${floor}: nothing of it is judged`, formed);
+  const tKill = Date.now();   // r7457 (2): each conversation's age at the kill is said against it
   await stopHub('SIGKILL', { hubOnly: true });
   // every LIVE conversation's buffer filled to the chat wrapper's ring (500 KB) — FOR EVERY RESTART, once the hub has stopped: a
   // page's re-attach makes the wrapper rewrite its buffer from its own memory (the queue's resync), so a buffer planted once is
@@ -573,12 +623,36 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   for (const f of bufs) { let s = ''; while (s.length < 490000) s += turn(crypto.randomUUID()); fs.writeFileSync(path.join(BUF, f), s); filled += s.length; }
   console.log(`  ${bufs.length} buffers filled: ${(filled / 1e6).toFixed(1)} MB`);
   console.log(`  ${unbill()} meta(s) without their billing source (the restart's backfill reads each survivor's again)`);
+  // r7464 (3): THE SECOND LOOK, right before the new hub starts (after the stop and the fill, NEVER after the boot) — what the restore
+  // will list: each conversation's socket file in data/sockets, its dtach master holding it (its wrapper's PARENT, whose command line
+  // names that socket — the master boot-restore's own retire names) and its wrapper by number and start (the side file judged again).
+  // One that fails any of the three LEAVES THE SCENE BY NAME, as the scene's own loss, said with what it showed; one whole here that
+  // the restore does not register stays RED (every leg below counts the scene that is left)
+  const SOCKS = path.join(wt, 'data', 'sockets');
+  const look2 = [...liveIds].map((id) => {
+    const sock = sockOf.get(id) || null, sc = readJson(path.join(BUF, id + '.json'));
+    const pid = sc && Number(sc.pid) > 1 ? Number(sc.pid) : null, born = sc && typeof sc.pidStart === 'string' ? sc.pidStart : null;
+    const sockThere = !!sock && fs.existsSync(path.join(SOCKS, sock)), wrapperSame = !!(pid && born) && birthNow(pid) === born;
+    let master = null;
+    // its master: the nearest of the wrapper's ancestors (three at most: a nice or a shell between them) whose command line names this socket
+    if (wrapperSame && sock) { let at = pid; for (let up = 0; up < 3 && !master; up++) { try { const st = fs.readFileSync(`/proc/${at}/stat`, 'latin1'); at = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); if (!(at > 1)) break; const argv = fs.readFileSync(`/proc/${at}/cmdline`, 'latin1').split('\0'); if (argv.some((a) => a === path.join(SOCKS, sock) || a.endsWith('/' + sock))) master = at; } catch { break; } } }
+    return { id, sock, pid, born, sockThere, wrapperSame, master };
+  });
+  const lost2 = look2.filter((x) => !(x.sockThere && x.wrapperSame && x.master));
+  for (const x of lost2) { liveIds.delete(x.id); leftScene.add(x.id); }
+  const formed2 = formed && liveIds.size >= floor;
+  const lostWords = (x) => { const mk = madeAt.get(x.id); return `${x.id}${x.sock ? ` (${x.sock})` : ' (no record named it)'}: its socket file ${x.sockThere ? 'there' : 'NOT there'}, its wrapper ${x.pid || 'no pid'} ${!(x.pid && x.born) ? 'not judged' : x.wrapperSame ? 'the same' : `GONE (${birthNow(x.pid) || 'no process'} now)`}, its master ${x.master ? `pid ${x.master}` : 'NOT found'}; ${mk ? `${mk.place}, made ${((tKill - mk.at) / 1000).toFixed(1)} s before the kill` : 'its making not recorded'}`; };
+  if (formed) check(`${label}: THE SECOND LOOK, right before the new hub starts — ${liveIds.size} of ${look2.length} conversations whole (its socket file, its dtach master holding it, its wrapper by number and start)${lost2.length ? `; ${lost2.length} LEFT THE SCENE, its own loss: ${lost2.slice(0, 5).map(lostWords).join('; ')}${lost2.length > 5 ? `; +${lost2.length - 5}` : ''}` : ''} — its floor ${floor}`, formed2);
   startAux(tag); await auxUp(tag);
   const tBoot = Date.now(); boot(tag, true);
   const b = await ready();
   check(`${label}: the measured boot answers ready`, !!b);
   const tReady = Date.now();
-  if (!formed) { await asksAnswered(tag, Date.now()); await stopAux(); return { notFormed: true, n: liveIds.size }; }   // r6813 (b): a scene that did not form is judged on nothing (its red said above)
+  // r7457 (2): THE RESTORE's OWN MOMENT, read right after ready (only SAID, for one the restore did not register — the witness above is
+  // the premise and is never moved): each witnessed conversation's process by number and start, its record, its socket file
+  const atRestore = new Map([...liveIds].map((id) => { const w = witness.get(id) || {}, sock = sockOf.get(id) || null, mf = sock ? path.join(META, sock + '.json') : null;
+    return [id, { now: w.pid ? birthNow(w.pid) : null, sock, metaOnDisk: mf ? fs.existsSync(mf) : null, metaReads: mf ? !!readJson(mf) : null, sockThere: sock ? fs.existsSync(path.join(SOCKS, sock)) : null }]; }));
+  if (!formed2) { await asksAnswered(tag, Date.now()); await stopAux(); return { notFormed: true, n: liveIds.size }; }   // r6813 (b): a scene that did not form is judged on nothing (its red said above)
   let tW1 = null;
   if (PAGE === 'held') {
     // W1 — THE RESTORE ALONE: the restore (the listen callback's pass and its batches) and its backfill, until the backfill has
@@ -591,6 +665,7 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   }
   const rl = restoreLine(logOf(tag));
   console.log(`  the restore's own line: ${rl ? rl.line : 'NONE'}`);
+  await sayUnregistered(tag, { witness, atRestore, tKill, tReady });   // r7457 (2): every one the restore did not register, by its id
   if (scene) {   // a green scene: W1 under the whole law, and the restore says every survivor caught up what was written in the window
     await asksAnswered(tag, Date.now());
     await stopAux();
@@ -658,7 +733,7 @@ if (REDS && SHAPES.includes('survive') && !hubDied && left() > 260000) {
       fs.mkdirSync(dir, { recursive: true });
       writeTranscript(path.join(dir, sid + '.jsonl'), sid, cwd, 0.5e6);
       const m = await c.create(resumeFrame({ i, sid, cwd, mb: 0.5, name: `extra ${j + 1}` }, 'extra-' + i), 120000);
-      if (m.type === 'created') { liveIds.add(m.sessionId); out.push(m.sessionId); }
+      if (m.type === 'created') { liveIds.add(m.sessionId); out.push(m.sessionId); madeAt.set(m.sessionId, { at: Date.now(), place: `extra ${j + 1} of ${k}` }); }
     }
     c.ws.close();
     check(`RED one-pass-attach: its scene made large enough — ${out.length} of ${k} extra conversations live (N = ${liveIds.size}, the green scenes' ${N}; ${RED_ATTACH_MS_A_CONV} ms a conversation × ${N_RED} ≥ 2 × ${HOLD_LAW_MS} ms), ${((Date.now() - t) / 1000).toFixed(1)} s`, out.length === k);
@@ -668,9 +743,28 @@ if (REDS && SHAPES.includes('survive') && !hubDied && left() > 260000) {
     if (!ids || !ids.length) return;
     const c = await socket();
     const alive = ids.filter((id) => !leftScene.has(id)), left = ids.filter((id) => leftScene.has(id));   // r6806 / r6813 (a): one whose process the suite saw gone before the restart is not the hub's to end
+    const tSent = Date.now();
     for (const id of alive) { try { c.ws.send(JSON.stringify({ type: 'kill', sessionId: id })); } catch { } liveIds.delete(id); }
     for (const id of left) for (const ext of ['.buf', '.json', '.receipts']) { try { fs.rmSync(path.join(BUF, id + ext), { force: true }); } catch { } }
-    const gone = await until(() => alive.every((id) => !fs.existsSync(path.join(BUF, id + '.buf'))), 30000, 250);   // the hub's end removes each one's wrapper files
+    // r7457 (2) mode two, THE BOUND ON THE FACT: the hub removes a killed conversation's .buf and .json IN the kill frame's own handler
+    // (src/ws-handler.js: its master signalled, its socket and record removed, removeWrapperFiles, then its «killed» answer). So the wait
+    // is for each kill's ANSWER (the handler ran — 30 s, the runner's own pace through the kills), then for the files: 30 s after the frames
+    // as before, and never less than 5 s after the last answer. A miss is SAID by id: its answer, its process by the last witness, each file left and its age against the kill frames (one
+    // written after the answer is the dying wrapper's own late write, not a removal the hub missed)
+    const answered = await until(() => alive.every((id) => c.killed.has(id)), 30000, 100);
+    const lastAns = Math.max(tSent, ...alive.map((id) => (c.killed.get(id) || {}).at || 0));
+    console.log(`  the hub answered ${alive.filter((id) => c.killed.has(id)).length} of ${alive.length} kills${answered ? `, the last ${((lastAns - tSent) / 1000).toFixed(1)} s after the frames` : ' within 30 s'}`);
+    const gone = await until(() => alive.every((id) => !fs.existsSync(path.join(BUF, id + '.buf'))), Math.max(5000, tSent + 30000 - Date.now()), 250);   // the hub's end removes each one's wrapper files
+    if (!gone) {
+      const still = alive.filter((id) => fs.existsSync(path.join(BUF, id + '.buf')));
+      console.log(`  ${still.length} of ${alive.length} killed extra(s) still hold a .buf, each said:`);
+      for (const id of still.slice(0, 12)) {
+        const k = c.killed.get(id), w = lastWitness.get(id) || {};
+        const files = ['buf', 'json', 'receipts'].map((x) => { try { const st = fs.statSync(path.join(BUF, `${id}.${x}`)); return `.${x} written ${((st.mtimeMs - tSent) / 1000).toFixed(1)} s after the frames`; } catch { return null; } }).filter(Boolean);
+        console.log(`    ${id}: its kill ${k ? `answered ${k.ok ? 'ok' : `NOT ok (${k.reason})`} at +${((k.at - tSent) / 1000).toFixed(1)} s` : 'NOT answered'}; its process ${w.pid || 'none'} ${w.pid && w.born ? (birthNow(w.pid) === w.born ? 'STILL ALIVE' : 'gone') : 'not judged'}; ${files.join(', ')}`);
+      }
+      if (still.length > 12) console.log(`    +${still.length - 12}`);
+    }
     c.ws.close();
     const greenLeft = [...leftScene].filter((id) => !ids.includes(id)).length;
     check(`RED one-pass-attach: its ${alive.length} extra conversations alive at its restart ended after its scene (each one's wrapper files gone)${left.length ? ` — ${left.length} whose process was gone before it: their files removed by the suite` : ''}; the next scenes restore N = ${liveIds.size}`, !!gone && liveIds.size === N - greenLeft);
