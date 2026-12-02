@@ -954,24 +954,48 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   reads = 0;
   const cfs = await pubRun(path.join(REPO, PP_REL), second, { big: BIG, stand: true });
   ok(!!cfs.r && /^copy failed/.test(String(cfs.r.error)) && cfs.list.length === 1 && pageText(cfs) === BIG.toString() && tmpLeft(path.join(cfs.dir, 'published-pages'), /\.tmp$/).length === 0, '…over a page that STANDS: the page byte for byte as it was, no temp left', JSON.stringify(cfs.r));
-  // (a) A LANDING THAT NEVER ENDS HAS A BOUND (the store's own `landMs`, here 40 ms): the first Publish's copy HELD at its read (placed, never
+  // (a) A LANDING THAT NEVER ENDS HAS A BOUND (the store's own `landMs`): the first Publish's copy HELD at its read (placed, never
   // answered until released) is refused BY NAME at the bound; the next asked Publish of the same file goes on and lands; when the held read
-  // is answered at last, the late landing renames nothing (its temp removed); RED: f0fe1f06f's landing (no bound) holds the order
+  // is answered at last, the late landing renames nothing (its temp removed); RED: f0fe1f06f's landing (no bound) holds the order.
+  // THE BOUND's MOMENT IS A FACT THE LEG FIRES, NEVER A CLOCK (主开发 r7430): the store's own bound timer (`landMs` BOUND_MS, a value nothing
+  // else here sets) is CAUGHT, every other timer stays the real one. The leg fires it once the first Publish is held at its read and the
+  // other file has landed — the held Publish's bound is then the ONLY one standing (asserted: the next Publish of the same file starts only
+  // after its answer, in the file's order). The next Publish's bound is never fired: it lands by its own fact, however slow a loaded
+  // machine (a real 40 ms bound refused it there: runs 175063856-20261201115131-both and a929306ff-20261202025036-both)
+  const BOUND_MS = 47;
+  const boundTimers = () => {   // setTimeout of BOUND_MS caught (the leg fires it), every other timer the real one; a cleared one marked
+    const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, caught = [];
+    globalThis.setTimeout = (fn, ms, ...a) => {
+      if (ms !== BOUND_MS) return realSet(fn, ms, ...a);
+      const t = { fn, a, cleared: false, fired: false, unref() { return t; }, ref() { return t; }, hasRef() { return false; } };
+      caught.push(t);
+      return t;
+    };
+    globalThis.clearTimeout = (t) => { if (t && caught.includes(t)) { t.cleared = true; return undefined; } return realClear(t); };
+    return {
+      fire: () => { const standing = caught.filter((t) => !t.cleared && !t.fired); for (const t of standing) { t.fired = true; t.fn(...t.a); } return standing.length; },
+      restore: () => { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; },
+    };
+  };
   const MINE3 = '<!doctype html><title>the person\'s file, a third time</title>';
   const until = async (fact, what, turns = 400) => { for (let i = 0; i < turns; i++) { if (fact()) return true; await new Promise((r) => setTimeout(r, 5)); } console.log(`  harness: «${what}» not seen within ${turns} turns of 5 ms`); return false; };
   const boundRun = async (modPath, turns = 400) => {   // the wait for the answers: a GREEN leaves it at its fact; a RED copy pays its ceiling
     const dir = path.join(ROOT, `pages-bound-${++seq}`); fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'report.html'), other = path.join(dir, 'other.html'); fs.writeFileSync(file, MINE); fs.writeFileSync(other, MINE);
-    const pages = require(modPath).create({ dataDir: dir, landMs: 40 });
+    const pages = require(modPath).create({ dataDir: dir, landMs: BOUND_MS });
     let release = null, heldOnce = false, firstDone = false, secondDone = false, firstAns = null;
     const held = new Promise((r) => { release = r; });
+    const T = boundTimers();
+    try {
     const out = await recorded(async () => {
       const first = pages.publish({ srcPath: file, name: 'the person\'s' }).then((x) => { firstDone = true; firstAns = x; return x; });
       fs.writeFileSync(file, MINE2);   // the file as the NEXT asked Publish reads it (the held one has not read it yet)
       const secondP = pages.publish({ srcPath: file, name: 'the person\'s' }).then((x) => { secondDone = true; return x; });
       const otherAns = await pages.publish({ srcPath: other, name: 'another file' });   // ANOTHER file's order: it lands meanwhile
+      const isHeld = await until(() => heldOnce, 'the first Publish held at its read');
+      const fired = T.fire();   // THE BOUND's MOMENT, fired by the leg at its fact
       await until(() => firstDone && secondDone, 'both Publishes of the held file answered (a RED copy expects this not to be seen)', turns);
-      const s1 = { firstDone, secondDone };
+      const s1 = { firstDone, secondDone, isHeld, fired };
       fs.writeFileSync(file, MINE3);   // what the late landing reads once its read is answered
       release();
       const a2 = await secondP; await first;
@@ -980,13 +1004,14 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
     const tmpGone = await until(() => tmpLeft(path.join(dir, 'published-pages'), /\.tmp$/).length === 0, 'the late landing\'s temp removed');
     const rows = pages.list({}).filter((x) => x.srcKey === 'local:' + file);
     return { ...out, ...(out.r || {}), dir, tmpGone, rows, text: rows[0] ? fs.readFileSync(path.join(dir, 'published-pages', rows[0].id + '.html'), 'utf8') : null };
+    } finally { T.restore(); }
   };
   const b1 = await boundRun(path.join(REPO, PP_REL));
-  ok(!!b1.a1 && b1.a1.code === 'page_landing_slow' && /did not finish within 40 ms .* — nothing was replaced$/.test(String(b1.a1.error)), 'a Publish whose copy NEVER ENDS (its read held): refused BY NAME at the bound («did not finish within …», page_landing_slow)', JSON.stringify(b1.a1));
+  ok(!!b1.a1 && b1.a1.code === 'page_landing_slow' && new RegExp(`did not finish within ${BOUND_MS} ms .* — nothing was replaced$`).test(String(b1.a1.error)) && b1.s1.isHeld && b1.s1.fired === 1, 'a Publish whose copy NEVER ENDS (its read held): refused BY NAME at the bound («did not finish within …», page_landing_slow) — the bound fired by the leg at its fact, the held Publish\'s the ONLY one standing then', JSON.stringify({ a1: b1.a1, s1: b1.s1 }));
   ok(!!b1.a2 && !!b1.a2.page && b1.rows.length === 1 && b1.text === MINE2 && b1.tmpGone, '…the NEXT asked Publish of the same file goes on and lands (one row, its bytes), and the late landing, answered at last (the file changed again meanwhile), renames nothing — its temp removed', `${JSON.stringify(b1.a2 && (b1.a2.error || 'ok'))} · ${b1.rows.length} row(s) · temp gone ${b1.tmpGone}`);
   const noBound = anchored(PP, "    try { return await Promise.race([landNow(args, live), late]); } finally { clearTimeout(timer); }\n", "    clearTimeout(timer); return landNow(args, live);\n", 'f0fe1f06f\'s landing: no bound');
-  const b2 = await boundRun(MC.write(PP_REL, noBound, 'pages-nobound'), 40);   // 40 turns of 5 ms: five times the bound, past which the cured landing answers
-  ok(!!b2.otherAns && !!b2.otherAns.page && !b2.s1.firstDone && !b2.s1.secondDone, 'RED (f0fe1f06f, no bound): another file\'s Publish lands meanwhile, yet the held file\'s Publish and the next one of it get NO answer within five times the bound — the order held for as long as the read', JSON.stringify({ other: !!(b2.otherAns && b2.otherAns.page), first: b2.s1.firstDone, second: b2.s1.secondDone }));
+  const b2 = await boundRun(MC.write(PP_REL, noBound, 'pages-nobound'), 40);   // 40 turns of 5 ms after the bound's moment (the cured landing answers at that moment)
+  ok(!!b2.otherAns && !!b2.otherAns.page && b2.s1.isHeld && b2.s1.fired === 0 && !b2.s1.firstDone && !b2.s1.secondDone, 'RED (f0fe1f06f, no bound): another file\'s Publish lands meanwhile, yet at the bound\'s moment NO bound stands, and the held file\'s Publish and the next one of it get NO answer — the order held for as long as the read', JSON.stringify({ other: !!(b2.otherAns && b2.otherAns.page), first: b2.s1.firstDone, second: b2.s1.secondDone }));
   // THE ORDER IS WHAT MAKES THE LAST ASKED WRITE STAND (the round's should): without it, an agent's write held at its rename until the
   // person's Publish (asked after it) answered lands LAST and adopts the person's row — the agent's content stands, the person's lost
   const lastAsked = async (modPath) => {
