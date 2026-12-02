@@ -3230,10 +3230,57 @@ export function writeFailLog(dir, sha, s, r, attempt, { tag = '[ci]', log = cons
 }
 // THE RERUN LEDGER'S LINE, ONE SHAPE FOR BOTH TIERS (q-038 ④; the fast tier's since B-3f38): the suite, both outcomes,
 // both loads, the first run's first ✗ lines — appended to <dir>/reruns.jsonl, said on the log, never laundered.
-export function rerunRecord({ sha, suite, lane, first, again, at = Date.now(), host = os.hostname() }) {
-  return { at, sha, host, suite, lane: String(lane), first: { ms: first.ms, load: first.load, tail: [first.lines[1] || '', first.lines[2] || ''].join('\n').split('\n').filter((x) => /^\s*✗ /.test(x)).slice(0, 3).map((x) => x.trim().slice(0, 200)) }, again: { ok: again.ok, ms: again.ms, load: again.load } };
+export function rerunRecord({ sha, suite, lane, first, again, held = null, at = Date.now(), host = os.hostname() }) {
+  const mh = machineHeldOf((first.lines || []).join('\n'));
+  return { at, sha, host, suite, lane: String(lane), first: { ms: first.ms, load: first.load, tail: [first.lines[1] || '', first.lines[2] || ''].join('\n').split('\n').filter((x) => /^\s*✗ /.test(x)).slice(0, 3).map((x) => x.trim().slice(0, 200)), ...(mh ? { machineHeld: mh } : {}) }, again: { ok: again.ok, ms: again.ms, load: again.load }, ...(held && held.handed ? { beside: held.still.map((x) => ({ pid: x.pid, comm: x.comm })), heldGone: held.gone, heldWaitMs: held.waitedMs } : {}) };
 }
-export const rerunSaid = (tag, suite, first, again, file) => `  [${tag}] RERUN LEDGER ${suite}: red (load ${(first.load || []).join('→')}) → ${again.ok ? 'GREEN — FLAKY, counted' : 'red again'} (load ${(again.load || []).join('→')}) — ${file}`;
+export const rerunSaid = (tag, suite, first, again, file, held = null) => {
+  const mh = machineHeldOf((first.lines || []).join('\n'));
+  return `  [${tag}] RERUN LEDGER ${suite}: red (load ${(first.load || []).join('→')})${mh ? ` — try one: the machine held its browser after ${mh.judged} leg(s)` : ''} → ${again.ok ? 'GREEN — FLAKY, counted' : 'red again'} (load ${(again.load || []).join('→')})${held && held.still.length ? ` — try two ran BESIDE ${held.still.length} held process(es) of try one: ${held.still.map((x) => `pid ${x.pid} (${x.comm})`).join(', ')}` : ''} — ${file}`;
+};
+// THE FIRST TRY's HELD PROCESSES (主开发 r7527 / r7531, lane bl-ci — the 2.369.429 candidate's hosted proof: a heavy suite's try one
+// left two browsers in an uninterruptible wait, and try two ran its twelve minutes BESIDE them, «red twice» by the ledger). The
+// suite's helper (scripts/hub-boot.mjs heldNote) writes each process it LEFT in an uninterruptible wait, by its pid and start,
+// beside the try's hang report; the runner carries them on the try's result (runSuiteAsync) and, before a retry, reads exactly
+// those again — the pid's stat, its start compared — never a walk of the machine's processes, never a name. Still there: it
+// looks every HELD_EVERY_MS for at most HELD_WAIT_MS, then the retry runs whatever they did, and its line and the ledger say so
+// by name. NOTHING IS SIGNALLED (the kill law: a process whose environ was not read is never signalled — here not even read).
+export const HELD_WAIT_MS = 30000, HELD_EVERY_MS = 1000;
+export const heldFileOf = (hangFile) => (typeof hangFile === 'string' && /\.hang\.json$/.test(hangFile) ? hangFile.replace(/\.hang\.json$/, '.held.json') : '');
+/** The rows a try's helper handed ([{pid, starttime, comm}], each identity once); none, or a file that cannot be read: []. */
+export function readHeld(file) {
+  if (!file) return [];
+  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
+  const seen = new Set(), out = [];
+  for (const l of text.split('\n')) { let r = null; try { r = l.trim() ? JSON.parse(l) : null; } catch { r = null; } if (!r || !Number.isInteger(r.pid) || !Number.isFinite(r.starttime)) continue; const id = `${r.pid}:${r.starttime}`; if (seen.has(id)) continue; seen.add(id); out.push({ pid: r.pid, starttime: r.starttime, comm: String(r.comm || '?').slice(0, 40) }); }
+  return out;
+}
+/** A handed pid's start NOW (the stat's 22nd field, as the helper read it): a number, null when the pid is gone, undefined unreadable. */
+export function heldStartOf(pid, procRoot = '/proc') {
+  let st; try { st = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); } catch (e) { return e && e.code === 'ENOENT' ? null : undefined; }
+  const i = st.lastIndexOf(')'), n = i < 0 ? NaN : Number(st.slice(i + 2).split(' ')[19]);
+  return Number.isFinite(n) ? n : undefined;
+}
+/** BEFORE A RETRY: the handed rows read again → { handed, still, gone, unreadable, waitedMs }. A pid gone, or held by ANOTHER start,
+ *  is gone; an unreadable one is said and never waited on; the wait is bounded and counted by its own sleeps. */
+export async function heldBefore(rows, { procRoot = '/proc', waitMs = HELD_WAIT_MS, everyMs = HELD_EVERY_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const handed = rows || [];
+  const look = () => { const still = [], unreadable = []; for (const x of handed) { const s = heldStartOf(x.pid, procRoot); if (s === undefined) unreadable.push(x); else if (s === x.starttime) still.push(x); } return { still, unreadable }; };
+  let { still, unreadable } = look(), waitedMs = 0;
+  while (still.length && waitedMs < waitMs) { const step = Math.min(everyMs, waitMs - waitedMs); await sleep(step); waitedMs += step; ({ still, unreadable } = look()); }
+  return { handed: handed.length, still, gone: handed.length - still.length - unreadable.length, unreadable, waitedMs };
+}
+/** The retry's own line(s) for what its first try left held (none handed: nothing said). */
+export function heldSaid(suite, h) {
+  if (!h || !h.handed) return [];
+  const out = [];
+  if (h.still.length) out.push(`  … ${suite}: its retry runs BESIDE ${h.still.length} held process(es) of its first try: ${h.still.map((x) => `pid ${x.pid} (${x.comm})`).join(', ')} — in an uninterruptible wait, waited ${Math.round(h.waitedMs / 1000)} s (nothing signalled)`);
+  else if (h.gone) out.push(`  … ${suite}: its first try's ${h.gone} held process(es) went${h.waitedMs ? ` after ${Math.round(h.waitedMs / 1000)} s` : ''} — the retry runs on a machine they no longer hold`);
+  if (h.unreadable.length) out.push(`  … ${suite}: ${h.unreadable.length} held process(es) of its first try could not be read (${h.unreadable.map((x) => `pid ${x.pid}`).join(', ')}) — not waited on`);
+  return out;
+}
+/** The page door's own note (scripts/cdp-page-target.mjs lawOf): «the machine held it — the run had already judged N leg(s)» → { judged: N } | null. */
+export function machineHeldOf(text) { const m = /an uninterruptible wait: the machine held it — the run had already judged (\d+) leg\(s\)/.exec(String(text || '')); return m ? { judged: Number(m[1]) } : null; }
 // THE RERUN LEDGERS ARE BOUNDED (B-3bbe — data/ci-fast/reruns.jsonl and <markers>/reruns.jsonl were appended with no
 // bound; pruneFailLogs bounds the fail logs only). ONE door for both tiers: append the line, then keep the lines of the
 // newest RERUNS_KEEP commits — a commit dated by its NEWEST line (an old commit re-run now is new), as pruneMarkers and
@@ -3268,7 +3315,7 @@ export function appendRerun(file, rec, { keep = RERUNS_KEEP } = {}) {
 // files go. Only the runner's own names are judged — `<sha8>.<suite>.<try>.log` and hang-report.mjs's
 // `<sha8>.<suite>.<try>.hang.json` (`nosha` for none); anything else in the dir is never touched. → the removed paths
 export const FAIL_LOGS_KEEP = 30;
-const FAIL_LOG_NAME = /^([0-9a-f]*|nosha)\.[^/]+\.\d+\.(?:log|hang\.json|exit-note\.\d+\.json)$/;   // + the exit note (r7426)
+const FAIL_LOG_NAME = /^([0-9a-f]*|nosha)\.[^/]+\.\d+\.(?:log|hang\.json|held\.json|exit-note\.\d+\.json)$/;   // + the exit note (r7426), + a try's held processes (r7531)
 export function pruneFailLogs(dir, keep = FAIL_LOGS_KEEP) {
   let names = []; try { names = fs.readdirSync(dir); } catch { return []; }
   const by = new Map();
@@ -3406,7 +3453,11 @@ const egressFileFor = (name, lane) => {
 export const SIGNIN_ROWS = Object.freeze({ VIBESPACE_CI_OAT: Object.freeze(['test-chat-e2e']) });
 export const signinStripped = (name, env) => { for (const [k, rows] of Object.entries(SIGNIN_ROWS)) if (!rows.includes(name)) delete env[k]; return env; };
 export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', lane = 1, inflight = new Set(), hang = null, egress = true, envOf = laneEnv } = {}) {   // envOf: the lane's base env (a seam: test-home-verdict drives the refusal through it)
-  return new Promise((resolve) => {
+  // r7531: the try's held processes, as its helper handed them (heldNote) — carried on the result for the retry's look
+  const heldPath = hang && hang.dir ? heldFileOf(path.join(hang.dir, hangReportName(shortSha(sha), s.name, hang.attempt))) : '';
+  if (heldPath) { try { fs.rmSync(heldPath, { force: true }); } catch { } }   // an older run's file is never this try's word
+  return new Promise((resolveTry) => {
+    const resolve = (r) => { const held = readHeld(heldPath); resolveTry(held.length && r && typeof r === 'object' ? { ...r, held } : r); };   // r7531
     if (absentIsSkip && !fs.existsSync(path.join(root, 'scripts', s.name + '.mjs'))) {
       resolve({ ok: true, ms: 0, absent: true, lines: [`  ⊘ ${s.name} — SKIPPED: not present at ${shortSha(sha)} (this gate's table names it; the commit being gated does not contain it, so this run says nothing about it)`] });
       return;
@@ -5915,6 +5966,8 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
       if (no) log(`  · ${s.name} is not retried — ${no}`);
       else {
         log(`  … ${s.name} failed — retrying once before calling it red [lane ${lane}]`);
+        const held = r.held ? await heldBefore(r.held) : null;   // r7531: its first try's held processes, read again (bounded)
+        for (const l of heldSaid(s.name, held)) log(l);
         const again = await run(s, { lane, attempt: 2 });
         const cut2 = !again.ok && stoppedBy; // another lane's red ended the retry: not a verdict (its first try's red stays in its fail log); a retry that answered GREEN is judged — FLAKY
         if (cut2) again.lines = [`  · ${s.name} stopped [lane ${lane}] — ${cut2} is red`];
@@ -5922,8 +5975,8 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
         // …and the row is still NAMED red (batch 24's reader): its first try was red and its retry judged nothing — never dropped
         if (cut2) { reds.push(s.name); log(`  · ${s.name}: red on its first try; its retry was stopped — ${cut2} is red`); break; }
         if (failDir) writeFailLog(failDir, sha, s, again, 2);
-        if (ledger) { try { appendRerun(ledger, rerunRecord({ sha, suite: s.name, lane, first: r, again })); } catch (e) { log(`  · rerun ledger not written: ${e && e.message}`); } }
-        log(rerunSaid('ci', s.name, r, again, ledger || '(no ledger)'));
+        if (ledger) { try { appendRerun(ledger, rerunRecord({ sha, suite: s.name, lane, first: r, again, held })); } catch (e) { log(`  · rerun ledger not written: ${e && e.message}`); } }
+        log(rerunSaid('ci', s.name, r, again, ledger || '(no ledger)', held));
         if (again.ok) { flaky.push(s.name); timings.push({ name: s.name, ms: again.ms, lane: String(lane) }); noteSkips(s, again, 2); continue; }
       }
       reds.push(s.name);
@@ -6354,15 +6407,17 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           // visible instead of being laundered into a green.
           console.log(`  … ${s.name} failed — retrying once before calling it red`);
           const first = r;
+          const held = first.held ? await heldBefore(first.held) : null;   // r7531: its first try's held processes, read again (bounded)
+          for (const l of heldSaid(s.name, held)) console.log(l);
           const again = noteChildResult(await runSuiteAsync(s, { root: runRoot, sha, lane, inflight, hang: { dir: path.join(d, 'fail-logs'), attempt: 2 } }));
           console.log(again.lines.join('\n'));
           keepFailLog(s, again, 2);
           if (again.ok) { flaky.push(s.name); r = again; tried = 2; } else { failed.push(s.name); }
           // THE RERUN LEDGER (q-038 ④): one rerun, ONE line per rerun in <markers>/reruns.jsonl — the suite, both
           // outcomes, both loads, the first run's last lines — so a flake is counted across runs, never laundered
-          const line = rerunRecord({ sha, suite: s.name, lane, first, again });
+          const line = rerunRecord({ sha, suite: s.name, lane, first, again, held });
           try { appendRerun(path.join(d, 'reruns.jsonl'), line); } catch (e) { console.log(`  · rerun ledger not written: ${e && e.message}`); }
-          console.log(rerunSaid('ci:heavy', s.name, first, again, path.join(d, 'reruns.jsonl')));
+          console.log(rerunSaid('ci:heavy', s.name, first, again, path.join(d, 'reruns.jsonl'), held));
         }
         if (r.ok && r.skips) skippedLegs.push({ name: s.name, n: r.skips.n, first: r.skips.first, file: keepSkipLog(s, r, tried) });
         timings.push({ name: s.name, ms: r.ms, ok: r.ok, lane: String(lane), load: r.load, ...(r.placed ? { placed: r.placed } : {}) });

@@ -412,6 +412,24 @@ const M = mutantCopies('hub-boot', REPO);
 const patch = (a, b) => { if (!HB_SRC.includes(a)) throw new Error('control patch no longer applies: ' + a.slice(0, 80)); return HB_SRC.replace(a, b); };
 const mutantFile = (tag, src) => M.write('scripts/hub-boot.mjs', src, tag, { esm: true });
 const mutant = async (tag, src) => import(pathToFileURL(mutantFile(tag, src)).href);
+// r7531 (主开发 r7527, lane bl-ci): THE TRY's HELD PROCESSES, HANDED TO ITS RUNNER — every process endRooted LEFT in an uninterruptible
+// wait is written by its pid and start beside the try's hang report (the runner reads exactly those again before a retry, never a
+// walk); none named (an older runner, a hand run): nothing written; a fake /proc hands nothing unless a leg names an env
+{
+  const heldDir = scratchDir('hb-held'), hang = path.join(heldDir, 'abc12345.test-x.1.hang.json'), heldFile = path.join(heldDir, 'abc12345.test-x.1.held.json');
+  const rowsOf = () => { try { return fs.readFileSync(heldFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return null; } };
+  saidDuring(() => HB.endRooted(R, { procRoot: FAKE3, kill: () => {}, held: { VIBESPACE_SUITE_HANG_REPORT: hang } }));
+  const rows = rowsOf();
+  ok(!!rows && rows.length === 2 && rows.map((x) => x.pid).join() === '5101,5103' && rows.every((x) => Number.isFinite(x.starttime) && x.comm === '?'),
+    'r7531: the processes endRooted LEFT in an uninterruptible wait are handed by pid and start, beside the try\'s hang report (5101 in D, 5103 with a thread in D)', rows);
+  fs.rmSync(heldFile, { force: true });
+  saidDuring(() => HB.endRooted(R, { procRoot: FAKE3, kill: () => {} }));
+  ok(rowsOf() === null && HB.heldNote([{ pid: 5101, starttime: 1 }], { procRoot: FAKE3, env: {} }) === null && HB.heldNote([], { procRoot: FAKE3, env: { VIBESPACE_SUITE_HANG_REPORT: hang } }) === null,
+    '…and nothing is written over a fake /proc with no env named, with no hang report named (an older runner, a hand run), or with nothing held');
+  const CUT = await mutant('held-writer-cut', patch('  if (held) heldNote(stuck, { procRoot, env: held });\n', ''));
+  saidDuring(() => CUT.endRooted(R, { procRoot: FAKE3, kill: () => {}, held: { VIBESPACE_SUITE_HANG_REPORT: hang } }));
+  ok(rowsOf() === null, 'RED «the writer cut»: the same left processes, and no row reaches the runner');
+}
 const hubA = { pid: a1.hub.pid, starttime: a1.hub.starttime, root: A };
 const endedOver = (H) => { const got = new Set(); saidDuring(() => H.endHub({ ...hubA, procRoot: SNAP, kill: (pid) => got.add(pid) })); return got; };
 const same = (s) => s.size === aSet.size && [...aSet].every((p) => s.has(p));

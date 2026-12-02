@@ -302,7 +302,7 @@ const settle = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer
 /** Everything rooted in `root`, ended by identity, pass after pass (≤ 3) until a pass lists nothing NEW — a process forked
  *  between a list and its signals shows in the next. `done` = the identities already ended (pid:starttime). A cwd-only or
  *  argv-only match is SAID once and left. */
-export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid } = {}) {
+export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid, held = procRoot === '/proc' ? process.env : null } = {}) {   // held (r7531): the env whose hang report the held rows go beside — a fake /proc hands nothing unless a leg names one
   root = endsRoot(root, 'endRooted');   // before a single read or signal
   const signalled = [], left = [], said = new Set();
   let stuck = [];
@@ -330,7 +330,20 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
     left.push({ pid: x.pid, why: 'in an uninterruptible wait' });
     say(`left pid ${x.pid} (${commOf(x.pid, procRoot)}) unjudged — it is in an uninterruptible wait (state D, e.g. on a network mount), so its environ was not read`);
   }
+  if (held) heldNote(stuck, { procRoot, env: held });
   return { signalled, left };
+}
+
+/** THE TRY's HELD PROCESSES, HANDED TO ITS RUNNER (主开发 r7527 / r7531, lane bl-ci): each process this pass LEFT in an
+ *  uninterruptible wait is written by the pid and start it read — {pid, starttime, comm}, one JSON line each — beside the
+ *  try's hang report (<sha8>.<suite>.<try>.hang.json → .held.json, the name the runner gave the suite in
+ *  VIBESPACE_SUITE_HANG_REPORT). Before a retry the runner reads exactly these again, never a walk. No hang report named (an
+ *  older runner, a hand run) or nothing held: nothing written. Synchronous (the exit hook's road). → the file, or null. */
+export function heldNote(stuck, { procRoot = '/proc', env = process.env } = {}) {
+  const hang = env && env.VIBESPACE_SUITE_HANG_REPORT;
+  if (!stuck || !stuck.length || typeof hang !== 'string' || !/\.hang\.json$/.test(hang)) return null;
+  const file = hang.replace(/\.hang\.json$/, '.held.json');
+  try { fs.appendFileSync(file, stuck.map((x) => JSON.stringify({ pid: x.pid, starttime: x.starttime, comm: commOf(x.pid, procRoot) })).join('\n') + '\n'); return file; } catch { return null; }
 }
 
 /** THE STOP, pure over `procRoot` / `kill`: the hub by the identity recorded at its spawn, then (unless hubOnly) everything

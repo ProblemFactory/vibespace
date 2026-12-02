@@ -291,6 +291,80 @@ setInterval(() => {}, 1000);
     && CI.includes('if (hr.armed) asked = askThenKill(child, hr);') && CI.includes('const hl = asked ? readHangReport(asked, { root, envExcluded: hr.envExcluded }) : null'),
     'WIRING (r6085): runSuiteAsync\'s deadline is made of the functions the partial scene is asked by — its arming (hangReportName at the try, hangReportArgv), askThenKill, and readHangReport for the ✗ line (the scene\'s own spawn is a stand-in; the ✗ line\'s composition is read by the other rows)');
 }
+  // ── §12 A RETRY BESIDE ITS FIRST TRY's HELD PROCESSES (主开发 r7527 / r7531, lane bl-ci — the 2.369.429 candidate's hosted proof:
+  //     a heavy suite's try one left two browsers in an uninterruptible wait, try two ran BESIDE them, «red twice» by the ledger)
+  console.log('\n§12 a retry beside its first try\'s held processes (the helper hands them by pid and start; the runner reads them again, bounded)');
+  {
+    const CIm = await import('./ci.mjs');
+    const P = mktmp('held-proc');   // a fake /proc: <pid>/stat with the start in its 22nd field
+    const put = (pid, start) => { fs.mkdirSync(path.join(P, String(pid)), { recursive: true }); fs.writeFileSync(path.join(P, String(pid), 'stat'), `${pid} (chrome) D 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 0 0`); };
+    const rm = (pid) => fs.rmSync(path.join(P, String(pid)), { recursive: true, force: true });
+    const hf = path.join(P, 'abcdef01.test-x.1.held.json');
+    fs.writeFileSync(hf, [JSON.stringify({ pid: 3311, starttime: 900, comm: 'chrome' }), JSON.stringify({ pid: 3311, starttime: 900, comm: 'chrome' }), 'junk', JSON.stringify({ pid: 3430, starttime: 901, comm: 'chrome' })].join('\n') + '\n');
+    const rows = CIm.readHeld(hf);
+    ok(rows.length === 2 && rows[0].pid === 3311 && rows[1].pid === 3430 && CIm.readHeld(path.join(P, 'none.held.json')).length === 0 && CIm.heldFileOf('/x/abc.s.2.hang.json') === '/x/abc.s.2.held.json' && CIm.heldFileOf('') === '',
+      '§12 the handed rows are read once each (a junk line and a twin dropped); no file, nothing; the file stands beside the try\'s hang report');
+    const sleeps = [];
+    const sleepFake = (onSleep) => async (ms) => { sleeps.push(ms); if (sleeps.length > 100) throw new Error('UNBOUNDED: past 100 sleeps'); if (onSleep) onSleep(sleeps.length); };
+    rm(3311); rm(3430); sleeps.length = 0;
+    const a = await CIm.heldBefore(rows, { procRoot: P, sleep: sleepFake() });
+    ok(a.handed === 2 && a.still.length === 0 && a.gone === 2 && a.waitedMs === 0 && sleeps.length === 0, '§12 GONE: no stat for either pid — the retry runs at once, nothing waited', a);
+    put(3311, 555); put(3430, 556); sleeps.length = 0;
+    const b = await CIm.heldBefore(rows, { procRoot: P, sleep: sleepFake() });
+    ok(b.still.length === 0 && b.gone === 2 && sleeps.length === 0, '§12 a pid held by ANOTHER start reads gone: the identity is the pid AND its start, read again', b);
+    put(3311, 900); put(3430, 901); sleeps.length = 0;
+    const c = await CIm.heldBefore(rows, { procRoot: P, sleep: sleepFake((n) => { if (n === 4) { rm(3311); rm(3430); } }) });
+    ok(c.still.length === 0 && c.gone === 2 && c.waitedMs === 4000 && sleeps.every((ms) => ms === CIm.HELD_EVERY_MS), '§12 still held, then gone inside the bound: waited 4 s, one look a second', c);
+    put(3311, 900); put(3430, 901); sleeps.length = 0;
+    const d = await CIm.heldBefore(rows, { procRoot: P, sleep: sleepFake() });
+    ok(d.still.length === 2 && d.waitedMs === CIm.HELD_WAIT_MS && sleeps.length === CIm.HELD_WAIT_MS / CIm.HELD_EVERY_MS, '§12 still held past the bound: waited exactly HELD_WAIT_MS, then the retry runs BESIDE them (nothing signalled)', { waitedMs: d.waitedMs, looks: sleeps.length });
+    rm(3311); rm(3430); fs.mkdirSync(path.join(P, '3311', 'stat'), { recursive: true });   // a stat that cannot be read as a file
+    sleeps.length = 0;
+    const e = await CIm.heldBefore([rows[0]], { procRoot: P, sleep: sleepFake() });
+    ok(e.unreadable.length === 1 && e.still.length === 0 && e.gone === 0 && e.waitedMs === 0, '§12 an unreadable stat is said apart and never waited on', e);
+    rm(3311);
+    // REDS: the real module with one line reverted (a mutant copy), the same scenes
+    const CI_SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf8');
+    const MCH = mutantCopies('ci-held', REPO);
+    const mut = async (tag, from, to) => { if (CI_SRC.split(from).length !== 2) throw new Error('§12 control patch no longer applies: ' + from.slice(0, 60)); return import(pathToFileURL(MCH.write('scripts/ci.mjs', CI_SRC.replace(from, to), tag, { esm: true })).href); };
+    const byPid = await mut('held-by-pid', 'else if (s === x.starttime) still.push(x);', 'else if (s !== null) still.push(x);');
+    put(3311, 555); sleeps.length = 0;
+    const bR = await byPid.heldBefore([rows[0]], { procRoot: P, waitMs: 3000, sleep: sleepFake() });
+    ok(bR.still.length === 1, 'RED «judged by pid alone»: a pid reused by another start reads as still held', bR);
+    const unb = await mut('held-unbounded', 'while (still.length && waitedMs < waitMs) {', 'while (still.length) {');
+    put(3311, 900); sleeps.length = 0; let thrown = '';
+    try { await unb.heldBefore([rows[0]], { procRoot: P, sleep: sleepFake() }); } catch (x) { thrown = String(x && x.message); }
+    ok(/UNBOUNDED/.test(thrown), 'RED «an unbounded wait»: the same still-held pid is looked at past 100 sleeps', thrown);
+    rm(3311);
+    // THE WORDS: the retry's own line, the ledger's record and its said line
+    const W = CIm.heldSaid('test-x', d);
+    ok(W.length === 1 && /test-x: its retry runs BESIDE 2 held process\(es\) of its first try: pid 3311 \(chrome\), pid 3430 \(chrome\) — in an uninterruptible wait, waited 30 s \(nothing signalled\)/.test(W[0])
+      && /its first try's 2 held process\(es\) went after 4 s/.test(CIm.heldSaid('test-x', c)[0]) && CIm.heldSaid('test-x', null).length === 0 && CIm.heldSaid('test-x', { handed: 0, still: [], gone: 0, unreadable: [], waitedMs: 0 }).length === 0,
+      '§12 the retry\'s own line names them by pid and name (or says they went); nothing handed, nothing said', W);
+    const DOOR_LINE = '  · the door (scripts/cdp-page-target.mjs): no page target on its DevTools port after 40 asks 250 ms apart (11590 ms after its spawn) — it last saw: the endpoint did not answer (ECONNREFUSED) — chrome 3311 LIVED in state D, an uninterruptible wait: the machine held it — the run had already judged 1 leg(s), so the suite keeps its own verdict (the door ends nothing)';
+    ok(JSON.stringify(CIm.machineHeldOf(DOOR_LINE)) === '{"judged":1}' && CIm.machineHeldOf('SKIP: test-x ran nothing — PRECONDITION NOT MET') === null && CIm.machineHeldOf(DOOR_LINE.replace('the machine held it', 'it ended')) === null,
+      '§12 the door\'s note read to its own count (the hosted line, verbatim); RED: a line of another shape is no held machine');
+    const DOOR_SRC = fs.readFileSync(path.join(REPO, 'scripts', 'cdp-page-target.mjs'), 'utf8');
+    ok(DOOR_SRC.includes("', an uninterruptible wait: the machine held it'") && DOOR_SRC.includes('the run had already judged ${judged} leg(s)'),
+      '§12 the door still writes the words the runner reads (scripts/cdp-page-target.mjs lawOf): its note is a contract');
+    const first = { ok: false, ms: 13000, load: [1.6, 1.8], lines: ['', DOOR_LINE + '\n', ''] }, again = { ok: false, ms: 720000, load: [1.8, 1.7], lines: [''] };
+    const rec = CIm.rerunRecord({ sha: 'abcdef01', suite: 'test-x', lane: 1, first, again, held: d, at: 1, host: 'h' });
+    const said = CIm.rerunSaid('ci:heavy', 'test-x', first, again, '/x/reruns.jsonl', d);
+    ok(rec.first.machineHeld && rec.first.machineHeld.judged === 1 && rec.beside.length === 2 && rec.beside[0].comm === 'chrome' && rec.heldWaitMs === CIm.HELD_WAIT_MS
+      && /RERUN LEDGER test-x: red \(load 1\.6→1\.8\) — try one: the machine held its browser after 1 leg\(s\) → red again \(load 1\.8→1\.7\) — try two ran BESIDE 2 held process\(es\) of try one: pid 3311 \(chrome\), pid 3430 \(chrome\) — \/x\/reruns\.jsonl$/.test(said),
+      '§12 THE LEDGER says what the two tries were: try one stopped by a held machine after the door\'s count, try two run BESIDE its held processes, by name', { rec, said });
+    const bare = { ...first, lines: [''] }, said0 = CIm.rerunSaid('ci:heavy', 'test-x', bare, again, '/x/r', null), rec0 = CIm.rerunRecord({ sha: 'a', suite: 't', lane: 1, first: bare, again });
+    ok(!/BESIDE|machine held/.test(said0) && !('beside' in rec0) && !('machineHeld' in rec0.first), '§12 an older helper or a suite without the door (nothing handed, no note): the ledger claims nothing either way', { said0 });
+    // THE RUNNER CARRIES THEM: a planted suite writes its held row beside the hang report it was handed; an older run's file is gone first
+    const root2 = mktmp('held-run'), hd2 = path.join(root2, 'fail-logs'), sha2 = 'abcdef0123456789';
+    fs.mkdirSync(path.join(root2, 'scripts'), { recursive: true }); fs.mkdirSync(hd2, { recursive: true });
+    fs.writeFileSync(path.join(root2, 'scripts', 'test-held-plant.mjs'), "import fs from 'node:fs';\nconst f = String(process.env.VIBESPACE_SUITE_HANG_REPORT || '').replace(/\\.hang\\.json$/, '.held.json');\nif (f) fs.appendFileSync(f, JSON.stringify({ pid: 424242, starttime: 7, comm: 'chrome' }) + '\\n');\nconsole.log('  ✗ a planted red');\nprocess.exit(1);\n");
+    const stale = CIm.heldFileOf(path.join(hd2, 'abcdef01.test-held-plant.1.hang.json'));
+    fs.writeFileSync(stale, JSON.stringify({ pid: 1, starttime: 1, comm: 'old' }) + '\n');
+    const ran = await CIm.runSuiteAsync({ name: 'test-held-plant', tier: 'heavy', budgetMs: 20000 }, { root: root2, sha: sha2, lane: 1, hang: { dir: hd2, attempt: 1 } });
+    ok(!ran.ok && Array.isArray(ran.held) && ran.held.length === 1 && ran.held[0].pid === 424242 && ran.held[0].starttime === 7,
+      '§12 THE RUNNER CARRIES the try\'s handed rows on its result (runSuiteAsync), and an older run\'s file for the same try is gone before the suite starts', ran.held);
+  }
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 }
