@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+// test-mount-park-chrome — B-edbe AND «limited» IN A REAL BROWSER (heavy, chrome — 主开发 r7419: the pictures of a unit a person looks at,
+// made by its own suite's shots, and kept as a guard: its legs judge the DRAWN words). A worktree hub (scripts/hub-boot.mjs) in UTC over a
+// data folder PLANTED before its start: ONE cloud storage record PARKED after a wedge (its mount point a bare folder — no mount of any kind;
+// a stand-in mount program at data/bin/rclone that answers its version and nothing else; the park at its SIXTH step, its next try 50 min
+// ahead, so the hub's own try never runs here) and its open For-you item; a headless Chrome through the door (cdp-page-target startChrome)
+// whose zone is Asia/Shanghai, eight hours ahead of the hub's. Each scene in English and Chinese, at a desktop and a phone:
+//   ① the Remote row PARKED: its words by code, its next try in the PAGE's zone, named
+//   ② the For-you item in TWO ZONES (the device eight hours from the hub): the item, the row, the door and the start name the SAME time —
+//      the page's own zone (src/lib/page-time.js: the instance's, the hub's here: UTC), named — never the device's unnamed time
+//   ③ the Files window at the parked storage's folder: the door's own sentence
+//   ④ a conversation started in that folder: refused where it was started, the door's sentence and its «Show in Remote»
+//   ⑥ «limited»: its row and words — a PLANT in the page's own answer (no hub reaches «limited» without a real daemon's profile), its
+//      connected row with NO «Couldn't connect:» head; a control row that is not connected keeps it
+// NOT FORMED HERE: ⑤ the row after the mount is back — the sweep's alive verdict on a MOUNTED storage, and no mount of any kind runs on
+// the kit; test-mount-park-tries (c) and (M3) prove it on the real manager.
+// Run: node scripts/test-mount-park-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET } from './scratch.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { startChrome } from './cdp-page-target.mjs';
+import { loadPage } from './cdp-page-load.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url);
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const VNC_ENV = await vncEnv();   // per-run singleton-Desktop display + port (test-architecture §57)
+const [PORT, CDP_PORT] = await freePorts(2);
+const root = mintRoot('mount-park-chrome'), wt = path.join(root, 't'), HOME = path.join(root, 'home'), PROFILE = path.join(root, 'chrome'), chromeHome = path.join(root, 'chrome-home'), BIN = path.join(root, 'bin');
+for (const d of [HOME, PROFILE, chromeHome, BIN]) fs.mkdirSync(d, { recursive: true });
+const { ok, report } = checker();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
+const SHOTS = arg('--shots') ? path.resolve(arg('--shots')) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-mount-park-chrome') : path.join(root, 'shots');
+fs.mkdirSync(SHOTS, { recursive: true });
+const PAGE_ZONE = 'Asia/Shanghai';
+
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+
+// THE PLANT, in the stores' own files before the hub reads them
+const PIN = (/RCLONE_PIN = '([^']+)'/.exec(fs.readFileSync(path.join(wt, 'src', 'mounts.js'), 'utf8')) || [])[1] || 'v1.69.3';
+const DATA = path.join(wt, 'data'), MP = path.join(root, 'storage', 'OneDrive'), FOLDER = path.join(MP, 'proj');
+fs.mkdirSync(path.join(DATA, 'bin'), { recursive: true }); fs.mkdirSync(FOLDER, { recursive: true });
+fs.writeFileSync(path.join(FOLDER, 'notes.md'), 'the person\'s notes\n');
+// the stand-in mount program: it answers its version (the pinned one: no install, no upgrade) and refuses everything else
+fs.writeFileSync(path.join(DATA, 'bin', 'rclone'), `#!/bin/sh\ncase "$1" in version) echo "rclone ${PIN}";; *) echo "the stand-in mount program runs nothing" >&2; exit 1;; esac\n`); fs.chmodSync(path.join(DATA, 'bin', 'rclone'), 0o755);
+fs.writeFileSync(path.join(BIN, 'claude'), '#!/bin/sh\nexit 0\n'); fs.chmodSync(path.join(BIN, 'claude'), 0o755);   // no agent CLI is run: the start is refused before it
+const NOW = Date.now(), NEXT = NOW + 50 * 60e3, FIRST = NOW - 3 * 3600e3, ID = 'od';
+fs.writeFileSync(path.join(DATA, 'mounts.json'), JSON.stringify({ mounts: [{ id: ID, name: 'OneDrive', type: 'onedrive', desired: 'mounted', customPath: MP,
+  parked: { at: NOW - 10 * 60e3, verdict: 'wedged', reason: 'the listing hung 2 sweeps in a row while the backend answered each time', strikes: 2, provider: 'OneDrive', mp: MP, n: 6, nextAt: NEXT, firstAt: FIRST } }], shares: [] }, null, 2));
+// its For-you item OPEN (the restore files the park's item as an update: it fills an open one, never a dismissed one)
+fs.writeFileSync(path.join(DATA, 'user-todos.json'), JSON.stringify({ items: [{ id: 'ut-0d0d0d0d0d', sessionKey: 'mounts', text: 'Storage OneDrive is disconnected', detail: '', urgency: 'high', kind: 'action', status: 'open', by: 'agent', sessionName: 'Storage', jobId: null, i18n: null, action: { type: 'mount-reconnect', mountId: ID }, itemKey: `park:${ID}`, expiresAt: null, options: null, reply: null, origin: 'server', createdAt: NOW, resolvedAt: null, resolvedBy: null }] }));
+
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, TZ: 'UTC', VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: path.join(BIN, 'claude') } });
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
+  '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-mount-park-chrome' });
+process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the tree, the home and the profile go with hub-boot.mjs's root
+if (!target) { ok(false, 'boot: a chrome page target'); report(); }
+
+const WebSocket = require('ws');
+const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+await new Promise((r) => ws.on('open', r));
+let seq = 0; const pend = new Map();
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id, method, params })); });
+const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result ? r.result.value : undefined; };
+const until = async (expr, { timeout = 15000, step = 100 } = {}) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await evalJs(expr); } catch { } if (v) return v; if (Date.now() - t0 > timeout) return v; await sleep(step); } };
+const shot = async (name) => { try { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name.replace(/[^\w.-]+/g, '_')), Buffer.from(r.data, 'base64')); } catch (e) { console.log(`  (shot ${name}: ${e.message})`); } };
+const desk = async () => { await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] }); };
+const phone = async () => { await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] }); };
+// the reader's clock (the page's own zone): what a person in Shanghai reads for an instant
+const readerClock = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: PAGE_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+const hubClock = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+const AT = readerClock(NEXT), AT_HUB = hubClock(NEXT), HM12 = `${Number(AT_HUB.slice(0, 2)) % 12 || 12}:${AT_HUB.slice(3)}`;
+// THE PAGE's TIME: its one formatter's zone (the instance's — the hub's, UTC, here), NAMED because the device's differs; never the device's
+const pageSays = (txt) => typeof txt === 'string' && /UTC/.test(txt) && (txt.includes(AT_HUB) || txt.includes(HM12)) && !txt.includes(AT);
+const URL_ = hub.url('/');
+const load = async (lang) => {
+  await evalJs(`(() => { try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {} return true; })()`).catch(() => null);
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before every navigation (the onboarded preset)
+  await loadPage(cdp, URL_, { bootMs: 60000 });
+  await until(`!document.getElementById('loading-screen')`, { timeout: 30000 }); await sleep(800);
+};
+const openRemote = async () => {
+  await evalJs(`(() => { const s = app.sidebar; if (typeof s._railGo === 'function') s._railGo('mounts'); else { s._activeTab = 'mounts'; s._updateTabs && s._updateTabs(); s._render && s._render(); } return true; })()`);
+  return until(`!!document.querySelector('.mounts-row[data-mount-name]')`, { timeout: 15000 });
+};
+const rowLine = (name) => evalJs(`(() => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === ${JSON.stringify(name)}); const e = r && r.querySelector('.mounts-errline'); return e ? e.textContent : null; })()`);
+const WORDS = {
+  en: { parked: 'trying again by itself at', foryou: 'tries again by itself at', door: 'is reconnecting by itself', head: 'Couldn’t connect:', limited: 'limiting requests', show: 'Show in Remote' },
+  zh: { parked: '自动重试', foryou: '自动重试', door: '正在自动重新连接', head: '连接失败:', limited: '限制请求', show: '' },
+};
+// «limited» (⑥): a PLANT in the page's own answer — rclone available, ONE connected row coded liveness_limited and a control row not connected
+const LIMITED_PLANT = `(() => { const F = window.fetch; window.fetch = async function (input, init) { const r = await F.apply(this, arguments); try {
+  const u = new URL(typeof input === 'string' ? input : input.url, location.href), m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+  if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !window.__vsLimitedPlant) return r;
+  const j = await r.clone().json(); j.rcloneAvailable = true;
+  j.mounts = [{ id: 'vs-lim', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage busy at its provider', errorCode: 'liveness_limited', errorParams: {}, probe: { verdict: 'limited', strikes: 0 } },
+    { id: 'vs-ctl', name: 'Drive', type: 'drive', desired: 'mounted', mounted: false, error: 'storage stopped answering', errorCode: 'liveness_dead', errorParams: { N: 2 } }];
+  return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText, headers: r.headers }); } catch { return r; } }; })();`;
+
+try {
+  await cdp('Page.enable'); await cdp('Runtime.enable');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: LIMITED_PLANT });
+  await cdp('Emulation.setTimezoneOverride', { timezoneId: PAGE_ZONE });
+  ok(await hub.ready() === true, 'the hub is up in UTC (a parked storage planted; the stand-in mount program; its open For-you item)');
+  ok(AT !== AT_HUB, `the two zones differ: the device reads ${AT}, the page's zone (the hub's, UTC) says ${AT_HUB}`);
+  await until('true'); await sleep(3000);   // the restore runs 2 s after the wiring: the row's words and the item are filed then
+
+  for (const lang of ['en', 'zh']) {
+    for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
+      await size(); await load(lang);
+      const tag = `${lang}.${form}`;
+      console.log(`① the Remote row parked (${tag})`);
+      ok(await openRemote(), `① ${tag}: the Remote column opens with its row`);
+      const row = await rowLine('OneDrive');
+      await shot(`1-row-parked.${tag}.png`);
+      ok(typeof row === 'string' && row.includes(WORDS[lang].parked) && pageSays(row) && row.startsWith(WORDS[lang].head),
+        `① ${tag}: the parked row reads its words by code with the next try in the PAGE's zone, named (${AT_HUB} UTC, never the device's ${AT}) — «${row}»`);
+      console.log(`② the For-you item in two zones (${tag})`);
+      await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(form === 'phone' ? '#mobile-nav-todos' : '#taskbar-user-todos')}); if (b) b.click(); return !!b; })()`);
+      const item = await until(`(() => { const t = [...document.querySelectorAll('#user-todos-popup .ut-item .ut-text, #phone-home .ut-item .ut-text, .ut-item .ut-text')].map((x) => x.textContent).find((x) => x.includes('OneDrive')); return t || null; })()`, { timeout: 15000 });   // the phone's tray stands in #phone-home
+      await shot(`2-foryou-two-zones.${tag}.png`);
+      ok(typeof item === 'string' && item.includes(WORDS[lang].foryou) && pageSays(item),
+        `② ${tag}: the item names the SAME time as the row — the page's zone, named (${AT_HUB} UTC), never the device's ${AT} — «${item}»`);
+      await evalJs(`(() => { document.querySelectorAll('#user-todos-popup, .context-menu').forEach((e) => { try { e.remove(); } catch {} }); return true; })()`);
+      console.log(`③ the Files window at the parked storage's folder (${tag})`);
+      await evalJs(`(() => { app.openFileExplorer(${JSON.stringify(FOLDER)}); return true; })()`);
+      const hint = await until(`(() => { const h = [...document.querySelectorAll('.file-list .empty-hint')].map((x) => x.textContent).find((x) => x.includes('OneDrive')); return h || null; })()`, { timeout: 15000 });
+      await shot(`3-files-door.${tag}.png`);
+      ok(typeof hint === 'string' && pageSays(hint) && (!WORDS[lang].door || hint.includes(WORDS[lang].door)),
+        `③ ${tag}: the Files window says the door's own sentence with the page's time — «${hint}»`);
+      console.log(`④ a conversation started in that folder (${tag})`);
+      await evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); app.createSession({ cwd: ${JSON.stringify(FOLDER)}, name: 'park-${tag}', mode: 'chat', backend: 'claude' }); return true; })()`);
+      const toast = await until(`(() => { const t = [...document.querySelectorAll('#global-toasts .global-toast.global-toast-error')].map((x) => ({ body: (x.querySelector('.global-toast-body') || x).textContent, door: (x.querySelector('.global-toast-action') || {}).textContent || '' })).find((x) => x.body.includes('OneDrive')); return t || null; })()`, { timeout: 20000 });
+      await shot(`4-start-refused.${tag}.png`);
+      ok(!!toast && pageSays(toast.body) && !!toast.door && (!WORDS[lang].show || toast.door.includes(WORDS[lang].show)) && fs.readdirSync(FOLDER).join() === 'notes.md',
+        `④ ${tag}: the start is refused where it was made — the door's sentence (${toast && toast.body}) and its door «${toast && toast.door}»; the bare folder holds only the person's file`);
+    }
+  }
+
+  console.log('⑥ «limited»: its row and words (a PLANT in the page\'s own answer: no hub reaches it without a real daemon\'s profile)');
+  for (const lang of ['en', 'zh']) {
+    for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
+      await size();
+      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__vsLimitedPlant = true;' });
+      await load(lang); const tag = `${lang}.${form}`;
+      ok(await openRemote(), `⑥ ${tag}: the Remote column opens with the planted rows`);
+      const lim = await rowLine('OneDrive'), ctl = await rowLine('Drive');
+      await shot(`6-limited-row.${tag}.png`);
+      ok(typeof lim === 'string' && lim.includes(WORDS[lang].limited) && !lim.startsWith(WORDS[lang].head) && typeof ctl === 'string' && ctl.startsWith(WORDS[lang].head),
+        `⑥ ${tag}: the CONNECTED row's words stand alone (no «${WORDS[lang].head}» head) — «${lim}»; the row not connected keeps its head — «${ctl}»`);
+    }
+  }
+} catch (e) {
+  ok(false, `the walk threw: ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e}`);
+} finally {
+  console.log(`(shots: ${SHOTS})`);
+  try { ws.close(); } catch { }
+}
+report();
