@@ -4870,7 +4870,7 @@ function create(deps = {}) {
       budget: budgetView(rec, live.get(rec.id) || paceCarry.get(rec.id) || null, t),
       // B-5ab4 step 3A U2: THE EARLIER-MESSAGES WALK as the card words it (channel-caps walkLines): the adapter's walk or why none,
       // the hub's keeping (bounded ⇒ no control), the person's record, the account's logs' size on disk (read off the loop)
-      walkKind: registry.capsOf(rec.kind).walk || null, walkWhy: registry.capsOf(rec.kind).walkWhy || null, walkBounded: !historyKept(), walk: walkView(rec), walkLogBytes: walkLogBytesOf(rec),
+      ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
       scheduler: schedulerView(rec, t),
       attachments: { ...store.attachmentUsage(rec.id), budgetBytes: attachmentBudgetBytes(), fetch: registry.capsOf(rec.kind).attachments === 'fetch' },
       linkedAt: rec.linkedAt || null,
@@ -5998,16 +5998,19 @@ function create(deps = {}) {
   const walkSaidAt = new Map();   // adapterId -> the last progress broadcast
   const walkLogs = new Map();     // adapterId -> {bytes, at, p} — the account's logs' size, read off the loop (U2: the card's line)
   const WALK_LOGS_MS = 5 * 60e3;
+  const WALK_DOOR_LOOK_MS = 5000;   // r7863 (4): the press's door waits at most this for its first look (the hold read) before it answers
   /** The account's logs' size as the card says it (null = not read yet); a stale or missing reading of an account that HAS a walk
    *  record is asked off the loop — its landing says itself through the next broadcast. */
   function walkLogBytesOf(rec) {
     const m = walkLogs.get(rec.id);
     if (rec.walk && typeof store.logBytes === 'function' && !(m && m.p) && (!m || now() - m.at >= WALK_LOGS_MS)) {
-      const p = store.logBytes(rec.id).then((r) => { const was = walkLogs.get(rec.id); walkLogs.set(rec.id, { bytes: r.bytes, at: now(), p: null }); if (!was || was.bytes !== r.bytes) notify([]); }, () => { walkLogs.set(rec.id, { bytes: m ? m.bytes : null, at: now(), p: null }); });
-      walkLogs.set(rec.id, { bytes: m ? m.bytes : null, at: m ? m.at : 0, p });
+      const p = store.logBytes(rec.id).then((r) => { const was = walkLogs.get(rec.id); walkLogs.set(rec.id, { bytes: r.bytes, partial: !!r.partial, at: now(), p: null }); if (!was || was.bytes !== r.bytes || !!was.partial !== !!r.partial) notify([]); }, () => { walkLogs.set(rec.id, { bytes: m ? m.bytes : null, at: now(), p: null }); });
+      walkLogs.set(rec.id, { bytes: m ? m.bytes : null, partial: !!(m && m.partial), at: m ? m.at : 0, p });
     }
     return m && Number.isFinite(m.bytes) ? m.bytes : null;
   }
+  /** r7863 (3): the size is a part, never stated as the whole — the listing was cut or a log could not be read. */
+  const walkLogPartialOf = (rec) => { const m = walkLogs.get(rec.id); return !!(m && m.partial); };
   /** Does this hub KEEP history? Lane lg-rewind's unit 2b's reader (`retentionOpts`, read at each trim): only the stored word
    *  «bounds» trims by age or count — there the next trim would delete what a walk fetched, so no walk (r6571 (2)). */
   const historyKept = () => !!retentionOpts().keep;
@@ -6082,7 +6085,7 @@ function create(deps = {}) {
   function walkRefusal(rec) {
     const c = registry.capsOf(rec.kind);
     if (c.walk !== 'older-pager') return { ok: false, code: 'not-supported', error: c.olderHistory === 'page' ? 'this account cannot fetch all earlier messages yet' : 'nothing earlier exists at this vendor to fetch — this account has no earlier history to walk' };
-    if (rec.enabled === false) return { ok: false, code: 'disabled', error: 'this account is turned off — turn it on to fetch its earlier messages' };
+    if (rec.enabled === false) return { ok: false, code: 'disabled', account: rec.id, error: 'this account is turned off — turn it on to fetch its earlier messages' };   // r7863 (4): the account — the panel's Enable door, as the other road's
     if (!historyKept()) return { ok: false, code: 'history-bounded', error: 'keeping is bounded on this hub: the retention trim deletes messages past 90 days or 5 000 a conversation, so fetching all earlier messages would fetch what the next trim deletes' };
     return null;
   }
@@ -6099,6 +6102,9 @@ function create(deps = {}) {
     const held = walkForeignRefusal(rec, 'nothing was started');
     if (held) return held;
     const r0 = await walkPump(adapterId, { type: 'press', scope: convId ? { convId } : 'account', by: 'owner' });
+    // r7863 (4): the door answers once the press's FIRST LOOK (its hold read) is applied, so the answer — and the toast built from it —
+    // says what the card says («paused» on a hold, never «fetching»); bounded (the hold read asks the adapter's sign-in): past it, as written
+    if (r0 && r0.first) { let h = null; await Promise.race([r0.first, new Promise((z) => { h = setTimeout(z, WALK_DOOR_LOOK_MS); if (h.unref) h.unref(); })]); clearTimeout(h); }
     return walkDoorAnswer(rec, r0, 'nothing is fetched until it can be');
   }
   /** A PERSON's stop: nothing more is fetched; the stopped record keeps its counts (a later press is a NEW walk, counted anew from
@@ -6232,6 +6238,9 @@ function create(deps = {}) {
     if (!person && (!w || w.on !== true || w.by !== 'owner')) return;   // only a record a PERSON wrote moves by itself
     const r0 = await walkApply(rec, event);   // the event's state written (a person's door answers once it is)
     if (!r0) return;
+    let firstDone = null;
+    const first = person ? new Promise((z) => { firstDone = z; }) : null;   // r7863 (4): the chain's first look applied (or the chain gone)
+    const firstOut = () => { if (firstDone) { firstDone(); firstDone = null; } };
     // the chain of effects: ONE effect in flight an account; a person's event that meets it applies at once and its look comes when
     // the effect in flight ends. A person's door answers once its event is written (the chain runs on); the loop's own events wait
     const chain = (async () => {
@@ -6246,6 +6255,7 @@ function create(deps = {}) {
           const answer = await walkEffect(rec, eff, r.landed);
           if (!answer) return;
           r = await walkApply(rec, answer);
+          firstOut();
           if (!r) return;
         }
       } catch (err) {
@@ -6253,12 +6263,13 @@ function create(deps = {}) {
         log.warn(`[channels] ${adapterId}: the earlier-messages walk met an error — it looks again in a minute: ${(err && err.message) || err}`);
         try { const r2 = await walkApply(rec, { type: 'hold', answer: { why: 'error', ms: 60e3 } }); if (r2 && r2.effect && r2.effect.kind === 'later') walkLater(adapterId, r2.effect.ms); } catch (e2) { log.warn(`[channels] ${adapterId}: the walk's record could not say it: ${(e2 && e2.message) || e2}`); }
       } finally {
+        firstOut();
         if (mine) { walkBusy.delete(adapterId); if (walkKick.delete(adapterId) && !stopped) walkLater(adapterId, 0); }
       }
     })();
     if (person) chain.catch((err) => log.warn(`[channels] ${adapterId}: the earlier-messages walk failed: ${(err && err.message) || err}`));
     else await chain;
-    return r0;   // the event's own write: a person's door answers by it (r7509 REQUIRED 4)
+    return person ? { ...r0, first } : r0;   // the event's own write: a person's door answers by it (r7509 REQUIRED 4)
   }
   /** THE ENGINE PERFORMS ONE EFFECT and answers with the event walkNext reads next. A removed account is forgotten (no answer). */
   async function walkEffect(rec, eff, landed) {
@@ -6270,7 +6281,9 @@ function create(deps = {}) {
     }
     if (eff.kind === 'readQueue') {
       const q = await walkQueueOf(rec);
-      return { type: 'queue', keys: q.keys.map((k) => k.slice(adapterId.length + 1)), unwalked: q.unwalked, done: q.done, failed: q.failed };
+      const w = WalkStep.readWalk(rec.walk), ix = store.index.live();
+      const ended = w && w.convs ? Object.keys(w.convs).filter((id) => { const en = w.convs[id].end ? ix[`${adapterId}/${id}`] : null; return !!(en && en.olderEnd && Number(en.olderEnd.at) >= Number(w.at)); }) : [];   // r7863 (2): their ends are in the index
+      return { type: 'queue', keys: q.keys.map((k) => k.slice(adapterId.length + 1)), unwalked: q.unwalked, done: q.done, failed: q.failed, ended };
     }
     if (eff.kind === 'readHead') {
       const base = { convId: eff.convId, at: eff.at, n: eff.n };
@@ -6322,7 +6335,8 @@ function create(deps = {}) {
     // new walk) moved the step's number on: the call is read as no longer wanted and never leaves
     { const cur = WalkStep.readWalk(rec.walk); if (!cur || cur.foreign || Number(cur.at) !== Number(eff.at) || Number(cur.step && cur.step.n) !== Number(eff.n)) return { type: 'unwanted', ...base }; }
     let landedPage, timer = null;
-    const flight = spendAs('walk', () => olderFlight(rec, e, convId, oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, historyPageSize()), () => walkWanted(rec, e, convId));
+    const stepStill = () => { const cur = WalkStep.readWalk(rec.walk); return !!cur && !cur.foreign && Number(cur.at) === Number(eff.at) && Number(cur.step && cur.step.n) === Number(eff.n); };   // r7863: the step read again at every pace wait of its requests too
+    const flight = spendAs('walk', () => olderFlight(rec, e, convId, oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, historyPageSize()), () => walkWanted(rec, e, convId) && stepStill());
     const late = new Promise((r) => { timer = setTimeout(() => r(null), Math.max(0, Number(walkFlightDeadlineMs) || 0)); if (timer.unref) timer.unref(); });
     try { landedPage = await Promise.race([flight, late]); }
     catch (err) { return walkFailedOf(err, base); }

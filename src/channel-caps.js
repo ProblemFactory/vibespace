@@ -1101,6 +1101,7 @@ function walkWaitText(code, { t = defaultT, facts = null, size = (b) => `${Math.
     case 'page-landing': return t('a page is still being saved');
     case 'not-saved': return t('a page came but could not be saved on this computer — waiting before trying again');
     case 'error': return t('the walk met an error — it looks again in a minute');
+    case 'held': return t('the hub holds it for now — it looks again by itself');   // r7863: the engine's hold with no why of its own (`String(a.why || 'held')`)
     default: return '';
   }
 }
@@ -1144,8 +1145,33 @@ function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString()
   else if (w.doneAt && failedOf(w) > 0) lines.push({ text: `${t('Fetching earlier messages finished — some conversations ended early')} — ${tail(w)}`, warn: true });   // r7111 (5): never «all here» over a failure
   else if (w.doneAt) lines.push({ text: `${t('All earlier messages are here (as far as the vendor serves them)')} — ${tail(w)}`, warn: false });
   else lines.push({ text: `${t('Fetching earlier messages stopped')} — ${tail(w)}`, warn: false });
-  if (Number(x.walkLogBytes) > 0) lines.push({ text: t('{size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }), warn: false });
+  // r7863 (3): never a part stated as the whole — a listing cut or a log not read is «at least»
+  if (Number(x.walkLogBytes) > 0) lines.push({ text: x.walkLogPartial ? t('At least {size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }) : t('{size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }), warn: false });
   return { lines, verb };
+}
+/** r7863: THE WINDOW's ⋯ ITEM for one conversation's walk — 'fetch' | 'stop' | null, from the account's row as the panel keeps it
+ *  (`{kind, bounded, walk, enabled}`): nothing where the adapter has no walk, the hub keeps history bounded, the account is turned
+ *  off or its walk record is of another shape (the card draws no switch there either); inside the account's walk nothing (the
+ *  card says it); 'stop' for this conversation's own walk; else 'fetch'. */
+function walkCoversOf(ws, convId) {
+  const w = ws && ws.walk;
+  if (!w || !w.on) return null;
+  if (w.scope === 'account') return 'account';
+  return w.scope && Array.isArray(w.scope.convs) && w.scope.convs.includes(String(convId)) ? 'own' : null;
+}
+function walkMenuOf(ws, convId) {
+  if (!ws || !ws.kind || ws.bounded || ws.enabled === false || (ws.walk && ws.walk.foreign)) return null;
+  const c = walkCoversOf(ws, convId);
+  return c === 'own' ? 'stop' : c === 'account' ? null : 'fetch';
+}
+/** r7863 (4): THE PRESS's TOAST says what the card says — a refusal as itself (`errorText`, the panel's words for an answer), else the
+ *  card's own first line over the answer's walk (a press on a held walk: «paused» and why, never «fetching»). */
+function walkPressToast(r, { t = defaultT, row = {}, stamp, size, errorText = (x) => String((x && x.error) || 'refused') } = {}) {
+  if (!r || r.error || r.ok === false) return { type: 'error', text: errorText(r) };
+  if (!r.walk) return null;
+  const wl = walkLines({ ...row, walk: r.walk }, { t, ...(stamp ? { stamp } : {}), ...(size ? { size } : {}) });
+  const first = wl.lines[0];
+  return first ? { type: first.warn ? 'warn' : 'info', text: first.text } : null;
 }
 
 /** THE VENDOR BUDGET SENTENCE (§6.2) — `{unit, limit, exhausted, waiting,
@@ -1759,7 +1785,7 @@ module.exports = {
   identityWarning, identityWarningText, freshnessClaim, freshnessText, humanAge,
   markdownMarksOf, plainTextNote,   // lane bl-mail (fb-5c2d190c69): how a send's text is carried
   // 2026-09-26: the per-conversation cadence, the override choices, the vendor budget + push remedies
-  walkLines, walkWaitText, walkEndText,   // B-5ab4 step 3A U2: the earlier-messages walk's card words
+  walkLines, walkWaitText, walkEndText, walkMenuOf, walkCoversOf, walkPressToast,   // B-5ab4 step 3A U2: the earlier-messages walk's card words
   TIER_DEFAULTS, COLD_MAX_SEC, REFRESH_CHOICES, validRefresh, pollTier, tierUntil, cadenceFor, budgetText, learnedBudgetText, passStateText, firstReadText, pushUnavailableText,
   authWhyText, laneWhyText, errorCodeText, deliveryLaneText, scanSourceText, wakeRefusalText,
   pushWindow, pushSamplesAdd, pushMissRate, pushDemotionVerdict, pushLaneText,

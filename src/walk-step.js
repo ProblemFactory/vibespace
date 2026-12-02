@@ -155,8 +155,8 @@ function tidy(s, c) { const e = s.convs[c]; if (e && !e.still && !e.unread && !e
 /** An account wait still running: a step already out never lifts it before its end. */
 const accountWaitAhead = (s, t) => s.phase === 'wait' && ACCOUNT_WAITS.includes(s.why) && num(s.until) > t;
 
-/** THE STEP. Never throws; an event it does not know changes nothing. */
-function walkNext(s0, ev, ctx = {}) {
+/** THE STEP (its one exit, walkNext below, keeps the account's wait). Never throws; an event it does not know changes nothing. */
+function stepOf(s0, ev, ctx = {}) {
   const t = num(ctx.now);
   const gap = Math.max(0, num(ctx.gapMs, BOUNDS.holdMs));
   const e = ev && typeof ev === 'object' ? ev : {};
@@ -237,6 +237,7 @@ function walkNext(s0, ev, ctx = {}) {
   }
   if (e.type === 'queue') {
     const keys = Array.isArray(e.keys) ? e.keys.map(String) : [];
+    for (const id of Array.isArray(e.ended) ? e.ended.map(String) : []) if (s.convs[id] && s.convs[id].end) delete s.convs[id];   // r7863 (2): its end is in the index — the mark goes, never a slot held for good
     s.counts.done = num(e.done); s.counts.failed = num(e.failed); s.counts.all = keys.length + num(e.unwalked) + s.counts.done;
     if (!keys.length) {
       if (num(e.unwalked) > 0) return out(s, setWait(s, t, 'live-sync', BOUNDS.holdMs), true);   // every one left is one the poll has not walked
@@ -252,12 +253,13 @@ function walkNext(s0, ev, ctx = {}) {
     const c = String(e.convId), a = e.answer || {};
     const mark = s.convs[c] && s.convs[c].end;   // r7509 REQUIRED 2: a late failure's end, marked — written now, nothing asked
     if (mark) return endConv(c, mark.code, mark.words, true);
+    if (a.exhausted) return endConv(c, null, null, false, false);   // a conversation that is gone ends now — never held by its own pause first (r7863)
     const own = s.convs[c] && num(s.convs[c].until);   // r7581 (2) (3): the conversation's own pause — never asked sooner
+    if (own - t > UNTIL_MAX_MS) { s.convs[c].until = t + UNTIL_MAX_MS; return out(s, setWait(s, t, 'failed', UNTIL_MAX_MS, c), true, `a conversation's own pause read from the record ended further ahead than the walk ever waits — held at ${Math.round(UNTIL_MAX_MS / 60e3)} min`); }   // r7863: bounded as the walk's own wait is, said once
     if (own > t) return out(s, setWait(s, t, 'failed', Math.min(own - t, UNTIL_MAX_MS), c), true);
     if (own) { delete s.convs[c].until; tidy(s, c); }
     if (a.join) return out(s, setWait(s, t, 'page-landing', Math.max(1000, num(a.ms, BOUNDS.holdMs))), true);   // a page of it is still landing: no second request
     if (a.floor) return out(s, { kind: 'later', ms: Math.max(250, num(a.floor)) });
-    if (a.exhausted) return endConv(c, null, null, false, false);
     if (a.unread) {
       const cv = convEntry(s, c); if (!cv) return over(s);
       cv.unread += 1;
@@ -339,7 +341,7 @@ function walkNext(s0, ev, ctx = {}) {
     return out(s, { kind: 'later', ms: gap });   // a door closed mid-step (a setting, the account, the store): the next look's hold says which — never at once (a door the hold did not see would spin)
   }
   if (e.type === 'endWritten') {
-    if (stale(e)) return goOn();
+    if (stale(e)) { const cv = s.convs[String(e.convId)]; if (num(e.at) === num(s.at) && cv && cv.end) delete s.convs[String(e.convId)]; return goOn(); }   // r7863 (2): its end LANDED (this answer comes after the index write) — a late failure that moved the step never keeps the mark
     delete s.convs[String(e.convId)];
     s.counts.done += 1; if (e.code) s.counts.failed += 1;
     s.step = { convId: null, n: s.step.n };
@@ -347,6 +349,28 @@ function walkNext(s0, ev, ctx = {}) {
   }
   if (e.type === 'saveFailed') return notSaved(s, String(e.words || 'a write of the walk did not land'));
   return out(s, NONE);
+}
+
+/**
+ * THE ACCOUNT's WAIT IS KEPT (主开发 r7863), at the ONE place the writer hands out its state: a wait of the ACCOUNT that is still ahead
+ * (the vendor's own time above all) is NEVER replaced by a shorter wait and NEVER cleared by a step that did not end it — a head step's
+ * own pause, a hold read with no answer, a page still landing, an unread head, an answer of a step already out. Only its own end (the
+ * look at it), a person's stop, or the walk's end moves it; a person's press keeps it (r7509: a press lifts a conversation's pause,
+ * never an account's wait). What such a step wrote on a conversation's counter stays; its effect becomes the look at the wait's end.
+ */
+function walkNext(s0, ev, ctx = {}) {
+  const r = stepOf(s0, ev, ctx);
+  const type = ev && typeof ev === 'object' ? ev.type : null;
+  const t = num(ctx.now);
+  if (!r || !r.state || type === 'press' || type === 'stop' || !s0 || s0.foreign || !accountWaitAhead(s0, t) || !isLive(r.state)) return r;
+  const ahead = Math.min(num(s0.until), t + UNTIL_MAX_MS);
+  const s = r.state;
+  if (accountWaitAhead(s, t) && num(s.until) >= ahead) return r;   // a wait of the account as long or longer stands
+  s.phase = 'wait'; s.on = true; s.why = s0.why; s.since = s0.since; s.until = ahead; s.key = s0.key || null; s.facts = s0.facts ? { ...s0.facts } : null;
+  if (num(s0.until) > ahead) s.facts = { ...(s.facts || {}), bounded: true };
+  const eff = r.effect || NONE;
+  const keep = eff.kind === 'writeEnd' || eff.kind === 'none' || (eff.kind === 'later' && num(eff.ms) >= ahead - t);   // an end written asks nothing; a later look as late stands
+  return { ...r, state: s, effect: keep ? eff : { kind: 'later', ms: ahead - t }, say: true };
 }
 
 /** The record as the card and the routes read it (U1's view's keys kept; + phase, waitingUntil). */

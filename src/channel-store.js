@@ -3273,7 +3273,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   }
   /** B-5ab4 step 3A U2 (lane lg-providers): THE SIZE ON DISK OF ONE ACCOUNT's MESSAGE LOGS — the card's line beside the walk. OFF the
    *  loop: one readdir of the account's folder, then fs.promises.stat of each log, 16 at a time, at most LOG_BYTES_FILES_MAX files
-   *  (past it `partial: true`); an unreadable folder is `{bytes: 0, files: 0}`. */
+   *  (past it `partial: true`, and when a log could not be stat'ed: the sum is then a part — «at least», r7863 (3)); an unreadable
+   *  folder is `{bytes: 0, files: 0}` (no line drawn). */
   const LOG_BYTES_FILES_MAX = 50000;
   async function logBytes(adapterId) {
     const dirOf = path.join(msgsDir, safeSeg(adapterId));
@@ -3281,10 +3282,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try { names = (await fs.promises.readdir(dirOf, { withFileTypes: true })).filter((d) => d.isFile() && d.name.endsWith('.ndjson')).map((d) => d.name); } catch { return { bytes: 0, files: 0, partial: false }; }
     const partial = names.length > LOG_BYTES_FILES_MAX;
     if (partial) names = names.slice(0, LOG_BYTES_FILES_MAX);
-    let bytes = 0, i = 0;
-    const lane = async () => { while (i < names.length) { const n = names[i++]; try { bytes += (await fs.promises.stat(path.join(dirOf, n))).size; } catch { } } };
+    let bytes = 0, i = 0, unread = 0;
+    const lane = async () => { while (i < names.length) { const n = names[i++]; try { bytes += (await fs.promises.stat(path.join(dirOf, n))).size; } catch { unread += 1; } } };
     await Promise.all(Array.from({ length: Math.min(16, names.length) }, lane));
-    return { bytes, files: names.length, partial };
+    return { bytes, files: names.length, partial: partial || unread > 0, unread };   // r7863 (3): a log that could not be stat'ed makes the sum a part, said so
   }
   /** The oldest stored record of a conversation (the backfill boundary). */
   function oldestRecord(adapterId, convId) {

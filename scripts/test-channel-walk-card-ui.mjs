@@ -58,6 +58,10 @@ const SCENES = [
   acct('slack:full', 'slack', 'Slack full', { walk: view({ on: false, phase: 'ended', limit: { code: 'counters-full', words: 'more than 64 conversations carry a pending count at once — the walk ended there; fetching again starts it anew', at: NOW - H }, endedAt: NOW - H }) }),
   acct('slack:bounded', 'slack', 'Slack bounded', { walkBounded: true }),
   acct('slack:foreign', 'slack', 'Slack foreign', { walk: view({ on: false, phase: 'hold', foreign: true, waitingWhy: 'record-unknown', convs: { done: 0, all: 0, failed: 0 }, fetched: 0, oldestAt: null }) }),
+  // 主开发 r7863 (1): WHAT A PERSON SWITCHED ON, THE PERSON CAN SEE AND STOP — a walk that is on, on an account that is not connected
+  acct('slack:signin', 'slack', 'Slack sign-in', { auth: { state: 'expired', user: 'Member', why: 'needs-reauth' }, authState: 'expired', walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'sign-in' }) }),
+  acct('slack:vault', 'slack', 'Slack vault', { auth: { state: 'vault-locked', user: 'Member' }, authState: 'vault-locked', walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'vault-locked' }) }),
+  acct('slack:off', 'slack', 'Slack off', { enabled: false, walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'disabled' }) }),
   acct('agents:a', 'agents', 'Agents', { walkKind: null, walkWhy: 'made-here' }),
   acct('gmail:a', 'gmail', 'Gmail', { walkKind: null, walkWhy: 'all-mail-later' }),
 ];
@@ -105,12 +109,10 @@ async function page(w, h, query) {
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?${query}` });
   // the page's own fact: every account's section drawn (a wait on what the page says, never a count of turns)
   for (let i = 0; i < 80; i++) { await sleep(150); if (await ev(`document.querySelectorAll('.chan-account[data-adapter]').length === ${adapters.length}`).catch(() => false)) break; }
-  await sleep(300);
   // nothing here needs the person, so the Accounts band and each healthy account's section are FOLDED by default (lane
   // channels-fold-default) — the person opens the band, then the account, by their heads; the walk's lines live under them
   const OPENALL = `(() => { const pa = document.querySelector('[data-part="accounts"].chan-part-collapsed > .chan-part-head'); if (pa) pa.click(); for (const h of document.querySelectorAll('.chan-account.chan-collapsed[data-adapter] > .chan-sec-head')) h.click(); return (document.querySelector('[data-part="accounts"].chan-part-collapsed') ? 1 : 0) + document.querySelectorAll('.chan-account.chan-collapsed[data-adapter]').length; })()`;
-  for (let i = 0; i < 20; i++) { if ((await ev(OPENALL)) === 0) break; await sleep(150); }
-  await sleep(200);
+  for (let i = 0; i < 20; i++) { if ((await ev(OPENALL)) === 0) break; await sleep(150); }   // r7863: the loops end on the page's own facts — no padding after them
   const shot = async (file) => {
     if (!SHOTS) return;
     fs.mkdirSync(SHOTS, { recursive: true });
@@ -152,15 +154,21 @@ const W = {
     early: /^Fetching earlier messages finished — some conversations ended early — 12 of 12 conversations done \(2 ended early\), 1500 messages fetched/,
     full: /^Fetching earlier messages ended: too many conversations waited at once — fetching again starts anew$/,
     bounded: /^Keeping is bounded on this hub, so earlier messages are not fetched/, made: /made here/, mail: /^Fetching all earlier mail is not here yet\.$/,
-    foreign: /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/ },
+    foreign: /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/,
+    signin: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the sign-in expired — sign in again on this account$/,
+    vault: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the vault is locked — For you names what waits on it; Unlock… there$/,
+    off: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the account is turned off$/ },
   zh: { never: /^更早的消息只在你向上滚动时抓取。$/, start: '抓取全部更早的消息', stop: '停止',
     run: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息/,
     wait: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 平台说到了上限——按它要求的时间等待$/,
     held: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 本实例的频道已暂停$/,
     stopped: [/^已停止抓取更早的消息 — 12 个会话中已完成 3 个/, /3 MB/],
-    done: /^更早的消息已全部抓到（以平台提供的为限） — /, early: /^\S.* — 12 个会话中已完成 12 个/,
+    done: /^更早的消息已全部抓到（以平台提供的为限） — /, early: /^抓取更早的消息已结束——有些会话提前结束了 — 12 个会话中已完成 12 个（2 个提前结束），已抓取 1500 条消息/,
     full: /^抓取更早的消息已结束：同时等待的会话太多——再次抓取会重新开始$/,
-    bounded: /^本实例的保存有上限/, made: /\S/, mail: /\S/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/ },
+    bounded: /^本实例的保存有上限/, made: /^没有可从平台抓取的更早消息——这些消息就是在这里产生的。$/, mail: /^抓取全部更早的邮件还没有上线。$/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/,
+    signin: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 登录已过期——请在这个账号上重新登录$/,
+    vault: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 保险库已锁定——「待你处理」里写着在等它的事；在那里解锁$/,
+    off: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 这个账号已关闭$/ },
 };
 const judge = (S, lang, label) => {
   const w = W[lang], C = S.cards, one = (id) => C[id] || { lines: [] };
@@ -169,6 +177,7 @@ const judge = (S, lang, label) => {
     ['slack:never', w.never, 'start'], ['slack:run', w.run, 'stop'], ['slack:wait', w.wait, 'stop'], ['slack:held', w.held, 'stop'],
     ['slack:stopped', w.stopped[0], 'start'], ['slack:done', w.done, 'start'], ['slack:early', w.early, 'start'], ['slack:full', w.full, 'start'],
     ['slack:bounded', w.bounded, null], ['slack:foreign', w.foreign, null], ['agents:a', w.made, null], ['gmail:a', w.mail, null],
+    ['slack:signin', w.signin, 'stop'], ['slack:vault', w.vault, 'stop'], ['slack:off', w.off, 'stop'],   // r7863 (1): on, not connected — its hold's words and its Stop
   ];
   const bad = rows.filter(([id, re, verb]) => !(re.test(line0(id)) && one(id).verb === verb && one(id).shown && (verb ? one(id).btn === (verb === 'stop' ? w.stop : w.start) : one(id).btn === null)));
   ok(bad.length === 0, `${label} ① every card says its walk in its own words, with ONE switch where a walk can run and none where it cannot (${rows.length} cards)`, JSON.stringify(bad.map(([id]) => [id, one(id)])));
@@ -199,7 +208,7 @@ for (const lang of ['en', 'zh']) {
   const P = await ph.ev(CARDS);
   judge(P, lang, `phone ${lang}`);
   const verbs = Object.values(P.cards).filter((c) => c.verb);
-  ok(verbs.length === 8 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
+  ok(verbs.length === 11 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
   await ph.shot(`phone-${lang}.png`);
   ph.close();
 }

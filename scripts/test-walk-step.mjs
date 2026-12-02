@@ -387,4 +387,77 @@ console.log('⑨ THE CURE ROUND\'s SMALLS (主开发 r7581): a counter lives unt
   ok(trr.effect === 'call', `RED CONTROL: without the conversation's own pause c2 is asked at 61 s (${trr.effect}) — the leg above would go red`, trr);
 }
 
+console.log('⑩ U2\'s ROUND (主开发 r7863): the account\'s wait is never shortened nor cleared by a step that did not end it — four roads; the marks go once the index shows the end; the smalls');
+{
+  // THE LAW, at the writer's one exit: each road from a vendor-limit wait an hour ahead, with an answer of a step already out
+  const VW = 3600e3;
+  const vw = (extra = {}) => { const st = stateOf('running', extra); Object.assign(st, { phase: 'wait', why: 'vendor-limit', since: T - 1000, until: T + VW, key: null }); return st; };
+  const ROADS = {
+    'the own pause (a head answer with the conversation paused 5 min)': [() => vw({ convs: { c1: { still: 0, unread: 0, fails: 1, until: T + 5 * 60e3 } } }), EVENTS['head(record)']],
+    'the hold read with no answer': [() => vw(), EVENTS['hold(none)']],
+    'the join (a page of it still landing)': [() => vw(), EVENTS['head(join)']],
+    'the unread head': [() => vw(), EVENTS['head(unread)']],
+  };
+  const roadsOf = (M) => Object.entries(ROADS).map(([name, [mk, ev]]) => { const r = M.walkNext(mk(), ev, ctx()); return { name, why: r.state.why, until: r.state.until, effect: r.effect.kind, ms: r.effect.ms }; });
+  const kept = (x) => x.why === 'vendor-limit' && x.until === T + VW && x.effect === 'later' && x.ms === VW;
+  const rs = roadsOf(S);
+  ok(rs.every(kept), `four roads, each with the vendor's wait an hour ahead: the wait stands, its end unmoved, the next look at its end — ${rs.map((x) => `${x.name}: ${x.why} ${x.effect}`).join('; ')}`, rs);
+  const MLAW = MUTE.load('src/walk-step.js', anchored(SRC, "  if (!r || !r.state || type === 'press' || type === 'stop' || !s0 || s0.foreign || !accountWaitAhead(s0, t) || !isLive(r.state)) return r;\n", '  return r;\n', 'no law at the exit'), 'no-wait-law');
+  const rr = roadsOf(MLAW);
+  ok(rr.every((x) => !kept(x)), `RED CONTROL: a writer without the law loses the vendor's wait on EACH road (${rr.map((x) => `${x.why}/${x.effect}`).join(', ')}) — the leg above would go red`, rr);
+  // the reviewer's scene: c2 paused 5 min; a late 429 of c1 lands while c2's head read is out; no call before the vendor's own time
+  const scene = (M) => {
+    const st = stateOf('running', { convs: { c2: { still: 0, unread: 0, fails: 1, until: T + 5 * 60e3 } } }); st.step = { convId: 'c2', n: 6 };
+    const late = M.walkNext(st, { type: 'failed', at: 1000, n: 6, convId: 'c1', code: 'rate-limited', detail: { retryAfterSec: 3600 }, late: true }, ctx());
+    const head = M.walkNext(late.state, { type: 'head', at: 1000, n: 6, convId: 'c2', answer: { record: { at: 500, vendorId: 'v500' } } }, ctx(T + 1000));
+    const look = M.walkNext(head.state, { type: 'look' }, ctx(T + 6 * 60e3));
+    return { late: late.state.why, head: `${head.state.why}/${head.effect.kind}`, look: `${look.effect.kind}${look.effect.kind === 'later' ? ` ${Math.round(look.effect.ms / 60e3)} min` : ''}` };
+  };
+  const sc = scene(S), scr = scene(MLAW);
+  ok(sc.late === 'vendor-limit' && sc.head === 'vendor-limit/later' && sc.look === 'later 54 min', `the round's scene: the late 429 sets the vendor's wait (${sc.late}); c2's head answer keeps it (${sc.head}); at 6 min the look waits the vendor's time (${sc.look}) — nothing asked before it`, sc);
+  ok(scr.head === 'failed/later' && scr.look === 'readHold', `RED CONTROL: the order the round read (the own pause first) replaced the vendor's hour with c2's 5 min (${scr.head}) and looks at 6 min (${scr.look}) — the leg above would go red`, scr);
+  // what may still move it: a longer wait of the account, a person's stop, the walk's own end; a press keeps it
+  const vw10 = vw(); vw10.until = T + 10 * 60e3;
+  const longer = S.walkNext(vw10, { type: 'failed', ...A, code: 'rate-limited', detail: { retryAfterSec: 1800 } }, ctx());
+  const stopped = S.walkNext(vw(), EVENTS['stop(account)'], ctx());
+  const ended = S.walkNext(vw(), EVENTS['failed(missing-scope)'], ctx());
+  const pressed = S.walkNext(vw(), EVENTS['press(account)'], ctx());
+  ok(longer.state.until === T + 1800e3 && stopped.state.phase === 'stopped' && ended.state.phase === 'ended' && pressed.state.why === 'vendor-limit' && pressed.state.until === T + VW, `a longer wait of the account replaces it (${Math.round((longer.state.until - T) / 60e3)} min); a stop ends it (${stopped.state.phase}); the walk's end ends it (${ended.state.phase}); a press keeps it (${pressed.state.why})`, { longer: longer.state.until - T, stopped: stopped.state.phase, ended: ended.state.phase, pressed: pressed.state.why });
+  // (2) THE MARK GOES ONCE THE INDEX SHOWS THE END: a stale endWritten (another conversation's late failure moved the step) and a queue
+  const marked = () => { const st = stateOf('running', { convs: { c1: { still: 0, unread: 0, fails: 4, end: { code: 'transport', words: 'w' } } } }); st.step = { convId: 'c2', n: 9 }; return st; };
+  const staleEnd = S.walkNext(marked(), { type: 'endWritten', at: 1000, n: 7, convId: 'c1', code: 'transport', afterCall: true }, ctx());
+  const otherWalk = S.walkNext(marked(), { type: 'endWritten', at: 999, n: 7, convId: 'c1', code: 'transport', afterCall: true }, ctx());
+  const MEND = MUTE.load('src/walk-step.js', anchored(SRC, "if (num(e.at) === num(s.at) && cv && cv.end) delete s.convs[String(e.convId)]; return goOn(); }", 'return goOn(); }', 'a stale end keeps its mark'), 'stale-end-keeps');
+  const staleRed = MEND.walkNext(marked(), { type: 'endWritten', at: 1000, n: 7, convId: 'c1', code: 'transport', afterCall: true }, ctx());
+  ok(!staleEnd.state.convs.c1 && !!otherWalk.state.convs.c1 && !!staleRed.state.convs.c1, `a stale endWritten of THIS walk drops the marked counter (${!staleEnd.state.convs.c1}), another walk's never does (${!!otherWalk.state.convs.c1}); RED CONTROL: the round's form keeps it for good (${!!staleRed.state.convs.c1})`);
+  const q = S.walkNext(marked(), { type: 'queue', keys: ['c2'], unwalked: 0, done: 1, failed: 1, ended: ['c1'] }, ctx());
+  const qKeep = S.walkNext(marked(), { type: 'queue', keys: ['c1', 'c2'], unwalked: 0, done: 0, failed: 0, ended: [] }, ctx());
+  const MQ = MUTE.load('src/walk-step.js', anchored(SRC, "    for (const id of Array.isArray(e.ended) ? e.ended.map(String) : []) if (s.convs[id] && s.convs[id].end) delete s.convs[id];", '', 'the queue keeps every mark'), 'queue-keeps');
+  const qRed = MQ.walkNext(marked(), { type: 'queue', keys: ['c2'], unwalked: 0, done: 1, failed: 1, ended: ['c1'] }, ctx());
+  ok(!q.state.convs.c1 && !!qKeep.state.convs.c1 && !!qRed.state.convs.c1, `after a kill, the queue drops a marked counter whose end the index shows (${!q.state.convs.c1}) and keeps one still to write (${!!qKeep.state.convs.c1}); RED CONTROL: without it the mark holds a slot until the walk ends (${!!qRed.state.convs.c1})`);
+  // the smalls: a press lifts the conversation's own pause; a page that landed lifts it; a gone conversation ends before its pause; a pause from the record is bounded
+  const pressRun = (M) => {
+    const st = stateOf('wait', { convs: { c1: { still: 0, unread: 0, fails: 1, until: T + 60e3 } } });
+    const p = M.walkNext(st, EVENTS['press(account)'], ctx());
+    return M.walkNext(p.state, EVENTS['head(record)'], ctx(T + 5000)).effect.kind;
+  };
+  const MPL = MUTE.load('src/walk-step.js', anchored(SRC, '    if (s.phase === \'wait\' && s.key) { if (s.convs[s.key]) { delete s.convs[s.key].until; tidy(s, s.key); } setRunning(s);', '    if (s.phase === \'wait\' && s.key) { setRunning(s);', 'a press keeps the own pause'), 'press-keeps-pause');
+  ok(pressRun(S) === 'call' && pressRun(MPL) === 'later', `a press lifts the conversation's own pause with its wait: its next head step asks (${pressRun(S)}); RED CONTROL: a press that leaves the pause on the counter does nothing (${pressRun(MPL)})`);
+  const pageRun = (M) => {
+    const st = stateOf('running', { convs: { c1: { still: 0, unread: 0, fails: 1, until: T + 60e3 } } });
+    const pg = M.walkNext(st, EVENTS['page(moved)'], ctx());
+    return M.walkNext(pg.state, { ...EVENTS['head(record)'], n: pg.state.step.n }, ctx(T + 5000)).effect.kind;
+  };
+  const MPG = MUTE.load('src/walk-step.js', anchored(SRC, '    if (s.convs[c]) { s.convs[c].fails = 0; delete s.convs[c].until; tidy(s, c); }', '    if (s.convs[c]) { s.convs[c].fails = 0; tidy(s, c); }', 'a page keeps the own pause'), 'page-keeps-pause');
+  ok(pageRun(S) === 'call' && pageRun(MPG) === 'later', `a page that landed lifts its conversation's pause: the next head step asks (${pageRun(S)}); RED CONTROL: a page that leaves the pause waits again (${pageRun(MPG)})`);
+  const goneRun = (M) => M.walkNext(stateOf('running', { convs: { c1: { still: 0, unread: 0, fails: 1, until: T + 30 * 60e3 } } }), { type: 'head', ...A, answer: { exhausted: true } }, ctx()).effect.kind;
+  const MGONE = MUTE.load('src/walk-step.js', anchored(SRC, '    if (a.exhausted) return endConv(c, null, null, false, false);   // a conversation that is gone ends now', '    if (false) return endConv(c, null, null, false, false);   // a conversation that is gone ends now', 'the pause first'), 'gone-after-pause');
+  ok(goneRun(S) === 'writeEnd' && goneRun(MGONE) === 'later', `a conversation that is gone ends at once (${goneRun(S)}), never held by its own 30 min pause first; RED CONTROL: the pause first holds the walk (${goneRun(MGONE)})`);
+  const farRun = (M) => { const r = M.walkNext(stateOf('running', { convs: { c1: { still: 0, unread: 0, fails: 1, until: T + 10 * 86400e3 } } }), EVENTS['head(record)'], ctx()); return { until: r.state.convs.c1 ? r.state.convs.c1.until - T : null, log: !!r.log }; };
+  const fr = farRun(S);
+  const MFAR = MUTE.load('src/walk-step.js', anchored(SRC, '    if (own - t > UNTIL_MAX_MS) {', '    if (false) {', 'a far pause unbounded'), 'far-pause');
+  const frr = farRun(MFAR);
+  ok(fr.until === S.UNTIL_MAX_MS && fr.log && frr.until === 10 * 86400e3, `a conversation's pause read from the record past the walk's longest wait is held at it and said once (${Math.round(fr.until / 60e3)} min, said: ${fr.log}); RED CONTROL: unbounded it waits again and again, never said (${Math.round(frr.until / 86400e3)} days)`);
+}
+
 report();

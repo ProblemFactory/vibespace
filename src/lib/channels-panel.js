@@ -198,19 +198,17 @@ function rowMenuCtx(app, conv) { return { app, conv }; }
 // `walkBounded`, `walk`), kept here for the window's menu, which is drawn from a conversation alone.
 const walkState = new Map();   // adapterId -> {kind, bounded, walk}
 const sizeWords = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1048576))} MB`);
-/** A conversation inside a running walk: the account's, or this one's own (the window's switch). */
-function walkCovers(ws, convId) {
-  const w = ws && ws.walk;
-  if (!w || !w.on) return null;
-  if (w.scope === 'account') return 'account';
-  return w.scope && Array.isArray(w.scope.convs) && w.scope.convs.includes(String(convId)) ? 'own' : null;
-}
-/** The press: start or stop — the account's (`convId` null) or one conversation's; the answer's refusal is said by its words. */
+/** The press: start or stop — the account's (`convId` null) or one conversation's. r7863 (4): ONE toast, channel-caps walkPressToast's —
+ *  a refusal as itself with the panel's Enable door on an account turned off (B-7aef, as the other road's), else the card's own first
+ *  line over the answer (the engine answers once the press's first look is applied: «paused» on a hold, never «fetching»). */
 async function walkPress(adapterId, convId, act) {
   const base = `/api/channels/${encodeURIComponent(adapterId)}${convId ? `/${encodeURIComponent(convId)}` : ''}/walk${act === 'stop' ? '/stop' : ''}`;
-  const r = await api(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  if (!r || r.error) { showToast(routeErrorText(r), { type: 'error' }); return; }   // a refusal is said as one (not saved, a record held, …), never «fetching»
-  if (r.walk) showToast(r.walk.on ? t('Fetching earlier messages') : t('Fetching earlier messages stopped'));
+  const r = await fetchJson(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const ws = walkState.get(String(adapterId)) || {};
+  const toast = chanCaps.walkPressToast(r, { t, row: ws.row || {}, stamp: (ms) => dateOf(ms), size: sizeWords, errorText: (x) => routeErrorText(x) });
+  if (!toast) return;
+  if (toast.type === 'error') showToast(toast.text, { type: 'error', action: accountEnableDoor(r) });
+  else showToast(toast.text, toast.type === 'warn' ? { type: 'warn' } : undefined);
 }
 
 // ── P1a: the adapter's own controls (design §10.1, §13, §14.5) ────────────
@@ -408,11 +406,25 @@ function accountLines(app, a, kinds) {
   const auth = a.auth || { state: 'unknown' };
   const provider = providerOf(a);
   const reauth = () => showReauthAccountDialog(app, a, { kinds });
+  // the walk's lines (channel-caps walkLines) — r7863 (1): WHAT A PERSON SWITCHED ON, THE PERSON CAN SEE AND STOP: drawn on a connected
+  // account always, and on every other (turned off, the vault locked, the sign-in expired) whenever a walk is on — its hold's words, its Stop
+  const walkCard = () => {
+    const wl = chanCaps.walkLines(a, { t, stamp: (ms) => dateOf(ms), size: sizeWords });
+    return wl.lines.map((l, i) => {
+      const n = noteLine('chan-sec-note', l.text, { warn: l.warn });
+      n.dataset.chanWalk = a.id;
+      if (i === 0 && wl.verb) { const v = btn(wl.verb === 'stop' ? t('Stop') : t('Fetch all earlier messages'), () => walkPress(a.id, null, wl.verb)); v.classList.add('chan-sec-verb'); v.dataset.chanWalkVerb = wl.verb; n.appendChild(v); }
+      return n;
+    });
+  };
+  const walkOn = !!(a.walk && a.walk.on);
+  let walkDrawn = false;
   if (a.enabled === false) {
     const n = noteLine('chan-sec-note', t('disabled'));
     const v = btn(t('Enable'), () => put(`/api/channels/adapters/${encodeURIComponent(a.id)}`, { enabled: true }));
     v.classList.add('chan-sec-verb'); n.appendChild(v);
     out.push(n);
+    if (walkOn) out.push(...walkCard());   // r7863 (1): a walk that is on and will go on once the account is turned on
     return out;
   }
   const dead = signinLine(app, a, kinds);   // lane channel-reauth-visible: the dead sign-in, said first (its own Cancel while a consent runs)
@@ -531,13 +543,7 @@ function accountLines(app, a, kinds) {
     if (lb) out.push(noteLine('chan-sec-note', lb, { warn: true }));
     // B-5ab4 step 3A U2: the earlier-messages walk — its record in plain words and the person's switch (no control where the hub
     // keeps history bounded, none where nothing earlier exists at a vendor — that said in one line)
-    const wl = chanCaps.walkLines(a, { t, stamp: (ms) => dateOf(ms), size: sizeWords });
-    wl.lines.forEach((l, i) => {
-      const n = noteLine('chan-sec-note', l.text, { warn: l.warn });
-      n.dataset.chanWalk = a.id;
-      if (i === 0 && wl.verb) { const v = btn(wl.verb === 'stop' ? t('Stop') : t('Fetch all earlier messages'), () => walkPress(a.id, null, wl.verb)); v.classList.add('chan-sec-verb'); v.dataset.chanWalkVerb = wl.verb; n.appendChild(v); }
-      out.push(n);
-    });
+    out.push(...walkCard()); walkDrawn = true;
     // a failing pass BEFORE the third failure (the "For you" line below takes over from there)
     if (ps.note && !(a.consecutiveFailures >= 3)) out.push(noteLine('chan-sec-note', ps.note, { warn: true }));
   } else if (auth.state === 'expired') {
@@ -551,6 +557,7 @@ function accountLines(app, a, kinds) {
   } else {
     out.push(healthLine(a, t('Not connected — sign in to fetch its conversations.'), { verbs: [btn(t('Connect'), reauth, 'mounts-btn-primary')] }));
   }
+  if (walkOn && !walkDrawn) out.push(...walkCard());   // r7863 (1): the vault locked, the sign-in expired, no client, signing in — a walk that is on is drawn with its hold's words and its Stop
   if (a.lastAuthError && !(a.flow && a.flow.running)) out.push(noteLine('chan-sec-note', t('Last connect failed: {error}', { error: a.lastAuthError }), { warn: true }));
   // lane slack-grid-identity: an ACCEPTED sign-in whose vendor now names the organisation the workspace joined says so —
   // the same account, its identity learned the organisation (the engine's `lastAuthNote`; the next sign-in clears it)
@@ -1214,13 +1221,13 @@ export function registerChannelsMenus() {
   // B-5ab4 step 3A U2: the WINDOW's switch — this conversation's earlier messages, all of them (inside its account's walk: no item — the account's card says it)
   registerMenuItem({
     menu: M, group: '2_state', order: 25,
-    when: (c) => { const ws = walkState.get(String(c.conv.adapterId)); return !!(ws && ws.kind && !ws.bounded && !walkCovers(ws, c.conv.id)); },
+    when: (c) => chanCaps.walkMenuOf(walkState.get(String(c.conv.adapterId)), c.conv.id) === 'fetch',   // r7863: none on a record of another shape or an account turned off
     label: () => t('Fetch all earlier messages'),
     run: (c) => walkPress(c.conv.adapterId, c.conv.id, 'start'),
   });
   registerMenuItem({
     menu: M, group: '2_state', order: 26,
-    when: (c) => walkCovers(walkState.get(String(c.conv.adapterId)), c.conv.id) === 'own',
+    when: (c) => chanCaps.walkMenuOf(walkState.get(String(c.conv.adapterId)), c.conv.id) === 'stop',
     label: () => t('Stop fetching earlier messages'),
     run: (c) => walkPress(c.conv.adapterId, c.conv.id, 'stop'),
   });
@@ -1694,7 +1701,7 @@ export function renderChannelsPanel(app, c) {
     const top = [];
     const into = { appendChild: (x) => { top.push(x); return x; } };
     const adapters = (d && d.adapters) || [];
-    walkState.clear(); for (const a of adapters) if (a && a.id) walkState.set(String(a.id), { kind: a.walkKind || null, bounded: !!a.walkBounded, walk: a.walk || null });   // B-5ab4 step 3A U2: the window's menu reads it
+    walkState.clear(); for (const a of adapters) if (a && a.id) walkState.set(String(a.id), { kind: a.walkKind || null, bounded: !!a.walkBounded, walk: a.walk || null, enabled: a.enabled !== false, row: { walkKind: a.walkKind || null, walkWhy: a.walkWhy || null, walkBounded: !!a.walkBounded, walkLogBytes: a.walkLogBytes, walkLogPartial: !!a.walkLogPartial } });   // B-5ab4 step 3A U2: the window's menu reads it
     const badges = accountBadges(adapters);   // lane channels-badges: this build's ONE map — the rows and the cards read it
     curBadges = badges;   // lane channels-list-polish: the per-account rows wear their account's badge too
     curSystems = new Set(adapters.filter(offersPaths).map((a) => a.id));   // lane webhook-l2-ui: their rows wear the robot, muted

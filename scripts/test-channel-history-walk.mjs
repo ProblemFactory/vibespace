@@ -1055,7 +1055,7 @@ console.log("⑦f the cure round's smalls (r7581): the step that chose a call is
   };
   const il = await interLeg();
   ok(il.held && il.asked === 0 && il.why === 'failed', `a late failure applied while the step waited in its belt: the call never leaves (${il.asked} asked); the conversation's pause is said («${il.why}»)`, il);
-  const ilr = await interLeg([["    { const cur = WalkStep.readWalk(rec.walk); if (!cur || cur.foreign || Number(cur.at) !== Number(eff.at) || Number(cur.step && cur.step.n) !== Number(eff.n)) return { type: 'unwanted', ...base }; }\n", '']]);
+  const ilr = await interLeg([["    { const cur = WalkStep.readWalk(rec.walk); if (!cur || cur.foreign || Number(cur.at) !== Number(eff.at) || Number(cur.step && cur.step.n) !== Number(eff.n)) return { type: 'unwanted', ...base }; }\n", ''], ['() => walkWanted(rec, e, convId) && stepStill());', '() => walkWanted(rec, e, convId));']]);   // r7863: the step is read at every pace wait too — the red cuts both reads
   ok(ilr.setup && ilr.asked === 1, `RED CONTROL: a step that does not read the record's step before its call asks beside the failure (${ilr.asked}) — the leg above would go red`, ilr);
 }
 
@@ -1112,9 +1112,10 @@ console.log('⑧ U2: the account row says the walk; the card\'s words for each s
   const PUMP_ERR = "answer: { why: 'error', ms: 60e3 }";   // the pump's hold after a throw, read from its line
   const codes = new Set([...WS.matchAll(/why: '([a-z-]+)'/g)].map((m) => m[1])
     .concat([...STEP_SRC.matchAll(/setWait\(s, t, '([a-z-]+)'/g)].map((m) => m[1]), STEP.HOLD_WHYS, STEP.ACCOUNT_WAITS, [STEP.FOREIGN_WHY])
-    .concat(STEP_SRC.includes(NOTREC) ? ['log-not-messages', 'log-unread'] : [], ENGINE_SRC.includes(PUMP_ERR) ? ['error'] : []));
+    .concat(STEP_SRC.includes(NOTREC) ? ['log-not-messages', 'log-unread'] : [], ENGINE_SRC.includes(PUMP_ERR) ? ['error'] : [])
+    .concat([...STEP_SRC.matchAll(/String\(a\.why \|\| '([a-z-]+)'\)/g)].map((m) => m[1])));   // r7863: the hold's own default (a hold answer with no why) has its words too
   const unworded = (fn) => [...codes].filter((c) => !fn(c, {}));
-  ok(WS.length > 500 && STEP_SRC.includes(NOTREC) && ENGINE_SRC.includes(PUMP_ERR) && codes.size >= 21 && unworded(CC.walkWaitText).length === 0, `every why the walk writes on its record has its words on the card (${codes.size}: ${[...codes].join(' ')})`, { unworded: unworded(CC.walkWaitText) });
+  ok(WS.length > 500 && STEP_SRC.includes(NOTREC) && ENGINE_SRC.includes(PUMP_ERR) && codes.size >= 22 && codes.has('held') && unworded(CC.walkWaitText).length === 0, `every why the walk writes on its record has its words on the card (${codes.size}: ${[...codes].join(' ')})`, { unworded: unworded(CC.walkWaitText) });
   // the one writer (r7394 (1)): a HOLD is its own phase — «paused» and why, never «fetching»; its own three ends in the person's words
   const held = words({ ...base, walk: { on: true, phase: 'hold', scope: 'account', convs: { done: 0, all: 2 }, fetched: 0, waitingWhy: 'index-held' } });
   const full = words({ ...base, walk: { on: false, phase: 'ended', limit: { code: 'counters-full', words: 'more than 64 conversations carry a pending count at once' }, convs: { done: 3, all: 9 }, fetched: 7 } });
@@ -1140,6 +1141,110 @@ console.log('⑧ U2: the account row says the walk; the card\'s words for each s
   const CCd = cutDone ? MUTE.load('src/channel-caps.js', anchored(CCSRC, cutDone + '\n', '', 'caps-all-here'), 'caps-all-here') : null;
   const fwRed = CCd && CCd.walkLines(rowF, { stamp: day, size });
   ok(!!(fwRed && /^All earlier messages are here/.test(fwRed.lines[0].text)), 'RED CONTROL: a card without the «ended early» line words that finished walk «all earlier messages are here» — the leg above would go red', fwRed && fwRed.lines[0].text);
+}
+
+// ── ⑧b U2's ROUND (主开发 r7863): the window's item, the press's toast, the size never a part as the whole; the doors' truths ───────
+console.log("⑧b U2's round (r7863): the window's item, the press's toast says the card, «at least», the refusal's door, the step at every pace wait, the ended marks");
+{
+  const CC = require(path.join(REPO, 'src/channel-caps.js'));
+  const CCSRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf-8');
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10), size = (b) => `${Math.round(b / 1048576)} MB`;
+  // THE WINDOW's ⋯ ITEM (the tests lens: no leg at all; lens two: drawn where it can never work)
+  const on = (scope) => ({ on: true, scope, phase: 'running', convs: { done: 0, all: 2 }, fetched: 0 });
+  const menuRows = (M) => ({
+    none: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: null, enabled: true }, 'c1'),
+    account: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: on('account'), enabled: true }, 'c1'),
+    own: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: on({ convs: ['c1'] }), enabled: true }, 'c1'),
+    other: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: on({ convs: ['c2'] }), enabled: true }, 'c1'),
+    bounded: M.walkMenuOf({ kind: 'older-pager', bounded: true, walk: null, enabled: true }, 'c1'),
+    noKind: M.walkMenuOf({ kind: null, bounded: false, walk: null, enabled: true }, 'c1'),
+    foreign: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: { on: false, foreign: true }, enabled: true }, 'c1'),
+    off: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: null, enabled: false }, 'c1'),
+  });
+  const want = { none: 'fetch', account: null, own: 'stop', other: 'fetch', bounded: null, noKind: null, foreign: null, off: null };
+  const mr = menuRows(CC);
+  ok(JSON.stringify(mr) === JSON.stringify(want), `the window's item: none yet → Fetch; inside the account's walk → none; its own walk → Stop; another conversation's → Fetch; a bounded hub, no walk, a record of another shape, an account turned off → none`, mr);
+  const CCm = MUTE.load('src/channel-caps.js', anchored(CCSRC, "  if (!ws || !ws.kind || ws.bounded || ws.enabled === false || (ws.walk && ws.walk.foreign)) return null;", "  if (!ws || !ws.kind || ws.bounded) return null;", 'menu-anywhere'), 'menu-anywhere');
+  const mrr = menuRows(CCm);
+  ok(mrr.foreign === 'fetch' && mrr.off === 'fetch', `RED CONTROL: the round's form offers «Fetch» on a record of another shape (${mrr.foreign}) and on an account turned off (${mrr.off}) — controls that can never work; the leg above would go red`, mrr);
+  // THE PRESS's TOAST SAYS WHAT THE CARD SAYS (r7863 (4)); a refusal is said as itself (the tests lens: no leg pressed a refusal)
+  const row = { walkKind: 'older-pager', walkBounded: false };
+  const held = { ok: true, walk: { on: true, phase: 'hold', scope: 'account', convs: { done: 0, all: 2 }, fetched: 0, waitingWhy: 'vault-locked' } };
+  const toasts = (M) => ({
+    held: M.walkPressToast(held, { row, stamp: day, size }),
+    stopped: M.walkPressToast({ ok: true, walk: { on: false, phase: 'stopped', endedAt: 1, scope: 'account', convs: { done: 1, all: 2 }, fetched: 50 } }, { row, stamp: day, size }),
+    refused: M.walkPressToast({ ok: false, code: 'walk-not-saved', error: 'the record could not be saved' }, { row, errorText: (x) => `refused: ${x.code}` }),
+  });
+  const ts = toasts(CC);
+  ok(ts.held.type === 'info' && ts.held.text === CC.walkLines({ ...row, walk: held.walk }, { stamp: day, size }).lines[0].text && /^Fetching earlier messages is paused — /.test(ts.held.text) && /^Fetching earlier messages stopped — /.test(ts.stopped.text) && ts.refused.type === 'error' && ts.refused.text === 'refused: walk-not-saved',
+    `the press's toast is the card's own first line («${ts.held.text}»), never «fetching» over a paused card; a stop says stopped; a refusal is said as itself («${ts.refused.text}»)`, ts);
+  const CCt = MUTE.load('src/channel-caps.js', anchored(CCSRC, "  const wl = walkLines({ ...row, walk: r.walk }, { t, ...(stamp ? { stamp } : {}), ...(size ? { size } : {}) });", "  return { type: 'info', text: r.walk.on ? t('Fetching earlier messages') : t('Fetching earlier messages stopped') };\n  const wl = walkLines({ ...row, walk: r.walk }, { t, ...(stamp ? { stamp } : {}), ...(size ? { size } : {}) });", 'toast-fetching'), 'toast-fetching');
+  const tsr = toasts(CCt);
+  ok(tsr.held.text === 'Fetching earlier messages', `RED CONTROL: the round's toast («${tsr.held.text}») over a card that says paused — the leg above would go red`, tsr.held);
+  // THE SIZE IS NEVER A PART STATED AS THE WHOLE (r7863 (3))
+  const sz = (M, partial) => M.walkLines({ ...row, walk: { on: false, endedAt: 1, scope: 'account', convs: { done: 1, all: 2 }, fetched: 50 }, walkLogBytes: 3 * 1048576, walkLogPartial: partial }, { stamp: day, size }).lines[1].text;
+  const CCz = MUTE.load('src/channel-caps.js', anchored(CCSRC, "x.walkLogPartial ? t('At least {size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }) : ", '', 'size-whole'), 'size-whole');
+  ok(sz(CC, true) === 'At least 3 MB of messages kept on this hub for this account' && sz(CC, false) === '3 MB of messages kept on this hub for this account' && sz(CCz, true) === '3 MB of messages kept on this hub for this account',
+    `a listing cut or a log not read says «${sz(CC, true)}»; a whole read says «${sz(CC, false)}»; RED CONTROL: the round's line states the part as the whole («${sz(CCz, true)}»)`);
+  const L = await mkWorld();
+  const realStat = fs.promises.stat;
+  fs.promises.stat = async function (p, ...a) { if (String(p).endsWith('.ndjson') && String(p).includes(L.dir)) { const e = new Error('EIO: i/o error, stat'); e.code = 'EIO'; throw e; } return realStat.call(this, p, ...a); };
+  let lb; try { lb = await L.eng.store.logBytes('wk'); } finally { fs.promises.stat = realStat; }
+  ok(lb.partial === true && lb.unread === 2 && lb.files === 2, `a log that could not be stat'ed makes the store's sum a part (partial, ${lb.unread} unread of ${lb.files}) — never skipped silently`, lb);
+  // THE REFUSAL OF AN ACCOUNT TURNED OFF CARRIES ITS ACCOUNT: the panel's Enable door, as the other road's (r7863 (4))
+  const offLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    await W.eng.store.adapters.update(() => { W.rec().enabled = false; });
+    return { r: await W.eng.walkStart('wk', 'account', { by: 'owner' }), setup: W.setup };
+  };
+  const of = await offLeg();
+  ok(of.r.ok === false && of.r.code === 'disabled' && of.r.account === 'wk', `a press on an account turned off is refused by name WITH its account («${of.r.code}», ${of.r.account}): the panel's toast offers «Enable this account», as the other road's`, of.r);
+  const ofr = await offLeg([["    if (rec.enabled === false) return { ok: false, code: 'disabled', account: rec.id, error: 'this account is turned off — turn it on to fetch its earlier messages' };", "    if (rec.enabled === false) return { ok: false, code: 'disabled', error: 'this account is turned off — turn it on to fetch its earlier messages' };"]]);
+  ok(ofr.setup && ofr.r.code === 'disabled' && ofr.r.account === undefined, 'RED CONTROL: the round\'s refusal names no account — no Enable door; the leg above would go red', ofr.r);
+  // THE DOOR ANSWERS ONCE THE PRESS's FIRST LOOK IS APPLIED: a press on an account whose vault is locked answers «paused» (the card's), never «fetching»
+  const doorLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    W.world.vaultLocked = true;
+    const r = await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    const tt = CC.walkPressToast(r, { row, stamp: day, size });
+    return { phase: r.walk && r.walk.phase, why: r.walk && r.walk.waitingWhy, toast: tt && tt.text, setup: W.setup };
+  };
+  const dl = await doorLeg();
+  ok(dl.phase === 'hold' && dl.why === 'vault-locked' && /^Fetching earlier messages is paused — .* — the vault is locked/.test(dl.toast || ''), `a press on a locked vault: the door answers after its first look — «${dl.phase}» («${dl.why}»), the toast «${dl.toast}»`, dl);
+  const dlr = await doorLeg([["    if (r0 && r0.first) { let h = null; await Promise.race([r0.first, new Promise((z) => { h = setTimeout(z, WALK_DOOR_LOOK_MS); if (h.unref) h.unref(); })]); clearTimeout(h); }\n", '']]);
+  ok(dlr.setup && dlr.phase === 'running' && /^Fetching earlier messages — /.test(dlr.toast || ''), `RED CONTROL: a door that answers at the press's own write says «${dlr.toast}» over a card that turns paused — the leg above would go red`, dlr);
+  // THE STEP AT EVERY PACE WAIT (lens one): a late failure applied while the request waits before its pace door — it is never sent
+  const paceStep = async (edits = null) => {
+    const W = await mkWorld({ spec: [['deep', 260]], edits });
+    let letGo = null; W.world.paceGate = new Promise((z) => { letGo = z; }); W.world.atGate = false;
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    { const t0 = Date.now(); while (!W.world.atGate && Date.now() - t0 < FACT_MS) await sleep(5); if (!W.world.atGate) harness('the request at its pace door'); }
+    await W.eng.store.adapters.update(() => { const w0 = STEP.readWalk(W.rec().walk); W.rec().walk = STEP.walkNext(w0, { type: 'failed', at: w0.at, n: w0.step.n, convId: 'deep', code: 'transport', late: true }, { now: Date.now(), gapMs: 0 }).state; });
+    const o0 = W.world.older.length, p0 = W.world.paced || 0;
+    W.world.paceGate = null; letGo();
+    { const t0 = Date.now(); while ((W.world.paced || 0) === p0 && Date.now() - t0 < FACT_MS) await sleep(5); }   // the pace door answered
+    for (let i = 0; i < 20; i++) await new Promise((z) => setImmediate(z));
+    return { asked: W.world.older.length - o0, setup: W.setup };
+  };
+  const ps = await paceStep();
+  ok(ps.asked === 0, `a late failure that moved the step while the request waited before its pace door: the request is never sent (${ps.asked})`, ps);
+  const psr = await paceStep([['() => walkWanted(rec, e, convId) && stepStill());', '() => walkWanted(rec, e, convId));']]);
+  ok(psr.setup && psr.asked === 1, `RED CONTROL: a pace wait that reads only the walk's on, not its step, sends it (${psr.asked}) — the leg above would go red`, psr);
+  // A MARKED COUNTER WHOSE END THE INDEX SHOWS GOES AT THE QUEUE (r7863 (2)): a kill between the end's index write and endWritten
+  const endLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' }); await W.settle();
+    const at = Number(W.walk().at);
+    await W.eng.store.index.update(() => { const en = W.eng.store.index.entry('wk', 'short', { create: false }); if (en) en.olderEnd = { at, code: 'transport', words: 'w' }; });
+    await W.eng.store.adapters.update(() => { const w0 = W.rec().walk; w0.convs = { ...(w0.convs || {}), short: { still: 0, unread: 0, fails: 4, end: { code: 'transport', words: 'w' } } }; });
+    const marked0 = !!(W.rec().walk.convs && W.rec().walk.convs.short);
+    const l = W.looks.shift(); W.tick(l.wait); await l.run();
+    return { marked0, kept: !!(W.rec().walk.convs && W.rec().walk.convs.short), setup: W.setup };
+  };
+  const el = await endLeg();
+  ok(el.marked0 && !el.kept, `after a kill, the next queue drops the marked counter whose end the index shows (kept: ${el.kept}) — never a slot held until the walk ends`, el);
+  const elr = await endLeg([['failed: q.failed, ended };', 'failed: q.failed };']]);
+  ok(elr.setup && elr.marked0 && elr.kept, `RED CONTROL: a queue that names no ended conversation keeps the mark for good (kept: ${elr.kept}) — the leg above would go red`, elr);
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }
