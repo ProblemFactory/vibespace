@@ -2285,6 +2285,48 @@ await (async () => {
         results.push({ kind: 'combo-extra', fixed: after });
         ok(!after.lost && after.off <= 2, `⑤ …and a click on grid cell (10,5) of the new tab at its new viewport lands within 2 px (${after.lost ? 'LOST' : `(${after.x},${after.y}) off ${after.off.toFixed(1)} px`})`);
         await laneJ2({ q, clickOnce, created, vb, senv });
+        // ⑬ row B-1202 (主开发 r7635): THE VIEW FOLLOWS THE AGENT's TAB, in whatever window it stands. The owner's report: an agent opened its
+        // page by the CLI's own `window new`; the view and Take over stood on its FIRST tab while it worked in the new window. On the real
+        // driver: the view comes to the new window's tab (its active chip, its address), Take over drives THAT tab (a click lands in its
+        // page), and the pictures are taken (before, the view after the move, at the takeover; the view in Chinese on the agent's tab).
+        // THE PLANTS, said: the grid pages are this suite's own local pages; `window new` is the agent's own CLI verb. Written by reading:
+        // its first run is the box row's (r7582: the real driver is a door the kit never hands).
+        {
+          const SH13 = process.env.VS_UI_SHOTS_DIR || null; if (SH13) fs.mkdirSync(SH13, { recursive: true });
+          const shot13 = async (name) => { if (!SH13) return; const r = await send('Page.captureScreenshot', { format: 'png' }); if (r && r.result && r.result.data) { const f = path.join(SH13, name + '.png'); fs.writeFileSync(f, Buffer.from(r.result.data, 'base64')); console.log(`  · ⑬ picture written: ${f}`); } else console.log(`  · ⑬ picture NOT written (${name})`); };
+          await q('L.send({ type: "handback" }); return true;');
+          await untilQ(q, 'return L.state().mode !== "takeover"');
+          await shot13('en-b1202-1-before-window-new');
+          const wn = await vb(['window', 'new', `http://127.0.0.1:${CP}/grid?n=hlw`]);
+          await until(() => vps.has('hlw'), 20000, 100);
+          const onNew = () => q("const r = ((L.state().tabRow || {}).rows || []).find((x) => x.active); const u = (L.el().querySelector('.browser-live-url') || {}).textContent || ''; return { active: r ? r.title : null, url: u, mode: L.state().mode };");
+          let seen13 = null; const t13 = Date.now();
+          while (Date.now() - t13 < 20000) { seen13 = await onNew(); if (seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url)) break; await sleep(250); }
+          await shot13('en-b1202-2-the-view-on-the-new-windows-tab');
+          ok(gateOf(wn.ok) && vps.has('hlw') && !!seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url),
+            `⑬ the agent's \`window new\`: the live view comes to the NEW window's tab (active chip «${seen13 && seen13.active}», address ${seen13 && seen13.url}) — never its first tab`, JSON.stringify({ wn: wn.ok ? 'ok' : String(wn.stderr || wn.stdout || '').slice(0, 300), seen13 }));
+          await q('L.send({ type: "takeover" }); return true;');
+          await untilQ(q, 'return L.state().mode === "takeover" && L.state().mine');
+          const c13 = await clickOnce({ dsf: 1, scale: 1, win: [1400, 800], n: 'hlw' });
+          await shot13('en-b1202-3-take-over-on-the-agents-tab');
+          ok(!c13.lost && c13.off <= 2, `⑬ Take over drives THAT tab: a click on grid cell (10,5) lands in the new window's page (${c13.lost ? 'LOST' : `(${c13.x},${c13.y}) off ${c13.off.toFixed(1)}`})`, JSON.stringify(c13));
+          // the same view in CHINESE (a page's language is its own: a reload), then English again for the rest of the suite
+          await q('L.send({ type: "handback" }); return true;');
+          await untilQ(q, 'return L.state().mode !== "takeover"');
+          const relang = async (lang) => {
+            await evaluate(`(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); setTimeout(() => location.reload(), 50); return true; })()`).catch(() => null);
+            await sleep(800);
+            await until(async () => { try { return !!(await evaluate('!!(window.app && window.app.wm && window.app.sidebar)')); } catch { return false; } }, 60000, 250);
+            try { await evaluate('window.app.ready'); } catch { /* the page's own boot */ }
+            await evaluate(`(() => { const w = window.app.openBrowserLive({ sessionId: ${JSON.stringify(created.sessionId)} }); return !!(w && w._browserLive); })()`).catch(() => null);
+            await until(async () => { try { return !!(await q('return L.state().frames >= 1')); } catch { return false; } }, 30000, 250);
+          };
+          await relang('zh');
+          const zh13 = await onNew();
+          await shot13('zh-b1202-the-view-on-the-agents-tab');
+          ok(!!zh13 && zh13.active === 'grid hlw', `⑬ zh — the view in Chinese stands on the agent's tab (active chip «${zh13 && zh13.active}»)`, JSON.stringify(zh13));
+          await relang('en');
+        }
       }
       await q('L.send({ type: "handback" }); return true;');
       await untilQ(q, 'return L.state().mode !== "takeover"');
