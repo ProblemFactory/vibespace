@@ -1502,12 +1502,13 @@ function rootedEndJudge(end) {
  *  is the device daemon's (B-442c: title-rewritten, detached): the working folder and the command line first, then the ENVIRONMENT;
  *  of any other only its command and arguments and its folder; (3) what that loses is LEFT (the gate's reaper names leftovers by
  *  root) — never found by opening a stranger. r7726 (主开发's law): what this end judges as the run's own is shown by a FACT THE RUN
- *  HOLDS — its lineage, the daemon's name, or (r7711) the session keeper (dtach, an argument a socket under the root's own
+ *  HOLDS — its lineage, a child recorded while its placed parent lived (`kin`, pid:start — endRootedProcesses reads it from the
+ *  parent's children list during its grace), the daemon's name, or (r7711) the session keeper (dtach, an argument a socket under the root's own
  *  …/data/sockets/, nothing opened) — never by a time compared across processes (the start only EXCLUDES: born before the run); a
  *  process NEAR the root (its cwd or an argv in it) it cannot show as its own is pushed to `near` (said by the end) and left: never
  *  opened, never signalled. `narrow: false` = the listing before r7706 (every same-uid process judged, every environment opened,
  *  the folder and the command line alone placing): the legs' red control only. `read` = the legs' counting seam. */
-export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, since = 0, read = fs.readFileSync, placed = new Set(), names = null, skip = null, narrow = true, PI = null, near = null } = {}) {
+export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, since = 0, read = fs.readFileSync, placed = new Set(), names = null, skip = null, narrow = true, PI = null, near = null, kin = null } = {}) {
   const r = path.resolve(String(root || ''));
   const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
   const J = PI || rootedEndJudge('rootedIdsOf');
@@ -1534,7 +1535,7 @@ export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, sinc
     if (!nr && raw.split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v)))) nr = 'argv';
     const argv = raw.split('\0').filter(Boolean);
     let rooted = false;
-    if (!narrow || leadsHere(ppid) || daemonNamed(pid, procRoot, read)) {   // r7726: a fact the run holds — its lineage, or the daemon's name
+    if (!narrow || leadsHere(ppid) || (kin && kin.has(`${pid}:${id.starttime}`)) || daemonNamed(pid, procRoot, read)) {   // r7726: a fact the run holds — its lineage, a child RECORDED while its placed parent lived (`kin`), or the daemon's name
       rooted = !!nr;
       if (!rooted) try { const env = String(read(`${procRoot}/${pid}/environ`, 'utf8')).split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }   // (2)
     } else if (nr && argv.length > 1 && path.basename(argv[0]) === 'dtach' && argv.slice(1).some((t) => under(t) && /\/data\/sockets\//.test(t.slice(r.length)))) rooted = true;   // r7711: the SESSION KEEPER by its command and arguments — nothing opened
@@ -1562,7 +1563,12 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   const from = since != null ? Number(since) : rootSince(r, { procRoot, self, read });
   const placed = new Set();   // r7706: pids this end placed as rooted — a later process's lineage may lead to one of them
   const nearBy = new Map();   // r7726: pid:start → the processes near the root this end cannot show as the run's own (said once, left)
-  const listRooted = (names) => { const nr = []; const got = rootedIdsOf(r, { procRoot, self, since: from, read, placed, names, skip, narrow, PI, near: nr }); for (const n of nr) nearBy.set(`${n.pid}:${n.starttime}`, n); return got; };
+  // r7726: THE CHILDREN A PLACED PROCESS HELD WHILE IT LIVED — a rooted process whose own end starts a child and exits orphans it before
+  // the late listing (no lineage then). During the grace each placed process still standing (its start time unchanged) has its
+  // children list read and each child recorded by its identity: a fact the run holds, kept per root (a later end of the same root
+  // knows it too) — never a time compared across processes
+  const kin = ROOTED_KIN.get(r) || new Set(); ROOTED_KIN.set(r, kin);
+  const listRooted = (names) => { const nr = []; const got = rootedIdsOf(r, { procRoot, self, since: from, read, placed, names, skip, narrow, PI, near: nr, kin }); for (const n of nr) nearBy.set(`${n.pid}:${n.starttime}`, n); return got; };
   const sayNear = () => {
     for (const n of nearBy.values()) {
       if (placed.has(n.pid)) continue;
@@ -1579,8 +1585,10 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
     for (const id of ids) if (PI.signalIdentity(id, 'SIGTERM', { procRoot }).ok) hit.push(id.pid);
     const aliveAs = (id) => { try { const st = fs.readFileSync(`${procRoot}/${id.pid}/stat`, 'latin1'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return String(f[19]) === String(id.starttime) && f[0] !== 'Z'; } catch { return false; } };
     let live = ids.filter((id) => hit.includes(id.pid));
+    const recordKin = (xs) => { for (const id of xs) { if (!aliveAs(id)) continue; let kids = []; try { kids = String(read(`${procRoot}/${id.pid}/task/${id.pid}/children`, 'utf8')).trim().split(/\s+/).map(Number).filter((n) => n > 0); } catch { continue; } for (const k of kids) { const kid = PI.identityOf(k, { procRoot }); if (kid) kin.add(`${k}:${kid.starttime}`); } } };
     const until = Date.now() + rootedGrace(ROOTED_GRACE_MS);   // r7620 (5): on a signal's road, only what is left of its ONE deadline
-    while (live.length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } live = live.filter(aliveAs); }
+    recordKin(live);
+    while (live.length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); } catch { break; } recordKin(live); live = live.filter(aliveAs); }
     for (const id of live) PI.signalIdentity(id, signal, { procRoot });
     // r7620 (4): a rooted process whose own end STARTED a rooted child inside the grace (the old immediate hard end had no such window)
     // is caught by ONE more listing after it — bounded: what it finds gets SIGTERM, a short bounded wait, then the hard signal
@@ -1602,6 +1610,7 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   return hit;
 }
 export const ROOTED_GRACE_MS = 2000;   // r7311: endRootedProcesses' wait between SIGTERM and the hard end (ends early when all are gone)
+const ROOTED_KIN = new Map();          // r7726: resolved root → Set('pid:starttime') — children recorded while their placed parent lived
 export const ROOTED_LATE_MS = 500;     // r7620 (4): the late listing's own short grace (a child started inside the first one)
 /** r7706 (1): THE START BEFORE WHICH NOTHING CAN CARRY `root` — in the stat file's clock (ticks since boot, USER_HZ 100): THIS RUN's own
  *  start (`self`'s field 22) less 2 ticks (hub-boot's rule 1 keeps the same margin). Never the root folder's birth time: a daemon makes
