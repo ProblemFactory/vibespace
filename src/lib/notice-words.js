@@ -65,5 +65,7 @@ export function sandboxCardWords(sandbox, t) {
  *  language; `afterError.error` is the vendor's own words (another party's text: shown, never obeyed). */
 export function afterErrorWords(afterError, t) {
   const e = String((afterError && afterError.error) || '').slice(0, 300);
-  return t('Antigravity stopped after the vendor\'s error: «{error}». Resume it to continue — a message waiting for it may start it once.', { error: e });
+  // r7701 (3): no promise of a start here — the wrapper cannot know the record's count; the stopped row and the resume bar say what
+  // happens next, from the record (src/lib/stopped-why.js)
+  return t('Antigravity stopped after the vendor\'s error: «{error}». Resume it to continue.', { error: e });
 }

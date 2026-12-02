@@ -1324,6 +1324,7 @@ class Sidebar {
   _mergeAndRender() {
     this._merge();
     this.app?.layoutManager?.paintOfferDoors?.({ judge: true }); // the resume-all door's count follows the list; its merges alone judge a door off the page (B-6352)
+    for (const v of this.app?.sessions?.values?.() || []) { try { v?._refreshResumeNote?.(); } catch { } }   // B-882d (主开发 r7701 (3)): an ended window's bar says its row's sentence once the row arrives
     // Sessions created "in" a task get bound once their backend id appears
     this._processPendingTaskBinds?.();
     // Task ⚠ badges depend on the session list (folder auto-include + blocked

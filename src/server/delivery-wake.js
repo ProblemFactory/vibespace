@@ -131,16 +131,27 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // round wozyl97qk MUST 1 (the belt): the stash HELD (its file could not be read) — the wake stays owed and goes at the lift, never «failed»
     if (!claim.ok && claim.code === 'msg_stash_unread') return { ok: false, outcome: 'held', code: 'held', why: String(claim.error || 'the messages waiting for conversations could not be read now').slice(0, 200) };
     if (!claim.ok) return claim.code === 'nothing_waiting' ? { ok: false, outcome: 'refused', code: 'nothing_waiting', why: 'nothing is waiting for it any more' } : { ok: false, outcome: 'failed', code: claim.code, why: claim.error };
+    // B-882d (主开发 r7701 (2)): AT MOST ONCE, WHATEVER HAPPENS TO THE HUB — the one start after the vendor's error MARKS its record (durably)
+    // first: a marked record that stands again answers «stopped again», however its run ended (a hub that was down sees no teardown). A
+    // mark not on disk starts nothing (the message waits); a start that did not happen takes the mark back
+    const once = g.rule === 'after-error-once';
+    const markStart = (on) => Promise.resolve(typeof seams.markAfterErrorStart === 'function' ? seams.markAfterErrorStart(key, on) : require('./boot-restore.js').markAfterErrorStart(key, on));
+    const unmark = () => { if (once) markStart(false).then((ok) => { if (!ok) log(`[delivery-wake] ${cid}: its record's start mark was not taken back — the next delivery reads «stopped again» (resume it yourself)`); }, () => { }); };
+    if (once) {
+      let marked = false;
+      try { marked = (await markStart(true)) === true; } catch { marked = false; }
+      if (!marked) { sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', code: 'unmarked', why: 'its record could not be marked before its one start after the vendor\'s error — nothing started; the message waits for a Resume' }; }
+    }
     let r = null;
     try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined }, { by: BY, accountId: payer._accountId || null }); }   // VibeSpace by itself — never a person's press; on the judged account
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations
     // has not settled STAYS OWED (outcome 'waits'): the park keeps it and runs it once the re-adoption settles — never ended, never on a timer
-    if (r && r.ok === false && r.code === 'readopt-pending') { sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
-    if (!r || !r.ok) { sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', why: (r && r.why) || 'the conversation did not start' }; }
+    if (r && r.ok === false && r.code === 'readopt-pending') { unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
+    if (!r || !r.ok) { unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', why: (r && r.why) || 'the conversation did not start' }; }
     // MUST 3 (主开发 12:46Z): it was ALREADY running (a page resumed it under another id) — no hand-over, no «had been ended»
     // sentence into a live agent, no resumed mark: the claim goes back and the words ride the live roads
-    if (r.already === true) { sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }
+    if (r.already === true) { unmark(); sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }
     // THE LINE'S PLACE ENDS AT THE REOPEN (place-8, 主开发 2026-11-20 03:44Z, condition 1): the wait for THAT session's inbox and the
     // hand-over run OFF the line (handOverResumed) — a slow CLI on one machine never holds another conversation's resume by the bound.
     // A CLAIM TAKEN IS ALWAYS ENDED (主开发 04:07Z, the must): the rest STARTS HERE, whoever hears this answer — a start that answers after

@@ -164,8 +164,24 @@ function exitedAfterErrorRecordOf(meta, afterError, count, now = Date.now()) {
   return { ...meta, status: 'stopped', stoppedAt: now, stopReason: STOP_EXITED_AFTER_ERROR,
     afterError: { error: String(a.error || '').slice(0, 300), code: a.code == null ? null : String(a.code).slice(0, 20), count: n, ...(a.again ? { again: String(a.again).slice(0, 20) } : {}) } };
 }
+/** B-882d (主开发 r7701 (2)) — THE START MARK, PURE: the record marked started (`on`: the wake road's ONE start after the vendor's error,
+ *  written before it starts) or the mark taken back (a start that did not happen). A marked record that stands again answers «stopped
+ *  again» (src/delivery-wake.js endedRule) — whatever road its run ended by, seen by a teardown or not (a hub that was down sees none). */
+function afterErrorMarked(meta, on, at = Date.now()) {
+  const a = { ...((meta && meta.afterError && typeof meta.afterError === 'object') ? meta.afterError : {}) };
+  if (on) a.startedAt = at; else delete a.startedAt;
+  return { ...meta, afterError: a };
+}
+/** B-882d (r7701 (2)), PURE: a DEAD run's record (its wrapper's own meta said it ended after the vendor's error while the hub was down —
+ *  the boot's retire) carries an earlier record's count of the same conversation, RAISED (an earlier count not stated: none) */
+function afterErrorCarried(deadMeta, earlierMeta) {
+  const a = (deadMeta && deadMeta.afterError) || {}, e = (earlierMeta && earlierMeta.afterError) || {};
+  const prev = Number.isInteger(e.count) && e.count >= 1 ? e.count : null;
+  return { ...deadMeta, afterError: { ...a, count: prev == null ? null : prev + 1, carried: true } };
+}
 /** B-882d: the live instance's keeper of an exit after the vendor's error (set by create(); the teardown reaches it here) */
 let liveKeepExitedAfterError = null;
+let liveMarkAfterErrorStart = null;   // r7701 (2): the live instance's start mark (the wake road reaches it here)
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
@@ -549,7 +565,15 @@ function retireDeadSocket(sockFile, socketPath) {
     const cid = resumeIdOf(dm);
     if (!dm.orphanedAt && cid) {
       const stopped = path.join(META_DIR, sockFile + '.json.stopped');
-      const kept = { ...dm, status: 'stopped', stoppedAt: deadTally.at || (deadTally.at = Date.now()), stopReason: STOP_DEAD_SOCKET }; // ONE instant per pass: its duplicates are ordered by createdAt
+      // B-882d (主开发 r7701 (2)): the dead run's OWN wrapper facts — it ended after the vendor's error while the hub was down: its record is
+      // one of THAT end (a first one: count 1), which carries an earlier record's count of the same conversation, raised (keepStopped) —
+      // never a restart's record that would read «restart» and start it again. One small read of its wrapper's file (data/, never a mount)
+      const deadAt = deadTally.at || (deadTally.at = Date.now());   // ONE instant per pass: its duplicates are ordered by createdAt
+      let deadAfterError = null;
+      const wid = typeof dm.webuiSessionId === 'string' && /^[A-Za-z0-9._-]+$/.test(dm.webuiSessionId) && !dm.webuiSessionId.includes('..') ? dm.webuiSessionId : null;
+      if (wid && dm.backend === 'antigravity') { try { const wm = JSON.parse(fs.readFileSync(path.join(BUFFERS_DIR, wid + '.json'), 'utf-8')); deadAfterError = wm && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? wm.endedAfterError : null; } catch { deadAfterError = null; } }
+      const kept = deadAfterError ? (() => { const r = exitedAfterErrorRecordOf(dm, deadAfterError, 1, deadAt); r.afterError.dead = true; return r; })()
+        : { ...dm, status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET };
       // B-574d: the copy is THE STORE WRITER's (never a write on the boot's loop — a machine's reboot retires every local
       // conversation in one pass); the dead socket and the live meta (its ONE delete road) go only AFTER the copy LANDED — or when
       // its owner removes the copy (a forget runs every step that waits on that file's landing: a superseded or consumed copy).
@@ -599,14 +623,30 @@ const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);
 // …EXCEPT THE POOL's RESTART of a LATER stop (B-87fd, 主开发 r6039 (3)): its record is written at the hub's end of a LIVE session, so the
 // conversation ran again after that older end — an older person's end never speaks for the stop the pool made
 const poolStop = (m) => !!(m && m.endedBy && typeof m.endedBy === 'object' && m.endedBy.kind === 'restart');
-const outranks = (a, b) => endRank(a) > endRank(b) && !(poolStop(b) && newerStop(b, a));
+// B-882d (主开发 r7701 (2)): A RECORD OF AN EXIT AFTER THE VENDOR's ERROR stands over ANY restart's record of the same conversation (the
+// boot's dead socket, the pool's restart): its count and its start mark keep the one start at most once — a restart's record in its
+// place reads «restart» and starts it again. An end on purpose stands over it, as over a restart's
+const keepRank = (m) => (m && m.stopReason === STOP_ENDED ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);
+const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && poolStop(b) && newerStop(b, a));
+/** r7701 (2): the winner of a meeting of two records of one conversation — a DEAD run's record of the vendor's error (the boot's retire)
+ *  carries the other's count, raised, written through the store writer (said when it cannot be) */
+function carryAfterError(winner, otherMeta) {
+  const a = winner && winner.meta && winner.meta.afterError;
+  if (!a || a.dead !== true || a.carried === true || !otherMeta || otherMeta.stopReason !== STOP_EXITED_AFTER_ERROR) return;
+  const carried = afterErrorCarried(winner.meta, otherMeta);
+  winner.meta = carried;
+  try { keepCopy(keptFile(winner.sockFile), carried, (why) => console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, is not written yet (${why})`)); }
+  catch (e) { console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, could not be written (${e.message})`); }
+}
 function keepStopped(sockFile, meta, id) {
   const k = keptKey(sockFile, meta, id), was = keptStopped.get(k);
   if (was && was.sockFile !== sockFile) {
     // (主开发 r6083 (b)) …in BOTH orders: the pool's record already kept stays over an OLDER person's copy read after it
-    if (outranks(was.meta, meta) || (poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || (endRank(was.meta) === endRank(meta) && newerStop(was.meta, meta))) { unlinkKept(sockFile, keptFile(sockFile)); return sockFile; }
+    if (outranks(was.meta, meta) || (poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || (keepRank(was.meta) === keepRank(meta) && newerStop(was.meta, meta))) { carryAfterError(was, meta); unlinkKept(sockFile, keptFile(sockFile)); return sockFile; }
     unlinkKept(was.sockFile, keptFile(was.sockFile));
-    keptStopped.set(k, { sockFile, meta, id });
+    const won = { sockFile, meta, id };
+    carryAfterError(won, was.meta);
+    keptStopped.set(k, won);
     return was.sockFile;
   }
   keptStopped.set(k, { sockFile, meta, id });
@@ -675,12 +715,29 @@ async function keepExitedAfterError(sockFile, session, id, afterError) {
   const prevCount = !prior ? 0 : Number.isInteger(prior.count) && prior.count >= 1 ? prior.count : null;
   const words = fact || { error: prior.error, code: null, again: 'no-turn' };   // ended AGAIN with no turn ended well and no fact: the earlier words stand
   const kept = exitedAfterErrorRecordOf(meta, words, prevCount === null ? null : prevCount + 1);
+  // r7701 (5): «does an earlier record outrank this» is asked BEFORE the write — an end on purpose is never written over, whatever its socket
+  if (was && outranks(was.meta, kept)) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (an end on purpose) — that one stands, nothing written`); return null; }
   const file = keptFile(sockFile);
   let why = null, landed = false;
   try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
   if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[exit] ${sockFile}: its record of an exit after the vendor's error could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
   if (keepStopped(sockFile, kept, rid) === sockFile) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (an end on purpose) — that one stands`); return null; }
   return kept;
+}
+/** B-882d (主开发 r7701 (2)) — AT MOST ONCE, WHATEVER HAPPENS TO THE HUB: the wake road MARKS the kept record of an exit after the vendor's
+ *  error as started (`on`), durably, BEFORE its one start, and takes the mark back when no start happened. `key` = backend:id (the wake
+ *  road's own). THE STORE WRITER, awaited to its landing. → true when it landed (false: nothing to mark, or not on disk — said) */
+async function markAfterErrorStart(key, on = true) {
+  await loadKept();
+  const e = keptStopped.get(String(key || ''));
+  if (!e || !e.meta || e.meta.stopReason !== STOP_EXITED_AFTER_ERROR) return false;
+  const marked = afterErrorMarked(e.meta, on);
+  const file = keptFile(e.sockFile);
+  let why = null, landed = false;
+  try { landed = (await keepCopy(file, marked, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }
+  if (!landed) { console.warn(`[exit] ${e.sockFile}: its record's start mark could not be ${on ? 'written' : 'taken back'} (${why || 'not on disk within its bound'})`); return false; }
+  if (keptStopped.get(String(key)) === e) e.meta = marked;
+  return true;
 }
 async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
   const id = resumeIdOf(meta);
@@ -748,6 +805,7 @@ async function stoppedSessions() {
     rows.push({ backend: m.backend || 'claude', sessionId: e.id, backendSessionId: e.id, cwd: m.cwd || '', name: m.name || '', mode: m.mode || 'terminal', status: 'stopped',
       startedAt: m.stoppedAt || m.createdAt || 0, stoppedAt: m.stoppedAt || null, stopReason: m.stopReason || STOP_DEAD_SOCKET, accountId: m.accountId || (accountBoundOf(m.backend) ? 'subscription' : null), kept: e.sockFile,
       ...(m.endedBy && typeof m.endedBy === 'object' ? { endedBy: m.endedBy } : {}), // lane end-obeys-verdict: who ended it on purpose
+      ...(m.stopReason === STOP_EXITED_AFTER_ERROR && m.afterError && typeof m.afterError === 'object' ? { afterError: { count: Number.isInteger(m.afterError.count) ? m.afterError.count : null, started: Number(m.afterError.startedAt) > 0, error: String(m.afterError.error || '').slice(0, 300) } } : {}), // B-882d r7701 (3): the row's sentence, from the record
       ...(m.host ? { host: m.host } : {}), // its MACHINE: a paired machine's conversation is never listed as a local row (a resume goes there)
       ...(m.nameExplicit === true && m.name ? { nameExplicit: true, webuiName: m.name } : {}), // THE NAME LADDER: a GIVEN name is rung ② (src/session-name.js); a default is not
       ...(k.startsWith('sock:') ? { forkPending: true } : {}) }); // a pending fork's copy: kept and listed here, but `id` is its PARENT's — no sidebar row (routes/sessions)
@@ -1896,12 +1954,13 @@ async function readoptOrphanKeeperSessions() {
 }
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
+  liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
     stoppedSessions, keptRecordOf, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
-    consumeKeptOf, keepExitedAfterError }; // B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
+    consumeKeptOf, keepExitedAfterError, markAfterErrorStart }; // B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
 }
 // B-cd4b (round wzvgb5033, the MUST): WHAT A SURVIVOR WROTE BETWEEN THE RESTORE'S READ AND ITS ATTACH. A dtach master DROPS what it
 // reads while no client is attached (bridge-watch.js, measured). At the release the read and the attach ran in ONE turn; with the
@@ -1970,5 +2029,6 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
 const API_KEY_SOURCE = 'apiKeySource":"';
 function lastApiKeySource(text) { const k = text.lastIndexOf(API_KEY_SOURCE); if (k < 0) return null; const m = /^apiKeySource":"([^"]*)"/.exec(text.slice(k, k + 200)); return m ? m[1] : null; }
 module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
-  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf,   // B-882d: an exit after the vendor's error
-  keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)) }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
+  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
+  keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
+  markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)) }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)

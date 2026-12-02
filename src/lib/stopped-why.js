@@ -12,7 +12,7 @@ const rowFor = (rows, backend, id) => (rows || []).find((s) => s && (s.backend |
 
 /** Remember the stopped rows' reasons from a /api/sessions list (layout restoreState reads one at boot). */
 export function noteStoppedRows(rows) {
-  for (const r of rows || []) if (r && r.status === 'stopped' && r.stopReason) seen.set(keyOf(r.backend, r.backendSessionId || r.sessionId), { reason: r.stopReason, at: r.stoppedAt || null, endedBy: r.endedBy || null });
+  for (const r of rows || []) if (r && r.status === 'stopped' && r.stopReason) seen.set(keyOf(r.backend, r.backendSessionId || r.sessionId), { reason: r.stopReason, at: r.stoppedAt || null, endedBy: r.endedBy || null, afterError: r.afterError || null });
 }
 /** The sentence for a stop reason — '' for none (a conversation simply not running) or one this build does not word.
  *  `ended` (lane end-obeys-verdict, majordomo piece 3): an end on purpose says WHO and when — an agent by its name, a person
@@ -21,6 +21,16 @@ export function stoppedWhyText(reason, row = null) {
   // B-87fd (主开发 r5961): the POOL's restart keeps a restart's record (its endedBy kind 'restart') — the server was up; its resume did not start
   if (reason === 'dead-socket-at-boot') return row && row.endedBy && row.endedBy.kind === 'restart' ? t('Its pool restarted it to move it to another account, and its resume did not start.') : t('Its process ended while the server was down.');
   if (reason === 'process-gone') return t('Its process ended outside VibeSpace.');   // r6510: the re-attach ladder's end (src/server/boot-restore.js STOP_PROCESS_GONE)
+  // B-882d (主开发 r7701 (3)): an Antigravity conversation that stopped after the vendor's error — what happens next, from ITS RECORD: a first
+  // stop (count 1, not yet started by a delivery) may be started once by a message waiting for it; one already started, or stopped again
+  // before any turn of it ended well, waits for the person's Resume; a count the record does not state promises nothing
+  if (reason === 'exited-after-error') {
+    const a = row && row.afterError && typeof row.afterError === 'object' ? row.afterError : null;
+    const error = String((a && a.error) || '').slice(0, 300);
+    if (a && (a.started === true || (Number.isInteger(a.count) && a.count >= 2))) return t('Stopped again after the vendor\'s error before any turn of it ended well — only your Resume starts it.');
+    if (a && a.count === 1) return t('Stopped after the vendor\'s error: «{error}». A message waiting for it may start it once.', { error });
+    return t('Stopped after the vendor\'s error: «{error}». Resume it to continue.', { error });
+  }
   if (reason === 'ended') {
     const by = row && row.endedBy && typeof row.endedBy === 'object' ? row.endedBy : null;
     const time = row && row.stoppedAt ? stampAt(Number(row.stoppedAt)) : '';
@@ -63,8 +73,8 @@ export function stoppedWhyFor(backend, id, rows) {
   if (r && r.status !== 'stopped') { seen.delete(k); return ''; } // it runs again: the boot's reason is spent
   // the row's own reason first; the remembered one only for THAT stop (r2: a later stop for another reason is never worded
   // «ended while the server was down» for the page's life)
-  if (r) return stoppedWhyText(r.stopReason || (was && was.at && r.stoppedAt === was.at ? was.reason : null), r.stopReason ? r : { stoppedAt: was && was.at, endedBy: was && was.endedBy });
-  return stoppedWhyText(was ? was.reason : null, was ? { stoppedAt: was.at, endedBy: was.endedBy } : null);
+  if (r) return stoppedWhyText(r.stopReason || (was && was.at && r.stoppedAt === was.at ? was.reason : null), r.stopReason ? r : { stoppedAt: was && was.at, endedBy: was && was.endedBy, afterError: was && was.afterError });
+  return stoppedWhyText(was ? was.reason : null, was ? { stoppedAt: was.at, endedBy: was.endedBy, afterError: was.afterError } : null);
 }
 /** The account a conversation's row names (a kept meta's, the agy index's account root) — a resume nobody gave an account
  *  goes there, never to the harness's default (the conversation lives in that account's store). undefined = no row says. */

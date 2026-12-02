@@ -29,11 +29,16 @@
 //     list; at 1280 and 390 px the line wraps inside the dialog, nothing sideways; a chat's model menu (a real press on
 //     its model chip) says the same line over the reported rows and offers the Refresh row. Round 2 law E: a SAVED default the
 //     report does not list stays selected under Default, said «… — not in Antigravity’s report».
+//   ⑦ B-882d (主开发 r7697 / r7701): an Antigravity conversation STOPPED AFTER THE VENDOR's ERROR, en then zh — REAL: the fake agy's
+//     NOT_FOUND then its own exit 3 behind the real wrapper ⇒ ONE notice worded by the page (no promise of a start), the hub's kept record
+//     on disk, the stopped row and the window's bar sentence from it; PLANTS, said: the wake row (the row's `waiting` + start mark handed
+//     to the bar's own renderer) and the one start's line (the hub's line shape handed to the composer's own setResumedBy). Its pictures:
+//     the kit's shots folder (VS_UI_SHOTS_DIR) ⇒ agy-status-bar-chrome/agy-after-error-*.png, agy-stopped-again-*.png, agy-started-once-*.png.
 // PNG: $VS_AGY_BAR_PNG (the bar after ①); $VS_READ_CARDS_DIR ⇒ agy-read.png, claude-read-open.png, agy-read-control.png (④); $VS_AGY_MODELS_PNG_DIR ⇒ ns-1280.png, ns-390.png, chat-menu.png (⑥). Run: node scripts/test-agy-status-bar-chrome.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
@@ -404,6 +409,68 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   await evalJs(`app.hideDialogs(); true`); // the app's own close: the overlay goes with the dialog (a press must reach the chat)
   await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
+  // ⑦ B-882d (主开发 r7697 / r7701 (6)): AN ANTIGRAVITY CONVERSATION THAT STOPPED AFTER THE VENDOR's ERROR — en, then zh (a reload into the
+  // other language, a conversation of its own). REAL: the notice (the fake agy's NOT_FOUND then its own exit 3, behind the real wrapper, on
+  // this hub), the kept record on disk, the stopped row and the bar's sentence from it. PLANTS, said: the wake row (the row's `waiting` and
+  // its start mark — the hub's facts after a start and a second stop — handed to the page's own renderer) and the one start's line (the
+  // hub's line shape, src/delivery-wake.js resumedLine, handed to the composer's own setResumedBy): no delivery runs in this suite
+  console.log('⑦ B-882d: stopped after the vendor\'s error — the notice and the row\'s sentence (REAL), the wake row and the one start\'s line (PLANTS)');
+  const ZH = (await import(pathToFileURL(path.join(repo, 'src/lib/i18n-zh.js')).href)).default;
+  const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (_, k) => (p[k] != null ? String(p[k]) : `{${k}}`));
+  const NF = 'NOT_FOUND (code 404): Requested entity was not found.';
+  const K = { notice: "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.", once: "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.",
+    again: "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.", waiting: '{n} notices are waiting — not resumed: {why}',
+    refused: "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself", started: "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it" };
+  const say = (lang, k, p = {}) => fill(lang === 'zh' ? (ZH[K[k]] || `«no zh row for ${K[k]}»`) : K[k], p);
+  const findStopped = (dir) => { const out = []; const walk = (d, depth) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 2) walk(f, depth + 1); else if (e.name.endsWith('.json.stopped')) out.push(f); } }; walk(dir, 0); return out; };
+  const recordOf = (bsid) => { for (const f of findStopped(path.join(wt, 'data'))) { try { const m = JSON.parse(fs.readFileSync(f, 'utf8')); if (m.backendSessionId === bsid && m.stopReason === 'exited-after-error') return m; } catch { } } return null; };
+  const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i > 0 ? process.argv[i + 1] : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'agy-status-bar-chrome') : null; })();
+  const shotView = async (sidVar, name) => {
+    if (!SHOTS) return;
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const r = await evalJs(`(() => { const v = ${viewOf(sidVar)}; const c = v && v._container; if (!c) return null; const b = c.getBoundingClientRect(); return { x: Math.max(0, b.left), y: Math.max(0, b.top), w: b.width, h: b.height }; })()`);
+    if (!r || !r.w || !r.h) return;
+    const s = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: r.x, y: r.y, width: Math.min(r.w, 1500), height: Math.min(r.h, 900), scale: 1 } });
+    fs.writeFileSync(path.join(SHOTS, name), Buffer.from(s.data, 'base64'));
+  };
+  const afterErrorScene = async (lang) => {
+    const sv = `__nf_${lang}`, st = `__st_${lang}`;
+    const sid = await createChat(sv, { cwd: CWD, name: `agy-notfound-${lang}`, mode: 'chat', backend: 'antigravity', model: 'gemini-4-argon-high' });
+    check(`⑦ ${lang}: an Antigravity chat (the fake agy behind the real agy-wrapper)`, !!sid);
+    if (!sid) return;
+    // the PREMISE, as a fact: the window learned its conversation's id (the sidebar's backfill of its spec, app.js) — the bar finds its row by it
+    const known = await waitFor(`(() => { const v = ${viewOf(sv)}; const s = v && v.winInfo && v.winInfo._openSpec; return !!(s && s.backendSessionId); })()`, 20000);
+    check(`⑦ ${lang}: premise — the window knows its conversation's id before the turn (its spec, backfilled from the list)`, known === true);
+    liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'notfound please' }));
+    const NOTICE = say(lang, 'notice', { error: NF });
+    const got = await waitFor(`(() => { const v = ${viewOf(sv)}; if (!v) return null; const t = [...v._messageList.querySelectorAll('.chat-harness-notice .chat-system-text')].map((x) => x.textContent.trim()); return t.find((x) => x === ${JSON.stringify(NOTICE)}) || null; })()`, 25000);
+    const logWords = await evalJs(`(() => { const v = ${viewOf(sv)}; return !!v && [...v._messageList.querySelectorAll('.chat-msg')].some((e) => /agy-wrapper\\.log/.test(e.textContent)); })()`);
+    check(`⑦ ${lang}: REAL — the vendor's NOT_FOUND ended the turn and agy exited 3 by itself: ONE notice, worded by the page from the wrapper's facts: 「${NOTICE}」 — no promise of a start, no «see agy-wrapper.log»`, got === NOTICE && logWords === false, { got, logWords });
+    const bsid = await evalJs(`(() => { try { return ${viewOf(sv)}._getSessionIds().backendSessionId || null; } catch { return null; } })()`);
+    let rec = null; for (let i = 0; i < 100 && !rec; i++) { rec = bsid ? recordOf(bsid) : null; if (!rec) await sleep(100); }
+    check(`⑦ ${lang}: REAL — the hub kept its record on disk (exited-after-error, the vendor's words, count 1, not started)`, !!rec && rec.afterError && rec.afterError.count === 1 && !rec.afterError.startedAt && /NOT_FOUND/.test(rec.afterError.error), rec && rec.afterError);
+    const ONCE = say(lang, 'once', { error: NF });
+    const note = await waitFor(`(() => { const v = ${viewOf(sv)}; const n = v && v._resumeBar && v._resumeBar.querySelector('.chat-resume-note'); return n && n.textContent.startsWith(${JSON.stringify(ONCE)}) ? n.textContent : null; })()`, 25000);
+    check(`⑦ ${lang}: REAL — the stopped row reached the page and the window's bar says its ONE sentence from the record: 「${ONCE}」`, typeof note === 'string' && note.startsWith(ONCE), note);
+    await shotView(sv, `agy-after-error-${lang}.png`);
+    // PLANT (said): the hub's facts after the one start and a second stop — the row MARKED started, ONE message waiting refused «stopped again»
+    const AGAIN = say(lang, 'again'), WAIT = say(lang, 'waiting', { n: 1, why: say(lang, 'refused') });
+    const planted = await evalJs(`(() => { const v = ${viewOf(sv)}; const r = (app.sidebar._allSessions || []).find((x) => x && x.backend === 'antigravity' && x.backendSessionId === ${JSON.stringify(bsid)} && x.status === 'stopped'); if (!v || !r) return null; r.afterError = { ...(r.afterError || {}), started: true }; r.waiting = { n: 1, code: 'stopped_again' }; v._refreshResumeNote(); const n = v._resumeBar.querySelector('.chat-resume-note'); const w = n.querySelector('.chat-resume-waiting'); return { head: n.firstChild ? n.firstChild.nodeValue : '', wait: w ? w.textContent : null }; })()`);
+    check(`⑦ ${lang}: PLANT — the wake row, drawn by the page's own bar from the hub's facts: 「${AGAIN}」 and 「${WAIT}」`, !!planted && planted.head.startsWith(AGAIN) && planted.wait === WAIT, planted);
+    await shotView(sv, `agy-stopped-again-${lang}.png`);
+    // PLANT (said): the one start's line on a live conversation's composer — the hub's line shape handed to its own setResumedBy
+    const sid2 = await createChat(st, { cwd: CWD, name: `agy-started-${lang}`, mode: 'chat', backend: 'antigravity', model: 'gemini-4-argon-high' });
+    const line = sid2 ? await waitFor(`(() => { const v = ${viewOf(st)}; if (!v || !v._chatInput) return null; v._chatInput.setResumedBy({ key: ${JSON.stringify(K.started)}, params: { what: 'lane-a' }, at: Date.now(), afterError: true }); const el = v._container.querySelector('.chat-resumed-line'); return el && !el.hidden ? el.textContent : null; })()`, 15000) : null;
+    const tail = say(lang, 'started', { what: 'lane-a', when: '\u0000' }).split('\u0000')[1];
+    check(`⑦ ${lang}: PLANT — the one start's line, drawn by the composer's own renderer: «…${tail}»`, typeof line === 'string' && line.endsWith(tail) && line.length > tail.length, line);
+    await shotView(st, `agy-started-once-${lang}.png`);
+  };
+  await afterErrorScene('en');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}` });
+  await cdp('Page.reload', {});
+  await waitApp();
+  await sleep(800);
+  await afterErrorScene('zh');
   check('no page error on the way', pageErrors.length === 0, pageErrors);
 } catch (e) {
   failed++; console.error('✗ threw: ' + (e && e.stack || e));

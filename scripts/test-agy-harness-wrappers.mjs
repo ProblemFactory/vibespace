@@ -133,7 +133,7 @@ function startWrapper({ env = {}, wrapper = WRAPPER, dir: inDir = null } = {}) {
 const bba6Lane = (async () => {
   const src = fs.readFileSync(WRAPPER, 'utf8');
   const mutant = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-bba6-${name}.js`); fs.writeFileSync(f, anchored(src, anchor, to, `B-bba6 ${name}`)); return f; };
-  const NO_WAIT = mutant('nowait', '    if (errEnded) { childExited(code, signal); return; }\n    log(`agy exited', '    { childExited(code, signal); return; }\n    log(`agy exited');
+  const NO_WAIT = mutant('nowait', '    if (errEnded && outEnded) { childExited(code, signal); return; }\n    log(`agy exited', '    { childExited(code, signal); return; }\n    log(`agy exited');   // B-882d r7701 (5): the wait is for BOTH streams now — the defect built whole: no wait at all
   const NO_BOUND = mutant('nobound', '    t = setTimeout(go, ERR_TAIL_MS);\n', '    t = null;\n');
   const NO_END_FLUSH = mutant('noendflush', "  child.stderr.on('end', () => { errEnded = true; log('agy stderr ended'); flushErr(); });\n", "  child.stderr.on('end', () => { errEnded = true; log('agy stderr ended'); });\n");
   const NO_LATE = mutant('nolate', '  if (stoppedChild(from)) { lateError(line, from); return; }', '  if (stoppedChild(from)) { return; }');
@@ -142,7 +142,7 @@ const bba6Lane = (async () => {
   const NO_RUN_GUARD = mutant('norunguard', '    if (!child && !restarting && !shuttingDown && !childEnding) startChild();', '    if (!child && !restarting && !shuttingDown) startChild();');
   const NO_ONCE = mutant('noonce', '  lateErrorOf.delete(from);\n', '');
   const SERVED_LATE = mutant('servedlate', "notice('error', `Antigravity: ${said}`, 'agy-error', served ? { servedModel: served } : {});", "notice('error', `Antigravity: ${said}`, 'agy-error', servedField());");
-  const NO_ENDING_MARK = mutant('noendingmark', '    childEnding = mine;\n    if (errEnded) { childExited(code, signal); return; }\n', '    if (errEnded) { childExited(code, signal); return; }\n');
+  const NO_ENDING_MARK = mutant('noendingmark', '    childEnding = mine;\n    if (errEnded && outEnded) { childExited(code, signal); return; }\n', '    if (errEnded && outEnded) { childExited(code, signal); return; }\n');
   const NO_INIT_META = mutant('noinitmeta', '    scheduleMeta();   // the init\'s facts are WRITTEN by the init', '    void 0;   // the init\'s facts are WRITTEN by the init');
   const NO_QUIET = mutant('noquiet', '  if (!said || /interrupt|cancel/i.test(said)) return;', '  if (!said) return;');
   const wlog = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
@@ -1353,15 +1353,18 @@ for (const [n, c, e] of await fixes2) ok(n, verdictOf(c), e);
 console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended its turn (NOT_FOUND, exit 3) — the fact and its words');
 {
   // the REPORTED shape (主开发 r7552): the stand-in's `notfound` — an AGY_ERROR NOT_FOUND (404) line, a result ERROR, then agy EXITS 3 300 ms later
-  const scene = async (wrapper, exitCode = 3) => {
-    const w = startWrapper({ wrapper, env: { AGY_STUB_NOTFOUND_EXIT: String(exitCode) } });
+  // r7701 (5): `how` — the end a person or the hub caused is never the vendor's: 'shutdown' stops the WRAPPER once the error turn ended (agy
+  // then ends 3 at its stdin's end, its SIGTERM ignored); `env` — the stand-in's other ends (a signal, exit 2); `text` — the last-line shape
+  const scene = async (wrapper, exitCode = 3, { env = {}, how = null, text = 'notfound please' } = {}) => {
+    const w = startWrapper({ wrapper, env: { AGY_STUB_NOTFOUND_EXIT: String(exitCode), ...(how === 'shutdown' ? { AGY_STUB_NOTFOUND_DELAY_MS: '60000', AGY_STUB_EXIT_DELAY_MS: '1', AGY_STUB_EOF_EXIT_CODE: '3' } : {}), ...env } });
     try {
       await w.until(() => w.find('session'), 8000, 'session');
-      w.send({ type: 'chat-input', text: 'notfound please', msgId: 'nf1' });
+      w.send({ type: 'chat-input', text, msgId: 'nf1' });
+      if (how === 'shutdown') { await w.until(() => w.find('prompt_end'), 8000, 'the error turn ended'); try { w.child.kill('SIGTERM'); } catch { } }
       await w.until(() => w.exited, 8000, 'the wrapper ends with its agy');
       await w.until(() => w.closed, 4000, 'its records whole').catch(() => null);
       let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { meta = null; }
-      return { code: w.exited.code, end: w.find('prompt_end'), after: w.all('notice', (r) => r.noticeKind === 'agent-exited-after-error'), logNotice: w.all('notice', (r) => /see agy-wrapper\.log/.test(String(r.text || ''))), meta: meta && meta.endedAfterError ? meta.endedAfterError : null };
+      return { code: w.exited.code, end: w.find('prompt_end'), after: w.all('notice', (r) => r.noticeKind === 'agent-exited-after-error'), logNotice: w.all('notice', (r) => /see agy-wrapper\.log/.test(String(r.text || ''))), exit2: w.all('notice', (r) => /\(exit 2\)/.test(String(r.text || ''))), meta: meta && meta.endedAfterError ? meta.endedAfterError : null };
     } finally { await w.stop(); }
   };
   const srcW = fs.readFileSync(WRAPPER, 'utf8');
@@ -1374,6 +1377,26 @@ console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended 
       && real.after.length === 1 && !!a && a.afterError && /NOT_FOUND/.test(a.afterError.error) && String(a.afterError.code) === '3' && real.logNotice.length === 0, real);
   ok('a CLEAN exit (0) after the same error ended its turn writes no such fact and says no such notice (the release\'s road)', clean.code === 0 && !clean.meta && clean.after.length === 0, clean);
   ok('RED (the release, a copy with no fact): the same scene leaves no endedAfterError in the meta and says «see agy-wrapper.log»', red.code === 3 && !red.meta && red.after.length === 0 && red.logNotice.length === 1, red);
+  // r7701 (5): EACH EXCLUSION has its leg and its red — an end a person or the hub caused is never the vendor's; and the result line that
+  // is agy's last bytes with no newline still reaches the judgement (the end is judged after BOTH streams ended)
+  const cut = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-b882d-${name}.js`); fs.writeFileSync(f, anchored(srcW, anchor, to, `B-882d ${name}`)); return f; };
+  const EXCL = '    const afterError = !!turnErrorEnd && (!cur || !cur.heard) && !shuttingDown && !authFailed && !signal && code != null && code !== 0 && code !== 2;';
+  const NO_TWO = cut('notwo', EXCL, EXCL.replace(' && code !== 2;', ';'));
+  const NO_SIGNAL = cut('nosignal', EXCL, EXCL.replace(' && !signal && code != null', ''));
+  const NO_SHUTDOWN = cut('noshutdown', EXCL, EXCL.replace(' && !shuttingDown', ''));
+  const NO_TAIL = cut('notail', "  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } });",
+    "  child.stdout.on('end', () => { outEnded = true; outBuf = Buffer.alloc(0); });");
+  const SIG = { env: { AGY_STUB_NOTFOUND_SIGNAL: 'SIGTERM' } }, TAIL = { text: 'notfoundtail please' };
+  const [two, twoR, sig, sigR, down, downR, tail, tailR] = await Promise.all([scene(WRAPPER, 2), scene(NO_TWO, 2), scene(WRAPPER, 3, SIG), scene(NO_SIGNAL, 3, SIG),
+    scene(WRAPPER, 3, { how: 'shutdown' }), scene(NO_SHUTDOWN, 3, { how: 'shutdown' }), scene(WRAPPER, 3, TAIL), scene(NO_TAIL, 3, TAIL)]);
+  ok('EXIT 2 after the error (its own words: a message it does not take) is no vendor\'s end: no fact, the exit-2 notice — RED (a copy without «code !== 2»): the fact is written',
+    !two.meta && two.after.length === 0 && two.exit2.length === 1 && !!twoR.meta && twoR.after.length === 1, { two, twoR });
+  ok('a SIGNAL after the error (an outside kill) is no vendor\'s end: no fact — RED (a copy without the signal clause): the fact is written',
+    !sig.meta && sig.after.length === 0 && !!sigR.meta && sigR.after.length === 1, { sig, sigR });
+  ok('a SHUTDOWN of the wrapper after the error turn (the hub\'s own end; agy exits 3 at its stdin\'s end) is no vendor\'s end: no fact — RED (a copy without «!shuttingDown»): the fact is written',
+    down.code !== null && !down.meta && down.after.length === 0 && !!downR.meta && downR.after.length === 1, { down, downR });
+  ok('the RESULT as agy\'s LAST stdout bytes with no newline, then exit 3 at once: the fact is written (the end judged after BOTH streams ended, the last line handed on) — RED (a copy whose stdout end hands nothing on): no fact',
+    tail.code === 3 && !!tail.meta && /NOT_FOUND/.test(tail.meta.error) && tail.after.length === 1 && !tailR.meta && tailR.after.length === 0, { tail, tailR });
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');

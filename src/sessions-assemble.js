@@ -67,7 +67,7 @@ function mergeKeptStopped(rows, kept) {
     const given = k.nameExplicit === true && !!k.name;
     Object.assign(r, { stopReason: k.stopReason, stoppedAt: k.stoppedAt, kept: k.kept, name: given ? k.name : (r.name || k.name), accountId: r.accountId || k.accountId || null, mode: r.mode || k.mode,
       ...(given ? { nameExplicit: true, webuiName: k.name } : {}),
-      ...(k.endedBy ? { endedBy: k.endedBy } : {}), ...(k.host && !r.host ? { host: k.host } : {}) }); // lane end-obeys-verdict: who ended it on purpose, and its machine, join the merge
+      ...(k.endedBy ? { endedBy: k.endedBy } : {}), ...(k.afterError ? { afterError: k.afterError } : {}), ...(k.host && !r.host ? { host: k.host } : {}) }); // lane end-obeys-verdict: who ended it on purpose, and its machine, join the merge (B-882d r7701 (3): its record's count and start mark — the row's sentence)
   }
   return rows;
 }

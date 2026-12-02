@@ -322,6 +322,10 @@ function startChild() {
     let i;
     while ((i = outBuf.indexOf(10)) !== -1) { const line = outBuf.subarray(0, i).toString('utf8').trim(); outBuf = outBuf.subarray(i + 1); if (line) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(line, mine); } }
   });
+  // B-882d (主开发 r7701 (5)): the turn's RESULT is on STDOUT — the end is judged only after BOTH streams ended (the exit can come before
+  // either is read out on a held loop); agy's LAST stdout line may carry no newline: the pipe's end hands it on, as stderr's does
+  let outEnded = false;
+  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } });
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
     errBuf += chunk;
@@ -351,7 +355,7 @@ function startChild() {
     if (cur && !cur.dispatched) peerBack(cur, `Antigravity exited (${signal || code}) before it was delivered`); // its handler never answers now
     if (afterError) {
       meta.endedAfterError = { error: said, code, at: Date.now() };
-      notice('error', `Antigravity stopped after the vendor's error («${said}»). Resume it to continue — a message waiting for it may start it once.`, 'agent-exited-after-error', { afterError: { error: said, code } });
+      notice('error', `Antigravity stopped after the vendor's error («${said}»). Resume it to continue.`, 'agent-exited-after-error', { afterError: { error: said, code } });
     } else if (!shuttingDown && !authFailed) {
       if (code === 2) notice('error', 'Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.', 'agent-exited');
       else if (!markReadyDone || code) notice('error', `Antigravity exited (${signal ? 'signal ' + signal : 'exit code ' + code}) — see agy-wrapper.log. Resume the conversation to continue.`, 'agent-exited');
@@ -366,12 +370,14 @@ function startChild() {
     // one just before the exit); 'exit' can come BEFORE the stderr pipe's end — the last words are read first (a sign-in
     // line decides the exit's own words), at most ERR_TAIL_MS
     childEnding = mine;
-    if (errEnded) { childExited(code, signal); return; }
-    log(`agy exited (${signal || code}) — its last stderr words are read first (at most ${ERR_TAIL_MS} ms)`);
+    if (errEnded && outEnded) { childExited(code, signal); return; }
+    log(`agy exited (${signal || code}) — its last ${!outEnded ? (!errEnded ? 'stdout and stderr' : 'stdout') : 'stderr'} words are read first (at most ${ERR_TAIL_MS} ms)`);
     let once = false, t = null;
     const go = () => { if (once) return; once = true; clearTimeout(t); flushErr(); childExited(code, signal); };
+    const both = () => { if (errEnded && outEnded) go(); };
     t = setTimeout(go, ERR_TAIL_MS);
-    mine.stderr.once('end', go);
+    mine.stderr.once('end', both);
+    mine.stdout.once('end', both);
   });
 }
 

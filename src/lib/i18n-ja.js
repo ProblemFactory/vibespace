@@ -16342,7 +16342,10 @@ export default {
   "{n} notices are waiting — not resumed: {why}": "{n} 件の通知が待っています — 再開しませんでした：{why}",
   "it was ended on purpose, and none of them may resume it": "意図的に終了されており、どれも再開を許可されていません",
   "how it ended is not known": "どのように終了したか分かりません",
-  "Antigravity stopped after the vendor's error: «{error}». Resume it to continue — a message waiting for it may start it once.": "Antigravity はベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます——待っているメッセージで一度だけ起動することがあります。", // B-882d (lane nl-mounts, r7552)
+  "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.": "Antigravity はベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
+  "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.": "ベンダーのエラーのあと停止しました：「{error}」。待っているメッセージで一度だけ起動することがあります。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
+  "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.": "ベンダーのエラーのあと、うまく終わったターンがないまま再び停止しました——起動できるのはあなたの「再開」だけです。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
+  "Stopped after the vendor's error: «{error}». Resume it to continue.": "ベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it": "{when} にベンダーのエラーのあと配信のため起動しました：{what} — 一度だけです。同じように再び停止した場合は、あなたの「再開」でのみ起動します", // B-882d (lane nl-mounts, r7552)
   "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself": "ベンダーのエラーで停止したあと、正常に終わったターンがないまま再び停止しました——ご自身で再開してください", // B-882d (lane nl-mounts, r7552)
   "the spend ceiling refused": "支出上限により拒否されました",

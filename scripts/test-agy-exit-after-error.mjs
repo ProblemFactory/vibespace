@@ -13,11 +13,18 @@
 //     count 2 through; THE GUARD: a spend probe that refuses ⇒ no start, its why; a restart's record and no record unchanged
 //  ⑤ THE WORDS on three surfaces in en / zh / ja (the notice, the window's line, the wake row), the sender's why; the exit rule
 //     unchanged for every harness (a Claude conversation's verdict; no widening)
+//  THE FOLLOW (主开发 r7701): ① the MODULE's door the teardown calls — RED: no live binding · ⑥ the REAL teardown (session-stdout's onExit)
+//     keeps the record — RED: no call · ⑦ the REAL start (src/server/delivery-wake.js) over the record: count 1 ⇒ the guard asked, ONE
+//     reopen, the record MARKED; a hub that was down at its second end (no teardown) ⇒ «stopped again», nothing asked — REDS: the
+//     pass-through cut (the record «not known»: the reported fault), no mark (it starts again) · ⑧ a restart's record never replaces it
+//     (RED: the old rank); a DEAD run's own fact raises the count (RED: not carried) · ⑨ the restore lists it as it is; the stopped row's
+//     sentence from its record; the chrome scene's premises, fast (the stand-in's notfound as a child; the notice through the manager)
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -65,6 +72,13 @@ console.log('① the record');
   const recR = await hr.br.keptRecordOf(KEY);
   const howR = D.endedHow(RL.keptFacts(recR, null).kept ? recR.meta : null);
   ok(!recR && howR.kind === 'unknown' && D.endedRule(howR).code === 'ended_unknown', 'RED (the release, a copy that keeps nothing): the conversation is «not known» to the wake road — the delivery waits', { howR });
+  // r7701 (1)(b): THE MODULE's DOOR — the one session-stdout's teardown calls — reaches the instance create() made
+  const doorOf = async (BRx, d) => { const hx = hub(BRx, d); const s0 = sessionOf(); const got = await quietly(() => BRx.keepExitedAfterError(s0.sockName, s0, `sess-${seq}`, ERR)); return { got: !!got, rec: await hx.br.keptRecordOf(KEY) }; };
+  const viaDoor = await doorOf(BRm, path.join(DIR, 'one-door'));
+  ok(viaDoor.got && !!viaDoor.rec && viaDoor.rec.meta.afterError.count === 1, 'THE MODULE\'s DOOR (the call the teardown makes) reaches the instance create() made: the record is kept', { got: viaDoor.got });
+  const NOBIND = MUT.load(BR_REL, anchored(BR_SRC, '  liveKeepExitedAfterError = keepExitedAfterError;', '  void 0;', 'no live binding'), 'nobind');
+  const viaRed = await doorOf(NOBIND, path.join(DIR, 'one-door-red'));
+  ok(!viaRed.got && !viaRed.rec, 'RED (a copy without the instance\'s live binding): the module\'s door answers null and keeps nothing — the reported fault back', viaRed);
 }
 
 console.log('② the count across the live run');
@@ -146,12 +160,14 @@ console.log('④ the wake road\'s rule');
   const rec = (count) => ({ stopReason: 'exited-after-error', stoppedAt: 5, afterError: { error: ERR.error, code: '3', count } });
   const h1 = D.endedHow(rec(1)), h2 = D.endedHow(rec(2)), hn = D.endedHow({ stopReason: 'exited-after-error', stoppedAt: 5, afterError: { error: ERR.error } });
   const r1 = D.endedRule(h1), r2 = D.endedRule(h2), rn = D.endedRule(hn);
-  ok(h1.kind === 'after_error' && r1.ok && r1.rule === 'after-error-once' && !r2.ok && r2.code === 'stopped_again' && /stopped again before any turn of it ended well/.test(r2.why) && /NOT_FOUND/.test(r2.why) && /resume it yourself/.test(r2.why)
+  ok(h1.kind === 'after_error' && r1.ok && r1.rule === 'after-error-once' && !r2.ok && r2.code === 'stopped_again' && /stopped again before any turn of it ended well/.test(r2.why) && !/NOT_FOUND/.test(r2.why) && /resume it yourself/.test(r2.why)
     && hn.kind === 'unknown' && rn.code === 'ended_unknown',
-    `count 1 ⇒ ONE start (${r1.rule}); count 2 ⇒ none, the sender reads «${r2.why}»; a record with no count is «not known», never guessed`, { r1, r2, rn });
+    `count 1 ⇒ ONE start (${r1.rule}); count 2 ⇒ none, the sender reads «${r2.why}» — the code's sentence, never the vendor's words (r7701 (4): words toward an agent); a record with no count is «not known», never guessed`, { r1, r2, rn });
+  const hm = D.endedHow({ ...rec(1), afterError: { ...rec(1).afterError, startedAt: 7 } }), rm = D.endedRule(hm);
+  ok(hm.started === true && !rm.ok && rm.code === 'stopped_again', 'r7701 (2): count 1 but MARKED started (the one start was made from it) ⇒ none — «stopped again», whatever road its run ended by', { hm, rm });
   const DW_REL = 'src/delivery-wake.js', DW_SRC = fs.readFileSync(path.join(REPO, DW_REL), 'utf8');
-  const LOOSE = MUT.load(DW_REL, anchored(DW_SRC, '    if (h.count === 1) return', '    if (h.count >= 1) return', 'every count starts it'), 'loose');
-  ok(LOOSE.endedRule(LOOSE.endedHow(rec(2))).ok === true, 'RED (a rule that lets every count through, a copy): the second exit after the vendor\'s error is started again — a restart repeated on a vendor refusal');
+  const LOOSE = MUT.load(DW_REL, anchored(DW_SRC, '    if (h.count === 1 && !h.started) return', '    if (h.count >= 1) return', 'every count starts it'), 'loose');
+  ok(LOOSE.endedRule(LOOSE.endedHow(rec(2))).ok === true && LOOSE.endedRule(LOOSE.endedHow({ ...rec(1), afterError: { ...rec(1).afterError, startedAt: 7 } })).ok === true, 'RED (a rule that lets every count through and reads no mark, a copy): the second exit after the vendor\'s error is started again — a restart repeated on a vendor refusal');
   const g = D.gate({ verdict: { ok: true }, ended: r1, identity: { key: 'acct-1' }, limit: { usable: true }, probe: { ok: false, reason: 'the spend ceiling refused this turn' } });
   const go = D.gate({ verdict: { ok: true }, ended: r1, identity: { key: 'acct-1' }, limit: { usable: true }, probe: { ok: true } });
   ok(!g.go && g.code === 'spend' && /spend ceiling/.test(g.why) && go.go === true && go.rule === 'after-error-once', 'THE GUARD: the one start passes every gate a wake passes — a spend probe that refuses ⇒ no start, its why said; all gates pass ⇒ it goes (its rule named)', { g, go });
@@ -163,24 +179,189 @@ console.log('④ the wake road\'s rule');
 
 console.log('⑤ the words, three surfaces, three languages; the exit rule unchanged');
 {
-  const KEYS = ["Antigravity stopped after the vendor's error: «{error}». Resume it to continue — a message waiting for it may start it once.",
+  const KEYS = ["Antigravity stopped after the vendor's error: «{error}». Resume it to continue.",
     "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it",
-    "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself"];
+    "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself",
+    "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.",
+    "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.",
+    "Stopped after the vendor's error: «{error}». Resume it to continue."];
   const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
   const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
   const NW = src('src/lib/notice-words.js'), CI = src('src/lib/chat-input.js'), WG = src('src/lib/wake-grant-rows.js'), CR = src('src/lib/chat-renderers.js'), AM = src('src/acp-message-manager.js');
-  const used = (k) => [NW, CI, WG].some((s) => s.includes(k.replace(/'/g, "\\'")));
-  ok(KEYS.every((k) => zh[k] && ja[k] && used(k)) && zh[KEYS[0]].includes('{error}') && ja[KEYS[0]].includes('{error}'), 'the three sentences (the notice, the window\'s line, the wake row) stand in en, zh and ja, each used by its page door', KEYS.map((k) => [!!zh[k], !!ja[k], used(k)]));
+  const SWsrc = src('src/lib/stopped-why.js');
+  const used = (k) => [NW, CI, WG, SWsrc].some((s) => s.includes(k.replace(/'/g, "\\'")));
+  ok(KEYS.every((k) => zh[k] && ja[k] && used(k)) && zh[KEYS[0]].includes('{error}') && ja[KEYS[0]].includes('{error}'), 'the sentences (the notice, the window\'s line, the wake row, the stopped row\'s three — r7701 (3)) stand in en, zh and ja, each used by its page door', KEYS.map((k) => [!!zh[k], !!ja[k], used(k)]));
   const tFill = (dict) => (k, p) => String(dict ? dict[k] || k : k).replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`));
   const NWm = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
   const en = NWm.afterErrorWords({ error: ERR.error }, tFill(null)), zw = NWm.afterErrorWords({ error: ERR.error }, tFill(zh));
-  ok(/NOT_FOUND \(code 404\)/.test(en) && /may start it once/.test(en) && /NOT_FOUND/.test(zw) && zw !== en, `the conversation's own notice, worded by the page: «${en}» / «${zw}»`);
+  ok(/NOT_FOUND \(code 404\)/.test(en) && !/start it once/.test(en) && /Resume it to continue\.$/.test(en) && /NOT_FOUND/.test(zw) && zw !== en, `r7701 (3): the conversation's own notice promises no start (the wrapper cannot know the count — the row says what happens next): «${en}» / «${zw}»`);
   ok(CR.includes("msg.noticeKind === 'agent-exited-after-error' && msg.content?.[0]?.afterError") && CR.includes('escHtml(afterErrorWords(msg.content[0].afterError, t))') && AM.includes("rec.noticeKind === 'agent-exited-after-error' && rec.afterError"),
     'the page draws that notice from the wrapper\'s facts (escaped: the vendor\'s words are another party\'s text)');
   const EF = require(path.join(REPO, 'src/exit-facts.js'));
   const claude = EF.unexpectedExitVerdict({ mode: 'chat', backend: 'claude', midTurn: true, facts: { code: 3 }, conversationId: 'c-1' });
   const agy = EF.unexpectedExitVerdict({ mode: 'chat', backend: 'antigravity', midTurn: false, facts: { code: 3 }, conversationId: CID });
   ok(claude.action === 'respawn' && !agy.unexpected && agy.why === 'backend:antigravity', 'THE EXIT RULE UNCHANGED for every harness: a Claude conversation that dies mid-turn is started again as before; an Antigravity exit starts nothing by itself', { claude, agy });
+}
+
+console.log('⑥ THE ROAD, END TO END (主开发 r7701 (1)): the REAL teardown keeps the record');
+const SS_REL = 'src/server/session-stdout.js', SS_SRC = fs.readFileSync(path.join(REPO, SS_REL), 'utf8');
+const engineOf = (SSm, root, active) => SSm.create({ rootDir: root, BUFFERS_DIR: path.join(root, 'buffers'), META_DIR: path.join(root, 'meta'),
+  DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: active, engine: {}, checkClaudeGoalStatus: () => { },
+  broadcastToSession: () => { }, broadcastActiveSessions: () => { }, noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { },
+  daemonPtyShim: (x) => x, agentEnv: () => process.env, sbSeenFirst: () => { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
+  getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
+const factWait = async (fn, ms) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v || Date.now() - t0 > ms) return v; await new Promise((r) => setTimeout(r, 20)); } };
+{
+  const teardownOf = async (SSm, d, ms) => {
+    const h = hub(require(path.join(REPO, BR_REL)), d);   // the instance the module's door reaches (the last one create() made)
+    const active = new Map(), eng = engineOf(SSm, d, active);
+    const id = `sess-td-${++seq}`, wfile = path.join(d, 'buffers', id + '.json');
+    fs.writeFileSync(wfile, JSON.stringify({ pid: 49900 + seq, childExitCode: 3, endedAfterError: { ...ERR } }));   // the wrapper's own fact (data/bin/agy-wrapper.js)
+    let exitCb = null;
+    const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+    const session = { ...sessionOf(), clients: new Map(), buffer: '', socketPath: null };
+    active.set(id, session);
+    await quietly(async () => { eng.setupSessionPty(session, id, duck, { cleanupOnExit: true }); exitCb({ exitCode: 3 }); });
+    const gone = await factWait(() => !fs.existsSync(wfile), 3000);   // the teardown ran (its wrapper files removed)
+    const rec = await quietly(() => factWait(() => h.br.keptRecordOf(KEY), ms));   // the record lands through the store writer, off that turn
+    return { gone: !!gone, rec: rec ? { reason: rec.meta.stopReason, count: rec.meta.afterError && rec.meta.afterError.count } : null };
+  };
+  const real = await teardownOf(require(path.join(REPO, SS_REL)), path.join(DIR, 'six'), 3000);
+  ok(real.gone && !!real.rec && real.rec.reason === 'exited-after-error' && real.rec.count === 1, 'the REAL teardown (session-stdout\'s onExit) of a conversation whose wrapper says «ended after the vendor\'s error» keeps its record, count 1 — through the module\'s door, to this hub\'s instance', real);
+  const NOCALL = MUT.load(SS_REL, anchored(SS_SRC, "require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError)", 'Promise.resolve(null)', 'the teardown keeps nothing'), 'nocall');
+  const red = await teardownOf(NOCALL, path.join(DIR, 'six-red'), 800);
+  ok(red.gone && !red.rec, 'RED (a session-stdout copy without the call): the teardown ran and no record is kept — the reported fault back', red);
+}
+
+console.log('⑦ the REAL start (src/server/delivery-wake.js) over the kept record — and a hub that was down at its second end');
+const DWS_REL = 'src/server/delivery-wake.js', DWS_SRC = fs.readFileSync(path.join(REPO, DWS_REL), 'utf8');
+const wakeOf = (DWm, h) => {
+  const R = { probes: 0, reopens: 0, lines: [], marks: [] };
+  const orch = DWm.create({
+    resumeLine: { submit: ({ payload }) => ({ ok: true, result: Promise.resolve().then(() => payload.run()) }) },
+    getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => ({ ok: true, claim: 'c-1' }), releaseWake: () => { }, handOverWake: async () => ({ ok: true, delivered: 1 }) }),
+    seams: {
+      keyOf: () => ({ sessionKey: KEY }), isArchived: () => false,
+      factsOf: async (key) => ({ ...RL.keptFacts(await h.br.keptRecordOf(key), null), goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w/proj' }),   // piece 4's REAL reader over the REAL record
+      rowOf: () => ({ headless: true, resumeContinues: 'goal' }),
+      reopen: async () => { R.reopens++; return { ok: true, sessionId: 'w-1' }; },
+      inboxOf: () => ({ open: true }),
+      noteResumed: (sid, line) => { R.lines.push(line); },
+      markAfterErrorStart: (k, on) => { R.marks.push(on); return h.br.markAfterErrorStart(k, on); },   // the wiring's seam over THIS instance
+    },
+    spendGuard: { authorize: () => { R.probes++; return { ok: true }; } },
+    identityOf: () => ({ key: 'slot-1', name: 'Personal' }),
+    quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1',
+    sleep: () => Promise.resolve(), log: () => { },
+  });
+  const wake = () => quietly(() => orch.onEndedWake(CID, { metas: [{ kind: 'peer' }], producers: ['groups'], fromName: 'lane-a', spendReason: 'peer-wake' }));
+  return { R, wake };
+};
+{
+  const scene = async (DWm, d, BRfresh = null) => {
+    const h1 = hub(require(path.join(REPO, BR_REL)), d);
+    await exitOnce(h1, sessionOf());
+    const w1 = wakeOf(DWm, h1);
+    const first = await w1.wake();
+    const rec1 = await h1.br.keptRecordOf(KEY);
+    // the started run ENDS while the hub is DOWN: no teardown runs — a NEW hub process over the same folders reads what is on disk
+    const h2 = hub(BRfresh || MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), d);
+    const w2 = wakeOf(DWm, h2);
+    const second = await w2.wake();
+    return { first: { outcome: first && first.outcome, rule: first && first.rule, probes: w1.R.probes, reopens: w1.R.reopens, marks: w1.R.marks, line: w1.R.lines[0] || null, marked: !!(rec1 && rec1.meta.afterError && rec1.meta.afterError.startedAt) },
+      second: { outcome: second && second.outcome, code: second && second.code, probes: w2.R.probes, reopens: w2.R.reopens } };
+  };
+  const g = await scene(require(path.join(REPO, DWS_REL)), path.join(DIR, 'seven'));
+  ok(g.first.outcome === 'delivered' && g.first.rule === 'after-error-once' && g.first.probes === 1 && g.first.reopens === 1 && g.first.marked && g.first.marks.join() === 'true' && !!g.first.line && g.first.line.afterError === true,
+    'count 1: the REAL start asks the guard once, MARKS the record (on disk) before it, reopens ONCE and hands the words over — the window\'s line «Started … after the vendor\'s error … once»', g.first);
+  ok(g.second.outcome === 'refused' && g.second.code === 'stopped_again' && g.second.probes === 0 && g.second.reopens === 0,
+    'AT MOST ONCE ACROSS A HUB THAT WAS DOWN (r7701 (2)): the started run ended while the hub was down (no teardown, no count raised) — the new hub reads the MARK: «stopped again», no guard asked, nothing reopened', g.second);
+  const NOPASS = MUT.load(DWS_REL, anchored(DWS_SRC, ', afterError: facts.afterError || null }', ' }', 'the pass-through cut'), 'nopass');
+  const p = await scene(NOPASS, path.join(DIR, 'seven-red-pass'));
+  ok(p.first.outcome === 'refused' && p.first.reopens === 0 && p.first.probes === 0, 'RED (a server copy without the record\'s afterError passed on): the count-1 record reads «not known» and nothing starts it — the reported fault back', p.first);
+  const NOMARK = MUT.load(DWS_REL, anchored(DWS_SRC, "    const once = g.rule === 'after-error-once';", '    const once = false;', 'no start mark'), 'nomark');
+  const m = await scene(NOMARK, path.join(DIR, 'seven-red-mark'));
+  ok(m.first.outcome === 'delivered' && m.second.outcome === 'delivered' && m.second.reopens === 1, 'RED (a server copy that marks nothing): after the hub that was down, the SAME record starts it again — a second billed start', { first: m.first.outcome, second: m.second });
+  // a record that already counts 2 (or is marked): nothing is asked, nothing starts
+  const h = hub(require(path.join(REPO, BR_REL)), path.join(DIR, 'seven-two'));
+  await exitOnce(h, sessionOf()); const live = sessionOf(); h.activeSessions.set('l-7', live); await quietly(() => h.br.stoppedSessions()); h.activeSessions.delete('l-7'); await exitOnce(h, live);
+  const w = wakeOf(require(path.join(REPO, DWS_REL)), h), r2 = await w.wake();
+  ok(r2 && r2.outcome === 'refused' && r2.code === 'stopped_again' && w.R.probes === 0 && w.R.reopens === 0 && w.R.marks.length === 0, 'count 2: refused «stopped again» — no guard asked, no mark, nothing reopened', { r2, R: w.R });
+}
+
+console.log('⑧ a restart\'s record never replaces it; a DEAD run\'s own fact raises the count');
+{
+  const restartOver = async (BRm, d) => {
+    const h1 = hub(require(path.join(REPO, BR_REL)), d);
+    await exitOnce(h1, sessionOf());
+    const s2 = sessionOf();   // a later boot's retire of a run of it that died while the hub was down, its wrapper saying nothing of the vendor
+    fs.writeFileSync(path.join(d, 'meta', s2.sockName + '.json.stopped'), JSON.stringify({ ...require(path.join(REPO, BR_REL)).keptMetaOfSession(s2, 'sess-r'), status: 'stopped', stoppedAt: Date.now() + 60000, stopReason: 'dead-socket-at-boot' }));
+    const h2 = hub(BRm, d);
+    const r = await quietly(() => h2.br.keptRecordOf(KEY));
+    return { reason: r && r.meta.stopReason, rule: D.endedRule(D.endedHow(r && r.meta)) };
+  };
+  const a = await restartOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), path.join(DIR, 'eight'));
+  ok(a.reason === 'exited-after-error' && a.rule.ok === true && a.rule.rule === 'after-error-once', 'a NEWER restart\'s record of the same conversation never replaces the record of the vendor\'s error: it stands (its count, its mark)', a);
+  const OLDRANK = MUT.load(BR_REL, anchored(BR_SRC, " : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);", ' : 0);', 'the old rank'), 'oldrank');
+  const ar = await restartOver(OLDRANK, path.join(DIR, 'eight-red'));
+  ok(ar.reason === 'dead-socket-at-boot', 'RED (the old rank, a copy): the restart\'s record replaces it — the wake road reads «restart» and would start it again', ar);
+  const deadOver = async (BRm, d) => {
+    const h1 = hub(require(path.join(REPO, BR_REL)), d);
+    await exitOnce(h1, sessionOf());
+    const s2 = sessionOf();   // the boot's retire of a dead run whose OWN wrapper said «ended after the vendor's error» (its first such record: count 1, dead)
+    const dead = require(path.join(REPO, BR_REL)).exitedAfterErrorRecordOf(require(path.join(REPO, BR_REL)).keptMetaOfSession(s2, 'sess-d'), ERR, 1, Date.now() + 60000);
+    dead.afterError.dead = true;
+    fs.writeFileSync(path.join(d, 'meta', s2.sockName + '.json.stopped'), JSON.stringify(dead));
+    const h2 = hub(BRm, d);
+    const r = await quietly(() => h2.br.keptRecordOf(KEY));
+    return { count: r && r.meta.afterError && r.meta.afterError.count, rule: D.endedRule(D.endedHow(r && r.meta)).code || 'go' };
+  };
+  const c = await deadOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), path.join(DIR, 'eight-dead'));
+  ok(c.count === 2 && c.rule === 'stopped_again', 'a DEAD run whose own wrapper said the same end, met by the earlier record: the count CARRIED and RAISED (2) — «stopped again»', c);
+  const NOCARRY = MUT.load(BR_REL, anchored(BR_SRC, '  const carried = afterErrorCarried(winner.meta, otherMeta);\n', '  return;\n', 'not carried'), 'nocarry');
+  const cr = await deadOver(NOCARRY, path.join(DIR, 'eight-dead-red'));
+  ok(cr.count === 1 && cr.rule === 'go', 'RED (a copy that carries no count): the dead run\'s record reads count 1 — a delivery would start it again', cr);
+  // r7701 (5): the outrank is asked BEFORE the write — an end on purpose on the SAME socket is never written over
+  const h = hub(require(path.join(REPO, BR_REL)), path.join(DIR, 'eight-same'));
+  const s0 = sessionOf();
+  await quietly(() => h.br.keepEnded(s0.sockName, require(path.join(REPO, BR_REL)).keptMetaOfSession(s0, 'sess-e'), { kind: 'person', actorId: null, name: null }, null));
+  const got = await exitOnce(h, s0);
+  let onDisk = null; try { onDisk = JSON.parse(fs.readFileSync(path.join(DIR, 'eight-same', 'meta', s0.sockName + '.json.stopped'), 'utf8')).stopReason; } catch { onDisk = null; }
+  ok(got === null && onDisk === 'ended', 'the outrank is asked before the write: an end on purpose on the SAME socket stays on disk, nothing written over it', { got, onDisk });
+}
+
+console.log('⑨ the restore lists it as it is; the row\'s sentence; the chrome scene\'s premises, fast');
+{
+  const d = path.join(DIR, 'nine');
+  const h1 = hub(require(path.join(REPO, BR_REL)), d);
+  await exitOnce(h1, sessionOf());
+  const h2 = hub(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), d);   // a hub start
+  const row = (await quietly(() => h2.br.stoppedSessions())).find((r) => r.backendSessionId === CID) || null;
+  ok(!!row && row.status === 'stopped' && row.stopReason === 'exited-after-error' && row.afterError && row.afterError.count === 1 && row.afterError.started === false && /NOT_FOUND/.test(row.afterError.error),
+    'after a hub start the conversation is LISTED as it is: stopped, after the vendor\'s error, count 1, not started — the row carries what its sentence needs', row);
+  globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem() { }, removeItem() { } };
+  const SW = await import(pathToFileURL(path.join(REPO, 'src/lib/stopped-why.js')).href);
+  const base = { backend: 'antigravity', backendSessionId: CID, status: 'stopped', stopReason: 'exited-after-error' };
+  const one = SW.stoppedWhyOf({ ...base, afterError: { count: 1, started: false, error: ERR.error } }), marked = SW.stoppedWhyOf({ ...base, afterError: { count: 1, started: true, error: ERR.error } });
+  const two = SW.stoppedWhyOf({ ...base, afterError: { count: 2, started: false, error: ERR.error } }), none = SW.stoppedWhyOf({ ...base, afterError: { count: null, started: false, error: ERR.error } });
+  ok(/may start it once/.test(one) && /NOT_FOUND/.test(one) && /only your Resume starts it/.test(marked) && marked === two && !/start it once/.test(none) && /Resume it to continue/.test(none),
+    'r7701 (3): the stopped row and the resume bar say ONE sentence for this reason, from the record — a first stop: a waiting message may start it once; started, or stopped again: only your Resume; no count: no promise', { one, marked, none });
+  // the chrome scene's premises (r7403 (2)): the stand-in's `notfound` as a short child — its stderr line, its result, its own exit 3
+  const FX = path.join(REPO, 'scripts/fixtures/antigravity-agy');
+  const kid = await new Promise((res) => {
+    const c = spawn(process.execPath, [FX, '--input-format', 'stream-json', '--output-format', 'stream-json'], { cwd: DIR, env: { ...process.env, HOME: DIR, AGY_STUB_LOG: path.join(DIR, 'nine-stub.log') }, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    c.stdout.on('data', (b) => { out += b; }); c.stderr.on('data', (b) => { err += b; });
+    c.on('close', (code) => res({ code, out, err }));
+    c.stdin.write(JSON.stringify({ event: 'user', message: { content: [{ type: 'text', text: 'notfound please' }] } }) + '\n');   // stdin stays OPEN: it ends by itself
+  });
+  const result = kid.out.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((o) => o && o.event === 'result') || null;
+  ok(kid.code === 3 && /AGY_ERROR: .*NOT_FOUND/.test(kid.err) && !!result && result.result.status === 'ERROR' && /NOT_FOUND/.test(result.result.error),
+    'the chrome scene\'s stand-in, fast: «notfound» answers the AGY_ERROR NOT_FOUND line, a result ERROR, and ends BY ITSELF with exit 3 (stdin still open)', { code: kid.code, status: result && result.result.status });
+  const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.js'));
+  const msgs = new AcpMessageManager('x').convertHistory([{ ts: 1, type: 'acp', kind: 'notice', level: 'error', text: 'Antigravity stopped after the vendor\'s error («x»). Resume it to continue.', noticeKind: 'agent-exited-after-error', afterError: { error: ERR.error, code: 3 } }]);
+  const nm = msgs.find((x) => x && x.noticeKind === 'agent-exited-after-error') || null;
+  ok(!!nm && nm.content[0].afterError && /NOT_FOUND/.test(nm.content[0].afterError.error) && nm.content[0].afterError.code === '3', 'the wrapper\'s notice record, through the hub\'s own message manager: the kind and the afterError facts the page draws (the field the chrome scene reads)', nm && nm.content[0]);
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

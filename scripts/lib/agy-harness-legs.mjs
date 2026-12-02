@@ -8,7 +8,7 @@
 // section its marks (a declared SKIP stands in for one); the two sources hold disjoint halves of the headings, whole, and no
 // other heading; the marks sum to the suite's 208 before the split (none lost). controls() plants each fault once (its RED).
 export const FILES = Object.freeze({ fast: 'scripts/test-agy-harness.mjs', heavy: 'scripts/test-agy-harness-wrappers.mjs' });
-export const TOTAL = 211;   // + ⑳ (B-882d, 3)
+export const TOTAL = 215;   // + ⑳ (B-882d, 3; its follow r7701 (5): +4 — the three exclusions and the last line, each with its red)
 export const LEGS = Object.freeze([
   { id: '①', file: 'fast', marks: 16 },
   { id: '①b', file: 'fast', marks: 5 },
@@ -31,7 +31,7 @@ export const LEGS = Object.freeze([
   { id: '⑬', file: 'heavy', marks: 9 },
   { id: '⑭', file: 'heavy', marks: 12 },
   { id: '⑮–⑲', file: 'heavy', marks: 27 },
-  { id: '⑳', file: 'heavy', marks: 3 }   // B-882d (lane nl-mounts, 主开发 r7552): an exit after the vendor's error
+  { id: '⑳', file: 'heavy', marks: 7 }   // B-882d (lane nl-mounts, 主开发 r7552): an exit after the vendor's error
 ].map((l) => Object.freeze(l)));
 const HEAD_RE = /^— (\S+) /;
 /** counts each printed mark («  ✓ » / «  ✗ », the suite's ok()) under the last section heading printed («— <id> …») */

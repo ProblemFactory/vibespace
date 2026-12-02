@@ -78,8 +78,8 @@ function deliveryResumeVerdict(facts = {}, harness = {}) {
 /** the kept record's reason a RESTART wrote (src/server/boot-restore.js STOP_DEAD_SOCKET — a record with no reason predates the
  *  field and was written by that same road: boot-restore's stoppedSessions reads it so) */
 const RESTART_REASON = 'dead-socket-at-boot';
-const ENDED_REASON = 'ended';
-const AFTER_ERROR_REASON = 'exited-after-error';   // B-882d: the process ended by itself after the vendor's error ended its turn (src/server/boot-restore.js)   // piece 3's reason for an end on purpose, beside `endedBy`
+const ENDED_REASON = 'ended';   // piece 3's reason for an end on purpose, beside `endedBy`
+const AFTER_ERROR_REASON = 'exited-after-error';   // B-882d: the process ended by itself after the vendor's error ended its turn (src/server/boot-restore.js)
 /** THE GRANT, on a job or schedule row (the jobs engine's record): true = it may wake its owner conversation when that conversation
  *  was ended on purpose. Absent = no. */
 const GRANT_FIELD = 'wakesEndedOwner';
@@ -105,7 +105,9 @@ function endedHow(m = null) {
     const a = m.afterError && typeof m.afterError === 'object' ? m.afterError : null;
     const count = a && Number.isInteger(a.count) && a.count >= 1 ? a.count : null;
     if (!count) return { kind: 'unknown', at, by: null, name: null, why: 'its record of an exit after the vendor\'s error states no count' };
-    return { kind: 'after_error', at, by: null, name: null, count, error: String(a.error || '').slice(0, 300) };
+    // r7701 (2): STARTED — the wake road marks the record (durably) before its ONE start; a marked record that stands again means its run
+    // ended by some road (seen or not — a hub that was down sees no teardown) before any turn of it ended well
+    return { kind: 'after_error', at, by: null, name: null, count, started: Number.isFinite(Number(a.startedAt)) && Number(a.startedAt) > 0, error: String(a.error || '').slice(0, 300) };
   }
   const e = m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null;
   if (reason === ENDED_REASON) return { kind: e && e.kind === 'agent' ? 'agent' : e && e.kind === 'person' ? 'person' : 'on_purpose', at, by: e && (e.actorId || e.by) ? String(e.actorId || e.by) : null, name: e && e.name ? String(e.name) : null };   // piece 3's endedBy {kind, actorId, name}
@@ -135,8 +137,9 @@ function endedRule(how, deliveries = []) {
   if (h.kind === 'restart') return { ok: true, rule: 'restart', jobs: [] };
   // B-882d: ONE start by a waiting delivery after the vendor's error; it ended the same way again before a turn of it ended well ⇒ none
   if (h.kind === 'after_error') {
-    if (h.count === 1) return { ok: true, rule: 'after-error-once', jobs: [] };
-    return { ok: false, code: 'stopped_again', why: `it stopped again before any turn of it ended well, after the vendor's error («${h.error || 'an error'}») had stopped it — resume it yourself; nothing waiting starts it again` };
+    if (h.count === 1 && !h.started) return { ok: true, rule: 'after-error-once', jobs: [] };
+    // r7701 (4): words toward an AGENT (the sender's refusal, the job's journal) carry the code's sentence, never the vendor's own words
+    return { ok: false, code: 'stopped_again', why: 'it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself; nothing waiting starts it again' };
   }
   if (h.kind === 'person' || h.kind === 'agent' || h.kind === 'on_purpose') {
     const jobs = [...new Set((deliveries || []).filter((d) => d && d.jobId && d.granted === true).map((d) => String(d.jobId)))];

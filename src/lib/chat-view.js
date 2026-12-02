@@ -8049,6 +8049,23 @@ class ChatView {
 
   // Insert a Resume bar in place of the input area for stopped/view-only/terminated
   // chat windows. Subagent viewers (sub-*) can't be resumed, so they're skipped.
+  /** B-882d (主开发 r7701 (3)): THE BAR's SENTENCE FOLLOWS THE LIST — a conversation that stopped while its window was open gets its row
+   *  (its kept record lands after the exit) once the bar is drawn; the sidebar's merge asks each ended window again (src/lib/sidebar.js
+   *  _mergeAndRender). The same two lines as the bar's own (stoppedWhyFor, endedWaitLine); written only when they changed */
+  _refreshResumeNote() {
+    const note = this._resumeBar && !this._subagentView ? this._resumeBar.querySelector('.chat-resume-note') : null;
+    if (!note) return;
+    const spec = this.winInfo?._openSpec || {}, rows = this.app?.sidebar?._allSessions;
+    const why = stoppedWhyFor(spec.backend, spec.backendSessionId, rows);
+    const waits = endedWaitLine(spec.backend, spec.backendSessionId, rows, when);
+    const sig = `${why}\n${waits}`;
+    if (note.dataset.sig === sig) return;
+    note.textContent = why ? `${why} ${t('Session is read-only.')}` : t('Session is read-only.');
+    if (why) note.dataset.stopWhy = '1'; else delete note.dataset.stopWhy;
+    if (waits) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = waits; note.appendChild(wl); }
+    note.dataset.sig = sig;
+  }
+
   _showResumeBar() {
     if (this._resumeBar || this.sessionId.startsWith('sub-')) return;
     const container = this._container;
@@ -8085,6 +8102,7 @@ class ChatView {
     // the manager design's piece 7: what waits for it (and why a delivery did not resume it) — the same line as its row
     const waits = endedWaitLine(spec.backend, spec.backendSessionId, this.app?.sidebar?._allSessions, when);
     if (waits) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = waits; note.appendChild(wl); }
+    note.dataset.sig = `${why}\n${waits}`;   // B-882d r7701 (3): what _refreshResumeNote compares
 
     bar.append(note, btn);
     this.app?.layoutManager?.offerDoor?.(bar, { backend: spec.backend, id: spec.backendSessionId }); // «Resume all N» while the dismissed boot offer's conversations stay stopped (B-6352)
