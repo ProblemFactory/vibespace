@@ -225,7 +225,7 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   // B-0bd4 U2: the words the heavy suite's restated keeper legs read (a birth-less record never signalled, the may-run mark, its way out)
   const twinWords = ['childStart', 'keeperStart', 'bootId', 'VIBESPACE_KEEPER_DIR', "mode === 'stop'", "' (the ' + role + ' this meta recorded): its record holds no birth — not signalled'",
     "' — nothing is re-recorded, nothing of it is signalled'", "console.log('not stopped')", "type: '_remote_mayrun', pid: m.childPid, why", "') may still run (' + why + ') — not stopped, nothing written as ended'",
-    "'daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only'", "    const holdChild = mayLive(m);\n    if (holdChild) { proven(m, 'child'); proven(m, 'keeper'); }", "if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;"];
+    "'daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only'", "    const cv = childVerdict(m);\n    if (cv === 'may') {", "if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;"];
   const twinGone = twinWords.filter((w) => !keeperSrc.includes(w));
   ok(twinGone.length === 0, `FAST TWIN (r7403): the keeper records childStart / keeperStart / bootId, reads VIBESPACE_KEEPER_DIR, has its stop, and says the ${twinWords.length - 5} words and lines the heavy suite's keeper legs read (a birth-less record, the may-run mark, the liveness of an older daemon)${twinGone.length ? ' — GONE: ' + twinGone.join(' | ') : ''}`);
   // 主开发 r7806 (box row 2252): the takeover daemon opens the record's FIFO (<sid>.in) BEFORE it writes its record, so the heavy suite's
@@ -255,7 +255,7 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   // r6722 (i): THE RESUME IS REFUSED, answerable where it appears — an unproven writer, or a birth not read now; a recycled pid is not ours
   const b1 = WS.sweepBlock({ swept: [], refused: [], unproven: ['33'] }, 'box-a'), b2 = WS.sweepBlock({ swept: [], refused: [{ pid: '44', why: 'unknown' }], unproven: [] }, 'box-a');
   const b3 = WS.sweepBlock({ swept: ['1'], refused: [{ pid: '22', why: 'pid-recycled' }], unproven: [] }, 'box-a');
-  ok(b1 && b1.code === 'resume-writer-unproven' && b1.message === "Not resumed: pid 33 on box-a may still be writing this conversation — on box-a, «ps -p 33 -o args» shows what it is, and if it is this conversation's agent CLI, «kill 33» ends it. Then press Resume again." && b1.i18n.key === WS.SWEEP_BLOCK_KEY && b2 && b2.i18n.params.pid === '44' && b3 === null,
+  ok(b1 && b1.code === 'resume-writer-unproven' && b1.message === "Not resumed: pid 33 on box-a may still be writing this conversation — on box-a, «ps -p 33 -o args» shows what it is, and if it is this conversation's agent CLI, «kill 33» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone." && b1.i18n.key === WS.SWEEP_BLOCK_KEY && b2 && b2.i18n.params.pid === '44' && b3 === null,
     `the sweep's refusal names the machine, the pid and what a person runs there to see it and end it (r7640 (1)); a recycled pid or a swept writer refuses nothing (${b1 && b1.message})`);
 }
 ok(gateOf(PI.legacyOnce('door-x', 77, () => { })) && PI.legacyOnce('door-x', 77, () => { }) === null, 'legacyOnce: ONE line per (door, pid)');
@@ -589,6 +589,17 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   ok(lawOf(keeperSrc), 'FAST TWIN (B-a2b0): the keeper\'s sweep takes a record\'s files only once it says it ENDED and its child may not run, and a stray file only when the holders were read and none holds it');
   const RELEASE = "function sweepOld() { // best-effort hygiene: dead sessions' files, 7d+\n  try {\n    const cutoff = Date.now() - 7 * 864e5;\n    for (const f of fs.readdirSync(RUN_DIR)) {\n      const fp = path.join(RUN_DIR, f);\n      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch { }\n    }\n  } catch { }\n}\n";   // stale-pins: kept (the red plants the release's sweep back)
   ok(!lawOf(RELEASE), 'RED: the release\'s sweep (every file older than seven days, by its time alone) holds neither gate');
+}
+
+// ── 主开发 r7941 (small): the OpenCode op's settle clears a record whose start reads GONE (another boot, or no such process) or a ZOMBIE,
+//    as it clears a recycled pid — never signalled; only an UNREAD start (or none) is «not stopped». RED: the release's line (only
+//    pid-recycled cleared: a reboot's reused pid refused every ask, in the words «could not be read now»)
+{
+  const opSrc = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-opencode-op'), 'utf8');
+  const CLEAR = "if (bv === 'pid-recycled' || bv === 'gone' || bv === 'zombie') { deleteRecord(); return 'clear'; }";
+  const clears = (src) => { const i = src.indexOf(CLEAR), k = src.indexOf("if (bv !== 'same') {"), sig = src.indexOf("try { process.kill(pid, 'SIGTERM'); } catch { }", k); return i > 0 && i < k && k < sig; };
+  ok(clears(opSrc), 'the op\'s settle: a start read as gone or as a zombie is cleared (never signalled) before the «not stopped» refusal and before any signal');
+  ok(!clears(opSrc.replace(CLEAR, "if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }")), 'RED: the release\'s settle (only a recycled pid cleared) fails the read');   // stale-pins: kept (a red plants the release's text back)
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

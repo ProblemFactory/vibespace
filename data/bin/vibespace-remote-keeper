@@ -195,12 +195,26 @@ function rerecord(m) {
   return m;
 }
 
-/** B-0bd4 U2 (主开发 r6855 (a)/(b)): a recorded child that MAY still be ours — its pid answers, and its birth is absent or cannot be
- *  compared now ('unknown'): never signalled, never written as ended. (Another process holding the pid, 'pid-recycled', is not ours.) */
-function mayLive(m) {
-  if (!m || !m.childPid || !pidAlive(m.childPid)) return false;
-  if (!m.childStart) return true;
-  return tokenVerdict(m.childPid, m.childStart, m.bootId) === 'unknown';
+/** B-0bd4 U2 (主开发 r6855 (a)/(b), r7941 (1)): THE RECORDED CHILD's VERDICT, ONE READ PER ACT. 'ours': its recorded birth names it
+ *  now. 'may': it answers and its birth is absent or cannot be compared now — never signalled, never written as ended. 'not': gone,
+ *  another's ('pid-recycled'), a zombie, or no pid. Its refusal line (UNPROVEN:<pid> / REFUSED:<pid>:<why>) is collected from that
+ *  same read; a branch taken on the value NEVER reads the birth again within the act (a second read that answered 'same' once
+ *  let a held stop write the end, and a run write the crash, over a child that was never signalled). */
+function childVerdict(m) {
+  const pid = m && m.childPid;
+  if (!pid || !pidAlive(pid)) return 'not';
+  if (!m.childStart) {
+    if (!UNPROVEN.includes(pid)) UNPROVEN.push(pid);
+    sayOnce('nobirthchild' + pid, 'pid ' + pid + ' (the child this meta recorded): its record holds no birth — not signalled');
+    return 'may';
+  }
+  const v = tokenVerdict(pid, m.childStart, m.bootId);
+  if (v === 'same') return 'ours';
+  if (v === 'pid-recycled' || v === 'unknown') {
+    if (!REFUSED.includes(pid + ':' + v)) REFUSED.push(pid + ':' + v);
+    sayOnce('child' + pid, 'pid ' + pid + ' (the child this meta recorded) now belongs to another process — ' + v + ', not signalled');
+  }
+  return v === 'unknown' ? 'may' : 'not';
 }
 
 // ── B-a2b0 (主开发 r7811 / r7820; the device agent's own sweep is its precedent, src/agentd/agentd.js sweep()): THE AGE SWEEP's LAW.
@@ -368,13 +382,14 @@ if (mode === 'run') {
   sweepOld();
   const m = rerecord(readMeta());
   const bufExists = fs.existsSync(P.out);
+  let cv = 'not';   // the child's one verdict, read below only once the daemon is read dead (r7941 (1))
   if (m && m.exited !== undefined) {
     log('session already exited (code ' + m.exited + ') — draining buffer');
     attach(offset); // sentinel is in the buffer; NEVER restart an exited session
   } else if (alive()) {
     attach(offset);
-  } else if (m && proven(m, 'child')) {
-    // daemon dead, claude ALIVE (its recorded birth, or the legacy rung) — the daemon-SIGKILL survivor.
+  } else if ((cv = childVerdict(m)) === 'ours') {   // ONE read of the child for the branches below (r7941 (1)); a null record reads 'not'
+    // daemon dead, claude ALIVE (its recorded birth) — the daemon-SIGKILL survivor.
     if (m.mode === 'fifo') {
       // fifo-mode claude is fully self-sufficient (own fds) — TAKE OVER.
       log('daemon dead but claude alive (pid ' + m.childPid + ') — starting takeover daemon');
@@ -391,18 +406,25 @@ if (mode === 'run') {
         attach(offset);
       }, 3000);
     }
-  } else if (m && m.mode === 'fifo' && mayLive(m)) {
+  } else if (cv === 'may' && m.mode === 'fifo') {
     // B-0bd4 U2 (主开发 r6855 (a)): daemon dead, a fifo claude that MAY live with no proven birth — TAKE OVER FOR ITS OUTPUT ONLY:
     // the output is relayed as before; it is never signalled, and nothing is written as ended while it may live
     log('daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only');
     startDaemon(['--takeover'], () => attach(offset), () => { log('takeover failed (see ' + P.err + ')'); process.exit(6); });
-  } else if (m && mayLive(m) && caps.includes('mayrun')) {
+  } else if (cv === 'may' && caps.includes('mayrun')) {
     // B-0bd4 U2 (主开发 r6855 (b) / r7574): a pipe-mode orphan whose claude MAY live — NEITHER ended NOR live. THE MARK: the meta names
     // the pid and why (no birth, or not read); the buffer gets a sentinel of its own, NOT an exit; nothing is signalled, nothing ended
     const why = m.childStart ? 'unread' : 'no-birth';
     if (!m.mayRun || m.mayRun.pid !== m.childPid || m.mayRun.why !== why) writeMeta({ ...readMeta(), mayRun: { pid: m.childPid, why, at: Date.now() } });
     try { fs.appendFileSync(P.out, JSON.stringify({ type: '_remote_mayrun', pid: m.childPid, why }) + '\n'); } catch { }
     log('pipe-mode claude (pid ' + m.childPid + ') may still run (' + why + ') — not stopped, nothing written as ended');
+    attach(offset);
+  } else if (cv === 'may') {
+    // B-0bd4 U2 (主开发 r7941 (2)): THE DEGRADATION NEVER ADMITS A SECOND WRITER. An older reader (no --caps mayrun) cannot read the
+    // mark, and the crash form it can read is an END: the writer sweep skips an ended record, so the next Resume would be admitted
+    // beside a child that may still run. Nothing is written: the reader keeps what it has — a conversation still listed as running,
+    // its transport ending «unknown» and reconnecting — until that child is gone, when this branch reads it gone and the crash follows
+    log('pipe-mode claude (pid ' + m.childPid + ') may still run (' + (m.childStart ? 'unread' : 'no-birth') + ') — an older reader: nothing written, not stopped');
     attach(offset);
   } else if (m && bufExists) {
     // daemon dead + claude dead + NO sentinel: a crash. Never rerun the
@@ -430,7 +452,7 @@ if (mode === 'run') {
   if (!takeover && !cmd.length) process.exit(2);
 
   const outFd = fs.openSync(P.out, 'a');
-  let childPid = null, childStart = '', bootId = '', takeoverOutputOnly = false;
+  let childPid = null, childStart = '', bootId = '';
   let inFd = null; // daemon's write handle into the fifo (fifo mode)
   let fifoMode = false;
 
@@ -438,10 +460,10 @@ if (mode === 'run') {
     const m = readMeta();
     // B-0bd4 U2 (主开发 r6855 (a)): a fifo child whose birth is proven is adopted as before; one that MAY live (no birth, or a birth
     // not comparable now) is adopted FOR ITS OUTPUT ONLY — never signalled, its birth never minted
-    const outputOnly = !!m && m.mode === 'fifo' && !proven(m, 'child') && mayLive(m);
-    if (!m || m.mode !== 'fifo' || (!outputOnly && !proven(m, 'child'))) { log('takeover: nothing to adopt'); process.exit(2); }
+    const cv = m && m.mode === 'fifo' ? childVerdict(m) : 'not';   // ONE read decides the adoption (r7941 (1))
+    const outputOnly = cv === 'may';
+    if (cv === 'not') { log('takeover: nothing to adopt'); process.exit(2); }
     childPid = m.childPid; childStart = m.childStart || ''; bootId = m.bootId || bootToken();
-    takeoverOutputOnly = outputOnly;
     fifoMode = true;
     try { inFd = fs.openSync(P.in, 'r+'); } catch (e) { log('takeover: fifo gone: ' + e.message); process.exit(2); }
     writeMeta({ ...m, keeperPid: process.pid, keeperStart: startToken(process.pid), childStart, bootId, takenOverAt: Date.now(), ...(outputOnly ? { outputOnly: true } : {}) });
@@ -522,9 +544,13 @@ if (mode === 'run') {
   process.on('SIGTERM', () => {
     // its own spawn: the handle IS the identity; an adopted child: its recorded birth
     if (typeof directChild !== 'undefined') { try { directChild.kill('SIGTERM'); } catch { } }
-    else if (proven({ childPid, childStart, bootId }, 'child')) { try { process.kill(childPid, 'SIGTERM'); } catch { } }
-    // B-0bd4 U2: a child adopted for its output only was not signalled — while it may live nothing is written as ended
-    else if (takeoverOutputOnly && pidAlive(childPid)) { log('stopped watching pid ' + childPid + ': not stopped — it may still run'); process.exit(0); }
+    else {
+      // an adopted child: ONE read decides (主开发 r7941 (1)) — ours: signalled; may still be ours (its birth not read now, or an
+      // output-only adoption with none): not signalled and NOTHING written as ended; gone or another's: the end below
+      const cvT = childVerdict({ childPid, childStart, bootId });
+      if (cvT === 'ours') { try { process.kill(childPid, 'SIGTERM'); } catch { } }
+      else if (cvT === 'may') { log('stopped watching pid ' + childPid + ': not stopped — it may still run'); process.exit(0); }
+    }
     setTimeout(() => finalize(143), 3000);
   });
 } else if (mode === 'stop') {
@@ -535,10 +561,18 @@ if (mode === 'run') {
     // now) ends the stop BEFORE any signal: nothing is signalled, not even its daemon (an output-only takeover goes on serving the
     // output); its refusal lines and «not stopped», every file kept. (Its daemon alone, signalled, counted as «sent»: the end was
     // written and the pipe removed over a child that may still run, and the next Resume was admitted beside it.)
-    const holdChild = mayLive(m);
-    if (holdChild) { proven(m, 'child'); proven(m, 'keeper'); }   // their refusal lines only (UNPROVEN / REFUSED): nothing signalled
-    const targets = holdChild ? [] : ['child', 'keeper'].filter((role) => proven(m, role));
-    let sent = 0;   // B-0bd4 U2: «stopped» is said, and an end written, only for what was SIGNALLED
+    // 主开发 r7941 (1): THE HOLD DECIDES, AND ONE ACT TAKES ONE READ — the child's verdict is read once; a held child ends the stop
+    // HERE, by the hold itself, with its refusal line from that same read (and the daemon's, said like every refusal)
+    const cv = childVerdict(m);
+    if (cv === 'may') {
+      proven(m, 'keeper');   // the daemon's own refusal line only: it decides nothing here, and nothing is signalled
+      for (const r of REFUSED) console.log('REFUSED:' + r);
+      for (const p of UNPROVEN) console.log('UNPROVEN:' + p);
+      console.log('not stopped');
+      process.exit(0);
+    }
+    const targets = [...(cv === 'ours' ? ['child'] : []), ...(proven(m, 'keeper') ? ['keeper'] : [])];
+    let sent = 0;   // B-0bd4 U2: what was SIGNALLED. Nothing signalled and nothing refused = nothing recorded lives: the end is then written over no process
     for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } }
     setTimeout(() => {
       for (const role of targets) {

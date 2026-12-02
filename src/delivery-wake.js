@@ -157,7 +157,7 @@ function endedRule(how, deliveries = []) {
     return { ok: false, code: 'ended_on_purpose', why: `it was ended on purpose by ${whoEnded(h)}, and what is waiting does not have the person's permission to wake it` };
   }
   // B-0bd4 U2 (主开发 r7574 (b), bound 2): THE MAY-RUN MARK — never woken (a start beside a writer that may live is two writers): it waits, in the mark's words
-  if (h.kind === 'may-run') return { ok: false, code: 'may_run', why: `it was not stopped: ${h.pid ? `pid ${h.pid}` : 'its agent CLI'} on ${h.machine || 'its machine'} may still be running it — it waits until a person ends that process there and resumes it` };
+  if (h.kind === 'may-run') return { ok: false, code: 'may_run', why: `it was not stopped: ${h.pid ? `pid ${h.pid}` : 'its agent CLI'} on ${h.machine || 'its machine'} may still be running it — it waits until a Resume there is admitted (that pid read gone; a look first: only this conversation\'s agent CLI is ever ended)` };
   return { ok: false, code: 'ended_unknown', why: `${h.why || 'how it ended is not known'} — it waits until it is resumed` };
 }
 

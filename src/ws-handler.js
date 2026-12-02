@@ -747,13 +747,17 @@ function registerWsHandler(wss, ctx) {
   /** A WITHHELD signal reaches the user where the kill was asked (B-5ee1, the no-silent-failures law): the remote
    *  shell / keeper stop printed REFUSED:<pid>:<why> — that pid now names another process, so nothing was signalled;
    *  the session is torn down all the same (nothing of VibeSpace's runs there). The journal line names the door. */
+  const pidBound = (x) => { const n = Number(x); return Number.isSafeInteger(n) && n > 0 && String(n) === x; };   // the sweep's pidOk, at the Terminate's door
   const sayKillWithheld = (stdout, hostName, session) => {
     for (const line of String(stdout || '').split('\n')) {
       // B-0bd4 U1: a birth-less record whose pid answers — no stop was sent, said at EVERY refusal (r6796 (1)), only what is known
+      // 主开发 r7941 (6): a device's pid is BOUNDED at this door as at the sweep's (writer-sweep pidOk): a positive safe integer, no
+      // leading zero — a line with any other number is not a refusal of ours and is passed over
       const u = /^UNPROVEN:(\d+)/.exec(line.trim());
+      if (u && !pidBound(u[1])) continue;
       if (u) { const w = PI.noBirthWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${hostName}: pid ${u[1]} — no recorded birth, not signalled`); try { ctx.serverNotice?.(`kill-no-birth:${hostName}:${u[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
       const m = /^REFUSED:(\d+):([\w-]+)/.exec(line.trim());
-      if (!m) continue;
+      if (!m || !pidBound(m[1])) continue;
       // B-0bd4 U1 (L-mac): «unknown» is a birth NOT READ now (or another rung's) — that process may be ours: never «another process»
       if (m[2] === 'unknown') { const w = PI.notReadWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${hostName}: pid ${m[1]} — its birth not read, not signalled`); try { ctx.serverNotice?.(`kill-not-read:${hostName}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
       const when = session && session.createdAt ? new Date(session.createdAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'earlier';

@@ -825,6 +825,40 @@ async function keepMayRun(sockFile, meta, mark) {
   if (kept) console.log(`[may-run] ${sockFile}: kept STOPPED — pid ${kept.mayRun.pid} on ${kept.mayRun.machine || 'its machine'} may still run (${kept.mayRun.why}); nothing signalled`);
   return kept;
 }
+/** 主开发 r7941 (3): THE MARK IS NOT LOST WHILE THE HUB IS DOWN. A paired machine's conversation whose wrapper ended on the keeper's
+ *  may-run mark while no hub ran left the mark in its final record (BUFFERS_DIR/<id>.json, its remote state), and the boot kept the
+ *  conversation as an orphan to re-adopt. Before any re-adopt, each orphan's final record is read (off the loop) and a may-run one is
+ *  kept STOPPED with its mark, as the live teardown keeps it (keepMayRun): the same row, its words, out of Resume all, its deliveries
+ *  held. → the orphan files so kept (the re-adopt passes them: an attach would only say the mark again) */
+async function keepOrphanMarks() {
+  const marked = new Set();
+  let files = [];
+  try { files = (await fs.promises.readdir(META_DIR)).filter((f) => f.endsWith('.json.orphan')); } catch { return marked; }
+  for (const f of files) {
+    let meta = null, wm = null;
+    try { meta = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch { continue; }
+    const wid = meta && typeof meta.webuiSessionId === 'string' && /^[\w-]+$/.test(meta.webuiSessionId) ? meta.webuiSessionId : null;
+    if (!wid) continue;
+    try { wm = JSON.parse(await fs.promises.readFile(path.join(BUFFERS_DIR, wid + '.json'), 'utf-8')); } catch { continue; }
+    const mark = wm && typeof wm === 'object' && wm.remote && wm.remote.state === 'may-run' ? wm.remote : null;
+    if (!mark) continue;
+    if (await keepMayRun(f.replace(/\.json\.orphan$/, ''), meta, mark)) marked.add(f);
+  }
+  return marked;
+}
+/** 主开发 r7941 (4): A STALE MARK DOES NOT OUTLIVE AN ADMITTED RESUME. The writer sweep read that pid gone on its machine and the
+ *  Resume was ADMITTED: the conversation's kept may-run record goes NOW (not at the first turn that ends well: a restart before that
+ *  turn left «pid N may still be running» standing, and Resume all left the conversation out). Any other kept record stays. → the
+ *  dropped record's sockFile, or null */
+async function dropMayRunOf(backend, id) {
+  await loadKept();
+  const k = `${backend || 'claude'}:${id}`, e = keptStopped.get(k);
+  if (!e || !e.meta || e.meta.stopReason !== STOP_MAY_RUN) return null;
+  keptStopped.delete(k);   // the may-run record leaves (consumeKeptOf's take stays spelled once: its controls plant there)
+  unlinkKept(e.sockFile, keptFile(e.sockFile));
+  console.log(`[may-run] ${e.sockFile}: its record dropped — a Resume was admitted (the pid read gone on its machine)`);
+  return e.sockFile;
+}
 /**
  * THE ONE READ BEFORE THE KILL (the contract): the kill body removes the session's meta and its wrapper's sidecar, so the facts a
  * resume needs are read from the sidecar NOW — ONE async read, BOUNDED (END_READ_MS, a second); past it, or failed, the record is
@@ -1923,6 +1957,7 @@ try { restoreAgentdPipeSessions(); } catch (e) { console.warn('[restore] agentd 
 //    /proc/<pid>/environ and the new `ssh -R` binds the SAME port, so the
 //    agent tools' back-tunnel heals completely.
 async function readoptOrphanKeeperSessions() {
+  const marked = await keepOrphanMarks();   // 主开发 r7941 (3): FIRST — a mark needs no machine, no listener and no hosts read
   await require('./agent-listener.js').ready(); // lane lg-remote-hardening (D8b): a re-adopted session's -R ends at the door, never the hub's port for its life
   let files = [];
   try { files = fs.readdirSync(META_DIR).filter((f) => f.endsWith('.json.orphan')); } catch { return; }
@@ -1939,6 +1974,7 @@ async function readoptOrphanKeeperSessions() {
   let adopted = 0;
   for (const f of files) {
     if (adopted >= 8) break; // per-boot cap — a huge orphan pile shouldn't storm hosts
+    if (marked.has(f)) continue;   // r7941 (3): kept STOPPED with its mark — never re-adopted (an attach would only say the mark again)
     let meta = null;
     try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, f), 'utf-8')); } catch { continue; }
     if (!meta?.host || !meta.keeperSid || meta.mode !== 'chat' || (meta.backend || 'claude') !== 'claude') continue;
@@ -2031,13 +2067,14 @@ async function readoptOrphanKeeperSessions() {
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
-  liveKept = { keepMayRun };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
+  liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
     stoppedSessions, keptRecordOf, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
     keepMayRun, // B-0bd4 U2 (r7574 (b)): the may-run end's kept record
+    keepOrphanMarks, dropMayRunOf, // 主开发 r7941 (3) / (4): the mark read back from an orphan's final record; dropped at an admitted Resume
     consumeKeptOf, keepExitedAfterError, markAfterErrorStart }; // B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
 }
 // B-cd4b (round wzvgb5033, the MUST): WHAT A SURVIVOR WROTE BETWEEN THE RESTORE'S READ AND ITS ATTACH. A dtach master DROPS what it
@@ -2111,4 +2148,5 @@ module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldO
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)) }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)
-Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)) });
+Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)),
+  dropMayRunNow: (backend, id) => (liveKept ? liveKept.dropMayRunOf(backend, id) : Promise.resolve(null)) });   // r7941 (4): the spawn's road at an admitted Resume

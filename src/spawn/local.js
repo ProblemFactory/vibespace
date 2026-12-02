@@ -91,6 +91,8 @@ async function prepare(c) {
               const r = await sweepWriters(hosts, null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null) });
               if (r.swept.length) session._resumeSwept = { host: 'this machine', pids: r.swept };
               sweepRefused = sweepBlock(r, 'this machine');   // B-0bd4 U1 (r6722 (i)): an unproven writer here ⇒ the resume refused by name
+              // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
+              if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
             } catch (e) {
               // Local device daemon down ⇒ legacy behaviour (no sweep), which
               // is what every release before this one did — warn, never block.

@@ -45,8 +45,8 @@ export function stoppedWhyText(reason, row = null) {
   if (reason === 'may-run') {
     const k = row && row.mayRun && typeof row.mayRun === 'object' ? row.mayRun : null;
     const machine = String((k && k.machine) || (row && row.host) || t('its machine'));
-    return k && k.pid ? t("Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.", { pid: String(k.pid), machine })
-      : t("Not stopped: this conversation's agent CLI may still be running on {machine} — on {machine}, find it among its processes (for example with «ps -ef») and end it there. Then press Resume again.", { machine });
+    return k && k.pid ? t("Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone. If {machine} is gone for good, so is this conversation's transcript, and nothing can resume it.", { pid: String(k.pid), machine })
+      : t("Not stopped: this conversation's agent CLI may still be running on {machine} — on {machine}, look among its processes (for example with «ps -ef»), and only if one is this conversation's agent CLI, end it. Then press Resume again. If {machine} is gone for good, so is this conversation's transcript, and nothing can resume it.", { machine });
   }
   return '';
 }

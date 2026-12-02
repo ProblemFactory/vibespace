@@ -424,9 +424,9 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
   //    it): NEVER signalled, refused by name with the way to end it there, the record kept, nothing started. RED: the release's settle
   //    (the command line alone) signals it.
   {
-    const RELEASE_FROM = "  if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }\n  if (bv !== 'same') {";
+    const RELEASE_FROM = "  if (bv === 'pid-recycled' || bv === 'gone' || bv === 'zombie') { deleteRecord(); return 'clear'; }\n  if (bv !== 'same') {";   // r7941: the clear names gone and zombie too
     const relHome = mkHome();
-    const relSettle = SCRIPT.split(RELEASE_FROM).length - 1 === 1 ? (() => { const f = path.join(relHome, 'op-release-settle'); fs.writeFileSync(f, editAnchor(SCRIPT, RELEASE_FROM, "  if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }\n  if (false) {", 'data/bin/vibespace-opencode-op'), { mode: 0o755 }); return f; })() : null;
+    const relSettle = SCRIPT.split(RELEASE_FROM).length - 1 === 1 ? (() => { const f = path.join(relHome, 'op-release-settle'); fs.writeFileSync(f, editAnchor(SCRIPT, RELEASE_FROM, "  if (bv === 'pid-recycled' || bv === 'gone' || bv === 'zombie') { deleteRecord(); return 'clear'; }\n  if (false) {", 'data/bin/vibespace-opencode-op'), { mode: 0o755 }); return f; })() : null;
     const home = mkHome(); const sock = await socket();
     const h = await holder(home, { ours: true, port: sock.port, stubborn: true });
     writeRec(home, { port: sock.port, pid: h.pid, startedAt: Date.now(), cwd: home });   // no start: an older op's record

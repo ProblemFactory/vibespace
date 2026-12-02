@@ -366,4 +366,34 @@ try {
   ok(kidsLeft().length === 0, `the suite ends its own stand-in clients (${kids.size}; none left)`, kidsLeft());
   fs.rmSync(T, { recursive: true, force: true });
 }
+{
+  // 主开发 r7941 (7): THE VERDICT OFF THE HUB's LOOP — verdictReaderOf, lifted from src/plugins/frp.js and RUN over a stand-in reader.
+  // Without a process folder: NO synchronous read (the shared reader would start `ps` synchronously at every status read); the first
+  // verdict is 'unknown' (never 'same' on a read not made), ONE listing runs off the loop, its answer serves within its 2 s, and a
+  // stale one asks again. With a process folder: the childless /proc read, as before. RED: the release's line (the shared reader on
+  // the loop), run over the same stand-in, reads synchronously at every call.
+  console.log('⑨ the run\'s verdict off the hub\'s loop');
+  const i = SRC.indexOf('function verdictReaderOf('), j = SRC.indexOf('\n}\n', i);
+  if (i < 0 || j < i) throw new Error('verdictReaderOf moved');
+  const verdictReaderOf = new Function(`${SRC.slice(i, j + 2)}; return verdictReaderOf;`)();
+  let syncReads = 0, listings = 0, release = null;
+  const PIs = { tokenVerdict: () => { syncReads++; return 'same'; }, tokenVerdicts: async (list) => { listings++; await new Promise((r) => { release = r; }); return list.map(() => 'same'); } };
+  const tick = () => new Promise((r) => setImmediate(r));
+  let t = 1000;
+  const vr = verdictReaderOf({ procfs: false, PI: PIs, ttlMs: 2000, now: () => t });
+  const first = vr(42, 'u Mon Dec  1 10:00:00 2026', 'b1');
+  await tick(); const askedOnce = listings === 1 && vr(42, 'u Mon Dec  1 10:00:00 2026', 'b1') === 'unknown' && listings === 1;   // asked, not yet answered: still 'unknown', no second listing
+  if (release) release(); await tick(); await tick();
+  const second = vr(42, 'u Mon Dec  1 10:00:00 2026', 'b1');
+  t += 2500; const third = vr(42, 'u Mon Dec  1 10:00:00 2026', 'b1'); await tick();
+  ok(first === 'unknown' && askedOnce && second === 'same' && third === 'unknown' && listings === 2 && syncReads === 0,
+    `⑨ no process folder: no synchronous read (${syncReads}); 'unknown' until the ONE listing off the loop answers, then its answer within its 2 s; a stale one asks again (${listings} listings)`, { first, second, third });
+  const vp = verdictReaderOf({ procfs: true, PI: PIs });
+  ok(vp(42, 'l1', 'b1') === 'same' && syncReads === 1, '⑨ a process folder: the childless /proc read, synchronous, as before');
+  const RELEASE_LINE = "(pid, start, bootId) => { try { return require('../proc-identity.js').tokenVerdict(pid, start, bootId); } catch { return 'unknown'; } }";   // stale-pins: kept (a red plants the release's text back)
+  const rel = new Function('require', `return ${RELEASE_LINE}`)(() => PIs);
+  syncReads = 0; rel(42, 'u x', 'b1'); rel(42, 'u x', 'b1');
+  ok(syncReads === 2, 'RED: the release\'s verdict line reads the birth synchronously at every call — a child on the hub\'s loop where no process folder is');
+}
+
 report();

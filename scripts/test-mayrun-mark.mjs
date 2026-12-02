@@ -109,8 +109,56 @@ const MARK = { state: 'may-run', pid: PID, why: 'no-birth', at: 1796200000000 };
   const KEEP = "if (mayRunMeta) require('./boot-restore.js').keepMayRunNow(session.sockName, mayRunMeta, mayRunMark)";
   const engR = makeEngine(mutantCopies('mayrun-keep', REPO).write('src/server/session-stdout.js', anchored(ssSrc, KEEP, 'if (false) Promise.resolve()', 'no-keep'), 'no-keep'));
   const r = tear(engR, 3, { childExitCode: null, childExitSignal: null, remote: MARK });
-  await new Promise((res) => setTimeout(res, 60));
-  ok(!(await boot.stoppedSessions()).some((x) => x.backendSessionId === r.cid), 'RED: without the keep the conversation leaves the list (today\'s teardown drops its record)');
+  // 主开发 r7941 (8): the red ends on FACTS, never a fixed span — its own teardown ended (the copy's exit frame), and a TWIN of the same
+  // shape through the real teardown LANDED its record in the meantime (a slow landing is waited for, then judged)
+  const twin = tear(eng, 9, { childExitCode: null, childExitSignal: null, remote: MARK });
+  const twinLanded = await waitFact(async () => (await boot.stoppedSessions()).some((x) => x.backendSessionId === twin.cid));
+  const redEnded = frames.some((f) => f.id === r.id && f.type === 'exited') && !activeSessions.has(r.id);
+  ok(twinLanded && redEnded && !(await boot.stoppedSessions()).some((x) => x.backendSessionId === r.cid), 'RED: without the keep the conversation leaves the list (today\'s teardown drops its record) — judged once its own teardown ended and its real twin\'s record landed', { twinLanded, redEnded });
+}
+
+console.log('①b the mark is not lost while the hub is down; a stale mark does not outlive an admitted Resume (主开发 r7941 (3) / (4))');
+{
+  // (3) an ORPHAN (a paired machine's conversation the boot kept to re-adopt) whose wrapper's FINAL RECORD says may-run: the boot's
+  // orphan pass keeps it STOPPED with the mark FIRST (before any machine, listener or hosts read); a final record without the mark
+  // keeps nothing (CONTROL). RED: the release's boot (no read of that record) keeps nothing
+  const BRSRC = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
+  const orphan = (dir, n, remote) => {
+    const cid = `e2e00000-0000-4000-8000-00000000d${String(n).padStart(3, '0')}`, id = `sess-mr-${n}`, f = `cw-${n}-1796300000${String(n).padStart(3, '0')}.json.orphan`;
+    fs.writeFileSync(path.join(dir, f), JSON.stringify({ webuiSessionId: id, backend: 'claude', backendSessionId: cid, claudeSessionId: cid, name: `Orphan ${n}`, cwd: '/home/far/proj', mode: 'chat', host: 'box-1', hostName: MACHINE, keeperSid: `k-${n}`, orphanedAt: Date.now() }));
+    fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ childExitCode: null, childExitSignal: null, remote }));
+    return { cid, f };
+  };
+  const o1 = orphan(META, 11, MARK), o2 = orphan(META, 12, { state: 'reconnecting', attempts: 3 });
+  // r7966: a final record that could not be READ is «not read» — the orphan stays as it was (never «may still run» by a guess, never dropped)
+  const o4 = orphan(META, 14, MARK); fs.writeFileSync(path.join(BUF, 'sess-mr-14.json'), '{ not json');
+  const marked = await boot.keepOrphanMarks();
+  const rowOf = async (b, cid) => (await b.stoppedSessions()).find((r) => r.backendSessionId === cid) || null;
+  const landed = await waitFact(async () => !!(await rowOf(boot, o1.cid)));
+  const r1 = await rowOf(boot, o1.cid);
+  ok(landed && marked.has(o1.f) && !marked.has(o2.f) && !marked.has(o4.f) && fs.existsSync(path.join(META, o4.f)) && !(await rowOf(boot, o4.cid)) && !!r1 && r1.stopReason === 'may-run' && r1.mayRun.pid === PID && r1.mayRun.machine === MACHINE && !(await rowOf(boot, o2.cid)),
+    '①b (3) an orphan whose wrapper ended on the mark while the hub was down: kept STOPPED with the mark (its row, its words, out of Resume all); one without the mark keeps nothing; one whose final record could not be read is «not read» — kept as it was, never marked by a guess, never dropped', { marked: [...marked], r1 });
+  const ro = BRSRC.indexOf('async function readoptOrphanKeeperSessions() {'), rk = BRSRC.indexOf('const marked = await keepOrphanMarks();', ro), rl = BRSRC.indexOf("await require('./agent-listener.js').ready();", ro), rs = BRSRC.indexOf('if (marked.has(f)) continue;', ro);
+  ok(ro > 0 && rk > ro && rl > rk && rs > rl, '①b (3) the boot\'s orphan pass reads the marks FIRST (before the listener and the hosts read) and never re-adopts a marked orphan');
+  const META2 = path.join(ROOT, 'meta-red'); fs.mkdirSync(META2, { recursive: true });
+  const MARKLINE = "    const mark = wm && typeof wm === 'object' && wm.remote && wm.remote.state === 'may-run' ? wm.remote : null;";
+  const BRx = mutantCopies('mayrun-orphan', REPO).load('src/server/boot-restore.js', anchored(BRSRC, MARKLINE, '    const mark = null;', 'no-orphan-mark'), 'no-orphan-mark');
+  const bootR = mkBoot(BRx, META2);
+  const o3 = orphan(META2, 13, MARK);
+  const markedR = await bootR.keepOrphanMarks();
+  await waitFact(async () => !!(await rowOf(boot, o1.cid)));   // the real twin's landing already stands: the red is judged after it
+  ok(markedR.size === 0 && !(await rowOf(bootR, o3.cid)), 'RED: the release\'s boot (no read of the final record) keeps nothing — the mark is lost while the hub is down');
+  // (4) an ADMITTED Resume drops the kept may-run record at once; any other kept record stays
+  const t10 = tear(eng, 10, { childExitCode: null, childExitSignal: null, remote: MARK });
+  await waitFact(async () => !!(await rowOf(boot, t10.cid)));
+  const dropped = await BR.dropMayRunNow('claude', t10.cid);
+  const notDropped = await BR.dropMayRunNow('claude', 'e2e00000-0000-4000-8000-0000000ffff0');
+  ok(dropped === t10.sock && !(await rowOf(boot, t10.cid)) && notDropped === null, '①b (4) an admitted Resume drops the conversation\'s kept may-run record at once (its row goes); a conversation with none drops nothing', { dropped });
+  const DROP = "if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow(";
+  const doors = ['src/spawn/ssh.js', 'src/spawn/local.js', 'src/spawn/dial.js'];
+  const dropsAt = (src) => { const b = src.indexOf('sweepRefused = sweepBlock('), d = src.indexOf(DROP, b); return b > 0 && d > b && d - b < 700; };
+  ok(doors.every((f) => dropsAt(fs.readFileSync(path.join(REPO, f), 'utf8'))), `①b (4) every spawn door drops it right after its sweep ADMITTED (nothing refused): ${doors.join(', ')}`);
+  ok(!dropsAt(fs.readFileSync(path.join(REPO, 'src/spawn/ssh.js'), 'utf8').split(DROP).join('if (false) void (')), 'RED: a door without the drop (the release: the mark stood until a turn ended well) fails the read');
 }
 
 console.log('② the stream\'s word when the final meta is unread');
@@ -122,7 +170,7 @@ console.log('② the stream\'s word when the final meta is unread');
   // A HUB START: a new instance over the same folder reads the kept copies back — the same rows, in the same state
   const again = await mkBoot(BR, META).stoppedSessions();
   const back = again.filter((r) => r.stopReason === 'may-run' && r.mayRun && r.mayRun.pid === PID);
-  ok(back.length === 2 && back.every((r) => r.status === 'stopped' && r.host === 'box-1' && r.mayRun.machine === MACHINE), `② a hub start lists the same ${back.length} rows with the mark (never «a dead conversation to restart»)`, again.map((r) => r.stopReason));
+  ok(back.length === 4 && back.every((r) => r.status === 'stopped' && r.host === 'box-1' && r.mayRun.machine === MACHINE), `② a hub start lists the same ${back.length} rows with the mark — ①'s, its twin's, ①b's orphan and ②'s (①b's admitted one dropped) — never «a dead conversation to restart»`, again.map((r) => r.stopReason));
   const SW = await import(pathToFileURL(path.join(REPO, 'src/lib/stopped-why.js')).href);
   const lay = fs.readFileSync(path.join(REPO, 'src/lib/layout.js'), 'utf8');
   ok(SW.stoppedReasonFor('claude', back[0].backendSessionId, again) === 'may-run' && lay.includes("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended' && reasonOf(d) !== 'may-run');"),
@@ -191,23 +239,39 @@ console.log('⑤ the words agree: the stopped row and the refused Resume');
   const rowWords = SW.stoppedWhyText('may-run', { mayRun: { pid: PID, why: 'no-birth', machine: MACHINE } });
   const block = WS.sweepBlock({ unproven: [String(PID)], refused: [] }, MACHINE);
   const SAME = `pid ${PID} on ${MACHINE} may still be`, WAY = `on ${MACHINE}, «ps -p ${PID} -o args» shows what it is, and if it is this conversation's agent CLI, «kill ${PID}» ends it. Then press Resume again.`;
-  ok(rowWords.startsWith('Not stopped: ') && rowWords.includes(SAME) && rowWords.endsWith(WAY) && !!block && block.message.startsWith('Not resumed: ') && block.message.includes(SAME) && block.message.endsWith(WAY),
-    `⑤ en: the row and the refused Resume TEACH THE WAY in one tail — the machine, the pid, what to run there, then «press Resume again»`, { rowWords, block: block && block.message });
+  // 主开发 r7941 (5): THE WAY OUT WHEN IT IS NOT THE AGENT, one clause true by the code — the sweep refuses while that pid answers with
+  // no birth (UNPROVEN) or an unread one, and admits once it is gone (test-pid-identity-procs: the way out); a machine gone for good
+  // holds the transcript the Resume needs (the Resume spawns there)
+  const OTHER = 'If it is another program, leave it: Resume is admitted once that pid is gone.', GONE = `If ${MACHINE} is gone for good, so is this conversation's transcript, and nothing can resume it.`;
+  ok(rowWords.startsWith('Not stopped: ') && rowWords.includes(SAME) && rowWords.includes(`${WAY} ${OTHER} ${GONE}`) && rowWords.endsWith(GONE) && !!block && block.message.startsWith('Not resumed: ') && block.message.includes(SAME) && block.message.endsWith(`${WAY} ${OTHER}`),
+    `⑤ en: the row and the refused Resume TEACH THE WAY in one tail — the machine, the pid, the look, «press Resume again», and what to do when it is ANOTHER program (the row: and when the machine is gone for good)`, { rowWords, block: block && block.message });
   const noPid = SW.stoppedWhyText('may-run', { host: 'box-1' });
-  ok(noPid.includes('may still be running on box-1 — on box-1, find it among its processes') && noPid.endsWith('Then press Resume again.') && SW.stoppedWhyText('may-run', null).includes('its machine'), '⑤ no pid in the record: the sentence names the machine (or «its machine»), how to find it there, then «press Resume again»', noPid);
+  ok(noPid.includes('may still be running on box-1 — on box-1, look among its processes') && noPid.includes("only if one is this conversation's agent CLI, end it. Then press Resume again.") && noPid.endsWith('nothing can resume it.') && SW.stoppedWhyText('may-run', null).includes('its machine'), '⑤ no pid in the record: the sentence names the machine (or «its machine»), the look first, an end only for this conversation\'s agent CLI, then «press Resume again»', noPid);
   const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default;
   const ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
-  const ROW_KEY = "Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.";
-  const KEYS = [ROW_KEY, WS.SWEEP_BLOCK_KEY, "Not stopped: this conversation's agent CLI may still be running on {machine} — on {machine}, find it among its processes (for example with «ps -ef») and end it there. Then press Resume again.",
-    "Not stopped: this conversation's agent CLI may still be running on its machine — find it there among its processes (for example with «ps -ef») and end it. Then press Resume again.", 'not stopped — may still run there', 'its machine',
-    'it was not stopped: its agent CLI may still be running on its machine — end it there, then resume it'];
+  const ROW_KEY = "Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone. If {machine} is gone for good, so is this conversation's transcript, and nothing can resume it.";
+  const NOPID_KEY = "Not stopped: this conversation's agent CLI may still be running on {machine} — on {machine}, look among its processes (for example with «ps -ef»), and only if one is this conversation's agent CLI, end it. Then press Resume again. If {machine} is gone for good, so is this conversation's transcript, and nothing can resume it.";
+  const CHIP_KEY = "Not stopped: this conversation's agent CLI may still be running on its machine — look there among its processes (for example with «ps -ef»), and only if one is this conversation's agent CLI, end it. Then press Resume again.";
+  const HELD_KEY = 'it was not stopped: its agent CLI may still be running on its machine — it waits until a Resume there is admitted';
+  const KEYS = [ROW_KEY, WS.SWEEP_BLOCK_KEY, NOPID_KEY, CHIP_KEY, 'not stopped — may still run there', 'its machine', HELD_KEY];
   const missing = KEYS.flatMap((k) => [zh[k] ? null : `zh: ${k.slice(0, 40)}`, ja[k] ? null : `ja: ${k.slice(0, 40)}`]).filter(Boolean);
   ok(missing.length === 0, `⑤ zh / ja hold every key of the mark (${KEYS.length})`, missing);
-  const ZH_WAY = '——在 {machine} 上，«ps -p {pid} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“恢复”。';
-  const JA_WAY = ' — {machine} で «ps -p {pid} -o args» を実行すると正体がわかります。この会話のエージェント CLI なら «kill {pid}» で終了します。その後、もう一度「再開」を押してください。';
-  ok(zh[ROW_KEY].includes('{machine} 上的进程 {pid} 可能仍在') && zh[ROW_KEY].endsWith(ZH_WAY) && zh[WS.SWEEP_BLOCK_KEY].endsWith(ZH_WAY)
-    && ja[ROW_KEY].includes('{machine} の pid {pid} がまだこの会話を') && ja[ROW_KEY].endsWith(JA_WAY) && ja[WS.SWEEP_BLOCK_KEY].endsWith(JA_WAY),
-    '⑤ zh / ja: the row and the refused Resume teach the way in the same words');
+  // 主开发 r7941 (5): ONE SENTENCE FAMILY, LOOK FIRST, ON EVERY SURFACE — no surface tells a person to end a process before the look,
+  // or unconditionally: an «end» / «kill» only after «ps …» and only «if … this conversation's agent CLI». The page's chip (session-card),
+  // the row and the window (stopped-why), the refused Resume (writer-sweep), the held delivery (delivery-wake's reason, the page's words)
+  const cardSrc = fs.readFileSync(path.join(REPO, 'src/lib/session-card.js'), 'utf8'), dwSrc = fs.readFileSync(path.join(REPO, 'src/delivery-wake.js'), 'utf8'), wgSrc = fs.readFileSync(path.join(REPO, 'src/lib/wake-grant-rows.js'), 'utf8');
+  const dwWhy = (/code: 'may_run', why: `(.*)` \};/.exec(dwSrc) || [])[1] || '';   // the whole template on its line (it nests a template of its own)
+  const lookFirst = (w) => { const e = w.search(/\bend it\b|«kill|\bends that process\b|\bend that process\b/); if (e < 0) return true; const before = w.slice(0, e); return /«ps -/.test(before) && /\bif\b[^.]*this conversation's agent CLI/.test(before); };   // stale-pins: kept (a red plants the release's text back)
+  const surfaces = { row: ROW_KEY, noPid: NOPID_KEY, chip: CHIP_KEY, sweep: WS.SWEEP_BLOCK_KEY, held: HELD_KEY, wake: dwWhy };
+  const bad = Object.entries(surfaces).filter(([, w]) => !w || !lookFirst(w)).map(([k]) => k);
+  ok(bad.length === 0 && cardSrc.includes(JSON.stringify(CHIP_KEY)) && wgSrc.includes(HELD_KEY), `⑤ LOOK FIRST on every surface (${Object.keys(surfaces).join(', ')}): no «end it» before the look, none unconditional`, bad);
+  const RELEASE_WORDS = ["Not stopped: this conversation's agent CLI may still be running on its machine — find it there among its processes (for example with «ps -ef») and end it. Then press Resume again.", 'it was not stopped: its agent CLI may still be running on its machine — end it there, then resume it'];   // stale-pins: kept (a red plants the release's text back)
+  ok(RELEASE_WORDS.every((w) => !lookFirst(w)), 'RED: the chip\'s and the held delivery\'s words as they stood («find it … and end it», «end it there») fail the look-first read');
+  const ZH_WAY = '——在 {machine} 上，«ps -p {pid} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“恢复”。如果是别的程序，请不要动它：那个进程不在了以后，“恢复”就会被接受。';
+  const JA_WAY = ' — {machine} で «ps -p {pid} -o args» を実行すると正体がわかります。この会話のエージェント CLI なら «kill {pid}» で終了します。その後、もう一度「再開」を押してください。別のプログラムなら、そのままにしてください：その pid がなくなれば「再開」は受け付けられます。';
+  ok(zh[ROW_KEY].includes('{machine} 上的进程 {pid} 可能仍在') && zh[ROW_KEY].includes(ZH_WAY) && zh[WS.SWEEP_BLOCK_KEY].endsWith(ZH_WAY)
+    && ja[ROW_KEY].includes('{machine} の pid {pid} がまだこの会話を') && ja[ROW_KEY].includes(JA_WAY) && ja[WS.SWEEP_BLOCK_KEY].endsWith(JA_WAY),
+    '⑤ zh / ja: the row and the refused Resume teach the way, and the other program\'s clause, in the same words');
 }
 
 console.log('⑤b a device\'s pid is bounded before any sentence or journal line');
@@ -227,6 +291,15 @@ console.log('⑤b a device\'s pid is bounded before any sentence or journal line
     'src/server/boot-restore.js': 'Number.isSafeInteger(k.pid) && k.pid > 0', 'src/server/session-stdout.js': 'Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0', 'src/delivery-wake.js': 'Number.isSafeInteger(k.pid) && k.pid > 0' };
   const unbounded = Object.entries(doors).filter(([f, b]) => !fs.readFileSync(path.join(REPO, f), 'utf8').includes(b)).map(([f]) => f);
   ok(unbounded.length === 0, `⑤b the may-run road bounds the device's pid at each of its ${Object.keys(doors).length} doors`, unbounded);
+  // 主开发 r7941 (6): THE TERMINATE's DOOR (src/ws-handler.js sayKillWithheld) takes the same bound: its own pidBound, lifted and RUN,
+  // keeps only 77; both of its parse lines pass a line over unless the bound holds. RED: the release's door (no bound) reads every line
+  const whSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+  const pbText = (/const pidBound = (\(x\) => \{[^\n]*?\});/.exec(whSrc) || [])[1] || '';
+  const pidBound = pbText ? new Function(`return ${pbText}`)() : () => true;
+  const TERM_LINES = ['if (u && !pidBound(u[1])) continue;', 'if (!m || !pidBound(m[1])) continue;'];
+  const doorBounded = (src) => TERM_LINES.every((l) => src.includes(l));
+  ok(!!pbText && ['0', '9999999999999999', '012', '77'].filter((x) => pidBound(x)).join() === '77' && doorBounded(whSrc), '⑤b the Terminate\'s door bounds the device\'s pid as the sweep does (its pidBound, run: only 77 of 0 / 2^53+ / 012 / 77), on both of its parse lines', pbText);
+  ok(!doorBounded(whSrc.split(TERM_LINES[0]).join('if (false) continue;')), 'RED: the release\'s door (its UNPROVEN line read with no bound) fails the read');
   ok(BR.mayRunRecordOf({}, { pid: 0, why: 'x' }).mayRun.pid === null && BR.mayRunRecordOf({}, { pid: 2 ** 60 }).mayRun.pid === null && BR.mayRunRecordOf({}, { pid: '12' }).mayRun.pid === null && BR.mayRunRecordOf({}, { pid: 12 }).mayRun.pid === 12,
     '⑤b the kept record keeps no pid that is not a positive safe integer (0, 2^60, a string)');
 }
@@ -236,7 +309,7 @@ console.log('⑥ the fast twin of the heavy runs: the sentinel\'s shape, the cap
   const kp = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-remote-keeper'), 'utf8');
   const cw = fs.readFileSync(path.join(REPO, 'data/bin/chat-wrapper.js'), 'utf8');
   const xw = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
-  ok(kp.includes("JSON.stringify({ type: '_remote_mayrun', pid: m.childPid, why })") && /mayLive\(m\) && caps\.includes\('mayrun'\)/.test(kp),
+  ok(kp.includes("JSON.stringify({ type: '_remote_mayrun', pid: m.childPid, why })") && /cv === 'may' && caps\.includes\('mayrun'\)/.test(kp),
     '⑥ the keeper writes the sentinel {type _remote_mayrun, pid, why} only for a reader that said --caps mayrun');
   const readsIt = (src) => src.includes("if (msg.type === '_remote_mayrun') {") && src.includes("why: msg.why === 'unread' ? 'unread' : 'no-birth'") && src.includes('Number.isSafeInteger(msg.pid) && msg.pid > 0');
   ok(readsIt(cw) && readsIt(xw) && /remoteExited === null && remoteMayRun && !shuttingDown\) \{ endMayRun\(\); return; \}/.test(cw) && /finalizeExit\(null, null\);/.test(xw),

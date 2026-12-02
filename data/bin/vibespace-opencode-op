@@ -342,7 +342,10 @@ async function settleRecordedServe(rec) {
   const bv = rec.start ? tokenVerdict(pid, String(rec.start), String(rec.bootId || '')) : null;
   // its words teach the way (r7640 (1)); the two commands are joined as words, never a shell line of this file
   const wayOutOf = (p) => 'On this machine, «ps -p ' + p + ' -o args» shows what it is, and if it is that serve, «kill ' + p + '» ends it. Then ask again.';
-  if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }
+  // 主开发 r7941 (small): a start that reads GONE (another boot of this machine, or no such process) or a ZOMBIE (ended, not reaped) is not
+  // the serve this record was written for, as a recycled pid is not: cleared, never signalled (its words were «could not be read now»,
+  // and after a reboot a pid taken by another program refused every ask for good)
+  if (bv === 'pid-recycled' || bv === 'gone' || bv === 'zombie') { deleteRecord(); return 'clear'; }
   if (bv !== 'same') {
     throw new Error(`not stopped: the recorded \`opencode serve\` (pid ${pid}, port ${rec.port}) is alive but unresponsive, and ${rec.start ? 'its recorded start could not be read now' : 'its record holds no start (an older VibeSpace wrote it)'} — VibeSpace never signals a process it cannot prove is that serve, and never starts a second one beside it. ${wayOutOf(pid)}`);
   }

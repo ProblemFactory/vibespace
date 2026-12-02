@@ -72,6 +72,27 @@ function unprovenRunOf(run, pid, verdictOf, { by = '', sameBy = null, wanted = f
   return !ownRunOf(run, pid, verdictOf, { by, sameBy, startNowOf });
 }
 
+/** 主开发 r7941 (7): THE RUN's VERDICT, NEVER A SYNCHRONOUS CHILD ON THE HUB's LOOP. With a process folder (Linux) the birth is a /proc
+ *  read, synchronous and childless (PI.tokenVerdict). Without one (macOS) the shared reader starts `ps` synchronously, bounded at 3 s,
+ *  at every status read: here ONE listing runs OFF the loop (PI.tokenVerdicts, under its own bound), its answer kept `ttlMs` per
+ *  (pid, start, boot); until it answered, and once it is older, the verdict is 'unknown' — never 'same': nothing is proven on a read
+ *  not made. (The older synchronous reads beside it — the take-over's start, the record at the spawn — are named debts.) */
+function verdictReaderOf({ procfs, PI, ttlMs = 2000, now = () => Date.now() }) {
+  if (procfs) return (pid, start, bootId) => { try { return PI.tokenVerdict(pid, start, bootId); } catch { return 'unknown'; } };
+  const kept = new Map();   // `pid|start|boot` → { v, at, pending }: what is fresh or asked, nothing older
+  return (pid, start, bootId) => {
+    const k = `${pid}|${start}|${bootId || ''}`, e = kept.get(k), t = now();
+    if (e && !e.pending && t - e.at <= ttlMs) return e.v;
+    if (!e || !e.pending) {
+      for (const [kk, ee] of kept) if (!ee.pending && t - ee.at > ttlMs) kept.delete(kk);
+      kept.set(k, { v: 'unknown', at: 0, pending: true });
+      Promise.resolve().then(() => PI.tokenVerdicts([{ pid, token: start, bootId: bootId || '' }]))
+        .then((vs) => kept.set(k, { v: (vs && vs[0]) || 'unknown', at: now(), pending: false }), () => kept.set(k, { v: 'unknown', at: now(), pending: false }));
+    }
+    return 'unknown';
+  };
+}
+
 module.exports = {
   id: 'frp',
   label: 'Public URLs (frp)',
@@ -221,7 +242,8 @@ module.exports = {
     // B-1217 (r1775): THE RUN THIS MANAGER OWNS (ownRunOf) — its pid, else null; another run's client is LEFT ALONE (never judged,
     // restarted or signalled from here) and SAID once (another instance holds this home's relay folder)
     const startOf = (pid) => { try { return require('../proc-identity.js').starttimeOf(pid); } catch { return null; } };   // the take-over's and a held restart's read (the page's number)
-    const verdictOf = (pid, start, bootId) => { try { return require('../proc-identity.js').tokenVerdict(pid, start, bootId); } catch { return 'unknown'; } };   // B-0bd4 U2 (I): the run record's birth, judged
+    // B-0bd4 U2 (I): the run record's birth, judged — off the hub's loop where it would start a child (主开发 r7941 (7))
+    const verdictOf = verdictReaderOf({ procfs: (() => { try { return require('../proc-identity.js').hasProc(); } catch { return false; } })(), PI: require('../proc-identity.js') });
     const dataFolder = () => { try { return h.dataDir ? path.resolve(h.dataDir) : ''; } catch { return ''; } };
     // its round (主开发 r2175 (3)): «ITS OWN» NEVER HANGS ON A PATH STRING — the recorded folder and this one compared by what they
     // resolve to (a data folder moved behind a link is still its own); a recorded folder that no longer exists (the install moved
