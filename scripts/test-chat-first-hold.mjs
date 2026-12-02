@@ -65,11 +65,20 @@ const chromeDir = scratch('chathold-chrome');
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1920,1000', // the owner's width (1920×963): a compact row's wrap width decides the px per card, which is what the §1c shape is about
   '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } try { fs.rmSync(chromeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } });
-check('the scratch hub answered', await hub.ready({ ms: 90000 }), String(hub.log() || '').slice(-600));
-
+// THE BROWSER FIRST, THEN THE FIRST LEG (主开发 r7518 (b) — the 2.369.429 candidate's hosted proof, try one on both Node versions: the
+// door found no page target, chrome held in state D by the machine; the hub's leg had already been judged, so the door handed the
+// verdict back to the suite and line 73 read a null target — an uncaught TypeError). The page target is asked BEFORE any leg is
+// judged, so a miss meets the door's own law whole (scripts/cdp-page-target.mjs lawOf: the browser LIVES — held — ⇒ its named SKIP,
+// «PRECONDITION NOT MET», the run ends there; the browser ENDED ⇒ its named ✗ and exit 1); and whatever the door answers, no null
+// target is ever read: a miss it handed back is a NAMED red, the run ends judging nothing more
 const WebSocket = require('ws');
 let target = null;
 target = await waitPageTarget(CDP_PORT, { polls: 40, everyMs: 250, child: chrome }); // B-fcae: the one waiter (a miss always waits)
+if (!target) {
+  check(`the suite's chrome gave a page target on its DevTools port — the door (scripts/cdp-page-target.mjs) gave none: ${waitPageTarget.lastSeen || 'nothing seen'} (its law's line above names the browser's state); no leg of the page is judged`, false);
+  process.exit(1);
+}
+check('the scratch hub answered', await hub.ready({ ms: 90000 }), String(hub.log() || '').slice(-600));
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => ws.on('open', r));
 let seq = 0; const pend = new Map();
