@@ -1737,7 +1737,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   ok(SC.OFF_SCREEN_FLOOR_MS === 10 * 60 * 1000 && !Object.keys(SC).some((k) => /BUDGET|WEIGHT|textWeight|census/i.test(k)) && !/\brequire\(/.test(scSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')),
     'C2: the shown clock is PURE (it requires nothing — their census is handed in) and holds no weight, no census and no budget (the ten-minute floor only)', JSON.stringify(Object.keys(SC)));
   ok(srvSrc.includes("serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/shown-clock.js').offScreenPart(activeSessions.values(), Date.now(), require('./src/history-weight.js').historyCensus)") && !srvSrc.includes('history-census')
-    && railSrc.includes("this._serverMemoryHtml(d.serverMemory, fmt, d.historiesOff || null)") && railSrc.includes("const h = c.histories, mi = ") && railSrc.includes("row('chat histories loaded', null,") && railSrc.includes("row('chat histories off screen', null,"),
+    && railSrc.includes("if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };") && railSrc.includes("const h = c.histories, off = c.historiesOff || null, mi = ") && railSrc.includes("row('chat histories loaded', null,") && railSrc.includes("row('chat histories off screen', null,"),
     'C2 (wiring): GET /api/sysinfo hands the off-screen part (historiesOff) beside serverMemory, the release\'s field byte for byte; the System window draws both rows as characters (never summed into the caches\' heap bytes)');
 }
 
