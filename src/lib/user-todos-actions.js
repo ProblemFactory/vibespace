@@ -37,7 +37,7 @@ import { askArtifactRow, askArtifactProbe, linkTarget } from './foryou-links.js'
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): THE confirm dialog + request path; a cleared item's words
 import { revealLeftMs, revealHeaders, askRevealPassword, forgetReveal, heldPressWords } from './vault-reveal.js'; // lane vault-run-door: a held run's «always» asks 验证是你 FIRST, in the press's own task
 import { replyBoxView } from '../inbox-reply.js'; // PURE (lane inbox-reply-dead-session): THE reply box both surfaces draw — never disabled
-import { grantUseBody, grantReplyText } from '../ask-grant.js'; // PURE (lane controls-that-lie): an ask that names a grant — the PATCH it plans, the answer the agent reads
+import { grantUseBody, grantReplyText, keptLinkRefused } from '../ask-grant.js'; // PURE (lane controls-that-lie): an ask that names a grant — the PATCH it plans, the answer the agent reads
 import { openTakeover } from './browser-takeover-queue.js'; // lane browser-takeover-queue: a takeover request's item opens its live view
 import { refusalWords as whoRefusalWords } from './browser-who-model.js'; // «Who can use it»'s own refusal words (the dialog's)
 import { restartRefusalWords } from './browser-build-model.js'; // B-53df: the browser-restart item's refusal by its code (PURE words)
@@ -441,6 +441,8 @@ export function inboxModel(app) {
       const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(pid)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: plan.use, base: plan.base }) });
       if (r && !r.error) break;
       if (r && r.code === 'list-changed' && attempt === 0) continue;
+      // 主开发 r7853 (5): a kept linked VibeSpace's row whose link no longer stands — to the dialog, to untick it (never dropped here)
+      if (keptLinkRefused(r, plan)) { showToast(t('{label} still lists a linked VibeSpace that is not linked now — open the Agent browser panel → {label} → Who can use it, untick it, then press again', { label }), { type: 'error', duration: 12000 }); return false; }
       showToast(whoRefusalWords(r, t) || (t('Could not change who can use it') + ' — ' + ((r && r.error) || t('server unreachable'))), { type: 'error', duration: 9000 });
       return false;
     }

@@ -747,7 +747,7 @@ export function fitLine(line, items, more, moreText, chip = null) {
  * chip that did not change. Returns `{el, patch(row), fit()}`.
  */
 const FIRST_NAME_MIN_PX = 30;   // r600 (2): the first chip's name never squeezed below about two characters and the ellipsis
-export function whoCell(app, { onChange = null } = {}) {
+export function whoCell(app, { onChange = null, linkNameOf = () => null } = {}) {
   const root = chromeEl('div', 'bprof-cell bprof-who');
   const line = chromeEl('div', 'bprof-l1 bprof-who-line');
   const value = chromeEl('span', 'bprof-who-value');
@@ -771,14 +771,15 @@ export function whoCell(app, { onChange = null } = {}) {
   const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
   function chipNode(c) {
     let n = nodes.get(c.key);
-    const sig = JSON.stringify([c.kind, c.name, c.live, c.amber, c.tooltip, c.backend, !!c.only]);
+    const sig = JSON.stringify([c.kind, c.cls, c.glyph, c.name, c.live, c.amber, c.tooltip, c.backend, !!c.only]);
     if (n && n.dataset.sig === sig) return n;
     if (!n) { n = chromeEl('span', 'bprof-who-chip'); n.dataset.key = c.key; nodes.set(c.key, n); }
     n.dataset.sig = sig;
     n.textContent = '';
-    n.className = 'bprof-who-chip' + (c.kind === 'task' ? ' is-group' : ' is-session') + (c.kind === 'session' && !c.live ? ' is-stopped' : '') + (c.amber ? ' is-amber' : '');
-    if (c.kind === 'task') n.appendChild(chromeIcon('users', 12, 'bprof-who-glyph'));
-    else if (c.live) { const bi = createBackendIcon(c.backend || 'claude', { className: 'bprof-who-glyph' }); bi.setAttribute('aria-hidden', 'true'); n.appendChild(bi); }
+    // 主开发 r7853: the chip's class and glyph are the model's (whoChips: a conversation, a Task Group, a linked VibeSpace) — never a kind read here
+    n.className = 'bprof-who-chip ' + (c.cls || 'is-session') + (c.stopped ? ' is-stopped' : '') + (c.amber ? ' is-amber' : '');
+    if (c.glyph === 'users' || c.glyph === 'link') n.appendChild(chromeIcon(c.glyph, 12, 'bprof-who-glyph'));
+    else if (c.glyph === 'backend') { const bi = createBackendIcon(c.backend || 'claude', { className: 'bprof-who-glyph' }); bi.setAttribute('aria-hidden', 'true'); n.appendChild(bi); }
     else n.appendChild(chromeEl('span', 'bprof-who-dot'));
     n.appendChild(chromeEl('span', 'bprof-who-name', c.name));
     if (c.kind === 'task' && !c.dead) n.appendChild(chromeEl('span', 'bprof-who-reach', c.only ? t('this group only') : t('and its child groups')));   // the chain's cure (B1)
@@ -788,7 +789,7 @@ export function whoCell(app, { onChange = null } = {}) {
   function patch(r) {
     rowNow = r;
     const h = nameHelpers(app);
-    const m = whoChips(r && r.use, { t, nameOfConversation: h.nameOfConversation, taskOf: h.taskOf });
+    const m = whoChips(r && r.use, { t, nameOfConversation: h.nameOfConversation, taskOf: h.taskOf, linkNameOf });
     const f = foldChips(m.chips, CHIPS_WIDE, { t }); // CHIPS_WIDE is the upper bound; the cell's WIDTH folds the rest (fit)
     allText.style.display = m.mode === 'all' ? '' : 'none';
     setText(allWords, m.mode === 'all' ? (m.allText || t('All agents')) : '');
@@ -803,7 +804,7 @@ export function whoCell(app, { onChange = null } = {}) {
     setText(noteText, m.nobody || '');
     note.style.display = m.nobody ? '' : 'none';
     // BROWSE YOURSELF (B-6ae8): the list names conversations and Task Groups — never the user, who may always browse it
-    const tip = (m.mode === 'all' ? allAgentsSentence(r && r.agentRoad, t) : t('Only the conversations and Task Groups listed here can use it. Picking it for another conversation (New Session, Session properties) adds that conversation.')) + ' ' + t('You can always browse it yourself.');
+    const tip = (m.mode === 'all' ? allAgentsSentence(r && r.agentRoad, t) : m.linked ? t('Only the conversations, Task Groups and linked VibeSpaces listed here can use it. Picking it for another conversation (New Session, Session properties) adds that conversation.') : t('Only the conversations and Task Groups listed here can use it. Picking it for another conversation (New Session, Session properties) adds that conversation.')) + ' ' + t('You can always browse it yourself.');
     if (root.title !== tip) root.title = tip;
     root.dataset.mode = m.mode;
     fit();
@@ -825,7 +826,7 @@ export function whoCell(app, { onChange = null } = {}) {
     more.title = rest.join('\n');
     more.setAttribute('aria-label', rest.length ? t('+{n} more', { n: rest.length }) : '');
   }
-  return { el: root, patch, fit, chipNodes: nodes };
+  return { el: root, patch, fit, chipNodes: nodes , again: () => { if (rowNow) patch(rowNow); } };
 }
 /** The live conversations that USE a profile (a lease or a pin) — the Delete… warning's and the narrowing's count. */
 export function usersOf(row) { return (Array.isArray(row && row.usedBy) ? row.usedBy : []).filter((u) => u && (u.leased || u.pinned)); }
@@ -852,7 +853,9 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   // for a row is its list PATCHES the cell in place; a row whose other facts moved is rebuilt around the SAME cell
   const whoCells = new Map();   // profileId → whoCell
   const rowsById = new Map();   // profileId → { row, sig }
-  const whoCellFor = (id) => { let c = whoCells.get(id); if (!c) { c = whoCell(app, { onChange: () => load() }); whoCells.set(id, c); } return c; };
+  // 主开发 r7853: the links' names as the panel last READ them (GET /api/peer-link/links) — a linked chip names its VibeSpace by them
+  const linkNames = { read: false, byId: new Map() };
+  const whoCellFor = (id) => { let c = whoCells.get(id); if (!c) { c = whoCell(app, { onChange: () => load(), linkNameOf: (pid) => (linkNames.read ? (linkNames.byId.get(String(pid)) || '') : null) }); whoCells.set(id, c); } return c; };
   /** What a profile row draws OTHER than its list — equal ⇒ the row element is kept (its who cell patched). */
   // lane browser-admin: the row's AGE enters the signature as the words it prints (rowWhyText — minutes / hours), never the
   // raw `ageMs`, which moves every millisecond and rebuilt every row on every load (the keyed reuse never held: a click
@@ -907,6 +910,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     if (st.closed) return;
     linkedRows.textContent = '';
     const links = r && !r.error && Array.isArray(r.links) ? r.links : [];
+    linkNames.read = !!(r && !r.error && Array.isArray(r.links)); linkNames.byId = new Map(links.map((l) => [String(l.id), String(l.name || '')]));
+    for (const c of whoCells.values()) if (c && typeof c.again === 'function') c.again();   // r7853: every row's linked chips named again
     linked.style.display = links.length ? '' : 'none';
     for (const l of links) {
       const row = el('div', 'bprof-linked-row');

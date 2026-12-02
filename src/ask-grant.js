@@ -82,6 +82,15 @@ function grantUseBody(view, sessionId) {
   return { use: { mode: 'only', who: [...wire, { kind: 'session', session: sid }] }, base: view.base };
 }
 
+/** 主开发 r7853 (5): a press REFUSED because the list it wrote back still keeps a linked VibeSpace's row (the tray never drops a
+ *  grant by itself) whose link no longer stands — the store's write refuses that entry (`bad_principal`). → true when that is the
+ *  refusal: the page then sends the person to the dialog to untick it. */
+function keptLinkRefused(r, plan) {
+  if (!r || r.code !== 'bad_principal') return false;
+  const who = plan && plan.use && Array.isArray(plan.use.who) ? plan.use.who : [];
+  return who.some((w) => w && WR.whoRowAs(w, 'section') === 'linked');
+}
+
 /** THE ANSWER the agent reads (agent-facing, English — the reply road quotes the item above it): the grant that ran
  *  (or that it was already open), and the door it now has. */
 function grantReplyText({ label, profileId, already = false } = {}) {
@@ -92,4 +101,4 @@ function grantReplyText({ label, profileId, already = false } = {}) {
     + ` Attach it with \`vibespace-browser use ${id}\`.`;
 }
 
-module.exports = { GRANT_FAMILIES, OTHER_ROADS, parseGrantSpec, browserGrantTarget, grantItemFields, grantUseBody, grantReplyText };
+module.exports = { GRANT_FAMILIES, OTHER_ROADS, parseGrantSpec, browserGrantTarget, grantItemFields, grantUseBody, grantReplyText, keptLinkRefused };

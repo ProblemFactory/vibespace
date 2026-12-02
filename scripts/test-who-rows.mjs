@@ -22,6 +22,9 @@
 //      profile's «who may use it» rows by name — through the map (its text calls whoRowAs), one kind by name, behind the map's
 //      section (the page's picker rows only), or the old shape before the unify — and a sweep of the readers' files finds no
 //      «kind === '…' ?» choice outside the census.
+//   ⑤ (r7853 (4)) the doors' stand-in answers pinned BOTH ways to the real functions; ⑥ (r7853) a linked grant is a chip of its own
+//      on the panel's row (no «nobody» beside a deleted Task Group; beside «All agents»), RED: today's filter; ⑦ (r7853 (5)) the
+//      tray's press refused for a kept linked row sends the person to the dialog.
 //   RED CONTROLS (each its edit anchored once, the copies outside the tree): (R1) TODAY's LOOP — the walk whose last branch sends every
 //   other row to the task branch, as the dialog's door did: «peer» turned into «task», red by ①; (R2) TODAY's DOOR — the dialog's
 //   branch with its own walk back: red by ②; (R3) A KIND THE MODEL GAINS — the model's list with one more kind: red by ① until the walk
@@ -51,7 +54,13 @@ const ROWS = {
   task: [{ row: { kind: 'task', id: 'g-team' }, out: (r) => r.kind === 'task' && r.id === 'g-team' }],
   peer: [{ row: { kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }, out: (r) => r.kind === 'peer' && r.peer === 'pl-0a1b2c3d' && r.of === 'everyone' }],
 };
-const DEPS = { keyForPickedSession: async (s) => ({ ok: true, key: 'cid:cid-' + String(s).replace(/^w-/, '') }), exceptKeyForPicked: (s) => ({ ok: true, key: 'cid:cid-' + String(s).replace(/^w-/, '') }), status: { no_browser_key: 409, 'session-gone': 410, 'bad-request': 400 } };
+// 主开发 r7853 (4): the doors' answers in the REAL shapes (src/routes/browser.js keyForPickedSession / exceptKeyForPicked,
+// src/routes/browser-trace.js remoteHolderOf, src/browser-profiles.js useShapeVerdict — pinned both ways by ⑤)
+const KEY_REMOTE = { ok: false, code: 'no_browser_key', why: 'remote', name: 'Bee', error: '"Bee" runs on another machine — the Agent browser runs on this machine only' };
+const KEY_GONE = { ok: false, code: 'session-gone', error: 'that conversation is not running any more — pick it again from the list' };
+const REMOTE_HOLDER = { sessionId: 'w-ada', name: 'Ada' };
+const SV_R3 = { ok: true, mode: 'only', rows: [{ kind: 'grant-bot', id: 'x' }], except: [] };   // R3: a kind the model refuses — no maker can make it
+const DEPS = { keyForPickedSession: async (s) => ({ ok: true, key: 'cid:cid-' + String(s).replace(/^w-/, ''), name: String(s) }), exceptKeyForPicked: (s) => ({ ok: true, key: 'cid:cid-' + String(s).replace(/^w-/, '') }), status: { no_browser_key: 409, 'session-gone': 410, 'bad-request': 400 } };
 
 /** ① the walk of the model's kinds through a resolver → the problems, each named (an empty list is green) */
 async function walk(kinds, resolve, law = []) {
@@ -140,7 +149,6 @@ const READERS = [
   { file: 'src/lib/browser-who-model.js', at: 'export function whoChips(', via: 'map', what: 'the panel\'s chips (the map\'s section)' },
   { file: 'src/lib/browser-who-model.js', at: 'export function pickerRows(', via: 'map', what: 'the dialog\'s picker and its exceptions (the map\'s section)' },
   { file: 'src/lib/browser-who-model.js', at: 'export function chipKeyOf(', via: 'behind', what: 'a chip\'s and a picker row\'s key (its callers hand it picker rows only)' },
-  { file: 'src/lib/browser-trace-view.js', at: "    n.className = 'bprof-who-chip' + (c.kind === 'task'", via: 'behind', what: 'a chip\'s class (whoChips\'s chips: picker rows only)' },
   { file: 'src/lib/browser-who-dialog.js', at: '    const wire = new Map([...(model.wire || new Map())].map(([k, w]) => [k, w && w.kind === \'task\' ?', via: 'one', what: 'the Save\'s «仅本组» on a group\'s wire (every other row as it is)' },
   { file: 'src/server/browser-keeper.js', at: '  function knownKeysOf(', via: 'one', what: 'the keys the keeper knows (sessions)' },
   { file: 'src/browser-profiles.js', at: '  const convOfCur = new Map(', via: 'one', what: 'the write\'s conversation of a stored key (sessions)' },
@@ -148,6 +156,10 @@ const READERS = [
   { file: 'src/ask-grant.js', at: "  if (who.some((w) => w && w.kind === 'session' && w.sessionId === sid)) return { already: true };", via: 'one', what: 'the tray\'s «already in the list» (sessions)' },
   { file: 'src/browser-stuck.js', at: 'function siteResetOwn(', via: 'one', what: 'a site reset\'s own-profile rule (one session)' },
   { file: 'src/grant-model.js', at: 'function fromBrowserOwner(', via: 'old', what: 'the old owner shape, read once into the grant row' },
+  // 主开发 r7853 (2): the census made whole
+  { file: 'src/browser-profiles.js', at: "  const NAMES = { s: 'session', t: 'task', m: 'mode', x: 'except', o: 'only', p: 'peer' };", via: 'names', what: 'the whole-list stamp\'s reader (useBaseVerdict: what a changed list added and removed, by each line\'s tag)' },
+  { file: 'src/browser-profiles.js', at: 'function whoOfEntry(e) {', via: 'named', what: 'the model\'s reading of a store entry (each kind by name; an entry of a kind it does not read is «unknown», never a conversation)' },
+  { file: 'src/routes/peer-link.js', at: "    const isIt = (x) => !!x && x.kind === 'peer'", via: 'one', what: 'End link\'s drop of the link\'s own entry from a profile\'s stored row (store entries, the linked kind by name)' },
   { file: 'src/grant-model.js', at: '  browser(U, ctx = {}) {', via: 'old', what: 'the old reader\'s admission (the migration\'s comparator)' },
 ];
 // a «kind === '…' ?» choice over the MODEL's row kinds (a choice over another kind — a browser build, an event — is not a reader's)
@@ -168,6 +180,13 @@ function readersCensus(texts) {
     const n = t.split(r.at).length - 1;
     if (n !== 1) { problems.push(`${r.file}: the reader «${r.what}» is found ${n} times (its anchor ${J(r.at.slice(0, 60))})`); continue; }
     const body = bodyOf(t, r.at);
+    if (r.via === 'names') {   // 主开发 r7853 (2): every tag THE ONE MAP's stamp makes is named (a list changed by that row says what changed)
+      const tags = new Set([...body.matchAll(/(\w+): '/g)].map((m) => m[1])), need = new Set(['m', 'x', 'o']);
+      for (const kind of B.WHO_KINDS) for (const e of STORED[kind] || []) { const w0 = ((B.whoMayUse(profileWith(e)) || {}).who || [])[0]; if (w0) for (const l of WR.whoRowAs(w0, 'stamp')) need.add(l[0]); }
+      const miss = [...need].filter((x) => !tags.has(x));
+      if (miss.length) problems.push(`${r.file}: «${r.what}» does not name the stamp tag(s) ${miss.map((x) => '«' + x + '»').join(', ')} THE ONE MAP makes`);
+    }
+    if (r.via === 'named' && !(body.includes("e.kind === 'conversation'") && body.includes('unknown: true'))) problems.push(`${r.file}: «${r.what}» reads an entry of a kind it does not name as another kind`);
     if (r.via === 'map' && (!body.includes('whoRowAs(') || WHO_CHOICE.test(body))) problems.push(`${r.file}: «${r.what}» does not go through THE ONE MAP (no whoRowAs, or a «kind === … ?» choice of its own)`);
     (at[r.file] = at[r.file] || []).push([t.indexOf(r.at), t.indexOf(r.at) + body.length]);
   }
@@ -203,14 +222,14 @@ console.log('③ the door\'s facts reach the walk');
   ok(verdictOf(a.ok && J(a.knownKeys) === J(['cid:cid-bee'])), 'a picked live session resolves to its key, named in knownKeys', a);
   // 主开发 r7813 (2): the refusals in the REAL shapes (src/routes/browser.js keyForPickedSession, pinned by ⑤): «no_browser_key» names the
   // conversation, «session-gone» names none (the stand-in typed a name the real one never gives)
-  const b = await WR.resolveWhoRows(sv1, { ...DEPS, keyForPickedSession: async () => ({ ok: false, code: 'no_browser_key', why: 'remote', name: 'Bee', error: '"Bee" runs on another machine — the Agent browser runs on this machine only' }) });
-  const g = await WR.resolveWhoRows(sv1, { ...DEPS, keyForPickedSession: async () => ({ ok: false, code: 'session-gone', error: 'that conversation is not running any more — pick it again from the list' }) });
+  const b = await WR.resolveWhoRows(sv1, { ...DEPS, keyForPickedSession: async () => KEY_REMOTE });
+  const g = await WR.resolveWhoRows(sv1, { ...DEPS, keyForPickedSession: async () => KEY_GONE });
   ok(verdictOf(!b.ok && b.status === 409 && b.body.code === 'no_browser_key' && b.body.why === 'remote' && b.body.name === 'Bee' && b.body.session === 'w-bee' && !g.ok && g.status === 410 && g.body.code === 'session-gone' && g.body.name === null && /not running any more/.test(g.body.error)), 'its refusals are said in their own words and status — a conversation on another machine by its name, a gone one with none; nothing resolved', { b, g });
   const sv2 = B.useShapeVerdict({ mode: 'all', except: [{ kind: 'session', session: 'w-cee' }] });
   const c = await WR.resolveWhoRows(sv2, DEPS);
   ok(verdictOf(c.ok && J(c.use) === J({ mode: 'all', except: [{ kind: 'session', key: 'cid:cid-cee' }] }) && J(c.knownKeys) === J(['cid:cid-cee'])), 'a left-out conversation picked live resolves to its key (All agents, «除了» it)', c);
   const sv3 = B.useShapeVerdict({ mode: 'only', who: [{ kind: 'session', key: 'cid:cid-ada' }] });
-  const far = await WR.resolveWhoRows(sv3, { ...DEPS, remoteHolderOf: (k) => (k === 'cid:cid-ada' ? { name: 'Ada' } : null) });
+  const far = await WR.resolveWhoRows(sv3, { ...DEPS, remoteHolderOf: (k) => (k === 'cid:cid-ada' ? REMOTE_HOLDER : null) });
   const near = await WR.resolveWhoRows(sv3, DEPS);
   ok(verdictOf(!far.ok && far.body.code === 'no_browser_key' && far.body.why === 'remote' && far.body.name === 'Ada' && near.ok), 'a key held on another machine is refused where the door names it (the dialog\'s), and passed where it does not', { far, near });
 }
@@ -222,20 +241,61 @@ console.log('④ the way back: every reader of the rows goes through ONE map (�
   const files = [...new Set([...READERS.map((r) => r.file), ...SWEPT])];
   const c = readersCensus(Object.fromEntries(files.map((f) => [f, read(f)])));
   const by = (v) => READERS.filter((r) => r.via === v).length;
-  console.log(`    (the readers: ${READERS.length} — ${by('map')} through the map, ${by('behind')} behind its section, ${by('one')} one kind by name, ${by('old')} the old shape; ${SWEPT.length} files swept)`);
+  console.log(`    (the readers: ${READERS.length} — ${by('map')} through the map, ${by('behind')} behind its section, ${by('one')} one kind by name, ${by('old')} the old shape, ${by('names')} the stamp's names, ${by('named')} each store kind by name; ${SWEPT.length} files swept)`);
   ok(verdictOf(c.length === 0), `THE READERS' CENSUS: ${READERS.length} readers of a profile's «who may use it» rows, each where it stands — ${by('map')} call THE ONE MAP and keep no «kind === … ?» of their own; no other such choice in the ${SWEPT.length} readers' files`, c);
 }
 
-console.log('⑤ the stand-ins answer in the real shape (主开发 r7813 (2))');
+console.log('⑤ the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
+  const R = 'src/routes/browser.js';
   const TW = [
-    { what: 'the door\'s keyForPickedSession', file: 'src/routes/browser.js', at: 'async function keyForPickedSession(webuiId) {', fields: ['ok', 'key', 'code', 'error', 'name', 'why'] },
-    { what: 'the door\'s exceptKeyForPicked', file: 'src/routes/browser.js', at: 'function exceptKeyForPicked(webuiId) {', fields: ['ok', 'key'] },
-    { what: 'the dialog door\'s remoteHolderOf', file: 'src/routes/browser-trace.js', at: 'function remoteHolderOf(key) {', fields: ['name'] },
-    { what: 'R3\'s shape verdict (a kind the model refuses: no maker can make it)', file: 'src/browser-profiles.js', at: 'function useShapeVerdict(use) {', fields: ['mode', 'rows', 'except'] },
+    { what: 'the door\'s keyForPickedSession (a key)', file: R, at: 'async function keyForPickedSession(webuiId) {', answer: await DEPS.keyForPickedSession('w-bee'), required: ['ok', 'key', 'name'] },
+    { what: 'the door\'s keyForPickedSession (on another machine)', file: R, at: 'async function keyForPickedSession(webuiId) {', answer: KEY_REMOTE, required: ['ok', 'code', 'why', 'name', 'error'] },
+    { what: 'the door\'s keyForPickedSession (gone)', file: R, at: 'async function keyForPickedSession(webuiId) {', answer: KEY_GONE, required: ['ok', 'code', 'error'] },
+    { what: 'the door\'s exceptKeyForPicked', file: R, at: 'function exceptKeyForPicked(webuiId) {', answer: DEPS.exceptKeyForPicked('w-cee'), required: ['ok', 'key'] },
+    { what: 'the dialog door\'s remoteHolderOf', file: 'src/routes/browser-trace.js', at: 'function remoteHolderOf(key) {', answer: REMOTE_HOLDER, required: ['sessionId', 'name'] },
+    { what: 'R3\'s shape verdict (a kind the model refuses: no maker can make it)', file: 'src/browser-profiles.js', at: 'function useShapeVerdict(use) {', answer: SV_R3, required: ['ok', 'mode', 'rows', 'except'] },
   ];
   const p = standInTwins(REPO, TW);
-  ok(verdictOf(p.length === 0), `THE STAND-INS' TWINS: ${TW.length} answers typed by hand, each field named in its real function's text (${TW.map((x) => x.what).join(' · ')})`, p);
+  ok(verdictOf(p.length === 0), `THE STAND-INS' TWINS, BOTH WAYS: ${TW.length} answers typed by hand (${TW.map((x) => x.what).join(' · ')})`, p);
+}
+
+console.log('⑥ whoever may use a profile is drawn on its row: a linked grant is a chip of its own (主开发 r7853)');
+{
+  const BWM = await import(new URL('../src/lib/browser-who-model.js', import.meta.url).href);
+  const t = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
+  const DEAD = { kind: 'task', id: 'tg-gone', title: null, deleted: true }, PEER = { kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' };
+  const judge = (Wm) => {
+    const a = Wm.whoChips({ mode: 'only', who: [DEAD, PEER] }, { t, taskOf: () => null, linkNameOf: (id) => (id === PEER.peer ? 'Desk B' : '') });
+    const b = Wm.whoChips({ mode: 'only', who: [PEER] }, { t, linkNameOf: () => null });
+    const c = Wm.whoChips({ mode: 'all', who: [PEER] }, { t, linkNameOf: () => 'Desk B' });
+    const linkedOf = (m) => (m.chips || []).filter((x) => x.kind === 'peer');
+    return { a, b, c, la: linkedOf(a), lb: linkedOf(b), lc: linkedOf(c) };
+  };
+  const r = judge(BWM);
+  ok(verdictOf(r.a.nobody === '' && r.la.length === 1 && r.la[0].name === 'All conversations of Desk B' && !r.la[0].dead && r.la[0].cls === 'is-linked' && /drive this browser on this machine/.test(r.la[0].tooltip) && r.a.linked === 1),
+    `a deleted Task Group AND a linked VibeSpace: NO «nobody» — the linked grant is a chip of its own, «${r.la[0] && r.la[0].name}», named by its tooltip`, r.a);
+  ok(verdictOf(r.lb.length === 1 && r.lb[0].name === 'All conversations of a linked VibeSpace' && r.b.chips.length === 1 && r.b.linked === 1), `a profile granted ONLY to a linked VibeSpace draws its chip (the links' list not read: «${r.lb[0] && r.lb[0].name}»)`, r.b);
+  ok(verdictOf(r.c.mode === 'all' && r.c.kept === 0 && r.lc.length === 1 && r.c.allText === 'All agents'), 'under «All agents» the linked grant stands BESIDE that chip (All admits no linked holder) — never counted as a row kept beside All', r.c);
+  // RED: TODAY's FILTER (131ebf1e9: the picker's rows only — a linked grant drawn nowhere)
+  const MM = mutantCopies('who-chips-red', REPO);
+  const src = read('src/lib/browser-who-model.js');
+  let today = anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who)];', '  const chips = pickerChips;', 'today\'s chips');
+  today = anchored(today, "chips: linkedOf(u.who), nobody: ''", "chips: [], nobody: ''", 'today\'s All');
+  const TODAY = await import('file://' + MM.write('src/lib/browser-who-model.js', today, 'chips-today'));
+  const rr = judge(TODAY);
+  ok(verdictOf(rr.la.length === 0 && /^Nobody can use it now/.test(rr.a.nobody) && rr.b.chips.length === 0 && rr.lc.length === 0), `RED as it must be: TODAY's FILTER draws the linked grant nowhere — «${rr.a.nobody}»; a profile granted only to it, an empty cell`, rr);
+}
+
+console.log('⑦ the tray\'s press, a kept linked row whose link no longer stands: to the dialog (主开发 r7853 (5))');
+{
+  const plan = AG.grantUseBody({ use: { mode: 'only', who: [{ kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }] }, base: 'b0' }, 'sess-zed');
+  const plain = AG.grantUseBody({ use: { mode: 'only', who: [{ kind: 'task', id: 'tg-team' }] }, base: 'b0' }, 'sess-zed');
+  const refused = { error: 'the linked VibeSpace pl-0a1b2c3d is not linked now — nothing was written', code: 'bad_principal' };
+  const UT = read('src/lib/user-todos-actions.js'), GMT = read('src/grant-model.js');
+  ok(verdictOf(AG.keptLinkRefused(refused, plan) && !AG.keptLinkRefused(refused, plain) && !AG.keptLinkRefused({ code: 'list-changed' }, plan)
+    && UT.includes('if (keptLinkRefused(r, plan))') && UT.includes('untick it, then press again') && GMT.includes("if (why) return no('bad_principal', why);") && GMT.includes('is not linked now — nothing was written')),
+    'the tray\'s press refused because the list it wrote back keeps a linked VibeSpace whose link no longer stands (the store\'s `bad_principal`): the words send the person to the dialog to untick it — never for another refusal, never for a list with no linked row', { plan });
 }
 
 console.log('RED CONTROLS');
@@ -253,7 +313,7 @@ console.log('RED CONTROLS');
   ok(verdictOf(d2.problems.some((x) => /browser-trace\.js walks sv\.rows in a loop of its own/.test(x)) && d2.problems.some((x) => /browser-trace\.js shapes .* does not hand them to resolveWhoRows/.test(x))), `(R2) RED as it must be: TODAY's DOOR, the dialog's own walk back — ${d2.problems.join(' · ')}`, d2.problems);
   // (R3) A KIND THE MODEL GAINS: red until this walk and the one resolver take it
   const p3 = await walk([...B.WHO_KINDS, 'grant-bot'], WR.resolveWhoRows);
-  const own = await WR.resolveWhoRows({ mode: 'only', rows: [{ kind: 'grant-bot', id: 'x' }], except: [] }, DEPS);
+  const own = await WR.resolveWhoRows(SV_R3, DEPS);
   ok(verdictOf(p3.some((x) => /the model names «grant-bot»: no row of it here/.test(x)) && !own.ok && /of kind "grant-bot" has no road at this door yet/.test(own.body.error)), `(R3) RED as it must be: a kind the model gains is red by name until the walk takes it — ${p3.find((x) => /grant-bot/.test(x))}; the one resolver itself refuses it by name («${own.body && own.body.error}»), never another kind`, { p3, own });
   // (R4) TODAY's DIGEST: the model's digest row with its own «session, else task» (the release's line), the map not asked
   const bp = read('src/browser-profiles.js');

@@ -1713,7 +1713,10 @@ function useOfRows(rows, { browserKeyOf = () => null } = {}) {
 function whoOfEntry(e) {
   if (e.kind === 'peer') return { kind: 'peer', peer: e.peer, of: e.of };   // row B-98ea lane A: a linked VibeSpace's row, as the page draws it
   if (e.kind === 'group') return { kind: 'task', id: e.id, ...(e.only === true ? { only: true } : {}) };   // lane lg-group-parents U5b
-  return { kind: 'session', id: isBrowserKey(e.browserKey) ? e.browserKey : `cid:${e.key}`, conversationKey: e.key };
+  // 主开发 r7853 (2): each store kind BY NAME — an entry of a kind the model does not read is said «unknown» (THE ONE MAP's unknown
+  // forms), never a conversation (normRow lets only conversation, group and peer entries reach here today)
+  if (e.kind === 'conversation') return { kind: 'session', id: isBrowserKey(e.browserKey) ? e.browserKey : `cid:${e.key}`, conversationKey: e.key };
+  return { kind: String(e && e.kind), unknown: true };
 }
 /**
  * WHO MAY USE this record — THE ONE READER (lane grants-unify: of the store's row, never of `owner`):
@@ -2102,7 +2105,7 @@ function useBaseVerdict(profile, base) {
   if (typeof base !== 'string') return { ok: false, code: 'bad-request', error: 'base must be the stamp the reader was given (a string)' };
   const now = useStamp(profile);
   if (now === base) return { ok: true };
-  const NAMES = { s: 'session', t: 'task', m: 'mode', x: 'except', o: 'only' };   // lane lg-group-parents: + a group's «仅本组»
+  const NAMES = { s: 'session', t: 'task', m: 'mode', x: 'except', o: 'only', p: 'peer' };   // 主开发 r7853 (2): + a linked VibeSpace's line (THE ONE MAP's stamp) — a list changed by a linked tick names it   // lane lg-group-parents: + a group's «仅本组»
   const keysOf = (stamp) => new Set(String(stamp).split('\n').map((l) => { try { const v = JSON.parse(l); return Array.isArray(v) && NAMES[v[0]] ? NAMES[v[0]] + ':' + v[1] : null; } catch { return null; } }).filter(Boolean));
   const was = keysOf(base), is = keysOf(now);
   return {

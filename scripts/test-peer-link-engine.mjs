@@ -28,6 +28,12 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const E = require('../src/server/peer-link-engine.js');
 const PL = require('../src/peer-link.js');
 const GM = require('../src/grant-model.js');   // 主开发 r7813 (2): a stand-in store's rows made by the grant model's own reader
+/** a linked holder's lease, in full (src/browser-profiles.js decideAttach's, pinned both ways below) */
+const leaseOf = (profileId, browserKey, link) => ({ profileId, browserKey, sessionId: null, targetId: null, since: 0, input: 'agent', viewers: 0, carrierLostAt: null, peer: { link, key: 'conv-e-1' } });
+/** the grants store's answer to a write that landed (src/server/grants-store.js setMany: ok, changed) */
+const setManyAnswer = () => ({ ok: true, changed: [] });
+/** the engine's answer to End link (src/server/peer-link-engine.js end: ok, holders, name, landed) */
+const endAnswer = () => ({ ok: true, holders: [], name: 'x', landed: Promise.resolve(false) });
 const M = mutantCopies('peer-link-engine', REPO);
 const { ok, report } = checker();
 const ROOT = scratch('peer-link-engine');
@@ -165,7 +171,7 @@ console.log('⑥ the doors');
   const { e } = await mk('doors');
   let auth = false;
   const detached = [];
-  const keeper = { leasesFor: (bk) => [{ profileId: 'bp-0000b001', browserKey: bk }], detach: (o) => detached.push(o) };
+  const keeper = { leasesFor: (bk) => [leaseOf('bp-0000b001', bk, 'pl-0a1b2c3d')], detach: (o) => detached.push(o) };
   const door = { rate: () => null, profiles: neverReached('door.profiles'), run: neverReached('door.run') };   // r7813 (2): no leg here asks the door
   const app = express(); app.use(R.create({ engine: e, door, keeper, authEnabled: () => auth, address: () => ADDR, now }).router);
   const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -228,9 +234,9 @@ console.log('⑨ End link: ended in memory BEFORE anything is awaited — its le
     const m = await e.mint({ address: ADDR, name: 'Studio A' });
     const pr = await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(22)), name: 'Desk B' } });
     const h = await e.holderFor({ link: pr.link, key: 'conv-e-1' });
-    const keeper = { leasesFor: (bk) => (bk === h.browserKey ? [{ profileId: 'bp-0000b001', browserKey: bk }] : []), detach: (o) => detached.push(o), profile: () => null };
+    const keeper = { leasesFor: (bk) => (bk === h.browserKey ? [leaseOf('bp-0000b001', bk, pr.link)] : []), detach: (o) => detached.push(o), profile: () => null };
     const rows = [{ door: 'browser-profile', resource: 'bp-0000b001', to: [{ kind: 'peer', peer: pr.link, of: 'everyone' }, { kind: 'everyone' }], except: [] }, { door: 'browser-profile', resource: 'bp-0000b002', to: [{ kind: 'everyone' }], except: [] }].map((r) => GM.normRow(r).row);   // r7813 (2): as the store reads them
-    const grants = { rowsOfDoor: (d) => (d === 'browser-profile' ? rows : []), setMany: (list, by) => { wrote.push({ list, by }); return { ok: true }; } };
+    const grants = { rowsOfDoor: (d) => (d === 'browser-profile' ? rows : []), setMany: (list, by) => { wrote.push({ list, by }); return setManyAnswer(); } };
     const app = express(); app.use(Rmod.create({ engine: e, door: { rate: () => null }, keeper, grants, authEnabled: () => true, address: () => ADDR, now }).router);
     const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
     const end = async () => { hold = fact(); const res = fetch(`http://127.0.0.1:${srv.address().port}/api/peer-link/links/${pr.link}/end`, { method: 'POST' }).then(async (r) => ({ status: r.status, body: await r.json() })); await entered.p; hold.r(); const out = await res; srv.close(); return out; };
@@ -251,7 +257,7 @@ console.log('⑨ End link: ended in memory BEFORE anything is awaited — its le
   await wn.end();
   ok(wn.wrote.length === 0, 'RED (the release: End link leaves the rows): the ended link stays in the profile\'s row — every later Save of it is refused');
   // a write that did not land is SAID (as the mint and the pair do)
-  const appN = express(); appN.use(R.create({ engine: { held: () => null, end: () => ({ ok: true, holders: [], name: 'x', landed: Promise.resolve(false) }) }, door: { rate: () => null }, keeper: { leasesFor: () => [] }, grants: null, authEnabled: () => true, now }).router);
+  const appN = express(); appN.use(R.create({ engine: { held: () => null, end: endAnswer }, door: { rate: () => null }, keeper: { leasesFor: () => [] }, grants: null, authEnabled: () => true, now }).router);
   const sN = http.createServer(appN); await new Promise((r) => sN.listen(0, '127.0.0.1', r));
   const nw = await fetch(`http://127.0.0.1:${sN.address().port}/api/peer-link/links/pl-00000001/end`, { method: 'POST' }).then(async (r) => ({ status: r.status, body: await r.json() }));
   sN.close();
@@ -363,14 +369,14 @@ console.log('⑪ the mint\'s name is the one the owner typed and sees (主开发
   const m = await (await mk('noname')).e.mint({ address: ADDR, name: '' });
   ok(!m.ok && m.code === 'bad_name', `a mint with no typed name makes no code (${m.code})`);
 }
-console.log('the stand-ins answer in the real shape (主开发 r7813 (2))');
+console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
   const TW = [
-    { what: 'keeper.leasesFor (the lease the attach made)', file: 'src/browser-profiles.js', at: 'function decideAttach({ profile, leases,', fields: ['profileId', 'browserKey'] },
-    { what: 'grants.setMany', file: 'src/server/grants-store.js', at: "  api.setMany = (list, by = 'user') => {", fields: ['ok'] },
-    { what: 'engine.end', file: 'src/server/peer-link-engine.js', at: '  function end(id) {', fields: ['ok', 'holders', 'name', 'landed'] },
+    { what: 'keeper.leasesFor (the lease the attach made)', file: 'src/browser-profiles.js', at: 'function decideAttach({ profile, leases,', answer: leaseOf('bp-0000b001', 'bk-5eed0001', 'pl-0a1b2c3d'), required: ['profileId', 'browserKey', 'sessionId', 'targetId', 'since', 'input', 'viewers', 'carrierLostAt', 'peer'] },
+    { what: 'grants.setMany', file: 'src/server/grants-store.js', at: "  api.setMany = (list, by = 'user') => {", answer: setManyAnswer(), required: ['ok', 'changed'] },
+    { what: 'engine.end', file: 'src/server/peer-link-engine.js', at: '  function end(id) {', answer: endAnswer(), required: ['ok', 'holders', 'name', 'landed'] },
   ];
   const p = standInTwins(REPO, TW);
-  ok(p.length === 0, `THE STAND-INS' TWINS: ${TW.length} answers typed by hand, each field named in its real function's text (${TW.map((x) => x.what).join(' · ')}); the store's rows made by the grant model's reader (normRow); 2 more no leg reaches answer nothing`, p);
+  ok(p.length === 0, `THE STAND-INS' TWINS, BOTH WAYS: ${TW.length} answers typed by hand (${TW.map((x) => x.what).join(' · ')}); the store's rows made by the grant model's reader (normRow); 2 more no leg reaches answer nothing`, p);
 }
 report();

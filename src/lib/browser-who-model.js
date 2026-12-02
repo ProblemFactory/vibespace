@@ -53,17 +53,22 @@ export function chipKeyOf(row) {
  * stopped conversation from this client's session rows ('' = unknown); `taskOf(id)` = this client's copy of a Task
  * Group ({title, archived} | null). → `{mode, chips:[{key, kind, name, live, dead, amber, tooltip, backend}], nobody}`.
  */
-export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', taskOf = () => null } = {}) {
+export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', taskOf = () => null, linkNameOf = () => null } = {}) {
   const u = use && typeof use === 'object' ? use : { mode: 'all' };
   // ALL AGENTS: the value is "All agents"; rows kept beside it are counted, never drawn as if they decided anything
-  // 主开发 r7813: a row the ONE MAP draws outside the picker (a linked VibeSpace's: «Linked VibeSpaces» lists it) is no chip and no kept row
-  const pickerOnly = (list) => (Array.isArray(list) ? list : []).filter((w) => w && whoRowAs(w, 'section') === 'picker');
-  if (u.mode === 'all') { const kept = pickerOnly(u.who).length; return { mode: 'all', chips: [], nobody: '', kept, allText: kept ? t('All agents ({n} more rows)', { n: kept }) : t('All agents') }; }
+  // 主开发 r7853: WHOEVER MAY USE A PROFILE IS DRAWN ON ITS ROW, every kind the model names — THE ONE MAP says where each is drawn:
+  // the picker's rows (conversations, Task Groups) as chips, and a LINKED VibeSpace's row as a chip of its own (linkedChip): counted,
+  // never folded into «nobody», named by its tooltip. Under «All agents» it stands BESIDE that chip — «all» admits no linked holder,
+  // so it is no row «kept» beside All (r7813 drew it nowhere: a person was told wrongly about a way in from another machine)
+  const listOf = (list) => (Array.isArray(list) ? list : []).filter((w) => w && typeof w === 'object');
+  const pickerOnly = (list) => listOf(list).filter((w) => whoRowAs(w, 'section') === 'picker');
+  const linkedOf = (list) => listOf(list).filter((w) => whoRowAs(w, 'section') === 'linked').map((w) => linkedChip(w, { t, linkNameOf }));
+  if (u.mode === 'all') { const kept = pickerOnly(u.who).length; return { mode: 'all', chips: linkedOf(u.who), nobody: '', kept, allText: kept ? t('All agents ({n} more rows)', { n: kept }) : t('All agents') }; }
   const rows = pickerOnly(u.who);
-  const chips = rows.map((w) => {
+  const pickerChips = rows.map((w) => {
     if (w.kind === 'session') {
       const name = (w.live && w.name) || (w.conversationId ? nameOfConversation(w.conversationId) : '') || '';
-      return { key: chipKeyOf(w), kind: 'session', name: name || t('A conversation that is not running now'), live: !!w.live, dead: false, amber: false, backend: w.backend || null,
+      return { key: chipKeyOf(w), kind: 'session', cls: 'is-session', glyph: w.live ? 'backend' : 'dot', stopped: !w.live, name: name || t('A conversation that is not running now'), live: !!w.live, dead: false, amber: false, backend: w.backend || null,
         tooltip: w.live ? '' : t('not running now') };
     }
     const mine = taskOf(w.id);
@@ -72,12 +77,13 @@ export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', tas
     const archived = !deleted && (w.archived === true || !!(mine && mine.archived));
     // the tooltip says what the chip MEANS (2026-09-28: it repeated the name — "a deleted Task Group — a deleted Task Group")
     // THE STORE HELD UNREAD (lane bl-windows): the hub could not read its Task Groups — the group is UNKNOWN, never «deleted»
-    if (w.unreadable === true && !title) return { key: chipKeyOf(w), kind: 'task', name: t("a Task Group (the list cannot be read right now)"), live: false, dead: false, amber: true, tooltip: t("Task Groups cannot be read right now — For you says why") };
-    if (deleted) return { key: chipKeyOf(w), kind: 'task', name: t('a deleted Task Group'), live: false, dead: true, deleted: true, amber: true, tooltip: t('Nobody gets access through it any more — remove it with Change…') };
+    if (w.unreadable === true && !title) return { key: chipKeyOf(w), kind: 'task', cls: 'is-group', glyph: 'users', name: t("a Task Group (the list cannot be read right now)"), live: false, dead: false, amber: true, tooltip: t("Task Groups cannot be read right now — For you says why") };
+    if (deleted) return { key: chipKeyOf(w), kind: 'task', cls: 'is-group', glyph: 'users', name: t('a deleted Task Group'), live: false, dead: true, deleted: true, amber: true, tooltip: t('Nobody gets access through it any more — remove it with Change…') };
     // the chain's cure (B1): the chip says what the entry ADMITS (rule ②: the group and its child groups, unless «仅本组»)
-    return { key: chipKeyOf(w), kind: 'task', name: title || String(w.id), live: false, dead: archived, archived, amber: archived, only: w.only === true,
+    return { key: chipKeyOf(w), kind: 'task', cls: 'is-group', glyph: 'users', name: title || String(w.id), live: false, dead: archived, archived, amber: archived, only: w.only === true,
       tooltip: archived ? t('Task Group — archived: its conversations can’t use this now') : w.only === true ? t('Task Group — only the conversations in this group itself, now or later (its child groups are not included)') : t('Task Group — every conversation in it and in its child groups, now or later') };
   });
+  const chips = [...pickerChips, ...linkedOf(u.who)];   // 主开发 r7853: a linked grant is a chip of its own, counted
   // NOBODY, said by name (never "everyone"): every row is a Task Group that can no longer admit anyone. A stopped
   // conversation is NOT attrition — it resumes under the same key.
   let nobody = '';
@@ -87,7 +93,17 @@ export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', tas
     if (chips.length === 1) nobody = deleted ? t('Nobody can use it now: the Task Group it was limited to was deleted') : t('Nobody can use it now: the Task Group it was limited to is archived');
     else nobody = archived ? t('Nobody can use it now: the Task Groups it was limited to were deleted or archived') : t('Nobody can use it now: the Task Groups it was limited to were deleted');
   }
-  return { mode: 'only', chips, nobody };
+  return { mode: 'only', chips, nobody, linked: chips.filter((c) => c.kind === 'peer').length };
+}
+/** 主开发 r7853: a LINKED VibeSpace's row as a chip of its own — «All conversations of ‹its name›» (the name the links' list states,
+ *  drawn as TEXT by the cell; «a linked VibeSpace» when that list is not read or does not name it); never dead, never amber: its
+ *  agents can drive this browser on this machine (the tooltip says so). Its key is THE ONE MAP's. */
+function linkedChip(w, { t = (s) => s, linkNameOf = () => null } = {}) {
+  let n = null;
+  try { n = linkNameOf(w.peer); } catch { n = null; }
+  const name = t('All conversations of {name}', { name: typeof n === 'string' && n ? n : t('a linked VibeSpace') });
+  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name, live: false, dead: false, amber: false,
+    tooltip: t('A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach') };
 }
 
 /** The first `max` chips and the folded rest ("+N more", its tooltip lists them). */

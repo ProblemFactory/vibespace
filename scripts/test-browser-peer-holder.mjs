@@ -74,6 +74,9 @@ function cleanup() { try { realKeeper?.shutdown?.(); } catch { } reapAll(); for 
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
 const LINK = 'pl-1a2b3c4d', OTHER_LINK = 'pl-99990000', HOLDER = 'bk-5eed0001', LOCAL = 'bk-0000000a';
+/** the wiring's answer, as server.js's (src/server/mounts-plugins-wiring.js taskIdsForKey, pinned both ways below): a key a running
+ *  session of this VibeSpace carries is live (no groups); any other key «no running session carries it» */
+const taskIdsStandIn = (bk) => (bk === LOCAL ? { ids: [], unreadable: false, live: true } : { ids: [], unreadable: false, live: false });
 const FACTS = { link: LINK, key: 'conv-b-0001', name: 'Planner (its own name)' };
 const KSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
 /** the row a profile's list holds AS THE STORE READS IT (the store's read road over its own file: the write stays dark in commit 1) */
@@ -90,7 +93,7 @@ function keeperOf(Kmod, tag, { witness = null } = {}) {
   const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
     liveKeys: () => new Set([LOCAL]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, peerHolders,
     // the wiring's answer, as server.js's: a key a running session of this VibeSpace carries is live (no groups); any other key «no running session carries it»
-    taskIdsForKey: (bk) => (bk === LOCAL ? { ids: [], live: true } : { ids: [], live: false }) });
+    taskIdsForKey: taskIdsStandIn });
   const mk = (label, id, to) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
   const all = mk('Everyone here', 'bp-0000a001', [{ kind: 'everyone' }]);
   const own = mk('Linked use', 'bp-0000a002', [{ kind: 'peer', peer: LINK, of: 'everyone' }]);
@@ -204,7 +207,7 @@ async function scopeWorld(Kmod, tag, { grantsSeen = null } = {}) {
   const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
     liveKeys: () => new Set([LOCAL]), runtime: rt, facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, peerHolders,
     mediator: grantsSeen ? new Proxy(mediatorStandIn(), { get: (t, k) => (k === 'grantFor' ? async (o) => { grantsSeen.push({ browserKey: o.browserKey, targetIds: [...(o.targetIds || [])] }); return t.grantFor(o); } : t[k]) }) : mediatorStandIn(),
-    taskIdsForKey: (bk) => (bk === LOCAL ? { ids: [], live: true } : { ids: [], live: false }) });
+    taskIdsForKey: taskIdsStandIn });
   const mk = (label, id, extra, to = [{ kind: 'peer', peer: LINK, of: 'everyone' }]) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); Object.assign(p, extra || {}); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
   const local = mk('On this computer', 'bp-0000a011');
   const both = mk('Here and linked', 'bp-0000a014', {}, [{ kind: 'everyone' }, { kind: 'peer', peer: LINK, of: 'everyone' }]);
@@ -280,14 +283,15 @@ console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): brow
   w.k.shutdown();
 }
 reapAll();
-console.log('the stand-ins answer in the real shape (主开发 r7813 (2))');
+console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
+  const ms = mediatorStandIn();
   const TW = [
-    { what: 'the wiring\'s taskIdsForKey', file: 'src/server/mounts-plugins-wiring.js', at: '      taskIdsForKey: (bk) => {', fields: ['ids', 'live'] },
-    { what: 'mediator.grantFor', file: 'src/server/cdp-mediator.js', at: '  async function grantFor({ profileId, browserKey,', fields: ['token', 'url', 'httpBase', 'view'] },
-    { what: 'mediator.urlFor', file: 'src/server/cdp-mediator.js', at: '  function urlFor(profileId, browserKey) {', fields: [] },
+    { what: 'the wiring\'s taskIdsForKey', file: 'src/server/mounts-plugins-wiring.js', at: '      taskIdsForKey: (bk) => {', answer: taskIdsStandIn(LOCAL), required: ['ids', 'unreadable'] },
+    { what: 'mediator.grantFor', file: 'src/server/cdp-mediator.js', at: '  async function grantFor({ profileId, browserKey,', answer: await ms.grantFor({}), required: ['token', 'url', 'httpBase', 'view'] },
+    { what: 'mediator.urlFor', file: 'src/server/cdp-mediator.js', at: '  function urlFor(profileId, browserKey) {', answer: ms.urlFor(), required: [] },
   ];
   const p = standInTwins(REPO, TW);
-  ok(p.length === 0, `THE STAND-INS' TWINS: ${TW.length} answers typed by hand, each field named in its real function's text (${TW.map((x) => x.what).join(' · ')}); 4 more no leg reaches answer nothing (a call throws by name)`, p);
+  ok(p.length === 0, `THE STAND-INS' TWINS, BOTH WAYS: ${TW.length} answers typed by hand (${TW.map((x) => x.what).join(' · ')}); 4 more no leg reaches answer nothing (a call throws by name)`, p);
 }
 report();

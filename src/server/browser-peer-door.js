@@ -12,6 +12,21 @@ const B = require('../browser-profiles.js');
 const PV = require('../browser-peer-verbs.js');
 const PK = require('../browser-passkey.js');   // 主开发 r7813: a passkey judged by its standing states
 
+/** 主开发 r7853 (1): the standing fact a linked command waits out — its name — or null: the same facts the person's own command line
+ *  refuses on, from the same dialog answer: the vault's fill fence on this holder's tab (`checkActiveTabFence`: a fenced tab of this
+ *  holder's browser that the verb may not act on; the door cannot tell which tab is current, so it refuses whenever one stands), a
+ *  page dialog open, a navigation loop, a page that answers nothing, Chrome's own dialog window */
+function standingFence(a) {
+  const d = (a && a.dialog) || {};
+  if (a && a.checkActiveTabFence) return 'fill_fence';
+  if (d.open) return 'dialog_open';
+  if (d.loop && typeof d.loop === 'object') return 'page_loop';
+  if (d.pageBusy && typeof d.pageBusy === 'object') return 'page_busy';
+  if (d.native && typeof d.native === 'object') return 'native_dialog';
+  return null;
+}
+const FENCES = Object.freeze(['fill_fence', 'dialog_open', 'page_loop', 'page_busy', 'native_dialog']);
+
 const OUT_MAX = 256 * 1024;      // the answer's output bound (said when cut: `cut`, `total`)
 const COMMAND_MS = 60 * 1000;    // 主开发 r6995 (6): a command's deadline
 const ASKS_PER_MINUTE = 120;     // 主开发 r6995 (6): asks a minute a link (every ask counts)
@@ -92,11 +107,18 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       const dlg = await r.dialogAnswerFor(k, f, profileId, { verb, arm: true, started: true });
       armed = true;
       const d = (dlg && dlg.dialog) || {};
-      // a person's prompt or passkey STANDING: answered on this page only (the verb ended below). 主开发 r7813: the watch's passkey block is
-      // NEVER null («none», «unknown» when nothing stands) — it refuses only in its standing states, as the route's own rule
-      // (src/routes/browser.js dialogAnswerFor pkStands): every linked ask was refused here before
+      // a person's prompt or passkey STANDING: answered on this page only (the verb ended below). 主开发 r7813 / r7853 (3): the watch's
+      // passkey block is NEVER null; it refuses only in its two STANDING states (passkey_open, passkey_ask), as the route's own rule
+      // (src/routes/browser.js dialogAnswerFor pkStands). FOUR states pass, each safe: «none» (no ceremony), «unknown» (the watch cannot
+      // see one), «pending» (a ceremony younger than PENDING_SAID_MS, not yet said: the next ask meets it standing) and «refused» (the
+      // store refused it: it ended) — and the linked verb table refuses `passkey` by name, so a linked asker never presses a ceremony
       const pkStands = !!(d.passkey && [PK.PASSKEY_OPEN_CODE, PK.PASSKEY_ASK_CODE].includes(d.passkey.state));
-      if (pkStands || d.prompt) return no('peer_needs_owner');
+      if (pkStands || d.prompt) return no('peer_needs_owner', { why: pkStands ? 'passkey' : 'prompt' });
+      // 主开发 r7853 (1): THE FENCES THE PERSON's OWN COMMAND LINE HONOURS (data/bin/vibespace-browser), read from the SAME answer — each
+      // refused by name (`why`), nothing run. The command line lets a few verbs pass some of them (answer the dialog, leave the tab);
+      // a linked asker answers no dialog of the person's and leaves no tab of the person's, so none pass here
+      const fence = standingFence(dlg);
+      if (fence) return no('peer_needs_owner', { why: fence });
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
       // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
       try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
@@ -131,4 +153,4 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   return { rate, profiles, run, cutAt, _busy: busy };
 }
 
-module.exports = { create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET };
+module.exports = { create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES };

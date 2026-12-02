@@ -841,6 +841,17 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           await p3.shot(`21b-${lang}-linked-tick-saved`, DLG);
         }
         await p3.ev(`document.getElementById('browser-who-dialog')?.remove()`);
+        if (roadS2b.runs) {
+          // ── S2c (主开发 r7853): WHOEVER MAY USE A PROFILE IS DRAWN ON ITS ROW — the panel's row of "work" draws the linked grant as a chip
+          //    of its own, beside «All agents» (All admits no linked holder), named by its tooltip; no «nobody» ──
+          ok(linkedVerdict(await openPanel2(`${ROW2} .bprof-who-chip.is-linked`)), `⑪ S2c ${lang}: the panel's row of "work" draws a linked VibeSpace's chip`);
+          const chipName = w('All conversations of {name}', { name: L.main });
+          const s2c = await until(async () => { const v = await p3.ev(`(() => { const row = document.querySelector(${J(ROW2)}); if (!row) return null; const c = [...row.querySelectorAll('.bprof-who-chip.is-linked')].map((e) => ({ text: (e.querySelector('.bprof-who-name') || {}).textContent || '', title: e.title || '' })); const all = row.querySelector('.bprof-who-all'); const nb = row.querySelector('.bprof-who-nobody'); return { c, all: !!all && all.style.display !== 'none', nobody: !!nb && nb.style.display !== 'none' && !!nb.textContent }; })()`); return v && v.c.some((x) => x.text === chipName) ? v : null; }, 8000, 100);
+          ok(linkedVerdict(s2c && s2c.all && !s2c.nobody && s2c.c.some((x) => x.text === chipName && x.title.startsWith(chipName + ' — '))), `⑪ S2c ${lang}: «${chipName}» drawn beside «${w('All agents')}», named by its tooltip, no «nobody»`, s2c);
+          await scrollTo(`document.querySelector(${J(ROW2)})`, 'nearest');
+          await p3.frames();
+          await p3.shot(`21c-${lang}-linked-chip-row`, ROW2);
+        }
 
         if (laneB.runs) {
           // ── S5 (lane B; after S2b's grant): three asks of the linked conversation «Planner»; «Linked VibeSpaces» draws the holder's newest commands ──

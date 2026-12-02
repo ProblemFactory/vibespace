@@ -38,12 +38,17 @@ const quiet = { log() { }, warn() { }, error() { } };
  *  passkey block by src/browser-passkey.js passkeyBlock (NEVER null: «none», «unknown» when nothing stands — the stand-in that left it
  *  out kept this suite green while every linked ask was refused), the prompt by src/browser-stuck.js promptBlock (null when none);
  *  the answer's frame (src/routes/browser.js dialogAnswerFor, no maker of its own) is pinned to the real one's text by ⑧'s twin */
-function dialogFact({ prompt = false, passkey = 'none' } = {}) {
+function dialogFact({ prompt = false, passkey = 'none', facts = {} } = {}) {
   const pk = passkey === PK.PASSKEY_OPEN_CODE || passkey === PK.PASSKEY_ASK_CODE ? { state: passkey, record: { id: 'pk-0001', kind: 'get', rpId: 'shop.example', tab: 'T-1', startedAt: clock }, text: 'a passkey asks' }
-    : passkey === 'unknown' ? { state: 'unknown', why: 'not-watched' } : { state: passkey };
-  return { watched: true, passkey: PK.passkeyBlock(pk), prompt: prompt ? ST.promptBlock({ id: 'pr-0001', type: 'http-auth', openedAt: clock, origin: 'https://shop.example', realm: 'shop', scheme: 'basic' }, { now: clock }) : null };
+    : passkey === 'unknown' ? { state: 'unknown', why: 'not-watched' }
+    : passkey === 'refused' ? { state: 'refused', why: 'no_passkey', rpId: 'shop.example', text: 'no passkey is kept for shop.example' } : { state: passkey };
+  // 主开发 r7853 (4): THE FRAME IN FULL — every field the real dialog answer always carries (src/routes/browser.js dialogAnswerFor,
+  // pinned both ways by ⑮), and the standing facts a leg plants on it (a dialog open, a loop, a page that answers nothing, Chrome's own window)
+  return { watched: true, profileId: PID, passkey: PK.passkeyBlock(pk), prompt: prompt ? ST.promptBlock({ id: 'pr-0001', type: 'http-auth', openedAt: clock, origin: 'https://shop.example', realm: 'shop', scheme: 'basic' }, { now: clock }) : null,
+    open: facts.open || null, text: '', notes: [], stuck: null, blind: false, unattributed: false, loading: null, loop: facts.loop || null, loopShared: false,
+    ...(facts.pageBusy ? { pageBusy: facts.pageBusy } : {}), ...(facts.native ? { native: facts.native } : {}) };
 }
-function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
   const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [] };
   const leases = new Map();
   // the facts a leg awaits (never a sleep): the attach and the driver call ENTERED
@@ -56,24 +61,26 @@ function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = 
     // 主开发 r7319 M1: ONLY members the real keeper exports (test-browser-peer-holder holds the door's calls to the real export list)
     profile, namedIds: () => [PID, OTHER],
     peerRoadOf: () => road,
-    attach: async (o) => { asked.attach.push(o); entered.attach.r(); if (attachGate) await attachGate; if (attachCode) throw Object.assign(new Error(attachCode), { code: attachCode }); leases.set(o.browserKey, [{ profileId: o.profileId, browserKey: o.browserKey, peer: o.peer }]); return {}; },
+    attach: async (o) => { asked.attach.push(o); entered.attach.r(); if (attachGate) await attachGate; if (attachCode) throw Object.assign(new Error(attachCode), { code: attachCode }); leases.set(o.browserKey, [{ profileId: o.profileId, browserKey: o.browserKey, sessionId: null, targetId: null, since: clock, input: 'agent', viewers: 0, carrierLostAt: null, peer: o.peer }]); return {}; },   // r7853 (4): the lease in full (decideAttach's)
     detach: (o) => { asked.detached.push(o); leases.delete(o.browserKey); },
     tell: () => { asked.tell++; }, pausedVerdictFor: () => (paused === null ? null : T.browserPausedRefusal({ state: { takenAt: paused, lastUserInputAt: paused }, now: clock })), clock: () => clock,   // r7813 (2): by its maker
-    execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); entered.exec.r(); if (execThrows) throw new Error('the runtime threw'); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: true, code: 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null }; },
+    execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); entered.exec.r(); if (execThrows) throw new Error('the runtime threw'); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: true, code: 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null, error: null }; },
     auditPeer: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
     leasesFor: (bk) => leases.get(bk) || [],
   };
-  const dialogs = { scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubTooLarge ? { refused: 'over the scrub bound', tooLarge: true, cap: 4, sizes: {} } : scrubRefused ? { refused: 'worker down' } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
-  const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key } : null) };
+  const dialogs = { scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubTooLarge ? { refused: 'over the scrub bound', tooLarge: true, cap: 4, sizes: {} } : scrubRefused ? { refused: 'worker down', sizes: {} } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
+  const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key, name: CONV.name, at: clock, lastUsedAt: clock } : null) };
   const br = bracket ? {
-    dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm ? { dialog: dialogFact({ prompt, passkey }) } : {}; },
-    dialogTargetFor: () => ({ ok: true, profileId: PID, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
+    dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm ? { ...(facts.checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: dialogFact({ prompt, passkey, facts }) } : {}; },
+    dialogTargetFor: () => ({ ok: true, profileId: PID, ephemeral: false, sessionId: null, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
     foreignOf: () => ({ ids: new Set(['sess-local-9']), pids: new Set() }),
   } : null;
   return { keeper, dialogs, engine, bracket: br, asked, leases, entered, end: () => { standing = false; } };
 }
 const doorOf = (w, mod = PD) => mod.create({ keeper: w.keeper, dialogs: w.dialogs, engine: w.engine, bracket: w.bracket || { dialogAnswerFor: 1 }, now, log: quiet });
 const ARGV = ['get', 'title'];
+// the keeper's road refused, in the real answer's shape (src/server/browser-keeper.js peerRoadOf: ok, code, why, error)
+const ROAD_REFUSED = { ok: false, code: 'peer_profile_kind', why: 'mediated', error: '"Shop" cannot be used from a linked VibeSpace (mediated): only a profile on this computer\'s own browser, used through its scoped address, can be' };
 
 console.log('① the row is judged first');
 {
@@ -91,7 +98,7 @@ console.log('① the row is judged first');
 
 console.log('② the scope road only');
 {
-  const w = world({ road: { ok: false, code: 'peer_profile_kind', why: 'mediated' } });
+  const w = world({ road: ROAD_REFUSED });
   const a = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!a.ok && a.code === 'peer_profile_kind' && a.why === 'mediated' && w.asked.holders === 0 && w.asked.exec.length === 0, 'a road that is not the scope road is refused BY NAME (its why) before a holder is minted', a);
 }
@@ -142,8 +149,8 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   ok(!p.ok && p.code === 'peer_needs_owner' && wp.asked.exec.length === 0 && wp.asked.ended === 1, 'A PERSON\'s PROMPT standing: peer_needs_owner, nothing run (it is answered on this page only)', p);
   // ⑧ 主开发 r7813: A PASSKEY REFUSES ONLY WHILE ONE STANDS (passkey_open / passkey_ask — the route's own rule); «none» and «unknown» never
   const runs = [];
-  for (const st of ['none', 'unknown']) { const w = world({ passkey: st }); const r = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }); runs.push({ st, ok: r.ok && w.asked.exec.length === 1, r }); }
-  ok(runs.every((x) => x.ok), `a passkey block in «none» and in «unknown» (nothing stands — the watch's block is never null): the command RUNS`, runs);
+  for (const st of ['none', 'unknown', 'pending', 'refused']) { const w = world({ passkey: st }); const r = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }); runs.push({ st, ok: r.ok && w.asked.exec.length === 1, r }); }
+  ok(runs.every((x) => x.ok), `the FOUR passkey states that pass — «none» (no ceremony), «unknown» (the watch cannot see one), «pending» (younger than PENDING_SAID_MS, not yet said), «refused» (the store refused it: it ended); the watch's block is never null: the command RUNS in each`, runs);
   const stand = [];
   for (const st of [PK.PASSKEY_OPEN_CODE, PK.PASSKEY_ASK_CODE]) { const w = world({ passkey: st }); const r = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }); stand.push({ st, ok: !r.ok && r.code === 'peer_needs_owner' && w.asked.exec.length === 0 && w.asked.ended === 1, r }); }
   ok(stand.every((x) => x.ok), `a passkey STANDING (${PK.PASSKEY_OPEN_CODE}, ${PK.PASSKEY_ASK_CODE}): peer_needs_owner, nothing run`, stand);
@@ -168,6 +175,26 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   const wtl = world({ scrubTooLarge: true });
   const tl = await doorOf(wtl).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!tl.ok && tl.code === 'scrub_too_large' && tl.out === undefined, 'a reply over the scrub\'s bound (the real answer: refused, tooLarge, cap, sizes): scrub_too_large by name, no output crosses', tl);
+  // ⑧b 主开发 r7853 (1): THE FENCES THE PERSON's OWN COMMAND LINE HONOURS (data/bin/vibespace-browser), read from the same answer —
+  // each refused BY NAME (peer_needs_owner, its why), nothing run; RED for each: today's door (the passkey and the paused facts only) RUNS it
+  const PLANTS = {
+    fill_fence: { checkActiveTabFence: true },
+    dialog_open: { open: { type: 'alert', message: 'Saved', url: 'https://shop.example/' } },
+    page_loop: { loop: { text: 'the page reloads itself', since: clock } },
+    page_busy: { pageBusy: { silent: ['T-1'], popups: [], boundMs: 3000, text: 'the page answers nothing' } },
+    native_dialog: { native: { kind: 'window', title: 'Sign in', text: 'Chrome asks for a sign-in' } },
+  };
+  const NOFENCE = anchored(SRC8, "      const fence = standingFence(dlg);\n      if (fence) return no('peer_needs_owner', { why: fence });\n", '', 'today\'s door: no fence read');
+  const TODAYF = M.load('src/server/browser-peer-door.js', NOFENCE, 'no-fences');
+  const fenced = [];
+  for (const [why, facts] of Object.entries(PLANTS)) {
+    const wq = world({ facts }); const q = await doorOf(wq).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+    const wz = world({ facts }); const z = await doorOf(wz, TODAYF).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+    fenced.push({ why, refused: !q.ok && q.code === 'peer_needs_owner' && q.why === why && wq.asked.exec.length === 0 && wq.asked.ended === 1, red: z.ok && wz.asked.exec.length === 1, q, z });
+  }
+  for (const x of fenced) ok(x.refused, `the door refuses a linked command while «${x.why}» stands — peer_needs_owner, why «${x.why}», nothing run, the watch ended`, x.q);
+  for (const x of fenced) ok(x.red, `RED as it must be (today's door, the passkey and the paused facts only): «${x.why}» standing, the linked command RUNS`, x.z);
+  ok(JSON.stringify([...PD.FENCES].sort()) === JSON.stringify(Object.keys(PLANTS).sort()), `every fence the door names has its leg (${PD.FENCES.join(', ')})`);
   const nb = await PD.create({ keeper: world().keeper, engine: world().engine, bracket: {}, now, log: quiet }).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!nb.ok && nb.code === 'peer_unavailable', `no whole bracket (the browser route's four helpers): ${nb.code}`);
   const r1 = await doorOf(world({ attachCode: 'not_owner' })).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
@@ -254,26 +281,36 @@ console.log('⑬ the cut on a character\'s edge; ⑭ the dialog watch ended on e
   const t = await doorOf(wt).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }).then(() => 'answered', (e) => String(e && e.message));
   ok(t === 'the runtime threw' && wt.asked.ended === 1 && wt.asked.dialog.length === 1, 'a driver call that throws: the dialog watch armed for it is ENDED (never left armed)', { t, asked: wt.asked });
 }
-console.log('⑮ the stand-ins answer in the real shape (主开发 r7813 (2))');
+console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
   // MADE BY THEIR MAKERS (no typed answer): the profile's grant (src/browser-profiles.js useOfRows), the paused answer
-  // (src/browser-takeover.js browserPausedRefusal), the dialog answer's passkey and prompt blocks (passkeyBlock, promptBlock; its frame
-  // pinned by ⑧'s twin). TYPED, each pinned to the real function's text — no maker, or one that builds the answer only inside a whole
-  // keeper / runtime / engine (the lease: decideAttach; the run: the browser runtime; the holder: the engine's own record):
+  // (src/browser-takeover.js browserPausedRefusal), the dialog answer's passkey and prompt blocks (passkeyBlock, promptBlock).
+  // TYPED, each pinned BOTH WAYS to the real function's text — the stand-in's OWN answer handed in, the fields the real one always
+  // carries required: no maker, or one that builds the answer only inside a whole keeper / runtime / engine
+  const w = world(), wr = world({ road: ROAD_REFUSED }), wt = world({ scrubTooLarge: true }), wf = world({ scrubRefused: true });
+  await w.keeper.attach({ profileId: PID, browserKey: 'bk-5eed0001', peer: { link: LINK.id, key: CONV.key } });
+  const frame = await w.bracket.dialogAnswerFor(null, { browserKey: 'bk-5eed0001' }, PID, { arm: true });
+  const K = 'src/server/browser-keeper.js', E = 'src/server/peer-link-engine.js', R = 'src/routes/browser.js', DW = 'src/server/browser-dialogs.js';
   const TW = [
-    { what: 'keeper.namedIds', file: 'src/server/browser-keeper.js', at: 'namedIds: () =>', fields: [] },
-    { what: 'keeper.peerRoadOf', file: 'src/server/browser-keeper.js', at: '  function peerRoadOf(profileId, browserKey) {', fields: ['ok', 'code', 'why'] },
-    { what: 'keeper.leasesFor (the lease the attach made)', file: 'src/browser-profiles.js', at: 'function decideAttach({ profile, leases,', fields: ['profileId', 'browserKey', 'peer'] },
-    { what: 'keeper.execForLease (the runtime\'s answer)', file: 'src/browser-facts.js', at: '  const run = (args, extra, { timeout = 15000, cli = null, attach = null } = {}) => new Promise((resolve) => {', fields: ['ok', 'code', 'stdout', 'stderr', 'json'] },
-    { what: 'dialogs.scrubOutput', file: 'src/server/browser-dialogs.js', at: '  function scrubOutput(target, raw) {', fields: ['out', 'err', 'changed', 'refused', 'tooLarge', 'cap', 'sizes'] },
-    { what: 'engine.holderFor', file: 'src/server/peer-link-engine.js', at: "  async function holderFor({ link, key, name = '' } = {}) {", fields: ['ok', 'browserKey', 'created'] },
-    { what: 'engine.holderOf (the holder\'s record)', file: 'src/server/peer-link-engine.js', at: '    st.holders[bk] = { link, key: String(key)', fields: ['link', 'key'] },
-    { what: 'bracket.dialogTargetFor', file: 'src/routes/browser.js', at: 'function dialogTargetFor(k, f, profileId) {', fields: ['ok', 'profileId', 'browserKey'] },
-    { what: 'bracket.foreignOf', file: 'src/routes/browser.js', at: 'function foreignOf(f) {', fields: ['ids', 'pids'] },
+    { what: 'keeper.namedIds', file: K, at: 'namedIds: () =>', answer: w.keeper.namedIds(), required: [] },
+    { what: 'keeper.peerRoadOf (a road)', file: K, at: '  function peerRoadOf(profileId, browserKey) {', answer: w.keeper.peerRoadOf(), required: ['ok'] },
+    { what: 'keeper.peerRoadOf (a refusal)', file: K, at: '  function peerRoadOf(profileId, browserKey) {', answer: wr.keeper.peerRoadOf(), required: ['ok', 'code', 'why', 'error'] },
+    { what: 'keeper.leasesFor (the lease the attach made)', file: 'src/browser-profiles.js', at: 'function decideAttach({ profile, leases,', answer: w.keeper.leasesFor('bk-5eed0001')[0], required: ['profileId', 'browserKey', 'sessionId', 'targetId', 'since', 'input', 'viewers', 'carrierLostAt', 'peer'] },
+    { what: 'keeper.execForLease (the runtime\'s answer)', file: 'src/browser-facts.js', at: '  const run = (args, extra, { timeout = 15000, cli = null, attach = null } = {}) => new Promise((resolve) => {', answer: await w.keeper.execForLease(PID, 'bk-5eed0001', ARGV, {}), required: ['ok', 'code', 'stdout', 'stderr', 'json', 'error'] },
+    { what: 'dialogs.scrubOutput (clean)', file: DW, at: '  function scrubOutput(target, raw) {', answer: await w.dialogs.scrubOutput(null, { out: 'x', err: '' }), required: ['out', 'err', 'changed'] },
+    { what: 'dialogs.scrubOutput (over its bound)', file: DW, at: '  function scrubOutput(target, raw) {', answer: await wt.dialogs.scrubOutput(null, { out: 'x', err: '' }), required: ['refused', 'tooLarge', 'cap', 'sizes'] },
+    { what: 'dialogs.scrubOutput (refused)', file: DW, at: '  function scrubOutput(target, raw) {', answer: await wf.dialogs.scrubOutput(null, { out: 'x', err: '' }), required: ['refused', 'sizes'] },
+    { what: 'engine.holderFor', file: E, at: "  async function holderFor({ link, key, name = '' } = {}) {", answer: await w.engine.holderFor({}), required: ['ok', 'browserKey', 'created'] },
+    { what: 'engine.holderOf (the holder\'s record)', file: E, at: '    st.holders[bk] = { link, key: String(key)', answer: w.engine.holderOf('bk-5eed0001'), required: ['link', 'key', 'name', 'at', 'lastUsedAt'] },
+    { what: 'bracket.dialogAnswerFor (its frame)', file: R, at: 'async function dialogAnswerFor(', answer: frame && frame.dialog, required: ['watched', 'profileId', 'passkey', 'prompt', 'open', 'text', 'notes', 'stuck', 'blind', 'unattributed', 'loading', 'loop', 'loopShared'] },
+    { what: 'bracket.dialogTargetFor', file: R, at: 'function dialogTargetFor(k, f, profileId) {', answer: w.bracket.dialogTargetFor(), required: ['ok', 'profileId', 'ephemeral', 'sessionId', 'browserKey'] },
+    { what: 'bracket.foreignOf', file: R, at: 'function foreignOf(f) {', answer: w.bracket.foreignOf(), required: ['ids', 'pids'] },
   ];
   const p = standInTwins(REPO, TW);
-  ok(p.length === 0, `THE STAND-INS' TWINS: ${TW.length} answers typed by hand, each field named in its real function's text (${TW.map((x) => x.what).join(' · ')}); 3 more made by their makers (the grant, the paused answer, the dialog answer's blocks)`, p);
-  const RED = standInTwins(REPO, [{ what: 'bracket.dialogTargetFor, typed with a field the real one has not', file: 'src/routes/browser.js', at: 'function dialogTargetFor(k, f, profileId) {', fields: ['ok', 'profileId', 'browserKey', 'grantUntil'] }]);
-  ok(RED.length === 1 && /«grantUntil»/.test(RED[0]), `RED as it must be: a stand-in typed with a field its real function never answers is named — ${RED[0]}`);
+  ok(p.length === 0, `THE STAND-INS' TWINS, BOTH WAYS: ${TW.length} answers typed by hand, each field named in its real function's text and every field the real answer always carries carried (${TW.map((x) => x.what).join(' · ')}); 3 more made by their makers (the grant, the paused answer, the dialog answer's blocks)`, p);
+  const RED1 = standInTwins(REPO, [{ what: 'bracket.dialogTargetFor, an answer with a field the real one has not', file: R, at: 'function dialogTargetFor(k, f, profileId) {', answer: { ...w.bracket.dialogTargetFor(), grantUntil: 0 }, required: ['ok', 'profileId', 'ephemeral', 'sessionId', 'browserKey'] }]);
+  ok(RED1.length === 1 && /«grantUntil»/.test(RED1[0]), `RED as it must be: a stand-in answering a field its real function never answers is named — ${RED1[0]}`);
+  const RED2 = standInTwins(REPO, [{ what: 'bracket.dialogAnswerFor, its frame without the passkey block (the r7813 fault)', file: R, at: 'async function dialogAnswerFor(', answer: { watched: true }, required: ['watched', 'passkey'] }]);
+  ok(RED2.length === 1 && /LEAVES OUT «passkey»/.test(RED2[0]), `RED as it must be: a stand-in LEAVING OUT a field the real answer always carries is named — ${RED2[0]}`);
 }
 report();
