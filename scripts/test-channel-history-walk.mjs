@@ -24,6 +24,9 @@ const { ok, report } = checker();   // THE ONE ASSERTION HELPER (scripts/lib/che
 const FACT_MS = 20000;
 const harness = (what) => ok(false, `the suite waited ${FACT_MS} ms for ${what} — it never came (a harness line, never a leg's verdict)`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A RED COPY's ABSENCE IS JUDGED ON THE TREE's OWN CLOCK (主开发 r7802: this suite under nine seconds alone): the event a red copy
+ *  lacks came in the tree's own leg, in this run, after `ms`; the copy waits five times that, at least 100 ms — never a fixed guess. */
+const redBound = (ms) => Math.max(100, 5 * Math.ceil(ms));
 
 const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
 const CH = require(path.join(REPO, 'src/channels/index.js'));
@@ -123,8 +126,8 @@ async function mkWorld({ spec = [['deep', 260], ['short', 30, 120]], edits = nul
   const SS = { 'channels.retention': keep ? 'keep' : 'bounds' };   // lane lg-rewind's 2b: unset = keep; only «bounds» trims
   let clock = Date.now();
   const looks = [];
-  const disk = { now: { free: 100 * GB, total: 1000 * GB } };   // the placed floor's fact: plenty (the disk leg places its own)
-  const eng = mod.create({ dataDir: dir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (k) => SS[k], liveSessions: () => [], deliver: { async deliverToConversation() { world.delivered = (world.delivered || 0) + 1; return { ok: true, lane: 'message' }; }, stashFor() {} }, log: { log() {}, warn() {}, error() {} }, walkLater: (id, wait, run) => looks.push({ id, wait, run }), diskRead: () => disk.now, ...(headDeadlineMs ? { walkHeadDeadlineMs: headDeadlineMs } : {}), ...(flightDeadlineMs ? { walkFlightDeadlineMs: flightDeadlineMs } : {}) });
+  const disk = { now: { free: 100 * GB, total: 1000 * GB }, reads: 0 };   // the placed floor's fact: plenty (the disk leg places its own); `reads` counts the engine's asks
+  const eng = mod.create({ dataDir: dir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (k) => SS[k], liveSessions: () => [], deliver: { async deliverToConversation() { world.delivered = (world.delivered || 0) + 1; return { ok: true, lane: 'message' }; }, stashFor() {} }, log: { log() {}, warn() {}, error() {} }, walkLater: (id, wait, run) => looks.push({ id, wait, run }), diskRead: () => { disk.reads += 1; return disk.now; }, ...(headDeadlineMs ? { walkHeadDeadlineMs: headDeadlineMs } : {}), ...(flightDeadlineMs ? { walkFlightDeadlineMs: flightDeadlineMs } : {}) });
   engines.push(eng);
   if (pollFirst) for (let i = 0; i < 5; i++) { await eng.pass('wk', { force: true }); if (Object.values(eng.store.index.live()).filter((x) => x.adapterId === 'wk').every((x) => x.anchor)) break; }
   if (startEngine) eng.start();
@@ -635,11 +638,13 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
     const W = await mkWorld({ edits, headDeadlineMs: 30 });
     let calls = 0; const real = W.eng.store.oldestRecordAsync;
     W.eng.store.oldestRecordAsync = (a, c) => { if (c !== 'deep') return real(a, c); calls++; return new Promise(() => {}); };
+    const t0 = performance.now();
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
     await W.settle();
+    const ms = performance.now() - t0;   // the press to the deadline's look: the clock H3's red copy is judged on
     const why = W.walk().waitingWhy;
     for (let i = 0; i < 2 && W.looks.length; i++) { const l = W.looks.shift(); W.tick(l.wait); await l.run(); }
-    return { calls, why, asked: W.world.older.filter((x) => x.id === 'deep').length, end: W.entry('deep').olderEnd || null, setup: W.setup };
+    return { calls, why, asked: W.world.older.filter((x) => x.id === 'deep').length, end: W.entry('deep').olderEnd || null, ms, setup: W.setup };
   };
   const h1 = await hangLeg();
   ok(h1.why === 'log-unread' && h1.calls === 1 && h1.asked === 0 && !!h1.end && h1.end.code === 'log-unread' && /deadline/.test(h1.end.words), `a head read that never answers: ONE read in flight across three steps (${h1.calls}), each step's deadline says «not read» («${h1.why}»), nothing asked, the third ends it`, h1);
@@ -648,7 +653,7 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
   const H3 = await mkWorld({ headDeadlineMs: 30, edits: [['    try { return await Promise.race([p, late]); } finally { clearTimeout(timer); }', '    try { return await p; } finally { clearTimeout(timer); }']] });
   H3.eng.store.oldestRecordAsync = () => new Promise(() => {});
   await H3.eng.walkStart('wk', 'account', { by: 'owner' });
-  await sleep(300);
+  await sleep(redBound(h1.ms));   // the tree's look came after h1.ms (its 30 ms deadline); five of those with none is the copy's verdict
   ok(H3.setup && H3.looks.length === 0 && H3.walk().waitingWhy !== 'log-unread', `RED CONTROL: a head read with no deadline holds the walk with nothing said (${H3.looks.length} looks, waiting ${H3.walk().waitingWhy}) — the leg above would go red`, { looks: H3.looks.length, why: H3.walk().waitingWhy });
 
   // (D) THE DISK READER: ONE read in flight however long it stands — a statfs that never answers, three windows of a minute, one call
@@ -741,8 +746,9 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
     await W.settle();
     let letGo = null; W.disk.now = new Promise((z) => { letGo = z; });
+    const r0 = W.disk.reads;
     const l = W.looks.shift(); W.tick(l.wait); const run = l.run();
-    { const t0 = Date.now(); while (Date.now() - t0 < 100) await new Promise((z) => setImmediate(z)); }
+    { const t0 = Date.now(); while (W.disk.reads === r0 && Date.now() - t0 < FACT_MS) await new Promise((z) => setImmediate(z)); if (W.disk.reads === r0) harness('the hold\'s disk read'); }   // the read is OUT: a fact
     await W.eng.walkStop('wk', 'account', { by: 'owner' });
     letGo(null); await run;
     return { on: W.walk().on, why: W.walk().waitingWhy, setup: W.setup };
@@ -766,19 +772,21 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
   const svr = await saveLeg([["    if (code === 'older-not-saved') return notSaved(s, words);\n", '', 'step']]);
   ok(svr.setup && svr.asked > 4, `RED CONTROL: a failed save on each conversation's own ladder asks ${svr.asked} pages this computer cannot keep — the leg above would go red`, svr);
   // A SLOW SAVE IS SAID: the page's save never answers — the step says «a page is still landing», and no second request leaves
-  const slowLeg = async (edits = null) => {
+  const slowLeg = async (edits = null, bound = FACT_MS) => {   // the tree's wait ends on its fact (the deadline's look); a red copy's on the bound
     const W = await mkWorld({ edits, flightDeadlineMs: 30 });
     const o0 = W.world.older.length;
     W.eng.store.prependRecordsAsync = () => new Promise(() => {});
+    const t1 = performance.now();
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
-    { const t0 = Date.now(); while (!W.looks.length && Date.now() - t0 < 400) await new Promise((z) => setImmediate(z)); }
+    { const t0 = Date.now(); while (!W.looks.length && Date.now() - t0 < bound) await new Promise((z) => setImmediate(z)); }
+    const ms = performance.now() - t1;
     const why1 = W.walk().waitingWhy;
     for (let i = 0; i < 2 && W.looks.length; i++) { const l = W.looks.shift(); W.tick(l.wait); await l.run(); }
-    return { asked: W.world.older.length - o0, why1, why: W.walk().waitingWhy, looks: W.looks.length, setup: W.setup };
+    return { asked: W.world.older.length - o0, why1, why: W.walk().waitingWhy, looks: W.looks.length, ms, setup: W.setup };
   };
   const sl = await slowLeg();
   ok(sl.asked === 1 && sl.why1 === 'page-landing' && sl.why === 'page-landing', `a page whose save never answers: the step says «${sl.why1}», the next steps join that one flight (${sl.asked} request)`, sl);
-  const slr = await slowLeg([['    try { landedPage = await Promise.race([flight, late]); }', '    try { landedPage = await flight; }']]);
+  const slr = await slowLeg([['    try { landedPage = await Promise.race([flight, late]); }', '    try { landedPage = await flight; }']], redBound(sl.ms));
   ok(slr.setup && slr.looks === 0 && slr.why1 !== 'page-landing', `RED CONTROL: a step with no deadline on its save holds the walk with nothing said (${slr.looks} looks, waiting ${slr.why1}) — the leg above would go red`, slr);
   // AN EXPIRED SIGN-IN three times in a row ENDS the walk, said — never a request every 15 s
   const expLeg = async (edits = null) => {
@@ -863,17 +871,19 @@ console.log("⑦d the one writer (r7395): the call after the landing, the restar
   ok(rs.why0 === 'vendor-limit' && rs.asked === 0 && rs.wait >= 100e3 && rs.why === 'vendor-limit', `a restart inside the vendor's 120 s wait: NO request (${rs.asked}); the first look comes at the wait's end (${Math.round(rs.wait / 1000)} s), said («${rs.why}»)`, rs);
   const rsr = await restartLeg([["    until: v2 && phase === 'wait' ? (num(w.until) || null) : null,", '    until: null,', 'step']]);
   ok(rsr.setup && rsr.asked >= 1, `RED CONTROL: a reader that drops the wait's end asks at once after a restart (${rsr.asked}) — the leg above would go red`, rsr);
-  // (3) A FAILURE AFTER THE PAGE's DEADLINE takes the failure road (the save fails 100 ms after a 30 ms deadline)
+  // (3) A FAILURE AFTER THE PAGE's DEADLINE takes the failure road (the save fails 50 ms after a 30 ms deadline: its timer is set after the
+  //     deadline's and expires later, so the order is the timers' own)
   const lateLeg = async (edits = null, bound = 5000) => {   // the tree's wait ends on its fact («not-saved»); a red copy's on the bound
     const W = await mkWorld({ edits, flightDeadlineMs: 30 });
-    W.eng.store.prependRecordsAsync = () => new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' })), 100));
+    W.eng.store.prependRecordsAsync = () => new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' })), 50));
+    const t1 = performance.now();
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
-    { const t0 = Date.now(); while (W.walk().waitingWhy !== 'not-saved' && Date.now() - t0 < bound) await sleep(10); }
-    return { why: W.walk().waitingWhy, setup: W.setup };
+    { const t0 = Date.now(); while (W.walk().waitingWhy !== 'not-saved' && Date.now() - t0 < bound) await sleep(5); }
+    return { why: W.walk().waitingWhy, ms: performance.now() - t1, setup: W.setup };
   };
   const lt = await lateLeg();
   ok(lt.why === 'not-saved', `a save that fails after the page's deadline is read by the failure road: the account's save ladder says it («${lt.why}»), never swallowed`, lt);
-  const ltr = await lateLeg([["      flight.then(() => {}, (err) => { const ev = walkFailedOf(err, base); if (ev.type === 'failed') walkPump(rec.id, { ...ev, late: true }).catch((e2) => log.warn(`[channels] ${rec.id}: the walk's late failure could not be read: ${(e2 && e2.message) || e2}`)); });\n", '      flight.catch(() => {});\n']], 600);   // the second cure's form: a late failure swallowed
+  const ltr = await lateLeg([["      flight.then(() => {}, (err) => { const ev = walkFailedOf(err, base); if (ev.type === 'failed') walkPump(rec.id, { ...ev, late: true }).catch((e2) => log.warn(`[channels] ${rec.id}: the walk's late failure could not be read: ${(e2 && e2.message) || e2}`)); });\n", '      flight.catch(() => {});\n']], redBound(lt.ms));   // the second cure's form: a late failure swallowed
   ok(ltr.setup && ltr.why === 'page-landing', `RED CONTROL: a step that reads a late failure as stale leaves «${ltr.why}» — the failure swallowed; the leg above would go red`, ltr);
   // (4) A PREPEND ABANDONED EVERY TIME (the log rewritten meanwhile): the account's save ladder — four requests, then the walk ENDS
   const ab = await mkWorld();
@@ -896,7 +906,7 @@ console.log("⑦e the round's cure (r7509): the late ladder, the doors' truth, a
   // REQUIRED 2: EVERY FLIGHT FAILS AFTER ITS DEADLINE — at most four asks, then the conversation ENDS by name
   const lateAll = async (edits = null) => {
     const W = await mkWorld({ spec: [['deep', 260]], edits, flightDeadlineMs: 30 });
-    W.world.lateFail = new Set(['deep']); W.world.lateFailMs = 80;
+    W.world.lateFail = new Set(['deep']); W.world.lateFailMs = 45;   // past the 30 ms deadline: its timer is set after the deadline's and expires later
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
     await W.drive({ max: 120, stopWhen: () => !!W.entry('deep').olderEnd || W.world.older.length > 6 });   // past six asks the ladder is already broken (a red copy): stop there
     const asks = W.world.older.filter((x) => x.id === 'deep').length;
@@ -947,13 +957,14 @@ console.log("⑦e the round's cure (r7509): the late ladder, the doors' truth, a
     const why0 = W.walk().waitingWhy, phase0 = W.walk().phase;
     W.world.vaultLocked = false; await W.eng.pass('wk', { force: true });   // the person unlocks; the hold's own timer is left in the queue, never run
     const o0 = W.world.older.length;
+    const t1 = performance.now();
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
-    { const t0 = Date.now(); while (W.world.older.length === o0 && Date.now() - t0 < bound) await sleep(10); }
-    return { why0, phase0, asked: W.world.older.length - o0, setup: W.setup };
+    { const t0 = Date.now(); while (W.world.older.length === o0 && Date.now() - t0 < bound) await sleep(5); }
+    return { why0, phase0, asked: W.world.older.length - o0, ms: performance.now() - t1, setup: W.setup };
   };
   const hp = await holdPress();
   ok(hp.phase0 === 'hold' && hp.why0 === 'vault-locked' && hp.asked >= 1, `a walk HELD by the locked vault: the person unlocks and presses — it looks NOW and asks (${hp.asked}), never after the hold's own timer`, hp);
-  const hpr = await holdPress([["    if (s.phase === 'hold') return out(s, { kind: 'readHold' }, true);   // r7509 REQUIRED 5: a press on a HELD walk looks now (a hold is woken by a fact or a press)\n", '', 'step']], 600);
+  const hpr = await holdPress([["    if (s.phase === 'hold') return out(s, { kind: 'readHold' }, true);   // r7509 REQUIRED 5: a press on a HELD walk looks now (a hold is woken by a fact or a press)\n", '', 'step']], redBound(hp.ms));
   ok(hpr.setup && hpr.asked === 0, `RED CONTROL: a press on a hold that waits for the hold's timer asks nothing (${hpr.asked}) — the leg above would go red`, hpr);
 
   // REQUIRED 6: A COUNT RIDES A PACED WRITE — the disk is awaited for every call and every change of more than a count, never for a count
@@ -975,7 +986,7 @@ console.log("⑦e the round's cure (r7509): the late ladder, the doors' truth, a
   ok(plr.setup && plr.lands > plr.asks + 3 && plr.lands > pl.lands, `RED CONTROL: a writer that awaits every step awaits ${plr.lands} writes for ${plr.asks} pages (the tree: ${pl.lands}) — the leg above would go red`, plr);
 
   // W7: TWO STEPS ARRIVING TOGETHER — a timer's look while a call is out changes nothing; its look comes once the call ends
-  const twoLeg = async (edits = null, bound = 2000) => {
+  const twoLeg = async (edits = null, bound = FACT_MS) => {   // the tree's second run returns at once (its fact); a red copy's waits at the gate until the bound
     const W = await mkWorld({ spec: [['deep', 260]], edits });
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
     await W.settle();
@@ -984,15 +995,19 @@ console.log("⑦e the round's cure (r7509): the late ladder, the doors' truth, a
     const first = l.run();
     { const t0 = Date.now(); while (!W.world.atGate && Date.now() - t0 < FACT_MS) await sleep(5); }
     const before = { phase: W.walk().phase, why: W.walk().waitingWhy, looks: W.looks.length };
-    await Promise.race([l.run(), sleep(bound)]);   // the same timer firing again while the call is out (bounded: a red copy's second call would wait at the gate)
+    const t1 = performance.now();
+    let cut = null;
+    await Promise.race([l.run(), new Promise((z) => { cut = setTimeout(z, bound); })]);   // the same timer firing again while the call is out (bounded: a red copy's second call would wait at the gate)
+    clearTimeout(cut);
+    const ms = performance.now() - t1;
     const during = { phase: W.walk().phase, why: W.walk().waitingWhy, looks: W.looks.length };
     W.world.paceGate = null; release();
     await first; await W.settle();
-    return { before, during, after: W.looks.map((x) => x.wait), asks: W.world.older.length, setup: W.setup };
+    return { before, during, after: W.looks.map((x) => x.wait), asks: W.world.older.length, ms, setup: W.setup };
   };
   const tw = await twoLeg();
   ok(tw.during.phase === 'running' && tw.during.why === null && tw.during.looks === tw.before.looks && tw.after.filter((w) => w === 0).length === 1, `a timer's look while the call is out changes nothing (${tw.during.phase}, ${tw.during.looks} looks); its look comes ONCE the call ends (the looks owed then: ${tw.after.join(', ')} ms)`, tw);
-  const twr = await twoLeg([['          if (!mine) { if (walkBusy.has(adapterId)) { walkKick.add(adapterId); return; } walkBusy.add(adapterId); mine = true; }', '          if (!mine) { walkBusy.add(adapterId); mine = true; }']], 600);
+  const twr = await twoLeg([['          if (!mine) { if (walkBusy.has(adapterId)) { walkKick.add(adapterId); return; } walkBusy.add(adapterId); mine = true; }', '          if (!mine) { walkBusy.add(adapterId); mine = true; }']], redBound(tw.ms));
   ok(twr.setup && (twr.during.phase !== 'running' || twr.during.looks !== twr.before.looks), `RED CONTROL: two chains at once — the second one's steps run while the call is out (${twr.during.phase}/${twr.during.why}) — the leg above would go red`, twr.during);
 
   // W2: A RESTART WITH A FLIGHT OUT AT THE KILL — the page is asked again exactly once
@@ -1004,14 +1019,16 @@ console.log("⑦e the round's cure (r7509): the late ladder, the doors' truth, a
     P.eng.stop();
     P.world.paceGate = null;
     const o0 = P.world.older.length;
+    const t1 = performance.now();
     const R = await mkWorld({ dataDir: P.dir, pollFirst: false, startEngine: true, worldIn: P.world, edits });
-    { const t0 = Date.now(); while (P.world.older.length === o0 && Date.now() - t0 < bound) await sleep(10); }
+    { const t0 = Date.now(); while (P.world.older.length === o0 && Date.now() - t0 < bound) await sleep(5); }
+    const ms = performance.now() - t1;   // the restart to the page asked again (the tree's; a red copy's is its bound)
     if (P.world.older.length > o0) await R.settle();   // the page's next look, once it was asked (a red copy that resumes nothing owes no look: never waited out)
-    return { asked: P.world.older.length - o0, phase: R.walk().phase, setup: R.setup };
+    return { asked: P.world.older.length - o0, phase: R.walk().phase, ms, setup: R.setup };
   };
   const kl = await killLeg();
   ok(kl.asked === 1 && kl.phase === 'running', `a restart with a flight out at the kill: the page is asked again EXACTLY once (${kl.asked}) before the walk's next look`, kl);
-  const klr = await killLeg([["      if (!w || w.on !== true || w.by !== 'owner') continue;", '      continue;']], 600);
+  const klr = await killLeg([["      if (!w || w.on !== true || w.by !== 'owner') continue;", '      continue;']], redBound(kl.ms));
   ok(klr.setup && klr.asked === 0, `RED CONTROL: a start that resumes nothing never asks it again (${klr.asked}) — the leg above would go red`, klr);
 }
 
