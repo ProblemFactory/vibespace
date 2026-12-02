@@ -32,6 +32,9 @@
 //     untouched — RED (a copy that writes through the link): the outside file overwritten
 //  ⑲ (r6726 3) the Windows agent's batch of 8: answers arriving out of order keep their names; a stat that errors once refuses the
 //     check by code — RED (answers kept in arrival order): the names swapped
+//  ⑳ (主开发 r7420 (3), the paste door's find) THE PATH BAR A PERSON TYPES IN: a refresh of the folder on show (a finished copy's,
+//     an upload's) never writes into it while it holds the focus or text the person changed since the last draw; a navigation to
+//     another folder draws as always — the explorer's own _drawPath, run for real — RED (the release's landing): the typed path wiped
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -350,6 +353,33 @@ const w19 = await winRun(RFS_CLS), w19e = await winRun(RFS_CLS, { failOn: 'C:/w/
 const want19 = [true, false, true, false, false, false, false, false, false, true];
 ok(JSON.stringify(w19.flags) === JSON.stringify(want19) && /EIO/.test(String(w19e.threw)) && JSON.stringify(w19r.flags) !== JSON.stringify(want19),
   `⑲ ten names asked 8 at a time, each answer arriving LATER the earlier it was asked: every answer in its own name's place (a, c, j stand); a stat that errors refuses the whole check (thrown: «${String(w19e.threw).slice(0, 40)}») — RED (answers kept in arrival order): ${JSON.stringify(w19r.flags)}`, JSON.stringify({ w19, w19e, w19r }));
+
+console.log('⑳ the path bar a person types in (r7420 (3))');
+{
+  const FE20 = src('src/lib/file-explorer.js');
+  const drawOf = (text) => { const i = text.indexOf('  _drawPath(p) {'); const j = i < 0 ? -1 : text.indexOf('\n  }\n', i); return i < 0 || j < 0 ? null : (doc) => vm.runInContext('(function ' + text.slice(i + 2, j + 4) + ')', vm.createContext({ document: doc })); };
+  // a stand-in explorer over the field's own state: where the folder is, what the field holds, whether it holds the focus
+  const land = (draw, { at, value, drawn, focused, to }) => {
+    const pathInput = { value }; const doc = { activeElement: focused ? pathInput : null };
+    const fn = draw(doc); const ex = { currentPath: at, pathInput, _pathDrawn: drawn };
+    fn.call(ex, to); return pathInput.value;
+  };
+  const scenes20 = (draw) => draw ? {
+    typingFocused: land(draw, { at: '/w', value: 'payments', drawn: '/w', focused: true, to: '/w' }),        // a copy's refresh lands while the person types
+    typedLeft: land(draw, { at: '/w', value: 'paym', drawn: '/w', focused: false, to: '/w' }),              // the person's text stands, the field left
+    focusedSame: land(draw, { at: '/w', value: '/w', drawn: '/w', focused: true, to: '/w' }),               // focused, nothing typed: nothing to wipe
+    idle: land(draw, { at: '/w', value: '/w/old', drawn: '/w/old', focused: false, to: '/w' }),             // no person's text: the landing draws
+    ownEnter: land(draw, { at: '/w', value: 'payments', drawn: '/w', focused: true, to: '/w/payments' }),   // the person's own Enter lands elsewhere: drawn
+    first: land(draw, { at: null, value: '', drawn: '', focused: false, to: '/w' }),                        // the window's first folder
+  } : null;
+  const g20 = scenes20(drawOf(FE20));
+  const RELEASE20 = anchored(FE20, "    if (!typing) { this.pathInput.value = p; this._pathDrawn = p; }", "    { this.pathInput.value = p; this._pathDrawn = p; }", 'the release: every landing draws the path bar');
+  const r20 = scenes20(drawOf(RELEASE20));
+  ok(!!g20 && FE20.includes('      this._drawPath(data.path); this.currentPath = data.path; this.items = data.items;')
+    && g20.typingFocused === 'payments' && g20.typedLeft === 'paym' && g20.focusedSame === '/w' && g20.idle === '/w' && g20.ownEnter === '/w/payments' && g20.first === '/w'
+    && !!r20 && r20.typingFocused === '/w' && r20.typedLeft === '/w',
+    `⑳ a refresh of the folder on show never writes into the path bar a person types in (focused: «${g20 && g20.typingFocused}»; left with their text: «${g20 && g20.typedLeft}»); no person's text ⇒ drawn; the person's own Enter elsewhere ⇒ drawn («${g20 && g20.ownEnter}»); every landing goes through it — RED (the release's landing, a copy): the typed path wiped («${r20 && r20.typingFocused}»)`, { g20, r20 });
+}
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

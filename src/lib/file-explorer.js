@@ -81,6 +81,7 @@ class FileExplorer {
     this._hostSelect.onchange = () => this.setHost(this._hostSelect.value);
     this._refreshHostOptions();
     this.pathInput = document.createElement('input'); this.pathInput.className = 'file-path-input';
+    this._pathDrawn = '';   // what a navigation's landing last drew in the path bar (r7420 (3): _drawPath)
     this._setupPathAutocomplete();
     const btnRefresh = this._btn('\u21BB', t('Refresh')); btnRefresh.onclick = () => this.refresh({ attended: true });   // THE door a person presses (B-23e5 r316)
 
@@ -755,7 +756,7 @@ class FileExplorer {
         throw Object.assign(new Error(fsErrorText(data)), { agentOld: isAgentOld(data.code) }); // verify-r2: a refusal in the reader's language; B-bd27 X1: an old agent's refusal keeps its door
       }
       if (this.currentPath !== data.path) { this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode(); }
-      this.currentPath = data.path; this.pathInput.value = data.path; this.items = data.items;
+      this._drawPath(data.path); this.currentPath = data.path; this.items = data.items;
       this.winInfo._explorerPath = data.path; // for layout persistence
       if (this.winInfo._openSpec) { this.winInfo._openSpec.path = data.path; this.winInfo._openSpec.host = this._host || undefined; }
       const hostName = this._host ? (this._hostSelect.selectedOptions[0]?.textContent || this._host) : '';
@@ -1119,6 +1120,14 @@ class FileExplorer {
       });
       return row;
     }
+  }
+
+  /** 主开发 r7420 (3): a landing draws the path bar — EXCEPT a refresh of the folder on show while a person is typing in it (the
+   *  field holds the focus, or holds text the person changed since the last draw): a finished copy's or upload's refresh, a
+   *  mount's, never wipes a typed path. A navigation to another folder (the person's own Enter, a row, a crumb) draws as always */
+  _drawPath(p) {
+    const typing = p === this.currentPath && (document.activeElement === this.pathInput || this.pathInput.value !== this._pathDrawn);
+    if (!typing) { this.pathInput.value = p; this._pathDrawn = p; }
   }
 
   navigateUp({ attended = false } = {}) { this.navigate(this.currentPath.replace(/\/[^/]+\/?$/, '') || '/', { attended }); }   // B-23e5: the Up press passes attended

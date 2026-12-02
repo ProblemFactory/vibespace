@@ -1270,7 +1270,7 @@ A right-click (touch: long-press) on an Activity-log entry (Task Group log windo
 - View menu (single dropdown): view mode (list/icon), options (hidden files, mixed sort, bookmarks panel, preview panel), group by (none/type/modified/size), column visibility
 - Resizable columns: drag column header borders, absolute widths (Windows Explorer behavior), persist in localStorage. Right-click header for column visibility + auto-fit.
 - Preview panel: toggle via View menu, auto-detects layout (horizontal when wide, vertical when tall), supports all file types (text, images, PDF, video, audio, HTML as iframe)
-- Path bar: autocomplete (Tab/Enter), submit file path to open it directly in viewer; a RELATIVE name resolves against the folder on show first (its pathField's base 1, then ~ — B-d027, lane phone-files-door 2026-10-24: `payments` typed at ~/work opens ~/work/payments)
+- Path bar: autocomplete (Tab/Enter), submit file path to open it directly in viewer; a RELATIVE name resolves against the folder on show first (its pathField's base 1, then ~ — B-d027, lane phone-files-door 2026-10-24: `payments` typed at ~/work opens ~/work/payments); a REFRESH of the folder on show (a finished copy's or upload's, a mount's) never writes into the bar while a person types in it — it holds the focus or text they changed since the last draw (主开发 r7420, lane nl-mounts: the paste door's find)
 - Drag file from explorer to terminal → auto-types shell-escaped absolute path
 - View modes: list (with size/modified columns, sortable) and icon grid
 - Large folder pagination: first 100 items + "Load more" button
