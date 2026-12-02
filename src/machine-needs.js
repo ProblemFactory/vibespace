@@ -84,6 +84,7 @@ const NEEDS = Object.freeze([
 ]);
 /** The net's catches that state no need of a machine — each with its reason. */
 const NOT_NEEDS = Object.freeze([
+  { why: 'B-4373 unit C (主开发 r7362): the «Pool» row\'s refusal for a conversation on a paired machine — an OUTCOME said where the person pressed (Session Properties › Billing › Pool); a pool is this machine\'s own, nothing is asked of that machine', match: /^A conversation on another machine has no pool here\.$/ },
   { why: 'a push mount\'s refusal naming the Settings key that fixes it (agentd.publicUrl) — said in the push dialog (B-af94: now a t() key, so this net reads it); its Settings door on the line is OWED (named: FOUND, not built there)', match: /^no path for the remote to reach this instance — the device tunnel needs the machine daemon link/ },
   { why: 'a setting\'s description (its words explain a choice, they ask nothing of a machine)', match: /^(Show the |How long |Whether |Which agent-browser |When an SSH |Expose a machine|VibeSpace also answers|What an agent's browser|When this machine has no desktop session$|ON \(recommended\): )/ },
   { why: 'where a browser runs on the hub machine (an outcome, said; nothing to install)', match: /has no desktop session|the page's picture — this machine has no display/ },
