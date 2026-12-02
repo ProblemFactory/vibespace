@@ -98,6 +98,7 @@ function unusableWords(kind) {
     case 'form': return t('VibeSpace could not use the remembered sign-in: this machine’s sign-in is not one VibeSpace speaks. Sign in by hand.');
     case 'key': return t('VibeSpace could not use the remembered sign-in: this Mac’s sign-in uses a key longer than VibeSpace speaks. Sign in by hand.');
     case 'unanswered': return t('VibeSpace sent the remembered sign-in but the machine never answered, so it is not sent again by itself. Sign in by hand.');
+    case 'held': return t('VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.');   // B-e16b's follow (r7338)
     case 'bytes': return t('VibeSpace could not use the remembered sign-in this time: the machine sent sign-in values VibeSpace does not accept. Sign in by hand.');
     case 'time': return t('VibeSpace could not use the remembered sign-in this time: the sign-in did not finish in time. Sign in by hand.');
     case 'busy': return t('VibeSpace could not use the remembered sign-in this time: it was busy with other sign-ins. Sign in by hand.');

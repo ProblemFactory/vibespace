@@ -11785,6 +11785,8 @@ export default {
   "VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.": "VibeSpace はこのマシンに自動でサインインできません（VibeSpace が対応していないサインイン方式です）。そのため記憶は提案しません。", // B-e16b (lane nl-mounts, r7231)
   "VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).": "VibeSpace はこのマシンに自動でサインインできないため、記憶したサインインは使われません。マシンのダイアログ（アプリ → マシン）で忘れられます。", // B-e16b (lane nl-mounts, r7231)
   "Sign-in remembered — not usable here": "サインイン記憶済み — ここでは使えません", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.": "VibeSpace は記憶したサインインを今は使いません。以前のサインインの試行の記録を読めていないためです。手動でサインインしてください。", // B-e16b follow (lane nl-mounts, r7338)
+  "VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.": "VibeSpace は記憶したサインインを今は使いません。以前のサインインの試行の記録を読めていないためです。", // B-e16b follow (lane nl-mounts, r7338)
   "The machine refused the remembered sign-in, so VibeSpace does not use it until you sign in again. Forget it in the machine’s dialog (Apps → the machine).": "マシンが記憶したサインインを拒否したため、もう一度サインインするまで VibeSpace はそれを使いません。マシンのダイアログ（アプリ → マシン）で忘れられます。", // B-e16b (lane nl-mounts, r7286)
   "The machine did not answer the remembered sign-in, so VibeSpace does not send it again until you sign in again. Forget it in the machine’s dialog (Apps → the machine).": "マシンが記憶したサインインに応答しなかったため、もう一度サインインするまで VibeSpace はそれを再送しません。マシンのダイアログ（アプリ → マシン）で忘れられます。", // B-e16b (lane nl-mounts, r7286)
   "Desktop sign-in": "デスクトップのサインイン", // lane desktop-vnc-remember

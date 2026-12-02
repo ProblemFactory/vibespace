@@ -11786,6 +11786,8 @@ export default {
   "VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.": "VibeSpace 无法自行登录这台机器（它的登录方式 VibeSpace 不支持），所以不提供记住登录。", // B-e16b (lane nl-mounts, r7231)
   "VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).": "VibeSpace 无法自行登录这台机器，所以记住的登录不会被使用。可在机器对话框里忘掉（应用 → 这台机器）。", // B-e16b (lane nl-mounts, r7231)
   "Sign-in remembered — not usable here": "登录已记住 — 在此无法使用", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.": "VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。请手动登录。", // B-e16b follow (lane nl-mounts, r7338)
+  "VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.": "VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。", // B-e16b follow (lane nl-mounts, r7338)
   "The machine refused the remembered sign-in, so VibeSpace does not use it until you sign in again. Forget it in the machine’s dialog (Apps → the machine).": "这台机器拒绝了记住的登录，所以在你重新登录之前 VibeSpace 不会使用它。可在机器对话框里忘掉（应用 → 这台机器）。", // B-e16b (lane nl-mounts, r7286)
   "The machine did not answer the remembered sign-in, so VibeSpace does not send it again until you sign in again. Forget it in the machine’s dialog (Apps → the machine).": "这台机器没有回应记住的登录，所以在你重新登录之前 VibeSpace 不会再发送它。可在机器对话框里忘掉（应用 → 这台机器）。", // B-e16b (lane nl-mounts, r7286)
   "Desktop sign-in": "桌面登录", // lane desktop-vnc-remember

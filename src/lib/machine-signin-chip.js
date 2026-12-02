@@ -9,10 +9,11 @@ export function signinChipHtml(state) {
   if (!state || state.kept !== true) return '';
   // B-e16b (主开发 r7231 (4), r7286 (2)): the chip makes NO working promise wherever the hub will not sign in by itself while the vault
   // is unlocked — a sign-in it cannot speak, a row the machine refused, one it sent and the machine never answered — each its own true sentence
-  const stops = state.cannot ? 'cannot' : state.refused ? 'refused' : state.unusable && state.unusable.kind === 'unanswered' ? 'unanswered' : null;
+  const stops = state.cannot ? 'cannot' : state.refused ? 'refused' : state.unusable && (state.unusable.kind === 'unanswered' || state.unusable.kind === 'held') ? state.unusable.kind : null;
   if (stops) {
     const why = stops === 'refused' ? t('The machine refused the remembered sign-in, so VibeSpace does not use it until you sign in again. Forget it in the machine’s dialog (Apps → the machine).')
       : stops === 'unanswered' ? t('The machine did not answer the remembered sign-in, so VibeSpace does not send it again until you sign in again. Forget it in the machine’s dialog (Apps → the machine).')
+      : stops === 'held' ? t('VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.')   // B-e16b's follow (r7338)
         : t('VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).');
     return `<span class="agents-mach-chip agents-mach-signin agents-mach-signin-unused" title="${escHtml(why)}">${escHtml(t('Sign-in remembered — not usable here'))}</span>`;
   }

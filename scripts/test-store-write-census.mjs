@@ -992,6 +992,7 @@ const STORE_READS = [
   { file: 'src/signin-witness.js', store: 'instance.json', state: 'answer', mark: /const instanceAnswer = SR\.storeAnswer\(read, \{ valid: instanceValid \}\);/, why: '主开发 r3336: the data folder own id file — its one read answered here (startFactsSync), held by src/auth.js through src/store-read-hold.js, its torn bytes kept aside (idAsideOf)' },
   { file: 'src/jobs.js', store: 'jobs.json', state: 'answer', mark: /this\._loadAnswer\(SR\.storeAnswer\(read, \{ valid: STORE_SHAPE \}\)\)/ },
   { file: 'src/jobs.js', store: 'jobs-archive.json', state: 'answer', mark: /this\._archiveAnswer\(SR\.storeAnswer\(read, \{ valid: Array\.isArray \}\)\)/ },
+  { file: 'src/server/desktop-access.js', store: 'desktop-signin-marks.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read, \{ valid: MARKS_VALID \}\);/ },   // B-e16b's follow (lane nl-mounts, r7338): the sign-in marks, NOT READ ⇒ held
   { file: 'src/server/doc-engine.js', store: 'doc-owners.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: memoShape \}\);/ },   // r3332 (lane bl-proposals): the owner memo under the store-read law
   { file: 'src/task-groups.js', store: 'task-groups.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read\(this\._file\), \{ valid: STORE_SHAPE \}\);/ },   // lane bl-windows 2026-11-18: THE STORE HELD UNREAD (⑨ below)
   // RIGHT WITHOUT THE HELPER (judged by hand, 2026-11-17): a failed read refuses or answers an error; only unparsable bytes are set aside

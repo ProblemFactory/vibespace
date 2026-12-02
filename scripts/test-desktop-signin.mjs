@@ -28,6 +28,15 @@
 //   CONTROLS (patched copies, scripts/mutant-copy.mjs): a planted log line in rememberSignin ⇒ the log sink sees it; the
 //   registry row's password `secret: false` ⇒ integrations.json holds the plaintext (the seal census is RED); a relay that
 //   ignores the remembered sign-in ⇒ §3's viewer is asked [2]
+//   §5g «REFUSED» OUTLIVES A START (B-e16b's follow, 主开发 r7286 / r7338): the marks file through the REAL store writer — a layer
+//      refused, stopped; the next layer over the same folder does NOT try that row (the machine sees no second wrong try); unanswered
+//      the same; a new sign-in clears it — RED (memory-only marks, a copy): the next layer tries the refused row again. A marks file
+//      NOT READ (torn / another shape): no row sealed before the start is sent by itself, the state says «held», one journal line,
+//      the file byte-identical; a person's NEW sign-in works as always; «Forget sign-in» sets the file aside BY NAME. THE READ OFF
+//      THE LOOP: a window opened before the read landed sends nothing. The fresh read's round: a «not there» right after a failed
+//      read is read ONCE more (held, the window asks; twice ⇒ none); Forget while a read is in flight — the old read never lands
+//      (RED: a copy with no generation holds the marks again); a row this life did not seal is judged by the marks whatever its
+//      time says (RED: the clock rule, a copy — sent by itself); a read that never answers is said once and held past its bound
 //   §10 the words: every new key has zh + ja; the brief's zh sentences verbatim
 //   B-e16b (lane nl-mounts, 主开发 r7231 — the owner's report: a Mac's remembered sign-in was NEVER used: a current Mac offers a
 //   512-byte ARD key, the gate refused every key past 256 bytes):
@@ -112,12 +121,14 @@ const mOld = await fakeVncMachine({ mode: 'rfb33', password: PW, name: 'WIN-33' 
 const P512 = modpPrime('modp16'), P1024 = modpPrime('modp18');
 const u16b = (n) => Buffer.from([(n >> 8) & 255, n & 255]);
 const EVEN512 = Buffer.from(P512); EVEN512[EVEN512.length - 1] &= 0xfe;
-const MAC5 = 'mac-5', MACB = 'mac-b', MACX = 'mac-x', MACBAD = 'mac-bad';
+const MAC5 = 'mac-5', MACB = 'mac-b', MACX = 'mac-x', MACBAD = 'mac-bad', WINR = 'win-r';   // win-r: B-e16b's follow (marks across a start)
+const PWR = ['Rr', crypto.randomBytes(2).toString('hex'), '%'].join(''), PWR2 = ['Rs', crypto.randomBytes(2).toString('hex'), '&'].join('');
 const mMac5 = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-5', ardPrime: P512 });
 const mMacB = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-B', ardPrime: P1024 });
 const mMacX = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-X', ardRaw: { header: Buffer.concat([Buffer.from([0, 2]), u16b(1025)]) } });
 const mMacBad = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-BAD', ardRaw: { generator: Buffer.from([0, 2]), prime: EVEN512, serverKey: Buffer.alloc(512, 7) } });
 const MACHINES = { [HOST]: { m: mWin, platform: 'win32', name: 'Lab PC' }, [MAC]: { m: mMac, platform: 'darwin', name: 'Lab Mac' }, [ULTRA]: { m: mUltra, platform: 'win32', name: 'Ultra PC' }, [OLD]: { m: mOld, platform: 'win32', name: 'Old PC' },
+  [WINR]: { m: await fakeVncMachine({ mode: 'vnc', password: PWR, name: 'WIN-R' }), platform: 'win32', name: 'Lab PC R' },
   [MAC5]: { m: mMac5, platform: 'darwin', name: 'Mac 512' }, [MACB]: { m: mMacB, platform: 'darwin', name: 'Mac 1024' }, [MACX]: { m: mMacX, platform: 'darwin', name: 'Mac past' }, [MACBAD]: { m: mMacBad, platform: 'darwin', name: 'Mac bad' } };
 const dmOf = (hostId) => {
   const net = require('node:net');
@@ -576,6 +587,188 @@ await section('§5f THE STATE THE PAGE WORDS — said, never a refusal, never a 
   for (const h of [MACX, MACBAD, MAC5, MACB]) store.clearMachineValues('desktop-signin', h);   // the later sections meet the rows they meet today
 });
 
+await section('§5g «REFUSED» OUTLIVES A START OF THE HUB — the marks file (B-e16b\'s follow)', async () => {
+  const SW = require(path.join(repo, 'src/store-writer.js'));
+  const W = SW.create({ log: quiet });
+  const mR = MACHINES[WINR].m;
+  const layerOf = (dir, AA = A, o = {}) => AA.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, integrations: store, log: o.log || quiet, probeMs: 3000, dataDir: dir, writer: W, ...o });
+  const viaLayer = async (L, fn) => { const realB = bridge; bridge = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => L.machineDesktopTarget(id), forwardPort: (h, p) => L.forwardPort(h, p) }); try { return await fn(); } finally { bridge = realB; } };
+  const MF = 'desktop-signin-marks.json';
+  // ACROSS A START: the row sealed FIRST (before both layers start), then a layer refused, stopped; the next one reads the file
+  const dR = path.join(root, 'marks-a'); fs.mkdirSync(dR, { recursive: true });
+  mR.st.password = PWR;
+  store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR });
+  await sleep(5);
+  const LA = layerOf(dR); await LA.marksRead(); await LA.openMachineDesktop(WINR);
+  mR.st.password = PWR2;   // the password changed on the machine
+  const nA = mR.seen.length;
+  const vA = await viaLayer(LA, () => viewer(WINR));
+  const durableA = await W.durable(path.join(dR, MF));
+  const fileA = (() => { try { return JSON.parse(fs.readFileSync(path.join(dR, MF), 'utf8')); } catch { return null; } })();
+  try { LA.shutdown(); } catch { }
+  const LB = layerOf(dR); await LB.marksRead(); await LB.openMachineDesktop(WINR);
+  const nB = mR.seen.length;
+  const vB = await viaLayer(LB, () => viewer(WINR));
+  const sB = LB.signinsView(WINR).signin;
+  ok(vA.how === 'asked' && mR.seen.slice(nA).some((r) => r.verdict === 'refused') && durableA && fileA && fileA.v === 1 && fileA.marks[WINR] && fileA.marks[WINR].mark === 'refused' && !JSON.stringify(fileA).includes(PWR)
+    && vB.how === 'asked' && mR.seen.slice(nB).length === 1 && mR.seen.slice(nB)[0].verdict === 'none' && sB.refused === true && sB.auto === false && LB.signinMarksState().state === 'read',
+    'ACROSS A START: refused once (the mark landed in data/desktop-signin-marks.json through the store writer, no value in it); the NEXT layer over the same folder does NOT send that row — the machine sees no second wrong try (one plain connection), the state says refused', { vA: vA.how, vB: vB.how, rowsB: mR.seen.slice(nB), file: fileA && fileA.marks });
+  // a new sign-in clears it — the file follows, and the next start tries again
+  const rem = LB.rememberSignin(WINR, { password: PWR2 });
+  await W.durable(path.join(dR, MF));
+  try { LB.shutdown(); } catch { }
+  const LC = layerOf(dR); await LC.marksRead(); await LC.openMachineDesktop(WINR);
+  const nC = mR.seen.length;
+  const vC = await viaLayer(LC, () => viewer(WINR));
+  ok(rem && rem.refused === false && vC.how === 'hub' && mR.seen.slice(nC).some((r) => r.verdict === 'ok'), 'a person\'s NEW sign-in clears the mark (the file follows): the next start signs in by itself again', { vC: vC.how });
+  // unanswered the same: never sent again by itself across a start
+  const tgC = LC.machineDesktopTarget(`machine-desktop.${WINR}`);
+  const crC = tgC.signIn.take();
+  tgC.signIn.said({ ok: false, code: 'unusable', kind: 'unanswered', sent: true, why: 'the machine never answered the sign-in the hub sent' });
+  await W.durable(path.join(dR, MF));
+  try { LC.shutdown(); } catch { }
+  const LD = layerOf(dR); await LD.marksRead(); await LD.openMachineDesktop(WINR);
+  const sD = LD.signinsView(WINR).signin;
+  const nD = mR.seen.length;
+  const vD = await viaLayer(LD, () => viewer(WINR));
+  ok(!!crC && sD.unusable && sD.unusable.kind === 'unanswered' && sD.auto === false && vD.how === 'asked' && mR.seen.slice(nD).length === 1, '«unanswered» across a start: not sent again by itself (one plain connection), the state says so', { sD, vD: vD.how });
+  LD.rememberSignin(WINR, { password: PWR2 }); await W.durable(path.join(dR, MF)); try { LD.shutdown(); } catch { }
+  // RED: memory-only marks (a copy: no marks file) — the next layer sends the refused row once more
+  const ACC = fs.readFileSync(path.join(repo, 'src/server/desktop-access.js'), 'utf8');
+  const AM = MUT.load('src/server/desktop-access.js', editAnchor(ACC, '  const marksFile = dataDir ? path.join(dataDir, MARKS_FILE) : null;', '  const marksFile = null;', 'src/server/desktop-access.js'), 'memonly');
+  const dM = path.join(root, 'marks-m'); fs.mkdirSync(dM, { recursive: true });
+  const LM1 = layerOf(dM, AM); await LM1.openMachineDesktop(WINR);
+  mR.st.password = PWR;   // the row holds PWR2: refused
+  await viaLayer(LM1, () => viewer(WINR));
+  try { LM1.shutdown(); } catch { }
+  const LM2 = layerOf(dM, AM); await LM2.openMachineDesktop(WINR);
+  const nM = mR.seen.length;
+  await viaLayer(LM2, () => viewer(WINR));
+  ok(mR.seen.slice(nM).some((r) => r.verdict === 'refused'), 'RED (memory-only marks, a copy — the release\'s): after a start the refused row is sent AGAIN (the machine counts a second wrong try)', mR.seen.slice(nM));
+  try { LM2.shutdown(); } catch { }
+  // NOT READ: a torn file — no row sealed before the start is sent by itself; the file held in place; one journal line
+  const dT = path.join(root, 'marks-t'); fs.mkdirSync(dT, { recursive: true });
+  const TORN = '{"v":1,"marks":{"win-r":{"row":';
+  fs.writeFileSync(path.join(dT, MF), TORN);
+  store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR });   // the machine's own password: it WOULD work
+  await sleep(5);
+  const tLog = [];
+  const LT = layerOf(dT, A, { log: { log: () => { }, warn: (...a) => tLog.push(a.join(' ')), error: () => { }, info: () => { } } }); await LT.marksRead(); await LT.openMachineDesktop(WINR);
+  const sT = LT.signinsView(WINR).signin;
+  const nT = mR.seen.length;
+  const vT = await viaLayer(LT, () => viewer(WINR));
+  ok(LT.signinMarksState().state === 'held' && sT.auto === false && sT.unusable && sT.unusable.kind === 'held' && vT.how === 'asked' && mR.seen.slice(nT).length === 1 && fs.readFileSync(path.join(dT, MF), 'utf8') === TORN && tLog.filter((l) => l.includes('NOT READ')).length === 1,
+    'NOT READ (a torn marks file): «not read», never «no marks» — the row sealed before the start is NOT sent by itself (one plain connection), the state says held, ONE journal line, the file byte-identical', { state: LT.signinMarksState(), sT, vT: vT.how, said: tLog.length });
+  // a person's NEW sign-in in this life works as always (its marks in memory); the held file is never written over
+  const remT = LT.rememberSignin(WINR, { password: PWR });
+  const nT2 = mR.seen.length;
+  const vT2 = await viaLayer(LT, () => viewer(WINR));
+  ok(remT.auto === true && vT2.how === 'hub' && fs.readFileSync(path.join(dT, MF), 'utf8') === TORN, 'a person\'s NEW sign-in while the file is not read works as always (the hub signs in by itself — a row of this life cannot be in that file); the held file is still byte-identical', { remT, vT2: vT2.how });
+  // «Forget sign-in» sets the held file aside BY NAME; the marks are read anew (none)
+  LT.forgetSignin(WINR);
+  await until(() => LT.signinMarksState().state === 'read', 3000, 10);
+  const aside = fs.readdirSync(dT).filter((f) => f.startsWith(MF + '.not-read-'));
+  await W.durable(path.join(dT, MF));
+  const liveT = (() => { try { return JSON.parse(fs.readFileSync(path.join(dT, MF), 'utf8')); } catch { return null; } })();   // absent, or the fresh marks the store now holds
+  ok(LT.signinMarksState().state === 'read' && aside.length === 1 && fs.readFileSync(path.join(dT, aside[0]), 'utf8') === TORN && (liveT === null || (liveT.v === 1 && !liveT.marks[WINR])), `a person's «Forget sign-in» sets the held file aside BY NAME (${aside[0] || 'none'}) and the marks start empty (the live file ${liveT ? 'fresh' : 'absent'})`, { aside, state: LT.signinMarksState(), liveT });
+  try { LT.shutdown(); } catch { }
+  const dS = path.join(root, 'marks-s'); fs.mkdirSync(dS, { recursive: true });
+  fs.writeFileSync(path.join(dS, MF), JSON.stringify({ v: 2, marks: {} }));
+  store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR }); await sleep(5);
+  const LS = layerOf(dS); await LS.marksRead();
+  ok(LS.signinMarksState().state === 'held', 'another SHAPE (v 2) is «not read» too — never taken for «no marks»', LS.signinMarksState());
+  try { LS.shutdown(); } catch { }
+  // THE READ OFF THE LOOP: a window opened BEFORE the read landed sends nothing; after it lands the hub signs in
+  const dO = path.join(root, 'marks-o'); fs.mkdirSync(dO, { recursive: true });
+  let land = null; const gate = new Promise((r) => { land = r; });
+  store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR }); await sleep(5);
+  const LO = layerOf(dO, A, { readMarks: () => gate.then(() => JSON.stringify({ v: 1, marks: {} })) });
+  await LO.openMachineDesktop(WINR);
+  const stBefore = LO.signinMarksState().state;
+  const nO = mR.seen.length;
+  const vO = await viaLayer(LO, () => viewer(WINR));
+  const rowsO = mR.seen.slice(nO).length;
+  land(); await LO.marksRead();
+  const nO2 = mR.seen.length;
+  const vO2 = await viaLayer(LO, () => viewer(WINR));
+  ok(stBefore === 'reading' && vO.how === 'asked' && rowsO === 1 && LO.signinMarksState().state === 'read' && vO2.how === 'hub' && mR.seen.slice(nO2).some((r) => r.verdict === 'ok'),
+    'THE READ OFF THE LOOP: a window opened BEFORE the read landed sends nothing (one plain connection, the dialog); once it lands the hub signs in by itself', { stBefore, vO: vO.how, rowsO, vO2: vO2.how });
+  try { LO.shutdown(); } catch { }
+  // THE FRESH READ's ROUND (B-e16b's follow). A scripted read: each call answers the next code (a failure) or the next function's promise
+  const errOf = (code) => Object.assign(new Error(`a read failed (${code})`), { code });
+  const scripted = (codes) => { let n = 0; const f = () => { const c = codes[Math.min(n, codes.length - 1)]; n++; return typeof c === 'function' ? c() : Promise.reject(errOf(c)); }; f.count = () => n; return f; };
+  // A FAILED READ, THEN «NOT THERE»: read ONCE MORE before «no marks» (a storage coming back answers ENOENT first)
+  const dE = path.join(root, 'marks-e'); fs.mkdirSync(dE, { recursive: true });
+  store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR }); await sleep(5);   // sealed before the layer: its marks unknown
+  const readE = scripted(['EIO', 'ENOENT', 'ENOENT']);
+  const LE = layerOf(dE, A, { readMarks: readE, marksPace: () => 0 }); await LE.marksRead(); await LE.openMachineDesktop(WINR);
+  const stE1 = LE.signinMarksState().state;
+  const nE = mR.seen.length;
+  const vE1 = await viaLayer(LE, () => viewer(WINR)); await LE.marksRead();   // its take read again: «not there» ONCE
+  const stE2 = LE.signinMarksState().state;
+  const vE2 = await viaLayer(LE, () => viewer(WINR)); await LE.marksRead();   // its take read again: «not there» TWICE
+  const stE3 = LE.signinMarksState().state;
+  const rowsE = mR.seen.slice(nE).length;
+  const vE3 = await viaLayer(LE, () => viewer(WINR));
+  ok(stE1 === 'held' && vE1.how === 'asked' && stE2 === 'held' && vE2.how === 'asked' && rowsE === 2 && stE3 === 'read' && readE.count() === 3 && vE3.how === 'hub',
+    'A FAILED READ, THEN «NOT THERE»: one «not there» right after a failed read is NOT «no marks» — still held, the window asks (one plain connection each); «not there» again ⇒ read (none), and the hub signs in', { stE1, stE2, stE3, vE1: vE1.how, vE2: vE2.how, vE3: vE3.how, rowsE, reads: readE.count() });
+  try { LE.shutdown(); } catch { }
+  // FORGET WHILE A READ IS IN FLIGHT: the file set aside, read anew; the old read's late answer is never used
+  const forgetScene = async (AA, dir) => {
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, MF), TORN);   // the real file a person's Forget sets aside (the reads are the seam's)
+    store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR }); await sleep(5);
+    let landOld = null; const oldBytes = new Promise((r) => { landOld = r; }).then(() => TORN);
+    const rd = scripted(['EIO', () => oldBytes, 'ENOENT']);
+    const L = layerOf(dir, AA, { readMarks: rd, marksPace: () => 0 }); await L.marksRead(); await L.openMachineDesktop(WINR);
+    const held0 = L.signinMarksState().state;
+    await viaLayer(L, () => viewer(WINR));   // its take reads again — that read waits (the old file's bytes, later)
+    L.forgetSignin(WINR);
+    await until(() => L.signinMarksState().state === 'read' && rd.count() === 3, 3000, 10);
+    const afterAside = L.signinMarksState().state;
+    landOld(); await oldBytes; await new Promise((r) => setImmediate(r));   // the old read is judged in promise steps only: every one runs before the loop's next phase
+    const r = { held0, afterAside, after: L.signinMarksState().state, aside: fs.readdirSync(dir).filter((f) => f.startsWith(MF + '.not-read-')).length, reads: rd.count() };
+    try { L.shutdown(); } catch { }
+    return r;
+  };
+  const fG = await forgetScene(A, path.join(root, 'marks-g'));
+  ok(fG.held0 === 'held' && fG.afterAside === 'read' && fG.after === 'read' && fG.aside === 1 && fG.reads === 3,
+    'FORGET WHILE A READ IS IN FLIGHT: the held file set aside by name and read anew (none); the old read\'s late answer (the torn bytes) is never used — the marks stay read', fG);
+  const AG = MUT.load('src/server/desktop-access.js', editAnchor(ACC, '      if (gen !== marks.gen) return;   // a read of a file set aside since: never used', '      if (false) return;', 'src/server/desktop-access.js'), 'nogen');
+  const fGR = await forgetScene(AG, path.join(root, 'marks-gr'));
+  ok(fGR.afterAside === 'read' && fGR.after === 'held', 'RED (no generation — a copy): the old read lands after the set-aside and holds the marks again, on bytes of a file no longer there', fGR);
+  // A ROW THIS LIFE DID NOT SEAL is judged by the marks, whatever its time says (a clock behind at a start makes a row of a previous life look new)
+  const clockScene = async (AA, dir) => {
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, MF), TORN);
+    const L = layerOf(dir, AA); await L.marksRead(); await L.openMachineDesktop(WINR);
+    await sleep(5);
+    store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR });   // stamped AFTER this layer's start, not sealed by it
+    const n = mR.seen.length;
+    const v = await viaLayer(L, () => viewer(WINR));
+    const sv = L.signinsView(WINR).signin;
+    const r = { state: L.signinMarksState().state, how: v.how, rows: mR.seen.slice(n).length, unusable: sv.unusable };
+    try { L.shutdown(); } catch { }
+    return r;
+  };
+  const kK = await clockScene(A, path.join(root, 'marks-k'));
+  ok(kK.state === 'held' && kK.how === 'asked' && kK.rows === 1 && !!kK.unusable && kK.unusable.kind === 'held',
+    'A ROW THIS LIFE DID NOT SEAL (stamped after the start) is NOT sent by itself while the marks are not read — the hub notes the rows it seals, it never compares clocks', kK);
+  const AK = MUT.load('src/server/desktop-access.js', editAnchor(ACC, "  const marksAllow = (hostId, rowAt) => marks.state === 'read' || (rowAt != null && marks.sealedHere.get(hostId) === rowAt);", "  const marksAllow = (hostId, rowAt) => marks.state === 'read' || (rowAt != null && Number(rowAt) >= marks.readAt);", 'src/server/desktop-access.js'), 'clockrule');
+  const kR = await clockScene(AK, path.join(root, 'marks-kr'));
+  ok(kR.state === 'held' && kR.how === 'hub', 'RED (the clock rule — a copy: a row stamped after the start counts as this life\'s): that row is sent by itself while the marks are not read', kR);
+  // A READ THAT NEVER ANSWERS: said once and held past its bound (a person's Forget may then set the file aside)
+  const hLog = [];
+  const dH = path.join(root, 'marks-h'); fs.mkdirSync(dH, { recursive: true });
+  const LH = layerOf(dH, A, { readMarks: () => new Promise(() => { }), marksBoundMs: 20, log: { log: () => { }, warn: (...a) => hLog.push(a.join(' ')), error: () => { }, info: () => { } } });
+  const stH0 = LH.signinMarksState().state;
+  await until(() => LH.signinMarksState().state === 'held', 3000, 10);
+  const mH = LH.signinMarksState();
+  ok(stH0 === 'reading' && mH.state === 'held' && String(mH.why || '').includes('no answer') && hLog.filter((l) => l.includes('NOT READ')).length === 1,
+    'A READ THAT NEVER ANSWERS: held past its bound and said ONCE in the journal (its late answer would be used when it came)', { stH0, mH, said: hLog.length });
+  try { LH.shutdown(); } catch { }
+  store.clearMachineValues('desktop-signin', WINR);
+  try { await W.stop(); } catch { }
+});
+
 await section('§6 WRONG — the password changed on the machine', async () => {
   const before = recordOf()[`desktop-signin/${HOST}`];
   mWin.st.password = PW2;
@@ -656,7 +849,7 @@ await section('§9 THE SINKS — every password used, nowhere but the sealed row
 await section('CONTROLS — the census can see', async () => {
   // (a) a planted log line in rememberSignin ⇒ the log sink sees the password
   const accSrc = fs.readFileSync(path.join(repo, 'src/server/desktop-access.js'), 'utf8');
-  const anchor = "    signinRefused.delete(hostId); signinUnusable.delete(hostId);\n    auditSignin(hostId, 'desktop-signin-remember', { ok: true, auth });\n";   // B-e16b: the remember clears the unusable mark too
+  const anchor = "    signinRefused.delete(hostId); signinUnusable.delete(hostId); clearedMark(hostId);\n    auditSignin(hostId, 'desktop-signin-remember', { ok: true, auth });\n";   // B-e16b: the remember clears the unusable mark too
   ok(verdictOf(accSrc.includes(anchor)), 'the planted-log anchor is in desktop-access.js');
   const leakAcc = MUT.load('src/server/desktop-access.js', editAnchor(accSrc, anchor, "    log.log?.('remembered ' + password);\n" + anchor, "src/server/desktop-access.js"), 'leaklog');
   const lLogs = [];
@@ -710,7 +903,8 @@ await section('§10 the words', async () => {
     'VibeSpace could not use the remembered sign-in this time: the sign-in did not complete. Sign in by hand.', 'VibeSpace cannot sign in to this Mac by itself (its sign-in uses a key longer than VibeSpace speaks), so it does not offer to remember it.',
     'VibeSpace could not use the remembered sign-in: this Mac’s sign-in uses a key longer than VibeSpace speaks. Sign in by hand.', 'VibeSpace sent the remembered sign-in but the machine never answered, so it is not sent again by itself. Sign in by hand.',
     'VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.', 'VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).', 'Sign-in remembered — not usable here',
-    'The machine refused the remembered sign-in, so VibeSpace does not use it until you sign in again. Forget it in the machine’s dialog (Apps → the machine).', 'The machine did not answer the remembered sign-in, so VibeSpace does not send it again until you sign in again. Forget it in the machine’s dialog (Apps → the machine).'];
+    'The machine refused the remembered sign-in, so VibeSpace does not use it until you sign in again. Forget it in the machine’s dialog (Apps → the machine).', 'The machine did not answer the remembered sign-in, so VibeSpace does not send it again until you sign in again. Forget it in the machine’s dialog (Apps → the machine).',
+    'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.', 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.'];
   const missing = keys.filter((k) => !zh[k] || !ja[k]);
   ok(!missing.length, `every new key has zh + ja (${keys.length})`, missing);
   ok(zh['Remember this machine’s sign-in'] === '记住这台机器的登录' && zh['The remembered password did not work — type it again'] === '上次记住的密码不对，请重输' && zh['The vault is locked — unlock it to sign in automatically'] === '保险库已锁定——先解锁后可自动登录' && zh['Forget sign-in'] === '忘掉登录' && zh['Sign-in remembered'] === '登录已记住', 'the brief\'s zh words verbatim: 记住这台机器的登录 · 上次记住的密码不对，请重输 · 保险库已锁定——先解锁后可自动登录 · 忘掉登录 · 登录已记住');

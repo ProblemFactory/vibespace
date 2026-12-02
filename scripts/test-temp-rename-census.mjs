@@ -255,6 +255,7 @@ const ROWS = [
   ["src/server/conversation-deliver.js", "unsynced", "anchor", "msg-retry.json — the delivery's anchor: its synchronous write is the order between these files; a move needs the laws of round wf_3bae4803", "create > writeRetryNow"],
   ["src/server/conversation-deliver.js", "move", "move", "", "create", "create > applyRetryRead"],
   ["src/server/csp-reports.js", "move", "move", "", "create > append"],
+  ["src/server/desktop-access.js", "move", "move", "", "create > setAsideMarks"],   // B-e16b's follow: a held (not read) marks file set aside BY NAME at a person's Forget
   ["src/server/desktop-app-keeper.js", "move", "move", "", "create > asideRemote"],
   ["src/server/dropline-oauth.js", "unsynced", "not-production", "tokenFile: the voice suites' tokens stand-in; the hub keeps the pair through src/server/sealed-json.js (the secret family's synced replace)", "tokenFile > write"],
   ["src/server/engine-distribution.js", "move", "derived", "an engine build's folders swapped (downloaded and unpacked again)", "create > rename", "create > landDir", "create > landDir", "create > landDir", "create > landDir", "create > stageNext", "create > stageNext", "create > stageNext > back", "create > healAside", "create > putBack"],

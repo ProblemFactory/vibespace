@@ -159,7 +159,7 @@ const MD_SRC = fs.readFileSync(path.join(REPO, 'src/lib/machine-desktop.js'), 'u
 const lineWith = (src, cls) => src.split('\n').find((l) => l.includes(`w.className = '${cls}'`)) || '';
 const UNUSED_LINE = lineWith(MD_SRC, 'machine-desktop-signin-unusable'), CANNOT_LINE = lineWith(MD_SRC, 'machine-desktop-signin-cannot');
 const CHIP_SRC = fs.readFileSync(path.join(REPO, 'src/lib/machine-signin-chip.js'), 'utf8');
-const CHIP_STOPS = "state.refused ? 'refused' : state.unusable && state.unusable.kind === 'unanswered' ? 'unanswered' : null";
+const CHIP_STOPS = "state.refused ? 'refused' : state.unusable && (state.unusable.kind === 'unanswered' || state.unusable.kind === 'held') ? state.unusable.kind : null";   // B-e16b's follow: + held
 const RED_BUILT = !!UNUSED_LINE && CANNOT_LINE.startsWith('    } else if (s.cannot) {') && CHIP_SRC.split(CHIP_STOPS).length === 2;
 ok(RED_BUILT, `⑫'s copy: the dialog's two B-e16b lines found by their class names and the chip's stop line found — ${RED_BUILT ? 'the copy is built' : 'NOT FOUND: the copy is not built and ⑫ is red by name'}`, { unused: !!UNUSED_LINE, cannot: !!CANNOT_LINE, chip: CHIP_SRC.split(CHIP_STOPS).length - 1 });
 if (RED_BUILT) {
