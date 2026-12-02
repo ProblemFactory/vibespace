@@ -467,7 +467,7 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
   // ONE world: an ephemeral daemon (a stand-in process) seen alive by three ticks, its Chrome (a stand-in naming its user-data-dir),
   // the hub unit's counter (a stand-in memory.events: 3, then 4 before the third tick), then the daemon ENDS and the fourth tick
   // finds it gone 12 s after the last tick that saw it alive
-  const recordOf = async (Km, { chromeCase = 'alive', signal = 'during', oomEnd = 4, tickAlive = true, door = null, doorAt = null } = {}) => {
+  const recordOf = async (Km, { chromeCase = 'alive', signal = 'during', oomEnd = 4, tickAlive = true, door = null, doorAt = null, second = false } = {}) => {
     const dataDir = path.join(ROOT, 'gone-' + (++dirN)); fs.mkdirSync(dataDir, { recursive: true });
     const chromeDir = path.join(dataDir, 'chrome-profile'); fs.mkdirSync(chromeDir, { recursive: true });
     const events = path.join(dataDir, 'memory.events'); fs.writeFileSync(events, evText(3));
@@ -477,13 +477,17 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
     const key = 'bk-0000c4' + (0xa0 + dirN).toString(16).slice(-2), id = 'bp-' + (0x30000000 + dirN).toString(16);
     const profile = B.newProfileRecord({ id, label: '(ephemeral) recorder', dir: null, ephemeral: true, owner: { kind: 'conversation', id: key }, now: CLK0 - 60e3 });
     profile.lastVerbAt = CLK0 - 30e3; profile.verbBeforeAt = CLK0 - 40e3;
+    // B-346d (r7405): `second` — another conversation's browser in the same keeper (its own profile, its own lease, never started)
+    const key2 = 'bk-0000d4' + (0xa0 + dirN).toString(16).slice(-2), id2 = 'bp-' + (0x38000000 + dirN).toString(16);
+    const profile2 = second ? B.newProfileRecord({ id: id2, label: '(ephemeral) another', dir: null, ephemeral: true, owner: { kind: 'conversation', id: key2 }, now: CLK0 - 60e3 }) : null;
     const browser = { profileId: id, state: 'ready', pid: daemon.pid, starttime: F.procStart(daemon.pid), cdpUrl: null, ns: 'vs-' + key, startedAt: CLK0 - 60e3, idleMs: IDLE,
       ...(chrome ? { browser: { pid: chrome.pid, starttime: F.procStart(chrome.pid), dir: chromeDir } } : {}) };
-    fs.writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [profile], browsers: { [id]: browser }, children: {}, told: {}, pins: {},
-      leases: [{ profileId: id, browserKey: key, sessionId: 'sess-rec', targetId: null, since: CLK0 - 60e3, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' }] }));
+    fs.writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [profile, ...(profile2 ? [profile2] : [])], browsers: { [id]: browser }, children: {}, told: {}, pins: {},
+      leases: [{ profileId: id, browserKey: key, sessionId: 'sess-rec', targetId: null, since: CLK0 - 60e3, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' },
+        ...(profile2 ? [{ profileId: id2, browserKey: key2, sessionId: 'sess-rec2', targetId: null, since: CLK0 - 60e3, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' }] : [])] }));
     const lines = [];
     const log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
-    const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set([key]), now: () => clk, install: false, log, tickMs: 3600e3, oomEventsPath: events });
+    const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set(second ? [key, key2] : [key]), now: () => clk, install: false, log, tickMs: 3600e3, oomEventsPath: events });
     let threw = null;
     try {
       const dStart = F.procStart(daemon.pid);
@@ -497,7 +501,7 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
       } else fs.writeFileSync(events, evText(oomEnd));
       // B-346d U1: a door of ours acts on this run (at the scene's clock, or at `doorAt` — before the run's start) before the daemon ends
       let doorOk = null;
-      if (door) { const c0 = clk; if (doorAt != null) clk = doorAt; try { doorOk = !!(door(k, id, key) || {}).ok; } catch { doorOk = false; } clk = c0; }
+      if (door) { const c0 = clk; if (doorAt != null) clk = doorAt; try { doorOk = !!(door(k, id, key, key2) || {}).ok; } catch { doorOk = false; } clk = c0; }
       await ended(daemon); if (chrome && chromeCase === 'gone') await ended(chrome);   // the daemon ENDS (who or what is the record's question)
       clk = CLK0 + 22e3;
       try { await k.tick(); } catch (e) { threw = String(e && e.message); }  // the next tick finds it gone
@@ -510,7 +514,7 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
       if (chrome && chromeCase === 'alive' && !threw && !chromeEnded) expired.push('its Chrome ended by the reap');
       if (chromeEnded) await waitFor('the reap\'s own line', () => lines.some((l) => l.includes('ended its own orphaned browser pid')), 5000);
       const rec = k.browserOf(id) || {};
-      return { expired, line: lines.find((l) => l.includes('gone record')) || '', lines, daemon: daemon.pid, chrome: chrome ? chrome.pid : null, state: rec.state, chromeEnded, threw, runs: k.recorderRuns(), doorOk };
+      return { expired, line: lines.find((l) => l.includes('gone record')) || '', goneLine: lines.find((l) => l.includes(') daemon gone (pid ')) || '', note: rec.note || '', lines, daemon: daemon.pid, chrome: chrome ? chrome.pid : null, state: rec.state, chromeEnded, threw, runs: k.recorderRuns(), doorOk };
     } finally { try { k.shutdown(); } catch { /* none */ } for (const c of [daemon, chrome]) if (c) await ended(c); }
   };
   const iso = (ms) => new Date(ms).toISOString();
@@ -627,6 +631,40 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
       ok(verdictOf(cutClose.line.includes('the last door of ours: none of ours')), "CONTROL: a keeper that never names the agent's own close says «none of ours» of a daemon that close ended — RED", cutClose.line);
     }
     ok(earlier.doorOk === true && verdictOf(earlier.line.includes('the last door of ours: none of ours')), 'B-346d U1: a door from before this run\'s start is not this run\'s door («none of ours»)', earlier.line);
+  }
+  // ── B-346d (主开发 r7402 / r7405): THE GONE LINE NAMES THE VERB THE DAEMON SERVED LAST — its TABLE word (src/browser-verbs.js), stamped at
+  // the resolve call; a verb that ends the daemon by design (close, stop) reads «ended by its own command»; one small fixed record a profile ──
+  {
+    const say = (verb) => (k, id, key) => k.resolveFor({ browserKey: key, verb });   // the route's own call, the agent's verb as auditVerbOf reads it
+    const SECRET = ['sec', 'ret-', 'words-', 'typed'].join('');   // a word a command could carry that is NOT a verb of the table (built at run time)
+    const ENDS = "  const ENDS_BY_DESIGN = new Set(['close', 'stop']);", STAMP = "    if (v.ok) { const e0 = v.kind === 'attachment' ? { profileId: v.attachment.profileId } : ephemeralFor(v.kind === 'child' ? v.handle : bk); if (e0 && e0.profileId) noteVerb(e0.profileId, verb); }\n";
+    const WORD = "    const word = VERB_WORDS.has(String(verb == null ? '' : verb)) ? String(verb) : null;", SET = '    servedVerbs.set(pe, { last: { word, at: now() }, before: cur ? cur.last : null });';
+    const [vClose, vStop, vSnap, vOut, vTwo, rEnds, rStamp, rWord, rShared] = await Promise.all([
+      recordOf(K, { door: say('close') }), recordOf(K, { door: say('stop') }), recordOf(K, { door: say('snapshot') }), recordOf(K, { door: say(SECRET) }),
+      recordOf(K, { second: true, door: (k, id, key, key2) => k.resolveFor({ browserKey: key2, verb: 'close' }) }),
+      recordOf(cut(ENDS, "  const ENDS_BY_DESIGN = new Set([]);", 'B-346d no verb ends its daemon'), { door: say('close') }),
+      recordOf(cut(STAMP, '', 'B-346d no verb stamped'), { door: say('snapshot') }),
+      recordOf(cut(WORD, '    const word = String(verb == null ? \'\' : verb);', 'B-346d the word from the command'), { door: say(SECRET) }),
+      recordOf(cut(SET, '    for (const q of reg.profiles) servedVerbs.set(q, { last: { word, at: now() }, before: cur ? cur.last : null });', 'B-346d one stamp for every profile'), { second: true, door: (k, id, key, key2) => k.resolveFor({ browserKey: key2, verb: 'close' }) }),
+    ]);
+    const formed = [vClose, vStop, vSnap, vOut, rEnds, rStamp, rWord].every((x) => x.doorOk === true) && vTwo.doorOk === true && rShared.doorOk === true;
+    if (!formed) console.log(`  ⊘ SKIP B-346d the served verb: a resolve call did not answer ok (${[vClose, vStop, vSnap, vOut, vTwo, rEnds, rStamp, rWord, rShared].map((x) => x.doorOk).join(' ')}) — the verb's scenes did not form`);
+    else {
+      const both = (x, s) => x.note.includes(s) && x.goneLine.includes(s);
+      ok(both(vClose, '(the last: close)') && both(vClose, 'ended by its own command') && !vClose.note.includes('why is not known here'),
+        'B-346d: a daemon gone after the agent\'s own CLOSE — the note and the journal line name the verb and say «ended by its own command», never «why is not known here»', { note: vClose.note, line: vClose.goneLine });
+      ok(both(vStop, '(the last: stop)') && both(vStop, 'ended by its own command'), 'B-346d: after a STOP — «ended by its own command» (a verb that ends its daemon by design)', { note: vStop.note });
+      ok(both(vSnap, '(the last: snapshot)') && both(vSnap, 'why is not known here'), 'B-346d: after an ordinary verb (snapshot) — today\'s words plus the verb: «(the last: snapshot) … why is not known here»', { note: vSnap.note });
+      ok(both(vOut, '(the last: a verb not in the table)') && !vOut.lines.some((l) => l.includes(SECRET)), 'B-346d: a word outside the table is «a verb not in the table» — the word itself reaches no line of the journal', { note: vOut.note });
+      ok(!vTwo.note.includes('(the last:') && !vTwo.goneLine.includes('ended by its own command') && vTwo.note.includes('why is not known here'),
+        'B-346d: two profiles in one keeper — another conversation\'s close stamps ITS browser, never this one\'s line (one small record a profile)', { note: vTwo.note });
+      ok(rEnds.note.includes('(the last: close)') && rEnds.note.includes('why is not known here'), 'RED CONTROL — no verb that ends its daemon by design: the close reads «why is not known here»', rEnds.note);
+      ok(!rStamp.note.includes('(the last:'), 'RED CONTROL — the resolve call stamps no verb: the line names none', rStamp.note);
+      ok(rWord.lines.some((l) => l.includes(SECRET)), 'RED CONTROL — the word taken from the command: the command\'s own text reaches the journal', rWord.note);
+      ok(rShared.note.includes('(the last: close)'), 'RED CONTROL — one stamp for every profile: another conversation\'s close is said on this browser\'s line', rShared.note);
+    }
+    // the scene with no stamp at all keeps today's words (no hub start's verb is invented)
+    ok(/^the browser was found gone within \d+ s of a command it served, before its idle timeout of \d+ min — why is not known here; the next command starts it again$/.test(all.note), 'B-346d: no verb recorded here (a hub start forgets them) — today\'s words, unchanged', all.note);
   }
   for (const c of kids) await ended(c);
 }

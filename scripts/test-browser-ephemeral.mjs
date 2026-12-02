@@ -282,10 +282,10 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
   for (let i = 0; i < 40 && alive(pid0); i++) await new Promise((res) => setTimeout(res, 25));
   await k.tick();
   const r0 = k.browserOf(p.id);
-  ok(r0.state === 'stopped' && r0.stoppedBy === 'idle' && r0.lastError === null && gateOf(r0.endedEarly) && r0.endedEarly.withinMs >= 0 && r0.endedEarly.withinMs < r0.endedEarly.idleMs
-    && gateOf(/^the browser was found gone within \d+ s of a command it served, before its idle timeout of \d+ min — why is not known here; the next command starts it again$/.test(r0.note || '')) && !/idled out/.test(r0.note || ''),
-    'the daemon gone ⇒ the tick records `stopped` (stoppedBy idle, no error) — killed seconds after a verb, its words say it was FOUND GONE before its idle timeout (B-346d law 2), never «idled out»', r0);
-  ok(verdictOf(k._reg().leases.some((l) => l.profileId === p.id)), '…and the lease stays (an idle-out is not a conversation end)');
+  ok(r0.state === 'stopped' && r0.stoppedBy === 'idle' && r0.lastError === null && r0.endedEarly && r0.endedEarly.withinMs >= 0 && r0.endedEarly.withinMs < r0.endedEarly.idleMs
+    && /^the browser was found gone within \d+ s of a command it served \(the last: click\), before its idle timeout of \d+ min — why is not known here; the next command starts it again$/.test(r0.note || '') && !/idled out/.test(r0.note || ''),
+    'the daemon gone ⇒ the tick records `stopped` (stoppedBy idle, no error) — killed seconds after a verb, its words say it was FOUND GONE before its idle timeout (B-346d law 2), never «idled out», and name the verb it served last (B-346d r7405: the handed-back click; a kill is no verb of its own, so «why is not known here»)', r0);
+  ok(k._reg().leases.some((l) => l.profileId === p.id), '…and the lease stays (an idle-out is not a conversation end)');
   c = await cli(['snapshot'], cliEnvFor(sessA));
   const r1 = k.browserOf(p.id);
   ok(c.status === 0 && r1.state === 'ready' && r1.pid !== pid0 && launches().length === 2 && launches()[1].by === 'open', 'the next verb RELAUNCHES it through the keeper (a new daemon)', launches());

@@ -2897,7 +2897,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  idle timeout, `withinMs` a BOUND (found gone within it of a command it served — never when it ended) — CERTAIN: the daemon served nothing later than max(the verb before the newest, its own start) (the newest verb
    *  may be the very one asking now, stamped before this judge — takeover C3), so its own quiet is no longer than that. Why it
    *  ended (a crash, a kill) is not known here: the words say so. stoppedBy stays 'idle': every behaviour keyed on it (the
-   *  next verb starts it again, its kept tabs reopen) is the idle-out's. */
+   *  next verb starts it again, its kept tabs reopen) is the idle-out's.
+   *  B-346d (主开发 r7402 / r7405): the line names the VERB the daemon served last (servedVerbOf: its table word, or «a verb not in the
+   *  table»; nothing when none is recorded here — a hub start forgets them), and a verb that ends the daemon by design (close, stop)
+   *  reads «ended by its own command» in place of «why is not known here». HOW THE DAEMON ENDED (its exit code, its signal) is NOT READ
+   *  HERE, on every road: the hub holds no handle of it (the runtime runs the browser CLI per command, and the CLI starts the daemon
+   *  detached) — said once, here and in the kb, never in each line. */
   /** B-346d law 1 (the coordinator's r803): HOW a stopped browser ended, from its own record — for the person's words on its view.
    *  `by` = the record's stoppedBy ('idle' = its daemon gone on its own / idled out; else the act that stopped it), `early` = found
    *  gone BEFORE its idle timeout (a BOUND, law 2's), `idleMs` = the idle it was launched with. null when the record says nothing. */
@@ -2919,6 +2924,27 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // door of ours that acted on THAT run (at or after its start), or «none of ours»; a door that is not ours is named as such.
   const lastDoor = new Map(); // profileId → { name, at, pid }
   function noteDoor(profileId, name, pid = null) { if (profileId) lastDoor.set(String(profileId), { name: String(name).slice(0, 100), at: now(), pid: Number.isInteger(pid) ? pid : null }); }
+  // B-346d (主开发 r7402 / r7405): THE VERB A DAEMON SERVED — every admitted verb's TABLE WORD (src/browser-verbs.js PAGE_VERBS and
+  // OURS_PAGE, BY LOOKUP: no argument, handle, address or page text can reach it — anything else is «a verb not in the table») with its
+  // time, in ONE small fixed record a profile (the newest and the one before it), in memory only, held by the profile's own record (a
+  // WeakMap: dropped where that record is dropped; a hub start begins with none)
+  const VERB_WORDS = new Set([...VERBS.PAGE_VERBS, ...VERBS.OURS_PAGE]);
+  const ENDS_BY_DESIGN = new Set(['close', 'stop']);   // a verb that ends its daemon by design: its gone line says «ended by its own command»
+  const servedVerbs = new WeakMap(); // profile record → { last: { word | null, at }, before: { word | null, at } | null }
+  function noteVerb(profileId, verb) {
+    const pe = profileId ? profile(profileId) : null;
+    if (!pe) return;
+    const word = VERB_WORDS.has(String(verb == null ? '' : verb)) ? String(verb) : null;
+    const cur = servedVerbs.get(pe);
+    servedVerbs.set(pe, { last: { word, at: now() }, before: cur ? cur.last : null });
+  }
+  /** the verb this run of the daemon served last: the newest stamp, or — when the judge is the start of a verb asking NOW ('a start':
+   *  that verb was stamped just before) — the one before it; never one older than the run's own start; null = none recorded here */
+  function servedVerbOf(rec, seenBy) {
+    const pe = profile(rec.profileId), s = pe ? servedVerbs.get(pe) : null;
+    const v = s ? (seenBy === 'a start' ? s.before : s.last) : null;
+    return v && v.at >= (Number(rec.startedAt) || 0) ? v : null;
+  }
   const oomPath = () => oomPathP || (oomPathP = oomEventsPath ? Promise.resolve(oomEventsPath) : fs.promises.readFile('/proc/self/cgroup', 'utf8').then((t) => GR.memoryEventsPathFrom(t), () => null));
   const readOomKills = () => oomPath().then((p) => (p ? fs.promises.readFile(p, 'utf8').then((t) => GR.oomKillsFrom(t), () => null) : null), () => null);
   function refreshOom() {
@@ -2963,11 +2989,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     rec.state = 'stopped'; rec.endedAt = now(); rec.stoppedBy = 'idle'; rec.lastError = null;
     rec.endedEarly = early ? { withinMs: quietMs, idleMs: Number(idleFor) } : null; // withinMs: a BOUND — found gone within it of a command it served, never when it ended
     dropEgress(rec.profileId); delete rec.egress; // lane engine-spi-egress r2: its proxy's port is free again
-    rec.note = early ? `the browser was found gone within ${Math.round(quietMs / 1000)} s of a command it served, before its idle timeout of ${Math.round(Number(idleFor) / 60000)} min — why is not known here; the next command starts it again`
-      : `the browser idled out (${Math.round(Number(idleFor) / 60000)} min without a command) — the next command starts it again`;
+    const sv = servedVerbOf(rec, seenBy), verbSaid = sv ? ` (${sv.word ? `the last: ${sv.word}` : 'the last: a verb not in the table'})` : '';
+    const ownEnd = early && !!sv && ENDS_BY_DESIGN.has(sv.word);   // B-346d (r7405): it ended BY that command, by design
+    const whyEarly = ownEnd ? 'ended by its own command' : 'why is not known here';
+    rec.note = early ? `the browser was found gone within ${Math.round(quietMs / 1000)} s of a command it served${verbSaid}, before its idle timeout of ${Math.round(Number(idleFor) / 60000)} min — ${whyEarly}; the next command starts it again`
+      : `the browser idled out (${Math.round(Number(idleFor) / 60000)} min without a command${verbSaid ? `; ${verbSaid.slice(2, -1)}` : ''}) — the next command starts it again`;
     guard.delete(rec.profileId); live.delete(rec.profileId);
     dirty = true;
-    log.log?.(`[browser] ephemeral ${rec.profileId} (${rec.ns}) daemon gone (pid ${rec.pid}${livenessOf(rec) === 'recycled' ? ', now another process' : ''}, seen by ${seenBy}) — recorded stopped (${early ? `found gone within ${Math.round(quietMs / 1000)} s of a command it served, before its idle timeout of ${Math.round(Number(idleFor) / 60000)} min — why is not known here` : 'idle'}), the next verb restarts it`);
+    log.log?.(`[browser] ephemeral ${rec.profileId} (${rec.ns}) daemon gone (pid ${rec.pid}${livenessOf(rec) === 'recycled' ? ', now another process' : ''}, seen by ${seenBy}) — recorded stopped (${early ? `found gone within ${Math.round(quietMs / 1000)} s of a command it served${verbSaid}, before its idle timeout of ${Math.round(Number(idleFor) / 60000)} min — ${whyEarly}` : `idle${verbSaid}`}), the next verb restarts it`);
     emitLease({ kind: 'browser-stopped', profileId: rec.profileId, why: 'idle', local: true, ...ephEventFields(rec.profileId) }); // lane H: its holder row leaves the digest
     keptNote('stop', profile(rec.profileId), { why: early ? 'ended' : 'idle' }); // lane browser-resume: its logins + its last tabs are kept (the daemon is gone: the relay's list); B-346d: 'ended' reopens as 'idle' does
     try { goneRecord(rec, seenBy); } catch (e) { try { log.warn?.(`[browser] ${rec.profileId}: its gone record could not be written (${e && e.message}) — the stop and the reap go on`); } catch { /* the journal's own failure */ } } // B-346d's recorder, FENCED (r1311 (1)): its facts read BEFORE the hub ends its Chrome
@@ -7989,6 +8018,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const paused = pausedVerdictFor(v.handle, null, { handles: v.handles || [], verb });
       if (paused) { log.log?.(`[browser] ${v.handle}: refused with browser_paused (the user drives this helper's browser)`); return paused; }
     }
+    // B-346d (r7405): every admitted verb's table word stamped on the browser it runs on (noteVerb: the gone line names it)
+    if (v.ok) { const e0 = v.kind === 'attachment' ? { profileId: v.attachment.profileId } : ephemeralFor(v.kind === 'child' ? v.handle : bk); if (e0 && e0.profileId) noteVerb(e0.profileId, verb); }
     // B-346d U1: the agent's own close is a door of ours (our CLI hands it to the driver) — named BEFORE it runs, on the browser it closes
     if (v.ok && verb === 'close') { const e = v.kind === 'attachment' ? { profileId: v.attachment.profileId } : ephemeralFor(v.kind === 'child' ? v.handle : bk); if (e && e.profileId) noteDoor(e.profileId, "the agent's own close"); }
     return v;
