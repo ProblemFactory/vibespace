@@ -193,7 +193,12 @@ function releasingWord(pods, now, wordsOf) {
   };
   const meta = (p) => (p && p.metadata) || {};
   const stopping = pods.filter((p) => typeof meta(p).deletionTimestamp === 'string');
-  if (stopping.length) return `still stopping (${minutes(stopping.map((p) => meta(p).deletionTimestamp))} since its stop was asked: no new pod starts while it stands — a force delete is your own decision)`;
+  // r7935 (3): a pod's deletionTimestamp is the moment its own GRACE ends (the stop asked + its deletionGracePeriodSeconds). Before it
+  // the pod is «stopping», as every ordinary release's old pod is; only past it is it «still stopping», and only then is the owner
+  // pointed at a force delete
+  const graceEnd = stopping.map((p) => Date.parse(meta(p).deletionTimestamp)).filter(Number.isFinite).sort((a, b) => a - b)[0];
+  if (stopping.length && Number.isFinite(graceEnd) && now > graceEnd) return `still stopping (${Math.max(0, Math.round((now - graceEnd) / 60000))} min past its grace: no new pod starts while it stands — a force delete is your own decision)`;
+  if (stopping.length) return `stopping${Number.isFinite(graceEnd) ? ` (its grace ends in ${Math.max(0, Math.ceil((graceEnd - now) / 1000))} s)` : ''}`;
   const notReady = pods.filter((p) => !wordsOf(p).ready);
   if (!notReady.length) return 'releasing';
   const reason = (notReady.map(wordsOf).find((x) => x.reason) || {}).reason;

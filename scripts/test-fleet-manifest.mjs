@@ -139,10 +139,13 @@ console.log('§5 a releasing release\'s word from its pods (主开发 r7760 (1a)
   const words = (p) => ({ ready: p.ready === true, reason: p.reason || null });
   const pod = (o) => ({ metadata: { creationTimestamp: at(o.made || 0), ...(o.stop !== undefined ? { deletionTimestamp: at(o.stop) } : {}) }, ready: o.ready, reason: o.reason });
   const stuck = M.releasingWord([pod({ ready: true, made: 900, stop: 12 }), pod({ ready: false, made: 1 })], NOW, words);
-  ok(/^still stopping \(12 min since its stop was asked: no new pod starts while it stands — a force delete is your own decision\)$/.test(stuck), 'an old pod whose stop was asked and that still stands (a lost node) says «still stopping» with its minutes — FIRST, whatever its containers last said');
+  ok(/^still stopping \(12 min past its grace: no new pod starts while it stands — a force delete is your own decision\)$/.test(stuck) && M.releasingWord([pod({ ready: true, made: 900, stop: -20 / 60 })], NOW, words) === 'stopping (its grace ends in 20 s)', 'an old pod past its own grace that still stands (a lost node) says «still stopping» with its minutes — FIRST, whatever its containers last said; inside its grace, «stopping»');
   ok(M.releasingWord([pod({ ready: false, made: 3, reason: 'ImagePullBackOff' })], NOW, words) === 'not back (3 min, the kubelet says ImagePullBackOff)' && M.releasingWord([pod({ ready: false, made: 9 }), pod({ ready: false, made: 2 })], NOW, words) === 'not back (9 min)' && M.releasingWord([pod({ ready: true })], NOW, words) === 'releasing' && M.releasingWord([], NOW, words) === 'releasing' && M.releasingWord(null, NOW, words) === 'releasing (its pods not read)', 'else a pod not ready is «not back» (the oldest one\'s minutes, the kubelet\'s word); a release whose pods were not read says so');
-  const blind = mutant('  if (stopping.length) return `still stopping (', '  if (false) return `still stopping (', 'a stuck pod not said');
-  ok(blind.releasingWord([pod({ ready: true, made: 900, stop: 12 })], NOW, words) === 'releasing', 'RED: without the word, a pod stuck on a lost node whose containers last said ready reads «releasing» for ever (the law above bites)');
+  // r7935 (3): a pod's deletionTimestamp is the END of its own grace — before it «stopping», past it «still stopping» and the force delete
+  const graceless = mutant('  if (stopping.length && Number.isFinite(graceEnd) && now > graceEnd) return `still stopping (', '  if (stopping.length) return `still stopping (', 'the grace not waited for');
+  ok(/^still stopping/.test(graceless.releasingWord([pod({ ready: true, made: 900, stop: -20 / 60 })], NOW, words)), 'RED: a word that does not wait for the pod\'s own grace points the owner at a force delete at minute nought of an ordinary stop (the law above bites)');
+  const blind = mutant('  if (stopping.length && Number.isFinite(graceEnd) && now > graceEnd) return `still stopping (', '  if (false) return `still stopping (', 'a stuck pod not said');
+  ok(/^stopping/.test(blind.releasingWord([pod({ ready: true, made: 900, stop: 12 })], NOW, words)), 'RED: without the word, a pod stuck past its grace on a lost node reads only «stopping» (the law above bites)');
 }
 
 console.log('§6 the window (主开发 r7873): a held release said apart by what its pod is told');

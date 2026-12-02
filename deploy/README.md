@@ -618,7 +618,9 @@ NOW» is read again and printed.
   - «staged and held»: asked, waiting for its person's press;
   - «overdue, never quiet»: past the deadline and still held. After the deadline a QUIET pod updates by itself through the same
     release (the pod's own quiet rule); a pod that is never quiet is never forced;
-  - past the end as well, the window has ended and the rest is your hand. Read-only.
+  - past the end as well, the window has ended and the rest is your hand.
+  An old pod whose stop was asked is «stopping» while its own grace period runs; only past that grace is it «still stopping»,
+  and only then are you pointed at a force delete (your own decision, never a command's). Read-only.
 - `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
   refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
 The commands read every release. helm 3 (its source at v3.17.0, cmd/helm/list.go): «By default, it lists only releases that are
@@ -634,13 +636,15 @@ said on the error stream.
 helm and kubectl run with a SHORT environment (PATH, HOME, KUBECONFIG, the proxy and locale names, XDG_* and HELM_*): a sign-in
 helper your cluster's config starts may need one more NAME — pass it with `--pass-env NAME`. The open (the record, the access
 rule, the proofs, the service, the target), close and the by-hand verbs are the commands' second part:
-- `deploy/fleet-release/open.mjs --id <target> --target-file <the file the stage wrote> [--prove-on <release>] [--ceiling <n>/<minutes>] [--end-days <n>] [--yes]` — with the service at
+- `deploy/fleet-release/open.mjs --id <target> --target-file <the file the stage wrote> --ceiling <n>/<minutes>|none --end-days <n>|none [--prove-on <release>] [--yes]` — with the service at
   zero: the record and the service's code, the access rule and its binding from ONE list (the releases staged and held for the
   target), the proofs P1–P7 AS THE SERVICE's account (your own rights must allow acting as it: a refusal of that is said and
   proves nothing), the service to 1, and the target LAST (one field of the cluster presets). A failed proof takes the rule and
   its binding back by exact name and sets nothing. The target file is read by the pod's own reader first. The real server's
   way with these impersonated dry runs is your acceptance step, once, with a real token.
-  `--ceiling 5/5` lets at most 5 releases go in 5 minutes (a press over it is told «held» and asks again). `--end-days 7` sets
+  BOTH LIMITS ARE REQUIRED: an open never starts without them — give each its numbers or the word `none`. FOR THE FIRST UPDATE
+  (the owner's decision of 2026-12-02): `--ceiling 5/5 --end-days 7`. After the record is written it is read back, and the open
+  says the ceiling and the end as they stand there. `--ceiling 5/5` lets at most 5 releases go in 5 minutes (a press over it is told «held» and asks again). `--end-days 7` sets
   the end of the window: past the target's deadline + 7 days the service releases nothing, the quiet road included, and logs
   «past the end: close me». The right itself ends only at close, and the rest is your hand. Neither given: no ceiling and no
   end — the plan says so. The plan also prints the deadline by its date: from it (or 48 hours after a pod first showed the

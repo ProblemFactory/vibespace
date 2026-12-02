@@ -22,8 +22,9 @@ const USAGE = `usage: open.mjs --id <target id> --target-file <the target, JSON>
   --pass-env <NAME>           pass one more environment NAME to kubectl (names only)
   --timeout-seconds <n>       each kubectl call's own limit (default 120)
   --service-wait-minutes <n>  how long the service may take to come up (default 3)
-  --ceiling <n>/<minutes>     at most n releases in so many minutes (default: none — said in the plan)
-  --end-days <n>              the service releases nothing past the target's deadline + n days (default: none — said)
+  --ceiling <n>/<minutes>|none  REQUIRED: at most n releases in so many minutes, or the word none
+  --end-days <n>|none           REQUIRED: the service releases nothing past the target's deadline + n days, or the word none
+  (an open never starts without its limits; the first update, the owner's decision of 2026-12-02: --ceiling 5/5 --end-days 7)
   --yes                       the second word: run the WRITE acts the printed plan lists
 The target file is read by the pod's OWN reader (its fields: id, reason { en … }, deadline, paused; optional image, appFloor,
 minutes, contact, callerKey). The proofs run AS THE SERVICE's ACCOUNT (impersonation): your own rights must allow acting as it
@@ -37,12 +38,15 @@ function parse(argv) {
     else if (a === '--namespace') o.namespace = val(); else if (a === '--service-namespace') o.serviceNs = val(); else if (a === '--presets-secret') o.presetsName = val();
     else if (a === '--pass-env') o.pass.push(val()); else if (a === '--timeout-seconds') o.timeoutSeconds = Number(val());
     else if (a === '--service-wait-minutes') o.serviceWaitMinutes = Number(val()); else if (a === '--yes') o.yes = true;
-    else if (a === '--ceiling') o.ceiling = val(); else if (a === '--end-days') o.endDays = Number(val());
+    else if (a === '--ceiling') o.ceiling = val(); else if (a === '--end-days') o.endDays = val();   // r7935 (5): the raw word, parsed strictly by limitsOf
     else if (a === '--help' || a === '-h') o.help = true; else throw new Error(`${P.shown(a)}: not a flag of this command`);
   }
   if (o.help) return o;
   if (!P.ID_RE.test(String(o.id || ''))) throw new Error('--id: the target\'s id (the model\'s own form)');
   if (!o.targetFile) throw new Error('--target-file: the target, JSON');
+  // r7935 (4): A FORGOTTEN FLAG NEVER OPENS WITHOUT LIMITS — refused before anything is read (the owner's numbers for the first update:
+  // --ceiling 5/5 --end-days 7, the owner's decision of 2026-12-02)
+  if (o.ceiling === undefined || o.endDays === undefined) throw new Error('--ceiling and --end-days: an open never starts without its limits — give each its numbers or the word none (the first update: --ceiling 5/5 --end-days 7)');
   for (const n of [o.namespace, o.serviceNs, o.presetsName]) if (!/^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(String(n))) throw new Error(`${P.shown(n)}: not a name`);
   if (!(o.timeoutSeconds > 0 && o.timeoutSeconds <= 1800) || !(o.serviceWaitMinutes > 0 && o.serviceWaitMinutes <= 60)) throw new Error('a wait or a timeout out of its range');
   return o;
@@ -102,6 +106,8 @@ async function main() {
     F.out(`  ran ${act} (the tool's exit)`);
   };
   await apply([objs.record, code.object], 'apply the record and the service\'s code');
+  // r7935 (2): the ceiling and the end AS THEY STAND in the record, read back from the live object
+  F.out(O.limitsBack(json(run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', o.serviceNs, '-o', 'json'], { act: 'read the record back' })), lim));
   await apply([objs.role, objs.binding], 'apply the access rule and its binding');
 
   // THE PROOFS, as the service's identity — P6 first: a refusal of the impersonation itself proves NOTHING and is said so

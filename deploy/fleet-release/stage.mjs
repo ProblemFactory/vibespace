@@ -53,6 +53,8 @@ function parse(argv) {
   if (!o.adopt && !o.help && (o.days === undefined || !o.reasonFile)) throw new Error('--deadline-days and --reason-file: the stage writes the target the open takes (nobody writes it by hand)');
   return o;
 }
+/** r7935 (7): a path as the shell takes it whole (single quotes; a quote inside closed and reopened) */
+const shq = (p) => `'${String(p).replace(/'/g, "'\\''")}'`;
 /** a file's first `max` bytes + 1 (a file over its bound is said so, never read whole) → text, or null when it cannot be read */
 function readBounded(file, max) {
   let fd = null;
@@ -198,7 +200,7 @@ async function stage(o, run, fleet) {
   if (!o.target.kept) {
     try { fs.writeFileSync(o.target.file, o.target.text, { flag: 'wx', mode: 0o644 }); wrote = 'written'; } catch (e) { finish(1, `STAGED for ${P.shown(o.id, 40)}, but the target file ${o.target.file} was NOT written (${P.shown(e && e.code, 20)}) — run the stage again: the staged releases are skipped`); }
   }
-  finish(0, `STAGED for ${P.shown(o.id, 40)}: ${proved.length ? `the proving release(s) ${proved.map((p) => P.shown(p)).join(', ')} released and rebuilt on it; ` : ''}every other listed release HELD; nothing opened yet. The target ${wrote}: ${o.target.file} — the open is the next command: open.mjs --id ${P.shown(o.id, 40)} --target-file ${o.target.file}`);
+  finish(0, `STAGED for ${P.shown(o.id, 40)}: ${proved.length ? `the proving release(s) ${proved.map((p) => P.shown(p)).join(', ')} released and rebuilt on it; ` : ''}every other listed release HELD; nothing opened yet. The target ${wrote}: ${o.target.file} — the open is the next command: open.mjs --id ${P.shown(o.id, 40)} --target-file ${shq(o.target.file)} --ceiling <n>/<minutes>|none --end-days <n>|none`);
 }
 
 async function adopt(o, run, fleet) {

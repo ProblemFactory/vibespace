@@ -39,9 +39,10 @@ const OUTSIDE = 'vs-proof-outside-the-rule';
  *  the service's namespace to deploy/fleet-release/namespace.yaml and releaser.yaml, the presets Secret to the chart's default, the
  *  fence to admission.yaml; the users' namespace has NO counterpart in the tree: it is on KIT_READS_FIRST) */
 const USERS_NS = 'fleet-users', SERVICE_NS = 'rollout-system', PRESETS_NAME = 'vibespace-cluster-presets', POLICY = 'fleet-release-only';
-/** THE NAMES AND WORDS WITH NO COUNTERPART IN THE TREE (主开发 r7771): only a real server, or the real tools, settle them. The
- *  acceptance kit reads EVERY row FIRST, read-only, before any write, and prints each «as the tree says» or «differs», word for
- *  word. The one row a read cannot reach before the access rule stands (the fence's own refusal) is read by the open's proofs,
+/** THE NAMES AND WORDS WITH NO COUNTERPART IN THE TREE (主开发 r7771): only a real server, or the real tools, settle them. THE
+ *  READER IS THE ACCEPTANCE KIT, unit K7 (deploy/fleet-release/accept.mjs, its own commit after this one): its «read» step reads
+ *  EVERY row FIRST, read-only, before any write, and prints each «as the tree says» or «differs», word for word. Until K7 stands in
+ *  the tree no command reads this list (r7935 (6): a comment never claims a check nobody runs). The one row a read cannot reach before the access rule stands (the fence's own refusal) is read by the open's proofs,
  *  which take the rule back on a wrong word, and says so. */
 const KIT_READS_FIRST = Object.freeze([
   { name: 'the users\' namespace', assumed: `${USERS_NS} by default, or the owner's --namespace`, read: 'that it exists and holds the releases the list names', when: 'before any write' },
@@ -343,25 +344,38 @@ const END_DAYS_MAX = 60;
  *  false, why }. Neither given: no ceiling and no end — both SAID in the plan, never silent. */
 function limitsOf({ ceiling, endDays, deadline }) {
   let rate = null, actUntil = null;
-  if (ceiling !== undefined) {
+  // r7935 (4): A FORGOTTEN FLAG NEVER OPENS WITHOUT LIMITS — each is given, its numbers or the word none; (5) parsed strictly
+  if (ceiling === undefined) return bad('--ceiling: give <releases>/<minutes>, or none — an open never starts without its limits');
+  if (endDays === undefined) return bad('--end-days: give whole days after the deadline, or none — an open never starts without its limits');
+  if (String(ceiling) !== 'none') {
     const m = /^([0-9]{1,4})\/([0-9]{1,4})$/.exec(String(ceiling)), n = m ? Number(m[1]) : 0, minutes = m ? Number(m[2]) : 0;
     if (!m || n < 1 || n > 1000 || minutes < 1 || minutes > 1440) return bad('--ceiling: <releases>/<minutes> — 1 to 1000 releases in 1 to 1440 minutes');
     rate = { n, minutes };
   }
-  if (endDays !== undefined) {
-    const at = Date.parse(String(deadline));
-    if (!Number.isInteger(endDays) || endDays < 0 || endDays > END_DAYS_MAX) return bad(`--end-days: whole days after the deadline, 0 to ${END_DAYS_MAX}`);
+  if (String(endDays) !== 'none') {
+    const at = Date.parse(String(deadline)), days = /^(0|[1-9][0-9]?)$/.test(String(endDays)) ? Number(endDays) : NaN;   // an empty value is refused, never nought
+    if (!Number.isInteger(days) || days > END_DAYS_MAX) return bad(`--end-days: whole days after the deadline, 0 to ${END_DAYS_MAX} (or none)`);
     if (!MODEL.deadlineOk(deadline) || !Number.isFinite(at)) return bad('--end-days: the target has no deadline to count from');
-    actUntil = at + endDays * 86400000;
+    actUntil = at + days * 86400000;
   }
   const lines = [
-    rate ? `  the ceiling: at most ${rate.n} release(s) in ${rate.minutes} minute(s) — a press over it is told «held» and asks again` : '  the ceiling: NONE — every press goes at once (--ceiling <releases>/<minutes> sets one)',
-    actUntil ? `  the end: ${new Date(actUntil).toISOString().replace(/\.\d{3}Z$/, 'Z')} (the deadline + ${endDays} day(s)) — the window in which the service releases, the quiet road included; past it the service releases nothing and logs «past the end: close me», the rest is your hand; the right itself ends only at close` : '  the end: NONE — the service acts until you close it (--end-days <n> sets one, whole days after the deadline); the quiet road runs as long',
+    rate ? `  the ceiling: at most ${rate.n} release(s) in ${rate.minutes} minute(s) — a press over it is told «held» and asks again` : '  the ceiling: NONE (as given) — every press goes at once',
+    actUntil ? `  the end: ${new Date(actUntil).toISOString().replace(/\.\d{3}Z$/, 'Z')} (the deadline + ${Number(endDays)} day(s)) — the window in which the service releases, the quiet road included; past it the service releases nothing and logs «past the end: close me», the rest is your hand; the right itself ends only at close` : '  the end: NONE (as given) — the service acts until you close it; the quiet road runs as long',
     // 主开发 r7873 (the owner's own words, 2026-11-30): past the deadline a QUIET pod updates by itself, through the same release —
     // the pod's quiet rule (unit U7); a pod never quiet is never forced, and the status names it
     ...(MODEL.deadlineOk(deadline) ? [`  the deadline: ${deadline} — from it (or 48 hours after a pod first showed the notice, whichever is later) a pod that stays quiet by its own rule updates by itself through the same release; a pod never quiet is never forced: the status says «overdue, never quiet»`] : []),
   ];
   return { ok: true, rate, actUntil, lines };
+}
+
+/** r7935 (2): THE CEILING AND THE END AS THEY STAND IN THE RECORD, read back after its apply (the law of the read back: said from
+ *  the live object, never from what was written) → one line, «not read» when the record does not read */
+function limitsBack(configMap, planned) {
+  let r = null; try { r = K4.recordOf(String(configMap.data[K4.RECORD_KEY])); } catch { r = null; }
+  if (!r || !r.ok) return '  read back from the record: NOT READ — its ceiling and end are not known to stand';
+  const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'), say = (rate, end) => `the ceiling ${rate ? `${rate.n}/${rate.minutes}` : 'none'} · the end ${end ? iso(end) : 'none'}`;
+  const now = say(r.record.rate, r.record.actUntil), plan = say(planned && planned.rate, planned && planned.actUntil);
+  return `  read back from the record: ${now}${now === plan ? ' — as the plan said' : ` — NOT AS THE PLAN SAID (${plan})`}`;
 }
 
 // ── THE SERVICE's LOG IN THE STATUS (主开发 r7760 (1b); memo-3 «ownerStepsEachUpdate» 3: «Plus the service's log of closed words»)
@@ -382,7 +396,11 @@ function serviceLogOf(text, { shown = LOG_SHOWN } = {}) {
   const lines = [], counts = {};
   let other = 0;
   const all = typeof text === 'string' ? text.split('\n') : [];
-  if (all.length && all[all.length - 1] === '') all.pop();
+  // r7935 (1): A CUT LINE IS NEVER JUDGED — the text's last piece is whole only when the text ends in a newline; a newest line the
+  // byte bound cut (or any text without its final newline) is dropped and counted in other words: a cut «released …» could otherwise
+  // pass as a true one with a shorter date or number
+  const tail = all.pop();
+  if (tail !== undefined && tail !== '') other++;
   for (const raw of all) {
     const m = LOG_LINE_RE.exec(raw);
     const word = m ? LOG_WORDS_LONGEST.find((w) => m[2] === w || m[2].startsWith(`${w} `)) : undefined;
@@ -401,6 +419,6 @@ function serviceLogOf(text, { shown = LOG_SHOWN } = {}) {
 
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
-  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, openPlanLines, closePlanLines,
+  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
   USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, KIT_READS_FIRST };

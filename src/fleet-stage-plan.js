@@ -319,7 +319,7 @@ function planLines({ id, pre, acts }) {
   return out;
 }
 /** the release service in closed words: running · at zero · absent (its read answered «not found») · not read */
-const serviceWords = (x) => (x && x.service === false ? 'absent' : x && Number.isInteger(x.serviceReplicas) ? (x.serviceReplicas > 0 ? 'running' : 'at zero') : 'not read');
+const serviceWords = (x) => (x && x.service === false ? 'absent' : x && Number.isInteger(x.serviceReplicas) ? (x.serviceReplicas > 0 ? 'running' : 'at zero') : x && x.service === true ? 'present, its replica count not read' : 'not read');   // r7935 (7): the service read, only its count not
 /** THE CLOSING BLOCK (r6851 (3)): what stands, read back from the cluster at every exit — the runner hands the facts */
 function closingBlock(f) {
   const x = f || {}, yes = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read'), out = ['WHAT STANDS NOW:'];   // a presence never read is said so, never «absent»
