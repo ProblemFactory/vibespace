@@ -378,7 +378,7 @@ try {
       fs.cpSync = function (s, d, ...a) { if (path.basename(String(s)) === 'b.txt') throw Object.assign(new Error(`EACCES: permission denied, copyfile '${s}' -> '${d}'`), { code: 'EACCES', errno: -13, syscall: 'copyfile' }); return cp0.call(fs, s, d, ...a); };
       try { return { res: await call(LIVE.__doCopy, { src: sc.from, dest: sc.site, overwrite: true }, { W: Wk }), sc }; } finally { fs.cpSync = cp0; }
     };
-    const RAW = worker(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }", '  } catch (e) { throw e; }', 'the one sentence'), 'r3f2-raw');
+    const RAW = worker(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && e && e.refused) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }", '  } catch (e) { throw e; }', 'the one sentence'), 'r3f2-raw');
     const a = await run(W_LIVE), r = await run(RAW);
     const err = String(a.res.body && a.res.body.error), p = (a.res.body && a.res.body.params) || {};
     ok(a.res.code === 400 && a.res.body.code === 'merge_stopped' && p.why === 'permission denied' && p.file === 'b.txt' && p.total === 3 && /^landed [0-2] of 3 in .+: b\.txt: permission denied$/.test(err) && !err.includes(a.sc.from) && !/vs-partial|copyfile|EACCES/.test(err) && read(path.join(a.sc.site, 'keep.txt')) === 'kept\n'

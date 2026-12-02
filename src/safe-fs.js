@@ -271,6 +271,7 @@ class SafeFs {
     if (msg.error?.size != null) e.size = msg.error.size;
     if (msg.error?.status) e.status = msg.error.status;
     if (Array.isArray(msg.error?.notes)) e.notes = msg.error.notes;   // B-e0df law (A): what a landing said, on its failure too
+    if (msg.error?.params && typeof msg.error.params === 'object') e.params = msg.error.params;   // 主开发 r7975 (3): a stop's parts cross the thread as parts (src/routes/files.js reads them, never the line)
     call.reject(e);
   }
 

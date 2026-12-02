@@ -1666,6 +1666,8 @@ export default {
   "Cancelled: {words}": "已取消：{words}",
   "{name} had already finished — there was nothing to cancel": "{name} 已经完成 —— 没有可取消的了",
   "{name} had already finished when Cancel was pressed": "按下取消时 {name} 已经完成",
+  "the Cancel came while {name} was being written in one piece and could not stop it — it has landed": "按下取消时 {name} 正在一次性写入，取消无法中途停止它——它已完整落地",
+  "{name} landed whole — the Cancel did not stop it": "{name} 已完整落地——取消没有停下它",
   "Copying": "正在复制",
   "Moving": "正在移动",
   "{done} of {total}": "{done}（共 {total}）",

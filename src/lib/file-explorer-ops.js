@@ -130,6 +130,41 @@ export function fsErrorText(d) {
   return String((d && d.error) || '');
 }
 
+/** 主开发 r7975: A CANCEL's END, FROM THE HUB's OWN FACTS — a transfer that landed whole after a person's press. «ended»: the hub's cancel
+ *  door found the op already ENDED when the press reached it (its answer `ended`): the copy had finished. «uncarried»: the press reached the
+ *  hub while the op RAN and its road could not stop it (the status's `cancelUncarried`: one file written in one piece, a road that holds no
+ *  mark) — never «had already finished» there. «unknown»: the door never answered — the plain fact. null: no press, or no whole landing. PURE */
+export function cancelEndOf({ ok, pressed, uncarried = false, reply = null } = {}) {
+  if (!ok || !pressed) return null;
+  if (uncarried) return 'uncarried';
+  return reply && reply.ended ? 'ended' : 'unknown';
+}
+/** the words of a Cancel's end beside the paste's toast, in the reader's language (one per end; never silence) */
+export function cancelEndWords(how, name) {
+  if (how === 'ended') return t('{name} had already finished when Cancel was pressed', { name });
+  if (how === 'uncarried') return t('the Cancel came while {name} was being written in one piece and could not stop it — it has landed', { name });
+  if (how === 'unknown') return t('{name} landed whole — the Cancel did not stop it', { name });
+  return '';
+}
+/** 主开发 r7975 (2): a press on a transfer's row, by the row's state — DONE: «there was nothing to cancel»; ENDED failed or cancelled (it
+ *  stands 3 s): the press CLOSES the row, nothing asked of the hub; running: the hub's cancel door is asked. PURE */
+export function rowPress(status) { return status === 'done' ? 'nothing-to-cancel' : status === 'error' || status === 'cancelled' ? 'close' : 'ask'; }
+/** 主开发 r7823 (3): the clipboard after a paste — a Cut cancelled midway keeps the item it stopped in and every item not tried; a Cut that
+ *  ended keeps nothing; anything else stands as it was (the very same object). PURE */
+export function clipAfterPaste(clip, { done = 0, cancelled = 0, stoppedAt = -1 } = {}) {
+  if (!clip || clip.op !== 'cut') return clip;
+  if (cancelled && stoppedAt >= 0) return { ...clip, paths: clip.paths.slice(stoppedAt) };
+  return done ? null : clip;
+}
+/** r7516 / r7815: a transfer row's END as drawn — its class and its word; a Cancel is no failure (dim, «Cancelled»), only a failure is red.
+ *  The one look of the row's end paint and of the listing's redraw from the kept state (src/lib/file-explorer-uploads.js). PURE */
+export function rowEndLook(status, pct = 0) {
+  if (status === 'done') return { cls: 'file-upload-done', word: '100%' };
+  if (status === 'error') return { cls: 'file-upload-error', word: t('Failed') };
+  if (status === 'cancelled') return { cls: 'file-upload-cancelled', word: t('Cancelled') };
+  return { cls: null, word: pct + '%' };
+}
+
 export function installExplorerOps(FileExplorer) {
   Object.assign(FileExplorer.prototype, {
     async createFile() {
@@ -477,15 +512,15 @@ export function installExplorerOps(FileExplorer) {
         out = await attempt(true);
       }
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
-      if (out.ok) { done++; if (out.late) lateSaid.push(base); } else if (out.cancelled) { cancelled++; stoppedAt = clip.paths.indexOf(src); if (out.error && (out.counted || /^landed \d+ of \d+ in /.test(out.error))) cancelSaid.push(out.error); break; } else { failed++; if (out.error && out.error !== 'exists') said.push(out.error); }   // r7516: a Cancel ends the paste, counted apart, never as failed —   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
+      if (out.ok) { done++; if (out.cancelEnd) lateSaid.push({ name: base, how: out.cancelEnd }); } else if (out.cancelled) { cancelled++; stoppedAt = clip.paths.indexOf(src); if (out.error && (out.counted || /^landed \d+ of \d+ in /.test(out.error))) cancelSaid.push(out.error); break; } else { failed++; if (out.error && out.error !== 'exists') said.push(out.error); }   // r7516: a Cancel ends the paste, counted apart, never as failed —   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
     if (clip.op === 'cut' && done && !failed && !declined.length && !cancelled) CUT_DONE.add(clip);   // r7421 (4): only a Cut whose every item moved (a Cancel, r7516, ends the paste before the rest)
     // 主开发 r7823 (3): a Cut cancelled midway keeps on the clipboard the item it stopped in (its rest stands at the source) and every
     // item not tried; a Cut that ended keeps nothing — only THIS Cut's clipboard, either way (r7421: a Copy made while it ran stays), the change said to the paste door (r6999)
-    if (clip.op === 'cut' && cancelled && stoppedAt >= 0 && this.app._fileClipboard === clip) { this.app._fileClipboard = { ...clip, paths: clip.paths.slice(stoppedAt) }; this._applySelectionClasses?.(); clipboardMoved(); }
-    else if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
+    const nextClip = clipAfterPaste(clip, { done, cancelled, stoppedAt });
+    if (nextClip !== clip && this.app._fileClipboard === clip) { this.app._fileClipboard = nextClip; if (nextClip) this._applySelectionClasses?.(); clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
     const noteWords = (noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '')   // B-e0df (S-5): the first note, and how many more
-      + (lateSaid.length ? ' — ' + t('{name} had already finished when Cancel was pressed', { name: lateSaid[0] }) : '');   // r7889 (ii)
+      + (lateSaid.length ? ' — ' + cancelEndWords(lateSaid[0].how, lateSaid[0].name) : '');   // r7889 (ii) · r7975: which of the two happened, by the hub's own facts
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
     const cancelWords = !cancelled ? '' : cancelSaid.length ? t('Cancelled: {words}', { words: cancelSaid[0] }) : t('Cancelled');   // r6399 M2: a plain Cancel says only that
     if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (said.length ? ' — ' + said[0] : '') + (cancelWords ? ' · ' + cancelWords : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
@@ -506,7 +541,13 @@ export function installExplorerOps(FileExplorer) {
       // moving (bytes landed of the total), its head «Copying» / «Moving» in the Upload popover (src/lib/file-explorer-uploads.js)
       const upload = {
         // 主开发 r7889 (ii): a Cancel pressed on a row whose copy had ENDED whole is answered plainly — never nothing, never a failure
-        xhr: { abort: () => { upload.cancelPressed = true; if (upload.status === 'done') { showToast(t('{name} had already finished — there was nothing to cancel', { name: dest.slice(dest.lastIndexOf('/') + 1) || label })); return; } fetch('/api/file/transfer-status?id=' + encodeURIComponent(opId), { method: 'DELETE' }).catch(() => {}); } },
+        xhr: { abort: () => {
+          upload.cancelPressed = true;
+          const how = rowPress(upload.status);
+          if (how === 'nothing-to-cancel') { showToast(t('{name} had already finished — there was nothing to cancel', { name: dest.slice(dest.lastIndexOf('/') + 1) || label })); return; }
+          if (how === 'close') { this._activeUploads.delete(key); this._updateUploadRing(); this._renderItems(); return; }   // 主开发 r7975 (2): a row that ENDED failed or cancelled — the press closes it
+          upload.cancelReply = fetch('/api/file/transfer-status?id=' + encodeURIComponent(opId), { method: 'DELETE' }).then((r) => r.json()).catch(() => null);   // r7975: the door's answer says whether the press came after the end
+        } },
         files: [], destDir: where || dest, displayNames: [label], isFolder: false, transfer: verb, done: 0, total: 0,
         pct: 0, status: 'uploading', domRefs: new Map(),
       };
@@ -531,13 +572,17 @@ export function installExplorerOps(FileExplorer) {
           upload.displayNames = [ended];
           for (const ref of upload.domRefs.values()) {
             const nm = ref.row.querySelector('.file-name'); if (nm) nm.textContent = ended;
-            ref.row.classList.add(ok ? 'file-upload-done' : cancelled ? 'file-upload-cancelled' : 'file-upload-error');   // r7815: a Cancel is no failure — dim
+            const look = rowEndLook(upload.status, 100);   // r7815: a Cancel is no failure — dim; the one look the listing's redraw draws too
+            ref.row.classList.add(look.cls);
             ref.fill.style.width = '100%';
-            ref.pctLabel.textContent = ok ? '100%' : (cancelled ? t('Cancelled') : t('Failed'));
+            ref.pctLabel.textContent = look.word;
           }
           setTimeout(() => { this._activeUploads.delete(key); this._updateUploadRing(); this.refresh(); }, ok ? 1200 : 3000);
         }
-        resolve({ ok, late: !!(ok && upload.cancelPressed), error: (st?.error && fsErrorText(st)) || null, cancelled, counted: st?.code === 'merge_stopped', notes: (st && Array.isArray(st.notes) && st.notes) || null });
+        const out = { ok, error: (st?.error && fsErrorText(st)) || null, cancelled, counted: st?.code === 'merge_stopped', notes: (st && Array.isArray(st.notes) && st.notes) || null };
+        // 主开发 r7975: a whole landing after a press — WHICH of the two happened, by the hub's own facts (its door's answer awaited)
+        if (!(ok && upload.cancelPressed)) resolve({ ...out, cancelEnd: null });
+        else Promise.resolve(upload.cancelReply).then((reply) => resolve({ ...out, cancelEnd: cancelEndOf({ ok, pressed: true, uncarried: !!(st && st.cancelUncarried), reply }) }));
       };
       const poll = setInterval(async () => {
         let st = null;

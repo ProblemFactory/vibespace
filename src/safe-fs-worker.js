@@ -147,10 +147,16 @@ function stageCopy(src, dest, tag, keep = false, o = {}) {
 // A SYMBOLIC LINK AT THE DESTINATION IS NEVER FOLLOWED (主开发 r5732, the round w8d746f98's MUST): where the merge expects a FOLDER and
 // finds a link or a file — at the top or anywhere deeper — or puts a file where a folder stands, it REFUSES BY NAME before anything is
 // replaced (`mergeRefusal`: the whole walk read first); the folder made or found is read again by lstat before anything goes into it
-const refusal = (d, dest, what) => Object.assign(new Error(`${path.relative(path.dirname(dest), d) || path.basename(d)} is ${what} — nothing was replaced`), { code: what.startsWith('a folder') ? 'EISDIR' : 'ENOTDIR' });
+// 主开发 r7975 (3): A REFUSAL AND A STOP CARRY THEIR PARTS — the name, the kind, the count, the folder, the file and the why ride the error as
+// fields (posted across the thread with it), never parsed back out of one English line over a person's own names (a folder «a: b», a file
+// named like a reason): `refused` marks the kind refusal before anything landed, `standsWhy` the kind's own words, `params` the parts
+const kindOf = (what) => (what.startsWith('a folder') ? 'folder' : what.startsWith('a file') ? 'file' : 'link');
+const STANDS_WHY = Object.freeze({ folder: 'a folder stands in its place', file: 'a file stands in its place', link: 'a link stands in its place' });
+const refusal = (d, dest, what) => { const name = path.relative(path.dirname(dest), d) || path.basename(d), kind = kindOf(what); return Object.assign(new Error(`${name} is ${what} — nothing was replaced`), { code: what.startsWith('a folder') ? 'EISDIR' : 'ENOTDIR', refused: true, standsWhy: STANDS_WHY[kind], params: { name, kind } }); };
+const metAt = (what) => Object.assign(new Error(`it is ${what}`), { standsWhy: STANDS_WHY[kindOf(what)] });   // a kind met midway: its words by field
 // fresh read 3 (S4): a kind met in the MIDDLE of a walk (a case-folding disk, a destination changed since the walk was read) — after files
 // landed it is a stop with its count, never «nothing was replaced»
-const metMidway = (landed, total, shown, d, dest, what) => (landed ? stopped(landed, total, shown, path.relative(dest, d) || path.basename(d), new Error(`it is ${what}`)) : refusal(d, dest, what));
+const metMidway = (landed, total, shown, d, dest, what) => (landed ? stopped(landed, total, shown, path.relative(dest, d) || path.basename(d), metAt(what)) : refusal(d, dest, what));
 const standsAs = (l) => (l.isSymbolicLink() ? 'a link, not a folder (a copy never writes through a link)' : 'a file, not a folder');
 function mergeRefusal(src, dest, stood = null) {   // stood: the files that stand where the copy writes (r6651 (6): its count said)
   for (const stack = [[src, dest]]; stack.length;) {
@@ -178,9 +184,9 @@ const stopped = (landed, total, dest, rel, e) => Object.assign(new Error(`landed
 // phrases are the page's keys: src/routes/files.js mergeStopped codes the sentence, the page words it in three languages), never the
 // call's own words, a source path or a partial's name
 const WHY = Object.freeze({ EACCES: 'permission denied', EPERM: 'permission denied', ENOSPC: 'the disk is full', EDQUOT: 'the disk is full', EROFS: 'the disk is read-only', EIO: 'the disk could not read or write it', ENOENT: 'it was no longer there', ENAMETOOLONG: 'its name is too long for that disk', EMFILE: 'too many files were open', ENFILE: 'too many files were open' });
-const STANDS = [[/ is a link, not a folder/, 'a link stands in its place'], [/ is a file, not a folder/, 'a file stands in its place'], [/ is a folder, not a file/, 'a folder stands in its place']];   // a refusal met mid-walk keeps its kind
-const whyOf = (e) => { if (e && e.cancelled) return 'cancelled'; const m = String((e && e.message) || ''); for (const [re, w] of STANDS) if (re.test(m)) return w; return WHY[e && e.code] || 'it could not be copied'; };
-const plainStop = (landed, total, dest, rel, e) => Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${whyOf(e)}`), { code: (e && e.code) || 'EIO', landed, total, ...(e && e.cancelled ? { cancelled: true } : {}) });
+// a refusal met mid-walk keeps its kind — by its FIELD (r7975 (3): a file's own name never decides the why)
+const whyOf = (e) => { if (e && e.cancelled) return 'cancelled'; if (e && e.standsWhy) return e.standsWhy; return WHY[e && e.code] || 'it could not be copied'; };
+const plainStop = (landed, total, dest, rel, e) => { const why = whyOf(e); return Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${why}`), { code: (e && e.code) || 'EIO', landed, total, params: { landed, total, dest, file: rel, why }, ...(e && e.cancelled ? { cancelled: true } : {}) }); };
 // r7516 (1): the Cancel's MARK read BETWEEN files — nothing that landed before the press is removed or moved back
 const cancelAsked = (o) => !!(o && o.cancel && fs.existsSync(o.cancel));
 // 主开发 r7889: A TEST's PACE (scripts/test-paste-merge-chrome ④/⑤) — with VIBESPACE_TEST_MERGE_PACE_MS in the hub's environment each file
@@ -190,16 +196,16 @@ const PACE_MS = Math.max(0, Math.min(1000, Number(process.env.VIBESPACE_TEST_MER
 const testPace = () => { if (PACE_MS) { try { Atomics.wait(PACE_CELL, 0, 0, PACE_MS); } catch { } } };
 // 主开发 r7823 (2): a stop BEFORE the first file (the source's count, the refusal's look over both trees) says the one coded sentence
 // too — «nothing landed in <the folder pasted into>: <file>: <why>» — never the system's own words with the source's full path
-const nothingLanded = (shown, rel, e) => Object.assign(new Error(`nothing landed in ${shown}: ${rel}: ${whyOf(e)}`), { code: (e && e.code) || 'EIO' });
+const nothingLanded = (shown, rel, e) => { const why = whyOf(e); return Object.assign(new Error(`nothing landed in ${shown}: ${rel}: ${why}`), { code: (e && e.code) || 'EIO', params: { landed: 0, total: null, dest: shown, file: rel, why } }); };
 const before = (fn, src, shown) => {
   try { return fn(); } catch (e) {
-    if (!e || !e.code || e.cancelled || / — nothing was replaced$/.test(String(e.message))) throw e;   // a refusal keeps its own coded words
+    if (!e || !e.code || e.cancelled || e.refused || e.code === 'EEXIST') throw e;   // a refusal keeps its own coded words (by its mark, r7975 (1)); a name made meanwhile is the question's own road
     const r = e.path ? path.relative(src, String(e.path)) : '';
     throw nothingLanded(shown, r && !r.startsWith('..') ? r : path.basename(String(e.path || src)), e);
   }
 };
 // r7823 (2): this machine's MOVE words a kind met midway as the copy does — the plain sentence (its «why» a kind that stands in its place)
-const metMidwayPlain = (landed, total, shown, d, dest, what) => (landed ? plainStop(landed, total, shown, path.relative(dest, d) || path.basename(d), new Error(`it is ${what}`)) : refusal(d, dest, what));
+const metMidwayPlain = (landed, total, shown, d, dest, what) => (landed ? plainStop(landed, total, shown, path.relative(dest, d) || path.basename(d), metAt(what)) : refusal(d, dest, what));
 const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED', cancelled: true });
 function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);
@@ -224,7 +230,7 @@ function mergeOver(src, dest, tag, o = {}) {
       else stageCopy(s, d, tag);
       landed++;
     }
-  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }   // a refusal before anything landed keeps its own words
+  } catch (e) { if (!landed && !e.cancelled && e && e.refused) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }   // a KIND REFUSAL before anything landed keeps its own words (by its mark — r7975 (1): a first file's sync fault «could not be put on disk» is a coded stop now, never passed raw)
 }
 // B-e0df round 3 (r6076 (2): «this machine's MOVE with Overwrite merges»): a FOLDER moved onto a folder that stands is ONE counted merge —
 // what only the destination holds STAYS (the release replaced the whole folder): the whole walk read first (mergeRefusal: a kind conflict
@@ -644,7 +650,9 @@ const OPS = {
     let held = true;
     try { fs.lstatSync(dest); } catch (e) { if (e && e.code === 'ENOENT') held = false; else throw e; }
     if (held) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
-    stageCopy(src, dest, tag, true, { cancel });   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4); r7823 (1): the Cancel's mark between files
+    // r7975 (1): a copy to a new name stops in the ONE coded sentence too — its stage taken back, so «nothing landed in <the folder pasted
+    // into>: <the source's own file>: <why>», never the call's own words with the source's full path (an unreadable folder met in its walk)
+    before(() => stageCopy(src, dest, tag, true, { cancel }), src, shown || path.dirname(dest));   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4); r7823 (1): the Cancel's mark between files
     return { result: { success: true } };
   },
 
@@ -832,7 +840,7 @@ if (parentPort) {
     } catch (e) {
       parentPort.postMessage({
         id, ok: false,
-        error: { message: e.message, code: e.code, size: e.size, status: e.status, notes: Array.isArray(e.notes) ? e.notes : undefined },   // B-e0df law (A): what a landing said rides its failure
+        error: { message: e.message, code: e.code, size: e.size, status: e.status, notes: Array.isArray(e.notes) ? e.notes : undefined, params: e.params && typeof e.params === 'object' ? e.params : undefined },   // B-e0df law (A): what a landing said rides its failure · r7975 (3): the stop's parts, as parts
       });
     }
   });

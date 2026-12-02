@@ -1665,6 +1665,8 @@ export default {
   "Cancelled: {words}": "キャンセルしました：{words}",
   "{name} had already finished — there was nothing to cancel": "{name} はすでに完了していました — 取り消すものはありません",
   "{name} had already finished when Cancel was pressed": "取り消しを押した時点で {name} はすでに完了していました",
+  "the Cancel came while {name} was being written in one piece and could not stop it — it has landed": "取り消しが届いたとき {name} は一度に書き込まれている最中で、途中で止められませんでした — すべて書き込まれています",
+  "{name} landed whole — the Cancel did not stop it": "{name} はすべて書き込まれました — 取り消しでは止まりませんでした",
   "Copying": "コピー中",
   "Moving": "移動中",
   "{done} of {total}": "{done}（全 {total}）",

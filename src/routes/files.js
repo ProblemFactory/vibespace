@@ -1447,11 +1447,15 @@ const partTag = () => `${process.pid}-${Date.now().toString(36)}-${Math.random()
 router.get('/api/file/transfer-status', (req, res) => {
   const op = transferOps.get(String(req.query.id || ''));
   if (!op) return res.status(404).json({ error: 'unknown op' });
-  res.json({ done: op.done, total: op.total, status: op.status, error: op.error, dest: op.dest, code: op.code, params: op.params, ...(op.notes ? { notes: op.notes } : {}) });   // B-e0df: what a merge said
+  res.json({ done: op.done, total: op.total, status: op.status, error: op.error, dest: op.dest, code: op.code, params: op.params, ...(op.notes ? { notes: op.notes } : {}), ...(op.cancelUncarried ? { cancelUncarried: true } : {}) });   // B-e0df: what a merge said · r7975: a Cancel that reached the hub while the op ran and did not stop it
 });
 router.delete('/api/file/transfer-status', (req, res) => {
   const op = transferOps.get(String(req.query.id || ''));
   if (!op) return res.status(404).json({ error: 'unknown op' });
+  // 主开发 r7975: THE HUB's OWN FACT of a Cancel's moment — a press that reaches an op that has ENDED asks nothing and says so («ended»: the
+  // page may then say the copy had already finished); a press that reaches it while it RUNS is asked of its road, and the road's end says
+  // whether it stopped (opSink: a whole landing after such a press is `cancelUncarried`, never «had already finished»)
+  if (op.status !== 'running') return res.json({ success: true, ended: op.status });
   op.cancelAsked = true;
   if (!op.holdsCancel) op.status = 'cancelled';   // B-e0df (r6340 (4)(b)): a road that holds its own cancel says itself whether it stopped (what finished whole is never «cancelled»)
   try { op.cancel?.(); } catch {}
@@ -1486,7 +1490,7 @@ function opSink(op, opId) {
     if (op.status === 'cancelled') return;
     if (o && o.cancelled) { op.status = 'cancelled'; op.error = o.error || null; if (o.code) { op.code = o.code; op.params = o.params; } return; }   // B-e0df: the road stopped for the Cancel, its count said — r7340: coded, the page words it
     if (o && o.error) { op.status = 'error'; op.error = o.error; op.dest = o.dest || op.dest; if (o.code) { op.code = o.code; op.params = o.params; } }
-    else { op.status = 'done'; op.dest = o?.dest || op.dest; if (op.total) op.done = op.total; }
+    else { op.status = 'done'; op.dest = o?.dest || op.dest; if (op.total) op.done = op.total; if (op.cancelAsked) op.cancelUncarried = true; }   // r7975: landed whole though a Cancel reached it while it ran (one file written in one piece, a road that holds no mark) — in the same turn as «done»
     if (o && Array.isArray(o.notes) && o.notes.length) op.notes = o.notes;   // B-e0df: what a merge said — on a failure too (S-5)
     setTimeout(() => transferOps.delete(opId), 5 * 60 * 1000).unref();   // unref: a finished op's table entry never holds a process (B-fcc7's find: a suite lived 5 min past its verdict)
   };
@@ -1617,7 +1621,10 @@ const KIND_RE = /^(.+) is (a folder, not a file|a file, not a folder|a link, not
 // words it in three languages; a Cancel's stop carries `cancelled` (said as a Cancel with its count, never as a failure)
 const MERGE_STOP_RE = /^landed (\d+) of (\d+) in (.+?): (.+): (permission denied|the disk is full|the disk is read-only|the disk could not read or write it|it was no longer there|its name is too long for that disk|too many files were open|it could not be copied|a link stands in its place|a file stands in its place|a folder stands in its place|cancelled)$/;
 const NOTHING_LANDED_RE = new RegExp(MERGE_STOP_RE.source.replace('^landed (\\d+) of (\\d+) in ', '^nothing landed in '));   // r7823 (2): a stop before the first file
-const mergeStopped = (e) => { const n = NOTHING_LANDED_RE.exec(String((e && e.message) || '')); if (n) return { code: 'merge_stopped', params: { landed: 0, total: null, dest: n[1], file: n[2], why: n[3] } }; const m = MERGE_STOP_RE.exec(String((e && e.message) || '')); return m ? { code: 'merge_stopped', params: { landed: Number(m[1]), total: Number(m[2]), dest: m[3], file: m[4], why: m[5] }, ...(m[5] === 'cancelled' ? { cancelled: true } : {}) } : {}; };
+// 主开发 r7975 (3): THE STOP's PARTS, as the worker carried them (src/safe-fs-worker.js plainStop / nothingLanded → src/safe-fs.js) — a person's
+// own names are never parsed back out of the line; the parse below answers only a stop that carries no parts
+const stopParts = (q) => (q && Number.isInteger(q.landed) && typeof q.dest === 'string' && typeof q.file === 'string' && typeof q.why === 'string' ? q : null);
+const mergeStopped = (e) => { const q = stopParts(e && e.params); if (q) return { code: 'merge_stopped', params: { landed: q.landed, total: Number.isInteger(q.total) ? q.total : null, dest: q.dest, file: q.file, why: q.why }, ...(q.why === 'cancelled' ? { cancelled: true } : {}) }; const n = NOTHING_LANDED_RE.exec(String((e && e.message) || '')); if (n) return { code: 'merge_stopped', params: { landed: 0, total: null, dest: n[1], file: n[2], why: n[3] } }; const m = MERGE_STOP_RE.exec(String((e && e.message) || '')); return m ? { code: 'merge_stopped', params: { landed: Number(m[1]), total: Number(m[2]), dest: m[3], file: m[4], why: m[5] }, ...(m[5] === 'cancelled' ? { cancelled: true } : {}) } : {}; };
 /** r7516 (1): this machine's copy or move with Replace reads the Cancel's MARK between files — a file in the hub's OWN temp folder
  *  (src/server/hub-tmp.js, <purpose> «cancel»: never the shared temp folder, never the person's): → { mark, done() } — the op's cancel
  *  writes it; nothing that landed before the press is removed or moved back. The op HOLDS its Cancel from the first line: a press while
@@ -1634,7 +1641,7 @@ const localCancelMark = async (op) => {
   if (op.cancelAsked) await press();   // pressed while the folder was judged: the worker stops before its first file
   return { mark, done: () => { op.cancel = null; fs.promises.rm(mark, { force: true }).catch(() => { }); } };   // r7823's should: a press after the road ended writes no mark
 };
-const kindStands = (e) => { const m = KIND_RE.exec(String((e && e.message) || '')); return m ? { code: 'kind_stands', params: { name: m[1], kind: m[2].startsWith('a folder') ? 'folder' : m[2].startsWith('a file') ? 'file' : 'link' } } : {}; };
+const kindStands = (e) => { const q = e && e.params; if (q && typeof q.name === 'string' && ['folder', 'file', 'link'].includes(q.kind)) return { code: 'kind_stands', params: { name: q.name, kind: q.kind } }; const m = KIND_RE.exec(String((e && e.message) || '')); return m ? { code: 'kind_stands', params: { name: m[1], kind: m[2].startsWith('a folder') ? 'folder' : m[2].startsWith('a file') ? 'file' : 'link' } } : {}; };
 const winRoad = async (R) => !!(await R.fs._win(R.host));   // fresh read 3 (M4): a Windows agent's own fs ops — its copy keeps every same-name file (cpSync, force: false); a dialled machine's copy is `cp -rn` (it nests)
 const rootedPath = (p) => typeof p === 'string' && (p.startsWith('/') || p === '~' || p.startsWith('~/'));
 /** fresh read 3 (M1, S10): THE DOOR before a merge on ONE ssh machine — a path neither absolute nor at the home refused by name (r6340 (7)'s,

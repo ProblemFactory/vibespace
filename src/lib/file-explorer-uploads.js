@@ -1,7 +1,7 @@
 import { escHtml, createPopover, formatSize, uploadFilesBatched, getStateSync, showToast } from './utils.js';
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: asked before anything is sent
 import { listNames, retryAfter } from '../upload-plan.js';
-import { fsErrorText } from './file-explorer-ops.js';   // B-1db4: a refusal by code in the reader's language
+import { fsErrorText, rowEndLook } from './file-explorer-ops.js';   // B-1db4: a refusal by code in the reader's language · r7975: a transfer row's end look
 import { getFileIcon } from './file-types.js';
 import { FILE_ICONS, UI_ICONS } from './icons.js';
 import { t } from './i18n.js';
@@ -290,9 +290,8 @@ export function installExplorerUploads(FileExplorer) {
         const existing = this.listEl.querySelector(`.file-item:not(.file-uploading) [data-name="${CSS.escape(displayName)}"]`);
         // Build upload row
         const row = document.createElement('div'); row.className = 'file-item file-uploading';
-        if (upload.status === 'done') row.classList.add('file-upload-done');
-        if (upload.status === 'error') row.classList.add('file-upload-error');
-        if (upload.status === 'cancelled') row.classList.add('file-upload-cancelled');   // 主开发 r7815: a Cancel is no failure — drawn dim, never the error red
+        const look = rowEndLook(upload.status, upload.pct);   // 主开发 r7815: a Cancel is no failure — drawn dim, never the error red (the end paint's own look)
+        if (look.cls) row.classList.add(look.cls);
         const iconEl = document.createElement('span'); iconEl.className = 'file-icon';
         iconEl.innerHTML = upload.isFolder && upload.displayNames.length === 1 ? FILE_ICONS.folder : getFileIcon(displayName);
         const nameEl = document.createElement('span'); nameEl.className = 'file-name'; nameEl.textContent = displayName;
@@ -302,7 +301,7 @@ export function installExplorerUploads(FileExplorer) {
         progressFill.style.width = upload.pct + '%';
         progressTrack.appendChild(progressFill);
         const pctLabel = document.createElement('span'); pctLabel.className = 'file-upload-pct';
-        pctLabel.textContent = upload.status === 'error' ? t('Failed') : upload.status === 'cancelled' ? t('Cancelled') : upload.pct + '%';   // r7516: never «Failed» for a Cancel
+        pctLabel.textContent = look.word;   // r7516: never «Failed» for a Cancel
         const cancelBtn = document.createElement('button'); cancelBtn.className = 'file-upload-cancel'; cancelBtn.textContent = '\u2715';
         cancelBtn.title = t('Cancel upload');
         cancelBtn.onclick = () => upload.xhr?.abort();

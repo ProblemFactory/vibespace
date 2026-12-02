@@ -112,7 +112,7 @@ ok(f4.code === 200 && f4.body && f4.body.kept === false && JSON.stringify(f4.bod
   `④ the standing TOPS, one worker call: «${f4.body && f4.body.stand.join('», «')}» (a folder upload's root, a dangling link by lstat; «new.txt» free; «../outside.txt» never asked) — RED (the check following links): «${f4r.body && f4r.body.stand.join('», «')}», the link read as free; a conversation's kept folder: kept ${keptRes.body && keptRes.body.kept} (convOk ${keptOn}: it numbers, never asked)`, JSON.stringify({ f4, f4r, kept: keptRes.body }));
 
 console.log('⑤ a name made while the bytes were copied');
-const NO_KEEP = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "    stageCopy(src, dest, tag, true, { cancel });", "    stageCopy(src, dest, tag, false, { cancel });", 'the staged copy renamed'), 'no-keep'));   // stale-pins: kept — the release's copy, the RED
+const NO_KEEP = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "stageCopy(src, dest, tag, true, { cancel })", "stageCopy(src, dest, tag, false, { cancel })", 'the staged copy renamed'), 'no-keep'));   // stale-pins: kept — the release's copy, the RED
 const made = async (Wx) => { const d = scene(), b = path.join(d, 'dest', 'b.txt'); const realL = fs.linkSync, realR = fs.renameSync; let planted = 0; const plant = () => { if (!planted) { fs.writeFileSync(b, 'made meanwhile\n'); planted++; } }; fs.linkSync = function (x, y) { if (y === b) plant(); return realL.call(fs, x, y); }; fs.renameSync = function (x, y) { if (y === b) plant(); return realR.call(fs, x, y); }; try { const res = await upload(LIVE.upload, Wx, d, [['b.txt', 'the upload\n']]); return { code: res.code, bodyCode: res.body && res.body.code, planted, b: read(b), parts: fs.readdirSync(path.join(d, 'dest')).filter((n) => n.includes('vs-partial')).length }; } finally { fs.linkSync = realL; fs.renameSync = realR; } };
 const f5 = await made(W), f5r = await made(NO_KEEP);
 ok(f5.planted === 1 && f5.code === 409 && f5.bodyCode === 'upload_target_stands' && f5.b === 'made meanwhile\n' && f5.parts === 0 && f5r.planted === 1 && f5r.code === 200 && f5r.b === 'the upload\n',
@@ -290,7 +290,7 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
     && at("if (pasteMulti) items.push(") > at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });") && at("if (pasteMulti) items.push(") - at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });") < 400
     && OPS2.includes("    const here = at && typeof at.path === 'function' ? at : this._here();") && OPS2.includes("    const clip = clipAt && Array.isArray(clipAt.paths) ? clipAt : this.app._fileClipboard;")
     && OPS2.includes("    if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }")
-    && OPS2.includes("if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }")
+    && OPS2.includes("if (nextClip !== clip && this.app._fileClipboard === clip) { this.app._fileClipboard = nextClip; if (nextClip) this._applySelectionClasses?.(); clipboardMoved(); }")
     && OPS2.includes("const pastedWords = done === 1 ? t('Pasted 1 item') : t('Pasted {n} items', { n: done });")
     && OPS2.includes("label: offer.n === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: offer.n })")
     && OPS2.includes("(paths.length === 1 ? t('Cut 1 item') : t('Cut {n} items', { n: paths.length }))") && OPS2.includes("(paths.length === 1 ? t('Copied 1 item') : t('Copied {n} items', { n: paths.length }))")
@@ -404,13 +404,15 @@ console.log('㉑ the paste run for real (r7421)');
   const OPS21 = src('src/lib/file-explorer-ops.js'), FE21 = src('src/lib/file-explorer.js');
   const objMethod = (text, sig) => { const i = text.indexOf('    ' + sig + ' {'); const j = i < 0 ? -1 : text.indexOf('\n  },', i); return i < 0 || j < 0 ? null : text.slice(i + 4, j + 4); };
   const tw = (k, p) => k.replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`));
+  // the pick form (主开发 r8132): _paste asks round 3's PURE clipAfterPaste for the clipboard after it (r7823 (3), r7975) — its own text, run here
+  const CAP21 = vm.runInNewContext('(' + (OPS21.match(/\nexport function clipAfterPaste\([\s\S]*?\n\}\n/) || [''])[0].trim().replace(/^export /, '') + ')');
   // one run of _paste: the stand-in explorer, a scripted fetch (each answer a function of the body), what it said and asked
   const runPaste = async (text, { clipNow, at, clip, answers = [], done = new WeakSet(), items = [], currentPath = '/w/other', confirm = false }) => {
     const m = objMethod(text, 'async _paste(at = null, clipAt = null)'), u = objMethod(text, '_uniqueName(base, here = null)');
     if (!m || !u) return null;
     const posted = [], toasts = [], asked = []; let moved = 0, refreshes = 0, n = 0;
     const fetch = async (url, o) => { const body = JSON.parse(o.body); posted.push(body.dest); const a = answers[Math.min(n++, answers.length - 1)] || { status: 200, json: {} }; return { ok: a.status === 200, status: a.status, json: async () => a.json || {} }; };
-    const ctx = vm.createContext({ fetch, t: tw, showToast: (msg) => toasts.push(msg), showConfirmDialog: async (o) => { asked.push(o.message); return confirm; }, standsWords: (ns) => `STANDS:${ns.join(',')}`, notPastedWords: (ns) => `NOT:${ns.join(',')}`, overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: (x) => String(x), clipboardMoved: () => { moved++; }, CUT_DONE: done, resolveLang: () => 'en', JSON });
+    const ctx = vm.createContext({ fetch, t: tw, showToast: (msg) => toasts.push(msg), showConfirmDialog: async (o) => { asked.push(o.message); return confirm; }, standsWords: (ns) => `STANDS:${ns.join(',')}`, notPastedWords: (ns) => `NOT:${ns.join(',')}`, overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: (x) => String(x), clipboardMoved: () => { moved++; }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
     const paste = vm.runInContext('(async function ' + m.slice('async '.length) + ')', ctx), uniq = vm.runInContext('(function ' + u + ')', ctx);
     const ex = { app: { _fileClipboard: clipNow }, items, currentPath, _here: () => at, _trackTransferOp: async () => ({ ok: true }), refresh: () => { refreshes++; }, _uniqueName: uniq };
     await paste.call(ex, at, clip);
@@ -422,13 +424,13 @@ console.log('㉑ the paste run for real (r7421)');
   // the Copy is made DURING the send: the stand-in's clipboard is replaced while the fetch waits
   const runA = async (text) => { const m0 = objMethod(text, 'async _paste(at = null, clipAt = null)'); if (!m0) return null;
     const done = new WeakSet(); let ex = null;
-    const ctx = vm.createContext({ fetch: async () => { ex.app._fileClipboard = COPYA; return { ok: true, status: 200, json: async () => ({}) }; }, t: tw, showToast: () => { }, showConfirmDialog: async () => false, standsWords: (ns) => ns.join(), notPastedWords: (ns) => ns.join(), overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: String, clipboardMoved: () => { }, CUT_DONE: done, resolveLang: () => 'en', JSON });
+    const ctx = vm.createContext({ fetch: async () => { ex.app._fileClipboard = COPYA; return { ok: true, status: 200, json: async () => ({}) }; }, t: tw, showToast: () => { }, showConfirmDialog: async () => false, standsWords: (ns) => ns.join(), notPastedWords: (ns) => ns.join(), overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: String, clipboardMoved: () => { }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
     const paste = vm.runInContext('(async function ' + m0.slice('async '.length) + ')', ctx);
     ex = { app: { _fileClipboard: CUTA }, items: [], currentPath: '/w/b', _here: () => hereOf('/w/b'), _trackTransferOp: async () => ({ ok: true }), refresh: () => { }, _uniqueName: () => '' };
     await paste.call(ex, hereOf('/w/b'), CUTA);
     return { kept: ex.app._fileClipboard === COPYA, cleared: ex.app._fileClipboard === null, done: done.has(CUTA) }; };
   const a21 = await runA(OPS21);
-  const a21r = await runA(anchored(OPS21, "    else if (clip.op === 'cut' && done && this.app._fileClipboard === clip) {", "    else if (clip.op === 'cut' && done) {", 'the release-era guard cut: any clipboard cleared'));
+  const a21r = await runA(anchored(OPS21, "    if (nextClip !== clip && this.app._fileClipboard === clip) {", "    if (nextClip !== clip) {", 'the release-era guard cut: any clipboard cleared'));
   ok(!!a21 && a21.kept && a21.done && !!a21r && a21r.cleared,
     `㉑a a Copy made while a Cut's paste runs STAYS on the clipboard (the Cut marked moved) — RED (the guard cut, a copy): the Copy lost`, { a21, a21r });
   // (b) a Cut another door already moved: said, nothing sent
