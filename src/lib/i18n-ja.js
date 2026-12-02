@@ -11632,6 +11632,16 @@ export default {
   "It asked for “{thing}”.": "求めたのは「{thing}」です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for a stored value.": "求めたのは保存された値です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for a stored value that does not exist — what it typed is not kept.": "求めたのは存在しない保存済みの値です — 入力された内容は保存されません", // lane lg-vault-file 主开发 r7733 (iii): the daily failing card — an entry that does not exist, nothing typed kept
+  "The entry is not open for agent runs (entry_not_runnable).": "この項目はエージェントの実行に開かれていません（entry_not_runnable）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The entry is not granted to it for this use (use_not_granted).": "この項目はこの用途で許可されていません（use_not_granted）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "It holds no grant for the entry (not_granted).": "この項目への許可を持っていません（not_granted）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The approval it had for the entry has ended (grant_expired).": "この項目への承認は終了しています（grant_expired）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The vault holds no such entry (entry_unknown).": "保管庫にその項目はありません（entry_unknown）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The entry is used through its own door, never through a run (entry_has_its_own_door).": "この項目は専用の入口からのみ使われ、実行には使われません（entry_has_its_own_door）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The value is too short to be hidden in what the run prints (entry_too_short_to_mask).": "値が短すぎて、実行の出力の中で隠せません（entry_too_short_to_mask）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "Its run was refused on its card (ask_denied).": "その実行はカードで拒否されました（ask_denied）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "It ran outside its own project folder (cwd_refused).": "自分のプロジェクトフォルダの外で実行しました（cwd_refused）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The program it named was not found (tool_not_found).": "指定したプログラムが見つかりませんでした（tool_not_found）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
   "It came through the vault’s setup.": "保管庫のセットアップ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through the vault’s unlock.": "保管庫のロック解除経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a change of the second password.": "第二パスワードの変更経由です", // lane lg-vault-file r6891: the daily failing card, flat words

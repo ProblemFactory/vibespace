@@ -33,7 +33,6 @@ const SIGNED_OUT_CODE = 4401;
 const VB = require('../vault-blocked.js');   // PURE: the lock epoch's list and the item's words
 const VI = require('../vault-inventory.js'); // PURE: the two producers' rules (lane vault-window-v2)
 const VU = require('../vault-use.js');       // PURE: the use law — an entry in words (lane vault-use-law)
-const VR = require('../vault-run.js');      // PURE: a caller's reference read (主开发 r7733: the failing card names an entry, never its address)
 const VL = require('../vault-loud.js');      // PURE: what a locked vault says at once (lane vault-locked-loud) — `item` here
 
 // lane vault-relock-door (owner 2026-10-20 「为啥我有的时候更新后需要重新输入二次密码有时候不用」): the restart's For-you item. The
@@ -129,6 +128,21 @@ const FAIL_CODE_WORDS = Object.freeze({
   vault_not_set_up: 'The vault is not set up yet', already_set_up: 'The vault is already set up', busy: 'The vault is being set up — try again in a moment', human_only: 'Only a person can do this',
 });
 const FAIL_CODE_ANY = i18nKey('Its last answer was the code “{code}”.');
+/** 主开发 r7849 (the look at the card): a code a person cannot read is said by the route's OWN sentence for it first, the code after
+ *  it in brackets — the run door's refusals that can fill this card (src/vault-run.js WORDS, said for a person); any other code is
+ *  drawn as a code (FAIL_CODE_ANY). Under the same frame as a worded answer (FAIL_ANSWER_LEAD). */
+const FAIL_RUN_SAID = Object.freeze({
+  entry_not_runnable: i18nKey('The entry is not open for agent runs (entry_not_runnable).'),
+  use_not_granted: i18nKey('The entry is not granted to it for this use (use_not_granted).'),
+  not_granted: i18nKey('It holds no grant for the entry (not_granted).'),
+  grant_expired: i18nKey('The approval it had for the entry has ended (grant_expired).'),
+  entry_unknown: i18nKey('The vault holds no such entry (entry_unknown).'),
+  entry_has_its_own_door: i18nKey('The entry is used through its own door, never through a run (entry_has_its_own_door).'),
+  entry_too_short_to_mask: i18nKey('The value is too short to be hidden in what the run prints (entry_too_short_to_mask).'),
+  ask_denied: i18nKey('Its run was refused on its card (ask_denied).'),
+  cwd_refused: i18nKey('It ran outside its own project folder (cwd_refused).'),
+  tool_not_found: i18nKey('The program it named was not found (tool_not_found).'),
+});
 /** 主开发 r7136 (2): a WORDED last answer is drawn under ITS FRAME, as the unworded one is — the page's own sentence alone read as an
  *  instruction to the person; this lead line says it was the caller's last answer. */
 const FAIL_ANSWER_LEAD = i18nKey('Its last answer was:');
@@ -164,8 +178,10 @@ function failWho(c) {
  *  cannot be read (a locked vault). → { name } | { missing } | { unnamed } | null (an entry the card's own words already say). */
 function seenEntry(entry, names) {
   const s = String(entry == null ? '' : entry);
+  if (s === VU.MISSING_ENTRY) return { missing: true };   // r7849: the engine already kept the fixed word (the use line's law)
+  if (s === VU.UNREAD_ENTRY) return { unnamed: true };
   let n = null;
-  if (s.startsWith('vault://')) { const r = VR.parseRef(s); if (!r || r.store !== 'secrets') return { unnamed: true }; n = String(r.entry); }
+  if (s.startsWith('vault://')) { const a = VU.addressedSecret(s); if (!a) return { unnamed: true }; n = a; }   // the use law's one read of an address (no run module loaded)
   else if (/^(?:secret|agent|totp|provider|keyfile|web-login):/.test(s)) n = s;   // the secrets store's entries a person names (a host link, a sealed file, an automation key keep their own words)
   else return null;
   if (!Array.isArray(names)) return { unnamed: true };
@@ -195,7 +211,7 @@ function failingCardWords(c, seen = seenEntry(c && c.entry, null)) {   // `seen`
     : (name && FAIL_HEAD[cls].named ? { key: FAIL_HEAD[cls].named, params: { who: name, n } } : { key: FAIL_HEAD[cls].anon, params: { n } });
   const door = { key: ownWord(FAIL_DOOR, String(c.door || '')) || FAIL_DOOR.any };
   const code = String(c.outcome || '');
-  const worded = ownWord(FAIL_CODE_WORDS, code);
+  const worded = ownWord(FAIL_CODE_WORDS, code) || ownWord(FAIL_RUN_SAID, code);   // r7849: the route's own sentence, the code in brackets
   const answer = pw && code === 'wrong_password' ? null : worded ? [{ key: FAIL_ANSWER_LEAD }, { key: worded }] : [{ key: FAIL_CODE_ANY, params: { code } }];   // the second password's head already says «wrong»
   const lines = [...(pw ? [] : [failEntryLine(c.entry, seen)]), door, ...(answer || []), { key: pw ? FAILING_PW_HINT : FAILING_ONCE }];
   const who = VB.actorName(c.actor, c.by === 'job' ? 'a job' : c.by === 'human' ? 'someone' : 'a conversation');   // THE IDENTITY's words — the release's, byte for byte
@@ -327,4 +343,4 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
 
 module.exports = { wireVaultHooks, blockedItemWords, WAITING_TEXT, MORE_PLUS, createVaultAttention, SIGNED_OUT_CODE, VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE,
   FAILING_TEXT, FAILING_LINE, FAILING_PW_LINE, FAILING_DOOR, FAILING_ONCE, FAILING_PW_HINT,
-  failingCardWords, seenEntry, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS, FAIL_CODE_ANY, FAIL_ANSWER_LEAD, FAIL_FALLBACKS };   // lane lg-vault-file r6891: the card's flat words   // lane vault-use-law: the daily-failure card
+  failingCardWords, seenEntry, FAIL_RUN_SAID, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS, FAIL_CODE_ANY, FAIL_ANSWER_LEAD, FAIL_FALLBACKS };   // lane lg-vault-file r6891: the card's flat words   // lane vault-use-law: the daily-failure card

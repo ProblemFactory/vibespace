@@ -143,9 +143,15 @@ console.log('⑤ THE LAST ANSWER — worded only by the page\'s own vaultWords k
   const same = Object.entries(VH.FAIL_CODE_WORDS).every(([k, v]) => page[k] === v), left = Object.keys(page).filter((k) => !(k in VH.FAIL_CODE_WORDS));
   ok(same && left.join() === Object.keys(DEBT).join() && left.every((k) => /\b[\w-]+\/[\w.-]+/.test(page[k])),
     `the card's worded codes are the page's vaultWords word for word (${Object.keys(VH.FAIL_CODE_WORDS).length}), less the one plain-words debt sentence (${left.join()}: it ${DEBT.corrupt}) — drawn as a code`, { card: VH.FAIL_CODE_WORDS, page, left });
-  const coded = VH.failingCardWords({ actor: 'Lane C', by: 'agent', entry: 'secret:x', door: 'run', outcome: 'not_granted', n: 20 }).i18n.detail[2];
+  const coded = VH.failingCardWords({ actor: 'Lane C', by: 'agent', entry: 'secret:x', door: 'run', outcome: 'gone_away', n: 20 }).i18n.detail[2];
   const zh = draw('zh', { text: coded, detail: [] })[0];
-  ok(coded.key === VH.FAIL_CODE_ANY && coded.params.code === 'not_granted' && zh.includes('「not_granted」') && zh !== VH.FAIL_CODE_ANY, 'an unworded code is drawn AS a code («代码「not_granted」»), never as a sentence', zh);
+  ok(coded.key === VH.FAIL_CODE_ANY && coded.params.code === 'gone_away' && zh.includes('「gone_away」') && zh !== VH.FAIL_CODE_ANY, 'a code no table words is drawn AS a code («代码「gone_away」»), never as a sentence', zh);
+  // 主开发 r7849 (the look at the card): a run door code is said by its OWN sentence first, the code after it in brackets, in three languages
+  const saidCodes = Object.entries(VH.FAIL_RUN_SAID), badSaid = saidCodes.filter(([c, k]) => !k.endsWith(`(${c}).`) || !String(DICT.zh[k] || '').includes(`（${c}）`) || !String(DICT.ja[k] || '').includes(`（${c}）`));
+  const ws = VH.failingCardWords({ actor: 'Lane C', by: 'agent', entry: 'secret:x', door: 'run', outcome: 'entry_not_runnable', n: 20 }).i18n.detail;
+  const zs = draw('zh', { text: ws[0], detail: ws.slice(1) });
+  ok(saidCodes.length === 10 && badSaid.length === 0 && ws[2].key === VH.FAIL_ANSWER_LEAD && ws[3].key === VH.FAIL_RUN_SAID.entry_not_runnable && zs.includes(DICT.zh[VH.FAIL_RUN_SAID.entry_not_runnable]) && !zs.some((l) => /代码「entry_not_runnable」/.test(l)),
+    `r7849: the run door's ${saidCodes.length} codes that can fill the card are each said by the route's own sentence, the code after it in brackets — under the answer's frame, in en, zh and ja`, { badSaid, zs });
   const pw = VH.failingCardWords({ actor: 'someone at 203.0.113.9', by: 'human', entry: VU.VAULT_ENTRY, door: 'unlock', outcome: 'wrong_password', n: 20 });
   ok(pw.pw && pw.i18n.detail.map((l) => l.key).join('|') === [VH.FAIL_DOOR.unlock, VH.FAILING_PW_HINT].join('|') && !JSON.stringify(pw).includes('not the second password'), 'the second password\'s card says «wrong» in its head only (no «That is not the second password» line)', pw.i18n);
 }
@@ -185,10 +191,10 @@ console.log('⑥ THE COUNT AND THE HOUR ARE THE RELEASE\'s — the same cards at
 
 console.log('⑦ every word in zh and ja, with the same parameters');
 {
-  const keys = [...new Set([...Object.values(VH.FAIL_HEAD).flatMap((r) => [r.named, r.anon].filter(Boolean)), VH.FAIL_PW_HEAD.named, VH.FAIL_PW_HEAD.anon, ...Object.values(VH.FAIL_ENTRY), ...Object.values(VH.FAIL_DOOR), VH.FAIL_CODE_ANY, VH.FAIL_ANSWER_LEAD, ...Object.values(VH.FAIL_CODE_WORDS), VH.FAILING_ONCE, VH.FAILING_PW_HINT])];
+  const keys = [...new Set([...Object.values(VH.FAIL_HEAD).flatMap((r) => [r.named, r.anon].filter(Boolean)), VH.FAIL_PW_HEAD.named, VH.FAIL_PW_HEAD.anon, ...Object.values(VH.FAIL_ENTRY), ...Object.values(VH.FAIL_DOOR), VH.FAIL_CODE_ANY, VH.FAIL_ANSWER_LEAD, ...Object.values(VH.FAIL_CODE_WORDS), ...Object.values(VH.FAIL_RUN_SAID), VH.FAILING_ONCE, VH.FAILING_PW_HINT])];
   const ps = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   const bad = keys.filter((k) => !(k in DICT.zh) || !(k in DICT.ja) || ps(DICT.zh[k]) !== ps(k) || ps(DICT.ja[k]) !== ps(k));
-  ok(keys.length === 59 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);
+  ok(keys.length === 69 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);
 }
 
 console.log('⑧ a card stored BEFORE this unit still draws (its rows in STORED_WORDS_LEGACY)');
@@ -208,7 +214,7 @@ console.log('⑨ 主开发 r7136 — own names only; a worded answer under its f
   const w = VH.failingCardWords(odd), kept = filed(w);
   const dl = w.i18n.detail[1], al = w.i18n.detail[2];
   ok(!!kept && dl.key === VH.FAIL_DOOR.any && al.key === VH.FAIL_CODE_ANY && al.params.code === 'toString' && typeof dl.key === 'string', '(1) a door «constructor» and a code «toString» are no rows: «a vault door» and the code drawn as a code — the store takes the card whole', w.i18n.detail);
-  const PLAIN = MP.load('src/server/vault-hooks.js', anchored(anchored(src('src/server/vault-hooks.js'), "ownWord(FAIL_DOOR, String(c.door || ''))", () => 'FAIL_DOOR[c.door]', 'own-door'), 'const worded = ownWord(FAIL_CODE_WORDS, code);', () => 'const worded = FAIL_CODE_WORDS[code];', 'own-code'), 'plain-lookups');
+  const PLAIN = MP.load('src/server/vault-hooks.js', anchored(anchored(src('src/server/vault-hooks.js'), "ownWord(FAIL_DOOR, String(c.door || ''))", () => 'FAIL_DOOR[c.door]', 'own-door'), 'const worded = ownWord(FAIL_CODE_WORDS, code) || ownWord(FAIL_RUN_SAID, code);', () => 'const worded = FAIL_CODE_WORDS[code] || FAIL_RUN_SAID[code];', 'own-code'), 'plain-lookups');
   let pr = null; try { const pw0 = PLAIN.failingCardWords(odd); pr = { door: typeof pw0.i18n.detail[1].key, kept: !!filed(pw0) }; } catch (e) { pr = { threw: String((e && e.message) || e) }; }
   ok(!!pr && (!!pr.threw || pr.door !== 'string' || pr.kept === false), 'RED: the plain lookups read an inherited property as a row (a function in the line) — the card is lost or broken', pr);
   // (2) a WORDED last answer is drawn under its frame: the lead, then the page's own sentence
@@ -234,10 +240,10 @@ console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never 
   const linksIn = (lines) => lines.flatMap((l) => FY.segmentText(l).filter((g) => g.t === 'link').map((g) => g.s));
   const TYPED = `sk-live-${crypto.randomBytes(6).toString('hex')}`;   // a value typed where a name belongs
   const NAMED = ['secret', 'deploy-key-entry'].join(':');   // the stored entry's own name, built at run time (the secret scan reads the kind's prefix glued to a word as a value)
-  const scene = async (H, tag) => {
+  const scene = async (H, tag, E = VE) => {
     const d = path.join(DIR, `eng-r7733-${tag}`); fs.mkdirSync(d, { recursive: true });
     const clock = { t: 1800000000000 };
-    const v = VE.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, now: () => clock.t });
+    const v = E.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, now: () => clock.t });
     await v.setup('correct horse battery staple', {});
     v.secretPut(NAMED, 'deploy-key-value-7733', { label: 'Deploy key' });
     const t = new UserTodoManager({ dataDir: d, onChange: () => {}, expirySweepMs: 0, now: () => clock.t });
@@ -247,6 +253,8 @@ console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never 
     knock(`vault://secrets/${TYPED}/secret`, 'c-typed');
     const cards = t.forSession(VH.VAULT_INBOX_KEY).filter((it) => String(it.text || '').startsWith(VH.FAILING_TEXT)).map((it) => JSON.parse(JSON.stringify(it)));
     t.stop(); try { v.close(); } catch { }
+    let audit = ''; try { audit = fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8'); } catch { audit = ''; }
+    cards.audit = audit;
     return cards;
   };
   const cards = await scene(VH, 'unit');
@@ -259,6 +267,21 @@ console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never 
   const whole = JSON.stringify(typed || {}), zhT = typed ? draw('zh', typed.i18n) : [];
   ok(!!typed && !whole.includes(TYPED) && (typed.i18n.detail || []).some((l) => l.key === VH.FAIL_ENTRY.missing) && zhT.some((l) => l.includes(DICT.zh[VH.FAIL_ENTRY.missing])) && /a stored value that does not exist$/.test(typed.text),
     '(iii) twenty refused runs of an address that names NO entry (a value typed where a name belongs): the card says ONE fixed sentence — the stored item (its text, detail and words) keeps nothing the caller typed', { text: typed && typed.text, detail: typed && typed.detail });
+  // 主开发 r7849 — THE SAME LAW IN THE USE LINE: the engine's audit keeps a fixed word for an entry that does not exist, never the address
+  const useLines = cards.audit.split('\n').filter((l) => l.includes('"vault-use"')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const typedLines = useLines.filter((l) => l.entry === VU.MISSING_ENTRY), namedLines = useLines.filter((l) => l.entry === `vault://secrets/${NAMED}/secret`);
+  ok(useLines.length === 40 && !cards.audit.includes(TYPED) && typedLines.length === 20 && namedLines.length === 20,
+    `r7849: the vault's own audit (its vault-use lines, ${useLines.length}) keeps «${VU.MISSING_ENTRY}» for the address that names no entry — the typed word appears NOWHERE in the file — and names the entry that exists as it did`, { lines: useLines.length, typed: typedLines.length, named: namedLines.length, kept: cards.audit.includes(TYPED) });
+  const VEM = M.load('src/server/vault-engine.js', anchored(src('src/server/vault-engine.js'), "    const name = keptName(keyNameOf(entry) || String(entry || ''), VU.outcomeOf(o.outcome) === 'ok' || o.used === true);", () => "    const name = keyNameOf(entry) || String(entry || '');", 'r7849-engine-keeps-address'), 'r7849-engine-keeps-address');
+  const wasEngine = await scene(VH, 'engine-address', VEM);
+  ok(wasEngine.audit.includes(TYPED), 'RED (the engine as it was — the use line keeps the name it was handed): the typed word stands in the audit file', wasEngine.audit.includes(TYPED));
+  // ONE grammar: the use law's read of an address agrees with the run's own (src/vault-run.js parseRef) — the engine and the card
+  // read it there so neither loads the run's module
+  const VRUN = R('src/vault-run.js');
+  const ADDRS = [`vault://secrets/${NAMED}/secret`, 'vault://secrets/secret%3Aenc-name/secret', 'vault://agent:conv-a/deploy-token', 'vault://accounts/acc-1/token',
+    `vault://secrets/${TYPED}/secret`, 'vault://x', 'vault://secrets/a b/secret', 'vault://SECRETS/x/y', 'vault://agent:/x', 'vault://secrets/x/'];
+  const disagree = ADDRS.filter((a) => { const r = VRUN.parseRef(a); const want = !r ? undefined : r.store === 'secrets' ? String(r.entry) : null; return VU.addressedSecret(a) !== want; });
+  ok(disagree.length === 0, `r7849: the use law's read of a caller's address (VU.addressedSecret) agrees with the run's own parseRef on ${ADDRS.length} addresses — ONE grammar, read where the engine already looks`, disagree);
   // RED: the card as it was (the address between the marks — 4527b83bc's form): the typed word is kept, the address drawn as a link
   const ADDR = M.load('src/server/vault-hooks.js', anchored(anchored(src('src/server/vault-hooks.js'), 'function failingCardWords(c, seen = seenEntry(c && c.entry, null)) {', () => 'function failingCardWords(c, seen = null) {', 'r7733-default'), 'const w = failingCardWords(c, seenEntry(c.entry, names));', () => 'const w = failingCardWords(c, null);', 'r7733-filing'), 'r7733-address');
   const was = await scene(ADDR, 'address'), wasAll = JSON.stringify(was);

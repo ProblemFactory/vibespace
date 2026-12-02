@@ -878,8 +878,22 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
    *  is the actor's own (VU.counts) is counted and the 20th in a day runs the onFailing hooks once. → { receipt }.
    *  lane vault-manual-and-lock: `o.receipt` (VU.RECEIPT_RE) = ONE receipt a door already gave its caller (a run naming three
    *  entries answers one receipt and writes three lines carrying it); `o.store` = the store an entry lives in (its «last used»). */
+  /** 主开发 r7849 — THE SAME LAW AS THE FAILING CARD: what the use line and the day's count KEEP of the entry a caller named. An entry
+   *  of the secrets store it addressed (a `vault://` reference, or a name of that store) that does NOT exist is kept as
+   *  VU.MISSING_ENTRY — nothing the caller typed is kept (a value may stand where a name belongs); a locked vault cannot look it
+   *  up: VU.UNREAD_ENTRY. An entry that exists, and every other name (a store key, a host link, the hub's own), as it was. */
+  function keptName(name, used) {
+    const s = String(name || '');
+    if (used) return s;   // a use that opened: the entry stood — kept as it was
+    let n = null;
+    if (s.startsWith('vault://')) { const a = VU.addressedSecret(s); if (a === undefined) return VU.MISSING_ENTRY; if (a === null) return s; n = a; }
+    else if (/^(?:secret|agent):/.test(s)) n = s;   // a door's own composed name (a web login's site, a store key, a host link) is never judged
+    else return s;
+    if (!record) return VU.UNREAD_ENTRY;
+    return record.entries && record.entries[n] ? s : VU.MISSING_ENTRY;
+  }
   function noteUse(entry, use = {}, o = {}) {
-    const name = keyNameOf(entry) || String(entry || '');
+    const name = keptName(keyNameOf(entry) || String(entry || ''), VU.outcomeOf(o.outcome) === 'ok' || o.used === true);   // r7849: a REFUSED use of an entry that does not exist keeps a fixed word — never a caller's address
     const u = VU.useOf(use, now());
     const outcome = VU.outcomeOf(o.outcome);
     if (outcome === 'ok' || o.used === true) { uses.set(name, u); const sn = o.store ? keyNameOf(o.store) : null; if (sn) uses.set(sn, u); if (u.by !== 'system') contentsChanged('use'); }   // o.used: a run's child had the value, whatever ended it — lane vault-use-grants: a use moves the row's «last used» and its «used N×» (the window is told). Round 2 (claim 1): NEVER notify on the hub's own `by:system` reads — the window's own listing does such a read (app-logins → lawfulKey → noteUse), so a notify there would feed itself an endless re-read loop.

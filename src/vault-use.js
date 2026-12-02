@@ -39,6 +39,22 @@ const GRANT_ID_RE = /^vg-[0-9a-f]{8}$/;   // lane vault-use-grants: the vault-us
 const DOOR_RE = /^[a-z][a-z0-9-]{0,39}$/;
 const OUTCOME_RE = /^[a-z][a-z0-9_:-]{0,59}$/;
 const RECEIPT_RE = /^vr-[0-9a-f]{8,32}$/;
+/** 主开发 r7849: what a use line and the day's count KEEP for a caller's entry that does NOT exist (nothing it typed is kept — a value
+ *  may stand where a name belongs), and for one a locked vault cannot look up. Fixed words, never the caller's. */
+const MISSING_ENTRY = 'an entry that does not exist';
+const UNREAD_ENTRY = 'an entry the vault could not look up';
+/** 主开发 r7849: a caller's `vault://` address → the secrets-store entry it names (a string) | null (another store's) | undefined (no
+ *  address of the grammar) — the two forms of src/vault-run.js REF_BODY / AGENT_BODY, read here so the engine and the card's words
+ *  never load the run's module (scripts/test-vault-failing-words.mjs pins the two reads to agree). */
+const ADDR_REF = /^vault:\/\/([a-z][a-z0-9-]{0,31})\/([\w.~:@+%-]{1,720})\/([\w.:-]{1,160})$/;
+const ADDR_AGENT = /^vault:\/\/(agent:[A-Za-z0-9._:-]{1,128}\/[A-Za-z0-9._-]{1,64})$/;
+function addressedSecret(s) {
+  const t = String(s == null ? '' : s);
+  const a = ADDR_AGENT.exec(t); if (a) return a[1];
+  const m = ADDR_REF.exec(t); if (!m) return undefined;
+  if (m[1] !== 'secrets') return null;
+  try { return decodeURIComponent(m[2]); } catch { return undefined; }
+}
 const UNCOUNTED = Object.freeze(['ok', 'paced', 'busy', 'error', 'vault_not_set_up',
   'ask_expired', 'ask_unfiled', 'caller_gone']);   // lane vault-manual-and-lock: the owner's silence (60 s), the hub's For-you store, the agent's own cancel — none is the actor's failure
 const USES_MAX = 50;                // vibespace-vault uses: the newest lines of one conversation (lane vault-manual-and-lock)
@@ -188,4 +204,4 @@ function countsOf(text) {
   return out;
 }
 
-module.exports = { useOf, useLine, outcomeOf, counts, entryLabel, createFailures, usesOf, countsOf, BY, BEARERS, VAULT_ENTRY, CONTENTS_ENTRY, FAIL_PER_DAY, DAY_MS, LINE_KEYS, USES_MAX, RECEIPT_RE, GRANT_ID_RE };
+module.exports = { MISSING_ENTRY, UNREAD_ENTRY, addressedSecret, useOf, useLine, outcomeOf, counts, entryLabel, createFailures, usesOf, countsOf, BY, BEARERS, VAULT_ENTRY, CONTENTS_ENTRY, FAIL_PER_DAY, DAY_MS, LINE_KEYS, USES_MAX, RECEIPT_RE, GRANT_ID_RE };

@@ -11633,6 +11633,16 @@ export default {
   "It asked for “{thing}”.": "要的是「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for a stored value.": "要的是一个保存的值", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for a stored value that does not exist — what it typed is not kept.": "要的是一个并不存在的保存值 — 它输入的内容不会被保留", // lane lg-vault-file 主开发 r7733 (iii): the daily failing card — an entry that does not exist, nothing typed kept
+  "The entry is not open for agent runs (entry_not_runnable).": "这个条目没有对 agent 运行开放（entry_not_runnable）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The entry is not granted to it for this use (use_not_granted).": "这个条目没有为这种用途授权给它（use_not_granted）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "It holds no grant for the entry (not_granted).": "它没有这个条目的授权（not_granted）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The approval it had for the entry has ended (grant_expired).": "它对这个条目的许可已经结束（grant_expired）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The vault holds no such entry (entry_unknown).": "保险库里没有这个条目（entry_unknown）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The entry is used through its own door, never through a run (entry_has_its_own_door).": "这个条目只经由它自己的入口使用，从不用于运行命令（entry_has_its_own_door）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The value is too short to be hidden in what the run prints (entry_too_short_to_mask).": "这个值太短，无法在运行的输出中隐藏（entry_too_short_to_mask）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "Its run was refused on its card (ask_denied).": "它的运行在卡片上被拒绝了（ask_denied）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "It ran outside its own project folder (cwd_refused).": "它在自己的项目文件夹之外运行（cwd_refused）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
+  "The program it named was not found (tool_not_found).": "找不到它指定的程序（tool_not_found）。", // lane lg-vault-file 主开发 r7849: the failing card's last answer — the route's own sentence, the code in brackets
   "It came through the vault’s setup.": "经由保险库的设置", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through the vault’s unlock.": "经由保险库的解锁", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a change of the second password.": "经由修改第二密码", // lane lg-vault-file r6891: the daily failing card, flat words
