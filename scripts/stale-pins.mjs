@@ -44,12 +44,17 @@
 // mark's own comment (r7630 (5)); a bare mark keeps nothing and its row says so. NOT IN IT: a pin joined at run time; a read
 // through a variable path (r7630 (6)).
 //
-// THE PORT'S ONE DIFFERENCE, said: a `\u{…` escape with no closing brace in a literal is read as the letter `u` (the old tool
-// looped on it for ever). Strings are measured and cut in code points and stripped of Python's whitespace, as the old tool did.
+// THE PORT'S DIFFERENCES, said whole (the fresh read's list; none stands in scripts/ today — the compare over two ranges is
+// byte for byte): a `\u{…` with no closing brace reads as the letter u (the old tool looped for ever); a `\u{…}` past
+// U+10FFFF reads as u (the old tool crashed); an escaped surrogate PAIR is one character here (two lone ones there); a
+// character past U+FFFF outside a string (an identifier, a regex's quantified character) is read in UTF-16 units; --min takes
+// ASCII digits only and a quantifier's braces ASCII-digit-like ones (Python's int() / isdigit() take other scripts' digits);
+// no git on PATH, or an output past 1 GiB, exits 2 (the old tool crashed, 1); the usage names the .mjs. Strings are measured
+// and cut in code points and stripped of Python's whitespace, as the old tool did.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';   // the main-module check below
 import { gitEnvFrom } from './git-env.mjs';
 
 export const LANES = '/var/tmp/vibespace-lanes';
@@ -286,11 +291,20 @@ export const isScriptHolder = (p) => p.startsWith('scripts/') && (/\.(?:mjs|js|c
 const isProduct = (p) => !p.startsWith('scripts/');
 /** r7630 (5): a kept mark keeps a line only with its REASON in the mark's own comment (words beside the mark) — {marked, reason}. */
 export function keptOf(line) {
-  const i = String(line).indexOf(KEEP_MARK);
+  const s = String(line), i = s.indexOf(KEEP_MARK);
   if (i < 0) return { marked: false, reason: false };
-  const a = Math.max(line.lastIndexOf('//', i), line.lastIndexOf('/*', i)), e = line.indexOf('*/', i);
-  const text = (a < 0 ? line.slice(i + KEEP_MARK.length) : line.slice(a, e >= 0 ? e : line.length)).replace(KEEP_MARK, '').replace(/^\/[\/*]/, '');
-  return { marked: true, reason: /\p{L}{3,}/u.test(text) };
+  const slash = s.lastIndexOf('//', i), star = s.lastIndexOf('/*', i);
+  let text;
+  if (slash >= 0 || star >= 0) {   // its comment: a `//` one runs to the line's end (a `/*` inside it is its text); a `/* */` one to its close
+    const a = slash >= 0 ? slash : star, e = slash >= 0 ? -1 : s.indexOf('*/', i);
+    text = s.slice(a + 2, e >= 0 ? e : s.length);
+  } else {   // a mark in a string (a leg's name): its reason is in the same literal
+    const q = Math.max(s.lastIndexOf("'", i), s.lastIndexOf('"', i), s.lastIndexOf('`', i));
+    if (q < 0) return { marked: true, reason: false };
+    const e = s.indexOf(s[q], i + KEEP_MARK.length);
+    text = s.slice(q + 1, e >= 0 ? e : s.length);
+  }
+  return { marked: true, reason: /\p{L}{3,}/u.test(text.split(KEEP_MARK).join('')) };   // every mark taken out: two marks are no reason
 }
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // Python's os.path.realpath never throws: a root that is not there (a test machine, the hosted runner) is read as written
@@ -301,11 +315,12 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
   const revs = git(repo, ['rev-list', '--reverse', '--first-parent', `${base}..${tip}`]).toString('utf8').split('\n').filter(Boolean);
   // 1 · the product files BASE..TIP touched — by its net diff and by EVERY commit of the range (text added and then rewritten
   //     inside the range counts) — their removed lines, the lines around each change, and the versions that held text
-  const removed = new Map(), touched = new Map(), nameSet = new Set();
+  const removed = new Map(), touched = new Map(), nameSet = new Set(), binaryNames = new Set();
   const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   const eat = (diffText) => {
     let cur = null;
     for (const line of diffText.split('\n')) {
+      { const b = /^Binary files a\/(.+?) and (?:b\/.+|\/dev\/null) differ$/.exec(line); if (b) binaryNames.add(b[1]); }   // a step that removes text with no «-» line
       if (line.startsWith('--- ')) { cur = line.startsWith('--- a/') ? line.slice(6) : null; if (cur && !isProduct(cur) && !isScriptHolder(cur)) cur = null; if (cur) nameSet.add(cur); continue; }
       if (line.startsWith('+++ ') || line.startsWith('@@') || cur === null) continue;
       if (line.startsWith('-')) { push(removed, cur, line.slice(1)); push(touched, cur, line.slice(1)); }
@@ -353,9 +368,10 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
       if (!pieces.length || !pieces.some((x) => tchSh.has(x.slice(0, K)) && tchAll.includes(x))) continue;
     } else if (!(remSh.has(fm.slice(0, K)) && remAll.includes(fm))) continue;
     // r7630: a one-line text a file held and holds no more sat on a line that a walked diff REMOVED from that file (every commit's
-    // own diff is read; a binary file is never a holder) — so that file's own removed lines are asked first: the same answer, read
-    // from a few lines instead of every version of every touched file (a touched ci.mjs is 1.5 MB a version)
-    const hit = names.filter((f) => (multi || remOf.get(f).includes(fm)) && !after.get(f).includes(fm) && held.get(f).some((h) => h.includes(fm)));
+    // own diff is read) — so that file's own removed lines are asked first: the same answer, read from a few lines instead of every
+    // version of every touched file (a touched ci.mjs is 1.5 MB a version). A file that any walked step diffs as BINARY (no «-»
+    // lines there) is asked the old way.
+    const hit = names.filter((f) => (multi || binaryNames.has(f) || remOf.get(f).includes(fm)) && !after.get(f).includes(fm) && held.get(f).some((h) => h.includes(fm)));
     if (hit.length) findings.push([fm, where, hit]);
   }
 
@@ -390,13 +406,14 @@ export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLD
     for (const [p, off] of where) {
       const own = hit.filter((f) => f !== p);   // r7630: a literal is never judged against its own file
       if (!own.length) continue;
-      const prodHit = own.filter(isProduct);
-      const sk = prodHit.length ? null : scriptKlass(fm, own, where);
+      const prodHit = own.filter(isProduct), scrHit = own.filter((f) => !isProduct(f));
       const src = stext.get(`${tip}:${p}`);
       let ln = 1;
       for (let q = src.indexOf('\n'); q >= 0 && q < off; q = src.indexOf('\n', q + 1)) ln += 1;
-      const line = src.split('\n')[ln - 1], mark = keptOf(line);
-      rows.push({ p, ln, t: tier(p), hit: prodHit.length ? prodHit : own, fm, line, kept: mark.reason, bare: mark.marked && !mark.reason, k: sk ? sk.k : klass(fm), sextra: sk ? sk.extra : null, script: !!sk });
+      const line = src.split('\n')[ln - 1], mark = keptOf(line), base = { p, ln, t: tier(p), fm, line, kept: mark.reason, bare: mark.marked && !mark.reason };
+      // a hit of both kinds is two rows: the product's (its own class) and the scripts' (theirs) — neither hides the other
+      if (prodHit.length) rows.push({ ...base, hit: prodHit, k: klass(fm), sextra: null, script: false });
+      if (scrHit.length) { const sk = scriptKlass(fm, own, where); rows.push({ ...base, hit: scrHit, k: sk.k, sextra: sk.extra, script: true }); }
     }
   }
   rows.sort((a, b) => byCode(a.p, b.p) || a.ln - b.ln);
@@ -462,6 +479,21 @@ export function main(argv, { cwd = process.cwd(), lanes = LANES, out = (s) => pr
   }
 }
 
-// the help is this file's own leading comment block (the old tool printed its docstring)
-const HELP = (() => { const ls = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1), out = []; for (const l of ls) { if (!l.startsWith('//')) break; out.push(l.replace(/^\/\/ ?/, '')); } return out.join('\n'); })();
+// the help: a constant (the old tool printed its docstring; this file never reads its own text — test-self-reading-suites)
+const HELP = [
+  'stale-pins — before you line: which suite lines still name text your range REMOVED from the product or from another script.',
+  '',
+  USAGE,
+  '',
+  '  BASE, TIP   two revisions of the lanes repository (BASE..TIP is the range judged)',
+  '  --repo DIR  the repository / worktree to read (default: the one the current directory is in); under /var/tmp/vibespace-lanes',
+  '  --min N     the shortest text judged, in characters (default 16)',
+  '  --strict    a GENERIC finding fails the run too',
+  '',
+  'Git only (diff, ls-tree, cat-file): the files the range changed under src/, public/, data/bin/, server.js and scripts/ (its scripts',
+  'and fixtures); every string, template and regex literal of every scripts/ file at TIP. A literal is a finding when a changed file held',
+  'it (at BASE or a commit of the range) and holds it no more at TIP — never against its own file. Classes: GONE · MOVED · GENERIC',
+  '(apart; fails only with --strict) · SCRIPT · GONE / MOVED / GENERIC (the holder is a script) · KEPT (marked «stale-pins: kept» with its',
+  'reason in the same comment). Exit 1 on a GONE / MOVED / SCRIPT finding (a GENERIC one with --strict), 0 on none, 2 on a usage or git error.',
+].join('\n');
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

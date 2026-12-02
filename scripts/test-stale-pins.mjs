@@ -86,7 +86,13 @@ try {
   ok(run.code === 1 && diffAt === -1 && run.out.length === WANT.length + 1 && /^Each finding names text the range removed from the product/.test(run.out[WANT.length]),
     'every class in one range, line by line: GONE (a line and a regex over it), MOVED (now in another product file), a multi-line pin judged whole, text added and rewritten INSIDE the range (2 commits walked), GENERIC apart, KEPT apart — exit 1',
     { diffAt, got: run.out[diffAt], want: WANT[diffAt], code: run.code });
-  ok(runIn(R.dir, ['--strict', c0, c2]).code === 1 && runIn(R.dir, ['--min', '60', c0, c2]).out[0].endsWith('0 finding(s)'), '--strict fails on a generic too; --min 60 judges none of these shorter texts');
+  ok(runIn(R.dir, ['--min', '60', c0, c2]).out[0].endsWith('0 finding(s)'), '--min 60 judges none of these shorter texts');
+  const G = repoAt('generic');
+  const SHARED = "const sharedBoilerTwo = require('node:fs-other-helper');";
+  const g0 = G.commit({ 'src/a.js': SHARED + '\nmodule.exports = 1;\n', 'src/c.js': SHARED + '\n', 'scripts/test-p2.mjs': 'const PIN = "' + SHARED + '";\n' }, 'generic: before');
+  const g1 = G.commit({ 'src/a.js': 'module.exports = 1;\n' }, 'generic: the common line leaves one file');
+  const gen = runIn(G.dir, [g0, g1]), genStrict = runIn(G.dir, ['--strict', g0, g1]);
+  ok(gen.code === 0 && gen.out[0].endsWith('0 finding(s) + 1 generic') && genStrict.code === 1, 'a range whose only finding is GENERIC: exit 0 — and 1 with --strict', { gen: gen.out[0], strict: genStrict.code });
   const adds = runIn(R.dir, [c0, c1]);
   ok(adds.code === 0 && adds.out.length === 1 && adds.out[0] === `stale-pins ${s(c0)}..${s(c1)}: 1 product file(s) touched, 2 scripts/ files read, 0 finding(s)`,
     'CONTROL: a range that only ADDS to the product names nothing — exit 0', adds);
@@ -133,8 +139,11 @@ try {
   const prodOnly = SP.scan({ repo: W.dir, base: w0, tip: w1, holders: SP.PRODUCT });
   ok(prodOnly.code === 0 && prodOnly.lines.length === 1 && prodOnly.lines[0] === `stale-pins ${s(w0)}..${s(w1)}: 0 product file(s) touched, 5 scripts/ files read, 0 finding(s)`,
     'RED CONTROL (the product-only list, the port\'s): the same range names NOTHING — exit 0', prodOnly.lines);
-  ok(SP.keptOf('x(); // ' + SP.KEEP_MARK).reason === false && SP.keptOf(`/* ${SP.KEEP_MARK} — this script's own snippet */`).reason === true && SP.keptOf('// the old form, checked absent — ' + SP.KEEP_MARK).reason === true && SP.keptOf('x();').marked === false,
-    'the kept mark\'s reason is read in its own comment, before or after the mark; a bare mark has none');
+  const KM = SP.KEEP_MARK;
+  ok(SP.keptOf('x(); // ' + KM).reason === false && SP.keptOf(`/* ${KM} — this script's own snippet */`).reason === true && SP.keptOf('// the old form, checked absent — ' + KM).reason === true && SP.keptOf('x();').marked === false
+    && SP.keptOf(`x(); // ${KM} ${KM}`).reason === false && SP.keptOf(`x(); // src/* — ${KM}`).reason === true && SP.keptOf(`x(); /* ${KM} */ runTheRest();`).reason === false
+    && SP.keptOf(`ok(c, 'the old line gone — ${KM}'), runTheRest();`).reason === true,
+    'the kept mark\'s reason is read in its own comment, before or after it (a `//` comment to the line\'s end); two marks are no reason; code after a closed comment is none; a mark in a leg\'s name reads its own literal');
 
   console.log('③ the command line');
   const cli = (argv, cwd) => spawnSync(process.execPath, [TOOL, ...argv], { cwd, encoding: 'utf8', env: gitEnvFrom(process.env) });
