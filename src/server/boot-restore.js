@@ -1420,7 +1420,7 @@ function restoreSessions() {
       console.log(`  ⏸ ${sockFile}: its record could not be read — LISTED under its socket's name (Stop ends it; never attached, no new id, nothing of it removed; adopted at the next start once it reads)`); yield; continue;
     }
     const id = meta.webuiSessionId || ('sess-' + (++sessionCounterRef.value) + '-' + Date.now());
-    if (inHand) { if (persistNoStart(sockFile, meta, { readSessionMeta: () => ({ ...inHand.meta, ...inHand.patch }), writeSessionMeta: (s, m, o) => writeSessionMeta(s, m, { ...(o || {}), prev: { ...inHand.meta, ...inHand.patch } }) })) inHand.patch.heldPoolOrigin = 'no-start'; }   // the late road: over the record in hand (r6695 (1))
+    if (inHand) { if (persistNoStart(sockFile, meta, { readSessionMeta: () => ({ ...inHand.meta, ...inHand.patch }), writeSessionMeta: (s, m) => writeSessionMeta(s, m, { prev: { ...inHand.meta, ...inHand.patch } }) })) inHand.patch.heldPoolOrigin = 'no-start'; }   // the late road: over the record in hand (r6695 (1)); 主开发 r7894 (3): its forwarder hands the one thing it forwards BY NAME (prev) — persistNoStart passes the writer no options, so nothing is spread
     else persistNoStart(sockFile, meta, { readSessionMeta, writeSessionMeta }); // r5: before any writer persists the boot instant as its createdAt
 
     // stale duplicate of a conversation another socket owns — do NOT adopt (two
