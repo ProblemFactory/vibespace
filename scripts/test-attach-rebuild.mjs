@@ -1725,20 +1725,20 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const handed = []; const spy = (ss) => { const list = [...ss]; handed.push(list.length); return HW.historyCensus(list); };
   const part = SC.offScreenPart(map.values(), now, spy), all = HW.historyCensus(map.values());
   const before = [...map.values()].map((x) => [x._historyLoaded, x._normalizer]);
-  ok(part.conversations === 1 && part.chars === 500 && part.floorMin === 10 && handed.join() === '1' && all.loadedChars === 1500 && SC.offScreenPart(map.values(), now, null) === null
+  ok(part.count === 1 && part.chars === 500 && part.floorMin === 10 && handed.join() === '1' && all.loadedChars === 1500 && SC.offScreenPart(map.values(), now, null) === null
     && [...map.values()].every((x, i) => x._historyLoaded === before[i][0] && x._normalizer === before[i][1]),
     `C2 THE OFF-SCREEN PART: lg-rewind's census handed the one «off» conversation only — ${part.chars} characters of ${all.loadedChars} loaded (shown, running, asking, recent held); INERT: nothing is let go; no census handed, no part`, JSON.stringify({ part, handed, all: all.loadedChars }));
   const PR = require(MC2.write('src/shown-clock.js', anchored(scSrc, "heldVerdict(s, now, factsOf(s)) === 'off'", "heldVerdict(s, now, factsOf(s)) !== 'shown'   /* C2 RED: every conversation not shown counted off */", 'c2-off-not-shown'), 'c2-off-not-shown'));
   const partR = PR.offScreenPart(map.values(), now, HW.historyCensus);
-  ok(partR.conversations === 4 && partR.chars === 1400, `RED CONTROL (a part that counts every conversation not on screen): a running turn, a waiting question and a window hidden a minute ago weighed as «off» — ${partR.conversations} conversations, ${partR.chars} characters`, JSON.stringify(partR));
+  ok(partR.count === 4 && partR.chars === 1400, `RED CONTROL (a part that counts every conversation not on screen): a running turn, a waiting question and a window hidden a minute ago weighed as «off» — ${partR.count} conversations, ${partR.chars} characters`, JSON.stringify(partR));
   // ③ NO SECOND WEIGHT, NO SECOND CENSUS, NO BUDGET of C2's own: the shown clock exports none; the sampler's caches list is the release's;
   // the System window reads lg-rewind's histories field and the part beside it on GET /api/sysinfo
   const srvSrc = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), railSrc = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-rail.js'), 'utf8');
   ok(SC.OFF_SCREEN_FLOOR_MS === 10 * 60 * 1000 && !Object.keys(SC).some((k) => /BUDGET|WEIGHT|textWeight|census/i.test(k)) && !/\brequire\(/.test(scSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')),
     'C2: the shown clock is PURE (it requires nothing — their census is handed in) and holds no weight, no census and no budget (the ten-minute floor only)', JSON.stringify(Object.keys(SC)));
-  ok(srvSrc.includes("historiesOff: require('./src/shown-clock.js').offScreenPart(activeSessions.values(), Date.now(), require('./src/history-weight.js').historyCensus)") && !srvSrc.includes('history-census')
-    && railSrc.includes("const h = c.histories, off = c.historiesOff") && railSrc.includes("row('chat histories loaded', null,") && railSrc.includes("row('chat histories off screen', null,"),
-    'C2 (wiring): GET /api/sysinfo hands the off-screen part beside the census\'s histories field; the System window draws both as characters (never summed into the caches\' heap bytes)');
+  ok(srvSrc.includes("serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/shown-clock.js').offScreenPart(activeSessions.values(), Date.now(), require('./src/history-weight.js').historyCensus)") && !srvSrc.includes('history-census')
+    && railSrc.includes("this._serverMemoryHtml(d.serverMemory, fmt, d.historiesOff || null)") && railSrc.includes("const h = c.histories, mi = ") && railSrc.includes("row('chat histories loaded', null,") && railSrc.includes("row('chat histories off screen', null,"),
+    'C2 (wiring): GET /api/sysinfo hands the off-screen part (historiesOff) beside serverMemory, the release\'s field byte for byte; the System window draws both rows as characters (never summed into the caches\' heap bytes)');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

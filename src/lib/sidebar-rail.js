@@ -685,7 +685,7 @@ export function installSidebarRail(Sidebar) {
           }
           if (!hostId && d.mem.pct >= 80) parts.push(`<div class="usage-warn">${escHtml(tr('Close to the container limit — the kernel may OOM-kill the whole instance (all sessions die). Stop the top consumers below.'))}</div>`);
         }
-        if (!hostId && d.serverMemory) parts.push(this._serverMemoryHtml(d.serverMemory, fmt)); // lane server-memory-census
+        if (!hostId && d.serverMemory) parts.push(this._serverMemoryHtml(d.serverMemory, fmt, d.historiesOff || null)); // lane server-memory-census (C2: + the off-screen part beside it)
         if (d.disk) {
           parts.push(`<div class="usage-section-title">${escHtml(tr('Disk (workspace)'))}</div>`);
           parts.push(bar(d.disk.pct, `${fmt(d.disk.used)} / ${fmt(d.disk.total)} · ${d.disk.pct}%`));
@@ -749,7 +749,7 @@ export function installSidebarRail(Sidebar) {
     // lane server-memory-census: where THIS server's resident memory goes — the main heap, each worker isolate,
     // external Buffers, native — sampled every 60 s (src/server/memory-sampler.js → src/memory-census.js). The
     // per-worker rows sit under the Workers fold. A census: nothing here acts.
-    _serverMemoryHtml(c, fmt) {
+    _serverMemoryHtml(c, fmt, off = null) {
       const v = censusRows(c);
       if (!v) return '';
       const row = (label, bytes, sub, said = null) => `<span class="sys-mem-name">${escHtml(label)}</span><span class="sys-mem-mb">${escHtml(said != null ? said : bytes == null ? '—' : fmt(bytes))}</span><span class="sys-mem-sub">${escHtml(sub || '')}</span>`;   // `said`: a value in its own unit (C2's weights)
@@ -766,10 +766,10 @@ export function installSidebarRail(Sidebar) {
         out.push(`<details class="sys-mem-fold"${this._railMemOpen ? ' open' : ''}><summary class="sys-mem-row sys-mem-caches">${row(tr(MEMORY_WORDS.caches), (v.caches || []).reduce((t, x) => t + (x.kind === 'arraybuffers' ? 0 : x.bytes || 0), 0), '')}</summary>`); // the main heap's share only (ArrayBuffers live in External)
         for (const x of v.caches || []) out.push(`<div class="sys-mem-row sys-mem-worker">${row(x.name, x.bytes, `${x.count} ${x.unit}${x.ceiling ? ' · ≤ ' + fmt(x.ceiling) : ''}${x.kind === 'arraybuffers' ? ' · ArrayBuffers' : ''}${x.over ? ' · OVER' : ''}`)}</div>`);
         // C2 (stage C, r7676): lane lg-rewind's weight of the loaded histories (src/history-weight.js — characters fed, never bytes: never
-        // summed above) and the part a release would let go first (src/shown-clock.js offScreenPart, beside it on GET /api/sysinfo)
-        const h = c.histories, off = c.historiesOff, mi = (n) => ((Number(n) || 0) / 1048576).toFixed(1) + ' Mi';
+        // summed above) and the part a release would let go first (src/shown-clock.js offScreenPart: GET /api/sysinfo's historiesOff)
+        const h = c.histories, mi = (n) => ((Number(n) || 0) / 1048576).toFixed(1) + ' Mi';
         if (h) out.push(`<div class="sys-mem-row sys-mem-worker">${row('chat histories loaded', null, `${h.loaded} conversations · characters${h.ceiling ? ' · ≤ ' + mi(h.ceiling) + (h.proposed ? ' proposed' : '') : ''}`, mi(h.loadedChars))}</div>`);
-        if (h && off) out.push(`<div class="sys-mem-row sys-mem-worker">${row('chat histories off screen', null, `${off.conversations} conversations · characters · off screen ${off.floorMin} min or more`, mi(off.chars))}</div>`);
+        if (h && off) out.push(`<div class="sys-mem-row sys-mem-worker">${row('chat histories off screen', null, `${off.count} conversations · characters · off screen ${off.floorMin} min or more`, mi(off.chars))}</div>`);
         out.push('</details>');
       }
       out.push('</div>', `<div class="empty-hint empty-hint-inline sys-mem-note">${escHtml(tr(v.note.words, { anon: v.note.anon != null ? fmt(v.note.anon) : '' }))}</div>`);

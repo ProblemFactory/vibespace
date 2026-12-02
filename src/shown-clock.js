@@ -12,8 +12,8 @@
  *    shown: a `view-shown false` (hidden, or its window closed), the socket closing while showing, an attach of that socket replacing a
  *    shown one with a hidden one. So a window shown for two hours and hidden one minute ago is one minute off screen, never two hours.
  *  · THE OFF-SCREEN PART (offScreenPart): the conversations heldVerdict calls «off», weighed by lane lg-rewind's historyCensus (handed
- *    in — this file requires nothing): what a release would let go first. Read by GET /api/sysinfo beside the census's own histories
- *    field (src/server/off-screen.js); no second census, no budget of its own.
+ *    in — this file requires nothing): what a release would let go first. Read by GET /api/sysinfo (`historiesOff`, beside `serverMemory`
+ *    and its histories field); no second census, no budget of its own.
  */
 
 const OFF_SCREEN_FLOOR_MS = 10 * 60 * 1000;       // the policy's floor (memo 2 decision 4): ten minutes from the END of the last showing
@@ -73,13 +73,13 @@ function factsOf(session) {
 }
 
 /** THE OFF-SCREEN PART at `now`: the loaded conversations heldVerdict calls «off», handed to `census` (lane lg-rewind's
- *  historyCensus — their weight, never a second one) → { conversations, chars, floorMin } (counts only; no name, no id) | null */
+ *  historyCensus — their weight, never a second one) → { count, chars, floorMin } (counts only; no name, no id) | null */
 function offScreenPart(sessions, now, census) {
   if (typeof census !== 'function') return null;
   const off = [];
   for (const s of sessions || []) if (s && typeof s === 'object' && s._historyLoaded && heldVerdict(s, now, factsOf(s)) === 'off') off.push(s);
   const c = census(off) || {};
-  return { conversations: Number(c.loaded) || 0, chars: Number(c.loadedChars) || 0, floorMin: OFF_SCREEN_FLOOR_MS / 60000 };
+  return { count: Number(c.loaded) || 0, chars: Number(c.loadedChars) || 0, floorMin: OFF_SCREEN_FLOOR_MS / 60000 };
 }
 
 module.exports = { OFF_SCREEN_FLOOR_MS, shownClock, noteShown, noteGone, shownNow, offScreenFor, heldVerdict, factsOf, offScreenPart };
