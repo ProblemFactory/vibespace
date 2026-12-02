@@ -122,9 +122,9 @@ const app = { settings, isMobile: innerWidth < 600, sessions: new Map(), _refres
 const stage = () => { for (const s of document.querySelectorAll('.dialog-overlay, .theme-editor-panel, #user-todos-popup, [data-popover], .voice-chip-float')) s.remove(); /* a leg's 5-s 已插入 chip would cover the next leg's buttons */ const s = document.getElementById('stage'); s.textContent = ''; return s; };
 // every field the person could type into: its input / change events counted (the box's own rules)
 for (const ev of ['input', 'change', 'blur', 'keydown']) document.addEventListener(ev, (e) => { if (e.target && e.target.matches && e.target.matches('input, textarea, [contenteditable]')) window.__events.push({ ev, cls: e.target.className || e.target.tagName, key: e.key || null }); }, true);
-window.__outbox = (text) => {
+window.__outbox = (text, extra) => {   // (B-c507: \`extra\` plants another kind — a reaction's one-line card)
   const s = stage();
-  const p = { id: 'pr-follow-1', state: 'awaiting-approval', adapterId: 'lark:a', convId: 'oc_dana', text, at: Date.now(), updatedAt: Date.now(), drafter: { name: 'agent' } };
+  const p = { id: 'pr-follow-1', state: 'awaiting-approval', adapterId: 'lark:a', convId: 'oc_dana', text, at: Date.now(), updatedAt: Date.now(), drafter: { name: 'agent' }, ...(extra || {}) };
   const card = renderProposalCard(app, p, {});
   card.dataset.armedAt = '0';   // armed now (the 600-ms arming guard has its own suite)
   s.appendChild(card);
@@ -351,44 +351,109 @@ const judged = {};
 // B-c507 (the owner's report on 2.369.429: «Shift+Enter does not make a new line but sends» — a sent refusal cannot be taken
 // back): A REFUSAL'S REASON BOX HOLDS LINES. Real keys on the real boxes (the Outbox card's and the API card's): Shift+Enter makes a
 // line and sends NOTHING; the box grows with its text; the input method's Enter (a composition, its key code 229, the commit) sends
-// nothing; a plain Enter sends ONCE, the reason with its lines as typed. The pictures: the box holding three lines on each card, in
-// the page's language. Each leg's red: test-card-grammar ②b (a changed copy of the view per leg).
+// nothing; a plain Enter sends ONCE, the reason with its lines as typed; at 400 characters the box says its bound, shows six lines and
+// scrolls. The pictures (主开发 r7647), each card, the page's language: the box empty, three lines, at its bound; and (en) the refusal
+// as the agent reads it. Each leg's red: test-card-grammar ②b (a changed copy of the view per leg), the roads' 400: test-channel-api,
+// test-channel-outbox.
 async function reasonScene(p, lang) {
   const enter = async (modifiers = 0) => {
     await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r', modifiers });
     await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers });
   };
+  const typeLines = async (lines) => { for (const [i, l] of lines.entries()) { if (i) await enter(8); await p.cdp('Input.insertText', { text: l }); } };   // Shift+Enter between lines
   const LINES = ['The numbers are not final yet.', 'Wait for the review on Friday,', 'then post the short summary.'];
   const WHOLE = LINES.join('\n');
-  for (const [where, plant, open, sel, card, file] of [
-    ['the Outbox card', "window.__outbox('The quarterly numbers are in — shall I post them to the product room?')", '.chan-prop [data-reject]', '.chan-prop-rejectbox textarea.chan-opt-input', '.chan-prop', `reason-box-outbox-${lang}.png`],
-    ['the API card', 'window.__api()', '.chan-api-reject', '.chan-api-reject-pop textarea.chan-api-why', '.chan-api-card', `reason-box-api-${lang}.png`],
+  // THE BOUND: 400 characters on eight lines (seven of 49, the last of 50) — the box shows six lines, then it scrolls
+  const L = (n, k) => `${n}. the numbers are not final yet, wait for the review on Friday, then post`.slice(0, k);
+  const LONG = [1, 2, 3, 4, 5, 6, 7].map((n) => L(n, 49)).concat([L(8, 50)]).join('\n');
+  const BOUND_WORDS = lang === 'zh' ? '最多 400 个字符' : 'At most 400 characters';
+  const fieldFacts = (sel) => p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.parentElement && e.parentElement.querySelector('.chan-reason-bound'); return { value: e.value, h: e.offsetHeight, sh: e.scrollHeight, ch: e.clientHeight, bound: b && !b.hidden ? b.textContent : null }; })()`);
+  for (const [kind, where, plant, open, sel, card] of [
+    ['outbox', 'the Outbox card', "window.__outbox('The quarterly numbers are in — shall I post them to the product room?')", '.chan-prop [data-reject]', '.chan-prop-rejectbox textarea.chan-opt-input', '.chan-prop'],
+    ['api', 'the API card', 'window.__api()', '.chan-api-reject', '.chan-api-reject-pop textarea.chan-api-why', '.chan-api-card'],
   ]) {
+    // ── the box EMPTY, then THREE LINES typed after Shift+Enter, the input method's Enter, a plain Enter ──
     routes.length = 0;
     await p.ev(plant);
     await p.clickSel(open);
     const focused = await p.until(`document.activeElement === document.querySelector(${JSON.stringify(sel)})`);
-    const h0 = await p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.offsetHeight : 0; })()`);
-    await p.cdp('Input.insertText', { text: LINES[0] });
-    await enter(8);   // Shift+Enter
-    await p.cdp('Input.insertText', { text: LINES[1] });
-    await enter(8);
-    await p.cdp('Input.insertText', { text: LINES[2] });
+    const f0 = await fieldFacts(sel);
+    ok(`B-c507 (${lang}) ${where}: Reject… opens the reason box EMPTY, the caret in it, its bound unsaid`, gateOf(focused) && !!f0 && f0.value === '' && f0.bound === null, f0);
+    await p.shot(`reason-box-${kind}-1-empty-${lang}.png`, card);
+    await typeLines(LINES);
     await sleep(300);
-    const f = await p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? { value: e.value, h: e.offsetHeight, sh: e.scrollHeight, ch: e.clientHeight } : null; })()`);
-    ok(`B-c507 (${lang}) ${where}: Shift+Enter makes a NEW LINE and sends nothing — three lines in the box, no request`, gateOf(focused) && !!f && f.value === WHOLE && routes.length === 0, { f, routes });
-    ok(`B-c507 (${lang}) ${where}: the box GREW with its text (one line when it opened, three now, none hidden)`, !!f && f.h > h0 && f.sh <= f.ch + 1, { h0, f });
-    await p.shot(file, card);
+    const f = await fieldFacts(sel);
+    ok(`B-c507 (${lang}) ${where}: Shift+Enter makes a NEW LINE and sends nothing — three lines in the box, no request`, !!f && f.value === WHOLE && routes.length === 0, { f, routes });
+    ok(`B-c507 (${lang}) ${where}: the box GREW with its text (one line when it opened, three now, none hidden)`, !!f && f.h > f0.h && f.sh <= f.ch + 1, { f0, f });
+    await p.shot(`reason-box-${kind}-2-three-lines-${lang}.png`, card);
     await p.cdp('Input.imeSetComposition', { text: '时间', selectionStart: 2, selectionEnd: 2 });
     await p.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
     await p.cdp('Input.insertText', { text: '时间' });   // the commit (compositionend)
     await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
     await sleep(400);
-    const v2 = await p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.value : null; })()`);
+    const v2 = (await fieldFacts(sel) || {}).value;
     ok(`B-c507 (${lang}) ${where}: the input method's Enter sends nothing (the committed word stays in the box)`, routes.length === 0 && v2 === WHOLE + '时间', { v2, routes });
     await enter(0);
     for (let i = 0; i < 40 && !routes.length; i++) await sleep(50);
     ok(`B-c507 (${lang}) ${where}: a plain Enter sends ONCE, the reason with its lines as typed`, routes.length === 1 && gateOf(/\/reject$/.test(routes[0].url)) && routes[0].body.reason === WHOLE + '时间', routes);
+    // ── THE BOUND: 400 characters on eight lines — six shown, then it scrolls; the box says its bound; a 401st is not taken ──
+    routes.length = 0;
+    await p.ev(plant);
+    await p.clickSel(open);
+    await p.until(`document.activeElement === document.querySelector(${JSON.stringify(sel)})`);
+    await typeLines(LONG.split('\n'));
+    await sleep(300);
+    const fb = await fieldFacts(sel);
+    ok(`B-c507 (${lang}) ${where}: at 400 characters the box says its bound («${BOUND_WORDS}») and stops growing at six lines, then scrolls`, !!fb && fb.value === LONG && LONG.length === 400 && fb.bound === BOUND_WORDS && fb.sh > fb.ch + 1 && routes.length === 0, { fb: fb && { ...fb, value: fb.value.length }, routes });
+    await p.shot(`reason-box-${kind}-3-bound-${lang}.png`, card);
+    await p.cdp('Input.insertText', { text: 'x' });
+    const fx = await fieldFacts(sel);
+    ok(`B-c507 (${lang}) ${where}: a 401st character is not taken (the box keeps the 400)`, !!fx && fx.value === LONG, fx && fx.value.length);
+    await enter(0);
+    for (let i = 0; i < 40 && !routes.length; i++) await sleep(50);
+    const sent = routes.length === 1 ? routes[0].body.reason : null;
+    ok(`B-c507 (${lang}) ${where}: a plain Enter sends the 400 characters, their lines as typed`, routes.length === 1 && sent === LONG, { n: routes.length, len: sent && sent.length });
+    // ── THE REFUSAL AS THE AGENT READS IT (once, in the English page): the receipt's own words, built by the REAL receipt function
+    // from the reason the page posted (src/channel-policy.js renderReceiptBlock / src/channel-api-card.js receiptText), drawn
+    // here as text for the picture — a plant of the view, never of the words ──
+    if (lang === 'en' && sent) {
+      const text = kind === 'outbox'
+        ? require(path.join(REPO, 'src/channel-policy.js')).renderReceiptBlock({ status: 'rejected', proposalId: 'pr-follow-1', adapterId: 'lark:a', convId: 'oc_dana', reason: sent }, { adapterLabel: 'Lark', title: 'Product room' })
+        : require(path.join(REPO, 'src/channel-api-card.js')).receiptText({ id: 'api-follow', method: 'POST', host: 'open.feishu.cn', path: '/open-apis/im/v1/messages', credLabel: 'Lark · ops', status: 'rejected', reason: sent });
+      ok(`B-c507 ${where}: the refusal as the agent reads it carries all 400 characters, their lines as typed`, kind === 'outbox' ? text.includes(`reason: ${LONG}`) : text.includes(`"${LONG}"`), text.slice(0, 900));
+      await p.ev(`(() => { const pre = document.createElement('pre'); pre.id = 'vf-agent-receipt'; pre.textContent = ${JSON.stringify(text)}; pre.style.cssText = 'white-space: pre-wrap; max-width: 760px; margin: 16px; padding: 12px; font: 12px/1.45 monospace; color: var(--text); background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); position: relative; z-index: 5'; document.body.prepend(pre); window.scrollTo(0, 0); return true; })()`);
+      await p.shot(`reason-box-${kind}-4-agent-receipt.png`, '#vf-agent-receipt');
+      await p.ev(`(() => { document.getElementById('vf-agent-receipt')?.remove(); return true; })()`);
+    }
+    routes.length = 0;
+  }
+  // ── THE ONE-LINE CARD (a reaction's): its receipt is ONE line (spec §5.3), so its box stops at 200 (P.INLINE_REASON_READ_MAX);
+  // Shift+Enter makes a new line IN THE BOX, which the agent reads as a space ──
+  {
+    const RX = { id: 'pr-follow-rx', kind: 'reaction', draftedBy: { kind: 'agent', id: 'agent-1', name: 'Worker' }, reaction: { op: 'add', key: 'THUMBSUP', glyph: '👍', msg: 'om_1', quote: { author: 'Ada', text: 'ship it' } }, policy: { mode: 'review', reasons: ['reaction-policy'] } };
+    const sel = '.chan-prop-rejectbox textarea.chan-opt-input';
+    const S200 = [1, 2, 3].map((n) => L(n, 49)).concat([L(4, 50)]).join('\n');   // 200 characters on four lines
+    const RB = lang === 'zh' ? '最多 200 个字符' : 'At most 200 characters';
+    routes.length = 0;
+    await p.ev(`window.__outbox('', ${JSON.stringify(RX)})`);
+    await p.clickSel('.chan-prop [data-reject]');
+    const focused = await p.until(`document.activeElement === document.querySelector(${JSON.stringify(sel)})`);
+    await typeLines(S200.split('\n'));
+    await sleep(300);
+    const fr = await fieldFacts(sel);
+    ok(`B-c507 (${lang}) the one-line card (a reaction's): Shift+Enter makes a new line in its box, nothing sent; at 200 characters the box says its bound («${RB}»)`, gateOf(focused) && S200.length === 200 && !!fr && fr.value === S200 && fr.bound === RB && routes.length === 0, { fr: fr && { ...fr, value: fr.value.length }, routes });
+    await p.shot(`reason-box-reaction-200-${lang}.png`, '.chan-prop');
+    await enter(0);
+    for (let i = 0; i < 40 && !routes.length; i++) await sleep(50);
+    const sentR = routes.length === 1 ? routes[0].body.reason : null;
+    ok(`B-c507 (${lang}) the one-line card: a plain Enter sends its 200 characters as typed`, routes.length === 1 && sentR === S200, { n: routes.length, len: sentR && sentR.length });
+    if (lang === 'en' && sentR) {
+      const text = require(path.join(REPO, 'src/channel-policy.js')).renderReceiptBlock({ status: 'rejected', kind: 'reaction', reaction: RX.reaction, proposalId: RX.id, adapterId: 'lark:a', convId: 'oc_dana', reason: sentR }, { adapterLabel: 'Lark', title: 'Product room' });
+      ok('B-c507 the one-line card: the agent reads the refusal as ONE line — every character, its new lines as spaces', text.includes(`(${S200.replace(/\n/g, ' ')})`), text);
+      await p.ev(`(() => { const pre = document.createElement('pre'); pre.id = 'vf-agent-receipt'; pre.textContent = ${JSON.stringify(text)}; pre.style.cssText = 'white-space: pre-wrap; max-width: 760px; margin: 16px; padding: 12px; font: 12px/1.45 monospace; color: var(--text); background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); position: relative; z-index: 5'; document.body.prepend(pre); window.scrollTo(0, 0); return true; })()`);
+      await p.shot('reason-box-reaction-agent-receipt.png', '#vf-agent-receipt');
+      await p.ev(`(() => { document.getElementById('vf-agent-receipt')?.remove(); return true; })()`);
+    }
     routes.length = 0;
   }
 }

@@ -923,6 +923,8 @@ async function chatReadLegs(ENGmod, name) {
         const zbox = find(zc, 'chan-prop-rejectbox')[0] || null;
         const zgo = zbox && zbox._all().find((e) => e.tagName === 'BUTTON');
         const zinp = zbox && zbox._all().find((e) => e.tagName === 'TEXTAREA');   // (B-c507: the reason box is a text area)
+        // B-c507: the reaction card's reason box stops at what its ONE-LINE receipt reads whole (P.INLINE_REASON_READ_MAX, 200)
+        ok(!!zinp && zinp.maxLength === P.INLINE_REASON_READ_MAX && P.INLINE_REASON_READ_MAX === 200, 'B-c507: a reaction card\'s reason box stops at 200 — what its one-line receipt reads whole', zinp && zinp.maxLength);
         if (zinp) zinp.value = 'not this one';
         // a proposal inserted on top MOVES the card (the box open under the pointer) — it arms again
         CO.renderInlineProposals(app, [{ ...rx, id: 'p-rx3' }, { ...rp, id: 'p-rx3-top', at: 50 }], zsec);

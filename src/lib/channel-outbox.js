@@ -791,7 +791,7 @@ export function renderProposalCard(app, p, { compact = false, line = false, onLi
         if (old) old.remove();
         const box = el('div', 'chan-prop-rejectbox');
         const go = btn(t('Reject'), null, 'mounts-btn-primary');
-        const { field: inp, bound } = reasonBox('chan-opt-input', t('Reason (the agent reads it)'), { max: P.REASON_READ_MAX, send: () => go.click() });   // B-c507: lines; only a plain Enter sends
+        const { field: inp, bound } = reasonBox('chan-opt-input', t('Reason (the agent reads it)'), { max: P.INLINE_REASON_READ_MAX, send: () => go.click() });   // B-c507: only a plain Enter sends; a reaction's / recall's receipt is one line (its bound)
         go.onclick = armedOnly(card, async () => {
           go.disabled = true;
           const r = await post(`/api/channels/outbox/${encodeURIComponent(p.id)}/reject`, { reason: inp.value, ...(toAgent ? { deliver: 'next-turn', expectWakes: 0 } : {}) });

@@ -104,6 +104,15 @@ console.log('§1 channel-policy (PURE)');
   ok(/NOT VERIFIED/.test(unk), "an 'unknown' marking says NOT VERIFIED in the agent's block — as loud as marked");
   // lane channel-threads verify r2 (IDENTITY): a drafter whose access was removed hears the FATE only
   const wh = P.renderReceiptBlock(P.receiptFor({ ...base, state: 'sent', reason: 'secret reason', inThread: true, threadKey: 'omt_after' }), { adapterLabel: 'Lark', title: 'Secret room', text: 'body', proposed: 'body', withheld: true });
+  // B-c507: a REACTION's receipt is ONE line — a reason of 200 characters with new lines reads WHOLE there, its new lines as spaces
+  // (the reaction / recall card's box stops at P.INLINE_REASON_READ_MAX); RED: the box's old 400 — a longer reason is cut («…»)
+  {
+    const R200 = (() => { let s = ''; for (let n = 1; s.length < 200; n++) s += (s ? '\n' : '') + `line ${n}: not this one, wait`; return s.slice(0, 199) + '.'; })();
+    const rx = (reason) => P.renderReceiptBlock(P.receiptFor({ ...base, state: 'rejected', kind: 'reaction', reaction: { msg: 'om_1', key: 'OK', op: 'add' }, reason }), { adapterLabel: 'Lark', title: 'Ops' });
+    ok(P.INLINE_REASON_READ_MAX === 200 && R200.length === 200 && R200.includes('\n') && rx(R200).includes(`(${R200.replace(/\n/g, ' ')})`), 'B-c507: a reaction\'s one-line receipt reads a 200-character reason WHOLE (its new lines as spaces)', rx(R200));
+    const R400 = (R200 + '\n' + R200).slice(0, 400);
+    ok(!rx(R400).includes(R400.replace(/\n/g, ' ')) && rx(R400).includes('…'), 'RED (B-c507): at the box\'s old 400 a reaction\'s reason is cut in its one-line receipt — so its box stops at 200', rx(R400).slice(-80));
+  }
   const whr = P.renderReceiptBlock({ ...P.receiptFor({ ...base, state: 'rejected', kind: 'reaction', reaction: { msg: 'om_1', key: 'OK', op: 'add' } }) }, { title: 'Secret room', withheld: true });
   ok(/^Channel receipt — proposal p1: SENT — you no longer have access to that conversation/.test(wh) && !/Secret room|v1|omt_after|secret reason|body|Lark/.test(wh) && /REJECTED by the user \(a reaction\)/.test(whr) && !/Secret room|om_1/.test(whr) && wh.split('\n').length === 1, 'the WITHHELD receipt (verify r2): one line — the proposal id, its fate, "a reaction" — never the title, the vendor / thread id, the reason, the text, the account', [wh, whr]);
 }

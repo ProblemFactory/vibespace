@@ -1220,6 +1220,9 @@ const REJECTED_DEFAULT_REASON = 'rejected by the user';
 // src/server/channels-outbound.js) — the page's reason box stops here and says so, so the agent reads every character typed.
 // ONE number on both roads (主开发 r7611): the API card's receipt reads the same 400 (src/channel-api-card.js REASON_READ_MAX)
 const REASON_READ_MAX = 400;
+// B-c507: a REACTION's or a RECALL's receipt is ONE line (spec §5.3) — its reason reads whole up to this many characters, its new
+// lines as spaces (safeInline); the reaction / recall card's reason box stops here and says so
+const INLINE_REASON_READ_MAX = 200;
 
 /** The `t()` this module falls back to when no translator is injected — the
  *  English key with its params substituted (src/lib/i18n.js's own rule). */
@@ -1719,13 +1722,13 @@ function renderReceiptBlock(receipt, { adapterLabel = null, title = null, text =
     const x = r.reaction;
     const em = x.glyph ? safeInline(x.glyph, 16) : `:${safeInline(x.key, 64)}:`;
     const st = r.status === 'edited' ? 'sent' : String(r.status || '');
-    const tail = r.reason && st !== 'sent' && r.reason !== REJECTED_DEFAULT_REASON ? ` (${safeInline(r.reason, 200)})` : '';
+    const tail = r.reason && st !== 'sent' && r.reason !== REJECTED_DEFAULT_REASON ? ` (${safeInline(r.reason, INLINE_REASON_READ_MAX)})` : '';
     return inertFrames(`Channel receipt — ${safeInline(adapterLabel || r.adapterId || 'channel', 60)} · ${safeInline(title || r.convId || '', 120)}\n${x.op === 'remove' ? 'removing reaction' : 'reaction'} ${em} on ${safeInline(x.msg, 200)}: ${st}${tail} (proposal ${safeInline(r.proposalId, 80)})`);
   }
   // lane channels-proposals-recall: a RECALL's receipt is ONE line too — `recall of your message om_x1: recalled / rejected`
   if (r.kind === 'recall' && r.recall) {
     const st = r.status === 'sent' || r.status === 'edited' ? 'recalled' : String(r.status || '');
-    const tail = r.reason && st !== 'recalled' && r.reason !== REJECTED_DEFAULT_REASON ? ` (${safeInline(r.reason, 200)})` : '';
+    const tail = r.reason && st !== 'recalled' && r.reason !== REJECTED_DEFAULT_REASON ? ` (${safeInline(r.reason, INLINE_REASON_READ_MAX)})` : '';
     return inertFrames(`Channel receipt — ${safeInline(adapterLabel || r.adapterId || 'channel', 60)} · ${safeInline(title || r.convId || '', 120)}\nrecall of your message ${safeInline(r.recall.msg, 200)}: ${st}${tail} (proposal ${safeInline(r.proposalId, 80)})`);
   }
   const lines = [];
@@ -1786,7 +1789,7 @@ module.exports = {
   REACTION_POLICIES, reactionPolicyOf, REACTION_OPS, validateReaction, reactionQuote, decideReaction, decideRecall, recallVerdict,
   PLACEMENTS, THREAD_PLACEMENTS, ROOT_REPLIES, PLACEMENT_NOUNS, isThreadPlacement, placementsOf, filePlacementsOf, rootReplyOf, placementOf, placementWords, placementVerdict, placementText, placementRefusalText,
   honestyLine, withHonestyLine, canReconcile, reconcileVerdict,
-  REJECTED_DEFAULT_REASON, REASON_READ_MAX, outcomeOf, outcomeText, reconcileWhyText,
+  REJECTED_DEFAULT_REASON, REASON_READ_MAX, INLINE_REASON_READ_MAX, outcomeOf, outcomeText, reconcileWhyText,
   // r6 verify (2026-09-28): what you approve is what runs — the reply's anchor (F1), its recipients (F3),
   // the digest of the card (F6), the arming delay (F6), the characters that hide what a line says (O1)
   replyAnchorVerdict, anchorView, envelopeVerdict, ENVELOPE_HEADER_MAX, envelopeAddresses, withAddedCc, addressesOf, shownFields, shownDigest, decisionSummary, ARM_MS, armVerdict, rearmVerdict,
