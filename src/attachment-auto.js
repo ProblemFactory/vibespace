@@ -129,7 +129,7 @@ function keepStep(state, ev = {}) {
     case 'arrival': if (s.retry) { s.owed = mergeInto(s.owed, s.retry); s.retry = null; } s.round += 1; break;
     case 'shadow': s.queued = e.span && spanOk(e.span) ? cloneSpan(e.span) : null; break;
     case 'overflow': s.owed = mergeInto(s.owed, { from: e.from ?? null, to: e.to }); break;
-    case 'fail': s.retry = mergeSpan(s.retry, e.at, e.at); break;
+    case 'fail': if (e.at != null && Number.isFinite(Number(e.at))) s.retry = mergeSpan(s.retry, Number(e.at), Number(e.at)); break;   // r7437 (6): a failure owes ITS file's place — one with no time owes nothing (its find counts it), never the whole history
     case 'take': if (!s.pass && s.owed) { s.pass = s.owed; s.owed = null; delete s.ended; } break;
     case 'page': {
       if (!s.pass || !samePlace(s.pass.from, e.before)) break;   // a page of a pass that is no longer the running one moves nothing
@@ -150,9 +150,20 @@ function spanOfItems(...lists) {
   if (t.some((x) => !Number.isFinite(x))) return { from: null };   // a file of no known time: owed from the newest, to the end
   return { from: Math.max(...t), to: Math.min(...t) };
 }
+/** r7437 (2): THE SHADOW of an account — its one queue object, its aside AND the file IN FLIGHT: a file is in it from its pick until its
+ *  end has been folded (a find, a retry, back in the queue or aside); a start of the hub inside a fetch owes it again */
+const shadowOf = (queue, aside, inflight = null) => spanOfItems(queue || [], aside || [], inflight ? [inflight] : []);
+/** r7437 (7): the ASIDE's entry asked next — the SMALLEST need (a smaller entry behind a held head is tried when there is room for it;
+ *  the floor's answer only grows with the need, so if this one does not fit, none does) */
+const asidePick = (aside) => (Array.isArray(aside) ? aside.reduce((a, b) => (a && !(Number(b.need) < Number(a.need)) ? a : b), null) : null);
 /** the finds of r7334 on unit 1's record: a failure by itself (counted, its round) and a low disk's cut (its bytes, its tries) */
-const failFind = (prev, round, bound, at) => { const n = (prev && prev.by === 'failures' ? Number(prev.n) || 0 : 0) + 1; return { over: { by: 'failures', n, round, size: bound, stopped: n >= FAIL_MAX, at } }; };
-const diskFind = (prev, received, bound, at, { full = false } = {}) => { const tries = (prev && prev.by === 'disk' ? Number(prev.tries) || 0 : 0) + 1; return { over: { by: 'disk', received: Number(received) || 0, tries, size: bound, stopped: full || tries >= DISK_TRIES, at } }; };
+/** r7437 (3): ONE TOTAL of tries by itself a file — a failure and a low disk's cut each count, neither starts the other over (a file that
+ *  alternated them was asked at every fresh arrival without bound): stopped at FAIL_MAX (3) in all, a low disk's cuts at DISK_TRIES (2)
+ *  of them (r7334 N4's one more try, for a stated size too); `bytes` = its stated size when known (the tile's size check) */
+const triesOf = (prev) => (prev && (prev.by === 'failures' || prev.by === 'disk') ? { n: Number(prev.n) || 0, tries: Number(prev.tries) || 0 } : { n: 0, tries: 0 });
+const statedOf = (x) => (x != null && x !== '' && Number.isFinite(Number(x)) && Number(x) >= 0 ? { bytes: Number(x) } : {});
+const failFind = (prev, round, bound, at, { stated = null } = {}) => { const c = triesOf(prev), n = c.n + 1; return { over: { by: 'failures', n, tries: c.tries, round, size: bound, ...statedOf(stated), stopped: n + c.tries >= FAIL_MAX, at } }; };
+const diskFind = (prev, received, bound, at, { full = false, stated = null } = {}) => { const c = triesOf(prev), tries = c.tries + 1; return { over: { by: 'disk', n: c.n, received: Number(received) || 0, tries, size: bound, ...statedOf(stated), stopped: full || tries >= DISK_TRIES || c.n + tries >= FAIL_MAX, at } }; };
 /** IN PLACE (r7334 N3: ONE queue object an account, never replaced while it lives): the same file never twice; past `max` the OLDEST
  *  go — their span is OWED (from the newest dropped to the oldest) */
 function enqueueInto(queue, items, max = QUEUE_MAX) {
@@ -164,4 +175,4 @@ function enqueueInto(queue, items, max = QUEUE_MAX) {
   return { added, dropped: gone.length, owedFrom: gone.length ? (times.length === gone.length ? Math.max(...times) : null) : undefined, owedTo: gone.length && times.length === gone.length ? Math.min(...times) : undefined };
 }
 
-module.exports = { KEEP_V, FAIL_MAX, DISK_TRIES, ASIDE_MAX, keepRead, keepStep, spanOfItems, failFind, diskFind, enqueueInto, NO_LIMIT, AUTO_STEPS, AUTO_DEFAULT, QUEUE_MAX, WAKE_FIRST_MS, WAKE_MAX_MS, autoMBOf, boundOf, isRaise, verdictOf, cutFind, lengthFind, goneFind, memoryFind, isGoneAnswer, keyOf, needOf, wakeAfter, mergeSpan };
+module.exports = { KEEP_V, FAIL_MAX, DISK_TRIES, ASIDE_MAX, keepRead, keepStep, spanOfItems, shadowOf, asidePick, failFind, diskFind, enqueueInto, NO_LIMIT, AUTO_STEPS, AUTO_DEFAULT, QUEUE_MAX, WAKE_FIRST_MS, WAKE_MAX_MS, autoMBOf, boundOf, isRaise, verdictOf, cutFind, lengthFind, goneFind, memoryFind, isGoneAnswer, keyOf, needOf, wakeAfter, mergeSpan };

@@ -130,34 +130,61 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
   const q0 = [], r0 = A.enqueueInto(q0, [{ account: 'a', conv: 'c', msg: 'm1', att: 'f', msgAt: 1 }, { account: 'a', conv: 'c', msg: 'm2', att: 'f', msgAt: 2 }], 1);
   ok(q0.length === 1 && r0.dropped === 1 && r0.owedFrom === 1 && r0.owedTo === 1 && q0[0].msg === 'm2', 'r7334 N3: the queue object is changed IN PLACE (never replaced); what it drops is owed by its span');
 
-  // THE MODEL: the reducer, ONE queue object (bound 3) and its aside (bound 1), a history of five messages (pages of 2), arrivals 6 and
-  // 7, and a worker whose ask ends kept / failed / cut by a low disk — EVERY sequence of five of its nine events, checked after each:
-  // (Q) the shadow equals what the queue object and its aside hold; (L1) no stored file is in no pass, owed span, retry, queue, aside
-  // or find; (L2) no ask of a file at its bound, nor of one that failed since the last ARRIVAL (or a raise)
-  const ACTS = ['page', 'ok', 'fail', 'disk', 'arrival', 'sync', 'start', 'raise', 'take'];
   const it = (t) => ({ account: 'a', conv: 'c', msg: 'm' + t, att: 'f', msgAt: t });
+  // r7437 (3): ONE TOTAL of tries a file — a failure and a low disk's cut each count, neither starts the other over
+  const alt = A.failFind(A.diskFind(A.failFind(null, 1, 200 * MB, 1).over, 5, 200 * MB, 2).over, 2, 200 * MB, 3);
+  ok(alt.over.n === 2 && alt.over.tries === 1 && alt.over.stopped && A.failFind(null, 1, 200 * MB, 1, { stated: 7 }).over.bytes === 7,
+    'r7437 (3): a file that alternates a failure and a low disk\'s cut is stopped at THREE tries in ALL (2 failures + 1 cut) — neither kind starts the other over; a failure keeps its stated size (the tile\'s size check)', alt.over);
+  const RT = MUT.load('src/attachment-auto.js', anchored(SRC, "const triesOf = (prev) => (prev && (prev.by === 'failures' || prev.by === 'disk') ? { n: Number(prev.n) || 0, tries: Number(prev.tries) || 0 } : { n: 0, tries: 0 });\n", "const triesOf = (prev) => ({ n: prev && prev.by === 'failures' ? Number(prev.n) || 0 : 0, tries: prev && prev.by === 'disk' ? Number(prev.tries) || 0 : 0 });\n", 'each count starts over at the other kind'), 'tries-apart');
+  let rf = null; for (let k = 0; k < 6; k++) rf = k % 2 ? RT.diskFind(rf.over, 5, 200 * MB, k) : RT.failFind(rf && rf.over, k, 200 * MB, k);
+  ok(!rf.over.stopped, 'RED (this tip: each count started over when the other kind came): six alternating tries and still not stopped — asked at every fresh arrival without bound', rf.over);
+  // r7437 (6): a failure owes ITS file's place — one with no time owes nothing (never the whole history from the newest)
+  const nt = A.keepStep({ ...tk.state, retry: null }, { t: 'fail', at: null }).state;
+  ok(nt.retry === null && JSON.stringify(A.keepStep({ ...tk.state, retry: null }, { t: 'fail', at: 40 }).state.retry) === '{"from":40,"to":40}', 'r7437 (6): a failure with NO message time owes nothing (its find counts it); one with a time owes exactly its place', nt);
+  const RN = MUT.load('src/attachment-auto.js', anchored(SRC, "    case 'fail': if (e.at != null && Number.isFinite(Number(e.at))) s.retry = mergeSpan(s.retry, Number(e.at), Number(e.at)); break;", "    case 'fail': s.retry = mergeSpan(s.retry, e.at, e.at); break;", 'the timeless failure owes from the newest'), 'fail-null');
+  ok(JSON.stringify(RN.keepStep({ ...tk.state, retry: null }, { t: 'fail', at: null }).state.retry) === '{"from":null}', 'RED (this tip): a failure with no time owes the WHOLE history from the newest (a full re-walk for one file)');
+  // r7437 (2) / (7): the shadow holds the file IN FLIGHT; the aside's SMALLEST need is asked first
+  ok(JSON.stringify(A.shadowOf([it(5)], [], it(9))) === '{"from":9,"to":5}' && A.shadowOf([], [], null) === null, 'r7437 (2): the shadow holds the file IN FLIGHT beside the queue and the aside');
+  const ap = A.asidePick([{ need: 9 }, { need: 2 }, { need: 2, x: 1 }]);
+  ok(ap.need === 2 && !ap.x && A.asidePick([]) === null, 'r7437 (7): the aside\'s SMALLEST need is asked first (the first of equals) — a smaller entry behind a held one goes when there is room', ap);
+  // THE MODEL (r7336; r7437): the reducer, ONE queue object (bound 3), its aside (bound 1) and the ONE file IN FLIGHT; a history of five
+  // messages (pages of 2), arrivals 6 and 7; a worker that PICKS (the REAL verdict decides: fetch, later, aside, over) and later ENDS its
+  // file — kept, failed, or cut by a low disk (the REAL finds count it) — so a start of the hub can fall between a pick and its end; a
+  // sync page (the engine's own event at a history page with no fresh record: a raise with no change). EVERY sequence of five of its ten
+  // actions, checked after each: (Q) the persisted shadow is the span of what the queue, the aside AND the flight hold; (L1) no stored
+  // file is in no pass, owed span, retry, queue, aside, flight or find; (L2) no file is put in flight at its bound (unless a raise came
+  // since), nor one that failed since the last ARRIVAL or raise — judged by what the REAL verdict let through
+  const ACTS = ['page', 'pick', 'ok', 'fail', 'disk', 'arrival', 'sync', 'start', 'raise', 'take'];
   // Each PREFIX is played ONCE: a node of the tree of sequences is a copy of its parent's world with one more action (the same checks,
-  // after every action, as replaying each of the 59 049 sequences from its start — a fifth of the work); the reducer is PURE, so the
-  // keep state is shared by reference and only the model's own arrays and files are copied
+  // after every action, as replaying each sequence from its start); the reducer and the finds are PURE (replaced, never changed in
+  // place), so the keep state and a file's record are shared by reference and only the model's own arrays and files are copied
   const lawOf = (M2) => {
     let m = null;
-    const file = () => ({ kept: false, fails: 0, failRound: -1, failArr: -1, tries: 0, stopped: false });
+    const file = () => ({ rec: {}, failArr: -1, failRaise: -1, stopRaise: -1 });
     const ev = (e) => { const r = M2.keepStep(m.keep, e); m.keep = r.state; if (r.asks.take) m.keep = M2.keepStep(m.keep, { t: 'take' }).state; };   // the engine starts an owed pass at once
-    const shadow = () => ev({ t: 'shadow', span: M2.spanOfItems(m.q.map(it), m.aside.map(it)) });
+    const holds = () => [m.q.map(it), m.aside.map(it), m.fly != null ? it(m.fly) : null];
+    const shadow = () => { const [q, a, f] = holds(); ev({ t: 'shadow', span: M2.shadowOf(q, a, f) }); };   // the engine's autoShadow
     const enq = (ts) => { const qi = m.q.map(it), r = M2.enqueueInto(qi, ts.map(it), 3); m.q = qi.map((x) => x.msgAt); if (r.dropped) ev({ t: 'overflow', from: r.owedFrom, to: r.owedTo }); shadow(); };
-    const work = (outcome) => {
+    const found = (x, over) => { x.rec = over ? { over } : x.rec; if (over && over.stopped) x.stopRaise = m.raises; };
+    const pick = () => {
+      if (m.fly != null) return;   // ONE file in flight an account
       const fromAside = m.aside.length > 0, list = fromAside ? m.aside : m.q;
       if (!list.length) return;
-      const t = list.shift(); shadow();
-      const x = m.f[t];
-      if (x.kept || x.stopped) return;
-      if (x.fails && x.failRound === m.keep.round) return;   // 'later'
-      if (x.tries && !fromAside) { if (!m.aside.includes(t)) { if (m.aside.length >= 1) x.stopped = true; else m.aside.push(t); } shadow(); return; }   // 'aside' (full: a find)
-      if (x.fails && x.failArr === m.arrivals) m.bad = m.bad || `asked file ${t} that failed since the last arrival`;   // (L2)
-      if (outcome === 'ok') x.kept = true;
-      else if (outcome === 'fail') { x.fails++; x.failRound = m.keep.round; x.failArr = m.arrivals; if (x.fails >= M2.FAIL_MAX) x.stopped = true; else ev({ t: 'fail', at: t }); }
-      else { x.tries++; if (x.tries >= M2.DISK_TRIES || m.aside.length >= 1) x.stopped = true; else m.aside.push(t); }
-      shadow();
+      const t = list.shift(), x = m.f[t];
+      const v = M2.verdictOf({ stated: null, record: x.rec }, m.mb, { round: m.keep.round }).v;   // THE REAL VERDICT
+      if (v === 'aside' && !fromAside) { if (!m.aside.includes(t)) { if (m.aside.length >= 1) found(x, { ...x.rec.over, stopped: true }); else m.aside.push(t); } shadow(); return; }
+      if (v !== 'fetch' && v !== 'aside') { shadow(); return; }   // kept, over, later (its retry stands): nothing asked
+      if (x.rec.over && x.rec.over.stopped && x.stopRaise === m.raises) m.bad = m.bad || `put file ${t} in flight at its bound`;   // (L2)
+      if (x.failArr === m.arrivals && x.failRaise === m.raises) m.bad = m.bad || `put file ${t} in flight though it failed since the last arrival or raise`;   // (L2)
+      m.fly = t;   // in flight: the span stands (the engine writes nothing here)
+    };
+    const end = (outcome) => {
+      if (m.fly == null) return;
+      const t = m.fly, x = m.f[t];
+      if (outcome === 'ok') x.rec = { kept: true };
+      else if (outcome === 'fail') { found(x, M2.failFind(x.rec.over, m.keep.round, M2.boundOf(m.mb), 0).over); x.failArr = m.arrivals; x.failRaise = m.raises; if (!x.rec.over.stopped) ev({ t: 'fail', at: t }); }
+      else { found(x, M2.diskFind(x.rec.over, 1, M2.boundOf(m.mb), 0, { full: m.aside.length >= 1 }).over); if (!x.rec.over.stopped) m.aside.push(t); }
+      m.fly = null; shadow();   // its END folded: the shadow written once
     };
     const acts = {
       page: () => {
@@ -166,23 +193,23 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
         if (pg.length) enq(pg);
         ev({ t: 'page', before, olderThan: pg.length ? pg[pg.length - 1] - 1 : null, done: pg.length >= avail.length });
       },
-      ok: () => work('ok'), fail: () => work('fail'), disk: () => work('disk'),
-      arrival: () => { if (m.next > 7) return; const t = m.next++; m.stored.push(t); m.f[t] = file(); m.arrivals++; ev({ t: 'arrival' }); enq([t]); },
-      sync: () => {},   // a history page of the timed sync with no fresh record
-      start: () => { m.q = []; m.aside = []; ev({ t: 'start' }); },
-      raise: () => { m.mb += 100; ev({ t: 'raise', mb: m.mb }); for (const t of m.stored) { const x = m.f[t]; if (x.stopped || x.fails || x.tries) Object.assign(x, { stopped: false, fails: 0, tries: 0, failRound: -1, failArr: -1 }); } },
+      pick, ok: () => end('ok'), fail: () => end('fail'), disk: () => end('disk'),
+      arrival: () => { if (m.next > 7) return; const t = m.next++; m.stored.push(t); m.f[t] = file(); ev({ t: 'raise', mb: m.mb }); m.arrivals++; ev({ t: 'arrival' }); enq([t]); },   // the engine's autoStarts(fresh) then its door
+      sync: () => ev({ t: 'raise', mb: m.mb }),   // a history page of the timed sync with no fresh record: the engine's autoStarts, no fold, nothing handed
+      start: () => { m.q = []; m.aside = []; m.fly = null; ev({ t: 'start' }); },   // the restart lost the queue, the aside AND the fetch in flight
+      raise: () => { m.mb += 100; m.raises++; ev({ t: 'raise', mb: m.mb }); },   // the REAL verdict lifts a find found under a smaller size
       take: () => ev({ t: 'take' }),
     };
     const cov = (sp, t) => !!sp && (sp.from === null || t <= sp.from) && (sp.to === undefined || t >= sp.to);
     const check = (k) => {
-      const want = JSON.stringify(M2.spanOfItems(m.q.map(it), m.aside.map(it)) ?? null), got = JSON.stringify(m.keep.queued ?? null);
-      if (want !== got) return `(Q) after ${k}: the shadow ${got} is not the queue's ${want}`;
-      for (const t of m.stored) { const x = m.f[t]; if (x.kept || x.stopped || m.q.includes(t) || m.aside.includes(t) || cov(m.keep.pass, t) || cov(m.keep.owed, t) || cov(m.keep.retry, t)) continue; return `(L1) after ${k}: file ${t} is in nothing`; }
+      const [q, a, f] = holds(), want = JSON.stringify(M2.spanOfItems(q, a, f ? [f] : []) ?? null), got = JSON.stringify(m.keep.queued ?? null);
+      if (want !== got) return `(Q) after ${k}: the shadow ${got} is not the span of what the queue, the aside and the flight hold ${want}`;
+      for (const t of m.stored) { const x = m.f[t]; if (x.rec.kept || (x.rec.over && x.rec.over.stopped) || m.q.includes(t) || m.aside.includes(t) || m.fly === t || cov(m.keep.pass, t) || cov(m.keep.owed, t) || cov(m.keep.retry, t)) continue; return `(L1) after ${k}: file ${t} is in nothing`; }
       return m.bad;
     };
     const copy = (x) => { const f = {}; for (const t of Object.keys(x.f)) f[t] = { ...x.f[t] }; return { ...x, stored: x.stored.slice(), q: x.q.slice(), aside: x.aside.slice(), f }; };
     return (n) => {
-      m = { keep: null, stored: [1, 2, 3, 4, 5], next: 6, q: [], aside: [], f: {}, arrivals: 0, mb: 200, bad: null };
+      m = { keep: null, stored: [1, 2, 3, 4, 5], next: 6, q: [], aside: [], fly: null, f: {}, arrivals: 0, raises: 0, mb: 200, bad: null };
       for (const t of m.stored) m.f[t] = file();
       ev({ t: 'raise', mb: 200 });
       let leaves = 0;
@@ -203,10 +230,16 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
   };
   const exhaust = (M2) => lawOf(M2)(5);
   const t0 = Date.now(), own = exhaust(A);
-  ok(own.bad === null && own.n === 59049, `r7336: EVERY sequence of five of the nine events (${own.n}) keeps the laws — the shadow is the queue's, no file is in nothing, nothing is asked at its bound or within its round (${Date.now() - t0} ms)`, own);
+  ok(own.bad === null && own.n === 100000, `r7336 / r7437: EVERY sequence of five of the ten actions (${own.n}) keeps the laws — the shadow holds the queue, the aside and the flight; no file is in nothing; the real verdict puts nothing in flight at its bound or within its round (${Date.now() - t0} ms)`, own);
   const RO = MUT.load('src/attachment-auto.js', anchored(SRC, "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to };\n", "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to }; s.owed = null;\n", 'the page overwrites what was owed'), 'overwrite');
   const red = exhaust(RO);
-  ok(red.bad !== null && /\(L1\)/.test(red.bad), 'RED (this tip\'s overwrite: a pass\'s page clears what was owed while it ran): the search finds a file in nothing', red.bad);
+  ok(red.bad !== null && /\(L1\)/.test(red.bad), 'RED (r7334\'s overwrite: a pass\'s page clears what was owed while it ran): the search finds a file in nothing', red.bad);
+  const RF = MUT.load('src/attachment-auto.js', anchored(SRC, "const shadowOf = (queue, aside, inflight = null) => spanOfItems(queue || [], aside || [], inflight ? [inflight] : []);\n", "const shadowOf = (queue, aside, inflight = null) => spanOfItems(queue || [], aside || []);\n", 'the shadow without the flight'), 'no-flight');
+  const redF = exhaust(RF);
+  ok(redF.bad !== null && /\((Q|L1)\)/.test(redF.bad) && /pick/.test(redF.bad), 'RED (this tip: the shadow without the file in flight): the search finds the picked file in no span (a start between its pick and its end loses it)', redF.bad);
+  const RL = MUT.load('src/attachment-auto.js', anchored(SRC, "    if (r.over.by === 'failures' && round !== null && r.over.round === round) return { v: 'later' };", "    if (false) return { v: 'later' };", 'no «later»'), 'no-later');
+  const redL = exhaust(RL);
+  ok(redL.bad !== null && /failed since the last arrival/.test(redL.bad), 'RED (a verdict with no «later»): the search finds a file put in flight again with no arrival — law 2 judged by the REAL verdict', redL.bad);
 }
 
 console.log('⑤ the settings row (r6655): the steps as one choice row, the stored value MB');
@@ -271,7 +304,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
           meter(1); W.calls.push(attachmentId);
           const f = W.script[attachmentId] || {};
           if (f.say === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 9 } });
-          if (streamed && asked) return { stream: streamOf(f), length: f.said !== undefined ? f.said : (f.stated ?? null), mime: f.mime || 'application/pdf', name: f.name };
+          if (streamed && asked) { const st = streamOf(f); st.cancel = () => { W.cancels = (W.cancels || 0) + 1; return st.return(); }; return { stream: st, length: f.said !== undefined ? f.said : (f.stated ?? null), mime: f.mime || 'application/pdf', name: f.name }; }   // r7437 (4): a body ENDED by its cancel is counted
           if (f.gate && !f.gated) { f.gated = true; await f.gate; }
           return { data: Buffer.alloc(f.real || 16, 7), mime: f.mime || 'application/pdf', name: f.name };
         },
@@ -401,13 +434,17 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     await settle(() => { const v = R.eng.autoView('pics'); return (!!(v.paused && v.paused.why === 'low') && R.W.calls.length >= 1) || R.W.calls.length >= 3; });   // the disk stopped it — or (the red's own fact) it was asked a third time
     await sleep(60);
     const v = R.eng.autoView('pics');
-    const out = { calls: R.W.calls.length, paused: v.paused, queued: v.queued, aside: v.aside };
+    const out = { calls: R.W.calls.length, paused: v.paused, queued: v.queued, aside: v.aside, cancels: R.W.cancels || 0 };
     stop(R);
     return out;
   };
   const d1 = await diskScene(ENG, 'own');
   ok(d1.calls === 1 && d1.aside === 1 && d1.queued === 0 && d1.paused && d1.paused.free === 4990 * MB && d1.paused.floor === FL,
     'r7197 MUST 1 / r7334: the disk holds at the door\'s first byte — ONE vendor call, then the PAUSE with the two numbers of the hold that CUT it; the file set ASIDE (the account\'s other files go on)', d1);
+  ok(d1.cancels === 1, 'r7437 (4): the vendor\'s body the door NEVER started reading (the room held at its first ask) is ENDED through the tally\'s wrapper — no socket left reading', d1);
+  const TALLY_NOW = "    const tallied = (stream) => {\n      if (by !== 'auto') return stream;\n      let started = false;\n      const it = (async function* tally() { started = true; for await (const c of stream) { got += c.length; yield c; } })();\n      it.cancel = async () => {\n        const wasStarted = started;\n        await it.return();\n        if (!wasStarted && stream && typeof stream.cancel === 'function') await stream.cancel();\n        else if (!wasStarted && stream && typeof stream.destroy === 'function') stream.destroy();\n      };\n      return it;\n    };\n";
+  const dw = await diskScene(copyOf([[TALLY_NOW, "    const tallied = (stream) => (by === 'auto' ? (async function* tally() { for await (const c of stream) { got += c.length; yield c; } })() : stream);\n"]], 'the tally ends nothing'), 'wrap');
+  ok(dw.calls === 1 && dw.cancels === 0, 'RED (this tip: the tally\'s generator has no cancel): the body the door never read is left open', dw);
   const LOOP = copyOf([
     ['          const h = await seamFloor({ need: item.need ?? AA.needOf(item.stated, autoSetting(), { memoryMax: autoMemoryMax(rec) }) });\n', '          const h = await seamFloor({ need: 0 });\n'],
     ['const n = first ? need : 0;', 'const n = 0;'],
@@ -515,7 +552,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(JSON.stringify(m3.files) === '["f0","f1","f2"]', 'r7334 N3: ONE queue object — the files handed while the first is in flight stay in the object the worker takes from: all three fetched', m3);
   const m3r = await n3Scene(copyOf([
     ['    const q = AA.enqueueInto(autoQOf(adapterId), items, autoQMax);\n', '    const q0 = autoQOf(adapterId).slice(); const q = AA.enqueueInto(q0, items, autoQMax); autoQ.set(adapterId, q0);\n'],
-    ['        await autoOne(rec, pick.item, st);\n', '        await autoOne(rec, pick.item, st); if (!pick.list.length) autoQ.delete(id);\n'],
+    ['        try { await autoOne(rec, pick.item, st); } finally { autoInflight.delete(id); }\n', '        try { await autoOne(rec, pick.item, st); } finally { autoInflight.delete(id); } if (!pick.list.length) autoQ.delete(id);\n'],
   ], 'the queue replaced'), 'red', { red: true });
   ok(m3r.files.length < 3, 'RED (this tip: the queue REPLACED at an enqueue, the runner deleting the new one when its old one empties): the files handed meanwhile are dropped', m3r);
   // r7334 N2 — A FAILING FILE: counted, folded only at an ARRIVAL, three by itself and it waits for a person (its tile says so)
@@ -542,6 +579,74 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     'r7334 N2: a body that always breaks — asked ONCE; a sync page with no fresh record asks nothing; each ARRIVAL asks once more; at the THIRD failure it waits for a person, its tile says so', c1);
   const c2 = await failScene(copyOf([['if (rec) autoStarts(rec, { fresh });', 'if (rec) autoStarts(rec, { fresh: true });']], 'a fold at every page'), 'red');
   ok(c2.sync >= 2, 'RED (this tip: the retry folded at every page of the timed sync): the failing file asked again with no arrival — a vendor call by a timer', c2);
+  // r7437 (1) — EVERY TURN OF THE WORKER's LOOP EITHER AWAITS OR LEAVES: a queued file (the floor HOLDS), the account switched OFF by its
+  // own door, its wait past, a kick — the worker returns. Both runs on a copy that only COUNTS the loop's turns and leaves at 20 000 (the
+  // red spins without a wait; the bound ends it — the suite never hangs)
+  const TURNS = ["  async function autoRun() {\n    for (;;) {\n      if (stopped) return;\n", "  async function autoRun() {\n    for (;;) {\n      globalThis.__autoTurns = (globalThis.__autoTurns || 0) + 1;\n      if (globalThis.__autoTurns > 20000) { globalThis.__autoSpun = true; return; }   // the leg's TURN BOUND\n      if (stopped) return;\n"];
+  const READY_NOW = "      const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });\n";
+  const offScene = async (E0, tag) => {
+    const clock = { skew: 0 };
+    const R = await rig(`off-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, clock });   // the seams HOLD: the file stays queued, paused
+    await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.queued === 1); });
+    await R.eng.setEnabled('pics', false);   // the person switches the account off (its own door)
+    clock.skew += 3600e3;   // its wait long past
+    globalThis.__autoTurns = 0; delete globalThis.__autoSpun;
+    R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 5 }), { by: 'keep' });   // a kick
+    let yielded = false; setTimeout(() => { yielded = true; }, 0);
+    await sleep(60);
+    const out = { turns: globalThis.__autoTurns, spun: !!globalThis.__autoSpun, yielded, queued: R.eng.autoView('pics').queued, calls: R.W.calls.length };
+    stop(R);
+    return out;
+  };
+  const off1 = await offScene(copyOf([TURNS], 'the turns counted'), 'own');
+  ok(!off1.spun && off1.turns >= 1 && off1.turns <= 3 && off1.yielded && off1.queued === 1 && off1.calls === 0, 'r7437 (1): an account switched OFF is not «ready» — the kicked worker RETURNS at once (a turn or two), its one queue object kept for a re-enable, nothing asked', off1);
+  const off2 = await offScene(copyOf([TURNS, [READY_NOW, "      const t = now(), ready = [...autoQ.keys()].filter((id) => { const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });\n"]], 'the off account ready'), 'red');
+  ok(off2.spun && off2.turns > 20000, 'RED (this tip: an account that is off is «ready» and its turn says «continue» before any wait): the loop turns 20 000 times without leaving — the hub\'s loop held for ever', off2);
+  // r7437 (2) — THE FILE IN FLIGHT IS IN THE SHADOW: its body held, the hub restarts; the restart's START owes it, its pass fetches it
+  const flightScene = async (E0, tag) => {
+    const gate = new Promise(() => {});   // the first life's body never answers: it is IN FLIGHT when the hub stops
+    const R1 = await rig(`flight-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32, gate }], { E0, seams: OPEN, autoKeep: DONE });
+    await settle(() => R1.W.calls.length >= 1);
+    await sleep(40);
+    const shadow = (R1.keepOf() || {}).queued || null;
+    stop(R1);
+    const R2 = await rig(`flight-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: {} });
+    await settle(() => R2.W.calls.length >= 1 || (R2.eng.startedCount() >= 1 && !(keepNow(R2) || {}).owed && !(keepNow(R2) || {}).pass && R2.W.pages === 0), 800);
+    await sleep(60);
+    const out = { shadow, calls: R2.W.calls.slice(), pages: R2.W.pages };
+    stop(R2);
+    return out;
+  };
+  const fl1 = await flightScene(ENG, 'own');
+  ok(fl1.shadow && fl1.shadow.from === SPEC0.msgAt && JSON.stringify(fl1.calls) === '["f0"]', 'r7437 (2): a file IN FLIGHT stays in the shadow until its end is folded — a restart inside its fetch owes it, and the restart\'s pass fetches it', fl1);
+  const fl2 = await flightScene(copyOf([
+    ["    const s = keepEvent(rec, { t: 'shadow', span: AA.shadowOf(autoQOf(rec.id), autoAsideOf(rec.id), autoInflight.get(rec.id) || null) });\n", "    const s = keepEvent(rec, { t: 'shadow', span: AA.spanOfItems(autoQOf(rec.id), autoAsideOf(rec.id)) });\n"],
+    ["        autoInflight.set(id, pick.item);", "        autoShadow(rec); autoInflight.set(id, pick.item);"],
+  ], 'the shadow without the flight'), 'red');
+  ok(fl2.shadow === null && fl2.calls.length === 0, 'RED (this tip: the shadow written at the pick, without the file in flight): the restart owes nothing — the file is in nothing, never fetched by itself again, and nothing says so', fl2);
+  // r7437 (7) — THE ASIDE's SMALLEST NEED FIRST: two files of unstated size cut by a low disk, the first after 3 MB, the second after 1 MB;
+  // room above the floor by 2 MB — the second's one more try is asked though the first (the aside's head) is held
+  const asideScene = async (E0, tag, { red = false } = {}) => {
+    const clock = { skew: 0 }, disk = { free: FL + 10 * MB }, needs = [];
+    const floorHold = async ({ need = 0 } = {}) => { needs.push(Number(need) || 0); return disk.free - (Number(need) || 0) < FL ? { why: 'low', free: disk.free, floor: FL } : null; };
+    const R = await rig(`aside-${tag}`, [{ name: 'big.bin', stated: null, real: 4 * MB, enospcAt: 3 * MB, enospcTimes: 1 }, { name: 'small.bin', stated: null, real: 2 * MB, enospcAt: 1 * MB, enospcTimes: 1 }], { E0, mb: -1, streamed: true, clock, seams: { floorHold, share: () => null } });
+    const kick = async (ms) => { clock.skew += ms; R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 5 }), { by: 'keep' }); await sleep(120); };
+    await settle(() => R.eng.autoView('pics').aside === 1);   // the first cut after 3 MB: set aside, the account paused
+    disk.free = FL + 2 * MB; await kick(7 * 60e3);   // the first held (needs 3 MB + 1); the second's first try, cut after 1 MB
+    await settle(() => R.eng.autoView('pics').aside === 2);
+    const order = R.W.calls.slice(), mark = needs.length;
+    await kick(30 * 60e3);
+    const f1 = () => R.W.calls.filter((x) => x === 'f1').length;
+    await settle(() => (red ? needs.slice(mark).some((n) => n > 2 * MB) : f1() >= 2), 800);   // the second asked again — or (the red's own fact) the floor asked for the head's need
+    await sleep(60);
+    const out = { order, f1: f1(), f0: R.W.calls.filter((x) => x === 'f0').length, aside: R.eng.autoView('pics').aside };
+    stop(R);
+    return out;
+  };
+  const as1 = await asideScene(ENG, 'own');
+  ok(JSON.stringify(as1.order) === '["f0","f1"]' && as1.f1 === 2 && as1.f0 === 1 && as1.aside === 1, 'r7437 (7): the aside\'s SMALLEST need is asked first — the 1 MB cut\'s one more try goes with 2 MB of room, the 3 MB cut (the head) still held', as1);
+  const as2 = await asideScene(copyOf([["          const item = list === autoQOf(id) ? list[0] : AA.asidePick(list);\n", "          const item = list[0];\n"]], 'the aside\'s head only'), 'red', { red: true });
+  ok(JSON.stringify(as2.order) === '["f0","f1"]' && as2.f1 === 1, 'RED (this tip: the aside\'s head only): the held head stops the smaller entry behind it, though there is room for it', as2);
   // r7336 (1) — A STATE OF ANOTHER VERSION: read as none, the whole history owed once, SAID once in the journal
   const foreign = async () => {
     const warns = [];
@@ -731,6 +836,11 @@ console.log('⑧ THE CARD\'s KEPT LINE and A TILE\'s «LARGER THAN THE SIZE» (r
   const O200 = { over: { by: 'length', bytes: 300 * MB, size: 200 * MB, at: 1 } };
   ok(over(O200) === 'Larger than 200 MB — fetched when you open it' && over({ over: { by: 'cut', bytes: 2049 * MB, size: 2048 * MB, at: 1 } }) === 'Larger than 2 GB — fetched when you open it' && over({ over: { by: 'cut', bytes: 9, at: 1 } }) === 'Larger than the size fetched by itself — fetched when you open it',
     'a tile found larger than the size: the size it was found under (keptState.over.size), never today\'s setting', [over(O200)]);
+  const STOP150 = { over: { by: 'failures', n: 2, tries: 1, stopped: true, bytes: 150 * MB, size: 200 * MB, max: 100 * MB, at: 1 } };
+  ok(over(STOP150) === 'Larger than 100 MB — more than this connection can fetch' && over({ over: { ...STOP150.over, max: undefined } }) === 'Not fetched by itself (it failed 3 times) — fetched when you open it' && over({ over: { by: 'disk', stopped: true, received: 120 * MB, tries: 2, max: 100 * MB, at: 1 } }) === 'Larger than 100 MB — more than this connection can fetch' && over({ over: { ...STOP150.over, stopped: false } }) === '',
+    'r7437 (7): THE SIZE CHECK FIRST — a stopped find of tries by itself whose known size (its stated length, or what a cut received) is over a BOUNDED open says «more than this connection can fetch», never «fetched when you open it»; unbounded, its words count the file\'s ONE total (2 failures + 1 cut = 3)', [over(STOP150)]);
+  const CCR = MUT.load('src/channel-caps.js', anchored(fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8'), "  if ((o.by === 'failures' || o.by === 'disk') && !o.stopped) return '';\n", "  if (o.by === 'failures' || o.by === 'disk') return !o.stopped ? '' : o.by === 'failures' ? t('Not fetched by itself (it failed {n} times) — fetched when you open it', { n: num(o.n) || 3 }) : t('Not fetched by itself (the disk was low) — fetched when you open it');\n", 'the words before the size check'), 'caps-order');
+  ok(CCR.overSizeText(STOP150) === 'Not fetched by itself (it failed 2 times) — fetched when you open it', 'RED (this tip: the tries\' words before the size check): a 150 MB file the open refuses is promised «fetched when you open it»', CCR.overSizeText(STOP150));
   ok([null, {}, { over: null }, { ...O200, kept: { bytes: 9, at: 2 } }, { ...O200, gone: { status: 404, at: 2 } }].every((k) => over(k) === ''), 'no such word once the file is kept (a person\'s open fetched it), when its platform no longer serves it (unit 1\'s own word), or with no find');
   for (const [d, name] of [[ZH, 'zh'], [JA, 'ja']]) {
     const out = [kept(1234, 3.2 * GB, mkT(d)), kept(1, 5 * MB, mkT(d)), over(O200, mkT(d)), over({ over: { by: 'cut', bytes: 9, at: 1 } }, mkT(d))];

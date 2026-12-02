@@ -6436,6 +6436,7 @@ function create(deps = {}) {
   // The finds are written on unit 1's record (store.files.mark) and never paid twice. Started ONLY by a stored message or by the keep
   // pass's two starts — never by a timer of its own: a «slow down» or the floor's pause RESUMES the queue a stored message filled.
   const autoQ = new Map(), autoAside = new Map(), autoSt = new Map();   // adapterId → its ONE queue object · its ASIDE (files a low disk cut) · its worker state
+  const autoInflight = new Map();   // r7437 (2): adapterId → the file IN FLIGHT (picked, its end not yet folded) — part of the shadow
   const autoQMax = AA.QUEUE_MAX;   // the queue's ONE bound: what it holds, and where the keep pass yields to live work (half of it)
   let autoBusy = false, autoWake = null, autoWakeAt = 0;
   const autoStOf = (id) => { let x = autoSt.get(id); if (!x) { x = { paused: null, slowUntil: 0, waitCode: null, said: false, lowUntil: 0, lowWaits: 0, holdWaits: 0 }; autoSt.set(id, x); } return x; };
@@ -6457,10 +6458,12 @@ function create(deps = {}) {
     if (asks.take) autoKeepKick();
     return state;
   }
-  /** the queue's SHADOW, derived from the one queue object and its aside in the same turn as their change; a pass that yielded to live
-   *  work goes on once the queue is under half its bound */
+  /** the queue's SHADOW, derived from the one queue object, its aside and the file in flight (r7437 (2): a file is in the shadow from its
+   *  pick until its end is folded — a start of the hub inside a fetch owes it again) in the same turn as their change; written only when
+   *  the span CHANGES (keepEvent): at a handed batch, and at most once a file's end (a pick moves a file from the queue to the flight,
+   *  the span stands). A pass that yielded to live work goes on once the queue is under half its bound */
   function autoShadow(rec) {
-    const s = keepEvent(rec, { t: 'shadow', span: AA.spanOfItems(autoQOf(rec.id), autoAsideOf(rec.id)) });
+    const s = keepEvent(rec, { t: 'shadow', span: AA.shadowOf(autoQOf(rec.id), autoAsideOf(rec.id), autoInflight.get(rec.id) || null) });
     if (s && s.pass && autoQOf(rec.id).length < autoQMax / 2) autoKeepKick();
     return s;
   }
@@ -6495,7 +6498,8 @@ function create(deps = {}) {
     const items = [];
     for (const r0 of Array.isArray(records) ? records : []) for (const a of (r0 && Array.isArray(r0.attachments) ? r0.attachments : [])) {
       if (!a || !a.id || a.role === 'body' || !r0.vendorId) continue;   // never the formatted BODY (§25)
-      items.push({ account: String(adapterId), conv: String(convId), msg: String(r0.vendorId), att: String(a.id), msgAt: Number.isFinite(Number(r0.at)) ? Number(r0.at) : null, stated: a.bytes == null ? null : Number(a.bytes), by });
+      if (!(Number(r0.at) > 0)) continue;   // r7437 (6): a file's place is its message's time — a stored record always has one (makeRecord refuses one without)
+      items.push({ account: String(adapterId), conv: String(convId), msg: String(r0.vendorId), att: String(a.id), msgAt: Number(r0.at), stated: a.bytes == null ? null : Number(a.bytes), by });
     }
     if (!items.length) return { queued: 0, dropped: 0 };
     const q = AA.enqueueInto(autoQOf(adapterId), items, autoQMax);
@@ -6525,16 +6529,19 @@ function create(deps = {}) {
   async function autoRun() {
     for (;;) {
       if (stopped) return;
-      const t = now(), ready = [...autoQ.keys()].filter((id) => { const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });
+      // r7437 (1): EVERY TURN OF THIS LOOP EITHER AWAITS OR LEAVES — an account that is switched off or gone is not READY (its one queue
+      // object stays for a re-enable; enabling it runs its sync, whose append kicks this worker), so no turn reaches «continue» before a wait
+      const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });
       if (!ready.length) { const waits = [...autoSt.values()].flatMap((x) => [x.slowUntil, x.lowUntil]).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
       for (const id of ready) {
         const rec = autoRecOf(id), st = autoStOf(id);
         if (!rec || rec.enabled === false) continue;
-        // the ASIDE's head first (a file a low disk cut: its one more try needs room above the floor greater than what it got), then the
-        // queue's head — a held aside never stops the account's other files (r7334 N4)
+        // the ASIDE first (a file a low disk cut: its one more try needs room above the floor greater than what it got) — its SMALLEST need
+        // (r7437 (7): a smaller entry behind a held one is tried when there is room for it) — then the queue's head; a held aside never
+        // stops the account's other files (r7334 N4)
         let pick = null, hold = null;
         for (const list of [autoAsideOf(id), autoQOf(id)]) {
-          const item = list[0];
+          const item = list === autoQOf(id) ? list[0] : AA.asidePick(list);
           if (!item) continue;
           const h = await seamFloor({ need: item.need ?? AA.needOf(item.stated, autoSetting(), { memoryMax: autoMemoryMax(rec) }) });
           if (!h) { pick = { list, item }; break; }
@@ -6549,11 +6556,11 @@ function create(deps = {}) {
         const i = pick.list.indexOf(pick.item);   // the LIVE object, after the wait
         if (i < 0) continue;
         pick.list.splice(i, 1);
-        autoShadow(rec);
+        autoInflight.set(id, pick.item);   // r7437 (2): IN FLIGHT — in the shadow until its end is folded (the span stands: no write here)
         const said2 = autoCardKey(id);
-        await autoOne(rec, pick.item, st);
+        try { await autoOne(rec, pick.item, st); } finally { autoInflight.delete(id); }
         if (!stopped && autoCardKey(id) !== said2) notify([]);   // waiting on the vendor, the disk's stop, or their end: pushed when the card's words change
-        autoShadow(rec);
+        autoShadow(rec);   // its END folded (kept, a find, a retry, back in the queue or aside): the shadow written once, if it changed
       }
     }
   }
@@ -6584,7 +6591,7 @@ function create(deps = {}) {
       // at most ONE more try, set ASIDE (the account's other files go on) until the floor shows room above it greater than what it got;
       // past its tries, or with the aside full (ASIDE_MAX), it is a find whose tile says so — only a person's open or a raise asks again
       const aside = autoAsideOf(rec.id);
-      const f = AA.diskFind(record && record.over, r.received ?? 0, AA.boundOf(size), now(), { full: aside.length >= AA.ASIDE_MAX });
+      const f = AA.diskFind(record && record.over, r.received ?? 0, AA.boundOf(size), now(), { full: aside.length >= AA.ASIDE_MAX, stated: it.stated });
       await autoMark(spec, f);
       st.paused = box.hold || (await seamFloor({ need })) || { why: 'low' };
       st.lowUntil = now() + AA.wakeAfter(st.lowWaits); st.lowWaits++;
@@ -6598,7 +6605,7 @@ function create(deps = {}) {
     // remembered refusal) is COUNTED on its record — at FAIL_MAX (3) by itself it is a find, its tile says so, and only a person's open
     // or a raise asks again; below it a RETRY, folded at the next fresh arrival only
     if (!['not-found', 'recalled', 'account-changed'].includes(code)) {
-      const f = AA.failFind(record && record.over, round, AA.boundOf(size), now());
+      const f = AA.failFind(record && record.over, round, AA.boundOf(size), now(), { stated: it.stated });
       await autoMark(spec, f);
       if (!f.over.stopped) keepEvent(rec, { t: 'fail', at: it.msgAt });
     }
@@ -6789,7 +6796,21 @@ function create(deps = {}) {
     // the door's answers, worded as this route's (a cut by the caller's bound; a held room — the disk; a purge meanwhile; a name of another)
     let openHeld = null;   // the open floor's last answer (its two numbers, said in the refusal)
     let got = 0;   // r7334 N4: the bytes a fetch BY ITSELF received before a low disk cut it
-    const tallied = (stream) => (by === 'auto' ? (async function* tally() { for await (const c of stream) { got += c.length; yield c; } })() : stream);
+    // r7437 (4): the tally WRAPS the vendor's body — and forwards its END (the door ends the body it was handed on every way out): a
+    // wrapper that STARTED ends through its own loop (return() closes the body's iterator: a web body cancelled, a Node stream destroyed);
+    // one the door NEVER started reading (room held at its first ask, a purge, a temp the disk refused) ends the vendor's body itself
+    const tallied = (stream) => {
+      if (by !== 'auto') return stream;
+      let started = false;
+      const it = (async function* tally() { started = true; for await (const c of stream) { got += c.length; yield c; } })();
+      it.cancel = async () => {
+        const wasStarted = started;
+        await it.return();
+        if (!wasStarted && stream && typeof stream.cancel === 'function') await stream.cancel();
+        else if (!wasStarted && stream && typeof stream.destroy === 'function') stream.destroy();
+      };
+      return it;
+    };
     const roomUse = room || (by === 'owner' && seamOpenHold ? async () => { openHeld = await seamOpenHold(); return !openHeld; } : null);
     const keepInto = async (spec, stream, source) => {
       let L;
