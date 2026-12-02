@@ -86,6 +86,7 @@ const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.header
 const { pressBearer, pressOf, isPress } = require('../write-origin.js');   // lane owner-press-attended: the hand-over is an ATTENDED door — no bearer of any kind
 const HANDOVER_MAX_ENTRIES = 30;       // conversation-deliver's STASH_CAP — every entry in one message
 const HANDOVER_MAX_BYTES = 12 * 1024;
+const CLAIM_LAND_MS = 3000;   // B-574d U3b (主开发 r7856, R2): how long a hand-over's post waits OFF the loop for its claim's landing
 const HANDOVER_LAND_MS = 20000;   // the census cure (finding 11): how long a hand-over's reply waits for its drained job notices to land
 /** How long a delivered hand-over's originals are remembered for a frame that comes back. The wrapper's DELIVERY
  *  verdict lands within the ladder's SETTLE_TTL_MS (120 s) — but a frame QUEUED behind a running turn (the steer
@@ -111,7 +112,7 @@ const GROUP_LATE_MS = 60 * 1000;
  *  does not export (it is on create()'s result), so every press in production was refused «not wired». An unwired door refuses,
  *  and says so once (scripts/test-spend-paths §2c: every injected guard is passed at every construction site). */
 
-function create({ activeSessions, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), holdBoundMs = null, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS } = {}) {
+function create({ activeSessions, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), holdBoundMs = null, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
   const cidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const jobsReady = () => { try { const jm = getJobs(); return jm && typeof jm.peekNotifs === 'function' ? jm : null; } catch { return null; } };
   let seq = 0;
@@ -744,6 +745,9 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
       // not ⇒ the reply says so (finishes-on-landing) and the record of delivery is written at their landing — never «delivered»
       // over a drain the disk does not hold (a kill would hand the same notices over again)
       const out = { ok: true, id, delivered: tookMsg.length + tookJobs.length, held, lane: r.lane || null, steered: r.steered === true, remaining: S.summarize(entriesOf(cid)) };
+      // U3b: the LIST's drain is handed (the loop never waits on it) and NOT waited for here — the record of delivery is written at once,
+      // as before: a later hand-over's record on disk is what lets the start's put-back skip what it delivered while the list refused
+      // (r6893); a kill before the drain lands delivers its entries again at the next start — a duplicate, never a loss (said)
       if (tookJobs.length && tookJobs.landed === false && typeof jm.whenNotifsLanded === 'function') {
         // the writer's own bound answers; a timer of our own beside it (a writer that never answers a bound never holds the reply for good;
         // NOT unref'd: the reply is awaited — an unref'd timer let a process with nothing else alive end with the hand-over unanswered)
@@ -760,6 +764,18 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     }
   }
 
+  /** B-574d U3b (lane lg-store-writes, 主开发 r7856): THE CLAIM IS HANDED to the store writer — the loop never waits on it — and THE POST
+   *  WAITS OFF THE LOOP for its landing, bounded (R2: claimLandMs, 3 s): the stamp is on disk before the frame leaves (verify r2). Not on
+   *  disk by the bound (a slow storage, a failed write, the list held): said as a claim that could not be written always was, and the post
+   *  goes on — a crash before it lands delivers the entries again at the next start: a duplicate, never a loss. → landed */
+  async function claimLanded(cid, id, prep) {
+    const d = prep && prep.d;
+    if (!prep || !prep.shownStashed || !prep.shownStashed.length || !d || typeof d.whenStashOnDisk !== 'function') return true;
+    let ok = false;
+    try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
+    if (!ok) { const k = prep.shownStashed.length; log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${k} entr${k === 1 ? 'y' : 'ies'}) is not on disk within ${Math.round(claimLandMs / 100) / 10} s — held in memory, the post goes on; a crash before it lands re-delivers them`); }
+    return ok;
+  }
   async function handOverNow(s, cid, id, { auto = false, pressed = null } = {}) {
     const prep = prepareHandOver(cid, id);
     if (!prep.ok) return prep;
@@ -774,6 +790,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     // r2: the ATTENDED reason only on the door's press (write-origin isPress) — a hand-over nobody pressed is the gated twin
     const { d } = prep;
     try {
+      await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims
       let r = null;
       const cardText = S.handoverCardText(n, text, { why: prep.why });   // 2026-09-28: the card carries the notices behind an expander (handoverFacts), not the count alone; R4: its head says why they waited
       try {
@@ -836,6 +853,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
       : `This conversation had been ended. VibeSpace resumed it to hand you the ${prep.n} notice(s) that were waiting (hand-over ${id}):\n\n${prep.text}${tail ? '\n\n' + tail : ''}`;
     const { d } = prep;
     try {
+      await claimLanded(cid, id, prep);   // U3b: the resumed conversation's post waits for its claim the same way (off the loop, bounded)
       let r = null;
       const cardText = prep.bare ? String(card || lead || '') : S.handoverCardText(prep.n, prep.text, { why: prep.why });
       const fromName = (prep.bare && from) || FROM_NAME;   // a bare wake's card is the message that woke it (the design: «shows the … message card that woke it»)

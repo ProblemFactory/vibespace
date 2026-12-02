@@ -48,13 +48,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // THE PLACED FAULTS: a rename onto one of FAIL throws EIO; the record's temp write stalls STALL_MS first when SLOW is set; every rename
 // attempt of the two files is written down with the loop TURN it ran in (a setImmediate ticker counts the turns)
-const FAIL = new Set(); let SLOW = 0;
+// U3b (主开发 r7856 / r7888): msg-stash.json is the STORE WRITER's — written on its own thread (the stand-in thread of
+// scripts/fixtures/store-stand-writer.cjs, the REAL writeJob), its placed refusal that thread's; the LIST's ATTEMPT is written down in the
+// loop turn its answer reaches the main thread (the writer's settle: the deliver's own «persist failed» line) — the record's rename as before
 const STASH = 'msg-stash.json', MEMO = 'stash-handover.json';
+const SWM = require(path.join(REPO, 'src/store-writer.js'));
+const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));
+const FAIL = new (class extends Set { add(b) { if (b === STASH) STAND.failOn(STASH, true); return super.add(b); } delete(b) { if (b === STASH) STAND.failOn(STASH, false); return super.delete(b); } })(); let SLOW = 0;
 const SAB = new Int32Array(new SharedArrayBuffer(4));
 let turn = 0, ticking = false; const tick = () => { turn++; if (ticking) setImmediate(tick); };
 const ATTEMPTS = [];
 { const rn = fs.renameSync, wf = fs.writeFileSync;
-  fs.renameSync = function (from, to, ...a) { const b = path.basename(String(to)); if (b === STASH || b === MEMO) ATTEMPTS.push({ file: b, turn }); if (FAIL.has(b)) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); };
+  fs.renameSync = function (from, to, ...a) { const b = path.basename(String(to)); if (b === MEMO) ATTEMPTS.push({ file: b, turn }); if (FAIL.has(b) && b !== STASH) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); };
   fs.writeFileSync = function (p, ...a) { if (SLOW && path.basename(String(p)) === MEMO + '.tmp') Atomics.wait(SAB, 0, 0, SLOW); return wf.call(this, p, ...a); }; }
 
 const T0 = Date.UTC(2026, 11, 1, 9, 0);   // made up
@@ -64,8 +69,9 @@ let seq = 0;
 function rig({ S = SH, holdBoundMs = null, dir = null } = {}) {
   const dataDir = dir || path.join(ROOT, `w-${++seq}`); fs.mkdirSync(dataDir, { recursive: true });
   const sessions = new Map(), live = new Set(), posts = [], said = [];
-  const deliver = DELIVER.create({
-    dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock: { now: () => T0, setTimeout: () => ({}), clearTimeout: () => { } }, log: () => { }, renderBatch: AR.renderMsgStash,
+  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
+  const deliver = DELIVER.create({ writer,
+    dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock: { now: () => T0, setTimeout: () => ({}), clearTimeout: () => { } }, log: (...a) => { if (/stash persist failed/.test(a.join(' '))) ATTEMPTS.push({ file: STASH, turn }); }, renderBatch: AR.renderMsgStash,
     peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
     authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { },
@@ -77,12 +83,12 @@ function rig({ S = SH, holdBoundMs = null, dir = null } = {}) {
   const goLive = (cid) => { live.add(cid); sessions.set('w-' + cid, { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }); };
   /** the next retry the record's clock armed (its delay), run by hand */
   const runRetry = () => { const t = clock.shift(); if (!t) return null; t.fn(); return t.ms; };
-  return { deliver, view, posts, said, clock, goLive, runRetry, dataDir };
+  return { deliver, view, posts, said, clock, goLive, runRetry, dataDir, kill: () => { try { writer.stop(); } catch { } } };
 }
 /** a hand-over of one message on a live conversation — its record of delivery is the write under test */
 const handOver = async (r, n) => { const cid = cidOf(n); r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up message ${n}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post: ' + JSON.stringify(h).slice(0, 160)); return cid; };
 /** a hand-over of THREE on a live conversation and its posted frame — then the frame handed back is restored by `echo()` */
-const handOver3 = async (r, n) => { const cid = cidOf(n); for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${n}-${i}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post: ' + JSON.stringify(h).slice(0, 160)); return { cid, frame: r.posts[r.posts.length - 1].text }; };
+const handOver3 = async (r, n) => { const cid = cidOf(n); for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${n}-${i}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post: ' + JSON.stringify(h).slice(0, 160)); await r.deliver.whenStashOnDisk({ timeoutMs: 5000 }); /* U3b: its drain handed — landed before a placed refusal */ return { cid, frame: r.posts[r.posts.length - 1].text }; };
 const backIn = (r, cid, n) => [0, 1, 2].map((i) => r.deliver.stashEntries(cid).filter((e) => e && String(e.text || '').includes(`a made-up original ${n}-${i}`)).length);
 const putBackLine = (r) => r.said.find((l) => /restore.* landed in the list/.test(l)) || '';
 const records = (dir) => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(dir, MEMO), 'utf8'))).length; } catch { return 0; } };
@@ -205,7 +211,7 @@ console.log('R7 the record heals on its clock while the list still refuses — a
     r.runRetry();   // the record's retry, from the captured clock — the list's last write failed, so it waits for the list's next attempt
     r.deliver.stashFor(cidOf(10), { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up message whose write fails' });
     await sleep(30);
-    FAIL.delete(STASH);
+    r.kill(); FAIL.delete(STASH);   // the KILL first: the first process's writer never lands its retry after it
     let owedOnDisk = 0; try { owedOnDisk = Object.values(JSON.parse(fs.readFileSync(path.join(r.dataDir, MEMO), 'utf8'))).filter((x) => x && x.msgOwed && x.msg && x.msg.length === 3).length; } catch { owedOnDisk = 0; }
     const r2 = rig({ dir: r.dataDir }); await sleep(40);   // the KILL: a new process over the same folder
     return { k, armed, owedOnDisk, back: backIn(r2, cid, 9), line: putBackLine(r2) };
@@ -221,7 +227,7 @@ console.log('R8 the start\'s line counts what was really pushed');
 {
   const run = async (S, tag) => {
     const r = rig({ S }), { cid, frame } = await handOver3(r, 11);
-    FAIL.add(STASH); try { r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { FAIL.delete(STASH); }   // the record owes three, on disk
+    FAIL.add(STASH); try { r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { r.kill(); FAIL.delete(STASH); }   // the record owes three, on disk; the KILL before the refusal goes
     const rec = Object.values(JSON.parse(fs.readFileSync(path.join(r.dataDir, MEMO), 'utf8'))).find((x) => x && x.msgOwed);
     const one = rec && rec.msg && rec.msg[0];
     fs.writeFileSync(path.join(r.dataDir, STASH), JSON.stringify({ [cid]: [one] }));   // the list already holds ONE of the owed ids

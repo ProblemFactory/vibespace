@@ -24,6 +24,15 @@
 //      already in the list — none twice. RED: the release's restore by object identity alone (each twice)
 //   H3 (r6893) a LATER hand-over delivered the restored originals from memory (the list still refused), then a kill: the start's
 //      put-back skips each (its id stands in that later record, not restored). RED: the put-back without that skip (each again)
+// U3b (主开发 r7856 / r7888): THE DRAIN AND THE HAND-OVER PRESS LEAVE THE LOOP — msg-stash.json is the store writer's on every road (here its
+// stand-in thread, the REAL writeJob, a placed hold or refusal of its write that thread's):
+//   D1 the loop's own writes of the list: 0 at a drain, 0 at a press (the record of delivery's one stays: U3a's own write, in place).
+//      RED: the release's in-place writes — 1 and 2
+//   D2 a slow write placed: the press posts only once its claim is ON DISK (the file at the post holds every entry stamped).
+//      RED: a post not waiting for its claim — the frame leaves with no stamp on disk
+//   D3 the claim's wait is BOUNDED (100 ms here, 3 s in the hub): held past it, the post goes on, said once. RED: an unbounded wait
+//   D4 a step waiting on the list's landing (U1's law 4) runs at the landing of the state owed AT ITS CALL — never at an older write
+//      still in flight. RED: the next landing, whatever it holds (a copy let go there is in neither file at a kill)
 // SAID, NOT A LEG: a fallen park entry gets a NEW id in the list, so the list landed + the park's leave not yet + a kill = twice (the
 // release's own window); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
@@ -51,31 +60,41 @@ const MARK = (n) => `globalThis.__dlordPlant && globalThis.__dlordPlant(${JSON.s
 const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`NOTE ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read (${witness}; 主开发 r5135 law 1)`); return true; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// THE PLACED REFUSAL: a rename onto one of these files throws EIO (the write that fails); nothing else of the file system is touched
-const FAIL = new Set();
-{ const rn = fs.renameSync; fs.renameSync = function (from, to, ...a) { if (FAIL.has(path.basename(String(to)))) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); }; }
+// THE PLACED REFUSAL: a rename onto one of these files throws EIO (the write that fails); nothing else of the file system is touched.
+// U3b (主开发 r7856 / r7888): msg-stash.json is the STORE WRITER's — written on its own thread (here the stand-in thread of
+// scripts/fixtures/store-stand-writer.cjs, running the REAL writeJob): its placed refusal is that thread's (EIO), its placed hold too; the
+// park and the hand-over memory are still written in place — their refusal is the rename's, as before. Every main-thread rename is
+// counted by its file (D1: the loop's own writes)
 const STASH = 'msg-stash.json', PARK = 'msg-retry.json', MEMO = 'stash-handover.json';
+const SWM = require(path.join(REPO, 'src/store-writer.js'));
+const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));
+const FAIL = new (class extends Set { add(b) { if (b === STASH) STAND.failOn(STASH, true); return super.add(b); } delete(b) { if (b === STASH) STAND.failOn(STASH, false); return super.delete(b); } })();
+const RENAMES = new Map();
+{ const rn = fs.renameSync; fs.renameSync = function (from, to, ...a) { const b = path.basename(String(to)); RENAMES.set(b, (RENAMES.get(b) || 0) + 1); if (FAIL.has(b) && b !== STASH) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); }; }
 
 const T0 = Date.UTC(2026, 10, 30, 12, 0);   // made up
 const cidOf = (n) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let seq = 0;
 const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d; };
 /** one process's delivery over `dataDir` (the REAL modules, or copies): the list, the park and the hand-over memory */
-function rig(dataDir, { D = DELIVER, S = SH } = {}) {
+function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined } = {}) {
   const c = { now: T0 };
+  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
   const retryClock = { now: () => c.now, setTimeout: () => ({}), clearTimeout: () => { } };
   const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [];
   const deliver = D.create({
     dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log: (...a) => logs.push(a.join(' ')), renderBatch: AR.renderMsgStash,
-    peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
+    peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text, listAtPost: readJson(dataDir, STASH) }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
-    authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { },
+    authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { }, writer,
   });
-  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir });
+  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, ...(claimLandMs != null ? { claimLandMs } : {}), log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir });
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
   const goLive = (cid) => { live.add(cid); const s = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }; sessions.set('w-' + cid, s); return s; };
-  return { deliver, view, posts, logs, said, goLive, c };
+  return { deliver, view, posts, logs, said, goLive, c, writer, kill: () => { try { writer.stop(); } catch { } } };
 }
+/** THE KILL of a process: its writer stopped — nothing it still owes lands after (a new rig over the same folder is the next start) */
+const kill = (r) => { if (r) r.kill(); };
 const readJson = (dir, f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
 /** how many entries of a store FILE (by conversation) carry `needle` in their text */
 const onDisk = (dir, f, cid, needle) => { const j = readJson(dir, f); const q = j && Array.isArray(j[cid]) ? j[cid] : []; return q.filter((e) => e && String(e.text || '').includes(needle)).length; };
@@ -98,11 +117,12 @@ console.log('O1 a park entry falls while the list\'s write fails — the park ke
 {
   const run = async (D, tag) => {
     const dir = dirOf(tag), C = cidOf(1); plantPark(dir, C);
-    FAIL.add(STASH); let r1 = null;
-    try { r1 = rig(dir, { D }); await sweep(r1, C); } finally { FAIL.delete(STASH); }
-    const before = { park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P), parkMem: r1.deliver.retryCount(C) };
-    const r2 = rig(dir); await sweep(r2, C);   // the KILL: a new process over the same folder
-    return { ...before, after: inList(r2, C, NEEDLE_P), afterDisk: onDisk(dir, STASH, C, NEEDLE_P) };
+    FAIL.add(STASH); let r1 = null, before = null;
+    try { r1 = rig(dir, { D }); await sweep(r1, C); before = { park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P), parkMem: r1.deliver.retryCount(C) }; }
+    finally { kill(r1); FAIL.delete(STASH); }   // the KILL first: the first process's writer never lands its retry after it
+    const r2 = rig(dir); await sweep(r2, C);   // a new process over the same folder
+    const out = { ...before, after: inList(r2, C, NEEDLE_P), afterDisk: onDisk(dir, STASH, C, NEEDLE_P) };
+    kill(r2); return out;
   };
   const o1 = await run(DELIVER, 'o1');
   ok(o1.park === 1 && o1.list === 0 && o1.parkMem === 0 && o1.after === 1 && o1.afterDisk === 1, `O1 THE FALL, THE LIST REFUSED: out of the park's memory (${o1.parkMem}) but its FILE keeps it (${o1.park}) while the list's file lacks it (${o1.list}); killed, the next start holds it ONCE (${o1.after} in the list, ${o1.afterDisk} on disk)`, o1);
@@ -120,6 +140,7 @@ console.log('O2 the list lands later — the park\'s copy leaves then');
   r.deliver.stashFor(X, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up message that makes the list land' });
   await sleep(20);
   const o2 = { heldBefore: held, park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P) };
+  kill(r);
   ok(o2.heldBefore === 1 && o2.park === 0 && o2.list === 1, `O2 THE LIST's LATER LANDING: the park's file held the copy until then (${o2.heldBefore}), then let it go (${o2.park}); on disk once, in the list (${o2.list})`, o2);
 }
 
@@ -128,6 +149,7 @@ console.log('O3 the list lands at once — the fall as at the release');
   const dir = dirOf('o3'), C = cidOf(4); plantPark(dir, C);
   const r = rig(dir); await sweep(r, C);
   const o3 = { park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P) };
+  kill(r);
   ok(o3.park === 0 && o3.list === 1, `O3 THE LIST LANDS AT ONCE: in the list's file (${o3.list}), out of the park's (${o3.park})`, o3);
 }
 
@@ -141,7 +163,8 @@ console.log('O4 a park entry falls while the list is HELD — the park keeps its
     await sweep(r, C);
     const before = { held, park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P) };
     await r.deliver.stashReadAgain(); await sleep(20);
-    return { ...before, liftedHeld: !!r.deliver.stashHeld(), park2: onDisk(dir, PARK, C, NEEDLE_P), list2: onDisk(dir, STASH, C, NEEDLE_P) };
+    const out = { ...before, liftedHeld: !!r.deliver.stashHeld(), park2: onDisk(dir, PARK, C, NEEDLE_P), list2: onDisk(dir, STASH, C, NEEDLE_P) };
+    kill(r); return out;
   };
   const o4 = await run(DELIVER, 'o4');
   ok(o4.held && o4.park === 1 && o4.list === 0 && !o4.liftedHeld && o4.park2 === 0 && o4.list2 === 1, `O4 THE FALL, THE LIST HELD (unreadable at the start: ${o4.held}): the park's file keeps the copy (${o4.park}), the list's lacks it (${o4.list}); at the LIFT the list lands it (${o4.list2}) and the park lets it go (${o4.park2})`, o4);
@@ -151,14 +174,15 @@ console.log('O4 a park entry falls while the list is HELD — the park keeps its
 }
 
 /** a hand-over of three on a live conversation, then its frame handed back (a Stop dropped it): the restore of its originals */
-const handOverAndEcho = async (r, cid, { failStash = false } = {}) => {
+const handOverAndEcho = async (r, cid, { failStash = false, keepFail = false } = {}) => {
   for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${i}` });
   r.goLive(cid);
   const h = await r.view.handOver('w-' + cid);
   if (!h || !h.ok || !r.posts.length) throw new Error('the hand-over did not post: ' + JSON.stringify(h).slice(0, 200));
   const frame = r.posts[r.posts.length - 1].text;
+  await r.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the hand-over's drain is handed — landed before the placed refusal
   if (failStash) FAIL.add(STASH);
-  let k = 0; try { k = r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { if (failStash) FAIL.delete(STASH); }
+  let k = 0; try { k = r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { if (failStash && !keepFail) FAIL.delete(STASH); }
   return { k, frame };
 };
 const memo = (dir) => { const j = readJson(dir, MEMO) || {}; const recs = Object.values(j).filter((x) => x && typeof x === 'object'); return { owed: recs.filter((x) => x.msgOwed).length, msg: recs.reduce((a, x) => a + (Array.isArray(x.msg) ? x.msg.length : 0), 0) }; };
@@ -168,11 +192,13 @@ console.log('H1 a frame\'s originals restored while the list\'s write fails — 
 {
   const run = async (S, tag) => {
     const dir = dirOf(tag), Y = cidOf(5);
-    const r1 = rig(dir, { S }); const e = await handOverAndEcho(r1, Y, { failStash: true });
-    const m = memo(dir), listDisk = [0, 1, 2].map((i) => onDisk(dir, STASH, Y, `a made-up original ${i}`)).reduce((a, b) => a + b, 0);
-    const r2 = rig(dir); await sleep(40);   // the KILL: the next start (its put-back runs on its first turns)
+    const r1 = rig(dir, { S }); let e = null, m = null, listDisk = 0;
+    try { e = await handOverAndEcho(r1, Y, { failStash: true, keepFail: true }); m = memo(dir); listDisk = [0, 1, 2].map((i) => onDisk(dir, STASH, Y, `a made-up original ${i}`)).reduce((a, b) => a + b, 0); }
+    finally { kill(r1); FAIL.delete(STASH); }   // the KILL, before the refusal goes
+    const r2 = rig(dir); await sleep(40);   // the next start (its put-back runs on its first turns)
     const words = r2.said.find((l) => /restore.* landed in the list/.test(l)) || '';
-    return { k: e.k, memoOwed: m.owed, memoMsg: m.msg, listDisk, after: originals(r2, Y), words };
+    const out = { k: e.k, memoOwed: m.owed, memoMsg: m.msg, listDisk, after: originals(r2, Y), words };
+    kill(r2); return out;
   };
   const h1 = await run(SH, 'h1');
   ok(h1.k === 3 && h1.memoOwed === 1 && h1.memoMsg === 3 && h1.listDisk === 0 && h1.after.join() === '1,1,1' && /— 3 messages put back \(none/.test(h1.words) && /may come a second time/.test(h1.words), `H1 THE RESTORE, THE LIST REFUSED: the record keeps the three originals on disk, owed (${h1.memoOwed} record, ${h1.memoMsg} messages; the list's file ${h1.listDisk}); killed, the next start puts each back ONCE (${h1.after.join(',')})`, h1);
@@ -189,8 +215,9 @@ console.log('H2 the other order — the list lands, the record\'s release write 
     FAIL.add(MEMO);
     try { r1.deliver.stashFor(X, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up message that makes the list land' }); await sleep(20); } finally { FAIL.delete(MEMO); }
     const m = memo(dir), listDisk = [0, 1, 2].map((i) => onDisk(dir, STASH, Y, `a made-up original ${i}`)).reduce((a, b) => a + b, 0);
-    const r2 = rig(dir, { D }); await sleep(40);   // the KILL between the two landings
-    return { memoOwed: m.owed, listDisk, after: originals(r2, Y), afterDisk: [0, 1, 2].map((i) => onDisk(dir, STASH, Y, `a made-up original ${i}`)) };
+    kill(r1); const r2 = rig(dir, { D }); await sleep(40);   // the KILL between the two landings
+    const out = { memoOwed: m.owed, listDisk, after: originals(r2, Y), afterDisk: [0, 1, 2].map((i) => onDisk(dir, STASH, Y, `a made-up original ${i}`)) };
+    kill(r2); return out;
   };
   const h2 = await run(DELIVER, 'h2');
   ok(h2.memoOwed === 1 && h2.listDisk === 3 && h2.after.join() === '1,1,1' && h2.afterDisk.join() === '1,1,1', `H2 BOTH FILES HOLD THEM AT THE KILL (the list landed: ${h2.listDisk}; the record still owes: ${h2.memoOwed}): the start's put-back takes none twice (${h2.after.join(',')} in the list, ${h2.afterDisk.join(',')} on disk)`, h2);
@@ -204,18 +231,108 @@ console.log('H3 a later hand-over delivered the restored originals from memory �
   const run = async (S, tag) => {
     const dir = dirOf(tag), Y = cidOf(9);
     const r1 = rig(dir, { S }); await handOverAndEcho(r1, Y, { failStash: true });
-    FAIL.add(STASH); let h = null;   // the list still refuses: a second hand-over takes the restored originals from memory
-    try { r1.c.now += 60e3; h = await r1.view.handOver('w-' + Y); } finally { FAIL.delete(STASH); }
-    const m = memo(dir);
-    const r2 = rig(dir, { S }); await sleep(40);   // the KILL
+    FAIL.add(STASH); let h = null, m = null;   // the list still refuses: a second hand-over takes the restored originals from memory
+    try { r1.c.now += 60e3; h = await r1.view.handOver('w-' + Y); m = memo(dir); } finally { kill(r1); FAIL.delete(STASH); }   // the KILL, before the refusal goes
+    const r2 = rig(dir, { S }); await sleep(40);
     const words = r2.said.find((l) => /restore.* landed in the list/.test(l)) || '';
-    return { second: !!(h && h.ok), posts: r1.posts.length, memoOwed: m.owed, after: originals(r2, Y), words };
+    const out = { second: !!(h && h.ok), posts: r1.posts.length, memoOwed: m.owed, after: originals(r2, Y), words };
+    kill(r2); return out;
   };
   const h3 = await run(SH, 'h3');
   ok(h3.second && h3.posts === 2 && h3.memoOwed === 1 && h3.after.join() === '0,0,0' && /— 0 messages put back \(none the list already holds\), 3 not/.test(h3.words) && !/second time/.test(h3.words), `H3 A LATER HAND-OVER DELIVERED THEM (${h3.posts} frames posted; the first record still owes: ${h3.memoOwed}): the start's put-back skips each (${h3.after.join(',')} back in the list)`, h3);
   PLANTS.clear();
   const h3x = await run(copyOf(SP, [[SKIP_F, "back = (" + MARK('H3').replace('; ', '') + ", copy);"]], 'the put-back without the skip'), 'h3x');
   redIf((PLANTS.get('H3') || 0) > 0, `the copy's put-back ran ${PLANTS.get('H3') || 0} time(s)`, h3x.after.join() === '1,1,1', 'H3 RED CONTROL (the put-back without the skip): each original delivered by the later hand-over comes back AGAIN', h3x);
+}
+
+// ── U3b (主开发 r7856 / r7888): THE DRAIN AND THE HAND-OVER PRESS LEAVE THE LOOP ─────────────────────────────────────────────
+// the U3b lines, word for word (the red copies plant the release's road back, their witness marked)
+const HAND_U3B = "    SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true });\n    return true;";
+const CLAIM_WAIT_U3B = "      await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims\n";
+const CLAIM_BOUND_U3B = "    try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }";
+const LANDED_U3B = "    SW().afterLanding(stashFile, () => { setImmediate(() => { try { fn(false); } catch (err) { log('[deliver] a step waiting on the list\\'s landing threw:', err && err.message); } }); }, { what: 'a copy leaving its file at the list\\'s landing', timeoutMs: null });";
+const stashThree = (r, cid, tag) => { for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up ${tag} ${i}` }); };
+const hoOnDisk = (list, cid) => { const q = list && Array.isArray(list[cid]) ? list[cid] : []; return { n: q.length, stamped: q.filter((e) => e && e.ho).length }; };
+
+console.log('D1 the loop writes the list itself neither at a drain nor at a press (the record of delivery stays its own write)');
+{
+  const run = async (D, tag) => {
+    const dir = dirOf(tag), C = cidOf(21), P = cidOf(22), r = rig(dir, { D });
+    try {
+      stashThree(r, C, 'drained'); stashThree(r, P, 'pressed'); r.goLive(P);
+      RENAMES.clear(); r.deliver.drainStash(C); const drain = RENAMES.get(STASH) || 0;
+      RENAMES.clear(); const h = await r.view.handOver('w-' + P); const press = RENAMES.get(STASH) || 0, record = RENAMES.get(MEMO) || 0;
+      await r.deliver.whenStashOnDisk({ timeoutMs: 5000 });
+      return { drain, press, record, posted: !!(h && h.ok), left: [C, P].map((x) => onDisk(dir, STASH, x, 'a made-up')).join(',') };
+    } finally { kill(r); }
+  };
+  const d1 = await run(DELIVER, 'd1');
+  ok(d1.drain === 0 && d1.press === 0 && d1.record === 1 && d1.posted && d1.left === '0,0', `D1 THE LOOP's OWN WRITES OF THE LIST: a drain ${d1.drain}, a press ${d1.press} (the claim and the drain handed to the writer's thread, both landed: ${d1.left} left on disk); the record of delivery ${d1.record} (U3a's own write, in place)`, d1);
+  PLANTS.clear();
+  const d1x = await run(copyOf(DP, [[HAND_U3B, "    " + MARK('D1') + "try { fs.writeFileSync(stashFile + '.tmp', stashProduce(), { mode: 0o600 }); fs.renameSync(stashFile + '.tmp', stashFile); stashWritten(true); } catch (e) { stashWritten(false, e); }\n    return true;"]], 'the release in place'), 'd1x');
+  redIf((PLANTS.get('D1') || 0) > 0, `the copy's in-place write ran ${PLANTS.get('D1') || 0} time(s)`, d1x.drain === 1 && d1x.press === 2, `D1 RED CONTROL (the release's in-place writes): a drain ${d1x.drain}, a press ${d1x.press} (the claim and the drain, each a rename on the loop)`, d1x);
+}
+
+console.log('D2 the press posts only once its claim is on disk (a slow write of the list placed)');
+{
+  const run = async (S, tag) => {
+    const dir = dirOf(tag), P = cidOf(23), r = rig(dir, { S });
+    try {
+      stashThree(r, P, 'claimed'); r.goLive(P);
+      STAND.clearApplied(STASH); STAND.hold(STASH, 300);   // PLACED: every write of the list held 300 ms by its storage (the claim's too)
+      let h = null; try { h = await r.view.handOver('w-' + P); } finally { STAND.unhold(STASH); }
+      const at = r.posts.length ? hoOnDisk(r.posts[r.posts.length - 1].listAtPost, P) : null;
+      return { posted: !!(h && h.ok), at, applied: STAND.applied(STASH).filter((x) => x === 'hold').length };
+    } finally { kill(r); }
+  };
+  const d2 = await run(SH, 'd2');
+  ok(d2.posted && d2.applied > 0 && d2.at && d2.at.n === 3 && d2.at.stamped === 3, `D2 THE CLAIM BEFORE THE FRAME: at the post the list's FILE held the three entries, each stamped by the hand-over (${d2.at && d2.at.stamped} of ${d2.at && d2.at.n}; the slow write applied ${d2.applied} time(s))`, d2);
+  PLANTS.clear();
+  const d2x = await run(copyOf(SP, [[CLAIM_WAIT_U3B, "      " + MARK('D2') + "\n"]], 'the post not waiting for its claim'), 'd2x');
+  redIf((PLANTS.get('D2') || 0) > 0, `the copy's post ran ${PLANTS.get('D2') || 0} time(s)`, d2x.posted && d2x.at && d2x.at.stamped === 0, `D2 RED CONTROL (the post not waiting for its claim): the frame left while the file held no stamp (${d2x.at && d2x.at.stamped} of ${d2x.at && d2x.at.n})`, d2x);
+}
+
+console.log('D3 the claim\'s wait is bounded: past it the post goes on, said (a claim held longer than the bound)');
+{
+  const run = async (S, tag) => {
+    const dir = dirOf(tag), P = cidOf(24), r = rig(dir, { S, claimLandMs: 100 });
+    try {
+      stashThree(r, P, 'bounded'); r.goLive(P);
+      STAND.hold(STASH, 600);   // PLACED: the claim's write held far past the bound of 100 ms
+      let h = null; try { h = await r.view.handOver('w-' + P); } finally { STAND.unhold(STASH); }
+      const at = r.posts.length ? hoOnDisk(r.posts[r.posts.length - 1].listAtPost, P) : null;
+      return { posted: !!(h && h.ok), at, said: r.said.filter((l) => /the claim of hand-over \S+ \(3 entries\) is not on disk within 0\.1 s — held in memory, the post goes on/.test(l)).length };
+    } finally { kill(r); }
+  };
+  const d3 = await run(SH, 'd3');
+  ok(d3.posted && d3.at && d3.at.stamped === 0 && d3.said === 1, `D3 THE BOUND: the claim still in flight at 0.1 s — the post went on (the file at the post: ${d3.at && d3.at.stamped} stamped), said once (${d3.said})`, d3);
+  PLANTS.clear();
+  const d3x = await run(copyOf(SP, [[CLAIM_BOUND_U3B, "    try { " + MARK('D3') + "ok = await d.whenStashOnDisk({ timeoutMs: 1e9 }); } catch { ok = false; }"]], 'an unbounded wait'), 'd3x');
+  redIf((PLANTS.get('D3') || 0) > 0, `the copy's wait ran ${PLANTS.get('D3') || 0} time(s)`, d3x.posted && d3x.at && d3x.at.stamped === 3 && d3x.said === 0, `D3 RED CONTROL (an unbounded wait): the post waited the whole held write (the file at the post: ${d3x.at && d3x.at.stamped} stamped), nothing said`, d3x);
+}
+
+console.log('D4 a step waiting on the list\'s landing runs at the landing of the state owed at its call — never at an older write still in flight');
+{
+  const run = async (D, tag) => {
+    const dir = dirOf(tag), C = cidOf(25), Q = cidOf(26), r = rig(dir, { D });
+    try {
+      stashThree(r, C, 'drained'); stashThree(r, Q, 'kept');
+      STAND.clearApplied(STASH); STAND.holdSeq(STASH, [300, 0]);   // PLACED: the next write of the list held 300 ms, the one after it not
+      r.deliver.drainStash(C);   // an older write, handed: in flight, held
+      for (let k = 0; k < 400 && !STAND.applied(STASH).includes('hold'); k++) await sleep(5);
+      const rel = r.deliver.claimStash(Q, r.deliver.stashEntries(Q), 'ho-d4');   // a NEWER state owed (handed: waits behind the older)
+      const ran = [];
+      r.deliver.whenStashLanded((now) => ran.push({ now, file: hoOnDisk(readJson(dir, STASH), Q) }));
+      for (let k = 0; k < 600 && !ran.length; k++) await sleep(5);
+      STAND.unhold(STASH); rel();
+      return { ran: ran.length, at: ran[0] || null, applied: STAND.applied(STASH).filter((x) => x === 'hold').length };
+    } finally { kill(r); }
+  };
+  const d4 = await run(DELIVER, 'd4');
+  ok(d4.ran === 1 && d4.applied > 0 && d4.at && d4.at.now === false && d4.at.file.stamped === 3, `D4 THE LANDING OF ITS OWN STATE: the step ran once, after the write that holds the claim (the file then: ${d4.at && d4.at.file.stamped} of 3 stamped) — never at the older write in flight`, d4);
+  PLANTS.clear();
+  const d4x = await run(copyOf(DP, [[LANDED_U3B, "    " + MARK('D4') + "stashLandWaiters.push(fn);"]], 'the next landing, whatever it holds'), 'd4x');
+  redIf((PLANTS.get('D4') || 0) > 0, `the copy's wait ran ${PLANTS.get('D4') || 0} time(s)`, d4x.ran === 1 && d4x.at && d4x.at.file.stamped === 0, `D4 RED CONTROL (the next landing, whatever it holds): the step ran at the older write's landing — the file held no stamp (${d4x.at && d4x.at.file.stamped} of 3): a copy let go there is in neither file at a kill`, d4x);
 }
 
 report();

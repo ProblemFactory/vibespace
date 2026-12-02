@@ -39,8 +39,13 @@ const MARK = (n) => `globalThis.__lansPlant && globalThis.__lansPlant(${JSON.str
 const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`NOTE ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read (${witness}; 主开发 r5135 law 1)`); return true; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const FAIL = new Set(); const STASH = 'msg-stash.json', MEMO = 'stash-handover.json';
-{ const rn = fs.renameSync; fs.renameSync = function (from, to, ...a) { if (FAIL.has(path.basename(String(to)))) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); }; }
+// U3b (主开发 r7856 / r7888): msg-stash.json is the store writer's — its placed refusal is its thread's (the stand-in thread of
+// scripts/fixtures/store-stand-writer.cjs, the REAL writeJob); the hand-over memory's is still the rename's
+const STASH = 'msg-stash.json', MEMO = 'stash-handover.json';
+const SWM = require(path.join(REPO, 'src/store-writer.js'));
+const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));
+const FAIL = new (class extends Set { add(b) { if (b === STASH) STAND.failOn(STASH, true); return super.add(b); } delete(b) { if (b === STASH) STAND.failOn(STASH, false); return super.delete(b); } })();
+{ const rn = fs.renameSync; fs.renameSync = function (from, to, ...a) { if (FAIL.has(path.basename(String(to))) && path.basename(String(to)) !== STASH) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); }; }
 const cidOf = (n) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let seq = 0;
 /** one process: the REAL delivery + the hand-over view over a scratch folder; `refuse` = the spend gate's held answer */
@@ -48,7 +53,8 @@ function rig({ D = DELIVER, S = SH, dir = null } = {}) {
   const dataDir = dir || path.join(ROOT, `w-${++seq}`); fs.mkdirSync(dataDir, { recursive: true });
   const sessions = new Map(), live = new Set(), posts = [], said = [], events = [];
   const R = { refuse: null };
-  const deliver = D.create({
+  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
+  const deliver = D.create({ writer,
     dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock: { now: () => Date.now(), setTimeout: () => ({}), clearTimeout: () => { } }, log: (...a) => said.push(a.join(' ')), renderBatch: AR.renderMsgStash,
     peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
@@ -59,10 +65,10 @@ function rig({ D = DELIVER, S = SH, dir = null } = {}) {
   const goLive = (cid) => { live.add(cid); sessions.set('w-' + cid, { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }); };
   return Object.assign(R, { deliver, view, posts, said, events, goLive, dataDir });
 }
-const handOver3 = async (r, n) => { const cid = cidOf(n); for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${n}-${i}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post'); return { cid, frame: r.posts[r.posts.length - 1].text }; };
+const handOver3 = async (r, n) => { const cid = cidOf(n); for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${n}-${i}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post'); await r.deliver.whenStashOnDisk({ timeoutMs: 5000 }); /* U3b: its drain handed — landed before a placed refusal */ return { cid, frame: r.posts[r.posts.length - 1].text }; };
 
 // the U5 lines, word for word (the red copies plant the release's answer back)
-const SLOT_U5 = "    const stored = writeStashNow(); stashChanged(cid);\n    return { filed: true, removed: false, stored, ...(stored ? {} : { why: notOnDiskWhy() }) };   // U5 (r6989): what the write did — «filed» alone said it whatever the write did\n";
+const SLOT_U5 = "    const stored = writeStashNow('msg-stash.json: a keyed slot'); stashChanged(cid);\n    return { filed: true, removed: false, stored, ...(stored ? {} : { why: notOnDiskWhy() }) };   // U5 (r6989): what the write did — «filed» alone said it whatever the write did\n";
 const COUNT_U5 = "if (r.filed) { senders++; if (r.stored === false) memOnly++; } }";
 const SAY_U5 = "      if (memOnly) say(`[wait-watch] the waiting entries filed this sweep: ${senders - memOnly} on disk, ${memOnly} in memory only (the list's write did not land) — none of them delivered yet`);\n";
 const FELL_U5 = "            const fa = fellAnswer.get(e), memOnly = !!(fa && fa.stored === false);   // U5 (r6989): the list's own answer to the fall\n";

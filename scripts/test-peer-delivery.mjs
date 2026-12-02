@@ -621,6 +621,7 @@ fs.rmSync(dataDir, { recursive: true, force: true });
     r.afterMixed = (D.stashPeek(K) || []).map((e) => e.text);
     r.allKept = D.stashEntries(K).map((e) => e.text);
     r.fullDrain = D.drainStash(K).map((e) => e.text);
+    await D.whenStashOnDisk?.({ timeoutMs: 5000 });   // U3b: the drains' writes are handed — the file read once they landed
     r.keptSame = stored().find((x) => x.includes('the kept one')) === kept0;
     r.keptCount = D.stashKeptCount(K);
     held = false;   // the lift: the family reads again

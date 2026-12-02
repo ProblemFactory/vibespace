@@ -578,7 +578,7 @@ if (mode === 'scene') {
     const { anchored } = await import('./scratch.mjs');
     const srcW = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8');
     const M4 = mutantCopies('store-writer-4', REPO);
-    const BOTH = M4.load('src/store-writer.js', anchored(srcW, 'const laneOf = (p) => (p && p.append ? LA : LW);', 'let alt = 0; const laneOf = (p) => (p && p.append ? LA : (alt++ % 2 ? LA : LW));', 'whole writes on both lanes'), 'both-lanes');
+    const BOTH = M4.load('src/store-writer.js', anchored(srcW, 'const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : LW);', 'let alt = 0; const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : (alt++ % 2 ? LA : LW));', 'whole writes on both lanes'), 'both-lanes');
     const m = await FOUR.scene(BOTH, 6);
     ok(m.wholeAtOnce === 2 && m.threads === 2, `RED: whole writes alternating between the two lanes put ${m.wholeAtOnce} whole writes on the storage at once (${m.threads} threads) — section 4's first check catches it`, m);
     delete process.env.VS_SLOW_MS;

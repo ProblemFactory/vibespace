@@ -158,7 +158,10 @@ console.log('① PURE src/stash-summary.js');
 
 // ═══ ② THE ENGINE ═══
 console.log('② the engine (real ladder + real jobs stash + the real hand-over)');
-const CD = require(path.join(REPO, 'src/server/conversation-deliver.js'));
+// U3b (主开发 r7856): the list (msg-stash.json) is the STORE WRITER's — each delivery made here gets a writer of its OWN (the REAL thread),
+// never the process's shared one: a scene's leftovers (a folder removed while its writes still retry) never sit in another scene's lane
+const SWM = require(path.join(REPO, 'src/store-writer.js'));
+const CD = (() => { const M = require(path.join(REPO, 'src/server/conversation-deliver.js')); return { ...M, create: (o = {}) => M.create({ writer: SWM.create({ log: { warn() { }, log() { }, error() { } } }), ...o }) }; })();
 const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
 // lane owner-press-attended r2: the PRESS the strip's door mints for a person on its own page (src/write-origin.js pressOf)
@@ -180,7 +183,10 @@ function rig({ refuse = null, handoverModule = SH, backend = 'claude', streaming
   const jm = new JobManager({ dataDir: dir, log: () => {}, broadcast: () => {}, onStash: () => { hooks.jobs++; view && view.changed(); } });
   view = handoverModule.create({ activeSessions: sessions, getDeliver: () => (deliverOverride ? deliverOverride(deliver) : deliver), getJobs: () => jm, broadcastSessions: () => published.push(Date.now()), renderMsgStash, renderNotifStash, debounceMs: 20 });
   const s = sessions.get('w1');
-  return { dir, CID, s, sessions, deliver, jm, view, posts, ledger, hooks, published, release: () => { const r = pending.shift(); r && r(); } };
+  // U3b (主开发 r7856): the post waits OFF the loop for its claim's landing (the list is the store writer's) — a release waits (bounded) for
+  // a post that has started, never runs ahead of it; posting() is that wait
+  const posting = async () => { for (let k = 0; k < 600 && !pending.length; k++) await sleep(5); };
+  return { dir, CID, s, sessions, deliver, jm, view, posts, ledger, hooks, published, posting, release: async () => { await posting(); const r = pending.shift(); r && r(); } };
 }
 const job = (id, name) => ({ id, name, state: 'done' });
 {
@@ -483,7 +489,10 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
     .attach(s, 'w1', fakePty, { feedLive() {}, broadcastToSession() {}, broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {}, updateSessionTodos() {} });
   const feedCodex = (rec) => fakePty._fn(JSON.stringify(rec) + '\n');
   return { dir, CID: cid, s, sessions, deliver, jm, view, posts, frames, ledger, releases, published, feedCodex,
-    release: () => { const r = pending.shift(); r && r({ ok: true }); }, releaseWith: (res) => { const r = pending.shift(); r && r(res); },
+    // U3b (主开发 r7856): the post waits OFF the loop for its claim's landing — a release waits (bounded) for a post that has started; posting() is that wait
+    posting: async () => { for (let k = 0; k < 600 && !pending.length; k++) await sleep(5); },
+    release: async () => { for (let k = 0; k < 600 && !pending.length; k++) await sleep(5); const r = pending.shift(); r && r({ ok: true }); },
+    releaseWith: async (res) => { for (let k = 0; k < 600 && !pending.length; k++) await sleep(5); const r = pending.shift(); r && r(res); },
     diskMsg: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'msg-stash.json'), 'utf8'))[cid] || []; } catch { return []; } },
     diskJobs: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'job-notifications.json'), 'utf8'))[cid] || []; } catch { return []; } } };
 }
@@ -492,7 +501,7 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   const R = rig2({ deferPost: true });
   R.deliver.stashFor(R.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'msg-A' }); R.deliver.flush();
   R.jm._stashNotif(R.CID, job('j1', 'nightly'), { what: 'done-A' }, 'not reachable'); R.jm._save();
-  const p = R.view.handOver('w1'); await sleep(5);
+  const p = R.view.handOver('w1'); await R.posting();   // U3b: the post starts once the claim LANDED
   ok(R.diskMsg().length === 1 && gateOf(/^ho-/.test(R.diskMsg()[0].ho)) && R.diskJobs().length === 1 && R.diskJobs()[0].ho === R.diskMsg()[0].ho, 'before the post leaves, BOTH stores on disk carry the entries stamped with the hand-over\'s id (was: an in-memory claim)', { msg: R.diskMsg(), jobs: R.diskJobs() });
   const st = R.view.settle(3000);                 // what SIGTERM's shutdown does now: wait for the flight
   let settled = false; st.then(() => { settled = true; });
@@ -500,8 +509,9 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   ok(settled === false, 'the shutdown\'s settle() is still waiting while the post is on its way');
   R.release();
   const n = await st; const r = await p;
+  await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the list's drain is HANDED to its writer (the loop never waits on it)
   ok(n === 1 && gateOf(r.ok) && r.delivered === 2 && gateOf(/\(hand-over ho-[a-z0-9]+-[a-z0-9]+\)/.test(R.posts[0])) && R.diskMsg().length === 0 && R.diskJobs().length === 0,
-    'the post lands ⇒ settle() resolves, the drain of BOTH stores is on disk at once, the frame carries the hand-over id', { n, r, disk: [R.diskMsg().length, R.diskJobs().length] });
+    'the post lands ⇒ settle() resolves, the drain of BOTH stores is on disk (the jobs store\'s at once, the list\'s handed and landed), the frame carries the hand-over id', { n, r, disk: [R.diskMsg().length, R.diskJobs().length] });
   R.deliver.flush(); R.jm.shutdown();
   const N = rig2({ dir: R.dir, boot: true });     // the next server over the same data dir
   ok(N.deliver.drainStash(N.CID).length === 0 && N.jm.drainNotifs(N.CID).length === 0 && N.deliver.releasedAtBoot.length === 0 && (N.jm.releasedAtBoot || []).length === 0,
@@ -512,7 +522,7 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   const R = rig2({ deferPost: true });
   R.deliver.stashFor(R.CID, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · Outbox', text: 'receipt-K' }); R.deliver.flush();
   R.jm._stashNotif(R.CID, job('j2', 'build'), { what: 'done-K' }, 'not reachable'); R.jm._save();
-  const p = R.view.handOver('w1'); await sleep(5);
+  const p = R.view.handOver('w1'); await R.posting();   // U3b: the post starts once the claim LANDED
   const id = R.diskMsg()[0].ho;
   // the process is gone (no release, no flush): a new server boots over the same files
   const N = rig2({ dir: R.dir, boot: true });
@@ -529,11 +539,14 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   R.deliver.stashFor(R.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'now' }); R.deliver.flush();
   R.jm._stashNotif(R.CID, job('j3', 'x'), { what: 'now-j' }, 'not reachable'); R.jm._save();
   const r = await R.view.handOver('w1');
-  ok(gateOf(r.ok) && r.delivered === 2 && R.diskMsg().length === 0 && R.diskJobs().length === 0, 'right after the hand-over resolves, neither store on disk holds the delivered entries (a SIGKILL here re-delivers nothing)');
+  const jobsAtOnce = R.diskJobs().length;
+  await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the list's drain HANDED to its writer — a SIGKILL before it lands re-delivers it (a duplicate, the window U3b accepts and says)
+  ok(gateOf(r.ok) && r.delivered === 2 && R.diskMsg().length === 0 && jobsAtOnce === 0, 'the hand-over resolved: the jobs store\'s drain on disk at once, the list\'s once its handed write landed — neither holds the delivered entries');
   // the injection route's full drain persists at once too (the same class: a drained injection + a kill = a duplicate)
   R.deliver.stashFor(R.CID, { source: 'agent', kind: 'peer', fromName: 'Bo', text: 'inj' }); R.deliver.flush();
   R.deliver.drainStash(R.CID);
-  ok(R.diskMsg().length === 0, 'the injection\'s full drain is on disk at once as well');
+  await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: handed, never a wait at the injection
+  ok(R.diskMsg().length === 0, 'the injection\'s full drain is on disk once its handed write lands');
 }
 {
   // ── hand-over ‖ a NEW write into a FULL store: a CLAIMED entry is never evicted (verify r4 — was: the cap evicted the
@@ -593,6 +606,7 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   const q = Q.view.handOver('w1'); await sleep(5);
   Q.sessions.delete('w1');
   Q.releaseWith({ ok: false, reason: 'socket closed' }); const rq = await q;
+  await Q.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the claim's release is handed
   ok(!rq.ok && rq.code === 'unreachable' && Q.deliver.claimedCount(Q.CID) === 0 && !Q.deliver.stashEntries(Q.CID)[0].ho && Q.diskMsg().length === 1 && !Q.diskMsg()[0].ho && Q.releases.length === 1 && Q.deliver.drainStash(Q.CID).length === 1,
     'killed and the post FAILED: the claim is released (memory + disk), the hold given back, the entry waits for the conversation\'s next resume', rq);
   const pm = read('src/peer-messaging.js'), ac = read('src/agentd/client.js');
@@ -736,6 +750,7 @@ async function peerTagLeg(R, label, { echoKind = 'peer', whole = false } = {}) {
   const r2 = await R.view.handOver('w1');
   ok(!r2.ok && r2.code === 'restarting' && gateOf(/restarting/.test(r2.error)) && SH.STATUS.restarting === 503 && R.view.isClosed() === true, 'after close(): a press is refused `restarting` (503) by name', r2);
   R.release(); const r1 = await p1; const k = await st;
+  await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the drain is handed
   ok(gateOf(r1.ok) && k === 1 && R.view.inFlightCount() === 0 && R.diskMsg().length === 1 && R.diskMsg()[0].text === 'm2' && !R.diskMsg()[0].ho, 'the awaited hand-over settled; at exit nothing is in flight and m2 waits unstamped on disk (the next boot releases nothing)', { r1, k, disk: R.diskMsg() });
   ok(verdictOf(/^Not handed over — the server is restarting/.test(SS.handOverRefusalText({ code: 'restarting' }))), 'the strip says it in plain words');
 }
@@ -1512,8 +1527,9 @@ function producerCensus(src) {
     const d2 = CD.create({ dataDir: H.dir, activeSessions: H.sessions, serverSetting: () => undefined, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) }, emitPeerCard: () => {}, log: () => {} });
     ok(gateOf(onDisk.includes('END-R')) && d2.stashCount(H.cid) === 1, 'the entry is on disk before any prompt (the stash write is synchronous), and a new process over the same dir loads it');
     const p1 = H.get('/api/agent/prompt-context'), p2 = H.get('/api/agent/prompt-context');
+    await H.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the drain is HANDED to the list's writer (never a wait at the injection)
     const left = (JSON.parse(fs.readFileSync(file, 'utf-8'))[H.cid] || []).length;
-    ok(gateOf(p1.includes('END-R')) && !p2.includes('END-R') && H.deliver.stashCount(H.cid) === 0 && left === 0, 'the first prompt drains it once and the drain is on disk at once (no debounce on a drain); the second prompt carries nothing', { left });
+    ok(gateOf(p1.includes('END-R')) && !p2.includes('END-R') && H.deliver.stashCount(H.cid) === 0 && left === 0, 'the first prompt drains it once and the drain is handed at once (no debounce on a drain) and on disk at its landing; the second prompt carries nothing', { left });
   } finally { H.done(); }
 }
 {
@@ -1827,14 +1843,14 @@ console.log('⑤ negative controls (patched scratch copies)');
   // the drain's debounced persist: the disk still holds a delivered entry (the ladder's store)
   const cdsrc = read('src/server/conversation-deliver.js');
   // (the .195 merge: the same line also emits lane channel-withdraw's `drained` with what was TAKEN)
-  const anchor7 = "      if (took.length) { writeStashNow(); stashChanged(cid); ";
+  const anchor7 = "      if (took.length) { handStash(); stashChanged(cid); ";   // U3b: the drain handed to the list's writer
   if (!cdsrc.includes(anchor7)) throw new Error('mutation anchor missing: lazy-drain');
-  const LazyDrain = MUT.load('src/server/conversation-deliver.js', editAnchor(cdsrc, anchor7, "      if (took.length) { persistStash(); stashChanged(cid); ", "src/server/conversation-deliver.js"), 'lazy-drain');
+  const LazyDrain = MUT.load('src/server/conversation-deliver.js', editAnchor(cdsrc, anchor7, "      if (took.length) { stashChanged(cid); ", "src/server/conversation-deliver.js"), 'lazy-drain');   // the copy: a drain never written
   {
     const R7 = rig2({ deliverModule: LazyDrain });
     R7.deliver.stashFor(R7.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'ctl-lazy' }); R7.deliver.flush();
-    await R7.view.handOver('w1');
-    ok((JSON.parse(fs.readFileSync(path.join(R7.dir, 'msg-stash.json'), 'utf8'))[R7.CID] || []).length === 1, 'CONTROL the drain persisted on the debounce: right after a delivered hand-over the ladder\'s store on disk still holds the entry (②c can go red)');
+    await R7.view.handOver('w1'); await R7.deliver.whenStashOnDisk({ timeoutMs: 5000 });
+    ok((JSON.parse(fs.readFileSync(path.join(R7.dir, 'msg-stash.json'), 'utf8'))[R7.CID] || []).length === 1, 'CONTROL a drain never written: after a delivered hand-over, its list waited for, the ladder\'s store on disk still holds the entry (②c can go red)');
   }
   // …and the jobs store's
   const jbsrc = read('src/jobs.js');
@@ -1916,7 +1932,7 @@ console.log('⑤ negative controls (patched scratch copies)');
     R13.view.close(); const st = R13.view.settle(2000);
     R13.release(); await q1; await sleep(5);
     R13.deliver.stashFor(R13.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'ctl-door-2' });
-    const q2 = R13.view.handOver('w1'); await sleep(5);
+    const q2 = R13.view.handOver('w1'); await R13.posting();   // U3b: the post starts once the claim LANDED
     const k = await st;
     ok(k === 1 && R13.view.inFlightCount() === 1 && R13.diskMsg().length === 1 && verdictOf(/^ho-/.test(R13.diskMsg()[0].ho)), 'CONTROL the door removed: settle() answered 1 while a second hand-over is in flight with its stamp on disk — the exit would leave it (②d can go red)', { k, inFlight: R13.view.inFlightCount(), disk: R13.diskMsg() });
     R13.release(); await q2;
@@ -2044,8 +2060,8 @@ console.log('⑥ wiring pins');
     'verify: every store exposes the claim door and the hand-over claims through each, BY ID (released in its finally) — the ladder\'s stash, its retry park (lane notify-retry) and the jobs stash');
   // the .195 merge: the claim's write is judged (a failed one is logged by name — withdraw's checklist ⑧) and a by-id
   // drain also emits withdraw's `drained` with what it TOOK; both still write through at once
-  ok(gateOf(/for \(const e of mine\) e\.ho = tag;\n(?:\s*\/\/[^\n]*\n)*\s*if \(mine\.length && !writeStashNow\(\)\) log\(/.test(cd)) && gateOf(/if \(took\.length\) \{ writeStashNow\(\); stashChanged\(cid\); emitStash\('drained', cid, took\); \}/.test(cd)) && verdictOf(/delete stash\[cid\]; writeStashNow\(\); stashChanged\(cid\);/.test(cd)),   // (the jobs store's half is judged BY BEHAVIOUR below — 主开发 r215: a pin on a local's name never matched)
-    'verify r2: the claim is the entry\'s own `ho` stamp written to disk at once in BOTH stores, and every drain persists at once (the ladder\'s store and the jobs store)');
+  ok(gateOf(/for \(const e of mine\) e\.ho = tag;\n(?:\s*\/\/[^\n]*\n)*\s*if \(mine\.length && !handStash\(\)\) log\(/.test(cd)) && gateOf(/if \(took\.length\) \{ handStash\(\); stashChanged\(cid\); emitStash\('drained', cid, took\); \}/.test(cd)) && verdictOf(/delete stash\[cid\]; handStash\(\); stashChanged\(cid\);/.test(cd)),   // U3b: handed to the list's writer at once   // (the jobs store's half is judged BY BEHAVIOUR below — 主开发 r215: a pin on a local's name never matched)
+    'verify r2 (B-574d U3b): the claim is the entry\'s own `ho` stamp, handed to the list\'s writer at once (the post waits for its landing, bounded) and written to disk at once in the jobs store; every drain is handed at once (the list) or lands at once (the jobs store)');
   {   // verify r2's JOBS-STORE half BY BEHAVIOUR (主开发 r215): a claim and a drain are ON DISK before the call returns — the save that
       // ends in the waited landing, the drain's reply carrying it as landed — read RAW (no flush). RED: a save that only marks the file
       // dirty (in a copy): the claim's stamp is not on disk when the hand-over's post leaves

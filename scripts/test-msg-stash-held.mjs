@@ -21,6 +21,12 @@ const { renderMsgStash } = require(path.join(REPO, 'src/agent-routes.js'));
 const { renderNotifStash } = require(path.join(REPO, 'src/job-model.js'));
 const S = require(path.join(REPO, 'src/stash-summary.js'));
 const M = mutantCopies('msg-stash-held', REPO);
+// U3b (主开发 r7856 / r7888): msg-stash.json is the STORE WRITER's — each delivery here writes it through a writer of its own over the
+// stand-in thread (scripts/fixtures/store-stand-writer.cjs, the REAL writeJob); a placed refusal of its write is that thread's (EIO), and
+// what the thread APPLIED is the plant's witness (r5135 law 1)
+const SWM = require(path.join(REPO, 'src/store-writer.js'));
+const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(scratch('msg-stash-held'), 'stand'));
+const quietW = { warn: () => { }, log: () => { }, error: () => { } };
 const EIO = () => Object.assign(new Error('EIO: i/o error, read (placed)'), { code: 'EIO' });
 /** a PLACED refusal of the next `n` sync reads of `file` (EIO), then real reads */
 const placeReads = (file, n = 1) => {
@@ -38,7 +44,7 @@ const BEFORE = { [CA]: [{ source: 'agent', kind: 'peer', fromName: 'Ada', text: 
   [CB]: [{ source: 'channel-receipt', kind: 'notification', fromName: 'Channels · Outbox', text: 'a receipt waiting', ref: 'p-1', ts: 2 }] };
 const BYTES = JSON.stringify(BEFORE);
 const deps = (dir, extra = {}) => ({ dataDir: dir, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }) }, getHosts: () => null, getConvIndex: () => null,
-  serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard: () => { }, log: () => { }, ...extra });
+  serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard: () => { }, log: () => { }, writer: SWM.create({ workerPath: STAND.path, log: quietW }), ...extra });
 const both = (j) => !!j && [CA, CB].every((c) => Array.isArray(j[c]) && j[c].length >= 1);
 const heldStart = (Mod = CD, dir = mk(), bytes = BYTES) => { const F = path.join(dir, 'msg-stash.json'); fs.writeFileSync(F, bytes); const pr = placeReads(F); let D = null; try { D = Mod.create(deps(dir)); } finally { pr.restore(); } return { D, F, dir, seen: pr.seen.sync }; };
 const codeOf = (fn) => { try { fn(); return null; } catch (e) { return (e && e.code) || 'threw'; } };
@@ -67,7 +73,7 @@ console.log('§1 a stash that could not be read is HELD: nothing is written over
     'LIFTED: both conversations\' entries are back, the two taken while held after them — ONE write to the list (0600), peek answers again', after);
   // RED: a held write that writes the list over (the release's shape: no hold)
   const SRC0 = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
-  const OVER = M.load('src/server/conversation-deliver.js', anchored(SRC0, "    if (!stashHold.writable('a write of the messages waiting for conversations')) { landingOwed = true; return false; }", '', 'list-written-over-while-held'), 'list-written-over-while-held');
+  const OVER = M.load('src/server/conversation-deliver.js', anchored(anchored(SRC0, "    if (stashHold.held()) throw Object.assign(new Error('msg-stash.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' });\n", '', 'list-written-over-while-held (U3b: the bytes made while held)'), "    if (!stashHold.writable('a write of the messages waiting for conversations')) { landingOwed = true; return false; }", '', 'list-written-over-while-held'), 'list-written-over-while-held');
   const r = heldStart(OVER);
   r.D.stashFor(CC, { source: 'agent', kind: 'peer', fromName: 'Bo', text: 'a message stashed while held' });
   ok(!both(readJson(r.F)), 'RED: a write that does not ask the hold — the list is written over with memory alone (both conversations\' entries gone)', readJson(r.F));
@@ -516,9 +522,8 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
     let lands = 0; D.onStashLanded(() => { lands++; });
     D.stashFor(CC, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · Outbox', text: 'a receipt taken while held', ref: 'p-9' });
     const whileHeld = D.stashOnDisk(CC, 'p-9');
-    const realW = fs.writeFileSync; let place = true;
-    fs.writeFileSync = function (f, ...a) { if (place && typeof f === 'string' && f.endsWith('msg-stash.json.tmp')) { place = false; throw Object.assign(new Error('ENOSPC (placed)'), { code: 'ENOSPC' }); } return realW.call(this, f, ...a); };
-    try { await D.stashReadAgain(); } finally { fs.writeFileSync = realW; }
+    STAND.failOn('msg-stash.json', true);   // U3b: the lift's write refused on the list's writer thread (EIO, placed)
+    try { await D.stashReadAgain(); } finally { STAND.failOn('msg-stash.json', false); }
     const afterFailed = { onDisk: D.stashOnDisk(CC, 'p-9'), lands, inFile: ((readJson(F) || {})[CC] || []).some((e) => e && e.ref === 'p-9') };
     const tick = () => new Promise((r) => setImmediate(r));   // r4023 (D)(i): the landing is told on the loop's NEXT turn, never inside the write
     D.flush(); const insideTheWrite = lands; await tick();
@@ -528,7 +533,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
   };
   const g = await runW(CD);
   ok(g.whileHeld === false && g.afterFailed.onDisk === false && g.afterFailed.lands === 0 && !g.afterFailed.inFile && g.afterLanded.onDisk === true && g.afterLanded.insideTheWrite === 0 && g.afterLanded.lands === 1 && g.afterLanded.inFile && g.landsAfterSecond === 1, 'THE STASH\'s WORD: taken while held — not in the file; the lift\'s write FAILS — still not (no landing told); the next write LANDS — in the file, the landing told ONCE on the next turn (never inside the write; not again for a write after it)', g);
-  const r = await runW(M.load('src/server/conversation-deliver.js', anchored(SRC10, '    catch (e) {\n      landingOwed = true;\n', '    catch (e) {\n      noteLanded();\n      landingOwed = true;\n', 'failed-write-noted-as-landed'), 'failed-write-noted-as-landed'));
+  const r = await runW(M.load('src/server/conversation-deliver.js', anchored(SRC10, "    landingOwed = true;\n    if (!(err && err.code === 'EHELD')) { lastWriteError", "    if (madeRefs) onDiskRefs = madeRefs; noteLanded();\n    landingOwed = true;\n    if (!(err && err.code === 'EHELD')) { lastWriteError", 'failed-write-noted-as-landed'), 'failed-write-noted-as-landed'));
   ok(r.afterFailed.onDisk === true && !r.afterFailed.inFile, 'RED: a failed write noted as landed — the word says «in the file» over an entry in memory only', r);
 }
 {
@@ -561,17 +566,18 @@ console.log('§11 主开发 r5164 (2), a silence of the release: the start\'s re
   const CLAIMED = JSON.stringify({ [CA]: [{ source: 'agent', kind: 'peer', fromName: 'Ada', text: 'a message a dead process was handing over', ts: 1, ho: 'h-dead' }] });
   const releaseRun = (Mod) => {
     const dir = mk(), F = path.join(dir, 'msg-stash.json'); fs.writeFileSync(F, CLAIMED);
-    const logs = [], realRename = fs.renameSync; let refused = 0;
-    // the plant: the start's rename of msg-stash.json refused (EIO); `refused` is its WITNESS (r5135 law 1)
-    fs.renameSync = function (a, b, ...x) { if (path.resolve(String(b)) === path.resolve(F)) { refused++; throw Object.assign(new Error('EIO: i/o error, rename (placed)'), { code: 'EIO' }); } return realRename.call(this, a, b, ...x); };
-    let D = null; try { D = Mod.create(deps(dir, { log: (...a) => logs.push(a.join(' ')) })); } finally { fs.renameSync = realRename; }
+    const logs = [];
+    // the plant: the start's write of msg-stash.json refused (EIO) on its writer thread (U3b); what that thread APPLIED is its WITNESS (r5135 law 1)
+    STAND.clearApplied('msg-stash.json'); STAND.failOn('msg-stash.json', true);
+    let D = null; try { D = Mod.create(deps(dir, { log: (...a) => logs.push(a.join(' ')) })); } finally { STAND.failOn('msg-stash.json', false); }
+    const refused = STAND.applied('msg-stash.json').filter((x) => x === 'fail').length;
     const h = D.stashHealth();
     return { refused, said: logs.some((l) => /the release of the earlier hand-over claims of 1 conversation could not be saved to disk/.test(l)), durable: h.durable, kept: fs.readFileSync(F, 'utf8') === CLAIMED, waits: D.stashCount ? D.stashCount(CA) : null };
   };
   const r = releaseRun(CD);
   if (!(r.refused >= 1)) console.log(`  SKIP §11: the placed refusal was never read (${JSON.stringify(r)})`);
   else ok(r.said && r.durable === false && r.kept, '§11 the release\'s failed write is said BY NAME, the stash\'s health says «not durable», the file keeps the claims (the next start releases them again)', r);
-  const rx = releaseRun(M.load('src/server/conversation-deliver.js', anchored(SRC, 'catch (e) { bootReleaseFailed = e; } }', 'catch { } }', 'the release\'s empty catch'), 'empty-catch'));
+  const rx = releaseRun(M.load('src/server/conversation-deliver.js', anchored(SRC, '    log(`[deliver] the release of the earlier hand-over claims of ${releasedAtBoot.length} conversation${releasedAtBoot.length === 1 ? \'\' : \'s\'} could not be saved to disk (${(lastWriteError && lastWriteError.code) || \'not landed yet\'}) — the entries wait again in memory; the file still holds the claims, so the next start releases them again; the store writer writes it again by itself`);', '    { lastWriteError = null; landingOwed = false; }', 'the release\'s empty catch'), 'empty-catch'));
   if (!(rx.refused >= 1)) console.log(`  SKIP §11 RED: the placed refusal was never read (${JSON.stringify(rx)})`);
   else ok(!rx.said && rx.durable === true, '§11 RED CONTROL (the release\'s empty catch): nothing said, the health reads «durable» over a write that failed', rx);
 }
@@ -599,10 +605,11 @@ console.log('§13 主开发 r5164 (2): the hand-back whose note the stash REFUSE
     const sess = { name: 'Agent One', backend: 'claude', backendSessionId: CC, claudeSessionId: CC, mode: 'chat' };
     const keeper = { continueState: async () => ({ ok: true, tabs: [{ url: 'https://example.test/a', title: 'A' }], currentIndex: 0, tookOver: true, own: false, rerun: null, userActs: [] }) };
     const hb = require(path.join(REPO, 'src/server/browser-handback.js')).create({ keeper, deliver: D, activeSessions: new Map([['s1', sess]]), emitCard: () => true, notice: () => { }, log: { log() { }, warn() { } } });
-    const realRename = fs.renameSync; let refused = 0;
-    // the plant: the stash's rename refused (EIO) while the list reads — a ref'd entry's write that fails is taken back with a throw; `refused` is its WITNESS
-    fs.renameSync = function (x, y, ...z) { if (path.resolve(String(y)) === path.resolve(F)) { refused++; throw Object.assign(new Error('EIO: i/o error, rename (placed)'), { code: 'EIO' }); } return realRename.call(this, x, y, ...z); };
-    let v; try { v = await hb.continueFor({ sessionId: 's1', note: 'pick the blue one' }); } finally { fs.renameSync = realRename; }
+    // the plant: the stash's write refused (EIO) on its writer thread while the list reads (U3b) — a ref'd entry's write that fails is taken
+    // back with a throw; what that thread APPLIED is its WITNESS
+    STAND.clearApplied('msg-stash.json'); STAND.failOn('msg-stash.json', true);
+    let v; try { v = await hb.continueFor({ sessionId: 's1', note: 'pick the blue one' }); } finally { STAND.failOn('msg-stash.json', false); }
+    const refused = STAND.applied('msg-stash.json').filter((x) => x === 'fail').length;
     const routed = v && v.ok ? v : { error: String((v && (v.error || v.code)) || ''), code: v && v.code, handles: [] };   // src/routes/browser.js failVerdict's shape
     const w = TT.handBackAnswerWords(routed);
     return { refused, code: v && v.code, errorNamesFile: /msg-stash\.json/.test(String(v && v.error)), handedBack: w.handedBack, warn: w.warn, words: w.text, noPath: !/msg-stash|\.json|EIO/.test(w.text) };

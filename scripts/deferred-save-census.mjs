@@ -5,6 +5,8 @@
 //   jobs           src/jobs.js `this._save(` / `this._saveNotifs(` / `this._dirty = true`; elsewhere `<jm>._save(` / `<jm>._saveNotifs(`
 //   task-groups    src/task-groups.js `this._save(`; elsewhere `<tasks>._save(`
 //   browser-keeper src/server/browser-keeper.js `commit(` / `commitSync(` / `save(` / `saveNow(` / `dirty = true` / `sweepDirty = true`
+//   msg-stash      src/server/conversation-deliver.js `handStash(` / `writeStashNow(` / `flush(` (B-574d U3b, 主开发 r7856: the list of messages
+//                  waiting for a conversation's next turn, handed to the store writer on every road)
 // (the usage readings left the census with the usage cache's move: 主开发 2026-11-19 08:56Z — their synchronous road is the release's)
 // → [{store, file, line, scope, call}] — the census suite (test-deferred-save-census) holds ONE verdict per (store, file, scope, call).
 import fs from 'node:fs';
@@ -50,6 +52,7 @@ export function siteOfFile(repo, rel, { acorn = null, src: given = null } = {}) 
     const c = n.callee;
     if (c.type === 'Identifier') {
       if (rel === 'src/server/browser-keeper.js' && (c.name === 'commit' || c.name === 'commitSync' || c.name === 'save' || c.name === 'saveNow')) add('browser-keeper', n, parents, `${c.name}()`);
+      if (rel === 'src/server/conversation-deliver.js' && (c.name === 'handStash' || c.name === 'writeStashNow' || c.name === 'flush')) add('msg-stash', n, parents, `${c.name}()`);   // B-574d U3b
       return;
     }
     if (c.type !== 'MemberExpression' || c.computed) return;

@@ -29,11 +29,16 @@ const fake = require(path.join(REPO, 'src/channels/fake.js'));
 const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
 
 const ROOT = scratch('chan-outbox');
+// U3b (主开发 r7856 / r7888): the REAL ladder's list (msg-stash.json) is the STORE WRITER's — each world's ladder writes it through a writer of
+// its own over the stand-in thread (scripts/fixtures/store-stand-writer.cjs, the REAL writeJob): a placed refusal of its write is that
+// thread's (STAND.failOn), and a world's writer is stopped where a leg stands for the process that ended (W.writer.stop())
+const SWM = require(path.join(REPO, 'src/store-writer.js'));
 const cleanup = () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch {} };
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
+const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));   // U3b: made AFTER the root is made fresh
 
 // ── §1 PURE ───────────────────────────────────────────────────────────────
 
@@ -104,7 +109,8 @@ function mkReal(opts = {}) {
   const realRead = fs.readFileSync, held = path.resolve(path.join(dataDir, 'msg-stash.json')); let place = !!opts.holdRead;
   if (place) fs.readFileSync = function (f, ...a) { if (place && typeof f === 'string' && path.resolve(f) === held) { place = false; throw Object.assign(new Error('EIO: i/o error, read (placed)'), { code: 'EIO' }); } return realRead.call(this, f, ...a); };
   let real = null;
-  try { real = (opts.ladderMod || DEL).create({ dataDir, activeSessions: new Map(), log: () => {} }); } finally { fs.readFileSync = realRead; }
+  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
+  try { real = (opts.ladderMod || DEL).create({ dataDir, activeSessions: new Map(), log: () => {}, writer }); } finally { fs.readFileSync = realRead; }
   const liftTells = [], landTells = [];
   const ladder = {
     delay: 0,
@@ -133,11 +139,11 @@ function mkReal(opts = {}) {
     userTodos, deliver: ladder, now, serverSetting: () => undefined, log: opts.log || { log() {}, warn() {}, error() {} },
     liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }],
   });
-  return { eng: e, events, delivered, userTodos, ladder, real, send, advance: (ms) => { offset += ms; }, dataDir, liftTells, landTells };
+  return { eng: e, events, delivered, userTodos, ladder, real, send, advance: (ms) => { offset += ms; }, dataDir, liftTells, landTells, writer };
 }
 
 const CAPS = require(path.join(REPO, 'src/channel-caps.js'));
 
 const REC = require(path.join(REPO, 'src/channel-record.js'));
 
-export { cleanup, ROOT, UserTodoManager, fake, CH, ENG, P, editAnchor, ok, fail, pass, REPO, require, engineSource, scratch, createRequire, path, fs, seq, mkEngine, AGENT, A, C, KEY, prime, sleep, waitUntil, settled, DEL, mkReal, CAPS, REC };
+export { STAND, cleanup, ROOT, UserTodoManager, fake, CH, ENG, P, editAnchor, ok, fail, pass, REPO, require, engineSource, scratch, createRequire, path, fs, seq, mkEngine, AGENT, A, C, KEY, prime, sleep, waitUntil, settled, DEL, mkReal, CAPS, REC };

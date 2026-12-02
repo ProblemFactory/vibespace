@@ -64,6 +64,17 @@ const mono = () => { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6;
 const mbOf = (b) => (b >= P.MB ? `${(b / P.MB).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 const RESTARTS_MAX = 3, RESTART_WINDOW_MS = 3600000;
+/** 主开发 r7888: THE STORES WHOSE DOORS ANSWER «stored» AT ONCE WHILE THE HUB SERVES — each flushed BY NAME by its own door (the census of the
+ *  flushSync callers, B-574d; a new such door adds its store's code name here, or declares `answers: true`): the ANSWER LANE writes them,
+ *  so their synchronous flush never waits behind a large store's write. Each under SMALL_LANE_MAX, or it leaves for the writer thread */
+const ANSWERING = new Set(['msg-stash.write', 'jobs-notifs.write', 'jobs.write', 'accounts.write', 'hosts.write', 'machine-mounts.write', 'mounts.write',
+  'port-forwards.write', 'auto-resume.write', 'task-groups.write', 'api-proposals.write', 'decision-examples.write', 'decision-memo.write', 'decision-usage.write',
+  'decision-journal.write', 'browser-bindings.write', 'browser-profiles.write', 'browser-env-cwd.write', 'browser-keeper-records.write', 'browser-lineage-ledger.write',
+  'window-targets.write', 'desktop-apps.write', 'desktop-apps-hosts.write', 'device-alerts.write', 'feedback-outbox.write', 'session-status.write', 'session-meta.write',
+  'turn-carry-outstanding.write', 'user-todos.write']);
+/** 主开发 r8104 (U3b's find): A HUNG WRITE OF ANOTHER STORE NEVER HOLDS AN ANSWERING DOOR — on the answer lane, a door that meets another
+ *  store's job in flight for SIDELINE_AFTER_MS or more SIDELINES that thread (see sidelineFor); at most SIDELINE_MAX a lane at once */
+const SIDELINE_AFTER_MS = 1000, SIDELINE_MAX = 2;
 const EXIT_ROUNDS = 4;          // round 6's amend: the exit's last pass writes what its own writes' callbacks dirtied, at most 4 more rounds   // the writer's thread restarted at most 3 times an hour, then the main thread — said
 
 const BYREF = Symbol.for('vibespace.store-writer.byRef');
@@ -132,12 +143,21 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // round 3 (law 1) — the class of the lane's write just started; 主开发 r5776: never two paced turns in a row on a
   // lane while an act waits there; r5851 (1): the class of the last job HANDED to that lane's thread (post), never of a pick.
   const lane = (name) => ({ name, worker: null, S: null, posted: 0, inflight: null, mainOnly: false, lastCls: null, restarts: [], parked: [], feed: null });
-  const LW = lane('W'), LA = lane('A'), LANES = [LW, LA];
-  const laneOf = (p) => (p && p.append ? LA : LW);
-  const threadWord = (l) => (l === LW ? 'writer thread' : 'append thread');
+  // 主开发 r7888 (B-574d U3b) — THE ANSWER LANE: A SYNCHRONOUS FLUSH NEVER WAITS ON A WRITE OF ANOTHER CLASS. S writes the stores whose
+  // doors answer «stored» at once — declared (`dirty(file, {answers: true})`), or named in ANSWERING (the stores a door flushes BY NAME
+  // while the hub serves, by their code names) — on its OWN thread, its own job in flight: such a flush waits at most for one small write of its own lane,
+  // never behind a large store that is only ever handed (W) or an append (A). A store joins S once and stays (its order is its lane's;
+  // the fence — one job a file across every lane — keeps it at its one move); a store over SMALL_LANE_MAX never joins, and one whose
+  // write grows past it leaves for W for good, said once. A job's lane is MARKED where its bytes are made (laneMark)
+  const LW = lane('W'), LA = lane('A'), LS = lane('S'), LANES = [LW, LA, LS];
+  const SMALL_LANE_MAX = 1024 * 1024;
+  const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : LW);
+  const laneByName = (n) => (n === 'S' ? LS : n === 'A' ? LA : LW);
+  const threadWord = (l) => (l === LW ? 'writer thread' : l === LA ? 'append thread' : 'answer thread');
   /** the lane that holds this FILE (its job in flight there, or made and waiting there) — the fence */
-  const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file)) || null;
-  const inflightOf = (file) => { const l = LANES.find((x) => x.inflight && x.inflight.name === file); return l ? l.inflight : null; };
+  const sideOf = (file) => { for (const l of LANES) for (const x of (l.sidelined || [])) if (x.inflight && x.inflight.name === file) return x; return null; };   // r8104: a sidelined job still fences its file
+  const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === file)) || null;
+  const inflightOf = (file) => { const l = LANES.find((x) => x.inflight && x.inflight.name === file); if (l) return l.inflight; const x = sideOf(file); return x ? x.inflight : null; };
   const say = (line) => { try { log.warn?.(line); } catch { } };
   const waitSaid = new Map();   // r7856 (2): «<store name>\n<caller kind>» → { at, unsaid, longest }
   /** 主开发 r5002 / r5010: a store's write whose SYNC its file system does not do at all LANDED (the thread's answer, its cells, or the
@@ -151,6 +171,72 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   };
   const W = () => require('./store-writer-worker.js');   // writeJob (the main thread's own road uses the SAME code)
 
+  /** r7888: a store whose door answers at once joins the answer lane (never one over its bound: it stays on W, said once) */
+  function answering(s) {
+    if (!s || s.onS || s.offS) return;
+    if ((s.bytes || 0) > SMALL_LANE_MAX) { leaveS(s, s.bytes); return; }
+    s.onS = true;
+  }
+  function leaveS(s, size) {
+    s.onS = false;
+    if (s.offS) return;
+    s.offS = true;
+    say(`[store-write] ${s.name} is ${mbOf(size)}, over the answer lane's ${mbOf(SMALL_LANE_MAX)} — written on the writer thread from now on (a synchronous flush of it may wait behind a large write there)`);
+  }
+  /** r7888: the job takes its store's lane, marked where its bytes are made (a job over the bound takes the store off the answer lane) */
+  function laneMark(s, p) { if (s.onS && p && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p) p.onS = true; return p; }
+  /** 主开发 r8104 (U3b's find) — WHAT BOUNDS ONE STORE's FAILING WRITE FROM HOLDING ANOTHER's. A write that FAILS (a folder gone, a full disk,
+   *  a refused folder) ends its job at once and its store backs off (1 s … 60 s): it never takes a turn while in its backoff. A write that
+   *  HANGS (a parked storage: the kernel never answers its open, write or rename) held its lane's one thread for as long as the kernel did,
+   *  and a door that answers «stored» at once waited its whole bound behind it (a third of the stop's grace, 30 s under systemd) — the
+   *  find. NOW, on the ANSWER LANE: a door whose flush meets ANOTHER store's job in flight for SIDELINE_AFTER_MS or more (from that job's
+   *  start) SIDELINES that thread — it keeps its one job (its store stays FENCED: no second job of that file while it hangs; its answer,
+   *  whenever the kernel gives it, settles that store as any answer does, and the thread ends) — and the lane goes on with a fresh thread
+   *  for the door's write. At most SIDELINE_MAX threads a lane sidelined at once: past it the door waits its own bound, as before; said
+   *  once a sideline, by the hung store's name */
+  function sidelineFor(l, s, deadline, waitedBy) {
+    if (l !== LS || !l.inflight || l.inflight.name === s.file || l.inflight.unlink) return;
+    const at = l.inflight.startedAt + SIDELINE_AFTER_MS;
+    if (now() < at && settleInflight(l, Math.min(deadline, at), waitedBy)) return;   // it landed within the bound: nothing to do
+    if (l.inflight && l.inflight.name !== s.file && now() < deadline) sideline(l);
+  }
+  function sideline(l) {
+    const f = l.inflight, w = l.worker;
+    if (!f || !w || l.feed || (l.sidelined || []).length >= SIDELINE_MAX) return false;
+    const side = { worker: w, S: l.S, inflight: f };
+    (l.sidelined || (l.sidelined = [])).push(side);
+    w.removeAllListeners('message'); w.removeAllListeners('error'); w.removeAllListeners('exit');
+    w.on('message', (m) => sideAnswer(l, side, m));
+    w.on('error', () => sideEnded(l, side));
+    w.on('exit', () => sideEnded(l, side));
+    l.worker = null; l.S = null; l.inflight = null; l.posted = 0; l.heldBy = null;
+    const s = stores.get(f.name);
+    say(`[store-write] ${s ? s.name : path.basename(f.name)}'s write has been in flight ${((now() - f.startedAt) / 1000).toFixed(1)} s — the ${threadWord(l)} goes on with a fresh thread; that write keeps its own, its store waits for its answer`);
+    return true;
+  }
+  function sideAnswer(l, side, m) {
+    if (m && m.ev === 'written' && m.own && m.file) { const s0 = stores.get(m.file); if (s0) s0.own = m.own; }
+    if (!m || m.ev !== 'written' || !side.inflight || m.id !== side.inflight.id) return;
+    const f = side.inflight; side.inflight = null;
+    l.sidelined = (l.sidelined || []).filter((x) => x !== side);
+    const s0 = stores.get(f.name);
+    if (s0) finish(s0, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land);
+    if (s0 && s0.forgotten) stores.delete(f.name);
+    try { side.worker.removeAllListeners('exit'); side.worker.terminate(); } catch { }
+    schedule();
+  }
+  /** a sidelined thread that ended before its answer: its job is owed again as a lost thread's is (requeueInflight's rule) */
+  function sideEnded(l, side) {
+    const f = side.inflight; side.inflight = null;
+    l.sidelined = (l.sidelined || []).filter((x) => x !== side);
+    if (f) {
+      const s0 = stores.get(f.name);
+      if (s0 && f.append && !f.rewrite && !s0.forgotten) fail(s0, f.since, Object.assign(new Error('the sidelined thread stopped during the append'), { code: 'ETHREAD' }));
+      else if (s0 && !s0.forgotten && !s0.dirty && s0.produce) { s0.dirty = true; s0.dirtySince = f.since; }
+      if (s0 && !f.append) s0.landedKey = null;
+    }
+    schedule();
+  }
   function startWorker(l) {
     if (l.worker || l.mainOnly || stopped) return l.worker;
     try {
@@ -159,7 +245,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       l.S = new Int32Array(sab); l.posted = 0;
       const w = new Worker(workerPath || path.join(__dirname, 'store-writer-worker.js'), { workerData: { sab }, stdout: false, stderr: false });
       l.worker = w;
-      try { require('./worker-memory.js').trackWorker(l === LW ? 'store-writer' : 'store-writer-append', w); } catch { }   // the memory census (src/worker-memory.js)
+      try { require('./worker-memory.js').trackWorker(l === LW ? 'store-writer' : l === LA ? 'store-writer-append' : 'store-writer-answer', w); } catch { }   // the memory census (src/worker-memory.js)
       w.on('message', (m) => onMessage(l, m));
       w.on('error', (e) => { if (l.worker === w) lost(l, `an error: ${(e && e.message) || e}`); });
       w.on('exit', (code) => { if (l.worker === w && !stopped) lost(l, `it exited (${code})`); });
@@ -180,6 +266,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   function goMain(l, why) {
     if (!l.mainOnly) say(l === LW ? `[store-write] ${why} — from now on every store is written ON THE MAIN THREAD (each write holds the loop for its whole time) until a restart`
+      : l === LS ? `[store-write] ${why} — from now on every store of the answer lane is written ON THE MAIN THREAD (each write holds the loop for its whole time) until a restart`
       : `[store-write] ${why} — from now on every append is written ON THE MAIN THREAD (each write holds the loop for its whole time) until a restart`);
     l.mainOnly = true; l.worker = null;
     schedule();
@@ -333,7 +420,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly, keyOf, memory } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly, keyOf, memory, answers = false } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -350,6 +437,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s.appeared) { if (typeof onWritten === 'function') s.onWritten = onWritten; return; }
     if (s.forgotten) s.forgotten = false;   // a new owner of the file: the pending unlink after the write in flight is off
     if (name) s.name = name;
+    if (answers || ANSWERING.has(s.name)) answering(s);   // r7888: its doors answer «stored» at once — the answer lane from its first write
     if (rank === 0) s.rank = 0;   // a person's act / a binding is pending: it goes first at the exit (until written)
     if (allowEmpty !== undefined) s.allowEmpty = !!allowEmpty;
     s.version++;
@@ -380,7 +468,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // as an append store; A every store that ever appended (the acts journal — its whole compaction then goes to W by its
   // bytes) AND every store not known yet (a first append never waits behind another file's whole write; a first WHOLE write
   // made there waits for W, made — one at a time: never a pile of whole writes made early behind a busy W)
-  const dueRows = (l) => [...stores.values()].filter((s) => s.dirty && !s.later && s.produce && s.file && !holder(s.file) && !folderHeld(s) && (l === LA ? (!!s.appends || (!s.lane && !LW.parked.length)) : s.lane !== 'A')).map(rowOf);
+  const dueRows = (l) => [...stores.values()].filter((s) => s.dirty && !s.later && s.produce && s.file && !holder(s.file) && !folderHeld(s) && (l === LS ? !!s.onS : !s.onS && (l === LA ? (!!s.appends || (!s.lane && !LW.parked.length)) : s.lane !== 'A'))).map(rowOf);
   function schedule() {
     if (stopped || exiting) return;
     const free = LANES.filter((l) => !l.inflight);
@@ -429,7 +517,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       if (bytes === null) { settled(s, s.writingVersion); return; }   // equal to the disk: nothing to write — ONLY null says so (round 3, smaller 4: undefined is a failed write, said)
       const key = keyNow(s, bytes);
       if (key != null && key === s.landedKey) { settled(s, s.writingVersion); return; }   // r6005: its content is what LANDED (or what its read gave) — nothing to write
-      p = partsOf(bytes, { allowEmpty: s.allowEmpty, verify });
+      p = laneMark(s, partsOf(bytes, { allowEmpty: s.allowEmpty, verify }));
       if (key !== undefined) p.landKey = key;   // r6005: the key rides THIS job — its landing records exactly it
     } catch (e) { fail(s, since, e); return; }
     const to = laneOf(p);
@@ -667,7 +755,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  another store + the urgent stores DUE NOW (not in their failure backoff) whose place in the urgent order comes first
    *  (store-pace placeOf: a failed store by the time it failed). The paced turns between them only add to it. */
   function aheadOf(s) {
-    const laneOfStore = (x) => holder(x.file) || (x.lane === 'A' ? LA : LW);   // the lane its job is on, or goes to next (r1388 (8))
+    const laneOfStore = (x) => holder(x.file) || (x.onS ? LS : x.lane === 'A' ? LA : LW);   // the lane its job is on, or goes to next (r1388 (8))
     const t = now(), mine = P.placeOf(rowOf(s)), l = laneOfStore(s), onL = (x) => laneOfStore(x) === l;   // its own lane's writes only
     let n = l.inflight && l.inflight.name !== s.file ? 1 : 0;
     for (const x of stores.values()) if (x !== s && x.dirty && x.urgent && x.produce && !holder(x.file) && onL(x) && backoffEnd(x) <= t && P.placeOf(rowOf(x)) < mine) n++;
@@ -804,9 +892,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const want = (s) => asked(s) && !folderHeld(s);
     for (const s of stores.values()) if (asked(s) && folderHeld(s)) left.push({ name: s.name, file: s.file, why: heldWhy(s) });
     const held = new Set();   // the LANES whose thread holds a write past the deadline: nothing more can be written on them
-    const laneGuess = (s) => (s.lane === 'A' ? LA : LW);
+    const laneGuess = (s) => (s.onS ? LS : s.lane === 'A' ? LA : LW);
     const land = (s, p, since) => {
       const l = laneOf(p);
+      sidelineFor(l, s, deadline, waitedBy);   // r8104: never behind ANOTHER store's hung write on the answer lane
       const r = writeWaiting(s, p, since, deadline, waitedBy);
       if (r === 'ok') written.push(s.name);
       else if (r === 'failed') left.push({ name: s.name, file: s.file, why: `the write failed (${(s.notDurable && s.notDurable.code) || 'an error'}; ${s.failures} attempt${s.failures === 1 ? '' : 's'})` });   // round 6's amend: its own code
@@ -814,6 +903,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         left.push({ name: s.name, file: s.file, why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
     };
     const writeOne = (s) => {
+      if (sideOf(s.file)) { left.push({ name: s.name, file: s.file, why: `its write is still held by the storage (${((now() - sideOf(s.file).inflight.startedAt) / 1000).toFixed(1)} s, on a sidelined thread)` }); return; }   // r8104: fenced
       if (held.has(laneGuess(s)) || now() >= deadline) { left.push({ name: s.name, file: s.file, why: held.has(laneGuess(s)) ? `the ${threadWord(laneGuess(s))} was still held by the storage` : 'the bound was spent' }); return; }
       const since = s.dirtySince;
       s.dirty = false; s.dirtySince = null; s.urgent = false; s.writingVersion = s.version;
@@ -824,7 +914,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         if (bytes === null) { settled(s, s.writingVersion); return; }
         const key = keyNow(s, bytes);
         if (key != null && key === s.landedKey) { settled(s, s.writingVersion); return; }   // r6005: what LANDED is this — nothing to write
-        p = partsOf(bytes, { allowEmpty: s.allowEmpty, verify });
+        p = laneMark(s, partsOf(bytes, { allowEmpty: s.allowEmpty, verify }));
         if (key !== undefined) p.landKey = key;
       }
       catch (e) { fail(s, since, e); left.push({ name: s.name, file: s.file, why: `its bytes could not be made (${(e && e.message) || e})` }); return; }
@@ -1001,8 +1091,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   const modeOf = (l) => (l.mainOnly ? 'main' : l.worker ? 'thread' : 'idle');
   const mode = () => modeOf(LW);   // the whole-write lane's (every store's but the appends)
-  const modes = () => ({ whole: modeOf(LW), append: modeOf(LA) });
-  function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; for (const l of LANES) { const w = l.worker; l.worker = null; l.feed = null; try { w && w.terminate(); } catch { } } const k = keeperT; keeperT = null; try { k && k.terminate(); } catch { } }
+  const modes = () => ({ whole: modeOf(LW), append: modeOf(LA), answer: modeOf(LS) });
+  function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; for (const l of LANES) { const w = l.worker; l.worker = null; l.feed = null; try { w && w.terminate(); } catch { } for (const x of (l.sidelined || [])) { try { x.worker.removeAllListeners(); x.worker.terminate(); } catch { } } l.sidelined = []; } const k = keeperT; keeperT = null; try { k && k.terminate(); } catch { } }
   /** suites: a handed buffer's bytes checked at its piece (byRef's promise) — a buffer written into fails its write (EBYREF) */
   const verifyByRefOn = (on = true) => { verify = !!on; };
   if (keeperOn) startKeeper();   // a suite's own writer may ask for one; the server's is started by bootKeeper() at its boot
@@ -1010,7 +1100,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   /** (row B-9a24 R9's follow F1, 主开发 r4551) the lane that writes `file` still holds the very job a synchronous flush already gave up
    *  on at its bound: a caller that would wait on it again asks first and refuses at once (its next try after the job settles) */
   // laneHeld is LANE-WIDE (r5209, a should): another store's job held on the same lane refuses this file's landing at once too
-  const laneHeld = (file) => { const s = stores.get(file); const l = s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
+  const laneHeld = (file) => { const s = stores.get(file); const l = s && s.onS ? LS : s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
   return { LATER, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 

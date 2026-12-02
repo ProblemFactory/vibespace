@@ -30,10 +30,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from './scratch.mjs';   // FIRST after node's own (§113)
-import { ROOT, fake, ENG, P, editAnchor, ok, fail, pass, REPO, require, engineSource, AGENT, A, C, prime, sleep, waitUntil, settled, DEL, mkReal, CAPS, REC } from './channel-outbox-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4755)
+import { STAND, ROOT, fake, ENG, P, editAnchor, ok, fail, pass, REPO, require, engineSource, AGENT, A, C, prime, sleep, waitUntil, settled, DEL, mkReal, CAPS, REC } from './channel-outbox-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4755)
 console.log('§5v2 verify round 2: the stash cap, a replace cut in half, two Check-outcome presses, the sweep vs a parked send');
 /** The REAL ladder's stash (real STASH_CAP, real events) under a fake delivery — the eviction is the ladder's own. */
 const fateOf = (W, id) => { const f = P.receiptFateOf(W.eng.store.outbox.snapshot().proposals[id]); return { kind: f && f.kind, text: f ? P.receiptFateText(f) : '' }; };
+// U3b (主开发 r7856 / r7888): the list is the STORE WRITER's — a ladder made here writes it through a writer of its own over the stand-in
+// thread (scripts/fixtures/store-stand-writer.cjs, the REAL writeJob); a write that FAILS is that thread's placed refusal (STAND.failOn)
+// — a directory at the list's old temp name no longer stops its writer (its temp has a name of its own)
+const SWM = require(path.join(REPO, 'src/store-writer.js'));
+const standWriter = () => SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
 const dsrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf-8');
 const esrcV2 = engineSource(REPO);
 const { mutantCopies: mutantCopiesV2 } = await import('./mutant-copy.mjs');
@@ -120,10 +125,10 @@ async function takenLeg(ladderMod, name) {
   const t = await takenLeg(DEL, 'm195-taken');
   ok(t.f1 === 'handed' && t.f2 === 'waiting', `merge-b a drain BY IDENTITY names what it TOOK: the carried receipt reads ${t.f1}, the one still queued ${t.f2}`, JSON.stringify(t));
   ok(t.r1 === 'waiting' && t.held === 2, `merge-c a frame that came back is WAITING again the moment it is restored (${t.r1}, ${t.held} queued) — never "handed" over a receipt back in the queue`, JSON.stringify(t));
-  const TOOK = "      if (took.length) { writeStashNow(); stashChanged(cid); emitStash('drained', cid, took); }";
+  const TOOK = "      if (took.length) { handStash(); stashChanged(cid); emitStash('drained', cid, took); }";   // U3b: the drain handed to the list's writer
   const RESTORED = "    emitStash('stashed', cid, mine);\n";
   ok(dsrc.split(TOOK).length === 2 && dsrc.split(RESTORED).length === 2, 'merge-b/c the by-identity drain\'s event and the restore\'s event are each spelled once (the controls change exactly them)');
-  const whole = MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, TOOK, "      if (took.length) { writeStashNow(); stashChanged(cid); emitStash('drained', cid, q); }", "src/server/conversation-deliver.js"), 'm195-drained-whole');
+  const whole = MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, TOOK, "      if (took.length) { handStash(); stashChanged(cid); emitStash('drained', cid, q); }", "src/server/conversation-deliver.js"), 'm195-drained-whole');
   const tw = await takenLeg(whole, 'm195-taken-ctl');
   ok(tw.f2 === 'handed', `CONTROL: a drain that names the whole queue says "${tw.f2}" for the receipt still waiting — merge-b would go red`, JSON.stringify(tw));
   const quiet = MV2.load('src/server/conversation-deliver.js', editAnchor(dsrc, RESTORED, '', "src/server/conversation-deliver.js"), 'm195-restore-quiet');
@@ -136,8 +141,9 @@ async function takenLeg(ladderMod, name) {
   const W = mkReal({ name: 'm195-boot' }); const { eng, real } = W; await prime(eng);
   const p = await eng.propose(AGENT, A, C, { text: 'in flight at the crash' }); await eng.approve(p.proposal.id, {});
   real.claimStash('agent-1', real.stashEntries('agent-1').filter((e) => e.ref === p.proposal.id), 'ho-crash');
+  await real.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the claim is handed — on disk before the post leaves (the press waits for it the same way)
   const onDisk = (JSON.parse(fs.readFileSync(path.join(W.dataDir, 'msg-stash.json'), 'utf-8'))['agent-1'] || []).find((e) => e.ref === p.proposal.id);
-  eng.stop();
+  eng.stop(); try { W.writer.stop(); } catch { }   // the dead process: its writer ends with it
   const W2 = mkReal({ name: 'm195-boot', dataDir: W.dataDir });
   const released = (W2.real.releasedAtBoot || []).find((r) => r.cid === 'agent-1');
   await W2.eng.reconcileReceiptFates();
@@ -216,9 +222,8 @@ async function takenLeg(ladderMod, name) {
     const dir = path.join(ROOT, name); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'msg-stash.json'), '{}');
     const W = mkReal({ name, dataDir: dir, holdRead: true, ...(engine ? { engine } : {}) }); const { eng } = W; await prime(eng);
     const p = await eng.propose(AGENT, A, C, { text: 'a receipt whose lift cannot write' }); await eng.approve(p.proposal.id, {});
-    const realW = fs.writeFileSync; let place = true;
-    fs.writeFileSync = function (f, ...a) { if (place && typeof f === 'string' && f.endsWith('msg-stash.json.tmp')) { place = false; throw Object.assign(new Error('ENOSPC: no space left on device (placed)'), { code: 'ENOSPC' }); } return realW.call(this, f, ...a); };
-    let lifted = null; try { lifted = await W.real.stashReadAgain(); } finally { fs.writeFileSync = realW; }
+    STAND.failOn('msg-stash.json', true);   // U3b: the lift's ONE write refused on the list's writer thread (placed)
+    let lifted = null; try { lifted = await W.real.stashReadAgain(); } finally { STAND.failOn('msg-stash.json', false); }
     await Promise.all(W.liftTells); await eng.store.outbox.update(() => { });   // r4037 — facts: the lift's reconcile ended, the outbox's chain settled
     const afterLift = { ...(eng.store.outbox.snapshot().proposals[p.proposal.id].receiptDelivery || {}) };
     let afterLand = null;
@@ -226,6 +231,7 @@ async function takenLeg(ladderMod, name) {
     eng.stop();
     let restart = null;
     if (!land) {   // the restart BEFORE the retry lands: the file holds the old list, without the receipt
+      try { W.writer.stop(); } catch { }   // U3b: the first process's writer ends with it (its retry never lands after the restart)
       const W2 = mkReal({ name, dataDir: dir, ...(engine ? { engine } : {}) });
       await W2.eng.reconcileReceiptFates();
       const q = W2.eng.store.outbox.snapshot().proposals[p.proposal.id];
@@ -251,14 +257,13 @@ async function takenLeg(ladderMod, name) {
     const logs = [];
     const W = mkReal({ name, dataDir: dir, holdRead: true, ...(ladderMod ? { ladderMod } : {}), log: { log: (...a) => logs.push(a.join(' ')), warn() {}, error() {} } }); const { eng } = W; await prime(eng);
     const p = await eng.propose(AGENT, A, C, { text: `a receipt that leaves by a door (${door})` }); await eng.approve(p.proposal.id, {});
-    const realW = fs.writeFileSync; let failing = true;
-    fs.writeFileSync = function (f, ...a) { if (failing && typeof f === 'string' && f.endsWith('msg-stash.json.tmp')) throw Object.assign(new Error('ENOSPC: no space left on device (placed)'), { code: 'ENOSPC' }); return realW.call(this, f, ...a); };
+    STAND.failOn('msg-stash.json', true);   // U3b: the list's writer thread refuses its writes (placed)
     try {
       await W.real.stashReadAgain();   // the list reads; its one write FAILS: the mark stays, the landing is owed
       await Promise.all(W.liftTells);   // r4037 — a FACT: the lift's own reconcile has ended
       const mark0 = !!(eng.store.outbox.snapshot().proposals[p.proposal.id].receiptDelivery || {}).notOnDisk;
-      if (door === 'drain') { failing = false; W.real.drainStash('agent-1'); }   // the disk healed: the agent's next prompt takes it, that write LANDS
-      else { for (let i = 0; i < 30; i++) { if (i === 29) failing = false; W.real.stashFor('agent-1', { source: 'agent', kind: 'peer', fromName: 'Ada', text: `a peer message ${i}` }); } }   // the cap evicts it in the write that lands
+      if (door === 'drain') { STAND.failOn('msg-stash.json', false); W.real.drainStash('agent-1'); await W.real.whenStashOnDisk({ timeoutMs: 5000 }); }   // the disk healed: the agent's next prompt takes it, that write LANDS (U3b: handed, waited for here)
+      else { for (let i = 0; i < 30; i++) { if (i === 29) STAND.failOn('msg-stash.json', false); W.real.stashFor('agent-1', { source: 'agent', kind: 'peer', fromName: 'Ada', text: `a peer message ${i}` }); } }   // the cap evicts it in the write that lands
       // r4037 — FACTS, never a guess: the landing's tell has RUN (it is told on the loop's next turn, or — the red's road — inside the write),
       // its reconcile has ENDED, and the outbox's own chain has settled (a no-op update queued last resolves after every change before it)
       await new Promise((r) => setImmediate(r));
@@ -267,12 +272,13 @@ async function takenLeg(ladderMod, name) {
       await eng.store.outbox.update(() => { });
       const q = eng.store.outbox.snapshot().proposals[p.proposal.id];
       return { mark0, told, kind: (P.receiptFateOf(q) || {}).kind, lost: q.receiptLostAt || null, saidLost: logs.some((l) => /LOST \(not on disk when VibeSpace stopped\)/.test(l)) };
-    } finally { fs.writeFileSync = realW; eng.stop(); }
+    } finally { STAND.failOn('msg-stash.json', false); eng.stop(); }
   };
   for (const door of ['drain', 'evict']) {
     const want = door === 'drain' ? 'handed' : 'evicted';
     const g = await doorRun(`door-${door}`, door);
     ok(g.mark0 && g.told >= 1 && g.kind === want && !g.lost && !g.saidLost, `r4023 (D)(i): after a failed lift write, the ${door === 'drain' ? 'DRAIN' : 'cap\'s EVICTION'} whose write lands — the fate is «${g.kind}», never «lost» (nothing judged inside the write)`, g);
+    if (door === 'drain') { console.log("  NOTE ⊘ the in-write tell's red is not judged on the drain's door: U3b hands the drain to the list's writer — its landing comes on a later turn, after the drain's own word, whatever the tell (the eviction's door below keeps the red: its write answers at once)"); continue; }
     const r = await doorRun(`door-${door}-red`, door, TELLS_INSIDE);
     ok(r.told >= 1 && r.saidLost && r.kind === want && !r.lost, `RED: the landing told inside the write — the reconcile judges «lost» before the door's word (said in the journal); (D)(ii) the door's own record takes it away: «${r.kind}»`, r);
   }
@@ -283,9 +289,8 @@ async function takenLeg(ladderMod, name) {
     const dir = path.join(ROOT, 'door-stop-before-tell'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'msg-stash.json'), '{}');
     const W = mkReal({ name: 'door-stop-before-tell', dataDir: dir, holdRead: true }); const { eng } = W; await prime(eng);
     const p = await eng.propose(AGENT, A, C, { text: 'a receipt whose landing is told after the stop' }); await eng.approve(p.proposal.id, {});
-    const realW = fs.writeFileSync; let failing = true;
-    fs.writeFileSync = function (f, ...a) { if (failing && typeof f === 'string' && f.endsWith('msg-stash.json.tmp')) throw Object.assign(new Error('ENOSPC: no space left on device (placed)'), { code: 'ENOSPC' }); return realW.call(this, f, ...a); };
-    try { await W.real.stashReadAgain(); } finally { fs.writeFileSync = realW; failing = false; }
+    STAND.failOn('msg-stash.json', true);   // U3b: the lift's write refused on the list's writer thread (placed)
+    try { await W.real.stashReadAgain(); } finally { STAND.failOn('msg-stash.json', false); }
     await Promise.all(W.liftTells);
     W.real.flush();   // the write LANDS: its landing's tell is owed to the loop's next turn
     eng.stop();       // …and the hub stops before it
@@ -346,15 +351,15 @@ async function takenLeg(ladderMod, name) {
   const run = (mod) => {
     const d2 = path.join(dir, Math.random().toString(36).slice(2, 8)); fs.mkdirSync(d2, { recursive: true });
     const changes = [];
-    const lad = mod.create({ dataDir: d2, activeSessions: new Map(), log: () => {}, onStashChange: (cid) => changes.push(cid) });
+    const lad = mod.create({ dataDir: d2, activeSessions: new Map(), log: () => {}, onStashChange: (cid) => changes.push(cid), writer: standWriter() });
     lad.stashFor('c1', { source: 'agent', kind: 'peer', fromName: 'P', text: 'claimed-0', ts: 1000 });
     lad.claimStash('c1', lad.stashEntries('c1'), 'ho-x');
     for (let i = 1; i <= 30; i++) lad.stashFor('c1', { source: 'agent', kind: 'peer', fromName: 'P', text: `u${i}`, ts: 1000 + i });
     const before = lad.stashEntries('c1').map((e) => e.text);
     const n0 = changes.length;
-    fs.mkdirSync(path.join(d2, 'msg-stash.json.tmp'));   // every write fails (EISDIR)
+    STAND.failOn('msg-stash.json', true);   // every write fails (placed on the list's writer thread)
     let threw = null;
-    try { lad.stashFor('c1', { source: 'channel', kind: 'notification', fromName: 'Receipt', text: 'receipt', ref: 'prop-x', ts: 2000 }); } catch (e) { threw = e.message; }
+    try { lad.stashFor('c1', { source: 'channel', kind: 'notification', fromName: 'Receipt', text: 'receipt', ref: 'prop-x', ts: 2000 }); } catch (e) { threw = e.message; } finally { STAND.failOn('msg-stash.json', false); }
     const afterQ = lad.stashEntries('c1').map((e) => e.text);
     return { threw, same: JSON.stringify(afterQ) === JSON.stringify(before), head: afterQ.slice(0, 2), told: changes.length > n0 };
   };
@@ -640,7 +645,7 @@ async function durableLeg(ladderMod, name) {
   const dsrcV3 = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf-8');
   const LINE = '    const stored = flush();\n    if (!stored && entry.ref && !stashHold.held()) {';
   ok(dsrcV3.split(LINE).length === 2, 'the durable-first line is present once (the control debounces every entry)');
-  const dc = await durableLeg(MV3.load('src/server/conversation-deliver.js', editAnchor(dsrcV3, LINE, '    persistStash(); const stored = true;\n    if (!stored && entry.ref && !stashHold.held()) {', "src/server/conversation-deliver.js"), 'stash-debounced'), 'v3-durable-ctl');
+  const dc = await durableLeg(MV3.load('src/server/conversation-deliver.js', editAnchor(dsrcV3, LINE, '    handStash(); const stored = true;   // the copy: handed, not waited for — «stored» told before the landing\n    if (!stored && entry.ref && !stashHold.held()) {', "src/server/conversation-deliver.js"), 'stash-debounced'), 'v3-durable-ctl');
   ok(!dc.refOnDisk && dc.peerOnDisk === 0, 'CONTROL: a ladder that debounces every entry has nothing on disk when the producer records "stashed" — the leg would go red');
   // verify r4 (2026-09-27): …AND WHEN THAT WRITE FAILS THE PRODUCER IS TOLD — a full disk at the decision (the write
   // threw, was logged, the entry stayed in memory) left the outbox saying `stashed`; the next boot's reconcile found
@@ -648,11 +653,10 @@ async function durableLeg(ladderMod, name) {
   async function unwritableLeg(ladderMod, engMod, name) {
     const W = mkReal({ name, ladderMod, engine: engMod }); const { eng } = W; await prime(eng);
     const p = await eng.propose(AGENT, A, C, { text: 'decided on a full disk' });
-    const tmp = path.join(W.dataDir, 'msg-stash.json.tmp');
-    fs.mkdirSync(tmp, { recursive: true });   // the atomic write's tmp path is a DIRECTORY: every write fails (EISDIR)
+    STAND.failOn('msg-stash.json', true);   // a full disk at the decision: every write of the list fails (placed on its writer thread)
     let threw = null;
     try { await eng.reject(p.proposal.id, { by: 'user', reason: 'no' }); } catch (e) { threw = e.message; }
-    fs.rmSync(tmp, { recursive: true });
+    STAND.failOn('msg-stash.json', false);
     const q = eng.store.outbox.snapshot().proposals[p.proposal.id];
     const held = W.ladder.stashPeek('agent-1').length;
     const fate0 = P.receiptFateOf(q);
@@ -690,14 +694,14 @@ async function durableLeg(ladderMod, name) {
   async function peerUnwritableLeg(ladderMod, name) {
     const dir = path.join(ROOT, name); fs.mkdirSync(dir, { recursive: true });
     const events = [];
-    const L = ladderMod.create({ dataDir: dir, peerMsg: { findPeer: () => null }, activeSessions: new Map(), log: () => {} });
+    const L = ladderMod.create({ dataDir: dir, peerMsg: { findPeer: () => null }, activeSessions: new Map(), log: () => {}, writer: standWriter() });
     L.onStash((ev, cid, entries, extra) => events.push({ ev, n: entries.length, why: extra && extra.why }));
-    const tmp = path.join(dir, 'msg-stash.json.tmp'); fs.mkdirSync(tmp, { recursive: true });
+    STAND.failOn('msg-stash.json', true);   // every write of the list fails (placed on its writer thread)
     const r = L.stashFor('agent-9', { source: 'agent', kind: 'peer', fromName: 'Other', text: 'a peer message' });
     const held = L.stashCount('agent-9');
     const health0 = L.stashHealth();
-    // the disk comes back: the retry clock (30 s) is not waited for — the next mutation writes; then the file holds both
-    fs.rmSync(tmp, { recursive: true });
+    // the disk comes back: the writer's own retry is not waited for — the next mutation writes; then the file holds both
+    STAND.failOn('msg-stash.json', false);
     const r2 = L.stashFor('agent-9', { source: 'agent', kind: 'peer', fromName: 'Other', text: 'a second one' });
     const onDisk = (() => { try { return (JSON.parse(fs.readFileSync(path.join(dir, 'msg-stash.json'), 'utf-8'))['agent-9'] || []).length; } catch { return 0; } })();
     return { stored: r && r.stored, why: r && r.why, held, unwritten: events.filter((e) => e.ev === 'unwritten').length, durable0: health0.durable, stored2: r2 && r2.stored, onDisk, durable1: L.stashHealth().durable };
@@ -716,15 +720,15 @@ async function durableLeg(ladderMod, name) {
     const AR5 = require(path.join(REPO, 'src/agent-routes.js'));
     const dir = path.join(ROOT, 'v5-msg-relay'); fs.mkdirSync(dir, { recursive: true });
     const ss = new Map([['w-1', { agentToken: 'vsst_1', claudeSessionId: 'agent-1', name: 'Worker', cwd: '/tmp', mode: 'chat', backend: 'claude' }], ['w-2', { agentToken: 'vsst_2', claudeSessionId: 'agent-2', name: 'Other', cwd: '/tmp', mode: 'chat', backend: 'claude' }], ['w-3', { agentToken: 'vsst_3', claudeSessionId: 'agent-3', name: 'Third', cwd: '/tmp', mode: 'chat', backend: 'claude' }]]);
-    const L = DEL.create({ dataDir: dir, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false, reason: 'dead' }), postChannelEvent: async () => ({ ok: false }) }, activeSessions: ss, serverSetting: () => undefined, authorizeSpend: () => ({ ok: true }), noteSpend() {}, releaseSpend() {}, emitPeerCard() {}, log: () => {} });
+    const L = DEL.create({ writer: standWriter(), dataDir: dir, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false, reason: 'dead' }), postChannelEvent: async () => ({ ok: false }) }, activeSessions: ss, serverSetting: () => undefined, authorizeSpend: () => ({ ok: true }), noteSpend() {}, releaseSpend() {}, emitPeerCard() {}, log: () => {} });
     const rts = {}; const ap = { get: (p, h) => { rts['GET ' + p] = h; }, post: (p, h) => { rts['POST ' + p] = h; }, put() {}, delete() {}, use() {} };
     AR5.setupAgentRoutes({ app: ap, activeSessions: ss, tasks: { groupsForSession: () => [{ id: 'g1' }], _persistRescueLine: () => '', backlogNudgeFor: () => '', get: () => ({ externalVisibility: 'none' }) },
       sessionStatus: { consumeNotices: () => [], get: () => null, rekey() {} }, SessionStatusManager: { renderNotices: () => '' }, userTodos: {}, sessionStatusKey: (x) => 'claude:' + x.claudeSessionId, serverSetting: () => undefined,
       integrationEnabled: () => true, scheduleCtxSync() {}, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: L, getGroups: () => null });
     const c = (body) => new Promise((resolve) => { let status = 200; Promise.resolve(rts['POST /api/agent/msg/send']({ headers: { authorization: 'Bearer vsst_1' }, body, query: {} }, { status(x) { status = x; return this; }, json(o) { resolve({ status, body: o }); } })).catch((e) => resolve({ status: 500, body: { error: e.message } })); });
     const okr = await c({ to: 'Other', text: 'one' });
-    fs.mkdirSync(path.join(dir, 'msg-stash.json.tmp'), { recursive: true });
-    const bad = await c({ to: 'agent-3', text: 'two' });   // another target: the 30 s per-pair floor is pacing, not this leg's
+    STAND.failOn('msg-stash.json', true);   // the list's writes fail from here (placed on its writer thread)
+    let bad = null; try { bad = await c({ to: 'agent-3', text: 'two' }); } finally { STAND.failOn('msg-stash.json', false); }   // another target: the 30 s per-pair floor is pacing, not this leg's
     ok(okr.status === 200 && okr.body.stashed && okr.body.durable === true && /queued — injected/.test(okr.body.note) && bad.status === 200 && bad.body.stashed && bad.body.durable === false && /queued in memory only/.test(bad.body.note) && /lost if VibeSpace restarts/.test(bad.body.note),
       `msg send relays the stash's verdict: durable:true "queued", durable:false "queued in memory only — … lost if VibeSpace restarts" (${JSON.stringify(bad.body).slice(0, 160)})`);
   }
