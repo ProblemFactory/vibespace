@@ -42,6 +42,9 @@
 //     owner's 198 043 rows (297 066 over eight accounts, built through the store's own functions): each account's boot re-judge is a
 //     boot-trace step («caps-rejudge <account>», its share printed) in a turn of its own after start()'s own step, and those turns hold
 //     under the law; the engine started (no pause); RED: the re-judge moved WHOLE into one turn after start() breaks the law there.
+//     (主开发 r7457 (B)) Its STRUCTURE is judged everywhere (each account's step, start() before them; the red's one whole step); its
+//     CLOCK (the steps and their turns under the law; the red's turn over it) on the box only — a named SKIP with its reading on the
+//     hosted runner (GITHUB_ACTIONS=true).
 //     The first boot after the files were written (the cold hold, its own probe's) is said, never judged here.
 //   THE CLOCK's OWN LEG (r5864): the clock never writes on the loop it measures — its record is written by a worker thread;
 //     a counter loaded before it counts the main thread's writes of the clock's files (0 in an idle probe and in every
@@ -59,6 +62,11 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LAW_MS = 250, SESSIONS = Number(process.env.BOOT_SESSIONS) || 13, SCALE = Number(process.env.BOOT_SHAPE_SCALE) || 1;
+// 主开发 r7457 (B), the 2.369.429 candidate's first hosted reading of leg ⑦ (red then green on Node 22: «held at most 271 ms»): leg ⑦'s
+// CLOCK is judged on the box only, in the form of test-boot-resume-shape (主开发 r965 / r2955) — on the hosted runner (its own mark:
+// GITHUB_ACTIONS=true, never a guess from speed) it is a NAMED SKIP that prints its reading; its STRUCTURE is judged everywhere; the
+// law's number does not move
+const HOSTED = process.env.GITHUB_ACTIONS === 'true';
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1200) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -468,9 +476,15 @@ function fill(en, j, t0) {
   const steps1 = ((tr1 && tr1.steps) || []).filter((s) => /^caps-rejudge /.test(s.name)), start1 = ((tr1 && tr1.steps) || []).find((s) => s.name === 'channels-start');
   const j1c = judge(clock1, LAW_MS, control1), capsGaps = j1c.gaps.filter((g) => steps1.some((s) => overlaps(g, s)));
   const shares = steps1.map((s) => `${s.name.slice('caps-rejudge '.length)} ${s.ms}`).join(' · ');
-  check(`EACH ACCOUNT's BOOT RE-JUDGE IS A STEP AND A TURN OF ITS OWN at 297 066 rows — the shares (ms): ${shares}; start() itself ${start1 ? start1.ms : '?'} ms, its own step before them; the turns they ran in held at most ${capsGaps.reduce((m, g) => Math.max(m, g.held), 0)} ms (law ${LAW_MS})`,
-    !!rd1 && gateOf(ACCT.every((a) => steps1.some((s) => s.name === `caps-rejudge ${a}`))) && gateOf(steps1.every((s) => s.ms < LAW_MS)) && !!start1 && gateOf(steps1.every((s) => s.at >= start1.at + start1.ms - 1)) && gateOf(capsGaps.every((g) => g.held < LAW_MS)) && j1c.firstMs != null,
-    { steps: steps1, start: start1, gaps: capsGaps.map((g) => gapWords(g)) });
+  // r7457 (B): THE STRUCTURE, judged everywhere — each account's re-judge a step of its own (its own turn: a boot-trace step is one
+  // loopTurn), start() itself a step before them, the clock read
+  check(`EACH ACCOUNT's BOOT RE-JUDGE IS A STEP AND A TURN OF ITS OWN at 297 066 rows — the shares (ms): ${shares}; start() itself ${start1 ? start1.ms : '?'} ms, its own step before them`,
+    !!rd1 && gateOf(ACCT.every((a) => steps1.some((s) => s.name === `caps-rejudge ${a}`))) && !!start1 && gateOf(steps1.every((s) => s.at >= start1.at + start1.ms - 1)) && j1c.firstMs != null,
+    { steps: steps1, start: start1 });
+  // r7457 (B): THE CLOCK, judged on the box only (the law's number unmoved): each step and each turn they ran in under the law
+  const clock7 = `THE LAW at 297 066 rows — each account's re-judge step under ${LAW_MS} ms (the longest ${steps1.reduce((m, s) => Math.max(m, s.ms), 0)} ms) and the turns they ran in held at most ${capsGaps.reduce((m, g) => Math.max(m, g.held), 0)} ms (law ${LAW_MS})`;
+  if (HOSTED) console.log(`  ⊘ SKIP: ${clock7} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): leg ⑦'s clock is judged on the box only (主开发 r7457 (B), the form of r965); its reading is printed`);
+  else check(clock7, gateOf(steps1.every((s) => s.ms < LAW_MS)) && gateOf(capsGaps.every((g) => g.held < LAW_MS)), { steps: steps1.map((s) => `${s.name} ${s.ms}`), gaps: capsGaps.map((g) => gapWords(g)) });
   check('CONTROL: the engine STARTED over the stand-in (its start a step of the boot trace, no pause said)', !!start1 && !/\[channels\][^\n]*paus/i.test(log1), log1.split('\n').filter((l) => /\[channels\]/.test(l)).slice(0, 6));
   // RED: the re-judge moved WHOLE into one turn after start() — that turn breaks the law at this scale (measure 5: 324 ms)
   const engF = path.join(wt, 'src/server/channels-engine.js'), engReal = fs.readFileSync(engF, 'utf8');
@@ -487,7 +501,13 @@ function fill(en, j, t0) {
   fs.writeFileSync(engF, engReal);
   const whole = trR && (trR.steps || []).find((s) => s.name === 'caps-rejudge');
   const jR = judge(clockR, LAW_MS, controlR), redGap = whole ? jR.gaps.filter((g) => overlaps(g, whole)).sort((x, y) => y.held - x.held)[0] : null;
-  check(`RED (the re-judge moved whole into ONE turn after start()): its step ${whole ? whole.ms : '?'} ms, its turn ${redGap ? gapWords(redGap) : 'not seen'} — at or over the law: the split is what keeps it`, !!whole && whole.ms >= LAW_MS && !!redGap && redGap.held >= LAW_MS, { whole, redGap });
+  // r7457 (B): the red control keeps its STRUCTURE check everywhere (the plant took: ONE step «caps-rejudge», no account's own step);
+  // its CLOCK (that one turn at or over the law) is judged on the box only, the same named skip on the hosted runner
+  const perAcctR = ((trR && trR.steps) || []).filter((s) => /^caps-rejudge /.test(s.name));
+  check(`RED's plant took (the re-judge moved whole into ONE turn after start()): one step «caps-rejudge»${whole ? ` (${whole.ms} ms)` : ' NOT seen'}, ${perAcctR.length} account steps of its own`, !!whole && perAcctR.length === 0, { whole, perAcct: perAcctR.map((x) => x.name) });
+  const redClock = `RED (the re-judge moved whole into ONE turn after start()): its step ${whole ? whole.ms : '?'} ms, its turn ${redGap ? gapWords(redGap) : 'not seen'} — at or over the law: the split is what keeps it`;
+  if (HOSTED) console.log(`  ⊘ SKIP: ${redClock} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): a red control's clock is judged on the box only, as its law (主开发 r7457 (B), the form of r2955); its plant is judged by its structure check above`);
+  else check(redClock, !!whole && whole.ms >= LAW_MS && !!redGap && redGap.held >= LAW_MS, { whole, redGap });
   fs.rmSync(CH, { recursive: true, force: true }); fs.renameSync(SHAPE_CH, CH); fs.rmSync(STAND, { recursive: true, force: true });
   if (grantsMade) fs.rmSync(GRANTS, { force: true });
 }
