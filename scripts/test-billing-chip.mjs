@@ -75,6 +75,8 @@ function keyTable(key) {
   diff({ source: 'api-other', detail: 'apiKeyHelper' }, { source: 'api-other', detail: 'x' }, 'an API detail');
   diff({ source: 'subscription', name: 'a:b', poolTarget: '' }, { source: 'subscription', name: 'a', poolTarget: 'b' }, 'a name holding the separator never collides');
   same(POOL(), POOL({ poolDefault: 'Beta Max' }), 'the pool DEFAULT moved (no chip prints it — no repaint bought)');
+  diff({ source: 'login-account', label: 'Google account', name: 'Work' }, { source: 'login-account', label: 'Google account', name: 'Work', pool: 'Team' }, 'a member-bound pool\'s mark set on the conversation (B-4373 unit C)');
+  diff({ source: 'login-account', label: 'Google account', name: 'Work', pool: 'Team' }, { source: 'login-account', label: 'Google account', name: 'Work', pool: 'Home pool' }, 'the mark moved to another member-bound pool');
   return bad;
 }
 console.log('§1 the PURE key');
@@ -207,6 +209,8 @@ const { WindowManager } = await import(pathToFileURL(path.join(repo, 'src/lib/wi
     ['pinned to G, running on B for now', POOL({ ...TO_B, placement: 'pinned', pinned: 'Gamma Max', pinnedId: 'acct-g' })],
     ['priority #1', POOL({ ...TO_B, placement: 'priority', priorityRank: 1 })],
     ['a remote machine', POOL({ ...TO_B, placement: 'priority', priorityRank: 1, hostName: 'build-box' })],
+    ['a member-bound pool\'s conversation (B-4373 unit C)', { source: 'login-account', label: 'Google account', name: 'Work', pool: 'Team' }],
+    ['the same account, out of the pool', { source: 'login-account', label: 'Google account', name: 'Work' }],
     ['an API key', { source: 'api-key', name: 'Team key', tail: '1234' }],
     ['the same API key, another tail', { source: 'api-key', name: 'Team key', tail: '9876' }],
     ['no identity', null],
@@ -221,6 +225,8 @@ const { WindowManager } = await import(pathToFileURL(path.join(repo, 'src/lib/wi
     if (what === 'member A') { ok(!!badge && verdictOf(/wab-pool-tgt"> → Alpha Max</.test(badge.innerHTML)), 'the title chip first names member A'); prevBadge = badge; }
     if (what.startsWith('member B')) ok(badge === prevBadge && verdictOf(/wab-pool-tgt"> → Beta Max</.test(badge.innerHTML)), `after the switch the title chip names B, on the same node (${badge?.textContent})`);
     if (what === 'pinned to G, running on B for now') ok(verdictOf(/pinned to Gamma Max, running here for now/.test(badge?.dataset.tip || '')), 'the title chip\'s tooltip says the pin elsewhere (placement note)');
+    if (what.startsWith('a member-bound pool')) ok(!!badge && gateOf(/wab-name">Team</.test(badge.innerHTML)) && gateOf(/wab-pool-tgt"> → Work</.test(badge.innerHTML)) && pillFull(billingEl(bar)) === '⣿ Team → Work', `B-4373 unit C (r7362): a member-bound pool's conversation says «Team → Work» on the title chip (${badge?.textContent}) and the phone's pill (${pillFull(billingEl(bar))})`);
+    if (what === 'the same account, out of the pool') ok(!!badge && !/wab-pool-tgt/.test(badge.innerHTML) && gateOf(/wab-name">Work</.test(badge.innerHTML)) && pillFull(billingEl(bar)) === 'Work', `…and out of the pool («Stay on this account») both say the account alone, repainted (${badge?.textContent} / ${pillFull(billingEl(bar))})`);
     if (what === 'the same API key, another tail') ok(verdictOf(/…9876/.test(badge?.dataset.tip || '')), `an API key's tail it prints repaints it (${badge?.dataset.tip})`);
     if (what === 'no identity') ok(!badge, 'no identity ⇒ the title chip leaves');
   }
@@ -244,6 +250,20 @@ console.log('§4 negative controls (scripts/mutant-copy.mjs)');
   const M2 = await import(pathToFileURL(MUT.write('src/lib/pool-priority-model.js', editAnchor(psrc, pline, "  return JSON.stringify([auth.source || '', auth.name || '', '', '', // CONTROL: the member forgotten", "src/lib/pool-priority-model.js"), 'no-member')).href);
   const bad = keyTable(M2.billingAuthKey);
   ok(gateOf(bad.some((b) => /member the conversation runs on/.test(b))) && verdictOf(bad.some((b) => /member by id/.test(b))), `CONTROL ② — a PURE key that forgets the member fails §1's table (${bad.length} rows)`, bad);
+}
+
+// B-4373 unit C RED (r7362): the title chip's member-bound branch dropped — a marked conversation's chip names its account alone
+{
+  const wsrc = read('src/lib/window.js');
+  const bline = "      } else if (auth.source === 'login-account' && auth.pool) {\n";
+  ok(wsrc.split(bline).length === 2, 'the title chip spells its member-bound branch once (the control patches exactly it)');
+  const { WindowManager: WM0 } = await import(pathToFileURL(MUT.write('src/lib/window.js', editAnchor(wsrc, bline, "      } else if (false) {   // CONTROL: the member-bound branch dropped\n", 'src/lib/window.js'))).href);
+  const wm0 = Object.create(WM0.prototype); wm0.windows = new Map();
+  const tb0 = new FakeEl('div'); const ts0 = new FakeEl('span'); tb0.appendChild(ts0);
+  wm0.windows.set('w0', { id: 'w0', titleBar: tb0, titleSpan: ts0, _tabChain: null });
+  wm0.setAuthBadge('w0', { source: 'login-account', label: 'Google account', name: 'Work', pool: 'Team' });
+  const b0 = tb0.querySelector(':scope > .win-auth-badge');
+  ok(!!b0 && !/wab-pool-tgt/.test(b0.innerHTML), `CONTROL (unit C) — without the branch the marked conversation's chip names «Work» alone, no pool (${b0?.textContent}): the leg above can fail`);
 }
 
 // ── §5 census + wiring ────────────────────────────────────────────────────
@@ -284,7 +304,7 @@ console.log('§5 census + wiring');
 }
 
 console.log('\ntree: the patched copies never touch the tree');
-for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 2 })) ok(verdictOf(r.pass), 'tree: ' + r.name + (r.pass ? '' : ' — ' + r.detail));
+for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 3 })) ok(verdictOf(r.pass), 'tree: ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
