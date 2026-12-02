@@ -18,7 +18,14 @@ import { scratch, freePort, deadPort, CHROME_QUIET } from './scratch.mjs';   // 
 // launcher's default: the page is this suite's own pinned page from the loopback, every other road goes to a proxy at a closed port,
 // the profile is a scratch one removed at the end, no real site is ever opened, and the binary is taken by its path only.
 // THE LEGS (law 6): the REAL fillVaultElement with the pin's seam (as src/server/browser-dialogs.js builds it): the value typed and read
-// back while the page's own observers record ZERO mutations — RED: today's road (no seam) on the same page records its writes; a focus
+// back while the page's own observers ADD NO RECORD across the fill and the suite's own watch records none — RED: today's road (no
+// seam) on the same page adds records to both. THE DIFFERENCE, NOT THE COUNT (主开发 r7356, the first real row, box row 2032): the
+// page's whole-document observer starts while the parser is still at its script, so the line break before the body's end tag is ONE
+// child record at load, before any call of the fill; each leg reads the page's counts right before its fill and after it, and SAYS
+// the counts it found before (a page that one day starts at another number is seen); the page stays the kernel side's bytes. THE
+// SUITE's OWN WATCH (r7354 (2)): an observer over the whole document in the suite's own isolated world (no node, attribute or global
+// of the page's world), started right before each fill; every record it saw is printed at a red (type, attribute, target, added and
+// removed counts). A focus
 // moved by the page between the pin and the insert: nothing typed, no input event, the release's moved-focus refusal; after each fill
 // the pin is let go (a new pin on the same node is taken at once). A field inside a same-process frame is NOT READ here (the page's
 // frame holds a focus thief, not a field the vault fills).
@@ -105,6 +112,28 @@ const seamOf = (said) => ({
   release: async (leaseId) => ENG.vaultFocusPinReleaseAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId })),
   journalCode: (code) => said.push(code),
 });
+const COUNTS = '({ dom: window.__ev.domMutations, frame: window.__ev.iframeMutations, untrusted: window.__ev.untrustedCount, inputs: window.__ev.inputTypes.length, value: document.getElementById("pw1").value })';
+/** r7354 (2) / r7356: the suite's OWN watch, started right before a fill, and the page's own counts at that moment → { before, seen() } */
+async function watchOf(pg) {
+  const ft = await send('Page.getFrameTree', {}, pg.sid);
+  const frameId = ft && ft.result && ft.result.frameTree && ft.result.frameTree.frame ? ft.result.frameTree.frame.id : '';
+  const w = frameId ? await send('Page.createIsolatedWorld', { frameId, worldName: 'vfp-kernel-watch', grantUniveralAccess: false }, pg.sid) : null;
+  const ctx = w && w.result ? w.result.executionContextId : 0;
+  const inWorld = async (expression) => { const r = await send('Runtime.evaluate', { expression, contextId: ctx, returnByValue: true, awaitPromise: true }, pg.sid); return r && r.result && r.result.result ? r.result.result.value : undefined; };
+  const started = ctx ? await inWorld(`(() => {
+    const name = (n) => !n ? '?' : n.nodeType === 1 ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') : n.nodeName;
+    const seen = window.vfpWatchSeen = [];
+    new MutationObserver((list) => { for (const m of list) seen.push(m.type + (m.attributeName ? ' ' + m.attributeName : '') + ' @' + name(m.target) + ' +' + m.addedNodes.length + ' -' + m.removedNodes.length); })
+      .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    return true;
+  })()`) : false;
+  if (started !== true) throw new Error('the suite\'s own watch did not start (its isolated world was not made)');
+  const b = await pg.ev(COUNTS);
+  return {
+    before: { dom: b.dom, frame: b.frame, untrusted: b.untrusted, inputs: b.inputs },
+    seen: async () => { const s = await inWorld('window.vfpWatchSeen.slice()'); return Array.isArray(s) ? s : ['(the watch could not be read)']; },
+  };
+}
 const fill = (pg, { seam, guard }) => LF.fillVaultElement({ call: (m, p) => send(m, p, pg.sid), browserCall: (m, p) => send(m, p), targetId: pg.targetId, trackedUrl: ORIGIN + '/', origin: ORIGIN, target: '#pw1',
   slot: 'current', value: VALUE, secret: true, focusPin: seam || null, ...(guard ? { guardBeforeInsert: guard } : {}) });
 
@@ -118,17 +147,23 @@ try {
   console.log('law 6: what the page observes under the pin');
   const p1 = await freshPage();
   const said = [];
+  const w1 = await watchOf(p1);
   const r1 = await fill(p1, { seam: seamOf(said) });
-  const seen1 = await p1.ev('({ dom: window.__ev.domMutations, frame: window.__ev.iframeMutations, untrusted: window.__ev.untrustedCount, inputs: window.__ev.inputTypes.length, value: document.getElementById("pw1").value })');
-  ok(r1 && r1.ok === true && seen1.value === VALUE && seen1.dom === 0 && seen1.frame === 0 && seen1.untrusted === 0 && said.length === 0,
-    'a pinned fill: the value typed and read back while the page\'s own observers record ZERO mutations (no attribute, no style, no frame touched)', { r1: r1 && { ok: r1.ok, code: r1.code }, seen1, said });
+  const seen1 = await p1.ev(COUNTS), own1 = await w1.seen();
+  const add1 = { dom: seen1.dom - w1.before.dom, frame: seen1.frame - w1.before.frame, untrusted: seen1.untrusted - w1.before.untrusted, inputs: seen1.inputs - w1.before.inputs };
+  console.log(`  · the page's own counts right before the pinned fill: ${JSON.stringify(w1.before)}; the suite's own watch saw ${own1.length} record(s) over it`);
+  ok(r1 && r1.ok === true && seen1.value === VALUE && add1.dom === 0 && add1.frame === 0 && add1.untrusted === 0 && own1.length === 0 && said.length === 0,
+    'a pinned fill: the value typed and read back while the page\'s own observers ADD NO RECORD across the fill and the suite\'s own watch records none (no attribute, no style, no child, no frame touched)', { r1: r1 && { ok: r1.ok, code: r1.code }, before: w1.before, added: add1, own: own1, said });
   const again = ENG.vaultFocusPinAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: true, targetId: p1.targetId, backendNodeId: await nodeIdOf(p1, '#pw1'), ttlMs: 1000 }));
   ok(again.ok === true, 'the pin was let go after the fill: a new pin on the same node is taken at once', again);
   if (again.ok) await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId: again.leaseId });
   const p2 = await freshPage();
+  const w2 = await watchOf(p2);
   const r2 = await fill(p2, { seam: null });
-  const seen2 = await p2.ev('({ dom: window.__ev.domMutations, frame: window.__ev.iframeMutations })');
-  ok(r2 && r2.ok === true && seen2.dom > 0 && seen2.frame > 0, 'RED control: today\'s road (no seam) on the same page records its writes in the page\'s own observers (the leg above bites)', seen2);
+  const seen2 = await p2.ev(COUNTS), own2 = await w2.seen();
+  const add2 = { dom: seen2.dom - w2.before.dom, frame: seen2.frame - w2.before.frame };
+  console.log(`  · the page's own counts right before today's fill: ${JSON.stringify(w2.before)}; the suite's own watch saw ${own2.length} record(s) over it`);
+  ok(r2 && r2.ok === true && add2.dom > 0 && add2.frame > 0 && own2.length > 0, 'RED control: today\'s road (no seam) on the same page ADDS its writes to the page\'s own observers (their count at load not counted) and to the suite\'s own watch (the leg above bites)', { r2: r2 && { ok: r2.ok, code: r2.code }, before: w2.before, added: add2, own: own2.slice(0, 12) });
 
   console.log('a focus moved by the page between the pin and the insert');
   const p3 = await freshPage();
