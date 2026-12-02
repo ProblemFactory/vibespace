@@ -373,6 +373,7 @@ const CACHE_READ_ROWS = {
   'src/server/stream-wall.js': [2, 'the stream wall\'s own write base and its room line'],
   'src/server/account-usage-routes.js': [3, 'the accounts routes\' cache paths (an account removed: its files) + the after-turn road\'s cache dir (usage-predict pick 1)'],
   'src/door-reads.js': [2, 'the `.door-reads-` sidecar\'s one reader and lastReadAt\'s read of the stored fetchedAt — a count and a time for the door\'s callers, never a quota decision (usage-predict pick 1)'],
+  'src/server/after-turn-read.js': [1, 'the after-turn road\'s ONE fallback read (主开发 r7659 (5)): an account with no door record yet (an install from a build before it) takes its usage cache\'s own fetchedAt as the floor\'s base — once an account a life; a time for the floor, never a quota decision'],
   'src/server/auto-cli-loop.js': [1, 'the auto-cli pacing: the stored fetchedAt / drift'],
   'src/window-stamp.js': [1, 'the established-window sidecar'],
   'src/agentd/agentd.js': [1, 'the DEVICE\'s own ~/.vibespace/usage-cache (the usage-scan op) — not the hub\'s'],

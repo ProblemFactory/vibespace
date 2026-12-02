@@ -809,19 +809,22 @@ console.log('⑯ 主开发 r7628 — the owed read whose timer fires early is MA
 
 console.log('⑰ 主开发 r7659 — the floor at the fire on the steady clock; the day\'s fence leaves whole; an unread record\'s bounded retry; the cold install');
 {
-  // (1) A WALL CLOCK STEPPED BACK between the arming and a press: the press's stamp (by the wall) reads as older than the turn's end, but the
-  // door's steady memory places it INSIDE the floor at the fire — nothing is owed (said); RED: the fire without the steady check reads again
+  // (1) A WALL CLOCK STEPPED BACK between the arming and a press: the press's stamp (by the wall) lands BEFORE the turn's end, but the
+  // door's steady memory places it INSIDE the floor at the fire — nothing is owed (said); RED: the fire without the steady check reads again.
+  // The numbers: the first read at T1 (a turn's end); a second turn of 90 s ends at T1 + 90 s inside the floor (owed armed, due ~211 s on);
+  // 30 s later the wall steps back 45 s and a press runs at wall T1 + 75 s — past the door's 60 s pace (its own wall clock), its stamp
+  // T1 + 75 s before the end; the owed read fires 185 s (steady) after the press
   const stepScene = async (mod = ATR) => {
     const X = mkAcct('Step back'), road = mkRoad({}, mod), s = sess(X);
     await turn(road, s);                       // read at once
-    const r2 = await turn(road, s, 60e3);      // inside the floor: ONE owed read armed
-    clock.t -= 10 * 60e3;                      // the WALL clock steps back ten minutes (the steady clock does not)
+    const r2 = await turn(road, s, 90e3);      // inside the floor: ONE owed read armed
     await pass_(30e3);
+    clock.t -= 45e3;                           // the WALL clock steps back 45 s, past the turn's end (the steady clock does not)
     const n0 = logs.length;
     const pr = await door.read(X.id, { person: true });
-    await pass_(215e3);                        // the owed read's time (armed ~241 s after the second end, steady) passes: it fires ~215 s after the press
+    await pass_(185e3);                        // the owed read's time (steady) passes: it fires 185 s after the press, inside the floor
     road.stop();
-    clock.t += 10 * 60e3;                      // the wall clock back where the other scenes expect it
+    clock.t += 45e3;                           // the wall clock back where the other scenes expect it
     return { armed: !!(r2 && r2.armed), press: !!(pr && pr.ok), runs: runsOf(X), said: logs.slice(n0).some((l) => /owed read is dropped — the account was read \d+ s ago by the door's steady clock/.test(l)) };
   };
   const sb = await stepScene();
