@@ -278,7 +278,7 @@ console.log('⑨ End link: ended in memory BEFORE anything is awaited — its le
   const rw = await realWorld('real');
   ok(rw.seeded.ok === true && rw.res.status === 200 && rw.res.body.rows === 1 && rw.row.to.length === 1 && rw.row.to[0].kind === 'everyone', 'END LINK over the real grants store: the ended link AND an earlier dead entry leave the row in ONE write', rw);
   ok(rw.again.ok === true && rw.press.ok === true, 'then the row is SAVED again, and a person\'s «use in this conversation» lands on it (both through the store\'s own plan)', { again: rw.again, press: rw.press });
-  const ONLY = anchored(RSRC, "    const isIt = (x) => !!x && x.kind === 'peer' && !standing.has(x.peer);\n", "    const isIt = (x) => !!x && x.kind === 'peer' && x.peer === linkId;\n", 'the ended link only');   // stale-pins: kept (the release's text planted back as the RED)
+  const ONLY = anchored(RSRC, "    const isIt = (x) => !!x && x.kind === 'peer' && (standing ? !standing.has(x.peer) : x.peer === linkId);\n", "    const isIt = (x) => !!x && x.kind === 'peer' && x.peer === linkId;\n", 'the ended link only');   // stale-pins: kept (the release's text planted back as the RED)
   const rr = await realWorld('red', M.load('src/routes/peer-link.js', ONLY, 'only-the-ended'));
   ok(rr.res.status === 503 && rr.res.body.code === 'not_written' && rr.press.ok === false, 'RED (the ended link alone dropped): the earlier dead entry makes the whole drop refused — End says not_written, and the person\'s press stays refused', { res: rr.res, press: rr.press });
   // 主开发 r7413: the standing list cannot be had (its reader throws) ⇒ ONLY the ended link's own entry leaves; a standing link's stays
