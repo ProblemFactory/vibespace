@@ -28,7 +28,7 @@ export const UNREAD = Object.freeze({
   source: 'a source that is not a product file read from the tree (a scratch copy, a computed path, a map, a parameter)',
   replacement: 'an edit after a computed replacement in its chain (the text it edits cannot be known)',
   count: 'a computed count or mode',
-  guarded: 'an edit under a test of its own anchor (the suite asks whether it stands before it edits: an absence is its own road)',
+  guarded: 'an edit under a test of its own anchor that does not stand, or on a text the census cannot read (an absence is its own road; a guard that stands is judged by the call\'s own rule, r7641)',
   parse: 'a suite that does not parse',
   error: 'a census error inside one suite (said with its message)',
 });
@@ -36,6 +36,8 @@ const OPTS = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang
 export function parseSuite(src) { for (const t of ['module', 'script']) { try { return acorn.parse(src, OPTS(t)); } catch { } } return null; }
 
 const FN = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const MODULE_VALUES = new Map();   // «scripts/x.mjs» → its root names' values (r7641 (2)): one read of each module a process
+const ROOT_NAMES = Object.freeze(['REPO', 'ROOT']);
 const PARAM = Object.freeze({ t: 'param' });
 const str = (s) => ({ t: 'str', s });
 const isStr = (v) => !!v && v.t === 'str';
@@ -55,10 +57,11 @@ const paramNames = (fn) => fn.params.map((p) => (p.type === 'AssignmentPattern' 
 
 /** ONE suite's census. `file` = its repo path (named in every row); `readProduct(rel)` → the tree's text or null; `engineText()` → the
  *  composite engine text. → { judged, misses: [{ suite, line, product, anchor, found, meant }], unread: { family: [{ line, why }] } } */
-export function censusOf(file, src, { readProduct, engineText = () => null }) {
-  const out = { judged: 0, misses: [], unread: {}, skips: [], ms: { parse: 0, walk: 0 } };
+export function censusOf(file, src, { readProduct, engineText = () => null, readScript = () => null, want = null, seen = new Set() }) {
+  const out = { judged: 0, misses: [], unread: {}, skips: [], ms: { parse: 0, walk: 0 }, values: {} };
   const tParse = Date.now();
-  const unread = (family, node, why = '') => { (out.unread[family] = out.unread[family] || []).push({ line: lineOf(node), why }); };
+  // `want` (主开发 r7641): a local module read only for the named bindings a suite imports from it — nothing judged, nothing counted
+  const unread = (family, node, why = '') => { if (want) return; (out.unread[family] = out.unread[family] || []).push({ line: lineOf(node), why }); };
   const ast = parseSuite(src);
   out.ms.parse = Date.now() - tParse;
   const starts = [0]; for (let i = 0; i < src.length; i++) if (src.charCodeAt(i) === 10) starts.push(i + 1);
@@ -192,7 +195,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
   /** judge one edit: `src` the text value, `anchorV` / `toV` values, `meant` 1 | n | 'atLeast', `op` how the edit is applied */
   function judge(at, ctx, srcV, anchorV, toV, meant, op, family) {
     if (anchorV === PARAM || srcV === PARAM) return undefined;   // a helper's own body: its callers are judged
-    if (ctx.silent) return undefined;
+    if (ctx.silent || want) return undefined;
     at = ctx.attribute || at;   // a helper's edit is said at the CALL that handed it its anchor
     if (anchorV && anchorV.t === 're') { unread('regexp', at, family); return undefined; }
     if (!isStr(anchorV)) { unread('anchor', at, family); return undefined; }
@@ -205,7 +208,11 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
     // a guard judged on the text IT tested: one that does not stand there means this branch does not run today
     const dead = gs.find((g) => g.text != null && countOf(g.text, g.s) === 0);
     if (dead) { unread('guarded', at, `${family} — a branch whose guard does not stand`); skip(dead.s === anchorV.s ? 'its own anchor does not stand' : 'its branch\'s guard does not stand', dead); return { t: 'text', s: null, file: srcV.file }; }
-    if (gs.some((g) => g.s === anchorV.s)) {   // the suite asks first: counted, and its edit still read for the chain after it
+    // 主开发 r7641 (1): a guard of its OWN anchor that stands on the text it tested (a dead one is above) does not excuse the edit's
+    // count: the guard asked only that the anchor be PRESENT — the edit is judged by its call's own rule below, as any edit. Only a
+    // guard whose text the census cannot read leaves the edit counted, unjudged
+    const own = gs.find((g) => g.s === anchorV.s);
+    if (own && own.text == null) {   // the suite asks first, on a text not read: counted, and its edit still read for the chain after it
       unread('guarded', at, family);
       if (base != null && countOf(base, anchorV.s) === 0) skip('its own anchor does not stand', gs.find((g) => g.s === anchorV.s));
       return base != null && isStr(toV) ? { t: 'text', s: base, ops: [[op, anchorV.s, toV.s]], file: srcV.file } : { t: 'text', s: null, file: srcV.file };
@@ -322,10 +329,27 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
     return found;
   }
 
+  /** 主开发 r7641 (2): a binding a suite imports from a LOCAL module of scripts/ (the world and kit modules' REPO / ROOT) — that
+   *  module's own top-level const of that name, resolved by this census over the module's text with the module as «self», nothing of
+   *  it judged; only a PATH is taken (a folder of the tree: the root), never a text; two levels deep at most, a cycle read once */
+  function importedPath(from, name) {
+    if (!ROOT_NAMES.includes(name)) return undefined;   // the root, by the names the world and kit modules give it — never a module's other bindings
+    const rel = normRel(path.posix.join(path.posix.dirname(self), from));
+    if (!rel || seen.has(rel) || seen.size > 2) return undefined;
+    let vals = MODULE_VALUES.get(rel);
+    if (vals === undefined) {   // one quiet read of each module a process, its top-level root names only
+      vals = null;
+      const text = readScript(rel);
+      if (text != null) { try { vals = censusOf(rel, String(text), { readProduct, engineText, readScript, want: ROOT_NAMES, seen: new Set([...seen, self, rel]) }).values; } catch { vals = null; } }
+      MODULE_VALUES.set(rel, vals);
+    }
+    const v = vals && vals[name];
+    return v && v.t === 'path' ? v : undefined;
+  }
   // ── the ordered walk: statements in source order, scopes for blocks and functions, each function body walked ONCE ──
   function hoist(stmts, scope) { for (const s of stmts) if (s.type === 'FunctionDeclaration' && s.id) scope.declare(s.id.name, { t: 'fn', node: s, scope }); }
   function walkFn(fn, scope, ctx) {
-    if (ctx.silent || walked.has(fn)) return;
+    if (ctx.silent || want || walked.has(fn)) return;   // a module read for its root names: top-level consts only
     walked.add(fn);
     const inner = new Scope(scope);
     for (const p of fn.params) namesOf(p).forEach((n) => inner.declare(n, PARAM));
@@ -341,6 +365,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
           const imported = sp.type === 'ImportSpecifier' ? (sp.imported.name || sp.imported.value) : null;
           if (/(?:^|\/)scratch\.mjs$/.test(from) && imported === 'anchored') scope.declare(sp.local.name, { t: 'anchored' });
           else if (/(?:^|\/)channels-engine-src\.mjs$/.test(from) && imported === 'engineSource') scope.declare(sp.local.name, { t: 'engine' });
+          else if (imported && /^\.\/[\w.-]+\.mjs$/.test(from)) { const v = importedPath(from, imported); if (v) scope.declare(sp.local.name, v); }   // r7641 (2)
         }
         return;
       }
@@ -373,7 +398,8 @@ export function censusOf(file, src, { readProduct, engineText = () => null }) {
     const top = new Scope(null);
     hoist(ast.body, top);
     ast.body.forEach((s) => stmt(s, top));
-    for (const [fnName, v] of top.vars) if (v && v.t === 'fn' && v.node.type === 'FunctionDeclaration') walkFn(v.node, top, { silent: false });
+    if (want) { for (const n of want) out.values[n] = top.get(n); }
+    else for (const [fnName, v] of top.vars) if (v && v.t === 'fn' && v.node.type === 'FunctionDeclaration') walkFn(v.node, top, { silent: false });
   } catch (e) {
     unread('error', null, String((e && e.message) || e).slice(0, 160));
   }
@@ -435,6 +461,7 @@ export const READS = /['"`](?:\.\.\/)?(?:src|data\/bin|public)(?:\/|['"`])|serve
 export function treeCensus(repo, names) {
   const texts = new Map();
   const readProduct = (rel) => { if (!texts.has(rel)) { let t = null; try { t = fs.readFileSync(path.join(repo, rel), 'utf8'); } catch { } texts.set(rel, t); } return texts.get(rel); };
+  const readScript = (rel) => { if (!/^scripts\/[\w.-]+\.mjs$/.test(rel)) return null; try { return fs.readFileSync(path.join(repo, rel), 'utf8'); } catch { return null; } };   // r7641 (2): a local module of the suites
   let engine;
   const engineText = () => { if (engine === undefined) { try { engine = engineSource(repo); } catch { engine = null; } } return engine; };
   const sum = { judged: 0, read: 0, misses: [], unread: {}, skips: [], msParse: 0, msWalk: 0, products: 0 };
@@ -444,7 +471,7 @@ export function treeCensus(repo, names) {
     if (!EDITS.test(src) || !READS.test(src)) continue;
     sum.read++;
     let r;
-    try { r = censusOf(`scripts/${n}`, src, { readProduct, engineText }); } catch (e) { add('error', `scripts/${n}`, { line: 0, why: String((e && e.message) || e).slice(0, 120) }); continue; }
+    try { r = censusOf(`scripts/${n}`, src, { readProduct, engineText, readScript }); } catch (e) { add('error', `scripts/${n}`, { line: 0, why: String((e && e.message) || e).slice(0, 120) }); continue; }
     sum.judged += r.judged; sum.misses.push(...r.misses); sum.msParse += r.ms.parse; sum.msWalk += r.ms.walk; sum.skips.push(...r.skips.map((x) => ({ suite: `scripts/${n}`, ...x })));
     for (const [fam, rows] of Object.entries(r.unread)) for (const x of rows) add(fam, `scripts/${n}`, x);
   }

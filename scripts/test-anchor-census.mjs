@@ -37,6 +37,7 @@ console.log("① the census's own controls — a fixture suite over fixture prod
     "import path from 'node:path';",
     "import { fileURLToPath } from 'node:url';",
     "import { anchored } from './scratch.mjs';",
+    "import { REPO as WROOT } from './fx-world.mjs';",
     "const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');",
     "const SRC = fs.readFileSync(path.join(REPO, 'src/fx.js'), 'utf8');",
     "function editAnchor(text, from, to, file, mode = 'one') { const t = String(text); return mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to); }",
@@ -63,9 +64,16 @@ console.log("① the census's own controls — a fixture suite over fixture prod
     "const deadSilent = SRC.includes('const gone = 2;') ? editAnchor(SRC, 'const gone = 2;', 'g', 'src/fx.js') : null;",
     "if (deadSilent) ok(deadSilent.length > 0, 'the control');",
     "if (!SRC.includes('const gone = 3;')) ok(false, 'the anchor is gone'); else editAnchor(SRC, 'const gone = 3;', 'g', 'src/fx.js');",
+    "const guardedOnce = SRC.includes('const a = 1;') ? editAnchor(SRC, 'const a = 1;', 'const a = 5;', 'src/fx.js') : null;",
+    "const guardedTwice = SRC.includes('return b;') ? editAnchor(SRC, 'return b;', 'return 9;', 'src/fx.js') : null;",
+    "const W1 = fs.readFileSync(path.join(WROOT, 'src/fx.js'), 'utf8');",
+    "const worldOk = editAnchor(W1, 'const b = 2;', 'const b = 4;', 'src/fx.js');",
+    "const worldMoved = editAnchor(W1, 'const w = 0;', 'w', 'src/fx.js');",
   ];
+  // r7641 (2): the fixture's world module — its REPO in a form the census reads, imported by the fixture under another name
+  const MODULES = { 'scripts/fx-world.mjs': "import path from 'node:path';\nexport const REPO = path.resolve(new URL('..', import.meta.url).pathname);\n" };
   const at = (needle) => LINES.findIndex((l) => l.startsWith(needle)) + 1;
-  const r = censusOf('scripts/test-fixture-anchors.mjs', LINES.join('\n'), { readProduct: (rel) => PRODUCTS[rel] ?? null });
+  const r = censusOf('scripts/test-fixture-anchors.mjs', LINES.join('\n'), { readProduct: (rel) => PRODUCTS[rel] ?? null, readScript: (rel) => MODULES[rel] ?? null });
   const missAt = (line) => r.misses.filter((m) => m.line === line);
   const said = (m) => `«ANCHOR (${m.product}) at ${m.suite}:${m.line}: ${m.anchor} — found ${m.found} times, ${m.meant} meant»`;
   const mv = missAt(at('const moved')), tw = missAt(at('const twice')), ch = missAt(at('const chain')), vh = missAt(at('const viaHelper'));
@@ -73,19 +81,25 @@ console.log("① the census's own controls — a fixture suite over fixture prod
   ok(tw.length === 1 && tw[0].found === 2 && tw[0].meant === 'once', `① CONTROL — an anchor standing TWICE is red by name: ${tw.map(said).join(' ') || '(nothing said)'}`, r.misses);
   ok(ch.length === 1 && ch[0].found === 0 && ch[0].anchor.includes('const b = 2;'), `① CONTROL — a CHAIN whose second anchor the first edit removes is red by name, judged on the text the first leaves: ${ch.map(said).join(' ') || '(nothing said)'}`, r.misses);
   ok(vh.length === 1 && vh[0].found === 0, `① a closure helper's anchor is judged at the CALL that hands it (line ${at('const viaHelper')}, not the helper's own line ${at('const mut')}): ${vh.map(said).join(' ') || '(nothing said)'}`, r.misses);
-  ok(!missAt(at('const good')).length && !missAt(at('const first')).length && !missAt(at('const bin')).length && !missAt(at('const bareTwice')).length && !missAt(at('const otherText')).length && !missAt(at('const deadLive')).length && r.judged === 11,
-    `① an anchor that stands once, a 'first' mode, a const anchor in a bare replace on a data/bin text, a bare .replace whose anchor stands twice (it cuts the first: at least once), an edit under a guard that stands on another file's text, a live sibling's edit: judged, no miss — ${r.judged} judged of the fixture's 11, ${r.misses.length} misses (the three controls and the helper's)`, r);
+  ok(!missAt(at('const good')).length && !missAt(at('const first')).length && !missAt(at('const bin')).length && !missAt(at('const bareTwice')).length && !missAt(at('const otherText')).length && !missAt(at('const deadLive')).length && !missAt(at('const chainGuard')).length && !missAt(at('const guardedOnce')).length && !missAt(at('const worldOk')).length && r.judged === 17,
+    `① an anchor that stands once, a 'first' mode, a const anchor in a bare replace on a data/bin text, a bare .replace whose anchor stands twice (it cuts the first: at least once), an edit under a guard that stands on another file's text, a live sibling's edit: judged, no miss — ${r.judged} judged of the fixture's 17, ${r.misses.length} misses (the three controls, the helper's, a guarded anchor standing twice and a read through the imported root that moved)`, r);
   const famAt = (fam, line) => (r.unread[fam] || []).some((x) => x.line === line);
   ok(famAt('anchor', at('const computed')) && famAt('regexp', at('const re')) && famAt('source', at('const scratchCopy')) && famAt('guarded', at('const guarded')) && !missAt(at('const guarded')).length,
-    `① what it cannot read is COUNTED by family: a computed anchor (${UNREAD.anchor.slice(0, 40)}…), a RegExp anchor, a source not read from the tree's product files, and an edit under a test of its own anchor (guarded: never a miss)`, r.unread);
+    `① what it cannot read is COUNTED by family: a computed anchor (${UNREAD.anchor.slice(0, 40)}…), a RegExp anchor, a source not read from the tree's product files, and an edit under a test of its own anchor that does not stand (guarded: never a miss)`, r.unread);
   // 主开发 r7555 (a): a guard judged on the text IT tested, and a guarded edit that does not apply told by its class
   const rowsAt = (needle) => r.skips.filter((k) => k.line === at(needle));
   const clsAt = (needle) => rowsAt(needle).map((k) => k.class).join(',') || '(no row)';
   const NEG = "if (!SRC.includes('const gone = 3;'))";
-  ok(!rowsAt('const chainGuard').length && !rowsAt('const otherText').length && famAt('guarded', at('const chainGuard')),
+  ok(!rowsAt('const chainGuard').length && !rowsAt('const otherText').length && !famAt('guarded', at('const chainGuard')) && !missAt(at('const chainGuard')).length,
     `① a guard is judged on the text IT tested: a chain under a test of both its anchors (its first edit removes its own) and a guard on another file's text leave no «not applied» row (${rowsAt('const chainGuard').length + rowsAt('const otherText').length})`, r.skips);
   ok(clsAt('const deadLive') === 'live sibling' && clsAt('const deadSaid') === 'said' && clsAt('const deadSilent') === 'silent' && clsAt(NEG) === 'said' && clsAt('const guarded') === 'silent' && !missAt(at(NEG)).length,
     `① CONTROL — a guarded edit that does not apply is told by its CLASS: its guard's other branch builds a copy (${clsAt('const deadLive')}); a check of the copy's name (${clsAt('const deadSaid')}); a check only inside «if (copy)», which never runs without it (${clsAt('const deadSilent')}); the other branch of a «!» test that says it (${clsAt(NEG)}, and never a miss); nothing at all (${clsAt('const guarded')})`, r.skips);
+  // 主开发 r7641: (1) a guard that stands no longer excuses the edit's count; (2) the root a suite imports from a local module is read
+  const gt = missAt(at('const guardedTwice')), wm = missAt(at('const worldMoved'));
+  ok(gt.length === 1 && gt[0].found === 2 && gt[0].meant === 'once' && !missAt(at('const guardedOnce')).length && !famAt('guarded', at('const guardedOnce')),
+    `① CONTROL — a GUARDED edit whose guard stands is judged by its call's own rule (the guard asked only that the anchor be present): one standing twice is red by name, one standing once is judged: ${gt.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  ok(wm.length === 1 && wm[0].found === 0 && wm[0].product === 'src/fx.js' && !missAt(at('const worldOk')).length && !famAt('source', at('const worldOk')) && !famAt('source', at('const worldMoved')),
+    `① CONTROL — the repo root a suite IMPORTS from a local module (its own REPO, read there, under another name here) reads the product: a moved anchor through it is red by name, one that stands is judged: ${wm.map(said).join(' ') || '(nothing said)'}`, r.misses);
 }
 
 console.log('② the tree — every literal anchor of every suite under scripts/, against the product file it edits');
