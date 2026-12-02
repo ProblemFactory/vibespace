@@ -140,22 +140,31 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
     return { dir, sid, S, meta: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')); } catch { return null; } } };
   };
   const mNoOut = mutKeeper('keeper-takeover-ends-it', "    else if (takeoverOutputOnly && pidAlive(childPid)) { log('stopped watching pid ' + childPid + ': not stopped — it may still run'); process.exit(0); }\n", '');
-  const takeOn = async (file, O) => {
-    const err = await runOnce(file, O);
-    let m = null;   // the takeover daemon (the keeper's own spawn) writes its pid and ITS birth into the meta
-    for (let i = 0; i < 60; i++) { m = O.meta(); if (m && m.keeperPid && m.keeperStart) break; await new Promise((r) => setTimeout(r, 50)); }
-    return { err, m };
+  // r7735 (the box's first row): the run is ended on the FACT — the takeover daemon's own record in the meta — under a NAMED, counted
+  // expiry, never a fixed 700 ms (a loaded host had not reached its takeover by then; the leg and its red fell together)
+  const TAKEOVER_EXPIRY_MS = 15000;
+  const runUntilRecorded = async (file, O) => {
+    const att = spawn(process.execPath, [file, 'run', O.sid, '0'], { env: { ...process.env, VIBESPACE_KEEPER_DIR: O.dir }, stdio: ['pipe', 'ignore', 'pipe'] });
+    let err = ''; att.stderr.on('data', (x) => { err += x; });
+    const t0 = Date.now(); let m = null, formed = false;
+    while (Date.now() - t0 < TAKEOVER_EXPIRY_MS) { m = O.meta(); if (m && m.keeperPid && m.keeperStart) { formed = true; break; } await new Promise((r) => setTimeout(r, 50)); }
+    try { att.kill('SIGKILL'); } catch { }   // this suite's own spawn (the run's attach), by its handle
+    return { err, m, formed };
   };
   const [T, TR] = await Promise.all([fifoOrphan('real'), fifoOrphan('red')]);
-  const [t, tr] = await Promise.all([takeOn(KEEPER, T), takeOn(mNoOut, TR)]);
+  const [t, tr] = await Promise.all([runUntilRecorded(KEEPER, T), runUntilRecorded(mNoOut, TR)]);
   const daemonId = (x) => (x.m && x.m.keeperPid && x.m.keeperStart ? PI.identityFromToken(Number(x.m.keeperPid), String(x.m.keeperStart), String(x.m.bootId || '')) : null);
-  ok(/a takeover for its output only/.test(t.err) && !!t.m && t.m.outputOnly === true && !t.m.childStart && t.m.keeperPid > 0 && isAlive(T.S.c.pid),
-    `the takeover of a birth-less FIFO child is for its OUTPUT ONLY (marked), the child's birth never minted, the child alive (${JSON.stringify(t.m && { outputOnly: t.m.outputOnly, childStart: t.m.childStart })})`);
-  for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGTERM'); }   // the takeover daemons, by THEIR recorded births (the kill law)
-  await new Promise((r) => setTimeout(r, 3600));   // past the release's 3 s finalize
-  const tm = T.meta() || {}, trm = TR.meta() || {};
-  ok(isAlive(T.S.c.pid) && tm.exited === undefined, 'its SIGTERM leaves the child alone and writes nothing ended (it may still run)');
-  ok(trm.exited === 143, 'RED: a takeover whose SIGTERM has no output-only branch writes the crash (143) over a child that may still run');
+  if (!t.formed || !tr.formed) {
+    ok(false, `NOT FORMED: the takeover daemon wrote no record within ${TAKEOVER_EXPIRY_MS / 1000} s (the real keeper ${t.formed}, the red copy ${tr.formed}) — nothing of the takeover is judged; the run's journal ends ${JSON.stringify(((t.formed ? tr : t).err || '').slice(-200))}`);
+  } else {
+    ok(/a takeover for its output only/.test(t.err) && t.m.outputOnly === true && !t.m.childStart && t.m.keeperPid > 0 && isAlive(T.S.c.pid),
+      `the takeover of a birth-less FIFO child is for its OUTPUT ONLY (marked), the child's birth never minted, the child alive (${JSON.stringify({ outputOnly: t.m.outputOnly, childStart: t.m.childStart })})`);
+    for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGTERM'); }   // the takeover daemons, by THEIR recorded births (the kill law)
+    await new Promise((r) => setTimeout(r, 3600));   // past the release's 3 s finalize
+    const tm = T.meta() || {}, trm = TR.meta() || {};
+    ok(isAlive(T.S.c.pid) && tm.exited === undefined, 'its SIGTERM leaves the child alone and writes nothing ended (it may still run)');
+    ok(trm.exited === 143, 'RED: a takeover whose SIGTERM has no output-only branch writes the crash (143) over a child that may still run');
+  }
   for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGKILL'); }
   for (const o of [T, TR]) { try { o.S.c.kill('SIGKILL'); } catch { } }
 }
