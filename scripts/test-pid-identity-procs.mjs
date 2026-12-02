@@ -127,6 +127,39 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   endDaemon(B); endDaemon(BX);
 }
 
+// ── THE TAKEOVER FOR ITS OUTPUT ONLY (B-0bd4 U2, 主开发 r6855 (a)): a FIFO claude (this suite's scratch sleep) whose daemon is gone and
+//    whose record holds no birth. A run takes it over FOR ITS OUTPUT ONLY: the takeover daemon records its own birth, marks the meta
+//    outputOnly and never mints the child's; its SIGTERM leaves the child alone and writes nothing ended. RED: a takeover whose SIGTERM
+//    has no output-only branch writes the crash (143) over a child that may still run.
+{
+  const fifoOrphan = async (tag) => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'run-')); const sid = 'pid-takeover-' + tag;
+    const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
+    fs.writeFileSync(path.join(dir, sid + '.json'), JSON.stringify({ childPid: S.c.pid, cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() }));
+    fs.writeFileSync(path.join(dir, sid + '.out'), '');
+    return { dir, sid, S, meta: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')); } catch { return null; } } };
+  };
+  const mNoOut = mutKeeper('keeper-takeover-ends-it', "    else if (takeoverOutputOnly && pidAlive(childPid)) { log('stopped watching pid ' + childPid + ': not stopped — it may still run'); process.exit(0); }\n", '');
+  const takeOn = async (file, O) => {
+    const err = await runOnce(file, O);
+    let m = null;   // the takeover daemon (the keeper's own spawn) writes its pid and ITS birth into the meta
+    for (let i = 0; i < 60; i++) { m = O.meta(); if (m && m.keeperPid && m.keeperStart) break; await new Promise((r) => setTimeout(r, 50)); }
+    return { err, m };
+  };
+  const [T, TR] = await Promise.all([fifoOrphan('real'), fifoOrphan('red')]);
+  const [t, tr] = await Promise.all([takeOn(KEEPER, T), takeOn(mNoOut, TR)]);
+  const daemonId = (x) => (x.m && x.m.keeperPid && x.m.keeperStart ? PI.identityFromToken(Number(x.m.keeperPid), String(x.m.keeperStart), String(x.m.bootId || '')) : null);
+  ok(/a takeover for its output only/.test(t.err) && !!t.m && t.m.outputOnly === true && !t.m.childStart && t.m.keeperPid > 0 && isAlive(T.S.c.pid),
+    `the takeover of a birth-less FIFO child is for its OUTPUT ONLY (marked), the child's birth never minted, the child alive (${JSON.stringify(t.m && { outputOnly: t.m.outputOnly, childStart: t.m.childStart })})`);
+  for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGTERM'); }   // the takeover daemons, by THEIR recorded births (the kill law)
+  await new Promise((r) => setTimeout(r, 3600));   // past the release's 3 s finalize
+  const tm = T.meta() || {}, trm = TR.meta() || {};
+  ok(isAlive(T.S.c.pid) && tm.exited === undefined, 'its SIGTERM leaves the child alone and writes nothing ended (it may still run)');
+  ok(trm.exited === 143, 'RED: a takeover whose SIGTERM has no output-only branch writes the crash (143) over a child that may still run');
+  for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGKILL'); }
+  for (const o of [T, TR]) { try { o.S.c.kill('SIGKILL'); } catch { } }
+}
+
 // ── THE MAY-RUN MARK (B-0bd4 U2 (b), 主开发 r7574 / r7640): a PIPE-mode orphan — its daemon gone, its claude (this suite's scratch sleep)
 //    still answering, its record with no birth. `run --caps mayrun` (a reader that said it reads the word): the meta gets the mark
 //    {pid, why no-birth}, the buffer the sentinel {type _remote_mayrun, pid, why}, NOTHING ended and nothing signalled; the attach

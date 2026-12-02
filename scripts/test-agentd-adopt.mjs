@@ -133,7 +133,7 @@ console.log('— adopted-child watcher writes the exit sentinel (no wait() possi
   check('meta finalized (exited set, adopted-flagged)', meta.exited !== undefined && meta.adopted === true, JSON.stringify(meta));
 }
 
-console.log('— legacy meta (no startTime) still adopts via the CLI-name fallback —');
+console.log('— a birthless record (an older agent wrote it) is re-adopted AS IT IS: no birth minted, its kill answered unprovable (B-0bd4 U2 G) —');
 {
   const h = await dm.openPipeSession({ sid: 'adopt-c', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {} });
   const { pid } = await h.ready;
@@ -146,6 +146,15 @@ console.log('— legacy meta (no startTime) still adopts via the CLI-name fallba
   dm.stop();
   dm = mkDm();
   await dm.connect();
+  // B-0bd4 U2 (G, 主开发 r6855): the restarted agent adopts it AS IT IS — no birth is minted (the release wrote the pid's start of NOW
+  // into it here) — so its kill stays refused and answered (unprovable, its pid), the child alive. RED: the fast
+  // scripts/test-agentd-adopt-pins.mjs plants the release's mint back into the adopt and reads the birth it writes
+  const h3 = await dm.openPipeSession({ sid: 'adopt-c', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {}, offset: 0 });
+  const r3 = await h3.ready;
+  const after = JSON.parse(fs.readFileSync(mf, 'utf8'));
+  const k3 = await dm.killPipeSession('adopt-c');
+  await sleep(3000);   // past the agent's 2.5 s second step
+  check('the restarted agent re-adopts a birthless record as it is (no startTime written) and its kill is refused, unprovable, the child alive', r3.existing === true && !after.startTime && k3.ok === false && k3.why === 'unprovable' && k3.pid === pid && alive(pid), `${pid} ${JSON.stringify({ r3, startTime: after.startTime, k3 })}`);
   // (the legacy fallback's cmdline pin — MOVED to the fast scripts/test-agentd-adopt-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
   try { process.kill(pid, 'SIGKILL'); } catch { }
 }
