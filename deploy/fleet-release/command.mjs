@@ -1,0 +1,35 @@
+// THE OWNER's COMMANDS' SHARED FRAME (row B-079b K5's runners, part R2; lane bl-jobs; 主开发 r7254 / r7313 / r7393): the laws R1
+// gave stage.mjs, said ONCE for open.mjs, close.mjs and hand.mjs — the output (closed under the command: the rest, the closing
+// block included, on the error stream), the closing block read again at EVERY exit, a signal handled in the command's next turn
+// (the last act begun said), the scratch folder removed on every exit path (the process's own exit event included), and the turn
+// before a write (a signal sent to the command alone during the reads before it ends the run there: no act starts after a stop).
+import { tick } from './runner.mjs';
+import { P, readFleet, readStanding } from './facts.mjs';
+
+export function frame() {
+  let outGone = false, inFlight = null, scratch = null, ctx = null;
+  const out = (...ls) => { for (const l of ls) (outGone ? process.stderr : process.stdout).write(l + '\n'); };
+  function closing(why) {
+    if (why) out(why);
+    if (!ctx) return;
+    const fleet = readFleet(ctx.run, ctx.namespace), st = readStanding(ctx.run, { namespace: ctx.namespace, serviceNs: ctx.serviceNs, presetsName: ctx.presetsName });
+    for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor })), ...st })) out(l);
+  }
+  function finish(code, why) {
+    try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }
+    process.exit(code);
+  }
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => finish(130, `INTERRUPTED (${sig}) — the last act begun: ${inFlight || 'no act'}; the closing block is read again below`));
+  process.on('exit', () => { if (scratch) scratch.remove(); });
+  process.stdout.on('error', () => { if (outGone) return; outGone = true; finish(1, `the output closed under the command (its reader went away) — the last act begun: ${inFlight || 'no act'}; the closing block follows on the error stream`); });
+  /** a child the owner's own interrupt stopped: the run ends here, said */
+  const stoppedBy = (r) => { if (r && r.interrupted) finish(130, `INTERRUPTED (${r.interrupted}) during: ${inFlight || 'no act'} — the closing block is read again below`); };
+  return {
+    out, finish, stoppedBy,
+    /** the turn before a write: a signal that came during the reads is handled here and its handler ends the run */
+    beforeWrite: () => tick(),
+    onAct: (a) => { inFlight = a; },
+    setCtx: (c) => { ctx = c; },
+    setScratch: (s) => { scratch = s; },
+  };
+}

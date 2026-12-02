@@ -618,7 +618,18 @@ first end is ended hard after 5 s. An output closed under a command (a pager qui
 said on the error stream.
 helm and kubectl run with a SHORT environment (PATH, HOME, KUBECONFIG, the proxy and locale names, XDG_* and HELM_*): a sign-in
 helper your cluster's config starts may need one more NAME — pass it with `--pass-env NAME`. The open (the record, the access
-rule, the proofs, the service, the target), close and the by-hand verbs are the commands' second part.
+rule, the proofs, the service, the target), close and the by-hand verbs are the commands' second part:
+- `deploy/fleet-release/open.mjs --id <target> --target-file <target.json> [--prove-on <release>] [--yes]` — with the service at
+  zero: the record and the service's code, the access rule and its binding from ONE list (the releases staged and held for the
+  target), the proofs P1–P7 AS THE SERVICE's account (your own rights must allow acting as it: a refusal of that is said and
+  proves nothing), the service to 1, and the target LAST (one field of the cluster presets). A failed proof takes the rule and
+  its binding back by exact name and sets nothing. The target file is read by the pod's own reader first. The real server's
+  way with these impersonated dry runs is your acceptance step, once, with a real token.
+- `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
+  with `--clear` the target removed.
+- `deploy/fleet-release/hand.mjs` — the by-hand verbs, each printing its plan first: `--pause` / `--resume --id <target>`,
+  `--release <release> --id <target>`, `--release-agreed --id <target>` (one fixed read of each staged pod's flag; only the
+  agreed released), `--back <release> --id <target> --chart <chart> [--set …]`, `--rekey <release> --chart <chart> --url <origin>`.
 
 ## App system — installed apps that survive a pod rebuild (optional)
 

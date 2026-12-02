@@ -4,6 +4,7 @@
 // seed's PRESENCE leaves (hasKey). A read that failed leaves its facts UNREAD — a presence too (null, never «absent»; r7313 M1):
 // the plan refuses that release by those names.
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -12,6 +13,7 @@ const require = createRequire(import.meta.url);
 export const P = require(path.join(HERE, '..', '..', 'src', 'fleet-stage-plan.js'));
 export const M = require(path.join(HERE, '..', '..', 'src', 'fleet-manifest.js'));
 export const W = require(path.join(HERE, '..', '..', 'src', 'pod-release-wire.js'));
+export const O = require(path.join(HERE, '..', '..', 'src', 'fleet-open-plan.js'));
 
 const json = (r) => { if (!r.ok) return null; try { return JSON.parse(r.stdout); } catch { return null; } };
 /** THE LIST ASKS EVERY STATUS BY NAME (主开发 r7313 S4): a pending or failed release is refused by name, never skipped. helm 3
@@ -58,7 +60,7 @@ export function readFacts(run, namespace, row) {
   const values = json(run('helm', ['get', 'values', row.name, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s stored values` }));
   const user = values && typeof values.user === 'string' && /^[a-z0-9][a-z0-9-]{0,50}$/.test(values.user) ? values.user : null;
   const deployment = user ? json(run('kubectl', ['get', 'deployment', `vibespace-${user}`, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s Deployment` })) : null;
-  return M.factsOf({ row, namespace, values, deployment }, P.classOf);
+  return M.factsOf({ row, namespace, values, deployment }, P.classOf, (seed) => W.publicOfSeed(seed, crypto));   // the PUBLIC half only leaves (R2's record rows)
 }
 /** the whole fleet → { ok, facts: [...], words } */
 export function readFleet(run, namespace) {
@@ -79,8 +81,16 @@ export function podWords(pod) {
   const builtFor = typeof ann['vibespace-built-for'] === 'string' && P.ID_RE.test(ann['vibespace-built-for']) ? ann['vibespace-built-for'] : null;
   return { ready, builtFor, reason: waiting && /^[A-Za-z]{1,40}$/.test(waiting) ? waiting : null };
 }
+/** R2: THE TARGET's PRESENCE — the field podUpdate in the presets Secret's fleet.json (its data stays in memory, never printed):
+ *  true (a target the pod's own reader reads) / false (none, or the Secret not found) / null (the read failed) */
+export function targetPresence(run, namespace, presetsName) {
+  const r = run('kubectl', ['get', 'secret', presetsName, '-n', namespace, '-o', 'json'], { act: 'read the presets', timeoutMs: 30000 });
+  if (!r.ok) return /not ?found/i.test(r.stderr) ? false : null;
+  const sec = json(r);
+  return sec ? O.targetIn(sec) !== null : null;
+}
 /** what stands outside the releases, PRESENCE only (R2's objects: read, never written here) — true / false / null (unread) */
-export function readStanding(run, { namespace, serviceNs = 'rollout-system' }) {
+export function readStanding(run, { namespace, serviceNs = 'rollout-system', presetsName = null }) {
   const has = (args, act) => { const r = run('kubectl', [...args, '-o', 'name'], { act, timeoutMs: 30000 }); if (r.ok) return true; return /not ?found/i.test(r.stderr) ? false : null; };
   const svcRead = run('kubectl', ['get', 'deployment', 'releaser', '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }), svc = json(svcRead);
   return {
@@ -93,5 +103,7 @@ export function readStanding(run, { namespace, serviceNs = 'rollout-system' }) {
     // the service's PRESENCE told apart as every other one (the R1 cure's scenes): «not found» is absent, a failed read is unread
     service: svc ? true : !svcRead.ok && /not ?found/i.test(svcRead.stderr) ? false : null,
     serviceReplicas: svc && svc.spec && Number.isInteger(svc.spec.replicas) ? svc.spec.replicas : null,
+    serviceReady: svc ? (svc.status && Number.isInteger(svc.status.readyReplicas) ? svc.status.readyReplicas : 0) : null,   // R2: the open waits for it
+    ...(presetsName ? { target: targetPresence(run, namespace, presetsName) } : {}),
   };
 }

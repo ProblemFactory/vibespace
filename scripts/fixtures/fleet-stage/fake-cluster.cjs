@@ -87,6 +87,69 @@ module.exports = function fake(prog, argv) {
   }
   if (prog === 'kubectl') {
     const ns = flag('-n');
+    // R2 (the open, the close, the by-hand verbs): the service's standing objects in `state.standing` — the fence, the service,
+    // ConfigMaps, the access rule and its binding, the presets Secret — and the proofs as the service's identity, each refusal in
+    // ITS OWN words: the impersonation («cannot impersonate»), the access rule (the identity named), the fence (the policy named)
+    const sd = state.standing || (state.standing = { policy: false, policyBinding: false, service: null, configmaps: {}, roles: {}, bindings: {}, secrets: {} });   // nothing stands unless a leg plants it (R1's worlds: the fence and the service absent)
+    const as = (argv.find((x) => x.startsWith('--as=')) || '').slice(5);
+    const stdin = () => JSON.parse(fs.readFileSync(0, 'utf8'));
+    const key = (n) => `${ns}/${n}`;
+    if (as && state.refuseImpersonate) fail(`Error from server (Forbidden): serviceaccounts "releaser" is forbidden: User "made-up-owner" cannot impersonate resource "serviceaccounts" in API group "" in the namespace "rollout-system"`);
+    if (argv[0] === 'auth' && as) {
+      const lines = ['Resources                                       Non-Resource URLs   Resource Names   Verbs', 'selfsubjectreviews.authentication.k8s.io        []                  []               [create]', '                                                [/api/*]            []               [get]'];
+      for (const [k, b] of Object.entries(sd.bindings)) if (k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as)) { const r = sd.roles[`${ns}/${b.roleRef.name}`]; if (r) for (const rule of r.rules) lines.push(`deployments.apps                                []                  [${[...rule.resourceNames].sort().join(' ')}]   [${rule.verbs.join(' ')}]`); }
+      if (state.extraRule) lines.push('secrets                                         []                  []               [get]');
+      return say(lines.join('\n') + '\n');
+    }
+    if (argv[0] === 'apply') {
+      const list = stdin(), names = [];
+      for (const it of list.items || [list]) {
+        if (state.failApply === it.kind) fail(`Error from server (Forbidden): ${it.kind} could not be applied`);
+        const k = `${it.metadata.namespace}/${it.metadata.name}`;
+        if (it.kind === 'ConfigMap') sd.configmaps[k] = it.data; else if (it.kind === 'Role') sd.roles[k] = it; else if (it.kind === 'RoleBinding') sd.bindings[k] = it; else fail('the fake applies no ' + it.kind);
+        names.push(`${it.kind.toLowerCase()}/${it.metadata.name}`);
+      }
+      save(); return say(names.join('\n') + '\n');
+    }
+    if (argv[0] === 'delete' && (argv[1] === 'role' || argv[1] === 'rolebinding')) {
+      const m = argv[1] === 'role' ? sd.roles : sd.bindings;
+      if (!m[key(argv[2])]) fail(`Error from server (NotFound): ${argv[1]}s.rbac.authorization.k8s.io "${argv[2]}" not found`);
+      delete m[key(argv[2])]; save(); return say(`${argv[1]}.rbac.authorization.k8s.io "${argv[2]}" deleted\n`);
+    }
+    if (argv[0] === 'scale' && argv[2] === 'releaser') {
+      if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
+      sd.service.replicas = Number(String(flag('--replicas') || (argv.find((x) => x.startsWith('--replicas=')) || '').slice(11))); save(); return say('deployment.apps/releaser scaled\n');
+    }
+    if (argv[0] === 'get' && argv[1] === 'deployment' && argv[2] === 'releaser') {
+      if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
+      return say(JSON.stringify({ kind: 'Deployment', metadata: { name: 'releaser' }, spec: { replicas: sd.service.replicas }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
+    }
+    if (argv[0] === 'get' && argv[1] === 'configmap' && sd.configmaps[key(argv[2])]) return say(flag('-o') === 'name' ? `configmap/${argv[2]}\n` : JSON.stringify({ kind: 'ConfigMap', metadata: { name: argv[2], namespace: ns }, data: sd.configmaps[key(argv[2])] }));
+    if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(`${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
+    if (argv[0] === 'replace') {
+      const it = stdin(), x = sd.secrets[`${it.metadata.namespace}/${it.metadata.name}`];
+      if (it.kind !== 'Secret' || !x) fail('Error from server (NotFound): secrets not found');
+      if (state.bumpPresets) { x.rv += 1; delete state.bumpPresets; }   // another writer changed it since the read
+      if (String(it.metadata.resourceVersion) !== String(x.rv)) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
+      x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
+    }
+    if (argv[0] === 'exec') {
+      const user = String(argv[1]).replace(/^vibespace-/, '').replace(/-p$/, ''), text = (state.flags || {})[user];
+      if (text === undefined) fail(`head: cannot open '${argv[argv.length - 1]}' for reading: No such file or directory`);
+      return say(String(text).slice(0, Number(argv[argv.indexOf('-c', 4) + 1]) || 1025));
+    }
+    if (argv[0] === 'patch' && argv.includes('--dry-run=server') && as) {
+      const dep = argv[2], ops = JSON.parse(flag('-p')), r = relOfUser(String(dep).replace(/^vibespace-/, ''));
+      const allowed = Object.entries(sd.bindings).some(([k, b]) => k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as) && ((sd.roles[`${ns}/${b.roleRef.name}`] || {}).rules || []).some((rule) => rule.resourceNames.includes(dep) && rule.verbs.includes('patch')));
+      if (!allowed) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: User "${as}" cannot patch resource "deployments" in API group "apps" in the namespace "${ns}"`);
+      const flip = ops.length === 3 && ops[0].op === 'test' && ops[0].path === '/spec/paused' && ops[1].op === 'test' && /annotations/.test(ops[1].path) && ops[2].op === 'replace' && ops[2].path === '/spec/paused' && ops[2].value === false;
+      if (sd.policy && sd.policyBinding && !state.policyOff && !flip) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: ValidatingAdmissionPolicy 'fleet-release-only' with binding 'fleet-release-only' denied request: only the release service's three-operation flip`);
+      if (!r || r.deployment.spec.paused !== true) fail('The request is invalid: the test of /spec/paused failed');
+      return say(`deployment.apps/${dep} patched (server dry run)\n`);
+    }
     if (argv[0] === 'auth') {
       if (state.refuseImpersonate) fail('Error from server (Forbidden): serviceaccounts "releaser" is forbidden: User "made-up-owner" cannot impersonate resource "serviceaccounts" in API group "" in the namespace "rollout-system"');
       return say('Resources   Non-Resource URLs   Resource Names   Verbs\nselfsubjectreviews.authentication.k8s.io   []   []   [create]\n');
@@ -117,7 +180,7 @@ function rollOut(state, user, r) {
   const id = r.deployment.spec.template.metadata.annotations['vibespace-built-for'];
   r.deployment.status.updatedReplicas = r.deployment.spec.replicas;
   state.pods[user] = [{ metadata: { name: 'vibespace-' + user + '-p', creationTimestamp: new Date().toISOString(), annotations: { 'vibespace-built-for': id } },
-    status: { containerStatuses: [r.stuck ? { ready: false, state: { waiting: { reason: 'ImagePullBackOff' } } } : { ready: true, state: { running: {} } }] } }];
+    status: { containerStatuses: [r.stuck && !(r.fixedBy && (r.values.image || {}).tag === r.fixedBy) ? { ready: false, state: { waiting: { reason: 'ImagePullBackOff' } } } : { ready: true, state: { running: {} } }] } }];   // R2's --back: a corrected image (fixedBy) comes back
 }
 function render(values) {
   const dep = 'vibespace-' + values.user, gen = (values.podUpdate || {}).generation || '', hold = values.rollout && values.rollout.hold === true;

@@ -44,8 +44,8 @@ function world(releases, { mutate = null, extra = {} } = {}) {
   const w = path.join(S, `w${++n}`), W = { w, tree: path.join(w, 't'), fake: path.join(w, 'fake'), run: path.join(w, 'run'), home: path.join(w, 'home'), tmp: path.join(w, 'tmp') };
   for (const d of [path.join(W.tree, 'deploy/fleet-release'), path.join(W.tree, 'src'), path.join(W.fake, 'bin'), W.run, W.home, W.tmp]) fs.mkdirSync(d, { recursive: true });
   fs.chmodSync(W.run, 0o700);
-  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
-  for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
+  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh', 'command.mjs', 'open.mjs', 'close.mjs', 'hand.mjs', 'releaser.mjs']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
+  for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js', 'fleet-open-plan.js', 'fleet-release-plan.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
   for (const [rel, from, to] of mutate ? (Array.isArray(mutate[0]) ? mutate : [mutate]) : []) { const p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
   fs.copyFileSync(path.join(ROOT, 'scripts/fixtures/fleet-stage/fake-cluster.cjs'), path.join(W.fake, 'fake-cluster.cjs'));
   for (const p of ['helm', 'kubectl']) fs.writeFileSync(path.join(W.fake, 'bin', p), `#!${process.execPath}\nrequire('../fake-cluster.cjs')(${JSON.stringify(p)}, process.argv.slice(2));\n`, { mode: 0o755 });
@@ -304,5 +304,83 @@ console.log('§7 the record and the live object part (主开发 r7262): outcomes
   const OL = world({ 'u-ada': REL('ada', { opslog: true }), 'u-bo': REL('bo') });
   const ol = cmd(OL, 'stage.mjs', [...STAGE, '--yes']);
   ok(ol.code === 0 && /u-ada: the Secret u-ada-opslog is OUTSIDE the release/.test(ol.out) && !/REFUSED/.test(ol.out), 'M4: a release whose template names a Secret minted outside it (the operations log) is staged — that Secret NAMED outside the release, never a removed key', ol.out);
+}
+
+// ===================== PART R2 (主开发 r7254 / r7422): THE OPEN, THE CLOSE, THE BY-HAND VERBS =====================
+const T_ID = '2026-12-a';
+const OP = (await import(pathToFileURL(path.join(ROOT, 'src/fleet-open-plan.js')).href)).default;   // the presets key and the flag's path from the module itself (no suite names them)
+/** a release STAGED AND HELD for the target (the pending template carries the id, nothing rebuilt) */
+const STAGED = (user, o = {}) => { const r = REL(user, o); r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = true; r.deployment.spec.template.metadata.annotations['vibespace-built-for'] = T_ID; r.deployment.status.updatedReplicas = 0; return r; };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
+const STANDING = (o = {}) => ({ standing: { policy: true, policyBinding: true, service: { replicas: 0 }, configmaps: {}, roles: {}, bindings: {}, secrets: { 'fleet-users/vibespace-cluster-presets': { rv: 1, data: { [OP.PRESETS_KEY]: b64({ relayUrl: 'https://relay.made-up.example/' }), gdriveClients: 'Zw==' } } }, ...o } });
+const TARGET = { id: T_ID, reason: { en: 'a made-up update' }, deadline: '2026-12-31T00:00:00Z', paused: false };
+const openWorld = (releases, extra = {}, mutate = null) => { const W2 = world(releases, { extra: { ...STANDING(), ...extra }, mutate }); fs.writeFileSync(path.join(W2.w, 'target.json'), JSON.stringify(TARGET)); return W2; };
+const OPEN = (W2) => ['--id', T_ID, '--target-file', path.join(W2.w, 'target.json')];
+const presetsOf = (W2) => JSON.parse(Buffer.from(stateOf(W2).standing.secrets['fleet-users/vibespace-cluster-presets'].data[OP.PRESETS_KEY], 'base64').toString());
+const seedsOf = (W2) => Object.values(stateOf(W2).releases).map((x) => (x.values.podRelease || {}).key).filter(Boolean);
+const kubeWrites = (as) => as.filter((a) => a.prog === 'kubectl' && ['apply', 'replace', 'scale', 'delete', 'patch'].includes(a.argv[0]) && !a.argv.includes('--dry-run=server'));
+
+console.log('§8 the open: the record, the access rule, the proofs as the service, the service to 1, the target LAST');
+{
+  const OW = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo'), 'u-cy': REL('cy') });
+  const p = cmd(OW, 'open.mjs', OPEN(OW));
+  scene('the open\'s printed plan (no --yes)', p);
+  ok(p.code === 0 && /NOTHING WRITTEN: add --yes/.test(p.out) && /if a proof fails: WRITE delete RoleBinding fleet-release, then Role fleet-release in fleet-users \(by exact name/.test(p.out) && /left out u-cy: not staged and held/.test(p.out) && kubeWrites(acts(OW)).length === 0, 'without the second word: the plan, by exact name (what a failed proof removes too), the releases left out named — NOTHING written', p.out);
+  const b = acts(OW).length, r = cmd(OW, 'open.mjs', [...OPEN(OW), '--yes']);
+  scene('a clean open', r);
+  const st = stateOf(OW), rec = JSON.parse(st.standing.configmaps['rollout-system/release-record']['record.json']), wr = kubeWrites(acts(OW).slice(b)).map((a) => a.argv[0]);
+  ok(r.code === 0 && /OPEN for 2026-12-a: 2 release\(s\) in the record, the proofs passed, the service up, the target set/.test(r.out) && rec.rows.map((x) => x.deployment).join() === 'vibespace-ada,vibespace-bo' && JSON.stringify(st.standing.roles['fleet-users/fleet-release'].rules[0].resourceNames) === '["vibespace-ada","vibespace-bo"]' && st.standing.service.replicas === 1 && presetsOf(OW).podUpdate.id === T_ID && presetsOf(OW).relayUrl === 'https://relay.made-up.example/', 'a clean open: the record and the access rule from ONE list (the two staged and held), the service up, the target set as ONE field of the presets (the relay field kept)', r.out);
+  ok(JSON.stringify(wr) === JSON.stringify(['apply', 'apply', 'scale', 'replace']) && acts(OW).slice(b).filter((a) => a.argv.includes('--dry-run=server')).length === 6 && acts(OW).slice(b).filter((a) => a.argv.some((x) => x.startsWith('--as='))).length === 7, 'the order: record and code, the access rule, the seven proofs AS THE SERVICE (six dry runs and its can-i list), the service to 1, and the target LAST', wr);
+  ok(seedsOf(OW).every((k) => !(p.out + r.out + JSON.stringify(acts(OW))).includes(k)) && Object.keys(st.standing.configmaps['rollout-system/releaser-code']).sort().join() === 'fleet-release-plan.js,pod-release-wire.js,releaser.mjs', 'the seed in no argument and no output (the record carries public halves only); the service\'s code is its three files');
+  OW.done = true;
+  // a FAILED PROOF: the fence skips (P2 admitted) — the rule and its binding taken back by exact name, the service at 0, no target
+  const FP = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo') }, { policyOff: true });
+  const f = cmd(FP, 'open.mjs', [...OPEN(FP), '--yes']);
+  scene('a failed proof', f);
+  const fs2 = stateOf(FP);
+  ok(f.code === 1 && /A PROOF FAILED: P2 expected «policy», got «admitted»/.test(f.out) && /took back rolebinding fleet-release/.test(f.out) && /took back role fleet-release/.test(f.out) && Object.keys(fs2.standing.roles).length === 0 && Object.keys(fs2.standing.bindings).length === 0 && fs2.standing.service.replicas === 0 && presetsOf(FP).podUpdate === undefined && /released by hand/.test(f.out), 'a failed proof: the access rule and its binding taken back BY EXACT NAME, the service stays at 0, the target NOT set, the staged releases said released by hand', f.out);
+  // the IMPERSONATION ITSELF refused: nothing proved, nothing more asked (r7254 (7))
+  const IM = openWorld({ 'u-ada': STAGED('ada') }, { refuseImpersonate: true });
+  const im = cmd(IM, 'open.mjs', [...OPEN(IM), '--yes']);
+  ok(im.code === 1 && /THE PROOFS COULD NOT BE ASKED AS THE SERVICE: your rights may not impersonate system:serviceaccount:rollout-system:releaser — nothing is proved/.test(im.out) && acts(IM).filter((a) => a.argv.includes('--dry-run=server')).length === 0 && Object.keys(stateOf(IM).standing.roles).length === 0 && stateOf(IM).standing.service.replicas === 0, 'an owner who may not impersonate the service: said as THAT, no dry run asked after it, nothing proved — the rule taken back, the service at 0', im.out);
+  const IR = openWorld({ 'u-ada': STAGED('ada') }, { refuseImpersonate: true }, ['deploy/fleet-release/open.mjs', "    if (kind === 'impersonation') break;\n", '']);
+  cmd(IR, 'open.mjs', [...OPEN(IR), '--yes']);
+  ok(acts(IR).filter((a) => a.argv.includes('--dry-run=server')).length === 6, 'RED: a copy that asks on after the impersonation refusal sends every dry run (the leg above bites)');
+  const XR = openWorld({ 'u-ada': STAGED('ada') }, { extraRule: true });
+  const xr = cmd(XR, 'open.mjs', [...OPEN(XR), '--yes']);
+  ok(xr.code === 1 && /P6 expected «one rule», got «more than one rule \(secrets/.test(xr.out) && stateOf(XR).standing.service.replicas === 0, 'a SURPLUS right of the service (P6 lists more than the one rule): failed, taken back', xr.out);
+  const NF = openWorld({ 'u-ada': STAGED('ada') }, { standing: { ...STANDING().standing, policy: false } }), nf = cmd(NF, 'open.mjs', [...OPEN(NF), '--yes']);
+  const UP = openWorld({ 'u-ada': STAGED('ada') }, { standing: { ...STANDING().standing, service: { replicas: 1 } } }), up = cmd(UP, 'open.mjs', [...OPEN(UP), '--yes']);
+  const ZR = openWorld({ 'u-ada': REL('ada') }), zr = cmd(ZR, 'open.mjs', [...OPEN(ZR), '--yes']);
+  ok(/REFUSED the fence is absent/.test(nf.out) && /REFUSED the service is not at zero/.test(up.out) && /REFUSED zero releases staged and held/.test(zr.out) && [NF, UP, ZR].every((x) => kubeWrites(acts(x)).length === 0), 'the fence absent, the service running, zero releases staged: each REFUSED by name before any write', { nf: nf.out.split('\n').filter((l) => /REFUSED/.test(l)), up: up.out.split('\n').filter((l) => /REFUSED/.test(l)), zr: zr.out.split('\n').filter((l) => /REFUSED/.test(l)) });
+  const BP = openWorld({ 'u-ada': STAGED('ada') }, { bumpPresets: true }), bp = cmd(BP, 'open.mjs', [...OPEN(BP), '--yes']);
+  ok(bp.code === 1 && /STOPPED at the target — the presets Secret changed since it was read: run the open again/.test(bp.out) && presetsOf(BP).podUpdate === undefined, 'the presets changed since the read: the target is NOT written over them (the resourceVersion kept), said with the next step', bp.out);
+
+  console.log('§9 the close');
+  const c1 = cmd(OW, 'close.mjs', ['--clear', '--yes']);
+  scene('the close (after the clean open)', c1);
+  const cs = stateOf(OW);
+  ok(c1.code === 0 && /CLOSED: the service at zero, the access rule and its binding gone, the target removed/.test(c1.out) && cs.standing.service.replicas === 0 && Object.keys(cs.standing.roles).length === 0 && Object.keys(cs.standing.bindings).length === 0 && presetsOf(OW).podUpdate === undefined && presetsOf(OW).relayUrl === 'https://relay.made-up.example/', 'the close: the service at zero, the binding and the rule deleted by exact name, the target\'s one field removed (the rest kept)', c1.out);
+  const c2 = cmd(OW, 'close.mjs', ['--clear', '--yes']);
+  ok(c2.code === 0 && /rolebinding fleet-release: not found — a pass/.test(c2.out) && /role fleet-release: not found — a pass/.test(c2.out) && /the target: none stood — a pass/.test(c2.out), 'a second close: each «not found» a pass, said', c2.out);
+
+  console.log('§10 the by-hand verbs');
+  const HW = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo'), 'u-cy': STAGED('cy') }, { flags: { ada: JSON.stringify({ v: 1, targetId: T_ID, firstShownAt: 1700000000000, wish: { by: 'person', at: 1700000100000 } }), bo: JSON.stringify({ v: 1, targetId: T_ID, firstShownAt: 1700000000000, wish: null }), cy: '{"v":1,"targetId":"' + T_ID + '","x":' + '9'.repeat(1100) + '}' },
+    pods: Object.fromEntries(['ada', 'bo', 'cy'].map((u) => [u, [{ metadata: { name: `vibespace-${u}-p`, annotations: { 'vibespace-built-for': '2026-11-a' } }, status: { containerStatuses: [{ ready: true, state: { running: {} } }] } }]])) });
+  cmd(HW, 'open.mjs', [...OPEN(HW), '--yes']);
+  const pa = cmd(HW, 'hand.mjs', ['--pause', '--id', T_ID, '--yes']), recP = JSON.parse(stateOf(HW).standing.configmaps['rollout-system/release-record']['record.json']);
+  const re = cmd(HW, 'hand.mjs', ['--resume', '--id', T_ID, '--yes']), recR = JSON.parse(stateOf(HW).standing.configmaps['rollout-system/release-record']['record.json']);
+  ok(pa.code === 0 && /PAUSED/.test(pa.out) && recP.paused === true && re.code === 0 && /RESUMED/.test(re.out) && recR.paused === false && presetsOf(HW).podUpdate.paused === false, '--pause / --resume: the record\'s paused flag AND the target\'s, read back', { pa: pa.out, re: re.out });
+  const ag = cmd(HW, 'hand.mjs', ['--release-agreed', '--id', T_ID, '--yes']), hs = stateOf(HW);
+  scene('release-agreed', ag);
+  ok(ag.code === 0 && /WRITE release u-ada: agreed/.test(ag.out) && /leave   u-bo: not agreed/.test(ag.out) && /leave   u-cy: unread — left alone/.test(ag.out) && hs.releases['u-ada'].deployment.spec.paused === false && hs.releases['u-bo'].deployment.spec.paused === true && hs.releases['u-cy'].deployment.spec.paused === true && acts(HW).filter((a) => a.argv[0] === 'exec').every((a) => a.argv.slice(2).join(' ') === `-n fleet-users -c vibespace -- head -c 1025 ${OP.FLAG_PATH}`), '--release-agreed: ONE fixed read inside each pod; only the agreed flag released — «not agreed» and an over-long (hostile) flag left alone and named', ag.out);
+  const rl = cmd(HW, 'hand.mjs', ['--release', 'u-bo', '--id', T_ID, '--yes']);
+  ok(rl.code === 0 && /RELEASED u-bo/.test(rl.out) && /released and BACK on 2026-12-a/.test(rl.out) && stateOf(HW).releases['u-bo'].deployment.spec.paused === false, '--release <release>: the owner\'s own patch, read back from the live object, its pod back on the target', rl.out);
+  const rk0 = seedsOf(HW), rk = cmd(HW, 'hand.mjs', ['--rekey', 'u-cy', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes']), rkRec = JSON.parse(stateOf(HW).standing.configmaps['rollout-system/release-record']['record.json']);
+  const newKey = stateOf(HW).releases['u-cy'].values.podRelease.key;
+  ok(rk.code === 0 && /REKEYED u-cy, its record row following/.test(rk.out) && !rk0.includes(newKey) && rkRec.rows.find((x) => x.deployment === 'vibespace-cy').pub === (await import(pathToFileURL(path.join(ROOT, 'src/pod-release-wire.js')).href)).default.publicOfSeed(newKey, crypto) && !(rk.out + JSON.stringify(acts(HW))).includes(newKey) && leftIn(HW).length === 0, '--rekey <release>: a new seed by a private file (in no argument, no output, its folder gone), held, read back; the record\'s row follows with the new public half', rk.out);
+  const BK = world({ 'u-ada': (() => { const r = REL('ada', { stuck: true }); r.fixedBy = '1.0.1'; r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = false; r.deployment.spec.template.metadata.annotations['vibespace-built-for'] = T_ID; return r; })() });
+  const bk = cmd(BK, 'hand.mjs', ['--back', 'u-ada', '--id', T_ID, '--chart', './made-up-chart.tgz', '--set', 'image.tag=1.0.1', '--yes']);
+  ok(bk.code === 0 && /read back u-ada: staged and held/.test(bk.out) && /BACK: u-ada on its corrected template/.test(bk.out), '--back <release>: the corrected template staged HELD, read back, then released by the owner\'s hand — its pod back', bk.out);
 }
 report();

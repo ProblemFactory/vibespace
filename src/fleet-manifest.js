@@ -123,7 +123,7 @@ function storedSecretRefs(objects) { return (objects || []).filter((o) => o.kind
  *  answered: `helm list`'s row ({ name, status }), `helm get values -o json` (the stored values), `kubectl get deployment -o json`
  *  (null when it could not be read: every Deployment fact then stays UNREAD and the plan refuses the release by those names). The
  *  seed's PRESENCE only (`hasKey`, a boolean) — its bytes never leave this function. `classOf` is the plan's own. */
-function factsOf({ row, namespace, values, deployment }, classOf) {
+function factsOf({ row, namespace, values, deployment }, classOf, pubOf = null) {
   const read = !!values && typeof values === 'object' && !Array.isArray(values);   // r7313 M1: the stored values ANSWERED
   const v = read ? values : {}, d = deployment && typeof deployment === 'object' ? deployment : null;
   const user = typeof v.user === 'string' ? v.user : null, ro = v.rollout || {}, pr = v.podRelease || {}, presets = v.presets || {};
@@ -136,6 +136,10 @@ function factsOf({ row, namespace, values, deployment }, classOf) {
     adopted: read ? ro.hold === true : null,
     overrideFile: read ? String(presets.volume) !== 'false' : null,
     hasKey: read ? typeof pr.key === 'string' && pr.key.length > 0 : null,
+    // R2: the record's row — the release's user, and its key's PUBLIC half derived in memory by the caller's pubOf (the wire's
+    // publicOfSeed); the seed itself never leaves this function
+    who: user,
+    pub: read && typeof pr.key === 'string' && typeof pubOf === 'function' ? (() => { try { return pubOf(pr.key); } catch { return null; } })() : null,
   };
   if (d) {
     const replicas = Number.isInteger(spec.replicas) ? spec.replicas : 1;                     // the platform's own default

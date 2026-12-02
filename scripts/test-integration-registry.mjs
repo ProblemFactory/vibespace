@@ -783,6 +783,7 @@ const FILE_RE = /VIBESPACE_PRESETS_DIR|['"`]\/etc\/vibespace\/presets|['"`](?:gd
 const FILE_ALLOW = new Map([
   ['src/hub-env-knobs.json', 'B-ba47 shape H: the DERIVED list of every env name the hub\'s code reads — it NAMES VIBESPACE_PRESETS_DIR so a re-homed hub carries it; it reads no directory'],
   ['src/server/cluster-presets.js', 'THE reader of the presets directory'],
+  ['src/fleet-open-plan.js', 'B-079b K5 runners R2 (lane bl-jobs): the OWNER\'s open WRITES the target\'s one field into the cluster presets Secret\'s fleet.json key (with the owner\'s rights, from the terminal) — it reads no directory; the pods\' one reader stays src/server/cluster-presets.js'],
   ['deploy/helm/vibespace-user/templates/main.yaml', 'renders the projected volume + VIBESPACE_PRESETS_DIR'],
   ['scripts/test-cluster-presets.mjs', 'the reader\'s own suite'],
   ['scripts/test-mounts-oauth.mjs', 'clears VIBESPACE_PRESETS_DIR so the lazily-made shared reader has no directory'],
