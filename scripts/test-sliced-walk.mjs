@@ -703,15 +703,21 @@ async function turnLeg(EM, tag) {
   await e.idle(A);
   const polled = [0, 1, 2, 3, 4].filter((i) => Number(e.store.stamps.lane(e.store.index.peek(`${A}/d-${i}`)).lastPollAt) === T + 60e3).length;
   const rekeyed = e.dueIndexStats().rekeys - r0;
+  // 主开发 r7714: WHY the five were not polled, by a fact — the whole scan at the same instant (it re-keys nothing) still names them due:
+  // they waited behind heads the tick never reached
+  const dueNow = (e.dueListOf(A, { all: true }) || []).map((d) => String(d.key).slice(A.length + 1)).filter((k) => k.startsWith('d-')).sort();
   e.stop();
-  return { before, polled, rekeyed };
+  return { before, polled, rekeyed, dueNow };
 }
 {
   const r = await turnLeg(ENG, 'turn');
   ok(r.before === 0 && r.polled === 5 && r.rekeyed >= NF, `(f) ${NF} heads turned out not due after all (re-keyed ${r.rekeyed}: the turn's 2000, then the rest on the loop's next turn) — the five due rows behind them POLLED (${r.polled}) on the same tick, never a 5 s tick per 2000 heads`, r);
   const EMf = M.load('src/server/channels-engine.js', anchored(engineSource(REPO), '      if (!due) { if (dl && dl.more) dueRecheck(rec); continue; }', '      if (!due) continue;', 'the tick does not ask again'), 'turn-no-recheck');   // stale-pins: kept (the control restores the release's line)
   const rc = await turnLeg(EMf, 'turn-red');
-  ok(rc.polled === 0 && rc.rekeyed === 2000, `(f) RED CONTROL: a tick that does not ask again polls none of the five (${rc.polled}; re-keyed ${rc.rekeyed}) — they wait for the next tick, and the next — the leg above would go red`, rc);
+  // 主开发 r7714 (a first-try red: «re-keyed 2002» in one zone of one run): the control proves what it names by facts, never by an exact
+  // count the hour or a late write could move — none of the five polled; the whole scan at that instant names all five DUE (they waited);
+  // the turn took its cap and stopped short of the heads (the rest never reached on the loop's next turn: no ask again)
+  ok(rc.polled === 0 && JSON.stringify(rc.dueNow) === JSON.stringify(['d-0', 'd-1', 'd-2', 'd-3', 'd-4']) && rc.rekeyed >= 2000 && rc.rekeyed < NF, `(f) RED CONTROL: a tick that does not ask again polls none of the five (${rc.polled}) though all five are due at that instant (${rc.dueNow.join(', ')}) — the turn took its cap and stopped (re-keyed ${rc.rekeyed} of ${NF} heads); they wait for the next tick, and the next — the leg above would go red`, rc);
 }
 
 // ═══ (g) THE FIND (cut 3, named): the stale reservations' release touches only the rows it changes ═══
