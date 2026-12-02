@@ -161,7 +161,8 @@ const ROOTS = new Set(), PREFIX = `vs-vjob-${process.pid}-`;
 const ours = () => { try { return fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith(PREFIX)).map((n) => path.join(os.tmpdir(), n)); } catch { return []; } };   // the review: counted in the tmp dir, never only in the set
 const sweepRoots = () => { for (const r of new Set([...ROOTS, ...ours()])) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { } } return ours().length; };
 process.on('exit', () => { sweepRoots(); });
-async function world(tag, { jobs = null, wrap = WRAP_SRC, masker = true, dataDir = null, vault = null, doorSrc = null, grants: grants0 = null, held = false, srcMut = null } = {}) {
+const LANDED_MS = 30000;   // 主开发 r7550: a leg that reads a LANDED card's facts waits this long for the read (a quiet machine lands it in ms)
+async function world(tag, { jobs = null, wrap = WRAP_SRC, masker = true, dataDir = null, vault = null, doorSrc = null, grants: grants0 = null, held = false, srcMut = null, factsMs = null } = {}) {
   const root = dataDir ? path.dirname(dataDir) : fs.mkdtempSync(path.join(os.tmpdir(), `${PREFIX}${tag}-`));
   ROOTS.add(root);
   const dd = dataDir || path.join(root, 'data');
@@ -186,7 +187,7 @@ async function world(tag, { jobs = null, wrap = WRAP_SRC, masker = true, dataDir
   const jm = new JM({ dataDir: dd, broadcast: (t, p) => frames.push(JSON.stringify(p || {})), notifyUser() { return { ok: true }; }, log: (...a) => journal.push(a.join(' ')), memoryRungs: [], archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }),
     deliverToConversation: async (cid, text) => { told.push({ cid, text: String(text) }); return { ok: true, lane: 'message', peerName: 'owner' }; }, notifyGlobal: () => true, peerReachable: () => true, groupNotifyFor: () => null });
   jm.init();
-  const door = doorOf(doorSrc).create({ vault: v, grants: () => grants, userTodos: todos, nameOf: (cid) => (cid === 'conv-a' ? 'Chat A' : null) }), built = [];
+  const door = doorOf(doorSrc).create({ vault: v, grants: () => grants, userTodos: todos, nameOf: (cid) => (cid === 'conv-a' ? 'Chat A' : null), ...(factsMs ? { factsMs } : {}) }), built = [];   // factsMs: a leg that reads a LANDED card's facts (主开发 r7550)
   const pay = door.payload; door.payload = (x) => { const r = pay(x); if (r && r.ok) built.push(r.frame); return r; };   // every frame the door builds, read after the start
   // stage L3's F1: a press carries the card's revision the page drew — here, unless a leg names one, the card as it is NOW (the
   // legs of an earlier revision name it)
@@ -600,7 +601,11 @@ const resolvedOf = (W, askId) => (W.todos.snapshot().resolved || []).find((i) =>
 const jobLines = (W) => W.audit().split('\n').filter((l) => l.includes('"event":"vault-job"'));
 async function legCard(doorSrc = null) {
   const rows = [], row = (c, n, e) => rows.push([c, n, e]);
-  const W = await world('card', { doorSrc });
+  // 主开发 r7550 (R0 3c5c36dcd, machine 2, a list beside heavy reads): this leg reads a LANDED card — its words when the program's and the
+  // script's facts were read. The product's ONE deadline (FACTS_MS, 2 s for the whole sequence of reads) passed on the loaded machine and
+  // the card rightly said «could not be read in time» (fail closed). So the leg's world waits for a read that LANDS (LANDED_MS); the card
+  // at the bound has its own scene, legFactsCard (a stalled read ⇒ «could not be read in time», counted as ones an agent can change)
+  const W = await world('card', { doorSrc, factsMs: LANDED_MS });
   W.vault.agentMint('agent:conv-a/tok', { length: 32 }); W.release();
   const minted = W.vault.secretGet('agent:conv-a/tok').value.toString();
   const job = W.jm.jobs.get(W.create({}).job.id);
@@ -610,7 +615,7 @@ async function legCard(doorSrc = null) {
   row(job.state === 'waiting' && job.waitFor === 'approval' && c0.length === 1 && VJ.ASK_ID_RE.test(String(a.askId)) && a.jobId === job.id && a.e0 === 'secrets:agent:conv-a/tok#secret' && entriesOf(a).length === 1 && a.rev === 1 && a.conv === 'conv-a' && it.sessionKey === 'claude:conv-a' && !it.expiresAt && it.sessionName === 'Chat A' && it.jobId === job.id,
     'a value the hub MINTED waits for approval — and ONE card is filed: vault-job-ask (the job, its entries\' ids, the card\'s revision, the owner conversation), under that conversation, NO expiry', { state: job.state, n: c0.length, action: a, key: it.sessionKey, exp: it.expiresAt });
   row(f.v === 2 && f.job && f.job.name && !('id' in f.job) && f.job.kind === 'task' && Array.isArray(f.entries) && f.entries.length === 1 && f.entries[0].var === 'TOK_FD' && !JSON.stringify(f).includes(job.id) && !JSON.stringify(f).includes('vault://') && !it.text.includes(job.id) && !it.detail.includes(job.id) && !it.detail.includes('vault://') && it.text.startsWith(`Background job «${f.job.name}»`) && f.program && f.program.path === fs.realpathSync(process.execPath) && f.program.writable === !rootChain(fs.realpathSync(process.execPath)) && f.script && f.script.path === fs.realpathSync(path.join(W.root, 'prog.js')) && f.script.writable === true && f.folder === W.root && f.dest === 'unknown' && /prog\.js/.test(f.command) && /— an agent can change this script\./.test(it.detail) && /Where it sends the secrets: unknown/.test(it.detail),
-    'its facts (v 2, stage L3\'s F1): the job\'s NAME first and its kind — no job id, no vault reference anywhere on the card —, the fd it reads ($TOK_FD), the program\'s and the script\'s real paths and that an agent can change them (plain facts), the folder, the command, the destination unknown', f);
+    'its facts (v 2, stage L3\'s F1): the job\'s NAME first and its kind — no job id, no vault reference anywhere on the card —, the fd it reads ($TOK_FD), the program\'s and the script\'s real paths and that an agent can change them (plain facts), the folder, the command, the destination unknown', { facts: f, text: it.text, detail: it.detail });   // r7550: a red says the card's own words beside its facts
   row(!JSON.stringify(W.todos.snapshot()).includes(minted) && formsAbsent(JSON.stringify(W.todos.snapshot()), minted) && W.walk(W.dd).every((t) => !t.includes(minted)), 'the card, the For-you store and every file of the data dir hold no spelling of the value (the card is an accident road)');
   W.jm.vaultChanged('vault-approved'); W.jm.start(job); W.jm.vaultChanged('vault-unlocked');
   await W.door.factsLanded();   // the card is filed when its file facts land (off the loop)
