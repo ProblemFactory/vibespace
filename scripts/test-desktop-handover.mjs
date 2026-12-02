@@ -449,7 +449,7 @@ console.log('⑥b B-cef0 U2 — THE MAC\'s STILL: one frame of the owner\'s wind
   // RED CONTROL: the release's road (a Mac's still = the device's alone) answers mac_still_pending with «the helper's next version»
   const srcE = fs.readFileSync(path.join(REPO, 'src/server/desktop-handover-engine.js'), 'utf8');
   // the engine's copy beside the scratch: its relative requires made absolute, every edit through anchored() (B-0d3e: an anchor that is gone throws by name)
-  const absReq = (text) => anchored(text, /require\('\.\.\/([^']+)'\)/, (m, f) => `require(${J(path.join(REPO, 'src', f))})`, 'the engine copy: its hub requires', { count: 'any' });   // the engine requires only ../ (a ./ one added later fails the copy by name)
+  const absReq = (text) => anchored(text, /require\('\.(\.)?\/([^']+)'\)/, (m, up, f) => `require(${J(path.join(REPO, up ? 'src' : 'src/server', f))})`, 'the engine copy: its hub requires', { count: 'any' });   // ../ = src, ./ = src/server (the pick onto 2.369.429: B-574d U1's ./window-audit.js)
   const mutE = absReq(anchored(srcE, "if (r && r.code === 'mac_still_pending') {", "if (false && r && r.code === 'mac_still_pending') {", 'B-cef0 U2 red: the window road'));
   const mutFile = path.join(scratch('dho-mac-mut'), 'engine-release-road.js'); fs.mkdirSync(path.dirname(mutFile), { recursive: true }); fs.writeFileSync(mutFile, mutE);
   const engR = mkEng(require(mutFile));
