@@ -31,6 +31,11 @@
 //      pass's scan work, PRINTED (a measure, judged by the reader of the line); the slices and the order asserted
 //   ⑮ r7779: SEVERAL RESTARTS IN ONE PASS — each conversation read at most twice (once by MAIN, once by TAIL), never once a
 //      restart. RED: a rule that reads again at every restart (MAIN begun again at the newest)
+//   ⑯ r7830: THE PASS READS COLD — through the product's reader (coldPageOf: lane lg-rewind's cold settled read) a whole pass over
+//      1 000 conversations leaves the poll's hot places as it found them (the hot conversations' next reads read nothing of their side
+//      files on the loop). RED: the same reader without `cold` (the hot places pushed out, read on the loop again)
+//   ⑰ r7830: THE CHANGED-LOG CODE — a cold settled read that throws ECHANGED: «not read» for that conversation, the place stands, it
+//      is read at a later step; every record still handed once. RED: the throw taken as an empty page (its records lost)
 // Per-pid scratch (scripts/scratch.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -423,6 +428,66 @@ sec('⑮ r7779: several restarts in one pass — each conversation read at most 
   ok(r.done && r.restarts === 4 && r.min === 1 && r.max === 2, `${r.restarts} restarts inside MAIN in one pass: every stored record handed at least once and at most TWICE (${r.twice} of 20 twice: what MAIN read before a restart, read once more by TAIL at the pass's end) — never once a restart`, JSON.stringify(r));
   const R = mutant('a rule that reads again at every restart', [['? lowerCeil(place, place.main) : place; }', '? { ...place, main: null, msg: null } : place; }']]);
   if (R) { const rr = await run(R); ok(rr.done && rr.max > 2, `RED CONTROL (a rule that reads again at every restart — MAIN begun again at the newest): a record handed ${rr.max} times in one pass — the leg above is red on it`, JSON.stringify(rr)); }
+}
+
+sec('⑯ r7830: the pass reads cold — a whole pass over 1 000 conversations leaves the poll\'s hot places as it found them');
+{
+  const N16 = 1000, A16 = 'acct-cold', conv16 = (i) => `k${String(i).padStart(4, '0')}`, au = { id: 'p1', name: 'P' };
+  // THE WORLD: a thousand conversations of two messages, each with its PLACE on disk (the door's widening: a copy of its first message
+  // naming a thread), every one a row of the index — planted once, copied for each run
+  const W16 = path.join(ROOT, 'cold-world');
+  {
+    const st = CS.createChannelStore({ dir: W16, log: quiet });
+    for (let i = 0; i < N16; i++) { const c = conv16(i), m1 = { vendorId: `${c}-m1`, at: T + i * 10, text: 'a', author: au }; st.appendRecords(A16, c, [m1, { vendorId: `${c}-m2`, at: T + i * 10 + 1, text: 'b', author: au }]); st.appendRecords(A16, c, [{ ...m1, threadKey: `t-${c}` }]); }
+    await st.index.update(() => { for (let i = 0; i < N16; i++) st.index.entry(A16, conv16(i)).lastAt = T + i * 10 + 1; });
+    st.close();
+  }
+  // THE SYNCHRONOUS READS OF A SET OF FILES (the loop's cost): lane lg-rewind's own count (scripts/test-channel-cold-read.mjs)
+  const countSync = (files) => {
+    const set = new Set([...files].map((x) => path.resolve(x))), fds = new Set(); let bytes = 0;
+    const o0 = fs.openSync, r0 = fs.readSync, f0 = fs.readFileSync;
+    fs.openSync = function (p, ...a) { const fd = o0.call(this, p, ...a); if (set.has(path.resolve(String(p)))) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, ...a) { const n = r0.call(this, fd, buf, ...a); if (fds.has(fd)) bytes += n; return n; };
+    fs.readFileSync = function (p, ...a) { const b = f0.call(this, p, ...a); if (typeof p === 'number' ? fds.has(p) : set.has(path.resolve(String(p)))) bytes += Buffer.byteLength(b); return b; };
+    return { done: () => { fs.openSync = o0; fs.readSync = r0; fs.readFileSync = f0; return bytes; } };
+  };
+  const coldRun = async (mod, tag) => {
+    const dir = path.join(ROOT, `cold-${tag}`); fs.cpSync(W16, dir, { recursive: true });
+    const st = CS.createChannelStore({ dir, log: quiet });
+    // THE POLL's HOT STATE: the place cache filled to its bound (500) by the NEWEST 500 — the ones a newest-first pass reads FIRST, so a
+    // pass that fills the cache pushes every one of them out with the 500 it reads after them
+    for (let i = N16 - 500; i < N16; i++) st.readTail(A16, conv16(i), { limit: 5 });
+    const pager = mod.createHistoryPager({ index: st.index, pageOf: mod.coldPageOf(st), page: 200 });
+    let place = mod.startPlace(T + 1e9), pages = 0, steps = 0, done = false;
+    while (!done && steps < 5000) { const r = await pager.step(A16, {}, place); steps++; place = mod.nextPlace(place, r.place); if (r.convId && r.records.length) pages++; done = r.done; }
+    const cs = countSync(Array.from({ length: 500 }, (_, i) => st.sidePath(A16, conv16(N16 - 500 + i))));
+    for (let i = N16 - 500; i < N16; i++) st.readTail(A16, conv16(i), { limit: 5 });   // the hot conversations' next ordinary reads
+    const hotSide = cs.done();
+    st.close();
+    return { pages, steps, done, hotSide };
+  };
+  const cr = await coldRun(HP, 'own');
+  ok(cr.done && cr.pages === N16 && cr.hotSide === 0, `r7830: a WHOLE PASS through the product's reader (coldPageOf, the cold settled read) over ${cr.pages} conversations — the 500 hot conversations' next reads read ${cr.hotSide} bytes of their side files on the loop: the poll's hot places stand as the pass found them`, cr);
+  const RC = mutant('a pass read warm', [['      const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: true });', '      const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: false });']]);
+  if (RC) { const crR = await coldRun(RC, 'red'); ok(crR.done && crR.hotSide > 0, `RED CONTROL (the same reader without «cold»: the release's road through the patches): the hot places pushed out — their next reads read ${crR.hotSide} bytes on the loop — the leg above is red on it`, crR); }
+}
+
+sec('⑰ r7830: the changed-log code — «not read» for that conversation, the place stands, it is read at a later step');
+{
+  const run = async (mod) => {
+    let thrown = 0;
+    const flaky = { readTailSettled: async (a, c, o) => { if (c === 'c03' && !thrown) { thrown++; throw Object.assign(new Error('the message log changed while it was read — read it again'), { code: 'ECHANGED' }); } return S1.readTailSettled(a, c, o); } };
+    const pager = mod.createHistoryPager({ index: S1.index, pageOf: mod.coldPageOf(flaky), page: 4 });
+    const box = { place: mod.startPlace(T + 60000) };
+    const seen = [];
+    const r = await pass(pager, {}, box, { mod, onStep: (x) => { if (x.failed) seen.push({ failed: x.failed, key: x.place.main && x.place.main.key, msg: x.place.msg }); } });
+    return { r, seen, thrown };
+  };
+  const o = await run(HP);
+  ok(o.thrown === 1 && o.seen.length === 1 && /ECHANGED/.test(o.seen[0].failed) && o.seen[0].key === keyOf('c03') && o.seen[0].msg === null, 'a cold settled read whose log was replaced under both reads THROWS «changed» (ECHANGED): the step says «not read» for that conversation and its place STANDS there, unread', o.seen);
+  ok(o.r.done && JSON.stringify([...o.r.got].sort()) === JSON.stringify(ALL1), '…and the conversation is read at a later step: every stored record still handed once — never a page of a file that went', `${o.r.got.length} of ${ALL1.length}`);
+  const RE = mutant('a changed log taken as an empty page', [['    } catch (e) { return { failed: true, error: (e && (e.code || e.message)) || String(e) }; }', '    } catch (e) { return { records: [] }; }']]);
+  if (RE) { const e = await run(RE); ok(!e.r.got.includes('c03|c1'), 'RED CONTROL (the changed log answered as an empty page): the conversation is taken as ended and its records are never handed — the leg above is red on it', e.r.got.join(' ')); }
 }
 
 for (const st of stores) { try { st.close(); } catch { } }

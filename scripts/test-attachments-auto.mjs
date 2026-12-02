@@ -981,6 +981,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(rd.calls === 0 && rd.paused && rd.paused.why === 'unread', 'r7822 (3): a SUITE\'s engine (no `autoReal`: only the channels\' wiring hands it over), on the box\'s REAL disk — nothing is fetched by itself; the floor\'s seam holds without reading the disk', rd);
   const rdR = await realDiskScene(copyOf([['    autoReal = false,\n', '    autoReal = true,\n']], 'the real readers by default'), 'red');
   ok(rdR.calls >= 1 || !!(rdR.paused && rdR.paused.why === 'low' && Number.isFinite(rdR.paused.free)), 'RED (the real readers ON by default): the same suite engine READS the box\'s real disk — it fetches by itself, or pauses on the real floor with the real numbers — the leg above is red on it', rdR);
+  // (r7830) THE PASS READS COLD: the keep pass's product reader IS the pager's `coldPageOf` (lane lg-rewind's cold settled read, record
+  // 2996) — a whole pass through it leaving the poll's hot places is test-history-pager ⑯'s; its changed-log code, ⑰'s
+  const coldReader = (src) => /const keepPageOf = typeof autoSeams\.pageOf === 'function' \? autoSeams\.pageOf : HP\.coldPageOf\(store\);/.test(src);
+  ok(coldReader(ENGSRC), 'r7830: the keep pass reads through the pager\'s coldPageOf (the store\'s settled read, cold) unless a suite hands its own reader');
+  ok(!coldReader(ENGSRC.replace('HP.coldPageOf(store);', 'HP.storePageOf(store);')), 'RED: a keep pass handed the warm reader is not the cold road (the census sees it)');
   // (r7755) THE KEEP PASS ON THE REAL PAGER: the product's reader (the store's settled read, `cold`), no stand-in — files stored while the
   // size was Off were never handed live; a RAISE owes the whole history, and the pass finds them conversation by conversation
   const keepRealScene = async (E0, tag) => {

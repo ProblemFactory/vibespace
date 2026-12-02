@@ -6507,7 +6507,7 @@ function create(deps = {}) {
   // THE KEEP PASS's READER (the form; 主开发 r7755 / r7774 / r7779): the account-wide pager (src/server/channels-history-pager.js) over
   // ONE conversation's page a step, read COLD (lane lg-rewind's door: no place patch, no count kept — a pass touches every conversation
   // and warms nothing the poll holds); on with the channels' wiring (`autoReal`) or a suite's own reader; without either the pass stays owed
-  const keepPageOf = typeof autoSeams.pageOf === 'function' ? autoSeams.pageOf : async (a, c, o) => { const r = await store.readTailSettled(a, c, { ...o, cold: true }); return r && !r.stale && Array.isArray(r.records) ? { records: r.records } : { failed: true, error: 'ECHANGED' }; };
+  const keepPageOf = typeof autoSeams.pageOf === 'function' ? autoSeams.pageOf : HP.coldPageOf(store);   // the product's: lane lg-rewind's COLD settled read (record 2996, 主开发 r7830)
   const keepPager = autoReal || typeof autoSeams.pageOf === 'function' ? HP.createHistoryPager({ index: store.index, pageOf: keepPageOf, page: autoKeepPage }) : null;
   const keepLive = new Map();     // adapterId → the running pass's place AS IT STANDS (ahead of the record by at most a page; the touch hook lowers its ceiling)
   const keepHanded = new Map();   // adapterId → the records handed since the place was last written

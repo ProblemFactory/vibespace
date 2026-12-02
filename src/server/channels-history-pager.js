@@ -11,7 +11,8 @@
  * the store's readTailSettled), which this release does not carry. `storePageOf(store)` composes the same contract from the
  * release's own reader off the loop, `readPageAsync`, by time (`before: null` = the newest BY TIME, never the log's last lines).
  * It is the LEGS' stand-in only: that reader keeps a newline count for each conversation it reads and asks the place cache, so
- * it warms what the poll holds (r7774: the pass warms nothing). The form hands lane lg-rewind's cold read instead.
+ * it warms what the poll holds (r7774: the pass warms nothing). THE PRODUCT's reader is `coldPageOf(store)`: lane lg-rewind's COLD
+ * settled read (record 2996, 主开发 r7830) — no place patched in, the place cache neither filled nor let go, no count kept.
  *
  * ITS LAWS (r7755):
  *  (i)   A STEP is ONE conversation's ONE page, read off the loop: the reader's own awaits. When a conversation is finished, the
@@ -117,6 +118,19 @@ const curOf = (p) => (p.phase === 'main' ? (p.main ? p.main.key : null) : p.tail
 const sameCursor = (a, b) => !!a && !!b && a.start === b.start && a.phase === b.phase && curOf(a) === curOf(b)
   && (a.phase !== 'main' || !a.main || a.main.at === b.main.at)
   && (a.msg === b.msg || (!!a.msg && !!b.msg && typeof a.msg === 'object' && typeof b.msg === 'object' && a.msg.at === b.msg.at && a.msg.id === b.msg.id));
+
+/** THE PRODUCT's per-conversation reader (the form; 主开发 r7779 / r7830): the store's settled read, COLD (lane lg-rewind's door) — a
+ *  pass over every conversation of an account leaves the poll's hot state as it found it. A log replaced under BOTH of its reads throws
+ *  «changed» (ECHANGED): answered as a failure — the step says «not read», the place stands, and the conversation is asked again at the
+ *  pass's next kick; never a page of a file that went. A settled answer still `stale` reads the same way. */
+function coldPageOf(store) {
+  return async (adapterId, convId, { before = null, beforeId = null, limit = PAGE } = {}) => {
+    try {
+      const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: true });
+      return r && !r.stale && Array.isArray(r.records) ? { records: r.records } : { failed: true, error: 'ECHANGED' };
+    } catch (e) { return { failed: true, error: (e && (e.code || e.message)) || String(e) }; }
+  };
+}
 
 /** The release's reader in the per-conversation contract — the LEGS' stand-in (see the head): readPageAsync BY TIME. */
 function storePageOf(store) {
@@ -297,4 +311,4 @@ function createHistoryPager({ index, pageOf, page = PAGE, scanSlice = SCAN_SLICE
   return { step, moved, touched, forget, held, stats: () => ({ ...stats }) };
 }
 
-module.exports = { createHistoryPager, startPlace, placeRead, movedPlace, restartPlace, nextPlace, ceilingAfter, storePageOf };
+module.exports = { createHistoryPager, startPlace, placeRead, movedPlace, restartPlace, nextPlace, ceilingAfter, storePageOf, coldPageOf };
