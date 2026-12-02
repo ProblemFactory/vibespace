@@ -3676,8 +3676,10 @@ export function runBuild({ cwd = repo, log = console.log, reuse = false, env = G
  *  born reached no npm, and the handler waited the WHOLE BUILD while the superseded run held the machine lock, its checkout and its
  *  registration — and the 30 s forced exit could not fire (its timer is armed by that same handler). Here the build is a child the
  *  run awaits, held in the run's own `inflight` set from its spawn: a pending signal's handler runs at the wait's first turn and ends
- *  it with the suites in flight (the same handle and signal as theirs — no new target, no lookup, no process walk). The same
- *  command, cwd, env, bound and stamp rules as runBuild; its own bound ends its own child (SIGTERM, as spawnSync's timeout does). */
+ *  it with the suites in flight (through the handle it holds, which signals the build's own process group — the group its own
+ *  detached spawn made, and only before its leader's exit is seen; no new target, no lookup, no process walk). The same command,
+ *  cwd, env, bound and stamp rules as runBuild; its own bound sends SIGTERM through that same handle (spawnSync's timeout sent it
+ *  to npm alone). */
 export function runBuildAsync({ cwd = repo, log = console.log, reuse = false, env = GIT_ENV, inflight = null, timeoutMs = BUILD_TIMEOUT_MS, spawnImpl = spawn } = {}) {
   const prep = buildPrep({ cwd, log, reuse });
   if (prep.skip) return Promise.resolve(prep.skip);

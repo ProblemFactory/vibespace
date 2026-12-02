@@ -225,9 +225,17 @@ console.log('⑦ the build\'s async road on its own (r7553)');
   ok(seen === 1 && inflight.size === 0 && r1.ok === true, '⑦ the build is held in the run\'s own inflight while it runs and leaves it at its end (a 300 ms stand-in, green)', { seen, after: inflight.size, r1 });
   const t0 = Date.now(), r2 = await runBuildAsync({ cwd, log: () => {}, inflight, timeoutMs: 300, spawnImpl: fakeNpm('setTimeout(() => {}, 20000)') });
   ok(r2.ok === false && r2.killedFromOutside === false && inflight.size === 0 && Date.now() - t0 < 5000, '⑦ its own bound ends its own child (as spawnSync\'s timeout did) — a RED of the build, never an abort from outside (killedFromOutside false), out of inflight, far inside the stand-in\'s 20 s', { r2, ms: Date.now() - t0 });
-  // the wait ends 250 ms after the build's own exit when a grandchild still holds its pipes (a chain that does not pass a signal on)
-  const t1 = Date.now(), r3 = await runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm("require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3000)'], { stdio: 'inherit' }).unref(); process.exit(0)") });
-  ok(r3.ok === true && Date.now() - t1 < 2000, '⑦ a grandchild that holds the build\'s pipes does not hold the run: the wait ends after the build\'s own exit (not the grandchild\'s 3 s)', { r3, ms: Date.now() - t1 });
+  // the wait ends 250 ms after the build's own exit when a grandchild still holds its pipes (a chain that does not pass a signal on);
+  // the grandchild holds them until the leg's own stop mark, then ends by itself — nothing outlives the leg
+  const pid3 = path.join(cwd, 'pipes.pid'), stop3 = path.join(cwd, 'pipes.stop');
+  const inner3 = "const fs = require('fs'), [pf, sf] = process.argv.slice(1); setInterval(() => { if (fs.existsSync(sf)) process.exit(0); }, 50); setTimeout(() => process.exit(0), 20000); fs.writeFileSync(pf + '.t', String(process.pid)); fs.renameSync(pf + '.t', pf)";   // node -e: argv[1] and argv[2] are its two arguments
+  const t1 = Date.now(), r3 = await runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner3)}, ${JSON.stringify(pid3)}, ${JSON.stringify(stop3)}], { stdio: 'inherit' }).unref(); process.exit(0)`) });
+  const ms3 = Date.now() - t1;
+  const born3 = await until(() => { try { return /^[0-9]+$/.test(fs.readFileSync(pid3, 'utf8')); } catch { return false; } }, 5000), gpid3 = born3 ? Number(fs.readFileSync(pid3, 'utf8')) : 0;
+  const held3 = gpid3 > 0 && (() => { try { process.kill(gpid3, 0); return true; } catch { return false; } })();   // signal 0: it still held the pipes when the wait ended
+  fs.writeFileSync(stop3, 'stop');
+  const gone3 = gpid3 > 0 && await until(() => { try { process.kill(gpid3, 0); return false; } catch { return true; } }, 5000);
+  ok(r3.ok === true && ms3 < 2000 && held3 && gone3, '⑦ a grandchild that holds the build\'s pipes does not hold the run: the wait ends after the build\'s own exit while the grandchild still lives (it ends at the leg\'s own mark)', { r3, ms: ms3, held3, gone3 });
   // THE BUILD's OWN GROUP: the run's kill (through inflight, as the handler sends it) reaches a grandchild of the chain too. The grandchild
   // writes a mark on its own SIGTERM (the run's kill reached it), and without one ends by itself a moment after its parent is gone (a
   // kill that reached only the build's own child): the leg tells which kill ended it, and leaves nothing running either way.
