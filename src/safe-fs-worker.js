@@ -153,27 +153,33 @@ function mergeRefusal(src, dest, stood = null) {   // stood: the files that stan
   }
   return null;
 }
-// 主开发 r6651 (6), handed from lane bl-vault: A SECOND REFUSAL OF A REPLACE SAYS WHAT WAS REPLACED BEFORE IT STOPPED — a link (or a file)
-// that appears at a folder DURING the walk, or a file that does not land, stops the merge after others have landed: its words say how many
-// were replaced and added (never «nothing was replaced»), as the first refusal says its own
-const fileCount = (k) => `${k} file${k === 1 ? '' : 's'}`;
-const landedWords = ({ replaced: r, added: a }) => `the copy stopped there: ${r ? `${fileCount(r)} already replaced${a ? ` and ${a} added` : ''}` : `${fileCount(a)} already added (none replaced)`}, nothing after it`;
-function landedSaid(e, n) {
-  const m = String((e && e.message) || e).replace(/(?: —|,) nothing was replaced$/, '');
-  return Object.assign(e instanceof Error ? e : new Error(m), { message: `${m}${/ — /.test(m) ? ';' : ' —'} ${landedWords(n)}` });
-}
+// 主开发 r6651 (6), handed from lane bl-vault, and round 3's second follow (r7340 F1): a stop after files landed says HOW MANY landed of how
+// many — now the ONE sentence of every road (plainStop, below), never «nothing was replaced»
 // B-e0df round 3 (r6076 (2), one word one thing): the MOVE's merge and the LANDING (moveMerge, below) COUNTED — a stop in the middle (a
 // full disk, a sync that fails) says what had landed as the folder roads between machines say it: «landed N of M in <dest>: <name>: <why>»
 // (the refusal before anything stays as it was); THIS machine's copy with Replace says its own count (r6651 (6), above)
 const filesIn = (root) => { let n = 0; for (const st = [root]; st.length;) { const p = st.pop(), l = fs.lstatSync(p); if (l.isDirectory()) { for (const x of fs.readdirSync(p)) st.push(path.join(p, x)); } else n++; } return n; };
 const stopped = (landed, total, dest, rel, e) => Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${(e && e.message) || e}`), { code: (e && e.code) || 'EIO', landed, total });
-function mergeOver(src, dest, tag) {
+// round 3's second follow (主开发 r7340 F1 / r7516 (2)): THIS machine's copy and move with Replace say their stop in ONE sentence, nothing
+// landed included — «landed N of M in <the folder pasted into>: <file>: <why>» — the why from the error's CODE in plain words (these very
+// phrases are the page's keys: src/routes/files.js mergeStopped codes the sentence, the page words it in three languages), never the
+// call's own words, a source path or a partial's name
+const WHY = Object.freeze({ EACCES: 'permission denied', EPERM: 'permission denied', ENOSPC: 'the disk is full', EDQUOT: 'the disk is full', EROFS: 'the disk is read-only', EIO: 'the disk could not read or write it', ENOENT: 'it was no longer there', ENAMETOOLONG: 'its name is too long for that disk', EMFILE: 'too many files were open', ENFILE: 'too many files were open' });
+const STANDS = [[/ is a link, not a folder/, 'a link stands in its place'], [/ is a file, not a folder/, 'a file stands in its place'], [/ is a folder, not a file/, 'a folder stands in its place']];   // a refusal met mid-walk keeps its kind
+const whyOf = (e) => { if (e && e.cancelled) return 'cancelled'; const m = String((e && e.message) || ''); for (const [re, w] of STANDS) if (re.test(m)) return w; return WHY[e && e.code] || 'it could not be copied'; };
+const plainStop = (landed, total, dest, rel, e) => Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${whyOf(e)}`), { code: (e && e.code) || 'EIO', landed, total, ...(e && e.cancelled ? { cancelled: true } : {}) });
+// r7516 (1): the Cancel's MARK read BETWEEN files — nothing that landed before the press is removed or moved back
+const cancelAsked = (o) => !!(o && o.cancel && fs.existsSync(o.cancel));
+const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED', cancelled: true });
+function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = mergeRefusal(src, dest, stood);
   if (no) throw no;
-  const landed = { replaced: 0, added: 0 };
+  const total = filesIn(src), shown = o.shown || dest;   // r7340 F1: the count says «of how many»
+  let landed = 0, rel = path.basename(src);
   try {
     for (const stack = [[src, dest]]; stack.length;) {
       const [s, d] = stack.pop(), lst = fs.lstatSync(s);
+      rel = path.relative(src, s) || path.basename(s);
       if (lst.isDirectory()) {
         try { fs.mkdirSync(d, { recursive: d === dest }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
         const dl = fs.lstatSync(d);
@@ -181,11 +187,12 @@ function mergeOver(src, dest, tag) {
         for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]);
         continue;
       }
+      if (cancelAsked(o)) throw CANCELLED();   // r7516 (1): between files
       if (!lst.isFile()) fs.cpSync(s, d, { force: true });
       else stageCopy(s, d, tag);
-      landed[stood.has(d) ? 'replaced' : 'added']++;   // by the merge's first read: what stood there when it read the whole walk
+      landed++;
     }
-  } catch (e) { throw landed.replaced || landed.added ? landedSaid(e, landed) : e; }
+  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, shown, rel, e); }   // a refusal before anything landed keeps its own words
 }
 // B-e0df round 3 (r6076 (2): «this machine's MOVE with Overwrite merges»): a FOLDER moved onto a folder that stands is ONE counted merge —
 // what only the destination holds STAYS (the release replaced the whole folder): the whole walk read first (mergeRefusal: a kind conflict
@@ -195,6 +202,7 @@ function mergeOver(src, dest, tag) {
 // name. Counted: a stop says «landed N of M …» and the rest of the source STAYS; the source's emptied folders go only after every file
 // landed (r5902: a move removes its source only after every file landed). A folder the merge made gets its source's mode back.
 function moveMerge(src, dest, tag, o = {}) {
+  const stop = o.plain ? (l, t, d, r, e) => plainStop(l, t, d, r, e) : stopped;   // r7516 (2): this machine's move says the plain sentence
   // r6340 law (A) — the LANDING of a copy from another machine on this machine uses this one merge too, with the stage's options:
   // `open` (a folder of the copy its owner may not read, write or enter opened IN THE STAGE, its own mode recorded for the folder made
   // from it), `skipTop` (an earlier stage `.vs-partial-*` at the copy's top skipped, said in `o.notes`), `syncFirst` (each staged file
@@ -215,13 +223,13 @@ function moveMerge(src, dest, tag, o = {}) {
   const walk = (s, d) => {
     for (const n of fs.readdirSync(s)) {
       if (skip(s, n)) continue;
-      if (o.cancel && fs.existsSync(o.cancel)) throw stopped(landed, total, o.shown || dest, path.relative(src, path.join(s, n)), new Error('cancelled'));
+      if (o.cancel && fs.existsSync(o.cancel)) throw (o.plain ? plainStop : stopped)(landed, total, o.shown || dest, path.relative(src, path.join(s, n)), o.plain ? CANCELLED() : new Error('cancelled'));
       const sp = path.join(s, n), dp = path.join(d, n), rel = path.relative(src, sp), sl = fs.lstatSync(sp);
-      let dl = null; try { dl = fs.lstatSync(dp); } catch (e) { if (e.code !== 'ENOENT') throw stopped(landed, total, o.shown || dest, rel, e); }   // r7147: the shown path, as every stop of the walk
+      let dl = null; try { dl = fs.lstatSync(dp); } catch (e) { if (e.code !== 'ENOENT') throw stop(landed, total, o.shown || dest, rel, e); }   // r7147: the shown path, as every stop of the walk
       if (sl.isDirectory()) {
         if (dl && !dl.isDirectory()) throw metMidway(landed, total, o.shown || dest, dp, dest, standsAs(dl));   // read again: never into a link
-        if (!dl && same && !o.syncFirst && !o.open) { const k = filesIn(sp); try { fs.renameSync(sp, dp); landed += k; continue; } catch (e) { if (e.code !== 'EXDEV') throw stopped(landed, total, o.shown || dest, rel, e); } }
-        if (!dl) { let mine = true; try { fs.mkdirSync(dp); } catch (e) { let now = null; try { now = fs.lstatSync(dp); } catch { } if (!(e.code === 'EEXIST' && now && now.isDirectory() && !now.isSymbolicLink())) throw stopped(landed, total, o.shown || dest, rel, e); mine = false; } if (mine) made.push([dp, was.has(rel) ? was.get(rel) : sl.mode & 0o7777]); }   // S4: a folder another hand made meanwhile is found, as mergeOver finds it
+        if (!dl && same && !o.syncFirst && !o.open) { const k = filesIn(sp); try { fs.renameSync(sp, dp); landed += k; continue; } catch (e) { if (e.code !== 'EXDEV') throw stop(landed, total, o.shown || dest, rel, e); } }
+        if (!dl) { let mine = true; try { fs.mkdirSync(dp); } catch (e) { let now = null; try { now = fs.lstatSync(dp); } catch { } if (!(e.code === 'EEXIST' && now && now.isDirectory() && !now.isSymbolicLink())) throw stop(landed, total, o.shown || dest, rel, e); mine = false; } if (mine) made.push([dp, was.has(rel) ? was.get(rel) : sl.mode & 0o7777]); }   // S4: a folder another hand made meanwhile is found, as mergeOver finds it
         walk(sp, dp);
         continue;
       }
@@ -236,7 +244,7 @@ function moveMerge(src, dest, tag, o = {}) {
           else throw Object.assign(new Error('not a file or a link: it is not moved across disks'), { code: 'ENOTSUP' });
           fs.rmSync(sp, { force: true });
         }
-      } catch (e) { throw stopped(landed, total, o.shown || dest, rel, e); }
+      } catch (e) { throw stop(landed, total, o.shown || dest, rel, e); }
       landed++;
     }
   };
@@ -596,8 +604,8 @@ const OPS = {
   // src/routes/files.js (the du progress poll watches both names). The
   // overwrite path keeps the merge semantics — dest already exists there, and the full re-copy IS the heal for an earlier interrupted
   // attempt (each file rewritten whole) — each file now landed through its own synced partial (mergeOver, B-ddf3's overwrite road)
-  copy({ src, dest, overwrite, tag }) {
-    if (overwrite) { mergeOver(src, dest, tag); return { result: { success: true } }; }
+  copy({ src, dest, overwrite, tag, cancel = null, shown = null }) {
+    if (overwrite) { mergeOver(src, dest, tag, { cancel, shown }); return { result: { success: true } }; }
     // B-1db4's round (r6657 1): a dangling link stands too — lstat, never a test that follows the link
     let held = true;
     try { fs.lstatSync(dest); } catch (e) { if (e && e.code === 'ENOENT') held = false; else throw e; }
@@ -606,7 +614,7 @@ const OPS = {
     return { result: { success: true } };
   },
 
-  move({ src, dest, overwrite, tag }) {
+  move({ src, dest, overwrite, tag, cancel = null, shown = null }) {
     // B-1db4's last round (r6726 1): a name a DANGLING link holds stands too — lstat, so the person's «Overwrite» goes through the
     // move-over road (the link set aside, the item in its place), never a plain rename that fails in raw words for a folder
     let held = false;
@@ -615,7 +623,7 @@ const OPS = {
     // (moveMerge: nothing set aside, what only the destination holds stays); a file onto a folder or a folder onto a file refused by name
     // before anything moves (the merge's own refusal, as the copy road refuses it); a LINK at the name, dangling or not, is replaced and never
     // merged into, and a file onto a file is one rename — both the move-over road below
-    if (held && !fs.lstatSync(dest).isSymbolicLink() && (fs.lstatSync(src).isDirectory() || fs.lstatSync(dest).isDirectory())) { const r = moveMerge(src, dest, tag); return { result: { success: true, ...(r.kept.length ? { notes: [{ code: 'source_kept', name: path.basename(src), dest }] } : {}) } }; }
+    if (held && !fs.lstatSync(dest).isSymbolicLink() && (fs.lstatSync(src).isDirectory() || fs.lstatSync(dest).isDirectory())) { const r = moveMerge(src, dest, tag, { cancel, shown, plain: true }); return { result: { success: true, ...(r.kept.length ? { notes: [{ code: 'source_kept', name: path.basename(src), dest }] } : {}) } }; }
     if (held) { const kept = moveOver(src, dest, tag); return { result: { success: true, ...(kept ? { asideKept: kept.aside, asideWhy: kept.why } : {}) } }; }   // B-ddf3: the destination kept until its replacement landed · r6651 (7): a set-aside left, said · the 427 form: B-1db4's held test and B-e0df's set-aside in ONE line
     try { fs.renameSync(src, dest); }
     catch (e) {

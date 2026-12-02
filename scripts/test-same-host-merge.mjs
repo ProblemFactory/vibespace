@@ -56,7 +56,7 @@ try {
   console.log('① THIS machine: a FOLDER moved with Overwrite onto one that stands — ONE merge (what only the destination holds STAYS), the source gone after');
   {
     const sc = scene(), res = await call(LIVE.__doMove, { src: sc.from, dest: sc.site, overwrite: true });
-    const REPLACE = anchored(SFW, '{ const r = moveMerge(src, dest, tag); return', '{ fs.rmSync(dest, { recursive: true, force: true }); fs.renameSync(src, dest); const r = { kept: [] }; return', 'the folder replaced (the round-2 form\'s word)');
+    const REPLACE = anchored(SFW, '{ const r = moveMerge(src, dest, tag, { cancel, shown, plain: true }); return', '{ fs.rmSync(dest, { recursive: true, force: true }); fs.renameSync(src, dest); const r = { kept: [] }; return', 'the folder replaced (the round-2 form\'s word)');
     const r = scene(); await call(LIVE.__doMove, { src: r.from, dest: r.site, overwrite: true }, { W: worker(REPLACE, 'w-replace') });
     ok(res.code === 200 && read(path.join(sc.site, 'x.txt')) === 'new x\n' && read(path.join(sc.site, 'sub/y.txt')) === 'new y\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n' && !fs.existsSync(sc.from) && !fs.readdirSync(sc.home).some((n) => /\.vs-/.test(n))
       && read(path.join(r.site, 'keep.txt')) === null,
@@ -69,14 +69,14 @@ try {
     // 主开发 r7147: the refusal travels as a CODE the page words (kind_stands {name, kind}), with its zh / ja rows; RED: the code cut
     const zhT = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), jaT = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
     const KS = ['{name} is a folder, not a file — nothing was replaced', '{name} is a file, not a folder — nothing was replaced', '{name} is a link, not a folder (a copy never writes through a link) — nothing was replaced'];
-    const NO_CODE = anchored(FILES, "    res.status(e.status || 400).json({ error: e.message, ...kindStands(e) });\n  } finally { stop?.(); }", "    res.status(e.status || 400).json({ error: e.message });\n  } finally { stop?.(); }", 'the kind conflict as a code');
+    const NO_CODE = anchored(FILES, "    res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) });\n  } finally { stop?.(); }", "    res.status(e.status || 400).json({ error: e.message, ...mergeStopped(e) });\n  } finally { stop?.(); }", 'the kind conflict as a code');
     const r2 = scene(), f2 = path.join(r2.home, 'note.txt'); fs.writeFileSync(f2, 'a note\n'); const red2 = await call(routes(NO_CODE, 'no-kind-code').__doMove, { src: f2, dest: r2.site, overwrite: true });
     ok(res.body && res.body.code === 'kind_stands' && res.body.params && res.body.params.name === 'site' && res.body.params.kind === 'folder' && KS.every((k) => zhT.includes(`${JSON.stringify(k)}: "`) && jaT.includes(`${JSON.stringify(k)}: "`)) && red2.code === 400 && !red2.body.code,
       `the refusal's code: ${JSON.stringify({ code: res.body && res.body.code, params: res.body && res.body.params })} — its three sentences keyed in zh and ja; RED (the code cut, in a copy): the page reads English (${JSON.stringify(red2.body)})`);
     ok(res.code === 400 && /site is a folder, not a file — nothing was replaced/.test(String(res.body && res.body.error)) && read(f) === 'a note\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n', `«${res.body && res.body.error}» (a witness: the merge's own refusal, read before anything)`, res.body);
   }
   // ③ (主开发 r7001 (1)): THIS machine's copy with Replace that stops in the middle says what had landed in lane bl-vault's words (r6651 (6):
-  // «… — the copy stopped there: N files already replaced and M added, nothing after it»), never round 3's recount: its legs and its RED
+  // (round 3's second follow, r7340: now every road's ONE sentence «landed N of M in …: <file>: <why>»), never round 3's recount: its legs and its RED
   // are test-person-file-sync's (midRun: a link appearing mid-merge, a second file's sync failing — placed, so the order is the scene's own)
   console.log('③ THIS machine: a copy with Overwrite that stops in the middle says what had landed — lane bl-vault\'s words (r6651 (6), r7001 (1)): its legs are test-person-file-sync\'s midRun');
   console.log('④ ONE ssh machine: a folder copied onto one that stands — ASKED first (409); with Overwrite merged THERE, never nested');
@@ -362,10 +362,47 @@ try {
       try { return { res: await call(routes(text, tag).__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { P, op }), ops, src: read(path.join(sc.from, 'x.txt')), site: read(path.join(sc.site, 'x.txt')) }; }
       finally { fs.promises.lstat = l0; }
     };
-    const NO_LOOK = anchored(FILES, "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true });\n    const moved = await sfs(req).call('move',", "    const moved = await sfs(req).call('move',", 'the look before the worker');
+    const NO_LOOK = anchored(FILES, "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true });\n    const cm = overwrite ? localCancelMark(op) : localCancelMark(null);\n", "    const cm = overwrite ? localCancelMark(op) : localCancelMark(null);\n", 'the look before the worker');
     const a = await run(FILES, 'r3f-look-live'), r = await run(NO_LOOK, 'r3f-look-red');
     ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was moved' && !a.ops.includes('move') && a.src === 'new x\n' && a.site === 'old x\n' && r.ops.includes('move'),
       `«${a.res.body && a.res.body.error}», the worker never asked, both folders as they were; RED (the look cut, in a copy): the worker moved (${r.ops.join(' · ')})`, { a: a.res.body, r: r.res.body });
+  }
+
+  console.log('㉓ 主开发 r7340 F1 / r7516 (2): THIS machine — a copy with Replace that meets an unreadable file says ONE sentence: what landed of how many, where, the file, why in plain words — never the call\'s words, a source path or a partial\'s name');
+  {
+    const cp0 = fs.cpSync;
+    const run = async (Wk) => {
+      const sc = scene(); fs.writeFileSync(path.join(sc.from, 'b.txt'), 'b\n');
+      // the system's own refusal of a read, planted at b.txt (a mode 000 file is readable by root: the plant holds on every runner)
+      fs.cpSync = function (s, d, ...a) { if (path.basename(String(s)) === 'b.txt') throw Object.assign(new Error(`EACCES: permission denied, copyfile '${s}' -> '${d}'`), { code: 'EACCES', errno: -13, syscall: 'copyfile' }); return cp0.call(fs, s, d, ...a); };
+      try { return { res: await call(LIVE.__doCopy, { src: sc.from, dest: sc.site, overwrite: true }, { W: Wk }), sc }; } finally { fs.cpSync = cp0; }
+    };
+    const RAW = worker(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, shown, rel, e); }", '  } catch (e) { throw e; }', 'the one sentence'), 'r3f2-raw');
+    const a = await run(W_LIVE), r = await run(RAW);
+    const err = String(a.res.body && a.res.body.error), p = (a.res.body && a.res.body.params) || {};
+    ok(a.res.code === 400 && a.res.body.code === 'merge_stopped' && p.why === 'permission denied' && p.file === 'b.txt' && p.total === 3 && /^landed [0-2] of 3 in .+: b\.txt: permission denied$/.test(err) && !err.includes(a.sc.from) && !/vs-partial|copyfile|EACCES/.test(err) && read(path.join(a.sc.site, 'keep.txt')) === 'kept\n'
+      && /copyfile|EACCES/.test(String(r.res.body && r.res.body.error)),
+      `«${err}» (coded ${a.res.body && a.res.body.code}, why «${p.why}»); RED (the merge's raw throw, in a copy): «${r.res.body && r.res.body.error}»`, { a: a.res.body, r: r.res.body });
+  }
+  console.log('㉔ 主开发 r7516 (1): THIS machine — a Cancel in the middle of a merge of many files is read BETWEEN files: nothing more lands after the press, what landed stays, the count said as a Cancel');
+  {
+    const cp0 = fs.cpSync;
+    const run = async (text, tag) => {
+      const sc = scene(); for (let i = 0; i < 30; i++) fs.writeFileSync(path.join(sc.from, `f${String(i).padStart(2, '0')}.txt`), `f${i}\n`);
+      const op = { done: 0, total: 0, status: 'running', cancel: null }; let n = 0, pressed = -1;
+      // the person's press lands right after the tenth file's copy: the DELETE route's own two steps (asked; the road's cancel), its mark written
+      fs.cpSync = function (s, d, ...a) { const out = cp0.call(fs, s, d, ...a); if (++n === 10) { pressed = n; op.cancelAsked = true; if (op.cancelMark) fs.writeFileSync(op.cancelMark, ''); } return out; };
+      let res; try { res = await call(routes(text, tag).__doCopy, { src: sc.from, dest: sc.site, overwrite: true }, { op }); } finally { fs.cpSync = cp0; }
+      const files = []; for (const st = [sc.from]; st.length;) { const q = st.pop(); for (const e of fs.readdirSync(q, { withFileTypes: true })) { const f = path.join(q, e.name); if (e.isDirectory()) st.push(f); else files.push(path.relative(sc.from, f)); } }
+      const landed = files.filter((f) => read(path.join(sc.site, f)) === read(path.join(sc.from, f))).length;
+      return { res, n, pressed, landed, total: files.length, keep: read(path.join(sc.site, 'keep.txt')) };
+    };
+    const NOMARK = anchored(FILES, "    try { await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }", "    try { await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag, shown: d }", 'the Cancel\'s mark handed to the worker');
+    const a = await run(FILES, 'r3f2-cancel'), r = await run(NOMARK, 'r3f2-nomark');
+    const p = (a.res.body && a.res.body.params) || {};
+    ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.code === 'merge_stopped' && p.why === 'cancelled' && p.landed === 10 && a.n === 10 && a.landed === 10 && a.keep === 'kept\n'
+      && r.res.code === 200 && r.n === r.total && r.landed === r.total,
+      `a Cancel after the tenth of ${a.total} files: «${a.res.body && a.res.body.error}» — ${a.n} copies in all (none after the press), ${a.landed} landed and kept; RED (no mark handed, in a copy): ${r.n} copies, ${r.landed} of ${r.total} landed — the Cancel unattended`, { a: a.res.body, r: r.res.body });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

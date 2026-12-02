@@ -499,7 +499,7 @@ try {
     const after = anchored(FILES, "stageLocal = null; }   // counted; a Cancel stops it at the next file (r6340 (4)(b))", "stageLocal = null; if (op) op.cancelAsked = true; }   // a Cancel arriving after the merge finished whole (a plant)", 'a Cancel arriving after the merge finished whole (a plant)');
     const b = sceneOf(), site1 = path.join(b.P, 'site'); tree(site1, { 'keep.txt': 'k\n' });
     const whole = await transfer(load(after, 'cancel-after'), b.s, { src: b.src, dest: site1, move: true, local: true, op: { done: 0, total: 0 } });
-    const deaf = anchored(SFW, "      if (o.cancel && fs.existsSync(o.cancel)) throw stopped(", "      if (false) throw stopped(", 'the worker\'s merge deaf to the Cancel mark');
+    const deaf = anchored(SFW, "      if (o.cancel && fs.existsSync(o.cancel)) throw (o.plain ? plainStop : stopped)(", "      if (false) throw (o.plain ? plainStop : stopped)(", 'the worker\'s merge deaf to the Cancel mark');
     const c = sceneOf(), site0 = path.join(c.P, 'site'); tree(site0, { 'keep.txt': 'k\n' });
     const red = await transfer(load(MID, 'cancel-mid-deaf'), c.s, { src: c.src, dest: site0, move: true, local: true, op: { done: 0, total: 0 }, W: worker(deaf, 'w-cancel-deaf') });
     ok(res.code === 400 && res.body.cancelled === true && /^landed 0 of 2 in .*site: .*: cancelled$/.test(String(res.body.error)) && fs.existsSync(a.src) && read(path.join(site, 'keep.txt')) === 'k\n'
@@ -560,10 +560,11 @@ try {
   console.log('㊶ r6399 M2: a Cancel that stopped a merge — the page\'s summary says how many files already stand and where («landed N of M in …»); a plain Cancel stays quiet');
   {
     const OPS = fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8');
-    const condOf = (text) => { const m = /if \((out\.error && out\.error !== 'exists' && [^\n]*?)\) said\.push\(out\.error\);/.exec(text); return m ? m[1] : null; };
+    // round 3's second follow (r7340 / r7516): a Cancel is counted APART — the branch that says its count is read from the page's text
+    const condOf = (text) => { const m = /else if \(out\.cancelled\) \{ cancelled\+\+; if \(([^\n]*?)\) cancelSaid\.push\(out\.error\);/.exec(text); return m ? m[1] : null; };
     const says = (cond, out) => { try { return !!new Function('out', `return (${cond});`)(out); } catch { return null; } };   // the page's own condition, read from its text
     const stopped = { ok: false, error: 'landed 3 of 9 in /x/site: cancelled', cancelled: true }, plain = { ok: false, error: 'cancelled', cancelled: true };
-    const cond = condOf(OPS), WAS = condOf(anchored(OPS, "(!out.cancelled || /^landed \\d+ of \\d+ in /.test(out.error))) said.push(out.error);", "!out.cancelled) said.push(out.error);", 'the count of a stopped merge said'));
+    const cond = condOf(OPS), WAS = condOf(anchored(OPS, "if (out.error && (out.counted || /^landed \\d+ of \\d+ in /.test(out.error))) cancelSaid.push(out.error);", "if (false) cancelSaid.push(out.error);", 'the count of a stopped merge said'));
     ok(!!cond && says(cond, stopped) === true && says(cond, plain) === false && says(cond, { ok: false, error: 'exists' }) === false && says(WAS, stopped) === false,
       `the summary takes «${stopped.error}» (a plain «cancelled» stays out); RED (the follow's page): the count dropped — the row said «Cancelled» only`, { cond, WAS });
   }

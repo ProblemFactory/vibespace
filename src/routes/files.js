@@ -1484,7 +1484,7 @@ function attachDuPoll(op, duFn) {
 function opSink(op, opId) {
   const done = (o) => {
     if (op.status === 'cancelled') return;
-    if (o && o.cancelled) { op.status = 'cancelled'; op.error = o.error || null; return; }   // B-e0df: the road stopped for the Cancel, its count said
+    if (o && o.cancelled) { op.status = 'cancelled'; op.error = o.error || null; if (o.code) { op.code = o.code; op.params = o.params; } return; }   // B-e0df: the road stopped for the Cancel, its count said — r7340: coded, the page words it
     if (o && o.error) { op.status = 'error'; op.error = o.error; op.dest = o.dest || op.dest; if (o.code) { op.code = o.code; op.params = o.params; } }
     else { op.status = 'done'; op.dest = o?.dest || op.dest; if (op.total) op.done = op.total; }
     if (o && Array.isArray(o.notes) && o.notes.length) op.notes = o.notes;   // B-e0df: what a merge said — on a failure too (S-5)
@@ -1612,6 +1612,19 @@ const LAND_MS = 600000;   // the pool's deadline for a landing (src/safe-fs.js D
 const CANCEL_END_MS = 15000;   // 主开发 r7147 (2): how long a Cancel lets the ssh merge stop by its own mark before its child is ended by its handle
 // 主开发 r7147: the kind conflict's refusal (the merge's own words, src/safe-fs-worker.js refusal) as a CODE the page words in its language
 const KIND_RE = /^(.+) is (a folder, not a file|a file, not a folder|a link, not a folder \(a copy never writes through a link\)) — nothing was replaced$/;
+// round 3's second follow (主开发 r7340 F1 / r7516 (2)): THIS machine's copy and move with Replace stop in ONE sentence — «landed N of M in
+// <the folder pasted into>: <file>: <why>», the why one of the worker's plain phrases (src/safe-fs-worker.js WHY) — coded, so the page
+// words it in three languages; a Cancel's stop carries `cancelled` (said as a Cancel with its count, never as a failure)
+const MERGE_STOP_RE = /^landed (\d+) of (\d+) in (.+?): (.+): (permission denied|the disk is full|the disk is read-only|the disk could not read or write it|it was no longer there|its name is too long for that disk|too many files were open|it could not be copied|a link stands in its place|a file stands in its place|a folder stands in its place|cancelled)$/;
+const mergeStopped = (e) => { const m = MERGE_STOP_RE.exec(String((e && e.message) || '')); return m ? { code: 'merge_stopped', params: { landed: Number(m[1]), total: Number(m[2]), dest: m[3], file: m[4], why: m[5] }, ...(m[5] === 'cancelled' ? { cancelled: true } : {}) } : {}; };
+/** r7516 (1): this machine's copy or move with Replace reads the Cancel's MARK between files (a file in the hub's own temp folder, never
+ *  in the person's): → { mark, done() } — the op's cancel writes it; nothing that landed before the press is removed or moved back */
+const localCancelMark = (op) => {
+  if (!op) return { mark: null, done: () => { } };
+  const mark = path.join(os.tmpdir(), `vs-cancel-${require('crypto').randomBytes(6).toString('hex')}`);
+  op.holdsCancel = true; op.cancelMark = mark; op.cancel = () => { fs.promises.writeFile(mark, '').catch(() => { }); };
+  return { mark, done: () => { fs.promises.rm(mark, { force: true }).catch(() => { }); } };
+};
 const kindStands = (e) => { const m = KIND_RE.exec(String((e && e.message) || '')); return m ? { code: 'kind_stands', params: { name: m[1], kind: m[2].startsWith('a folder') ? 'folder' : m[2].startsWith('a file') ? 'file' : 'link' } } : {}; };
 const winRoad = async (R) => !!(await R.fs._win(R.host));   // fresh read 3 (M4): a Windows agent's own fs ops — its copy keeps every same-name file (cpSync, force: false); a dialled machine's copy is `cp -rn` (it nests)
 const rootedPath = (p) => typeof p === 'string' && (p.startsWith('/') || p === '~' || p.startsWith('~/'));
@@ -2121,9 +2134,11 @@ async function doCopy(req, res) {
     if (!overwrite && (await sfs(req).call('standing', { paths: [d] })).stands[0]) return res.status(409).json({ error: 'exists', dest: d });
     const tag = partTag();
     if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
-    await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag });
+    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was copied', cancelled: true });   // r7516 (1): a Cancel asked before the worker: nothing copied
+    const cm = overwrite ? localCancelMark(op) : localCancelMark(null);
+    try { await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {}); } finally { cm.done(); }
     res.json({ success: true, dest: d });
-  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message, ...kindStands(e) }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
+  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
 router.post('/api/file/copy', async (req, res) => {
   if (req.body?.progress) return startTransferOp(req, res, doCopy);
@@ -2188,7 +2203,8 @@ async function doMove(req, res) {
     // 主开发 r7248: ONE MORE LOOK at a Cancel after law (B)'s question (its mark's mkdir and lstat may wait on a slow mount) and before the
     // worker is called — a Cancel pressed meanwhile moves nothing
     if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true });
-    const moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag }, overwrite ? { timeoutMs: LAND_MS } : {});
+    const cm = overwrite ? localCancelMark(op) : localCancelMark(null);
+    let moved; try { moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {}); } finally { cm.done(); }
     // 主开发 r6651 (7), handed from lane bl-vault: A SET-ASIDE THAT COULD NOT BE REMOVED AFTER THE MOVE IS TOLD TO THE PERSON, not only to the
     // journal — the reply names the folder left and where (a note the page words: src/lib/file-explorer-ops.js fsNoteText)
     // B-e0df round 3 (fresh read 3, S7): a merge's source that kept files written into it while it moved, said — beside r6651 (7)'s set-aside
@@ -2198,7 +2214,7 @@ async function doMove(req, res) {
     if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });
     // 主开发 r7147 (3): a merge that outran its deadline was stopped with its worker — said as the stop it is, never «storage not responding»
     if (overwrite && e && e.deadline) return res.status(400).json({ error: `the move into ${d} did not end within ${Math.round(LAND_MS / 60000)} minutes and was stopped: the files it had moved stand in ${d}, the rest stay in ${s}` });
-    res.status(e.status || 400).json({ error: e.message, ...kindStands(e) });
+    res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) });
   } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
 router.post('/api/file/move', async (req, res) => {

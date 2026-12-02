@@ -332,8 +332,8 @@ console.log('⑯ a paste or a move onto a dangling link\'s name');
 const FOLLOWS = routesOf(require(MC.write(FILES_REL, anchored(anchored(anchored(src(FILES_REL),
   "    if (!overwrite && (await sfs(req).call('standing', { paths: [d] })).stands[0]) return res.status(409).json({ error: 'exists', dest: d });",
   "    if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });", 'the release\'s test, following the link', { count: 2 }),   // stale-pins: kept — the release's test, the RED
-  "  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message, ...kindStands(e) }); } finally { stop?.(); }",
-  "  } catch (e) { res.status(e.status || 400).json({ error: e.message, ...kindStands(e) }); } finally { stop?.(); }", 'the release\'s catch, the copy'),
+  "  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) }); } finally { stop?.(); }",
+  "  } catch (e) { res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) }); } finally { stop?.(); }", 'the release\'s catch, the copy'),
   "  } catch (e) {\n    if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });\n",
   "  } catch (e) {\n", 'the release\'s catch, the move'), 'follows')));   // the REDs restore the release's catch
 const dangling = async (R, which) => { const d = scene(), a = path.join(d, 'up', 'a.txt'), b = path.join(d, 'dest', 'b.txt'); fs.writeFileSync(a, 'A\n'); fs.symlinkSync('nowhere', b); const res = answer(); await R[which]({ body: { src: a, dest: b, overwrite: false }, query: {}, headers: {}, socket: {}, app: { locals: locals(W) } }, res); let link = null; try { link = fs.readlinkSync(b); } catch { } return { code: res.code, error: res.body && res.body.error, link }; };
@@ -442,7 +442,7 @@ console.log('㉑ the paste run for real (r7421)');
   // (b2) a Cut that moved only PART of its items is not marked moved (its other items are still where they were)
   const CUTP = { op: 'cut', paths: ['/w/a/p1.txt', '/w/a/p2.txt'], host: '' };
   const runPart = (text) => runPaste(text, { clipNow: CUTP, at: hereOf('/w/b'), clip: CUTP, answers: [{ status: 200, json: {} }, { status: 404, json: { error: 'no longer there' } }] });
-  const p21 = await runPart(OPS21), p21r = await runPart(anchored(OPS21, "    if (clip.op === 'cut' && done && !failed && !declined.length) CUT_DONE.add(clip);", "    if (clip.op === 'cut' && done) CUT_DONE.add(clip);", 'any moved item marks the Cut'));   // stale-pins: kept (the red restores the follow's first line)
+  const p21 = await runPart(OPS21), p21r = await runPart(anchored(OPS21, "    if (clip.op === 'cut' && done && !failed && !declined.length && !cancelled) CUT_DONE.add(clip);", "    if (clip.op === 'cut' && done) CUT_DONE.add(clip);", 'any moved item marks the Cut'));   // stale-pins: kept (the red restores the follow's first line)
   ok(!!p21 && !p21.done.has(CUTP) && p21.posted.length === 2 && !!p21r && p21r.done.has(CUTP),
     `㉑b2 a Cut that moved one item of two (the other failed) is NOT marked moved — an offer drawn before still pastes, never «already moved» — RED (any moved item marks it, a copy): marked`, { p21: p21 && p21.toasts, p21r: p21r && p21r.toasts });
   // (c) a copy into its own folder, the window moved since the draw: the name from the OFFER's names; the question names THAT file

@@ -57,8 +57,15 @@ export function fsNoteText(n) {
   if (n && n.code === 'aside_kept') return t('«{name}» was replaced, but the one it replaced could not be removed ({why}): it is left as {aside} in {dir}', { name: n.name || '', why: n.why || '?', aside: n.aside || '', dir: n.dir || '' });
   return '';
 }
+// round 3's second follow (主开发 r7340 F1 / r7516 (2)): the stop's WHY, a plain phrase the worker chose by the error's code (src/safe-fs-worker.js
+// WHY), said in the reader's language — never the call's words, a path or a partial's name
+const MERGE_WHY = Object.freeze({ 'permission denied': () => t('permission denied'), 'the disk is full': () => t('the disk is full'), 'the disk is read-only': () => t('the disk is read-only'), 'the disk could not read or write it': () => t('the disk could not read or write it'), 'it was no longer there': () => t('it was no longer there'), 'its name is too long for that disk': () => t('its name is too long for that disk'), 'too many files were open': () => t('too many files were open'), 'it could not be copied': () => t('it could not be copied'), 'a link stands in its place': () => t('a link stands in its place'), 'a file stands in its place': () => t('a file stands in its place'), 'a folder stands in its place': () => t('a folder stands in its place'), cancelled: () => t('cancelled') });
 export function fsErrorText(d) {
   const p = (d && d.params) || {};
+  // r7340: THIS machine's copy or move with Replace stopped (or was cancelled): ONE sentence — what landed of how many, where, the file, why
+  if (d && d.code === 'merge_stopped') return t('landed {landed} of {total} in {dest}: {file}: {why}', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || ''), why: (MERGE_WHY[p.why] || MERGE_WHY['it could not be copied'])() });
+  if (d && d.error === 'cancelled before anything was copied') return t('cancelled before anything was copied');
+  if (d && d.error === 'cancelled before anything was moved') return t('cancelled before anything was moved');
   if (d && d.code === 'device_agent_outdated') return t("this machine's agent is {version}, too old to browse files on Windows — rerun the device's install command (Remote → {machine} → Pairing command)", { version: p.version || t('an older version'), machine: p.machine || '?' });
   if (d && d.code === 'windows_unsupported' && WIN_UNSUPPORTED[p.op]) return WIN_UNSUPPORTED[p.op]();
   // lane file-preview-mount (userW inc-mvq4hn9x): the mount guard's refusal, said by the files router (src/routes/files.js
@@ -424,7 +431,8 @@ export function installExplorerOps(FileExplorer) {
     if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }   // a first listing that failed: never the machine's root (every door: a row's, the window's, the empty place's, Ctrl/⌘+V)
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
-    let overwriteAll = null, done = 0, failed = 0;
+    let overwriteAll = null, done = 0, failed = 0, cancelled = 0;
+    const cancelSaid = [];   // r7516: a Cancel is said as a Cancel with its count, never as a failure
     const said = [], noted = [], declined = [];   // declined: names the person's own Cancel left out (r6992 (b): never a failure) · noted: what a folder merge SAID (B-e0df); said: a failure's own words (B-6821)
     // progress:1 → the server answers with an opId immediately and the copy
     // runs as a polled op (2.215.0 — a big/cross-machine paste used to hold
@@ -447,7 +455,7 @@ export function installExplorerOps(FileExplorer) {
         const d = await r?.json().catch(() => ({}));
         if (r && r.status === 409) return { ok: false, error: 'exists' };
         if (!r?.ok) return { ok: false, error: (d?.error && fsErrorText(d)) || t('unknown error') };
-        if (d?.opId) return await this._trackTransferOp(d.opId, label, dest);
+        if (d?.opId) return await this._trackTransferOp(d.opId, label, dest, { verb: clip.op === 'cut' ? 'move' : 'copy', where: dest.slice(0, dest.lastIndexOf('/')) || '/' });
         return { ok: true };
       };
       let out = await attempt(false);
@@ -464,15 +472,17 @@ export function installExplorerOps(FileExplorer) {
         out = await attempt(true);
       }
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
-      if (out.ok) { done++; } else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \d+ of \d+ in /.test(out.error))) said.push(out.error); }   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
+      if (out.ok) { done++; } else if (out.cancelled) { cancelled++; if (out.error && (out.counted || /^landed \d+ of \d+ in /.test(out.error))) cancelSaid.push(out.error); break; } else { failed++; if (out.error && out.error !== 'exists') said.push(out.error); }   // r7516: a Cancel ends the paste, counted apart, never as failed —   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
-    if (clip.op === 'cut' && done && !failed && !declined.length) CUT_DONE.add(clip);   // r7421 (4): only a Cut whose every item moved
+    if (clip.op === 'cut' && done && !failed && !declined.length && !cancelled) CUT_DONE.add(clip);   // r7421 (4): only a Cut whose every item moved (a Cancel, r7516, ends the paste before the rest)
     if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
-    if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (said.length ? ' — ' + said[0] : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
+    const cancelWords = !cancelled ? '' : cancelSaid.length ? t('Cancelled: {words}', { words: cancelSaid[0] }) : t('Cancelled');   // r6399 M2: a plain Cancel says only that
+    if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (said.length ? ' — ' + said[0] : '') + (cancelWords ? ' · ' + cancelWords : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
     const pastedWords = done === 1 ? t('Pasted 1 item') : t('Pasted {n} items', { n: done });   // r7042: one item takes the singular
-    if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords + noteWords);
+    if (!failed && cancelled) showToast((done ? pastedWords + ' · ' : '') + cancelWords + (declinedWords ? ' — ' + declinedWords : '') + noteWords);   // r7516: a Cancel is said as a Cancel, never a failure — with what the person's own question-Cancel left out
+    else if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords + noteWords);
     else if (!failed) showToast(pastedWords + noteWords);
     this.refresh();
   },
@@ -481,11 +491,13 @@ export function installExplorerOps(FileExplorer) {
   // progress row (same machinery as uploads/extraction). The row appears
   // only after 400ms — quick ops never flash chrome. Resolves
   // {ok, error, cancelled} so _paste keeps its sequential confirm flow.
-  _trackTransferOp(opId, label, dest) {
+  _trackTransferOp(opId, label, dest, { verb = 'copy', where = null } = {}) {
     return new Promise((resolve) => {
+      // r7340 F3 / r7516 (3): the row stands WHERE THE PASTE WAS MADE (the folder the person pasted into), ONE row a transfer, its count
+      // moving (bytes landed of the total), its head «Copying» / «Moving» in the Upload popover (src/lib/file-explorer-uploads.js)
       const upload = {
         xhr: { abort: () => fetch('/api/file/transfer-status?id=' + encodeURIComponent(opId), { method: 'DELETE' }).catch(() => {}) },
-        files: [], destDir: dest, displayNames: [label], isFolder: false,
+        files: [], destDir: where || dest, displayNames: [label], isFolder: false, transfer: verb, done: 0, total: 0,
         pct: 0, status: 'uploading', domRefs: new Map(),
       };
       const key = 'transfer-' + opId;
@@ -499,6 +511,8 @@ export function installExplorerOps(FileExplorer) {
       const finish = (ok, st) => {
         clearTimeout(showT);
         const cancelled = st?.status === 'cancelled';
+        // r7340 F3: the try that met the question («exists») ends its row AT ONCE — the person answers the question, never two rows
+        if (shown && st && st.error === 'exists') { this._activeUploads.delete(key); this._updateUploadRing(); this._renderItems(); shown = false; }
         if (shown) {
           upload.status = ok ? 'done' : 'error';
           upload.pct = 100;
@@ -509,7 +523,7 @@ export function installExplorerOps(FileExplorer) {
           }
           setTimeout(() => { this._activeUploads.delete(key); this._updateUploadRing(); this.refresh(); }, ok ? 1200 : 3000);
         }
-        resolve({ ok, error: (st?.error && fsErrorText(st)) || null, cancelled, notes: (st && Array.isArray(st.notes) && st.notes) || null });
+        resolve({ ok, error: (st?.error && fsErrorText(st)) || null, cancelled, counted: st?.code === 'merge_stopped', notes: (st && Array.isArray(st.notes) && st.notes) || null });
       };
       const poll = setInterval(async () => {
         let st = null;
@@ -524,7 +538,7 @@ export function installExplorerOps(FileExplorer) {
         }
         if (st.status === 'running') {
           const pct = st.total ? Math.min(99, Math.round(st.done / st.total * 100)) : 0;
-          upload.pct = pct;
+          upload.pct = pct; upload.done = st.done || 0; upload.total = st.total || 0;   // r7340 F3: the count the popover shows
           for (const ref of upload.domRefs.values()) {
             ref.fill.style.width = pct + '%';
             ref.pctLabel.textContent = st.total ? pct + '% · ' + formatSize(st.done) : formatSize(st.done);

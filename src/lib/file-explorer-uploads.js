@@ -29,7 +29,9 @@ export function installExplorerUploads(FileExplorer) {
     if (this._activeUploads.size > 0) {
       const divider = document.createElement('div'); divider.className = 'upload-menu-divider';
       pop.appendChild(divider);
-      const activeLabel = document.createElement('div'); activeLabel.className = 'upload-menu-label'; activeLabel.textContent = t('Uploading');
+      // r7340 F3: the head fits what runs — «Copying» / «Moving» for a paste's transfers alone, «Uploading» otherwise
+      const kinds = new Set([...this._activeUploads.values()].map((u) => u.transfer || 'upload'));
+      const activeLabel = document.createElement('div'); activeLabel.className = 'upload-menu-label'; activeLabel.textContent = kinds.size === 1 && kinds.has('copy') ? t('Copying') : kinds.size === 1 && kinds.has('move') ? t('Moving') : t('Uploading');
       pop.appendChild(activeLabel);
       for (const [id, upload] of this._activeUploads) {
         const item = document.createElement('div'); item.className = 'upload-active-item';
@@ -50,7 +52,7 @@ export function installExplorerUploads(FileExplorer) {
         track.appendChild(fill);
         const totalSize = upload.files.reduce((s, f) => s + f.size, 0);
         const sizeLabel = document.createElement('span'); sizeLabel.className = 'upload-active-size';
-        sizeLabel.textContent = formatSize(totalSize);
+        sizeLabel.textContent = upload.transfer ? (upload.total ? t('{done} of {total}', { done: formatSize(upload.done), total: formatSize(upload.total) }) : formatSize(upload.done)) : formatSize(totalSize);   // r7340 F3: a transfer's count moves (never «0 B» to its end)
         row2.append(track, sizeLabel);
         item.append(row1, row2);
         pop.appendChild(item);
