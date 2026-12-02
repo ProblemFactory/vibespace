@@ -1268,7 +1268,8 @@ class ChatRenderers {
     // lane exit-card-margin (the owner: 「No raw strings in cards」): a Machines RUN card says who did what to what — the
     // command (its length, its paths) is in the run block's 技术细节 fold, never in the words (a command is not prose)
     const runWords = machineRunWords(msg);
-    const whole = !runWords && view.body && !view.folded && !ref ? this._peerBodyHtml(msg, view.body, 'VibeSpace') : null;
+    // 主开发 r7877 (5): a card whose producer says its sentence is read WHOLE (the reset mark's proof cards) is never folded to a preview
+    const whole = !runWords && view.body && !view.folded && !ref ? (view.whole ? { html: `<div class="chat-text">${demoteHeadings(this.renderMarkdown(String(view.body).trim()))}</div>`, who: 'VibeSpace', folded: false } : this._peerBodyHtml(msg, view.body, 'VibeSpace')) : null;
     el.innerHTML = `<div class="chat-vs-notice-head">${UI_ICONS.info || ''}<span class="chat-vs-notice-title">${escHtml(head)}</span></div>${ref ? '<div class="chat-vs-notice-conv-line"></div>' : ''}${runWords ? `<div class="chat-text">${escHtml(runWords)}</div>` : whole ? whole.html : body || ''}`;
     if (whole) this._wirePeerFold(el, msg, whole.who);
     if (ref) this._channelRefLine(el.querySelector('.chat-vs-notice-conv-line'), ref, lead ? lead.rest : '');

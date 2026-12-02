@@ -15296,12 +15296,16 @@ export default {
   "«{title}» of pool «{pool}» moved to this account; its continue waits its turn there: one turn tells whether your reset holds.": "池「{pool}」的「{title}」已移到这个账号；它的继续在这里等轮到它：跑一轮就知道你的重置是否成立。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "The other {n} stopped conversations wait for that.": "其余 {n} 个已停止的会话等这个结果。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "The other stopped conversation waits for that.": "另一个已停止的会话等这个结果。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "{n} conversations of pool «{pool}» stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.": "池「{pool}」有 {n} 个会话因用量上限停下了，它们的「自动继续」是关着的，只有你按「继续」才会继续。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "{n} conversations of its pools stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.": "它所在的池里有 {n} 个会话因用量上限停下了，它们的「自动继续」是关着的，只有你按「继续」才会继续。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "A conversation of pool «{pool}» stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.": "池「{pool}」有一个会话因用量上限停下了，它的「自动继续」是关着的，只有你按「继续」才会继续。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "A conversation of its pools stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.": "它所在的池里有一个会话因用量上限停下了，它的「自动继续」是关着的，只有你按「继续」才会继续。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "Press Continue in one: it goes to this account first, as your mark's one try.": "在其中一个里按「继续」：它会先到这个账号上，作为你这个标记的那一次尝试。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "Press Continue there: it goes to this account first, as your mark's one try.": "在那里按「继续」：它会先到这个账号上，作为你这个标记的那一次尝试。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
+  "{n} conversations of pool «{pool}» stopped at a limit and wait for you: Auto-continue is off for them.": "池「{pool}」有 {n} 个会话因用量上限停下了，正在等你：它们的「自动继续」是关着的。",
+  "{n} conversations of its pools stopped at a limit and wait for you: Auto-continue is off for them.": "它所在的池里有 {n} 个会话因用量上限停下了，正在等你：它们的「自动继续」是关着的。",
+  "A conversation of pool «{pool}» stopped at a limit and waits for you: Auto-continue is off for it.": "池「{pool}」有一个会话因用量上限停下了，正在等你：它的「自动继续」是关着的。",
+  "A conversation of its pools stopped at a limit and waits for you: Auto-continue is off for it.": "它所在的池里有一个会话因用量上限停下了，正在等你：它的「自动继续」是关着的。",
+  "Continue on {account}: your reset mark's one try": "在 {account} 上继续：你的重置标记的那一次尝试",
+  "Send a message in one, or press «{button}» in it: it goes to this account first, as your mark's one try.": "在其中一个里发一条消息，或按它里面的「{button}」：它会先到这个账号上，作为你这个标记的那一次尝试。",
+  "Send a message there, or press «{button}» in it: it goes to this account first, as your mark's one try.": "在那里发一条消息，或按它里面的「{button}」：它会先到这个账号上，作为你这个标记的那一次尝试。",
+  "Not continued: the reset mark's one try is not open for this conversation now.": "没有继续：这个会话现在不能用重置标记的那一次尝试。",
+  "Could not continue it — try again.": "没能继续——请再试一次。",
+  "«{name}» goes to {account} first: your reset mark's one try.": "「{name}」会先到 {account} 上：你的重置标记的那一次尝试。",
   "A new conversation of the pool also starts on this account.": "池里的新会话也会从这个账号开始。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "Started on {name}: you marked it reset, not yet confirmed — its first turn tells.": "从 {name} 开始：你标记它已重置，尚未确认——它的第一轮就能说明。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 (3)): the start's proof said on the page
   "Tries {member}: your reset mark": "在 {member} 上试：你的重置标记",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))

@@ -68,7 +68,7 @@ const STOP_SETTLE_MS = 35 * 1000;
 const SENT = require('./sent-record.js'); // B-9a2e: what VibeSpace itself sent (instant, length, digest, kind — never the words)
 /** The words a send carries: a client-built frame (a picture beside them) is its text blocks — what the transcript keeps. */
 function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type === 'user' && j.message) { const c = j.message.content; return Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('') : String(c == null ? '' : c); } } catch { } return text; }
-function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => s.pty.write(line + '\n'), log = console.log, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames') }) {
+function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => s.pty.write(line + '\n'), onPersonTurn = null, log = console.log, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames') }) {
   // B-9a2e: the hub's record of what VibeSpace sent, installed once beside the conversations' metadata (data/) — a suite's scratch buffers dir installs none
   if (!SENT.isInstalled() && BUFFERS_DIR && require('path').basename(String(BUFFERS_DIR)) === 'session-buffers') SENT.install({ dataDir: require('path').dirname(String(BUFFERS_DIR)), log: (...a) => log(...a) });
   /** THE CONVERSATION'S OWN ENTER DOOR (lane reply-door-follows-enter — the owner, 2026-11-13: a For-you reply sat «queued»
@@ -201,6 +201,11 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       }
     }
     const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
+    // 主开发 r7878 (d): A PERSON'S OWN NEXT TURN in a conversation a limit stopped IS the reset mark's one try where one stands that this
+    // conversation may take (the engine's own answer — the same as its Continue button's): its link is placed on the marked account BEFORE
+    // the words go (its process reads the link at its next request); the try is SENT when the write lands, ended unsent if it does not
+    let proofTurn = null;
+    if (human && !handing && !steer && !wasInFlight && typeof onPersonTurn === 'function') { try { proofTurn = onPersonTurn(sessionId, session); } catch { proofTurn = null; } }
     session._isStreaming = true;
     session._lastSendLocal = localCommandText(text);   // B-ba09 r1282 (2): is this send itself a local command (no prompt behind it)?
     if (!wasInFlight) delete session._turnOpenSaidAt;   // lane queued-is-not-woke (the cut, D): a turn marked running with no opening record yet says «it is in a turn»
@@ -230,9 +235,11 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     }
     try { writeSessionInput(session, payloadLine); }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
     catch (e) {
+      if (proofTurn) { try { proofTurn(false, 'not-written'); } catch { } }   // r7878 (d): the try ended unsent, the mark given back
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'the session did not accept the message: ' + e.message };
     }
+    if (proofTurn) { try { proofTurn(true); } catch { } }   // r7878 (d): the person's turn went — the mark's one try is SENT
     SENT.noteFor(session, { text: wordsOfFrame(text), kind: handing ? 'peer' : human ? 'typed' : 'dispatch' });   // B-9a2e: the typed door's own record — a rebuild tells the person's words from a machine's (B-02a3 at the restack: a group hand-over's frame carries other sessions' words — `peer`, never the person's `typed`)
     if (userMsg && !handing) {   // B-02a3: a group hand-over draws no record of its own — the groups engine's cards do, once it was handed
       // verify r1 ① (lane worker-dispatch): the live record of a frame an AGENT typed carries who typed it — the

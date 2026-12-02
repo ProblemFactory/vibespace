@@ -115,7 +115,7 @@ export function notOnDiskWords(r, { t = id } = {}) {
  *  of 2026-11-18) · 'nobody' {m, proof} (none lands on it; m parked elsewhere; `proof`: a new conversation of its pool, or one that stops at a limit with Auto-continue on, takes the mark's one proof — 主开发 r6978 / r7397 (2)) · 'moved' / 'moved-later' {title, pool, n} (the oldest armed conversation moved here as the proof; n left on their waits — r7397 (1)) · 'off' {n, pool, proof} (conversations stopped with Auto-continue off: a person's Continue tries it — r7397 (2)) · 'other-limit' · 'overage-in-use' · 'overage-allowed' · 'paying-unknown' (a test that
  *  can bill proves nothing: r5474 / r5505) · 'checking' (a gate of this account's test still out: r5505 (4)) · 'refused' {why: the attended door's code} ·
  *  'not-pressed' (the continue could not start inside the press: NOTHING was sent). `when(ms)` words a time. No account name. */
-export function claimTestWords(test, { t = id, when = clockOf } = {}) {
+export function claimTestWords(test, { t = id, when = clockOf, name = null } = {}) {
   const c = test && typeof test === 'object' ? String(test.code || '') : '';
   const n = Math.max(0, Math.floor(Number(test && test.n) || 0)), m = Math.max(0, Math.floor(Number(test && test.m) || 0));
   const cap = String((test && test.cap) || '').slice(0, 60);
@@ -144,11 +144,14 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
     // 主开发 r7397 (2): nobody's continue is owed — the conversations stopped with Auto-continue off wait for a person, and the press says
     // what will try this account
     case 'off': {
+      // 主开发 r7877 / r7878 (c): A PROMISE IS SAID ONLY WHERE IT HOLDS — the head says they wait for the person (no door is named that
+      // the page does not draw); the try is offered by its OWN button on that conversation, named by its words, and by a typed message
+      // (a conversation's own next turn is a proof too, r7878 (d)) — only where one of them would take the mark's one try now (`goes`)
       const pool = test && test.pool ? String(test.pool).slice(0, 80) : '';
-      const head = n > 1 ? (pool ? t('{n} conversations of pool «{pool}» stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.', { n, pool }) : t('{n} conversations of its pools stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.', { n }))
-        : (pool ? t('A conversation of pool «{pool}» stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.', { pool }) : t('A conversation of its pools stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.'));
-      const go = n > 1 ? t('Press Continue in one: it goes to this account first, as your mark\'s one try.') : t('Press Continue there: it goes to this account first, as your mark\'s one try.');
-      // 主开发 r7633 MUST 2: the Continue's promise only where a person's Continue would take the proof at this moment (`goes`)
+      const head = n > 1 ? (pool ? t('{n} conversations of pool «{pool}» stopped at a limit and wait for you: Auto-continue is off for them.', { n, pool }) : t('{n} conversations of its pools stopped at a limit and wait for you: Auto-continue is off for them.', { n }))
+        : (pool ? t('A conversation of pool «{pool}» stopped at a limit and waits for you: Auto-continue is off for it.', { pool }) : t('A conversation of its pools stopped at a limit and waits for you: Auto-continue is off for it.'));
+      const button = t('Continue on {account}: your reset mark\'s one try', { account: String(name || '').slice(0, 80) || t('this account') });
+      const go = n > 1 ? t('Send a message in one, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button }) : t('Send a message there, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button });
       const tail = [test.goes === true ? go : '', test.proof === true ? t('A new conversation of the pool also starts on this account.') : ''].filter(Boolean).join(' ');
       return tail ? `${head} ${tail}` : head;
     }
@@ -176,7 +179,7 @@ export function claimAnsweredWords(r, { t = id, what = '', name = null, when = c
   const disk = notOnDiskWords(r, { t });
   if (r && r.wall) { const w = wallWords(r.wall, { t, name }); return { text: t('Marked {what} as reset — unconfirmed. It still cannot be used now: {why}', { what, why: w.text }), type: 'error', duration: 10000, door: w.door, disk }; }
   // B-9a24 U1: the press's one test said beside the mark (a refusal or nothing sent reads as an error); no test ⇒ the release's sentence
-  const tw = r && r.test ? claimTestWords(r.test, { t, when }) : '';
+  const tw = r && r.test ? claimTestWords(r.test, { t, when, name }) : '';
   if (tw) return { text: `${t('Marked {what} as reset — unconfirmed.', { what })} ${tw}`, type: /^(refused|not-pressed|other-limit|overage-in-use|overage-allowed|paying-unknown)$/.test(String(r.test.code)) ? 'error' : null, duration: 10000, door: null, disk };
   return { text: t('Marked {what} as reset — unconfirmed until its next reading', { what }), type: null, duration: 7000, door: null, disk };
 }
@@ -313,7 +316,7 @@ export function markProofCardFacts(body, { t = id, when = clockOf } = {}) {
     const atIso = k === 'tries' ? ((lines.slice(1).join('\n').match(/^Its continue goes at (\S+)\.$/m) || [])[1] || null) : null;
     const atMs = atIso ? Date.parse(atIso) : NaN;
     const whole = t(MARK_PROOF_CARD_SENTENCES[k], params) + (Number.isFinite(atMs) ? ' ' + t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');
-    return { title: { text: head }, body: whole, folded: false };
+    return { title: { text: head }, body: whole, folded: false, whole: true };   // 主开发 r7877 (5): the whole sentence, never folded to a preview cut with «…»
   }
   return null;
 }

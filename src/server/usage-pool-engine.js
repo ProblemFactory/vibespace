@@ -5100,6 +5100,28 @@ function markProofOnContinue(id, session, now = Date.now()) {
   markProofLine(session, mp, 'tries');
   return true;
 }
+/** 主开发 r7877 / r7878 — THE TRY A CONVERSATION A LIMIT STOPPED MAY TAKE NOW: a standing reset mark on a member of its pool, through the
+ *  attended Continue's own gates (markProofAtWall: never pinned, never on another machine, a pool whose processes take a proof, one proof
+ *  out a member, none while a press's test is out, never a test that could be paid for) and the Continue's precondition (no member usable
+ *  for it: markProofContinueTakes). ONE answer for every door that offers it — its Continue button, a typed turn, the press's plan, the
+ *  press's own «off» count — so a promise is said only where it holds. → { member, name } | null */
+function markProofTryOf(session, now = Date.now(), only = null) {
+  try {
+    if (!session || session._isStreaming || !session._stoppedBy || session._stoppedBy.kind !== 'quota') return null;
+    const pm = markProofAtWall(session, now, only);   // `only`: the press's own marked member (its «off» count)
+    if (!pm || !markProofContinueTakes(session)) return null;
+    return { member: pm.member, name: nameOf(pm.member) };
+  } catch { return null; }
+}
+/** 主开发 r7878 (d): A PERSON's OWN NEXT TURN — typed into a conversation a limit stopped — IS the mark's one try where one stands that it
+ *  may take (markProofTryOf): placed as the person's Continue places it (markProofOnContinue — its link on the marked member BEFORE the
+ *  words go, its «tries» line), and its delivery answers for it. → (ok, why) => void (SENT, or ended unsent and the mark given back) |
+ *  null (no try: the turn goes where it goes) */
+function markProofOnTyped(id, session, now = Date.now()) {
+  if (!markProofTryOf(session, now)) return null;
+  if (!markProofOnContinue(id, session, now)) return null;
+  return (ok, why = null) => { try { markProofDelivered(id, !!ok, ok ? null : (why || 'not-written')); } catch { } };
+}
 /** AT THE FIRE (beforeAutoResumeFire): the proof's own gate — no pool pass, no probe (its turn is the test). true ⇒ its continue is
  *  sent; false ⇒ the proof is over unsent (its mark may ask again) and the pool's own gate decides, as for any continue */
 function markProofGate(id, session, mp, now = Date.now()) {
@@ -5166,7 +5188,12 @@ function markProofWaits(key, lanes) {
     // a process that holds its member for life takes no wall proof, so the sentence is not said for it) AND the placing's own gates (not
     // paying; the member's own verdict with the mark laid on — a member still spent on another lane: not said)
     const lanesIn = (lanes || []).map(String);   // r8794 (5): the marked parts laid on in the placing's own gate (its caps too)
-    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }));
+    // 主开发 r7877 (2): AND ONLY WHERE A NEW CONVERSATION WOULD START ON IT NOW — the start road's own rule (markedForProof / decideStart: a
+    // start proves a mark only when no other member of its pool can serve it): a mark whose one proof is out, spent, or rests (two lapsed
+    // reservations) promises no start; nor a pool whose own verdict, the mark NOT laid on, has a member usable (its default serves the
+    // start — the second press of the camera's scene 9 promised a start that went to Work)
+    if (!standingPlanMark(key) || markProofOutFor(key) || markProofFiresOut(key) || markProofRests(key)) return false;
+    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }) && (() => { try { const v = quotaVerdictFor(a.id, {}); return !(v && v.usable === true); } catch { return false; } })());
   } catch { return false; }
 }
 /** AT A START: the members of this pool a spawn may prove a person's mark on — a standing plan-lane mark that has not had its proof,
@@ -5603,7 +5630,7 @@ function markProofOffStopped(key, now = Date.now()) {
     if (!a || a.type !== 'pooled' || !capsOf(a.backend || 'claude').planC || !healthyPoolMembers(a.id).some((m) => m && m.id === key)) continue;
     try { if (ar && typeof ar.enabledFor === 'function' && ar.enabledFor(s)) continue; } catch { }   // armed ones are the pick's
     n++; pools.add(a.name || a.id);
-    try { const pm = markProofAtWall(s, now, key); if (pm && markProofContinueTakes(s)) goes++; } catch { }   // r7633 MUST 2 + r7710 (B): the proof's own gates for THIS conversation now, AND the Continue's own precondition (no member usable for it)
+    try { if (markProofTryOf(s, now, key)) goes++; } catch { }   // r7633 MUST 2 + r7710 (B): the proof's own gates for THIS conversation now, AND the Continue's own precondition (no member usable for it)
   }
   return { n, goes, pool: pools.size === 1 ? [...pools][0] : null };
 }
@@ -11808,7 +11835,7 @@ function maybeStopOnFallback(session, id, from, to) {
     _memberWakeAt, _loginReadAt, MEMBER_WAKE_FLOOR_MS, MEMBER_READING_FRESH_MS, LOGIN_READ_FLOOR_MS, // the wake's floors are WALL-CLOCK: a suite winds them back instead of sleeping through them (same seam as _poolAutoLast)
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
-    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind, markProofRests,
+    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind, markProofRests, markProofTryOf, markProofOnTyped,
     _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first

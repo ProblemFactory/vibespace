@@ -346,7 +346,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const authLabelHost = a?.hostName ? authLabel + ' · @ ' + a.hostName : authLabel;
     row(bilSec, t('This run'), (a && a.source?.startsWith('api')) ? `<span style="color:var(--yellow,#e5c07b)">${escHtml(authLabelHost)}</span>` : escHtml(authLabelHost));
     // 主开发 r7397 (3): why THIS account — a new conversation started on one a person marked reset, as that mark's one proof (desktop and phone)
-    if (a && a.proofStart && a.proofStart.name) row(bilSec, '', escHtml(t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.', { name: String(a.proofStart.name).slice(0, 80) })));
+    if (a && a.proofStart && a.proofStart.name) row(bilSec, '', escHtml(t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.', { name: String(a.proofStart.name).slice(0, 80) })), { wrap: true });   // 主开发 r7877 (4): a sentence a person must read wraps — never cut at the window's edge
     // THE CONVERSATION'S POOL PIN (2026-09-28): said in words — the pin holds until the member
     // cannot serve, then the pool's own rules run until it can again
     if (a && a.source === 'pooled' && s.poolPin && s.poolPin.name) row(bilSec, t('Pool pin'), escHtml(t('Pinned to {name} (automatic otherwise)', { name: s.poolPin.name })));

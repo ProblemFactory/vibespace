@@ -15295,12 +15295,16 @@ export default {
   "«{title}» of pool «{pool}» moved to this account; its continue waits its turn there: one turn tells whether your reset holds.": "プール「{pool}」の「{title}」をこのアカウントへ移しました。続行はここで順番を待ちます。1 ターンでリセットが本当か分かります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "The other {n} stopped conversations wait for that.": "停止中のほかの {n} 件の会話はその結果を待ちます。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "The other stopped conversation waits for that.": "停止中のもう 1 件の会話はその結果を待ちます。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "{n} conversations of pool «{pool}» stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.": "プール「{pool}」の {n} 件の会話が上限で止まっています。「自動続行」がオフなので、あなたが「続行」を押したときだけ続きます。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "{n} conversations of its pools stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.": "このアカウントのプールで {n} 件の会話が上限で止まっています。「自動続行」がオフなので、あなたが「続行」を押したときだけ続きます。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "A conversation of pool «{pool}» stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.": "プール「{pool}」の会話が 1 件、上限で止まっています。「自動続行」がオフなので、あなたが「続行」を押したときだけ続きます。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "A conversation of its pools stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.": "このアカウントのプールで会話が 1 件、上限で止まっています。「自動続行」がオフなので、あなたが「続行」を押したときだけ続きます。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "Press Continue in one: it goes to this account first, as your mark's one try.": "どれか 1 件で「続行」を押すと、その会話がまずこのアカウントへ移り、このマークの 1 回の試しになります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "Press Continue there: it goes to this account first, as your mark's one try.": "そこで「続行」を押すと、その会話がまずこのアカウントへ移り、このマークの 1 回の試しになります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
+  "{n} conversations of pool «{pool}» stopped at a limit and wait for you: Auto-continue is off for them.": "プール「{pool}」の会話 {n} 件が上限で止まり、あなたを待っています：それらの「自動続行」はオフです。",
+  "{n} conversations of its pools stopped at a limit and wait for you: Auto-continue is off for them.": "そのプールの会話 {n} 件が上限で止まり、あなたを待っています：それらの「自動続行」はオフです。",
+  "A conversation of pool «{pool}» stopped at a limit and waits for you: Auto-continue is off for it.": "プール「{pool}」の会話 1 件が上限で止まり、あなたを待っています：その「自動続行」はオフです。",
+  "A conversation of its pools stopped at a limit and waits for you: Auto-continue is off for it.": "そのプールの会話 1 件が上限で止まり、あなたを待っています：その「自動続行」はオフです。",
+  "Continue on {account}: your reset mark's one try": "{account} で続行：リセットの印の 1 回の試し",
+  "Send a message in one, or press «{button}» in it: it goes to this account first, as your mark's one try.": "どれか 1 件でメッセージを送るか、その中の「{button}」を押すと、まずこのアカウントへ移り、この印の 1 回の試しになります。",
+  "Send a message there, or press «{button}» in it: it goes to this account first, as your mark's one try.": "そこでメッセージを送るか、その中の「{button}」を押すと、まずこのアカウントへ移り、この印の 1 回の試しになります。",
+  "Not continued: the reset mark's one try is not open for this conversation now.": "続行されませんでした：この会話は今、リセットの印の 1 回の試しを使えません。",
+  "Could not continue it — try again.": "続行できませんでした——もう一度お試しください。",
+  "«{name}» goes to {account} first: your reset mark's one try.": "「{name}」はまず {account} へ移ります：リセットの印の 1 回の試しです。",
   "A new conversation of the pool also starts on this account.": "プールの新しい会話もこのアカウントで始まります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "Started on {name}: you marked it reset, not yet confirmed — its first turn tells.": "{name} で開始しました：あなたがリセット済みとマークしたアカウントで、まだ確認されていません。最初のターンで分かります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 (3)): the start's proof said on the page
   "Tries {member}: your reset mark": "{member} で試す：あなたのリセットのマーク",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
