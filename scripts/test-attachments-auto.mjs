@@ -541,7 +541,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const q1 = await n1Scene(ENG, 'own');
   ok(q1.owedDuring && q1.f5 === 2 && q1.keep && q1.keep.pass === null && q1.keep.owed === null,
     'r7334 N1: a retry folded while the pass\'s page is held stays owed APART from the running pass — the pass ends, takes it, and the file is asked again', q1);
-  const q2 = await n1Scene(copyOf([], 'n1-red', { aa: [["      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to };\n", "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to }; s.owed = null;\n"]] }), 'red', { red: true });
+  const q2 = await n1Scene(copyOf([], 'n1-red', { aa: [["      s.pass = { ...s.pass, place: e.place };\n", "      s.pass = { ...s.pass, place: e.place }; s.owed = null;\n"]] }), 'red', { red: true });
   ok(q2.f5 === 1 && q2.keep && q2.keep.pass === null && q2.keep.owed === null, 'RED (this tip: the pass\'s page writes over what was owed while it waited): the file is never asked again', q2);
   // r7334 N3 — ONE QUEUE OBJECT: files handed while another is in flight are fetched (the old road replaced the object and dropped them)
   const n3Scene = async (E0, tag, { red = false } = {}) => {
