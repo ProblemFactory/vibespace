@@ -837,6 +837,15 @@ class ChatView {
       // clamps the rest away inside this same event, so it is ours to carry
       const roomUp = list.scrollTop;
       const roomDown = list.scrollHeight - list.scrollTop - list.clientHeight;
+      // THE NOTCH IS NEVER LOST AT A LANDING (主开发 r7518 (c) / r7523 — the fault 2.369.429 ships naming): a landing writes scrollTop in
+      // a task the compositor is handed only with the NEXT frame, and a notch the page lets the browser scroll in between is scrolled
+      // from the place BEFORE the landing (the top: clamped, the notch gone — test-chat-first-hold §4i «together»). In the landing's
+      // frame the page scrolls the notch itself, from the place the landing left
+      if (this._landingFrame && e.deltaY !== 0 && !e.ctrlKey && (e.deltaY < 0 ? roomUp : roomDown) >= px) {
+        e.preventDefault(); list.scrollTop += e.deltaY < 0 ? -px : px;
+        this._trace('wheelSelf', { dir: e.deltaY < 0 ? 'up' : 'down', px: Math.round(px), st: Math.round(list.scrollTop) });
+        return;
+      }
       if (e.deltaY < 0 && (roomUp < 10 || px > roomUp)) {
         // NOTHING EARLIER (inc-mvl02dkn-gop0): the conversation's start is the
         // window's start — the notch pages nothing, so it carries nothing and
@@ -3711,7 +3720,15 @@ class ChatView {
    *  loop landed at the very bottom and the landing's own scroll re-pinned the
    *  view the wheel had just unpinned (`wheelTop{carry:120} extendTop:done
    *  {st:0,sh:565} … extendTop:grown repin`, no wheelCarry anywhere). */
+  /** A LANDING wrote scrollTop in this task (r7523 (c)): until the next frame the browser's own scroll of a wheel notch starts from
+   *  the place before it — the wheel listener scrolls the notch itself while this mark stands (cleared at the next frame) */
+  _markLandingFrame() {
+    this._landingFrame = true;
+    if (this._landingFrameRaf || typeof requestAnimationFrame !== 'function') return;
+    this._landingFrameRaf = requestAnimationFrame(() => { this._landingFrameRaf = 0; this._landingFrame = false; });
+  }
   _applyWheelCarry(dir, by, { keepRest = false, less = 0 } = {}) {
+    this._markLandingFrame();   // r7523 (c): every landing marks its frame (a gap slab's, an extend's) — before it writes
     this._gapSettle?.flush();   // B-3e8b: a relative write measures nothing itself — what was pending is the watch's, first
     const list = this._messageList;
     const room = dir === 'up' ? list.scrollTop : Math.max(0, list.scrollHeight - list.scrollTop - list.clientHeight);
