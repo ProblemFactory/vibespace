@@ -2001,8 +2001,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  its caller says nothing until it can read. `maxBytes` bounds what it reads and `windowBytes` each window (the wait
    *  reading: 64 KB windows, 256 KB in all — every parse a small slice of the loop). → {records, whole: it reached the start}
    *  Row B-5ab4 unit 2b cure (主开发 r6814 MUST 1, law D2): `before` / `beforeId` page BEFORE a boundary by readTail's own rule
-   *  (ordersBefore) — the person's window pages through it (the engine's messagesAsync and loadOlder), never the synchronous walk. */
-  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null } = {}) {
+   *  (ordersBefore) — the person's window pages through it (the engine's messagesAsync and loadOlder), never the synchronous walk.
+   *  主开发 r7780 THE COLD READ (`cold: true`, lane bl-vault's account-wide keep pass — a reader that touches EVERY conversation of an
+   *  account): the same walk, and the page handed with its kinds re-judged as every reader does (asSystemRecord, asDraftRecord) and NO
+   *  place patch — placesOf is never asked, so the place cache (the poll's hot places) is neither filled nor let go and no side file is
+   *  read on the loop at a miss; this walk keeps no count and builds no set: the store's caches stay as it found them. */
+  const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
+  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const out = [];
@@ -2036,7 +2041,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       stale = !(await sameFile(fh, fp));   // asked while the handle is open: its inode cannot have come back
     } finally { try { await fh.close(); } catch {} }
     out.sort(cmpRecord);
-    return { records: patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };
+    return { records: cold ? coldRecords(out.slice(-want)) : patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };
   }
   /** the chain's follow (主开发 r6836 (1)): THE FILE A PAGE READ IS THE FILE THAT STANDS — compared after the walk through its own
    *  handle (the old inode still open, so its number cannot be reused): a clear or a fold that renamed its new file in meanwhile is
@@ -2044,11 +2049,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   async function sameFile(fh, fp) { try { const [a, b] = await Promise.all([fh.stat(), fs.promises.stat(fp)]); return a.ino === b.ino && a.dev === b.dev; } catch { return false; } }
   /** the chain's follow (主开发 r6836 (1)): readTailAsync until the page is read from the file that stands — AT MOST TWO READS (a
    *  second one when a rename landed under the first, or the first came back short); a log rewritten under both answers `stale`
-   *  (its caller says the page could not be read, by name — never the words from before a clear). */
+   *  (its caller says the page could not be read, by name — never the words from before a clear). A COLD read (r7780 (iii)) never answers
+   *  such a page: a log replaced under both reads throws «not read» (ECHANGED). */
   async function readTailSettled(adapterId, convId, opts = {}) {
     let r;
     try { r = await readTailAsync(adapterId, convId, opts); } catch (e) { if (!e || e.code !== 'ECHANGED') throw e; r = { stale: true }; }
-    return r.stale ? readTailAsync(adapterId, convId, opts) : r;
+    if (!r.stale) return r;
+    const again = await readTailAsync(adapterId, convId, opts);
+    if (again.stale && opts.cold) throw logChanged();   // r7780 (iii): a COLD read is never a page of a file replaced under both reads — «not read», by name
+    return again;
   }
 
   /** row B-5ab4 unit one follow (主开发 r6617 R3): THE KEPT COUNT of a log's newlines — counted ONCE (a pass off the loop), then moved
