@@ -155,7 +155,7 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   for (const st of [PK.PASSKEY_OPEN_CODE, PK.PASSKEY_ASK_CODE]) { const w = world({ passkey: st }); const r = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }); stand.push({ st, ok: !r.ok && r.code === 'peer_needs_owner' && w.asked.exec.length === 0 && w.asked.ended === 1, r }); }
   ok(stand.every((x) => x.ok), `a passkey STANDING (${PK.PASSKEY_OPEN_CODE}, ${PK.PASSKEY_ASK_CODE}): peer_needs_owner, nothing run`, stand);
   const SRC8 = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
-  const TODAY8 = anchored(SRC8, "      if (pkStands || d.prompt) return no('peer_needs_owner');\n", "      if (d.passkey || d.prompt) return no('peer_needs_owner');\n", 'the passkey read by its presence');
+  const TODAY8 = anchored(SRC8, "      if (pkStands || d.prompt) return no('peer_needs_owner', { why: pkStands ? 'passkey' : 'prompt' });\n", "      if (d.passkey || d.prompt) return no('peer_needs_owner');\n", 'the passkey read by its presence');   // r7853: the anchor follows the door's line (its why)
   const w8 = world({ passkey: 'none' });
   const r8 = await doorOf(w8, M.load('src/server/browser-peer-door.js', TODAY8, 'passkey-presence')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!r8.ok && r8.code === 'peer_needs_owner' && w8.asked.exec.length === 0, 'RED (today\'s line: a passkey block refuses by its presence): a «none» block refuses the ask — every linked ask refused', r8);
