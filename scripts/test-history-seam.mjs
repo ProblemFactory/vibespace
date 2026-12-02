@@ -19,6 +19,9 @@
 //      size; «No earlier messages» only where the start is known; every cause sentence in zh and ja with no slot for raw words
 //   §10 THE WINDOW's OWN LOAD (主开发 r7885): a transcript that is there and cannot be read answers «not loaded» with its cause, on the
 //      real load (find + parse, a planted mode 000) — never nought messages (red: the release's catch, every failure read as none)
+//   §11 ONE MORE DOOR (主开发 r7942): a conversation whose MACHINE DID NOT ANSWER (no copy here) — the real fetch (hosts.fetchTranscript
+//      over a stand-in transport) notes it, the real load says «not loaded» with `unreachable`, the gap family's throttled fetch reads
+//      the note (red: the release's fetch — nought messages; the release's gap info — «no gap» on a Retry)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -344,6 +347,61 @@ console.log('§10 the window\'s own load of a transcript that cannot be read (�
   // THE PROBE ON THAT ROAD: every road that says «not loaded» draws its line through _sayHistoryNotLoaded, which probes once it is drawn
   const cv = read('src/lib/chat-view.js'), body = cv.slice(cv.indexOf('  _sayHistoryNotLoaded(code, '), cv.indexOf('  _historyLoadedNow(msg = null) {'));
   ok(/this\._historyNotLoadedEl = this\._renderers\.appendSystem\(words\);\n(?:\s*\/\/.*\n)*\s*if \(this\._canPaginate && !this\._gapProbeFailed\) this\._initGapMinimap\(\);\n\s*\}\n/.test(body), 'the line drawn ⇒ the probe runs (a window that can paginate; a latched cause is asked again by its Retry)');
+}
+
+console.log('§11 a conversation whose machine did not answer (主开发 r7942): «not loaded» with that cause, never nought messages');
+{
+  // THE REAL FETCH's door: src/hosts.js fetchTranscript over a STAND-IN transport (its `_fetchRemoteByFind`: the machine's answer,
+  // said as a plant), the harness's real store; then THE REAL LOAD in a made-up home that holds no copy
+  const HOME0 = process.env.HOME, home = path.join(ROOT, 'home11'), cwd = path.join(ROOT, 'cwd11');
+  fs.mkdirSync(path.join(home, '.claude', 'projects', 'seam-far'), { recursive: true }); fs.mkdirSync(cwd, { recursive: true });
+  const HSRC = read('src/hosts.js'), { HostManager } = require(path.join(REPO, 'src/hosts.js'));
+  const NOTE = "    catch (e) { noteUn(e && (e.code === SLOT_MOVED || /^remote transcript too large/.test(String(e.message || ''))) ? 'unreadable' : 'unreachable'); throw e; }\n    noteUn(null);\n";
+  const RELH = require(MB.write('src/hosts.js', anchored(HSRC, NOTE, '    catch (e) { throw e; }\n', 'the fetch: the release\'s (nothing noted)'))).HostManager;
+  const machine = (answer) => ({ calls: 0, convIndex: { note() { } }, async _fetchRemoteByFind() { this.calls++; return answer(); } });
+  const DOWN = () => { throw Object.assign(new Error('ssh: connect to host far.example port 22: Connection refused'), { code: 255 }); };
+  const fetchVia = async (HM, m, sid) => { try { await HM.prototype.fetchTranscript.call(m, 'host-far', 'claude', sid); return 'answered'; } catch (e) { return `threw: ${e.message}`; } };
+  const load = (sid) => { const sm = new SS.SessionMessages({ cwd, backend: 'claude', buffer: '', backendSessionId: sid, claudeSessionId: sid, host: 'host-far' }, 'history-seam'); const raw = sm.raw(); return { n: raw.length, notLoaded: sm.notLoaded, cause: sm.notLoadedReaderCause }; };
+  const sid = '5e0000aa-0000-4000-8000-0000000000b1', sidRed = '5e0000aa-0000-4000-8000-0000000000b2', sidBig = '5e0000aa-0000-4000-8000-0000000000b3';
+  const told = []; const off = SS.onHistoryReadable((id) => told.push(id));
+  process.env.HOME = home;   // no copy of these conversations here — never the machine's own home
+  try {
+    const down = machine(DOWN);
+    const f1 = await fetchVia(HostManager, down, sid);
+    ok(f1.startsWith('threw: ssh: connect') && down.calls === 1 && SS.hostUnansweredOf(sid) === 'unreachable', `the plant formed: the machine did not answer the real fetch (${f1}) — the caller's catch keeps its words for the journal; the harness's store noted «${SS.hostUnansweredOf(sid)}»`);
+    const a = load(sid);
+    ok(a.n === 0 && a.notLoaded === 'transcript_reader_restarting' && a.cause === 'unreachable', `the window's load answers «not loaded» with its cause «unreachable» (${JSON.stringify(a)}) — the page draws its line, asks again by itself, and probes`, a);
+    const fr = await fetchVia(RELH, machine(DOWN), sidRed), r = load(sidRed);
+    ok(fr.startsWith('threw:') && SS.hostUnansweredOf(sidRed) === null && r.n === 0 && r.notLoaded === null, `RED (the release's fetch, nothing noted): nought messages and no «not loaded» — the page then says «No messages in this session's transcript yet.» (${JSON.stringify(r)})`, r);
+    const big = await fetchVia(HostManager, machine(() => { throw new Error('remote transcript too large (80MB)'); }), sidBig);
+    ok(big.startsWith('threw: remote transcript too large') && load(sidBig).cause === 'unreadable', 'a copy that could not be taken whole (past the fetch cap) is said as a history that could not be read');
+    // THE GAP FAMILY: its own fetch is throttled (one a 10 s per conversation) — a Retry soon after reads the note, never «no gap»
+    const viaHub = (HM, m) => ({ fetchTranscript: (id, b, s) => HM.prototype.fetchTranscript.call(m, id, b, s) });
+    const svcFar = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: viaHub(HostManager, machine(DOWN)) });
+    const ref = { backend: 'claude', sessionId: sid, cwd, host: 'host-far' };
+    const g1 = await svcFar.gapInfo(ref), g2 = await svcFar.gapInfo(ref);
+    ok(g1.fp === null && typeof g1.hostFetchError === 'string' && g2.fp === null && typeof g2.hostFetchError === 'string' && /did not answer its last fetch \(unreachable\)/.test(g2.hostFetchError), `the probe and a Retry within the throttle both carry the machine's failure (the route's 503 device-unreachable): «${g1.hostFetchError}» · «${g2.hostFetchError}»`, { g1, g2 });
+    const TSRC = read('src/transcript-service.js');
+    const RELS = require(MB.write('src/transcript-service.js', anchored(TSRC, "hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null) };\n", 'hostFetchError };\n', 'the gap info: the release\'s (no note read)')));
+    const svcRel = RELS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: viaHub(HostManager, machine(DOWN)) });
+    const h1 = await svcRel.gapInfo(ref), h2 = await svcRel.gapInfo(ref);
+    ok(typeof h1.hostFetchError === 'string' && h2.hostFetchError === null && h2.fp === null, `RED (the release's gap info): the Retry within the throttle answers «no gap» (${JSON.stringify(h2)}) — the route's {gap: null}, read by the page as the conversation's start`, h2);
+    // THE MACHINE ANSWERS: none there (its find found nothing) — the note forgotten, the waiting page told; the empty sentence is true now
+    const g = await fetchVia(HostManager, machine(() => null), sid), e = load(sid);
+    ok(g === 'answered' && SS.hostUnansweredOf(sid) === null && told.includes(sid) && e.n === 0 && e.notLoaded === null, `the machine answers (none there): the note forgotten, the page waiting on it told (history-ready), and the load is nought messages, untagged — true now (${JSON.stringify(e)})`, { told, e });
+  } finally { off(); process.env.HOME = HOME0; }
+  // THE PAGE's WORDS, THE HUB's RE-ASK, THE HARNESS's HOOKS
+  const RW = await import(pathToFileURL(path.join(REPO, 'src/lib/reader-words.js')).href);
+  const U = { readerCause: 'unreachable' }, LINE = 'The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at {time}.', ASK = 'The machine this conversation runs on did not answer — try again in a moment.';
+  ok(RW.readerKindOf(U) === 'unreachable' && RW.readerLineWords(U, '12:00:00') === LINE.replace('{time}', '12:00:00') && RW.readerAskWords(U, null) === ASK && RW.readerKindOf({ ...U, storageHung: true }) === 'storage', `the line and the ask say the cause: «${RW.readerLineWords(U, '12:00:00')}» · «${RW.readerAskWords(U, null)}» (the storage's outranks it)`);
+  const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1].replace(/\\'/g, "'")), JSON.parse(x[2].replace(/\\'/g, "'"))); return out; };   // a JS escape (\') read as §8 reads it
+  const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
+  ok([LINE, ASK].every((w) => ZH.has(w) && JA.has(w)) && [ZH, JA].every((d) => d.get(LINE).includes('{time}')), 'both sentences whole in zh and ja (the line keeps its time)');
+  const ws = read('src/ws-handler.js'), askCase = ws.slice(ws.indexOf("case 'history-ask': {"), ws.indexOf("case 'attach': {"));
+  ok(/const bsid = data\.backendSessionId \|\| data\.claudeSessionId;\n\s*if \(data\.host && hosts\) \{ try \{ await hosts\.fetchTranscript\(data\.host, data\.backend \|\| 'claude', bsid\); \} catch \{ \} \}/.test(askCase), 'a view\'s re-ask asks its machine again before it reads (its note follows the answer: never «ready» while the machine does not answer)');
+  const CL = require(path.join(REPO, 'src/harnesses/claude.js'));
+  const st = (CL.store || (CL.default && CL.default.store) || {});
+  ok(st.noteUnanswered === SS.noteHostUnanswered && st.hostUnanswered === SS.hostUnansweredOf, 'the claude harness hands the fetch its note and the gap family its read (the descriptor\'s two hooks)');
 }
 
 report();

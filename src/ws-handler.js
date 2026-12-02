@@ -1691,6 +1691,7 @@ function registerWsHandler(wss, ctx) {
             sm = createSessionMessages(live, data.sessionId);
           } else if (data.viewOnly && (data.backendSessionId || data.claudeSessionId)) {
             const bsid = data.backendSessionId || data.claudeSessionId;
+            if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid); } catch { } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
             try { const warm = harnessOf(data.backend || 'claude').store?.warmTranscript; if (warm) await warm(bsid, data.cwd || '', { remote: !!data.host }); } catch { }
             sm = createSessionMessages({ backend: data.backend || 'claude', backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid, cwd: data.cwd || '', buffer: '' });
             viewHid = SSH.getHistorySessionId({ backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid });

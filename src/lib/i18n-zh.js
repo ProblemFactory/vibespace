@@ -3620,6 +3620,8 @@ export default {
   "The search could not finish: this conversation's saved history could not be read — press Enter to try again": "搜索未能完成：这个会话保存的历史无法读取 —— 按回车重试",
   "This conversation's saved history could not be read — try again in a moment.": "这个会话保存的历史无法读取——请稍后再试。",
   "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.": "这个会话保存的历史无法读取，所以尚未加载（或未全部加载）。将于 {time} 再试。",
+  "The machine this conversation runs on did not answer — try again in a moment.": "运行这个会话的机器没有响应——请稍后再试。",
+  "The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at {time}.": "运行这个会话的机器没有响应，所以它保存的历史尚未加载。将于 {time} 再试。",
   "The search could not finish — press Enter to try again": "搜索未能完成 —— 按回车重试",
   "Couldn't load messages received while offline": "无法加载离线期间收到的消息",
   "Couldn't load more messages": "无法加载更多消息",

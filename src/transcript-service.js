@@ -405,7 +405,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (viaDev && viaDev.hasFile === false) return { gap: null, fp: null, hostFetchError: null };
     const hostFetchError = await refreshRemote(r, { throttled: true });
     const fp = await localTranscriptPathAsync(r);
-    if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError };
+    // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
+    // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
+    const unanswered = !hostFetchError && r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId) || null; } catch { return null; } })() : null;
+    if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null) };
     let gap = null, refused = null, unreadable = null;
     try { gap = await jsonlGapInfoAsync(fp, ceil); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
     return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };

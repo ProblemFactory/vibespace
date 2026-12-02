@@ -755,6 +755,18 @@ const _readableListeners = new Set();
 function onHistoryReadable(fn) { _readableListeners.add(fn); return () => _readableListeners.delete(fn); }
 function noteAwaiting(id) { _awaitingRead.delete(id); _awaitingRead.add(id); while (_awaitingRead.size > FP_OF_MAX) _awaitingRead.delete(_awaitingRead.keys().next().value); }
 function noteReadable(id) { if (!_awaitingRead.delete(id)) return; for (const fn of _readableListeners) { try { fn(id); } catch (e) { console.warn('[session-store] a history-readable listener threw:', e && e.message); } } }
+// 主开发 r7942: A CONVERSATION WHOSE MACHINE DID NOT ANSWER — hosts.fetchTranscript notes it through the harness (src/harnesses/
+// claude.js, the store's noteUnanswered): the machine holding its transcript did not answer, or its copy could not be taken whole, and nothing is kept
+// here. The load then answers «not loaded» with that cause (`unreachable` / `unreadable`), never nought messages. Any answer of the
+// machine (a copy, the one kept, none there) forgets it, and a page waiting on it is told (history-ready).
+const _hostUnanswered = new Map();   // claudeSessionId → 'unreachable' | 'unreadable' (bounded as the others)
+function noteHostUnanswered(id, cause) {
+  if (!id) return;
+  const had = _hostUnanswered.delete(id);
+  if (cause) { _hostUnanswered.set(id, cause); while (_hostUnanswered.size > FP_OF_MAX) _hostUnanswered.delete(_hostUnanswered.keys().next().value); }
+  else if (had) noteReadable(id);
+}
+const hostUnansweredOf = (id) => _hostUnanswered.get(id) || null;
 const C = () => require('./adapters/codex');   // lazily (the adapter requires nothing of this module at load)
 // the kept copy's tagged twin, ONE per cache entry (an entry's list never changes in place): the merge memo keys on the array
 const _taggedKept = new WeakMap();
@@ -973,7 +985,12 @@ function parseSessionJsonl(claudeSessionId, cwd) {
     return taggedKeptOf(kept.messages, info);   // BEHIND the file (or its storage hung): a copy of its list, tagged — never the cache's own array
   }
   const fp = findSessionJsonlPath(claudeSessionId, cwd);
-  if (!fp) return [];
+  if (!fp) {
+    const cause = _hostUnanswered.get(claudeSessionId);   // 主开发 r7942: no copy here BECAUSE its machine did not answer — «not loaded» with that cause
+    if (!cause) return [];
+    noteAwaiting(claudeSessionId);
+    return notLoadedList({ readerCause: cause });
+  }
   try {
     const look = performance.now();   // r2506: this thread's look (the stat)
     const stat = fs.statSync(fp);
@@ -2290,7 +2307,7 @@ module.exports = { residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, 
   claimJsonls,
   findSessionJsonlPath,
   parseSessionJsonl,
-  getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable,
+  getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable, noteHostUnanswered, hostUnansweredOf,
   SessionMessages,
   discoverClaudeSessions, lastWalkSteps,
 };

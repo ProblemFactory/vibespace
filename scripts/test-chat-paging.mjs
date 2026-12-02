@@ -1064,6 +1064,9 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // a copy's mode set to 000 — (a) AFTER its window opened (the probe answered; the older page's read fails), (b) BEFORE (the probe's
 // read fails) — and put back after. Every step is a real wheel notch or a real press; every wait is a FACT (a row drawn with its
 // words, a probe latched or answered, older cards landed). The reds live in the unit's legs (test-history-seam §8, test-history-seam-heavy ④).
+// (c) 主开发 r7942: a conversation on a PAIRED MACHINE THAT DOES NOT ANSWER (a dial machine that never dials, added through the hub's
+// own door and removed after — said as a plant): its history window says «not loaded» with the machine's cause, never the empty
+// sentence; its probe fails by the same cause (its red: test-history-seam §11).
 console.log('§4i E1: a cause at the top, never a false end — a failed older page and a failed probe each say their cause with Retry (en + zh, 1280 and 390)');
 {
   const shots = process.env.VS_UI_SHOTS_DIR || '';
@@ -1098,6 +1101,9 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   // r7885: the window's own load of the unreadable copy says «not loaded» with its cause (src/lib/reader-words.js), never the empty sentence
   const NOTLOADED = { en: "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at ", zh: '这个会话保存的历史无法读取，所以尚未加载（或未全部加载）。将于 ' };
   const EMPTY = ["No messages in this session's transcript yet.", '此会话的记录中还没有消息。'];
+  // r7942: a conversation whose machine did not answer — the line and the probe's row in that cause's words
+  const UNREACH = { en: 'The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at ', zh: '运行这个会话的机器没有响应，所以它保存的历史尚未加载。将于 ' };
+  const PROBE_FAR = { en: 'Could not check for earlier messages: the machine this conversation runs on did not answer', zh: '无法检查是否有更早的消息：运行这个会话的机器没有响应' };
   // the view's state, read off the page: its cards, its window, the probe's latch, the status row (its words, its Retry and where it is)
   const STATE = (sid) => `(() => {
     const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
@@ -1161,6 +1167,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     const png = await cdp('Page.captureScreenshot', { format: 'png' });
     if (png.result?.data) fs.writeFileSync(path.join(shotDir, name), Buffer.from(png.result.data, 'base64'));
   };
+  let farHost = null;   // (c)'s plant: the machine record, removed in the finally
   const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
@@ -1212,7 +1219,30 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       }
       await closeView(SIDB);
     }
+    // (c) 主开发 r7942 — A CONVERSATION ON A PAIRED MACHINE THAT DOES NOT ANSWER: a dial machine that never dials, added through the
+    // hub's own door (POST /api/hosts — THE PLANT, said as a plant), the conversation nowhere on this hub. Its history window, opened
+    // with that machine named (the stopped row's View), says «not loaded» with the machine's cause — never «No messages … yet»; its
+    // probe fails by the same cause and the wheel at the top draws the row with it
+    const SIDC = fixtureSid('e1c');
+    const add = await evaljs(`fetch('/api/hosts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transport: 'dial', deviceId: 'e1-far-box', name: 'far box' }) }).then((r) => r.json()).catch((e) => ({ error: String(e) }))`);
+    farHost = add && typeof add.id === 'string' ? add.id : null;
+    check(`§4i (c) the plant: a dial machine that never dials, added through the hub's own door (${JSON.stringify(add)})`, typeof farHost === 'string' && farHost.length > 0, JSON.stringify(add));
+    const FAR_SCENES = farHost ? [['en', 1280, 800, false, '9'], ['zh', 1280, 800, false, '10'], ['en', 390, 844, true, '11'], ['zh', 390, 844, true, '12']] : [];
+    for (const [lang, width, height, mobile, no] of FAR_SCENES) {
+      if (!(await stage(lang, width, height, mobile))) continue;
+      await evaljs(`(() => { window.app.viewSession(${JSON.stringify(SIDC)}, ${JSON.stringify(CWD)}, ${JSON.stringify(`far ${lang} ${width}`)}, { hostId: ${JSON.stringify(farHost)} }); return 1; })()`);
+      const o = await until(SIDC, (x) => x.open && !x.probing && (!!x.probeFailed || x.armed) && (x.nl !== null || x.empty), 120000, `§4i (c) ${lang} ${width}: the window loaded and its probe ended`);
+      await evaljs(FRONT(SIDC, desk));
+      check(`§4i (c) ${lang} ${width}: the window's LOAD says its history is not loaded, with the machine's cause — «${o && o.nl}» — never «${EMPTY[lang === 'en' ? 0 : 1]}»; its probe latched «${o && o.probeFailed}»`,
+        !!o && typeof o.nl === 'string' && o.nl.startsWith(UNREACH[lang]) && o.empty === false && o.probeFailed === 'device-unreachable', sayRow(o));
+      const f = await wheelUntil(SIDC, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (c) ${lang} ${width}: the retry row`);
+      check(`§4i (c) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches) draws the retry row with the machine's cause — «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}» — never «${NONE[lang === 'en' ? 0 : 1]}»`,
+        !!f && !!f.row && f.row.text === PROBE_FAR[lang] && f.row.retry === RETRY[lang] && !NONE.includes(f.row.text), sayRow(f));
+      await shoot(SIDC, `${no}-machine-silent-${lang}-${width}.png`);
+      await closeView(SIDC);
+    }
   } finally {
+    if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed
     for (const f of [FA, FB]) { try { fs.chmodSync(f, 0o600); } catch {} }
     if (langScript) { try { await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript }); } catch {} }
     try { await cdp('Emulation.clearDeviceMetricsOverride'); } catch {}

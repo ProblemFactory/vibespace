@@ -2904,7 +2904,14 @@ class HostManager {
     const h = require('./harnesses').get(backend || 'claude');
     if (!h.store || typeof h.store.remoteFind !== 'function') throw new Error(`${h.id} conversations cannot be fetched from a host (no remote transcript location)`);
     const rf = h.store.remoteFind(sessionId);
-    const r = await this._fetchRemoteByFind(id, rf.findExpr, path.join(id, rf.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root });
+    // 主开发 r7942 (E1's law, one more door): a fetch that FAILED with nothing kept here — the machine did not answer, or its copy
+    // could not be taken whole — is noted on the harness's store, so the history window's load answers «not loaded» with that cause,
+    // never nought messages; any answer of the machine (a copy, the one kept, none there) forgets it
+    const noteUn = typeof h.store.noteUnanswered === 'function' ? (cause) => { try { h.store.noteUnanswered(sessionId, cause); } catch { } } : () => { };
+    let r;
+    try { r = await this._fetchRemoteByFind(id, rf.findExpr, path.join(id, rf.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root }); }
+    catch (e) { noteUn(e && (e.code === SLOT_MOVED || /^remote transcript too large/.test(String(e.message || ''))) ? 'unreadable' : 'unreachable'); throw e; }
+    noteUn(null);
     if (typeof r === 'string' && r && typeof h.store.noteFetched === 'function') { try { h.store.noteFetched(sessionId, r); } catch { } }   // B-a60e remainder: the copy just written is known to its finder at once
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
     return r;
