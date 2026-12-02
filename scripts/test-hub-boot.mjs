@@ -70,6 +70,7 @@ spawn(process.execPath, ['-e', keep(path.join(R, TAG + '-g3.pid'))], { cwd: '/',
 setInterval(() => { if (!fs.existsSync(R)) process.exit(0); }, 200);
 mid.on('exit', () => http.createServer((q, s) => s.end('{}')).listen(Number(process.env.PORT), '127.0.0.1', () => {
   console.log('stand-in hub ' + process.pid + ' listening on ' + process.env.PORT);
+  console.log('  VibeSpace vstand-in running at http://localhost:' + process.env.PORT);   // the real hub's own listening line (server.js): READY reads it (r7331)
   console.error('stand-in hub ' + process.pid + ' says this on stderr');
 }));
 `;

@@ -68,6 +68,7 @@
 //   before a single read or signal.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -387,7 +388,30 @@ function endAll() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function startHub({ root, tree, port, env = process.env, nodeArgs = [], args = [], log = 'hub', keepLog = null, startLine = null } = {}) {
+// THE PORT GAP (主开发 r7330 / r7331, lane bl-tests-a; the class of record line 2859): a caller takes its port by binding 0 and
+// closing it, and the hub binds that port only seconds later (the worktree, the copies, the build). In that gap any other process can
+// take it: the hub then ends on its own, naming «address in use», while the other process answers on the port. TWO cures here, both in
+// this boot function: (1) READY is the hub's OWN listening line in its own log («running at http://localhost:<port>», server.js) — never
+// any answer on the port, which a stranger can give; (2) a hub that ended on its own naming «address in use» is booted again on the
+// SAME port once the taker has let go — at most TAKEN_TRIES times, each said with the seconds waited, then a red BY NAME (never a hang,
+// never a silent pass). The same port, because 74 of the 81 scripts that boot here hold their own port number from the top of their
+// file (a NEW port would leave them asking the old one: the road for the class's third time, with the product road — the hub choosing
+// its port and saying the one it bound — beside it).
+export const TAKEN_TRIES = 3, TAKEN_WAIT_MS = 10000;
+const ownLine = (port) => new RegExp(`running at http://localhost:${port}(?!\\d)`);
+const PORT_TAKEN = /EADDRINUSE|address already in use/;
+/** Is `port` free to bind on `host` (the hub's own HOST, 0.0.0.0 by default) — asked every 100 ms until `ms`; → the seconds waited, or null */
+async function portLetGo(port, host, ms) {
+  const t0 = Date.now();
+  for (;;) {
+    const free = await new Promise((res) => { const s = net.createServer(); s.once('error', () => res(false)); s.listen({ port, host, exclusive: true }, () => s.close(() => res(true))); });
+    if (free) return (Date.now() - t0) / 1000;
+    if (Date.now() - t0 >= ms) return null;
+    await sleep(100);
+  }
+}
+
+export function startHub({ root, tree, port, env = process.env, nodeArgs = [], args = [], log = 'hub', keepLog = null, startLine = null, takenTries = TAKEN_TRIES, takenWaitMs = TAKEN_WAIT_MS } = {}) {
   if (!root) throw new Error('hub-boot: a minted root is required (mintRoot)');
   const r = ownRoot(root);
   const t = real(String(tree || ''));
@@ -402,28 +426,54 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   const keep = keepLog ? path.resolve(String(keepLog)) : null;
   if (keep && (isIn(keep, r) || insideRoot(keep, r))) throw new Error(`hub-boot: keepLog ${keep} lies in the minted root ${r} — it would go with the root`);
   if (MINTED.get(r).hubs.some((h) => !h.stopped && h.logFile === logFile)) throw new Error(`hub-boot: a running hub of this root still writes ${logFile} — name another log`);
-  const fd = fs.openSync(logFile, 'a');
-  const from = fs.fstatSync(fd).size;
-  let child;
+  let from = null, childFrom = 0, child, reboots = 0;
   // A PIPED hub (the separation, 主开发 r1341): `startLine` = the ONE line of its start pipe — handed on fd 3, named by the start
   // word VIBESPACE_START_FD, written at once (the hub reads it at its line 5 and closes its end); its value is on no argv and in
   // no environment. Without it the spawn is today's, byte for byte.
   const piped = startLine != null;
-  try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...env, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
-  finally { fs.closeSync(fd); }
-  if (piped && child.stdio[3]) { const line = String(startLine); child.stdio[3].on('error', () => { }); child.stdio[3].write(line.endsWith('\n') ? line : line + '\n'); }
+  const spawnChild = () => {   // one start of the hub; a re-boot after «address in use» starts it again the same way, on the same port
+    const fd = fs.openSync(logFile, 'a');
+    childFrom = fs.fstatSync(fd).size; if (from == null) from = childFrom;
+    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...env, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
+    finally { fs.closeSync(fd); }
+    if (piped && child.stdio[3]) { const line = String(startLine); child.stdio[3].on('error', () => { }); child.stdio[3].write(line.endsWith('\n') ? line : line + '\n'); }
+  };
+  spawnChild();
+  const said = (words) => { try { fs.appendFileSync(logFile, `[hub-boot] ${words}\n`); } catch { } try { fs.writeSync(2, `hub-boot: ${words}\n`); } catch { } };
+  const childLog = () => { try { const b = fs.readFileSync(logFile); return b.subarray(Math.min(childFrom, b.length)).toString('utf8'); } catch { return ''; } };
+  /** the hub ended on its own naming «address in use»: wait for the taker to let go, then start it again on the same port → true; or
+   *  say why not and → false (the tries spent, or the port still taken at the bound) */
+  const rebootTaken = async () => {
+    if (!PORT_TAKEN.test(childLog())) return false;
+    if (reboots >= takenTries) { hub.notReady = `the hub ended on its own ${reboots + 1} times naming «address in use» on port ${port} — another process kept taking the port between its choosing and the hub's bind; booted nothing (${takenTries} re-boots spent)`; said(hub.notReady); return false; }
+    const waited = await portLetGo(Number(port), env.HOST || '0.0.0.0', takenWaitMs);
+    if (waited == null) { hub.notReady = `the hub ended on its own naming «address in use» on port ${port}, and the taker held the port past ${(takenWaitMs / 1000).toFixed(1)} s — booted nothing`; said(hub.notReady); return false; }
+    reboots++;
+    said(`the hub on port ${port} ended on its own naming «address in use» (the port was taken between its choosing and the hub's bind); the taker let go after ${waited.toFixed(1)} s — booting it again on the same port (re-boot ${reboots} of ${takenTries})`);
+    spawnChild();
+    hub.pid = child.pid; hub.starttime = child.pid ? starttimeOf(child.pid) : null; hub.child = child; hub.reboots = reboots;
+    return true;
+  };
   const hub = {
-    pid: child.pid, starttime: child.pid ? starttimeOf(child.pid) : null, port: Number(port), root: r, tree: t, logFile, keepLog: keep, child, stopped: false,
+    pid: child.pid, starttime: child.pid ? starttimeOf(child.pid) : null, port: Number(port), root: r, tree: t, logFile, keepLog: keep, child, stopped: false, reboots: 0, notReady: null,
     url: (p = '') => `http://127.0.0.1:${port}${p}`,
+    // READY = the hub's OWN listening line in its own log (r7331), and then an answer on `path` — an answer alone is never ready: a
+    // stranger on the port gives one. A hub that ends first: «address in use» → booted again (rebootTaken), anything else → not ready,
+    // its end named in `notReady`.
     async ready({ ms = 120000, path: p = '/api/home' } = {}) {
-      const until = Date.now() + ms;
+      const until = Date.now() + ms, own = ownLine(port);
       for (;;) {
-        try { await fetch(hub.url(p)); return true; } catch { /* not listening yet */ }
-        if (child.exitCode !== null || child.signalCode || Date.now() >= until) return false;
+        if (own.test(childLog())) { try { await fetch(hub.url(p)); return true; } catch { /* its line said, its answer not yet */ } }
+        if (child.exitCode !== null || child.signalCode) {
+          if (await rebootTaken()) continue;
+          if (!hub.notReady) hub.notReady = `the hub ended before it was ready (code ${child.exitCode}, signal ${child.signalCode}${own.test(childLog()) ? '; after its listening line' : '; before its listening line'}) — its last words: ${childLog().trim().split('\n').slice(-3).join(' ⏎ ').slice(0, 300)}`;
+          return false;
+        }
+        if (Date.now() >= until) { if (!hub.notReady) hub.notReady = `HARNESS: no listening line of its own («running at http://localhost:${port}») within ${ms} ms`; return false; }
         await sleep(250);
       }
     },
-    log() { try { const b = fs.readFileSync(logFile); return b.subarray(Math.min(from, b.length)).toString('utf8'); } catch { return ''; } },
+    log() { try { const b = fs.readFileSync(logFile); return b.subarray(Math.min(from, b.length)).toString('utf8'); } catch { return ''; } },   // every start of it, re-boots included
     async waitForLog(re, ms = 30000) {
       const until = Date.now() + ms;
       for (;;) {
