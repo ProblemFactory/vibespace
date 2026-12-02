@@ -209,8 +209,17 @@ function world(Mgr = ExitProxyManager, dir = path.join(SCR, `w${++wn}`)) {
   ex = new Mgr({ hosts, grants, userTodos: todos, sessionsMap: () => sessions, log: () => {}, groupsOf: (s, id) => tasks.memberIds({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }), lineageOf: (ids) => tasks.grantGroupsOf(ids).inherited });   // + the lineage, as server.js wires it (lane lg-group-parents U3a)
   // B-3dbd (r6533): THE JUDGEMENT AN EVENT WIRED is a fact — every road (the hooks below, onSessionEnd, onMachineUnpaired, setAccess)
   // goes through rejudgeAll; each call's `done` is kept, so a leg waits for the judgement after its event, never a clock
-  const judge0 = ex.rejudgeAll.bind(ex); ex._judged = [];
-  ex.rejudgeAll = (...a) => { const o = judge0(...a); ex._judged.push(o && o.done ? o.done : Promise.resolve()); return o; };
+  const judge0 = ex.rejudgeAll.bind(ex); ex._judged = []; ex._judgedRead = []; ex._judgedOut = [];
+  // 主开发 r7968: per judgement, whether it READ each live session's Task Group membership (taken in the judgement's own turn, as its
+  // verdicts take it). B-55dc's member facts read a moved cwd's realpath OFF the loop; while that is unread a judgement keeps
+  // everything, so a leg waits for the judgement that read it, never merely the first one after its event
+  ex.rejudgeAll = (...a) => {
+    const judged = new Set();   // the sessions the judgement itself consults: the live holders and the waiting asks (no read it would not start)
+    for (const [, live] of ex._live || []) for (const u of live.users || []) judged.add(u);
+    for (const k of (ex._asks && ex._asks.values ? ex._asks.values() : [])) judged.add(k.sessionId);
+    const read = new Map([...judged].filter((k) => sessions.has(k)).map((k) => { let unread = false; try { unread = !!ex.ctxFor(sessions.get(k), k).unread; } catch { unread = false; } return [k, !unread]; }));
+    const o = judge0(...a); ex._judged.push(o && o.done ? o.done : Promise.resolve()); ex._judgedRead.push(read); ex._judgedOut.push(o || null); return o;
+  };
   hosts.onReachChange = (why) => ex.rejudgeAll(`hosts-${why}`);          // server.js (A-r3a)
   grants.onChange(({ door }) => { if (door === 'exit') { try { ex.rejudgeAll('grants'); } catch { } } });   // server.js (lane grants-unify)
   const broadcastActiveSessions = () => { try { ex.rejudgeAll('sessions'); } catch { } }; // server.js (the census's C4)
@@ -244,9 +253,13 @@ async function outcome(w, hid, id, a, { mark = 0, expect = 'withdrawn' } = {}) {
   // wire none (a re-pair writes no reach), so it awaits one only if it started — then the bytes' fact: the echo, or the close of a cut
   await new Promise((r) => setImmediate(r));
   if (expect === 'withdrawn') {
-    const t0 = Date.now();
-    while (w.ex._judged.length <= mark && Date.now() - t0 < FACT_MS) await sleep(5);
-    if (w.ex._judged.length <= mark) harness('the judgement the event wired (no re-judge ran after it)');
+    // 主开发 r7968: THE DECIDING judgement — one after the event that READ the session's membership (a session gone from the map has
+    // none to read). The folder rule's moved cwd is read off the loop: the event's own judgement keeps everything while it is unread
+    // («nobody loses anything on an answer still being read», B-55dc) and the read's landing wires the next. Six box-zone reds of
+    // the cwd leg read the facts between the two (the first judgement awaited, the landing still in flight on a loaded machine).
+    const t0 = Date.now(), decided = () => (w.ex._judgedRead || []).slice(mark).some((m) => m.get(id) !== false);
+    while (!decided() && Date.now() - t0 < FACT_MS) await sleep(5);
+    if (!decided()) harness(w.ex._judged.length <= mark ? 'the judgement the event wired (no re-judge ran after it)' : 'a judgement after the event that READ the session\'s membership (the moved cwd\'s read never landed, or landed and wired no re-judge)');
   }
   await Promise.all(w.ex._judged.slice(mark));
   await new Promise((r) => setImmediate(r));   // the settles the judgement made reach their handlers
@@ -254,10 +267,12 @@ async function outcome(w, hid, id, a, { mark = 0, expect = 'withdrawn' } = {}) {
   if (v === 'late') harness('the echo of «two» or the connection\'s close');
   const cut = v === 'closed', after = v === 'echo' ? a.o.got() : '';
   const r = a.p ? (a.box.r || { waiting: true }) : null;
-  const it = a.item ? w.todos.get(a.item.id) : null;
+  // 主开发 r7972: every fact in ONE turn — the item's resolvedBy taken HERE (todos.get hands the live item: read after the re-pair's
+  // await below it was the six reds' «revoked» beside a still-listed ask: the deciding judgement landed during that round trip)
+  const it = a.item ? w.todos.get(a.item.id) : null, resolvedBy = it ? it.resolvedBy : null;
   let usedBy = null; try { usedBy = w.ex.view(hid).usedBy; } catch { usedBy = { use: [], run: [], gone: true }; }
   const pair = await auth(a.port, a.cr);
-  return { cut, bytes: after.includes('EX:two'), code: r ? (r.e ? r.e.code : r.waiting ? 'waiting' : 'ran') : null, resolvedBy: it ? it.resolvedBy : null, listed: usedBy.use.some((u) => u.sessionId === id), asks: usedBy.run.filter((k) => k.sessionId === id).length, pair };
+  return { cut, bytes: after.includes('EX:two'), code: r ? (r.e ? r.e.code : r.waiting ? 'waiting' : 'ran') : null, resolvedBy, listed: usedBy.use.some((u) => u.sessionId === id), asks: usedBy.run.filter((k) => k.sessionId === id).length, pair };
 }
 const withdrawn = (x, askCode, resolvedBy) => x.cut && !x.bytes && (askCode === null || (x.code === askCode && x.resolvedBy === resolvedBy)) && !x.listed && x.asks === 0 && x.pair !== 0;
 async function leg(name, { setup, event, askCode = 'not_granted', resolvedBy = 'revoked', ask = true, Mgr, expect = 'withdrawn' }) {
@@ -428,6 +443,74 @@ for (const [name, spec] of EVENTS) {
   w.todos.stop(); w2.todos.stop();
 }
 
+// 主开发 r7972: THE FOLDER RULE UNDER A HELD READ, placed by a hold and never by load. This world has no SafeFs, so B-55dc's member
+// facts read a moved cwd's realpath through fs.promises.realpath: the leg holds that ONE read (its own path only, restored after).
+// UNDER THE HOLD the judgement keeps everything, by the law «nobody loses anything on an answer still being read»: the connection
+// carries bytes, the ask waits and is listed, AND ITS FOR-YOU ITEM IS STILL OPEN. Then each ending is its own leg: the read
+// released «no longer a member» (ENOENT: no realpath) withdraws in ONE judgement (the holder dropped and the ask settled revoked
+// by the same call: the connection cut, the item revoked); released «still a member» (the realpath inside the group's folder)
+// everything stands, the item open.
+async function heldCwdLeg(ending) {
+  const HELD = '/elsewhere', tag = ending === 'gone' ? '«no longer a member»' : '«still a member»';
+  let release = null, asked = 0;
+  const held = new Promise((r) => { release = r; });
+  const real0 = fs.promises.realpath;
+  fs.promises.realpath = function (p, ...rest) { if (p === HELD) { asked++; return held.then((v) => (v instanceof Error ? Promise.reject(v) : v)); } return real0.call(this, p, ...rest); };
+  const w = world();
+  let a = null;
+  try {
+    const hid = w.hosts.add({ name: 'Box', user: 'u', host: 'box.invalid' });
+    const g = w.tasks.create({ title: 'G', folders: [{ path: '/work/a', recursive: true }] });
+    w.sessions.set('w1', { name: 'cx', backend: 'codex', backendSessionId: 'T1', cwd: '/work/a/x' }); grantBoth(w, hid, [{ kind: 'group', id: g.id }]);
+    const id = 'w1';
+    a = await arm(w, hid, id, { ask: true });
+    const askId = a.item && a.item.action ? a.item.action.askId : null;
+    const mark = w.ex._judged.length;
+    w.sessions.get(id).cwd = HELD; w.broadcastActiveSessions();
+    // THE PREMISE, witnessed: the read was asked and is held, and a judgement after the event ran with the membership UNREAD
+    const t0 = Date.now(), heldJudged = () => w.ex._judgedRead.slice(mark).some((m) => m.get(id) === false);
+    while (!(heldJudged() && asked > 0) && Date.now() - t0 < FACT_MS) await sleep(5);
+    const formed = a.carried && !!a.item && heldJudged() && asked > 0;
+    ok(formed, `held cwd ${tag}: the premise — the moved cwd's realpath read asked and HELD, a judgement after the event ran with the membership unread${formed ? '' : ' — NOT FORMED'}`, { carried: a.carried, item: !!a.item, asked, unreadJudged: heldJudged() });
+    if (!formed) return;
+    await Promise.all(w.ex._judged.slice(mark)); await new Promise((r) => setImmediate(r));
+    const view = () => { try { return w.ex.view(hid).usedBy; } catch { return { use: [], run: [] }; } };
+    const stateOf = async (msg) => {
+      const v = await echoOrClose(a.o, msg); if (v === 'late') harness(`the echo of «${msg}» or the connection's close`);
+      const it = w.todos.get(a.item.id), u = view(), r = a.box.r || { waiting: true };
+      return { cut: v === 'closed', bytes: v === 'echo' && a.o.got().includes('EX:' + msg), item: it ? (it.status === 'open' ? 'open' : `${it.status}/${it.resolvedBy}`) : 'gone', code: r.e ? r.e.code : r.waiting ? 'waiting' : 'ran', listed: u.use.some((x) => x.sessionId === id), asks: u.run.filter((k) => k.sessionId === id).length };
+    };
+    const under = await stateOf('held');
+    ok(!under.cut && under.bytes && under.item === 'open' && under.code === 'waiting' && under.listed && under.asks === 1, `held cwd ${tag}: UNDER THE HOLD nothing is lost — the connection carries bytes, the ask waits and is listed, ITS FOR-YOU ITEM IS STILL OPEN, the row lists the session`, under);
+    const mark2 = w.ex._judged.length;
+    release(ending === 'gone' ? Object.assign(new Error(`ENOENT: no such file or directory, realpath '${HELD}'`), { code: 'ENOENT' }) : '/work/a/x');
+    const t1 = Date.now(), decided = () => w.ex._judgedRead.slice(mark2).findIndex((m) => m.get(id) === true);
+    while (decided() < 0 && Date.now() - t1 < FACT_MS) await sleep(5);
+    if (decided() < 0) { harness(`the judgement the released read wired (${tag})`); return; }
+    await Promise.all(w.ex._judged.slice(mark2)); await new Promise((r) => setImmediate(r));
+    const out = w.ex._judgedOut[mark2 + decided()] || { stopped: [], settled: [] };
+    if (ending === 'gone') {
+      if (!(await closed(a.o, `the connection's close after the released read (${tag})`))) return;
+      const after = await stateOf('gone');
+      const one = out.stopped.some((x) => x.sessionId === id) && out.settled.includes(askId);
+      ok(after.cut && !after.bytes && after.item === 'done/revoked' && after.code === 'not_granted' && !after.listed && after.asks === 0 && one, `held cwd released ${tag} ⇒ ONE judgement withdraws: the holder dropped and the ask settled by the same call, the connection cut, the ask not_granted, the item revoked, the row no longer lists it`, { ...after, oneJudgement: one });
+    } else {
+      const after = await stateOf('kept');
+      ok(!after.cut && after.bytes && after.item === 'open' && after.code === 'waiting' && after.listed && after.asks === 1 && !out.settled.includes(askId) && !out.stopped.some((x) => x.sessionId === id), `held cwd released ${tag} (its realpath inside the group's folder) ⇒ everything stands: the connection carries bytes, the ask waits, the item open, the row lists it`, after);
+    }
+  } finally {
+    fs.promises.realpath = real0;
+    try { release(Object.assign(new Error('the leg ended'), { code: 'ENOENT' })); } catch { }
+    try { if (a) a.o.s.destroy(); } catch { }
+    for (const k of w.ex.listAsks()) { try { w.ex.answerAsk(k.askId, { answer: 'deny', by: 'user' }); } catch { } }
+    if (a && a.p) await Promise.race([a.p, sleep(200)]);
+    for (const [k] of w.ex._live) await w.ex.stop(k);
+    w.todos.stop();
+  }
+}
+console.log('②b the folder rule under a HELD read of the moved cwd (主开发 r7972): nothing lost under the hold, then each ending');
+await heldCwdLeg('gone');
+await heldCwdLeg('member');
 // ════════════════════════════════ ③ CONTROL ════════════════════════════════
 console.log('③ control (a patched copy)');
 {
