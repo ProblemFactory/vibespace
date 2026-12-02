@@ -115,6 +115,7 @@ const SELF_READERS = {
   'test-tailnet-reach-chrome.mjs': ['counts'],
   'test-user-state-bounds.mjs': ['anchors'],
   'test-user-state-echo.mjs': ['anchors'],
+  'test-vault-job-wrapper.mjs': ['child'],   // its CHILDHALF program, moved from test-vault-job.mjs verbatim (B-7e49 cut 5, record 2974; 主开发 r7907)
   'test-vault-job.mjs': ['child'],
   'test-writer-sweep.mjs': ['imports', 'copies', 'counts'],
 };
