@@ -19,6 +19,10 @@
 // result's text is a string 6 deep (record → message → content[] → tool_result → content[] → {text}); 8 leaves room, and the
 // census suite judges the bound cut nothing over the fixture transcripts.
 const WEIGHT_DEPTH = 8;
+// r7407 (1): THE WALK's NODE bound — the depth bounds the nesting only: ONE record of a million small entries was walked whole on
+// the loop. Past WEIGHT_NODES_MAX values visited the walk STOPS: every container it leaves unfinished adds 1 to `cut` (as the
+// depth's cut does) and the record weighs what was walked. A record of the fixture transcripts visits a few tens of values.
+const WEIGHT_NODES_MAX = 100000;
 // PROPOSED, NOT CHOSEN (主开发 r7049): the design's proposed hub-wide budget of loaded history (memo-2-designs.json «budget»,
 // the owner's decision [0]). The owner chooses the number from this row's first reading; until a release of histories by a
 // budget lands (lane bl-chat-a's chain) the row prints it as «proposed: …; not enforced: measuring only».
@@ -28,7 +32,7 @@ const NOT_ENFORCED = 'not enforced: measuring only — the proposed number is th
 
 /** ONE record → the characters of its string leaves (a string record: its own length). Keys, numbers, booleans and null
  *  weigh 0; a typed array or a Buffer is not walked (it is not text). Arrays and objects are entered down to WEIGHT_DEPTH; a
- *  container at that depth adds 1 to `out.cut` when an `out` is handed, and `out.nodes` counts the values visited (the walk's
+ *  container at that depth — or one left unfinished past WEIGHT_NODES_MAX values (r7407) — adds 1 to `out.cut` when an `out` is handed, and `out.nodes` counts the values visited (the walk's
  *  work, counted, never timed). The work goes with the record's NODES: a string's
  *  length is read, never walked. Never throws on a plain parsed record. */
 function recordWeight(record, out = null) {
@@ -39,8 +43,8 @@ function recordWeight(record, out = null) {
     if (v === null || typeof v !== 'object' || ArrayBuffer.isView(v)) return 0;
     if (d >= WEIGHT_DEPTH) { cut++; return 0; }
     let n = 0;
-    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) n += walk(v[i], d + 1); }
-    else { for (const k in v) if (Object.prototype.hasOwnProperty.call(v, k)) n += walk(v[k], d + 1); }
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) { if (nodes >= WEIGHT_NODES_MAX) { cut++; break; } n += walk(v[i], d + 1); } }
+    else { for (const k in v) if (Object.prototype.hasOwnProperty.call(v, k)) { if (nodes >= WEIGHT_NODES_MAX) { cut++; break; } n += walk(v[k], d + 1); } }
     return n;
   };
   const n = walk(record, 0);
@@ -76,4 +80,4 @@ function historyCensus(sessions) {
     ceiling: HISTORY_LOADED_PROPOSED_CHARS, proposed: true, enforced: { not: NOT_ENFORCED } };
 }
 
-module.exports = { recordWeight, historyCensus, WEIGHT_DEPTH, HISTORY_LOADED_PROPOSED_CHARS, LARGEST_N, NOT_ENFORCED };
+module.exports = { recordWeight, historyCensus, WEIGHT_DEPTH, WEIGHT_NODES_MAX, HISTORY_LOADED_PROPOSED_CHARS, LARGEST_N, NOT_ENFORCED };

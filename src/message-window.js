@@ -357,7 +357,7 @@ class MessageWindow {
     this._live = false; // a history conversion says no op (a move included)
     try { for (const record of records || []) {
       if (beforeRecord) { const p = this._beforeRecord(beforeRecord, record); if (p) await p; }
-      this.fedChars += recordWeight(record); // r7044: counted as fed, a record whose conversion throws included
+      try { this.fedChars += recordWeight(record); } catch { } // r7044 + r7407 (2): counted as fed; a walk that throws never cuts a rebuild short
       try { this._feedRecord(record, false); }
       catch (e) { console.error(`[${this._logTag}] record skipped during history rebuild:`, e.message); }
       done++;
@@ -383,7 +383,7 @@ class MessageWindow {
 
   /** Process a single live record. Emits create/edit ops via listeners. */
   processLive(record) {
-    this.fedChars += recordWeight(record); // r7044: the live feed's share of the weight (counted before the feed: it was handed)
+    try { this.fedChars += recordWeight(record); } catch { } // r7044 + r7407 (2): the live feed's share (counted before the feed); a walk that throws never stops the feed
     this._feedRecord(record, true);
   }
 

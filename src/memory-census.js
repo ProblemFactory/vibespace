@@ -138,14 +138,16 @@ function cachesText(c) {
   return (heap.length ? '; in the main heap: ' + heap.map(one).join(', ') : '') + (ab.length ? '; in ArrayBuffers (part of external): ' + ab.map(one).join(', ') : '');
 }
 
-/** `; loaded histories: 57 of 139 conversations, 312 M characters fed (largest 41, 22, 9 M); proposed: 256 M characters; not
+/** `; loaded histories: 57 of 139 conversations, 312 M characters fed (largest 41, 22, 9 M; each feed counted: …); proposed: 256 M characters; not
  *  enforced: measuring only` (主开发 r7044 / r7049) — M = 2^20 CHARACTERS (the census's own MB divisor), never bytes; counts only:
  *  no conversation is named. A ceiling not enforced is printed as proposed (B-360d: a stated ceiling says what enforces it). */
 function historiesText(c) {
   const h = c && c.histories;
   if (!h) return '';
   const m = (n) => { const v = n / MB; return String(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10); };   // 9 M, 0.3 M, 42 M
-  const big = h.largest && h.largest.length ? ` (largest ${h.largest.map(m).join(', ')} M)` : '';
+  // r7407 (3): the words say what the number counts — EVERY feed (a record handed to two managers, or again while it streams, counts each time)
+  const each = 'each feed counted: a record fed to two managers, or again while it streams, counts each time';
+  const big = h.largest && h.largest.length ? ` (largest ${h.largest.map(m).join(', ')} M; ${each})` : ` (${each})`;
   const cap = h.ceiling ? `; ${h.proposed ? 'proposed: ' : 'ceiling '}${m(h.ceiling)} M characters${h.enforced && typeof h.enforced.not === 'string' ? '; not enforced: measuring only' : ''}` : '';
   return `; loaded histories: ${h.loaded} of ${h.conversations} conversations, ${m(h.chars)} M characters fed${big}${cap}`;
 }

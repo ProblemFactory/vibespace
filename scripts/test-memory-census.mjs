@@ -341,7 +341,7 @@ console.log('§7 the weight of a loaded history: the walk, the count at the two 
   const wT = HW.recordWeight(claudeRec);
   await mmT.convertHistoryAsync(clone([claudeRec]), { budgetMs: 2 });
   ok(mmT.fedChars === wT, '(b) a record whose conversion throws is still counted (it was fed)');
-  const MWIN = require(MW.write('src/message-window.js', editAnchor(read('src/message-window.js'), '      this.fedChars += recordWeight(record); // r7044: counted as fed, a record whose conversion throws included\n', '', 'src/message-window.js'), 'nohistory'));
+  const MWIN = require(MW.write('src/message-window.js', editAnchor(read('src/message-window.js'), '      try { this.fedChars += recordWeight(record); } catch { } // r7044 + r7407 (2): counted as fed; a walk that throws never cuts a rebuild short\n', '', 'src/message-window.js'), 'nohistory'));
   class OnlyLive extends MWIN.MessageWindow { _feedRecord() { } }
   const wH2 = sumW(hist(200)), wL2 = sumW(mkLive3());
   const red = await feed(new OnlyLive('hw-red'), hist(200), mkLive3());
@@ -377,7 +377,7 @@ console.log('§7 the weight of a loaded history: the walk, the count at the two 
     `(d) the row: 4 of 6 conversations loaded, ${row.chars / MB} M characters fed (a helper view's manager included), the largest 3 as counts (${row.largest.map((x) => x / MB).join(', ')} M); a manager with no count weighs 0`);
   const hc = C.memoryCensus({ main, workers, smaps: sm, histories: { ...row, names: [SECRET_ID] } });
   const bl = C.bootLine(hc), hl = C.hourLine(hc, 2, 3);
-  ok(bl.endsWith('; loaded histories: 4 of 6 conversations, 72 M characters fed (largest 42, 20, 9 M); proposed: 256 M characters; not enforced: measuring only') && hl.includes('; loaded histories: 4 of 6'),
+  ok(bl.endsWith('; loaded histories: 4 of 6 conversations, 72 M characters fed (largest 42, 20, 9 M; each feed counted: a record fed to two managers, or again while it streams, counts each time); proposed: 256 M characters; not enforced: measuring only') && hl.includes('; loaded histories: 4 of 6'),
     `(d) the boot and hourly census lines say it (r7049's words): «${bl.slice(bl.indexOf('; loaded histories'))}»`);
   ok(![bl, hl, JSON.stringify(hc.histories)].some((t) => t.includes(SECRET_ID) || t.includes(SECRET_TITLE)) && !('names' in hc.histories), '(d) no conversation\'s id or title in the row, the lines or the census (a name handed in is not carried)');
   ok(!C.censusRows(hc).caches.length && !C.censusRows(hc).rows.some((r) => /histor/i.test(r.key)), '(d) the row is NOT a cache row: the System window, which sums cache rows as main-heap bytes, never counts characters as bytes');
@@ -390,6 +390,40 @@ console.log('§7 the weight of a loaded history: the walk, the count at the two 
   const sm2 = SAMPLER.create({ readMainMemory: () => main, readSmapsText: () => null, ask: () => [], histories: () => row, log: { log() { }, warn() { } } });
   const s2 = await sm2.sample();
   ok(s2.histories && s2.histories.chars === 72 * MB && typeof s2.loopMs === 'number', '(d) the sampler asks the row on every sample, inside its own loopMs');
+
+  // ── r7407 (the round of the weight unit, its small follow) ──
+  // (e) THE NODE BOUND: one record of a million small entries — the walk stops past WEIGHT_NODES_MAX values, the cut counted
+  const wide = { type: 'user', message: { role: 'user', content: Array.from({ length: 1e6 }, () => 'x') } };
+  const wo2 = {}; const ww = HW.recordWeight(wide, wo2);
+  ok(HW.WEIGHT_NODES_MAX === 100000 && wo2.nodes <= HW.WEIGHT_NODES_MAX + 1 && wo2.cut >= 1 && ww > 0 && ww < 1e6, `(e) r7407 (1): a record of a million small entries — the walk STOPS at ${HW.WEIGHT_NODES_MAX} values (${wo2.nodes} visited), its cut counted (${wo2.cut}); ${ww} characters weighed of the 1 000 000+ it holds`);
+  const HWU = require(MW.write('src/history-weight.js', editAnchor(read('src/history-weight.js'), 'const WEIGHT_NODES_MAX = 100000;', 'const WEIGHT_NODES_MAX = Infinity;', 'src/history-weight.js'), 'nonodes'));
+  const wo3 = {}; HWU.recordWeight(wide, wo3);
+  ok(wo3.nodes > 1e6 && !wo3.cut, `RED (no node bound): the same record walked WHOLE on the loop — ${wo3.nodes} values, nothing cut`);
+  // (f) THE COUNT IN ITS OWN GUARD: a record whose walk throws (a getter — never a parsed record) cuts no rebuild short and stops no live feed
+  const { MessageWindow } = require('../src/message-window.js');
+  const badRec = () => { const b = { type: 'user', uuid: 'bad' }; Object.defineProperty(b, 'oops', { enumerable: true, get() { throw new Error('a planted getter'); } }); return b; };
+  const guarded = async (MWClass) => {
+    class G extends MWClass { _feedRecord(r) { this._fedIds = (this._fedIds || []).concat(r.uuid || '?'); } }
+    const g = new G('hw-guard'); let threw = null;
+    const r1 = clone(claudeRec), r3 = { ...clone(claudeRes), uuid: 'r-after' }, want = HW.recordWeight(r1) + HW.recordWeight(r3);
+    try { await g.convertHistoryAsync([r1, badRec(), r3], { budgetMs: 2 }); g.processLive(badRec()); } catch (e) { threw = e.message; }
+    return { threw, fed: g._fedIds || [], chars: g.fedChars, want };
+  };
+  const gp = await guarded(MessageWindow);
+  ok(!gp.threw && gp.fed.join(',') === 'a1,bad,r-after,bad' && gp.chars === gp.want, `(f) r7407 (2): a record whose walk throws — the rebuild goes on to the next record and the live feed still feeds it (fed ${gp.fed.join(', ')}); the count is the other records' (${gp.chars})`, JSON.stringify(gp));
+  const MWG = require(MW.write('src/message-window.js', editAnchor(editAnchor(read('src/message-window.js'), '      try { this.fedChars += recordWeight(record); } catch { } // r7044 + r7407 (2): counted as fed; a walk that throws never cuts a rebuild short\n', '      this.fedChars += recordWeight(record);\n', 'src/message-window.js'), '    try { this.fedChars += recordWeight(record); } catch { } // r7044 + r7407 (2): the live feed\'s share (counted before the feed); a walk that throws never stops the feed\n', '    this.fedChars += recordWeight(record);\n', 'src/message-window.js'), 'unguarded'));
+  const gr = await guarded(MWG.MessageWindow);
+  ok(gr.threw === 'a planted getter' && !gr.fed.includes('r-after'), `RED (the count outside a guard): the walk's throw CUTS THE REBUILD SHORT — the record after it never fed (${gr.fed.join(', ')})`, JSON.stringify(gr));
+  // (g) a TOP-LEVEL ARRAY and KEYS NAMED LIKE A PROTOTYPE's: weighed as any record (JSON makes `__proto__` an own key)
+  const protoRec = JSON.parse('{"__proto__": "abc", "hasOwnProperty": "de", "constructor": {"prototype": "f"}, "toString": ["gh"]}');
+  ok(HW.recordWeight(['ab', ['cd', { e: 'f' }]]) === 5 && HW.recordWeight(protoRec) === leafChars(protoRec) && leafChars(protoRec) === 8, `(g) r7407 (4): a top-level array (5) and keys named like a prototype's — __proto__, hasOwnProperty, constructor, toString — weigh their string leaves (${HW.recordWeight(protoRec)})`);
+  // (h) THE ROW's NUMBER-ONLY STRIPPING (src/memory-census.js historiesOf): a producer that put a name among the numbers never reaches the census
+  const named = { ...row, largest: [SECRET_ID, 5 * MB], conversations: SECRET_TITLE };
+  const hs = C.memoryCensus({ main, workers, smaps: sm, histories: named });
+  ok(hs.histories.largest.every((x) => typeof x === 'number') && typeof hs.histories.conversations === 'number' && ![C.bootLine(hs), JSON.stringify(hs.histories)].some((x) => x.includes(SECRET_ID) || x.includes(SECRET_TITLE)), `(h) r7407 (4): the census carries the row's NUMBERS only — a name handed among them is dropped (${JSON.stringify(hs.histories.largest)})`);
+  const CN = require(MW.write('src/memory-census.js', editAnchor(read('src/memory-census.js'), '.slice(0, 3).map(num)', '.slice(0, 3)', 'src/memory-census.js'), 'nostrip'));
+  const hr = CN.memoryCensus({ main, workers, smaps: sm, histories: named });
+  ok(JSON.stringify(hr.histories.largest).includes(SECRET_ID), `RED (the stripping removed): the name reaches the census row («${String(hr.histories.largest[0]).slice(0, 30)}»)`);
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
