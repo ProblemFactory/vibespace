@@ -348,7 +348,7 @@ async function ended(modPath, tag, { place = false } = {}) {
   ok(rel.onDisk && rel.fromHere === 2, `RED (the release's write: its temp and rename by fs.promises from this thread, unsynced) ⇒ ${rel.fromHere} writes from this thread`, rel);
   const fail = await ended(path.join(ROOT, BR_REL), 'end-fail', { place: true });
   ok(!fail.answered && fail.said === 1 && fail.rows === 0 && fail.left === 0, '③ a PLACED FAILED RECORD (a folder where it goes): keepEnded answers null, SAID «kept nothing», no stopped row listed, no writer entry left (no retry of a record it said it did not keep)', fail);
-  const cut = await ended(M.write(BR_REL, anchored(BRTXT, '  if (!landed) { try { storeWriter().forget(file); } catch { }', '  if (false) { try { storeWriter().forget(file); } catch { }', 'red-end-unsaid'), 'end-unsaid'), 'end-fail-red', { place: true });
+  const cut = await ended(M.write(BR_REL, anchored(BRTXT, /  if \(!landed\) \{ try \{ storeWriter\(\)\.forget\(file\); \} catch \{ \}(?= console\.warn\(`\[end\] )/, '  if (false) { try { storeWriter().forget(file); } catch { }', 'red-end-unsaid'), 'end-unsaid'), 'end-fail-red', { place: true });
   ok(cut.answered && cut.rows === 1 && !cut.onDisk, 'RED (the failed landing\'s road cut) ⇒ a stopped row listed with nothing on disk', cut);
 }
 
