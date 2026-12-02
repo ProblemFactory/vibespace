@@ -217,6 +217,7 @@ console.log('— THIS checkout: no commit of the bounded range, nor its head, ca
   const r = scanPass(REPO, GIT_ENV, bound);
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const at = bound ? `${bound.slice(0, 8)}..HEAD (from ${why})` : `HEAD (${why})`;
+  if (!bound) console.log(`  SKIP: the bounded range of this checkout — ${why} (a depth-1 clone); the head's own tree is judged in its place`);   // §75: a degraded read is named
   ok(`every one of the ${r.commits || 1} commit(s) of ${at} is marker-free — read by ${r.mode} in ${secs} s`, r.dirty.length === 0, r.dirty);
 }
 
