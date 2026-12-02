@@ -46,7 +46,11 @@ function parkWaitMs(n) {
  *  pacer's begin-call AND the pacer's SLEEPER (the closure begin-call starts) in its sleep, in the same profile, while the listing
  *  has hung past the probe's bound. A waiter alone may wait for a CONNECTION turn (the pacer's bound on calls in flight) behind
  *  calls hung on a dead network — no provider's limit, so today's verdicts stand for it. `boundMs`: an episode (from its first
- *  «limited» to the first alive verdict) believed this long; past it the strikes count again and the park's ladder takes over. */
+ *  «limited» to the first alive verdict) believed this long; past it the strikes count again and the park's ladder takes over.
+ *  主开发 r7823: both frames ALSO stand when the provider or the network FAILS calls fast (the pacer sleeps longer after errors):
+ *  the words promise nothing, and the episode's time counts toward the unreachable ceiling (a dead network is torn down no later
+ *  than without this rule); a wedged daemon whose queue shows both frames is held at most the bound — the bound is what
+ *  guarantees a wedge is still judged a wedge. */
 const LIMITED = Object.freeze({
   boundMs: 30 * 60e3,
   waiter: 'github.com/rclone/rclone/lib/pacer.(*Pacer).beginCall',   // the method: a call waits there for its turn
@@ -111,9 +115,12 @@ const WORDS = Object.freeze({
   // B-edbe «limited» (主開发 r7276 (4)): said ONCE an episode (the row keeps it while it lasts, cleared at the first alive verdict);
   // no For-you item — there is nothing for the person to do
   limited: {
-    en: 'storage busy at its provider — the provider is limiting requests, so listings are slow for some minutes (this usually follows many folders listed in a short time, such as a scan of the whole storage); kept connected, it comes back by itself',
-    zh: '存储在服务商处繁忙 — 服务商正在限制请求，列目录会慢上几分钟（这通常发生在短时间内列出了大量文件夹之后，例如扫描整个存储）；保持连接，会自行恢复',
-    ja: 'ストレージがプロバイダー側で混雑しています — プロバイダーがリクエストを制限しているため、数分間は一覧が遅くなります（短時間に多くのフォルダーを一覧した後、たとえばストレージ全体をスキャンした後によく起こります）。接続を維持し、自然に回復します',
+    // 主开发 r7823 (a): the two frames stand when the provider LIMITS requests and also when it or the network FAILS them fast (the
+    // pacer sleeps longer after errors too): the words say what is known — the provider slows or refuses, the mount waits — and
+    // promise no recovery
+    en: 'storage waiting on its provider — the provider is slowing down or refusing its requests, so listings wait (this follows many folders listed in a short time, or the provider or the network failing); kept connected',
+    zh: '存储在等待服务商 — 服务商正在放慢或拒绝它的请求，所以列目录在等待（短时间内列出大量文件夹之后，或服务商、网络出错时会这样）；保持连接',
+    ja: 'ストレージがプロバイダーを待っています — プロバイダーがリクエストを遅らせているか拒否しているため、一覧は待っています（短時間に多くのフォルダーを一覧した後、またはプロバイダーやネットワークの障害時に起こります）。接続は維持しています',
   },
   unreachable: {
     en: 'storage unreachable — its listing and a fresh check both got no answer; kept connected, re-checked every minute (disconnected after {min} min)',
@@ -237,7 +244,10 @@ function livenessStep(state, w, row) {
   if (limitedNow(s, w)) {
     return out('limited', 'limited by its provider: the daemon\'s pacer waits on it (a call in its begin-call, its sleeper asleep) — no strike counted', {
       blockMs: P.slowBlockMs, words: { key: 'limited', vars: {} }, strikes: { n: s.wedged, N: P.wedgedStrikes },
-      state: { ...s, silent: 0, slow: s.slow + 1, unreachableSince: 0, limitedSince: s.limitedSince || now } });
+      // 主开发 r7823 (b): the time «limited» stands COUNTS toward the ceiling that judges a storage unreachable — the same frames stand
+      // while a dead network fails calls fast: past the bound, a backend that still gives no answer is torn down at once (never
+      // a second half hour after the first)
+      state: { ...s, silent: 0, slow: s.slow + 1, unreachableSince: s.unreachableSince || now, limitedSince: s.limitedSince || now } });
   }
   if (backend === 'hung') {   // the listing AND a fresh process both got no answer: the storage is unreachable
     const since = s.unreachableSince || now;

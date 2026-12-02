@@ -153,6 +153,18 @@ ok(real.childS3 === false, '④ a drive CHILD reads its parent\'s row: no s3 fla
 console.log('⑤ controls');
 const MC = mutantCopies('mount-liveness', REPO);
 {
+  // 主开发 r7823 (b): the same frames while a DEAD network fails calls fast — the time «limited» stood counts toward the unreachable
+  // ceiling: past the bound, a backend that still gives no answer is torn down AT ONCE (no later than without «limited»);
+  // RED (the release's limited branch resetting the clock, in a copy): unreachable starts counting only then — a second half hour
+  const PZ = (waiter, sleeper, now, backend = 'skipped') => ({ ...W('ok', 'hung', backend, 0, now), pacer: { waiter, sleeper } }), B = L.LIMITED.boundMs;
+  const dead = (Lx) => run(Lx, [PZ(true, true, 1000), PZ(true, true, 1000 + B - 1), PZ(true, true, 1000 + B, 'hung')]);
+  const dd = dead(L), lsrcB = fs.readFileSync(path.join(REPO, 'src/mount-liveness.js'), 'utf8');
+  const LB = require(MC.write('src/mount-liveness.js', editAnchor(lsrcB, 'unreachableSince: s.unreachableSince || now, limitedSince: s.limitedSince || now', 'unreachableSince: 0, limitedSince: s.limitedSince || now', 'src/mount-liveness.js'), 'limclock')), rd = dead(LB);   // stale-pins: kept — the RED restores the release's reset of the clock
+  ok(dd[0].verdict === 'limited' && dd[0].state.unreachableSince === 1000 && dd[2].verdict === 'unreachable' && dd[2].teardown === true
+    && rd[2].verdict === 'unreachable' && !rd[2].teardown,
+    '⑤ r7823 (b): a DEAD network behind both frames: the time «limited» stood counts toward the unreachable ceiling — past the bound it is torn down at once; RED (the clock reset while limited, in a copy): not torn down for another half hour', JSON.stringify({ dd: dd.map((x) => [x.verdict, !!x.teardown]), rd: rd.map((x) => [x.verdict, !!x.teardown]) }));
+}
+{
   const src = fs.readFileSync(MOUNTS, 'utf8');
   const from = 'console.warn(LIVENESS.verdictLine(m.id, v, w));';
   ok(verdictOf(src.includes(from)), '⑤ the verdict-line anchor exists');

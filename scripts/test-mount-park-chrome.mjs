@@ -97,15 +97,15 @@ const openRemote = async () => {
 };
 const rowLine = (name) => evalJs(`(() => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === ${JSON.stringify(name)}); const e = r && r.querySelector('.mounts-errline'); return e ? e.textContent : null; })()`);
 const WORDS = {
-  en: { parked: 'trying again by itself at', foryou: 'tries again by itself at', door: 'is reconnecting by itself', head: 'Couldn’t connect:', limited: 'limiting requests', show: 'Show in Remote' },
-  zh: { parked: '自动重试', foryou: '自动重试', door: '正在自动重新连接', head: '连接失败:', limited: '限制请求', show: '' },
+  en: { parked: 'trying again by itself at', foryou: 'tries again by itself at', door: 'is reconnecting by itself', head: 'Couldn’t connect:', limited: 'slowing down or refusing its requests', show: 'Show in Remote' },
+  zh: { parked: '自动重试', foryou: '自动重试', door: '正在自动重新连接', head: '连接失败:', limited: '放慢或拒绝它的请求', show: '' },
 };
 // «limited» (⑥): a PLANT in the page's own answer — rclone available, ONE connected row coded liveness_limited and a control row not connected
 const LIMITED_PLANT = `(() => { const F = window.fetch; window.fetch = async function (input, init) { const r = await F.apply(this, arguments); try {
   const u = new URL(typeof input === 'string' ? input : input.url, location.href), m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
   if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !window.__vsLimitedPlant) return r;
   const j = await r.clone().json(); j.rcloneAvailable = true;
-  j.mounts = [{ id: 'vs-lim', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage busy at its provider', errorCode: 'liveness_limited', errorParams: {}, probe: { verdict: 'limited', strikes: 0 } },
+  j.mounts = [{ id: 'vs-lim', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage waiting on its provider', errorCode: 'liveness_limited', errorParams: {}, probe: { verdict: 'limited', strikes: 0 } },
     { id: 'vs-ctl', name: 'Drive', type: 'drive', desired: 'mounted', mounted: false, error: 'storage stopped answering', errorCode: 'liveness_dead', errorParams: { N: 2 } }];
   return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText, headers: r.headers }); } catch { return r; } }; })();`;
 

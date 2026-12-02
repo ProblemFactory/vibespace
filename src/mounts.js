@@ -2590,8 +2590,13 @@ class MountManager {
   /** Where this mount's rc socket lives (src/mount-argv.js rcSocketPath: a LOCAL per-user dir, never the data dir,
    *  never a network filesystem). → {path, dir, via} | {path: null, why}. */
   _rcSocketPick(m) {
-    return rcSocketPath({ id: m.id, dataDir: this.dataDir, xdgRuntimeDir: process.env.XDG_RUNTIME_DIR || '',
+    // 主开发 r7823 (c): kept for the daemon's life (its generation), never a statfs on the loop at each hung sweep
+    const gen = (this._mountGen && this._mountGen.get(m.id)) || 0, kept = (this._rcPicks = this._rcPicks || new Map()).get(m.id);
+    if (kept && kept.gen === gen) return kept.pick;
+    const pick = rcSocketPath({ id: m.id, dataDir: this.dataDir, xdgRuntimeDir: process.env.XDG_RUNTIME_DIR || '',
       uid: typeof process.getuid === 'function' ? process.getuid() : null, network: (d) => MountManager._onNetworkFs(d) });
+    this._rcPicks.set(m.id, { gen, pick });
+    return pick;
   }
 
   /** The rc socket for a NEW daemon, or null (the mount still spawns, without rc): the dir created 0700 and verified

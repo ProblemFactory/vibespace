@@ -572,7 +572,7 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const L1 = await scene(MM, 'lim', FOUR);
   ok(L1.seen.every((x) => x.verdict === 'limited' && !x.parked && x.blocked && x.code === 'liveness_limited' && x.strikes === 0) && L1.n.teardowns === 0 && L1.parks === 0,
     `(L1) limited by the provider: ${V(L1)} — no strike counted, no teardown, no park, the path blocked as for slow (no reader of the hub waits inside the queue)`);
-  ok(L1.said.length === 1 && L1.n.notifies === 1 && /limiting requests/.test(L1.seen[3].error) && /many folders listed in a short time/.test(L1.seen[3].error),
+  ok(L1.said.length === 1 && L1.n.notifies === 1 && /slowing down or refusing its requests/.test(L1.seen[3].error) && /many folders listed in a short time/.test(L1.seen[3].error) && !/comes back by itself/.test(L1.seen[3].error),   // stale-pins: kept — a deliberate absence check (r7823 (a): no promise of recovery)
     `(L1) said ONCE an episode: the journal ${L1.said.length} line («${(L1.said[0] || '').slice(0, 120)}»), the row's words set once (${L1.n.notifies} change) and kept while it lasts: «${L1.seen[3].error.slice(0, 90)}…»`);
   const CUT = copyMM(anchored(MOUNTS_SRC, 'pacer = stacks.ok ? LIVENESS.pacerWitness(stacks.out) : null;', 'pacer = null;', 'the profile read for the pacer'), 'lim-cut');
   const R1 = await scene(CUT, 'lim-cut', FOUR);
