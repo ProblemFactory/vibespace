@@ -661,7 +661,9 @@ console.log('⑨ remove');
   // UNASSIGNED account — it could not go red for anything.
   const at4 = path.resolve(engDir) + path.sep;
   const left4 = require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync(null, { budgetMs: 10000, only: (s) => path.resolve(String(s.file)).startsWith(at4) }).left.map((x) => `NOT LANDED: ${x.name || '?'} ${path.relative(engDir, String(x.file || ''))} (${x.why})`);
-  for (const f of ['channels/adapters.json', 'channels/index.json', 'grants.json']) if (fs.existsSync(path.join(engDir, f))) fs.copyFileSync(path.join(engDir, f), path.join(d4, f));
+  // 2.369.429's proof (主开发 r7449 (A)): the index is copied WITH its own companion journal (the store's COMPANIONS: index.json →
+  // index-acts.ndjson) — since B-f37d A3 a removal writes one journal line, never index.json whole, so a row born by acts lives there
+  for (const f of ['channels/adapters.json', 'channels/index.json', 'channels/index-acts.ndjson', 'grants.json']) if (fs.existsSync(path.join(engDir, f))) fs.copyFileSync(path.join(engDir, f), path.join(d4, f));
   const eng4 = ENG4.create({ dataDir: d4, env: {}, now, broadcast: () => {}, integrations, fetch: v.fetchFn, log: quiet , ...FAST_PACE });
   engines.push(eng4);
   // item 7 (store-writer follow-up): THE REFERENCE CHECK — the copy's own reader (the patch removes only remove()'s call
