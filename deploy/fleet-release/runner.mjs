@@ -42,7 +42,10 @@ export function makeRun({ env, defaultTimeoutMs = 120000, graceMs = GRACE_MS, on
   const run = function run(program, args, { input = undefined, timeoutMs = defaultTimeoutMs, act = null } = {}) {
     if (!Array.isArray(args) || args.some((a) => typeof a !== 'string')) throw new Error('the seam takes an argument array');
     onAct(act || `${program} ${args[0] || ''}`.trim());
-    // the bound (our own child) runs the program; its LAST limit — past the program's timeout and grace — ends the bound itself
+    // the bound (our own child) runs the program; its LAST limit — past the program's timeout and grace — ends the bound itself.
+    // r7393 (7): that last limit (and the 64 MiB output cap) reach the BOUND only: the program it started may outlive it and finish
+    // its write after the command said STOPPED. The bound's own timers end the program first in every case but one it cannot
+    // signal (a child in uninterruptible sleep); such an outcome is read from the live object, never from the tool's exit.
     const r = spawnSync(process.execPath, [BOUND, String(timeoutMs), String(graceMs), program, ...args], { env, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe', 'pipe'], timeout: timeoutMs + graceMs + 10000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024, shell: false, windowsHide: true });
     let rep = null; try { rep = JSON.parse(String((r.output || [])[3] || '').trim() || 'null'); } catch { rep = null; }
     const timedOut = !!(rep && rep.timedOut) || !!(r.error && r.error.code === 'ETIMEDOUT');

@@ -34,7 +34,10 @@ module.exports = function fake(prog, argv) {
       if (all && state.helm4) fail('Error: unknown flag: --all');
       const BY = { '--deployed': ['deployed'], '--failed': ['failed'], '--pending': ['pending-install', 'pending-upgrade', 'pending-rollback'], '--superseded': ['superseded'], '--uninstalling': ['uninstalling'], '--uninstalled': ['uninstalled'] };
       const asked = Object.keys(BY).filter((f) => argv.includes(f)).flatMap((f) => BY[f]);
-      const shown = all ? null : asked.length ? asked : state.helm4 ? null : ['deployed', 'failed'];
+      // helm 3's --all is every status BUT «unknown» (pkg/action/list.go at v3.17.0: ListAll leaves ListUnknown out); helm 4's own
+      // default is every status, «unknown» included; no status flag asks for «unknown»
+      const ALL3 = ['deployed', 'failed', 'pending-install', 'pending-upgrade', 'pending-rollback', 'superseded', 'uninstalling', 'uninstalled'];
+      const shown = all ? ALL3 : asked.length ? asked : state.helm4 ? null : ['deployed', 'failed'];
       const max = flag('--max') !== undefined ? Number(flag('--max')) : (state.listCap || 256), off = Number(flag('--offset') || 0);
       const rows = Object.entries(state.releases).sort(([a], [b]) => a.localeCompare(b)).filter(([, r]) => !shown || shown.includes(r.status));
       return say(JSON.stringify(rows.slice(off, max > 0 ? off + max : undefined).map(([name, r]) => ({ name, namespace: 'fleet-users', status: r.status, chart: 'vibespace-user-0.2.0' }))));
@@ -55,7 +58,9 @@ module.exports = function fake(prog, argv) {
       if (f) {
         const st = fs.statSync(f), dst = fs.statSync(path.dirname(f));
         fs.appendFileSync(path.join(root, 'files.jsonl'), JSON.stringify({ file: f, mode: (st.mode & 0o777).toString(8), dirMode: (dst.mode & 0o777).toString(8) }) + '\n');
-        Object.assign(values, JSON.parse(fs.readFileSync(f, 'utf8')));
+        const handed = JSON.parse(fs.readFileSync(f, 'utf8'));
+        if (handed.podRelease && handed.podRelease.key) fs.appendFileSync(path.join(root, 'seen-keys.txt'), handed.podRelease.key + '\n');   // every seed handed, so a leg can look for it in any output
+        Object.assign(values, handed);
       }
       if (argv.includes('--dry-run=server')) {
         if (state.slowDry) { fs.writeFileSync(path.join(root, 'inflight-dry'), argv[1]); sleep(state.slowDry); }

@@ -24,17 +24,34 @@ export const LIST_STATUS_FLAGS = Object.freeze(['--deployed', '--failed', '--pen
  *  all results.» and «Pairing the '--max' flag with the '--offset' flag allows you to page through results.» — so the read pages,
  *  until a page comes back short, at most LIST_PAGES_MAX pages (a list that does not end is refused, never cut) */
 export const LIST_PAGE = 256, LIST_PAGES_MAX = 64;
-/** every release of the users' namespace → { ok, rows: [{ name, status }], words, interrupted } */
-export function readReleases(run, namespace, { page = LIST_PAGE } = {}) {
-  const rows = [];
+/** ONE paged list (the given status flags) → { ok, rows, words, interrupted }. r7393 (1): a name that comes TWICE across the
+ *  pages (the fleet changed during the read) refuses the read BY NAME — never two writes, never a raw error downstream */
+function pagedList(run, namespace, flags, page, what) {
+  const rows = [], seen = new Set();
   for (let p = 0; p < LIST_PAGES_MAX; p++) {
-    const r = run('helm', ['list', '-n', namespace, ...LIST_STATUS_FLAGS, '--max', String(page), '--offset', String(p * page), '-o', 'json'], { act: 'read the releases (helm list)' });
+    const r = run('helm', ['list', '-n', namespace, ...flags, '--max', String(page), '--offset', String(p * page), '-o', 'json'], { act: `read the releases (helm list, ${what})` });
     const got = json(r);
     if (!Array.isArray(got)) return { ok: false, rows: [], words: r.words, interrupted: r.interrupted };
-    rows.push(...got.filter((x) => x && typeof x.name === 'string').map((x) => ({ name: x.name, status: x.status })));
+    for (const x of got.filter((y) => y && typeof y.name === 'string')) {
+      if (seen.has(x.name)) return { ok: false, rows: [], words: `the list named ${P.shown(x.name)} twice across its pages (the fleet changed during the read) — read again` };
+      seen.add(x.name); rows.push({ name: x.name, status: x.status });
+    }
     if (got.length < page) return { ok: true, rows, words: r.words };
   }
   return { ok: false, rows: [], words: `the list did not end in ${LIST_PAGES_MAX} pages of ${page}` };
+}
+/** every release of the users' namespace → { ok, rows: [{ name, status }], words, interrupted }: every status asked BY NAME, then
+ *  the tool's OWN default list once more (r7393 (1)) — helm 4 lists every status by default, so a release whose status answers
+ *  to none of the six flags (helm's «unknown») is NAMED (its status refuses it downstream), never left out in silence; helm 3's
+ *  default (deployed or failed) adds nothing, and NO helm 3 list shows an «unknown» release: its --all set leaves it out
+ *  (pkg/action/list.go at v3.17.0, «const ListAll = ListDeployed | … | ListFailed», ListUnknown not among them) */
+export function readReleases(run, namespace, { page = LIST_PAGE } = {}) {
+  const asked = pagedList(run, namespace, LIST_STATUS_FLAGS, page, 'every status by name');
+  if (!asked.ok) return asked;
+  const own = pagedList(run, namespace, [], page, 'its own default');
+  if (!own.ok) return own;
+  const have = new Set(asked.rows.map((x) => x.name));
+  return { ok: true, rows: [...asked.rows, ...own.rows.filter((x) => !have.has(x.name))], words: asked.words };
 }
 /** ONE release's facts: its stored values (in memory only) and its Deployment */
 export function readFacts(run, namespace, row) {
@@ -65,7 +82,7 @@ export function podWords(pod) {
 /** what stands outside the releases, PRESENCE only (R2's objects: read, never written here) — true / false / null (unread) */
 export function readStanding(run, { namespace, serviceNs = 'rollout-system' }) {
   const has = (args, act) => { const r = run('kubectl', [...args, '-o', 'name'], { act, timeoutMs: 30000 }); if (r.ok) return true; return /not ?found/i.test(r.stderr) ? false : null; };
-  const svc = json(run('kubectl', ['get', 'deployment', 'releaser', '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }));
+  const svcRead = run('kubectl', ['get', 'deployment', 'releaser', '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }), svc = json(svcRead);
   return {
     record: has(['get', 'configmap', 'release-record', '-n', serviceNs], 'read the record'),
     code: has(['get', 'configmap', 'releaser-code', '-n', serviceNs], 'read the code'),
@@ -73,6 +90,8 @@ export function readStanding(run, { namespace, serviceNs = 'rollout-system' }) {
     binding: has(['get', 'rolebinding', 'fleet-release', '-n', namespace], 'read its binding'),
     policy: has(['get', 'validatingadmissionpolicy', 'fleet-release-only'], 'read the fence'),
     policyBinding: has(['get', 'validatingadmissionpolicybinding', 'fleet-release-only'], 'read the fence\'s binding'),
+    // the service's PRESENCE told apart as every other one (the R1 cure's scenes): «not found» is absent, a failed read is unread
+    service: svc ? true : !svcRead.ok && /not ?found/i.test(svcRead.stderr) ? false : null,
     serviceReplicas: svc && svc.spec && Number.isInteger(svc.spec.replicas) ? svc.spec.replicas : null,
   };
 }

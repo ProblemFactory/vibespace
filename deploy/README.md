@@ -606,8 +606,14 @@ NOW» is read again and printed.
   fence and the grant present, absent or not read (a read that failed or was refused is never «absent»). Read-only.
 - `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
   refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
-The commands read every release: the list asks each status by name (helm 3 shows only deployed and failed releases by default;
-helm 4 has no `--all`) and pages past the tool's 256-row cap. Every helm and kubectl call has a limit; a call that ignores the
+The commands read every release. helm 3 (its source at v3.17.0, cmd/helm/list.go): «By default, it lists only releases that are
+deployed or failed.», with a flag «all»; helm 4 (its documentation at 4.3.1): «By default, it lists all releases in any status.»,
+with no «all» flag. So the list asks the six status flags by name (`--deployed --failed --pending --superseded --uninstalling
+--uninstalled`, which both versions take), then the tool's own default list once more: on helm 4 that names a release in any
+other status (helm's «unknown»), which the plan refuses by its status. No helm 3 list shows an «unknown» release at all (its
+`--all` set leaves it out: pkg/action/list.go at v3.17.0). Both versions cap a list («By default, up to 256 items may be
+returned.», «Setting '--max' to 0 will not return all results.»), so the read pages with `--max` and `--offset`, and a release
+named twice across the pages (the fleet changed during the read) refuses the read by name. Every helm and kubectl call has a limit; a call that ignores the
 first end is ended hard after 5 s. An output closed under a command (a pager quit, `| head`) ends it through the closing block,
 said on the error stream.
 helm and kubectl run with a SHORT environment (PATH, HOME, KUBECONFIG, the proxy and locale names, XDG_* and HELM_*): a sign-in

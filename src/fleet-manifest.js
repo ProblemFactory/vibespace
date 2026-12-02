@@ -74,11 +74,15 @@ function secretRefsOf(lines) {
   return refs;
 }
 /** the CLAIM names a pod template's volumes name — `persistentVolumeClaim: { claimName: x }` (the chart's flow form) or the block
- *  form (主开发 r7313 M2: the home a workload mounts is a fact of the diff, never only «the pod template changes») */
+ *  form (主开发 r7313 M2: the home a workload mounts is a fact of the diff, never only «the pod template changes»). Each claim key
+ *  is COUNTED against the names read (r7393 (4)): a claim entry whose name the reader cannot read is «not read», never «no
+ *  claims». → { names, unread } */
 function claimsOf(lines) {
-  const out = new Set();
-  for (const m of lines.join('\n').matchAll(/(?:^|[\s{,])claimName:\s*["']?([^,"'}\s]+)["']?/gm)) out.add(m[1]);
-  return [...out].sort();
+  const text = lines.join('\n'), out = new Set();
+  const read = [...text.matchAll(/(?:^|[\s{,])claimName:\s*["']?([^,"'}\s]+)["']?/gm)];
+  for (const m of read) out.add(m[1]);
+  const keys = (text.match(/(?:^|[\s{,-])persistentVolumeClaim:/gm) || []).length;
+  return { names: [...out].sort(), unread: Math.max(0, keys - read.length) };
 }
 /** ONE object of a document → { kind, name, digest, keys?, specDigest?, templateDigest?, secretRefs?, claims? } or null (no kind / name) */
 function objectOf(lines) {
@@ -95,17 +99,19 @@ function objectOf(lines) {
     const si = keyIndex(lines, 'spec', 0), spec = si < 0 ? [] : blockAt(lines, si);
     const ti = keyIndex(spec, 'template', 2), tpl = ti < 0 ? [] : blockAt(spec, ti);
     const rest = ti < 0 ? spec : [...spec.slice(0, ti), ...spec.slice(ti + 1 + tpl.length)];
-    return { kind, name, digest: digestOf(lines.join('\n')), specDigest: digestOf(rest.join('\n')), templateDigest: digestOf(tpl.join('\n')), secretRefs: secretRefsOf(tpl), claims: claimsOf(tpl) };
+    const cl = claimsOf(tpl);
+    return { kind, name, digest: digestOf(lines.join('\n')), specDigest: digestOf(rest.join('\n')), templateDigest: digestOf(tpl.join('\n')), secretRefs: secretRefsOf(tpl), claims: cl.names, claimsUnread: cl.unread };
   }
   return { kind, name, digest: digestOf(lines.join('\n')) };
 }
 /** a stream's objects (a document with no kind or name is left out and COUNTED, never guessed; so is a SECOND object of one kind
- *  and name — the reader never chooses between two) → { objects, unread } */
+ *  and name — the reader never chooses between two — and a workload with a claim entry whose name could not be read, r7393 (4))
+ *  → { objects, unread } */
 function manifestObjects(text) {
   const objects = [], seen = new Set(); let unread = 0;
   for (const d of docsOf(text)) {
     const o = objectOf(d);
-    if (!o || seen.has(`${o.kind}/${o.name}`)) { unread++; continue; }
+    if (!o || seen.has(`${o.kind}/${o.name}`) || o.claimsUnread) { unread++; continue; }
     seen.add(`${o.kind}/${o.name}`); objects.push(o);
   }
   return { objects, unread };
@@ -144,15 +150,17 @@ function factsOf({ row, namespace, values, deployment }, classOf) {
   return f;
 }
 
-/** THE STATUS WORD of one release for the owner's status command (closed words; the target's id given): a fact unread first, then
- *  a newest revision not deployed (loud, with the owner's next step — r7313 S5), no road, the loud «pending template, NOT held»,
+/** THE STATUS WORD of one release for the owner's status command (closed words; the target's id given): a newest revision not
+ *  deployed first (loud, with the owner's next step — r7313 S5, r7393 (5)), then a fact unread, no road, the loud «pending template, NOT held»,
  *  staged and held, at the target, releasing, not staged. The facts that are unread and the revision's words come from the
  *  plan's own judgement (`unread`, `revision`, handed in). → { word, loud } */
 function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deployed' ? null : `its newest revision is ${st}`) } = {}) {
+  // r7393 (5): the revision's words FIRST, as the stage and the adopt say them — a pending install or an uninstalled release has no
+  // workload to read, and its true words are the revision's
+  const rw = typeof f.revisionStatus === 'string' && f.revisionStatus ? revision(f.revisionStatus) : null;
+  if (rw) return { word: rw, loud: true };
   const u = unread(f);
   if (u.length) return { word: `a fact unread: ${u.join(', ')}`, loud: true };
-  const rw = revision(f.revisionStatus);
-  if (rw) return { word: rw, loud: true };
   if (!f.overrideFile || !f.hasKey) return { word: 'no road (by hand)', loud: false };
   if (f.pendingTemplate && !f.paused) return { word: 'pending template, NOT held', loud: true };
   if (f.paused && f.pendingTemplate && f.builtFor === id) return { word: 'staged and held', loud: false };

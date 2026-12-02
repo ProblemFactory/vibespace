@@ -41,5 +41,5 @@ out(`target ${P.shown(o.id, 40)}: ${fleet.facts.length} release(s) in ${P.shown(
 for (const l of [...lines.filter((x) => x.loud), ...lines.filter((x) => !x.loud)]) out(l.text);
 const st = readStanding(run, { namespace: o.namespace }), w = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read');
 out(`THE FENCE: its policy ${w(st.policy)} · its binding ${w(st.policyBinding)}`);
-out(`THE GRANT: the access rule ${w(st.role)} · its binding ${w(st.binding)} · the service ${Number.isInteger(st.serviceReplicas) ? (st.serviceReplicas > 0 ? 'running' : 'at zero') : 'not read'}`);
+out(`THE GRANT: the access rule ${w(st.role)} · its binding ${w(st.binding)} · the service ${P.serviceWords(st)}`);
 for (const n of run.notes) out(n);

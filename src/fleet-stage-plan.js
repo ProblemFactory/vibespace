@@ -244,11 +244,22 @@ function adoptChoice(f) {
   if (unread.length) return { refused: `a fact unread: ${unread.join(', ')}` };
   if (r.kind !== 'Deployment') return { refused: `a workload not of the chart's kind (${shown(r.kind, 20)})` };
   if (!named(NAME_RE, r.deployment)) return { refused: 'its Deployment name is not a name' };
-  if (r.observedGeneration !== r.generation || (r.paused !== true && r.updatedReplicas !== r.replicas)) return { refused: 'its live workload is mid-rollout (a change not yet observed, or pods not yet updated): run again when it settles' };
-  if (r.adopted === true) return { skip: `already adopted — the live workload ${r.paused === true ? 'held' : 'running'}, its last change observed` };
-  if (r.overrideFile !== true) return { skip: 'no override file: it stays on the by-hand road' };
+  const moving = r.observedGeneration !== r.generation || (r.paused !== true && r.updatedReplicas !== r.replicas);
+  // r7393 (8), the lane's choice: an ADOPTED release is never written by the adopt — it is SKIPPED with its live state said (a
+  // person pressing «allow the restart» during the run leaves it mid-rollout), never a refusal of the whole run
+  if (r.adopted === true) return { skip: `already adopted — its live workload ${moving ? 'mid-rollout (a change not yet observed, or pods updating)' : r.paused === true ? 'held' : 'running'}: nothing written to it`, as: 'adopted' };
+  if (r.overrideFile !== true) return { skip: 'no override file: it stays on the by-hand road', as: 'byHand' };
+  // r7393 (3): a workload PAUSED BY HAND outside the road (its record holds no hold) is refused BEFORE any write
+  if (r.paused === true) return { refused: 'paused outside the road (held by hand while its record holds no hold): release it by hand, or adopt it by hand' };
+  if (moving) return { refused: 'its live workload is mid-rollout (a change not yet observed, or pods not yet updated): run again when it settles' };
   if (r.hasKey === true) return { refused: 'a key stands but the release is not adopted — rekey it (R2) or adopt it by hand' };
   return { act: 'adopt' };
+}
+/** THE ADOPT's CLOSING WORD (r7393 (2)): the adopted, the skipped and the by-hand releases BY NAME — never «every listed
+ *  release» when some were skipped or none was adopted */
+function adoptClosing({ adopted = [], skipped = [], byHand = [] } = {}) {
+  const names = (xs) => xs.map((n) => shown(n)).join(', ');
+  return `${adopted.length ? `ADOPTED ${adopted.length} release(s), each held with its road: ${names(adopted)}` : 'NOTHING ADOPTED'}${skipped.length ? `; skipped (already adopted): ${names(skipped)}` : ''}${byHand.length ? `; by hand (no override file): ${names(byHand)}` : ''}`;
 }
 /** THE ADOPT's READ-BACK (r7313 S3), from the LIVE workload read again after the act: held, its generation observed, nothing
  *  restarted, the record carrying the road — a fact not read is «not read», never «not held». → { ok, why } */
@@ -307,11 +318,13 @@ function planLines({ id, pre, acts }) {
   out.push(`afterwards: every listed release staged for ${shown(id, 40)} and HELD; each proving release rebuilt on it; nothing opened yet`);
   return out;
 }
+/** the release service in closed words: running · at zero · absent (its read answered «not found») · not read */
+const serviceWords = (x) => (x && x.service === false ? 'absent' : x && Number.isInteger(x.serviceReplicas) ? (x.serviceReplicas > 0 ? 'running' : 'at zero') : 'not read');
 /** THE CLOSING BLOCK (r6851 (3)): what stands, read back from the cluster at every exit — the runner hands the facts */
 function closingBlock(f) {
   const x = f || {}, yes = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read'), out = ['WHAT STANDS NOW:'];   // a presence never read is said so, never «absent»
   for (const r of x.releases || []) out.push(`  ${shown(r.release)}: ${r.paused ? 'held' : 'not held'}; template for ${named(ID_RE, r.builtFor) ? r.builtFor : 'no id'}`);
-  out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${Number.isInteger(x.serviceReplicas) ? (x.serviceReplicas > 0 ? 'running' : 'at zero') : 'not read'} · the target ${yes(x.target)}`);
+  out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${serviceWords(x)} · the target ${yes(x.target)}`);
   out.push(`  the fence ${yes(x.policy)} · its binding ${yes(x.policyBinding)}`);
   return out;
 }
@@ -319,5 +332,5 @@ function closingBlock(f) {
 /** the names of a release's facts that are not of their read type (the preflight's own judgement, for the status command) */
 const unreadOf = (r) => Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], (r || {})[f]));
 
-module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, unreadOf, revisionWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
-  ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk, adoptChoice, adoptReadBack };
+module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, unreadOf, revisionWords, serviceWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+  ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk, adoptChoice, adoptReadBack, adoptClosing };

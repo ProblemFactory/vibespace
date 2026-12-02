@@ -92,7 +92,7 @@ console.log('§4 the cure round (主开发 r7313)');
 {
   const dep = by(M.manifestObjects(STREAM()).objects, 'Deployment', 'vibespace-ada'), moved = by(M.manifestObjects(STREAM({ claim: 'home-bo' })).objects, 'Deployment', 'vibespace-ada');
   ok(JSON.stringify(dep.claims) === '["scratch-ada","vibespace-ada"]' && JSON.stringify(moved.claims) === '["home-bo","scratch-ada"]', 'M2: the claims a workload\'s template names — the chart\'s flow form and the block form, quotes off — kept apart from «the template changes»', { dep: dep.claims, moved: moved.claims });
-  const blindClaims = mutant(', claims: claimsOf(tpl) };', ' };', 'the claims not kept');
+  const blindClaims = mutant(', claims: cl.names, claimsUnread: cl.unread };', ' };', 'the claims not kept');
   ok(by(blindClaims.manifestObjects(STREAM({ claim: 'home-bo' })).objects, 'Deployment', 'vibespace-ada').claims === undefined, 'RED: a reader that keeps no claim starves the plan\'s refusal of its fact (the law above bites)');
   const names = (t) => { const m = M.manifestObjects(t); return JSON.stringify([m.unread, m.objects.map((x) => `${x.kind}/${x.name}:${x.digest}:${(x.keys || []).join('+')}`)]); };
   const crlf = STREAM().replace(/\n/g, '\r\n'), crOnly = STREAM().replace(/\n/g, '\r'), noLast = STREAM().replace(/\n$/, '');
@@ -108,8 +108,13 @@ console.log('§4 the cure round (主开发 r7313)');
   ok(by(oldFlow.manifestObjects(tricky).objects, 'Secret', 'q-ada').keys.includes('http'), 'RED: a reader that takes every «word:» as a key reads a URL value as a key (the law above bites)');
   const twice = STREAM() + ['---', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: vibespace-ada', 'data:', '  other: eA==', ''].join('\n');
   ok(M.manifestObjects(twice).unread === 2 && M.manifestObjects(twice).objects.length === 4, 'S7: a SECOND object of one kind and name is counted unread (the stage refuses it), never silently kept over the first');
-  const oneWins = mutant('    if (!o || seen.has(`${o.kind}/${o.name}`)) { unread++; continue; }', '    if (!o) { unread++; continue; }', 'two of one name kept');
+  const oneWins = mutant('    if (!o || seen.has(`${o.kind}/${o.name}`) || o.claimsUnread) { unread++; continue; }', '    if (!o || o.claimsUnread) { unread++; continue; }', 'two of one name kept');
   ok(oneWins.manifestObjects(twice).unread === 1, 'RED: a reader that keeps both hides the second from the unread count (the law above bites)');
+  // r7393 (4): a claim entry whose name cannot be read leaves the workload unread
+  const third = STREAM().replace('            readOnly: true\n', '            readOnly: true\n        - name: third\n          persistentVolumeClaim: { readOnly: true }\n'), tm = M.manifestObjects(third);
+  ok(tm.unread === 2 && !by(tm.objects, 'Deployment', 'vibespace-ada'), 'r7393 (4): a claim entry whose name the reader cannot read leaves the workload «not read» (counted unread: the stage refuses it) — never «no claims»', { unread: tm.unread, kinds: tm.objects.map((x) => x.kind) });
+  const countBlind = mutant('    if (!o || seen.has(`${o.kind}/${o.name}`) || o.claimsUnread) { unread++; continue; }', '    if (!o || seen.has(`${o.kind}/${o.name}`)) { unread++; continue; }', 'an unread claim read as none');
+  ok(countBlind.manifestObjects(third).unread === 1, 'RED: a reader that does not count the claim keys reads that workload as mounting fewer claims (the law above bites)');
   const dp = { kind: 'Deployment', metadata: { name: 'vibespace-ada', generation: 5 }, spec: { replicas: 1, paused: true, template: { metadata: { annotations: {} }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: 5, updatedReplicas: 1 } };
   const lost = M.factsOf({ row: { name: 'u-ada', status: 'deployed' }, namespace: 'fleet-users', values: null, deployment: dp }, P.classOf);
   ok(lost.adopted === null && lost.overrideFile === null && lost.hasKey === null && JSON.stringify(P.unreadOf(lost)) === '["adopted","hasKey","overrideFile"]', 'M1: stored values that were NOT read leave the presences NULL — never «not adopted», «an override file», «no key» — and the plan names them unread', P.unreadOf(lost));
@@ -122,6 +127,10 @@ console.log('§4 the cure round (主开发 r7313)');
   ok(P.unreadOf(tf).length === 0 && tf.hasKey === false && tf.overrideFile === true, 'RED: the form of the round\'s tip reads an unread values read as «not adopted, an override file, no key» — clean facts (the law above bites)', tf);
   const st = { release: 'u-ada', revisionStatus: 'failed', overrideFile: true, hasKey: true, paused: false, pendingTemplate: false, builtFor: '2026-12-a', replicas: 1, updatedReplicas: 1 };
   const loud = M.statusOf(st, '2026-12-a', { unread: () => [], revision: P.revisionWords });   // the revision's own words (a whole release's unread facts are §3's)
+  const pi = M.statusOf({ release: 'u-ada', revisionStatus: 'pending-install' }, '2026-12-a', { unread: P.unreadOf, revision: P.revisionWords });
+  ok(pi.loud && /pending-install — stored, maybe never applied/.test(pi.word), 'r7393 (5): the status says the revision\'s words FIRST, as the stage and the adopt do — a pending install has no workload to read, never «a fact unread»', pi);
+  const unreadFirst = mutant('  if (rw) return { word: rw, loud: true };\n', '', 'the revision said after the unread facts');
+  ok(/^a fact unread/.test(unreadFirst.statusOf({ release: 'u-ada', revisionStatus: 'pending-install' }, '2026-12-a', { unread: P.unreadOf, revision: P.revisionWords }).word), 'RED: a status that judges the unread facts first says «a fact unread» where the stage says the revision (the law above bites)');
   ok(loud.loud && /failed and is left behind .*roll it back/.test(loud.word) && M.statusOf({ ...st, revisionStatus: 'pending-upgrade' }, '2026-12-a', { revision: P.revisionWords }).loud && M.statusOf({ ...st, revisionStatus: 'deployed' }, '2026-12-a', { revision: P.revisionWords }).word === 'at the target', 'S5: a newest revision pending or failed is a LOUD status line with the owner\'s next step — never «at the target» over a revision left behind', loud);
 }
 report();
