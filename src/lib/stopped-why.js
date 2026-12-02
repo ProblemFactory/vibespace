@@ -40,12 +40,13 @@ export function stoppedWhyText(reason, row = null) {
     return t('Terminated by hand at {time}.', { time });
   }
   // B-0bd4 U2 (主开发 r7574 (b)): THE MAY-RUN MARK — not stopped: the keeper could not prove the CLI's process (no birth, or not read)
-  // and signalled nothing; the words agree with the writer sweep's refused Resume (src/writer-sweep.js SWEEP_BLOCK_KEY): look first
+  // and signalled nothing; the words agree with the writer sweep's refused Resume (src/writer-sweep.js SWEEP_BLOCK_KEY) and TEACH THE WAY
+  // (主开发 r7640 (1)): the machine, the pid, what a person runs there to see it and end it, then «press Resume again»
   if (reason === 'may-run') {
     const k = row && row.mayRun && typeof row.mayRun === 'object' ? row.mayRun : null;
     const machine = String((k && k.machine) || (row && row.host) || t('its machine'));
-    return k && k.pid ? t("Not stopped: pid {pid} on {machine} may still be running this conversation — if that pid is this conversation's agent CLI, end it on that machine, then press Resume.", { pid: String(k.pid), machine })
-      : t("Not stopped: this conversation's agent CLI may still be running on {machine} — if it is, end it on that machine, then press Resume.", { machine });
+    return k && k.pid ? t("Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -o args= -p {pid}» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.", { pid: String(k.pid), machine })
+      : t("Not stopped: this conversation's agent CLI may still be running on {machine} — on {machine}, find it among its processes (for example with «ps -ef») and end it there. Then press Resume again.", { machine });
   }
   return '';
 }

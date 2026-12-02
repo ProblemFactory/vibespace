@@ -228,8 +228,8 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   // r6722 (i): THE RESUME IS REFUSED, answerable where it appears — an unproven writer, or a birth not read now; a recycled pid is not ours
   const b1 = WS.sweepBlock({ swept: [], refused: [], unproven: ['33'] }, 'box-a'), b2 = WS.sweepBlock({ swept: [], refused: [{ pid: '44', why: 'unknown' }], unproven: [] }, 'box-a');
   const b3 = WS.sweepBlock({ swept: ['1'], refused: [{ pid: '22', why: 'pid-recycled' }], unproven: [] }, 'box-a');
-  ok(gateOf(b1) && b1.code === 'resume-writer-unproven' && b1.message === "Not resumed: pid 33 on box-a may still be writing this conversation — if that pid is this conversation's agent CLI, end it, then press Resume again." && b1.i18n.key === WS.SWEEP_BLOCK_KEY && gateOf(b2) && b2.i18n.params.pid === '44' && b3 === null,
-    `the sweep's refusal names the machine, the pid and what to do; a recycled pid or a swept writer refuses nothing (${b1 && b1.message})`);
+  ok(b1 && b1.code === 'resume-writer-unproven' && b1.message === "Not resumed: pid 33 on box-a may still be writing this conversation — on box-a, «ps -o args= -p 33» shows what it is, and if it is this conversation's agent CLI, «kill 33» ends it. Then press Resume again." && b1.i18n.key === WS.SWEEP_BLOCK_KEY && b2 && b2.i18n.params.pid === '44' && b3 === null,
+    `the sweep's refusal names the machine, the pid and what a person runs there to see it and end it (r7640 (1)); a recycled pid or a swept writer refuses nothing (${b1 && b1.message})`);
 }
 ok(gateOf(PI.legacyOnce('door-x', 77, () => { })) && PI.legacyOnce('door-x', 77, () => { }) === null, 'legacyOnce: ONE line per (door, pid)');
 const ww = PI.withheldWords('Alpha', 4321, '2026-10-08 19:00 UTC');

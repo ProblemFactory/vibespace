@@ -154,13 +154,16 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
 /** REFUSED:<pid>:<why> / UNPROVEN:<pid> lines → { refused: [{pid, why}], unproven: [pid] }, each said ONCE by name in the
  *  journal (the door: writer sweep). A pid-recycled pid is not ours any more — nothing of VibeSpace's holds the file; an
  *  `unknown` one (its birth not read now) and an UNPROVEN one (a record with no birth whose pid still answers) may be. */
+const pidOk = (s) => { const n = Number(s); return Number.isSafeInteger(n) && n > 0 && String(n) === s; };
 function parseRefused(stdout) {
   const refused = [], unproven = [];
   for (const line of String(stdout || '').split('\n')) {
-    const m = /^REFUSED:(\d+):([\w-]+)/.exec(line.trim());
-    if (m) refused.push({ pid: m[1], why: m[2] });
-    const l = /^UNPROVEN:(\d+)/.exec(line.trim());
-    if (l) unproven.push(l[1]);
+    // B-0bd4 U2 (主开发 r7640 (2)): a DEVICE's pid, bounded before any sentence or journal line — a positive safe integer only (a line
+    // naming another is dropped: its pid could not have answered the kill -0 / the keeper's look that printed it)
+    const m = /^REFUSED:(\d{1,16}):([\w-]{1,40})(?:\s|$)/.exec(line.trim());
+    if (m && pidOk(m[1])) refused.push({ pid: m[1], why: m[2] });
+    const l = /^UNPROVEN:(\d{1,16})(?:\s|$)/.exec(line.trim());
+    if (l && pidOk(l[1])) unproven.push(l[1]);
   }
   return { refused, unproven };
 }
@@ -170,7 +173,9 @@ function parseRefused(stdout) {
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 // U1 cure (the round's should): a birthless record's pid may since belong to ANOTHER program (the machine rebooted, the agent died):
 // the words ask the person to look before ending it — never «end it» of a pid that may be a stranger's
-const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still be writing this conversation — if that pid is this conversation's agent CLI, end it, then press Resume again.");
+// B-0bd4 U2 (主开发 r7640 (1)): the refusal TEACHES THE WAY — the machine, the pid, what a person runs there to see it and end it, then
+// «press Resume again» (the may-run row says the same tail: src/lib/stopped-why.js)
+const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -o args= -p {pid}» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.");
 function sweepBlock(r, machine) {
   const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown')?.pid;
   if (!pid) return null;

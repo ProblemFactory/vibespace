@@ -301,7 +301,7 @@ console.log('⑥ THE ONE END RECORD\'s contract (主开发 14:51Z): the one boun
   ok(ranked.stopReason === 'ended', 'AN END OUTRANKS A RESTART: a newer restart\'s copy of the same conversation never turns «ended» back into «a restart ended it»', ranked);
   // B-882d (主开发 r7701 (2)): the rank the copies' meeting reads is keepRank now (ended 2 > an exit after the vendor's error 1 > a restart 0) — the
   // defect built whole: no rank at all
-  const RK = "const keepRank = (m) => (m && m.stopReason === STOP_ENDED ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);";
+  const RK = "const keepRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);";   // B-0bd4 U2: the may-run mark ranks as an end
   if (src.split(RK).length !== 2) throw new Error('anchor missing: the rank');
   const MUTR = mutantCopies('end-record-rank', REPO).load('src/server/boot-restore.js', anchored(src, RK, 'const keepRank = () => 0;', 'no-rank'), 'no-rank');
   const unranked = ((await mk(MUTR, M3).stoppedSessions()).find((r) => r.backendSessionId === CIDR) || {});
@@ -399,7 +399,7 @@ console.log('⑦ who ended it toward an agent; the Resume-all offer (主开发 1
   const rows = [{ backend: 'claude', backendSessionId: 'x1', status: 'stopped', stopReason: 'ended', stoppedAt: 5, endedBy: { kind: 'person' } }, { backend: 'claude', backendSessionId: 'x2', status: 'stopped', stopReason: 'dead-socket-at-boot', stoppedAt: 6 }];
   const lay = fs.readFileSync(path.join(REPO, 'src/lib/layout.js'), 'utf8');
   ok(SW.stoppedReasonFor('claude', 'x1', rows) === 'ended' && SW.stoppedReasonFor('claude', 'x2', rows) === 'dead-socket-at-boot' && !!SW.stoppedWhyFor('claude', 'x1', rows)
-    && lay.includes("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended');") && lay.includes("    if (stopped.length < 2) return;   // nothing left, or one window: no offer") && lay.includes("const ended = stopped.filter((d) => reasonOf(d) === 'dead-socket-at-boot' && !pooled(d)).length,"),   /* B-87fd r5961: a pool's restart is counted apart (⑧) */
+    && lay.includes("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended' && reasonOf(d) !== 'may-run');") && lay.includes("    if (stopped.length < 2) return;   // nothing left, or one window: no offer") && lay.includes("const ended = stopped.filter((d) => reasonOf(d) === 'dead-socket-at-boot' && !pooled(d)).length,"),   /* B-87fd r5961: a pool's restart is counted apart (⑧) */
     'MUST 4 the Resume-all offer reads the REASON (stoppedReasonFor): an ended conversation is never offered, and «stopped because the process ended while the server was down» counts only a restart\'s — though both carry a sentence', null);
 }
 

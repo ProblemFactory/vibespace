@@ -1912,7 +1912,7 @@ class LayoutManager {
     // lane end-obeys-verdict (主开发's must 4): the offer is for what a RESTART interrupted — a conversation a person or an agent
     // ENDED on purpose is never in it, and the «process ended while the server was down» count reads the REASON, never any sentence
     const reasonOf = (d) => stoppedReasonFor(d.opts?.backend, d.opts?.backendSessionId || d.sessionId, this.app.sidebar?._allSessions);
-    stopped = stopped.filter((d) => reasonOf(d) !== 'ended');
+    stopped = stopped.filter((d) => reasonOf(d) !== 'ended' && reasonOf(d) !== 'may-run');   // B-0bd4 U2 (r7574 (b) (2)): a may-run mark is never offered either
     if (stopped.length < 2) return;   // nothing left, or one window: no offer — armed on the count AFTER the filter (the caller's ≥ 2 rule)
     // WHY (lane dead-socket-keeps-chat-meta): the ones a boot kept stopped because their process ended while it was down
     const pooled = (d) => stoppedByPoolFor(d.opts?.backend, d.opts?.backendSessionId || d.sessionId, this.app.sidebar?._allSessions);   // B-87fd r5961: the pool's restart, the server up
