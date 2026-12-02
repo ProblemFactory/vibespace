@@ -1327,7 +1327,13 @@
    "region": "## INDEX",
    "lines": 460,
    "sha256": "933d9f16b1dda84f9abbaa3fc9788791c5f5dbc8599d8d293bdd31c3b460ca70",
-   "retired": [],
+   "retired": [
+    {
+     "head": "b73c32cb66",
+     "why": "lane bl-tests-a, the account-names hygiene (主开发 r7645): an account's display name in this line's first 48 characters made up — a RENAME: the old row retired, the same line written with the made-up name",
+     "at": "2026-12-02"
+    }
+   ],
    "rows": [
     "1f6d03fd87:1e2318276b",
     "d98b5bae28:b792796736",

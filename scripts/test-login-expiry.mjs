@@ -92,7 +92,7 @@ console.log('— §1a the usage bearer law, by shape');
     try {
       const am = new AM({ dataDir: dir, platform: 'linux' });
       const put = (name, rec) => { const id = am.createSubscription({ name }).id; fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), JSON.stringify({ claudeAiOauth: rec }), { mode: 0o600 }); return id; };
-      const l = put('acct-1', loginRec), s = put('acct-2', setupRec);
+      const l = put('acct-000000000100', loginRec), s = put('acct-000000000101', setupRec);
       return { loginOk: le.usageBearerOk(loginRec), loginTok: am.usageToken(l) === loginRec.accessToken, loginRef: am.usageTokenRefusal(l), setupOk: le.usageBearerOk(setupRec), setupTok: am.usageToken(s), setupRef: am.usageTokenRefusal(s) };
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   };
@@ -246,7 +246,7 @@ console.log('— §3 pool decisions');
   console.log('— §3b round 2: which wall, and the escape scraps');
   const spent5 = { fiveHour: { utilization: 0.999, resetsAt: S + 3600 }, sevenDay: { utilization: 0.1, resetsAt: S + 5 * D }, scopedWeekly: [] };
   const soft5 = { fiveHour: { utilization: 0.93, resetsAt: S + 1800 }, sevenDay: { utilization: 0.1, resetsAt: S + 5 * D }, scopedWeekly: [] };
-  const m4 = [{ id: 'a', name: 'Cur' }, { id: 'q1', name: 'Quota1' }, { id: 'q2', name: 'Quota2' }, { id: 'x', name: 'X' }];
+  const m4 = [{ id: 'a', name: 'Account R1' }, { id: 'q1', name: 'Account Q1' }, { id: 'q2', name: 'Account Q2' }, { id: 'x', name: 'X' }];
   const dec4 = (caches, logins, opts = {}) => decidePoolSwitch({
     currentId: 'a', members: m4, nowSec: S, explain: true,
     readCache: (id) => caches[id] ?? null,
@@ -315,8 +315,8 @@ console.log('— §3 pool decisions');
   // the only one the notice could not name. Repeats once per hour, per pool.
   console.log('— §3d round 3: the notice a stuck pool actually prints');
   {
-    const say = (d, currentName = 'Cur') => poolBlockedNotice(d, { poolName: 'P', currentName });
-    const m2 = [{ id: 'a', name: 'Cur' }, { id: 'q1', name: 'Quota1' }];
+    const say = (d, currentName = 'Account R1') => poolBlockedNotice(d, { poolName: 'P', currentName });
+    const m2 = [{ id: 'a', name: 'Account R1' }, { id: 'q1', name: 'Account Q1' }];
     const dec2 = (caches, logins, ms = m2) => decidePoolSwitch({
       currentId: 'a', members: ms, nowSec: S, explain: true,
       readCache: (id) => caches[id] ?? null,
@@ -327,16 +327,16 @@ console.log('— §3 pool decisions');
     const a1 = dec2({ a: healthy, q1: spent5 }, { a: L.expired, q1: L.ok });
     const s1 = say(a1);
     ck('(a) current login expired + a quota-dead sibling ⇒ still a blocked notice', a1.to === null && verdictOf(s1.startsWith('Pool "P": ')));
-    ck('...it NAMES the account the user must act on', gateOf(s1.includes('Cur')) && verdictOf(/Re-login Cur in Manage Agents\./.test(s1)));
-    ck('...it says the LOGIN died, not that a quota bucket is spent', gateOf(s1.includes("Cur's login session expired")) && !/spent: login/.test(s1));
+    ck('...it NAMES the account the user must act on', gateOf(s1.includes('Account R1')) && verdictOf(/Re-login Account R1 in Manage Agents\./.test(s1)));
+    ck('...it says the LOGIN died, not that a quota bucket is spent', gateOf(s1.includes("Account R1's login session expired")) && !/spent: login/.test(s1));
     ck('...and it never prescribes the quota remedy for a wall that no window can clear', !/until a window resets/.test(s1) && !/out of quota/.test(s1));
     ck('...nor claims a quota fact about a member sitting at 90% (the buckets are simply not the wall)', !/still available/.test(s1));
     // (b) the wiped shape with no usage cache at all
     const s2 = say(dec2({ a: null, q1: spent5 }, { a: L.out, q1: L.ok }));
-    ck('(b) a SIGNED-OUT current member with no usage data says signed out + re-login', gateOf(s2.includes("Cur's login is signed out")) && gateOf(/Re-login Cur in Manage Agents\./.test(s2)) && !/window resets/.test(s2));
+    ck('(b) a SIGNED-OUT current member with no usage data says signed out + re-login', gateOf(s2.includes("Account R1's login is signed out")) && gateOf(/Re-login Account R1 in Manage Agents\./.test(s2)) && !/window resets/.test(s2));
     // (c) the pool has no other member at all
-    const s3 = say(dec2({ a: healthy }, { a: L.expired }, [{ id: 'a', name: 'Cur' }]));
-    ck('(c) a one-member pool whose login died gets the same honest sentence', gateOf(s3.includes("Cur's login session expired")) && gateOf(/Re-login Cur in Manage Agents\./.test(s3)) && !/spent: login/.test(s3));
+    const s3 = say(dec2({ a: healthy }, { a: L.expired }, [{ id: 'a', name: 'Account R1' }]));
+    ck('(c) a one-member pool whose login died gets the same honest sentence', gateOf(s3.includes("Account R1's login session expired")) && gateOf(/Re-login Account R1 in Manage Agents\./.test(s3)) && !/spent: login/.test(s3));
     // (d) BOTH walls on the current member: the quota fact is a side note, and
     // it is only said when it is true.
     const s4 = say(dec2({ a: spent5, q1: spent5 }, { a: L.expired, q1: L.ok }));
@@ -345,17 +345,17 @@ console.log('— §3 pool decisions');
     // `why` is about the current member here, so the others must still be
     // named or the only notice that mentions them drops them.
     const s5 = say(dec2({ a: healthy, q1: healthy }, { a: L.expired, q1: L.out }));
-    ck('(e) a sibling that ALSO needs a re-login is still named when the current login is the headline', gateOf(/Also needing a re-login: Quota1 \(signed out\)\./.test(s5)) && verdictOf(/Cur's login session expired/.test(s5)));
+    ck('(e) a sibling that ALSO needs a re-login is still named when the current login is the headline', gateOf(/Also needing a re-login: Account Q1 \(signed out\)\./.test(s5)) && verdictOf(/Account R1's login session expired/.test(s5)));
 
     // NEGATIVE CONTROLS — every sentence that was already right stays right.
     const quotaOnly = say(dec2({ a: spent5, q1: spent5 }, null));
     ck('NEGATIVE CONTROL: a pure QUOTA wall keeps the shipped sentence verbatim',
       // (lane pool-silent-members R2: the sibling that is ALSO out of quota is NAMED with its spent bucket — it used to be a count)
-      quotaOnly === `Pool "P": no member can serve it — Cur is spent: 5h 0% (still available: 7d 90%). Out of quota: Quota1 (5h 0% until ${new Date((S + 3600) * 1000).toISOString().slice(11, 19)}Z). Conversations on it will hit a limit until a window resets, you add a member, or you move them off the pool.`, quotaOnly);
+      quotaOnly === `Pool "P": no member can serve it — Account R1 is spent: 5h 0% (still available: 7d 90%). Out of quota: Account Q1 (5h 0% until ${new Date((S + 3600) * 1000).toISOString().slice(11, 19)}Z). Conversations on it will hit a limit until a window resets, you add a member, or you move them off the pool.`, quotaOnly);
     const otherLogins = say(dec2({ a: spent5, q1: healthy }, { a: L.ok, q1: L.expired }));
     ck("NEGATIVE CONTROL: 'all-logins-expired' with a HEALTHY current login is unchanged (round 2's sentence)",
-      otherLogins === 'Pool "P": no member can take it — Quota1 (login expired). Re-login those accounts in Manage Agents.');
-    ck('NEGATIVE CONTROL: ...and it does not drag the current member into a wall it is not part of', !/Cur/.test(otherLogins));
+      otherLogins === 'Pool "P": no member can take it — Account Q1 (login expired). Re-login those accounts in Manage Agents.');
+    ck('NEGATIVE CONTROL: ...and it does not drag the current member into a wall it is not part of', !/Account R1/.test(otherLogins));
     const m3 = [...m2, { id: 'x', name: 'X' }];
     const mixedQuota = say(dec2({ a: spent5, q1: spent5, x: healthy }, { a: L.ok, q1: L.ok, x: L.expired }, m3));
     ck("NEGATIVE CONTROL: the round-2 MIXED wall (quota emptied the list, one login also dead) still says both halves",
@@ -392,12 +392,12 @@ console.log('— §3c the pool row summarises the pool');
       fs.writeFileSync(path.join(d, '.credentials.json'), JSON.stringify({ claudeAiOauth: { ...(wiped ? WIPED_S : LIVE_S), refreshTokenExpiresAt: exp } }));
       accounts.push({ id, name, type: 'subscription', backend: 'claude' });
     }
-    accounts.push({ id: 'pool-1', name: 'Pool', type: 'pooled', backend: 'claude', members, auto: true, hot: true });
+    accounts.push({ id: 'pool-000000000100', name: 'Pool one', type: 'pooled', backend: 'claude', members, auto: true, hot: true });
     fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify({ version: 1, accounts }));
-    fs.symlinkSync(path.join(dir, 'subs', current), path.join(dir, 'subs', 'pool-1'));
+    fs.symlinkSync(path.join(dir, 'subs', current), path.join(dir, 'subs', 'pool-000000000100'));
     const am = new AccountManager({ dataDir: dir, platform: 'linux' });
     await am.displaySettled();   // B-360d: the list answers from the facts read off the loop — the ONE seam
-    return { am, dir, row: () => am.list().accounts.find((a) => a.id === 'pool-1') };
+    return { am, dir, row: () => am.list().accounts.find((a) => a.id === 'pool-000000000100') };
   };
   const cleanup = [];
   // THE MEASURED SHAPE: this instance's only pool is implicit (members:null)
@@ -407,53 +407,53 @@ console.log('— §3c the pool row summarises the pool');
   // offered to re-login it, and MASKED the one warning that mattered.
   {
     const s = await buildStore([
-      ['sub-fish', 'Fish Max', RNOW - 15 * H, true],
-      ['sub-nat', 'Natural Max', RNOW - 700 * H, true],
-      ['sub-pf', 'ProblemFactory Max', RNOW + 9 * 24 * H],
-      ['sub-pers', 'Personal Max', RNOW - 116 * H, true],
-      ['sub-bs', 'B-Stack Max', RNOW + 16 * H],
-      ['sub-pandy', 'userP', RNOW + 12 * 24 * H],
-    ], { members: null, current: 'sub-bs' });
+      ['sub-000000000112', 'Account F', RNOW - 15 * H, true],
+      ['sub-00000000011c', 'Account N', RNOW - 700 * H, true],
+      ['sub-000000000126', 'Account P', RNOW + 9 * 24 * H],
+      ['sub-000000000127', 'Account P-01', RNOW - 116 * H, true],
+      ['sub-000000000109', 'Account B', RNOW + 16 * H],
+      ['sub-000000000145', 'Account Q', RNOW + 12 * 24 * H],
+    ], { members: null, current: 'sub-000000000109' });
     cleanup.push(s.dir);
     const ls = s.row().loginState;
     ck('IMPLICIT pool: three signed-out non-members + one expiring CURRENT target ⇒ the row reads EXPIRING', ls.state === 'expiring');
-    ck('...and names the member that earned it — the one the pool actually routes to', ls.worstId === 'sub-bs' && ls.worstName === 'B-Stack Max');
-    ck('...over exactly the routing candidates, no signed-out passengers', ls.members.map((m) => m.name).sort().join() === 'B-Stack Max,ProblemFactory Max,userP');
+    ck('...and names the member that earned it — the one the pool actually routes to', ls.worstId === 'sub-000000000109' && ls.worstName === 'Account B');
+    ck('...over exactly the routing candidates, no signed-out passengers', ls.members.map((m) => m.name).sort().join() === 'Account B,Account P,Account Q');
     ck('...which is exactly poolMembers() (membership for an implicit pool has ONE definition)',
-      ls.members.map((m) => m.id).sort().join() === s.am.poolMembers('pool-1').map((m) => m.id).sort().join());
+      ls.members.map((m) => m.id).sort().join() === s.am.poolMembers('pool-000000000100').map((m) => m.id).sort().join());
   }
   // The current link target counts even after ITS login dies — the pool is
   // pointed at it, so it is the pool's problem however it got there.
   {
     const s = await buildStore([
-      ['sub-out', 'Wiped Max', RNOW - 700 * H, true],
-      ['sub-ok', 'Good Max', RNOW + 9 * 24 * H],
-    ], { members: null, current: 'sub-out' });
+      ['sub-000000000123', 'Account W', RNOW - 700 * H, true],
+      ['sub-000000000120', 'Account G', RNOW + 9 * 24 * H],
+    ], { members: null, current: 'sub-000000000123' });
     cleanup.push(s.dir);
     const ls = s.row().loginState;
-    ck("the CURRENT target's dead login is always the pool's finding, member list or not", ls.state === 'logged-out' && ls.worstId === 'sub-out');
-    ck('...and it does not evict the healthy members from the summary', verdictOf(ls.members.some((m) => m.id === 'sub-ok')));
+    ck("the CURRENT target's dead login is always the pool's finding, member list or not", ls.state === 'logged-out' && ls.worstId === 'sub-000000000123');
+    ck('...and it does not evict the healthy members from the summary', verdictOf(ls.members.some((m) => m.id === 'sub-000000000120')));
   }
   // NEGATIVE CONTROL: an EXPLICIT list is a different question — the user
   // NAMED those accounts, so a signed-out one IS the pool's finding.
   {
     const s = await buildStore([
-      ['sub-out', 'Wiped Max', RNOW - 700 * H, true],
-      ['sub-ok', 'Good Max', RNOW + 9 * 24 * H],
-      ['sub-other', 'Not A Member', RNOW - 700 * H, true],
-    ], { members: ['sub-out', 'sub-ok'], current: 'sub-ok' });
+      ['sub-000000000123', 'Account W', RNOW - 700 * H, true],
+      ['sub-000000000120', 'Account G', RNOW + 9 * 24 * H],
+      ['sub-000000000122', 'Not A Member', RNOW - 700 * H, true],
+    ], { members: ['sub-000000000123', 'sub-000000000120'], current: 'sub-000000000120' });
     cleanup.push(s.dir);
     const ls = s.row().loginState;
-    ck('NEGATIVE CONTROL: an EXPLICIT member list still reports its signed-out member (the user named it)', ls.state === 'logged-out' && ls.worstId === 'sub-out');
-    ck('...and still only over the declared list, never every subscription in the store', !ls.members.some((m) => m.id === 'sub-other'));
+    ck('NEGATIVE CONTROL: an EXPLICIT member list still reports its signed-out member (the user named it)', ls.state === 'logged-out' && ls.worstId === 'sub-000000000123');
+    ck('...and still only over the declared list, never every subscription in the store', !ls.members.some((m) => m.id === 'sub-000000000122'));
   }
   // NEGATIVE CONTROL: a fully healthy implicit pool says nothing at all.
   {
     const s = await buildStore([
-      ['sub-a', 'A', RNOW + 9 * 24 * H],
-      ['sub-b', 'B', RNOW + 12 * 24 * H],
-      ['sub-dead', 'Long Gone', RNOW - 700 * H, true],
-    ], { members: null, current: 'sub-a' });
+      ['sub-000000000104', 'A', RNOW + 9 * 24 * H],
+      ['sub-000000000108', 'B', RNOW + 12 * 24 * H],
+      ['sub-00000000010f', 'Long Gone', RNOW - 700 * H, true],
+    ], { members: null, current: 'sub-000000000104' });
     cleanup.push(s.dir);
     const ls = s.row().loginState;
     ck('NEGATIVE CONTROL: a healthy implicit pool draws NO chip, whatever else is signed out in the store', ls.state === 'ok');
@@ -471,7 +471,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
   let exp = NOW + 40 * H;          // the member's login deadline
   const filed = [];                 // every inbox item the watcher tried to file
   const accounts = {
-    list: () => ({ accounts: [{ id: 'sub-1', name: 'Work Max', type: 'subscription', backend: 'claude' }] }),
+    list: () => ({ accounts: [{ id: 'sub-000000000101', name: 'Account K', type: 'subscription', backend: 'claude' }] }),
     decisionLoginStateOf: (id, t) => loginState(creds({ ...LIVE, refreshTokenExpiresAt: exp }), t || clock),
   };
   const userTodos = { add: (key, item) => { filed.push({ key, ...item }); return item; } };
@@ -482,7 +482,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
   ck('40 h out: silent (nothing to say yet)', filed.length === 0);
   clock = exp - 20 * H; w.sweep();
   ck('inside 24 h: ONE item, urgency normal', filed.length === 1 && filed[0].urgency === 'normal');
-  ck('...naming the account and the expiry time (the two facts the user needs)', gateOf(/Work Max/.test(filed[0].text)) && gateOf(/re-login/i.test(filed[0].text)) && verdictOf(filed[0].text.includes(new Date(exp).toISOString().slice(0, 10))));
+  ck('...naming the account and the expiry time (the two facts the user needs)', gateOf(/Account K/.test(filed[0].text)) && gateOf(/re-login/i.test(filed[0].text)) && verdictOf(filed[0].text.includes(new Date(exp).toISOString().slice(0, 10))));
   ck('...into the accounts inbox bucket, labelled for the panel', filed[0].key === 'accounts' && filed[0].sessionName === 'Manage Agents');
   clock += 30 * MIN; w.sweep(); w.sweep();
   ck('ONCE per threshold: three more sweeps inside the same window file nothing', filed.length === 1);
@@ -509,9 +509,9 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
   const w3 = mk();
   w3.sweep();
   ck('NEGATIVE CONTROL: a re-logged-in member emits nothing', filed.length === 3);
-  ck('...and its ledger row is dropped, not kept forever', !w3.ledger()['sub-1']);
+  ck('...and its ledger row is dropped, not kept forever', !w3.ledger()['sub-000000000101']);
   clock = exp - 3 * H; w3.sweep();
-  ck('...and the ladder RE-ARMS for the NEW deadline (silence is per-login, not per-account)', filed.length === 4 && verdictOf(/Work Max/.test(filed[3].text)));
+  ck('...and the ladder RE-ARMS for the NEW deadline (silence is per-login, not per-account)', filed.length === 4 && verdictOf(/Account K/.test(filed[3].text)));
 
   // SKIPPED RUNG: a server that was off across the 24 h mark must not file a
   // stale "expires in 24 h" — the most urgent rung fires, the rest are done.
@@ -532,7 +532,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
   const w5 = watch.create({ accounts, dataDir: dataDir3, now: () => clock, log: () => {},
     userTodos: { add: (k, i) => { if (refuse) throw new Error('this session already has 20 open items'); filed3.push(i); } } });
   w5.sweep();
-  ck('a REFUSED inbox write is not silently marked sent', filed3.length === 0 && !w5.ledger()['sub-1']);
+  ck('a REFUSED inbox write is not silently marked sent', filed3.length === 0 && !w5.ledger()['sub-000000000101']);
   refuse = false; w5.sweep();
   ck('...so the next sweep files it', filed3.length === 1);
 
@@ -551,16 +551,16 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
   console.log('— §4b round 2: a login that died before we were watching');
   {
     const wiped = (exp) => creds({ accessToken: '', refreshToken: '', expiresAt: 0, refreshTokenExpiresAt: exp, scopes: ['user:inference'] });
-    const deaths = { 'sub-fresh': NOW - 15 * H, 'sub-old': NOW - 116 * H, 'sub-ancient': NOW - 700 * H };
+    const deaths = { 'sub-000000000114': NOW - 15 * H, 'sub-000000000121': NOW - 116 * H, 'sub-000000000105': NOW - 700 * H };
     const rows = Object.keys(deaths).map((id) => ({ id, name: id, type: 'subscription', backend: 'claude' }));
     const acct = { list: () => ({ accounts: rows }), decisionLoginStateOf: (id, t) => loginState(wiped(deaths[id]), t) };
     const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lew4-'));
     const filed4 = [];
     const w6 = watch.create({ accounts: acct, userTodos: { add: (k, i) => filed4.push({ k, ...i }) }, dataDir: dir4, now: () => NOW, log: () => {} });
     w6.sweep();
-    ck('FIRST SWEEP of a fresh ledger: only the RECENT death speaks (round 1 filed all three as urgent)', filed4.length === 1 && verdictOf(/sub-fresh/.test(filed4[0].text)));
+    ck('FIRST SWEEP of a fresh ledger: only the RECENT death speaks (round 1 filed all three as urgent)', filed4.length === 1 && verdictOf(/sub-000000000114/.test(filed4[0].text)));
     ck('...and it is still urgent — the gate is about age, not about caring less', filed4[0].urgency === 'urgent');
-    ck('...the pre-existing ones are RECORDED as done, so they never surface later either', verdictOf(['sub-old', 'sub-ancient'].every((id) => (w6.ledger()[id]?.sent || []).includes('expired'))));
+    ck('...the pre-existing ones are RECORDED as done, so they never surface later either', verdictOf(['sub-000000000121', 'sub-000000000105'].every((id) => (w6.ledger()[id]?.sent || []).includes('expired'))));
     w6.sweep(); w6.sweep();
     ck('...and further sweeps stay silent', filed4.length === 1);
     await w6.whenWritten();   // B-0248 unit 5: written on the store writer's thread
@@ -568,16 +568,16 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
 
     // NEGATIVE CONTROL 1: a login that dies AFTER we started watching is one
     // WE missed (server was off) — reporting that is the whole promise.
-    const later = { 'sub-later': NOW + 40 * H };
+    const later = { 'sub-000000000119': NOW + 40 * H };
     const dir5 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lew5-'));
     const filed5 = [];
     let clock5 = NOW;
     const w7 = watch.create({
-      accounts: { list: () => ({ accounts: [{ id: 'sub-later', name: 'Later', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(later[id]), t) },
+      accounts: { list: () => ({ accounts: [{ id: 'sub-000000000119', name: 'Account L1', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(later[id]), t) },
       userTodos: { add: (k, i) => filed5.push(i) }, dataDir: dir5, now: () => clock5, log: () => {},
     });
     w7.sweep();                                  // ledger born here, deadline 40 h out
-    clock5 = later['sub-later'] + 200 * H;       // server was off for the whole ladder AND 200 h past the death
+    clock5 = later['sub-000000000119'] + 200 * H;       // server was off for the whole ladder AND 200 h past the death
     w7.sweep();
     ck('NEGATIVE CONTROL: a death AFTER the ledger was born still speaks, however long the server was off', filed5.length === 1 && filed5[0].urgency === 'urgent');
 
@@ -585,7 +585,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
     const dir6 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lew6-'));
     const filed6 = [];
     const w8 = watch.create({
-      accounts: { list: () => ({ accounts: [{ id: 'sub-just', name: 'Just', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(NOW - 20 * MIN), t) },
+      accounts: { list: () => ({ accounts: [{ id: 'sub-000000000116', name: 'Account J1', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(NOW - 20 * MIN), t) },
       userTodos: { add: (k, i) => filed6.push(i) }, dataDir: dir6, now: () => NOW, log: () => {},
     });
     w8.sweep();
@@ -628,7 +628,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
     const future = loginState(wiped(NOW + 20 * 24 * H), NOW);
     ck('the reading itself is honest: signed out, with a POSITIVE msLeft', future.state === 'logged-out' && future.msLeft === 20 * 24 * H);
     ck('...and it is still the terminal RUNG (the tokens are gone: every turn fails right now)', warnStageFor(future) === 'expired');
-    const txt = watch.itemTextFor('expired', 'Fish Max', future);
+    const txt = watch.itemTextFor('expired', 'Account F', future);
     ck('the inbox item never says "expired" about a timestamp in the future', !/expired/.test(txt));
     ck('...it says what actually happened — the CLI cleared the tokens — and asks for the re-login', gateOf(/is signed out/.test(txt)) && gateOf(/the CLI cleared its tokens/.test(txt)) && verdictOf(/re-login it in Manage Agents/.test(txt)));
     ck('...and it does not quote a "session ended" date that has not happened', !/session ended/.test(txt));
@@ -638,7 +638,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
     })()));
     // NEGATIVE CONTROLS — the two shapes that were already right.
     const past = loginState(wiped(NOW - 30 * H), NOW);
-    const txtPast = watch.itemTextFor('expired', 'Old Max', past);
+    const txtPast = watch.itemTextFor('expired', 'Account O', past);
     ck('...and the date is NOT dropped for the common shape (deadline already passed): it moves into the clause', gateOf(/is signed out/.test(txtPast)) && verdictOf(/its login session ended 2026-/.test(txtPast)));
     const expired = loginState(creds({ ...LIVE, refreshTokenExpiresAt: NOW - H }), NOW);
     ck('NEGATIVE CONTROL: a plainly EXPIRED login (tokens still on disk) keeps the shipped "expired <when>" wording',
@@ -650,7 +650,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
     const dir7 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lew7-'));
     const filed7 = [];
     const w9 = watch.create({
-      accounts: { list: () => ({ accounts: [{ id: 'sub-wiped', name: 'Fish Max', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(NOW + 20 * 24 * H), t) },
+      accounts: { list: () => ({ accounts: [{ id: 'sub-000000000138', name: 'Account F', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(NOW + 20 * 24 * H), t) },
       userTodos: { add: (k, i) => filed7.push(i) }, dataDir: dir7, now: () => NOW, log: () => {},
     });
     w9.sweep(); w9.sweep();
@@ -660,7 +660,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
       const dir8 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lew8-'));
       const f8 = [];
       watch.create({
-        accounts: { list: () => ({ accounts: [{ id: 'sub-p', name: 'P', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(NOW - 20 * MIN), t) },
+        accounts: { list: () => ({ accounts: [{ id: 'sub-000000000125', name: 'P', type: 'subscription', backend: 'claude' }] }), decisionLoginStateOf: (id, t) => loginState(wiped(NOW - 20 * MIN), t) },
         userTodos: { add: (k, i) => f8.push(i) }, dataDir: dir8, now: () => NOW, log: () => {},
       }).sweep();
       fs.rmSync(dir8, { recursive: true, force: true });
@@ -674,7 +674,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
   // re-logged in, the claim is false and the thing that filed it must retract
   // it. Measured on this instance: the owner re-logged two members (fresh
   // tokens, a deadline 29 days out) and the "For you" panel still listed
-  // `Claude login for "Fish Max" is signed out …` as OPEN — the ledger reset
+  // `Claude login for "Account F" is signed out …` as OPEN — the ledger reset
   // only silences FUTURE filings. These legs drive the REAL UserTodoManager,
   // not a stub, because "clients update live" is a property of the store's own
   // resolve path (setStatus → save + onChange broadcast).
@@ -685,7 +685,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
     const live = (exp, at) => creds({ ...LIVE, expiresAt: at + H, refreshTokenExpiresAt: exp });
 
     // A world: one subscription, a fake clock, the real inbox store.
-    const world = (startCreds, { name = 'Fish Max', id = 'sub-fish', at = NOW } = {}) => {
+    const world = (startCreds, { name = 'Account F', id = 'sub-000000000112', at = NOW } = {}) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lewrec-'));
       const st = { clock: at, creds: startCreds, broadcasts: 0, dir };
       st.todos = new UserTodoManager({ dataDir: dir, onChange: () => { st.broadcasts++; } });
@@ -717,12 +717,12 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
       ck('...as done, not deleted, and not reopened', verdictOf(s.done().some((i) => i.id === filedId && i.status === 'done')));
       ck('...through the store, so every open client is told (onChange fired)', s.broadcasts > beforeBroadcasts);
       ck('...attributed to neither the user nor an agent (the panel says "automatically")', s.todos.get(filedId).resolvedBy === watch.RESOLVED_BY && watch.RESOLVED_BY === 'system');
-      ck('...and the journal says it ONCE, naming the account and the count', s.journal.filter((l) => /Fish Max: re-logged in — 1 warning cleared/.test(l)).length === 1);
-      ck('...the sweep reports it to its caller (the route logs the count)', verdictOf((r.resolved || []).some((x) => x.id === 'sub-fish' && x.n === 1)));
+      ck('...and the journal says it ONCE, naming the account and the count', s.journal.filter((l) => /Account F: re-logged in — 1 warning cleared/.test(l)).length === 1);
+      ck('...the sweep reports it to its caller (the route logs the count)', verdictOf((r.resolved || []).some((x) => x.id === 'sub-000000000112' && x.n === 1)));
       const j0 = s.journal.length;
       s.w.sweep(); s.w.sweep();
       ck('...and it is not re-resolved or re-announced on every later sweep', s.journal.length === j0 && s.done().filter((i) => i.id === filedId).length === 1);
-      ck('...the ledger row is gone (nothing left to remember)', !s.w.ledger()['sub-fish']);
+      ck('...the ledger row is gone (nothing left to remember)', !s.w.ledger()['sub-000000000112']);
 
       // A LATER expiry files a NEW item — recovery must not disarm the ladder.
       s.clock = s.creds.claudeAiOauth.refreshTokenExpiresAt - 20 * H;
@@ -774,8 +774,8 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
       const state = { a: wiped(NOW - 20 * MIN), b: wiped(NOW - 30 * MIN) };
       const w = watch.create({
         accounts: {
-          list: () => ({ accounts: [{ id: 'sub-a', name: 'A Max', type: 'subscription', backend: 'claude' }, { id: 'sub-b', name: 'B Max', type: 'subscription', backend: 'claude' }] }),
-          decisionLoginStateOf: (id, t) => loginState(state[id === 'sub-a' ? 'a' : 'b'], t || clock),
+          list: () => ({ accounts: [{ id: 'sub-000000000104', name: 'Account A', type: 'subscription', backend: 'claude' }, { id: 'sub-000000000108', name: 'Account E', type: 'subscription', backend: 'claude' }] }),
+          decisionLoginStateOf: (id, t) => loginState(state[id === 'sub-000000000104' ? 'a' : 'b'], t || clock),
         }, userTodos: todos, dataDir: dir, now: () => clock, log: () => {},
       });
       w.sweep();
@@ -784,7 +784,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
       state.a = live(clock + 20 * 24 * H, clock);   // ONLY A is re-logged in
       w.sweep();
       const open = todos.snapshot().open;
-      ck("(d) NEGATIVE CONTROL: re-logging A clears A only — B's warning stays open", open.length === 2 && gateOf(open.some((i) => /B Max/.test(i.text))) && !open.some((i) => /A Max/.test(i.text)));
+      ck("(d) NEGATIVE CONTROL: re-logging A clears A only — B's warning stays open", open.length === 2 && gateOf(open.some((i) => /Account E/.test(i.text))) && !open.some((i) => /Account A/.test(i.text)));
       ck("...and the AGENT's item (different session, not ours to touch) is untouched", todos.get(agentItem.id).status === 'open' && todos.get(agentItem.id).resolvedBy === null);
       try { todos.flush(); } catch { }
       fs.rmSync(dir, { recursive: true, force: true });
@@ -843,7 +843,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
       const id = s.open()[0].id;
       await s.w.whenWritten();   // B-0248 unit 5: written on the store writer's thread
       const onDisk = JSON.parse(fs.readFileSync(path.join(s.dir, 'login-expiry.json'), 'utf-8'));
-      ck('(f) the filed item id is PERSISTED with the member row', verdictOf((onDisk.members['sub-fish'].items || []).some((r) => r.id === id)));
+      ck('(f) the filed item id is PERSISTED with the member row', verdictOf((onDisk.members['sub-000000000112'].items || []).some((r) => r.id === id)));
       s.clock += 30 * MIN;
       s.creds = live(s.clock + 20 * 24 * H, s.clock);
       const w2 = s.mk();                              // a brand-new watcher, as after a restart
@@ -875,7 +875,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
       s.w.sweep();                                    // observed; nothing to say yet
       ck('(h) 40 h out with no witnessed login says nothing', s.open().length === 0);
       ck('...and a healthy member is OBSERVED without a warning row (the split that makes the measurement possible at all)',
-        s.w.seen()['sub-fish']?.exp === NOW + 40 * H && !s.w.ledger()['sub-fish']);
+        s.w.seen()['sub-000000000112']?.exp === NOW + 40 * H && !s.w.ledger()['sub-000000000112']);
       // A LOGIN we witness: the deadline changes AND the file was written
       // since our last look, inside one sweep of it.
       s.clock += 4 * MIN;
@@ -886,9 +886,9 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
         && verdictOf(/its last login session lasted only ~24 h — this org's session policy may be short/.test(s.open()[0].text)));
       await s.w.whenWritten();   // B-0248 unit 5: written on the store writer's thread
       ck('...and the measurement is persisted in the OBSERVATION log for the next session',
-        JSON.parse(fs.readFileSync(path.join(s.dir, 'login-expiry.json'), 'utf-8')).seen['sub-fish'].spanMs === 24 * H);
+        JSON.parse(fs.readFileSync(path.join(s.dir, 'login-expiry.json'), 'utf-8')).seen['sub-000000000112'].spanMs === 24 * H);
       ck('...in the observation log, never in the warning row (two stores, two questions)',
-        !!s.w.seen()['sub-fish'] && !!s.w.ledger()['sub-fish'] && !('spanMs' in s.w.ledger()['sub-fish']));
+        !!s.w.seen()['sub-000000000112'] && !!s.w.ledger()['sub-000000000112'] && !('spanMs' in s.w.ledger()['sub-000000000112']));
       s.cleanup();
     }
     {
@@ -964,7 +964,7 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     fs.writeFileSync(path.join(d, '.credentials.json'), JSON.stringify({
       claudeAiOauth: { accessToken: 'sk-ant-oat-x', refreshToken: 'sk-ant-ort-x', expiresAt: at + RH, refreshTokenExpiresAt: exp, scopes: ['user:inference'], subscriptionType: 'max' },
     }));
-    fs.writeFileSync(path.join(d, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: email, accountUuid: 'p-' + email.split('@')[0] + '-made-up', organizationUuid: 'org-made-up', organizationName: 'Org' } }));   // B-87fd identity unit 3: a CLI-shaped record (the person in the organisation)
+    fs.writeFileSync(path.join(d, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: email, accountUuid: 'p-' + email.split('@')[0] + '-made-up', organizationUuid: 'org-example', organizationName: 'Org' } }));   // B-87fd identity unit 3: a CLI-shaped record (the person in the organisation)
   };
   const mkStore = (accts) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lereal-'));
@@ -982,25 +982,25 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
   // …and the sign-in helper's own «success» for THAT press's attempt (the resolve judges only a sign-in new since the press, r2734)
   const helperDone = (dir, id, begun) => fs.writeFileSync(path.join(dir, 'subs', id, '.vibespace-login-status.json'), JSON.stringify({ version: 1, state: 'success', attempt: begun && begun.attempt, updatedAt: Date.now() }));
   const realResolve = async (kind, { at = Date.now() } = {}) => {
-    const me = { id: 'sub-1', name: 'Fish Max', type: 'subscription', backend: 'claude', email: 'fish@example.com' };
-    if (kind === 'pending') { const { am } = mkStore([me]); return am.reloginResolve('sub-1'); }
+    const me = { id: 'sub-000000000101', name: 'Account F', type: 'subscription', backend: 'claude', email: 'account-f@example.com' };
+    if (kind === 'pending') { const { am } = mkStore([me]); return am.reloginResolve('sub-000000000101'); }
     if (kind === 'moved') {
-      const other = { id: 'sub-2', name: 'Other Max', type: 'subscription', backend: 'claude', email: 'other@example.com' };
+      const other = { id: 'sub-000000000102', name: 'Account H', type: 'subscription', backend: 'claude', email: 'other@example.com' };
       const { dir, am } = mkStore([me, other]);
-      subCreds(dir, 'sub-1', { exp: at + 29 * 24 * RH, email: 'fish@example.com', at });
-      subCreds(dir, 'sub-2', { exp: at + 29 * 24 * RH, email: 'other@example.com', at });
+      subCreds(dir, 'sub-000000000101', { exp: at + 29 * 24 * RH, email: 'account-f@example.com', at });
+      subCreds(dir, 'sub-000000000102', { exp: at + 29 * 24 * RH, email: 'other@example.com', at });
       await am.signinFactsSettled(null, { withinMs: 0 });
-      const begun = am.reloginBegin('sub-1');
-      subCreds(dir, 'sub-1', { exp: at + 29 * 24 * RH, email: 'other@example.com', at });
-      helperDone(dir, 'sub-1', begun);
-      return am.reloginResolve('sub-1');
+      const begun = am.reloginBegin('sub-000000000101');
+      subCreds(dir, 'sub-000000000101', { exp: at + 29 * 24 * RH, email: 'other@example.com', at });
+      helperDone(dir, 'sub-000000000101', begun);
+      return am.reloginResolve('sub-000000000101');
     }
     const { dir, am } = mkStore([me]);
-    subCreds(dir, 'sub-1', { exp: at + 29 * 24 * RH, email: 'fish@example.com', at });
-    const begun = am.reloginBegin('sub-1');
-    subCreds(dir, 'sub-1', { exp: at + 29 * 24 * RH, email: kind === 'split' ? 'stranger@example.com' : 'fish@example.com', at });
-    helperDone(dir, 'sub-1', begun);
-    return am.reloginResolve('sub-1');
+    subCreds(dir, 'sub-000000000101', { exp: at + 29 * 24 * RH, email: 'account-f@example.com', at });
+    const begun = am.reloginBegin('sub-000000000101');
+    subCreds(dir, 'sub-000000000101', { exp: at + 29 * 24 * RH, email: kind === 'split' ? 'stranger@example.com' : 'account-f@example.com', at });
+    helperDone(dir, 'sub-000000000101', begun);
+    return am.reloginResolve('sub-000000000101');
   };
   const REAL = { same: await realResolve('same'), moved: await realResolve('moved'), split: await realResolve('split'), pending: await realResolve('pending') };
   ck('FIXTURE SOURCE: the real reloginResolve answers {outcome} — and NEVER a top-level loggedIn (round 1 gated on exactly that)',
@@ -1008,7 +1008,7 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     && verdictOf(['same', 'moved', 'split', 'pending'].every((k) => REAL[k].loggedIn === undefined)));
   ck('...the captured login rides in a NESTED account on same/split, and `moved` carries no account at all',
     REAL.same.account?.loggedIn === true && REAL.split.account?.loggedIn === true
-    && REAL.moved.account === undefined && REAL.moved.movedTo?.id === 'sub-2'
+    && REAL.moved.account === undefined && REAL.moved.movedTo?.id === 'sub-000000000102'
     && REAL.pending.account === undefined);
 
   const mkApp = () => {
@@ -1025,7 +1025,7 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     return p && typeof p.then === 'function' ? p.then(() => ({ code, body })) : { code, body };   // B-360d: an async handler's answer
   };
   // A watch stand-in that only counts. The real one is exercised in §4d/§5c.
-  const mkWatch = () => { const w = { n: 0, sweep() { w.n++; return { emitted: [], resolved: [{ id: 'sub-1', n: 2 }] }; } }; return w; };
+  const mkWatch = () => { const w = { n: 0, sweep() { w.n++; return { emitted: [], resolved: [{ id: 'sub-000000000101', n: 2 }] }; } }; return w; };
   const build = (acctOverrides, watch_) => {
     const { app, h } = mkApp();
     const accounts = {
@@ -1056,7 +1056,7 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
   {
     const w = mkWatch();
     const h = build({}, w);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-1' } });
+    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck('a successful RE-LOGIN sweeps the watch, through the lazy getter', w.n === 1 && r.code === 200);
     ck("...and the route's own answer is unchanged (the sweep is a side effect, never the reply)",
       r.body?.success === true && r.body?.outcome === 'same' && r.body?.account?.loggedIn === true);
@@ -1066,19 +1066,19 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     // row is what needs retracting, and there is no `account` here to ask.
     const w = mkWatch();
     const h = build({ reloginResolve: () => REAL.moved }, w);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-1' } });
-    ck("outcome 'moved' sweeps too (a login landed — in ANOTHER record)", w.n === 1 && r.body?.movedTo?.id === 'sub-2');
+    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
+    ck("outcome 'moved' sweeps too (a login landed — in ANOTHER record)", w.n === 1 && r.body?.movedTo?.id === 'sub-000000000102');
   }
   {
     const w = mkWatch();
     const h = build({ reloginResolve: () => REAL.split }, w);
-    call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-1' } });
+    call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck("outcome 'split' sweeps (the login was minted into a new record)", w.n === 1);
   }
   {
     const w = mkWatch();
     const h = build({ reloginResolve: () => REAL.pending }, w);
-    call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-1' } });
+    call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck("NEGATIVE CONTROL: outcome 'pending' sweeps nothing — the browser flow is not finished", w.n === 0);
   }
   {
@@ -1090,21 +1090,21 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     let answer = REAL.same;
     const h = build({ reloginResolve: () => answer }, w);
     const route = h.post.get('/api/accounts/:id/relogin-finalize');
-    for (let i = 0; i < 100; i++) call(route, { params: { id: 'sub-1' } });
+    for (let i = 0; i < 100; i++) call(route, { params: { id: 'sub-000000000101' } });
     ck('100 polls of the SAME answer sweep exactly once (a polled route carries no per-call side effect)', w.n === 1);
     // …and the login the user is actually completing must NOT be skipped. This
     // is why the gate is a fingerprint and not an "already swept this account"
     // latch: re-logging a still-logged-in account answers 'same' from poll #1.
     answer = await realResolve('same', { at: Date.now() + 8 * RH });
-    for (let i = 0; i < 10; i++) call(route, { params: { id: 'sub-1' } });
+    for (let i = 0; i < 10; i++) call(route, { params: { id: 'sub-000000000101' } });
     ck('...and a genuinely NEW login arriving mid-poll still sweeps (never a boolean latch)', w.n === 2);
-    for (let i = 0; i < 10; i++) call(route, { params: { id: 'sub-1' } });
+    for (let i = 0; i < 10; i++) call(route, { params: { id: 'sub-000000000101' } });
     ck('...then goes quiet again', w.n === 2);
   }
   {
     const w = mkWatch();
     const h = build({}, w);
-    await call(h.post.get('/api/accounts/subscription/:id/finalize'), { params: { id: 'sub-1' } });
+    await call(h.post.get('/api/accounts/subscription/:id/finalize'), { params: { id: 'sub-000000000101' } });
     ck('the ADD-subscription finalize sweeps once too', w.n === 1);
   }
   {
@@ -1115,12 +1115,12 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     const w = mkWatch();
     const h = build({
       finalizeSubscription: () => ({ loggedIn: true, email: 'x@example.com' }),
-      list: () => ({ accounts: [{ id: 'sub-other', backend: 'claude', type: 'subscription', email: 'x@example.com' }] }),
+      list: () => ({ accounts: [{ id: 'sub-000000000122', backend: 'claude', type: 'subscription', email: 'x@example.com' }] }),
       // the fresh row EXISTS (since line 228 the route asks, after its read-now, that the row it finalizes was not folded elsewhere)
-      get: (id) => (id === 'sub-1' ? { id: 'sub-1', backend: 'claude', type: 'subscription' } : null),
-      mergeSubscription: () => ({ id: 'sub-other' }),
+      get: (id) => (id === 'sub-000000000101' ? { id: 'sub-000000000101', backend: 'claude', type: 'subscription' } : null),
+      mergeSubscription: () => ({ id: 'sub-000000000122' }),
     }, w);
-    const r = await call(h.post.get('/api/accounts/subscription/:id/finalize'), { params: { id: 'sub-1' } });
+    const r = await call(h.post.get('/api/accounts/subscription/:id/finalize'), { params: { id: 'sub-000000000101' } });
     ck('...the auto-merge branch sweeps once before the merge and once after it', w.n === 2 && r.body?.merged === true);
   }
   {
@@ -1133,11 +1133,11 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     // A sweep that throws must not turn a successful login into a 400.
     const bad = { sweep() { throw new Error('boom'); } };
     const h = build({}, bad);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-1' } });
+    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck('a THROWING sweep never fails the login it followed', r.code === 200 && r.body?.success === true);
     const h2 = build({}, null);
     ck('NEGATIVE CONTROL: no watch wired at all is a quiet no-op, not a 500',
-      call(h2.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-1' } }).code === 200);
+      call(h2.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } }).code === 200);
   }
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 }
@@ -1205,13 +1205,13 @@ console.log('— §5c the immediate sweep RETRACTS, end to end');
   // (f) THE REPORTED DEFECT, through the real route: the item about the login
   // you just fixed must be gone by the time the route answers.
   {
-    const s = world([{ id: 'sub-1', name: 'Fish Max', type: 'subscription', backend: 'claude', email: 'fish@example.com' }]);
-    putCreds(s.dir, 'sub-1', { exp: Date.now() - 20 * RMIN, email: 'fish@example.com', wiped: true });
+    const s = world([{ id: 'sub-000000000101', name: 'Account F', type: 'subscription', backend: 'claude', email: 'account-f@example.com' }]);
+    putCreds(s.dir, 'sub-000000000101', { exp: Date.now() - 20 * RMIN, email: 'account-f@example.com', wiped: true });
     await s.accounts.signinFactsSettled(); s.w.sweep();   // B-360d: the timer's own order
     ck('(f) the signed-out member has an OPEN inbox item', s.open().length === 1 && verdictOf(/is signed out/.test(s.open()[0].text)));
-    putCreds(s.dir, 'sub-1', { exp: Date.now() + 29 * 24 * RH, email: 'fish@example.com' }); // the owner re-logs in
+    putCreds(s.dir, 'sub-000000000101', { exp: Date.now() + 29 * 24 * RH, email: 'account-f@example.com' }); // the owner re-logs in
     const h = wire(s.accounts, s.w);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-1' } });
+    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck('(f) POSTing the real relogin-finalize RETRACTS it (round 1 left it open forever)', s.open().length === 0 && r.body?.outcome === 'same');
     s.cleanup();
   }
@@ -1220,16 +1220,16 @@ console.log('— §5c the immediate sweep RETRACTS, end to end');
   // throwaway record and mergeSubscription moves it over. A sweep placed only
   // before the merge reads the survivor's DEAD file and retracts nothing.
   {
-    const s = world([{ id: 'sub-old', name: 'Fish Max', type: 'subscription', backend: 'claude', email: 'fish@example.com' }]);
-    putCreds(s.dir, 'sub-old', { exp: Date.now() - 20 * RMIN, email: 'fish@example.com', wiped: true });
+    const s = world([{ id: 'sub-000000000121', name: 'Account F', type: 'subscription', backend: 'claude', email: 'account-f@example.com' }]);
+    putCreds(s.dir, 'sub-000000000121', { exp: Date.now() - 20 * RMIN, email: 'account-f@example.com', wiped: true });
     await s.accounts.signinFactsSettled(); s.w.sweep();   // B-360d: the timer's own order
     ck('(g) the survivor has an OPEN warning before the Add flow starts', s.open().length === 1);
-    const created = s.accounts.createSubscription({ name: 'Subscription' });
-    putCreds(s.dir, created.id, { exp: Date.now() + 29 * 24 * RH, email: 'fish@example.com' });
+    const created = s.accounts.createSubscription({ name: 'Account S1' });
+    putCreds(s.dir, created.id, { exp: Date.now() + 29 * 24 * RH, email: 'account-f@example.com' });
     const h = wire(s.accounts, s.w);
     const r = await call(h.post.get('/api/accounts/subscription/:id/finalize'), { params: { id: created.id } });
-    ck('(g) the auto-merge really folded the record', r.body?.merged === true && r.body?.account?.id === 'sub-old');
-    ck("(g) ...and the SURVIVOR's credential file now carries the fresh login", s.accounts.loginStateOf('sub-old').state === 'ok');
+    ck('(g) the auto-merge really folded the record', r.body?.merged === true && r.body?.account?.id === 'sub-000000000121');
+    ck("(g) ...and the SURVIVOR's credential file now carries the fresh login", s.accounts.loginStateOf('sub-000000000121').state === 'ok');
     ck('(g) the warning is RETRACTED by the time the route answers (the EFFECT, not the call count)', s.open().length === 0);
     // IDEMPOTENCE, which is what lets the pre-merge sweep stay: a second sweep
     // finds nothing left to do and says nothing.
@@ -1275,21 +1275,21 @@ console.log('— §7 the chip at 375x667 (headless chrome)');
       + 'const H = 3600e3, NOW = Date.now();\n'
       + "const A = (id, name, ls) => ({ id, name, type: 'subscription', loginState: ls });\n"
       + 'window.chips = {\n'
-      + "  ok: MA.loginExpiryChipHtml(A('s1', 'Work Max', { state: 'ok', msLeft: 9 * 24 * H, refreshExpiresAt: NOW + 9 * 24 * H })),\n"
-      + "  unknown: MA.loginExpiryChipHtml(A('s2', 'No claim', { state: 'unknown', msLeft: null, refreshExpiresAt: null })),\n"
-      + "  none: MA.loginExpiryChipHtml({ id: 's2b', name: 'No field', type: 'subscription' }),\n"
-      + "  expiring: MA.loginExpiryChipHtml(A('s3', 'Personal Max', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H })),\n"
-      + "  expired: MA.loginExpiryChipHtml(A('s4', 'Old Max', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H })),\n"
-      + "  out: MA.loginExpiryChipHtml(A('s5', 'Wiped', { state: 'logged-out', msLeft: -9 * H, refreshExpiresAt: NOW - 9 * H })),\n"
-      + "  pool: MA.loginExpiryChipHtml({ id: 'pool-1', name: 'Pool', type: 'pooled', pooled: true, loginState: { state: 'expiring', msLeft: 40 * 60e3, refreshExpiresAt: NOW + 40 * 60e3, worstId: 's3', worstName: 'Personal Max' } }),\n"
-      + "  host: MA.loginExpiryChipHtml(A('s3', 'Personal Max', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H }), { local: false }),\n"
-      + "  hostDead: MA.loginExpiryChipHtml(A('s4', 'Old Max', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H }), { local: false }),\n"
+      + "  ok: MA.loginExpiryChipHtml(A('sub-00000000012b', 'Account K', { state: 'ok', msLeft: 9 * 24 * H, refreshExpiresAt: NOW + 9 * 24 * H })),\n"
+      + "  unknown: MA.loginExpiryChipHtml(A('sub-00000000012c', 'No claim', { state: 'unknown', msLeft: null, refreshExpiresAt: null })),\n"
+      + "  none: MA.loginExpiryChipHtml({ id: 's2b', name: 'Account N1', type: 'subscription' }),\n"
+      + "  expiring: MA.loginExpiryChipHtml(A('sub-00000000012d', 'Account P-01', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H })),\n"
+      + "  expired: MA.loginExpiryChipHtml(A('sub-00000000012e', 'Account O', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H })),\n"
+      + "  out: MA.loginExpiryChipHtml(A('sub-00000000012f', 'Wiped', { state: 'logged-out', msLeft: -9 * H, refreshExpiresAt: NOW - 9 * H })),\n"
+      + "  pool: MA.loginExpiryChipHtml({ id: 'pool-000000000100', name: 'Pool one', type: 'pooled', pooled: true, loginState: { state: 'expiring', msLeft: 40 * 60e3, refreshExpiresAt: NOW + 40 * 60e3, worstId: 'sub-00000000012d', worstName: 'Account P-01' } }),\n"
+      + "  host: MA.loginExpiryChipHtml(A('sub-00000000012d', 'Account P-01', { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H }), { local: false }),\n"
+      + "  hostDead: MA.loginExpiryChipHtml(A('sub-00000000012e', 'Account O', { state: 'expired', msLeft: -4 * H, refreshExpiresAt: NOW - 4 * H }), { local: false }),\n"
       + "  xss: MA.loginExpiryChipHtml({ id: '\"><img src=x onerror=alert(1)>', name: 'x', type: 'subscription', loginState: { state: 'expiring', msLeft: 2 * H, refreshExpiresAt: NOW + 2 * H, worstName: '<b>evil</b>' } }),\n"
       + '};\n'
       + "document.getElementById('mount').innerHTML =\n"
-      + "  '" + row('Personal Max', 'you@example.com &middot; max', 'window.chips.expiring') + "' +\n"
-      + "  '" + row('Old Max', 'old@example.com &middot; max', 'window.chips.expired') + "' +\n"
-      + "  '" + row('Pool', '&rarr; Personal Max', 'window.chips.pool') + "';\n"
+      + "  '" + row('Account P-01', 'you@example.com &middot; max', 'window.chips.expiring') + "' +\n"
+      + "  '" + row('Account O', 'old@example.com &middot; max', 'window.chips.expired') + "' +\n"
+      + "  '" + row('Pool one', '&rarr; Account P-01', 'window.chips.pool') + "';\n"
       + '<' + '/script></body></html>'; // split so THIS file's own parser never sees a close tag; the fixture gets the real one
     fs.writeFileSync(path.join(dir, 'fixture.html'), html);
     const CDP_PORT = await freePort(); // per-process (scripts/scratch.mjs)
@@ -1328,7 +1328,7 @@ console.log('— §7 the chip at 375x667 (headless chrome)');
       ck('BROWSER: an ok / unknown / absent login draws NO chip (only a real deadline speaks)', chips.ok === '' && chips.unknown === '' && chips.none === '');
       ck('BROWSER: expiring / expired / logged-out each draw one', gateOf(/login expires in 17 h/.test(chips.expiring)) && gateOf(/login expired/.test(chips.expired)) && verdictOf(/login signed out/.test(chips.out)));
       ck('BROWSER: a host section shows only the DEAD state (an expiry warning about this machine there would be noise)', chips.host === '' && chips.hostDead !== '');
-      ck("BROWSER: a pool's chip names the member that earned it and re-logs THAT member in", gateOf(/Personal Max/.test(chips.pool)) && verdictOf(/data-relogin="s3"/.test(chips.pool)));
+      ck("BROWSER: a pool's chip names the member that earned it and re-logs THAT member in", gateOf(/Account P-01/.test(chips.pool)) && verdictOf(/data-relogin="sub-00000000012d"/.test(chips.pool)));
       ck('BROWSER: XSS - the account id and the member name are escaped in the attribute and the text', !/<img src=x/.test(chips.xss) && gateOf(/data-relogin="&quot;&gt;&lt;img/.test(chips.xss)) && verdictOf(/&lt;b&gt;evil/.test(chips.xss)));
       const m = await evalJs(`(() => {
         const rows = [...document.querySelectorAll('.acct-key-row')];
@@ -1391,12 +1391,12 @@ console.log('— §8 the LAPSED chip at the owner\'s width (1000 px panel, zh, h
         + '<span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name">' + a.name + '</span><span class="acct-key-tail">' + ident + '</span></span>'
         + MA.acctExtrasHtml({ login }) + '</span><span class="acct-usage-cell"></span>'
         + '<span class="acct-key-actions"><button class="acct-icon acct-def">' + I.STAR_O + '</button><button class="acct-icon acct-menu">' + I.DOTS + '</button></span></div>';
-      const exp = { id: 's3', name: 'Personal Max', type: 'subscription', loginState: { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H } };
-      const lap = { id: 's6', name: 'UCI Max', type: 'subscription', serve: { state: 'lapsed', since: NOW - 15 * H, why: 'Canceled' } };
-      const pool = { id: 'pool-1', name: '全部', type: 'pooled', pooled: true };
-      document.getElementById('mount').innerHTML = row(pool, I.POOL, '→ UCI Max', '')
+      const exp = { id: 'sub-00000000012d', name: 'Account P-01', type: 'subscription', loginState: { state: 'expiring', msLeft: 17 * H, refreshExpiresAt: NOW + 17 * H } };
+      const lap = { id: 'sub-000000000130', name: 'Account U', type: 'subscription', serve: { state: 'lapsed', since: NOW - 15 * H, why: 'Canceled' } };
+      const pool = { id: 'pool-000000000100', name: 'Pool two', type: 'pooled', pooled: true };
+      document.getElementById('mount').innerHTML = row(pool, I.POOL, '→ Account U', '')
         + row(exp, I.CROWN, 'you@example.com · max', MA.loginExpiryChipHtml(exp))
-        + row(lap, I.CROWN, 'uci@example.com · max', MA.serveLapsedChipHtml(lap, { mode: 'manual', pooled: true }));
+        + row(lap, I.CROWN, 'account-u@example.com · max', MA.serveLapsedChipHtml(lap, { mode: 'manual', pooled: true }));
     }
     for (const k of ['after', 'before']) fs.writeFileSync(path.join(dir, k + '.html'), '<!doctype html><html data-theme="dark"><head><meta charset="utf-8">'
       + '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./style-' + k + '.css"></head>\n'
@@ -1429,12 +1429,12 @@ console.log('— §8 the LAPSED chip at the owner\'s width (1000 px panel, zh, h
         await sleep(300);
         const m = await evalJs(`(() => {
           const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; };
-          const lap = document.querySelector('[data-id="s6"] .acct-serve-chip'), login = document.querySelector('[data-id="s3"] .acct-login-chip');
+          const lap = document.querySelector('[data-id="sub-000000000130"] .acct-serve-chip'), login = document.querySelector('[data-id="sub-00000000012d"] .acct-login-chip');
           const tops = new Set(); // the chip's TEXT line boxes (the svg is not a line of text)
           for (const n of lap ? lap.childNodes : []) if (n.nodeType === 3 && n.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(n); for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top)); }
           const lines = tops.size;
           return { lap: box(lap), lapSvg: box(lap?.querySelector('svg')), lapText: lap?.textContent || '', lapLines: lines,
-            loginSvg: box(login?.querySelector('svg')), poolSvg: box(document.querySelector('[data-id="pool-1"] .acct-type-icon svg')),
+            loginSvg: box(login?.querySelector('svg')), poolSvg: box(document.querySelector('[data-id="pool-000000000100"] .acct-type-icon svg')),
             rowsH: [...document.querySelectorAll('.acct-key-row')].map((r) => r.getBoundingClientRect().height), panel: box(document.getElementById('panel')),
             recheck: lap?.getAttribute('data-serve-recheck') };
         })()`);
@@ -1446,7 +1446,7 @@ console.log('— §8 the LAPSED chip at the owner\'s width (1000 px panel, zh, h
       };
       const a = await measure('after'), b = await measure('before');
       const r = (x) => x ? Math.round(x.w) + 'x' + Math.round(x.h) : 'none';
-      ck('BROWSER §8: the rows rendered in zh (' + JSON.stringify(a.lapText.slice(0, 40)) + ') with the Re-check verb kept on the account', gateOf(/订阅/.test(a.lapText)) && a.recheck === 's6');
+      ck('BROWSER §8: the rows rendered in zh (' + JSON.stringify(a.lapText.slice(0, 40)) + ') with the Re-check verb kept on the account', gateOf(/订阅/.test(a.lapText)) && a.recheck === 'sub-000000000130');
       ck('BROWSER §8: the lapsed chip\'s clock is a small icon (' + r(a.lapSvg) + ' ≤ 12x12), not the column', !!a.lapSvg && a.lapSvg.w <= 12 && a.lapSvg.h <= 12 && a.lapSvg.w >= 8);
       ck('BROWSER §8: its text sits on ONE line beside the clock (' + a.lapLines + ' line, chip ' + r(a.lap) + ')', a.lapLines === 1 && a.lap.h <= 20 && a.lapSvg.top >= a.lap.top - 1 && a.lapSvg.bottom <= a.lap.bottom + 1);
       ck('BROWSER §8: the login chip is unchanged (10x10: ' + r(a.loginSvg) + ') and the pool row\'s icon keeps 14 px (' + r(a.poolSvg) + ')', r(a.loginSvg) === '10x10' && r(a.poolSvg) === '14x14');
@@ -1494,17 +1494,17 @@ console.log('— §9 the account rows at the owner\'s PHONE width (215 / 180 px,
         + (o.usage ? slot(o.usage) : '') + (o.reset ? '<span class="acct-reset-slot">' + o.reset + '</span>' : '') + '</span>' + (o.extras || '') + '</span>'
         + '<span class="acct-usage-cell">' + (o.usage ? app._acctUsageHtml(o.usage) : '') + '</span>'
         + '<span class="acct-key-actions"><button class="acct-icon acct-def">' + I.STAR_O + '</button><button class="acct-icon acct-menu">' + I.DOTS + '</button></span></div>';
-      const pool = { id: 'pool-1', loginState: { state: 'logged-out', worstId: 's7', worstName: 'LuMax' } };
-      const exp = { id: 's3', loginState: { state: 'expiring', msLeft: 12 * H, refreshExpiresAt: NOW + 12 * H } };
+      const pool = { id: 'pool-000000000100', loginState: { state: 'logged-out', worstId: 'sub-000000000131', worstName: 'Account X' } };
+      const exp = { id: 'sub-00000000012d', loginState: { state: 'expiring', msLeft: 12 * H, refreshExpiresAt: NOW + 12 * H } };
       const credit = { ...u(0.62, 0.4), overage: { inUse: true, asOf: NOW } };
       const rows = [ // every name is 12 characters
-        { id: '__global__', icon: I.GLOBE, name: 'CLI login 01', ident: 'owner@example.com', usage: u(0.2, 0.1) },
-        { id: 'pool-1', icon: I.POOL, name: 'All accounts', ident: '→ Personal Max', usage: u(0.45, 0.3), extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(pool) }) },
-        { id: 's3', icon: I.CROWN, name: 'Personal Max', ident: 'personal.max@example.com · max', usage: credit, reset: MA.resetChipHtml({ count: 2, canUse: false }, { key: 's3', disabledWhy: 'only /limit-reset' }), extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(exp) }) },
-        { id: 's4', icon: I.CROWN, name: 'Team Billing', ident: 'team.billing@example.com · team', usage: { ...u(0.5, 1), sevenDay: { utilization: 1, resetsAt: Math.round((NOW + 167 * H) / 1000) } }, reset: MA.resetChipHtml({ count: 1, canUse: true }, { key: 's4' }) },
-        { id: 's5', icon: I.CROWN, name: 'Backup Pro 2', ident: 'backup2@example.com · pro', usage: { ...u(0.05, 0.02), fiveHour: { utilization: 1, resetsAt: Math.round((NOW + 119 * 60e3) / 1000) } } },
-        { id: 's7', icon: I.CROWN, name: 'LuMax Studio', ident: 'lumax@example.com · max', extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml({ id: 's7', loginState: { state: 'logged-out' } }) }) },
-        { id: 'k1', icon: I.KEY, name: 'Anthropic AP', ident: 'sk-ant-…a1b2' },
+        { id: '__global__', icon: I.GLOBE, name: 'Account G-01', ident: 'owner@example.com', usage: u(0.2, 0.1) },
+        { id: 'pool-000000000100', icon: I.POOL, name: 'Pool one 001', ident: '→ Account P-01', usage: u(0.45, 0.3), extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(pool) }) },
+        { id: 'sub-00000000012d', icon: I.CROWN, name: 'Account P-01', ident: 'account-p01@example.com · max', usage: credit, reset: MA.resetChipHtml({ count: 2, canUse: false }, { key: 'sub-00000000012d', disabledWhy: 'only /limit-reset' }), extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(exp) }) },
+        { id: 'sub-00000000012e', icon: I.CROWN, name: 'Account T-01', ident: 'account-t01@example.com · team', usage: { ...u(0.5, 1), sevenDay: { utilization: 1, resetsAt: Math.round((NOW + 167 * H) / 1000) } }, reset: MA.resetChipHtml({ count: 1, canUse: true }, { key: 'sub-00000000012e' }) },
+        { id: 'sub-00000000012f', icon: I.CROWN, name: 'Account B-02', ident: 'account-b02@example.com · pro', usage: { ...u(0.05, 0.02), fiveHour: { utilization: 1, resetsAt: Math.round((NOW + 119 * 60e3) / 1000) } } },
+        { id: 'sub-000000000131', icon: I.CROWN, name: 'Account X-01', ident: 'account-x@example.com · max', extras: MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml({ id: 'sub-000000000131', loginState: { state: 'logged-out' } }) }) },
+        { id: 'acct-000000000109', icon: I.KEY, name: 'Account K-01', ident: 'sk-ant-…a1b2' },
       ];
       document.getElementById('mount').innerHTML = rows.map(row).join('');
       window.clicks = [];
@@ -1619,13 +1619,13 @@ console.log('— §10 login × long-lived token (oat-only)');
   // THE ROW (accounts.loginStateOf) vs THE SLOT ({ slot: true }) — the REAL method on a stub `this`
   const { AccountManager } = R('src/accounts.js');
   const AM = AccountManager.prototype;
-  const recs = { 'sub-o': { id: 'sub-o', name: 'LuMax', type: 'subscription', backend: 'claude', oatEnc: 'x', oatMintedAt: NOW - 5 * D }, 'sub-n': { id: 'sub-n', name: 'Plain', type: 'subscription', backend: 'claude' } };
-  const files = { 'sub-o': OWNER, 'sub-n': OWNER };
+  const recs = { 'sub-00000000011f': { id: 'sub-00000000011f', name: 'Account X', type: 'subscription', backend: 'claude', oatEnc: 'x', oatMintedAt: NOW - 5 * D }, 'sub-00000000011b': { id: 'sub-00000000011b', name: 'Account P1', type: 'subscription', backend: 'claude' } };
+  const files = { 'sub-00000000011f': OWNER, 'sub-00000000011b': OWNER };
   const fake = { OAT_TTL_MS: TTL, get: (id) => recs[id], _acctBackend: (a) => a.backend, _acctType: (a) => a.type, _acctDir: (be, id) => id,
     _credsOf: () => ({ longLivedToken: true, loginState: (dir, t) => loginState(files[dir], t) }), _oatFact: AM._oatFact, poolLoginState: () => null };
-  const row = AM.loginStateOf.call(fake, 'sub-o', NOW), slot = AM.loginStateOf.call(fake, 'sub-o', NOW, { slot: true });
+  const row = AM.loginStateOf.call(fake, 'sub-00000000011f', NOW), slot = AM.loginStateOf.call(fake, 'sub-00000000011f', NOW, { slot: true });
   ck('accounts.loginStateOf (the ROW): owner shape ⇒ oat-only; { slot: true } ⇒ expired (a pooled CLI reads the file)', row.state === 'oat-only' && slot.state === 'expired');
-  ck('...a row with no token keeps its dead verdict', AM.loginStateOf.call(fake, 'sub-n', NOW).state === 'expired');
+  ck('...a row with no token keeps its dead verdict', AM.loginStateOf.call(fake, 'sub-00000000011b', NOW).state === 'expired');
   const src = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
   // (the loginStateOf census: MOVED to the fast scripts/test-login-expiry-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
   const pp = await import(path.join(REPO, 'src/lib/pool-priority-model.js'));
@@ -1637,7 +1637,7 @@ console.log('— §10 login × long-lived token (oat-only)');
     // the accounts list's held fact (主开发 r3043; asked by the spawn door since the accounts unit's follow): the PRODUCT's own held() and
     // refusal over the two fields they read — `_torn` (torn bytes kept aside) and `_hold` (src/store-read-hold.js): none held here
     held: AM.held, _heldRefusal: AM._heldRefusal, _tornWords: AM._tornWords, _torn: null, _hold: null };
-  const sp = AM.resolveForSpawn.call(spawnFake, 'sub-o');
+  const sp = AM.resolveForSpawn.call(spawnFake, 'sub-00000000011f');
   ck('resolveForSpawn: expired dir login (still parses loggedIn) + valid oat ⇒ oatOnly on the token', gateOf(sp) && sp.oatOnly === true && sp.localEnv.CLAUDE_CODE_OAUTH_TOKEN === 'oat-value-fixture');
   // THE ACCOUNTS LIST HELD (主开发 r2947 / r3043): while the list could not be read, a start that names an account is refused BY NAME
   // (accounts_unread, the hold's words) before any road — the token is never handed for a list nobody read; the person's own «this
@@ -1645,17 +1645,17 @@ console.log('— §10 login × long-lived token (oat-only)');
   let oatAsked = 0;
   const heldFake = { ...spawnFake, getOat: () => { oatAsked++; return 'oat-value-fixture'; },
     _hold: { held: () => ({ file: 'accounts.json', code: 'EIO', since: Date.now() }), words: () => 'the accounts could not be read (EIO) — nothing was changed and nothing starts on another login until they read; VibeSpace reads them again by itself' } };
-  const heldTry = (P) => { oatAsked = 0; try { return { r: P.resolveForSpawn.call(heldFake, 'sub-o'), oat: oatAsked }; } catch (e) { return { code: (e && e.code) || null, msg: String((e && e.message) || ''), oat: oatAsked }; } };
+  const heldTry = (P) => { oatAsked = 0; try { return { r: P.resolveForSpawn.call(heldFake, 'sub-00000000011f'), oat: oatAsked }; } catch (e) { return { code: (e && e.code) || null, msg: String((e && e.message) || ''), oat: oatAsked }; } };
   const hs = heldTry(AM);
   ck('the accounts list HELD: a start on an account is refused by name (accounts_unread, the hold\'s words) — the token is never handed', hs.code === 'accounts_unread' && gateOf(/could not be read \(EIO\)/.test(hs.msg)) && hs.oat === 0);
   ck('...and the person\'s own «this machine\'s login» stays theirs while held: no refusal, the CLI\'s global login', AM.resolveForSpawn.call(heldFake, 'subscription') === null);
   const MUT = mutantCopies('login-expiry', REPO);
   const hx = heldTry(MUT.load('src/accounts.js', anchored(src('src/accounts.js'), "    if (requested !== 'subscription' && this.held()) throw this._heldRefusal('starting a conversation on an account');\n", '', 'the spawn door does not ask the held list'), 'le-held').AccountManager.prototype);
   ck('RED CONTROL (the spawn door does not ask the held list, as the release): the held start goes ON THE TOKEN — red', !hx.code && !!(hx.r && hx.r.oatOnly === true) && hx.oat > 0);
-  files['sub-o'] = creds({ ...LIVE, refreshTokenExpiresAt: Date.now() + 9 * D }); // resolveForSpawn reads the REAL clock
-  const sp2 = AM.resolveForSpawn.call(spawnFake, 'sub-o');
-  ck('...a LIVE dir login keeps the dir (hot-swap + full capability), the token only as the remote secret', gateOf(sp2) && !sp2.oatOnly && sp2.localEnv.CLAUDE_SECURESTORAGE_CONFIG_DIR === 'sub-o' && sp2.secret?.value === 'oat-value-fixture');
-  files['sub-o'] = OWNER;
+  files['sub-00000000011f'] = creds({ ...LIVE, refreshTokenExpiresAt: Date.now() + 9 * D }); // resolveForSpawn reads the REAL clock
+  const sp2 = AM.resolveForSpawn.call(spawnFake, 'sub-00000000011f');
+  ck('...a LIVE dir login keeps the dir (hot-swap + full capability), the token only as the remote secret', gateOf(sp2) && !sp2.oatOnly && sp2.localEnv.CLAUDE_SECURESTORAGE_CONFIG_DIR === 'sub-00000000011f' && sp2.secret?.value === 'oat-value-fixture');
+  files['sub-00000000011f'] = OWNER;
   // (the authFor pin: MOVED to the fast scripts/test-login-expiry-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 
   // (THE QUOTA REFRESH DOOR's pins and the panel-probe census: MOVED to the fast scripts/test-login-expiry-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
@@ -1666,7 +1666,7 @@ console.log('— §10 login × long-lived token (oat-only)');
   let clock = NOW, oat = null;
   const filed = [], store = new Map();
   const DIED = creds({ ...LIVE, refreshTokenExpiresAt: NOW - 2 * H }); // died 2 h before the first sweep: inside the stale grace, so it is news
-  const accounts = { list: () => ({ accounts: [{ id: 'sub-o', name: 'LuMax', type: 'subscription', backend: 'claude' }] }),
+  const accounts = { list: () => ({ accounts: [{ id: 'sub-00000000011f', name: 'Account X', type: 'subscription', backend: 'claude' }] }),
     decisionLoginStateOf: (id, t) => loginState(DIED, t || clock, { oat }) };
   let seq = 0;
   const userTodos = { add: (key, item) => { const it = { id: 'td' + (++seq), sessionKey: key, status: 'open', ...item }; filed.push(it); store.set(it.id, it); return it; }, get: (id) => store.get(id), setStatus: (id, s) => { store.get(id).status = s; } };
@@ -1678,7 +1678,7 @@ console.log('— §10 login × long-lived token (oat-only)');
   clock += 2 * H; w.sweep(); w.sweep();
   ck('...ONCE: more sweeps file nothing', filed.length === 2);
   clock = oat.validUntil - 20 * H; w.sweep();
-  ck('the TOKEN\'s 24 h rung: normal, names the token and re-mint', filed.length === 3 && filed[2].urgency === 'normal' && gateOf(/long-lived token for "LuMax" ends in/.test(filed[2].text)) && verdictOf(/re-mint/.test(filed[2].text)));
+  ck('the TOKEN\'s 24 h rung: normal, names the token and re-mint', filed.length === 3 && filed[2].urgency === 'normal' && gateOf(/long-lived token for "Account X" ends in/.test(filed[2].text)) && verdictOf(/re-mint/.test(filed[2].text)));
   clock = oat.validUntil - 40 * MIN; w.sweep();
   ck('the TOKEN\'s 1 h rung: high', filed.length === 4 && filed[3].urgency === 'high');
   clock = oat.validUntil + 5 * MIN; w.sweep();
@@ -1719,26 +1719,26 @@ console.log('— §10 login × long-lived token (oat-only)');
     const NOWB = Date.now();
     const lsRow = JSON.stringify({ ...loginState(OWNER, NOW, { oat: oatOf(5 * D) }), refreshExpiresAt: NOWB - 3 * D, oatValidUntil: NOWB - 5 * D + TTL });
     const lsNear = JSON.stringify({ state: 'oat-only', msLeft: 20 * H, refreshExpiresAt: NOWB - 3 * D, oatValidUntil: NOWB + 20 * H });
-    const lsPool = JSON.stringify({ state: 'logged-out', msLeft: -9 * H, refreshExpiresAt: NOWB - 9 * H, worstId: 'sub-o', worstName: 'LuMax', worstOatValidUntil: NOWB + 300 * D });
+    const lsPool = JSON.stringify({ state: 'logged-out', msLeft: -9 * H, refreshExpiresAt: NOWB - 9 * H, worstId: 'sub-00000000011f', worstName: 'Account X', worstOatValidUntil: NOWB + 300 * D });
     const lsOld = JSON.stringify(loginState(OWNER, NOW)); // what the BASE verdict gave the owner's row
     const rowH = (name, chip) => '<div class="acct-key-row"><span class="acct-type-icon"></span><span class="acct-key-main"><span class="acct-key-name">' + name + '</span><span class="acct-key-tail">you@example.com &middot; max</span><span class="acct-key-extra">\' + ' + chip + ' + \'</span></span><span class="acct-key-actions"><button class="acct-icon"></button></span></div>';
       // ROWS A / B (the owner's two screenshots) + the shapes around them, composed like the roster row does
     const fullRows = "const F = (o) => Object.assign({ type: 'subscription', oat: true, oatDaysLeft: 360 }, o); const LS = " + lsRow + ";\n"
-      + "const FULL = [['A', F({ id: 'sub-a', name: 'Work', loggedIn: false, loginState: LS }), '', true], ['B', F({ id: 'sub-b', name: 'Home', loggedIn: true, subscriptionType: 'max', loginState: LS }), 'you@example.com', true],"
-      + " ['Ae', F({ id: 'sub-c', name: 'Side', loggedIn: false, loginState: LS }), 'you@example.com', true], ['amber', F({ id: 'sub-d', name: 'Old', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 12, loginState: LS }), 'you@example.com', true],"
-      + " ['hostA', F({ id: 'sub-a', name: 'Work', loggedIn: false, loginState: LS }), '', false], ['bare', F({ id: 'sub-e', name: 'Token', loggedIn: false, loginState: { state: 'unknown' } }), '', true],"
+      + "const FULL = [['A', F({ id: 'sub-000000000104', name: 'Account W1', loggedIn: false, loginState: LS }), '', true], ['B', F({ id: 'sub-000000000108', name: 'Account H1', loggedIn: true, subscriptionType: 'max', loginState: LS }), 'you@example.com', true],"
+      + " ['Ae', F({ id: 'sub-00000000010a', name: 'Account I1', loggedIn: false, loginState: LS }), 'you@example.com', true], ['amber', F({ id: 'sub-00000000010e', name: 'Account O1', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 12, loginState: LS }), 'you@example.com', true],"
+      + " ['hostA', F({ id: 'sub-000000000104', name: 'Account W1', loggedIn: false, loginState: LS }), '', false], ['bare', F({ id: 'sub-000000000110', name: 'Account T1', loggedIn: false, loginState: { state: 'unknown' } }), '', true],"
       // lane oat-chip-icon r2: a quiet row with a note (no orphan «·»), a row in the token's LAST DAY (said once)
-      + " ['noted', F({ id: 'sub-n', name: 'Noted', loggedIn: true, subscriptionType: 'max', loginState: LS, note: '3548 09' }), 'you@example.com', true],"
-      + " ['last', F({ id: 'sub-l', name: 'Last', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 0.8, loginState: " + lsNear + ", note: '3548 09' }), 'you@example.com', true]];\n"
+      + " ['noted', F({ id: 'sub-00000000011b', name: 'Account N2', loggedIn: true, subscriptionType: 'max', loginState: LS, note: '3548 09' }), 'you@example.com', true],"
+      + " ['last', F({ id: 'sub-000000000118', name: 'Account L2', loggedIn: true, subscriptionType: 'max', oatDaysLeft: 0.8, loginState: " + lsNear + ", note: '3548 09' }), 'you@example.com', true]];\n"
       + "document.getElementById('full').innerHTML = FULL.map(([k, a, email, local]) => { const chip = MA.loginExpiryChipHtml(a, { local }), oat = MA.oatTagHtml(a, { local });\n"
       + "  return '<div class=\"acct-key-row\" data-k=\"' + k + '\"><span class=\"acct-type-icon\"></span><span class=\"acct-key-main\"><span class=\"acct-key-line\"><span class=\"acct-key-name\">' + a.name + '</span><span class=\"acct-key-tail\">' + MA.subIdentHtml(a, { email, local })"
       + " + '</span></span>' + MA.acctExtrasHtml({ login: chip, oat, oatWarn: !!oat && a.oatDaysLeft <= 30, note: a.note ? ' <span class=\"acct-blocked-hint\" title=\"' + a.note + '\">· ' + a.note + '</span>' : '' }) + '</span><span class=\"acct-key-actions\"><button class=\"acct-icon\"></button></span></div>'; }).join('');\n";
     const page = (lang, bundle = './ma.js') => '<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./style.css"></head>\n'
       + '<body><script>' + "localStorage.setItem('vibespace.lang','" + (lang || 'en') + "');" + '<' + '/script><div id="mount" class="acct-list" style="width:420px"></div><div id="full" class="acct-list" style="width:420px"></div><script src="' + bundle + '"></script><script>\n'
       + "const A = (id, name, ls, type) => ({ id, name, type: type || 'subscription', loginState: ls });\n"
-      + 'window.chips = { row: MA.loginExpiryChipHtml(A("sub-o", "LuMax", ' + lsRow + ')), near: MA.loginExpiryChipHtml(A("sub-o", "LuMax", ' + lsNear + ')), host: MA.loginExpiryChipHtml(A("sub-o", "LuMax", ' + lsRow + '), { local: false }),'
-      + ' pool: MA.loginExpiryChipHtml(A("pool-1", "Pool", ' + lsPool + ', "pooled")), old: MA.loginExpiryChipHtml(A("sub-o", "LuMax", ' + lsOld + ')) };\n'
-      + "document.getElementById('mount').innerHTML = '" + rowH('LuMax', 'window.chips.row') + "' + '" + rowH('Pool', 'window.chips.pool') + "' + '" + rowH('LuMax (base verdict)', 'window.chips.old') + "';\n" + fullRows
+      + 'window.chips = { row: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsRow + ')), near: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsNear + ')), host: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsRow + '), { local: false }),'
+      + ' pool: MA.loginExpiryChipHtml(A("pool-000000000100", "Pool one", ' + lsPool + ', "pooled")), old: MA.loginExpiryChipHtml(A("sub-00000000011f", "Account X", ' + lsOld + ')) };\n'
+      + "document.getElementById('mount').innerHTML = '" + rowH('Account X', 'window.chips.row') + "' + '" + rowH('Pool one', 'window.chips.pool') + "' + '" + rowH('Account X (base verdict)', 'window.chips.old') + "';\n" + fullRows
       + '<' + '/script></body></html>';
       fs.writeFileSync(path.join(dir, 'en.html'), page('')); fs.writeFileSync(path.join(dir, 'zh.html'), page('zh')); fs.writeFileSync(path.join(dir, 'base-en.html'), page('', './ma-base.js'));
     await esbuild.build({ stdin: { contents: maWords, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'manage-agents.js', loader: 'js' }, bundle: true, format: 'iife', globalName: 'MA', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'ma-words.js'), logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stubBV] });
@@ -1780,10 +1780,10 @@ console.log('— §10 login × long-lived token (oat-only)');
       console.log('    en row: ' + rowC.text + ' | ' + rowC.color + '\n    en pool: ' + poolC.text + ' | ' + poolC.color + '\n    base verdict row: ' + oldC.text + ' | ' + oldC.color);
       const quietOk = (c, name) => !!c && c.text.trim() === '' && c.aria === name && c.svgW > 0 && c.w <= c.svgW + 7 && c.role === 'button/0';
         ck('BROWSER: the owner\'s row (a QUIET token: not in its last day, no refusal) draws the chip as its CLOCK ALONE — no words, «long-lived token only» its screen-reader name, the warning colour, the tooltip keeps the two facts, the re-login door (role button, tabindex 0), its box the icon + its padding (' + (rowC.w || 0).toFixed(1) + ' px for a ' + (rowC.svgW || 0).toFixed(1) + ' px icon)',
-          gateOf(quietOk(rowC, 'long-lived token only')) && rowC.color === YELLOW && rowC.relogin === 'sub-o' && gateOf(/sessions keep running on its long-lived token \(valid until/.test(rowC.title)) && verdictOf(/only the quota refresh/.test(rowC.title)));
+          gateOf(quietOk(rowC, 'long-lived token only')) && rowC.color === YELLOW && rowC.relogin === 'sub-00000000011f' && gateOf(/sessions keep running on its long-lived token \(valid until/.test(rowC.title)) && verdictOf(/only the quota refresh/.test(rowC.title)));
       ck('BROWSER: RED control — the BASE verdict for the same row draws the red "login expired … — re-login" chip', gateOf(/login expired .* — re-login/.test(oldC.text)) && oldC.color !== YELLOW && verdictOf(/every session on this account fails/.test(oldC.title)));
       ck('BROWSER: the token\'s last day counts the TOKEN down; a host section hides an oat-only row', gateOf(/>long-lived token only · ends in 20 h</.test(en.chips.near)) && en.chips.host === '');
-      ck('BROWSER: the pool row keeps the slot truth (red) and says the pool cannot use the member\'s token', gateOf(/LuMax: login signed out — re-login · the pool can’t use its long-lived token/.test(poolC.text)) && poolC.color !== YELLOW && verdictOf(/a pooled session reads the login file/.test(poolC.title)));
+      ck('BROWSER: the pool row keeps the slot truth (red) and says the pool cannot use the member\'s token', gateOf(/Account X: login signed out — re-login · the pool can’t use its long-lived token/.test(poolC.text)) && poolC.color !== YELLOW && verdictOf(/a pooled session reads the login file/.test(poolC.title)));
       const zh = await look('zh');
       console.log('    zh row: ' + zh.rows[0].text + '\n    zh pool: ' + zh.rows[1].text);
         ck('BROWSER zh: the quiet chip is the clock alone, «仅长期 token» its screen-reader name (warning colour) + the pool line keeps its words', gateOf(quietOk(zh.rows[0], '仅长期 token')) && zh.rows[0].color === YELLOW && verdictOf(zh.rows[1].text.includes('池用不了它的长期 token')));
@@ -1875,8 +1875,8 @@ console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
     const D = 86400e3, NOWB = Date.now();
     const ls = { state: 'oat-only', login: 'logged-out', msLeft: 300 * D, refreshExpiresAt: NOWB - 9 * H, oatValidUntil: NOWB + 300 * D, oatFile: true };
     const ROWS = JSON.stringify([
-      ['W', { id: 'sub-w', name: 'Mat Max', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'written', cli: '2.1.296' }, loginState: ls }, 'mat.max.address@example.com'],
-      ['Hd', { id: 'sub-h', name: 'Work Max', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'held', reason: 'cli-unmeasured', cli: '2.1.301' }, loginState: ls }, 'work.max@example.com']]);
+      ['W', { id: 'sub-000000000137', name: 'Account M', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'written', cli: '2.1.296' }, loginState: ls }, 'account-m@example.com'],
+      ['Hd', { id: 'sub-000000000115', name: 'Account K', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'held', reason: 'cli-unmeasured', cli: '2.1.301' }, loginState: ls }, 'account-k@example.com']]);
     // composed like the roster row (keyLines): ident from subIdentHtml, the extras from acctExtrasHtml (same as §10)
     const rowsJs = "const ROWS = " + ROWS + ";\nfor (const id of ['desk', 'min', 'phone']) document.getElementById(id).innerHTML = ROWS.map(([k, a, email]) => { const chip = MA.loginExpiryChipHtml(a), oat = MA.oatTagHtml(a);\n"
       + "  return '<div class=\"acct-key-row\" data-k=\"' + k + '\"><span class=\"acct-type-icon\"></span><span class=\"acct-key-main\"><span class=\"acct-key-line\"><span class=\"acct-key-name\">' + a.name + '</span><span class=\"acct-key-tail\">' + MA.subIdentHtml(a, { email })"
@@ -1934,8 +1934,8 @@ console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
         }
         const W = desk.desk.rows.W, Hd = desk.desk.rows.Hd;
         ck('BROWSER ' + lang + ': the hover leads with the facts the chip used to say (「' + LEAD[lang][0] + '」) and keeps the rest; the re-login door stays',
-          gateOf(W.title.startsWith(LEAD[lang][0])) && W.title.length > LEAD[lang][0].length + 20 && W.relogin === 'sub-w');
-        ck('BROWSER ' + lang + ': a HELD file\'s hover names the hub\'s CLI as not in the records yet (lane cli-self-measure: never «unmeasured», never "verified")', gateOf(Hd.title.startsWith(LEAD[lang][1])) && !Hd.title.includes('2.1.296') && Hd.relogin === 'sub-h');
+          gateOf(W.title.startsWith(LEAD[lang][0])) && W.title.length > LEAD[lang][0].length + 20 && W.relogin === 'sub-000000000137');
+        ck('BROWSER ' + lang + ': a HELD file\'s hover names the hub\'s CLI as not in the records yet (lane cli-self-measure: never «unmeasured», never "verified")', gateOf(Hd.title.startsWith(LEAD[lang][1])) && !Hd.title.includes('2.1.296') && Hd.relogin === 'sub-000000000115');
       }
       const base = await look('base-en', false);
       console.log('    base desk: [' + base.desk.rows.W.chip + '] ' + base.desk.rows.W.lines + ' lines');
@@ -1992,13 +1992,13 @@ console.log('— §12 the row says why its reading ages: never probed / the last
       const LS_OAT = { state: 'oat-only', login: 'expired', msLeft: 300 * D, refreshExpiresAt: NOW - 3 * D, oatValidUntil: NOW + 300 * D };
       const LS_OK = { state: 'ok', msLeft: 20 * D, refreshExpiresAt: NOW + 20 * D };
       const ROWS = [
-        ['O', { id: 'sub-o', name: 'Side Max', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: LS_OAT, oatCli: { cli: '2.1.308', measured: false }, probeEligibility: 'unprobeable:cli-unmeasured' }, u(35 * H)],
-        ['N', { id: 'sub-n', name: 'Bare Max', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: LS_OAT, probeEligibility: 'unprobeable:oat-no-profile' }, u(40 * H)],
-        ['Q', { id: 'sub-q', name: 'Live Max', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: { ...LS_OAT, login: 'none', oatFile: true }, oatFile: { state: 'written', cli: '2.1.306' }, oatCli: { cli: '2.1.306', measured: true }, probeEligibility: 'probeable' }, u(20 * 60e3)],
-        ['F', { id: 'sub-f', name: 'Work Max', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - H, ok: false, why: 'exit 1: Not logged in · Please run /login' } }, u(3 * H)],
-        ['X', { id: 'sub-x', name: 'Odd Max', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - H, ok: false, why: 'exit 1: <img src=x onerror="window.__xss=1">' } }, u(3 * H)],
-        ['S', { id: 'sub-s', name: 'Late Max', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - 5 * H, ok: false, why: 'exit 1: older than the reading' } }, u(1 * H)],
-        ['K', { id: 'sub-k', name: 'Fine Max', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable' }, u(2 * H)],
+        ['O', { id: 'sub-00000000011f', name: 'Account I', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: LS_OAT, oatCli: { cli: '2.1.308', measured: false }, probeEligibility: 'unprobeable:cli-unmeasured' }, u(35 * H)],
+        ['N', { id: 'sub-00000000011b', name: 'Account J', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: LS_OAT, probeEligibility: 'unprobeable:oat-no-profile' }, u(40 * H)],
+        ['Q', { id: 'sub-000000000129', name: 'Account V', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: true, loginState: { ...LS_OAT, login: 'none', oatFile: true }, oatFile: { state: 'written', cli: '2.1.306' }, oatCli: { cli: '2.1.306', measured: true }, probeEligibility: 'probeable' }, u(20 * 60e3)],
+        ['F', { id: 'sub-000000000111', name: 'Account K', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - H, ok: false, why: 'exit 1: Not logged in · Please run /login' } }, u(3 * H)],
+        ['X', { id: 'sub-000000000139', name: 'Account D', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - H, ok: false, why: 'exit 1: <img src=x onerror="window.__xss=1">' } }, u(3 * H)],
+        ['S', { id: 'sub-00000000012a', name: 'Account L', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable', probe: { at: NOW - 5 * H, ok: false, why: 'exit 1: older than the reading' } }, u(1 * H)],
+        ['K', { id: 'sub-000000000117', name: 'Account Y', type: 'subscription', loggedIn: true, loginState: LS_OK, probeEligibility: 'probeable' }, u(2 * H)],
       ];
       document.getElementById('rows').innerHTML = ROWS.map(([k, a, uu]) => '<div class="acct-key-row" data-k="' + k + '"><span class="acct-type-icon"></span><span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name">' + a.name + '</span>'
         + '<span class="acct-key-tail">' + MA.subIdentHtml(a, { email: '' }) + '</span></span>' + MA.acctExtrasHtml({ login: MA.loginExpiryChipHtml(a), oat: MA.oatTagHtml(a), oatWarn: false }) + '</span>'
@@ -2006,8 +2006,8 @@ console.log('— §12 the row says why its reading ages: never probed / the last
       // THE POLL'S REPAINT: a stamped cell (as the row template stamps it — probeNoteAttrs) repainted from the maps
       const n = MA.acctProbeNote ? MA.acctProbeNote(ROWS[0][1]) : null;
       const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-      document.getElementById('poll').innerHTML = '<div class="acct-key-row" data-k="P"><span class="acct-usage-cell" data-usage-src="accounts" data-usage-key="sub-o"' + (n ? ' data-probe-note="' + esc(n.text) + '" data-probe-at="0"' : '') + '></span></div>';
-      app._accountUsage = { 'sub-o': ROWS[0][2] }; app._usageEstimates = {};
+      document.getElementById('poll').innerHTML = '<div class="acct-key-row" data-k="P"><span class="acct-usage-cell" data-usage-src="accounts" data-usage-key="sub-00000000011f"' + (n ? ' data-probe-note="' + esc(n.text) + '" data-probe-at="0"' : '') + '></span></div>';
+      app._accountUsage = { 'sub-00000000011f': ROWS[0][2] }; app._usageEstimates = {};
       window.repainted = app._repaintRosterUsage();
     }
     const page = (lang, js) => '<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="./style.css"></head>\n'
@@ -2053,7 +2053,7 @@ console.log('— §12 the row says why its reading ages: never probed / the last
         ck('§12 BROWSER ' + lang + ': an oat-only row keeps its age («' + R.O.age + '» — the base\'s «' + base.rows.O.age + '»: a mark, the same letters in every language) and its age chip\'s tooltip says it is not probed and why (Claude Code 2.1.308 not cleared on this machine yet), refreshed by use',
           base.rows.O.age === W.en.age && R.O.age === w.age && gateOf(R.O.ageTitle.startsWith(w.ago)) && verdictOf(R.O.ageTitle.endsWith(w.never)));
         ck('§12 BROWSER ' + lang + ': …its quiet chip (lane oat-chip-icon: the clock alone, 「仅长期 token」 its screen-reader name) — its tooltip ENDS with the same sentence (after the facts that lead it), the 登录 door stays (no new control)',
-          R.O.chip === '' && R.O.chipAria === w.chip && gateOf(R.O.chipTitle.endsWith(' · ' + w.never)) && R.O.chipTitle.length > w.never.length + 30 && R.O.relogin === 'sub-o' && !R.O.text.includes(w.never));
+          R.O.chip === '' && R.O.chipAria === w.chip && gateOf(R.O.chipTitle.endsWith(' · ' + w.never)) && R.O.chipTitle.length > w.never.length + 30 && R.O.relogin === 'sub-00000000011f' && !R.O.text.includes(w.never));
         ck('§12 BROWSER ' + lang + ': a probeable row whose last probe failed says why on its age chip («' + w.failed + '<why>»)', gateOf(R.F.ageTitle.endsWith(w.failed + 'exit 1: Not logged in · Please run /login')) && !R.F.chip);
         ck('§12 BROWSER ' + lang + ': a markup-shaped why is TEXT in the tooltip (escHtml) — no element, no script ran', gateOf(R.X.ageTitle.endsWith(w.failed + 'exit 1: <img src=x onerror="window.__xss=1">')) && R.X.imgs === 0 && !xss);
         ck('§12 BROWSER ' + lang + ': a failure OLDER than the reading is not said; a row with no failure says nothing new', !R.S.ageTitle.includes(w.failed) && !R.K.ageTitle.includes(w.failed) && !R.K.ageTitle.includes(w.never));

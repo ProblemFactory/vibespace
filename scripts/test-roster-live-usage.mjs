@@ -34,15 +34,15 @@ const { rosterUsageSnapshot, installManageAgents } = MA;
 
 console.log('— rosterUsageSnapshot (pure)');
 {
-  const maps = { accounts: { 'sub-a': { fiveHour: { utilization: 0.4 } } }, estimates: { 'sub-a': { fiveHour: 0.5 }, __global__: { fiveHour: 0.1 } }, rateLimit: { fiveHour: { utilization: 0.2 } }, hostOwn: { 'host-1': { fiveHour: { utilization: 0.3 } }, 'host-2': { sevenDay: {} }, 'host-3': { sevenDay: { utilization: 0.25 } } }, hostAccounts: { 'host-1:sub-a': { fiveHour: { utilization: 0.6 } } }, codex: { 'cxs-1': { fiveHour: { utilization: 0.7 } }, __global_codex__: { fiveHour: { utilization: 0.8 } } } };
+  const maps = { accounts: { 'sub-000000000104': { fiveHour: { utilization: 0.4 } } }, estimates: { 'sub-000000000104': { fiveHour: 0.5 }, __global__: { fiveHour: 0.1 } }, rateLimit: { fiveHour: { utilization: 0.2 } }, hostOwn: { 'host-1': { fiveHour: { utilization: 0.3 } }, 'host-2': { sevenDay: {} }, 'host-3': { sevenDay: { utilization: 0.25 } } }, hostAccounts: { 'host-1:sub-000000000104': { fiveHour: { utilization: 0.6 } } }, codex: { 'cxs-000000000100': { fiveHour: { utilization: 0.7 } }, __global_codex__: { fiveHour: { utilization: 0.8 } } } };
   const s = (src, key) => rosterUsageSnapshot({ usageSrc: src, usageKey: key }, maps);
-  ok('accounts: the named claude account + its estimate', s('accounts', 'sub-a')?.u.fiveHour.utilization === 0.4 && s('accounts', 'sub-a').est.fiveHour === 0.5);
+  ok('accounts: the named claude account + its estimate', s('accounts', 'sub-000000000104')?.u.fiveHour.utilization === 0.4 && s('accounts', 'sub-000000000104').est.fiveHour === 0.5);
   ok('global: the machine login + the __global__ estimate', s('global', '__global__')?.u.fiveHour.utilization === 0.2 && s('global', '__global__').est.fiveHour === 0.1);
   ok('host-own: a host login only when it carries a reading — a 5h snapshot, or (lane no-5h-window) a weekly window that states a spend; an empty week is none (the render\'s own rule)', s('host-own', 'host-1')?.u.fiveHour.utilization === 0.3 && s('host-own', 'host-2') === null && s('host-own', 'host-3')?.u.sevenDay.utilization === 0.25);
-  ok('host-account: the host-held account', s('host-account', 'host-1:sub-a')?.u.fiveHour.utilization === 0.6);
-  ok('codex: a named ChatGPT account and the machine codex login', s('codex', 'cxs-1')?.u.fiveHour.utilization === 0.7 && s('codex', '__global_codex__')?.u.fiveHour.utilization === 0.8);
-  ok('a key the maps cannot answer ⇒ null (the cell keeps its last paint, never blanked)', s('accounts', 'sub-missing') === null && s('accounts', 'sub-a') !== null);
-  ok('no stamp ⇒ null; unknown source ⇒ null', rosterUsageSnapshot({}, maps) === null && rosterUsageSnapshot(null, maps) === null && s('nope', 'sub-a') === null);
+  ok('host-account: the host-held account', s('host-account', 'host-1:sub-000000000104')?.u.fiveHour.utilization === 0.6);
+  ok('codex: a named ChatGPT account and the machine codex login', s('codex', 'cxs-000000000100')?.u.fiveHour.utilization === 0.7 && s('codex', '__global_codex__')?.u.fiveHour.utilization === 0.8);
+  ok('a key the maps cannot answer ⇒ null (the cell keeps its last paint, never blanked)', s('accounts', 'sub-00000000011a') === null && s('accounts', 'sub-000000000104') !== null);
+  ok('no stamp ⇒ null; unknown source ⇒ null', rosterUsageSnapshot({}, maps) === null && rosterUsageSnapshot(null, maps) === null && s('nope', 'sub-000000000104') === null);
 }
 
 console.log('— _repaintRosterUsage over a fake document');
@@ -53,20 +53,20 @@ console.log('— _repaintRosterUsage over a fake document');
   app._acctUsageHtml = (u, est) => `U:${JSON.stringify(u)}|E:${JSON.stringify(est ?? null)}`;
   const listA = { id: 'listA', marks: 0 };
   const mkCell = (src, key, list = listA) => ({ dataset: { usageSrc: src, usageKey: key }, innerHTML: '', title: 'kept', closest: (sel) => (sel === '.acct-list' ? list : null) });
-  const cells = [mkCell('accounts', 'sub-a'), mkCell('accounts', 'sub-b'), mkCell('global', '__global__'), { dataset: {}, innerHTML: 'unstamped', closest: () => null }];
+  const cells = [mkCell('accounts', 'sub-000000000104'), mkCell('accounts', 'sub-000000000108'), mkCell('global', '__global__'), { dataset: {}, innerHTML: 'unstamped', closest: () => null }];
   globalThis.document = { querySelectorAll: (sel) => (sel === '.acct-usage-cell[data-usage-src]' ? cells.slice(0, 3) : []) };
   // markSoonRows runs over the list: give it the shape it reads
   listA.querySelectorAll = () => [];
-  app._accountUsage = { 'sub-a': { fiveHour: { utilization: 0.42 } } }; app._usageEstimates = {}; app._rateLimit = { fiveHour: { utilization: 0.1 } };
+  app._accountUsage = { 'sub-000000000104': { fiveHour: { utilization: 0.42 } } }; app._usageEstimates = {}; app._rateLimit = { fiveHour: { utilization: 0.1 } };
   const n1 = app._repaintRosterUsage();
   ok('first poll paints the cells the maps can answer (A + the machine login), not the unanswerable one (B) nor the unstamped one', n1 === 2 && gateOf(cells[0].innerHTML.includes('0.42')) && gateOf(cells[2].innerHTML.includes('0.1')) && cells[1].innerHTML === '' && cells[3].innerHTML === 'unstamped', JSON.stringify(cells.map((c) => c.innerHTML)));
   ok('the cell\'s own tooltip (the ⟳ rung note) survives a repaint', cells[0].title === 'kept');
   const n2 = app._repaintRosterUsage();
   ok('an unchanged poll repaints NOTHING (no churn)', n2 === 0);
-  app._accountUsage = { 'sub-a': { fiveHour: { utilization: 0.77 } }, 'sub-b': { fiveHour: { utilization: 0.05 } } };
+  app._accountUsage = { 'sub-000000000104': { fiveHour: { utilization: 0.77 } }, 'sub-000000000108': { fiveHour: { utilization: 0.05 } } };
   const n3 = app._repaintRosterUsage();
   ok('THE REPORT: fresh numbers land in place — A moves 42 → 77 and B, now answerable, is painted', n3 === 2 && gateOf(cells[0].innerHTML.includes('0.77')) && verdictOf(cells[1].innerHTML.includes('0.05')), JSON.stringify(cells.map((c) => c.innerHTML)));
-  delete app._accountUsage['sub-a'];
+  delete app._accountUsage['sub-000000000104'];
   const n4 = app._repaintRosterUsage();
   ok('a snapshot that DISAPPEARS from the maps leaves the last paint (never blanked by a poll)', n4 === 0 && verdictOf(cells[0].innerHTML.includes('0.77')));
   globalThis.document = { querySelectorAll: () => [] };
@@ -132,32 +132,32 @@ async function creditsLegs(MA) {
   app._acctUsageHtml = (u) => `U:${JSON.stringify(u.fiveHour)}|${JSON.stringify(u.spend || null)}`;
   const list = { querySelectorAll: () => [] };
   const mkRow = (key) => { const slot = fakeSlot(); const row = { querySelector: (sel) => (sel === '.acct-credits-slot' ? slot : null) }; const cell = { dataset: { usageSrc: 'accounts', usageKey: key }, innerHTML: '', closest: (sel) => (sel === '.acct-list' ? list : sel === '.acct-key-row' ? row : null) }; return { slot, row, cell }; };
-  const cr = mkRow('sub-cr'), pl = mkRow('sub-plain');
+  const cr = mkRow('sub-00000000010c'), pl = mkRow('sub-000000000128');
   const prevDoc = globalThis.document;
   globalThis.document = { querySelectorAll: (sel) => (sel === '.acct-usage-cell[data-usage-src]' ? [cr.cell, pl.cell] : []) };
   try {
-    app._accountUsage = { 'sub-cr': U.inUse(4.25), 'sub-plain': U.plain() }; app._usageEstimates = {};
+    app._accountUsage = { 'sub-00000000010c': U.inUse(4.25), 'sub-000000000128': U.plain() }; app._usageEstimates = {};
     app._repaintRosterUsage();
     const c1 = cr.slot.querySelector('.credits-chip');
     leg('poll 1: the credits row gets its chip (in use, the word, the money in the tip); the plain row gets none',
       gateOf(c1) && c1.getAttribute('data-credits') === 'in-use' && c1.word.textContent === 'Credits' && gateOf(/\$4\.25/.test(c1.getAttribute('title'))) && pl.slot.querySelector('.credits-chip') === null && pl.slot.innerHTML === '',
       JSON.stringify({ cr: cr.slot.innerHTML.slice(0, 80), pl: pl.slot.innerHTML }));
     if (c1) c1.__mark = 'kept';
-    app._accountUsage = { 'sub-cr': { ...U.inUse(7.5), fiveHour: { utilization: 0.99 } }, 'sub-plain': U.plain() };
+    app._accountUsage = { 'sub-00000000010c': { ...U.inUse(7.5), fiveHour: { utilization: 0.99 } }, 'sub-000000000128': U.plain() };
     const cellBefore = cr.cell.innerHTML;
     app._repaintRosterUsage();
     const c2 = cr.slot.querySelector('.credits-chip');
     leg('poll 2 (the donut AND the spend moved): the cell repaints, the chip is the SAME node, patched — title + aria-label say $7.50',
       cr.cell.innerHTML !== cellBefore && c2 === c1 && gateOf(c2) && c2.__mark === 'kept' && gateOf(/\$7\.50/.test(c2.getAttribute('title'))) && c2.getAttribute('aria-label') === c2.getAttribute('title'),
       JSON.stringify({ same: c2 === c1, title: c2 && c2.getAttribute('title') }));
-    app._accountUsage = { 'sub-cr': U.allowed(), 'sub-plain': U.plain() };
+    app._accountUsage = { 'sub-00000000010c': U.allowed(), 'sub-000000000128': U.plain() };
     app._repaintRosterUsage();
     const c3 = cr.slot.querySelector('.credits-chip');
     leg('poll 3 (money no longer flowing, the org still allows it): the same node turns to the dim state (data-credits="allowed")',
       c3 === c1 && gateOf(c3) && c3.getAttribute('data-credits') === 'allowed' && verdictOf(/Extra usage is enabled/.test(c3.getAttribute('aria-label'))));
     const n4 = app._repaintRosterUsage();
     leg('poll 4 (nothing changed): nothing is repainted or patched (0)', n4 === 0, String(n4));
-    app._accountUsage = { 'sub-cr': U.disabled(), 'sub-plain': U.plain() };
+    app._accountUsage = { 'sub-00000000010c': U.disabled(), 'sub-000000000128': U.plain() };
     app._repaintRosterUsage();
     leg('poll 5 (overage disabled): the chip is gone, the slot empty; the plain row never had one', cr.slot.querySelector('.credits-chip') === null && cr.slot.innerHTML === '' && pl.slot.innerHTML === '');
     const bare = MA.patchCreditsSlot(null, MA.creditsChipFor(U.inUse()));
@@ -213,14 +213,14 @@ console.log('— wiring pins');
 console.log('— B-ce1c: the machine login and a named account of the same identity are TWO sign-ins');
 {
   // Owner, 2026-09-07: ~/.claude/.credentials.json (owner@example.com, alive to 09-10) and the pool's
-  // copy sub-cac86a3ff4d1 (same account, expired 09-02) — the CLI-login row read "= “Personal Max”" and
-  // the owner took the live machine login for Personal Max. One account ⇒ one quota (merged), two sign-ins.
+  // copy sub-00000000013f (same account, expired 09-02) — the CLI-login row read "= “Account P”" and
+  // the owner took the live machine login for Account P. One account ⇒ one quota (merged), two sign-ins.
   const hint = typeof MA.machineLoginLinkHint === 'function' ? MA.machineLoginLinkHint : null;
-  const h = hint ? hint('Personal Max') : null;
-  ok('B-ce1c: the CLI-login row names the account AND says it is a separate sign-in (not "= “Personal Max”")', !!h && gateOf(/“Personal Max”/.test(h.label)) && gateOf(/separate sign-in/.test(h.label)) && !/^=/.test(h.label), JSON.stringify(h));
+  const h = hint ? hint('Account P') : null;
+  ok('B-ce1c: the CLI-login row names the account AND says it is a separate sign-in (not "= “Account P”")', !!h && gateOf(/“Account P”/.test(h.label)) && gateOf(/separate sign-in/.test(h.label)) && !/^=/.test(h.label), JSON.stringify(h));
   ok('B-ce1c: …its tooltip says one Anthropic account, one quota, two sign-ins that each expire and renew on their own', !!h && gateOf(/same Anthropic account/.test(h.tip)) && gateOf(/one quota/.test(h.tip)) && gateOf(/two separate sign-ins/.test(h.tip)) && verdictOf(/expires and is renewed on its own/.test(h.tip)), h && h.tip);
-  const hc = hint ? hint('Personal Pro', 'ChatGPT') : null;
-  ok('B-ce1c: the codex twin says the same about a ChatGPT account', !!hc && gateOf(/same ChatGPT account/.test(hc.tip)) && verdictOf(/“Personal Pro”/.test(hc.label)));
+  const hc = hint ? hint('Account C Pro', 'ChatGPT') : null;
+  ok('B-ce1c: the codex twin says the same about a ChatGPT account', !!hc && gateOf(/same ChatGPT account/.test(hc.tip)) && verdictOf(/“Account C Pro”/.test(hc.label)));
   const maSrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
   ok('B-ce1c WIRING: both machine-login rows (claude + codex) render machineLoginLinkHint, escaped; none writes the bare "= “{name}”"',
     (maSrc.match(/const h = machineLoginLinkHint\(linked(Sub|Cx)\.name[^\n]*title="\$\{escHtml\(h\.tip\)\}">\$\{escHtml\(h\.label\)\}/g) || []).length === 2 && !maSrc.includes("t('= “{name}”'"));
@@ -284,8 +284,8 @@ console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset R
     UM.installUsageMeter(AppU, {});
     const app = new AppU();
     app.settings = { get: () => undefined };
-    app._accounts = { accounts: [{ id: 'sub-a', backend: 'claude', type: 'subscription', name: 'A' }, { id: 'cxs-a', backend: 'codex', type: 'subscription', name: 'CA' }], defaultAccountId: 'sub-a', defaultCodexAccountId: 'cxs-a' };
-    app._accountUsage = { 'sub-a': STALE }; app._codexAccountUsage = { 'cxs-a': CX }; app._usageEstimates = {};
+    app._accounts = { accounts: [{ id: 'sub-000000000104', backend: 'claude', type: 'subscription', name: 'Account A' }, { id: 'cxs-000000000101', backend: 'codex', type: 'subscription', name: 'Account C' }], defaultAccountId: 'sub-000000000104', defaultCodexAccountId: 'cxs-000000000101' };
+    app._accountUsage = { 'sub-000000000104': STALE }; app._codexAccountUsage = { 'cxs-000000000101': CX }; app._usageEstimates = {};
     let err = null;
     try { app._renderUsage(); } catch (e) { err = e.message; }
     const bar = el('taskbar-usage').innerHTML, pop = el('usage-popup').innerHTML, chip = el('mobile-nav-usage').innerHTML;
@@ -376,9 +376,9 @@ console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset R
     UM.installUsageMeter(AppA, {});
     const app = new AppA();
     app.settings = { get: () => undefined };
-    const ids = { A: 'sub-auto-a', B: 'sub-auto-b', P: 'pool-auto-p' };
-    app._accounts = { accounts: [{ id: ids.A, backend: 'claude', type: 'subscription', name: 'Acct A' }, { id: ids.B, backend: 'claude', type: 'subscription', name: 'Acct B' },
-      { id: ids.P, backend: 'claude', type: 'pooled', pooled: true, name: 'Pool P', members: [ids.A, ids.B], current: cur ? ids[cur] : null }], defaultAccountId: def ? ids[def] : null };
+    const ids = { A: 'sub-000000000106', B: 'sub-000000000107', P: 'pool-000000000102' };
+    app._accounts = { accounts: [{ id: ids.A, backend: 'claude', type: 'subscription', name: 'Account A' }, { id: ids.B, backend: 'claude', type: 'subscription', name: 'Account B' },
+      { id: ids.P, backend: 'claude', type: 'pooled', pooled: true, name: 'Pool one', members: [ids.A, ids.B], current: cur ? ids[cur] : null }], defaultAccountId: def ? ids[def] : null };
     app._accountUsage = Object.fromEntries(Object.entries(own).map(([k, u]) => [ids[k], R2d(u)]));
     app._rateLimit = R2d(0.9);   // the machine CLI login (account B): 90 %
     app._usageGlobal = { loggedIn: true, email: 'cli@example.invalid', ...(linked ? { accountId: ids[linked] } : {}) };
@@ -402,14 +402,14 @@ console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset R
   };
   const AW2d = autoLegs(UM);
   const showW = (w) => JSON.stringify(w && { err: w.err, title: w.title, n90: w.n90, n40: w.n40, none: w.none });
-  ok('B-2d35 Claude Auto: a default ACCOUNT with its own reading — its name over ITS numbers (40 %), never the CLI login\'s 90 %', !AW2d.w1.err && gateOf(/Acct A/.test(AW2d.w1.title)) && gateOf(AW2d.w1.n40) && !AW2d.w1.n90, showW(AW2d.w1));
-  ok('B-2d35 Claude Auto: a default ACCOUNT with NO reading yet — its name and «no reading yet», never the CLI login\'s 90 % under it', !AW2d.w2.err && gateOf(/Acct A/.test(AW2d.w2.title)) && gateOf(AW2d.w2.none) && !AW2d.w2.n90, showW(AW2d.w2));
-  ok('B-2d35 Claude Auto: a POOL default right after a switch to A (no reading yet) — A\'s name and «no reading yet» (the plain label over the CLI login\'s numbers before)', !AW2d.w3.err && gateOf(/Acct A/.test(AW2d.w3.title)) && gateOf(AW2d.w3.none) && !AW2d.w3.n90, showW(AW2d.w3));
-  ok('B-2d35 Claude Auto: a POOL on B, the CLI login LINKED to B by email — B\'s name over that reading (it is B\'s own)', !AW2d.w3b.err && gateOf(/Acct B/.test(AW2d.w3b.title)) && verdictOf(AW2d.w3b.n90), showW(AW2d.w3b));
-  ok('B-2d35 Claude Auto: NO default — Auto means the CLI login: its 90 % under the plain «Claude» label, as before', !AW2d.w4.err && gateOf(/Claude/.test(AW2d.w4.title)) && !/Acct [AB]/.test(AW2d.w4.title) && verdictOf(AW2d.w4.n90), showW(AW2d.w4));
+  ok('B-2d35 Claude Auto: a default ACCOUNT with its own reading — its name over ITS numbers (40 %), never the CLI login\'s 90 %', !AW2d.w1.err && gateOf(/Account A/.test(AW2d.w1.title)) && gateOf(AW2d.w1.n40) && !AW2d.w1.n90, showW(AW2d.w1));
+  ok('B-2d35 Claude Auto: a default ACCOUNT with NO reading yet — its name and «no reading yet», never the CLI login\'s 90 % under it', !AW2d.w2.err && gateOf(/Account A/.test(AW2d.w2.title)) && gateOf(AW2d.w2.none) && !AW2d.w2.n90, showW(AW2d.w2));
+  ok('B-2d35 Claude Auto: a POOL default right after a switch to A (no reading yet) — A\'s name and «no reading yet» (the plain label over the CLI login\'s numbers before)', !AW2d.w3.err && gateOf(/Account A/.test(AW2d.w3.title)) && gateOf(AW2d.w3.none) && !AW2d.w3.n90, showW(AW2d.w3));
+  ok('B-2d35 Claude Auto: a POOL on B, the CLI login LINKED to B by email — B\'s name over that reading (it is B\'s own)', !AW2d.w3b.err && gateOf(/Account B/.test(AW2d.w3b.title)) && verdictOf(AW2d.w3b.n90), showW(AW2d.w3b));
+  ok('B-2d35 Claude Auto: NO default — Auto means the CLI login: its 90 % under the plain «Claude» label, as before', !AW2d.w4.err && gateOf(/Claude/.test(AW2d.w4.title)) && !/Account [AB]/.test(AW2d.w4.title) && verdictOf(AW2d.w4.n90), showW(AW2d.w4));
   const umRed = await patchedImport('src/lib/usage-meter.js', 'claude-auto-fallback', [["      rl = !claudeDefId ? this._rateLimit : ((claudeDefKey && this._accountUsage?.[claudeDefKey]) || (claudeDefKey && gl.accountId === claudeDefKey ? this._rateLimit : null) || null);", "      rl = (claudeDefId && this._accountUsage?.[claudeDefId]) ? this._accountUsage[claudeDefId] : this._rateLimit;"]]);   // stale-pins: kept (the RED copy plants the release's fallback on purpose)
   const AW2dr = umRed ? autoLegs(umRed) : null;
-  ok('B-2d35 RED: a copy with the CLI login\'s fallback put back draws B\'s 90 % under «Acct A» (no reading of its own) — the legs see it', !!AW2dr && gateOf(/Acct A/.test(AW2dr.w2.title)) && verdictOf(AW2dr.w2.n90), AW2dr ? showW(AW2dr.w2) : 'the patched line is not there');
+  ok('B-2d35 RED: a copy with the CLI login\'s fallback put back draws B\'s 90 % under «Account A» (no reading of its own) — the legs see it', !!AW2dr && gateOf(/Account A/.test(AW2dr.w2.title)) && verdictOf(AW2dr.w2.n90), AW2dr ? showW(AW2dr.w2) : 'the patched line is not there');
   // B-2d35 small (round wfm9rn69h): a POOL default's note names what the view shows — the pool's CURRENT member, never «Default
   // account» (an account default keeps its note); RED: the release's note line in an anchored copy says «Default account» for the pool
   const poolNote = /current member · refreshes when you run it in a terminal session/, defNote = /Default account · refreshes when you run it in a terminal session/;
@@ -425,8 +425,8 @@ console.log('— THE DISPLAY CENSUS: every quota renderer draws a landed reset R
     UM.installUsageMeter(AppC, {});
     const app = new AppC();
     app.settings = { get: () => undefined };
-    const ids = { A: 'cxs-auto-a', P: 'pool-cx-p' };
-    app._accounts = { accounts: [{ id: ids.A, backend: 'codex', type: 'subscription', name: 'Cx A' }, { id: ids.P, backend: 'codex', type: 'pooled', pooled: true, name: 'Cx Pool', members: [ids.A], current: ids.A }], defaultAccountId: null, defaultCodexAccountId: ids.P };
+    const ids = { A: 'cxs-000000000102', P: 'pool-000000000104' };
+    app._accounts = { accounts: [{ id: ids.A, backend: 'codex', type: 'subscription', name: 'Account C' }, { id: ids.P, backend: 'codex', type: 'pooled', pooled: true, name: 'Pool two', members: [ids.A], current: ids.A }], defaultAccountId: null, defaultCodexAccountId: ids.P };
     app._accountUsage = {}; app._rateLimit = null; app._usageGlobal = {}; app._usageCodexGlobal = {};
     app._codexAccountUsage = { [ids.A]: R2d(0.3) };
     app._usageAcctSel = 'auto'; app._usageAcctSelCodex = 'auto'; app._usageEstimates = {};

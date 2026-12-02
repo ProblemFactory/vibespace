@@ -5654,7 +5654,7 @@ await section(async () => {
   let midRow = Math.floor(bug.rows.length / 2), mid = lineOfRow82(bl, midRow);
   while (mid < 0 && midRow + 1 < bug.rows.length) mid = lineOfRow82(bl, ++midRow);
   const more82 = [...bl, ...Array.from({ length: 20 }, (_, i) => `- (2026-11-13) a planted INDEX line newer than the move, number ${i + 1} (kb-bugfix-invariants)`)];
-  const ret82 = { ...bug, retired: [{ head: bug.rows[midRow].split(':')[0], why: 'a §82 control: this line was removed', at: '2026-10-08' }] };
+  const ret82 = { ...bug, retired: [...(bug.retired || []), { head: bug.rows[midRow].split(':')[0], why: 'a §82 control: this line was removed', at: '2026-10-08' }] };   // the block's own retirements kept (a lane's rename retires a row — the account-names hygiene, 主开发 r7663)
   const drop = bl.filter((_, i) => i !== mid), head = bl.map((l, i) => (i === mid ? 'X' + l.slice(1) : l)), tail = bl.map((l, i) => (i === mid ? l + ' (edited)' : l));
   const r82 = [
     ['a copy missing one incident line', census82(bug, drop).lost === 1, true],

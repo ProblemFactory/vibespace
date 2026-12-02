@@ -44,7 +44,7 @@ const OPS = require(path.join(ROOT, 'src/server/conversation-ops.js'));
 const TABLES = { backends: ['claude', 'shell'], chatBackends: ['claude'], byBackend: {
   claude: { models: ['opus', 'sonnet'], modelFree: true, efforts: ['low', 'high', 'max'], effortFree: true, permissionModes: ['auto', 'bypassPermissions', 'plan', 'acceptEdits'] },
   shell: { models: [], modelFree: true, efforts: [], effortFree: false, permissionModes: [] } } };
-const MKWORKER = { backend: 'claude', mode: 'chat', name: 'lane foo', cwd: '/var/tmp/vibespace-lanes', model: 'opus', effort: 'xhigh', permissionMode: 'bypassPermissions', taskId: 'T-261002-vibespace', accountId: 'pool-d1e27705257c' };
+const MKWORKER = { backend: 'claude', mode: 'chat', name: 'lane foo', cwd: '/var/tmp/vibespace-lanes', model: 'opus', effort: 'xhigh', permissionMode: 'bypassPermissions', taskId: 'T-260101-example-tasks', accountId: 'pool-000000000100' };
 const AUTO = { kind: 'automation', key: 'ak1', keyName: 'dispatch', subject: 'session:c0ffee', cid: 'c0ffee', sessionKey: 'claude:c0ffee' };
 
 console.log('① PURE src/conversation-spec.js — the closed open spec, the caller, its subject and identity');
@@ -79,7 +79,7 @@ console.log('① PURE src/conversation-spec.js — the closed open spec, the cal
   const mv = SPEC.membersVerdict(['claude:aa11', 'aa11', 'lane foo']);
   ok(gateOf(mv.ok) && JSON.stringify(mv.members) === JSON.stringify(['aa11', 'lane foo']) && SPEC.membersVerdict([]).code === 'bad_member' && SPEC.membersVerdict(Array.from({ length: 21 }, (_, k) => 'm' + k)).code === 'bad_member',
     'membersVerdict: a sessionKey becomes its conversation id (the groups engine resolves ids / names), duplicates fold, 1..20');
-  ok(gateOf(SPEC.groupVerdict('g-f52477e5').ok) && SPEC.groupVerdict('').code === 'bad_group' && verdictOf(SPEC.taskIdVerdict('T-261002-vibespace').ok), 'groupVerdict / taskIdVerdict');
+  ok(gateOf(SPEC.groupVerdict('g-00000100').ok) && SPEC.groupVerdict('').code === 'bad_group' && verdictOf(SPEC.taskIdVerdict('T-260101-example-tasks').ok), 'groupVerdict / taskIdVerdict');
   ok(!/require\(|from '/.test(read('src/conversation-spec.js').replace(/^\s*(\/\/|\*).*$/gm, '')), 'conversation-spec.js imports nothing (PURE — test-architecture PURE row)');
 }
 
@@ -129,7 +129,7 @@ for (const kind of [{ kind: 'human', actBy: 'human:abc' }, { kind: 'agent', cid:
 {
   const W = world();
   const r = await W.ops.openConversation(MKWORKER, AUTO);
-  ok(gateOf(r.ok) && gateOf(/^sess-9-/.test(r.sessionId)) && r.pending === true && r.claudeSessionId === null && r.billing.accountId === 'pool-d1e27705257c', 'an automation opens: the ids come back, `pending` until its CLI reports the conversation id', r);
+  ok(gateOf(r.ok) && gateOf(/^sess-9-/.test(r.sessionId)) && r.pending === true && r.claudeSessionId === null && r.billing.accountId === 'pool-000000000100', 'an automation opens: the ids come back, `pending` until its CLI reports the conversation id', r);
   ok(JSON.stringify(W.log.map((l) => l[0])) === JSON.stringify(['authorize', 'create', 'note']) && W.log[0][1] === 'automation-open' && W.log[0][2] === 'automation:ak1' && W.log[2][2] === 'h1',
     'the spend guard is asked FIRST (reason automation-open, the identity automation:<key>), the create runs, the hold is NOTED', W.log);
   ok(W.lastFrame.type === 'create' && gateOf(W.lastFrame.reqId.startsWith('auto-')) && W.lastFrame.cols === 120 && W.lastFrame.rows === 30 && W.lastFrame.permissionMode === 'bypassPermissions' && W.lastFrame.spawnOriginHint.effort === 'chosen' && !('resumeId' in W.lastFrame) && W.lastFrame.sessionName === MKWORKER.name && !('name' in W.lastFrame),
@@ -240,8 +240,8 @@ console.log("④ data/bin/vibespace-api — the typed verbs (L1's keys / call / 
   const CLI = path.join(ROOT, 'data/bin/vibespace-api');
   const C = require(CLI);
   const v = (argv) => { const r = C.typed(argv); return r.error ? 'ERR' : `${r.verb} ${JSON.stringify(r.args)}${r.key ? ' key=' + r.key : ''}`; };
-  ok(v(['conversations', 'open', '--cwd', '/var/tmp/vibespace-lanes', '--name', 'lane foo', '--model', 'opus', '--effort', 'xhigh', '--permission', 'bypassPermissions', '--task', 'T-261002-vibespace', '--pool', 'pool-d1e27705257c', '--key', 'dispatch'])
-    === 'conversations.open {"cwd":"/var/tmp/vibespace-lanes","name":"lane foo","model":"opus","effort":"xhigh","permission":"bypassPermissions","task":"T-261002-vibespace","pool":"pool-d1e27705257c"} key=dispatch', "conversations open: the flags → the door's own argument names (L1's SCOPES), --key picks a key");
+  ok(v(['conversations', 'open', '--cwd', '/var/tmp/vibespace-lanes', '--name', 'lane foo', '--model', 'opus', '--effort', 'xhigh', '--permission', 'bypassPermissions', '--task', 'T-260101-example-tasks', '--pool', 'pool-000000000100', '--key', 'dispatch'])
+    === 'conversations.open {"cwd":"/var/tmp/vibespace-lanes","name":"lane foo","model":"opus","effort":"xhigh","permission":"bypassPermissions","task":"T-260101-example-tasks","pool":"pool-000000000100"} key=dispatch', "conversations open: the flags → the door's own argument names (L1's SCOPES), --key picks a key");
   ok(v(['conversations', 'rename', 'sess-3-17', 'worker one']) === 'conversations.rename {"target":"sess-3-17","name":"worker one"}' && v(['conversations', 'bind', 'claude:aa11', 'T-1-x']) === 'conversations.bind {"target":"claude:aa11","task":"T-1-x"}'
     && v(['conversations', 'end', 'aa11']) === 'conversations.end {"target":"aa11"}' && v(['conversations', 'status', 'sess-3-17']) === 'conversations.status {"target":"sess-3-17"}' && v(['groups', 'invite', 'g-1', 'claude:bb']) === 'groups.invite {"group":"g-1","target":"claude:bb"}',
     'rename / bind / end / status / groups invite: positionals in order (a conversation id, <backend>:<id> or sess-…)');
@@ -344,8 +344,8 @@ console.log('⑥ THE WIRED AUTOMATION VERBS (automationVerbs — the engine\'s `
   const opened = new Set();
   const reachSelf = (t) => (t.conversationId === 'c0ffee' || opened.has(t.webuiId) || opened.has(t.conversationId) ? { ok: true, by: t.conversationId === 'c0ffee' ? 'self' : 'opener' } : { ok: false, code: 'not_granted', why: 'the key did not open that conversation and its grant reaches only what it opened' });
   const ctx = { caller, keyId: 'ak-000000000001', reach: reachSelf, identity: 'automation:ak-000000000001' };
-  const o = await V['conversations.open']({ cwd: '/var/tmp/vibespace-lanes', name: 'worker', model: 'opus', effort: 'xhigh', permission: 'bypassPermissions', task: 'T-1-x', pool: 'pool-a' }, ctx);
-  ok(gateOf(o.ok) && o.claudeSessionId === 'ee55' && o.sessionKey === 'claude:ee55' && o.pending === false && ticks === 3 && W.lastFrame.permissionMode === 'bypassPermissions' && W.lastFrame.taskId === 'T-1-x' && W.lastFrame.accountId === 'pool-a' && W.log[0][2] === 'automation:ak-000000000001',
+  const o = await V['conversations.open']({ cwd: '/var/tmp/vibespace-lanes', name: 'worker', model: 'opus', effort: 'xhigh', permission: 'bypassPermissions', task: 'T-1-x', pool: 'pool-000000000101' }, ctx);
+  ok(gateOf(o.ok) && o.claudeSessionId === 'ee55' && o.sessionKey === 'claude:ee55' && o.pending === false && ticks === 3 && W.lastFrame.permissionMode === 'bypassPermissions' && W.lastFrame.taskId === 'T-1-x' && W.lastFrame.accountId === 'pool-000000000101' && W.log[0][2] === 'automation:ak-000000000001',
     "open: the door's arguments → the spec (permission → permissionMode, task → taskId, pool → accountId), charged to the key, and it WAITS for the conversation id", { o, ticks });
   const id = o.sessionId;
   opened.add(id);

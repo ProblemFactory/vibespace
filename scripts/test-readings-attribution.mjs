@@ -10,12 +10,12 @@
 // re-reads .credentials.json on an mtime change — which is exactly what the
 // pool's hot switch does). So after any hot switch a session's readings were
 // filed under the account it was SPAWNED on:
-//   · visible symptom — this instance's Member P, whose credentials were
+//   · visible symptom — this instance's Account P, whose credentials were
 //     emptied on 2026-09-03T05:55Z, kept receiving limit-banners and
 //     Fable-bucket readings until 09-07;
 //   · silent symptom — between two logged-in members nothing looks wrong at
-//     all: a Fish-billed session spawned under Member B files Fish's numbers
-//     under Member B, poisoning both panels, both anchor streams and the rates.
+//     all: a Account F-billed session spawned under Account B files Account F's numbers
+//     under Account B, poisoning both panels, both anchor streams and the rates.
 // A "logged-out members reject readings" guardrail was explicitly REJECTED by
 // the owner as a fix: logged-out members are the symptom, not the mechanism.
 //
@@ -138,7 +138,7 @@ const CREDS = (id, { wiped = false, expiresAt = null, refreshExpiresAt = null } 
     : { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: expiresAt ?? Date.now() + 36e5, refreshTokenExpiresAt: refreshExpiresAt ?? Date.now() + 30 * 86400e3, subscriptionType: 'max' },
 });
 
-/** A real pool of three logged-in subscriptions + the real engine. FISH is the
+/** A real pool of three logged-in subscriptions + the real engine. ACCT_F is the
  *  OTel-observed (spawn-time) org, LINK is the credential slot.
  *  `hosts` (r2 §11b) injects a device-manager stub so pushSealedOrders can be
  *  driven for real; every other caller passes nothing and gets `null`, which
@@ -150,10 +150,10 @@ function mkWorld({ hosts = null, nowS: atS = null } = {}) {
   const am = new AccountManager({ dataDir });
   if (!am.poolSupported()) return null;
   const login = (id, opts) => fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), CREDS(id, opts), { mode: 0o600 });
-  const FISH = am.createSubscription({ name: 'Member F' }).id; login(FISH);
-  const LINK = am.createSubscription({ name: 'Member Y' }).id; login(LINK);
-  const SPARE = am.createSubscription({ name: 'Member B' }).id; login(SPARE);
-  const P = am.createPool({ name: '全部' }).id;
+  const ACCT_F = am.createSubscription({ name: 'Account F' }).id; login(ACCT_F);
+  const LINK = am.createSubscription({ name: 'Account Y' }).id; login(LINK);
+  const SPARE = am.createSubscription({ name: 'Account B' }).id; login(SPARE);
+  const P = am.createPool({ name: 'Pool three' }).id;
   am.setPoolTarget(P, LINK);
   am.updatePool(P, { hot: true });
   am.get(P).auto = false; am._save(); // auto OFF: this suite drives attribution, not the switcher — a RECORD-level seam since 2026-09-28 (updatePool ignores auto:false: the whole-pool manual switch is retired; a pre-migration record still reads auto:false and the engine leaves it alone)
@@ -165,7 +165,7 @@ function mkWorld({ hosts = null, nowS: atS = null } = {}) {
   const cache = (u5, u7) => ({ fetchedAt: Date.now() - 60000, source: 'cli-usage', fiveHour: { utilization: u5, resetsAt: R5 }, sevenDay: { utilization: u7, resetsAt: R7 } });
   const writeCache = (id, c) => fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify(c));
   const readCache = (id) => { try { return JSON.parse(fs.readFileSync(path.join(cacheDir, id + '.json'), 'utf8')); } catch { return null; } };
-  for (const id of [FISH, LINK, SPARE]) writeCache(id, cache(0.1, 0.3));
+  for (const id of [ACCT_F, LINK, SPARE]) writeCache(id, cache(0.1, 0.3));
 
   const sessions = new Map();
   const notices = [], obs = new Map();
@@ -186,9 +186,9 @@ function mkWorld({ hosts = null, nowS: atS = null } = {}) {
   const session = { backend: 'claude', mode: 'chat', host: null, _webuiId: SID, claudeSessionId: CID, _accountId: P, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), pty: { write() { } }, name: 'work' };
   sessions.set(SID, session);
   am.ensureSessionPoolLink(P, SID, LINK, { why: 'spawn' });
-  obs.set(CID, { orgUuid: 'org-fish', acct: FISH, known: true, ts: Date.now() });
+  obs.set(CID, { orgUuid: 'org-example-f', acct: ACCT_F, known: true, ts: Date.now() });
   return {
-    root, dataDir, cacheDir, am, eng, mkEngine, sessions, session, SID, CID, P, FISH, LINK, SPARE, R5, R7,
+    root, dataDir, cacheDir, am, eng, mkEngine, sessions, session, SID, CID, P, ACCT_F, LINK, SPARE, R5, R7,
     notices, obs, readCache, writeCache, login,
     stampWindow: (id, win) => stampWindow(cacheDir, id, win),
     readWindow: (id) => readWindow(cacheDir, id),
@@ -218,12 +218,12 @@ if (!probe) {
     w.reading(0.44); w.endTurn();
     cap.done();
     ok('§1 rate_limit_event reading BEFORE any switch lands on the session\'s credential slot', Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.44) < 1e-9 && w.readCache(w.LINK).source === 'rate-limit-event', JSON.stringify(w.readCache(w.LINK).sevenDay));
-    ok('…and NOT on the OTel-observed (spawn-time) org', Math.abs(w.readCache(w.FISH).sevenDay.utilization - 0.3) < 1e-9, JSON.stringify(w.readCache(w.FISH).sevenDay));
+    ok('…and NOT on the OTel-observed (spawn-time) org', Math.abs(w.readCache(w.ACCT_F).sevenDay.utilization - 0.3) < 1e-9, JSON.stringify(w.readCache(w.ACCT_F).sevenDay));
   }
 
   // (b) AFTER a hot switch — THE incident. The session is re-pointed to SPARE;
   //     the CLI re-reads the credential file, so the next turn's readings are
-  //     SPARE's. The observation still names the spawn org (FISH) forever.
+  //     SPARE's. The observation still names the spawn org (ACCT_F) forever.
   {
     const w = mkWorld(); const cap = quiet();
     w.am.ensureSessionPoolLink(w.P, w.SID, w.SPARE, { why: 'per-session-switch' });
@@ -236,17 +236,17 @@ if (!probe) {
     // read BEFORE noteTurnEnd: the wall machine's demotion re-stamps the same
     // file with source 'wall' a moment later (one write discipline, B-2c9b)
     ok('§1 …the limit BANNER lands there too (same slot, same resolver)', atBanner.fiveHour.utilization === 1 && atBanner.source === 'limit-banner', JSON.stringify(atBanner));
-    ok('§1 …the SPAWN-time org receives nothing (the whole defect: it used to receive everything)', Math.abs(w.readCache(w.FISH).sevenDay.utilization - 0.3) < 1e-9 && w.readCache(w.FISH).fiveHour.utilization === 0.1, JSON.stringify(w.readCache(w.FISH)));
+    ok('§1 …the SPAWN-time org receives nothing (the whole defect: it used to receive everything)', Math.abs(w.readCache(w.ACCT_F).sevenDay.utilization - 0.3) < 1e-9 && w.readCache(w.ACCT_F).fiveHour.utilization === 0.1, JSON.stringify(w.readCache(w.ACCT_F)));
     ok('§1 …and neither does the member the session LEFT', Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.3) < 1e-9, JSON.stringify(w.readCache(w.LINK).sevenDay));
   }
 
   // (c) AFTER a LOGOUT of the spawn-time org — the visible production symptom.
   {
     const w = mkWorld(); const cap = quiet();
-    fs.writeFileSync(path.join(w.am.subDir(w.FISH), '.credentials.json'), CREDS(w.FISH, { wiped: true }));
+    fs.writeFileSync(path.join(w.am.subDir(w.ACCT_F), '.credentials.json'), CREDS(w.ACCT_F, { wiped: true }));
     w.reading(0.63); w.endTurn();
     cap.done();
-    ok('§1 with the spawn-time org SIGNED OUT, the reading still lands on the live credential slot (the wiped member receives nothing)', Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.63) < 1e-9 && Math.abs(w.readCache(w.FISH).sevenDay.utilization - 0.3) < 1e-9);
+    ok('§1 with the spawn-time org SIGNED OUT, the reading still lands on the live credential slot (the wiped member receives nothing)', Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.63) < 1e-9 && Math.abs(w.readCache(w.ACCT_F).sevenDay.utilization - 0.3) < 1e-9);
     ok('§1 …and this is NOT a "logged-out members reject readings" guardrail: the SAME code path put it on the slot in (a) and (b), where every member was logged in', true);
   }
 
@@ -283,8 +283,8 @@ if (!probe) {
     if (o && o.acct && Date.now() - o.ts < 30 * 60e3 && !w.eng.usageIdentityAccountIds(key).includes(o.acct)) return o.acct;
     return key;
   };
-  ok('§2 NEGATIVE CONTROL: orgVerifiedKey\'s rule, applied to the very same state, files the reading on the account the session was SPAWNED on', preFix(w.session, w.SPARE) === w.FISH && w.eng.readingSlotFor(w.session).key === w.SPARE, `pre-fix=${preFix(w.session, w.SPARE)} now=${w.eng.readingSlotFor(w.session).key}`);
-  ok('§2 …and a label naming the slot\'s own member changes nothing either (the key is the slot either way)', verdictOf((() => { w.obs.set(w.CID, { orgUuid: 'org-x', acct: w.SPARE, known: true, ts: Date.now() }); return w.eng.readingSlotFor(w.session).key === w.SPARE; })()));
+  ok('§2 NEGATIVE CONTROL: orgVerifiedKey\'s rule, applied to the very same state, files the reading on the account the session was SPAWNED on', preFix(w.session, w.SPARE) === w.ACCT_F && w.eng.readingSlotFor(w.session).key === w.SPARE, `pre-fix=${preFix(w.session, w.SPARE)} now=${w.eng.readingSlotFor(w.session).key}`);
+  ok('§2 …and a label naming the slot\'s own member changes nothing either (the key is the slot either way)', verdictOf((() => { w.obs.set(w.CID, { orgUuid: 'org-example-x', acct: w.SPARE, known: true, ts: Date.now() }); return w.eng.readingSlotFor(w.session).key === w.SPARE; })()));
 }
 
 // ── §3 the turn pin ────────────────────────────────────────────────────────
@@ -321,13 +321,13 @@ if (!probe) {
   // bounded + archive-never-destroy
   const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slotledger-')); cleanup.push(d2);
   const small = new SlotTransitions({ dataDir: d2, max: 20 });
-  for (let i = 0; i < 40; i++) small.record({ sessionId: 's' + i, poolId: 'p', from: 'sub-a', to: 'sub-b', at: 1000 + i * 1000 });
+  for (let i = 0; i < 40; i++) small.record({ sessionId: 's' + i, poolId: 'p', from: 'sub-000000000104', to: 'sub-000000000108', at: 1000 + i * 1000 });
   const live = fs.readFileSync(path.join(d2, 'slot-transitions.jsonl'), 'utf8').trim().split('\n');
   const arch = fs.readdirSync(path.join(d2, 'archive')).filter((f) => /^slot-transitions-\d+\.jsonl$/.test(f));
   ok('§4 bounded: past the cap the file is trimmed…', live.length < 40 && live.length > 0, `live=${live.length}`);
   ok('§4 …by ARCHIVING the head, never deleting it — and all() still reads the whole history', arch.length === 1 && small.all().length === 40, `archives=${arch.length} all=${small.all().length}`);
-  ok('§4 a repeated re-point of the same link inside a minute is ONE fact', verdictOf((() => { const before = small.all().length; small.record({ sessionId: 'dup', to: 'sub-z', at: 5000 }); const mid = small.all().length; small.record({ sessionId: 'dup', to: 'sub-z', at: 5100 }); return mid === before + 1 && small.all().length === mid; })()));
-  ok('§4 …but a SAME-TARGET re-point after the window IS recorded (it is evidence the link was confirmed there)', verdictOf((() => { const before = small.all().length; small.record({ sessionId: 'dup', to: 'sub-z', at: 5000 + 120000 }); return small.all().length === before + 1; })()));
+  ok('§4 a repeated re-point of the same link inside a minute is ONE fact', verdictOf((() => { const before = small.all().length; small.record({ sessionId: 'dup', to: 'sub-00000000013a', at: 5000 }); const mid = small.all().length; small.record({ sessionId: 'dup', to: 'sub-00000000013a', at: 5100 }); return mid === before + 1 && small.all().length === mid; })()));
+  ok('§4 …but a SAME-TARGET re-point after the window IS recorded (it is evidence the link was confirmed there)', verdictOf((() => { const before = small.all().length; small.record({ sessionId: 'dup', to: 'sub-00000000013a', at: 5000 + 120000 }); return small.all().length === before + 1; })()));
   cap.done();
 }
 
@@ -375,9 +375,9 @@ if (!probe) {
     ok('§5 a doubly-expired member is dropped from the switch CANDIDATES…', gateOf(before.includes(w3.SPARE)) && !after.includes(w3.SPARE) && after.length === before.length - 1, JSON.stringify({ before: before.length, after: after.length }));
     ok('§5 …while poolMembers still offers it (which is exactly why the engine needed its own filter)', verdictOf(w3.am.poolMembers(w3.P).some((m) => m.id === w3.SPARE)));
     ok('§5 …and there is NO all-unusable fallback: an empty candidate list is the honest "only the user can fix this" state', verdictOf((() => {
-      for (const id of [w3.FISH, w3.LINK]) fs.writeFileSync(path.join(w3.am.subDir(id), '.credentials.json'), CREDS(id, { expiresAt: now - 10000, refreshExpiresAt: now - 5000 }));
+      for (const id of [w3.ACCT_F, w3.LINK]) fs.writeFileSync(path.join(w3.am.subDir(id), '.credentials.json'), CREDS(id, { expiresAt: now - 10000, refreshExpiresAt: now - 5000 }));
       const w4 = mkWorld(); // fresh engine: the state memo is 30s
-      for (const id of [w4.FISH, w4.LINK, w4.SPARE]) fs.writeFileSync(path.join(w4.am.subDir(id), '.credentials.json'), CREDS(id, { expiresAt: now - 10000, refreshExpiresAt: now - 5000 }));
+      for (const id of [w4.ACCT_F, w4.LINK, w4.SPARE]) fs.writeFileSync(path.join(w4.am.subDir(id), '.credentials.json'), CREDS(id, { expiresAt: now - 10000, refreshExpiresAt: now - 5000 }));
       return w4.eng.healthyPoolMembers(w4.P).length === 0;
     })()));
   }
@@ -403,17 +403,17 @@ if (!probe) {
 
     const w5 = mkWorld();
     spent(w5, w5.LINK); // the current member is quota-dead, so a switch is wanted
-    for (const id of [w5.FISH, w5.SPARE]) fs.writeFileSync(path.join(w5.am.subDir(id), '.credentials.json'), dead(id));
+    for (const id of [w5.ACCT_F, w5.SPARE]) fs.writeFileSync(path.join(w5.am.subDir(id), '.credentials.json'), dead(id));
     const n5 = blocked(w5);
     ok('§5b the pool NAMES the login wall end to end (healthyPoolMembers → decidePoolSwitch → poolBlockedNotice), not a spent quota bucket',
-      gateOf(/Re-login those accounts in Manage Agents/.test(n5)) && gateOf(n5.includes('Member F')) && verdictOf(n5.includes('Member B')), n5);
+      gateOf(/Re-login those accounts in Manage Agents/.test(n5)) && gateOf(n5.includes('Account F')) && verdictOf(n5.includes('Account B')), n5);
     ok('§5b …and does NOT prescribe the quota remedy for a wall the user clears in 30 seconds',
       !/until a window resets/.test(n5), n5);
 
     // NEGATIVE CONTROL ①: every login healthy, every member out of quota ⇒ the
     // quota sentence, and the word re-login must NOT appear.
     const w6 = mkWorld();
-    for (const id of [w6.LINK, w6.FISH, w6.SPARE]) spent(w6, id);
+    for (const id of [w6.LINK, w6.ACCT_F, w6.SPARE]) spent(w6, id);
     const n6 = blocked(w6);
     ok('§5b NEG ① an all-quota-dead pool keeps the quota sentence and never says re-login',
       gateOf(/until a window resets/.test(n6)) && !/[Rr]e-login/.test(n6), n6);
@@ -424,19 +424,19 @@ if (!probe) {
     // folded into poolReadLogin instead of pre-filtering the list).
     const w7 = mkWorld();
     spent(w7, w7.LINK);
-    fs.writeFileSync(path.join(w7.am.subDir(w7.FISH), '.credentials.json'), fileOnlyDead(w7.FISH));
+    fs.writeFileSync(path.join(w7.am.subDir(w7.ACCT_F), '.credentials.json'), fileOnlyDead(w7.ACCT_F));
     fs.writeFileSync(path.join(w7.am.subDir(w7.SPARE), '.credentials.json'), dead(w7.SPARE));
     ok('§5b NEG ② the file-only-dead shape is invisible to the deadline reader…',
-      w7.am.loginStateOf(w7.FISH).state === 'unknown' && w7.eng.memberLoginState(w7.FISH).usable === false);
+      w7.am.loginStateOf(w7.ACCT_F).state === 'unknown' && w7.eng.memberLoginState(w7.ACCT_F).usable === false);
     ok('§5b NEG ② …but poolReadLogin folds BOTH readers, so the decision still excludes it',
-      w7.eng.poolReadLogin()(w7.FISH).state === 'expired');
+      w7.eng.poolReadLogin()(w7.ACCT_F).state === 'expired');
     const n7 = blocked(w7);
-    ok('§5b NEG ② …the pool did NOT move onto it, and the notice names it', w7.am.poolCurrent(w7.P) === w7.LINK && gateOf(n7.includes('Member F')) && verdictOf(/Re-login/.test(n7)), n7);
+    ok('§5b NEG ② …the pool did NOT move onto it, and the notice names it', w7.am.poolCurrent(w7.P) === w7.LINK && gateOf(n7.includes('Account F')) && verdictOf(/Re-login/.test(n7)), n7);
 
     // …and the two lists stay two different questions: DECIDE sees the dead
     // members (so it can name them), ACT never does.
     const w8 = mkWorld();
-    for (const id of [w8.FISH, w8.SPARE]) fs.writeFileSync(path.join(w8.am.subDir(id), '.credentials.json'), dead(id));
+    for (const id of [w8.ACCT_F, w8.SPARE]) fs.writeFileSync(path.join(w8.am.subDir(id), '.credentials.json'), dead(id));
     ok('§5b switchCandidates (decide) shows the login-dead members; healthyPoolMembers (act) does not',
       w8.eng.switchCandidates(w8.P).length === 3 && w8.eng.healthyPoolMembers(w8.P).length === 1, JSON.stringify({ decide: w8.eng.switchCandidates(w8.P).length, act: w8.eng.healthyPoolMembers(w8.P).length }));
     // WIRING PIN: the pure-list fix is worthless if the engine's decision site
@@ -455,8 +455,8 @@ if (!probe) {
   const hist = path.join(dataDir, 'usage-history');
   const smeta = path.join(dataDir, 'session-meta');
   for (const p of [subs, cache, anchors, hist, smeta]) fs.mkdirSync(p, { recursive: true });
-  const DEAD = 'sub-000000000001';   // "Member P": credentials emptied 2026-09-03T05:55Z
-  const LIVE = 'sub-889f3a3822a7';   // still logged in
+  const DEAD = 'sub-000000000001';   // "Account P": credentials emptied 2026-09-03T05:55Z
+  const LIVE = 'sub-00000000013e';   // still logged in
   const WIPE_AT = Date.parse('2026-09-03T05:55:23.829Z');
   fs.mkdirSync(path.join(subs, DEAD), { recursive: true });
   fs.mkdirSync(path.join(subs, LIVE), { recursive: true });
@@ -465,7 +465,7 @@ if (!probe) {
   fs.utimesSync(deadCreds, WIPE_AT / 1000, WIPE_AT / 1000);
   fs.writeFileSync(path.join(subs, LIVE, '.credentials.json'), CREDS(LIVE));
   // …and a POOL symlink beside them (must never be mistaken for a member)
-  try { fs.symlinkSync(path.join(subs, LIVE), path.join(subs, 'pool-d1e27705257c')); } catch { }
+  try { fs.symlinkSync(path.join(subs, LIVE), path.join(subs, 'pool-000000000108')); } catch { }
 
   const AFTER = Date.parse('2026-09-07T06:30:53.725Z');  // the real foreign limit-banner write
   const BEFORE = WIPE_AT - 3600e3;
@@ -473,25 +473,25 @@ if (!probe) {
   fs.writeFileSync(path.join(cache, DEAD + '.json'), JSON.stringify({
     fiveHour: { utilization: 1, status: 'limited', resetsAt: 1788000000 }, sevenDay: { utilization: 0.87, resetsAt: 1788500000 },
     scopedWeekly: [], overallStatus: 'limited', fetchedAt: AFTER, source: 'limit-banner',
-    orgUuid: 'aaaa-bbbb', orgName: 'Personal', orgEmail: 'p@example.com',
+    orgUuid: 'example-ab', orgName: 'Org one', orgEmail: 'p@example.com',
   }));
   fs.writeFileSync(path.join(cache, LIVE + '.json'), JSON.stringify({ fiveHour: { utilization: 0.2 }, sevenDay: { utilization: 0.4 }, fetchedAt: AFTER, source: 'rate-limit-event' }));
   // anchors: one honest record BEFORE the wipe, two foreign ones after; the
   // record after a removed one carries a costSince over a deleted endpoint
-  const A = path.join(anchors, 'anchors-org_aaaa.ndjson');
+  const A = path.join(anchors, 'anchors-org_example-a.ndjson');
   fs.writeFileSync(A, [
-    { ts: BEFORE, fetchedAt: BEFORE, source: 'on-demand', accountId: DEAD, identityKey: 'org:aaaa', buckets: { fiveHour: { u: 0.12, resetsAt: 1 }, sevenDay: { u: 0.31, resetsAt: 2 }, scopedWeekly: [] }, prevFetchedAt: null, elapsedSec: null, costSince: null },
-    { ts: AFTER - 7200e3, fetchedAt: AFTER - 7200e3, source: 'on-demand', accountId: DEAD, identityKey: 'org:aaaa', buckets: { fiveHour: { u: 0.9, resetsAt: 1 }, sevenDay: { u: 0.8, resetsAt: 2 }, scopedWeekly: [] }, prevFetchedAt: BEFORE, elapsedSec: 10, costSince: { total: 3 } },
-    { ts: AFTER, fetchedAt: AFTER, source: 'on-demand', accountId: DEAD, identityKey: 'org:aaaa', buckets: { fiveHour: { u: 1, resetsAt: 1 }, sevenDay: { u: 0.87, resetsAt: 2 }, scopedWeekly: [] }, prevFetchedAt: AFTER - 7200e3, elapsedSec: 20, costSince: { total: 9 } },
+    { ts: BEFORE, fetchedAt: BEFORE, source: 'on-demand', accountId: DEAD, identityKey: 'org:example-a', buckets: { fiveHour: { u: 0.12, resetsAt: 1 }, sevenDay: { u: 0.31, resetsAt: 2 }, scopedWeekly: [] }, prevFetchedAt: null, elapsedSec: null, costSince: null },
+    { ts: AFTER - 7200e3, fetchedAt: AFTER - 7200e3, source: 'on-demand', accountId: DEAD, identityKey: 'org:example-a', buckets: { fiveHour: { u: 0.9, resetsAt: 1 }, sevenDay: { u: 0.8, resetsAt: 2 }, scopedWeekly: [] }, prevFetchedAt: BEFORE, elapsedSec: 10, costSince: { total: 3 } },
+    { ts: AFTER, fetchedAt: AFTER, source: 'on-demand', accountId: DEAD, identityKey: 'org:example-a', buckets: { fiveHour: { u: 1, resetsAt: 1 }, sevenDay: { u: 0.87, resetsAt: 2 }, scopedWeekly: [] }, prevFetchedAt: AFTER - 7200e3, elapsedSec: 20, costSince: { total: 9 } },
   ].map((r) => JSON.stringify(r)).join('\n') + '\n');
-  const B = path.join(anchors, 'anchors-org_bbbb.ndjson');
-  fs.writeFileSync(B, JSON.stringify({ ts: AFTER, fetchedAt: AFTER, source: 'passive', accountId: LIVE, identityKey: 'org:bbbb', buckets: { fiveHour: { u: 0.2 } }, prevFetchedAt: null, costSince: null }) + '\n');
-  fs.writeFileSync(path.join(anchors, 'rates.json'), JSON.stringify({ 'org:aaaa': { computedAt: 1, nAnchors: 3, buckets: {} } }));
+  const B = path.join(anchors, 'anchors-org_example-b.ndjson');
+  fs.writeFileSync(B, JSON.stringify({ ts: AFTER, fetchedAt: AFTER, source: 'passive', accountId: LIVE, identityKey: 'org:example-b', buckets: { fiveHour: { u: 0.2 } }, prevFetchedAt: null, costSince: null }) + '\n');
+  fs.writeFileSync(path.join(anchors, 'rates.json'), JSON.stringify({ 'org:example-a': { computedAt: 1, nAnchors: 3, buckets: {} } }));
   // attribution: one entry the OTel corrections booked onto the dead account
   fs.writeFileSync(path.join(hist, 'attribution.ndjson'), [
-    { sid: 'conv-1', acct: LIVE, pool: 'pool-1', ts: BEFORE },
-    { sid: 'conv-1', acct: DEAD, pool: 'pool-1', ts: AFTER },
-    { sid: 'conv-2', acct: DEAD, pool: 'pool-1', ts: AFTER },
+    { sid: 'conv-1', acct: LIVE, pool: 'pool-000000000100', ts: BEFORE },
+    { sid: 'conv-1', acct: DEAD, pool: 'pool-000000000100', ts: AFTER },
+    { sid: 'conv-2', acct: DEAD, pool: 'pool-000000000100', ts: AFTER },
   ].map((r) => JSON.stringify(r)).join('\n') + '\n');
   fs.writeFileSync(path.join(hist, '.attrib-rebake-v1'), '{}');
 
@@ -501,12 +501,12 @@ if (!probe) {
   // (`cw-<seq>-<ms>.json`) is the join. The r2 fixture used ONE id for both and
   // could therefore never fail the way production did (the winId-vs-id class).
   const KEY2 = 'sess-2-' + (AFTER - 86400e3);
-  fs.writeFileSync(path.join(smeta, 'cw-2-' + (AFTER - 86400e3) + '.json'), JSON.stringify({ claudeSessionId: 'conv-2', accountId: 'pool-1', backend: 'claude' }));
-  fs.writeFileSync(path.join(smeta, 'cw-1-' + (AFTER - 86400e3) + '.json'), JSON.stringify({ claudeSessionId: 'conv-1', accountId: 'pool-1', backend: 'claude' }));
+  fs.writeFileSync(path.join(smeta, 'cw-2-' + (AFTER - 86400e3) + '.json'), JSON.stringify({ claudeSessionId: 'conv-2', accountId: 'pool-000000000100', backend: 'claude' }));
+  fs.writeFileSync(path.join(smeta, 'cw-1-' + (AFTER - 86400e3) + '.json'), JSON.stringify({ claudeSessionId: 'conv-1', accountId: 'pool-000000000100', backend: 'claude' }));
   // the transition ledger knows where conv-2 really was (the recorded case);
   // conv-1 is joinable but has NO row (the historical case)
   const tr = new SlotTransitions({ dataDir });
-  tr.record({ sessionId: KEY2, poolId: 'pool-1', from: DEAD, to: LIVE, at: AFTER - 60000, why: 'per-session-switch' });
+  tr.record({ sessionId: KEY2, poolId: 'pool-000000000100', from: DEAD, to: LIVE, at: AFTER - 60000, why: 'per-session-switch' });
 
   const members = [DEAD, LIVE].map((id) => ({ id, backend: 'claude', credsPath: path.join(subs, id, '.credentials.json') }));
   const rep = repair.repairReadings({ dataDir, members, transitions: tr, id: 'T' });
@@ -514,7 +514,7 @@ if (!probe) {
   ok('§6 the death marker comes from the member\'s OWN credential file, dated', rep.markers.length === 1 && rep.markers[0].key === DEAD && Math.abs(rep.markers[0].since - WIPE_AT) < 2, JSON.stringify(rep.markers));
   const dc = JSON.parse(fs.readFileSync(path.join(cache, DEAD + '.json'), 'utf8'));
   ok('§6 the foreign cache snapshot is REPLACED by the newest real reading that predates the wipe', dc.fetchedAt === BEFORE && Math.abs(dc.sevenDay.utilization - 0.31) < 1e-9 && dc.fiveHour.utilization === 0.12, JSON.stringify(dc));
-  ok('§6 …identity fields survive (they are facts about WHO the account is, not readings)', dc.orgUuid === 'aaaa-bbbb' && dc.orgEmail === 'p@example.com');
+  ok('§6 …identity fields survive (they are facts about WHO the account is, not readings)', dc.orgUuid === 'example-ab' && dc.orgEmail === 'p@example.com');
   ok('§6 a LIVE member\'s cache is untouched', JSON.parse(fs.readFileSync(path.join(cache, LIVE + '.json'), 'utf8')).fetchedAt === AFTER);
   const arch = (n) => fs.readFileSync(path.join(dataDir, 'archive', n), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const ac = arch('readings-foreign-usage-cache.ndjson');
@@ -545,10 +545,10 @@ if (!probe) {
     const cp = path.join(dd, 'subs', DEAD, '.credentials.json');
     fs.writeFileSync(cp, JSON.stringify({ claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0 } }));
     fs.utimesSync(cp, WIPE_AT / 1000, WIPE_AT / 1000);
-    fs.writeFileSync(path.join(dd, 'usage-cache', DEAD + '.json'), JSON.stringify({ fiveHour: { utilization: 0.9 }, fetchedAt: AFTER, source: 'limit-banner', orgUuid: 'aaaa-bbbb' }));
+    fs.writeFileSync(path.join(dd, 'usage-cache', DEAD + '.json'), JSON.stringify({ fiveHour: { utilization: 0.9 }, fetchedAt: AFTER, source: 'limit-banner', orgUuid: 'example-ab' }));
     repair.repairReadings({ dataDir: dd, members: [{ id: DEAD, credsPath: cp }], transitions: new SlotTransitions({ dataDir: dd }), id: 'T2' });
     const rem = JSON.parse(fs.readFileSync(path.join(dd, 'usage-cache', DEAD + '.json'), 'utf8'));
-    ok('§6 with NO surviving reading the file keeps identity only — no bucket, no fetchedAt, so nothing claims to be a reading', rem.orgUuid === 'aaaa-bbbb' && rem.fiveHour === undefined && rem.fetchedAt === undefined && rem.staleSince === WIPE_AT, JSON.stringify(rem));
+    ok('§6 with NO surviving reading the file keeps identity only — no bucket, no fetchedAt, so nothing claims to be a reading', rem.orgUuid === 'example-ab' && rem.fiveHour === undefined && rem.fetchedAt === undefined && rem.staleSince === WIPE_AT, JSON.stringify(rem));
   }
 
   // an UNDATEABLE dead login proves nothing → the migration must not act
@@ -557,7 +557,7 @@ if (!probe) {
     const dd = path.join(d3, 'data');
     fs.mkdirSync(path.join(dd, 'usage-cache'), { recursive: true });
     const cp = path.join(dd, 'nope.json');
-    const m = repair.deathMarkers([{ id: 'sub-x', credsPath: cp }]);
+    const m = repair.deathMarkers([{ id: 'sub-000000000139', credsPath: cp }]);
     ok('§6 a login we cannot DATE contributes no marker — this migration acts only on proof', m.size === 0);
   }
 
@@ -566,15 +566,15 @@ if (!probe) {
     const d4 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-journal-')); cleanup.push(d4);
     const t4 = new SlotTransitions({ dataDir: d4 });
     const text = [
-      '2026-09-07T04:03:11.100Z vibespace[1]: [pool] per-session switch pool-1/sess-9: sub-aaa (observed; linked sub-bbb) → sub-ccc (fam=fable, from 4%)',
-      'Sep 07 04:04:00 host vibespace[1]: [pool] auto-switch pool-1: sub-ccc → sub-ddd (edf, from 12% left, hot=true, affected=2)',
-      '[pool] per-session switch pool-1/sess-8: sub-aaa → sub-eee   (no timestamp on this line)',
+      '2026-09-07T04:03:11.100Z vibespace[1]: [pool] per-session switch pool-000000000100/sess-9: sub-aaa (observed; linked sub-bbb) → sub-00000000010b (fam=fable, from 4%)',
+      'Sep 07 04:04:00 host vibespace[1]: [pool] auto-switch pool-000000000100: sub-00000000010b → sub-ddd (edf, from 12% left, hot=true, affected=2)',
+      '[pool] per-session switch pool-000000000100/sess-8: sub-aaa → sub-eee   (no timestamp on this line)',
       'unrelated log line',
     ].join('\n');
     const r = repair.backfillFromJournal(text, t4);
     ok('§6 the frozen journal backfills real transitions (ISO and syslog stamps)', r.lines === 3 && r.recorded === 2, JSON.stringify(r));
     ok('§6 …a line we cannot place in TIME is counted, never guessed at', r.undated === 1);
-    ok('§6 …and the backfilled rows answer a by-time lookup', t4.slotAt('sess-9', Date.parse('2026-09-07T05:00:00Z')).id === 'sub-ccc', JSON.stringify(t4.all()));
+    ok('§6 …and the backfilled rows answer a by-time lookup', t4.slotAt('sess-9', Date.parse('2026-09-07T05:00:00Z')).id === 'sub-00000000010b', JSON.stringify(t4.all()));
   }
 }
 
@@ -678,8 +678,8 @@ if (!probe) {
   ok('§11b a REPLAYED device log does not duplicate the row (the daemon clears its log only on ack, and the in-memory dedup dies with the process)', w.am.noteDeviceRepoint({ link, poolId: w.P, from: w.am.subDir(w.LINK), to: w.SPARE, at }) === null && st.all().length === n);
   // the POOL DEFAULT link moving decides for every session without one
   const at2 = at + 60000;
-  w.am.noteDeviceRepoint({ link: w.am.subDir(w.P), poolId: w.P, from: w.am.subDir(w.SPARE), to: w.FISH, at: at2 });
-  ok('§11b …and a move of the pool DEFAULT link is recorded as the default (sessionId null), so it answers for sessions with no link of their own', st.slotAt('some-other-session', at2, { poolId: w.P }).scope === 'default' && st.slotAt('some-other-session', at2, { poolId: w.P }).id === w.FISH, JSON.stringify(st.slotAt('some-other-session', at2, { poolId: w.P })));
+  w.am.noteDeviceRepoint({ link: w.am.subDir(w.P), poolId: w.P, from: w.am.subDir(w.SPARE), to: w.ACCT_F, at: at2 });
+  ok('§11b …and a move of the pool DEFAULT link is recorded as the default (sessionId null), so it answers for sessions with no link of their own', st.slotAt('some-other-session', at2, { poolId: w.P }).scope === 'default' && st.slotAt('some-other-session', at2, { poolId: w.P }).id === w.ACCT_F, JSON.stringify(st.slotAt('some-other-session', at2, { poolId: w.P })));
   ok('§11b an unresolvable `from` is left null, never guessed (the daemon reports a PATH, the ledger stores ids)', verdictOf((() => {
     const at3 = at2 + 60000;
     w.am.noteDeviceRepoint({ link, poolId: w.P, from: '/somewhere/sub-not-an-account', to: w.LINK, at: at3 });
@@ -694,7 +694,7 @@ if (!probe) {
 //     entries ("the baked value is the only record we have"), which stopped
 //     being true the moment the repair emptied it.
 {
-  const DEADX = 'sub-dead0000', LIVEX = 'sub-live0000';
+  const DEADX = 'sub-000000000140', LIVEX = 'sub-000000000141';
   const WIPE = Date.parse('2026-09-03T05:55:00Z'), AFTER2 = Date.parse('2026-09-07T06:30:00Z');
   const mkRebakeFixture = () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rebake-')); cleanup.push(d);
@@ -711,13 +711,13 @@ if (!probe) {
     // conv-Y: keeps an entry (the ordinary re-bake path).
     // conv-Z: never had one (the deliberate "leave it" rule).
     fs.writeFileSync(path.join(hist, 'attribution.ndjson'), [
-      { sid: 'conv-X', acct: DEADX, pool: 'pool-1', ts: AFTER2 },
-      { sid: 'conv-Y', acct: LIVEX, pool: 'pool-1', ts: WIPE - 3600e3 },
+      { sid: 'conv-X', acct: DEADX, pool: 'pool-000000000100', ts: AFTER2 },
+      { sid: 'conv-Y', acct: LIVEX, pool: 'pool-000000000100', ts: WIPE - 3600e3 },
     ].map((r) => JSON.stringify(r)).join('\n') + '\n');
     fs.writeFileSync(path.join(hist, 'events-2026-09.ndjson'), [
-      { ts: AFTER2, sid: 'conv-X', acct: DEADX, atype: 'subscription', aname: 'Personal', model: 'm', cost: 1 },
-      { ts: AFTER2, sid: 'conv-Y', acct: LIVEX, atype: 'subscription', aname: 'Live', model: 'm', cost: 1 },
-      { ts: AFTER2, sid: 'conv-Z', acct: 'sub-zzz', atype: 'subscription', aname: 'Z', model: 'm', cost: 1 },
+      { ts: AFTER2, sid: 'conv-X', acct: DEADX, atype: 'subscription', aname: 'Account P2', model: 'm', cost: 1 },
+      { ts: AFTER2, sid: 'conv-Y', acct: LIVEX, atype: 'subscription', aname: 'Account V', model: 'm', cost: 1 },
+      { ts: AFTER2, sid: 'conv-Z', acct: 'sub-00000000013b', atype: 'subscription', aname: 'Z', model: 'm', cost: 1 },
     ].map((r) => JSON.stringify(r)).join('\n') + '\n');
     fs.writeFileSync(path.join(hist, '.attrib-rebake-v1'), '{}');
     // session-meta: conv-X was created under the LIVE account — the
@@ -731,7 +731,7 @@ if (!probe) {
     if (dropEmptiedList) { try { fs.unlinkSync(path.join(hist, '.attrib-emptied.json')); } catch { } }
     const UH = require(path.join(REPO, 'src/usage-history.js')).UsageHistory;
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rebake-home-')); cleanup.push(home);
-    const uh = new UH({ dataDir, homeDir: home, resolveAccount: (id) => (id === LIVEX ? { type: 'subscription', name: 'Live' } : null) });
+    const uh = new UH({ dataDir, homeDir: home, resolveAccount: (id) => (id === LIVEX ? { type: 'subscription', name: 'Account V' } : null) });
     uh._maybeRebakeAttribution();
     cap.done();
     return fs.readFileSync(path.join(hist, 'events-2026-09.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -739,11 +739,11 @@ if (!probe) {
   const fixed = mkRebakeFixture();
   const evAfter = runRepairAndRebake(fixed);
   const x = evAfter.find((e) => e.sid === 'conv-X');
-  ok('§11c an event whose conversation LOST its only attribution entry is re-baked off the refuted account…', x.acct === LIVEX && x.aname === 'Live', JSON.stringify(x));
+  ok('§11c an event whose conversation LOST its only attribution entry is re-baked off the refuted account…', x.acct === LIVEX && x.aname === 'Account V', JSON.stringify(x));
   ok('§11c …onto the session-meta account, which is the un-refuted record we still hold', JSON.parse(fs.readFileSync(path.join(fixed.dataDir, 'session-meta', 'sess-x.json'), 'utf8')).accountId === LIVEX);
   ok('§11c …the repair NAMES those conversations for the re-bake (a list that stays true, so any later generation inherits it)', verdictOf(JSON.parse(fs.readFileSync(path.join(fixed.hist, '.attrib-emptied.json'), 'utf8')).includes('conv-X')));
   ok('§11c a conversation that KEEPS an entry still re-bakes the ordinary way', evAfter.find((e) => e.sid === 'conv-Y').acct === LIVEX);
-  ok('§11c …and one that NEVER had an entry is left exactly as it was (the deliberate rule this fix does not widen)', verdictOf((() => { const z = evAfter.find((e) => e.sid === 'conv-Z'); return z.acct === 'sub-zzz' && z.aname === 'Z'; })()));
+  ok('§11c …and one that NEVER had an entry is left exactly as it was (the deliberate rule this fix does not widen)', verdictOf((() => { const z = evAfter.find((e) => e.sid === 'conv-Z'); return z.acct === 'sub-00000000013b' && z.aname === 'Z'; })()));
   // NEGATIVE CONTROL: the same repair, the same re-bake, without the list
   const ctl = mkRebakeFixture();
   const evCtl = runRepairAndRebake(ctl, { dropEmptiedList: true });
@@ -777,19 +777,19 @@ if (!probe) {
   const mkOatFixture = ({ oatMintedAt }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oatmig-')); cleanup.push(root);
     const dataDir = path.join(root, 'data');
-    const OAT = 'sub-oatonly00';
+    const OAT = 'sub-000000000142';
     for (const p2 of ['subs/' + OAT, 'usage-cache', 'usage-anchors', 'usage-history']) fs.mkdirSync(path.join(dataDir, p2), { recursive: true });
     const cp = path.join(dataDir, 'subs', OAT, '.credentials.json');
     fs.writeFileSync(cp, JSON.stringify({ claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0 } }));
     fs.utimesSync(cp, WIPED_AT / 1000, WIPED_AT / 1000);
-    fs.writeFileSync(path.join(dataDir, 'accounts.json'), JSON.stringify({ version: 1, accounts: [{ id: OAT, name: 'Token account', type: 'subscription', backend: 'claude', ...(oatMintedAt ? { oatEnc: 'x:y:z', oatMintedAt } : {}) }] }));
+    fs.writeFileSync(path.join(dataDir, 'accounts.json'), JSON.stringify({ version: 1, accounts: [{ id: OAT, name: 'Account T', type: 'subscription', backend: 'claude', ...(oatMintedAt ? { oatEnc: 'x:y:z', oatMintedAt } : {}) }] }));
     // a FRESH reading it legitimately produced an hour ago, plus its anchors
-    fs.writeFileSync(path.join(dataDir, 'usage-cache', OAT + '.json'), JSON.stringify({ fiveHour: { utilization: 0.42 }, sevenDay: { utilization: 0.61 }, fetchedAt: now - 3600e3, source: 'rate-limit-event', orgUuid: 'oat-org' }));
-    fs.writeFileSync(path.join(dataDir, 'usage-anchors', 'anchors-org_oat.ndjson'), [
-      { ts: WIPED_AT - 86400e3, fetchedAt: WIPED_AT - 86400e3, source: 'passive', accountId: OAT, identityKey: 'org:oat', buckets: { fiveHour: { u: 0.1 }, sevenDay: { u: 0.2 } }, prevFetchedAt: null, costSince: null },
-      { ts: now - 3600e3, fetchedAt: now - 3600e3, source: 'passive', accountId: OAT, identityKey: 'org:oat', buckets: { fiveHour: { u: 0.42 }, sevenDay: { u: 0.61 } }, prevFetchedAt: WIPED_AT - 86400e3, costSince: { total: 3 } },
+    fs.writeFileSync(path.join(dataDir, 'usage-cache', OAT + '.json'), JSON.stringify({ fiveHour: { utilization: 0.42 }, sevenDay: { utilization: 0.61 }, fetchedAt: now - 3600e3, source: 'rate-limit-event', orgUuid: 'example-oat-org' }));
+    fs.writeFileSync(path.join(dataDir, 'usage-anchors', 'anchors-org_example-oat.ndjson'), [
+      { ts: WIPED_AT - 86400e3, fetchedAt: WIPED_AT - 86400e3, source: 'passive', accountId: OAT, identityKey: 'org:example-oat', buckets: { fiveHour: { u: 0.1 }, sevenDay: { u: 0.2 } }, prevFetchedAt: null, costSince: null },
+      { ts: now - 3600e3, fetchedAt: now - 3600e3, source: 'passive', accountId: OAT, identityKey: 'org:example-oat', buckets: { fiveHour: { u: 0.42 }, sevenDay: { u: 0.61 } }, prevFetchedAt: WIPED_AT - 86400e3, costSince: { total: 3 } },
     ].map((r) => JSON.stringify(r)).join('\n') + '\n');
-    fs.writeFileSync(path.join(dataDir, 'usage-anchors', 'rates.json'), JSON.stringify({ 'org:oat': { computedAt: 1, nAnchors: 2, buckets: {} } }));
+    fs.writeFileSync(path.join(dataDir, 'usage-anchors', 'rates.json'), JSON.stringify({ 'org:example-oat': { computedAt: 1, nAnchors: 2, buckets: {} } }));
     fs.writeFileSync(path.join(dataDir, 'usage-history', 'attribution.ndjson'), JSON.stringify({ sid: 'conv-oat', acct: OAT, ts: now - 3600e3 }) + '\n');
     return { root, dataDir, OAT };
   };
@@ -805,10 +805,10 @@ if (!probe) {
   {
     const f = mkOatFixture({ oatMintedAt: now - 86400e3 });
     const before = fs.readFileSync(path.join(f.dataDir, 'usage-cache', f.OAT + '.json'), 'utf8');
-    const anchorsBefore = fs.readFileSync(path.join(f.dataDir, 'usage-anchors', 'anchors-org_oat.ndjson'), 'utf8');
+    const anchorsBefore = fs.readFileSync(path.join(f.dataDir, 'usage-anchors', 'anchors-org_example-oat.ndjson'), 'utf8');
     const notes = runMigration(f.root);
     ok('§11d MIGRATION: an oat-only member\'s fresh reading survives (it really is that account\'s)', fs.readFileSync(path.join(f.dataDir, 'usage-cache', f.OAT + '.json'), 'utf8') === before, fs.readFileSync(path.join(f.dataDir, 'usage-cache', f.OAT + '.json'), 'utf8').slice(0, 120));
-    ok('§11d …its anchors and the instance-wide learned rates survive too', fs.readFileSync(path.join(f.dataDir, 'usage-anchors', 'anchors-org_oat.ndjson'), 'utf8') === anchorsBefore && verdictOf(fs.existsSync(path.join(f.dataDir, 'usage-anchors', 'rates.json'))));
+    ok('§11d …its anchors and the instance-wide learned rates survive too', fs.readFileSync(path.join(f.dataDir, 'usage-anchors', 'anchors-org_example-oat.ndjson'), 'utf8') === anchorsBefore && verdictOf(fs.existsSync(path.join(f.dataDir, 'usage-anchors', 'rates.json'))));
     ok('§11d …its attribution entry survives, and nothing was archived', gateOf(fs.readFileSync(path.join(f.dataDir, 'usage-history', 'attribution.ndjson'), 'utf8').includes('conv-oat')) && !fs.existsSync(path.join(f.dataDir, 'archive')) && notes.length === 0);
   }
   {
@@ -818,7 +818,7 @@ if (!probe) {
     runMigration(f.root);
     const after = JSON.parse(fs.readFileSync(path.join(f.dataDir, 'usage-cache', f.OAT + '.json'), 'utf8'));
     ok('§11d NEGATIVE CONTROL: the identical fixture WITHOUT a token is repaired — cache rewound to the pre-wipe reading…', Math.abs(after.fiveHour.utilization - 0.1) < 1e-9 && after.fetchedAt === WIPED_AT - 86400e3, JSON.stringify(after));
-    ok('§11d …the fresh anchor dropped, rates.json deleted, the attribution entry archived', fs.readFileSync(path.join(f.dataDir, 'usage-anchors', 'anchors-org_oat.ndjson'), 'utf8').trim().split('\n').length === 1 && !fs.existsSync(path.join(f.dataDir, 'usage-anchors', 'rates.json')) && !fs.readFileSync(path.join(f.dataDir, 'usage-history', 'attribution.ndjson'), 'utf8').includes('conv-oat'));
+    ok('§11d …the fresh anchor dropped, rates.json deleted, the attribution entry archived', fs.readFileSync(path.join(f.dataDir, 'usage-anchors', 'anchors-org_example-oat.ndjson'), 'utf8').trim().split('\n').length === 1 && !fs.existsSync(path.join(f.dataDir, 'usage-anchors', 'rates.json')) && !fs.readFileSync(path.join(f.dataDir, 'usage-history', 'attribution.ndjson'), 'utf8').includes('conv-oat'));
     // an EXPIRED token is dead again — the account really cannot produce now
     const f2 = mkOatFixture({ oatMintedAt: now - (OAT_TTL_MS + 86400e3) });
     runMigration(f2.root);
@@ -846,12 +846,12 @@ if (!probe) {
 //     producer there is nothing to corroborate WITH.
 {
   const w = mkWorld(); const cap = quiet();
-  w.writeCache(w.LINK, { ...w.readCache(w.LINK), source: 'rate-limit-event', corroborated: false, orgUuid: 'org-keep', orgName: 'Keep' });
+  w.writeCache(w.LINK, { ...w.readCache(w.LINK), source: 'rate-limit-event', corroborated: false, orgUuid: 'org-example-keep', orgName: 'Org two' });
   w.eng.writeUsageCacheForKey(w.LINK, { fiveHour: { utilization: 0.5 }, sevenDay: { utilization: 0.6 }, source: 'on-demand', fetchedAt: Date.now() });
   const merged = w.readCache(w.LINK);
   cap.done();
   ok('§11e a preserve-merge does NOT inherit the previous write\'s corroboration verdict', merged.corroborated === undefined && merged.source === 'on-demand', JSON.stringify({ c: merged.corroborated, s: merged.source }));
-  ok('§11e …while it still preserves IDENTITY, which is a fact about the account rather than about one reading', merged.orgUuid === 'org-keep' && merged.orgName === 'Keep');
+  ok('§11e …while it still preserves IDENTITY, which is a fact about the account rather than about one reading', merged.orgUuid === 'org-example-keep' && merged.orgName === 'Org two');
   ok('§11e …and a caller that DOES supply a verdict keeps it (undefined ⇒ delete is the rule captureRateLimitEvent states; an unconditional delete would be accept-and-ignore)', verdictOf((() => {
     w.eng.writeUsageCacheForKey(w.LINK, { fiveHour: { utilization: 0.7 }, source: 'on-demand', fetchedAt: Date.now(), corroborated: true });
     return w.readCache(w.LINK).corroborated === true;
@@ -861,7 +861,7 @@ if (!probe) {
   // machine-wide label and corroborates nothing, lane-hot-switch)
   {
     const w2 = mkWorld(); const cap2 = quiet();
-    w2.am.ensureSessionPoolLink(w2.P, w2.SID, w2.SPARE, { why: 'per-session-switch' }); // OTel still names FISH ⇒ divergence
+    w2.am.ensureSessionPoolLink(w2.P, w2.SID, w2.SPARE, { why: 'per-session-switch' }); // OTel still names ACCT_F ⇒ divergence
     w2.reading(0.5); w2.endTurn();
     cap2.done();
     ok('§11e …and no live producer stamps a label verdict any more (a divergent OTel label leaves `corroborated` unset)', w2.readCache(w2.SPARE).corroborated === undefined);
@@ -903,10 +903,10 @@ if (!probe) {
 //     DEFAULT's answer, and that answer was WRITTEN INTO THE LIVE STORE — the
 //     conversation's spend moved to a member its own link was never on.
 {
-  const DEAD = 'sub-dead0000', BST = 'sub-bstack00', FISH = 'sub-fish0000';
+  const DEAD = 'sub-000000000140', BST = 'sub-00000000013c', ACCT_F = 'sub-00000000013d';
   const T = Date.parse('2026-09-07T06:30:00Z');
   const WIPE = T - 5 * 86400e3;
-  const CONV = '2f1a9c40-e15f-48e9-bea4-5a1cb9e7cb9b';   // the shape in attribution.ndjson
+  const CONV = '00000000-0000-4000-8000-000000000001';   // the shape in attribution.ndjson
   const SEQ = 7, KEY_AT = T - 86400e3;
   const KEY = `sess-${SEQ}-${KEY_AT}`;                    // the shape in data/pool-links/<pool>/
   const mkFixture = ({ withMeta = true, ownRow = true } = {}) => {
@@ -917,11 +917,11 @@ if (!probe) {
     fs.writeFileSync(cp, JSON.stringify({ claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0 } }));
     fs.utimesSync(cp, WIPE / 1000, WIPE / 1000);
     const hist = path.join(dataDir, 'usage-history');
-    fs.writeFileSync(path.join(hist, 'attribution.ndjson'), JSON.stringify({ sid: CONV, acct: DEAD, pool: 'pool-1', ts: T }) + '\n');
-    if (withMeta) fs.writeFileSync(path.join(dataDir, 'session-meta', `cw-${SEQ}-${KEY_AT}.json`), JSON.stringify({ claudeSessionId: CONV, accountId: 'pool-1', backend: 'claude' }));
+    fs.writeFileSync(path.join(hist, 'attribution.ndjson'), JSON.stringify({ sid: CONV, acct: DEAD, pool: 'pool-000000000100', ts: T }) + '\n');
+    if (withMeta) fs.writeFileSync(path.join(dataDir, 'session-meta', `cw-${SEQ}-${KEY_AT}.json`), JSON.stringify({ claudeSessionId: CONV, accountId: 'pool-000000000100', backend: 'claude' }));
     const tr = new SlotTransitions({ dataDir });
-    tr.record({ sessionId: null, poolId: 'pool-1', from: null, to: BST, at: T - 2000, why: 'pool-target' });          // the pool DEFAULT
-    if (ownRow) tr.record({ sessionId: KEY, poolId: 'pool-1', from: BST, to: FISH, at: T - 1000, why: 'per-session-switch' }); // THIS conversation's link
+    tr.record({ sessionId: null, poolId: 'pool-000000000100', from: null, to: BST, at: T - 2000, why: 'pool-target' });          // the pool DEFAULT
+    if (ownRow) tr.record({ sessionId: KEY, poolId: 'pool-000000000100', from: BST, to: ACCT_F, at: T - 1000, why: 'per-session-switch' }); // THIS conversation's link
     return { dataDir, hist, cp, tr };
   };
   const runRepair = (f) => { const cap = quiet(); const r = repair.repairReadings({ dataDir: f.dataDir, members: [{ id: DEAD, credsPath: f.cp }], transitions: f.tr, id: 'R3' }); cap.done(); return r.attribution; };
@@ -932,17 +932,17 @@ if (!probe) {
     const f = mkFixture();
     const rep = runRepair(f);
     const row = lines(f)[0];
-    ok('§12a a conversation is re-attributed to ITS OWN credential link\'s target, joined through session-meta (the ledger speaks webui keys, attribution speaks conversation ids)', rep.reattributed === 1 && row.acct === FISH && row.repairedBy === 'R3', JSON.stringify({ rep, row }));
+    ok('§12a a conversation is re-attributed to ITS OWN credential link\'s target, joined through session-meta (the ledger speaks webui keys, attribution speaks conversation ids)', rep.reattributed === 1 && row.acct === ACCT_F && row.repairedBy === 'R3', JSON.stringify({ rep, row }));
     ok('§12a …and the archived copy NAMES the webui session it was joined through', verdictOf(/scope session, via session sess-7-/.test(String(archLine(f)?.reason))), String(archLine(f)?.reason));
   }
   {
     // NEGATIVE CONTROL #1: the pre-fix lookup, run against this very ledger.
     const f = mkFixture();
-    const byConv = f.tr.slotAt(CONV, T, { poolId: 'pool-1' });
-    const byKey = f.tr.slotAt(KEY, T, { poolId: 'pool-1' });
-    ok('§12a NEGATIVE CONTROL: asked with the CONVERSATION id the ledger falls to the POOL DEFAULT — a member this conversation\'s link was never on', byConv.id === BST && byConv.scope === 'default' && byKey.id === FISH && byKey.scope === 'session', JSON.stringify({ byConv, byKey }));
+    const byConv = f.tr.slotAt(CONV, T, { poolId: 'pool-000000000100' });
+    const byKey = f.tr.slotAt(KEY, T, { poolId: 'pool-000000000100' });
+    ok('§12a NEGATIVE CONTROL: asked with the CONVERSATION id the ledger falls to the POOL DEFAULT — a member this conversation\'s link was never on', byConv.id === BST && byConv.scope === 'default' && byKey.id === ACCT_F && byKey.scope === 'session', JSON.stringify({ byConv, byKey }));
     ok('§12a …and it SAYS that its own-link answer is unknown, so a caller about to rewrite a stored fact can refuse', byConv.ownLinkUnknown === true && byKey.ownLinkUnknown === undefined, JSON.stringify(byConv));
-    ok('§12a …while asking about the DEFAULT ITSELF (no session named) carries no flag — that is exactly the question it answers', f.tr.slotAt(null, T, { poolId: 'pool-1' }).ownLinkUnknown === undefined);
+    ok('§12a …while asking about the DEFAULT ITSELF (no session named) carries no flag — that is exactly the question it answers', f.tr.slotAt(null, T, { poolId: 'pool-000000000100' }).ownLinkUnknown === undefined);
   }
   {
     // NEGATIVE CONTROL #2: unjoinable (session-meta gone) ⇒ ARCHIVE, never the
@@ -970,19 +970,19 @@ if (!probe) {
     fs.writeFileSync(cp, JSON.stringify({ claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0 } }));
     fs.utimesSync(cp, WIPE / 1000, WIPE / 1000);
     const A_AT = T - 3 * 86400e3, B_AT = T - 3600e3;      // the resume happened an hour before the entry
-    fs.writeFileSync(path.join(dataDir, 'session-meta', `cw-3-${A_AT}.json`), JSON.stringify({ claudeSessionId: CONV, accountId: 'pool-1' }));
-    fs.writeFileSync(path.join(dataDir, 'session-meta', `cw-9-${B_AT}.json`), JSON.stringify({ claudeSessionId: CONV, accountId: 'pool-1' }));
-    fs.writeFileSync(path.join(dataDir, 'usage-history', 'attribution.ndjson'), JSON.stringify({ sid: CONV, acct: DEAD, pool: 'pool-1', ts: T }) + '\n');
+    fs.writeFileSync(path.join(dataDir, 'session-meta', `cw-3-${A_AT}.json`), JSON.stringify({ claudeSessionId: CONV, accountId: 'pool-000000000100' }));
+    fs.writeFileSync(path.join(dataDir, 'session-meta', `cw-9-${B_AT}.json`), JSON.stringify({ claudeSessionId: CONV, accountId: 'pool-000000000100' }));
+    fs.writeFileSync(path.join(dataDir, 'usage-history', 'attribution.ndjson'), JSON.stringify({ sid: CONV, acct: DEAD, pool: 'pool-000000000100', ts: T }) + '\n');
     const tr = new SlotTransitions({ dataDir });
-    tr.record({ sessionId: `sess-3-${A_AT}`, poolId: 'pool-1', from: null, to: BST, at: A_AT, why: 'spawn' });
-    tr.record({ sessionId: `sess-9-${B_AT}`, poolId: 'pool-1', from: null, to: FISH, at: B_AT, why: 'spawn' });
+    tr.record({ sessionId: `sess-3-${A_AT}`, poolId: 'pool-000000000100', from: null, to: BST, at: A_AT, why: 'spawn' });
+    tr.record({ sessionId: `sess-9-${B_AT}`, poolId: 'pool-000000000100', from: null, to: ACCT_F, at: B_AT, why: 'spawn' });
     const keys = repair.sessionKeysFor(repair._sessionKeyMap(dataDir), CONV, T);
-    ok('§12a a conversation carried by SEVERAL webui sessions (resume/fork) offers every candidate, and the latest row at that instant wins', keys.length === 2 && tr.slotAt(keys, T, { poolId: 'pool-1' }).id === FISH, JSON.stringify({ keys, hit: tr.slotAt(keys, T, { poolId: 'pool-1' }) }));
+    ok('§12a a conversation carried by SEVERAL webui sessions (resume/fork) offers every candidate, and the latest row at that instant wins', keys.length === 2 && tr.slotAt(keys, T, { poolId: 'pool-000000000100' }).id === ACCT_F, JSON.stringify({ keys, hit: tr.slotAt(keys, T, { poolId: 'pool-000000000100' }) }));
     ok('§12a …and a key minted AFTER the entry is not a candidate for it (the key carries its own creation ms)', repair.sessionKeysFor(repair._sessionKeyMap(dataDir), CONV, A_AT + 1).length === 1);
     const cap = quiet();
     repair.repairReadings({ dataDir, members: [{ id: DEAD, credsPath: cp }], transitions: tr, id: 'R3b' });
     cap.done();
-    ok('§12a …end to end: the entry lands on the member the RESUMED session\'s link was on', JSON.parse(fs.readFileSync(path.join(dataDir, 'usage-history', 'attribution.ndjson'), 'utf8').trim()).acct === FISH);
+    ok('§12a …end to end: the entry lands on the member the RESUMED session\'s link was on', JSON.parse(fs.readFileSync(path.join(dataDir, 'usage-history', 'attribution.ndjson'), 'utf8').trim()).acct === ACCT_F);
   }
   // (§12a the wiring pins — MOVED to the fast scripts/test-readings-attribution-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
@@ -1000,7 +1000,7 @@ if (!probe) {
     const dataDir = path.join(d, 'data');
     for (const p2 of ['usage-history', 'session-meta']) fs.mkdirSync(path.join(dataDir, p2), { recursive: true });
     const hist = path.join(dataDir, 'usage-history');
-    fs.writeFileSync(path.join(hist, 'events-2026-09.ndjson'), JSON.stringify({ ts: T, sid: 'S', acct: 'sub-dead', atype: 'subscription', aname: 'Dead', pool: 'pool-abc123def456', model: 'm', cost: 1 }) + '\n');
+    fs.writeFileSync(path.join(hist, 'events-2026-09.ndjson'), JSON.stringify({ ts: T, sid: 'S', acct: 'sub-00000000010f', atype: 'subscription', aname: 'Account D', pool: 'pool-000000000109', model: 'm', cost: 1 }) + '\n');
     fs.writeFileSync(path.join(hist, 'attribution.ndjson'), '');
     fs.writeFileSync(path.join(hist, '.attrib-emptied.json'), JSON.stringify(['S']));
     fs.writeFileSync(path.join(dataDir, 'session-meta', 'cw-1-1.json'), JSON.stringify({ claudeSessionId: 'S', accountId: metaAcct, backend: 'claude' }));
@@ -1011,22 +1011,22 @@ if (!probe) {
     return JSON.parse(fs.readFileSync(path.join(hist, 'events-2026-09.ndjson'), 'utf8').trim());
   };
   // the CLAUDE pool: the injected resolver reports type 'pooled'
-  const e1 = mk('pool-abc123def456', (id) => (id === 'pool-abc123def456' ? { type: 'pooled', name: 'My Pool' } : null));
+  const e1 = mk('pool-000000000109', (id) => (id === 'pool-000000000109' ? { type: 'pooled', name: 'Pool one' } : null));
   ok('§12b an emptied conversation whose session-meta names a POOL falls to GLOBAL, never to the pool id (a pseudo-account cannot be a spender)', e1.acct === null && e1.atype === 'global' && e1.aname === null, JSON.stringify(e1));
-  ok('§12b …and the `pool` tag survives, so the per-pool total still sees the spend it really carried', e1.pool === 'pool-abc123def456');
+  ok('§12b …and the `pool` tag survives, so the per-pool total still sees the spend it really carried', e1.pool === 'pool-000000000109');
   // the CODEX pool: server.js's resolveAccount maps backend 'codex' to a single
   // type BEFORE a.type is read, so it reports 'codex-subscription' — the type
   // leg alone misses every codex pool, which is why the minted id shape is the
   // primary test.
-  const e2 = mk('pool-abc123def456', () => ({ type: 'codex-subscription', name: 'Codex Pool' }));
+  const e2 = mk('pool-000000000109', () => ({ type: 'codex-subscription', name: 'Pool two' }));
   ok('§12b …a CODEX pool is caught too, by the minted id shape (its injected type says "codex-subscription")', e2.acct === null && e2.atype === 'global', JSON.stringify(e2));
   // and the TYPE leg is not decoration: an id outside the minted shape still
   // resolves through it
-  const e3 = mk('legacy-pool-1', (id) => (id === 'legacy-pool-1' ? { type: 'pooled', name: 'Legacy' } : null));
+  const e3 = mk('legacy-pool-1', (id) => (id === 'legacy-pool-1' ? { type: 'pooled', name: 'Pool four' } : null));
   ok('§12b …and an id OUTSIDE the minted shape is caught by the type leg (both legs are load-bearing, neither is unfalsifiable)', e3.acct === null && e3.atype === 'global', JSON.stringify(e3));
   // NEGATIVE CONTROL: an ordinary account still falls back the r2 way
-  const e4 = mk('sub-live0000', (id) => (id === 'sub-live0000' ? { type: 'subscription', name: 'Live' } : null));
-  ok('§12b NEGATIVE CONTROL: an ordinary subscription in session-meta is still the un-refuted fallback (the fix drops POOLS, it does not disable the fallback)', e4.acct === 'sub-live0000' && e4.atype === 'subscription' && e4.aname === 'Live', JSON.stringify(e4));
+  const e4 = mk('sub-000000000141', (id) => (id === 'sub-000000000141' ? { type: 'subscription', name: 'Account V' } : null));
+  ok('§12b NEGATIVE CONTROL: an ordinary subscription in session-meta is still the un-refuted fallback (the fix drops POOLS, it does not disable the fallback)', e4.acct === 'sub-000000000141' && e4.atype === 'subscription' && e4.aname === 'Account V', JSON.stringify(e4));
   // (§12b the attribution log's own invariant — source pin — MOVED to the fast scripts/test-readings-attribution-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
 
@@ -1088,34 +1088,34 @@ if (!probe) {
   const SCRIPT = path.join(REPO, 'data/bin/vibespace-usage');
   const mk = () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sline-')); cleanup.push(d);
-    for (const p2 of ['subs/sub-old', 'subs/sub-new', 'usage-cache', 'pool-links/pool-1']) fs.mkdirSync(path.join(d, p2), { recursive: true });
-    const link = path.join(d, 'pool-links/pool-1/sess-1-1');
-    fs.symlinkSync(path.join(d, 'subs/sub-old'), link);
+    for (const p2 of ['subs/sub-000000000121', 'subs/sub-00000000011d', 'usage-cache', 'pool-links/pool-000000000100']) fs.mkdirSync(path.join(d, p2), { recursive: true });
+    const link = path.join(d, 'pool-links/pool-000000000100/sess-1-1');
+    fs.symlinkSync(path.join(d, 'subs/sub-000000000121'), link);
     return { d, link, point: (to) => { fs.unlinkSync(link); fs.symlinkSync(path.join(d, 'subs', to), link); } };
   };
   const P = (p5, p7, r5 = 1788800000) => JSON.stringify({ session_id: 'conv-sline', rate_limits: { five_hour: { used_percentage: p5, resets_at: r5 }, seven_day: { used_percentage: p7, resets_at: 1789000000 } } });
-  const render = (w, payload) => execFileSync(process.execPath, [SCRIPT], { input: payload, encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'pool-1', VIBESPACE_ACCOUNT_LINK: w.link } });
+  const render = (w, payload) => execFileSync(process.execPath, [SCRIPT], { input: payload, encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'pool-000000000100', VIBESPACE_ACCOUNT_LINK: w.link } });
   const cacheOf = (w, id) => { try { return JSON.parse(fs.readFileSync(path.join(w.d, 'usage-cache', id + '.json'), 'utf8')); } catch { return null; } };
 
   {
     const w = mk();
-    render(w, P(42, 61));               // produced by sub-old
-    w.point('sub-new');                 // the pool re-points; no request has happened yet
-    render(w, P(42, 61));               // the SAME numbers — still sub-old's
-    ok('§12d the first render after a re-point does NOT move the previous slot\'s numbers onto the new member', cacheOf(w, 'sub-new') === null && Math.abs(cacheOf(w, 'sub-old').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify({ neu: cacheOf(w, 'sub-new'), old: cacheOf(w, 'sub-old')?.fiveHour }));
+    render(w, P(42, 61));               // produced by sub-000000000121
+    w.point('sub-00000000011d');                 // the pool re-points; no request has happened yet
+    render(w, P(42, 61));               // the SAME numbers — still sub-000000000121's
+    ok('§12d the first render after a re-point does NOT move the previous slot\'s numbers onto the new member', cacheOf(w, 'sub-00000000011d') === null && Math.abs(cacheOf(w, 'sub-000000000121').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify({ neu: cacheOf(w, 'sub-00000000011d'), old: cacheOf(w, 'sub-000000000121')?.fiveHour }));
     render(w, P(7, 9, 1788803600));     // the first response the NEW credentials produced — its OWN five-hour window (主开发 r8681: two members
                                         // with the IDENTICAL reset are one window to the five-hour law; the new member's is an hour on)
-    ok('§12d …and the first DIFFERING payload — the first one the new credentials produced — lands on the new member', Math.abs(cacheOf(w, 'sub-new').fiveHour.utilization - 0.07) < 1e-9 && Math.abs(cacheOf(w, 'sub-old').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify({ neu: cacheOf(w, 'sub-new').fiveHour, old: cacheOf(w, 'sub-old').fiveHour }));
+    ok('§12d …and the first DIFFERING payload — the first one the new credentials produced — lands on the new member', Math.abs(cacheOf(w, 'sub-00000000011d').fiveHour.utilization - 0.07) < 1e-9 && Math.abs(cacheOf(w, 'sub-000000000121').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify({ neu: cacheOf(w, 'sub-00000000011d').fiveHour, old: cacheOf(w, 'sub-000000000121').fiveHour }));
   }
   {
     // A render that the 8s THROTTLE skipped is still an OBSERVATION: the state
     // must record it, or the next payload after a switch looks "new".
     const w = mk();
-    render(w, P(42, 61));               // written under sub-old
-    render(w, P(55, 66));               // throttled (mtime < 8s) — but seen, under sub-old
-    w.point('sub-new');
+    render(w, P(42, 61));               // written under sub-000000000121
+    render(w, P(55, 66));               // throttled (mtime < 8s) — but seen, under sub-000000000121
+    w.point('sub-00000000011d');
     render(w, P(55, 66));               // same as the throttled render ⇒ must be held
-    ok('§12d a payload the throttle SKIPPED still counts as evidence about which credentials produced it', cacheOf(w, 'sub-new') === null && Math.abs(cacheOf(w, 'sub-old').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify(cacheOf(w, 'sub-new')));
+    ok('§12d a payload the throttle SKIPPED still counts as evidence about which credentials produced it', cacheOf(w, 'sub-00000000011d') === null && Math.abs(cacheOf(w, 'sub-000000000121').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify(cacheOf(w, 'sub-00000000011d')));
   }
   {
     // NEGATIVE CONTROL: delete the state between the switch and the render and
@@ -1123,19 +1123,19 @@ if (!probe) {
     // member, stamped fresh.
     const w = mk();
     render(w, P(42, 61));
-    w.point('sub-new');
+    w.point('sub-00000000011d');
     for (const n of fs.readdirSync(path.join(w.d, 'usage-cache'))) if (n.startsWith('.slot-')) fs.unlinkSync(path.join(w.d, 'usage-cache', n));
     render(w, P(42, 61));
-    const neu = cacheOf(w, 'sub-new');
+    const neu = cacheOf(w, 'sub-00000000011d');
     ok('§12d NEGATIVE CONTROL: without the slot state the identical payload lands on the new member, stamped fresh (the pre-fix write, reproduced)', !!neu && Math.abs(neu.fiveHour.utilization - 0.42) < 1e-9 && neu.fetchedAt > Date.now() - 60000, JSON.stringify(neu && { u: neu.fiveHour.utilization, fresh: neu.fetchedAt > Date.now() - 60000 }));
   }
   {
     // it costs an UNPOOLED session nothing, and the state file is invisible to
     // every usage-cache scanner (they all filter on `.json`)
     const w = mk();
-    execFileSync(process.execPath, [SCRIPT], { input: P(11, 22), encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'sub-plain00' } });
+    execFileSync(process.execPath, [SCRIPT], { input: P(11, 22), encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'sub-000000000100' } });
     const names = fs.readdirSync(path.join(w.d, 'usage-cache'));
-    ok('§12d a session with NO credential link writes no slot state at all (it cannot switch under itself)', !names.some((n) => n.startsWith('.slot-')) && verdictOf(names.includes('sub-plain00.json')), JSON.stringify(names));
+    ok('§12d a session with NO credential link writes no slot state at all (it cannot switch under itself)', !names.some((n) => n.startsWith('.slot-')) && verdictOf(names.includes('sub-000000000100.json')), JSON.stringify(names));
     const w2 = mk();
     render(w2, P(1, 2));
     ok('§12d …and the state file carries no `.json`, so every usage-cache scanner keeps ignoring it', verdictOf(fs.readdirSync(path.join(w2.d, 'usage-cache')).some((n) => n.startsWith('.slot-') && !n.endsWith('.json'))));
@@ -1154,36 +1154,36 @@ if (!probe) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dedupkey-')); cleanup.push(d);
   const st = new SlotTransitions({ dataDir: d });
   const t0 = 1788000000000;
-  st.record({ sessionId: null, poolId: 'pool-B', from: null, to: 'sub-old', at: t0 - 300000, why: 'pool-target' });
-  const a = st.record({ sessionId: null, poolId: 'pool-A', from: 'sub-x', to: 'sub-shared', at: t0, why: 'pool-target' });
-  const b = st.record({ sessionId: null, poolId: 'pool-B', from: 'sub-old', to: 'sub-shared', at: t0 + 10000, why: 'pool-target' });
+  st.record({ sessionId: null, poolId: 'pool-000000000103', from: null, to: 'sub-000000000121', at: t0 - 300000, why: 'pool-target' });
+  const a = st.record({ sessionId: null, poolId: 'pool-000000000101', from: 'sub-000000000139', to: 'sub-000000000132', at: t0, why: 'pool-target' });
+  const b = st.record({ sessionId: null, poolId: 'pool-000000000103', from: 'sub-000000000121', to: 'sub-000000000132', at: t0 + 10000, why: 'pool-target' });
   ok('§12e two pools re-pointing their DEFAULTS to the same member 10s apart produce TWO rows', !!a && !!b, JSON.stringify({ a: !!a, b: !!b }));
-  ok('§12e …and slotAt answers each pool with its own', st.slotAt(null, t0 + 20000, { poolId: 'pool-A' }).id === 'sub-shared' && st.slotAt(null, t0 + 20000, { poolId: 'pool-B' }).id === 'sub-shared', JSON.stringify([st.slotAt(null, t0 + 20000, { poolId: 'pool-A' }), st.slotAt(null, t0 + 20000, { poolId: 'pool-B' })]));
+  ok('§12e …and slotAt answers each pool with its own', st.slotAt(null, t0 + 20000, { poolId: 'pool-000000000101' }).id === 'sub-000000000132' && st.slotAt(null, t0 + 20000, { poolId: 'pool-000000000103' }).id === 'sub-000000000132', JSON.stringify([st.slotAt(null, t0 + 20000, { poolId: 'pool-000000000101' }), st.slotAt(null, t0 + 20000, { poolId: 'pool-000000000103' })]));
   // NEGATIVE CONTROL: the old key rule, applied to the very same sequence.
   {
     const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dedupkey2-')); cleanup.push(d2);
     const st2 = new SlotTransitions({ dataDir: d2 });
     st2._key = (sessionId) => sessionId || '__default__';   // the pre-fix key, verbatim
-    st2.record({ sessionId: null, poolId: 'pool-B', from: null, to: 'sub-old', at: t0 - 300000, why: 'pool-target' });
-    st2.record({ sessionId: null, poolId: 'pool-A', from: 'sub-x', to: 'sub-shared', at: t0, why: 'pool-target' });
+    st2.record({ sessionId: null, poolId: 'pool-000000000103', from: null, to: 'sub-000000000121', at: t0 - 300000, why: 'pool-target' });
+    st2.record({ sessionId: null, poolId: 'pool-000000000101', from: 'sub-000000000139', to: 'sub-000000000132', at: t0, why: 'pool-target' });
     // a FROM-LESS row (readlink failed / an old caller): since 2.369.157 r4 a row whose
     // `from` contradicts the previous row's `to` is kept whatever the key (the dedup
     // only drops a TRUE repeat), so only a row that says nothing about its origin
     // still isolates the KEY — and the fixed key keeps that one too (asserted below)
-    const b2 = st2.record({ sessionId: null, poolId: 'pool-B', from: null, to: 'sub-shared', at: t0 + 10000, why: 'pool-target' });
-    ok('§12e NEGATIVE CONTROL: with the pre-fix key pool B\'s row is dropped and the ledger answers it CONFIDENTLY WRONG (sub-old), which is worse than "unknown"', b2 === null && st2.slotAt(null, t0 + 20000, { poolId: 'pool-B' }).id === 'sub-old', JSON.stringify(st2.slotAt(null, t0 + 20000, { poolId: 'pool-B' })));
+    const b2 = st2.record({ sessionId: null, poolId: 'pool-000000000103', from: null, to: 'sub-000000000132', at: t0 + 10000, why: 'pool-target' });
+    ok('§12e NEGATIVE CONTROL: with the pre-fix key pool B\'s row is dropped and the ledger answers it CONFIDENTLY WRONG (sub-000000000121), which is worse than "unknown"', b2 === null && st2.slotAt(null, t0 + 20000, { poolId: 'pool-000000000103' }).id === 'sub-000000000121', JSON.stringify(st2.slotAt(null, t0 + 20000, { poolId: 'pool-000000000103' })));
   }
   { const d3 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dedupkey3-')); cleanup.push(d3); const st3 = new SlotTransitions({ dataDir: d3 });
-    st3.record({ sessionId: null, poolId: 'pool-B', from: null, to: 'sub-old', at: t0 - 300000, why: 'pool-target' });
-    st3.record({ sessionId: null, poolId: 'pool-A', from: 'sub-x', to: 'sub-shared', at: t0, why: 'pool-target' });
-    ok('§12e …the fixed key keeps the same FROM-LESS row of pool B (the control\'s input)', !!st3.record({ sessionId: null, poolId: 'pool-B', from: null, to: 'sub-shared', at: t0 + 10000, why: 'pool-target' })); }
+    st3.record({ sessionId: null, poolId: 'pool-000000000103', from: null, to: 'sub-000000000121', at: t0 - 300000, why: 'pool-target' });
+    st3.record({ sessionId: null, poolId: 'pool-000000000101', from: 'sub-000000000139', to: 'sub-000000000132', at: t0, why: 'pool-target' });
+    ok('§12e …the fixed key keeps the same FROM-LESS row of pool B (the control\'s input)', !!st3.record({ sessionId: null, poolId: 'pool-000000000103', from: null, to: 'sub-000000000132', at: t0 + 10000, why: 'pool-target' })); }
   // the SESSION dedup is unchanged: a session key is globally unique and a
   // conversation belongs to exactly one pool, so it needs nothing more.
   ok('§12e a repeated re-point of the SAME session link inside the window is still ONE fact', verdictOf((() => {
     const n = st.all().length;
-    st.record({ sessionId: 'sess-9-1', poolId: 'pool-A', to: 'sub-z', at: t0 });
+    st.record({ sessionId: 'sess-9-1', poolId: 'pool-000000000101', to: 'sub-00000000013a', at: t0 });
     const mid = st.all().length;
-    st.record({ sessionId: 'sess-9-1', poolId: 'pool-A', to: 'sub-z', at: t0 + 100 });
+    st.record({ sessionId: 'sess-9-1', poolId: 'pool-000000000101', to: 'sub-00000000013a', at: t0 + 100 });
     return mid === n + 1 && st.all().length === mid;
   })()));
 }
@@ -1248,13 +1248,13 @@ if (!probe) {
     && L.compareWindows({ sevenDay: W_A, fiveHour: READ_5H }, { sevenDay: W_B, fiveHour: READ_5H, scoped: {} }) === 'differ');
   ok('§13 …so a reading with NO weekly component is simply written — never re-filed onto a sibling, never archived (no evidence, no refusal)',
     verdictOf((() => {
-      const win5 = { fish: { sevenDay: null, fiveHour: OWN_5H, scoped: {} }, bstack: { sevenDay: null, fiveHour: READ_5H, scoped: {} } };
-      const d = L.decideReadingTarget({ key: 'fish', readingWindow: { kind: 'fiveHour', resetsAt: READ_5H }, windows: win5 });
-      const alone = L.decideReadingTarget({ key: 'fish', readingWindow: { kind: 'fiveHour', resetsAt: READ_5H }, windows: { fish: win5.fish } });
+      const win5 = { examplef: { sevenDay: null, fiveHour: OWN_5H, scoped: {} }, exampleb: { sevenDay: null, fiveHour: READ_5H, scoped: {} } };
+      const d = L.decideReadingTarget({ key: 'examplef', readingWindow: { kind: 'fiveHour', resetsAt: READ_5H }, windows: win5 });
+      const alone = L.decideReadingTarget({ key: 'examplef', readingWindow: { kind: 'fiveHour', resetsAt: READ_5H }, windows: { examplef: win5.examplef } });
       // and the REASON is true: the target HAS an established window, the
       // reading just carries nothing that names an account
-      return d.action === 'write' && d.key === 'fish' && /no weekly window/.test(d.reason)
-        && alone.action === 'write' && alone.key === 'fish';
+      return d.action === 'write' && d.key === 'examplef' && /no weekly window/.test(d.reason)
+        && alone.action === 'write' && alone.key === 'examplef';
     })()));
   ok('§13 NEGATIVE CONTROL: the retired 5-hour rung, on those same numbers, calls the account\'s OWN reading foreign and a stranger\'s a match',
     verdictOf((() => {
@@ -1274,22 +1274,22 @@ if (!probe) {
   ok('§13 MECHANISM 2: a reading with no weekly component short-circuits the guard BEFORE any comparison, and says so in the reason that reaches the journal and the archive',
     verdictOf((() => {
       const d = L.decideReadingTarget({
-        key: 'fish', readingWindow: { kind: 'fiveHour', resetsAt: READ_5H },
-        windows: { fish: { sevenDay: W_A, fiveHour: OWN_5H, scoped: {} }, bstack: { sevenDay: W_B, fiveHour: READ_5H, scoped: {} } },
+        key: 'examplef', readingWindow: { kind: 'fiveHour', resetsAt: READ_5H },
+        windows: { examplef: { sevenDay: W_A, fiveHour: OWN_5H, scoped: {} }, exampleb: { sevenDay: W_B, fiveHour: READ_5H, scoped: {} } },
       });
       // the target HAS an established window, so "no established window to
       // contradict" would be a false sentence about it
-      return d.action === 'write' && d.key === 'fish' && d.reason === 'reading states no weekly window';
+      return d.action === 'write' && d.key === 'examplef' && d.reason === 'reading states no weekly window';
     })()));
   ok('§13 a scoped weekly bucket carries the same fingerprint', L.compareWindows({ kind: 'scoped', scopedName: 'fable', resetsAt: W_A }, { sevenDay: null, fiveHour: null, scoped: { fable: W_B } }, { nowSec }) === 'differ');
 
   // ── the shadow, on the incident's own timing
-  const shadow = (o) => L.decideLagShadow({ prevKey: 'acct-A', prevWindow: winA, newKey: 'acct-B', newWindow: winB, nowSec, ...o });
+  const shadow = (o) => L.decideLagShadow({ prevKey: 'acct-000000000104', prevWindow: winA, newKey: 'acct-000000000105', newWindow: winB, nowSec, ...o });
   const s1 = shadow({ readingWindow: { kind: 'sevenDay', resetsAt: W_A }, repointAgeMs: 16000 });
   ok('§13 THE INCIDENT: a reading arriving 16 s after the re-point, carrying the PREVIOUS slot\'s window, is the previous slot\'s',
-    s1.key === 'acct-A' && s1.shadowed === true && s1.why === 'window-of-previous-slot', JSON.stringify(s1));
+    s1.key === 'acct-000000000104' && s1.shadowed === true && s1.why === 'window-of-previous-slot', JSON.stringify(s1));
   const s2 = shadow({ readingWindow: { kind: 'sevenDay', resetsAt: W_B }, repointAgeMs: 16000 });
-  ok('§13 …and the FIRST reading that is really the new credentials\' ends it', s2.key === 'acct-B' && s2.shadowed === false && s2.why === 'window-of-new-slot', JSON.stringify(s2));
+  ok('§13 …and the FIRST reading that is really the new credentials\' ends it', s2.key === 'acct-000000000105' && s2.shadowed === false && s2.why === 'window-of-new-slot', JSON.stringify(s2));
   // ── r3: THE CLOCK RANKS BELOW THE WINDOWS. `shadowMs` used to short-circuit
   //    above every window rung, which made the whole rule only as good as its
   //    caller's ESTIMATE of the age — and the shipped statusline had no re-point
@@ -1298,14 +1298,14 @@ if (!probe) {
   //    never overrule it.
   const s3 = shadow({ readingWindow: { kind: 'sevenDay', resetsAt: W_A }, repointAgeMs: 11 * 60e3 });
   ok('§13 THE WINDOW OUTRANKS THE CLOCK: an old re-point does not make the PREVIOUS slot\'s window stop being the previous slot\'s',
-    s3.key === 'acct-A' && s3.shadowed === true && s3.why === 'window-of-previous-slot', JSON.stringify(s3));
-  const s3b = L.decideLagShadow({ prevKey: 'acct-A', newKey: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: 11 * 60e3 });
+    s3.key === 'acct-000000000104' && s3.shadowed === true && s3.why === 'window-of-previous-slot', JSON.stringify(s3));
+  const s3b = L.decideLagShadow({ prevKey: 'acct-000000000104', newKey: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: 11 * 60e3 });
   ok('§13 BOUNDED where the clock is the only thing left: with no window evidence, a re-point past the horizon explains nothing, so a session that never speaks again cannot pin a slot forever',
     s3b.shadowed === false && s3b.why === 'shadow-expired', JSON.stringify(s3b));
-  const s3c = L.decideLagShadow({ prevKey: 'acct-A', newKey: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: null });
+  const s3c = L.decideLagShadow({ prevKey: 'acct-000000000104', newKey: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: null });
   ok('§13 …and an UNKNOWN age never expires — a caller that cannot date the re-point has not thereby proved the shadow is over',
-    s3c.key === 'acct-A' && s3c.shadowed === true && s3c.why === 'identical-payload', JSON.stringify(s3c));
-  const s3d = L.decideLagShadow({ prevKey: 'acct-A', newKey: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: -5 });
+    s3c.key === 'acct-000000000104' && s3c.shadowed === true && s3c.why === 'identical-payload', JSON.stringify(s3c));
+  const s3d = L.decideLagShadow({ prevKey: 'acct-000000000104', newKey: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: -5 });
   ok('§13 …while a NEGATIVE age is still rejected (a number that cannot be an age is not evidence)',
     s3d.shadowed === false && s3d.why === 'shadow-expired', JSON.stringify(s3d));
   ok('§13 NEGATIVE CONTROL: the PRE-FIX ordering (clock first) answers `shadow-expired` on the very reading whose window names the previous slot',
@@ -1319,37 +1319,37 @@ if (!probe) {
       // rule coerced (`Number(null) === 0`), so it read "unknown" as "just now"
       // and happened to agree. The `!= null` clause is a STATEMENT, not a
       // behaviour change — the defect was the ORDER, and that is what differs.
-      return preFix({ prevKey: 'acct-A', newKey: 'acct-B', repointAgeMs: 11 * 60e3 }) === 'shadow-expired'
+      return preFix({ prevKey: 'acct-000000000104', newKey: 'acct-000000000105', repointAgeMs: 11 * 60e3 }) === 'shadow-expired'
         && s3.why === 'window-of-previous-slot'
-        && preFix({ prevKey: 'acct-A', newKey: 'acct-B', repointAgeMs: null }) === 'window-of-previous-slot'
+        && preFix({ prevKey: 'acct-000000000104', newKey: 'acct-000000000105', repointAgeMs: null }) === 'window-of-previous-slot'
         && s3c.why === 'identical-payload';
     })()));
-  ok('§13 no re-point ⇒ no shadow, ever', L.decideLagShadow({ prevKey: null, newKey: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A } }).why === 'no-repoint'
-    && L.decideLagShadow({ prevKey: 'acct-B', newKey: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A } }).why === 'no-repoint');
+  ok('§13 no re-point ⇒ no shadow, ever', L.decideLagShadow({ prevKey: null, newKey: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A } }).why === 'no-repoint'
+    && L.decideLagShadow({ prevKey: 'acct-000000000105', newKey: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A } }).why === 'no-repoint');
   // the r3 statusline clause, now the LAST rung of the same rule
-  const s4 = L.decideLagShadow({ prevKey: 'acct-A', newKey: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: 3000 });
-  ok('§13 with NO established windows the rule falls back to r3 — "the link moved but the numbers did not"', s4.key === 'acct-A' && s4.shadowed === true && s4.why === 'identical-payload', JSON.stringify(s4));
-  const s5 = L.decideLagShadow({ prevKey: 'acct-A', newKey: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'Y', prevFingerprint: 'X', repointAgeMs: 3000 });
+  const s4 = L.decideLagShadow({ prevKey: 'acct-000000000104', newKey: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: 3000 });
+  ok('§13 with NO established windows the rule falls back to r3 — "the link moved but the numbers did not"', s4.key === 'acct-000000000104' && s4.shadowed === true && s4.why === 'identical-payload', JSON.stringify(s4));
+  const s5 = L.decideLagShadow({ prevKey: 'acct-000000000104', newKey: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, readingFingerprint: 'Y', prevFingerprint: 'X', repointAgeMs: 3000 });
   ok('§13 …and a payload that DID change, with nothing else to go on, is not shadowed (r3 verbatim)', s5.shadowed === false && s5.why === 'no-evidence');
-  const s6 = L.decideLagShadow({ prevKey: 'acct-A', prevWindow: winA, newKey: 'acct-B', newWindow: winB, readingWindow: { kind: 'sevenDay', resetsAt: W_B }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: 3000, nowSec });
+  const s6 = L.decideLagShadow({ prevKey: 'acct-000000000104', prevWindow: winA, newKey: 'acct-000000000105', newWindow: winB, readingWindow: { kind: 'sevenDay', resetsAt: W_B }, readingFingerprint: 'X', prevFingerprint: 'X', repointAgeMs: 3000, nowSec });
   ok('§13 …but identical numbers NEVER override positive evidence that they are the NEW slot\'s (the incident\'s numbers DID move: 0.92→0.93)', s6.shadowed === false && s6.why === 'window-of-new-slot');
 
   // ── the guard
-  const windows = { 'acct-A': winA, 'acct-B': winB, 'acct-C': { sevenDay: W_C, fiveHour: null, scoped: {} } };
-  const g1 = L.decideReadingTarget({ key: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows, nowSec });
-  ok('§13 GUARD: a reading whose window is not the target\'s and matches EXACTLY ONE other account is re-filed there', g1.action === 'refile' && g1.key === 'acct-A', JSON.stringify(g1));
-  const g2 = L.decideReadingTarget({ key: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_B }, windows, nowSec });
-  ok('§13 …a reading that AGREES is simply written', g2.action === 'write' && g2.key === 'acct-B');
-  const g3 = L.decideReadingTarget({ key: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_B + 3 * 86400 }, windows, nowSec });
+  const windows = { 'acct-000000000104': winA, 'acct-000000000105': winB, 'acct-000000000106': { sevenDay: W_C, fiveHour: null, scoped: {} } };
+  const g1 = L.decideReadingTarget({ key: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows, nowSec });
+  ok('§13 GUARD: a reading whose window is not the target\'s and matches EXACTLY ONE other account is re-filed there', g1.action === 'refile' && g1.key === 'acct-000000000104', JSON.stringify(g1));
+  const g2 = L.decideReadingTarget({ key: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_B }, windows, nowSec });
+  ok('§13 …a reading that AGREES is simply written', g2.action === 'write' && g2.key === 'acct-000000000105');
+  const g3 = L.decideReadingTarget({ key: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_B + 3 * 86400 }, windows, nowSec });
   ok('§13 …one that matches NOBODY is archived with the reason, never written where it provably does not belong', g3.action === 'archive' && g3.key === null && verdictOf(/matches no known account/.test(g3.reason)), JSON.stringify(g3));
-  const amb = { ...windows, 'acct-D': { sevenDay: W_A + WEEK, fiveHour: null, scoped: {} } };
-  const g4 = L.decideReadingTarget({ key: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows: amb, nowSec });
+  const amb = { ...windows, 'acct-000000000107': { sevenDay: W_A + WEEK, fiveHour: null, scoped: {} } };
+  const g4 = L.decideReadingTarget({ key: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows: amb, nowSec });
   ok('§13 …and two accounts that genuinely share a weekly phase are AMBIGUOUS, so nothing is re-filed on a guess', g4.action === 'archive' && g4.matched.length === 2, JSON.stringify(g4));
-  const grp = L.decideReadingTarget({ key: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows: { ...windows, '__global__': winA }, groupOf: (id) => (id === '__global__' || id === 'acct-A' ? 'acct-A' : id), nowSec });
+  const grp = L.decideReadingTarget({ key: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows: { ...windows, '__global__': winA }, groupOf: (id) => (id === '__global__' || id === 'acct-000000000104' ? 'acct-000000000104' : id), nowSec });
   ok('§13 …an ORG-MERGED login (`__global__` + its named sub) is ONE account, not two matches', grp.action === 'refile' && grp.matched.length === 1, JSON.stringify(grp));
   ok('§13 NO EVIDENCE = NO REFUSAL: a reading that states no window, and a target with no established window, are both simply written',
-    L.decideReadingTarget({ key: 'acct-B', readingWindow: { kind: 'sevenDay', resetsAt: null }, windows, nowSec }).action === 'write'
-    && L.decideReadingTarget({ key: 'acct-Z', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows, nowSec }).action === 'write');
+    L.decideReadingTarget({ key: 'acct-000000000105', readingWindow: { kind: 'sevenDay', resetsAt: null }, windows, nowSec }).action === 'write'
+    && L.decideReadingTarget({ key: 'acct-000000000108', readingWindow: { kind: 'sevenDay', resetsAt: W_A }, windows, nowSec }).action === 'write');
 
   // ── ONE RULE, TWO SPELLINGS (the statusline ships as a single file)
   const SRC = read('src/reading-lag.js'), TOOL = read('data/bin/vibespace-usage');
@@ -1411,14 +1411,14 @@ if (!probe) {
   ok('§13 NEGATIVE CONTROL: the r3 rule ALONE (fingerprint equality) cannot see the incident — its numbers changed',
     verdictOf((function () {
       const preFix = (stKey, key, stFp, fp) => (stKey && stKey !== key && stFp === fp) ? stKey : key;
-      return preFix('acct-A', 'acct-B', '-/93', '-/94') === 'acct-B' && s1.key === 'acct-A';
+      return preFix('acct-000000000104', 'acct-000000000105', '-/93', '-/94') === 'acct-000000000105' && s1.key === 'acct-000000000104';
     })()));
 }
 
 // ── §14 THE INCIDENT, replayed against the REAL engine + REAL pool ──────────
-// Mapping to the production names: LINK plays Member Y (the member actually
-// being burned), SPARE plays Member P (the member the pool moved TO, and
-// the one that was wrongly credited with 93 %), FISH plays Member F (where the
+// Mapping to the production names: LINK plays Account Y (the member actually
+// being burned), SPARE plays Account P (the member the pool moved TO, and
+// the one that was wrongly credited with 93 %), ACCT_F plays Account F (where the
 // false second switch went).
 /** A world whose three members have three DIFFERENT weekly windows, each
  *  stamped as that account's own — which on a real instance is written by
@@ -1428,7 +1428,7 @@ if (!probe) {
 const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const w = mkWorld();
     const nowSec = Math.floor(Date.now() / 1000);
-    const WIN = { [w.LINK]: nowSec + 3 * 86400, [w.SPARE]: nowSec + 5 * 86400, [w.FISH]: nowSec + 6 * 86400 };
+    const WIN = { [w.LINK]: nowSec + 3 * 86400, [w.SPARE]: nowSec + 5 * 86400, [w.ACCT_F]: nowSec + 6 * 86400 };
     const put = (id, u7) => {
       const c = {
         fetchedAt: Date.now() - 60000, source: 'on-demand',
@@ -1439,9 +1439,9 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       w.writeCache(id, c);
       if (stampWindows) w.stampWindow(id, { sevenDay: WIN[id], fiveHour: null, scoped: { fable: WIN[id] } });
     };
-    put(w.LINK, 0.98);   // Member Y: 2 % left — hard dead, the reason the pool moves
-    put(w.SPARE, 0.11);  // Member P: barely used (the owner's "low-usage account")
-    put(w.FISH, 0.33);
+    put(w.LINK, 0.98);   // Account Y: 2 % left — hard dead, the reason the pool moves
+    put(w.SPARE, 0.11);  // Account P: barely used (the owner's "low-usage account")
+    put(w.ACCT_F, 0.33);
     w.am.updatePool(w.P, { auto: true, hot: true });
     return { ...w, WIN, nowSec };
 };
@@ -1450,8 +1450,8 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   // ① THE MOVE. Driven through the pool's own material act — the same call the
   //    engine makes and the ONLY writer of the transition ledger.
   // ② THE LAGGING RESPONSE. Delivered through the REAL producer, carrying
-  //    Member Y's window and Member Y's 93 % — a response to a request made
-  //    39 s earlier with Member Y's token.
+  //    Account Y's window and Account Y's 93 % — a response to a request made
+  //    39 s earlier with Account Y's token.
   const play = (w, u) => {
     const cap = quiet();
     w.am.ensureSessionPoolLink(w.P, w.SID, w.SPARE, { why: 'per-session-switch' });
@@ -1523,7 +1523,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     eng2.maybePoolAutoSwitchForPool(w.P);
     const lines = cap2.done();
     ok('§14 …and THAT is the second switch, 98 seconds after the first — the whole incident, caused by our own write',
-      w.am.poolCurrent(w.P) === w.FISH, `default=${w.am.poolCurrent(w.P)} fish=${w.FISH} | ${lines.filter((l) => /auto-switch/.test(l)).join(' | ')}`);
+      w.am.poolCurrent(w.P) === w.ACCT_F, `default=${w.am.poolCurrent(w.P)} acct_f=${w.ACCT_F} | ${lines.filter((l) => /auto-switch/.test(l)).join(' | ')}`);
   }
 
   // ── WHICH RE-POINT EXPLAINS THIS READING. A conversation with its OWN link is
@@ -1554,7 +1554,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   }
 
   // ── WHAT ONLY THE SHADOW CAN ANSWER. The guard and the shadow overlap on the
-  //    incident (either alone would have kept the 96 % off Personal), so the
+  //    incident (either alone would have kept the 96 % off Account P2), so the
   //    shadow's own value has to be shown where the guard is structurally
   //    silent: two members that genuinely SHARE a weekly phase. The window then
   //    says 'agree' about both, and the only evidence left is the r3 clause —
@@ -1563,7 +1563,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const w = mkWorld();
     const nowSec = Math.floor(Date.now() / 1000);
     const SHARED = nowSec + 3 * 86400;                       // ONE phase, two members
-    for (const id of [w.LINK, w.SPARE, w.FISH]) {
+    for (const id of [w.LINK, w.SPARE, w.ACCT_F]) {
       w.writeCache(id, {
         fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: nowSec + 3600 },
         sevenDay: { utilization: 0.3, resetsAt: SHARED },
@@ -1581,7 +1581,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       JSON.stringify([w.readCache(w.LINK).sevenDay, w.readCache(w.SPARE).sevenDay]));
     // NEGATIVE CONTROL: the first payload that DIFFERS is the new credentials'
     const w2 = mkWorld();
-    for (const id of [w2.LINK, w2.SPARE, w2.FISH]) {
+    for (const id of [w2.LINK, w2.SPARE, w2.ACCT_F]) {
       w2.writeCache(id, {
         fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: nowSec + 3600 },
         sevenDay: { utilization: 0.3, resetsAt: SHARED },
@@ -1628,8 +1628,8 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   const nowSec = Math.floor(Date.now() / 1000);
   const mk = () => {
     const w = mkWorld();
-    const WIN = { [w.LINK]: nowSec + 3 * 86400, [w.SPARE]: nowSec + 5 * 86400, [w.FISH]: nowSec + 6 * 86400 };
-    for (const id of [w.LINK, w.SPARE, w.FISH]) {
+    const WIN = { [w.LINK]: nowSec + 3 * 86400, [w.SPARE]: nowSec + 5 * 86400, [w.ACCT_F]: nowSec + 6 * 86400 };
+    for (const id of [w.LINK, w.SPARE, w.ACCT_F]) {
       w.writeCache(id, {
         fetchedAt: Date.now() - 60000, source: 'on-demand',
         fiveHour: { utilization: 0.1, resetsAt: nowSec + 3600 }, sevenDay: { utilization: 0.3, resetsAt: WIN[id] },
@@ -1758,14 +1758,14 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     };
     const TOOL_PATH = path.join(REPO, 'data/bin/vibespace-usage');
     const w = mkIncidentWorld();
-    const before = [w.LINK, w.SPARE, w.FISH].map((id) => !!w.readWindow(id)?.sevenDay);
-    for (const id of [w.LINK, w.SPARE, w.FISH]) runTool(TOOL_PATH, w, id, w.WIN[id], Math.round(w.readCache(id).sevenDay.utilization * 100));
-    const after = [w.LINK, w.SPARE, w.FISH].map((id) => !!w.readWindow(id)?.sevenDay);
+    const before = [w.LINK, w.SPARE, w.ACCT_F].map((id) => !!w.readWindow(id)?.sevenDay);
+    for (const id of [w.LINK, w.SPARE, w.ACCT_F]) runTool(TOOL_PATH, w, id, w.WIN[id], Math.round(w.readCache(id).sevenDay.utilization * 100));
+    const after = [w.LINK, w.SPARE, w.ACCT_F].map((id) => !!w.readWindow(id)?.sevenDay);
     ok('§15 CLOBBER: one legitimate statusline render per member leaves every established window intact (pre-fix: all three deleted)',
       gateOf(before.every(Boolean)) && verdictOf(after.every(Boolean)), JSON.stringify([before, after]));
     ok('§15 …and the renders really happened (a leg that measures nothing would pass too)',
-      verdictOf([w.LINK, w.SPARE, w.FISH].every((id) => w.readCache(id).source === 'passive')),
-      JSON.stringify([w.LINK, w.SPARE, w.FISH].map((id) => w.readCache(id).source)));
+      verdictOf([w.LINK, w.SPARE, w.ACCT_F].every((id) => w.readCache(id).source === 'passive')),
+      JSON.stringify([w.LINK, w.SPARE, w.ACCT_F].map((id) => w.readCache(id).source)));
     ok('§15 …the sidecar stays invisible to every usage-cache scanner (they all filter on `.json`, like the `.slot-` sidecar beside it)',
       !readingLag.windowSidecarName(w.LINK).endsWith('.json')
       && gateOf(fs.existsSync(path.join(w.cacheDir, readingLag.windowSidecarName(w.LINK))))
@@ -1780,7 +1780,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     ok('§15 …so the lagging response is STILL filed on the member whose credentials made the request',
       Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.96) < 1e-9 && Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.11) < 1e-9,
       JSON.stringify([w.readCache(w.LINK).sevenDay, w.readCache(w.SPARE).sevenDay]));
-    ok('§15 …and there is NO second switch', w.am.poolCurrent(w.P) === w.SPARE, `default=${w.am.poolCurrent(w.P)} spare=${w.SPARE} fish=${w.FISH}`);
+    ok('§15 …and there is NO second switch', w.am.poolCurrent(w.P) === w.SPARE, `default=${w.am.poolCurrent(w.P)} spare=${w.SPARE} acct_f=${w.ACCT_F}`);
 
     // NEGATIVE CONTROL — a PATCHED COPY of the shipped tool with BOTH of this
     // file's write-discipline decisions reverted, over a snapshot carrying the
@@ -1807,15 +1807,15 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     fs.writeFileSync(preFixTool, editAnchor(editAnchor(shipped,
       NEEDLE, "const c = JSON.parse(fs.readFileSync(path.join(CACHE_DIR, String(key).replace(/[^\\w.-]/g, '_') + '.json'), 'utf-8')); const w = c && c.ownWindow;", "data/bin/vibespace-usage"),
       SPREAD, '', "data/bin/vibespace-usage"), { mode: 0o755 });
-    for (const id of [w2.LINK, w2.SPARE, w2.FISH]) {         // put the window back IN the snapshot, pre-fix style
+    for (const id of [w2.LINK, w2.SPARE, w2.ACCT_F]) {         // put the window back IN the snapshot, pre-fix style
       const c = w2.readCache(id);
       c.ownWindow = { sevenDay: w2.WIN[id], fiveHour: null, scoped: { fable: w2.WIN[id] }, at: Date.now(), source: 'on-demand' };
       w2.writeCache(id, c);
       fs.rmSync(path.join(w2.cacheDir, readingLag.windowSidecarName(id)), { force: true });
     }
-    const before2 = [w2.LINK, w2.SPARE, w2.FISH].map((id) => !!w2.readCache(id).ownWindow);
-    for (const id of [w2.LINK, w2.SPARE, w2.FISH]) runTool(preFixTool, w2, id, w2.WIN[id], Math.round(w2.readCache(id).sevenDay.utilization * 100));
-    const after2 = [w2.LINK, w2.SPARE, w2.FISH].map((id) => !!w2.readCache(id).ownWindow);
+    const before2 = [w2.LINK, w2.SPARE, w2.ACCT_F].map((id) => !!w2.readCache(id).ownWindow);
+    for (const id of [w2.LINK, w2.SPARE, w2.ACCT_F]) runTool(preFixTool, w2, id, w2.WIN[id], Math.round(w2.readCache(id).sevenDay.utilization * 100));
+    const after2 = [w2.LINK, w2.SPARE, w2.ACCT_F].map((id) => !!w2.readCache(id).ownWindow);
     ok('§15 NEGATIVE CONTROL: with the window back in the snapshot, one render of the pre-fix `out` literal deletes all three',
       gateOf(before2.every(Boolean)) && verdictOf(after2.every((x) => x === false)), JSON.stringify([before2, after2]));
     // …and the SHIPPED tool, with only the storage reverted, would NOT have —
@@ -1843,8 +1843,8 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const eng3 = w2.mkEngine(); eng3.maybePoolAutoSwitchForPool(w2.P);
     cap2.done();
     ok('§15 …and THAT is the whole incident again — the poison lands on the low-usage account and the pool makes its SECOND false switch',
-      Math.abs(w2.readCache(w2.SPARE).sevenDay.utilization - 0.96) < 1e-9 && w2.am.poolCurrent(w2.P) === w2.FISH,
-      `spare7d=${w2.readCache(w2.SPARE).sevenDay.utilization} default=${w2.am.poolCurrent(w2.P)} fish=${w2.FISH}`);
+      Math.abs(w2.readCache(w2.SPARE).sevenDay.utilization - 0.96) < 1e-9 && w2.am.poolCurrent(w2.P) === w2.ACCT_F,
+      `spare7d=${w2.readCache(w2.SPARE).sevenDay.utilization} default=${w2.am.poolCurrent(w2.P)} acct_f=${w2.ACCT_F}`);
   }
 
   // ── r3: THE STATUSLINE OF A POOLED TERMINAL SESSION. Everything above drives
@@ -1907,14 +1907,14 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const slotStateOf = (w) => { try { return JSON.parse(fs.readFileSync(path.join(w.cacheDir, '.slot-' + w.CID.replace(/[^\w.-]/g, '_')), 'utf8')); } catch { return null; } };
     {
       const w = mkIncidentWorld();
-      playPooled(TOOL_PATH, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'differs', slotAtMinutesAgo: 30, repointMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.FISH] });
+      playPooled(TOOL_PATH, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'differs', slotAtMinutesAgo: 30, repointMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.ACCT_F] });
       ok('§15 POOLED STATUSLINE: a render whose window is the PREVIOUS slot\'s leaves the low-usage member alone, however old the re-point is',
         Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.11) < 1e-9, JSON.stringify(w.readCache(w.SPARE).sevenDay));
       ok('§15 …and it is SHADOWED, not re-filed: the shadow leaves the numbers where they were, so neither cache moves',
         slotStateOf(w)?.key === w.LINK && Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.98) < 1e-9,
         JSON.stringify([slotStateOf(w)?.key === w.LINK, w.readCache(w.LINK).sevenDay]));
       ok('§15 …so the pool makes NO second switch', w.am.poolCurrent(w.P) === w.SPARE,
-        `default=${w.am.poolCurrent(w.P)} spare=${w.SPARE} fish=${w.FISH}`);
+        `default=${w.am.poolCurrent(w.P)} spare=${w.SPARE} acct_f=${w.ACCT_F}`);
     }
     // NEGATIVE CONTROL — the PRE-FIX ORDERING only (the clock short-circuits
     // above every window rung). Measured at the SHADOW's own output, because
@@ -1934,7 +1934,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const w = mkIncidentWorld();
       const preFix = path.join(w.root, 'vibespace-usage.clock-first');
       fs.writeFileSync(preFix, clockFirst(shipped), { mode: 0o755 });
-      playPooled(preFix, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'differs', slotAtMinutesAgo: 30, repointMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.FISH] });
+      playPooled(preFix, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'differs', slotAtMinutesAgo: 30, repointMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.ACCT_F] });
       ok('§15 NEGATIVE CONTROL: with the clock ranked ABOVE the windows the shadow is gone — the conversation is re-keyed onto the member the pool moved to, whose credentials produced none of it',
         slotStateOf(w)?.key === w.SPARE, JSON.stringify(slotStateOf(w)));
     }
@@ -1944,10 +1944,10 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const w = mkIncidentWorld();
       const preFix = path.join(w.root, 'vibespace-usage.prefix-both');
       fs.writeFileSync(preFix, editAnchor(clockFirst(shipped), GUARD_ASK, GUARD_OFF, "data/bin/vibespace-usage"), { mode: 0o755 });
-      playPooled(preFix, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'differs', slotAtMinutesAgo: 30, repointMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.FISH] });
+      playPooled(preFix, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'differs', slotAtMinutesAgo: 30, repointMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.ACCT_F] });
       ok('§15 NEGATIVE CONTROL: the PRE-FIX statusline files the previous member\'s 96 % on the low-usage one and the pool makes its SECOND false switch — one ordinary render of an idle terminal',
-        Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.96) < 1e-9 && w.am.poolCurrent(w.P) === w.FISH,
-        `spare7d=${w.readCache(w.SPARE).sevenDay.utilization} default=${w.am.poolCurrent(w.P)} fish=${w.FISH}`);
+        Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.96) < 1e-9 && w.am.poolCurrent(w.P) === w.ACCT_F,
+        `spare7d=${w.readCache(w.SPARE).sevenDay.utilization} default=${w.am.poolCurrent(w.P)} acct_f=${w.ACCT_F}`);
     }
 
     // ② THE CLOCK SOURCE. With NO established windows (a fresh instance, or any
@@ -1957,7 +1957,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     //    minutes ago. Only one of those two numbers is a re-point age.
     {
       const w = mkIncidentWorld({ stampWindows: false });
-      playPooled(TOOL_PATH, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'same', slotAtMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.FISH] });
+      playPooled(TOOL_PATH, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'same', slotAtMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.ACCT_F] });
       ok('§15 CLOCK SOURCE: with no windows at all, an idle terminal\'s unchanged payload is still the previous slot\'s — the r3 protection master shipped is intact',
         Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.11) < 1e-9 && w.am.poolCurrent(w.P) === w.SPARE,
         `spare7d=${w.readCache(w.SPARE).sevenDay.utilization} default=${w.am.poolCurrent(w.P)}`);
@@ -1971,10 +1971,10 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         shipped.split(NEW_SRC).length === 2, '');
       const preFix = path.join(w.root, 'vibespace-usage.observation-age');
       fs.writeFileSync(preFix, editAnchor(shipped, NEW_SRC, OLD_SRC, "data/bin/vibespace-usage"), { mode: 0o755 });
-      playPooled(preFix, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'same', slotAtMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.FISH] });
+      playPooled(preFix, w, { pct: 96, sevenDayReset: w.WIN[w.LINK], slotFp: 'same', slotAtMinutesAgo: 30, ages: [w.LINK, w.SPARE, w.ACCT_F] });
       ok('§15 NEGATIVE CONTROL: fed its own OBSERVATION age instead of the re-point\'s, the same render expires a shadow that had not started — 96 % onto the low-usage member, and the SECOND false switch',
-        Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.96) < 1e-9 && w.am.poolCurrent(w.P) === w.FISH,
-        `spare7d=${w.readCache(w.SPARE).sevenDay.utilization} default=${w.am.poolCurrent(w.P)} fish=${w.FISH}`);
+        Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.96) < 1e-9 && w.am.poolCurrent(w.P) === w.ACCT_F,
+        `spare7d=${w.readCache(w.SPARE).sevenDay.utilization} default=${w.am.poolCurrent(w.P)} acct_f=${w.ACCT_F}`);
     }
 
     // ③ THE GUARD IN THE 8×/MINUTE PRODUCER. The shadow only speaks when a
@@ -1982,7 +1982,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     //    wrote whatever `accountKey()` resolved. A session with NO link at all
     //    (not pooled, or a link we cannot read) is the plainest of them.
     const renderKeyed = (toolPath, w, key, { pct, sevenDayReset }) => {
-      for (const id of [w.LINK, w.SPARE, w.FISH]) {
+      for (const id of [w.LINK, w.SPARE, w.ACCT_F]) {
         const f = path.join(w.cacheDir, id + '.json');
         const old = new Date(Date.now() - 60000); fs.utimesSync(f, old, old);
       }
@@ -2019,13 +2019,13 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const w = mkIncidentWorld();
       // nobody's week: the three members are +3/+5/+6 days, and the comparison
       // is by PHASE (mod one week), so a stranger's reset must be phase-distinct
-      // — +40 days is +5 days plus five whole weeks, i.e. Member B's own phase.
+      // — +40 days is +5 days plus five whole weeks, i.e. Account B's own phase.
       renderKeyed(TOOL_PATH, w, w.SPARE, { pct: 96, sevenDayReset: w.nowSec + 1 * 86400 });
       ok('§15 …a reading whose window matches NOBODY is refused outright — nothing is written anywhere',
         Math.abs(w.readCache(w.SPARE).sevenDay.utilization - 0.11) < 1e-9
         && Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.98) < 1e-9
-        && Math.abs(w.readCache(w.FISH).sevenDay.utilization - 0.33) < 1e-9,
-        JSON.stringify([w.readCache(w.SPARE).sevenDay.utilization, w.readCache(w.LINK).sevenDay.utilization, w.readCache(w.FISH).sevenDay.utilization]));
+        && Math.abs(w.readCache(w.ACCT_F).sevenDay.utilization - 0.33) < 1e-9,
+        JSON.stringify([w.readCache(w.SPARE).sevenDay.utilization, w.readCache(w.LINK).sevenDay.utilization, w.readCache(w.ACCT_F).sevenDay.utilization]));
     }
     {   // NO EVIDENCE ⇒ NO REFUSAL, both ways: an agreeing window, and no windows at all
       const w = mkIncidentWorld();
@@ -2067,9 +2067,9 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
      *  a leg that quietly tests nothing. */
     const mk5 = () => {
       const w = mkWorld();
-      const W7 = { [w.LINK]: now5 + 3 * 86400, [w.SPARE]: now5 + 5 * 86400, [w.FISH]: now5 + 6 * 86400 };
-      const own5 = { [w.LINK]: LINK_5H, [w.SPARE]: SPARE_5H, [w.FISH]: now5 - 3600 };
-      for (const id of [w.LINK, w.SPARE, w.FISH]) {
+      const W7 = { [w.LINK]: now5 + 3 * 86400, [w.SPARE]: now5 + 5 * 86400, [w.ACCT_F]: now5 + 6 * 86400 };
+      const own5 = { [w.LINK]: LINK_5H, [w.SPARE]: SPARE_5H, [w.ACCT_F]: now5 - 3600 };
+      for (const id of [w.LINK, w.SPARE, w.ACCT_F]) {
         w.writeCache(id, { fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 0.2, resetsAt: own5[id] }, sevenDay: { utilization: 0.3, resetsAt: W7[id] } });
         w.stampWindow(id, { sevenDay: W7[id], fiveHour: own5[id], scoped: {} });
       }
@@ -2117,46 +2117,46 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   const writeStream = (ident, rows) => fs.writeFileSync(path.join(anchors, `anchors-${ident}.ndjson`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
   // A: 8 honest panel readings + a chained pair whose FIRST half is foreign
   const aRows = [];
-  for (let i = 0; i < 8; i++) aRows.push(rec(A, 'org_aaaa', T0 + i * 60000, 0.1 + i * 0.01, i % 2 ? WA : WA - 60));
-  aRows.push(rec(A, 'org_aaaa', T0 + 9 * 60000, 0.9, WB, 'rate-limit-event'));                 // ← B's window, filed on A
-  aRows.push({ ...rec(A, 'org_aaaa', T0 + 10 * 60000, 0.2, WA, 'rate-limit-event'), prevFetchedAt: T0 + 9 * 60000, elapsedSec: 60, costSince: { total: 7 } });
-  writeStream('org_aaaa', aRows);
+  for (let i = 0; i < 8; i++) aRows.push(rec(A, 'org_example-a', T0 + i * 60000, 0.1 + i * 0.01, i % 2 ? WA : WA - 60));
+  aRows.push(rec(A, 'org_example-a', T0 + 9 * 60000, 0.9, WB, 'rate-limit-event'));                 // ← B's window, filed on A
+  aRows.push({ ...rec(A, 'org_example-a', T0 + 10 * 60000, 0.2, WA, 'rate-limit-event'), prevFetchedAt: T0 + 9 * 60000, elapsedSec: 60, costSince: { total: 7 } });
+  writeStream('org_example-a', aRows);
   // B: 8 honest panel readings
-  writeStream('org_bbbb', Array.from({ length: 8 }, (_, i) => rec(B, 'org_bbbb', T0 + i * 60000, 0.5, i % 2 ? WB : WB - 60)));
+  writeStream('org_example-b', Array.from({ length: 8 }, (_, i) => rec(B, 'org_example-b', T0 + i * 60000, 0.5, i % 2 ? WB : WB - 60)));
   // a REMOVED account's stream that shares A's weekly phase — it must never be
   // a re-file target, and its own rows must not be judged (too few readings)
-  writeStream('org_gone', [rec(GONE, 'org_gone', T0, 0.4, WGONE), rec(GONE, 'org_gone', T0 + 60000, 0.41, WGONE)]);
-  fs.writeFileSync(path.join(anchors, 'rates.json'), JSON.stringify({ 'org_aaaa': { computedAt: 1 } }));
+  writeStream('org_example-gone', [rec(GONE, 'org_example-gone', T0, 0.4, WGONE), rec(GONE, 'org_example-gone', T0 + 60000, 0.41, WGONE)]);
+  fs.writeFileSync(path.join(anchors, 'rates.json'), JSON.stringify({ 'org_example-a': { computedAt: 1 } }));
   // a cache snapshot carrying the WRONG account's window
-  fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({ fetchedAt: T0 + 9 * 60000, source: 'rate-limit-event', fiveHour: { utilization: 0.2 }, sevenDay: { utilization: 0.9, resetsAt: WB }, orgUuid: 'aaaa' }));
-  fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WB }, orgUuid: 'bbbb' }));
+  fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({ fetchedAt: T0 + 9 * 60000, source: 'rate-limit-event', fiveHour: { utilization: 0.2 }, sevenDay: { utilization: 0.9, resetsAt: WB }, orgUuid: 'example-a' }));
+  fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WB }, orgUuid: 'example-b' }));
 
   const rep = repair.repairByWindow({ dataDir, roster: [A, B], id: 'W' });
   const rows = (f) => fs.readFileSync(path.join(anchors, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   ok('§16 each stream establishes its window from its OWN panel readings only', rep.identities.length === 2 && verdictOf(rep.identities.every((i) => i.own === 8)),
     JSON.stringify(rep.identities.map((i) => [i.key, i.own, i.of, i.canReceive])));
-  ok('§16 …a stream with too few own readings establishes nothing (a coincidence is not a fingerprint)', !rep.identities.some((i) => i.key === 'org_gone'));
+  ok('§16 …a stream with too few own readings establishes nothing (a coincidence is not a fingerprint)', !rep.identities.some((i) => i.key === 'org_example-gone'));
   ok('§16 the foreign anchor is RE-FILED onto the account whose window it carries', rep.anchors.refiled === 1 && rep.anchors.archived === 0, JSON.stringify(rep.anchors));
-  ok('§16 …and a REMOVED account that shares the phase is not a candidate, so the answer stays unambiguous', verdictOf(rows('anchors-org_bbbb.ndjson').some((r) => Math.abs(r.buckets.sevenDay.u - 0.9) < 1e-9)));
+  ok('§16 …and a REMOVED account that shares the phase is not a candidate, so the answer stays unambiguous', verdictOf(rows('anchors-org_example-b.ndjson').some((r) => Math.abs(r.buckets.sevenDay.u - 0.9) < 1e-9)));
   ok('§16 …inserted IN TIME ORDER, unchained and uncosted (its Δu is real for that account, the cost interval is not)', verdictOf((() => {
-    const b = rows('anchors-org_bbbb.ndjson');
+    const b = rows('anchors-org_example-b.ndjson');
     const moved = b.find((r) => Math.abs(r.buckets.sevenDay.u - 0.9) < 1e-9);
-    return moved && moved.prevFetchedAt === null && moved.costSince === null && moved.accountId === B && moved.identityKey === 'org_bbbb' && moved.refiledFrom === 'org_aaaa'
+    return moved && moved.prevFetchedAt === null && moved.costSince === null && moved.accountId === B && moved.identityKey === 'org_example-b' && moved.refiledFrom === 'org_example-a'
       && b.every((r, i) => i === 0 || r.fetchedAt >= b[i - 1].fetchedAt);
-  })()), JSON.stringify(rows('anchors-org_bbbb.ndjson').map((r) => [r.fetchedAt - T0, r.buckets.sevenDay.u])));
+  })()), JSON.stringify(rows('anchors-org_example-b.ndjson').map((r) => [r.fetchedAt - T0, r.buckets.sevenDay.u])));
   ok('§16 the pair it broke is VOIDED, not silently re-pointed at a different interval', verdictOf((() => {
-    const a = rows('anchors-org_aaaa.ndjson');
+    const a = rows('anchors-org_example-a.ndjson');
     const after = a.find((r) => r.fetchedAt === T0 + 10 * 60000);
     return rep.anchors.voided === 1 && after && after.costSince === null && after.prevFetchedAt === T0 + 7 * 60000;
   })()), JSON.stringify(rep.anchors));
   ok('§16 ARCHIVE-NEVER-DESTROY: every moved row is archived with the reason, and the corpus keeps every record', verdictOf((() => {
     const arch = fs.readFileSync(path.join(dataDir, 'archive', 'readings-window-anchors.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    const total = ['anchors-org_aaaa.ndjson', 'anchors-org_bbbb.ndjson', 'anchors-org_gone.ndjson'].reduce((n, f) => n + rows(f).length, 0);
-    return arch.length === 1 && arch[0].action === 'refiled' && /is not org_aaaa's/.test(arch[0].reason) && total === 10 + 8 + 2;
+    const total = ['anchors-org_example-a.ndjson', 'anchors-org_example-b.ndjson', 'anchors-org_example-gone.ndjson'].reduce((n, f) => n + rows(f).length, 0);
+    return arch.length === 1 && arch[0].action === 'refiled' && /is not org_example-a's/.test(arch[0].reason) && total === 10 + 8 + 2;
   })()));
   ok('§16 the cache snapshot carrying another account\'s window is archived and REBUILT from that account\'s newest own-window reading', verdictOf((() => {
     const c = JSON.parse(fs.readFileSync(path.join(cache, A + '.json'), 'utf8'));
-    return rep.caches.foreign === 1 && rep.caches.restored === 1 && Math.abs(c.sevenDay.utilization - 0.2) < 1e-9 && c.orgUuid === 'aaaa';
+    return rep.caches.foreign === 1 && rep.caches.restored === 1 && Math.abs(c.sevenDay.utilization - 0.2) < 1e-9 && c.orgUuid === 'example-a';
   })()), JSON.stringify(JSON.parse(fs.readFileSync(path.join(cache, A + '.json'), 'utf8'))));
   ok('§16 every roster account is SEEDED with its own window, so the live guard is armed on THIS boot, not on the next panel refresh',
     rep.caches.seeded === 2 && readWindow(cache, A)?.sevenDay === WA && readWindow(cache, B)?.sevenDay === WB
@@ -2175,9 +2175,9 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const dd = path.join(d2, 'data');
     fs.mkdirSync(path.join(dd, 'usage-anchors'), { recursive: true });
     fs.mkdirSync(path.join(dd, 'usage-cache'), { recursive: true });
-    const rs = Array.from({ length: 8 }, (_, i) => rec(A, 'org_aaaa', T0 + i * 60000, 0.1, WA));
-    rs.push(rec(A, 'org_aaaa', T0 + 9 * 60000, 0.9, WA + 3 * 86400, 'rate-limit-event'));
-    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_aaaa.ndjson'), rs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const rs = Array.from({ length: 8 }, (_, i) => rec(A, 'org_example-a', T0 + i * 60000, 0.1, WA));
+    rs.push(rec(A, 'org_example-a', T0 + 9 * 60000, 0.9, WA + 3 * 86400, 'rate-limit-event'));
+    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_example-a.ndjson'), rs.map((r) => JSON.stringify(r)).join('\n') + '\n');
     const r = repair.repairByWindow({ dataDir: dd, roster: [A], id: 'W2' });
     const arch = fs.readFileSync(path.join(dd, 'archive', 'readings-window-anchors.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     ok('§16 a foreign reading matching NO account is ARCHIVED with the reason, never re-filed on a guess', r.anchors.archived === 1 && r.anchors.refiled === 0 && verdictOf(/matches no known account/.test(arch[0].reason)), JSON.stringify(r.anchors));
@@ -2229,20 +2229,20 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const dataDir = path.join(root, 'data');
     const anchors = path.join(dataDir, 'usage-anchors'), cache = path.join(dataDir, 'usage-cache');
     for (const p of [anchors, cache]) fs.mkdirSync(p, { recursive: true });
-    const aRows = Array.from({ length: 8 }, (_, i) => rec(A, 'org_aaaa', T0 + i * 60000, 0.1 + i * 0.01, WA, WA, 0.90 + i * 0.005));
-    const bRows = Array.from({ length: 8 }, (_, i) => rec(B, 'org_bbbb', T0 + i * 60000, 0.5, WB, WB, 0.80));
-    bRows.push(rec(B, 'org_bbbb', T0 + 20 * 60000, 0.20, WA, WB, 0.38, 'rate-limit-event'));   // ← THE MIXED RECORD
-    fs.writeFileSync(path.join(anchors, 'anchors-org_aaaa.ndjson'), aRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-    fs.writeFileSync(path.join(anchors, 'anchors-org_bbbb.ndjson'), bRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const aRows = Array.from({ length: 8 }, (_, i) => rec(A, 'org_example-a', T0 + i * 60000, 0.1 + i * 0.01, WA, WA, 0.90 + i * 0.005));
+    const bRows = Array.from({ length: 8 }, (_, i) => rec(B, 'org_example-b', T0 + i * 60000, 0.5, WB, WB, 0.80));
+    bRows.push(rec(B, 'org_example-b', T0 + 20 * 60000, 0.20, WA, WB, 0.38, 'rate-limit-event'));   // ← THE MIXED RECORD
+    fs.writeFileSync(path.join(anchors, 'anchors-org_example-a.ndjson'), aRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    fs.writeFileSync(path.join(anchors, 'anchors-org_example-b.ndjson'), bRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
     fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({
       fetchedAt: T0 + 21 * 60000, source: 'rate-limit-event',
       fiveHour: { utilization: 0.2, resetsAt: 1 }, sevenDay: { utilization: 0.20, resetsAt: WB },   // ← foreign 7d
       // A's OWN Fable cap is nearly spent while its 5h/7d are healthy — the
       // 2.305.0 shape, so which repair ran decides a pool SWITCH.
       scopedWeekly: [{ name: 'Fable', utilization: 0.96, resetsAt: WA }], scopedFetchedAt: T0 + 7 * 60000,
-      orgUuid: 'aaaa',
+      orgUuid: 'example-a',
     }));
-    fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WB }, orgUuid: 'bbbb' }));
+    fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WB }, orgUuid: 'example-b' }));
     return dataDir;
   };
   const rowsOf = (dataDir, f) => fs.readFileSync(path.join(dataDir, 'usage-anchors', f), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -2261,7 +2261,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     JSON.stringify([readWindow(path.join(dataDir, 'usage-cache'), A), readWindow(path.join(dataDir, 'usage-cache'), B)]));
 
   // (b) THE RECORD MOVES CARRYING ONLY WHAT AGREES WITH WHERE IT LANDS
-  const movedA = rowsOf(dataDir, 'anchors-org_aaaa.ndjson').find((r) => r.refiledFrom === 'org_bbbb');
+  const movedA = rowsOf(dataDir, 'anchors-org_example-a.ndjson').find((r) => r.refiledFrom === 'org_example-b');
   ok('§16b the mixed record\'s 7-day half is filed on the account whose window it carries…',
     !!movedA && Math.abs(movedA.buckets.sevenDay.u - 0.20) < 1e-9 && movedA.buckets.sevenDay.resetsAt === WA && movedA.accountId === A,
     JSON.stringify(movedA && movedA.buckets));
@@ -2273,10 +2273,10 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
 
   // (c) THE DROPPED BUCKET IS ARCHIVED WITH A REASON THAT NAMES ITS OWNER
   const archRows = fs.readFileSync(path.join(dataDir, 'archive', 'readings-window-anchors.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  const line = archRows.find((r) => r.action === 'refiled' && r.to === 'org_aaaa');
+  const line = archRows.find((r) => r.action === 'refiled' && r.to === 'org_example-a');
   ok('§16b the Fable half is ARCHIVED with its OWN reason, naming the account it does belong to',
     !!line && gateOf(Array.isArray(line.buckets)) && line.buckets.length === 1 && line.buckets[0].bucket === 'fable'
-    && verdictOf(/is org_bbbb's, not org_aaaa's/.test(line.buckets[0].reason)),
+    && verdictOf(/is org_example-b's, not org_example-a's/.test(line.buckets[0].reason)),
     JSON.stringify(line && line.buckets));
   ok('§16b …and that line keeps the ORIGINAL WHOLE RECORD, so nothing is destroyed and the corpus still re-derives offline',
     !!line && gateOf(line.entry) && line.entry.buckets.scopedWeekly.length === 1 && line.entry.buckets.scopedWeekly[0].resetsAt === WB
@@ -2290,7 +2290,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   const cA = cacheOf(dataDir, A);
   ok('§16b A\'s cache is rebuilt from a record ALL of whose weekly buckets are its own — here the 7-day half that just moved in, which is A\'s real newest number',
     rep.caches.foreign === 1 && rep.caches.restored === 1
-    && Math.abs(cA.sevenDay.utilization - 0.20) < 1e-9 && cA.sevenDay.resetsAt === WA && cA.orgUuid === 'aaaa',
+    && Math.abs(cA.sevenDay.utilization - 0.20) < 1e-9 && cA.sevenDay.resetsAt === WA && cA.orgUuid === 'example-a',
     JSON.stringify([rep.caches, cA.sevenDay]));
   ok('§16b …and it KEEPS ITS OWN Fable bucket: that record states none, and a rebuild that simply replaced the snapshot would DELETE the model cap the pool reads (the 2.70.0 Fable-vanishing class the three live writers all preserve-merge against)',
     fableOf(cA)?.resetsAt === WA && Math.abs(fableOf(cA).utilization - 0.96) < 1e-9
@@ -2304,7 +2304,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     JSON.stringify([rep2.anchors, rep2.caches]));
   ok('§16b …and the census holds: NO stream and NO cache ends with a weekly bucket whose phase contradicts its account',
     verdictOf((() => {
-      const phase = { org_aaaa: { sevenDay: WA, fable: WA }, org_bbbb: { sevenDay: WB, fable: WB } };
+      const phase = { 'org_example-a': { sevenDay: WA, fable: WA }, 'org_example-b': { sevenDay: WB, fable: WB } };
       let bad = 0;
       for (const [ident, w] of Object.entries(phase)) {
         for (const r of rowsOf(dataDir, `anchors-${ident}.ndjson`)) {
@@ -2348,7 +2348,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const R3 = patchedModule(path.join(d, 'prefix-src'), 'reading-repair.js', patched);
     const dd = build(path.join(d, 'pre'));
     const r3 = R3.repairByWindow({ dataDir: dd, roster: [A, B], id: 'W3' });
-    const movedPre = rowsOf(dd, 'anchors-org_aaaa.ndjson').find((r) => r.refiledFrom === 'org_bbbb');
+    const movedPre = rowsOf(dd, 'anchors-org_example-a.ndjson').find((r) => r.refiledFrom === 'org_example-b');
     ok('§16b NEGATIVE CONTROL: the r3 repair moves the record WHOLE — the other account\'s Fable bucket lands in A\'s stream',
       r3.anchors.refiled === 1 && !!movedPre && (movedPre.buckets.scopedWeekly || []).length === 1 && movedPre.buckets.scopedWeekly[0].resetsAt === WB,
       JSON.stringify(movedPre && movedPre.buckets.scopedWeekly));
@@ -2378,10 +2378,10 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   // (g) A RECORD WITH NO AGREEING BUCKET IS ARCHIVED, NOT MOVED
   {
     const dd = build(path.join(d, 'noowner'));
-    const rows = rowsOf(dd, 'anchors-org_bbbb.ndjson');
+    const rows = rowsOf(dd, 'anchors-org_example-b.ndjson');
     rows[rows.length - 1].buckets.sevenDay.resetsAt = WA + 3 * 86400;        // nobody's 7d …
     rows[rows.length - 1].buckets.scopedWeekly[0].resetsAt = WA + 3 * 86400; // … and nobody's Fable
-    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_bbbb.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_example-b.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
     const r = repair.repairByWindow({ dataDir: dd, roster: [A, B], id: 'W5' });
     const arch = fs.readFileSync(path.join(dd, 'archive', 'readings-window-anchors.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     ok('§16b a record with NO bucket that can be proven to belong anywhere is ARCHIVED WHOLE, never moved on a guess',
@@ -2394,15 +2394,15 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   // nothing on any path could clean it, while the pool reads it every tick.
   {
     const dd = build(path.join(d, 'scopedonly'));
-    const rows = rowsOf(dd, 'anchors-org_bbbb.ndjson');
+    const rows = rowsOf(dd, 'anchors-org_example-b.ndjson');
     rows[rows.length - 1].buckets.sevenDay.resetsAt = WB;            // 7d is B's own …
     rows[rows.length - 1].buckets.scopedWeekly[0].resetsAt = WA;     // … but the Fable bucket is A's
-    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_bbbb.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_example-b.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
     const cB = cacheOf(dd, B);
     cB.scopedWeekly = [{ name: 'Fable', utilization: 0.38, resetsAt: WA }]; cB.scopedFetchedAt = T0;
     fs.writeFileSync(path.join(dd, 'usage-cache', B + '.json'), JSON.stringify(cB));
     const r = repair.repairByWindow({ dataDir: dd, roster: [A, B], id: 'W6' });
-    const kept = rowsOf(dd, 'anchors-org_bbbb.ndjson').find((x) => x.fetchedAt === T0 + 20 * 60000);
+    const kept = rowsOf(dd, 'anchors-org_example-b.ndjson').find((x) => x.fetchedAt === T0 + 20 * 60000);
     ok('§16b a record whose 7-day half is its own but whose Fable bucket is another account\'s STAYS, stripped of that bucket (it is not a re-file — only the bucket is foreign)',
       r.anchors.stripped === 1 && r.anchors.refiled === 0 && !!kept && (kept.buckets.scopedWeekly || []).length === 0
       && kept.buckets.sevenDay.resetsAt === WB && gateOf(Array.isArray(kept.strippedBuckets)) && verdictOf(kept.strippedBuckets.includes('fable')),
@@ -2436,8 +2436,8 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const windows = repair.establishedWindows(files, { roster: [A, B] });
     // the mixed record, still whole, moved into A's stream by hand — exactly
     // what the r3 anchor pass produced, and newer than every clean A reading
-    const mixed = windows.get('org_bbbb').file.rows.find((r) => r.source === 'rate-limit-event');
-    windows.get('org_aaaa').file.rows.push({ ...mixed, accountId: A, identityKey: 'org_aaaa', refiledFrom: 'org_bbbb' });
+    const mixed = windows.get('org_example-b').file.rows.find((r) => r.source === 'rate-limit-event');
+    windows.get('org_example-a').file.rows.push({ ...mixed, accountId: A, identityKey: 'org_example-a', refiledFrom: 'org_example-b' });
     const res = repair.repairCachesByWindow({ cacheDir: path.join(dd, 'usage-cache'), archiveDir: path.join(dd, 'archive'), windows, id: 'W7' });
     const c = cacheOf(dd, A);
     ok('§16b the cache rebuild refuses a record that carries ANY contradicting weekly bucket, even when its 7-day half is the account\'s own and it is the newest',
@@ -2498,31 +2498,31 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const dataDir = path.join(root, 'data');
     const anchors = path.join(dataDir, 'usage-anchors'), cache = path.join(dataDir, 'usage-cache');
     for (const p of [anchors, cache]) fs.mkdirSync(p, { recursive: true });
-    const aRows = Array.from({ length: 8 }, (_, i) => rec(A, 'org_aaaa', T0 + i * 60000, 0.10 + i * 0.01, WA));
+    const aRows = Array.from({ length: 8 }, (_, i) => rec(A, 'org_example-a', T0 + i * 60000, 0.10 + i * 0.01, WA));
     // …and the identity's own stream really does hold rows keyed to the machine
     // login, which is how the engine writes them (accountId = the group's
     // freshest cache, identityKey = the group)
-    aRows.push(rec(null, 'org_aaaa', T0 + 8 * 60000, 0.19, WA));
-    fs.writeFileSync(path.join(anchors, 'anchors-org_aaaa.ndjson'), aRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-    fs.writeFileSync(path.join(anchors, 'anchors-org_bbbb.ndjson'),
-      Array.from({ length: 8 }, (_, i) => rec(B, 'org_bbbb', T0 + i * 60000, 0.5, WB)).map((r) => JSON.stringify(r)).join('\n') + '\n');
+    aRows.push(rec(null, 'org_example-a', T0 + 8 * 60000, 0.19, WA));
+    fs.writeFileSync(path.join(anchors, 'anchors-org_example-a.ndjson'), aRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    fs.writeFileSync(path.join(anchors, 'anchors-org_example-b.ndjson'),
+      Array.from({ length: 8 }, (_, i) => rec(B, 'org_example-b', T0 + i * 60000, 0.5, WB)).map((r) => JSON.stringify(r)).join('\n') + '\n');
     fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({
-      fetchedAt: T0 + 8 * 60000, source: 'on-demand', orgUuid: 'aaaa',
+      fetchedAt: T0 + 8 * 60000, source: 'on-demand', orgUuid: 'example-a',
       fiveHour: { utilization: 0.2, resetsAt: 1 }, sevenDay: { utilization: 0.19, resetsAt: WA },
       scopedWeekly: [{ name: 'Fable', utilization: 0.5, resetsAt: WA }], scopedFetchedAt: T0,
     }));
     fs.writeFileSync(path.join(cache, '__global__.json'), JSON.stringify({
-      fetchedAt: T0 + 30 * 60000, source: 'control', orgUuid: 'aaaa', orgEmail: 'a@example.test',
+      fetchedAt: T0 + 30 * 60000, source: 'control', orgUuid: 'example-a', orgEmail: 'a@example.test',
       fiveHour: { utilization: 0.4, resetsAt: 2 },
       sevenDay: { utilization: 0.93, resetsAt: WB },   // ← B's weekly phase, on A's machine login
       scopedWeekly: [{ name: 'Fable', utilization: 0.5, resetsAt: WA }], scopedFetchedAt: T0,
     }));
-    fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', orgUuid: 'bbbb', sevenDay: { utilization: 0.5, resetsAt: WB } }));
+    fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', orgUuid: 'example-b', sevenDay: { utilization: 0.5, resetsAt: WB } }));
     // files the product's own predicate refuses — none may be seeded or judged
     fs.writeFileSync(path.join(cache, '__models__.json'), JSON.stringify({ models: [] }));
-    fs.writeFileSync(path.join(cache, 'host-h1.json'), JSON.stringify({ fetchedAt: T0, orgUuid: 'aaaa', sevenDay: { utilization: 0.1, resetsAt: WB } }));
-    fs.writeFileSync(path.join(cache, 'sub-zombiezombie.json'), JSON.stringify({ fetchedAt: T0, orgUuid: 'aaaa', sevenDay: { utilization: 0.1, resetsAt: WB } }));
-    fs.writeFileSync(path.join(cache, 'pool-000000000000.json'), JSON.stringify({ fetchedAt: T0, orgUuid: 'aaaa', sevenDay: { utilization: 0.1, resetsAt: WB } }));
+    fs.writeFileSync(path.join(cache, 'host-h1.json'), JSON.stringify({ fetchedAt: T0, orgUuid: 'example-a', sevenDay: { utilization: 0.1, resetsAt: WB } }));
+    fs.writeFileSync(path.join(cache, 'sub-000000000144.json'), JSON.stringify({ fetchedAt: T0, orgUuid: 'example-a', sevenDay: { utilization: 0.1, resetsAt: WB } }));
+    fs.writeFileSync(path.join(cache, 'pool-000000000000.json'), JSON.stringify({ fetchedAt: T0, orgUuid: 'example-a', sevenDay: { utilization: 0.1, resetsAt: WB } }));
     return dataDir;
   };
   const ROSTER = [A, B];
@@ -2542,17 +2542,17 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const keys = repair.identityCacheKeys(path.join(dataDir, 'usage-cache'), windows, { accounts: ACCOUNTS });
     const by = Object.fromEntries(keys.map((k) => [k.key, k.ident ? `${k.ident}/${k.via}` : `-/${k.why}`]));
     ok('§16c the MACHINE LOGIN and the named subscription resolve to the SAME identity — one quota, two files, exactly as `usageIdentityGroups` groups them',
-      by['__global__'] === 'org_aaaa/identity' && by[A] === 'org_aaaa/identity' && by[B] === 'org_bbbb/identity', JSON.stringify(by));
+      by['__global__'] === 'org_example-a/identity' && by[A] === 'org_example-a/identity' && by[B] === 'org_example-b/identity', JSON.stringify(by));
     ok('§16c …and the product\'s own predicate is what refuses the rest: `__models__` and `host-*` never reach the map at all, while a zombie file of a removed account and a POOL are named and skipped',
       !('__models__' in by) && !('host-h1' in by)
-      && gateOf(/no roster record/.test(by['sub-zombiezombie'] || '')) && verdictOf(/pool holds no quota/.test(by['pool-000000000000'] || '')), JSON.stringify(by));
+      && gateOf(/no roster record/.test(by['sub-000000000144'] || '')) && verdictOf(/pool holds no quota/.test(by['pool-000000000000'] || '')), JSON.stringify(by));
   }
 
   // (b) …so the machine login is REPAIRED and SEEDED like any other key
   const rep = repair.repairByWindow({ dataDir, roster: ROSTER, accounts: ACCOUNTS, id: 'W8' });
   ok('§16c the poisoned MACHINE-LOGIN snapshot is archived and rebuilt from the identity\'s own newest wholly-agreeing reading (r4 could not see this file at all)',
     rep.caches.foreign === 1 && rep.caches.restored === 1
-    && cacheOf(dataDir, '__global__').sevenDay.resetsAt === WA && cacheOf(dataDir, '__global__').orgUuid === 'aaaa',
+    && cacheOf(dataDir, '__global__').sevenDay.resetsAt === WA && cacheOf(dataDir, '__global__').orgUuid === 'example-a',
     JSON.stringify([rep.caches, cacheOf(dataDir, '__global__').sevenDay]));
   ok('§16c EVERY key of an identity is seeded, not one per stream — `guardReadingTarget` keys `windows` by CACHE FILE NAME, so a key with no sidecar is a key the live guard can refuse nothing on',
     rep.caches.keys === 3 && rep.caches.seeded === 3
@@ -2563,7 +2563,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   ok('§16c …and the files the predicate refused are left exactly as they were, sidecar and all (a migration that seeds a host bucket it has no window for is inventing one)',
     !fs.existsSync(path.join(dataDir, 'usage-cache', readingLag.windowSidecarName('host-h1')))
     && !fs.existsSync(path.join(dataDir, 'usage-cache', readingLag.windowSidecarName('__models__')))
-    && !fs.existsSync(path.join(dataDir, 'usage-cache', readingLag.windowSidecarName('sub-zombiezombie')))
+    && !fs.existsSync(path.join(dataDir, 'usage-cache', readingLag.windowSidecarName('sub-000000000144')))
     && cacheOf(dataDir, 'host-h1').sevenDay.resetsAt === WB);
 
   // (c) WHAT THE SEEDING BUYS: the live guard, keyed by cache FILE NAME
@@ -2620,10 +2620,10 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const ua = new UsageAnchors({ dataDir: dd });
       for (const [key, g] of groups) ua.maybeRecord({ identityKey: key, accountId: g.accountId, cache: g.cache });
     };
-    const foreignRows = (dd) => rowsOf(dd, 'anchors-org_aaaa.ndjson').filter((r) => Number(r.buckets?.sevenDay?.resetsAt) > 0 && readingLag.weeklyNear(r.buckets.sevenDay.resetsAt, WA) === false);
+    const foreignRows = (dd) => rowsOf(dd, 'anchors-org_example-a.ndjson').filter((r) => Number(r.buckets?.sevenDay?.resetsAt) > 0 && readingLag.weeklyNear(r.buckets.sevenDay.resetsAt, WA) === false);
     sweepOnce(dataDir);
     ok('§16c …and after the repair that sweep adds NOTHING foreign to the stream it just cleaned',
-      foreignRows(dataDir).length === 0, JSON.stringify(rowsOf(dataDir, 'anchors-org_aaaa.ndjson').slice(-1)));
+      foreignRows(dataDir).length === 0, JSON.stringify(rowsOf(dataDir, 'anchors-org_example-a.ndjson').slice(-1)));
     const dd = build(path.join(d, 'unrepaired'));
     sweepOnce(dd);
     ok('§16c NEGATIVE CONTROL: on the store r4 leaves — the machine login still carrying the stranger\'s window — ONE sweep re-poisons that stream, which is why the fix has to be the cache half and not a second anchor pass',
@@ -2642,10 +2642,10 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     fs.writeFileSync(path.join(dir, B + '.json'), JSON.stringify(bare));
     const one = repair.identityCacheKeys(dir, repair.establishedWindows(streams(dd), { roster: ROSTER }), { accounts: ACCOUNTS }).find((k) => k.key === B);
     ok('§16c a cache file that states NO identity is resolved by the one established stream that names it — its own rows, written beside `identityKey` from the SAME group at the SAME moment',
-      gateOf(one) && one.ident === 'org_bbbb' && one.via === 'stream', JSON.stringify(one && [one.ident, one.via, one.why]));
+      gateOf(one) && one.ident === 'org_example-b' && one.via === 'stream', JSON.stringify(one && [one.ident, one.via, one.why]));
     // …and never on a guess: two streams naming it is UNKNOWN, not a coin toss
-    const rowsA = rowsOf(dd, 'anchors-org_aaaa.ndjson'); rowsA[0].accountId = B;
-    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_aaaa.ndjson'), rowsA.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const rowsA = rowsOf(dd, 'anchors-org_example-a.ndjson'); rowsA[0].accountId = B;
+    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_example-a.ndjson'), rowsA.map((r) => JSON.stringify(r)).join('\n') + '\n');
     const amb = repair.identityCacheKeys(dir, repair.establishedWindows(streams(dd), { roster: ROSTER }), { accounts: ACCOUNTS }).find((k) => k.key === B);
     ok('§16c …and when TWO established streams name it, it is left alone and SAID — an unresolvable key is never seeded with a window it cannot be shown to have',
       gateOf(amb) && amb.ident === null && verdictOf(/2 established streams name this account/.test(amb.why)), JSON.stringify(amb && [amb.ident, amb.why]));
@@ -2935,7 +2935,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     // turn every later run into "unresolvable, left alone".
     {
       const em = withSibling('sibling-emptied');
-      fs.writeFileSync(path.join(em, 'usage-cache', '__global__.json'), JSON.stringify({ orgUuid: 'aaaa', orgEmail: EMAIL, repairedBy: 'earlier-run' }));
+      fs.writeFileSync(path.join(em, 'usage-cache', '__global__.json'), JSON.stringify({ orgUuid: 'example-a', orgEmail: EMAIL, repairedBy: 'earlier-run' }));
       const r = repair.repairByWindow({ dataDir: em, roster: ROSTER, accounts: ACCT_MAIL, id: 'W8em' });
       ok('§16c …and the second lookup still names the identity when the directory copy has been EMPTIED down to its identity fields — the post-state this half is read in',
         r.globalFile === 'archived' && !fs.existsSync(path.join(em, 'usage-cache.json')), JSON.stringify([r.globalFile, r.globalFileWhy]));
@@ -3053,17 +3053,17 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const dataDir = path.join(root, 'data');
     const anchors = path.join(dataDir, 'usage-anchors'), cache = path.join(dataDir, 'usage-cache');
     for (const p of [anchors, cache]) fs.mkdirSync(p, { recursive: true });
-    fs.writeFileSync(path.join(anchors, 'anchors-org_aaaa.ndjson'),
-      Array.from({ length: 8 }, (_, i) => rec(A, 'org_aaaa', T0 + i * 60000, own(0.1 + i * 0.01, WA))).map((r) => JSON.stringify(r)).join('\n') + '\n');
-    const bRows = Array.from({ length: 8 }, (_, i) => rec(B, 'org_bbbb', T0 + i * 60000, own(0.5, WB)));
-    bRows.push(rec(B, 'org_bbbb', T0 + 20 * 60000, {
+    fs.writeFileSync(path.join(anchors, 'anchors-org_example-a.ndjson'),
+      Array.from({ length: 8 }, (_, i) => rec(A, 'org_example-a', T0 + i * 60000, own(0.1 + i * 0.01, WA))).map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const bRows = Array.from({ length: 8 }, (_, i) => rec(B, 'org_example-b', T0 + i * 60000, own(0.5, WB)));
+    bRows.push(rec(B, 'org_example-b', T0 + 20 * 60000, {
       fiveHour: { u: 0.77 },                                                // ← states no window
       sevenDay: { u: 0.66 },                                                // ← states no window
       scopedWeekly: [{ name: 'Fable', u: 0.42, resetsAt: WA, asOf: T0 }],   // ← A's
     }, 'rate-limit-event'));
-    fs.writeFileSync(path.join(anchors, 'anchors-org_bbbb.ndjson'), bRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-    fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', orgUuid: 'aaaa', sevenDay: { utilization: 0.17, resetsAt: WA } }));
-    fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', orgUuid: 'bbbb', sevenDay: { utilization: 0.5, resetsAt: WB } }));
+    fs.writeFileSync(path.join(anchors, 'anchors-org_example-b.ndjson'), bRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', orgUuid: 'example-a', sevenDay: { utilization: 0.17, resetsAt: WA } }));
+    fs.writeFileSync(path.join(cache, B + '.json'), JSON.stringify({ fetchedAt: T0, source: 'on-demand', orgUuid: 'example-b', sevenDay: { utilization: 0.5, resetsAt: WB } }));
     return dataDir;
   };
   const ACCOUNTS = [{ id: A, type: 'subscription' }, { id: B, type: 'subscription' }];
@@ -3071,7 +3071,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
 
   const dataDir = build(path.join(d, 'fix'));
   const rep = repair.repairByWindow({ dataDir, roster: [A, B], accounts: ACCOUNTS, id: 'W9' });
-  const moved = rowsOf(dataDir, 'anchors-org_aaaa.ndjson').find((r) => r.refiledFrom === 'org_bbbb');
+  const moved = rowsOf(dataDir, 'anchors-org_example-a.ndjson').find((r) => r.refiledFrom === 'org_example-b');
   const arch = fs.readFileSync(path.join(dataDir, 'archive', 'readings-window-anchors.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const line = arch.find((r) => r.action === 'refiled');
   ok('§16d a record whose only weekly evidence is a SCOPED bucket follows that bucket, and its undated primary half does not ride along',
@@ -3081,7 +3081,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
   ok('§16d …and EACH primary bucket the record actually STATES gets its own archived line — an undated bucket states no weekly window, so it cannot be shown to belong to the destination',
     !!line && gateOf(Array.isArray(line.buckets)) && line.buckets.length === 2
     && line.buckets.map((b) => b.bucket).join(',') === 'sevenDay,fiveHour'
-    && gateOf(/states no weekly window, so it cannot be shown to be org_aaaa's/.test(line.buckets[0].reason))
+    && gateOf(/states no weekly window, so it cannot be shown to be org_example-a's/.test(line.buckets[0].reason))
     && verdictOf(/five-hour window names a TIME/.test(line.buckets[1].reason)),
     JSON.stringify(line && line.buckets));
   ok('§16d …the move is counted PARTIAL, naming the buckets it dropped (a WHOLE re-file that silently deleted two buckets is a report about a run that did not happen)',
@@ -3110,7 +3110,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const R4 = patchedModule(path.join(d, 'r4-src'), 'reading-repair.js', patched);
     const dd = build(path.join(d, 'pre'));
     const r4 = R4.repairByWindow({ dataDir: dd, roster: [A, B], accounts: ACCOUNTS, id: 'W9pre' });
-    const mv = rowsOf(dd, 'anchors-org_aaaa.ndjson').find((r) => r.refiledFrom === 'org_bbbb');
+    const mv = rowsOf(dd, 'anchors-org_example-a.ndjson').find((r) => r.refiledFrom === 'org_example-b');
     const ar = fs.readFileSync(path.join(dd, 'archive', 'readings-window-anchors.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((r) => r.action === 'refiled');
     ok('§16d NEGATIVE CONTROL: r4 deletes both primary buckets from the moved row with NO line, calls it a WHOLE re-file with `bucketsArchived: 0`, and files it under the placeholder reason',
       !!mv && mv.buckets.sevenDay === null && mv.buckets.fiveHour === null && mv.droppedBuckets === undefined
@@ -3182,12 +3182,12 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         const WIPED = 'sub-000000000001';
         const payload = {
           rateLimit: null,
-          accounts: { [WIPED]: { name: 'Personal <Max>', email: 'p@example.com', fiveHour: { utilization: 1, resetsAt: 0 }, sevenDay: { utilization: 0.87, resetsAt: 0 }, scopedWeekly: [], fetchedAt: Date.parse('2026-09-07T06:30:53Z'), source: 'limit-banner', corroborated: false } },
+          accounts: { [WIPED]: { name: 'Account P <Max>', email: 'p@example.com', fiveHour: { utilization: 1, resetsAt: 0 }, sevenDay: { utilization: 0.87, resetsAt: 0 }, scopedWeekly: [], fetchedAt: Date.parse('2026-09-07T06:30:53Z'), source: 'limit-banner', corroborated: false } },
           logins: { [WIPED]: { state: 'wiped', usable: false, since: Date.parse('2026-09-03T05:55:23Z') } },
           estimates: {}, globalLogin: { loggedIn: false, email: null, accountId: null }, codexGlobalLogin: {}, codexAccounts: {}, hosts: {}, hostAccounts: {},
         };
         const setup = `
-          window.app._accounts = { accounts: [{ id: ${JSON.stringify(WIPED)}, name: 'Personal <Max>', type: 'subscription', backend: 'claude' }], defaultAccountId: ${JSON.stringify(WIPED)} };
+          window.app._accounts = { accounts: [{ id: ${JSON.stringify(WIPED)}, name: 'Account P <Max>', type: 'subscription', backend: 'claude' }], defaultAccountId: ${JSON.stringify(WIPED)} };
           window.app._applyUsage(${JSON.stringify(payload)});
           window.app._usageAcctSel = ${JSON.stringify(WIPED)};
         `;
@@ -3196,7 +3196,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         ok('§10 the panel names the SOURCE of its latest reading (not just "Updated 3min ago")', gateOf(/class="usage-src"/.test(H)) && verdictOf(/own session \(limit hit\)/.test(H)), H.replace(/\s+/g, ' ').slice(0, 300));
         ok('§10 …and reports that the observation did NOT corroborate it', verdictOf(/not corroborated/.test(H)));
         ok('§10 a SIGNED-OUT member gets a WARNING, not a fresh-looking panel: the state, the instant, and that newer readings are not its own', gateOf(/class="usage-warn"/.test(H)) && gateOf(/signed out/.test(H)) && verdictOf(/NOT this account/.test(H)), H.replace(/\s+/g, ' ').slice(0, 400));
-        ok('§10 the account name is ESCAPED (peer-controlled text reaches every client)', !/<Max>/.test(H) && verdictOf(/Personal &lt;Max&gt;/.test(H)));
+        ok('§10 the account name is ESCAPED (peer-controlled text reaches every client)', !/<Max>/.test(H) && verdictOf(/Account P &lt;Max&gt;/.test(H)));
         const geom = await ev(`(() => {
           // the popup is display:none until opened — measure it OPEN, the way a
           // user sees it (a hidden element reports 0×0 and every legibility
@@ -3329,7 +3329,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const OWN_VICTIM = Math.floor(nowMs / 1000) + 33 * 60;      // ~00:20Z
     const OWN_TRUE = Math.floor(nowMs / 1000) + 3 * 3600 + 43 * 60; // ~03:30Z
     w.stampWindow(w.LINK, { sevenDay: null, fiveHour: OWN_VICTIM, scoped: {} });
-    w.stampWindow(w.FISH, { sevenDay: null, fiveHour: OWN_TRUE, scoped: {} });
+    w.stampWindow(w.ACCT_F, { sevenDay: null, fiveHour: OWN_TRUE, scoped: {} });
     return { w, OWN_VICTIM, OWN_TRUE, nowMs };
   };
 
@@ -3342,7 +3342,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', utilization: 1, resets_at: resetsAtSec, resetsAt: resetsAtSec },
     });
     rej(OWN_VICTIM);                       // ① the victim's OWN wall — pins the turn on it
-    w.am.ensureSessionPoolLink(w.P, w.SID, w.FISH, { why: 'per-session-switch' }); // ② the pool moves the link mid-turn
+    w.am.ensureSessionPoolLink(w.P, w.SID, w.ACCT_F, { why: 'per-session-switch' }); // ② the pool moves the link mid-turn
     rej(OWN_TRUE);                         // ③ the rejection the NEW member's credentials earned
     w.eng.noteTurnEnd(w.session);          // the demotion runs here
   };
@@ -3356,7 +3356,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const lines = cap.done();
 
     const victim = w.readCache(w.LINK) || {};
-    const trueOwner = w.readCache(w.FISH) || {};
+    const trueOwner = w.readCache(w.ACCT_F) || {};
     const v5 = Number(victim.fiveHour && victim.fiveHour.resetsAt) || 0;
     const t5 = Number(trueOwner.fiveHour && trueOwner.fiveHour.resetsAt) || 0;
 
@@ -3372,7 +3372,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     // the victim absorbs a second, foreign wall.
     const walled = w.eng.sessionWalledMembers(w.SID);
     ok('§18 the member the link moved to is marked walled — the wall it actually served',
-      verdictOf(walled.has(w.FISH)), `walled: ${JSON.stringify([...walled])}`);
+      verdictOf(walled.has(w.ACCT_F)), `walled: ${JSON.stringify([...walled])}`);
 
     // ── NEGATIVE CONTROL: the pre-fix rule, on the SAME world ───────────────
     // A PATCHED COPY OF THE PRODUCT MODULE (the r4/§8 pattern), not my idea of
@@ -3404,7 +3404,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const cap2 = quiet();
       const rej2 = (r) => eng2.recordRateLimitEvent(w2.session, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', utilization: 1, resets_at: r, resetsAt: r } });
       rej2(I2.OWN_VICTIM);
-      w2.am.ensureSessionPoolLink(w2.P, w2.SID, w2.FISH, { why: 'per-session-switch' });
+      w2.am.ensureSessionPoolLink(w2.P, w2.SID, w2.ACCT_F, { why: 'per-session-switch' });
       rej2(I2.OWN_TRUE);
       eng2.noteTurnEnd(w2.session);
       cap2.done();
@@ -3441,7 +3441,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     const OWN_V7 = nowS + 3 * 86400;                 // …and its own 7d
     const OWN_T5 = nowS + 3 * 3600 + 43 * 60;        // the true owner's 5h, 3h10m out
     w.stampWindow(w.LINK, { sevenDay: OWN_V7, fiveHour: OWN_V5, scoped: {} });
-    w.stampWindow(w.FISH, { sevenDay: null, fiveHour: OWN_T5, scoped: {} });
+    w.stampWindow(w.ACCT_F, { sevenDay: null, fiveHour: OWN_T5, scoped: {} });
     return { w, OWN_V5, OWN_V7, OWN_T5 };
   };
   const runTwoBucket = (eng, w, OWN_V7, OWN_T5) => {
@@ -3450,7 +3450,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       rate_limit_info: { status: 'rejected', rateLimitType: type, utilization: 1, resets_at: r, resetsAt: r },
     });
     rej('seven_day', OWN_V7);              // ① the victim's OWN weekly wall — pins the turn on it
-    w.am.ensureSessionPoolLink(w.P, w.SID, w.FISH, { why: 'per-session-switch' }); // ② the link moves mid-turn
+    w.am.ensureSessionPoolLink(w.P, w.SID, w.ACCT_F, { why: 'per-session-switch' }); // ② the link moves mid-turn
     rej('five_hour', OWN_T5);              // ③ the FIVE-HOUR rejection the new member's credentials earned
     eng.noteTurnEnd(w.session);
   };
@@ -3462,7 +3462,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     runTwoBucket(T.w.eng, T.w, T.OWN_V7, T.OWN_T5);
     cap.done();
     const victim = T.w.readCache(T.w.LINK) || {};
-    const trueOwner = T.w.readCache(T.w.FISH) || {};
+    const trueOwner = T.w.readCache(T.w.ACCT_F) || {};
     ok('§18d the victim\'s FIVE-HOUR bucket is never touched by the other member\'s wall (the turn-end pass writes a different bucket, so nothing repairs this one)',
       Number(victim.fiveHour?.resetsAt) !== T.OWN_T5 && victim.fiveHour?.status !== 'limited',
       JSON.stringify(victim.fiveHour));
@@ -3481,14 +3481,14 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const T3 = mkTwoBucket();
       const cap3 = quiet();
       T3.w.eng.recordRateLimitEvent(T3.w.session, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resets_at: T3.OWN_V7, resetsAt: T3.OWN_V7 } });
-      T3.w.am.ensureSessionPoolLink(T3.w.P, T3.w.SID, T3.w.FISH, { why: 'per-session-switch' });
+      T3.w.am.ensureSessionPoolLink(T3.w.P, T3.w.SID, T3.w.ACCT_F, { why: 'per-session-switch' });
       T3.w.eng.recordRateLimitEvent(T3.w.session, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', utilization: 1, resets_at: T3.OWN_T5, resetsAt: T3.OWN_T5 } });
       const beforeBanner = { ...(T3.w.readCache(T3.w.LINK).fiveHour || {}) };
       T3.w.eng.markLimitBanner(T3.w.session, "You've reached your 5-hour limit");
       const lines3 = cap3.done();
       ok('§18d the BANNER for that same wall follows the proven re-file — it states no time of its own, so it may not fall back to the member just proved innocent',
-        T3.w.readCache(T3.w.LINK).fiveHour?.utilization !== 1 && T3.w.readCache(T3.w.FISH).fiveHour?.utilization === 1,
-        `victim=${JSON.stringify(T3.w.readCache(T3.w.LINK).fiveHour)} was=${JSON.stringify(beforeBanner)} owner=${JSON.stringify(T3.w.readCache(T3.w.FISH).fiveHour)}`);
+        T3.w.readCache(T3.w.LINK).fiveHour?.utilization !== 1 && T3.w.readCache(T3.w.ACCT_F).fiveHour?.utilization === 1,
+        `victim=${JSON.stringify(T3.w.readCache(T3.w.LINK).fiveHour)} was=${JSON.stringify(beforeBanner)} owner=${JSON.stringify(T3.w.readCache(T3.w.ACCT_F).fiveHour)}`);
       ok('§18d …and it SAYS which member it moved to and why', verdictOf(lines3.some((l) => /banner follows this turn's proven re-file/.test(l))), lines3.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 260));
       T3.w.eng.noteTurnEnd(T3.w.session);
       ok('§18d …and the proof dies with the turn, like the two pins beside it (a re-point only reaches the CLI on its NEXT request)',
@@ -3506,18 +3506,18 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         const T5 = mkTwoBucket();
         const cap5 = quiet();
         T5.w.eng.recordRateLimitEvent(T5.w.session, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resets_at: T5.OWN_V7, resetsAt: T5.OWN_V7 } });
-        T5.w.am.ensureSessionPoolLink(T5.w.P, T5.w.SID, T5.w.FISH, { why: 'per-session-switch' });
+        T5.w.am.ensureSessionPoolLink(T5.w.P, T5.w.SID, T5.w.ACCT_F, { why: 'per-session-switch' });
         T5.w.eng.recordRateLimitEvent(T5.w.session, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', utilization: 1, resets_at: T5.OWN_T5, resetsAt: T5.OWN_T5 } });
         T5.w.eng.markLimitBanner(T5.w.session, "You've reached your 5-hour limit");
         T5.w.eng.noteTurnEnd(T5.w.session);
         const lines5 = cap5.done();
         const walled5 = T5.w.eng.sessionWalledMembers(T5.w.SID);
         ok('§18d …and the pinned member\'s OWN wall still reaches the turn-end pass (the banner moved the WRITE, not the signal that decides whose turn this was)',
-          gateOf(walled5.has(T5.w.LINK)) && gateOf(walled5.has(T5.w.FISH)) && verdictOf(/demoted .* 7d/.test(lines5.join(' | '))),
-          `walled=${JSON.stringify([...walled5])} LINK=${T5.w.LINK} FISH=${T5.w.FISH} :: ${lines5.filter((l) => /demoted/.test(l)).join(' | ')}`);
+          gateOf(walled5.has(T5.w.LINK)) && gateOf(walled5.has(T5.w.ACCT_F)) && verdictOf(/demoted .* 7d/.test(lines5.join(' | '))),
+          `walled=${JSON.stringify([...walled5])} LINK=${T5.w.LINK} ACCT_F=${T5.w.ACCT_F} :: ${lines5.filter((l) => /demoted/.test(l)).join(' | ')}`);
         ok('§18d …and the banner did NOT put a second 5h mark back on the pin at turn end (one rejection, one member)',
-          T5.w.readCache(T5.w.LINK).fiveHour?.utilization !== 1 && T5.w.readCache(T5.w.FISH).fiveHour?.utilization === 1,
-          `${JSON.stringify(T5.w.readCache(T5.w.LINK).fiveHour)} / ${JSON.stringify(T5.w.readCache(T5.w.FISH).fiveHour)}`);
+          T5.w.readCache(T5.w.LINK).fiveHour?.utilization !== 1 && T5.w.readCache(T5.w.ACCT_F).fiveHour?.utilization === 1,
+          `${JSON.stringify(T5.w.readCache(T5.w.LINK).fiveHour)} / ${JSON.stringify(T5.w.readCache(T5.w.ACCT_F).fiveHour)}`);
       }
 
       // CONTROL: with NO proven re-file this turn, the banner marks the pin
@@ -3528,8 +3528,8 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         T4.w.eng.markLimitBanner(T4.w.session, "You've reached your 5-hour limit");
         cap4.done();
         ok('§18d CONTROL: with no proven re-file the banner marks the turn pin exactly as before',
-          T4.w.readCache(T4.w.LINK).fiveHour?.utilization === 1 && T4.w.readCache(T4.w.FISH).fiveHour?.utilization !== 1,
-          `${JSON.stringify(T4.w.readCache(T4.w.LINK).fiveHour)} / ${JSON.stringify(T4.w.readCache(T4.w.FISH).fiveHour)}`);
+          T4.w.readCache(T4.w.LINK).fiveHour?.utilization === 1 && T4.w.readCache(T4.w.ACCT_F).fiveHour?.utilization !== 1,
+          `${JSON.stringify(T4.w.readCache(T4.w.LINK).fiveHour)} / ${JSON.stringify(T4.w.readCache(T4.w.ACCT_F).fiveHour)}`);
       }
     }
 
@@ -3718,13 +3718,13 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     fs.writeFileSync(path.join(root, 'panel-foreign.txt'), panelForeign);
     fs.writeFileSync(path.join(root, 'mode'), 'by-config');
     // the account's OWN identity, as its login wrote it into its dir
-    fs.writeFileSync(path.join(w.am.subDir(w.LINK), '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { organizationUuid: 'org-own', emailAddress: 'userA@example.com', organizationName: 'Org A' } }));
+    fs.writeFileSync(path.join(w.am.subDir(w.LINK), '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { organizationUuid: 'org-example-own', emailAddress: 'userA@example.com', organizationName: 'Org A' } }));
     // the MACHINE-WIDE file — another org's CLI wrote it last (the B-855a input)
     const home = path.join(root, 'home'); fs.mkdirSync(home, { recursive: true });
-    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { organizationUuid: 'org-foreign', emailAddress: 'userF@example.com', organizationName: 'Org F' } }));
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { organizationUuid: 'org-example-foreign', emailAddress: 'userF@example.com', organizationName: 'Org F' } }));
     // the other members' established windows, stamped BEFORE any read (the
     // engine memoises established windows for 5 s)
-    w.stampWindow(w.FISH, { sevenDay: FOREIGN_WIN, fiveHour: null, scoped: { fable: FOREIGN_WIN } });
+    w.stampWindow(w.ACCT_F, { sevenDay: FOREIGN_WIN, fiveHour: null, scoped: { fable: FOREIGN_WIN } });
     w.stampWindow(w.SPARE, { sevenDay: SPARE_WIN, fiveHour: null, scoped: {} });
     const bin = path.join(root, 'fake-claude');
     fs.writeFileSync(bin, `#!/bin/sh
@@ -3734,10 +3734,10 @@ org=$(sed -n 's/.*"organizationUuid":"\\([^"]*\\)".*/\\1/p' "$cfg" 2>/dev/null |
 echo "cfg=$cfg org=$org secure=\${CLAUDE_SECURESTORAGE_CONFIG_DIR:-} cwd=$PWD" >> "${root}/spawns.log"
 mode=$(cat "${root}/mode")
 case "$mode" in panel:*) cat "${root}/\${mode#panel:}"; exit 0 ;; esac
-if [ "$mode" = "force-foreign" ]; then org=org-foreign; fi
+if [ "$mode" = "force-foreign" ]; then org=org-example-foreign; fi
 case "$org" in
-  org-own) cat "${root}/panel-own.txt" ;;
-  org-foreign) cat "${root}/panel-foreign.txt" ;;
+  org-example-own) cat "${root}/panel-own.txt" ;;
+  org-example-foreign) cat "${root}/panel-foreign.txt" ;;
   *) echo "Not logged in" >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
@@ -3777,7 +3777,7 @@ esac
   const w = mkProbeWorld();
   try {
     // ① the account's own API events establish its API-DERIVED window through the REAL producer — after K agreeing candidates, never after one
-    w.obs.set(w.CID, { orgUuid: 'org-own', acct: w.LINK, known: true, ts: Date.now() });
+    w.obs.set(w.CID, { orgUuid: 'org-example-own', acct: w.LINK, known: true, ts: Date.now() });
     const cap0 = quiet(); w.reading(0.05, { resetsAt: OWN_WIN }); cap0.done();
     const aw1 = w.apiWin();
     ok('§19 ① ONE slot-verified rate_limit_event is a CANDIDATE, not a witness (final verifier: one lagging reading poisoned a fresh member for good): the ring holds it (.apiwin-<key>, never .json), no window is established, no `.window-` sidecar is stamped',
@@ -3798,17 +3798,17 @@ esac
     const { u } = w.mkUsage({ probe: false });
     const cap1 = quiet(); const r1 = await w.withHome(() => u.refreshViaCliPanel(w.LINK)); cap1.done();
     const sp1 = w.spawns();
-    ok('§19 ② the fixed spawn hands the CLI an isolated config dir UNDER the creds dir, seeded with the account\'s OWN org (the fake read org-own there while ~/.claude.json said org-foreign)',
-      r1 === true && sp1.length === 1 && sp1[0] === `cfg=${path.join(w.am.subDir(w.LINK), '.probe-config', '.claude.json')} org=org-own secure=${w.am.subDir(w.LINK)} cwd=${path.join(w.am.subDir(w.LINK), '.probe-config', 'cwd')}`, JSON.stringify(sp1));
+    ok('§19 ② the fixed spawn hands the CLI an isolated config dir UNDER the creds dir, seeded with the account\'s OWN org (the fake read org-example-own there while ~/.claude.json said org-example-foreign)',
+      r1 === true && sp1.length === 1 && sp1[0] === `cfg=${path.join(w.am.subDir(w.LINK), '.probe-config', '.claude.json')} org=org-example-own secure=${w.am.subDir(w.LINK)} cwd=${path.join(w.am.subDir(w.LINK), '.probe-config', 'cwd')}`, JSON.stringify(sp1));
     ok('§19 ② …and the WORKING DIRECTORY is the empty dir inside that isolated config (owner: config dir AND cwd on the new path — the CLI keys per-project state by cwd), created by the seed, never os.tmpdir()',
       gateOf(fs.existsSync(path.join(w.am.subDir(w.LINK), '.probe-config', 'cwd'))) && fs.readdirSync(path.join(w.am.subDir(w.LINK), '.probe-config', 'cwd')).length === 0 && gateOf(/cwd: probeCwd, timeout: 60000/.test(fs.readFileSync(path.join(REPO, 'src/usage-routes.js'), 'utf8'))) && !/cwd: os\.tmpdir\(\), timeout: 60000/.test(fs.readFileSync(path.join(REPO, 'src/usage-routes.js'), 'utf8')));
-    ok('§19 ② …~/.claude.json is never read for identity and never written', JSON.parse(fs.readFileSync(path.join(w.home, '.claude.json'), 'utf8')).oauthAccount.organizationUuid === 'org-foreign' && !/\/home\/\.claude\.json/.test(sp1[0]));
+    ok('§19 ② …~/.claude.json is never read for identity and never written', JSON.parse(fs.readFileSync(path.join(w.home, '.claude.json'), 'utf8')).oauthAccount.organizationUuid === 'org-example-foreign' && !/\/home\/\.claude\.json/.test(sp1[0]));
     const c1 = w.readCache(w.LINK);
     ok('§19 ② …the panel is WRITTEN: 7d 12 %, Fable 5 %, in the account\'s own window', gateOf(c1) && Math.abs(c1.sevenDay.utilization - 0.12) < 1e-9 && c1.sevenDay.resetsAt === OWN_WIN && verdictOf((c1.scopedWeekly || []).some((s) => /fable/i.test(s.name) && Math.abs(s.utilization - 0.05) < 1e-9)), JSON.stringify(c1 && { s: c1.sevenDay, sw: c1.scopedWeekly }));
     ok('§19 ② …the established-window sidecar is stamped with it', w.readWindow(w.LINK)?.sevenDay === OWN_WIN, JSON.stringify(w.readWindow(w.LINK)));
     const p1 = w.probeRows().pop();
     ok('§19 ② …and the probe log says `written`, identity VERIFIED by the weekly phase against the API-derived window, with the isolated dir and both org contexts recorded',
-      gateOf(p1) && p1.outcome === 'written' && p1.identityVerified === true && gateOf(p1.identity) && p1.identity.phase === 'agree' && p1.configDir === path.join(w.am.subDir(w.LINK), '.probe-config') && gateOf(p1.configOrgBefore) && p1.configOrgBefore.orgUuid === 'org-own' && gateOf(p1.machineOrgBefore) && p1.machineOrgBefore.orgUuid === 'org-foreign' && p1.why === null,
+      gateOf(p1) && p1.outcome === 'written' && p1.identityVerified === true && gateOf(p1.identity) && p1.identity.phase === 'agree' && p1.configDir === path.join(w.am.subDir(w.LINK), '.probe-config') && gateOf(p1.configOrgBefore) && p1.configOrgBefore.orgUuid === 'org-example-own' && gateOf(p1.machineOrgBefore) && p1.machineOrgBefore.orgUuid === 'org-example-foreign' && p1.why === null,
       JSON.stringify(p1 && { outcome: p1.outcome, iv: p1.identityVerified, id: p1.identity, cfg: p1.configDir, before: p1.configOrgBefore, mach: p1.machineOrgBefore, why: p1.why }));
 
     // ③ a FOREIGN panel (a replaced login answering for another org) ⇒ refused: nothing written, sidecar untouched, archived naming both, probe log write-refused
@@ -3819,17 +3819,17 @@ esac
     ok('§19 ③ …the established-window sidecar is NOT re-stamped with the foreign window (the B-855a ② re-stamp)', w.readWindow(w.LINK)?.sevenDay === OWN_WIN, JSON.stringify(w.readWindow(w.LINK)));
     const ar = w.archive().filter((x) => x.what === 'panel-identity');
     ok('§19 ③ …the reading is ARCHIVED as `panel-identity`, naming BOTH identities (the account asked for and the member whose window it carries) with the API-derived window it contradicted',
-      ar.length === 1 && ar[0].key === w.LINK && gateOf(/Member Y/.test(ar[0].reason)) && gateOf(/Member F/.test(ar[0].reason)) && gateOf(ar[0].matched.includes(w.FISH)) && gateOf(ar[0].ownWindow) && ar[0].ownWindow.sevenDay === OWN_WIN && gateOf(ar[0].entry) && Math.abs(ar[0].entry.sevenDay.utilization - 0.5) < 1e-9, JSON.stringify(ar[0] && ar[0].reason));
+      ar.length === 1 && ar[0].key === w.LINK && gateOf(/Account Y/.test(ar[0].reason)) && gateOf(/Account F/.test(ar[0].reason)) && gateOf(ar[0].matched.includes(w.ACCT_F)) && gateOf(ar[0].ownWindow) && ar[0].ownWindow.sevenDay === OWN_WIN && gateOf(ar[0].entry) && Math.abs(ar[0].entry.sevenDay.utilization - 0.5) < 1e-9, JSON.stringify(ar[0] && ar[0].reason));
     const p2 = w.probeRows().pop();
     ok('§19 ③ …the probe log records `write-refused` with `why` naming both identities and the verdict (phase differ)',
-      gateOf(p2) && p2.outcome === 'write-refused' && gateOf(/Member Y/.test(p2.why)) && gateOf(/Member F/.test(p2.why)) && gateOf(p2.identity) && p2.identity.phase === 'differ' && p2.identityVerified === false, JSON.stringify(p2 && { o: p2.outcome, why: p2.why, id: p2.identity }));
-    ok('§19 ③ …telemetry `usage-probe-identity-refused` fired and the journal spoke once, naming both', gateOf(events.some((e) => e.startsWith('usage-probe-identity-refused:' + w.LINK))) && lines2.filter((l) => /panel-identity: refusing to write Member Y/.test(l) && /Member F/.test(l)).length === 1, events.filter((e) => /identity/.test(e)).join(' | ') + ' || ' + lines2.filter((l) => /\[usage\]/.test(l)).join(' | '));
+      gateOf(p2) && p2.outcome === 'write-refused' && gateOf(/Account Y/.test(p2.why)) && gateOf(/Account F/.test(p2.why)) && gateOf(p2.identity) && p2.identity.phase === 'differ' && p2.identityVerified === false, JSON.stringify(p2 && { o: p2.outcome, why: p2.why, id: p2.identity }));
+    ok('§19 ③ …telemetry `usage-probe-identity-refused` fired and the journal spoke once, naming both', gateOf(events.some((e) => e.startsWith('usage-probe-identity-refused:' + w.LINK))) && lines2.filter((l) => /panel-identity: refusing to write Account Y/.test(l) && /Account F/.test(l)).length === 1, events.filter((e) => /identity/.test(e)).join(' | ') + ' || ' + lines2.filter((l) => /\[usage\]/.test(l)).join(' | '));
     const cap3 = quiet(); const r3 = await w.withHome(() => u.refreshViaCliPanel(w.LINK)); const lines3 = cap3.done();
     ok('§19 ③ …a repeat of the same verdict is archived and logged again but not re-journaled (one line per (key, verdict) transition)', r3 === false && w.archive().filter((x) => x.what === 'panel-identity').length === 2 && w.probeRows().filter((p) => p.outcome === 'write-refused').length === 2 && !lines3.some((l) => /panel-identity: refusing/.test(l)));
 
     // ⑤ the ⟳ route: the answer names the rung + verification; only a lag-shadowed session is SKIPPED (the OTel label vetoes nothing since 2026-09-30)
     w.setMode('by-config');
-    w.obs.set(w.CID, { orgUuid: 'org-fish', acct: w.FISH, known: true, ts: Date.now() });   // observed on Member F while linked to Member Y
+    w.obs.set(w.CID, { orgUuid: 'org-example-f', acct: w.ACCT_F, known: true, ts: Date.now() });   // observed on Account F while linked to Account Y
     const capD = quiet(); const d1 = await w.eng.probeUsageForAccountKey(w.LINK, { detailed: true }); capD.done();
     ok('§19 ⑤ control rung: an OTel-DIVERGENT session IS asked — the label vetoes nothing (lane-hot-switch: it is machine-wide; it was the veto that sent almost every ⟳ to the panel)', gateOf(d1) && d1.rung === 'control' && d1.skipped.length === 0 && d1.sessionId === w.SID, JSON.stringify(d1));
     const capD2 = quiet(); const bare = await w.eng.probeUsageForAccountKey(w.LINK); capD2.done();
@@ -3839,10 +3839,10 @@ esac
     ok('§19 ⑤ the ⟳ route answer names the rung that answered (panel — the asked session gave nothing here) and that the identity was verified; no session was skipped for a label',
       a1.success === true && a1.via === 'cli-panel' && a1.rung === 'panel' && a1.identityVerified === true && gateOf(/API-derived window/.test(a1.why)) && a1.skipped.length === 0, JSON.stringify(a1));
     // inside a re-point's LAG SHADOW: the link just moved and no reading has ended the shadow
-    w.obs.set(w.CID, { orgUuid: 'org-b', acct: w.SPARE, known: true, ts: Date.now() });
+    w.obs.set(w.CID, { orgUuid: 'org-example-b', acct: w.SPARE, known: true, ts: Date.now() });
     w.am.ensureSessionPoolLink(w.P, w.SID, w.SPARE, { why: 'per-session-switch' });
     const capS = quiet(); const d2 = await w.eng.probeUsageForAccountKey(w.SPARE, { detailed: true }); capS.done();
-    ok('§19 ⑤ control rung: a session inside a re-point\'s lag shadow (Member Y → Member B seconds ago, no reading yet) is not asked either', gateOf(d2) && d2.parsed === null && d2.skipped.length === 1 && verdictOf(/re-pointed Member Y → Member B \d+s ago/.test(d2.skipped[0].why)), JSON.stringify(d2));
+    ok('§19 ⑤ control rung: a session inside a re-point\'s lag shadow (Account Y → Account B seconds ago, no reading yet) is not asked either', gateOf(d2) && d2.parsed === null && d2.skipped.length === 1 && verdictOf(/re-pointed Account Y → Account B \d+s ago/.test(d2.skipped[0].why)), JSON.stringify(d2));
     // the shadow ENDS when a reading demonstrably arrives on the new credentials — then the session is asked and answers
     w.endTurn();   // the turn pin from ① would otherwise answer before the shadow is consulted (a pin outlives a re-point until the turn ends)
     const capE = quiet(); w.reading(0.2, { resetsAt: SPARE_WIN }); capE.done();
@@ -3850,8 +3850,8 @@ esac
     const payload = { rate_limits: { five_hour: { utilization: 0.31, resets_at: nowS + 3600 }, seven_day: { utilization: 0.2, resets_at: SPARE_WIN } } };
     w.session.pty = { write(line) { let req = null; try { req = JSON.parse(line); } catch { } const pend = req && w.eng._vsuPending.get(req.request_id); if (!pend) return; w.eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); pend.raw = payload; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(payload)); } };
     const capF = quiet(); const d3 = await w.eng.probeUsageForAccountKey(w.SPARE, { detailed: true }); capF.done();
-    ok('§19 ⑤ …once a reading has ENDED the shadow the session is asked, answers, and the detailed verdict says verified (its window matches Member B\'s established window)',
-      gateOf(d3) && gateOf(d3.parsed) && d3.skipped.length === 0 && d3.sessionId === w.SID && d3.target === w.SPARE && d3.identityVerified === true && verdictOf(/matches Member B/.test(d3.why)), JSON.stringify(d3 && { t: d3.target, iv: d3.identityVerified, why: d3.why, sk: d3.skipped }));
+    ok('§19 ⑤ …once a reading has ENDED the shadow the session is asked, answers, and the detailed verdict says verified (its window matches Account B\'s established window)',
+      gateOf(d3) && gateOf(d3.parsed) && d3.skipped.length === 0 && d3.sessionId === w.SID && d3.target === w.SPARE && d3.identityVerified === true && verdictOf(/matches Account B/.test(d3.why)), JSON.stringify(d3 && { t: d3.target, iv: d3.identityVerified, why: d3.why, sk: d3.skipped }));
 
     // ⑥ the ⟳ route on an identity refusal answers the refusal and does NOT fall to the token ladder
     // safety net: were the ladder reached, there is no token to spend on a vendor call — an EXPIRED access token (the ladder
@@ -3862,7 +3862,7 @@ esac
     const { call: call2 } = w.mkUsage({ probe: false });
     const capG = quiet(); const a2 = await w.withHome(() => call2({ account: w.LINK })); capG.done();
     ok('§19 ⑥ the ⟳ route on an identity refusal answers the refusal (rung panel, identityVerified false, both identities named) instead of spending a second vendor call on the token ladder',
-      a2.success !== true && gateOf(/not recorded — the \/usage panel for Member Y answered with Member F/.test(a2.error || '')) && a2.rung === 'panel' && a2.identityVerified === false, JSON.stringify(a2));
+      a2.success !== true && gateOf(/not recorded — the \/usage panel for Account Y answered with Account F/.test(a2.error || '')) && a2.rung === 'panel' && a2.identityVerified === false, JSON.stringify(a2));
   } finally { global.__vsEvent = prevEv; }
 
   // ⑦ THE SIDECAR IS STAMPED ONLY BY A PANEL THAT PROVED WHOSE IT IS (c2 (a)),
@@ -3877,7 +3877,7 @@ esac
       rA === true && gateOf(w7.readCache(w7.LINK)) && Math.abs(w7.readCache(w7.LINK).sevenDay.utilization - 0.12) < 1e-9 && w7.readWindow(w7.LINK) === null && gateOf(pA) && pA.outcome === 'written' && pA.identityVerified === false && verdictOf(/not-stamped/.test(pA.sidecar || '')),
       JSON.stringify({ rA, win: w7.readWindow(w7.LINK), p: pA && { o: pA.outcome, iv: pA.identityVerified, sc: pA.sidecar } }));
     // the account's own slot-verified API readings arrive ⇒ after K = 3 agreeing candidates the ENGINE stamps the absent sidecar from the API (one is a candidate, never a verdict)
-    w7.obs.set(w7.CID, { orgUuid: 'org-own', acct: w7.LINK, known: true, ts: Date.now() });
+    w7.obs.set(w7.CID, { orgUuid: 'org-example-own', acct: w7.LINK, known: true, ts: Date.now() });
     const capB = quiet(); w7.reading(0.05, { resetsAt: OWN_WIN }); w7.reading(0.06, { resetsAt: OWN_WIN }); capB.done();
     ok('§19 ⑦ …two slot-verified rate_limit_events are candidates only: no witness, no sidecar (K = 3)', w7.readWindow(w7.LINK) === null && w7.eng.apiDerivedWindow(w7.LINK) === null && w7.apiWin()?.ring.length === 2, JSON.stringify(w7.apiWin()));
     const capB2 = quiet(); w7.reading(0.07, { resetsAt: OWN_WIN }); capB2.done();
@@ -3901,21 +3901,21 @@ esac
   }
 
   // ⑧ A LAGGING READING ACROSS A RE-POINT ONTO A FRESH MEMBER IS NOT A WITNESS
-  //    (final verifier, reproduced on the base: Member Y established at WY, the
+  //    (final verifier, reproduced on the base: Account Y established at WY, the
   //    session re-pointed Y → N (N fresh: no sidecars), the in-flight seven_day
   //    response — Y's window, slotOk by construction, 'no-evidence' shadow —
   //    wrote `.apiwin-N` AND `.window-N` with Y's window; from then on N's own
   //    readings were archived and its own panel refused, for good)
   {
     const w8 = mkProbeWorld();
-    const N = w8.am.createSubscription({ name: 'Member N' }).id; w8.login(N);
-    fs.writeFileSync(path.join(w8.am.subDir(N), '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { organizationUuid: 'org-n', emailAddress: 'userN@example.com', organizationName: 'Org N' } }));
+    const N = w8.am.createSubscription({ name: 'Account N' }).id; w8.login(N);
+    fs.writeFileSync(path.join(w8.am.subDir(N), '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { organizationUuid: 'org-example-n', emailAddress: 'userN@example.com', organizationName: 'Org N' } }));
     const N_WIN = OWN_WIN + 2 * 86400 + 7 * H;   // N's own weekly window — nobody else's phase
-    w8.obs.set(w8.CID, { orgUuid: 'org-own', acct: w8.LINK, known: true, ts: Date.now() });
+    w8.obs.set(w8.CID, { orgUuid: 'org-example-own', acct: w8.LINK, known: true, ts: Date.now() });
     const c8a = quiet(); for (const u of [0.28, 0.29, 0.30]) w8.reading(u, { resetsAt: OWN_WIN }); w8.endTurn(); c8a.done();
-    ok('§19 ⑧ setup: Member Y is established on its own phase (witness + sidecar), Member N is fresh (neither)', w8.apiWin()?.sevenDay === OWN_WIN && w8.readWindow(w8.LINK)?.sevenDay === OWN_WIN && w8.apiWin(N) === null && w8.readWindow(N) === null);
+    ok('§19 ⑧ setup: Account Y is established on its own phase (witness + sidecar), Account N is fresh (neither)', w8.apiWin()?.sevenDay === OWN_WIN && w8.readWindow(w8.LINK)?.sevenDay === OWN_WIN && w8.apiWin(N) === null && w8.readWindow(N) === null);
     // the re-point Y → N, then the response already in flight: Y's window, Y's numbers, one request later than the link
-    w8.obs.set(w8.CID, { orgUuid: 'org-n', acct: N, known: true, ts: Date.now() });
+    w8.obs.set(w8.CID, { orgUuid: 'org-example-n', acct: N, known: true, ts: Date.now() });
     w8.am.ensureSessionPoolLink(w8.P, w8.SID, N, { why: 'per-session-switch' });
     const c8b = quiet(); w8.reading(0.31, { resetsAt: OWN_WIN }); const l8b = c8b.done();
     ok('§19 ⑧ one lagging weekly reading after a re-point onto a FRESH member writes NO witness and NO established window for it (a response in flight is slotOk by construction — the base stamped both with the previous member\'s window)',
@@ -3936,7 +3936,7 @@ esac
     ok('§19 ⑧ …and N\'s OWN panel is accepted: written, identity VERIFIED by the phase against N\'s witness (the base refused it against the poisoned witness)',
       r8 === true && gateOf(p8) && p8.outcome === 'written' && p8.identityVerified === true && gateOf(p8.identity) && p8.identity.phase === 'agree' && Math.abs(w8.readCache(N).sevenDay.utilization - 0.12) < 1e-9,
       JSON.stringify(p8 && { o: p8.outcome, iv: p8.identityVerified, id: p8.identity }));
-    ok('§19 ⑧ CONTROL: Member Y\'s own witness and sidecar were untouched by the re-point and by N\'s readings', w8.apiWin()?.sevenDay === OWN_WIN && w8.readWindow(w8.LINK)?.sevenDay === OWN_WIN);
+    ok('§19 ⑧ CONTROL: Account Y\'s own witness and sidecar were untouched by the re-point and by N\'s readings', w8.apiWin()?.sevenDay === OWN_WIN && w8.readWindow(w8.LINK)?.sevenDay === OWN_WIN);
   }
 
   // ⑨ A WINDOW THAT GENUINELY MOVED RE-ANCHORS ITSELF (final verifier: since the
@@ -3945,20 +3945,20 @@ esac
   //    and its own panel refused against the stale witness, until a boot repair)
   {
     const w9 = mkProbeWorld();
-    w9.obs.set(w9.CID, { orgUuid: 'org-own', acct: w9.LINK, known: true, ts: Date.now() });
+    w9.obs.set(w9.CID, { orgUuid: 'org-example-own', acct: w9.LINK, known: true, ts: Date.now() });
     const c9a = quiet(); for (const u of [0.20, 0.21, 0.22]) w9.reading(u, { resetsAt: OWN_WIN }); c9a.done();
     const MOVED_WIN = OWN_WIN + 86400 + 3 * H;   // a plan change: the window now resets 1 d 3 h later — nobody else's phase
     const c9b = quiet(); w9.reading(0.05, { resetsAt: MOVED_WIN }); w9.reading(0.06, { resetsAt: MOVED_WIN }); const l9b = c9b.done();
     ok('§19 ⑨ the first two readings in a NEW phase are archived by the guard (the sidecar still says the old window, the cache keeps the old numbers) and counted as candidates',
       w9.readWindow(w9.LINK)?.sevenDay === OWN_WIN && w9.apiWin().sevenDay === OWN_WIN && w9.apiWin().ring.filter((e) => e.outcome === 'archived').length === 2 && Math.abs(w9.readCache(w9.LINK).sevenDay.utilization - 0.22) < 1e-9
-      && verdictOf(l9b.some((l) => /refusing to write Member Y a reading from another window/.test(l))), JSON.stringify({ win: w9.readWindow(w9.LINK), ring: w9.apiWin().ring.map((e) => e.outcome) }));
+      && verdictOf(l9b.some((l) => /refusing to write Account Y a reading from another window/.test(l))), JSON.stringify({ win: w9.readWindow(w9.LINK), ring: w9.apiWin().ring.map((e) => e.outcome) }));
     // the ⟳ in between: the panel (in the new window) is still refused against the witness, but the refusal names the likely cause with the count
     w9.setPanel(`Current session: 3% used · resets ${when(base + 5 * H)}\nCurrent week (all models): 7% used · resets ${when(MOVED_WIN)}\n`);
     const { u: u9 } = w9.mkUsage({ probe: false });
     const c9c = quiet(); const r9 = await w9.withHome(() => u9.refreshViaCliPanel(w9.LINK)); c9c.done();
     const p9 = w9.probeRows().pop();
     ok('§19 ⑨ …a panel in the new window is still refused (two candidates are not a verdict) but the refusal says the window may have MOVED, with the count',
-      r9 === false && gateOf(p9) && p9.outcome === 'write-refused' && gateOf(p9.identity) && p9.identity.movedLikely === true && verdictOf(/2 of Member Y's own last 5 API readings share the panel's window: Member Y's weekly window may have MOVED; 3 consecutive agreeing readings re-anchor it/.test(p9.why)),
+      r9 === false && gateOf(p9) && p9.outcome === 'write-refused' && gateOf(p9.identity) && p9.identity.movedLikely === true && verdictOf(/2 of Account Y's own last 5 API readings share the panel's window: Account Y's weekly window may have MOVED; 3 consecutive agreeing readings re-anchor it/.test(p9.why)),
       JSON.stringify(p9 && { o: p9.outcome, why: p9.why }));
     const ev9 = []; const prev9 = global.__vsEvent; global.__vsEvent = (n, d) => { ev9.push(n + ':' + d); try { prev9 && prev9(n, d); } catch { } };
     const c9d = quiet(); try { w9.reading(0.07, { resetsAt: MOVED_WIN }); } finally { global.__vsEvent = prev9; } const l9d = c9d.done();
@@ -3966,7 +3966,7 @@ esac
     const mv = w9.foreignArchive().filter((x) => x.store === 'window-sidecar' && x.action === 'moved' && x.key === w9.LINK);
     ok('§19 ⑨ …the THIRD consecutive reading in the new phase MOVES both sidecars there (journal "window moved", the old sidecar archived with a reason naming both), telemetry usage-window-moved',
       w9.readWindow(w9.LINK)?.sevenDay === MOVED_WIN && w9.readWindow(w9.LINK)?.source === 'api' && w9.readWindow(w9.LINK)?.verifiedBy === 'rate-limit-events' && w9.apiWin().sevenDay === MOVED_WIN
-      && gateOf(l9d.some((l) => /window moved: Member Y's weekly window is now/.test(l) && /3 consecutive slot-verified readings/.test(l))) && mv.length === 1 && gateOf(mv[0].entry) && mv[0].entry.sevenDay === OWN_WIN && gateOf(/archived\/archived\/archived/.test(mv[0].reason))
+      && gateOf(l9d.some((l) => /window moved: Account Y's weekly window is now/.test(l) && /3 consecutive slot-verified readings/.test(l))) && mv.length === 1 && gateOf(mv[0].entry) && mv[0].entry.sevenDay === OWN_WIN && gateOf(/archived\/archived\/archived/.test(mv[0].reason))
       && verdictOf(events.some((e) => e.startsWith('usage-window-moved:' + w9.LINK))), JSON.stringify({ win: w9.readWindow(w9.LINK), lines: l9d, mv: mv.map((x) => x.reason) }));
     const c9e = quiet(); w9.reading(0.08, { resetsAt: MOVED_WIN }); c9e.done();
     const c9f = quiet(); const r9b = await w9.withHome(() => u9.refreshViaCliPanel(w9.LINK)); c9f.done();
@@ -3983,19 +3983,19 @@ esac
   //    verified, and stamped the sidecar as `verifiedBy:'api-phase'`)
   {
     const w10 = mkProbeWorld();
-    w10.stampWindow(w10.FISH, { sevenDay: OWN_WIN, fiveHour: null, scoped: { fable: OWN_WIN } }); // Member F shares Member Y's weekly phase
-    w10.obs.set(w10.CID, { orgUuid: 'org-own', acct: w10.LINK, known: true, ts: Date.now() });
+    w10.stampWindow(w10.ACCT_F, { sevenDay: OWN_WIN, fiveHour: null, scoped: { fable: OWN_WIN } }); // Account F shares Account Y's weekly phase
+    w10.obs.set(w10.CID, { orgUuid: 'org-example-own', acct: w10.LINK, known: true, ts: Date.now() });
     const c10a = quiet(); for (const u of [0.20, 0.21, 0.22]) w10.reading(u, { resetsAt: OWN_WIN }); c10a.done();
     const { u: u10 } = w10.mkUsage({ probe: false });
     const c10b = quiet(); const r10 = await w10.withHome(() => u10.refreshViaCliPanel(w10.LINK)); c10b.done();
     const p10 = w10.probeRows().pop(), v10 = u10.panelVerdictFor(w10.LINK);
     ok('§19 ⑩ a panel whose weekly phase is SHARED with another member is written (no evidence to refuse) but NOT verified — the phase is not identifying — the verdict names who shares it, and the sidecar keeps its API stamp (never re-stamped by an unverified panel)',
-      r10 === true && gateOf(p10) && p10.outcome === 'written' && p10.identityVerified === false && gateOf(p10.identity) && p10.identity.shared === true && gateOf(p10.identity.matched.includes(w10.FISH)) && gateOf(/not-stamped/.test(p10.sidecar || ''))
-      && gateOf(v10) && v10.identityVerified === false && gateOf(/shared with Member F — not identifying/.test(v10.why)) && w10.readWindow(w10.LINK)?.verifiedBy === 'rate-limit-events' && w10.readWindow(w10.LINK)?.source === 'api',
+      r10 === true && gateOf(p10) && p10.outcome === 'written' && p10.identityVerified === false && gateOf(p10.identity) && p10.identity.shared === true && gateOf(p10.identity.matched.includes(w10.ACCT_F)) && gateOf(/not-stamped/.test(p10.sidecar || ''))
+      && gateOf(v10) && v10.identityVerified === false && gateOf(/shared with Account F — not identifying/.test(v10.why)) && w10.readWindow(w10.LINK)?.verifiedBy === 'rate-limit-events' && w10.readWindow(w10.LINK)?.source === 'api',
       JSON.stringify({ p: p10 && { o: p10.outcome, iv: p10.identityVerified, id: p10.identity, sc: p10.sidecar }, v: v10, win: w10.readWindow(w10.LINK) }));
     // CONTROL: the same panel, the same readings, nobody sharing the phase ⇒ verified and stamped
     const w11 = mkProbeWorld();
-    w11.obs.set(w11.CID, { orgUuid: 'org-own', acct: w11.LINK, known: true, ts: Date.now() });
+    w11.obs.set(w11.CID, { orgUuid: 'org-example-own', acct: w11.LINK, known: true, ts: Date.now() });
     const c11a = quiet(); for (const u of [0.20, 0.21, 0.22]) w11.reading(u, { resetsAt: OWN_WIN }); c11a.done();
     const { u: u11 } = w11.mkUsage({ probe: false });
     const c11b = quiet(); const r11 = await w11.withHome(() => u11.refreshViaCliPanel(w11.LINK)); c11b.done();
@@ -4016,25 +4016,25 @@ esac
     const preFixPath = path.join(preFixDir, 'usage-routes.js');
     fs.writeFileSync(preFixPath, editAnchor(editAnchor(editAnchor(editAnchor(src, ISO, '', "src/usage-routes.js"), CWD, '{ env, cwd: os.tmpdir(), timeout: 60000, maxBuffer: 1024 * 1024 }', "src/usage-routes.js"), GATE, '  if (false && idv.refused) {', "src/usage-routes.js"), STAMP, '      if (w.sevenDay || w.fiveHour || Object.keys(w.scoped).length) { // PRE-FIX (c2): any panel stamps the sidecar', "src/usage-routes.js").replace(/require\('\.\//g, `require('${path.join(REPO, 'src')}/`));
     const preFix = require(preFixPath);
-    w2.obs.set(w2.CID, { orgUuid: 'org-own', acct: w2.LINK, known: true, ts: Date.now() });
+    w2.obs.set(w2.CID, { orgUuid: 'org-example-own', acct: w2.LINK, known: true, ts: Date.now() });
     const capA = quiet(); w2.reading(0.05, { resetsAt: OWN_WIN }); w2.reading(0.06, { resetsAt: OWN_WIN }); w2.reading(0.07, { resetsAt: OWN_WIN }); capA.done(); // K = 3 candidates: the witness + the API-stamped sidecar exist before the pre-fix probe pollutes them
     const { u: u2 } = w2.mkUsage({ probe: false, mod: preFix });
     const capB = quiet(); const rr = await w2.withHome(() => u2.refreshViaCliPanel(w2.LINK)); capB.done();
     const spB = w2.spawns(); const cB = w2.readCache(w2.LINK);
-    ok('§19 ④ CONTROL: without the isolation the SAME binary reads ~/.claude.json and answers the OTHER org (the fake logged the machine-wide file and org-foreign)', spB.length === 1 && spB[0] === `cfg=${path.join(w2.home, '.claude.json')} org=org-foreign secure=${w2.am.subDir(w2.LINK)} cwd=${fs.realpathSync(os.tmpdir())}`, JSON.stringify(spB));
+    ok('§19 ④ CONTROL: without the isolation the SAME binary reads ~/.claude.json and answers the OTHER org (the fake logged the machine-wide file and org-example-foreign)', spB.length === 1 && spB[0] === `cfg=${path.join(w2.home, '.claude.json')} org=org-example-foreign secure=${w2.am.subDir(w2.LINK)} cwd=${fs.realpathSync(os.tmpdir())}`, JSON.stringify(spB));
     ok('§19 ④ CONTROL: …and without the gate it WRITES the foreign numbers on the account (7d 50 %, Fable 98 %) — the panel the owner saw at 02:23', rr === true && gateOf(cB) && Math.abs(cB.sevenDay.utilization - 0.5) < 1e-9 && cB.sevenDay.resetsAt === FOREIGN_WIN && verdictOf((cB.scopedWeekly || []).some((s) => /fable/i.test(s.name) && Math.abs(s.utilization - 0.98) < 1e-9)), JSON.stringify(cB && cB.sevenDay));
     ok('§19 ④ CONTROL: …and RE-STAMPS the established-window sidecar with the foreign window (B-855a ②: every later own reading would be archived as foreign)', w2.readWindow(w2.LINK)?.sevenDay === FOREIGN_WIN, JSON.stringify(w2.readWindow(w2.LINK)));
     // control for the control: the FIXED refresher over the polluted store, same HOME and binary, heals it
     const { u: u3 } = w2.mkUsage({ probe: false });
     const capC = quiet(); const rh = await w2.withHome(() => u3.refreshViaCliPanel(w2.LINK)); capC.done();
     const cH = w2.readCache(w2.LINK);
-    ok('§19 ④ …CONTROL for the control: the fixed refresher over the SAME polluted store, HOME and binary writes the account\'s OWN panel back and re-stamps its own window (self-heal)', rh === true && gateOf(cH) && Math.abs(cH.sevenDay.utilization - 0.12) < 1e-9 && cH.sevenDay.resetsAt === OWN_WIN && w2.readWindow(w2.LINK)?.sevenDay === OWN_WIN && w2.spawns().length === 2 && verdictOf(/org=org-own/.test(w2.spawns()[1])), JSON.stringify({ c: cH && cH.sevenDay, w: w2.readWindow(w2.LINK), sp: w2.spawns() }));
+    ok('§19 ④ …CONTROL for the control: the fixed refresher over the SAME polluted store, HOME and binary writes the account\'s OWN panel back and re-stamps its own window (self-heal)', rh === true && gateOf(cH) && Math.abs(cH.sevenDay.utilization - 0.12) < 1e-9 && cH.sevenDay.resetsAt === OWN_WIN && w2.readWindow(w2.LINK)?.sevenDay === OWN_WIN && w2.spawns().length === 2 && verdictOf(/org=org-example-own/.test(w2.spawns()[1])), JSON.stringify({ c: cH && cH.sevenDay, w: w2.readWindow(w2.LINK), sp: w2.spawns() }));
   }
 }
 
 // ── §20 THE IDENTITY ANCHOR IS DERIVED FROM THE API — the standing repair (B-855a c2) ──
 // A fixture shaped like this instance's stores on 2026-09-17, dates relative
-// to now (never pinned): Member A's own panel, four API readings whose 7d
+// to now (never pinned): Account A's own panel, four API readings whose 7d
 // MOVED, then another member's panel written on A (the 02:23 shape) — which
 // re-stamped A's sidecar, after which A's own readings were archived by the
 // guard — and a 5h-only event that re-anchored the carried-forward foreign 7d.
@@ -4043,8 +4043,8 @@ esac
   const dataDir = path.join(d, 'data');
   const anchors = path.join(dataDir, 'usage-anchors'), cache = path.join(dataDir, 'usage-cache'), archive = path.join(dataDir, 'archive');
   for (const p of [anchors, cache, archive]) fs.mkdirSync(p, { recursive: true });
-  const A = 'sub-aaaaaaaaaaaa', B = 'sub-bbbbbbbbbbbb', C = 'sub-cccccccccccc', F = 'sub-ffffffffffff', THIN = 'sub-tttttttttttt';
-  const accounts = [[A, 'Member A'], [B, 'Member B'], [C, 'Member C'], [F, 'Member F'], [THIN, 'Member T']].map(([id, name]) => ({ id, name, type: 'subscription', backend: 'claude' }));
+  const A = 'sub-aaaaaaaaaaaa', B = 'sub-bbbbbbbbbbbb', C = 'sub-cccccccccccc', F = 'sub-ffffffffffff', THIN = 'sub-000000000143';
+  const accounts = [[A, 'Account A'], [B, 'Account B'], [C, 'Member C'], [F, 'Account F'], [THIN, 'Member T']].map(([id, name]) => ({ id, name, type: 'subscription', backend: 'claude' }));
   const H = 3600, nowMs = Date.now(), nowSec = Math.floor(nowMs / 1000);
   const WA = nowSec + 3 * 86400, WF = nowSec + 6 * 86400 + 16 * H, WB = nowSec + 86400 + 5 * H, WC = nowSec + 2 * 86400 + 9 * H, WT = nowSec + 4 * 86400 + 2 * H;
   const at = (h) => nowMs - Math.round(h * H * 1000);
@@ -4052,17 +4052,17 @@ esac
     buckets: { fiveHour: { u: 0.2, resetsAt: nowSec + H }, sevenDay: { u, resetsAt }, scopedWeekly: fable ? [{ name: 'Fable', u: fable.u, resetsAt: fable.resetsAt, asOf: ts }] : [] },
     prevFetchedAt: null, elapsedSec: null, costSince: null });
   const stream = (ident, rows) => fs.writeFileSync(path.join(anchors, `anchors-${ident}.ndjson`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-  stream('org_aaaa', [
-    rec(A, 'org_aaaa', at(40), 0.10, WA, 'on-demand', { u: 0.05, resetsAt: WA }),
-    rec(A, 'org_aaaa', at(36), 0.12, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
-    rec(A, 'org_aaaa', at(30), 0.14, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
-    rec(A, 'org_aaaa', at(24), 0.16, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
-    rec(A, 'org_aaaa', at(18), 0.18, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
-    rec(A, 'org_aaaa', at(12), 0.50, WF, 'on-demand', { u: 0.98, resetsAt: WF }),          // ← the 02:23 panel: Member F's numbers, written on A
-    rec(A, 'org_aaaa', at(10), 0.50, WF, 'rate-limit-event', { u: 0.98, resetsAt: WF }),   // ← a 5h-only event re-anchored the carried-forward foreign 7d — NOT evidence
+  stream('org_example-a', [
+    rec(A, 'org_example-a', at(40), 0.10, WA, 'on-demand', { u: 0.05, resetsAt: WA }),
+    rec(A, 'org_example-a', at(36), 0.12, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
+    rec(A, 'org_example-a', at(30), 0.14, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
+    rec(A, 'org_example-a', at(24), 0.16, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
+    rec(A, 'org_example-a', at(18), 0.18, WA, 'rate-limit-event', { u: 0.05, resetsAt: WA }),
+    rec(A, 'org_example-a', at(12), 0.50, WF, 'on-demand', { u: 0.98, resetsAt: WF }),          // ← the 02:23 panel: Account F's numbers, written on A
+    rec(A, 'org_example-a', at(10), 0.50, WF, 'rate-limit-event', { u: 0.98, resetsAt: WF }),   // ← a 5h-only event re-anchored the carried-forward foreign 7d — NOT evidence
   ]);
   const mkOwn = (id, ident, W, n, fable) => stream(ident, Array.from({ length: n + 1 }, (_, i) => rec(id, ident, at(20 - i * 3), 0.2 + i * 0.02, W, i ? 'rate-limit-event' : 'on-demand', { u: fable, resetsAt: W })));
-  mkOwn(B, 'org_bbbb', WB, 4, 0.4); mkOwn(C, 'org_cccc', WC, 4, 0.3); mkOwn(F, 'org_ffff', WF, 3, 0.98); mkOwn(THIN, 'org_tttt', WT, 2, 0.1);
+  mkOwn(B, 'org_example-b', WB, 4, 0.4); mkOwn(C, 'org_example-c', WC, 4, 0.3); mkOwn(F, 'org_example-f', WF, 3, 0.98); mkOwn(THIN, 'org_example-t', WT, 2, 0.1);
   // the guard's archive: A's OWN readings refused against the polluted sidecar (+ one with an unvalidated slot, one rejection, one scoped)
   const mm = (key, h, ev, slotOk = true) => JSON.stringify({ at: at(h), store: 'usage-cache', key, sid: 'sess-x', what: 'rate-limit-event:' + ev.kind, reason: 'window mismatch', matched: [], ownWindow: { sevenDay: WF, fiveHour: null, scoped: { fable: WF }, at: at(12), source: 'on-demand' }, entry: { ev, slot: { key, slotOk, slotReason: null, at: at(h) } } });
   fs.writeFileSync(path.join(archive, 'readings-window-mismatch.ndjson'), [
@@ -4082,34 +4082,34 @@ esac
   const cacheOf = (u7, W, fable, extra) => JSON.stringify({ fetchedAt: at(1), source: 'rate-limit-event', fiveHour: { utilization: 0.2, resetsAt: nowSec + H }, sevenDay: { utilization: u7, resetsAt: W }, scopedWeekly: [{ name: 'Fable', utilization: fable, resetsAt: W }], ...extra });
   // …A's cache also carries the ORG-LEVEL billing facts (final verifier): overage in use + a spend line — facts about the org, not readings
   const OV_A = { inUse: true, status: 'allowed', asOf: nowMs - 3600e3, resetsAt: nowSec + 20 * 86400 }, SP_A = { used: 12.5, limit: 50, pct: 25 };
-  fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({ fetchedAt: at(10), source: 'rate-limit-event', fiveHour: { utilization: 0.2, resetsAt: nowSec + H }, sevenDay: { utilization: 0.5, resetsAt: WF }, scopedWeekly: [{ name: 'Fable', utilization: 0.98, resetsAt: WF }], orgUuid: 'aaaa', orgEmail: 'userA@example.com', overage: OV_A, spend: SP_A }));
-  fs.writeFileSync(path.join(cache, B + '.json'), cacheOf(0.3, WB, 0.4, { orgUuid: 'bbbb' }));
-  fs.writeFileSync(path.join(cache, C + '.json'), cacheOf(0.3, WC, 0.3, { orgUuid: 'cccc' }));
-  fs.writeFileSync(path.join(cache, F + '.json'), cacheOf(0.5, WF, 0.98, { orgUuid: 'ffff' }));
-  fs.writeFileSync(path.join(cache, THIN + '.json'), cacheOf(0.5, WF, 0.1, { orgUuid: 'tttt' }));
+  fs.writeFileSync(path.join(cache, A + '.json'), JSON.stringify({ fetchedAt: at(10), source: 'rate-limit-event', fiveHour: { utilization: 0.2, resetsAt: nowSec + H }, sevenDay: { utilization: 0.5, resetsAt: WF }, scopedWeekly: [{ name: 'Fable', utilization: 0.98, resetsAt: WF }], orgUuid: 'example-a', orgEmail: 'userA@example.com', overage: OV_A, spend: SP_A }));
+  fs.writeFileSync(path.join(cache, B + '.json'), cacheOf(0.3, WB, 0.4, { orgUuid: 'example-b' }));
+  fs.writeFileSync(path.join(cache, C + '.json'), cacheOf(0.3, WC, 0.3, { orgUuid: 'example-c' }));
+  fs.writeFileSync(path.join(cache, F + '.json'), cacheOf(0.5, WF, 0.98, { orgUuid: 'example-f' }));
+  fs.writeFileSync(path.join(cache, THIN + '.json'), cacheOf(0.5, WF, 0.1, { orgUuid: 'example-t' }));
   const bytes = (fn) => fs.readFileSync(path.join(cache, fn), 'utf8');
   const before = { B: bytes(B + '.json'), Bw: bytes(readingLag.windowSidecarName(B)), C: bytes(C + '.json'), F: bytes(F + '.json'), Fw: bytes(readingLag.windowSidecarName(F)), T: bytes(THIN + '.json'), Tw: bytes(readingLag.windowSidecarName(THIN)) };
   const pa = readingLag.weeklyPhase(WA), pf = readingLag.weeklyPhase(WF);
 
   const rep = repair.repairSidecarsByApiPhase({ dataDir, accounts, id: 'T' });
   const row = (k) => rep.identities.find((r) => r.key === k);
-  ok('§20 Member A\'s API phase is established from the readings the API STATED (four 7d moves + three slot-verified archived readings), never from the carried-forward foreign 7d, the rejection or the unvalidated slot',
+  ok('§20 Account A\'s API phase is established from the readings the API STATED (four 7d moves + three slot-verified archived readings), never from the carried-forward foreign 7d, the rejection or the unvalidated slot',
     gateOf(row(A)) && row(A).apiPhase === pa && row(A).n === 7 && row(A).of === 7 && row(A).sources.changed === 4 && row(A).sources.archived === 3, JSON.stringify(row(A)));
   const winA = JSON.parse(bytes(readingLag.windowSidecarName(A)));
-  ok('§20 …its sidecar — which carried Member F\'s phase — is RE-STAMPED to the API phase, source api, verifiedAt, every scoped bucket on the 7d phase',
+  ok('§20 …its sidecar — which carried Account F\'s phase — is RE-STAMPED to the API phase, source api, verifiedAt, every scoped bucket on the 7d phase',
     row(A).sidecar === 'restamped' && row(A).sidecarWas === pf && winA.sevenDay === WA && winA.source === 'api' && winA.verifiedAt > 0 && winA.scoped.fable === WA && winA.n === 7, JSON.stringify(winA));
   const apiwinA = JSON.parse(bytes(readingLag.apiWindowSidecarName(A)));
   ok('§20 …and c1\'s live witness is written beside it, so the panel gate is armed from this boot', row(A).apiwin === 'stamped' && apiwinA.sevenDay === WA && apiwinA.source === 'repair');
   const cA = JSON.parse(bytes(A + '.json'));
   const fabA = (cA.scopedWeekly || []).find((s) => /fable/i.test(s.name));
   ok('§20 …its cache — the foreign panel\'s 7d 50 % / Fable 98 % — is REPLACED: rebuilt from the newest wholly-agreeing anchor, then the archived own readings re-admitted in time order, ending on the newest (7d 26 %, Fable 7 %, its OWN window)',
-    row(A).cache === 'replaced' && row(A).readmitted === 4 && Math.abs(cA.sevenDay.utilization - 0.26) < 1e-9 && cA.sevenDay.resetsAt === WA && gateOf(fabA) && Math.abs(fabA.utilization - 0.07) < 1e-9 && fabA.resetsAt === WA && cA.fetchedAt === at(1) && cA.orgUuid === 'aaaa',
+    row(A).cache === 'replaced' && row(A).readmitted === 4 && Math.abs(cA.sevenDay.utilization - 0.26) < 1e-9 && cA.sevenDay.resetsAt === WA && gateOf(fabA) && Math.abs(fabA.utilization - 0.07) < 1e-9 && fabA.resetsAt === WA && cA.fetchedAt === at(1) && cA.orgUuid === 'example-a',
     JSON.stringify({ row: row(A), sevenDay: cA.sevenDay, fabA, fetchedAt: cA.fetchedAt - at(1) }));
-  ok('§20 …never the foreign 98 %: no bucket of the rebuilt cache is in Member F\'s phase', !(cA.scopedWeekly || []).some((s) => readingLag.weeklyNear(s.resetsAt, WF) === true) && readingLag.weeklyNear(cA.sevenDay.resetsAt, WF) === false);
+  ok('§20 …never the foreign 98 %: no bucket of the rebuilt cache is in Account F\'s phase', !(cA.scopedWeekly || []).some((s) => readingLag.weeklyNear(s.resetsAt, WF) === true) && readingLag.weeklyNear(cA.sevenDay.resetsAt, WF) === false);
   {
     const SA = require(path.join(REPO, 'src/spend-authorizer.js'));
     const ov = SA.overageState(cA, { now: nowMs });
-    const gate = SA.authorizeUnattendedSpend({ reason: 'auto-resume', identity: { key: A, name: 'Member A' }, state: SA.emptyBudget(), now: nowMs, overage: ov });
+    const gate = SA.authorizeUnattendedSpend({ reason: 'auto-resume', identity: { key: A, name: 'Account A' }, state: SA.emptyBudget(), now: nowMs, overage: ov });
     ok('§20 ORG FACTS SURVIVE THE REBUILD (final verifier): the replaced cache still carries `overage` (inUse, status, resetsAt, asOf) and `spend`, overageState reads in-use, and the spend authorizer still REFUSES an unattended turn on it — dropping them flipped every such turn from refuse to allow',
       gateOf(cA.overage) && cA.overage.inUse === true && cA.overage.status === 'allowed' && cA.overage.resetsAt === OV_A.resetsAt && cA.overage.asOf === OV_A.asOf && gateOf(cA.spend) && cA.spend.used === 12.5 && cA.spend.limit === 50
       && ov.inUse === 'yes' && ov.mode === 'inUse' && gate.ok === false && gate.why === 'overage-in-use', JSON.stringify({ ov: cA.overage, sp: cA.spend, st: ov.inUse, gate }));
@@ -4120,7 +4120,7 @@ esac
   const byAct = (st, a) => arch.filter((x) => x.store === st && x.action === a);
   ok('§20 ARCHIVE-NEVER-DESTROY: the old sidecar and the foreign snapshot are archived with a reason naming BOTH phases, and the re-admission is recorded',
     byAct('window-sidecar', 'restamped').length === 1 && byAct('window-sidecar', 'restamped')[0].key === A && gateOf(new RegExp(`phase ${pf}`).test(byAct('window-sidecar', 'restamped')[0].reason)) && gateOf(new RegExp(`phase ${pa}`).test(byAct('window-sidecar', 'restamped')[0].reason))
-    && byAct('usage-cache', 'replaced').length === 1 && byAct('usage-cache', 'replaced')[0].entry.sevenDay.utilization === 0.5 && gateOf(/Member A/.test(byAct('usage-cache', 'replaced')[0].reason))
+    && byAct('usage-cache', 'replaced').length === 1 && byAct('usage-cache', 'replaced')[0].entry.sevenDay.utilization === 0.5 && gateOf(/Account A/.test(byAct('usage-cache', 'replaced')[0].reason))
     && byAct('usage-cache', 'readmitted').length === 1 && byAct('usage-cache', 'readmitted')[0].count === 4,
     JSON.stringify(arch.map((x) => [x.store, x.action, x.key])));
   ok('§20 NEGATIVE CONTROL: an account already anchored to its API phase is UNTOUCHED — cache and sidecar byte-identical (kept)',
@@ -4142,13 +4142,13 @@ esac
     const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-apiphase2-')); cleanup.push(d2);
     const dd = path.join(d2, 'data');
     for (const p of ['usage-anchors', 'usage-cache', 'archive']) fs.mkdirSync(path.join(dd, p), { recursive: true });
-    const rows = Array.from({ length: 4 }, (_, i) => rec(A, 'org_aaaa', at(20 - i * 3), 0.2 + i * 0.02, WA, i ? 'rate-limit-event' : 'on-demand', { u: 0.98, resetsAt: WF })); // every anchor carries a foreign Fable
-    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_aaaa.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-    fs.writeFileSync(path.join(dd, 'usage-cache', A + '.json'), JSON.stringify({ fetchedAt: at(1), source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WF }, scopedWeekly: [{ name: 'Fable', utilization: 0.98, resetsAt: WF }], orgUuid: 'aaaa', overage: OV_A, spend: SP_A }));
+    const rows = Array.from({ length: 4 }, (_, i) => rec(A, 'org_example-a', at(20 - i * 3), 0.2 + i * 0.02, WA, i ? 'rate-limit-event' : 'on-demand', { u: 0.98, resetsAt: WF })); // every anchor carries a foreign Fable
+    fs.writeFileSync(path.join(dd, 'usage-anchors', 'anchors-org_example-a.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    fs.writeFileSync(path.join(dd, 'usage-cache', A + '.json'), JSON.stringify({ fetchedAt: at(1), source: 'on-demand', sevenDay: { utilization: 0.5, resetsAt: WF }, scopedWeekly: [{ name: 'Fable', utilization: 0.98, resetsAt: WF }], orgUuid: 'example-a', overage: OV_A, spend: SP_A }));
     const r = repair.repairSidecarsByApiPhase({ dataDir: dd, accounts: accounts.slice(0, 1), id: 'T2' });
     const c = JSON.parse(fs.readFileSync(path.join(dd, 'usage-cache', A + '.json'), 'utf8'));
     ok('§20 with NO anchor agreeing wholly (each carries a foreign Fable) the cache is EMPTIED with a reason — identity kept, no bucket, no fetchedAt — never rebuilt from a record that contradicts the account',
-      r.counts.emptied === 1 && r.counts.replaced === 0 && c.orgUuid === 'aaaa' && !c.sevenDay && !c.scopedWeekly && !c.fetchedAt && verdictOf(/no anchor of Member A agrees/.test(c.emptiedReason)), JSON.stringify(c));
+      r.counts.emptied === 1 && r.counts.replaced === 0 && c.orgUuid === 'example-a' && !c.sevenDay && !c.scopedWeekly && !c.fetchedAt && verdictOf(/no anchor of Account A agrees/.test(c.emptiedReason)), JSON.stringify(c));
     ok('§20 …and the EMPTIED remnant still carries the org facts (overage + spend) — an emptied reading is not an emptied bill', gateOf(c.overage) && c.overage.inUse === true && c.overage.status === 'allowed' && gateOf(c.spend) && c.spend.used === 12.5, JSON.stringify({ ov: c.overage, sp: c.spend }));
   }
   // (§20 the repair's wiring pins — MOVED to the fast scripts/test-readings-attribution-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
@@ -4184,7 +4184,7 @@ console.log('\n§22 the long-lived token\'s identity post-check: the real produc
   const run = (mod) => {
     const w = mkWorld({ nowS }); // ONE clock for both worlds — the SLOT LAW compares their caches value for value
     const am = w.am;
-    const O1 = am.createSubscription({ name: 'Token One' }).id, O2 = am.createSubscription({ name: 'Token Two' }).id, OT = am.createSubscription({ name: 'Token Other' }).id, O3 = am.createSubscription({ name: 'Token Three' }).id;
+    const O1 = am.createSubscription({ name: 'Account T1' }).id, O2 = am.createSubscription({ name: 'Account T2' }).id, OT = am.createSubscription({ name: 'Account T9' }).id, O3 = am.createSubscription({ name: 'Account T3' }).id;
     // the rows' identities, established BEFORE their tokens were saved (LINK's too) — beside a cache file each, which is
     // what establishedWindows() keys off (a sidecar with no cache is a removed account's)
     for (const [id, r] of [[O1, W_A], [O2, W_B], [O3, W_A]]) w.writeCache(id, { fetchedAt: Date.now() - 60000, source: 'cli-usage', sevenDay: { utilization: 0.1, resetsAt: r } });
@@ -4193,19 +4193,19 @@ console.log('\n§22 the long-lived token\'s identity post-check: the real produc
     w.stampWindow(O3, { sevenDay: W_A, fiveHour: null, scoped: {} });
     w.stampWindow(w.LINK, { sevenDay: w.R7, fiveHour: null, scoped: {} });
     am.setOat(O1, tokOf('1')); am.setOat(O2, tokOf('2')); am.setOat(OT, tokOf('T')); am.setOat(w.LINK, tokOf('L')); am.setOat(O3, tokOf('3'));
-    am.setOatAnchor(OT, { sevenDay: W_C, scoped: {}, how: 'owner-confirmed', at: Date.now() }); // the window an owner confirmed for Token Other's token (no `.window-` sidecar: the guard never sees it)
+    am.setOatAnchor(OT, { sevenDay: W_C, scoped: {}, how: 'owner-confirmed', at: Date.now() }); // the window an owner confirmed for Account T9's token (no `.window-` sidecar: the guard never sees it)
     const eng = (mod || engMod).create(engArgs(w)); // built AFTER the stamps: establishedWindows() is memoised for 5 s per engine
     const st0 = (id) => (am.oatCheckOf(id) || {}).state || null;
     // a conversation as ws-create spawns it on the env road: it carries the GENERATION of the token it spawned with
     const sess = (id, n, gen = am.get(id).oatMintedAt) => { const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: 'sess-oat-' + n, claudeSessionId: 'cid-oat-' + n, _accountId: id, _billingHow: 'oat', _oatRoad: 'env', _oatGen: gen, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), pty: { write() { } }, name: 'oat' + n }; w.sessions.set(s._webuiId, s); return s; };
-    const s1 = sess(O1, 1), s2 = sess(O2, 2), s3 = sess(O3, 3, am.get(O3).oatMintedAt - 86400e3); // s3: a conversation on Token Three's PREVIOUS token
+    const s1 = sess(O1, 1), s2 = sess(O2, 2), s3 = sess(O3, 3, am.get(O3).oatMintedAt - 86400e3); // s3: a conversation on Account T3's PREVIOUS token
     eng.recordRateLimitEvent(s1, ev(W_A, 0.21));
     const after = [];
     for (let i = 0; i < K22; i++) { eng.recordRateLimitEvent(s2, ev(W_C, 0.37 + i / 100)); after.push(st0(O2)); eng.noteTurnEnd(s2); } // one turn each: a foreign turn's later readings follow the guard's re-file
     for (let i = 0; i < K22; i++) { eng.recordRateLimitEvent(s3, ev(W_B, 0.5 + i / 100)); eng.noteTurnEnd(s3); }
     eng.recordRateLimitEvent(w.session, ev(w.R7, 0.42)); // the pooled conversation on LINK — its folder holds LINK's own login
     const pick = (c) => (c ? { u: c.sevenDay ? c.sevenDay.utilization : null, r: c.sevenDay ? c.sevenDay.resetsAt : null } : null);
-    const caches = {}; for (const [k, id] of Object.entries({ O1, O2, OT, O3, LINK: w.LINK, FISH: w.FISH, SPARE: w.SPARE })) caches[k] = pick(w.readCache(id));
+    const caches = {}; for (const [k, id] of Object.entries({ O1, O2, OT, O3, LINK: w.LINK, ACCT_F: w.ACCT_F, SPARE: w.SPARE })) caches[k] = pick(w.readCache(id));
     let archived = [];
     try { const d = path.join(w.root, 'data', 'archive'); for (const f of fs.readdirSync(d)) archived.push(...fs.readFileSync(path.join(d, f), 'utf8').trim().split('\n').filter(Boolean).map((l) => { const j = JSON.parse(l); return `${f}:${j.key === O1 ? 'O1' : j.key === O2 ? 'O2' : j.key === OT ? 'OT' : j.key === O3 ? 'O3' : j.key === w.LINK ? 'LINK' : j.key}:${j.what || j.migration || ''}`; })); } catch { }
     const st = (id) => (am.oatCheckOf(id) || {}).state || null;
@@ -4230,7 +4230,7 @@ console.log('\n§22 the long-lived token\'s identity post-check: the real produc
   const rekey = editAnchor(ENG_SRC, '    if (win) {\n      const target = guardReadingTarget(key, win, ', "    if (win) { try { const v22 = oatIdentity.onReading(slotKey, { window: win, at: Date.now(), viaToken: () => tokenSpentBy(session, slotKey), gen: () => tokenGenOf(session, slotKey), eligible: witness, sid: session._webuiId || null }); if (v22 && v22.verdict === 'mismatch' && (v22.others || [])[0]) key = v22.others[0]; } catch { } }\n    if (win) {\n      const target = guardReadingTarget(key, win, ", "src/server/usage-pool-engine.js");
   ok('§22 the RED control applies (a check whose answer files the reading on the row it named)', rekey !== ENG_SRC && verdictOf(/key = v22\.others\[0\]/.test(rekey)));
   const red = run(MUT.load('src/server/usage-pool-engine.js', rekey, '22rekey'));
-  console.log(`    RED control (a reading re-attributed by the check): Token Other's cache ${JSON.stringify(red.caches.OT)} vs ${JSON.stringify(base.caches.OT)} without it`);
+  console.log(`    RED control (a reading re-attributed by the check): Account T9's cache ${JSON.stringify(red.caches.OT)} vs ${JSON.stringify(base.caches.OT)} without it`);
   ok('§22 RED control: re-attributing by the check moves the reading — the differential catches it', JSON.stringify(red.caches) !== JSON.stringify(base.caches), JSON.stringify({ red: red.caches, base: base.caches }));
 }
 

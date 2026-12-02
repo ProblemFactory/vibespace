@@ -49,32 +49,32 @@ const FIX = `
   const now = Date.now();
   const R5 = Math.floor(now/1000) + 7200, RW = Math.floor(now/1000) + 3*86400;
   app._accounts = { accounts: [
-    { id: 'sub-1', name: 'ProblemFactory Max', type: 'subscription', backend: 'claude', loggedIn: true, email: 'pf@x.com' },
-    { id: 'sub-2', name: 'Fish Max', type: 'subscription', backend: 'claude', loggedIn: true, email: 'fish@x.com' },
-    { id: 'pool-1', name: 'The Pool', type: 'pooled', backend: 'claude', pooled: true, current: 'sub-1', currentName: 'ProblemFactory Max', loggedIn: true, memberOptions: [{id:'sub-1',name:'ProblemFactory Max'},{id:'sub-2',name:'Fish Max'}], supported: true },
-    { id: 'acct-9', name: 'Console Key', type: 'api', backend: 'claude', tail: 'ab12cd34' },
-  ], defaultAccountId: 'sub-1' };
+    { id: 'sub-000000000101', name: 'Account A', type: 'subscription', backend: 'claude', loggedIn: true, email: 'account-a@example.com' },
+    { id: 'sub-000000000102', name: 'Account B', type: 'subscription', backend: 'claude', loggedIn: true, email: 'account-b@example.com' },
+    { id: 'pool-000000000100', name: 'Pool one', type: 'pooled', backend: 'claude', pooled: true, current: 'sub-000000000101', currentName: 'Account A', loggedIn: true, memberOptions: [{id:'sub-000000000101',name:'Account A'},{id:'sub-000000000102',name:'Account B'}], supported: true },
+    { id: 'acct-000000000103', name: 'Account C Key', type: 'api', backend: 'claude', tail: 'example1' },
+  ], defaultAccountId: 'sub-000000000101' };
   app._rateLimit = null; app._usageGlobal = {};
   app._accountUsage = {
-    'sub-1': { fiveHour: { utilization: 0.41, resetsAt: R5 }, sevenDay: { utilization: 0.41, resetsAt: RW }, scopedWeekly: [{ name: 'Fable', utilization: 0.67, resetsAt: RW }], fetchedAt: now - 42*60000, scopedFetchedAt: now - 42*60000 },
-    'sub-2': { fiveHour: { utilization: 0.62, resetsAt: R5 }, sevenDay: { utilization: 0.30, resetsAt: RW }, scopedWeekly: [], fetchedAt: now - 5*60000 },
+    'sub-000000000101': { fiveHour: { utilization: 0.41, resetsAt: R5 }, sevenDay: { utilization: 0.41, resetsAt: RW }, scopedWeekly: [{ name: 'Fable', utilization: 0.67, resetsAt: RW }], fetchedAt: now - 42*60000, scopedFetchedAt: now - 42*60000 },
+    'sub-000000000102': { fiveHour: { utilization: 0.62, resetsAt: R5 }, sevenDay: { utilization: 0.30, resetsAt: RW }, scopedWeekly: [], fetchedAt: now - 5*60000 },
   };
   app._usageEstimates = {
-    'sub-1': { estimated: true, anchorAt: now - 42*60000, asOf: now,
+    'sub-000000000101': { estimated: true, anchorAt: now - 42*60000, asOf: now,
       fiveHour: { utilization: 0.55, resetsAt: R5, estimated: true },
       sevenDay: { utilization: 0.47, resetsAt: RW, estimated: true },
       scopedWeekly: [{ name: 'Fable', utilization: 0.78, resetsAt: RW, estimated: true }] },
-    'sub-2': { estimated: true, anchorAt: now - 5*60000, asOf: now,
+    'sub-000000000102': { estimated: true, anchorAt: now - 5*60000, asOf: now,
       fiveHour: { utilization: 0.08, resetsAt: R5 + 5*3600, estimated: true }, // ROLLED: est < reading
       sevenDay: { utilization: 0.31, resetsAt: RW, estimated: true },
       scopedWeekly: [] },
   };
 `;
 
-// ── 1. usage popup (selection: sub-1 via default/auto) ──────────────────────
+// ── 1. usage popup (selection: sub-000000000101 via default/auto) ──────────────────────
 const pop = await evalJs(`(() => { ${FIX}
-  try { localStorage.setItem('vibespace.usageAccount', 'sub-1'); } catch {}
-  app._usageAcctSel = 'sub-1';
+  try { localStorage.setItem('vibespace.usageAccount', 'sub-000000000101'); } catch {}
+  app._usageAcctSel = 'sub-000000000101';
   app._renderUsage();
   const popup = document.getElementById('usage-popup');
   popup.classList.remove('hidden'); popup.style.left = '30px'; popup.style.top = '30px'; popup.style.right = 'auto'; popup.style.bottom = 'auto'; popup.style.position = 'fixed';
@@ -96,7 +96,7 @@ await sleep(200);
 let shot = await cdp('Page.captureScreenshot', { clip: { x: 0, y: 0, width: 460, height: 560, scale: 1.5 } });
 fs.writeFileSync('/tmp/vs-est-shots/popup.png', Buffer.from(shot.data, 'base64'));
 
-// ── 2. Manage Agents accounts tab (incl. pooled row + rolled sub-2) ─────────
+// ── 2. Manage Agents accounts tab (incl. pooled row + rolled sub-000000000102) ─────────
 const ag = await evalJs(`(async () => { ${FIX}
   document.getElementById('usage-popup').classList.add('hidden');
   // Stub the roster fetches so refresh() renders our fixture accounts.
@@ -104,7 +104,7 @@ const ag = await evalJs(`(async () => { ${FIX}
   window.fetch = (url, opts) => {
     const u = String(url);
     if (u.includes('/api/accounts') && (!opts || !opts.method || opts.method === 'GET')) {
-      return Promise.resolve(new Response(JSON.stringify({ accounts: app._accounts.accounts, defaultAccountId: 'sub-1', subscription: { loggedIn: false }, codex: { installed: false } }), { headers: { 'Content-Type': 'application/json' } }));
+      return Promise.resolve(new Response(JSON.stringify({ accounts: app._accounts.accounts, defaultAccountId: 'sub-000000000101', subscription: { loggedIn: false }, codex: { installed: false } }), { headers: { 'Content-Type': 'application/json' } }));
     }
     if (u.includes('/api/backend-status')) {
       return Promise.resolve(new Response(JSON.stringify({ claude: { installed: true, version: '2.1.x', loggedIn: false }, codex: { installed: false } }), { headers: { 'Content-Type': 'application/json' } }));
@@ -132,17 +132,17 @@ const ag = await evalJs(`(async () => { ${FIX}
   return { rows };
 })()`);
 for (const r of ag.rows) console.log('  row:', JSON.stringify(r));
-const poolRow = ag.rows.find((r) => r.id === 'pool-1');
-const sub1Row = ag.rows.find((r) => r.id === 'sub-1');
-const sub2Row = ag.rows.find((r) => r.id === 'sub-2');
+const poolRow = ag.rows.find((r) => r.id === 'pool-000000000100');
+const sub1Row = ag.rows.find((r) => r.id === 'sub-000000000101');
+const sub2Row = ag.rows.find((r) => r.id === 'sub-000000000102');
 check('agents: pooled row uses the POOL icon (not KEY)', poolRow?.icon === 'pool');
 check('agents: pooled row shows its TARGET\'s usage donuts', (poolRow?.donuts || 0) >= 2);
-check('agents: sub-1 donuts carry est rings', (sub1Row?.estDonuts || 0) >= 2);
-check('agents: rolled sub-2 est ring present too', (sub2Row?.estDonuts || 0) >= 1);
+check('agents: sub-000000000101 donuts carry est rings', (sub1Row?.estDonuts || 0) >= 2);
+check('agents: rolled sub-000000000102 est ring present too', (sub2Row?.estDonuts || 0) >= 1);
 check('agents: est tooltip names the estimate', verdictOf(/est|预计|推定/.test(poolRow?.usageTip || sub1Row?.usageTip || '')));
 // pool ⋯ menu must NOT offer "Show key…"
 const menu = await evalJs(`(async () => {
-  const row = [...document.querySelectorAll('.acct-key-row')].find((r) => r.dataset.id === 'pool-1');
+  const row = [...document.querySelectorAll('.acct-key-row')].find((r) => r.dataset.id === 'pool-000000000100');
   row.querySelector('.acct-menu').dispatchEvent(new MouseEvent('click', { bubbles: true }));
   await new Promise((r2) => setTimeout(r2, 300));
   const items = [...document.querySelectorAll('.context-menu .context-menu-item')].map((i) => i.textContent.trim());

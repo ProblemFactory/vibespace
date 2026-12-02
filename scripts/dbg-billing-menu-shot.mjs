@@ -47,18 +47,18 @@ await sleep(1500); await evalJs('app.ready'); await sleep(400);
 const info = await evalJs(`(() => {
   const now = Date.now();
   app._accounts = { accounts: [
-    { id: 'sub-1', name: 'Fish Max', type: 'subscription', backend: 'claude', loggedIn: true },
-    { id: 'sub-2', name: 'ProblemFactory Max With A Rather Long Name', type: 'subscription', backend: 'claude', loggedIn: true },
-    { id: 'acct-3', name: 'Joinbrix Console', type: 'api', backend: 'claude' },
-    { id: 'sub-4', name: 'Natural Max', type: 'subscription', backend: 'claude', loggedIn: true },
+    { id: 'sub-000000000101', name: 'Account A', type: 'subscription', backend: 'claude', loggedIn: true },
+    { id: 'sub-000000000102', name: 'Account B With A Rather Long Made-Up Name', type: 'subscription', backend: 'claude', loggedIn: true },
+    { id: 'acct-000000000102', name: 'Account C Console', type: 'api', backend: 'claude' },
+    { id: 'sub-000000000103', name: 'Account D', type: 'subscription', backend: 'claude', loggedIn: true },
   ]};
   app._rateLimit = { fiveHour: { utilization: 0.11 }, sevenDay: { utilization: 0.14 }, scopedWeekly: [{ name: 'Fable', utilization: 0.18 }], fetchedAt: now - 60000 };
   app._accountUsage = {
-    'sub-1': { fiveHour: { utilization: 0 }, sevenDay: { utilization: 0.54 }, scopedWeekly: [{ name: 'Fable', utilization: 1 }], fetchedAt: now - 40 * 60000 },
-    'sub-2': { fiveHour: { utilization: 0.26 }, sevenDay: { utilization: 0.38 }, scopedWeekly: [{ name: 'Fable', utilization: 0.63 }], fetchedAt: now },
-    'sub-4': { fiveHour: { utilization: 0.99 }, sevenDay: { utilization: 0.61 }, scopedWeekly: [], fetchedAt: now - 200 * 60000 },
+    'sub-000000000101': { fiveHour: { utilization: 0 }, sevenDay: { utilization: 0.54 }, scopedWeekly: [{ name: 'Fable', utilization: 1 }], fetchedAt: now - 40 * 60000 },
+    'sub-000000000102': { fiveHour: { utilization: 0.26 }, sevenDay: { utilization: 0.38 }, scopedWeekly: [{ name: 'Fable', utilization: 0.63 }], fetchedAt: now },
+    'sub-000000000103': { fiveHour: { utilization: 0.99 }, sevenDay: { utilization: 0.61 }, scopedWeekly: [], fetchedAt: now - 200 * 60000 },
   };
-  app.showBillingSwitcher({ backend: 'claude', backendSessionId: 'fake-1', name: 'S', accountId: 'acct-3' }, { x: 320, y: 90 });
+  app.showBillingSwitcher({ backend: 'claude', backendSessionId: 'fake-1', name: 'S', accountId: 'acct-000000000102' }, { x: 320, y: 90 });
   const menu = document.querySelector('.context-menu');
   if (!menu) return { err: 'no menu' };
   const mr = menu.getBoundingClientRect();

@@ -255,7 +255,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   const ctl = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
   const frames = []; ctl.on('message', (d) => { if (d.length > 262144) return; try { frames.push(JSON.parse(String(d))); } catch { } });
   await new Promise((r, e) => { ctl.on('open', r); ctl.on('error', e); });
-  const REAL = [['ops', '运维巡检', DIRS.ops], ['kaixu', 'Kaixu 学习', DIRS.studio], ['west', 'Westcliff', DIRS.loose], ['draft', '草稿本', DIRS.loose]];
+  const REAL = [['ops', '运维巡检', DIRS.ops], ['learn', 'Example 学习', DIRS.studio], ['west', 'Example West', DIRS.loose], ['draft', '草稿本', DIRS.loose]];
   const SID = {};
   for (const [k, name, cwd] of REAL) {
     ctl.send(J({ type: 'create', backend: 'claude', mode: 'chat', cwd, reqId: 'c-' + k, sessionName: name, cols: 80, rows: 24 }));
@@ -267,11 +267,11 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   const liveRows = await until(async () => { const a = frames.filter((m) => m.type === 'active-sessions').pop(); const rows = a ? a.sessions.filter((s) => Object.values(SID).includes(s.id) && /^bk-[0-9a-f]{8}$/.test(String(s.browserKey || ''))) : []; return rows.length === 4 ? rows : null; }, 20000, 200);
   if (!ok(!!liveRows, 'each live session carries its conversation\'s browser key', frames.filter((m) => m.type === 'active-sessions').pop())) return;
   const KEY = Object.fromEntries(REAL.map(([k]) => [k, liveRows.find((s) => s.id === SID[k]).browserKey]));
-  // the profile + the seeded lease (Westcliff, loose — the "will lose it" row)
+  // the profile + the seeded lease (Example West, loose — the "will lose it" row)
   const made = await api('POST', '/api/browser/profiles', { label: 'work' });
   const WORK = made.json && made.json.profile && made.json.profile.id;
   const at = await api('POST', '/api/browser/attach', { sessionId: SID.west, profile: 'work' });
-  if (!ok(gateOf(WORK) && at.status === 200 && gateOf(at.json.lease) && at.json.lease.browserKey === KEY.west, 'the profile "work" + Westcliff\'s tab in it (a real lease through the UI\'s attach, the fake 0.38.1 as the browser)', { made: made.json, at: at.json })) return;
+  if (!ok(gateOf(WORK) && at.status === 200 && gateOf(at.json.lease) && at.json.lease.browserKey === KEY.west, 'the profile "work" + Example West\'s tab in it (a real lease through the UI\'s attach, the fake 0.38.1 as the browser)', { made: made.json, at: at.json })) return;
 
   // ── the 36 display-only rows (40 sessions in the roster) ──
   const STUBS = [];
@@ -281,7 +281,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   stubRow(3, 'TTS 调参', path.join(DIRS.studio, 'a')); stubRow(4, 'Voice clone review', path.join(DIRS.studio, 'b')); stubRow(5, 'Studio 发布', path.join(DIRS.studio, 'c'));
   stubRow(6, 'Remote box one', '/srv/one', { host: 'box1', hostName: 'box1' }); stubRow(7, 'Remote box two', '/srv/two', { host: 'box2', hostName: 'box2' });
   stubRow(8, 'A shell', DIRS.loose, { backend: 'shell' });
-  const LOOSE = ['客户周报', 'Invoice sync', 'Élodie notes', 'Release notes', '会议纪要', 'Data backfill', 'Pager rota', 'Spec review', '测试清单', 'Bug triage', 'Docs pass', 'Onboarding', '数据看板', 'SQL tuning', 'Log search', 'Design crit', '预算表', 'Hiring loop', 'Vendor call', 'Perf audit', '翻译校对', 'Legal read', 'Kaggle try', 'Roadmap', '备份检查', 'Inbox zero', 'Retro', '周会准备'];
+  const LOOSE = ['客户周报', 'Invoice sync', 'Éxample notes', 'Release notes', '会议纪要', 'Data backfill', 'Pager rota', 'Spec review', '测试清单', 'Bug triage', 'Docs pass', 'Onboarding', '数据看板', 'SQL tuning', 'Log search', 'Design crit', '预算表', 'Hiring loop', 'Vendor call', 'Perf audit', '翻译校对', 'Legal read', 'Kaggle try', 'Roadmap', '备份检查', 'Inbox zero', 'Retro', '周会准备'];
   LOOSE.forEach((name, i) => stubRow(10 + i, name, path.join(DIRS.loose, 'x' + i), { backend: i % 3 === 1 ? 'codex' : 'claude' }));
   ok(STUBS.length === 36 && REAL.length + STUBS.length === 40, `40 sessions in the roster (${REAL.length} live + ${STUBS.length} display-only): 3 under 运维管理, 4 under Studio大开发, 2 on other machines, 1 shell, the rest loose`);
 
@@ -380,7 +380,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     const w1 = await api('PATCH', `/api/browser/profiles/${WORK}`, { use: { mode: 'only', who: [{ kind: 'task', id: TG.ops }, { kind: 'session', key: KEY.west }] }, base: u0.base });
     await sleep(2200); // the broadcast lands, the panel reloads — and is answered with its HELD copy
     const stale = await p1.text(`${ROW} .bprof-who-all`);
-    ok(w1.status === 200 && stale === tr('zh', 'All agents'), `② a write lands (only 运维管理 + Westcliff) while the panel's copy is held: the row still says "${stale}" (stale on purpose)`, w1.json);
+    ok(w1.status === 200 && stale === tr('zh', 'All agents'), `② a write lands (only 运维管理 + Example West) while the panel's copy is held: the row still says "${stale}" (stale on purpose)`, w1.json);
     const g0 = await gets(p1);
     ok(verdictOf(await p1.click(`${ROW} .bprof-who-change`)), '② 更改… clicked (a real mouse)');
     const opened = await until(() => p1.ev(`!!document.querySelector('${DLG} .pp-chip')`), 8000, 60);
@@ -388,7 +388,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     const chips1 = await chipsOf(p1, `${DLG} .pp-chip`);
     // lane everyone-principal: no radios — the list's own chips (no All chip) ARE "only these"
     const radios = await p1.ev(`document.querySelectorAll('${DLG} input[type="radio"]').length`);
-    ok(gateOf(opened) && title === '谁能使用 work？' && radios === 0 && chips1.map((c) => c.name).join('|') === '运维管理|Westcliff' && (await gets(p1)) === g0 + 1, `② the dialog opens on a FRESH GET: "${title}", no radios (${radios}), chips ${chips1.map((c) => c.name).join(' · ')} — the server's list, not the panel's (no All chip)`, { chips1, title, radios });
+    ok(gateOf(opened) && title === '谁能使用 work？' && radios === 0 && chips1.map((c) => c.name).join('|') === '运维管理|Example West' && (await gets(p1)) === g0 + 1, `② the dialog opens on a FRESH GET: "${title}", no radios (${radios}), chips ${chips1.map((c) => c.name).join(' · ')} — the server's list, not the panel's (no All chip)`, { chips1, title, radios });
     await p1.ev('window.__who.holdHK = false');
     await p1.shot('02-zh-dialog-fresh', DLG);
 
@@ -408,16 +408,16 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     await p1.key('ArrowDown', 'ArrowDown', 40); await p1.key('Enter', 'Enter', 13);
     await p1.frames();
     const chips2 = await chipsOf(p1, `${DLG} .pp-chip`);
-    ok(chips2.map((c) => c.name).join('|') === '运维管理|Westcliff|Studio大开发|合规助手', `③ two Task Groups picked with the keyboard (↓ Enter): ${chips2.map((c) => c.name).join(' · ')}`, chips2);
-    const kaixuRow = `${DLG} .pp-row[data-key="session:${SID.kaixu}"]`;
-    ok(verdictOf(await p1.click(kaixuRow)), '③ the live session "Kaixu 学习" clicked in the list (a real mouse)');
+    ok(chips2.map((c) => c.name).join('|') === '运维管理|Example West|Studio大开发|合规助手', `③ two Task Groups picked with the keyboard (↓ Enter): ${chips2.map((c) => c.name).join(' · ')}`, chips2);
+    const learnRow = `${DLG} .pp-row[data-key="session:${SID.learn}"]`;
+    ok(verdictOf(await p1.click(learnRow)), '③ the live session "Example 学习" clicked in the list (a real mouse)');
     await p1.frames();
     const loseBefore = await p1.ev(`(() => { const l = document.querySelector('${DLG} .bwho-lose'); return l && getComputedStyle(l).display !== 'none' ? l.textContent.trim() : ''; })()`);
-    ok(verdictOf(await p1.click(`${DLG} .pp-chip[data-key="session:${SID.west}"] .pp-chip-x`)), '③ Westcliff\'s chip removed with its × (a real mouse)');
+    ok(verdictOf(await p1.click(`${DLG} .pp-chip[data-key="session:${SID.west}"] .pp-chip-x`)), '③ Example West\'s chip removed with its × (a real mouse)');
     await p1.frames();
     const chips3 = await chipsOf(p1, `${DLG} .pp-chip`);
     const lose = await p1.ev(`(() => { const l = document.querySelector('${DLG} .bwho-lose'); return l && getComputedStyle(l).display !== 'none' ? l.textContent.trim() : ''; })()`);
-    ok(chips3.map((c) => c.name).join('|') === '运维管理|Studio大开发|合规助手|Kaixu 学习' && !loseBefore && lose === tr('zh', '{n} conversation(s) using it now will lose it when you save (their pages in it close).', { n: 1 }), `③ the draft: ${chips3.map((c) => c.name).join(' · ')}; the "will lose it" sentence appears for Westcliff's tab: "${lose}"`, { chips3, loseBefore, lose });
+    ok(chips3.map((c) => c.name).join('|') === '运维管理|Studio大开发|合规助手|Example 学习' && !loseBefore && lose === tr('zh', '{n} conversation(s) using it now will lose it when you save (their pages in it close).', { n: 1 }), `③ the draft: ${chips3.map((c) => c.name).join(' · ')}; the "will lose it" sentence appears for Example West's tab: "${lose}"`, { chips3, loseBefore, lose });
     const n3 = await p1.notes(DLG);
     ok(n3.shown.length === 1 && n3.shown[0].cls === 'bwho-lose' && !n3.problems.length, `③ the "will lose it" line is a real line: ${n3.shown.map((x) => x.h + ' px').join(', ')}, its glyph drawn, its sentence in its own span, inside the dialog`, n3.problems);
     await p1.shot('03-zh-dialog-draft', DLG);
@@ -431,7 +431,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     const p2chips0 = await chipsOf(p2, `${ROW} .bprof-who-chip`);
     const marked = await p2.ev(`(() => { const c = document.querySelector('${ROW} .bprof-who-chip[data-key="task:${TG.ops}"]'); if (!c) return false; c.__who_mark = 'kept'; document.querySelector('${ROW} .bprof-who').__who_mark = 'kept'; return true; })()`);
     const p2more0 = await p2.ev(`(() => { const m = document.querySelector('${ROW} .bprof-who-more'); return m && getComputedStyle(m).display !== 'none' ? Number((m.textContent.match(/\\d+/) || [0])[0]) : 0; })()`);
-    ok(gateOf(marked) && p2chips0.length >= 1 && p2chips0[0].name === '运维管理' && p2chips0.length + p2more0 === 2 && (p2chips0.length === 2 ? p2chips0[1].name === 'Westcliff' : true), `⑤ page 2 draws the list as chips (${p2chips0.map((c) => c.name).join(' · ')}${p2more0 ? ' + "+' + p2more0 + '"' : ''} — folded by the cell's width); its 运维管理 chip is marked`, { p2chips0, cell: await p2.ev(`(() => { const r = document.querySelector('${ROW}'); const l = r && r.querySelector('.bprof-who-line'); return l ? { stacked: !!document.querySelector('.bprof-stacked'), lineW: l.clientWidth, rowW: r.clientWidth, kids: [...l.querySelectorAll('.bprof-who-chip, .bprof-who-more, .bprof-who-change')].map((e) => [e.className, getComputedStyle(e).display, Math.round(e.getBoundingClientRect().width)]) } : null; })()`) });
+    ok(gateOf(marked) && p2chips0.length >= 1 && p2chips0[0].name === '运维管理' && p2chips0.length + p2more0 === 2 && (p2chips0.length === 2 ? p2chips0[1].name === 'Example West' : true), `⑤ page 2 draws the list as chips (${p2chips0.map((c) => c.name).join(' · ')}${p2more0 ? ' + "+' + p2more0 + '"' : ''} — folded by the cell's width); its 运维管理 chip is marked`, { p2chips0, cell: await p2.ev(`(() => { const r = document.querySelector('${ROW}'); const l = r && r.querySelector('.bprof-who-line'); return l ? { stacked: !!document.querySelector('.bprof-stacked'), lineW: l.clientWidth, rowW: r.clientWidth, kids: [...l.querySelectorAll('.bprof-who-chip, .bprof-who-more, .bprof-who-change')].map((e) => [e.className, getComputedStyle(e).display, Math.round(e.getBoundingClientRect().width)]) } : null; })()`) });
 
     // ═══ ④ Save ⇒ ONE PATCH (session:<webui id> rows + base), the toast, the lease gone ═══
     console.log('— ④ Save');
@@ -443,10 +443,10 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     const sent = await patches(p1);
     const body = sent[sent.length - 1] || {};
     const whoSent = (body.use && body.use.who) || [];
-    ok(sent.length === 1 && body.base === baseRead && body.use.mode === 'only' && gateOf(whoSent.some((w) => w.kind === 'session' && w.session === SID.kaixu)) && gateOf([TG.ops, TG.studio, TG.comp].every((id) => whoSent.some((w) => w.kind === 'task' && w.id === id))) && !whoSent.some((w) => w.key === KEY.west || w.session === SID.west), `④ ONE PATCH with the picked session as session:<webui id>, the three Task Groups and the base it read (${sent.length} sent)`, body);
-    ok(gateOf(toast) && gateOf(toast.startsWith('谁能使用 work：')) && gateOf(/运维管理/.test(toast)) && gateOf(/Kaixu 学习/.test(toast)) && verdictOf(/不再使用 work|1/.test(toast)), `④ the toast: "${toast}"`);
+    ok(sent.length === 1 && body.base === baseRead && body.use.mode === 'only' && gateOf(whoSent.some((w) => w.kind === 'session' && w.session === SID.learn)) && gateOf([TG.ops, TG.studio, TG.comp].every((id) => whoSent.some((w) => w.kind === 'task' && w.id === id))) && !whoSent.some((w) => w.key === KEY.west || w.session === SID.west), `④ ONE PATCH with the picked session as session:<webui id>, the three Task Groups and the base it read (${sent.length} sent)`, body);
+    ok(gateOf(toast) && gateOf(toast.startsWith('谁能使用 work：')) && gateOf(/运维管理/.test(toast)) && gateOf(/Example 学习/.test(toast)) && verdictOf(/不再使用 work|1/.test(toast)), `④ the toast: "${toast}"`);
     const u1 = await useNow();
-    ok(u1.use.mode === 'only' && gateOf(u1.use.who.some((w) => w.kind === 'session' && w.key === KEY.kaixu)) && !u1.usedBy.some((x) => x.key === KEY.west && x.leased), '④ the server holds the list (Kaixu 学习 by its KEY) and Westcliff\'s tab is gone', u1);
+    ok(u1.use.mode === 'only' && gateOf(u1.use.who.some((w) => w.kind === 'session' && w.key === KEY.learn)) && !u1.usedBy.some((x) => x.key === KEY.west && x.leased), '④ the server holds the list (Example 学习 by its KEY) and Example West\'s tab is gone', u1);
     await until(() => p1.ev(`!document.getElementById('browser-who-dialog')`), 4000);
 
     // ═══ ⑤ page 2: the unchanged chip is the SAME node; the rest fold into the dictionary's "+N more" ═══
@@ -478,7 +478,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     console.log('— ⑦ the empty list; the remote sessions');
     const listNames = await p1.ev(`[...document.querySelectorAll('${DLG} .pp-list .pp-row .pp-name')].map((e) => e.textContent)`);
     const remoteLine = await p1.ev(`(() => { const l = document.querySelector('${DLG} .bwho-remote'); return l && getComputedStyle(l).display !== 'none' ? l.textContent : ''; })()`);
-    ok(!listNames.includes('Remote box one') && !listNames.includes('Remote box two') && !listNames.includes('A shell') && gateOf(listNames.includes('Westcliff')) && remoteLine === tr('zh', 'Conversations on other machines are not listed — the Agent browser runs on this machine only.'), `⑦ the list has no session on another machine and no shell (${listNames.length} rows); the sentence: "${remoteLine}"`);
+    ok(!listNames.includes('Remote box one') && !listNames.includes('Remote box two') && !listNames.includes('A shell') && gateOf(listNames.includes('Example West')) && remoteLine === tr('zh', 'Conversations on other machines are not listed — the Agent browser runs on this machine only.'), `⑦ the list has no session on another machine and no shell (${listNames.length} rows); the sentence: "${remoteLine}"`);
     await p1.click(`${DLG} .pp-chip[data-key="task:${TG.ops}"] .pp-chip-x`);
     await p1.frames();
     const n1 = (await patches(p1)).length;
@@ -537,7 +537,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     console.log('— ⑧ the rect census');
     await p1.ev(`document.getElementById('browser-who-dialog')?.remove()`);
     const u4 = await useNow();
-    const w8 = await api('PATCH', `/api/browser/profiles/${WORK}`, { use: { mode: 'only', who: [{ kind: 'task', id: TG.ops }, { kind: 'task', id: TG.studio }, { kind: 'task', id: TG.comp }, { kind: 'session', key: KEY.kaixu }, { kind: 'session', key: KEY.draft }, { kind: 'session', key: KEY.west }] }, base: u4.base });
+    const w8 = await api('PATCH', `/api/browser/profiles/${WORK}`, { use: { mode: 'only', who: [{ kind: 'task', id: TG.ops }, { kind: 'task', id: TG.studio }, { kind: 'task', id: TG.comp }, { kind: 'session', key: KEY.learn }, { kind: 'session', key: KEY.draft }, { kind: 'session', key: KEY.west }] }, base: u4.base });
     ok(w8.status === 200 && w8.json.profile.use.who.length === 6, '⑧ a six-row list written (three Task Groups, three conversations)', w8.json);
     await p1.front();
     const shownOf = async () => (await chipsOf(p1, `${ROW} .bprof-who-chip`)).length;
@@ -586,7 +586,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     // other and the remote line, the sentence cut at the screen's edge (zh "会关闭）", en "(th", ja "（その中") ═══
     console.log('— ⑨ the two notes on the phone, zh / ja / en');
     const at9 = await api('POST', '/api/browser/attach', { sessionId: SID.west, profile: 'work' });
-    ok(at9.status === 200 && verdictOf(at9.json.lease), '⑨ Westcliff holds a tab in work again (the list admits it) — the lease the empty list would take away', at9.json);
+    ok(at9.status === 200 && verdictOf(at9.json.lease), '⑨ Example West holds a tab in work again (the list admits it) — the lease the empty list would take away', at9.json);
     for (const lang of ['zh', 'ja', 'en']) {
       await p2.load(lang, 360, 740, true);
       await p2.ev(`(() => { window.app.openBrowserProfiles(); return true; })()`);

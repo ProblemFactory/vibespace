@@ -503,7 +503,7 @@ fs.mkdirSync(path.join(IN, 'deep'), { recursive: true }); fs.mkdirSync(LOUT, { r
 fs.symlinkSync(LOUT, path.join(LROOT, 'escape'));          // a link INSIDE the root to a folder outside it
 fs.symlinkSync(IN, path.join(LOUT, 'back-in'));            // a link OUTSIDE the root to a folder inside it
 const RP = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
-const POOL = 'pool-d1e27705257c';
+const POOL = 'pool-000000000100';
 const LIMS = { cwdRoots: [LROOT], accounts: [POOL], permissionModes: ['default', 'bypassPermissions'], models: ['opus', 'default'], modes: ['chat'] };
 const OK_SPEC = { cwd: IN, accountId: POOL };
 const LT = [
@@ -681,12 +681,12 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   const r6 = await p6;
   ok(c6.length === 1 && gateOf(narrowed.ok) && r6.code === 'cwd_outside_roots' && rig.calls.length === before, 'the owner narrows the folders WHILE the card waits, then answers Always ⇒ the open is judged by the limits as they stand now: refused, nothing spawned', { cards: c6.length, narrowed: narrowed.ok, r6 });
   // the EFFECTIVE account: an open that names none is judged by the default the create path would bill
-  const k3 = e.mint({ name: 'pool-only', scopes: ['conversations.open'], limits: { ...LIM_OPEN, accounts: [POOL] } });
+  const k3 = e.mint({ name: 'pool-000000000105', scopes: ['conversations.open'], limits: { ...LIM_OPEN, accounts: [POOL] } });
   e.grant(k3.key.id, ['session:conv-1']);
   const eDefault = (id) => judgeEngine(ENG, w, rig, { defaults: () => ({ accountId: id, model: null }) });
   const r7 = await eDefault(POOL).use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k3.key.id });
-  const r8 = await eDefault('pool-other').use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k3.key.id });
-  ok(gateOf(r7.ok) && r8.code === 'account_not_allowed' && verdictOf(/pool-other/.test(r8.why)), 'no --pool ⇒ the hub\'s DEFAULT account is what is judged: the listed pool opens, another default ⇒ account_not_allowed', { r7: r7.ok, r8 });
+  const r8 = await eDefault('pool-000000000106').use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k3.key.id });
+  ok(gateOf(r7.ok) && r8.code === 'account_not_allowed' && verdictOf(/pool-000000000106/.test(r8.why)), 'no --pool ⇒ the hub\'s DEFAULT account is what is judged: the listed pool opens, another default ⇒ account_not_allowed', { r7: r7.ok, r8 });
   // 边界… — the owner's edit
   ok(e.setLimits(k.key.id, { cwdRoots: ['rel'] }).code === 'bad_args' && e.setLimits('ak-ffffffffffff', LIM_OPEN).code === 'not_found', 'setLimits: a bad pick refused by name; an unknown key not_found');
   const lastEdit = auditOf(w).filter((l) => l.verb === 'key.limits');
@@ -2030,7 +2030,7 @@ console.log('⑱ THE KEY ROW, BOUNDED (lane vault-key-row-compact — the owner 
   ok(gateOf(V(PERMS, PERMS).any) && gateOf(V([...PERMS, 'retired-mode'], PERMS).any) && !V(PERMS.slice(1), PERMS).any && V(PERMS, PERMS).names.length === 10,
     'PERMISSION MODES: a list holding every row of the table ⇒ ANY (its names kept for the title; a stored pick no table lists any more changes nothing); one row short ⇒ not any');
   ok(gateOf(V(['chat', 'terminal'], A.OPEN_MODES).any) && !V(['chat'], A.OPEN_MODES).any && V(['chat'], A.OPEN_MODES).names.join() === 'chat', 'MODES: chat + terminal = the whole table (OPEN_MODES) ⇒ ANY; chat alone is named');
-  ok(gateOf(V(['subscription', 'acct-1', 'acct-2'], ['subscription', 'acct-1', 'acct-2']).any) && !V(['acct-1', 'acct-2'], ['subscription', 'acct-1', 'acct-2']).any, 'ACCOUNTS alike: every account there is now (the CLI\'s own login + the roster) ⇒ ANY; a narrower pick is not');
+  ok(gateOf(V(['subscription', 'acct-000000000100', 'acct-000000000101'], ['subscription', 'acct-000000000100', 'acct-000000000101']).any) && !V(['acct-000000000100', 'acct-000000000101'], ['subscription', 'acct-000000000100', 'acct-000000000101']).any, 'ACCOUNTS alike: every account there is now (the CLI\'s own login + the roster) ⇒ ANY; a narrower pick is not');
   ok(gateOf(V(['opus', 'sonnet', 'default'], ['opus', 'sonnet', 'default']).any) && !V(['opus'], ['opus', 'sonnet']).any, 'MODELS alike: the tables\' whole set ⇒ ANY');
   ok(!V(['subscription'], ['subscription']).any && V(['subscription'], ['subscription']).names.join() === 'subscription' && !V([], ['a', 'b']).any && !V(['a', 'b'], null).any,
     'a ONE-row table never collapses to any (one name says more); an empty pick is never any; no table ⇒ only a literal any is any');
@@ -2690,14 +2690,14 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   ok(gateOf(row) && row.layer === 'act' && row.billed === false && row.label === 'Pin a conversation to a pool member' && A.VERBS.indexOf(PIN) === A.VERBS.indexOf('conversations.propose') + 1 && A.familyOf(PIN) === 'conversations',
     'the row: act, billed false (a pin starts no turn — test-spend-paths §10b), «Pin a conversation to a pool member», after conversations.propose, family conversations');
   const pa = (a) => row.args(a);
-  ok(JSON.stringify(pa({ target: 'c-1', member: 'sub-1' })) === '{"ok":true,"args":{"target":"c-1","member":"sub-1"}}' && JSON.stringify(pa({ target: 'c-1', automatic: 'yes' })) === '{"ok":true,"args":{"target":"c-1","automatic":true}}' && verdictOf(pa({ target: 'c-1', automatic: true }).ok),
+  ok(JSON.stringify(pa({ target: 'c-1', member: 'sub-000000000101' })) === '{"ok":true,"args":{"target":"c-1","member":"sub-000000000101"}}' && JSON.stringify(pa({ target: 'c-1', automatic: 'yes' })) === '{"ok":true,"args":{"target":"c-1","automatic":true}}' && verdictOf(pa({ target: 'c-1', automatic: true }).ok),
     'args: the target and ONE of member (an id) or automatic (yes)');
-  const bads = [[{ target: 'c-1', member: 'sub-1', automatic: true }, /ONE of member/], [{ target: 'c-1' }, /member <id> or automatic is required/], [{ target: 'c-1', automatic: false }, /is required/], [{ member: 'sub-1' }, /target is required/], [{ target: 'c-1', member: 'a b' }, /member must be an id/], [{ target: 'c-1', member: 'sub-1', pool: 'p-1' }, /unknown argument "pool"/]];
+  const bads = [[{ target: 'c-1', member: 'sub-000000000101', automatic: true }, /ONE of member/], [{ target: 'c-1' }, /member <id> or automatic is required/], [{ target: 'c-1', automatic: false }, /is required/], [{ member: 'sub-000000000101' }, /target is required/], [{ target: 'c-1', member: 'a b' }, /member must be an id/], [{ target: 'c-1', member: 'sub-000000000101', pool: 'p-1' }, /unknown argument "pool"/]];
   const badOut = bads.map(([a, re]) => [a, pa(a)]).filter(([a, v], i) => !(v.code === 'bad_args' && bads[i][1].test(v.why)));
   ok(!badOut.length, `both · neither · automatic no · no target · a member that is not an id · an unknown field ⇒ bad_args, each by name (${bads.length} cases)`, badOut);
   ok(A.CODES.paid_member === 403 && A.CODES.pin_not_saved === 503 && A.CODES.no_session === 404 && A.CODES.not_pooled === 400 && A.CODES.remote_session === 400 && A.CODES.not_member === 400,
     'the door\'s statuses: paid_member 403 · pin_not_saved 503 · no_session 404 · not_pooled / remote_session / not_member 400 (the person\'s route\'s own)');
-  ok(JSON.stringify(A.argsSummary(PIN, { target: 'worker-p', member: 'sub-free' })) === '{"target":"worker-p","member":"sub-free"}' && JSON.stringify(A.argsSummary(PIN, { target: 'worker-p', automatic: true })) === '{"target":"worker-p","automatic":"true"}',
+  ok(JSON.stringify(A.argsSummary(PIN, { target: 'worker-p', member: 'sub-000000000113' })) === '{"target":"worker-p","member":"sub-000000000113"}' && JSON.stringify(A.argsSummary(PIN, { target: 'worker-p', automatic: true })) === '{"target":"worker-p","automatic":"true"}',
     'the journal keeps the conversation and the member by their ids — nothing more');
   // THE MONEY LAW (PURE) over the REAL overageState (src/spend-authorizer.js — what the spend guard's overageFor answers)
   const nowMs = Date.now();
@@ -2709,8 +2709,10 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
     unread: { ...SA.overageState(null), unread: true },
   };
   ok(OV.free.mode === 'disabled' && OV.credits.mode === 'allowed' && OV.over.mode === 'inUse' && OV.unknown.mode === 'unknown', 'the four readings are the reader\'s own four modes (disabled · allowed · inUse · unknown)', OV);
-  const mv = Object.fromEntries(Object.entries({ ...OV, none: null }).map(([k, o]) => [k, A.pinMoneyVerdict(o, 'sub-' + k)]));
-  ok(mv.free.ok === true && gateOf(['credits', 'over', 'unknown', 'unread', 'none'].every((k) => mv[k].ok === false && mv[k].code === 'paid_member' && mv[k].why.startsWith('sub-' + k + ': ') && /a key never moves a conversation onto money/.test(mv[k].why)))
+  // each member's id in the minted shape (src/accounts.js: sub- + 12 hex)
+  const PIN_ID = { free: 'sub-000000000113', credits: 'sub-00000000010d', over: 'sub-000000000124', unknown: 'sub-000000000135', unread: 'sub-000000000136', none: 'sub-00000000011e' };
+  const mv = Object.fromEntries(Object.entries({ ...OV, none: null }).map(([k, o]) => [k, A.pinMoneyVerdict(o, PIN_ID[k])]));
+  ok(mv.free.ok === true && gateOf(['credits', 'over', 'unknown', 'unread', 'none'].every((k) => mv[k].ok === false && mv[k].code === 'paid_member' && mv[k].why.startsWith(PIN_ID[k] + ': ') && /a key never moves a conversation onto money/.test(mv[k].why)))
     && gateOf(/usage credits enabled/.test(mv.credits.why)) && gateOf(/billing paid overage/.test(mv.over.why)) && gateOf(/does not say/.test(mv.unknown.why)) && gateOf(/cannot be told/.test(mv.unread.why)) && verdictOf(/not available/.test(mv.none.why)),
     'pinMoneyVerdict: ONLY a member whose reading states paid usage is off passes; usage credits · paid overage · unstated · unread · no reading ⇒ paid_member, each in its words (fail closed)', mv);
   // ── DARK: no key holds it until the owner ticks it ──
@@ -2738,12 +2740,12 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   const wi = ENGSRC.indexOf('function setConversationPin('), wbody = wi < 0 ? '' : ENGSRC.slice(wi, ENGSRC.indexOf('\n}\n', wi));
   const WCODES = ['no_session', 'not_pooled', 'remote_session', 'not_member', 'pin_not_saved'];
   ok(wbody.length > 500 && gateOf(WCODES.every((c) => wbody.includes(`code: '${c}'`))) && verdictOf(/function setConversationPin\(sid, memberId, \{ by = 'user', now = Date\.now\(\)(, quiet = false)? \} = \{\}\)/.test(wbody)), 'the stand-in\'s refusals are the ONE writer\'s own codes (read off setConversationPin: no_session · not_pooled · remote_session · not_member · pin_not_saved) and its signature (sid, memberId, {by}) — its one optional `quiet` (B-2083 unit B: a press says ONE notice) is never passed by the automation road');
-  const POOL = 'pool-p', MEMBERS = ['sub-free', 'sub-credits', 'sub-over', 'sub-unknown', 'sub-unread'];
+  const POOL = 'pool-000000000107', MEMBERS = ['sub-000000000113', 'sub-00000000010d', 'sub-000000000124', 'sub-000000000135', 'sub-000000000136'];
   const sessions = new Map([
     ['sess-p-1', { name: 'coordinator', backend: 'claude', backendSessionId: 'coord-p', mode: 'chat' }],
     ['sess-p-2', { name: 'worker p', backend: 'claude', backendSessionId: 'worker-p', mode: 'chat', _accountId: POOL, host: null, sockName: 'cw-p2' }],
     ['sess-p-3', { name: 'remote p', backend: 'claude', backendSessionId: 'remote-p', mode: 'chat', _accountId: POOL, host: 'h-1', sockName: 'cw-p3' }],
-    ['sess-p-4', { name: 'plain p', backend: 'claude', backendSessionId: 'plain-p', mode: 'chat', _accountId: 'sub-free', host: null, sockName: 'cw-p4' }],
+    ['sess-p-4', { name: 'plain p', backend: 'claude', backendSessionId: 'plain-p', mode: 'chat', _accountId: 'sub-000000000113', host: null, sockName: 'cw-p4' }],
   ]);
   const accounts = { get: (id) => (id === POOL ? { id, type: 'pooled' } : MEMBERS.includes(id) ? { id, type: 'subscription' } : null), poolMembership: (id) => (id === POOL ? MEMBERS.slice() : null) };
   const writes = [], asked = [];
@@ -2759,9 +2761,9 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
     if (saveFails) return { ok: false, status: 503, code: 'pin_not_saved', error: 'the pin could not be saved (EIO) — nothing changed; try again' };
     s._poolPin = memberId ? { memberId, at: now, by } : null;
     writes.push([sid, memberId, by]);
-    return { ok: true, pinned: s._poolPin, placed: false, reason: memberId ? 'applies-at-restart' : 'automatic', code: memberId ? 'cold_pool' : null, current: 'sub-free' };
+    return { ok: true, pinned: s._poolPin, placed: false, reason: memberId ? 'applies-at-restart' : 'automatic', code: memberId ? 'cold_pool' : null, current: 'sub-000000000113' };
   };
-  const overageFor = (id) => { asked.push(id); return { 'sub-free': OV.free, 'sub-credits': OV.credits, 'sub-over': OV.over, 'sub-unknown': OV.unknown, 'sub-unread': OV.unread }[id] || SA.overageState(null); };
+  const overageFor = (id) => { asked.push(id); return { 'sub-000000000113': OV.free, 'sub-00000000010d': OV.credits, 'sub-000000000124': OV.over, 'sub-000000000135': OV.unknown, 'sub-000000000136': OV.unread }[id] || SA.overageState(null); };
   const before = OPS.provide({});   // the shared parts as they stand — given back after this section
   const road = (eng = { setConversationPin }) => AUR.pinRoad({ engine: eng, activeSessions: sessions, accounts, broadcastActiveSessions: () => { broadcasts++; } });
   OPS.provide({ pin: road(), spendGuard: { overageFor } });
@@ -2771,48 +2773,48 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   // DARK on the engine: the key that holds every other verb, granted to the caller — refused by name, no card, nothing written
   const mAll = w.engine.mint({ name: 'all-but-pin', scopes: everyOther, limits: OPEN_LIMITS, by: 'user' });
   w.engine.grant(mAll.key.id, ['session:coord-p'], { by: 'user' });
-  const d0 = await w.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-free' } });
+  const d0 = await w.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-000000000113' } });
   ok(gateOf(mAll.ok) && d0.ok === false && d0.code === 'verb_not_in_scope' && !cards(w).length && !writes.length, 'DARK (the real engine): a key granted EVERY other verb is refused conversations.pin by name (verb_not_in_scope) — no card, nothing written', d0);
   w.engine.revoke(mAll.key.id);
   const m = w.engine.mint({ name: 'pinner', scopes: [PIN, 'conversations.status'], limits: OPEN_LIMITS, by: 'user' });
   w.engine.grant(m.key.id, ['session:coord-p'], { by: 'user' });
   const use = (args) => w.engine.use({ caller: CP(), verb: PIN, args });
-  const r0 = await use({ target: 'worker-p', member: 'sub-free' });
+  const r0 = await use({ target: 'worker-p', member: 'sub-000000000113' });
   ok(r0.ok === false && r0.code === 'not_granted' && !writes.length && !asked.length, 'the target is REACHED first, as every verb\'s: a worker this key did not open ⇒ not_granted (the grant\'s reach: opened) — no money read, nothing written', r0);
   const g0 = w.engine.list().keys.find((k) => k.id === m.key.id).grants[0];
   ok(verdictOf(w.engine.setReach(g0.id, 'instance', { by: 'user' }).ok), 'the owner widens the pinner\'s grant to the instance (the window\'s reach chip)');
-  const r1 = await use({ target: 'worker-p', member: 'sub-free' });
+  const r1 = await use({ target: 'worker-p', member: 'sub-000000000113' });
   const s2 = sessions.get('sess-p-2');
-  ok(gateOf(r1.ok) && r1.result.target === 'worker-p' && r1.result.member === 'sub-free' && r1.result.placed === false && r1.result.reason === 'applies-at-restart' && r1.result.note === 'cold_pool' && r1.result.current === 'sub-free'
+  ok(gateOf(r1.ok) && r1.result.target === 'worker-p' && r1.result.member === 'sub-000000000113' && r1.result.placed === false && r1.result.reason === 'applies-at-restart' && r1.result.note === 'cold_pool' && r1.result.current === 'sub-000000000113'
     && gateOf(/while the conversation lives and across a hub restart/.test(r1.result.holds)) && gateOf(/a person's resume after it ends follows the pin saved by that person's own page/.test(r1.result.holds))
-    && JSON.stringify(writes) === JSON.stringify([['sess-p-2', 'sub-free', 'automation:' + m.key.id]]) && s2._poolPin.by === 'automation:' + m.key.id && broadcasts === 1 && JSON.stringify(asked) === '["sub-free"]',
+    && JSON.stringify(writes) === JSON.stringify([['sess-p-2', 'sub-000000000113', 'automation:' + m.key.id]]) && s2._poolPin.by === 'automation:' + m.key.id && broadcasts === 1 && JSON.stringify(asked) === '["sub-000000000113"]',
     'a member whose reading states paid usage is off: pinned through the ONE writer by «automation:<key id>», the session list broadcast once, the reply says how long it holds', { r1, writes, asked, broadcasts });
   // THE MONEY LAW on the engine: every paying or untold member refused BY NAME, nothing written, nothing broadcast
   const money = [];
-  for (const id of ['sub-credits', 'sub-over', 'sub-unknown', 'sub-unread']) money.push([id, await use({ target: 'worker-p', member: id })]);
+  for (const id of ['sub-00000000010d', 'sub-000000000124', 'sub-000000000135', 'sub-000000000136']) money.push([id, await use({ target: 'worker-p', member: id })]);
   ok(gateOf(money.every(([id, r]) => r.ok === false && r.code === 'paid_member' && new RegExp('^' + id + ': ').test(r.why))) && writes.length === 1 && broadcasts === 1,
     'THE MONEY LAW: usage credits · paid overage · unstated · unread ⇒ 403 paid_member naming the member — nothing written, nothing broadcast', money);
   OPS.provide({ spendGuard: null });
-  const nog = await use({ target: 'worker-p', member: 'sub-free' });
+  const nog = await use({ target: 'worker-p', member: 'sub-000000000113' });
   OPS.provide({ spendGuard: { overageFor } });
   ok(nog.ok === false && nog.code === 'paid_member' && gateOf(/not available/.test(nog.why)) && writes.length === 1, 'no spend guard wired ⇒ the member\'s paying state is unknown ⇒ paid_member (fail closed), nothing written', nog);
   // the writer's own refusals, by its names — the money is asked only for a member of a LOCAL conversation's own pool
   const nAsked = asked.length;
-  const nm = await use({ target: 'worker-p', member: 'sub-stranger' });
-  const rm = await use({ target: 'remote-p', member: 'sub-credits' });
-  const np = await use({ target: 'plain-p', member: 'sub-credits' });
+  const nm = await use({ target: 'worker-p', member: 'sub-000000000134' });
+  const rm = await use({ target: 'remote-p', member: 'sub-00000000010d' });
+  const np = await use({ target: 'plain-p', member: 'sub-00000000010d' });
   ok(nm.code === 'not_member' && rm.code === 'remote_session' && np.code === 'not_pooled' && asked.length === nAsked && writes.length === 1,
     'the writer\'s own refusals by name — not_member (a stranger id) · remote_session · not_pooled — never said as paid_member (the money is not asked for them)', { nm, rm, np, asked: asked.slice(nAsked) });
-  saveFails = true; const ns = await use({ target: 'worker-p', member: 'sub-free' }); saveFails = false;
+  saveFails = true; const ns = await use({ target: 'worker-p', member: 'sub-000000000113' }); saveFails = false;
   ok(ns.ok === false && ns.code === 'pin_not_saved' && gateOf(/nothing changed/.test(ns.why)) && writes.length === 1 && broadcasts === 1, 'a record that cannot be written ⇒ 503 pin_not_saved (the writer\'s words), nothing broadcast', ns);
   const ra = await use({ target: 'worker-p', automatic: true });
   ok(gateOf(ra.ok) && ra.result.member === null && ra.result.reason === 'automatic' && JSON.stringify(writes.at(-1)) === JSON.stringify(['sess-p-2', null, 'automation:' + m.key.id]) && s2._poolPin === null && asked.length === nAsked + 1 && broadcasts === 2,
     'automatic clears the pin through the same writer (no member, no money asked: the pool\'s own placement decides again)', { ra, asked: asked.slice(nAsked) });
-  vanish = true; const nv = await use({ target: 'worker-p', member: 'sub-free' }); vanish = false;
+  vanish = true; const nv = await use({ target: 'worker-p', member: 'sub-000000000113' }); vanish = false;
   sessions.set('sess-p-2', s2);
   ok(nv.ok === false && nv.code === 'no_session', 'a conversation that ended between the reach and the pin ⇒ no_session (the writer\'s own)', nv);
   OPS.provide({ pin: null });
-  const nr = await use({ target: 'worker-p', member: 'sub-free' });
+  const nr = await use({ target: 'worker-p', member: 'sub-000000000113' });
   OPS.provide({ pin: road() });
   ok(nr.ok === false && nr.code === 'not_ready' && verdictOf(/has not handed over its pin writer/.test(nr.why)), 'the pool engine has not handed its writer over yet ⇒ not_ready by name', nr);
   const pinLines = auditOf(w).filter((l) => l.verb === PIN);
@@ -2835,32 +2837,32 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   };
   const wPass = await bodyCopy("const r = O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard: () => ({ ok: true }) });", 'pin-no-money');
   const nWa = writes.length;
-  const xr = await wPass.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-credits' } });
-  ok(xr.ok === true && writes.length === nWa + 1 && writes.at(-1)[1] === 'sub-credits', 'RED CONTROL (the person\'s road passed through, a guard that judges no money — in a copy): a key pins the conversation onto a member billing usage credits — the MONEY LAW legs above tell the two apart', xr);
+  const xr = await wPass.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } });
+  ok(xr.ok === true && writes.length === nWa + 1 && writes.at(-1)[1] === 'sub-00000000010d', 'RED CONTROL (the person\'s road passed through, a guard that judges no money — in a copy): a key pins the conversation onto a member billing usage credits — the MONEY LAW legs above tell the two apart', xr);
   const wNone = await bodyCopy("const r = O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}` });", 'pin-no-guard');
   const nWb = writes.length;
-  const xn = await wNone.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-credits' } });
+  const xn = await wNone.engine.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } });
   ok(xn.ok === false && xn.code === 'no_money_guard' && writes.length === nWb, 'FAIL CLOSED end to end: a verb body that hands NO money guard (in a copy) is refused by the road itself — 503 no_money_guard, nothing written', xn);
   sessions.get('sess-p-2')._poolPin = null;
   // (b) the hand-over that asks the money of ANY id: a stranger is answered paid_member instead of the writer's not_member
   const RSRC2 = fs.readFileSync(path.join(ROOT, 'src/server/account-usage-routes.js'), 'utf8');
   const AURX = M.load('src/server/account-usage-routes.js', editAnchor(RSRC2, 'if (members.includes(memberId)) { const g = guard(memberId);', 'if (true) { const g = guard(memberId);', 'src/server/account-usage-routes.js'), 'pin-guard-any');
-  const rx = AURX.pinRoad({ engine: { setConversationPin }, activeSessions: sessions, accounts })('sess-p-2', 'sub-stranger', { by: 'automation:x', guard: (id) => A.pinMoneyVerdict(overageFor(id), id) });
+  const rx = AURX.pinRoad({ engine: { setConversationPin }, activeSessions: sessions, accounts })('sess-p-2', 'sub-000000000134', { by: 'automation:x', guard: (id) => A.pinMoneyVerdict(overageFor(id), id) });
   ok(rx.code === 'paid_member', 'RED CONTROL (the money asked of any id — in a copy): a stranger id is answered paid_member — the «writer\'s own refusals by name» leg above tells the two apart', rx);
   sessions.get('sess-p-2')._poolPin = null;
   // ── THE ROUND's TWO SMALLS (主开发 r5244 / r5363) ──
   // (1) FAIL CLOSED for a later caller: the handed road, called for anyone but a person with no money guard, refuses by name
   const nW = writes.length;
-  const ng = road()('sess-p-2', 'sub-credits', { by: 'automation:ak-0000000000ff' }), ngAuto = road()('sess-p-2', null, { by: 'automation:ak-0000000000ff' });
+  const ng = road()('sess-p-2', 'sub-00000000010d', { by: 'automation:ak-0000000000ff' }), ngAuto = road()('sess-p-2', null, { by: 'automation:ak-0000000000ff' });
   ok(ng.ok === false && ng.code === 'no_money_guard' && gateOf(/no money guard/.test(ng.why)) && ngAuto.code === 'no_money_guard' && writes.length === nW && A.CODES.no_money_guard === 503,
     'FAIL CLOSED: the pin road called for anyone but a person with NO money guard ⇒ 503 no_money_guard, a member or automatic alike — nothing written', { ng, ngAuto });
-  const pu = road()('sess-p-2', 'sub-free', { by: 'user' });
+  const pu = road()('sess-p-2', 'sub-000000000113', { by: 'user' });
   ok(pu.ok === true && writes.length === nW + 1 && writes.at(-1)[2] === 'user', 'the line names who it stops: a person\'s call (by «user») is not refused by it', pu);
   const RSRC3 = fs.readFileSync(path.join(ROOT, 'src/server/account-usage-routes.js'), 'utf8');
   const AURN = M.load('src/server/account-usage-routes.js', editAnchor(RSRC3, "    if (by !== 'user' && typeof guard !== 'function') return { ok: false, code: 'no_money_guard',", "    if (false) return { ok: false, code: 'no_money_guard',", 'src/server/account-usage-routes.js'), 'pin-unguarded');
   const nW2 = writes.length;
-  const nx = AURN.pinRoad({ engine: { setConversationPin }, activeSessions: sessions, accounts })('sess-p-2', 'sub-credits', { by: 'automation:ak-0000000000ff' });
-  ok(nx.ok === true && writes.length === nW2 + 1 && writes.at(-1)[1] === 'sub-credits', 'RED CONTROL (the road without its fail-closed line — in a copy): an unguarded caller pins the conversation onto a member billing usage credits — the FAIL CLOSED leg above tells the two apart', nx);
+  const nx = AURN.pinRoad({ engine: { setConversationPin }, activeSessions: sessions, accounts })('sess-p-2', 'sub-00000000010d', { by: 'automation:ak-0000000000ff' });
+  ok(nx.ok === true && writes.length === nW2 + 1 && writes.at(-1)[1] === 'sub-00000000010d', 'RED CONTROL (the road without its fail-closed line — in a copy): an unguarded caller pins the conversation onto a member billing usage credits — the FAIL CLOSED leg above tells the two apart', nx);
   sessions.get('sess-p-2')._poolPin = null;
   // (2) THE OWNER'S NOTICE of a refused call (r5244: «say it, or bound it»), SAID: paid_member files none; a cause the owner acts on
   // files ONE a key × verb × reason an hour (src/server/vault-hooks.js over src/vault-inventory.js USE_FAIL_CAUSES)
@@ -2875,10 +2877,10 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   };
   const nw = await noticeWorld('pin-notice', (wn) => VH.createVaultAttention({ userTodos: wn.userTodos, now: wn.now }));
   const opened = [], paid = [];
-  for (let i = 0; i < 3; i++) opened.push(await nw.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-free' } }));   // the grant's reach (opened) does not reach it: not_granted
+  for (let i = 0; i < 3; i++) opened.push(await nw.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-000000000113' } }));   // the grant's reach (opened) does not reach it: not_granted
   const afterReach = notices(nw.wn);
   nw.en.setReach(nw.en.list().keys[0].grants[0].id, 'instance', { by: 'user' });
-  for (let i = 0; i < 3; i++) paid.push(await nw.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-credits' } }));
+  for (let i = 0; i < 3; i++) paid.push(await nw.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } }));
   const afterPaid = notices(nw.wn);
   ok(gateOf(opened.every((r) => r.code === 'not_granted')) && afterReach.length === 1 && gateOf(paid.every((r) => r.code === 'paid_member')) && afterPaid.length === 1 && afterPaid[0].id === afterReach[0].id,
     'THE OWNER\'S NOTICE, said: three not_granted calls of one key ⇒ ONE notice (a key × verb × reason an hour); three paid_member refusals ⇒ none more (no cause the owner is told about: the caller acts on it)', { reach: afterReach.map((i) => i.text), paid: afterPaid.length, codes: [...opened, ...paid].map((r) => r.code) });
@@ -2889,13 +2891,13 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   const nx2 = await noticeWorld('pin-notice-x', (wn) => VHX.createVaultAttention({ userTodos: wn.userTodos, now: wn.now }));
   nx2.en.setReach(nx2.en.list().keys[0].grants[0].id, 'instance', { by: 'user' });
   const px = [];
-  for (let i = 0; i < 3; i++) px.push(await nx2.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-credits' } }));
+  for (let i = 0; i < 3; i++) px.push(await nx2.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } }));
   ok(gateOf(px.every((r) => r.code === 'paid_member')) && notices(nx2.wn).length === 1, 'RED CONTROL (paid_member counted as a cause — in a copy of the rule): the money refusals file an owner notice — the «none more» leg above tells the two apart', { n: notices(nx2.wn).length, codes: px.map((r) => r.code) });
   OPS.provide(null); OPS.provide(before);
   // THE CLI's typed verb and its usage lines (vibespace-api ships alone: by hand)
   const CLI = R('data/bin/vibespace-api');
-  const c1 = CLI.typed(['conversations', 'pin', 'worker-p', '--member', 'sub-free']), c2 = CLI.typed(['conversations', 'pin', 'worker-p', '--automatic']), c3 = CLI.typed(['conversations', 'pin', 'worker-p', '--member']), c4 = CLI.typed(['conversations', 'pin', 'worker-p', '--automatic', 'yes']);
-  ok(c1.verb === PIN && JSON.stringify(c1.args) === '{"member":"sub-free","target":"worker-p"}' && c2.verb === PIN && JSON.stringify(c2.args) === '{"automatic":true,"target":"worker-p"}' && gateOf(/--member needs a value/.test(c3.error)) && verdictOf(/stray word "yes"/.test(c4.error)),
+  const c1 = CLI.typed(['conversations', 'pin', 'worker-p', '--member', 'sub-000000000113']), c2 = CLI.typed(['conversations', 'pin', 'worker-p', '--automatic']), c3 = CLI.typed(['conversations', 'pin', 'worker-p', '--member']), c4 = CLI.typed(['conversations', 'pin', 'worker-p', '--automatic', 'yes']);
+  ok(c1.verb === PIN && JSON.stringify(c1.args) === '{"member":"sub-000000000113","target":"worker-p"}' && c2.verb === PIN && JSON.stringify(c2.args) === '{"automatic":true,"target":"worker-p"}' && gateOf(/--member needs a value/.test(c3.error)) && verdictOf(/stray word "yes"/.test(c4.error)),
     'the CLI: `conversations pin <target> (--member <id> | --automatic)` — --member takes the id, --automatic takes none (both / neither: the verb refuses by name)', { c1, c2, c3, c4 });
   ok(gateOf(/vibespace-api conversations pin <target> \(--member <id> \| --automatic\)   pin it to one member of its own pool, or place it automatically again/.test(CLI.USAGE)) && gateOf(/paid_member — a member/.test(CLI.USAGE)) && gateOf(/a key never moves a conversation onto money/.test(CLI.USAGE)) && verdictOf(/a person's resume follows that person's page/.test(CLI.USAGE)),
     'the usage lines name the verb, its refusals, the money law and how long the pin holds');
