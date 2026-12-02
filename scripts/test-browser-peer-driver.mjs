@@ -25,7 +25,7 @@ import crypto from 'node:crypto';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { endChild } from './lib/ends-by-identity.mjs';
-import { keeperLaunch, RUN_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';   // r7358: THE PREMISE is ONE function — its fast twin reads the same over a FAKE driver
+import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';   // r7358: THE PREMISE is ONE function — its fast twin reads the same over a FAKE driver
 
 const require = createRequire(import.meta.url);
 const Kk = require('../src/server/browser-keeper.js');
@@ -67,7 +67,7 @@ if (XVFB) {
 const LOG = [];
 const PAGE = `<!doctype html><title>peer measure</title><a id="next" href="/next">next</a><div id="a">Alpha</div><div id="b">Beta</div>
 <input id="f" value="field"><input id="txt"><select id="sel"><option value="one">one</option><option value="two">two</option></select>
-<input id="chk" type="checkbox"><div id="late"></div><div style="height:2400px"></div><div id="bottom">Bottom</div>
+<input id="chk" type="checkbox"><input id="pw" type="password"><ul id="deep"><li><ul><li><button id="deepbtn">Deep</button></li></ul></li></ul><div id="late"></div><div style="height:2400px"></div><div id="bottom">Bottom</div>
 <script>const B=(t,id)=>fetch('/ev?t='+t+'&id='+encodeURIComponent(id||''));for(const t of ['click','dblclick','focusin','input','change','keydown','mouseover'])addEventListener(t,(e)=>B(t,e.target&&e.target.id),true);
 addEventListener('scroll',()=>B('scroll','window'),{passive:true});setTimeout(()=>{document.getElementById('late').textContent='Ready';},700);document.getElementById('a').addEventListener('click',()=>{if(location.hash==='#ask')confirm('sure?');});</script>`;
 const LOGIN = `<!doctype html><title>peer login</title><form id="lf" method="post" action="/login-post"><input id="u" name="username" autocomplete="username"><input id="p" type="password" name="password" autocomplete="current-password"><button id="go" type="submit">Sign in</button></form>`;
@@ -107,14 +107,20 @@ try {
   ok(P0.refused.length === 0, 'the PREMISES the real run reads, said above before it uses them: the table admits every row it will drive', P0.refused);
   // ── ① (a) EVERY ROW THE TABLE ADMITS LANDS ON THE REAL DRIVER ──
   console.log('① (a) each row the table admits runs on the real driver and lands (its JSON answer and the server log agree)');
-  const RUN = RUN_ROWS(ORIGIN);   // ONE table both suites read (scripts/lib/peer-driver-premise.mjs; its fast twin judges every row)
+  const RUN = RUN_ROWS(ORIGIN);
+  const WAIT_FACTS = {   // 主开发 r7818 (3): what each wait row's word must have DONE, read after it
+    wait: async (t0) => Date.now() - t0 >= 290,
+    'wait --text': async () => /Ready/.test((await ab(['get', 'text', '#late'])).out),
+    'wait --load': async () => /complete/.test((await ab(['eval', 'document.readyState'])).out),
+  };   // ONE table both suites read (scripts/lib/peer-driver-premise.mjs; its fast twin judges every row)
   const seen = new Set();
   for (const [name, argv, ev] of RUN) {
     const v = PV.peerVerdict(argv);
     seen.add(v.ok ? (v.sub ? `${v.verb} ${v.sub}` : v.verb) : '');
     const t0 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v);   // a refused row is never sent, and carries a reply's fields
     const got = ev ? await until(() => evs(t0).some((p) => p.get('t') === ev[0] && p.get('id') === ev[1]), 4000) : true;
-    ok(v.ok && r.ok && !!got, `① ${name}: the table admits \`${argv.join(' ')}\`; the driver answers ok${ev ? ` and the page logged ${ev[0]} on #${ev[1]}` : ''}`, rowDetail(v, r));
+    const fact = WAIT_FACTS[name] ? await WAIT_FACTS[name](t0) : true;   // r7818 (3): a wait row is judged by a FACT
+    ok(v.ok && r.ok && !!got && fact, `① ${name}: the table admits \`${argv.join(' ')}\`; the driver answers ok${ev ? ` and the page logged ${ev[0]} on #${ev[1]}` : ''}`, rowDetail(v, r));
     if (name === 'keyboard type') console.log(`  · ① keyboard type: the page logged ${evs(t0).map((p) => `${p.get('t')} on #${p.get('id') || '(none)'}`).join(', ') || 'nothing'} (r7748 (c): the measure of what the driver's word does)`);
   }
   const rows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((s) => `${verb} ${s}`) : [verb]));
@@ -138,7 +144,7 @@ try {
     ['snapshot --selector=', ['snapshot', '--selector=#a'], (r) => scoped(r.out)],
     ['snapshot -i before -s', ['snapshot', '-i', '-s', '#a'], (r) => r.ok],
     ['wait --text before the verb', ['--text', 'Ready', 'wait'], (r) => r.ok],
-    ['wait --text after the positional', ['wait', '200', '--text', 'Ready'], (r) => r.ok],
+    ['wait --text after the positional', ['wait', '200', '--text', 'Ready'], (r, ms) => r.ok && ms >= 450],
     ['wait --text=', ['wait', '--text=Ready'], (r) => r.ok],
     ['wait --url between', ['wait', '--url', '**/page'], (r) => r.ok],
   ];
@@ -146,10 +152,50 @@ try {
   ok(['snapshot --selector=#a', 'wait --text=Ready'].every((c) => { const v = PV.peerVerdict(c.split(' ')); return !v.ok && /two words/.test(v.why); }), '① (b) the equals forms the driver read otherwise (box row 2236: the whole page; a 25 s timeout) are refused by the table, «as two words»');
   for (const [name, argv, took] of PLACE) {
     const v = PV.peerVerdict(argv);
-    if (!v.ok) { ok(true, `① (b) ${name}: the table refuses \`${argv.join(' ')}\` (${v.why}) — nothing to compare`); continue; }
-    const r = await ab(argv);
-    ok(r.ok && took(r), `① (b) ${name}: the table admits \`${argv.join(' ')}\` and the driver took the same word`, { answer: r.json, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
+    if (!v.ok) { console.log(`  · ① (b) ${name}: the table refuses \`${argv.join(' ')}\` (${v.why}) — nothing to compare`); continue; }
+    if (argv.includes('--text')) await ab(['open', `${ORIGIN}/page`]);   // r7818 (3): «Ready» comes 700 ms after the load — a word read as the duration alone returns at 200 ms
+    const t1 = Date.now(), r = await ab(argv), ms = Date.now() - t1;
+    ok(r.ok && took(r, ms), `① (b) ${name}: the table admits \`${argv.join(' ')}\` and the driver took the same word`, { answer: r.json, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
   }
+
+  // ── ① (c) 主开发 r7818 (3): EVERY FLAG THE TABLE CARRIES, driven on the real driver and judged by its OWN fact ──
+  console.log('① (c) every flag the table carries, driven, each judged by what it did');
+  await ab(['open', `${ORIGIN}/page`]); await sleep(900);
+  const base = await ab(['snapshot']);
+  const FLAG_FACT = {
+    interactive: (r) => r.ok && /Alpha/.test(base.out) && !/Alpha/.test(r.out),   // interactive elements only: the static «Alpha» gone
+    compact: (r) => r.ok && r.out.length <= base.out.length,                       // never more than the whole tree
+    depth: (r) => r.ok && /Deep/.test(base.out) && !/Deep/.test(r.out),             // the button five levels down is cut at depth 1
+    scoped: (r) => r.ok && scoped(r.out),
+    text: (r, ms) => r.ok && ms >= 450,                                              // waited for the text (700 ms after a fresh load)
+    url: async (r) => r.ok && /\/page/.test((await ab(['get', 'url'])).out),
+    load: async (r) => r.ok && /complete/.test((await ab(['eval', 'document.readyState'])).out),
+  };
+  for (const [name, argv, kind] of FLAG_ROWS) {
+    const v = PV.peerVerdict(argv);
+    if (kind === 'text') await ab(['open', `${ORIGIN}/page`]);
+    const t1 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v), ms = Date.now() - t1;
+    ok(v.ok && (await FLAG_FACT[kind](r, ms)), `① (c) ${name}: the table admits it and the driver did what the flag says (${kind})`, { ms, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
+  }
+
+  // ── ④ 主开发 r7818 (1) — A LINKED ASKER NEVER READS THE VALUE OF A FORM FIELD: «get value» left the table; every OTHER reading row is
+  //    measured on FILLED fields of the suite's own page (a text field and a password field: what a saved sign-in fills) ──
+  console.log('④ a form field\'s live value: every reading row the table admits, measured on filled fields');
+  const gv = PV.peerVerdict(['get', 'value', '#f']);
+  ok(!gv.ok && gv.why === PV.FIELD_WHY, `④ the table refuses \`get value\` BY NAME — «${PV.FIELD_WHY}»`, gv);
+  await ab(['open', `${ORIGIN}/page`]);
+  const FM = `field-mark-${crypto.randomBytes(5).toString('hex')}`, PM = `pass-mark-${crypto.randomBytes(5).toString('hex')}`;
+  await ab(['fill', '#f', FM]); await ab(['fill', '#pw', PM]);
+  const live = await ab(['eval', "document.getElementById('f').value + '|' + document.getElementById('pw').value"]);   // the suite's own read (never the table's): the premise
+  ok(live.out.includes(FM) && live.out.includes(PM), '④ the premise: both fields hold their marks (the suite\'s own read of the page)', live.out.slice(0, 200));
+  const carriers = [];
+  for (const [name, argv] of READ_ROWS) {
+    const v = PV.peerVerdict(argv), r = v.ok ? await ab(argv) : refusedRow(v);
+    const carries = [FM, PM].filter((m) => String(r.out || '').includes(m)).map((m) => (m === FM ? 'the text field' : 'the password field'));
+    if (v.ok && carries.length) carriers.push(`${name} (${carries.join(', ')})`);
+    console.log(`  · ④ MEASURE \`${argv.join(' ')}\`: ${!v.ok ? `refused by the table (${v.why})` : carries.length ? `CARRIES the live value of ${carries.join(' and ')}` : 'carries no field\'s live value'}`);
+  }
+  ok(carriers.length === 0, `④ no reading row the table admits carries a filled field's live value${carriers.length ? ` — EACH OF THESE IS TO BE CLOSED: ${carriers.join('; ')}` : ''}`, carriers);
 
   // ── ② CHROME's OWN SAVED-LOGIN AUTOFILL (r6919 (b): the scratch profile's OWN «Login Data» only) ──
   console.log('② Chrome\'s own saved-login autofill on the keeper\'s launch');
@@ -167,7 +213,7 @@ try {
   const af = await ab(['eval', "String(document.querySelectorAll('input:-webkit-autofill').length)"]);
   const filled = Number(String((af.json && (af.json.data && (af.json.data.result ?? af.json.data))) ?? af.out).replace(/[^0-9]/g, '')) || 0;
   ok(bytesRow !== null, '② the scratch profile\'s own «Login Data» was read (that one file, nothing else)', LD);
-  ok(bytesRow === false && (sqlRows === null || sqlRows === 0) && filled === 0, `② INERT: no saved row naming the page's origin (bytes ${bytesRow}, rows ${sqlRows === null ? 'not read — no node:sqlite' : sqlRows}) and no autofilled field (${filled}) — else the sentence drops "saved logins"`, { bytesRow, sqlRows, filled });
+  ok(bytesRow === false && (sqlRows === null || sqlRows === 0) && filled === 0, `② on a SCRATCH profile with no saved logins (it proves the keeper's launch adds none of its own — never what a person's profile holds): no saved row naming the page's origin (bytes ${bytesRow}, rows ${sqlRows === null ? 'not read — no node:sqlite' : sqlRows}) and no autofilled field (${filled}) — else the sentence drops "saved logins"`, { bytesRow, sqlRows, filled });
 
   // ── ③ THE CLIPBOARD (r6919 (a): ONLY a clipboard of the suite's own display) — 主开发 r7748 (a): the driver's chords are MEASURED
   //    here, through the driver directly (the suite's own call, never the table's); the TABLE refuses every paste form by name ──
@@ -186,7 +232,8 @@ try {
       const MARK = `peer-mark-${crypto.randomBytes(6).toString('hex')}`;
       const xc = spawn(XCLIP, ['-quiet', '-selection', 'clipboard', '-i'], { env: { ...BASE_ENV, DISPLAY: DISP }, stdio: ['pipe', 'ignore', 'ignore'] });
       kids.push(xc); xc.stdin.end(MARK);
-      await sleep(500);
+      const owned = await until(() => { try { return execFileSync(XCLIP, ['-o', '-selection', 'clipboard'], { env: { ...BASE_ENV, DISPLAY: DISP }, timeout: 2000 }).toString() === MARK; } catch { return false; } }, 5000);   // the suite's OWN display's clipboard holds the marker before the press
+      if (!owned) console.log(`  · ③ the suite's own clipboard did not hold the marker within 5 s before \`press ${chord}\` — this measure reads nothing`);
       await ab(['fill', '#txt', '']); await ab(['focus', '#txt']);
       const pr = await ab(['press', chord]);
       const got = await ab(['get', 'value', '#txt']);

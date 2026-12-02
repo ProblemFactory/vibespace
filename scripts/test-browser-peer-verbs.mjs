@@ -100,7 +100,7 @@ console.log('⑥ 主开发 r7748 — a paste is refused BY NAME; a value flag is
   const M2 = mutantCopies('peer-verbs-r7748', REPO);
   try {
     const s = src('src/browser-peer-verbs.js');
-    const noPaste = anchored(s, '  if (KEY_VERBS.includes(verb) && argv.slice(1).some(pastes)) return no(PASTE_WHY);', '  if (false) return no(PASTE_WHY);', 'r7748-no-paste-line');
+    const noPaste = anchored(s, "  if (KEY_VERBS.includes(verb) && !(verb === 'keyboard' && TEXT_SUBS.includes(argv[1])) && argv.slice(1).some(pastes)) return no(PASTE_WHY);", '  if (false) return no(PASTE_WHY);', 'r7748-no-paste-line');
     const noEq = anchored(s, "        if (w.includes('=')) return no(`write ${name} and its value as two words", "        if (false) return no(`write ${name} and its value as two words", 'r7748-no-equals-line')
       .replace('        const val = argv[++i];\n', "        const val = w.includes('=') ? w.slice(w.indexOf('=') + 1) : argv[++i];\n");
     const MP = M2.load('src/browser-peer-verbs.js', noPaste, 'r7748-no-paste'), ME = M2.load('src/browser-peer-verbs.js', noEq, 'r7748-no-equals');
@@ -108,6 +108,33 @@ console.log('⑥ 主开发 r7748 — a paste is refused BY NAME; a value flag is
     ok(mp.length > 0, `RED (the table without the paste line): ${mp.length} paste form(s) are no longer refused by name — the leg above reads each`, mp.slice(0, 4));
     ok(ME.peerVerdict(W('snapshot --selector=#a')).ok && ME.peerVerdict(W('wait --text=Ready')).ok, 'RED (the table without the two-words line): the two equals forms the driver read otherwise are admitted again');
   } finally { try { fs.rmSync(M2.dir, { recursive: true, force: true }); } catch { } }
+}
+
+console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this machine\'s own network is refused by name (the accident guard); keyboard type\'s text is words');
+{
+  const gv = PV.peerVerdict(W('get value #f')), gvRef = PV.peerVerdict(W('get value @e4'));
+  ok(!gv.ok && gv.why === PV.FIELD_WHY && !gvRef.ok && gvRef.why === PV.FIELD_WHY && !Object.prototype.hasOwnProperty.call(PV.ROWS.get.sub, 'value'),
+    `(1) «get value» left the table and is refused BY NAME — «${PV.FIELD_WHY}»`, [gv, gvRef]);
+  const LOCAL = ['http://localhost/', 'http://LOCALHOST/json', 'http://localhost./', 'https://a.localhost/x', 'http://127.0.0.1/', 'http://127.1/', 'http://2130706433/',
+    'http://0x7f.1/', 'http://0x7f000001/', 'http://0177.0.0.1/', 'http://127.0.0.1./', 'http://0/', 'http://0.0.0.0/', 'http://[::1]/', 'http://[0:0:0:0:0:0:0:1]/', 'http://[::ffff:127.0.0.1]/',
+    'http://[::ffff:7f00:1]/', 'http://[::127.0.0.1]/', 'http://169.254.169.254/latest/', 'http://[fe80::1]/', 'http://10.0.0.1/', 'http://172.16.5.4/', 'http://192.168.1.1/', 'http://[fd00::1]/', 'http://100.64.0.1/'];
+  const notNamed = LOCAL.flatMap((u) => [['open', u], ['tab', 'new', u]]).filter((c) => { const v = PV.peerVerdict(c); return v.ok || v.why !== PV.LOCAL_WHY; });
+  ok(notNamed.length === 0, `(2) THE ACCIDENT GUARD: ${LOCAL.length} addresses of this machine's own network — localhost and its forms; loopback, link-local and private literals dotted, as one number, hex, octal, short, with a trailing dot, upper case, IPv6 and its mapped and compatible forms — refused BY NAME on open and tab new («${PV.LOCAL_WHY}»)`, notNamed.map((c) => c.join(' ')));
+  const PUBLIC = ['https://shop.example.test/', 'http://8.8.8.8/', 'https://[2606:4700::1111]/', 'https://localhost.example.test/', 'https://my-localhost.test/'];
+  ok(PUBLIC.every((u) => takes(['open', u])), '(2) …a public address or a name that only LOOKS local is not refused — the guard judges the host as written, never by a guess', PUBLIC.filter((u) => !takes(['open', u])));
+  const EF = require(path.join(REPO, 'src/egress-fence.js')), AVM = require(path.join(REPO, 'src/address-verdict.js'));
+  ok(EF.addressVerdict === AVM.addressVerdict && /^const AV = require\('\.\/address-verdict\.js'\);/m.test(src('src/browser-peer-verbs.js')) && /AV\.addressVerdict\(h\)/.test(src('src/browser-peer-verbs.js')) && !/function addressVerdict\(/.test(src('src/browser-peer-verbs.js')) && !/function addressVerdict\(/.test(src('src/egress-fence.js')),
+    '(2) ONE judge: the egress fence\'s addressVerdict IS the address module\'s (the same function, not a copy), and the table calls that module — neither file holds a verdict of its own');
+  const kt = PV.peerVerdict(['keyboard', 'type', 'Control+v']), kp = PV.peerVerdict(['keyboard', 'press', 'Control+v']);
+  ok(kt.ok && !kp.ok && kp.why === PV.PASTE_WHY, '(3) `keyboard type Control+v` is WORDS (typed, never a chord — box row 2250: keyboard type logs an input, no keydown); `keyboard press Control+v` stays a paste refused by name', [kt, kp]);
+  const M3 = mutantCopies('peer-verbs-r7818', REPO);
+  try {
+    const s0 = src('src/browser-peer-verbs.js');
+    const noGuard = anchored(s0, "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : localHost(w) ? LOCAL_WHY : null;", "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : null;", 'r7818-no-guard');
+    const MG = M3.load('src/browser-peer-verbs.js', noGuard, 'r7818-no-guard');
+    const leak = LOCAL.filter((u) => MG.peerVerdict(['open', u]).ok);
+    ok(leak.length === LOCAL.length, `RED (the table without the guard): every one of the ${LOCAL.length} addresses is admitted again — the leg above reads each`, leak.length);
+  } finally { try { fs.rmSync(M3.dir, { recursive: true, force: true }); } catch { } }
 }
 
 console.log('RED — the product reading only the word after the verb lets a misplaced flag through');

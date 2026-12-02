@@ -14,9 +14,15 @@
  *   · NEVER: a script (eval, wait --fn), cookies, storage, state, network, clipboard, set, upload, download, pdf, screenshot (unit 2),
  *     batch, `fill --vault`, passkey, permission, answer, surfaces, site-reset, mouse, drag, console, errors, a path-shaped word.
  *
- * DARK in this commit: nothing calls it yet. PURE: imports only src/browser-verbs.js (PURE).
+ *   · 主开发 r7818 (row B-98ea commit 3): a FORM FIELD's VALUE never crosses (`get value` left the table — a browser may have
+ *     filled a saved sign-in into the field); an address whose host is THIS machine's own network (localhost, a loopback,
+ *     link-local or private literal, in every written form) is refused BY NAME — an ACCIDENT GUARD, no wall (a name that resolves
+ *     there, a redirect and a page's own request are outside a table's reach).
+ *
+ * DARK in this commit: nothing calls it yet. PURE: imports only src/browser-verbs.js and src/address-verdict.js (both PURE).
  */
 const BV = require('./browser-verbs.js');
+const AV = require('./address-verdict.js');   // r7818 (2): THE one list of non-public ranges — the egress fence's own (it re-exports it)
 
 /** browser-verbs' own flag predicate, word for word (scripts/test-browser-peer-verbs.mjs pins it to that file's line). */
 const isFlag = (t) => typeof t === 'string' && t.length > 1 && t[0] === '-';
@@ -37,7 +43,7 @@ const ROWS = Object.freeze({
   tab: { sub: { new: { args: [URL_] }, list: { args: [] } } },
   snapshot: { args: [], flags: { '-i': 0, '--interactive': 0, '-c': 0, '--compact': 0, '-d': 1, '--depth': 1, '-s': 1, '--selector': 1 } },
   read: { args: [] },
-  get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, value: { args: [SEL] }, attr: { args: [SEL, TEXT] }, title: { args: [] }, url: { args: [] }, count: { args: [SEL] } } },
+  get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] }, title: { args: [] }, url: { args: [] }, count: { args: [SEL] } } },
   is: { sub: { visible: { args: [SEL] }, enabled: { args: [SEL] }, checked: { args: [SEL] } } },
   click: { args: [SEL] }, dblclick: { args: [SEL] }, hover: { args: [SEL] }, focus: { args: [SEL] },
   check: { args: [SEL] }, uncheck: { args: [SEL] }, scrollintoview: { args: [SEL] },
@@ -65,6 +71,25 @@ const NEVER = Object.freeze({
   console: 'the page\'s console is not offered through a linked VibeSpace', errors: 'the page\'s console is not offered through a linked VibeSpace',
 });
 const NOT_OFFERED = 'not offered through a linked VibeSpace';
+/** 主开发 r7818 (1) — THE LAW: A LINKED ASKER NEVER READS THE VALUE OF A FORM FIELD. On a person's profile the browser fills a saved
+ *  sign-in into its fields; `get value` would hand it over, so it left the table and is refused BY NAME. (Which other reading row
+ *  carries a field's LIVE value on the real driver is measured — scripts/test-browser-peer-driver.mjs ④ — and each that can is closed.) */
+const FIELD_WHY = 'a form field\'s value is never read through a linked VibeSpace — the browser may have filled a saved sign-in into it';
+const GET_NEVER = Object.freeze({ value: FIELD_WHY });
+/** 主开发 r7818 (2) — THE ACCIDENT GUARD (whatever the owner rules on the fence): an address whose host, AS WRITTEN, is the holder
+ *  machine's own network is refused BY NAME — localhost and its forms, a loopback, link-local or private literal. The WHATWG
+ *  parser (Chrome's own) writes every IPv4 form (a single number, hex, octal, short, a trailing dot) as dotted and lowercases;
+ *  the literal is judged by THE one list (src/address-verdict.js, the egress fence's). NOT a wall: a name that resolves there, a
+ *  redirect and a page's own request are outside a table's reach. */
+const LOCAL_WHY = 'this browser runs on another person\'s machine — an address written as that machine\'s own network is refused here; it is a guard against an accident, not a wall (a name that leads there, a redirect or a page\'s own request is not stopped by it)';   // the owner, 2026-12-02 (主开发 r7874): say it true, refuse the plain cases
+function localHost(w) {
+  let u = null; try { u = new URL(w); } catch { return false; }
+  const h = String(u.hostname || '').replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+  if (!h) return false;
+  if (h === 'localhost' || h.endsWith('.localhost')) return true;
+  const literal = AV.v4n(h) != null || AV.v6groups(h) != null;
+  return literal && AV.addressVerdict(h) != null;
+}
 /** 主开发 r7748 (a) — THE LAW: A LINKED ASKER's COMMAND NEVER READS THE HOLDER MACHINE's CLIPBOARD; the clipboard is no part of what a
  *  profile's grant gives. The measure (scripts/test-browser-peer-driver.mjs ③, box row 2236) proved the driver NOT inert: `press
  *  Control+v` on the keeper's headed launch pasted the display's clipboard into the page. So every key word that PASTES is refused BY
@@ -73,6 +98,7 @@ const NOT_OFFERED = 'not offered through a linked VibeSpace';
  *  says WHY to the asker, and holds if the list ever grows.) */
 const PASTE_WHY = 'a paste is never sent through a linked VibeSpace — the clipboard of the machine that holds the browser is no part of a profile\'s grant';
 const KEY_VERBS = ['press', 'key', 'keydown', 'keyup', 'keyboard'];
+const TEXT_SUBS = ['type', 'inserttext'];   // r7818 (3): `keyboard type` puts WORDS in (box row 2250: an input, no keydown) — «Control+v» there is text, never a chord
 const PASTE_MOD = /^(?:control|ctrl|meta|cmd|command|super|os|controlormeta)$/;
 /** A key word (`Control+v`, `Shift+Insert`, `Meta+KeyV`) → true when it is a paste chord. */
 function pastes(word) {
@@ -87,7 +113,7 @@ const no = (why) => ({ ok: false, code: 'peer_verb_refused', why });
 /** ONE positional word against its kind → null (it fits) | why not. */
 function argWhy(kind, w) {
   if (PATHISH.test(w) && kind !== URL_) return `«${w.slice(0, 40)}» is shaped like a path or a local address`;
-  if (kind === URL_) return WEB_URL.test(w) ? null : 'only a web address (http or https) is opened through a linked VibeSpace';
+  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : localHost(w) ? LOCAL_WHY : null;
   if (kind === 'key') return KEY.test(w) ? null : `«${w.slice(0, 20)}» is not a key offered through a linked VibeSpace (one key, no modifier)`;
   return null;   // a selector, an @ref or a text: any word that is not a flag and not a path
 }
@@ -101,7 +127,7 @@ function peerVerdict(argv) {
   if (!argv.every((w) => typeof w === 'string' && w.length > 0 && w.length <= WORD_MAX && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(w))) return no('a word is empty, too long or carries a control character');
   const verb = argv[0];
   if (isFlag(verb)) return no('no flag stands before the verb of a linked command');
-  if (KEY_VERBS.includes(verb) && argv.slice(1).some(pastes)) return no(PASTE_WHY);   // r7748 (a): BY NAME, before the verb's own row (a held key's too)
+  if (KEY_VERBS.includes(verb) && !(verb === 'keyboard' && TEXT_SUBS.includes(argv[1])) && argv.slice(1).some(pastes)) return no(PASTE_WHY);   // r7748 (a): BY NAME, before the verb's own row (a held key's too)
   if (Object.prototype.hasOwnProperty.call(NEVER, verb)) return no(`\`${verb}\` — ${NEVER[verb]}`);
   let row = Object.prototype.hasOwnProperty.call(ROWS, verb) ? ROWS[verb] : null;
   if (!row) return no(`\`${verb.slice(0, 40)}\` is ${NOT_OFFERED}`);
@@ -133,6 +159,7 @@ function peerVerdict(argv) {
       continue;
     }
     if (row.sub && sub === null) {
+      if (verb === 'get' && Object.prototype.hasOwnProperty.call(GET_NEVER, w)) return no(GET_NEVER[w]);   // r7818 (1): BY NAME
       if (!Object.prototype.hasOwnProperty.call(row.sub, w)) return no(`\`${verb} ${w.slice(0, 30)}\` is ${NOT_OFFERED}`);
       sub = w; flags = row.sub[w].flags || {};
       continue;
@@ -158,4 +185,4 @@ function peerVerdict(argv) {
 /** Every verb the table offers (the asking side states it; the profile's side answers it at the pair). */
 const offeredVerbs = () => Object.keys(ROWS);
 
-module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, peerVerdict, offeredVerbs, isFlag };
+module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, localHost, peerVerdict, offeredVerbs, isFlag };

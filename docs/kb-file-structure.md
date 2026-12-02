@@ -2159,6 +2159,7 @@ docs/
   screenshot-helper.js — JS sanitizer for privacy-safe screenshots
   screenshots/         — Documentation screenshots (overview, sidebar, settings, grid)
 src/egress-fence.js — SHARED THE EGRESS FENCE for an OWNER-CONFIGURED address (lane webhook-l1-server): addressVerdict (lifted from app-manifest), urlVerdict, fenceFetch = resolve ONCE, judge every answer, pin the socket, no 3xx, 10 s, ≤ 64 KiB, lost vs refused
+src/address-verdict.js — PURE THE ADDRESS VERDICT (row B-98ea commit 3): v4n, v6groups, addressVerdict — lifted word for word from src/egress-fence.js (which re-exports it); ONE list for the fence and the peer command table
 src/lib/channel-webhook.js — UI THE WEBHOOK OWNER DIALOGS (lane webhook-l2-ui): showNewPathDialog (the wizard), showCallersDialog (register / rotate / revoke / delivery, live by broadcast), showTokenOnce (the one token draw), showSendToCallersDialog, showPairCodeOnce / showJoinDialog (pairing)
 src/lib/webhook-view.js — UI-PURE THE WEBHOOK OWNER WORDS (lane webhook-l2-ui, DOM-free): offersPaths (pushTransport http-inbound), accountSectionOrder, slugText (the server's slugProblem), callerRow (no token), pickerRows, budgetText, replyToText, sendOutcomes, joinWhyText + the pairing words
 scripts/test-webhook-section-place.mjs — lane webhook-section-place gate (heavy, chrome, 14): the REAL Channels panel iife over a stub HTTP server — Webhook LAST after two user accounts, New path… on its head row (rects, a real press that never folds, the menu's first row), desk + phone + 2 CONTROLs

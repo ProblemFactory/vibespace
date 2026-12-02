@@ -26,7 +26,7 @@ export async function keeperLaunch({ kk, profileId, browserKey }) {
 export const RUN_ROWS = (origin) => [
     ['open', ['open', `${origin}/page`], null], ['tab new', ['tab', 'new', `${origin}/next`], null], ['tab list', ['tab', 'list'], null],
     ['open (back on the page)', ['open', `${origin}/page`], null], ['snapshot', ['snapshot', '-i'], null], ['read', ['read'], null],
-    ['get text', ['get', 'text', '#a'], null], ['get html', ['get', 'html', '#a'], null], ['get value', ['get', 'value', '#f'], null],
+    ['get text', ['get', 'text', '#a'], null], ['get html', ['get', 'html', '#a'], null],
     ['get attr', ['get', 'attr', '#f', 'id'], null], ['get title', ['get', 'title'], null], ['get url', ['get', 'url'], null], ['get count', ['get', 'count', 'div'], null],
     ['is visible', ['is', 'visible', '#a'], null], ['is enabled', ['is', 'enabled', '#f'], null], ['is checked', ['is', 'checked', '#chk'], null],
     ['click', ['click', '#b'], ['click', 'b']], ['dblclick', ['dblclick', '#b'], ['dblclick', 'b']], ['hover', ['hover', '#a'], ['mouseover', 'a']], ['focus', ['focus', '#f'], ['focusin', 'f']],
@@ -35,6 +35,22 @@ export const RUN_ROWS = (origin) => [
     ['press', ['press', 'Enter'], ['keydown', 'f']], ['keyboard type', ['keyboard', 'type', 'k'], ['input', 'f']],   // r7748 (c): box row 2236 — the driver answered «typed» and the page logged NO keydown: the word is judged by what lands (its input on the focused field)
     ['wait', ['wait', '300'], null], ['wait --text', ['wait', '--text', 'Ready'], null], ['wait --load', ['wait', '--load', 'load'], null],
     ['back', ['back'], null], ['forward', ['forward'], null], ['reload', ['reload'], null],
+];
+/** 主开发 r7818 (3): EVERY flag the table carries, driven on the real driver and judged by its OWN fact (the heavy suite's ① (c));
+ *  the fast twin pins that this set is the table's whole flag set. [name, argv, the fact's kind] */
+export const FLAG_ROWS = [
+    ['snapshot -i', ['snapshot', '-i'], 'interactive'], ['snapshot --interactive', ['snapshot', '--interactive'], 'interactive'],
+    ['snapshot -c', ['snapshot', '-c'], 'compact'], ['snapshot --compact', ['snapshot', '--compact'], 'compact'],
+    ['snapshot -d 1', ['snapshot', '-d', '1'], 'depth'], ['snapshot --depth 1', ['snapshot', '--depth', '1'], 'depth'],
+    ['snapshot -s #a', ['snapshot', '-s', '#a'], 'scoped'], ['snapshot --selector #a', ['snapshot', '--selector', '#a'], 'scoped'],
+    ['wait --text Ready', ['wait', '--text', 'Ready'], 'text'], ['wait --url **/page', ['wait', '--url', '**/page'], 'url'], ['wait --load load', ['wait', '--load', 'load'], 'load'],
+];
+/** 主开发 r7818 (1): every READING row the table admits, measured on a FILLED field (a text field and a password field of the suite's
+ *  own page): does its answer carry the field's LIVE value? [name, argv] */
+export const READ_ROWS = [
+    ['get text #f', ['get', 'text', '#f']], ['get text body', ['get', 'text', 'body']], ['get html #f', ['get', 'html', '#f']], ['get html #pw', ['get', 'html', '#pw']],
+    ['get html body', ['get', 'html', 'body']], ['get attr #f value', ['get', 'attr', '#f', 'value']], ['get attr #pw value', ['get', 'attr', '#pw', 'value']],
+    ['read', ['read']], ['snapshot', ['snapshot']], ['snapshot -i', ['snapshot', '-i']], ['get title', ['get', 'title']], ['get url', ['get', 'url']],
 ];
 /** A driver call's reply as both suites read it — every field the legs read is there, whatever the call did. */
 export const driverReply = (err, out, er) => { let json = null; try { json = JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { json = null; } return { ok: !err && !(json && json.success === false), json, out: String(out || ''), err: String(er || '') }; };

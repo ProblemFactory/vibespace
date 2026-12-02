@@ -171,6 +171,7 @@ const HELPERS = Object.freeze([
   ['src/server/hub-tmp.js', 'a path helper: the hub’s own folder under the temp folder, made and judged per call, and its age sweep run unawaited (fs handed in, nothing kept)'],
   ['src/safe-fetch.js', 'one request to a non-vendor URL with its decoding belt; nothing kept between calls'],
   ['src/egress-fence.js', 'the address verdict and one fenced request to an owner-configured address; nothing kept between calls'],
+  ['src/address-verdict.js', 'PURE, imports nothing: the non-public address ranges the egress fence and the linked VibeSpace command table share (row B-98ea commit 3)'],
   ['src/cache-bounds.js', 'PURE: no fs, no clock, nothing at module level — the ceilings, and eviction and slab classes acting on the map or slab their CALLER owns'],
   ['src/fixture-guard.js', 'PURE: the one declaration of what a test fixture looks like'],
   ['src/client-swap-step.js', 'PURE, imports nothing: the client-swap rule (what was said, the client in force, who must act → the act) the channel accounts and the storage mounts share'],

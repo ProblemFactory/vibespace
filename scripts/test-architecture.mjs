@@ -218,8 +218,9 @@ const PURE = new Set(['src/read-stood-whole.js' /* r7522 (lane card-door-in-chat
   // the child env and (r3) the config rule; imports nothing, shipped beside the CLI to hosts
   'src/browser-verbs.js',
   // row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919): a linked VibeSpace's PURE halves — the verb allow-list (imports only
-  // browser-verbs) and the link's code / pair / ask verdicts with their words (imports only grant-model and the verb table)
+  // browser-verbs and the address verdict) and the link's code / pair / ask verdicts with their words (imports only grant-model and the verb table)
   'src/browser-peer-verbs.js', 'src/peer-link.js',
+  'src/address-verdict.js', // row B-98ea commit 3 (主开发 r7818 (2)): the egress fence's own addressVerdict lifted word for word — ONE list for the fence and the peer table
   // AGENT BROWSER P4 second half (design §7.4/§7.5/§7.6): the live backend SWITCH and the
   // key-consumer half as DECISIONS — version ladder, seats in three states, the six rows'
   // vendor env / launch args / derived test host, site hints, the blocked claim, the gate

@@ -80,7 +80,7 @@ console.log('§1 PURE — the door\'s verdicts (src/webhook-auth.js) and the egr
   const fam = ['64:ff9b:1::7f00:1', '2002:7f00:1::1', '2001:0:7f00:1::1', '2001:0:808:808::80ff:fffe', '::ffff:0:7f00:1', '::ffff:0:a00:1'];
   ok(verdictOf(fam.every((a) => EF.addressVerdict(a) !== null)), '#15 the four other embedded-IPv4 families are refused (local NAT64 /48, 6to4 of 127.0.0.1, Teredo server 127.0.0.1 / client 127.0.0.1, SIIT of 127.0.0.1 / 10.0.0.1)', fam.map((a) => [a, EF.addressVerdict(a)]));
   ok(EF.addressVerdict('2002:808:808::1') === null && EF.addressVerdict('2001:0:808:808::f7f7:f7f7') === null && EF.addressVerdict('::ffff:0:808:808') === null, '#15 control: the same families around a PUBLIC IPv4 (8.8.8.8) pass — the embedded address is judged, not the prefix');
-  const MF = mutant('src/egress-fence.js', [["  if (g[0] === 0x2002) return addressVerdict(embedded(g[1], g[2]));", '  if (false) return null;']]);
+  const MF = mutant('src/address-verdict.js', [["  if (g[0] === 0x2002) return addressVerdict(embedded(g[1], g[2]));", '  if (false) return null;']]);   // the verdict lives there since row B-98ea commit 3 (moved word for word; the fence re-exports it)
   ok(MF.addressVerdict('2002:7f00:1::1') === null, '#15 RED CONTROL: without the 6to4 row the fence lets 2002:7f00:1::1 (127.0.0.1) through');
 }
 
