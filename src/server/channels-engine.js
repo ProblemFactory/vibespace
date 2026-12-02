@@ -5753,6 +5753,7 @@ function create(deps = {}) {
     // account — a disconnect or a removal forgets it, file and all (a later sign-in may be someone else)
     if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
     if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
+    if (why === 'removed') autoForget(id);   // B-5ab4 unit 2 (r7503 (2)): nothing of the fetch by itself stays of a removed account
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
     if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }   // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): the first screen's kept heads and the per-account sums of a removed account go too — read over live accounts only, never kept
     if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)
@@ -6445,6 +6446,9 @@ function create(deps = {}) {
   const autoQOf = (id) => { let q = autoQ.get(id); if (!q) { q = []; autoQ.set(id, q); } return q; };
   const autoAsideOf = (id) => { let a = autoAside.get(id); if (!a) { a = []; autoAside.set(id, a); } return a; };
   const autoRecOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
+  /** r7503 (2): A REMOVED ACCOUNT leaves nothing of the fetch by itself in memory — its one queue object, its aside, its worker's
+   *  state, its file in flight and its tally (dropLive's «removed» road; a switched-off account keeps its queue for a re-enable) */
+  function autoForget(id) { for (const m of [autoQ, autoAside, autoSt, autoInflight, autoTally, autoTallyIn]) m.delete(id); autoTallyFirst.delete(id); keepForeignSaid.delete(id); }
   const keepForeignSaid = new Set();
   /** r7334 / r7336: THE ONE DOOR to an account's keep state (rec.autoKeep) — the state READ at this moment, the PURE reducer's answer
    *  (src/attachment-auto.js keepStep) written back; no caller keeps a copy across a wait. A state of another version reads as none:
@@ -6530,7 +6534,7 @@ function create(deps = {}) {
     for (;;) {
       if (stopped) return;
       // r7437 (1): EVERY TURN OF THIS LOOP EITHER AWAITS OR LEAVES — an account that is switched off or gone is not READY (its one queue
-      // object stays for a re-enable; enabling it runs its sync, whose append kicks this worker), so no turn reaches «continue» before a wait
+      // object stays for a re-enable; the re-enable itself kicks this worker, r7503 (3)), so no turn reaches «continue» before a wait
       const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });
       if (!ready.length) { const waits = [...autoSt.values()].flatMap((x) => [x.slowUntil, x.lowUntil]).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
       for (const id of ready) {
@@ -6558,11 +6562,21 @@ function create(deps = {}) {
         pick.list.splice(i, 1);
         autoInflight.set(id, pick.item);   // r7437 (2): IN FLIGHT — in the shadow until its end is folded (the span stands: no write here)
         const said2 = autoCardKey(id);
-        try { await autoOne(rec, pick.item, st); } finally { autoInflight.delete(id); }
+        try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); }   // r7503 (1): a throw folds too
         if (!stopped && autoCardKey(id) !== said2) notify([]);   // waiting on the vendor, the disk's stop, or their end: pushed when the card's words change
         autoShadow(rec);   // its END folded (kept, a find, a retry, back in the queue or aside): the shadow written once, if it changed
       }
     }
+  }
+  /** r7503 (1): A THROW INSIDE THE FOLD (a store read that REJECTS, not a refusal answered) never leaves a file in nothing: it is counted
+   *  as a failure by itself (its find, when the record can be written) and owes its place as a retry; the shadow follows its end */
+  async function autoThrew(rec, it, e0) {
+    log.warn(`[channels] ${rec.id}: a fetch by itself threw (${(e0 && (e0.code || e0.message)) || e0}) — counted as a failure, owed again at the next arrival`);
+    const spec = { account: rec.id, kind: rec.kind, conv: it.conv, msg: it.msg, msgAt: it.msgAt, att: it.att };
+    const record = store.files ? await Promise.resolve(store.files.recordOf(spec)).catch(() => null) : null;   // the store may be what threw: counted from nothing then
+    const k = AA.keepRead(rec.autoKeep), f = AA.failFind(record && record.over, k ? k.round : 0, AA.boundOf(autoSetting()), now(), { stated: it.stated });
+    await autoMark(spec, f);
+    if (!f.over.stopped) keepEvent(rec, { t: 'fail', at: it.msgAt });
   }
   async function autoMark(spec, find) { try { if (store.files) await store.files.mark(spec, find); } catch (e0) { log.warn(`[channels] ${spec.account}/${spec.conv}: a fetch-by-itself find could not be written (${e0 && e0.message}) — it is judged again`); } }
   async function autoOne(rec, it, st) {
@@ -6598,6 +6612,8 @@ function create(deps = {}) {
       if (!f.over.stopped) aside.push({ ...it, need: Math.max(Number(it.stated) || 0, Number(f.over.received) + 1) });
       return;
     }
+    // r7503 (4): the account switched OFF between the pick and its fetch — not a try: the file goes back to the head of its queue (kept for a re-enable)
+    if (code === 'disabled') { autoQOf(rec.id).unshift(it); return; }
     // the vendor's «slow down», its back-off, the share or the minute's budget: obeyed for its stated time, the file back at the head of the
     // LIVE queue object
     if (['rate-limited', 'backoff', 'vendor-budget', 'background-share', 'budget'].includes(code)) { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 60) * 1000; autoQOf(rec.id).unshift(it); return; }
@@ -11229,6 +11245,7 @@ function create(deps = {}) {
     clientSwapCheck,   // B-166e part 2 (1): a re-authorize / a connect under a company preset recounts its key's client-swap item
     judgedRoadFor,   // lane judged-watch-state: the watch answers' judged-road line (channels-access)
     CG,              // lane grants-unify: the channel doors' rows (src/server/channels-grants.js)
+    autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)
     get stopped() { return stopped; },
     get timer() { return timer; },
   };

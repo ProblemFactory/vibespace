@@ -519,6 +519,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const R = await rig(`n1-${tag}`, files6, { E0, streamed: true, seams: OPEN, pager: { limit0: 2, holdAt: 2, hold } });
     const f5 = () => R.W.calls.filter((x) => x === 'f5').length;
     await settle(() => R.W.pages >= 2 && f5() >= 1 && new Set(R.W.calls).size >= 6);   // every file asked once (f5 failed); the pass's 2nd page HELD
+    await settle(() => !!(keepNow(R) || {}).retry);   // the premise as a FACT: f5's failure folded into its retry before the arrival (its vendor call alone is not its end)
     R.W.recs.push({ vendorId: 'm9', at: Date.UTC(2026, 10, 30, 12, 0, 9), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 'later', attachments: [] });
     await R.eng.pass('pics', { force: true });   // an ARRIVAL during the held page: the retry folds into what is owed
     const owedDuring = keepNow(R) && keepNow(R).owed;
@@ -552,7 +553,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(JSON.stringify(m3.files) === '["f0","f1","f2"]', 'r7334 N3: ONE queue object — the files handed while the first is in flight stay in the object the worker takes from: all three fetched', m3);
   const m3r = await n3Scene(copyOf([
     ['    const q = AA.enqueueInto(autoQOf(adapterId), items, autoQMax);\n', '    const q0 = autoQOf(adapterId).slice(); const q = AA.enqueueInto(q0, items, autoQMax); autoQ.set(adapterId, q0);\n'],
-    ['        try { await autoOne(rec, pick.item, st); } finally { autoInflight.delete(id); }\n', '        try { await autoOne(rec, pick.item, st); } finally { autoInflight.delete(id); } if (!pick.list.length) autoQ.delete(id);\n'],
+    ['        try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); }   // r7503 (1): a throw folds too\n', '        try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); } if (!pick.list.length) autoQ.delete(id);\n'],
   ], 'the queue replaced'), 'red', { red: true });
   ok(m3r.files.length < 3, 'RED (this tip: the queue REPLACED at an enqueue, the runner deleting the new one when its old one empties): the files handed meanwhile are dropped', m3r);
   // r7334 N2 — A FAILING FILE: counted, folded only at an ARRIVAL, three by itself and it waits for a person (its tile says so)
@@ -647,6 +648,82 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(JSON.stringify(as1.order) === '["f0","f1"]' && as1.f1 === 2 && as1.f0 === 1 && as1.aside === 1, 'r7437 (7): the aside\'s SMALLEST need is asked first — the 1 MB cut\'s one more try goes with 2 MB of room, the 3 MB cut (the head) still held', as1);
   const as2 = await asideScene(copyOf([["          const item = list === autoQOf(id) ? list[0] : AA.asidePick(list);\n", "          const item = list[0];\n"]], 'the aside\'s head only'), 'red', { red: true });
   ok(JSON.stringify(as2.order) === '["f0","f1"]' && as2.f1 === 1, 'RED (this tip: the aside\'s head only): the held head stops the smaller entry behind it, though there is room for it', as2);
+  // r7503 (1) — A THROW INSIDE THE FOLD: the kept files' door's read REJECTS (a store that does not answer) for a fetch by itself — the file
+  // is counted as a failure by itself and owed as a retry (its place): never a file in nothing
+  const throwScene = async (E0, tag) => {
+    const warns = [];
+    const R = await rig(`throw-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, seams: OPEN, pass: false, autoKeep: DONE, warns });
+    const g0 = R.eng.store.files.get; let thrown = 0;
+    R.eng.store.files.get = async (...a) => { if (!thrown) { thrown++; throw Object.assign(new Error('EIO: a placed failed read (the leg)'), { code: 'EIO' }); } return g0(...a); };
+    await R.eng.pass('pics', { force: true });
+    await settle(() => thrown === 1 && (!!(keepNow(R) || {}).retry || warns.some((w) => /the fetch by itself stopped/.test(w))));   // folded — or (the red's own fact) the worker left by the throw
+    await sleep(60);
+    R.eng.store.files.get = g0;
+    const k = keepNow(R), r1 = await R.eng.store.files.recordOf(SPEC0);
+    const out = { thrown, retry: k && k.retry, queued: R.eng.autoView('pics').queued, over: r1 && r1.over, calls: R.W.calls.length };
+    stop(R);
+    return out;
+  };
+  const th1 = await throwScene(ENG, 'own');
+  ok(th1.thrown === 1 && th1.retry && th1.retry.from === SPEC0.msgAt && th1.over && th1.over.by === 'failures' && th1.over.n === 1 && !th1.over.stopped && th1.calls === 0,
+    'r7503 (1): a THROW inside the fold (the kept files\' read rejected) is counted as a failure by itself and owes its place as a retry — the file is never in nothing', th1);
+  const th2 = await throwScene(copyOf([["        try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); }   // r7503 (1): a throw folds too\n", "        try { await autoOne(rec, pick.item, st); } finally { autoInflight.delete(id); }\n"]], 'the throw not folded'), 'red');
+  ok(th2.thrown === 1 && !th2.retry && !th2.over && th2.queued === 0, 'RED (this tip: the throw leaves the worker): the picked file has no find, no retry, no queue — in nothing', th2);
+  // r7503 (2) — A REMOVED ACCOUNT leaves nothing of the fetch by itself in memory (its own removal door)
+  const removeScene = async (E0, tag) => {
+    const R = await rig(`remove-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0 });   // the seams HOLD: the file queued, the account paused
+    await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.queued === 1); });
+    let removed = null; try { removed = await R.eng.remove('pics'); } catch (e) { removed = { error: String(e && e.message) }; }
+    const v = R.eng.autoView('pics');
+    const out = { removed: !!(removed && removed.removed), err: removed && removed.error, queued: v.queued, aside: v.aside, paused: v.paused };
+    stop(R);
+    return out;
+  };
+  const rm1 = await removeScene(ENG, 'own');
+  ok(rm1.removed && rm1.queued === 0 && rm1.aside === 0 && rm1.paused === null, 'r7503 (2): a REMOVED account leaves nothing of the fetch by itself — no queue, no aside, no worker state', rm1);
+  const rm2 = await removeScene(copyOf([["    if (why === 'removed') autoForget(id);   // B-5ab4 unit 2 (r7503 (2)): nothing of the fetch by itself stays of a removed account\n", '']], 'the removal keeps the queue'), 'red');
+  ok(rm2.removed && rm2.queued === 1 && !!rm2.paused, 'RED (this tip): the removed account\'s queue and worker state stay in memory', rm2);
+  // r7503 (3) — THE RE-ENABLE KICKS THE WORKER: queued under a held floor, switched off; the floor gives room, the wait long past, NO
+  // message arrives; switched on again — the kept queue goes on at once
+  const reEnableScene = async (E0, tag) => {
+    const clock = { skew: 0 }, box = { hold: true };
+    const R = await rig(`reenable-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, clock, seams: { floorHold: async () => (box.hold ? { why: 'unread' } : null), share: () => null } });
+    await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.queued === 1); });
+    await R.eng.setEnabled('pics', false);
+    box.hold = false; clock.skew += 3600e3;
+    await R.eng.setEnabled('pics', true);
+    await settle(() => R.W.calls.length >= 1, 400);
+    const out = { calls: R.W.calls.length, queued: R.eng.autoView('pics').queued };
+    stop(R);
+    return out;
+  };
+  const re1 = await reEnableScene(ENG, 'own');
+  ok(re1.calls === 1 && re1.queued === 0, 'r7503 (3): the RE-ENABLE itself kicks the worker — the account\'s kept queue is fetched with no new message', re1);
+  const re2 = await reEnableScene(copyOf([["    autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)\n", '']], 'no kick at the re-enable'), 'red');
+  ok(re2.calls === 0 && re2.queued === 1, 'RED (this tip): a re-enabled account with no new message keeps its queue idle', re2);
+  // r7503 (4) — «DISABLED» BETWEEN A PICK AND ITS FETCH IS NOT A TRY: the worker's read of the file's record is held, the account switched
+  // off meanwhile; the door answers «disabled» — the file goes back to its queue, no failure counted
+  const offPickScene = async (E0, tag) => {
+    const R = await rig(`offpick-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, seams: OPEN, pass: false, autoKeep: DONE });
+    let release = null, hit = 0; const held = new Promise((r) => { release = r; });
+    const r0 = R.eng.store.files.recordOf;
+    R.eng.store.files.recordOf = async (...a) => { if (!hit++) await held; return r0(...a); };   // the file PICKED; its fetch not yet asked
+    await R.eng.pass('pics', { force: true });
+    await settle(() => hit >= 1);
+    await R.eng.setEnabled('pics', false);
+    release();
+    await settle(() => R.eng.autoView('pics').queued === 1 || !!(keepNow(R) || {}).retry, 800);   // back in its queue — or (the red's own fact) a retry owed
+    await sleep(40);
+    R.eng.store.files.recordOf = r0;
+    const r1 = await r0(SPEC0);
+    const out = { queued: R.eng.autoView('pics').queued, over: r1 && r1.over, retry: (keepNow(R) || {}).retry || null, calls: R.W.calls.length };
+    stop(R);
+    return out;
+  };
+  const op1 = await offPickScene(ENG, 'own');
+  ok(op1.queued === 1 && !op1.over && op1.retry === null && op1.calls === 0, 'r7503 (4): switched OFF between its pick and its fetch, the file goes back to its queue — not one of its three tries', op1);
+  const op2 = await offPickScene(copyOf([["    if (code === 'disabled') { autoQOf(rec.id).unshift(it); return; }\n", '']], 'disabled counted'), 'red');
+  ok(op2.over && op2.over.by === 'failures' && op2.over.n === 1, 'RED (this tip): the «disabled» answer is counted as a failure by itself — a try spent on a switch', op2);
   // r7336 (1) — A STATE OF ANOTHER VERSION: read as none, the whole history owed once, SAID once in the journal
   const foreign = async () => {
     const warns = [];
@@ -837,8 +914,10 @@ console.log('⑧ THE CARD\'s KEPT LINE and A TILE\'s «LARGER THAN THE SIZE» (r
   ok(over(O200) === 'Larger than 200 MB — fetched when you open it' && over({ over: { by: 'cut', bytes: 2049 * MB, size: 2048 * MB, at: 1 } }) === 'Larger than 2 GB — fetched when you open it' && over({ over: { by: 'cut', bytes: 9, at: 1 } }) === 'Larger than the size fetched by itself — fetched when you open it',
     'a tile found larger than the size: the size it was found under (keptState.over.size), never today\'s setting', [over(O200)]);
   const STOP150 = { over: { by: 'failures', n: 2, tries: 1, stopped: true, bytes: 150 * MB, size: 200 * MB, max: 100 * MB, at: 1 } };
-  ok(over(STOP150) === 'Larger than 100 MB — more than this connection can fetch' && over({ over: { ...STOP150.over, max: undefined } }) === 'Not fetched by itself (it failed 3 times) — fetched when you open it' && over({ over: { by: 'disk', stopped: true, received: 120 * MB, tries: 2, max: 100 * MB, at: 1 } }) === 'Larger than 100 MB — more than this connection can fetch' && over({ over: { ...STOP150.over, stopped: false } }) === '',
-    'r7437 (7): THE SIZE CHECK FIRST — a stopped find of tries by itself whose known size (its stated length, or what a cut received) is over a BOUNDED open says «more than this connection can fetch», never «fetched when you open it»; unbounded, its words count the file\'s ONE total (2 failures + 1 cut = 3)', [over(STOP150)]);
+  ok(over(STOP150) === 'Larger than 100 MB — more than this connection can fetch' && over({ over: { ...STOP150.over, max: undefined } }) === 'Not fetched by itself (it was tried 3 times) — fetched when you open it' && over({ over: { by: 'failures', n: 3, tries: 0, stopped: true, at: 1 } }) === 'Not fetched by itself (it failed 3 times) — fetched when you open it' && over({ over: { by: 'disk', stopped: true, received: 120 * MB, tries: 2, max: 100 * MB, at: 1 } }) === 'Larger than 100 MB — more than this connection can fetch' && over({ over: { ...STOP150.over, stopped: false } }) === '',
+    'r7437 (7): THE SIZE CHECK FIRST — a stopped find of tries by itself whose known size (its stated length, or what a cut received) is over a BOUNDED open says «more than this connection can fetch», never «fetched when you open it»; unbounded, its words count the file\'s ONE total and say what they count (r7503: 2 failures + 1 cut = «tried 3 times»; 3 failures = «failed 3 times»)', [over(STOP150)]);
+  const CCW = MUT.load('src/channel-caps.js', anchored(fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8'), "(num(o.tries) > 0 ? t('Not fetched by itself (it was tried {n} times) — fetched when you open it', { n: num(o.n) + num(o.tries) }) : t('Not fetched by itself (it failed {n} times) — fetched when you open it', { n: num(o.n) || 3 }))", "t('Not fetched by itself (it failed {n} times) — fetched when you open it', { n: (num(o.n) + num(o.tries)) || 3 })", 'every try a failure'), 'caps-words');
+  ok(CCW.overSizeText({ over: { ...STOP150.over, max: undefined } }) === 'Not fetched by itself (it failed 3 times) — fetched when you open it', 'RED (this tip): a low disk\'s cut counted as a failure in the words — «failed 3 times» for two failures and a cut');
   const CCR = MUT.load('src/channel-caps.js', anchored(fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8'), "  if ((o.by === 'failures' || o.by === 'disk') && !o.stopped) return '';\n", "  if (o.by === 'failures' || o.by === 'disk') return !o.stopped ? '' : o.by === 'failures' ? t('Not fetched by itself (it failed {n} times) — fetched when you open it', { n: num(o.n) || 3 }) : t('Not fetched by itself (the disk was low) — fetched when you open it');\n", 'the words before the size check'), 'caps-order');
   ok(CCR.overSizeText(STOP150) === 'Not fetched by itself (it failed 2 times) — fetched when you open it', 'RED (this tip: the tries\' words before the size check): a 150 MB file the open refuses is promised «fetched when you open it»', CCR.overSizeText(STOP150));
   ok([null, {}, { over: null }, { ...O200, kept: { bytes: 9, at: 2 } }, { ...O200, gone: { status: 404, at: 2 } }].every((k) => over(k) === ''), 'no such word once the file is kept (a person\'s open fetched it), when its platform no longer serves it (unit 1\'s own word), or with no find');

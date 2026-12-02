@@ -39,6 +39,7 @@ function create(engineCtx) {
     accountGrainOf, patternsOf, convGrainOf, honestyLineFor, notifyOutbox,
     CG,   // lane grants-unify: the channel doors' rows in THE grants store (src/server/channels-grants.js)
     userTodos, INBOX_KEY, INBOX_SOURCE, RESOLVED_BY, i18nKey,   // B-8edd: a landed sign-in nobody connected is a For-you item
+    autoKick,   // B-5ab4 unit 2 (r7503 (3)): the fetch by itself's worker — kicked at a re-enable
   } = engineCtx;
   /** THIS ACCOUNT'S CLIENT, as the resolver shape every adapter already
    *  reads (`{source, values, missing, why, whyCode, credentialKey, …}`):
@@ -1553,6 +1554,7 @@ function create(engineCtx) {
     // finish, paced, after the owner disabled it), the pass in flight ends at its next step, the lane is disarmed with it
     if (!enabled) dropLive(rec.id, 'disabled');
     else if (engineCtx.timer) syncPushLanes().catch(() => {});
+    if (enabled) autoKick();   // B-5ab4 unit 2 (r7503 (3)): a re-enabled account's kept queue goes on at once
     clientSwapCheck().catch(() => {});   // B-166e part 2 (1): a disabled account is not counted on its preset's old client
     notify([]);
     return { ok: true, enabled: !!enabled };
