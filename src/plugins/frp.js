@@ -64,7 +64,8 @@ function unprovenRunOf(run, pid, verdictOf, { by = '', sameBy = null, wanted = f
   if (!pid) return false;
   if (!run || !run.pid) return !!wanted;
   if (run.pid !== pid) return false;
-  if (run.by && by && !(sameBy ? sameBy(run.by, by) : run.by === by)) return false;
+  const ownFolder = !run.by || !by || (sameBy ? sameBy(run.by, by) : run.by === by);   // another data folder's run is another instance's
+  if (!ownFolder) return false;
   return !ownRunOf(run, pid, verdictOf, { by, sameBy });
 }
 
