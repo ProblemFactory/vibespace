@@ -86,7 +86,7 @@ export const CENSUS = [
   ['browser-replay-window.js', 'tabindex', 'widget', 'the replay window (← → Home End Space)'],
   ['browser-trace-view.js', 'input', 'control', 'the actions pane\'s "show page-size changes" checkbox (fitsToggle; the panel\'s record switches became ⋯ menu check rows — design 015)'],
   // browser-who-dialog.js's "Who can use it" radios (control) left with lane everyone-principal (one picker; its search box is principal-picker.js's)
-  ['browser-who-dialog.js', 'input', 'text+control', 'row B-98ea lane A: the linked section — the one-time code (a read-only text box the owner copies) and a linked VibeSpace\'s tick (a checkbox per link: the profile\'s grant to it)'],
+  ['browser-who-dialog.js', 'input', 'text+control', 'row B-98ea lane A: the linked section — the name the other VibeSpace sees (a text box the owner types, r7319 M5), the one-time code (a read-only text box the owner copies) and a linked VibeSpace\'s tick (a checkbox per link: the profile\'s grant to it)'],
   ['browser-window.js', 'input', 'text', 'the Web view\'s URL bar'],
   ['browser-window.js', 'iframe', 'frame', 'the Web view\'s page'],
   ['channel-filter-editor.js', 'input', 'text+control', 'the filter\'s fields, its radios'],

@@ -22,11 +22,29 @@ const LIMITS = Object.freeze({ commandMs: 60000, asksPerMinute: 120, leasesPerLi
  * @param keeper      the browser keeper (or a getter): End link detaches the link's holders' leases
  * @param authEnabled () => true when an owner signs in to this VibeSpace
  * @param address     () => this VibeSpace's address others reach (src/server/instance-url.js url()), or null
+ * @param grants      the grants store (or a getter): End link drops the ended link's entries from every profile's row through it
  */
-function create({ engine, door, keeper, authEnabled = () => false, address = () => null, serverSetting = () => undefined, now = () => Date.now(), log = console } = {}) {
+function create({ engine, door, keeper, grants = () => null, authEnabled = () => false, address = () => null, serverSetting = () => undefined, now = () => Date.now(), log = console } = {}) {
   const router = express.Router();
   const gate = WA.createIpGate();
   const K = () => (typeof keeper === 'function' ? keeper() : keeper);
+  const G = () => (typeof grants === 'function' ? grants() : grants);
+  /** 主开发 r7319 M2: an ended link's {kind:'peer'} entry leaves EVERY profile's row, through the grants store's ONE writer, in ONE write
+   *  (all or nothing) — so no row keeps a link that no longer stands (the store would refuse every later Save of it) */
+  function dropLinkRows(linkId) {
+    const g = G();
+    if (!g || typeof g.rowsOfDoor !== 'function' || typeof g.setMany !== 'function') return { ok: true, rows: 0 };
+    const isIt = (x) => !!x && x.kind === 'peer' && x.peer === linkId;
+    const list = [];
+    for (const r of g.rowsOfDoor('browser-profile') || []) {
+      const to = Array.isArray(r && r.to) ? r.to : [];
+      if (!to.some(isIt)) continue;
+      list.push({ door: 'browser-profile', resource: r.resource, to: to.filter((x) => !isIt(x)), except: Array.isArray(r.except) ? r.except : [], ...(r.rule !== undefined ? { rule: r.rule } : {}), ...(r.blocks !== undefined ? { blocks: r.blocks } : {}) });
+    }
+    if (!list.length) return { ok: true, rows: 0 };
+    const w = g.setMany(list, 'user');
+    return w && w.ok ? { ok: true, rows: list.length } : { ok: false, rows: 0, code: (w && w.code) || 'not_written', error: (w && w.error) || 'the rows could not be written' };
+  }
   const addrOf = (req) => WA.clientIp(req.socket && req.socket.remoteAddress, req.headers['x-forwarded-for'], serverSetting('webhook.trustProxyHops'));
   const OPEN = { ok: false, code: 'open_instance', error: 'this VibeSpace runs with no sign-in — no linked VibeSpace may use anything here until its owner turns sign-in on' };
   const UNKNOWN = { error: 'unauthorized', code: 'unauthorized' };   // the ONE shape an unknown caller hears
@@ -52,29 +70,44 @@ function create({ engine, door, keeper, authEnabled = () => false, address = () 
     try { k.detach({ profileId: pid, browserKey: bk, by: 'user' }); } catch (e) { return res.status(409).json({ ok: false, code: (e && e.code) || 'no_lease', error: String((e && e.message) || 'not detached') }); }
     res.json({ ok: true, closed: { browserKey: bk, profileId: pid } });
   });
+  // END LINK (主开发 r7319 M4): the link is ended in memory FIRST (synchronous), its holders' leases detached and its entries dropped
+  // from every row BEFORE the write is awaited — a command that returns meanwhile finds neither its link nor its lease
   router.post('/api/peer-link/links/:id/end', async (req, res) => {
-    const r = await engine.end(String(req.params.id || ''));
+    const r = engine.end(String(req.params.id || ''));
     if (!r.ok) return res.status(r.code === 'not-found' ? 404 : 503).json(r);
     const k = K(); let detached = 0;
     for (const bk of r.holders) for (const l of (k && typeof k.leasesFor === 'function' ? k.leasesFor(bk) || [] : [])) { try { k.detach({ profileId: l.profileId, browserKey: bk, by: 'user' }); detached++; } catch (e) { log.warn?.(`[peer-link] End link could not detach ${bk} from ${l.profileId} — ${e && e.message}`); } }
-    res.json({ ok: true, ended: req.params.id, detached });
+    const rows = dropLinkRows(String(req.params.id));
+    if (!rows.ok) log.warn?.(`[peer-link] End link could not drop ${req.params.id} from the profiles' rows — ${rows.error}`);
+    const landed = await r.landed;
+    // 主开发 r7319 (should): a write that did not land is SAID, as the mint and the pair do — ended here; the record is written again
+    // with the next change, and a restart before that would bring the link back
+    if (!landed) return res.status(503).json({ ok: false, code: 'not_written', ended: req.params.id, detached, rows: rows.rows, error: 'the link is ended in this VibeSpace, but its file could not be written yet — it is written with the next change; if this VibeSpace restarts first, end it again' });
+    res.json({ ok: true, ended: req.params.id, detached, rows: rows.rows, ...(rows.ok ? {} : { rowsError: rows.error }) });
   });
 
   // ── a linked VibeSpace's two doors ──
   const refuse = (req, res, status, body) => { gate.charge(addrOf(req), now()); return res.status(status).json(body); };
-  router.post('/api/peer-link/pair', express.json({ limit: PAIR_BYTES }), async (req, res) => {
-    const addr = addrOf(req);
-    if (gate.blocked(addr, now())) return res.status(429).json({ ok: false, code: 'rate_limited' });
+  // 主开发 r7319 M7: A STRANGER's BODY IS BOUNDED BEFORE ANY PARSE — the two doors are in server.js's OWN_BODY_RE (the hub's 50 MB
+  // parser never reads them); the stranger gate and the sign-in are asked FIRST, then the door's own bound parses; a body over it,
+  // or one that does not parse, is charged like any refusal
+  const DOORS = new Set(['/api/peer-link/pair', '/api/peer-link/ask']);
+  const front = (req, res, next) => {
+    if (gate.blocked(addrOf(req), now())) return res.status(429).json({ ok: false, code: 'rate_limited' });
     if (!authEnabled()) return refuse(req, res, 403, OPEN);
+    next();
+  };
+  // 主开发 r7319 (should): a store not read yet (or held) answers a stranger EXACTLY as an unknown credential — no word about the
+  // store before a credential is proven
+  router.post('/api/peer-link/pair', front, express.json({ limit: PAIR_BYTES }), async (req, res) => {
+    const addr = addrOf(req);
+    if (engine.held()) return refuse(req, res, 403, { ok: false, v: 1, code: 'code_unknown' });
     const r = await engine.pair({ body: req.body, from: addr });
-    if (!r.ok) return refuse(req, res, r.code === 'peer_links_unread' || r.code === 'peer_links_held' || r.code === 'not_written' ? 503 : r.code === 'v_unknown' ? 400 : 403, { ok: false, v: 1, code: r.code });
+    if (!r.ok) return refuse(req, res, r.code === 'not_written' ? 503 : r.code === 'v_unknown' ? 400 : 403, { ok: false, v: 1, code: r.code === 'peer_links_unread' || r.code === 'peer_links_held' ? 'code_unknown' : r.code });
     res.json({ ok: true, v: 1, link: r.link, name: r.name, asks: PL.ASKS, limits: LIMITS });
   });
-  router.post('/api/peer-link/ask', express.json({ limit: ASK_BYTES }), async (req, res) => {
-    const addr = addrOf(req);
-    if (gate.blocked(addr, now())) return res.status(429).json({ ok: false, code: 'rate_limited' });
-    if (!authEnabled()) return refuse(req, res, 403, OPEN);
-    const h = engine.held(); if (h) return res.status(503).json({ ok: false, v: 1, code: h.code });
+  router.post('/api/peer-link/ask', front, express.json({ limit: ASK_BYTES }), async (req, res) => {
+    if (engine.held()) return refuse(req, res, 401, UNKNOWN);
     const auth = String(req.headers.authorization || '');
     const found = engine.linkOf(auth.startsWith('Bearer ') ? auth.slice(7).trim() : '');   // by the secret's hash, never by the body
     if (!found) return refuse(req, res, 401, UNKNOWN);
@@ -87,6 +120,12 @@ function create({ engine, door, keeper, authEnabled = () => false, address = () 
     if (v.ask === 'browser.profiles') return res.json(door.profiles({ link, conversation: v.conversation }));
     const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv });
     res.status(a.ok ? 200 : 409).json(a);
+  });
+  // the doors' own parse refusals (over the bound, or no JSON): charged at the stranger gate, said by a code — never the hub's error page
+  router.use((err, req, res, next) => {
+    if (!DOORS.has(req.path)) return next(err);
+    const big = err && (err.type === 'entity.too.large' || err.status === 413);
+    return refuse(req, res, big ? 413 : 400, { ok: false, v: 1, code: big ? 'body_too_large' : 'body_unreadable' });
   });
   return { router, LIMITS };
 }

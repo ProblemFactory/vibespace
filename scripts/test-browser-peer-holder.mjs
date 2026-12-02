@@ -191,5 +191,57 @@ async function mediatedTab(Kmod, tag) {
   const r = await mediatedTab(M.load('src/server/browser-keeper.js', REL, 'raw-tab'), 'med-red');
   ok(r.attached && !!r.tabList && r.tabList.cdp !== GRANT && /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//.test(String(r.tabList.cdp)), 'RED (the release\'s read: leaseCliOpts on the mediated road): the tab list is asked over the RAW endpoint under the lease\'s session', r);
 }
+
+console.log('⑦ the scope road in the REAL keeper (主开发 r7319 M6): a linked holder is handed the scoped address only');
+/** ONE keeper with a mediating proxy stand-in and three profiles a link's row admits: on this computer, instance-shared, paired */
+async function scopeWorld(Kmod, tag) {
+  const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
+  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
+  const rt0 = F.createBrowserRuntime({ env: rtEnv }), calls = [];
+  const rt = { ...rt0, exec: async (ns, argv, opts) => { calls.push({ ns, argv: [...argv], env: (opts && opts.extraEnv) || {}, timeout: opts && opts.timeout }); return rt0.exec(ns, argv, opts); } };
+  const peerHolders = { held: (bk) => bk === HOLDER, live: (bk, f) => bk === HOLDER && !!f && f.link === LINK };
+  const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
+    liveKeys: () => new Set([LOCAL]), runtime: rt, facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, mediator: mediatorStandIn(), peerHolders,
+    taskIdsForKey: (bk) => (bk === LOCAL ? { ids: [], live: true } : { ids: [], live: false }) });
+  const mk = (label, id, extra) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); Object.assign(p, extra || {}); p.grantUse = rowAsRead(`${tag}-${id}`, id, [{ kind: 'peer', peer: LINK, of: 'everyone' }]); return p; };
+  const local = mk('On this computer', 'bp-0000a011');
+  const shared = mk('Shared with every conversation', 'bp-0000a012', { legacy: false, sharing: 'instance' });
+  const paired = mk('On a paired machine', 'bp-0000a013', { host: 'h-paired01' });
+  return { k, local, shared, paired, calls };
+}
+{
+  const w = await scopeWorld(K, 'scope');
+  const lr = w.k.peerRoadOf(w.local.id, 'bk-00000000'), mr = w.k.peerRoadOf(w.shared.id, 'bk-00000000'), pr = w.k.peerRoadOf(w.paired.id, 'bk-00000000');
+  ok(lr.ok === true && !mr.ok && mr.code === 'peer_profile_kind' && mr.why === 'mediated' && !pr.ok && pr.code === 'peer_profile_kind' && pr.why === 'paired', 'THE SCOPE ROAD ONLY, in the real keeper: a profile on this computer is admitted; an instance-shared one (mediated) and a paired machine\'s are refused by name', { lr, mr, pr });
+  const a = await tryAttach(w.k, { profileId: w.local.id, browserKey: HOLDER, peer: FACTS });
+  w.calls.length = 0;
+  await w.k.execForLease(w.local.id, HOLDER, ['get', 'title'], { timeout: 4321 });
+  const c = w.calls[0] || null;
+  ok(a.ok && !!c && c.env.AGENT_BROWSER_CDP === GRANT && c.timeout === 4321 && JSON.stringify(c.argv) === '["get","title"]', 'ONE driver call under the linked lease\'s SCOPED address (its grant\'s, never the raw endpoint), its deadline handed on', { a, c });
+  w.k.shutdown();
+  const OPEN = anchored(KSRC, "    if (r && r.mode === M.SCOPE_MODE && !r.paired && !p.host) return { ok: true };\n", "    return { ok: true };\n", 'the scope road\'s verdict');
+  const wr = await scopeWorld(M.load('src/server/browser-keeper.js', OPEN, 'open-road'), 'scope-red');
+  const rm = wr.k.peerRoadOf(wr.shared.id, 'bk-00000000'), rp = wr.k.peerRoadOf(wr.paired.id, 'bk-00000000');
+  ok(rm.ok === true && rp.ok === true, 'RED (a road verdict that admits every road): the mediated and the paired profiles are handed to a linked holder', { rm, rp });
+  wr.k.shutdown();
+}
+
+console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): browser.profiles, and every keeper member the door calls is an export');
+{
+  const PDm = require(path.join(REPO, 'src/server/browser-peer-door.js'));
+  const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const callsOf = (t) => [...new Set([...t.matchAll(/\bk\.([A-Za-z_]\w*)\b/g)].map((m) => m[1]))];
+  const bracket = { dialogAnswerFor: async () => ({}), dialogTargetFor: () => null, endVerb: () => { }, foreignOf: () => ({ ids: new Set(), pids: new Set() }) };
+  const engine = { holderOf: () => null, holderFor: async () => ({ ok: false, code: 'unused' }) };
+  const w = keeperOf(K, 'door-real');
+  const pr = PDm.create({ keeper: w.k, engine, bracket, log: quiet }).profiles({ link: { id: LINK }, conversation: { key: FACTS.key } });
+  ok(pr.ok && pr.profiles.length === 1 && pr.profiles[0].id === w.own.id && pr.profiles[0].label === 'Linked use', `browser.profiles over the REAL keeper: the one profile its link\'s row admits (${pr.profiles.map((x) => x.id).join(', ')})`, pr);
+  const have = new Set(Object.keys(w.k)), used = callsOf(DSRC), missing = used.filter((m) => !have.has(m));
+  ok(used.length >= 12 && missing.length === 0, `every keeper member the linked door calls (${used.length}) is one the REAL keeper exports`, missing);
+  const REL = anchored(DSRC, "    let ids = []; try { ids = k.namedIds() || []; } catch { ids = []; }\n", "    let ids = []; try { ids = typeof k.named === 'function' ? k.named().map((p) => p.id) : []; } catch { ids = []; }\n", 'the release read');
+  const rr = M.load('src/server/browser-peer-door.js', REL, 'named-read').create({ keeper: w.k, engine, bracket, log: quiet }).profiles({ link: { id: LINK }, conversation: { key: FACTS.key } });
+  ok(rr.ok && rr.profiles.length === 0 && callsOf(REL).filter((m) => !have.has(m)).includes('named'), 'RED (the release\'s read of a member the keeper keeps to itself): browser.profiles answers NONE, and the export census names it', rr);
+  w.k.shutdown();
+}
 reapAll();
 report();

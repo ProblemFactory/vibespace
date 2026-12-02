@@ -31,27 +31,33 @@ const PID = 'bp-0000c001', OTHER = 'bp-0000c002';
 const quiet = { log() { }, warn() { }, error() { } };
 
 /** a stand-in world: the row admits LINK on PID only; `opts` places what each leg needs */
-function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, attachCode = null, slowRun = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
-  const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0 };
+function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+  const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [] };
   const leases = new Map();
+  // the facts a leg awaits (never a sleep): the attach and the driver call ENTERED
+  const fact = () => { let r = null; const p = new Promise((x) => { r = x; }); return { p, r }; };
+  const entered = { attach: fact(), exec: fact() };
+  let standing = true;   // the link and its holder stand (End link pressed ⇒ false)
   const profile = (id) => (id === PID || id === OTHER ? { id, label: id === PID ? 'Shop' : 'Other', grantUse: { to: id === PID ? [{ kind: 'peer', peer: LINK.id, of: 'everyone' }] : [{ kind: 'everyone' }], except: [] } } : null);
   const keeper = {
-    profile, named: () => [profile(PID), profile(OTHER)],
+    // 主开发 r7319 M1: ONLY members the real keeper exports (test-browser-peer-holder holds the door's calls to the real export list)
+    profile, namedIds: () => [PID, OTHER],
     peerRoadOf: () => road,
-    attach: async (o) => { asked.attach.push(o); if (attachCode) throw Object.assign(new Error(attachCode), { code: attachCode }); leases.set(o.browserKey, [{ profileId: o.profileId, browserKey: o.browserKey, peer: o.peer }]); return {}; },
+    attach: async (o) => { asked.attach.push(o); entered.attach.r(); if (attachGate) await attachGate; if (attachCode) throw Object.assign(new Error(attachCode), { code: attachCode }); leases.set(o.browserKey, [{ profileId: o.profileId, browserKey: o.browserKey, peer: o.peer }]); return {}; },
+    detach: (o) => { asked.detached.push(o); leases.delete(o.browserKey); },
     tell: () => { asked.tell++; }, pausedVerdictFor: () => null, clock: () => clock,
-    execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: true, code: 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null }; },
-    audit: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
+    execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); entered.exec.r(); if (execThrows) throw new Error('the runtime threw'); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: true, code: 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null }; },
+    auditPeer: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
     leasesFor: (bk) => leases.get(bk) || [],
   };
   const dialogs = { scrubOutput: async (t, o) => (scrubRefused ? { refused: 'worker down' } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }) };
-  const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; } };
+  const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key } : null) };
   const br = bracket ? {
     dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm ? { dialog: { watched: true, ...(prompt ? { prompt: { kind: 'native' } } : {}) } } : {}; },
     dialogTargetFor: () => ({ ok: true, profileId: PID, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
     foreignOf: () => ({ ids: new Set(['sess-local-9']), pids: new Set() }),
   } : null;
-  return { keeper, dialogs, engine, bracket: br, asked, leases };
+  return { keeper, dialogs, engine, bracket: br, asked, leases, entered, end: () => { standing = false; } };
 }
 const doorOf = (w, mod = PD) => mod.create({ keeper: w.keeper, dialogs: w.dialogs, engine: w.engine, bracket: w.bracket || { dialogAnswerFor: 1 }, now, log: quiet });
 const ARGV = ['get', 'title'];
@@ -85,7 +91,7 @@ console.log('③ one command');
   ok(at.browserKey === 'bk-5eed0001' && at.peer && at.peer.link === LINK.id && at.peer.key === CONV.key && !at.sessionId, 'the keeper\'s attach with the linked holder\'s facts (its link, the stated key), no session', at);
   ok(ex.pid === PID && JSON.stringify(ex.argv) === JSON.stringify(ARGV) && ex.o && ex.o.timeout === PD.COMMAND_MS && PD.COMMAND_MS === 60000, 'ONE driver call under the lease, the 60 s deadline', ex);
   ok(w.asked.dialog.length === 2 && w.asked.dialog[0].arm === true && w.asked.dialog[1].ended === true && w.asked.tell === 1, 'the dialog watch armed before and ended after; the holder told (no profile_changed)', w.asked.dialog);
-  ok(au.peer === LINK.id && au.conversation === CONV.key && au.browserKey === 'bk-5eed0001' && au.sessionId === null, 'the audit line names the link and the stated key', au);
+  ok(au.peer === LINK.id && au.conversation === CONV.key && au.browserKey === 'bk-5eed0001' && au.sessionId === undefined, 'the audit line (the keeper\'s auditPeer: the store writer\'s append, off the loop — r7319) names the link and the stated key', au);
   ok(a.ok && a.exit === 0 && a.lease === 'new' && a.at === clock && /Orders/.test(a.out) && a.out.includes('•••') && !a.out.includes('a-vault-value') && !a.out.includes('sess-local-9') && !JSON.stringify(a).includes('stderr'), 'the answer: the driver\'s own JSON line, scrubbed, BELTED (this VibeSpace\'s conversation id masked), no error stream', a);
 }
 
@@ -107,7 +113,7 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   const w = world({ slowRun: gate });
   const d = doorOf(w);
   const first = d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
-  await new Promise((r) => setTimeout(r, 5));
+  await w.entered.exec.p;   // the first command IS in the driver call (a fact, never a sleep)
   const second = await d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   release(); const f1 = await first;
   ok(!second.ok && second.code === 'busy' && f1.ok, 'ONE COMMAND A HOLDER: a second while one runs answers busy', { second, f1: f1.ok });
@@ -129,5 +135,64 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   ok(r1.code === 'not_granted' && r2.code === 'browser_paused' && r3.code === 'browser_restarting', 'an attach refused answers its code by name (not_owner as not_granted)', [r1, r2, r3]);
   const pr = doorOf(world()).profiles({ link: LINK, conversation: CONV });
   ok(pr.ok && pr.profiles.length === 1 && pr.profiles[0].id === PID && JSON.stringify(Object.keys(pr.profiles[0])) === '["id","label"]', 'browser.profiles: only the profiles its link\'s row admits, {id, label} only', pr);
+}
+
+console.log('⑪ End link mid-command, both windows (主开发 r7319 M4): nothing crosses');
+{
+  const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  // (a) End link pressed while the attach still starts the browser: the lease is pushed after it, the command never runs
+  let openA = null; const ga = new Promise((r) => { openA = r; });
+  const wa = world({ attachGate: ga });
+  const pa = doorOf(wa).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  await wa.entered.attach.p; wa.end(); openA();
+  const a = await pa;
+  ok(!a.ok && a.code === 'grant_ended' && a.out === undefined && wa.asked.exec.length === 0 && wa.asked.detached.length === 1 && wa.leases.size === 0, 'END LINK WHILE THE ATTACH STARTS THE BROWSER: grant_ended, the command never runs, the lease it pushed is detached', { a, asked: wa.asked });
+  // (b) End link pressed while the command runs (its lease still there: the owner's detach comes after): no output, the lease detached
+  let openB = null; const gb = new Promise((r) => { openB = r; });
+  const wb = world({ slowRun: gb });
+  const pb = doorOf(wb).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  await wb.entered.exec.p; wb.end(); openB();
+  const b = await pb;
+  ok(!b.ok && b.code === 'grant_ended' && b.out === undefined && wb.asked.exec.length === 1 && wb.asked.detached.length === 1, 'END LINK WHILE THE COMMAND RUNS, its lease still standing: grant_ended with NO output, the lease detached', { b, asked: wb.asked });
+  const NOSTAND = anchored(SRC, '      if (!stands()) return ended();\n', '', 'the two stand checks', { count: 2 });   // the release: the lease alone read again
+  let openR = null; const gr = new Promise((r) => { openR = r; });
+  const wr = world({ attachGate: gr });
+  const pr = doorOf(wr, M.load('src/server/browser-peer-door.js', NOSTAND, 'no-stand')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  await wr.entered.attach.p; wr.end(); openR();
+  const r = await pr;
+  ok(r.ok === true && typeof r.out === 'string' && r.out.length > 0 && wr.asked.exec.length === 1, 'RED (the release\'s lease-only read): End link while the attach started the browser — the command runs and its output crosses to the ended link', r);
+  let openS = null; const gs = new Promise((x) => { openS = x; });
+  const ws = world({ slowRun: gs });
+  const ps = doorOf(ws, M.load('src/server/browser-peer-door.js', NOSTAND, 'no-stand-2')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  await ws.entered.exec.p; ws.end(); openS();
+  const r2 = await ps;
+  ok(r2.ok === true && typeof r2.out === 'string' && r2.out.length > 0, 'RED (the same): End link while the command ran, its lease still standing — the output crosses', r2);
+}
+
+console.log('⑫ the PURE verb table again (this side never trusts the door\'s check)');
+{
+  const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const w = world();
+  const a = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ['eval', '1+1'] });
+  ok(!a.ok && a.code === 'peer_verb_refused' && w.asked.holders === 0 && w.asked.exec.length === 0, `a verb outside the table is refused by name before a holder is minted (${a.code})`, a);
+  const NOPV = anchored(SRC, "    if (!pv.ok) return no(pv.code || 'peer_verb_refused', pv.why ? { why: pv.why } : {});\n", '', 'the verb table');
+  const wr = world();
+  await doorOf(wr, M.load('src/server/browser-peer-door.js', NOPV, 'no-verbs')).run({ link: LINK, conversation: CONV, profile: PID, argv: ['eval', '1+1'] });
+  ok(wr.asked.exec.length === 1, 'RED (a door that trusts the ask\'s check alone): the verb the table never sends reaches the driver');
+}
+
+console.log('⑬ the cut on a character\'s edge; ⑭ the dialog watch ended on every road out');
+{
+  const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const big = '中'.repeat(Math.ceil(PD.OUT_MAX / 3) + 10);   // three bytes a character: the bound falls inside one
+  const w = world({ out: big });
+  const a = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(a.ok && a.cut === true && a.total > PD.OUT_MAX && Buffer.byteLength(a.out, 'utf8') <= PD.OUT_MAX && !a.out.includes('\uFFFD') && a.out.endsWith('中'), `the 256 KiB cut never splits a character (${Buffer.byteLength(a.out, 'utf8')} bytes kept of ${a.total})`, { cut: a.cut, total: a.total });
+  const RELCUT = anchored(SRC, '      if (cut) out = cutAt(out, OUT_MAX);\n', "      if (cut) out = Buffer.from(out, 'utf8').subarray(0, OUT_MAX).toString('utf8');\n", 'the release cut');   // stale-pins: kept (the release's text planted back as the RED)
+  const r = await doorOf(world({ out: big }), M.load('src/server/browser-peer-door.js', RELCUT, 'byte-cut')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(r.ok && r.out.endsWith('\uFFFD'), 'RED (the release\'s byte cut): the answer ends in half a character (U+FFFD)');
+  const wt = world({ execThrows: true });
+  const t = await doorOf(wt).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }).then(() => 'answered', (e) => String(e && e.message));
+  ok(t === 'the runtime threw' && wt.asked.ended === 1 && wt.asked.dialog.length === 1, 'a driver call that throws: the dialog watch armed for it is ENDED (never left armed)', { t, asked: wt.asked });
 }
 report();

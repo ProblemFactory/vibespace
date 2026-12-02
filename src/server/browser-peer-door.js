@@ -9,6 +9,7 @@
 // gone (untick, End link mid-command) ⇒ grant_ended with NO output. A failure is a code from a closed table; this side's error
 // stream never crosses. The answer passes the reply belt (every conversation of this VibeSpace is foreign to a linked holder).
 const B = require('../browser-profiles.js');
+const PV = require('../browser-peer-verbs.js');
 
 const OUT_MAX = 256 * 1024;      // the answer's output bound (said when cut: `cut`, `total`)
 const COMMAND_MS = 60 * 1000;    // 主开发 r6995 (6): a command's deadline
@@ -42,16 +43,23 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   }
   /** a conversation's admission to ONE profile by its link's entries (commit 1's rule) — the same answer for unknown and refused */
   const admitted = (k, profileId, link, key) => { const p = k.profile(String(profileId || '')); return !!p && B.mayAttach(p, { browserKey: null, conversationKeys: [key], peer: link }).ok; };
-  /** browser.profiles: the profiles a link's row admits for this conversation — {id, label} and nothing else */
+  /** browser.profiles: the profiles a link's row admits for this conversation — {id, label} and nothing else (主开发 r7319 M1: through
+   *  what the keeper EXPORTS — namedIds() and profile(); test-browser-peer-holder holds this file's keeper calls to the real export list) */
   function profiles({ link, conversation }) {
     const k = K(); if (!k) return no('browser_unavailable');
-    let all = []; try { all = typeof k.named === 'function' ? k.named() || [] : []; } catch { all = []; }
-    return { ok: true, v: 1, profiles: all.filter((p) => p && admitted(k, p.id, link.id, conversation.key)).map((p) => ({ id: p.id, label: String(p.label || '').slice(0, 80) })) };
+    let ids = []; try { ids = k.namedIds() || []; } catch { ids = []; }
+    const out = [];
+    for (const id of ids) { if (!admitted(k, id, link.id, conversation.key)) continue; const p = k.profile(id); if (p) out.push({ id: p.id, label: String(p.label || '').slice(0, 80) }); }
+    return { ok: true, v: 1, profiles: out };
   }
+  /** the 256 KiB cut on a CHARACTER's edge (主开发 r7319 should: never half a character) */
+  const cutAt = (text, max) => { const b = Buffer.from(text, 'utf8'); let e = Math.min(max, b.length); while (e > 0 && e < b.length && (b[e] & 0xc0) === 0x80) e--; return b.subarray(0, e).toString('utf8'); };
   /** browser.run: ONE command (argv already judged by the PURE verb table at the door) */
   async function run({ link, conversation, profile: profileId, argv }) {
     const k = K(); if (!k) return no('browser_unavailable');
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
+    const pv = PV.peerVerdict(argv);   // THE PURE VERB TABLE AGAIN: this side never trusts the door's own check (askVerdict ran it)
+    if (!pv.ok) return no(pv.code || 'peer_verb_refused', pv.why ? { why: pv.why } : {});
     if (!admitted(k, profileId, link.id, conversation.key)) return no('not_granted');   // the row judged NOW; unknown and refused alike
     const road0 = k.peerRoadOf(profileId, PROBE_KEY);
     if (!road0.ok) return no(road0.code, { why: road0.why });
@@ -61,28 +69,38 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     const bk = h.browserKey;
     if (busy.has(bk)) return no('busy');
     busy.add(bk);
+    // 主开发 r7319 M4: THE LINK AND ITS HOLDER STILL STAND and the row admits NOW — asked after the attach (End link pressed while the
+    // browser starts) and again before the answer (End link pressed while the command ran): else the lease is detached and the
+    // answer is the ended word with NO output
+    const stands = () => { const ho = typeof engine.holderOf === 'function' ? engine.holderOf(bk) : null; return !!ho && ho.link === link.id && ho.key === conversation.key && admitted(k, profileId, link.id, conversation.key); };
+    const ended = () => { try { if ((k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) k.detach({ profileId, browserKey: bk, by: 'user' }); } catch { /* the lease goes at the reconcile */ } return no('grant_ended'); };
+    let armed = false, f = null;
     try {
       try { await k.attach({ profileId, browserKey: bk, peer: facts }); }
       catch (e) { const c = (e && e.code) || 'not_granted'; return no(c === 'not_owner' || c === 'not-found' ? 'not_granted' : c); }
+      if (!stands()) return ended();
       const verb = B.auditVerbOf(argv);
       k.tell(bk);
       const paused = typeof k.pausedVerdictFor === 'function' ? k.pausedVerdictFor(bk, profileId, { handles: [], verb }) : null;
       if (paused) return no('browser_paused', paused.since ? { since: paused.since } : {});
       const road = k.peerRoadOf(profileId, bk);
       if (!road.ok) return no(road.code, { why: road.why });
-      const at = k.clock(), f = { browserKey: bk, sessionId: null };
+      const at = k.clock(); f = { browserKey: bk, sessionId: null };
       const dlg = await r.dialogAnswerFor(k, f, profileId, { verb, arm: true, started: true });
+      armed = true;
       const d = (dlg && dlg.dialog) || {};
-      if (d.passkey || d.prompt) { r.endVerb(f, profileId); return no('peer_needs_owner'); }   // a person's prompt: answered on this page only
+      if (d.passkey || d.prompt) return no('peer_needs_owner');   // a person's prompt: answered on this page only (the verb ended below)
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
-      try { k.audit({ sessionId: null, browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
+      // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
+      try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
       try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(x && x.ok) }); } catch { /* its row's last commands (主开发 r7022) */ }
       try { if (typeof argv[1] === 'string' && (argv[0] === 'open' || (argv[0] === 'tab' && argv[1] === 'new'))) k.noteLeaseUrl(bk, profileId, argv[argv.length - 1]); } catch { /* optional */ }
       let interrupted = null;
       try { await k.awaitInterruptionSettled({ browserKey: bk, profileId }); interrupted = k.interruptionFor({ browserKey: bk, profileId, since: at, verb }); } catch { interrupted = null; }
-      try { await r.dialogAnswerFor(k, f, profileId, { arm: false, outcome: 'ok', ended: true }); } catch { /* the watch's own words */ }
-      // THE LEASE READ AGAIN: an untick or an End link while the command ran closed its connections — no output crosses
+      try { await r.dialogAnswerFor(k, f, profileId, { arm: false, outcome: 'ok', ended: true }); armed = false; } catch { /* the watch's own words */ }
+      // THE LEASE READ AGAIN, AND THE LINK, ITS HOLDER AND THE ROW (r7319 M4): an untick or an End link while the command ran — no output crosses
       if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');
+      if (!stands()) return ended();
       if (interrupted) return no('browser_interrupted');
       const t = r.dialogTargetFor(k, f, profileId), dw = D();
       if (!t || !t.ok || !dw || typeof dw.scrubOutput !== 'function') return no('scrub_unchecked');
@@ -90,12 +108,16 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (!sc || sc.refused || typeof sc.out !== 'string') return no(sc && sc.tooLarge ? 'scrub_too_large' : 'scrub_unchecked');
       let out = sc.out;
       const total = Buffer.byteLength(out, 'utf8'), cut = total > OUT_MAX;
-      if (cut) out = Buffer.from(out, 'utf8').subarray(0, OUT_MAX).toString('utf8');
+      if (cut) out = cutAt(out, OUT_MAX);
       const answer = { ok: true, v: 1, exit: x && x.ok ? 0 : 1, out, ...(cut ? { cut: true, total } : {}), lease: h.created ? 'new' : 'kept', at };
       return B.agentAnswerView(answer, { me: bk, foreign: r.foreignOf(f) });   // THE REPLY BELT: every conversation here is foreign to it
-    } finally { busy.delete(bk); }
+    } finally {
+      // the dialog watch armed for this verb is ENDED on every road out (a prompt, a throw, an end) — never left armed
+      if (armed && f) { try { r.endVerb(f, profileId); } catch { /* its own words */ } }
+      busy.delete(bk);
+    }
   }
-  return { rate, profiles, run, _busy: busy };
+  return { rate, profiles, run, cutAt, _busy: busy };
 }
 
 module.exports = { create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET };

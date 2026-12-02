@@ -289,5 +289,6 @@ export function mintRefusalWords(r, t = (s) => s) {
   if (c === 'no_address') return t('This VibeSpace has no address another VibeSpace can reach — set one first');
   if (c === 'open_instance') return t('Turn sign-in on first: a VibeSpace with no sign-in cannot be linked');
   if (c === 'too_many_codes') return t('At most 8 codes can wait at once — use one or let one expire first');
+  if (c === 'bad_name') return t('Type the name the other VibeSpace will see for this one first (at most 64 characters)');   // 主开发 r7319 M5
   return t('The code could not be made') + (r && r.error ? ` — ${String(r.error).slice(0, 120)}` : '');
 }

@@ -41,9 +41,10 @@ function readDoc(raw) {
  * @param dataDir    the data folder (data/peer-links.json)
  * @param keyTaken   (bk) => true when a browser key is ALREADY someone's here (the keeper's own `named()` ask): a holder key is
  *                   never one of this VibeSpace's conversations' keys, nor theirs one of its holders'
+ * @param hasLease   (bk) => true while the keeper holds a lease of that holder key (主开发 r7319 M3: an idle holder with none is dropped)
  * @param writer     the process's store writer (a suite hands its own)
  */
-function create({ dataDir, now = () => Date.now(), log = console, broadcast = () => { }, writer = null, keyTaken = () => false, random = (n) => crypto.randomBytes(n) } = {}) {
+function create({ dataDir, now = () => Date.now(), log = console, broadcast = () => { }, writer = null, keyTaken = () => false, hasLease = () => false, random = (n) => crypto.randomBytes(n) } = {}) {
   const file = path.join(dataDir, FILE);
   let st = { v: V, links: {}, ended: {}, pending: [], holders: {} };
   let state = 'unread';   // 'unread' | 'read' | 'held' (a record there that could not be read: every door refuses by name)
@@ -106,8 +107,11 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     if (hit) return { link: hit };
     return st.ended[hsh] ? { ended: st.ended[hsh] } : null;
   }
-  /** END A LINK (the owner's press): every holder of it goes (the caller detaches their leases), its hash becomes a tombstone */
-  async function end(id) {
+  /** END A LINK (the owner's press): every holder of it goes (the caller detaches their leases), its hash becomes a tombstone.
+   *  主开发 r7319 M4: the link is ENDED IN MEMORY BEFORE ANYTHING IS AWAITED — this call is synchronous; its write's landing is the
+   *  answer's `landed` promise, so the caller detaches the leases and drops the grant entries first and awaits the write after
+   *  → {ok, holders, name, landed: Promise<boolean>} | a refusal */
+  function end(id) {
     const h = held(); if (h) return h;
     const l = st.links[id];
     if (!l) return { ok: false, code: 'not-found', error: 'no such linked VibeSpace' };
@@ -116,8 +120,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     delete st.links[id];
     st.ended[l.proof] = { id, name: l.name, endedAt: now() };
     const keys = Object.keys(st.ended); if (keys.length > ENDED_MAX) for (const k of keys.sort((a, b) => st.ended[a].endedAt - st.ended[b].endedAt).slice(0, keys.length - ENDED_MAX)) delete st.ended[k];
-    await persist('end');
-    return { ok: true, holders, name: l.name };
+    return { ok: true, holders, name: l.name, landed: persist('end') };
   }
   /** THE HOLDER a linked conversation drives through: the same one for the same (link, stated key); at most HOLDERS_PER_LINK a link */
   async function holderFor({ link, key, name = '' } = {}) {
@@ -126,7 +129,13 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     const t = now();
     const mine = Object.entries(st.holders).find(([, x]) => x.link === link && x.key === key);
     if (mine) { mine[1].lastUsedAt = t; if (name) mine[1].name = String(name).slice(0, 120); st.links[link].lastUsedAt = t; persist('use'); return { ok: true, browserKey: mine[0], created: false }; }
-    if (Object.values(st.holders).filter((x) => x.link === link).length >= HOLDERS_PER_LINK) return { ok: false, code: 'peer_lease_cap', cap: HOLDERS_PER_LINK };
+    // 主开发 r7319 M3: THE CAP COUNTS HOLDERS THAT LIVE — a holder unused past the idle bound whose key
+    // holds no lease is dropped AT THE COUNT (the keeper's own ask; an ask that throws keeps it); one used within the bound, or with a
+    // lease still standing, counts
+    const leased = (bk) => { try { return !!hasLease(bk); } catch { return true; } };
+    const idle = Object.entries(st.holders).filter(([bk, x]) => x.link === link && t - (x.lastUsedAt || x.at) >= HOLDER_IDLE_MS && !leased(bk));
+    for (const [bk] of idle) delete st.holders[bk];
+    if (Object.values(st.holders).filter((x) => x.link === link).length >= HOLDERS_PER_LINK) { if (idle.length) persist('holders-idle'); return { ok: false, code: 'peer_lease_cap', cap: HOLDERS_PER_LINK }; }
     const bk = uniq('bk-', (x) => !!st.holders[x] || !!keyTaken(x));
     if (!bk) return { ok: false, code: 'no_key', error: 'no free holder key' };
     st.holders[bk] = { link, key: String(key), name: String(name || '').slice(0, 120), at: t, lastUsedAt: t };

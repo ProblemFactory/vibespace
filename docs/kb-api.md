@@ -1623,11 +1623,11 @@ The probe runs against a machine HANDLE (`hostId` is a parameter): locally a bou
 
 ## A linked VibeSpace's doors (row B-98ea unit 1, lane A, 2026-12-01)
 
-- `POST /api/peer-link/codes` {name} — the owner's (cookie): a one-time code `vsil_…` → {ok, code, e}; refusals `open_instance` 403, `no_address`, `too_many_codes` 429, `not_written`.
+- `POST /api/peer-link/codes` {name} — the owner's (cookie): a one-time code `vsil_…` → {ok, code, e}; `name` is the one the owner TYPED in the dialog (r7319: never the page's address); refusals `open_instance` 403, `no_address`, `bad_name`, `too_many_codes` 429, `not_written`.
 - `GET /api/peer-link/links` — the owner's: {links:[{id, name, from, at, lastUsedAt, holders:[{browserKey, name, lastUsedAt, profiles:[{profileId, label}]}]}], limits}.
-- `POST /api/peer-link/links/:id/end` — the owner's: End link → {ok, ended, detached}.
+- `POST /api/peer-link/links/:id/end` — the owner's: End link → {ok, ended, detached, rows} (r7319: ended in memory first; its holders' leases detached and its entry dropped from every profile's row — `rows` — BEFORE its write is awaited); a write that did not land → 503 `not_written` (ended here; written with the next change).
 - `POST /api/peer-link/holders/:bk/close` {profileId} — the owner's: Close its tab (the holder's lease detached).
-- `POST /api/peer-link/pair` {v:1, nonce, proof, name} — a DOOR (src/door.js, POST only), the stranger gate: → {ok, v, link, name, asks, limits} | {ok:false, v, code}; `open_instance` first.
+- `POST /api/peer-link/pair` {v:1, nonce, proof, name} — a DOOR (src/door.js, POST only), the stranger gate: → {ok, v, link, name, asks, limits} | {ok:false, v, code}; `open_instance` first. Both doors (r7319): the stranger gate asked BEFORE the body is read (429 `rate_limited`), the body parsed under the door's own bound only (server.js OWN_BODY_RE: 4 KiB / 64 KiB; over it 413 `body_too_large`, unparsable 400 `body_unreadable`, each charged); a store not read yet or held answers as an unknown credential (the pair 403 `code_unknown`, the ask 401 `unauthorized`).
 - `POST /api/peer-link/ask` Bearer `vslk_…` {v:1, ask, conversation:{key, name}, profile?, argv?} — a DOOR: `status` · `browser.profiles` ({id, label} the link's row admits) · `browser.run` → {ok, v, exit, out, cut?, total?, lease:'new'|'kept', at} | {ok:false, v, code}; an unknown secret 401 {error, code:'unauthorized'} (one shape), an ended link 410 `link_ended`, `peer_rate` 429.
 
 ## Agent browser profiles (P1, 2026-09-16 — docs/design-agent-browser-v2.md §3.3–§3.5, §5.1)

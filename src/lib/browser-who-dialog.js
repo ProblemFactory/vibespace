@@ -118,7 +118,10 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const peerWrap = el('div', 'bwho-peers');
   const peerTicksAtOpen = peerTicksOf(view);
   const peerBoxes = new Map();   // link id → { box, name }
-  const peerTicksNow = () => [...peerBoxes].filter(([, x]) => x.box.checked).map(([id]) => id).concat(peerTicksAtOpen.filter((id) => !peerBoxes.has(id)));
+  // 主开发 r7319 M2: the Save carries ONLY the ticks of links that STAND (the list read: an ended link has no box, so its old tick is
+  // left out — End link drops it from the row anyway); only while the list could not be read are the unseen ticks kept as they were
+  let linksRead = false;
+  const peerTicksNow = () => [...peerBoxes].filter(([, x]) => x.box.checked).map(([id]) => id).concat(linksRead ? [] : peerTicksAtOpen.filter((id) => !peerBoxes.has(id)));
   const handOver = el('div', 'bwho-meaning bwho-peer-sentence agents-note');
   handOver.style.display = 'none';
   const codeLine = el('div', 'bwho-peer-code');
@@ -127,9 +130,16 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     handOver.textContent = names.map((n) => peerHandOverSentence(n, t)).join('\n');
     handOver.style.display = names.length ? '' : 'none';
   };
+  // 主开发 r7319 M5: THE NAME the other person's VibeSpace sees for this one is TYPED AND SEEN by the owner here — never the page's
+  // own address, never the machine's name
+  const nameBox = document.createElement('input'); nameBox.type = 'text'; nameBox.maxLength = 64; nameBox.className = 'bwho-peer-name';
+  nameBox.placeholder = t('This VibeSpace\'s name, as the other one will see it');
   async function doMint() {
+    const name = nameBox.value.trim();
+    codeLine.textContent = '';
+    if (!name) { codeLine.append(noteLine('bwho-peer-refused', mintRefusalWords({ code: 'bad_name' }, t), { warn: true })); nameBox.focus(); return; }
     mintBtn.disabled = true;
-    const r = await fetchJson('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: String(location.host || 'VibeSpace') }) });
+    const r = await fetchJson('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
     mintBtn.disabled = false;
     codeLine.textContent = '';
     if (!r || r.error || !r.ok || !r.code) { codeLine.append(noteLine('bwho-peer-refused', mintRefusalWords(r, t), { warn: true })); return; }
@@ -141,7 +151,8 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   body.appendChild(peerWrap);
   (async () => {
     const lr = await fetchJson('/api/peer-link/links');
-    if (!closed && lr && !lr.error && Array.isArray(lr.links)) for (const l of lr.links) {
+    if (!closed && lr && !lr.error && Array.isArray(lr.links)) linksRead = true;
+    if (linksRead) for (const l of lr.links) {
       const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: stampAt(Number(l.at) || 0, { words: true }) }));
       const label = document.createElement('label'); label.className = 'bwho-peer-row';
       const box = document.createElement('input'); box.type = 'checkbox'; box.checked = peerTicksAtOpen.includes(String(l.id));
@@ -150,7 +161,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
       peerBoxes.set(String(l.id), { box, name: String(l.name || '') });
       peerWrap.insertBefore(head, handOver); peerWrap.insertBefore(label, handOver);
     }
-    if (!closed) { peerWrap.append(mintBtn, codeLine); refreshPeers(); }
+    if (!closed) { peerWrap.append(nameBox, mintBtn, codeLine); refreshPeers(); }
   })();
   // the two notes sit OUTSIDE the scrolling body, right above the footer (the naive-user verifier, 2026-09-28: on a phone
   // the list fills the body, and a note at its end was below the fold — the warning the Save button acts on, and the

@@ -8170,6 +8170,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     catch (e) { log.warn?.(`[browser] audit line not written: ${e.message}`); }
     return line;
   }
+  // row B-98ea lane A (主开发 r7319, should): A LINKED VibeSpace's command — its audit line is appended through THE STORE WRITER (an
+  // append job off the main thread), never the loop's own append: a stranger's door drives it, up to 120 a minute a link. The
+  // conversations' own lines keep audit() above. → the line
+  let auditOwed = '';
+  function auditPeer({ browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null } = {}) {
+    const line = B.auditLine({ at: now(), sessionId: null, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation });
+    auditOwed += line + '\n';
+    try { writerOf().dirty(path.join(dataDir, AUDIT_FILE), { name: 'browser-audit.write', mode: FILE_MODE, makeDir: true, produce: () => { if (!auditOwed) return null; const b = auditOwed; auditOwed = ''; return { append: b }; } }); }
+    catch (e) { log.warn?.(`[browser] a linked command's audit line not written: ${e && e.message}`); }
+    return line;
+  }
   /**
    * "New persistent profile from this session's current browser" (§3.2.5):
    * ADOPT = move the browserKey-named scratch directory (rung C) under
@@ -10148,7 +10159,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // owner ruling A: a pin that did not open is said; one driver at a time; Delete… releases everything first; the adopt
     // stops the conversation's own browser first. "Who can use it" is a list (2026-09-27): the ONE re-judge, the pick that
     // writes the list, the keys a write may name, the Task Group seams (the routes' GET …/use reads them)
-    rejudgeLeases, rejudgeAll, addConversation, knownKeysOf, keyNamed, taskIdsForKey: (bk) => groupsOfKey(bk), taskInfo: (id) => taskFacts(id), taskGroupReadFor,
+    rejudgeLeases, rejudgeAll, addConversation, knownKeysOf, keyNamed, auditPeer, namedIds: () => { ensureLoaded(); return named().map((p) => p.id); },   // row B-98ea lane A (r7319 M1): the named profiles' ids, for the linked door
+    taskIdsForKey: (bk) => groupsOfKey(bk), taskInfo: (id) => taskFacts(id), taskGroupReadFor,
     copyPin, notePinFailure, pinFailureOf, clearPinFailure, releaseAll, stopEphemeralOf,
     start, stop, attach: attachTimed, detach, statusFor,
     // BROWSE YOURSELF (B-6ae8): the user as one more holder on his own tab — the button, his window's controls, the two ends

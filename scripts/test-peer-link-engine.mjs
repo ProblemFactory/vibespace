@@ -38,7 +38,7 @@ const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 /** the store writer's stand-in: the record written whole when its landing is asked (the process's writer lands it off the loop) */
 const writerOf = ({ refuse = false } = {}) => { const W = { writes: 0, produce: null, file: null, dirty(file, o) { W.file = file; W.produce = o.produce; }, async durable(file) { if (refuse) return false; fs.writeFileSync(file, W.produce()); W.writes++; return true; } }; return W; };
 const dirOf = (tag) => { const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true }); return d; };
-const mk = async (tag, o = {}) => { const W = o.writer || writerOf(); const e = (o.mod || E).create({ dataDir: o.dir || dirOf(tag), now, log: quiet, writer: W, keyTaken: o.keyTaken || (() => false) }); await e.ready(); return { e, W }; };
+const mk = async (tag, o = {}) => { const W = o.writer || writerOf(); const e = (o.mod || E).create({ dataDir: o.dir || dirOf(tag), now, log: quiet, writer: W, keyTaken: o.keyTaken || (() => false), hasLease: o.hasLease || (() => false) }); await e.ready(); return { e, W }; };
 const ADDR = 'https://a.example.test';
 const secretOf = (n) => 'vslk_' + crypto.createHash('sha256').update('secret-' + n).digest('base64url');
 const nonceOf = (code) => PL.decodeCode(code, { now: clock }).n;
@@ -187,5 +187,124 @@ console.log('⑥ the doors');
   const gone = await call('POST', '/api/peer-link/ask', { v: 1, ask: 'status', conversation: { key: 'conv-b-1' } }, { authorization: 'Bearer ' + secretOf(6) });
   ok(gone.status === 410 && gone.body.code === 'link_ended', 'the ended link\'s own secret hears link_ended by name', gone);
   srv.close();
+}
+
+console.log('⑧ the cap counts holders that LIVE (主开发 r7319 M3)');
+{
+  const leased = new Set();
+  const { e } = await mk('idle', { hasLease: (bk) => leased.has(bk) });
+  const m = await e.mint({ address: ADDR, name: 'Studio A' });
+  const pr = await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(21)), name: 'Desk B' } });
+  const ks = []; for (let i = 1; i <= 8; i++) ks.push((await e.holderFor({ link: pr.link, key: 'conv-i-' + i })).browserKey);
+  leased.add(ks[0]);   // one of the eight still holds a lease
+  clock += E.HOLDER_IDLE_MS + 1000;
+  const later = []; for (let i = 9; i <= 15; i++) later.push((await e.holderFor({ link: pr.link, key: 'conv-i-' + i })).ok === true);
+  ok(later.length === 7 && later.every(Boolean) && e.heldKey(ks[0]) && ks.slice(1).every((k) => !e.heldKey(k)), 'NINE AND MORE conversations spaced past the idle bound are admitted: an idle holder with no lease is dropped at the count, the one with a lease stands', { later });
+  const full = await e.holderFor({ link: pr.link, key: 'conv-i-16' });
+  ok(!full.ok && full.code === 'peer_lease_cap', `eight holders that live still fill the cap (${full.code})`);
+  const SRC = fs.readFileSync(path.join(REPO, 'src/server/peer-link-engine.js'), 'utf8');
+  const RED = anchored(SRC, '    for (const [bk] of idle) delete st.holders[bk];\n', '', 'the idle drop');
+  const { e: er } = await mk('idle-red', { mod: M.load('src/server/peer-link-engine.js', RED, 'never-freed') });
+  const mr = await er.mint({ address: ADDR, name: 'Studio A' });
+  const prr = await er.pair({ body: { v: 1, nonce: nonceOf(mr.code), proof: sha(secretOf(23)), name: 'Desk B' } });
+  for (let i = 1; i <= 8; i++) await er.holderFor({ link: prr.link, key: 'conv-r-' + i });
+  clock += E.HOLDER_IDLE_MS + 1000;
+  const ninth = await er.holderFor({ link: prr.link, key: 'conv-r-9' });
+  ok(!ninth.ok && ninth.code === 'peer_lease_cap', 'RED (the release\'s count: every record ever made): the ninth conversation is refused for ever, days later', ninth);
+}
+
+console.log('⑨ End link: ended in memory BEFORE anything is awaited — its leases detached and its rows dropped first, its write after (主开发 r7319 M4 / M2)');
+{
+  const R = require('../src/routes/peer-link.js');
+  const express = require('express');
+  const fact = () => { let r = null; const p = new Promise((x) => { r = x; }); return { p, r }; };
+  const world = async (tag, Rmod = R) => {
+    let hold = null; const entered = fact(), seen = [];
+    const detached = [], wrote = [];
+    const W = { produce: null, file: null, dirty(f, o) { W.file = f; W.produce = o.produce; }, async durable(f) { if (hold) { entered.r(); await hold.p; seen.push({ detached: detached.length, wrote: wrote.length }); } fs.writeFileSync(f, W.produce()); return true; } };
+    const { e } = await mk(tag, { writer: W });
+    const m = await e.mint({ address: ADDR, name: 'Studio A' });
+    const pr = await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(22)), name: 'Desk B' } });
+    const h = await e.holderFor({ link: pr.link, key: 'conv-e-1' });
+    const keeper = { leasesFor: (bk) => (bk === h.browserKey ? [{ profileId: 'bp-0000b001', browserKey: bk }] : []), detach: (o) => detached.push(o), profile: () => null };
+    const rows = [{ door: 'browser-profile', resource: 'bp-0000b001', to: [{ kind: 'peer', peer: pr.link, of: 'everyone' }, { kind: 'everyone' }], except: [] }, { door: 'browser-profile', resource: 'bp-0000b002', to: [{ kind: 'everyone' }], except: [] }];
+    const grants = { rowsOfDoor: (d) => (d === 'browser-profile' ? rows : []), setMany: (list, by) => { wrote.push({ list, by }); return { ok: true }; } };
+    const app = express(); app.use(Rmod.create({ engine: e, door: { rate: () => null }, keeper, grants, authEnabled: () => true, address: () => ADDR, now }).router);
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const end = async () => { hold = fact(); const res = fetch(`http://127.0.0.1:${srv.address().port}/api/peer-link/links/${pr.link}/end`, { method: 'POST' }).then(async (r) => ({ status: r.status, body: await r.json() })); await entered.p; hold.r(); const out = await res; srv.close(); return out; };
+    return { e, pr, h, detached, wrote, seen, end };
+  };
+  const w = await world('end-order');
+  const res = await w.end();
+  ok(w.seen.length === 1 && w.seen[0].detached === 1 && w.seen[0].wrote === 1, 'END LINK: its holder\'s lease is detached and its rows dropped BEFORE its own write lands (the link ended in memory first)', w.seen);
+  ok(res.status === 200 && res.body.ok === true && res.body.detached === 1 && res.body.rows === 1 && !w.e.heldKey(w.h.browserKey) && !!(w.e.linkOf(secretOf(22)) || {}).ended, 'its answer counts the lease and the row; the link is a tombstone', res);
+  ok(w.wrote.length === 1 && w.wrote[0].by === 'user' && w.wrote[0].list.length === 1 && w.wrote[0].list[0].resource === 'bp-0000b001' && JSON.stringify(w.wrote[0].list[0].to) === '[{"kind":"everyone"}]', 'THE ENDED LINK LEAVES EVERY ROW: ONE write through the grants store\'s writer, only the rows that named it, every other entry kept', w.wrote);
+  const RSRC = fs.readFileSync(path.join(REPO, 'src/routes/peer-link.js'), 'utf8');
+  const LATE = anchored(RSRC, "    const r = engine.end(String(req.params.id || ''));\n", "    const r0 = engine.end(String(req.params.id || '')); if (r0 && r0.landed) await r0.landed; const r = r0;\n", 'the release order');
+  const wl = await world('end-late', M.load('src/routes/peer-link.js', LATE, 'end-late'));
+  await wl.end();
+  ok(wl.seen.length === 1 && wl.seen[0].detached === 0, 'RED (the release\'s order: the write awaited first): the lease is still attached while the write is pending — a command returning then crosses', wl.seen);
+  const NOROWS = anchored(RSRC, '    const rows = dropLinkRows(String(req.params.id));\n', "    const rows = { ok: true, rows: 0 };\n", 'no row drop');
+  const wn = await world('end-rows', M.load('src/routes/peer-link.js', NOROWS, 'end-rows'));
+  await wn.end();
+  ok(wn.wrote.length === 0, 'RED (the release: End link leaves the rows): the ended link stays in the profile\'s row — every later Save of it is refused');
+  // a write that did not land is SAID (as the mint and the pair do)
+  const appN = express(); appN.use(R.create({ engine: { held: () => null, end: () => ({ ok: true, holders: [], name: 'x', landed: Promise.resolve(false) }) }, door: { rate: () => null }, keeper: { leasesFor: () => [] }, grants: null, authEnabled: () => true, now }).router);
+  const sN = http.createServer(appN); await new Promise((r) => sN.listen(0, '127.0.0.1', r));
+  const nw = await fetch(`http://127.0.0.1:${sN.address().port}/api/peer-link/links/pl-00000001/end`, { method: 'POST' }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  sN.close();
+  ok(nw.status === 503 && nw.body.code === 'not_written' && nw.body.ok === false, `End link whose write did not land answers not_written by name (${nw.body.code})`, nw);
+  const r1 = w.e.end('pl-0000dead');
+  ok(typeof r1.then !== 'function' && r1.code === 'not-found', 'End link is SYNCHRONOUS up to its write (its answer is no promise)');
+}
+
+console.log('⑩ a stranger\'s body is bounded BEFORE any parse, the gate asked first; a held store answers as an unknown credential (主开发 r7319 M7)');
+{
+  const R = require('../src/routes/peer-link.js');
+  const express = require('express');
+  const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+  const m0 = /OWN_BODY_RE = \/(.+?)\/;/.exec(SRV), OWN = m0 ? new RegExp(m0[1]) : null;
+  const RELEASE_OWN = /^\/(?:proxy\/|hook\/|api\/channels\/webhook\/[^/]+\/pair$|api\/feedback\/forward$)/;
+  ok(!!OWN && OWN.test('/api/peer-link/pair') && OWN.test('/api/peer-link/ask') && !OWN.test('/api/peer-link/codes') && !OWN.test('/api/peer-link/links'), 'server.js reads the two doors\' bodies NOT AT ALL (OWN_BODY_RE): each door parses its own, under its own bound');
+  const served = async (own, e) => {
+    const app = express(); const J = express.json({ limit: '50mb' });
+    app.use((req, res, next) => (own.test(req.path) ? next() : J(req, res, next)));   // the hub's global parser, as server.js mounts it
+    app.use(R.create({ engine: e, door: { rate: () => null, profiles: () => ({ ok: true, v: 1, profiles: [] }) }, keeper: { leasesFor: () => [] }, authEnabled: () => true, address: () => ADDR, now }).router);
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const raw = (u, body, headers = {}) => fetch(`http://127.0.0.1:${srv.address().port}${u}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body }).then(async (r) => { let j = null; try { j = await r.json(); } catch { } return { status: r.status, body: j }; });
+    return { raw, close: () => srv.close() };
+  };
+  const { e } = await mk('bound');
+  const big = JSON.stringify({ v: 1, ask: 'status', pad: 'x'.repeat(70 * 1024) });
+  const a = await served(OWN, e);
+  const over = await a.raw('/api/peer-link/ask', big, { authorization: 'Bearer ' + secretOf(30) });
+  const bad = await a.raw('/api/peer-link/pair', '{ not json');
+  ok(over.status === 413 && over.body && over.body.code === 'body_too_large' && bad.status === 400 && bad.body && bad.body.code === 'body_unreadable', `a body over the door's own bound is refused BY THAT BOUND (${over.status}), one that does not parse by name (${bad.status}) — never the hub's 50 MB parse`, { over, bad });
+  let last = null; for (let i = 0; i < 40 && !(last && last.status === 429); i++) last = await a.raw('/api/peer-link/pair', '{ not json');
+  const after = await a.raw('/api/peer-link/ask', '{ not json either', { authorization: 'Bearer ' + secretOf(30) });
+  ok(!!last && last.status === 429 && after.status === 429 && after.body && after.body.code === 'rate_limited', 'every refused body is CHARGED at the stranger gate, and a blocked address is answered BEFORE its body is read (429, not «unreadable»)', { last, after });
+  a.close();
+  const r = await served(RELEASE_OWN, e);
+  const relOver = await r.raw('/api/peer-link/ask', big, { authorization: 'Bearer ' + secretOf(31) });
+  r.close();
+  ok(relOver.status !== 413, `RED (the release's list: the doors not in it): the hub's own 50 MB parser reads the stranger's body first and the door's bound never applies (${relOver.status})`, relOver);
+  // the store not read (or held): the SAME answer as an unknown credential
+  const d3 = dirOf('held-doors'); fs.writeFileSync(path.join(d3, 'peer-links.json'), '{ not json');
+  const { e: eh } = await mk('held-doors', { dir: d3 });
+  const hsv = await served(OWN, eh);
+  const hk = await hsv.raw('/api/peer-link/ask', JSON.stringify({ v: 1, ask: 'status' }), { authorization: 'Bearer ' + secretOf(32) });
+  const hp = await hsv.raw('/api/peer-link/pair', JSON.stringify({ v: 1, nonce: 'n'.repeat(32), proof: sha('p'), name: 'Desk B' }));
+  hsv.close();
+  ok(!!eh.held() && hk.status === 401 && JSON.stringify(hk.body) === JSON.stringify({ error: 'unauthorized', code: 'unauthorized' }) && hp.status === 403 && hp.body && hp.body.code === 'code_unknown', 'A HELD STORE answers a stranger exactly as an unknown credential (no word about the store before one is proven)', { hk, hp });
+}
+
+console.log('⑪ the mint\'s name is the one the owner typed and sees (主开发 r7319 M5)');
+{
+  const WD = fs.readFileSync(path.join(REPO, 'src/lib/browser-who-dialog.js'), 'utf8');
+  const typed = (t) => !/\blocation\.(?:host|hostname|href|origin)\b/.test(t) && t.includes('const name = nameBox.value.trim();') && t.includes('JSON.stringify({ name })');
+  ok(typed(WD), 'the who-dialog sends the name typed in its own box — never the page\'s address, never the machine\'s name');
+  ok(!typed(WD.replace('JSON.stringify({ name })', "JSON.stringify({ name: String(location.host || 'VibeSpace') })")), 'RED (the release\'s mint: the page\'s own address): named');   // stale-pins: kept (the release's text planted back as the RED)
+  const m = await (await mk('noname')).e.mint({ address: ADDR, name: '' });
+  ok(!m.ok && m.code === 'bad_name', `a mint with no typed name makes no code (${m.code})`);
 }
 report();
