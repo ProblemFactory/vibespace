@@ -259,6 +259,7 @@ export function rootedVia(pid, r, procRoot = '/proc') {
 const KIN = new Map();
 export function recordKin(r, hubPid, procRoot = '/proc') {
   const since = procRoot === '/proc' ? (MINTED.get(r)?.since || selfSince()) : 0;
+  if (since == null) return;   // r7906: this run's start not read — nothing recorded
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return; }
   const born = new Map();
   for (const p of pids) { const f = statFields(p, procRoot); if (f && f.starttime >= since) born.set(p, f); }
@@ -278,10 +279,18 @@ function nearOf(pid, r, procRoot = '/proc') {
  *  re-parent away from the run (no lineage reaches them), and the wrappers and agent programs under one are placed by their parent. */
 function sessionKeeperOf(pid, r, procRoot = '/proc') {
   let toks = []; try { toks = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch { return false; }
-  return toks.length > 1 && path.basename(toks[0]) === 'dtach' && toks.slice(1).some((t) => insideRoot(t, r) && /\/data\/sockets\//.test(t));
+  // r7906: the sockets folder is tested on the part of the word AFTER the root (a root whose own path held …/data/sockets/ loosens nothing)
+  return toks.length > 1 && path.basename(toks[0]) === 'dtach' && toks.slice(1).some((t) => insideRoot(t, r) && /(?:^|\/)data\/sockets\//.test(path.relative(r, path.resolve(t))));
 }
-/** r7706 (1): THIS RUN's own start, in the stat file's clock, less hub-boot's 2-tick margin — 0 when unreadable. */
-const selfSince = () => { const f = statFields(process.pid); return f ? Math.max(0, f.starttime - 2) : 0; };
+/** r7906: THE DEVICE DAEMON's TIE to the root that needs NO environment — its working folder (the kernel's link) or its script (the
+ *  word at the script's position) inside the root, by path segments. With the daemon's SHAPE (daemonNamed) it selects; nothing opened. */
+function daemonTiedTo(pid, r, procRoot = '/proc') {
+  try { if (insideRoot(fs.readlinkSync(`${procRoot}/${pid}/cwd`).replace(/ \(deleted\)$/, ''), r)) return true; } catch { /* unreadable */ }
+  try { const a = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); return a.length > 1 && insideRoot(a[1], r); } catch { return false; }
+}
+/** r7706 (1): THIS RUN's own start, in the stat file's clock, less hub-boot's 2-tick margin. r7906: null when unreadable — the
+ *  judgement then reads NOTHING (never everything). */
+const selfSince = () => { const f = statFields(process.pid); return f && f.starttime > 0 ? Math.max(0, f.starttime - 2) : null; };
 /** The processes ROOTED in `root` (selected by the environ), never `self` or its ancestors — each {pid, starttime, via}; the
  *  cwd-only / argv-only ones go to `near` when given. The start time is read before AND after the judgement and must not move.
  *  PURE over `procRoot` (a fake /proc in the suite's legs). */
@@ -298,6 +307,7 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
   // further read — the judgement reads a handful of processes, not the box's thousands
   // r7706 (1): a root this process did not mint is judged from THIS RUN's own start (nothing born before it can be the run's)
   const since = sinceIn != null ? Number(sinceIn) : procRoot === '/proc' ? (MINTED.get(r)?.since || selfSince()) : 0;
+  if (since == null) { say(`this run's own start could not be read — nothing in ${r} judged (r7906: not read is never ours)`); return out; }
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return out; }
   const born = [];
   for (const pid of pids) {
@@ -308,9 +318,9 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
     if (!f || f.starttime < since) continue;
     born.push({ pid, f });
   }
-  // r7706 (2): THE ENVIRONMENT IS OPENED ONLY of a process NEAR the root (its cwd or an argv path in it: what the judgement already
-  // says), one whose parents lead back to this run (this process, or one already selected), or the device daemon by its NAME — never
-  // a stranger's. Parents before their children (start order), so a child's lineage meets its parent's selection.
+  // r7706 (2) / r7906: THE ENVIRONMENT IS OPENED ONLY of a process whose parents lead back to this run (this process, or one already
+  // selected) or one of the hub's kin recorded while it lived — never a stranger's, never by a name. Parents before their children
+  // (start order), so a child's lineage meets its parent's selection.
   born.sort((a, b) => a.f.starttime - b.f.starttime || a.pid - b.pid);
   const byPid = new Map(born.map((b) => [b.pid, b]));
   const chosen = new Set(), kin = KIN.get(r) || new Set();   // kin: the hub's processes recorded while it lived (recordKin)
@@ -318,10 +328,11 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
   for (const { pid, f } of born) {
     const st0 = f.starttime;
     if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0 }); continue; }   // an uninterruptible wait: its environ is not read
-    // r7711: the session keeper by its command and arguments (nothing opened); a process of this run's lineage or the daemon by its
-    // name by the environment it was handed; EVERY OTHER near process is said as near and left — its environment never opened
+    // r7711: the session keeper by its command and arguments (nothing opened); a process of this run's lineage or recorded kin by the
+    // environment it was handed; r7906: the device daemon by its SHAPE and a tie needing no environment (its working folder or its
+    // script in the root), nothing opened; EVERY OTHER near process is said as near and left — its environment never opened
     const nr = nearOf(pid, r, procRoot);
-    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || kin.has(`${pid}:${st0}`) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };
+    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || kin.has(`${pid}:${st0}`) ? rootedVia(pid, r, procRoot) : daemonNamed(pid, procRoot) && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (daemonNamed(pid, procRoot) ? 'daemon' : null), opened: false };
     if (!j.via && !j.near) continue;
     if (starttimeOf(pid, procRoot) !== st0) continue;   // the judgement read another process than the start time did
     if (j.via) { out.push({ pid, starttime: st0, via: j.via }); chosen.add(pid); }
@@ -390,6 +401,9 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
       // while its cwd still lies in the root (the hub, signalled first by endHub). Only the report changes, never who is signalled; a NEW
       // process that took the pid (another start time) and a cwd-only stranger never signalled are still left and said
       if (done.has(`${n.pid}:${n.starttime}`)) continue;
+      // r7914 (the coordinator's ruling): the daemon's SHAPE that nothing this run holds ties to the root — SAID and left, its environment
+      // never opened; it is no process of this root, so it is not in `left` (on the hub box it is a person's own device agent)
+      if (n.near === 'daemon') { say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — the device daemon's shape, but nothing this run holds ties it to ${root} (no lineage, no recorded kin, neither its working folder nor its script inside): its environment was never opened (r7914)`); continue; }
       left.push({ pid: n.pid, why: `its ${n.near} only` });
       say(n.opened === false
         ? `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but it is not this run's (no lineage to it, not its session keeper): its environment was never opened`

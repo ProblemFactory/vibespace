@@ -164,7 +164,9 @@ export const PLANTED = Object.freeze({
  *  scripts/hub-boot.mjs) are narrowed by r7706 — they open no stranger's environment — and are not counted; nor this file (its rule's
  *  own words). Every other walker is a row of scripts/fixtures/environ-walk-debt.json that may only FALL; a new walker is red by
  *  name; a scan that exists to find a LEAKED value is kept by name with its reason (and judges nothing born before the run). */
-const WALK_RE = /readdirSync\(\s*(?:'\/proc'|"\/proc"|procRoot\b|PROC\w*)|\/proc\/\[0-9\]\*\/environ|\/proc\/\*\/environ|\bprocIds\(/;
+// r7906: the listing awaited or called back (readdir, fs.promises.readdir) as well as the synchronous one; the folder's literal with or
+// without a trailing slash, in any quote (a template literal too); the walkers are read in EVERY scripts folder, .mjs / .js / .cjs
+const WALK_RE = /readdir(?:Sync)?\(\s*(?:'\/proc\/?'|"\/proc\/?"|`\/proc\/?`|procRoot\b|PROC\w*)|\/proc\/\[0-9\]\*\/environ|\/proc\/\*\/environ|\bprocIds\(/;
 export const ENVIRON_ENDERS = Object.freeze(['scripts/scratch.mjs', 'scripts/hub-boot.mjs', 'scripts/lib/ends-by-identity.mjs']);
 export function environWalkSites(text) {
   const code = String(text).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
@@ -192,4 +194,7 @@ export function bornSinceRun(pid, procRoot = '/proc') { try { const st = fs.read
 export const ENVIRON_PLANTED = Object.freeze({
   walker: "for (const d of fs.readdirSync('/proc')) { try { if (fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(mark)) out.push(d); } catch { } }\n",
   ownChild: "const c = spawn('sleep', ['9']);\nconst env = fs.readFileSync(`/proc/${c.pid}/environ`, 'utf8');\n",
+  // r7906: the shapes the census once missed — an awaited listing, and a trailing-slash literal in a template
+  awaited: "for (const d of await fs.promises.readdir('/proc')) { try { if ((await fs.promises.readFile(`/proc/${d}/environ`, 'utf8')).includes(mark)) out.push(d); } catch { } }\n",
+  slashed: "for (const d of fs.readdirSync(`/proc/`)) { try { if (fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(mark)) out.push(d); } catch { } }\n",
 });

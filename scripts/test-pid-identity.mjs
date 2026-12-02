@@ -284,8 +284,9 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
   // by name; a leak scan is kept by name with its reason; the two shared rooted ends are narrowed (test-hub-boot ⑫c) and not rows
   {
     const EDEBT = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'environ-walk-debt.json'), 'utf8'));
-    const all = [...fs.readdirSync(path.join(REPO, 'scripts')).filter((n) => n.endsWith('.mjs')).map((n) => `scripts/${n}`), ...fs.readdirSync(path.join(REPO, 'scripts', 'lib')).filter((n) => n.endsWith('.mjs')).map((n) => `scripts/lib/${n}`)]
-      .map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]);
+    // r7906: EVERY scripts folder (not only scripts/ and scripts/lib/), and .js / .cjs beside .mjs — dot folders and node_modules out
+    const walkScripts = (rel) => fs.readdirSync(path.join(REPO, rel), { withFileTypes: true }).flatMap((d) => d.isDirectory() ? (d.name.startsWith('.') || d.name === 'node_modules' ? [] : walkScripts(`${rel}/${d.name}`)) : /\.(?:mjs|js|cjs)$/.test(d.name) ? [`${rel}/${d.name}`] : []);
+    const all = walkScripts('scripts').map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]);
     const EC = E.environWalkCensus(all, EDEBT);
     const rows = Object.keys(EDEBT), onBox = rows.filter((f) => /^yes\b/.test(String(EDEBT[f].box || '')));
     ok(EC.over.length === 0 && EC.stale.length === 0, `THE ENVIRONMENT RATCHET: no file walks the process table opening more environments than its row holds, none new (${EC.over.length ? EC.over.join(' · ') : 'none new'})`, EC.over.concat(EC.stale));
@@ -296,6 +297,11 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
     ok(E.environWalkCensus([['scripts/test-planted-walk.mjs', P2.walker]], {}).over.length === 1, 'CONTROL: a planted NEW walker of the process table that opens environments is named — RED');
     ok(E.environWalkCensus([['scripts/test-planted-own.mjs', P2.ownChild]], {}).over.length === 0, 'a suite that reads only the environment of a child it spawned walks nothing — no row asked');
     ok(E.environWalkCensus([['scripts/test-planted-walk.mjs', '']], { 'scripts/test-planted-walk.mjs': { n: 1, box: 'no' } }).under.length === 1, 'CONTROL: a walker cured below its row is red until the row is lowered (the ratchet only falls)');
+    // r7906: the shapes the census once missed, each planted — an awaited listing, a trailing-slash template literal, and a walker in
+    // a folder other than scripts/ and scripts/lib/ (the list above reads every one: its files are counted here)
+    ok(E.environWalkCensus([['scripts/test-planted-await.mjs', P2.awaited]], {}).over.length === 1 && E.environWalkCensus([['scripts/test-planted-slash.mjs', P2.slashed]], {}).over.length === 1, 'CONTROL (r7906): an AWAITED listing of the process table, and a trailing-slash literal in a template, are each named — RED');
+    const deep = all.filter(([f]) => /^scripts\/(?!lib\/)[^/]+\/./.test(f)), cjs = all.filter(([f]) => /\.c?js$/.test(f));
+    ok(deep.length > 0 && cjs.length > 0 && E.environWalkCensus([['scripts/fixtures/planted-walk.cjs', P2.walker]], {}).over.length === 1, `r7906: the census reads every scripts folder and every .js / .cjs file (${all.length} files: ${deep.length} in folders other than scripts/ and scripts/lib/, ${cjs.length} .js / .cjs) — a walker planted in one is named`, { files: all.length, deep: deep.length, cjs: cjs.length });
   }
   // 主开发 r6091 M1: THE LAW'S CLASS WHATEVER ITS SHAPE — one argument (SIGTERM by default), a pid read inline through nested calls, a tool
   // started to end processes; each in a ring suite is RED
