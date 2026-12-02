@@ -37,9 +37,12 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     if (!g || typeof g.rowsOfDoor !== 'function' || typeof g.setMany !== 'function') return { ok: true, rows: 0 };
     let readable = true; try { readable = typeof g.health !== 'function' || g.health().readable !== false; } catch { readable = false; }
     if (!readable) return { ok: false, rows: 0, code: 'store_unreadable', error: 'the grants store could not be read' };
-    const standing = new Set((() => { try { return typeof engine.standingIds === 'function' ? engine.standingIds() || [] : []; } catch { return []; } })());
-    standing.delete(linkId);
-    const isIt = (x) => !!x && x.kind === 'peer' && !standing.has(x.peer);
+    // 主开发 r7413: the standing set as READ — a list that cannot be had (no reader, a reader that throws or answers no list) drops
+    // ONLY the ended link's own entry, never every link's grants in silence
+    let standing = null;
+    try { const l = typeof engine.standingIds === 'function' ? engine.standingIds() : null; standing = Array.isArray(l) || l instanceof Set ? new Set(l) : null; } catch { standing = null; }
+    if (standing) standing.delete(linkId);
+    const isIt = (x) => !!x && x.kind === 'peer' && (standing ? !standing.has(x.peer) : x.peer === linkId);
     const list = [];
     for (const r of g.rowsOfDoor('browser-profile') || []) {
       const to = Array.isArray(r && r.to) ? r.to : [];

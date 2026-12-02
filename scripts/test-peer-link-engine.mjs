@@ -281,6 +281,26 @@ console.log('⑨ End link: ended in memory BEFORE anything is awaited — its le
   const ONLY = anchored(RSRC, "    const isIt = (x) => !!x && x.kind === 'peer' && !standing.has(x.peer);\n", "    const isIt = (x) => !!x && x.kind === 'peer' && x.peer === linkId;\n", 'the ended link only');   // stale-pins: kept (the release's text planted back as the RED)
   const rr = await realWorld('red', M.load('src/routes/peer-link.js', ONLY, 'only-the-ended'));
   ok(rr.res.status === 503 && rr.res.body.code === 'not_written' && rr.press.ok === false, 'RED (the ended link alone dropped): the earlier dead entry makes the whole drop refused — End says not_written, and the person\'s press stays refused', { res: rr.res, press: rr.press });
+  // 主开发 r7413: the standing list cannot be had (its reader throws) ⇒ ONLY the ended link's own entry leaves; a standing link's stays
+  const noList = async (tag, Rmod = R) => {
+    const { e } = await mk(tag);
+    const G = GS.create({ dataDir: dirOf(tag + '-grants') }); G.setStandingLinks(() => e.standingIds());
+    const linkOf = async (n) => { const m = await e.mint({ address: ADDR, name: 'Studio A' }); return (await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(n)), name: 'Desk B' } })).link; };
+    const L = await linkOf(80 + tag.length), S = await linkOf(90 + tag.length);
+    G.set('browser-profile', 'bp-0000b201', { to: [{ kind: 'everyone' }, { kind: 'peer', peer: L, of: 'everyone' }, { kind: 'peer', peer: S, of: 'everyone' }], except: [] }, 'user');
+    const blind = { ...e, standingIds: () => { throw new Error('the list could not be read'); } };
+    const app = express(); app.use(Rmod.create({ engine: blind, door: { rate: () => null }, keeper: { leasesFor: () => [] }, grants: G, authEnabled: () => true, address: () => ADDR, now }).router);
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/peer-link/links/${L}/end`, { method: 'POST' }).then(async (x) => ({ status: x.status, body: await x.json() }));
+    srv.close();
+    const peers = ((G.rowsFor('browser-profile', 'bp-0000b201')[0] || {}).to || []).filter((x) => x.kind === 'peer').map((x) => x.peer);
+    return { res, peers, L, S };
+  };
+  const nl = await noList('nolist');
+  ok(nl.res.status === 200 && nl.peers.length === 1 && nl.peers[0] === nl.S, 'THE STANDING LIST UNREAD: End drops ONLY the ended link\'s own entry — a standing link\'s grant stays', nl);
+  const EMPTY = anchored(RSRC, "    try { const l = typeof engine.standingIds === 'function' ? engine.standingIds() : null; standing = Array.isArray(l) || l instanceof Set ? new Set(l) : null; } catch { standing = null; }\n", "    try { const l = typeof engine.standingIds === 'function' ? engine.standingIds() : null; standing = new Set(Array.isArray(l) ? l : []); } catch { standing = new Set(); }\n", 'an unread list read as empty');
+  const nr = await noList('nolist-red', M.load('src/routes/peer-link.js', EMPTY, 'unread-empty'));
+  ok(nr.peers.length === 0, 'RED (an unread list taken for EMPTY): every link\'s entry leaves the row — a standing link\'s grant goes in silence', nr);
   // a store that cannot be read: End says so (never ok with nothing shown)
   const ud = dirOf('unreadable-grants'); fs.writeFileSync(path.join(ud, 'grants.json'), '{ not json');
   const { e: eu } = await mk('unreadable-end');
