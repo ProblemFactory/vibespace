@@ -35,6 +35,7 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
 const alive = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 const serve = require(path.join(REPO, 'src/opencode-serve.js'));
+const PIp = require(path.join(REPO, 'src/proc-identity.js'));   // B-0bd4 U1: a record's birth, as the spawn tick writes it (2.369.429 proof)
 const { PluginManager, OPENCODE_SERVE_ID } = require(path.join(REPO, 'src/plugins.js'));
 
 // A stand-in `opencode` binary: `<stub> serve --port N …` starts the mock serve.
@@ -234,7 +235,9 @@ console.log('— ③b the ops kill switch is authoritative over ADOPTION, not ju
     const child = spawn(STUB, ['serve', '--port', String(port), '--hostname', '127.0.0.1', '--log-level', 'WARN'], { cwd: dir, env: { ...process.env }, stdio: 'ignore', detached: true });
     strays.add(child.pid); child.unref();
     for (let i = 0; i < 60; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/global/health`); if (r.ok) break; } catch { } await sleep(200); }
-    fs.writeFileSync(recPath, JSON.stringify({ port, pid: child.pid, startedAt: Date.now(), command: STUB, cwd: null }));
+    // the record a hub writes at the spawn tick carries the serve's BIRTH (start + bootId, every record since 2.369.242): the keeper ends
+    // only a serve it can prove is its own — a birthless record is parked by name, never signalled (test-opencode-s9's round 9 pins that)
+    fs.writeFileSync(recPath, JSON.stringify({ port, pid: child.pid, start: PIp.startToken(child.pid), bootId: PIp.bootToken(), startedAt: Date.now(), command: STUB, cwd: null }));
     return { port, pid: child.pid };
   };
   const orphan = await startOrphan();
