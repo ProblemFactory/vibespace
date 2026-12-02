@@ -467,6 +467,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // lane hub-loop-stalls commit 2: the index reaches the disk through THE STORE WRITER (its own thread; a pace stated for
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
   const W = () => writer || require('./store-writer.js').storeWriter();
+  // B-f37d C1b (lane bl-scratch, 主开发 r7298): EACH ACCOUNT's COLD ARCHIVE (data/channels/<account>/cold/, src/channel-cold-store.js) —
+  // DARK: made here, never started (its start() is C2's, after the port): it reads nothing and makes no thread until then
+  const cold = require('./channel-cold-store.js').createColdStore({ dir, writer: W, now, log, segOf: safeSeg });
   /** lane channel-threads: ONE hook every log writer calls AFTER its bytes are durable — `(adapterId, convId,
    *  {kind:'append'|'prepend'|'trim'|'side', fresh?, msgs?})` — so the engine's derived caches (the thread index,
    *  the message → conversation map) follow every writer, never a list of call sites. A throwing hook is logged. */
@@ -4702,6 +4705,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     memoForget(searchMemoFile(adapterId)); memoForget(feedMissFile(adapterId));
     try { W().forget(peopleFile(adapterId)); } catch { }
     try { W().forget(lruFile(adapterId)); } catch { }   // B-0248 row 5: the ledger's owed write too
+    // B-f37d C1b (主开发 r7298): THE COLD ARCHIVE's HEAD of the purge — its arrays, tail and landing dropped, its landings refused and
+    // every cold file the writer holds forgotten HERE (synchronously); the reader's own forget is awaited before the first removal
+    const coldGone = cold.forgetAccount(adapterId);
     // off the loop (B-92fc: nothing synchronous). 主开发 r2878: each folder says ONE OF THREE — removed, was not there, or COULD NOT
     // BE REMOVED (its error's code) — never a swallowed error
     // r2943 (L5): THREE-WAY AT THE LOOK TOO — not there (or not a folder on its way) is absent, found is present; ANY other code leaves
@@ -4719,6 +4725,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const folders = { logs: path.join(msgsDir, seg), files: path.join(attRoot, seg), own };
     // B-5ab4 unit 1: the account's KEPT files go with it — the same declared purge (its folders found by the account's own hash)
     try { (await files.accountDirs(adapterId)).forEach((q, i) => { folders[`kept${i}`] = q; }); } catch (e) { console.warn(`[channels] ${adapterId}: its kept files' folders could not be read for the purge (${(e && e.code) || 'failed'})`); }
+    await coldGone;   // B-f37d C1b: the reader's queue drained, no descriptor open — the archive then leaves with the own folder
     const r = {};
     for (const [k, q] of Object.entries(folders)) r[k] = await removeOne(q);
     // THE SETTLE: a write of the own folder — or of the account's ATTACHMENTS folder (its ledger, owed to the writer since B-0248 row 5:
@@ -4765,6 +4772,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   return {
     rootClosed,   // the root closed to other accounts: resolves true once it is (or already was), false when the filesystem refused (said once)
     dir, indexFile, adaptersFile, auditFile, archiveDir, outboxFile, groupsFile, aliasesFile, logPath, purgeAccount, purgeBegin, purgeNotBegun, pendingList, joinedOf, purgeRunning,
+    cold,   // B-f37d C1b: each account's cold archive (src/channel-cold-store.js) — dark: nothing starts it before C2
     files, moveOldAttachments, oldAttachmentsMoved, filesMovedLedger,   // B-5ab4 step 3 part B unit 1: the kept files (src/channel-files.js) and the old cache's one move
     // `blocked()` = the refusal sentence while a family's file could not be set aside (null = writable)
     index: {
