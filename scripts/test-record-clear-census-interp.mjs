@@ -522,6 +522,7 @@ const I_RECV = {
   'src/lib/plugin-client.js|def': ['plugin', 'a plugin window\'s label'], 'src/lib/plugin-client.js|d': ['plugin', 'a plugin\'s own notify text'],
   'src/lib/plugins-ui.js|meta': ['plugin', 'a plugin label'], 'src/lib/plugins-ui.js|p': ['plugin', 'a plugin label'], 'src/lib/plugins-ui.js|st': ['plugin', 'a plugin\'s status reason'],
   'src/lib/session-lifecycle.js|a': ['account', 'an account'], 'src/lib/session-props.js|s0': ['session', 'the session\'s own name'],
+  'src/lib/session-props.js|a': ['account', 'B-4373 unit C (r7362): the Billing «Pool» row\'s toast names the account the conversation stays on (the billing identity\'s name)'],
   'src/lib/task-detail.js|info': ['path', 'lane task-group-context: the path field\'s commit (src/lib/path-field.js `info.text`) — the path the person typed into a Context row; never a record\'s words'],
   // 主开发 r2068 (the block's hosted run): four receivers other lanes' lines added, each read at its sink — none carries a record's words
   'src/lib/task-detail.js|vd': ['path', 'B-5736 (block line 155): the path field\'s own verdict (src/lib/path-field.js pathField().verdict().text — «… is not a folder», built from the path the person typed into the export box); never a record\'s words'],

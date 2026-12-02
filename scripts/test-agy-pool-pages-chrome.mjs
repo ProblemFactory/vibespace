@@ -19,7 +19,7 @@
 // A SKIP by name while Antigravity's caps say no pool (src/backend-caps.js — the unit's last commit turns it on). PNGs only into
 // $VS_UI_SHOTS_DIR — THE SHOTS FLAG (r7403 (1)): the kit's `tb gate … --heavy-own test-agy-pool-pages-chrome --shots` hands it, a folder
 // of the run's own carried back (主开发 r7094); one PNG per scene, language and width.
-import { spawn, execSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { mintRoot, startHub } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (§57c): the tree and the home live in its root
+import { startChrome } from './cdp-page-target.mjs';   // THE CHROME DOOR (test-architecture §47h): the launch and its wait in one
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (!require(path.join(repo, 'src/backend-caps.js')).capsOf('antigravity').pool) { console.log('⊘ SKIP: Antigravity\'s caps say no pool (src/backend-caps.js) — there is no pool page to picture'); process.exit(0); }
@@ -80,11 +81,11 @@ const CWD = path.join(fakeHome, 'work', 'pool'); fs.mkdirSync(CWD, { recursive: 
 const baseEnv = { ...process.env }; delete baseEnv.DISPLAY; delete baseEnv.WAYLAND_DISPLAY; delete baseEnv.DBUS_SESSION_BUS_ADDRESS; delete baseEnv.ANTHROPIC_API_KEY;
 const srvEnv = { ...baseEnv, ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: CLAUDE, ANTIGRAVITY_CMD: AGY, AGY_STUB_USAGE: 'file:' + ENVELOPE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') };
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...srvEnv, HOME: fakeHome }, log: 'agy-pool-hub' });   // the HOME named in startHub's own env (test-fixture-isolation)
-const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,860', `--user-data-dir=${scratch('agy-pool-client')}`, 'about:blank'], { stdio: 'ignore', detached: true, env: { ...process.env, HOME: fakeHome } });
+const { child: client } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,860', `--user-data-dir=${scratch('agy-pool-client')}`, 'about:blank'], { env: { ...process.env, HOME: fakeHome }, wait: 'browser', suite: 'test-agy-pool-pages-chrome' });
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  try { process.kill(-client.pid, 'SIGKILL'); } catch { }
+  try { client.kill('SIGKILL'); } catch { }
   try { hub.stop(); } catch { }   // the root itself (tree, home, worktree) goes with the helper's own exit hook
 };
 process.on('exit', cleanup);

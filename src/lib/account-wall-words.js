@@ -6,7 +6,7 @@
 // and the door that ends it (`door`: 'unlock' = the vault's Unlock…, 'relogin' = Manage agents' re-login, 'oat-shape' = the
 // guided door of a token with no subscription type yet (lane oat-add-door), null = nothing
 // to press — it ends by itself, and the sentence says when). The reset claim's words live here too.
-import { durationMark, clockOf } from './page-time.js'; // THE ONE MARK (lane ui-language, 主开发's ruling 2026-11-14): m / h / d in every language
+import { durationMark, clockOf, span } from './page-time.js'; // THE ONE MARK (lane ui-language, 主开发's ruling 2026-11-14): m / h / d in every language
 const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
 const id = (s, p) => fill(s, p);
 /** THE MARK'S t (hotfix 2.369.401 — the owner 2026-11-13 under a picture of the roster: «不如还是继续用 h/d»): a MARK — a ring's age
@@ -377,7 +377,7 @@ export function boundPickWords(pick, { t = id, when = clockOf, member = '', pool
   const m = String(member || '').slice(0, 80), p = String(pool || '').slice(0, 80), group = pick.group ? String(pick.group).slice(0, 60) : '';
   switch (pick.basis) {
     case 'read': {
-      const pct = Math.max(0, Math.round(Number(pick.pct) || 0)), age = Number(pick.readAt) > 0 ? durationMark(Math.max(0, now - Number(pick.readAt))) : '';
+      const pct = Math.max(0, Math.round(Number(pick.pct) || 0)), age = Number(pick.readAt) > 0 ? span(Math.max(0, now - Number(pick.readAt))) : '';   // a sentence says its units in words (page-time span), never a mark
       return group ? t('Started on {member}: {pct} % left for {group} (read {age} ago).', { member: m, pct, group, age }) : t('Started on {member}: {pct} % left (read {age} ago).', { member: m, pct, age });
     }
     case 'unread': return t('Started on {member}: no usage reading for it yet.', { member: m });
