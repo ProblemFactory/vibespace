@@ -155,6 +155,11 @@ ok(gateOf(sp.includes(want)) && census(sp.replace(want, "const globalLabel = sbe
   const POST = /fetchJson\('\/api\/accounts\/pool-mark', \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON\.stringify\(\{ sessionId: s\.webuiId, pool \}\) \}\)/;
   ok(GATE.test(sp2) && POST.test(sp2) && /stay\.textContent = t\('Stay on this account'\)/.test(sp2), 'unit C: the Pool row is drawn only for a member-bound harness\'s conversation on this machine, from the pools of that harness that list its account, and its press is the mark\'s person-only route with the conversation\'s own id');
   ok(!GATE.test(sp2.replace(' && memberBound(sbe0) ?', ' ?')), 'unit C RED: a row drawn for every harness (the member-bound gate dropped) fails that pin');
+  // unit C 5/n (r7362): the New Session form's Account row — a member-bound pool's option says what Create will do; the paired machine's stays disabled
+  const appSrc = read('src/lib/app.js');
+  const OPT = /if \(onHost\) opts\.push\(\[a\.id, a\.name \+ ' — ' \+ t\('pool \(this machine only\)'\), true\]\);\n\s*else if \(a\.memberBound\) opts\.push\(\[a\.id, t\('\{pool\} — the account with the most room', \{ pool: a\.name \}\)\]\);/;
+  ok(OPT.test(appSrc) && ZH.includes('"{pool} — the account with the most room":') && JA.includes('"{pool} — the account with the most room":'), 'unit C: the form\'s option for a member-bound pool says «{pool} — the account with the most room» (zh / ja), the paired machine\'s row disabled before it');
+  ok(!OPT.test(appSrc.replace("          else if (a.memberBound) opts.push([a.id, t('{pool} — the account with the most room', { pool: a.name })]);", '')), 'unit C RED: without the option\'s branch a member-bound pool reads «· pool», which says nothing of what Create does');
   const agy = read('src/harnesses/antigravity.js');
   ok(/accountId: s\._accountId, \.\.\.\(pool \? \{ pool: pool\.name \|\| s\._poolMark\.pool, poolId: s\._poolMark\.pool \} : \{\}\)/.test(agy), 'unit C: the Antigravity billing identity carries the account\'s id and its pool\'s id (the Pool row\'s two facts)');
 }
