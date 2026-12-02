@@ -6,6 +6,10 @@
 //
 // Every token-shaped fixture below is BUILT AT RUNTIME — vendor prefixes assembled from pieces split inside them, a
 // random body of the vendor's alphabet — so this file holds no literal shape (which is the very defect).
+// A DRAW NEVER DECIDES A LEG (主开发 r7773): a random body is drawn again until the scanner's OWN rules (S.judgeLine over S.RULES)
+// find in its line exactly what the leg means — a line that must go through, nothing at all; a line that must be refused, exactly
+// the rows it names. A shape that cannot meet that within DRAWS draws is red by name (a rule moved under it), never a chance. The
+// find: e0a0ce5b0-20261202163552-both read ② red at UTC — the squashed fix's Anthropic tail drew «AQ…» (37 characters), cephx-key's shape.
 //
 // THE LEGS:
 //   ① every row of THE ONE TABLE: a RED fixture + GREEN near-misses (one char short / a wrong character); a partner
@@ -63,6 +67,10 @@ const ALNUM = UPPER + UPPER.toLowerCase() + DIGITS, B64URL = ALNUM + '-_', B64 =
 const rnd = (alphabet, n) => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += alphabet[b[i] % alphabet.length]; return s; };
 const P = (...parts) => parts.join(''); // a vendor prefix, assembled from pieces split inside it
 const PEM = (kind) => P('-----BEGIN ', kind ? kind + ' ' : '', 'PRIVATE KEY-----');
+// r7773: the rows the scanner's own table finds in a line (no allow rows), sorted; a draw kept only when it meets its leg's meaning
+const DRAWS = 64;
+const findsOf = (line) => S.judgeLine(line, { allow: [] }).map((f) => f.rule).sort().join(',');
+const drawn = (make, meets) => { for (let k = 1; k <= DRAWS; k++) { const v = make(); if (meets(v)) return { v, k }; } return null; };
 
 // id → RED fixtures, GREEN near-misses (one char short of the minimum / a character outside the alphabet)
 const F = {
@@ -148,9 +156,17 @@ const A = commit(repo, {
   'scripts/secret-scan.mjs': fs.readFileSync(SCAN, 'utf8'), '.repo-guard-allow': fs.readFileSync(path.join(REPO, '.repo-guard-allow'), 'utf8'),
 }, 'A');
 fs.copyFileSync(path.join(REPO, 'scripts', 'git-hooks', 'pre-push'), path.join(repo, 'pre-push'));
-const SLACK = P('xo', 'xb-') + rnd(DIGITS, 10) + '-' + rnd(ALNUM, 13); // `xoxb-` + 24 characters
-const ANT = P('sk', '-ant-api03-') + rnd(B64URL, 40);
-const SIX = `  const SIX = { ant: '${ANT}', slack: '${SLACK}', pem: '${PEM('RSA')}', mail: 'alice.smith@example.com' };`;
+// the literal line (B) and the squashed fix's line (D) — one pair of tokens for both, drawn until the scanner's own rules find exactly
+// anthropic-key, private-key and slack-token in B's line and NOTHING in D's (r7773: a chance «AQ…» tail made D's a cephx key)
+const sixOf = (ant, slack) => `  const SIX = { ant: '${ant}', slack: '${slack}', pem: '${PEM('RSA')}', mail: 'alice.smith@example.com' };`;
+const fixedOf = (ant, slack) => `  const SIX = { ant: ['sk', '${ant.slice(2)}'].join(''), slack: ['xo', '${slack.slice(2)}'].join(''), pem: ['-----BEGIN RSA ', 'PRIVATE KEY-----'].join(''), mail: 'alice.smith@example.com' };`;
+const pair = () => ({ slack: P('xo', 'xb-') + rnd(DIGITS, 10) + '-' + rnd(ALNUM, 13), ant: P('sk', '-ant-api03-') + rnd(B64URL, 40) });   // `xoxb-` + 24 characters
+const tokens = drawn(pair, (x) => findsOf(sixOf(x.ant, x.slack)) === 'anthropic-key,private-key,slack-token' && findsOf(fixedOf(x.ant, x.slack)) === '');
+ok(!!tokens, `A DRAW NEVER DECIDES (r7773): the literal line meets exactly anthropic-key, private-key and slack-token, and the squashed fix's line meets NO row of the scanner's own table (${S.RULES.length} rows) — ${tokens ? tokens.k : 'none of ' + DRAWS} draw(s)`);
+const { slack: SLACK, ant: ANT } = tokens ? tokens.v : pair();
+const SIX = sixOf(ANT, SLACK);
+{ const shaped = P('sk', '-ant-api03-') + P('A', 'Q') + 'B'.repeat(35) + '-' + rnd(ALNUM, 2);   // the tail the red log shows: «AQ» + 35, 37 characters
+  ok(findsOf(fixedOf(shaped, SLACK)) === 'cephx-key', 'RED CONTROL (the unchecked draw): a tail beginning «AQ» + 35 letters makes the squashed fix\'s line a cephx key — the UTC red of e0a0ce5b0, made at will', findsOf(fixedOf(shaped, SLACK))); }
 const REL = 'scripts/test-rel263.mjs';
 const B = commit(repo, { [REL]: `// the rel263 shape: the PEM header shares the line with the token\nimport fs from 'node:fs';\n${SIX}\n` }, 'B: a literal fixture line');
 const calls = () => { try { return fs.readFileSync(CALLS, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l).mode); } catch { return []; } };
@@ -171,7 +187,7 @@ const r2 = runHook(push(B, A), { VIBESPACE_SKIP_CI: '1' });
 ok(r2.status === 1 && r2.calls.length === 0, 'VIBESPACE_SKIP_CI=1 does not skip the scan (GitHub refuses the shape whatever we skip)', r2.out);
 const r5 = runHook(push(B, ZERO, 'feature'));
 ok(r5.status === 1 && verdictOf(r5.out.includes(`${REL}:3`)), 'a NEW branch (remote sha zeros) is refused too — its whole unpublished range is read', r5.out);
-const FIXED = `  const SIX = { ant: ['sk', '${ANT.slice(2)}'].join(''), slack: ['xo', '${SLACK.slice(2)}'].join(''), pem: ['-----BEGIN RSA ', 'PRIVATE KEY-----'].join(''), mail: 'alice.smith@example.com' };`;
+const FIXED = fixedOf(ANT, SLACK);
 const C = commit(repo, { [REL]: `// the rel263 shape: the PEM header shares the line with the token\nimport fs from 'node:fs';\n${FIXED}\n` }, 'C: fixed in a later commit');
 const r3 = runHook(push(C, A));
 ok(r3.status === 1 && verdictOf(r3.out.includes(`commit ${B.slice(0, 9)}`)), 'a fix in a LATER commit of the same push is still refused, naming the commit that carries the literal (GitHub reads every commit)', r3.out);
@@ -221,13 +237,18 @@ ok(re.status === 1 && verdictOf(re.json.some((f) => f.file === REL && f.line ===
 ok(verdictOf(re.json.some((f) => f.file === '.repo-guard-allow' && f.line === allowLine && f.rule === 'slack-token')), `…and the row that spells the literal is a finding of its own (.repo-guard-allow:${allowLine})`, re.json);
 const rh = runHook(push(E, A));
 ok(rh.status === 1 && rh.calls.length === 0, 'the hook refuses that push', rh.out);
-const GEN = `const password = '${rnd(ALNUM, 24)}';`;
+const genDraw = drawn(() => `const password = '${rnd(ALNUM, 24)}';`, (g) => findsOf(g) === 'generic-secret-assign');   // r7773: exactly the generic row
+ok(!!genDraw, `the generic line meets exactly generic-secret-assign by the scanner's own rows — ${genDraw ? genDraw.k : 'none of ' + DRAWS} draw(s)`);
+const GEN = genDraw ? genDraw.v : `const password = '${rnd(ALNUM, 24)}';`;
 ok(gateOf(S.judgeLine(GEN, { allow: [] }).some((f) => f.rule === 'generic-secret-assign')) && !S.judgeLine(GEN, { allow: [/.*/] }).length, 'the same `.*` still silences a GENERIC row (the allowlist keeps its job for non-partner shapes)');
 
 console.log('\n④ an allow row suppresses only the finding it overlaps');
-const V = rnd(ALNUM, 20);
 const R1 = P('fixture-', 'refresh-0001'); // assembled, so this source line is no assignment-shaped literal itself
-const TWO = `const t = { refresh_token: '${R1}', access_token: '${V}' };`;
+const twoOf = (v) => `const t = { refresh_token: '${R1}', access_token: '${v}' };`;
+const vDraw = drawn(() => rnd(ALNUM, 20), (v) => findsOf(twoOf(v)) === 'generic-secret-assign,generic-secret-assign' && findsOf(`token: '${v}'`) === 'generic-secret-assign');   // r7773
+ok(!!vDraw, `both assignments meet exactly the generic row, no partner row (which no allow row silences) — ${vDraw ? vDraw.k : 'none of ' + DRAWS} draw(s)`);
+const V = vDraw ? vDraw.v : rnd(ALNUM, 20);
+const TWO = twoOf(V);
 ok(verdictOf(S.judgeLine(TWO, { allow: [/fixture-refresh-000/] }).some((f) => f.rule === 'generic-secret-assign')), 'a row covering the FIRST assignment leaves the second one RED (every match on the line is judged)');
 ok(!S.judgeLine(TWO, { allow: [/fixture-refresh-000/, new RegExp(V)] }).length, 'a row on each value silences both');
 ok(!S.judgeLine(`token: '${V}'`, { allow: [new RegExp(`token: '${V}'`)] }).length, 'a row matching the finding itself silences it');
