@@ -245,15 +245,18 @@ const stopRun = (async () => {
   // (b) THE STOP's FALLBACK on the REAL claude adapter: a Stop while the pass is in flight (its read lands at 2.4 s, after the
   // fallback's 2 s) — armed, then a SIGINT by the child's birth once the pass lands. The signal is a stub: nothing is signalled
   const PI = require(path.join(REPO, 'src/proc-identity.js'));
-  const sig0 = PI.signalIdentity, calls = [], called = deferred();
-  PI.signalIdentity = (ident, signal) => { calls.push({ ident, signal, at: Date.now() }); called.open(); return { ok: true }; };
+  // 主开发 r7573: the leg judges the ORDER OF FACTS in ONE list (the pass's slow read landed, then the signal), never two clocks — the
+  // pass's wake answers its waiters last-registered first (src/server/webui-pids.js), so the signal's Date.now() and the suite's own
+  // landing marker, two continuations of ONE pass, read a millisecond apart either way (the pick form's UTC red, fa7376dfa)
+  const sig0 = PI.signalIdentity, calls = [], called = deferred(), order = [];
+  PI.signalIdentity = (ident, signal) => { calls.push({ ident, signal, at: Date.now() }); order.push('signal'); called.open(); return { ok: true }; };
   const ccSrc = fs.readFileSync(path.join(REPO, 'src/adapters/claude-code.js'), 'utf8');
   const ccRelease = M.write('src/adapters/claude-code.js', anchored(ccSrc, "if (!session._childPid && !(typeof this.config.pidsPending === 'function' && this.config.pidsPending())) return;", 'if (!session._childPid) return;', 'the release\'s guard'), 'stop-release');
   const stopScene = (file, sid) => {
     const BUF = path.join(DIR, 'stop-' + sid); fs.mkdirSync(BUF, { recursive: true });
     fs.writeFileSync(path.join(BUF, sid + '.json'), JSON.stringify({ streaming: true, pid: 1, childPid: 31337, childStart: 'l123', childBoot: 'bt' }));
     const session = { _isStreaming: true }, landed = deferred();
-    const slow = { readFile: (f, enc) => new Promise((res, rej) => { setTimeout(() => fs.promises.readFile(f, enc).then(res, rej), 2400); }) };
+    const slow = { readFile: (f, enc) => new Promise((res, rej) => { setTimeout(() => fs.promises.readFile(f, enc).then((v) => { order.push('read ' + sid); res(v); }, rej), 2400); }) };
     const pass = WP.create({ activeSessions: new Map([[sid, session]]), buffersDir: BUF, set: new Set(), fsp: slow, readMs: 60000, log: quiet });
     const { ClaudeCodeAdapter } = require(file);
     const ad = new ClaudeCodeAdapter({ buffersDir: BUF, pidsPending: () => pass.pending(), pidsSettled: () => pass.settled() });
@@ -268,8 +271,9 @@ const stopRun = (async () => {
     later.push([!red.session._interruptTimer, 'RED (the release\'s guard): the same Stop arms nothing — the child is read off the loop, not yet there']);
     const tipLanded = await within(tip.landed, 6000), got = await within(called.p, 4000);
     const c = calls[0];
-    later.push([got !== 'late' && !!c && c.ident.pid === 31337 && c.ident.starttime === 123 && c.signal === 'SIGINT' && typeof tipLanded === 'number' && c.at >= tipLanded,
-      'the fallback awaited the pass, then asked a SIGINT by the child\'s BIRTH (signalIdentity re-reads it at the signal)', calls]);
+    const readAt = order.indexOf('read stop-tip'), signalAt = order.indexOf('signal');
+    later.push([got !== 'late' && !!c && c.ident.pid === 31337 && c.ident.starttime === 123 && c.signal === 'SIGINT' && typeof tipLanded === 'number' && readAt >= 0 && signalAt > readAt,
+      'the fallback awaited the pass, then asked a SIGINT by the child\'s BIRTH (signalIdentity re-reads it at the signal) — the order of facts: the pass\'s read landed, then the signal', { calls, order }]);
   } finally { PI.signalIdentity = sig0; }
 })().catch((e) => { later.push([false, `the Stop scenes ran (${(e && e.message) || e})`]); });
 {
