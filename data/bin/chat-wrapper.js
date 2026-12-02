@@ -133,6 +133,7 @@ let remoteOffset = 0;        // bytes of the REMOTE buffer consumed (byte-exact)
 let lastChildError = null;   // last stderr line / spawn error of the transport child (UI tooltip)
 let remoteExited = null;     // set when the keeper's _remote_exit sentinel arrives
 let remoteExitSignal = null; // the sentinel's `signal` (B-3052 r2): the CLI's signal death ON THE HOST
+let remoteMayRun = null;     // B-0bd4 U2: {pid, why} from the keeper's _remote_mayrun mark — the CLI MAY still run on the host
 let reconnectAttempts = 0;
 let reconnectTimer = null;
 const inputQueue = [];       // stdin lines that arrived while the pipe was down
@@ -1503,6 +1504,16 @@ function processLine(line) {
     log(`remote session exited on host with code ${remoteExited} signal ${remoteExitSignal}`);
     return;
   }
+  // B-0bd4 U2 (主开发 r7574 (b)): THE KEEPER's MAY-RUN MARK — the CLI's process on the host may still live (its record holds no birth,
+  // or its birth could not be read now): the keeper signalled nothing, wrote nothing ended, and ends this attach. It is NOT an exit:
+  // this wrapper never attaches again (the keeper would only say it again) and records no exit code of the CLI; it ends with the
+  // state in its final meta (remote.state 'may-run', the pid and why) for the hub to list the conversation in. Said only to a
+  // reader whose command line carried `--caps mayrun`. Transport metadata, not conversation content: not teed, not buffered
+  if (msg.type === '_remote_mayrun') {
+    remoteMayRun = { pid: Number.isSafeInteger(msg.pid) && msg.pid > 0 ? msg.pid : null, why: msg.why === 'unread' ? 'unread' : 'no-birth' };
+    log(`remote session may still run on the host (pid ${remoteMayRun.pid}, ${remoteMayRun.why}) — not ended; not attached again`);
+    return;
+  }
   noteFacts(msg);   // the conversation's facts (memory only — see the head of this file)
 
   // THE PROMPT HOOK'S PHASE (acceptance r4): the adapter spawns the CLI with CLAUDE_CODE_EMIT_USER_PROMPT_SUBMIT_HOOK_EVENTS,
@@ -1823,6 +1834,9 @@ function startChild() {
     childExit = { code: exitCode ?? null, signal: signal || null };
     log(`Child exited with code ${exitCode} signal ${signal || null}`);
     if (!lastChildError && exitCode) lastChildError = `transport exited with code ${exitCode}`;
+    // B-0bd4 U2 (r7574 (b)): the keeper's MAY-RUN mark came before this end — no reconnect and no exit code of the CLI: the state is
+    // said on the stream and kept in the final meta, then this wrapper ends (the hub lists the conversation in that state)
+    if (OFFSET_MODE && remoteExited === null && remoteMayRun && !shuttingDown) { endMayRun(); return; }
     // Remote + the session did NOT end on the host + we weren't told to die:
     // this was a transport (ssh) death — reconnect, never finalize.
     if (OFFSET_MODE && remoteExited === null && !shuttingDown) {
@@ -1844,6 +1858,7 @@ function startChild() {
     childDead = true;
     lastChildError = String(err.message || err).slice(0, 200);
     log(`Child error: ${err.message}`);
+    if (OFFSET_MODE && remoteExited === null && remoteMayRun && !shuttingDown) { endMayRun(); return; }
     if (OFFSET_MODE && remoteExited === null && !shuttingDown) { scheduleReconnect(); return; }
     process.exit(1);
   });
@@ -1854,6 +1869,18 @@ function startChild() {
     const q = inputQueue.splice(0, inputQueue.length);
     for (const l of q) sendChild(l);
   }
+}
+
+/** B-0bd4 U2 (主开发 r7574 (b)): the end of a wrapper whose CLI MAY still run on the host — neither «ended» nor live. The state goes on
+ *  the stream (`_remote_state` 'may-run' with the pid and why: the hub's chip and row) and in the FINAL meta (`remote`: the hub's
+ *  teardown reads it, and keeps the conversation listed in that state); the CLI's exit code stays unknown (null). What was handed
+ *  to the transport is settled first, bounded, as at every end. */
+function endMayRun() {
+  meta.remote = { state: 'may-run', pid: remoteMayRun.pid, why: remoteMayRun.why, at: Date.now() };
+  try { process.stdout.write(JSON.stringify({ type: '_remote_state', state: 'may-run', pid: remoteMayRun.pid, why: remoteMayRun.why }) + '\n'); } catch {}
+  log(`ending: the remote CLI may still run (pid ${remoteMayRun.pid}, ${remoteMayRun.why}) — its exit code unknown`);
+  const bound = new Promise((r) => { const t = setTimeout(r, DEAD_READ_MS + 500); if (t.unref) t.unref(); });
+  Promise.race([settleOnExit().catch((e) => log(`handed at the may-run end: not settled (${e && e.message})`)), bound]).finally(() => finalize(null, null));
 }
 
 function scheduleReconnect() {

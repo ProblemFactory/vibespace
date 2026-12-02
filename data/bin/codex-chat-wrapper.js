@@ -362,6 +362,7 @@ const baseCwd = process.env.CODEX_WEBUI_CWD || process.cwd();
 const REMOTE_SID = process.env.VIBESPACE_REMOTE_SID || '';
 let remoteOffset = 0;      // bytes consumed from the keeper buffer (byte-exact)
 let remoteExited = null;   // set by the _remote_exit sentinel = codex REALLY ended
+let remoteMayRun = null;   // B-0bd4 U2: {pid, why} from the keeper's _remote_mayrun mark — codex MAY still run on the host
 let remoteExitSignal = null; // the sentinel's `signal` (B-3052 r3): the app-server's signal death ON THE HOST
 let reconnectAttempts = 0;
 let reconnectTimer = null;
@@ -3561,6 +3562,17 @@ function handleStdoutLine(line) {
     remoteExitSignal = (typeof msg.signal === 'string' && msg.signal) || null;
     log(`remote session ended (code ${remoteExited} signal ${remoteExitSignal}${msg.crashed ? ', crashed' : ''}${msg.missing ? ', missing' : ''})`);
     finalizeExit(remoteExited, remoteExitSignal);
+    return;
+  }
+  // B-0bd4 U2 (主开发 r7574 (b)): THE KEEPER's MAY-RUN MARK (chat-wrapper.js's twin; read that essay) — codex's process on the host may
+  // still live: not an exit. The state is recorded (`_remote_state` 'may-run', the pid and why) and kept in the final meta; the
+  // wrapper ends with no exit code of codex (unknown), never attaching again
+  if (msg.type === '_remote_mayrun') {
+    remoteMayRun = { pid: Number.isSafeInteger(msg.pid) && msg.pid > 0 ? msg.pid : null, why: msg.why === 'unread' ? 'unread' : 'no-birth' };
+    log(`remote session may still run on the host (pid ${remoteMayRun.pid}, ${remoteMayRun.why}) — not ended; not attached again`);
+    meta.remote = { state: 'may-run', pid: remoteMayRun.pid, why: remoteMayRun.why, at: Date.now() };
+    record('event_msg', { type: '_remote_state', state: 'may-run', pid: remoteMayRun.pid, why: remoteMayRun.why });
+    finalizeExit(null, null);
     return;
   }
 
