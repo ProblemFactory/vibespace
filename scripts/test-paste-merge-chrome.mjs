@@ -15,7 +15,10 @@
 //      stays, nothing more lands after the press. The count M is picked from this machine's own measure of a staged copy (≥ 3000 files),
 //      so the merge outlives the row's 400 ms and the press
 //   ⑤ (主开发 r7889) a Cancel pressed on the row of a copy that had ENDED whole: «mid had already finished — there was nothing to cancel»
-// ④ and ⑤ form by the copy's PACE the suite hands the hub (VIBESPACE_TEST_MERGE_PACE_MS), never by a size against the machine's speed;
+//   ⑥ (主开发 r7989 (ii)) ONE file copied to a NEW name, its row's Cancel pressed WHILE the file is written in one piece: «the Cancel came while
+//      one.bin was being written in one piece and could not stop it — it has landed», the row at 100 % — never «had already finished»
+// ④ and ⑤ form by the copy's PACE the suite hands the hub (VIBESPACE_TEST_MERGE_PACE_MS), ⑥ by its HOLD on one named file's write
+// (VIBESPACE_TEST_MERGE_HOLD_FILE, 2 s), never by a size against the machine's speed;
 // a scene that does not form says NOT FORMED in one line
 // NOT FORMED HERE: ④ as a Cut — on one file system a move is ONE rename, over before any Cancel can be pressed; «the move kept its source»
 // stays the fast suites' scene (test-same-host-merge, test-remote-copies-synced). ③ SKIPs by name when the suite runs as root (a file of
@@ -53,6 +56,7 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 // THE SCRATCH TREE (the recipe's): src/photos {a, b}, dest/photos {b (other bytes), c}; dest/site a FILE, src/site a FOLDER; srcf/photos a
 // FILE; dest/big a folder of its own (keep.txt) and srcbig/big a folder of M small files
 const W = path.join(root, 'w'), SRC = path.join(W, 'src'), DEST = path.join(W, 'dest'), SRCF = path.join(W, 'srcf'), BIGP = path.join(root, 'srcbig'), BIG = path.join(BIGP, 'big'), DBIG = path.join(DEST, 'big');
+const ONE_BYTES = 'one file, written in one piece\n'.repeat(512);   // ⑥'s one file
 const BYTES = { a: 'A from the source\n', b: 'B from the source\n', bDest: 'B of the destination\n', c: 'C only here\n', site: 'site is a file here\n', keep: 'only here\n' };
 const plantPhotos = () => {
   for (const d of [path.join(SRC, 'photos'), path.join(DEST, 'photos')]) { fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); }
@@ -76,8 +80,9 @@ const BIG_N = 3000, MID_N = 200, MID = path.join(BIGP, 'mid');
 fs.mkdirSync(BIG, { recursive: true }); fs.mkdirSync(MID, { recursive: true });
 for (let i = 0; i < BIG_N; i++) fs.writeFileSync(path.join(BIG, `f${String(i).padStart(5, '0')}.txt`), `${i}\n`);
 for (let i = 0; i < MID_N; i++) fs.writeFileSync(path.join(MID, `m${String(i).padStart(4, '0')}.txt`), `${i}\n`);
+fs.writeFileSync(path.join(BIGP, 'one.bin'), ONE_BYTES);   // ⑥: ONE file, its write held 2 s by the hub's test hold (never its size)
 
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_TEST_MERGE_PACE_MS: '5' } });   // r7889 (i): the copy's pace (src/safe-fs-worker.js testPace)
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_TEST_MERGE_PACE_MS: '5', VIBESPACE_TEST_MERGE_HOLD_FILE: 'one.bin:2000' } });   // r7889 (i): the copy's pace (src/safe-fs-worker.js testPace) · r7989 (ii): ⑥'s hold on one.bin's write
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
   '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-paste-merge-chrome' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the tree, the home and the profile go with hub-boot.mjs's root
@@ -121,10 +126,12 @@ const WORDS = {
   en: { title: 'Overwrite?', yes: 'Overwrite', merge: 'files with the same name are replaced; every other file in it stays', done: ['Pasted ', 'Cancelled'], pasted: 'Pasted 1 items', failed: 'Pasted 0, failed 1 — ',
     kindFile: 'site is a file, not a folder — nothing was replaced', kindFolder: 'photos is a folder, not a file — nothing was replaced',
     denied: (dest) => new RegExp(`^Pasted 0, failed 1 — landed ([01]) of 2 in ${esc(dest)}: b\\.jpg: permission denied$`), copying: 'Copying big…', head: 'Copying', rowCancelled: 'Cancelled', late: 'mid had already finished — there was nothing to cancel',
+    copyingOne: 'Copying one.bin…', uncarried: 'Pasted 1 items — the Cancel came while one.bin was being written in one piece and could not stop it — it has landed', finishedSaid: 'had already finished',
     cancel: (dest) => new RegExp(`^Cancelled: landed (\\d+) of (\\d+) in ${esc(dest)} — stopped at (f\\d{5}\\.txt)$`) },
   zh: { title: '要覆盖吗？', yes: '覆盖', merge: '同名文件被替换，文件夹里的其他文件保持不变', done: ['已粘贴', '已取消'], pasted: '已粘贴 1 个项目', failed: '已粘贴 0 个，失败 1 个 — ',
     kindFile: 'site 是文件，不是文件夹——什么都没有替换', kindFolder: 'photos 是文件夹，不是文件——什么都没有替换',
     denied: (dest) => new RegExp(`^已粘贴 0 个，失败 1 个 — 已在 ${esc(dest)} 落地 ([01])/2 个：b\\.jpg：没有权限$`), copying: '正在复制 big…', head: '正在复制', rowCancelled: '已取消', late: 'mid 已经完成 —— 没有可取消的了',
+    copyingOne: '正在复制 one.bin…', uncarried: '已粘贴 1 个项目 — 按下取消时 one.bin 正在一次性写入，取消无法中途停止它——它已完整落地', finishedSaid: '已经完成',
     cancel: (dest) => new RegExp(`^已取消：已在 ${esc(dest)} 落地 (\\d+)/(\\d+) 个 — 停在 (f\\d{5}\\.txt)$`) },
 };
 const RAW = /EACCES|EPERM|vs-partial|copyfile|cpSync|\/w\/src\//;   // the system's raw words, a partial's name, the call's own words, a source path
@@ -264,6 +271,29 @@ try {
         await shot(`5-late-cancel.${tag}.png`);
         ok(pressed && !!t && !t.error && t.body === Wd.late && (names(DMID) || []).length === MID_N,
           `⑤ ${tag}: a Cancel pressed on the row of a copy that had ENDED whole — «${t && t.body}» (never nothing, never a failure); the copy stands whole (${(names(DMID) || []).length} of ${MID_N})`);
+      });
+
+      // 主开发 r7989 (ii): ONE file copied to a NEW name, its row's Cancel pressed WHILE the file is written in one piece (the hub's test hold
+      // on one.bin's write, after the Cancel's last look before it): the press reaches the hub while the copy runs and cannot stop it — the
+      // page says THAT (the hub's own fact, cancelUncarried), never «had already finished»; the row ends at 100 %
+      await scene(`⑥ ${tag}`, async () => {
+        console.log(`⑥ ONE file copied to a new name, its Cancel pressed while it is written (${tag})`);
+        const DONE = path.join(DEST, 'one.bin'); fs.rmSync(DONE, { force: true });
+        await nav(BIGP, 'one.bin'); ok(await pick('one.bin', 'copy'), `⑥ ${tag}: one.bin is on the clipboard`);
+        ok(!!(await until(`${EX}._activeUploads.size === 0 && !document.querySelector('.file-list .file-item.file-uploading')`, { timeout: 15000 })), `⑥ ${tag}: the earlier transfers' rows are gone before the paste`);
+        await nav(DEST, 'big'); await clean(); await paste();   // a NEW name: no question
+        const ROW6 = `[...document.querySelectorAll('.file-list .file-item.file-uploading')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === ${J(Wd.copyingOne)})`;
+        if (!(await until(`!!(${ROW6})`, { timeout: 8000, step: 50 }))) { ok(false, `⑥ ${tag}: NOT FORMED — the copy's running row was never drawn`); return; }
+        const pressed = await evalJs(`(() => { const r = ${ROW6}, b = r && r.querySelector('.file-upload-cancel'); if (b) b.click(); return !!b; })()`);
+        if (!pressed) { ok(false, `⑥ ${tag}: NOT FORMED — its running row was gone before the press`); return; }
+        // the ended row as the end paints it (a fact: the done class drawn), read before it leaves (1.2 s after a success)
+        const ENDED6 = `[...document.querySelectorAll('.file-list .file-item.file-uploading.file-upload-done')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === 'one.bin')`;
+        const ended = await until(`(() => { const r = ${ENDED6}; return r ? { word: ((r.querySelector('.file-upload-pct') || {}).textContent || '').trim(), fill: ((r.querySelector('.file-upload-fill') || {}).style || {}).width || '' } : null; })()`, { timeout: 8000, step: 50 });
+        const t = await toast([Wd.pasted], { timeout: 10000 });
+        await shot(`6-one-file-cancel.${tag}.png`);
+        if (t && t.body.includes(Wd.finishedSaid)) { ok(false, `⑥ ${tag}: NOT FORMED — the press reached the hub after the copy had ended («${t.body}»)`); return; }
+        ok(!!t && !t.error && t.body === Wd.uncarried && !!ended && ended.word === '100%' && ended.fill === '100%' && rd(DONE) === ONE_BYTES,
+          `⑥ ${tag}: a Cancel pressed while ONE file was written in one piece — «${t && t.body}»; the row at «${ended && ended.word}»; one.bin landed whole`);
       });
     }
   }

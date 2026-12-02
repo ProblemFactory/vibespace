@@ -54,7 +54,7 @@ const STUB = { name: 'build-version', setup(b) { b.onResolve({ filter: /build-ve
 let pageSeq = 0;
 async function bundle(text = null) {
   const out = path.join(ROOT, `page-${++pageSeq}.mjs`);
-  const stdin = text == null ? { contents: "export { cancelEndOf, cancelEndWords, rowPress, clipAfterPaste, rowEndLook, fsErrorText } from './src/lib/file-explorer-ops.js';", resolveDir: REPO, loader: 'js' }
+  const stdin = text == null ? { contents: "export { cancelEndOf, cancelEndWords, rowPress, clipAfterPaste, rowEndLook, replyWithin, fsErrorText } from './src/lib/file-explorer-ops.js';", resolveDir: REPO, loader: 'js' }
     : { contents: text, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'file-explorer-ops.copy.js', loader: 'js' };
   await esbuild.build({ stdin, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: out, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [STUB] });
   return out;
@@ -68,6 +68,7 @@ const RELEASE = [
   ["  if (cancelled && stoppedAt >= 0) return { ...clip, paths: clip.paths.slice(stoppedAt) };\n", ''],
   ["return p.verb === 'copy' ? t('the copy into {dest} did not end", "return false ? t('the copy into {dest} did not end"],
   ["  if (status === 'cancelled') return { cls: 'file-upload-cancelled', word: t('Cancelled') };\n", "  if (status === 'cancelled') return { cls: 'file-upload-error', word: t('Failed') };\n"],
+  ["export function replyWithin(p, ms = CANCEL_REPLY_MS) { let tm = null; return Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => { tm = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(tm)); }", "export function replyWithin(p) { return Promise.resolve(p).catch(() => null); }   // unbounded: the cure's first form"],
 ].reduce((text, [a, b]) => anchored(text, a, b, 'the release\'s page rule'), PAGE);
 
 const pools = [];
@@ -184,7 +185,7 @@ try {
     const left = (x) => fs.readdirSync(x.dir).filter((n) => n.startsWith('many-copy'));
     ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was copied' && left(a).length === 0 && a.d1.success === true && a.d1.ended === undefined,
       `«${a.res.body && a.res.body.error}» — the press carried across the thread, its stage taken back (${left(a).length} left)`);
-    const DEAF = MC.write(SFW_REL, anchored(SFW, '        if (cancelAsked(o)) throw CANCELLED();\n        testPace();\n        fs.cpSync(s, d);', '        testPace();\n        fs.cpSync(s, d);', 'the stage\'s mark read'), 'w-deaf');
+    const DEAF = MC.write(SFW_REL, anchored(SFW, '        if (cancelAsked(o)) throw CANCELLED();\n        testPace(s);\n        fs.cpSync(s, d);', '        testPace(s);\n        fs.cpSync(s, d);', 'the stage\'s mark read'), 'w-deaf');
     const r = await pressMid(SafeFs, { overwrite: false, srcName: 'many', destName: 'many-copy', workerPath: DEAF });
     ok(r.res.code === 200 && r.landed === 30, `RED (the stage reads no mark, in a copy): the press is never read — the whole copy lands (${r.landed} files)`);
   }
@@ -263,12 +264,18 @@ try {
 
   console.log('⑫ r7889: the TEST PACE reads nought when unset and is clamped — inert in every hub a person runs');
   {
-    const PACE = SFW + '\nmodule.exports.__PACE = PACE_MS;   // the suite\'s own handle (this copy only)\n';
+    const PACE = SFW + '\nmodule.exports.__PACE = PACE_MS; module.exports.__HOLD = HOLD;   // the suite\'s own handles (this copy only)\n';
     const paceAt = (v, text = PACE) => { if (v === undefined) delete process.env.VIBESPACE_TEST_MERGE_PACE_MS; else process.env.VIBESPACE_TEST_MERGE_PACE_MS = v; try { return require(MC.write(SFW_REL, text, `pace-${++seq}`)).__PACE; } finally { delete process.env.VIBESPACE_TEST_MERGE_PACE_MS; } };
     const got = [undefined, '', 'abc', '-5', '7', '5000'].map((v) => paceAt(v));
     ok(JSON.stringify(got) === '[0,0,0,0,7,1000]', `unset, empty, words, negative, 7 and 5000 read ${JSON.stringify(got)}`);
     const NOCLAMP = anchored(PACE, 'Math.max(0, Math.min(1000, Number(process.env.VIBESPACE_TEST_MERGE_PACE_MS) || 0))', 'Math.max(0, Number(process.env.VIBESPACE_TEST_MERGE_PACE_MS) || 0)', 'the clamp');
     ok(paceAt('5000', NOCLAMP) === 5000, 'RED (the clamp cut, in a copy): a pace of 5000 ms a file would hold the worker');
+    // r7989 (ii): THE HOLD ON ONE NAMED FILE (the pictures suite's ⑥) — nought unless named, bounded at 3 s, never a path
+    const holdAt = (v, text = PACE) => { if (v === undefined) delete process.env.VIBESPACE_TEST_MERGE_HOLD_FILE; else process.env.VIBESPACE_TEST_MERGE_HOLD_FILE = v; try { return JSON.stringify(require(MC.write(SFW_REL, text, `hold-${++seq}`)).__HOLD); } finally { delete process.env.VIBESPACE_TEST_MERGE_HOLD_FILE; } };
+    const holds = [undefined, '', 'one.bin', 'one.bin:x', 'a/b:500', 'one.bin:500', 'one.bin:9000'].map((v) => holdAt(v));
+    ok(holds.join(' ') === 'null null null null null {"name":"one.bin","ms":500} {"name":"one.bin","ms":3000}', `the hold reads none unless «<name>:<ms>» (a bare name, a path, words: none), clamped at 3 s: ${holds.join(' · ')}`);
+    const NOHOLDCLAMP = anchored(PACE, 'ms: Math.min(3000, Number(m[2]))', 'ms: Number(m[2])', 'the hold\'s clamp');
+    ok(holdAt('one.bin:9000', NOHOLDCLAMP) === '{"name":"one.bin","ms":9000}', 'RED (the hold\'s clamp cut, in a copy): a named file would hold the worker 9 s');
   }
 
   console.log('⑬ r7823 (should): a Cancel\'s mark a killed hub left is swept by the hub\'s own temp sweep');
@@ -295,6 +302,16 @@ try {
       `a cancelled row: dim, «${a.map((x) => x.word).join('» · «')}»; a failed row red`);
     ok(r.every((x) => x.cls === 'file-upload-error'), 'RED (the release\'s look, in a copy): a Cancel drawn as a failure, in the error red');
     ok(UP.includes('const look = rowEndLook(upload.status, upload.pct);') && UP.includes('pctLabel.textContent = look.word;') && PAGE.includes('const look = rowEndLook(upload.status, 100);'), 'the listing\'s redraw and the end\'s paint draw the one look');
+  }
+  console.log('⑮ 主开发 r7989 (i): the page\'s wait on the cancel door\'s answer is BOUNDED — no answer in time is the third end');
+  {
+    const never = new Promise(() => { });
+    const t0 = Date.now(), v = await P.en.replyWithin(never, 120), ms = Date.now() - t0, quick = await P.en.replyWithin(Promise.resolve({ ended: 'done' }), 120);
+    const how = P.en.cancelEndOf({ ok: true, pressed: true, uncarried: false, reply: v });
+    ok(v === null && ms >= 100 && ms < 1500 && how === 'unknown' && quick && quick.ended === 'done' && P.en.replyWithin.length >= 1 && /replyWithin\(upload\.cancelReply\)\.then/.test(PAGE),
+      `a door that never answers: read as none after ${ms} ms, the paste's end said «${speak('en', () => P.en.cancelEndWords(how, 'big.bin'))}»; an answer in time is read`);
+    const pending = await Promise.race([PR.en.replyWithin(never, 120).then(() => 'settled'), sleep(400).then(() => 'still waiting')]);
+    ok(pending === 'still waiting', `RED (the wait unbounded, in a copy): after 400 ms the paste's end is ${pending} — its toast and the items after it held`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

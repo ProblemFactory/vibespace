@@ -104,7 +104,7 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
         const [s, d] = stack.pop(), l = fs.lstatSync(s);
         if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
         if (cancelAsked(o)) throw CANCELLED();
-        testPace();
+        testPace(s);
         fs.cpSync(s, d);
       }
       for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
@@ -193,7 +193,11 @@ const cancelAsked = (o) => !!(o && o.cancel && fs.existsSync(o.cancel));
 // of a merge or of a staged copy waits that long (at most 1 s) on THIS worker thread, so a Cancel lands while the copy runs on any machine;
 // unset (every hub a person runs), nothing waits
 const PACE_MS = Math.max(0, Math.min(1000, Number(process.env.VIBESPACE_TEST_MERGE_PACE_MS) || 0)), PACE_CELL = new Int32Array(new SharedArrayBuffer(4));
-const testPace = () => { if (PACE_MS) { try { Atomics.wait(PACE_CELL, 0, 0, PACE_MS); } catch { } } };
+// 主开发 r7989 (ii): A TEST's HOLD ON ONE NAMED FILE (scripts/test-paste-merge-chrome ⑥) — VIBESPACE_TEST_MERGE_HOLD_FILE='<name>:<ms>' in the
+// hub's environment holds the write of the file of THAT name that long (at most 3 s), AFTER the Cancel's last look before it: a Cancel pressed
+// while ONE file is written in one piece lands in the very window the copy cannot stop. Unset (every hub a person runs), nothing waits
+const HOLD = (() => { const m = /^([^:/]+):(\d+)$/.exec(String(process.env.VIBESPACE_TEST_MERGE_HOLD_FILE || '')); return m ? { name: m[1], ms: Math.min(3000, Number(m[2])) } : null; })();
+const testPace = (s = null) => { if (PACE_MS) { try { Atomics.wait(PACE_CELL, 0, 0, PACE_MS); } catch { } } if (HOLD && s && path.basename(String(s)) === HOLD.name) { try { Atomics.wait(PACE_CELL, 0, 0, HOLD.ms); } catch { } } };
 // 主开发 r7823 (2): a stop BEFORE the first file (the source's count, the refusal's look over both trees) says the one coded sentence
 // too — «nothing landed in <the folder pasted into>: <file>: <why>» — never the system's own words with the source's full path
 const nothingLanded = (shown, rel, e) => { const why = whyOf(e); return Object.assign(new Error(`nothing landed in ${shown}: ${rel}: ${why}`), { code: (e && e.code) || 'EIO', params: { landed: 0, total: null, dest: shown, file: rel, why } }); };
@@ -225,7 +229,7 @@ function mergeOver(src, dest, tag, o = {}) {
         continue;
       }
       if (cancelAsked(o)) throw CANCELLED();   // r7516 (1): between files
-      testPace();
+      testPace(s);
       if (!lst.isFile()) fs.cpSync(s, d, { force: true });
       else stageCopy(s, d, tag);
       landed++;

@@ -139,6 +139,10 @@ export function cancelEndOf({ ok, pressed, uncarried = false, reply = null } = {
   if (uncarried) return 'uncarried';
   return reply && reply.ended ? 'ended' : 'unknown';
 }
+/** 主开发 r7989 (i): the page waits for the cancel door's answer AT MOST `ms` — no answer in that time reads as none (the third end, «landed whole
+ *  — the Cancel did not stop it»): a request that never settles never holds the paste's end, its toast or the items after it → the answer | null */
+export const CANCEL_REPLY_MS = 3000;
+export function replyWithin(p, ms = CANCEL_REPLY_MS) { let tm = null; return Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => { tm = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(tm)); }
 /** the words of a Cancel's end beside the paste's toast, in the reader's language (one per end; never silence) */
 export function cancelEndWords(how, name) {
   if (how === 'ended') return t('{name} had already finished when Cancel was pressed', { name });
@@ -582,7 +586,7 @@ export function installExplorerOps(FileExplorer) {
         const out = { ok, error: (st?.error && fsErrorText(st)) || null, cancelled, counted: st?.code === 'merge_stopped', notes: (st && Array.isArray(st.notes) && st.notes) || null };
         // 主开发 r7975: a whole landing after a press — WHICH of the two happened, by the hub's own facts (its door's answer awaited)
         if (!(ok && upload.cancelPressed)) resolve({ ...out, cancelEnd: null });
-        else Promise.resolve(upload.cancelReply).then((reply) => resolve({ ...out, cancelEnd: cancelEndOf({ ok, pressed: true, uncarried: !!(st && st.cancelUncarried), reply }) }));
+        else replyWithin(upload.cancelReply).then((reply) => resolve({ ...out, cancelEnd: cancelEndOf({ ok, pressed: true, uncarried: !!(st && st.cancelUncarried), reply }) }));   // r7989 (i): bounded
       };
       const poll = setInterval(async () => {
         let st = null;
