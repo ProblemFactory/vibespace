@@ -1264,7 +1264,7 @@ const AUTO_PLANTS = [   // [shot name, the find, what the scene says]
   ['tile-gone', { gone: { status: 'not-found' } }, 'a file its platform no longer serves (unit 1\'s word)'],
   ['tile-failed', { over: { by: 'failures', n: 3, tries: 0, round: 1, size: 50 * AUTO_MB, stopped: true } }, 'a file that failed three times by itself'],
   ['tile-disk', { over: { by: 'disk', n: 0, tries: 2, received: 2 * AUTO_MB, size: 50 * AUTO_MB, stopped: true } }, 'a file a low disk cut twice'],
-  ['tile-max', { over: { by: 'length', bytes: 300 * AUTO_MB, size: 200 * AUTO_MB } }, 'a file larger than this connection can fetch (300 MB; the open bounded at 100 MB in this base)'],
+  ['tile-max', { over: { by: 'length', bytes: 300 * AUTO_MB, size: 200 * AUTO_MB } }, 'a file larger than this connection can fetch (300 MB; this stand-in answers in memory, so its road keeps the release\'s 100 MB bound at the form too)'],
 ];
 async function autoPass({ lang, viewport }) {
   const mobile = viewport === 'mobile', theme = 'dark';
@@ -1275,7 +1275,12 @@ async function autoPass({ lang, viewport }) {
   // THE LOOPBACK SLACK STAND-IN, preloaded into BOTH lives (a Slack account's sync without it would ask slack.com itself)
   const stubDir = path.join(OUT, `${tag}-slack-stub`); fs.mkdirSync(stubDir, { recursive: true }); fs.writeFileSync(path.join(stubDir, 'mode.json'), '{}');
   const FAKE_ROOMS = { VIBESPACE_CHANNELS_FAKE_CONVS: '8', NODE_OPTIONS: `--require ${path.join(wt, 'scripts/fixtures/channels-vendor-stub.cjs')}`, VS_VENDOR_STUB_DIR: stubDir };
-  srv = bootServer(FAKE_ROOMS); if (!(await waitServer())) throw new Error('server did not boot (AUTO)');
+  // THE FORM (主开发 r7755 / r7808): the hub reads its disk through the floor's REAL reader; the driver hands it a STAND-IN reading
+  // (scripts/fixtures/disk-stand-in.cjs) — LOW in the first life (the floor's pause with its numbers; nothing fetched by itself, so the
+  // plants below find their files unfetched), ROOMY in the second (the card with the disk read: its kept line alone)
+  const GIB = 1073741824, DISK_LOW = [3 * GIB, 100 * GIB], DISK_ROOMY = [600 * GIB, 1000 * GIB];
+  const withDisk = (env, [free, total]) => ({ ...env, NODE_OPTIONS: `${env.NODE_OPTIONS} --require ${path.join(wt, 'scripts/fixtures/disk-stand-in.cjs')}`, VS_DISK_STANDIN: `${free},${total}`, VS_DISK_STANDIN_DIR: path.join(wt, 'data') });
+  srv = bootServer(withDisk(FAKE_ROOMS, DISK_LOW)); if (!(await waitServer())) throw new Error('server did not boot (AUTO)');
   const CC = require(path.join(wt, 'src/channel-caps.js'));
   const tr = (key, params) => L(lang, key, params);
   // 主开发 r7718: THE VAULT's OWN ASK (set its second password) comes once the Slack credential is stored — the product's, right to come; on the
@@ -1320,16 +1325,16 @@ async function autoPass({ lang, viewport }) {
   const fin = SLACK ? await api('POST', `/api/channels/adapters/${encodeURIComponent(SLACK)}/auth/finish`, { url: SV.TOKEN }) : null;
   scene(tag, 'a SLACK account connected through the product\'s own paste-back against the suite\'s LOOPBACK Slack stand-in (no request leaves the machine)', !!(SLACK && fin && fin.status === 200), `connect ${con.status}, finish ${fin && fin.status}`);
   for (let i = 0; i < 120; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.adapterId === SLACK && x.id === 'C0GENERAL')) break; await sleep(250); }
-  const pausedWords = CC.autoFetchText({ mb: 200, paused: { why: 'unread' }, waiting: null, queued: 1 }, { t: tr, vendor: '' }).trim();
+  const pausedWords = CC.autoFetchText({ mb: 200, paused: { why: 'low', free: DISK_LOW[0], floor: 5 * GIB }, waiting: null, queued: 1 }, { t: tr, vendor: '' }).trim();
   const paused = (await card(page, SLACK)) && (await lineText(page, 'data-chan-auto', SLACK)).includes(pausedWords);
-  scene(tag, 'the Slack account\'s card: «fetching attachments by themselves: paused — the disk\'s free space could not be read» (REAL: its recorded #general files handed to the fetch by itself; this base\'s floor reader is not wired, its seam holds)', paused, `the card line says «${await lineText(page, 'data-chan-auto', SLACK)}»`);
+  scene(tag, 'the Slack account\'s card: «fetching attachments by themselves: paused — the disk is low (3.0 GB free; it pauses below 5 GB)» — the floor\'s REAL reader PAUSES it with its two numbers (its recorded #general files handed to the fetch by itself; the disk a stand-in reading, 3 GB free of 100 GB)', paused, `the card line says «${await lineText(page, 'data-chan-auto', SLACK)}»`);
   await shot('card-paused', '[data-shot="card"]', { pad: 4 });
   // a room opened: its pictures DRAW (a person's open: unit 1 keeps each) — the card's kept line follows its tally
   if (mobile) await closeAllWindows(page);
   await openWin(page, AUTO_ACCT, 'fake-poll-room-1');
   const drew = await waitFor(page, `(() => { const w = ${WIN('fake-poll-room-1')}; return !!(w && [...w.content.querySelectorAll('img')].some((i) => i.complete && i.naturalWidth > 0)); })()`, 60);
   await sleep(800);
-  scene(tag, 'a room\'s pictures drawn on its open — each KEPT by unit 1 (REAL)', drew, 'no picture drew in the room\'s window');
+  scene(tag, 'a room\'s pictures drawn on its open — each KEPT by unit 1 (REAL): a person\'s open LANDS on the low disk while the fetch by itself is paused (A1: its open floor is 1 GB, the fetch\'s 5 GB)', drew, 'no picture drew in the room\'s window');
   // r7725 (b): the KEPT picture brought into view before the shot (the frame showed messages only)
   await page.evaljs(`(() => { const w = ${WIN('fake-poll-room-1')}; const i = w && [...w.content.querySelectorAll('img')].find((x) => x.complete && x.naturalWidth > 0); if (i) i.scrollIntoView({ block: 'center' }); return !!i; })()`);
   await sleep(300);
@@ -1365,12 +1370,19 @@ async function autoPass({ lang, viewport }) {
     try { await store.files.mark(spec, { ...AUTO_PLANTS[k][1] }); planted.push({ k, conv, msg: String(r.vendorId), att: String(a.id), name: a.name }); } catch (e) { log(tag, 'plant failed', e.message); }
   }
   store.close && store.close();
-  srv = bootServer(FAKE_ROOMS); if (!(await waitServer())) throw new Error('server did not boot (AUTO, second life)');
+  srv = bootServer(withDisk(FAKE_ROOMS, DISK_ROOMY)); if (!(await waitServer())) throw new Error('server did not boot (AUTO, second life)');
   { const r = await api('PATCH', '/api/settings', { 'channels.attachmentAutoMB': 50 }); if (r.status !== 200) log(tag, 'the size setting', 'HTTP', r.status, String(r.text || '').slice(0, 120)); }
   page = await open();
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === 'fake-poll-room-1')) break; await sleep(250); }
+  // r7755: THE CARD WITH THE DISK READ — the floor's real reader on a roomy disk: no pause, no wait, the kept line alone
+  if (SLACK) {
+    const readCard = (await card(page, SLACK)) && await waitFor(page, `(() => { const k = document.querySelector('[data-chan-kept=${JSON.stringify(SLACK)}]'); const a = document.querySelector('[data-chan-auto=${JSON.stringify(SLACK)}]'); return !!k && !(a && a.textContent.trim()); })()`, 80);
+    scene(tag, 'the Slack account\'s card with the disk READ (the floor\'s real reader; a stand-in reading, 600 GB free of 1000 GB): no pause and no wait — its kept line alone', readCard, `the card\'s lines: «${await lineText(page, 'data-chan-auto', SLACK)}» / kept: ${await page.evaljs(`!!document.querySelector('[data-chan-kept=${JSON.stringify(SLACK)}]')`)}`);
+    await shot('card-read', '[data-shot="card"]', { pad: 4 });
+    if (mobile) await closeAllWindows(page);
+  }
   // ── THE SECOND LIFE: each planted tile in its room's window, scrolled into view (the words the tile draws are the product's) ──
-  const OPEN_MAX = 100 * AUTO_MB;   // this base: the stand-in answers in MEMORY and no open floor is wired — keptStates bounds the open
+  const OPEN_MAX = 100 * AUTO_MB;   // the stand-in answers in MEMORY: its road keeps the release's bound at the form too — keptStates bounds the open
   const tileText = (p) => page.evaljs(`(() => { const w = ${WIN(p.conv)}; if (!w) return null; const a = [...w.content.querySelectorAll('a.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); if (!a) return null; a.scrollIntoView({ block: 'center' }); return [...a.querySelectorAll('.chanmsg-att-size')].map((x) => x.textContent.trim()).join(' | '); })()`);
   const want = (k) => (AUTO_PLANTS[k][1].gone ? tr('No longer served by its platform') : CC.overSizeText({ over: { ...AUTO_PLANTS[k][1].over, max: OPEN_MAX } }, { t: tr }));
   for (const p of planted) {

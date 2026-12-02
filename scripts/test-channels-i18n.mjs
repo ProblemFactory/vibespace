@@ -434,7 +434,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const rows3 = (idx3 && idx3.shots) || [];
     ok(!rows3.some((x) => x.name === 'PASS-FAILED'), 'no auto pass failed', JSON.stringify(rows3.filter((x) => x.name === 'PASS-FAILED')));
     sayScenes('⑤ the auto passes', sceneOf(rows3));
-    const AUTO_SHOTS = ['card-paused', 'tile-kept', 'card-kept', 'tile-over-open', 'tile-over-opened', 'tile-gone', 'tile-failed', 'tile-disk', 'tile-max', 'settings-size-row'];
+    const AUTO_SHOTS = ['card-paused', 'tile-kept', 'card-kept', 'card-read', 'tile-over-open', 'tile-over-opened', 'tile-gone', 'tile-failed', 'tile-disk', 'tile-max', 'settings-size-row'];
     const missing = [];
     for (const lang of AUTO_LANGS) for (const v of AUTO_VIEWS) for (const n of AUTO_SHOTS) { const f = path.join(autoOut, `auto-${lang}-${v}-${n}.png`); if (!fs.existsSync(f) || fs.statSync(f).size < 1500) missing.push(path.basename(f)); }
     ok(missing.length === 0, `every picture the coordinator asked is taken: ${AUTO_SHOTS.length} scenes × ${AUTO_LANGS.length} languages × ${AUTO_VIEWS.length} widths`, missing.join(', '));
