@@ -1663,6 +1663,8 @@ export default {
   "cancelled before anything was copied": "何もコピーされる前にキャンセルしました",
   "cancelled before anything was moved": "何も移動される前にキャンセルしました",
   "Cancelled: {words}": "キャンセルしました：{words}",
+  "{name} had already finished — there was nothing to cancel": "{name} はすでに完了していました — 取り消すものはありません",
+  "{name} had already finished when Cancel was pressed": "取り消しを押した時点で {name} はすでに完了していました",
   "Copying": "コピー中",
   "Moving": "移動中",
   "{done} of {total}": "{done}（全 {total}）",

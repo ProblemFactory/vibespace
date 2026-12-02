@@ -1664,6 +1664,8 @@ export default {
   "cancelled before anything was copied": "在复制任何内容之前已取消",
   "cancelled before anything was moved": "在移动任何内容之前已取消",
   "Cancelled: {words}": "已取消：{words}",
+  "{name} had already finished — there was nothing to cancel": "{name} 已经完成 —— 没有可取消的了",
+  "{name} had already finished when Cancel was pressed": "按下取消时 {name} 已经完成",
   "Copying": "正在复制",
   "Moving": "正在移动",
   "{done} of {total}": "{done}（共 {total}）",

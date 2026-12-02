@@ -104,6 +104,7 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
         const [s, d] = stack.pop(), l = fs.lstatSync(s);
         if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
         if (cancelAsked(o)) throw CANCELLED();
+        testPace();
         fs.cpSync(s, d);
       }
       for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
@@ -182,6 +183,11 @@ const whyOf = (e) => { if (e && e.cancelled) return 'cancelled'; const m = Strin
 const plainStop = (landed, total, dest, rel, e) => Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${whyOf(e)}`), { code: (e && e.code) || 'EIO', landed, total, ...(e && e.cancelled ? { cancelled: true } : {}) });
 // r7516 (1): the Cancel's MARK read BETWEEN files — nothing that landed before the press is removed or moved back
 const cancelAsked = (o) => !!(o && o.cancel && fs.existsSync(o.cancel));
+// 主开发 r7889: A TEST's PACE (scripts/test-paste-merge-chrome ④/⑤) — with VIBESPACE_TEST_MERGE_PACE_MS in the hub's environment each file
+// of a merge or of a staged copy waits that long (at most 1 s) on THIS worker thread, so a Cancel lands while the copy runs on any machine;
+// unset (every hub a person runs), nothing waits
+const PACE_MS = Math.max(0, Math.min(1000, Number(process.env.VIBESPACE_TEST_MERGE_PACE_MS) || 0)), PACE_CELL = new Int32Array(new SharedArrayBuffer(4));
+const testPace = () => { if (PACE_MS) { try { Atomics.wait(PACE_CELL, 0, 0, PACE_MS); } catch { } } };
 // 主开发 r7823 (2): a stop BEFORE the first file (the source's count, the refusal's look over both trees) says the one coded sentence
 // too — «nothing landed in <the folder pasted into>: <file>: <why>» — never the system's own words with the source's full path
 const nothingLanded = (shown, rel, e) => Object.assign(new Error(`nothing landed in ${shown}: ${rel}: ${whyOf(e)}`), { code: (e && e.code) || 'EIO' });
@@ -213,6 +219,7 @@ function mergeOver(src, dest, tag, o = {}) {
         continue;
       }
       if (cancelAsked(o)) throw CANCELLED();   // r7516 (1): between files
+      testPace();
       if (!lst.isFile()) fs.cpSync(s, d, { force: true });
       else stageCopy(s, d, tag);
       landed++;

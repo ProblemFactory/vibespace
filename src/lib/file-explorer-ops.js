@@ -437,6 +437,7 @@ export function installExplorerOps(FileExplorer) {
     const sameHost = srcHost === destHost;
     let overwriteAll = null, done = 0, failed = 0, cancelled = 0, stoppedAt = -1;
     const cancelSaid = [];   // r7516: a Cancel is said as a Cancel with its count, never as a failure
+    const lateSaid = [];   // 主开发 r7889 (ii): a Cancel the copy outran — it had already finished: said, never nothing
     const said = [], noted = [], declined = [];   // declined: names the person's own Cancel left out (r6992 (b): never a failure) · noted: what a folder merge SAID (B-e0df); said: a failure's own words (B-6821)
     // progress:1 → the server answers with an opId immediately and the copy
     // runs as a polled op (2.215.0 — a big/cross-machine paste used to hold
@@ -476,14 +477,15 @@ export function installExplorerOps(FileExplorer) {
         out = await attempt(true);
       }
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
-      if (out.ok) { done++; } else if (out.cancelled) { cancelled++; stoppedAt = clip.paths.indexOf(src); if (out.error && (out.counted || /^landed \d+ of \d+ in /.test(out.error))) cancelSaid.push(out.error); break; } else { failed++; if (out.error && out.error !== 'exists') said.push(out.error); }   // r7516: a Cancel ends the paste, counted apart, never as failed —   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
+      if (out.ok) { done++; if (out.late) lateSaid.push(base); } else if (out.cancelled) { cancelled++; stoppedAt = clip.paths.indexOf(src); if (out.error && (out.counted || /^landed \d+ of \d+ in /.test(out.error))) cancelSaid.push(out.error); break; } else { failed++; if (out.error && out.error !== 'exists') said.push(out.error); }   // r7516: a Cancel ends the paste, counted apart, never as failed —   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
     if (clip.op === 'cut' && done && !failed && !declined.length && !cancelled) CUT_DONE.add(clip);   // r7421 (4): only a Cut whose every item moved (a Cancel, r7516, ends the paste before the rest)
     // 主开发 r7823 (3): a Cut cancelled midway keeps on the clipboard the item it stopped in (its rest stands at the source) and every
     // item not tried; a Cut that ended keeps nothing — only THIS Cut's clipboard, either way (r7421: a Copy made while it ran stays), the change said to the paste door (r6999)
     if (clip.op === 'cut' && cancelled && stoppedAt >= 0 && this.app._fileClipboard === clip) { this.app._fileClipboard = { ...clip, paths: clip.paths.slice(stoppedAt) }; this._applySelectionClasses?.(); clipboardMoved(); }
     else if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
-    const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
+    const noteWords = (noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '')   // B-e0df (S-5): the first note, and how many more
+      + (lateSaid.length ? ' — ' + t('{name} had already finished when Cancel was pressed', { name: lateSaid[0] }) : '');   // r7889 (ii)
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
     const cancelWords = !cancelled ? '' : cancelSaid.length ? t('Cancelled: {words}', { words: cancelSaid[0] }) : t('Cancelled');   // r6399 M2: a plain Cancel says only that
     if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (said.length ? ' — ' + said[0] : '') + (cancelWords ? ' · ' + cancelWords : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
@@ -503,7 +505,8 @@ export function installExplorerOps(FileExplorer) {
       // r7340 F3 / r7516 (3): the row stands WHERE THE PASTE WAS MADE (the folder the person pasted into), ONE row a transfer, its count
       // moving (bytes landed of the total), its head «Copying» / «Moving» in the Upload popover (src/lib/file-explorer-uploads.js)
       const upload = {
-        xhr: { abort: () => fetch('/api/file/transfer-status?id=' + encodeURIComponent(opId), { method: 'DELETE' }).catch(() => {}) },
+        // 主开发 r7889 (ii): a Cancel pressed on a row whose copy had ENDED whole is answered plainly — never nothing, never a failure
+        xhr: { abort: () => { upload.cancelPressed = true; if (upload.status === 'done') { showToast(t('{name} had already finished — there was nothing to cancel', { name: dest.slice(dest.lastIndexOf('/') + 1) || label })); return; } fetch('/api/file/transfer-status?id=' + encodeURIComponent(opId), { method: 'DELETE' }).catch(() => {}); } },
         files: [], destDir: where || dest, displayNames: [label], isFolder: false, transfer: verb, done: 0, total: 0,
         pct: 0, status: 'uploading', domRefs: new Map(),
       };
@@ -534,7 +537,7 @@ export function installExplorerOps(FileExplorer) {
           }
           setTimeout(() => { this._activeUploads.delete(key); this._updateUploadRing(); this.refresh(); }, ok ? 1200 : 3000);
         }
-        resolve({ ok, error: (st?.error && fsErrorText(st)) || null, cancelled, counted: st?.code === 'merge_stopped', notes: (st && Array.isArray(st.notes) && st.notes) || null });
+        resolve({ ok, late: !!(ok && upload.cancelPressed), error: (st?.error && fsErrorText(st)) || null, cancelled, counted: st?.code === 'merge_stopped', notes: (st && Array.isArray(st.notes) && st.notes) || null });
       };
       const poll = setInterval(async () => {
         let st = null;

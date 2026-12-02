@@ -14,6 +14,9 @@
 //      the Upload popover; its Cancel pressed while it runs: «Cancelled: landed N of M in …: …: cancelled» (never a failure), what landed
 //      stays, nothing more lands after the press. The count M is picked from this machine's own measure of a staged copy (≥ 3000 files),
 //      so the merge outlives the row's 400 ms and the press
+//   ⑤ (主开发 r7889) a Cancel pressed on the row of a copy that had ENDED whole: «mid had already finished — there was nothing to cancel»
+// ④ and ⑤ form by the copy's PACE the suite hands the hub (VIBESPACE_TEST_MERGE_PACE_MS), never by a size against the machine's speed;
+// a scene that does not form says NOT FORMED in one line
 // NOT FORMED HERE: ④ as a Cut — on one file system a move is ONE rename, over before any Cancel can be pressed; «the move kept its source»
 // stays the fast suites' scene (test-same-host-merge, test-remote-copies-synced). ③ SKIPs by name when the suite runs as root (a file of
 // mode 000 stays readable to root: the plant's own witness says so).
@@ -66,20 +69,15 @@ const plant = () => {
 const rd = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch (e) { return `(${e.code})`; } };
 const names = (d) => { try { return fs.readdirSync(d).sort(); } catch { return null; } };
 const isDir = (p) => { try { return fs.lstatSync(p).isDirectory(); } catch { return null; } };
-// ④'s count, from THIS machine's own measure of what the merge does per file (a copy, a sync, a rename): the merge must last seconds
-const perFileMs = (() => {
-  const d = path.join(root, 'measure'); fs.mkdirSync(d);
-  for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(d, `s${i}`), 'x');
-  const t0 = process.hrtime.bigint();
-  for (let i = 0; i < 300; i++) { const p = path.join(d, `p${i}`); fs.cpSync(path.join(d, `s${i}`), p); const fd = fs.openSync(p, 'r'); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(p, path.join(d, `d${i}`)); }
-  const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 300; fs.rmSync(d, { recursive: true, force: true }); return ms;
-})();
-const BIG_N = Math.min(30000, Math.max(3000, Math.ceil(16000 / Math.max(perFileMs, 0.01))));   // ~16 s of staging: the count's two readings (1.2 s apart), the pictures and the press all land while it runs
-fs.mkdirSync(BIG, { recursive: true });
+// ④'s merge: a FIXED 3000 files, PACED by the hub's test switch (VIBESPACE_TEST_MERGE_PACE_MS, 5 ms a file: ~15 s on any machine) —
+// 主开发 r7889 (i): the scene forms by a hold placed in the copy, never by its size against the machine's speed (its read at 8ff94e7be on
+// the box: 30000 files landed inside the count's own wait); ⑤'s copy: 200 files (~1 s, its row drawn after 400 ms)
+const BIG_N = 3000, MID_N = 200, MID = path.join(BIGP, 'mid');
+fs.mkdirSync(BIG, { recursive: true }); fs.mkdirSync(MID, { recursive: true });
 for (let i = 0; i < BIG_N; i++) fs.writeFileSync(path.join(BIG, `f${String(i).padStart(5, '0')}.txt`), `${i}\n`);
-console.log(`(④'s merge: ${BIG_N} files — this machine stages one in ${perFileMs.toFixed(3)} ms)`);
+for (let i = 0; i < MID_N; i++) fs.writeFileSync(path.join(MID, `m${String(i).padStart(4, '0')}.txt`), `${i}\n`);
 
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_TEST_MERGE_PACE_MS: '5' } });   // r7889 (i): the copy's pace (src/safe-fs-worker.js testPace)
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
   '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-paste-merge-chrome' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the tree, the home and the profile go with hub-boot.mjs's root
@@ -122,11 +120,11 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const WORDS = {
   en: { title: 'Overwrite?', yes: 'Overwrite', merge: 'files with the same name are replaced; every other file in it stays', done: ['Pasted ', 'Cancelled'], pasted: 'Pasted 1 items', failed: 'Pasted 0, failed 1 — ',
     kindFile: 'site is a file, not a folder — nothing was replaced', kindFolder: 'photos is a folder, not a file — nothing was replaced',
-    denied: (dest) => new RegExp(`^Pasted 0, failed 1 — landed ([01]) of 2 in ${esc(dest)}: b\\.jpg: permission denied$`), copying: 'Copying big…', head: 'Copying', rowCancelled: 'Cancelled',
+    denied: (dest) => new RegExp(`^Pasted 0, failed 1 — landed ([01]) of 2 in ${esc(dest)}: b\\.jpg: permission denied$`), copying: 'Copying big…', head: 'Copying', rowCancelled: 'Cancelled', late: 'mid had already finished — there was nothing to cancel',
     cancel: (dest) => new RegExp(`^Cancelled: landed (\\d+) of (\\d+) in ${esc(dest)} — stopped at (f\\d{5}\\.txt)$`) },
   zh: { title: '要覆盖吗？', yes: '覆盖', merge: '同名文件被替换，文件夹里的其他文件保持不变', done: ['已粘贴', '已取消'], pasted: '已粘贴 1 个项目', failed: '已粘贴 0 个，失败 1 个 — ',
     kindFile: 'site 是文件，不是文件夹——什么都没有替换', kindFolder: 'photos 是文件夹，不是文件——什么都没有替换',
-    denied: (dest) => new RegExp(`^已粘贴 0 个，失败 1 个 — 已在 ${esc(dest)} 落地 ([01])/2 个：b\\.jpg：没有权限$`), copying: '正在复制 big…', head: '正在复制', rowCancelled: '已取消',
+    denied: (dest) => new RegExp(`^已粘贴 0 个，失败 1 个 — 已在 ${esc(dest)} 落地 ([01])/2 个：b\\.jpg：没有权限$`), copying: '正在复制 big…', head: '正在复制', rowCancelled: '已取消', late: 'mid 已经完成 —— 没有可取消的了',
     cancel: (dest) => new RegExp(`^已取消：已在 ${esc(dest)} 落地 (\\d+)/(\\d+) 个 — 停在 (f\\d{5}\\.txt)$`) },
 };
 const RAW = /EACCES|EPERM|vs-partial|copyfile|cpSync|\/w\/src\//;   // the system's raw words, a partial's name, the call's own words, a source path
@@ -199,6 +197,8 @@ try {
 
       await scene(`④ ${tag}`, async () => {
         console.log(`④ a Cancel's answer, mid-merge of ${BIG_N} files (${tag})`);
+        fs.rmSync(DBIG, { recursive: true, force: true }); fs.mkdirSync(DBIG); fs.writeFileSync(path.join(DBIG, 'keep.txt'), BYTES.keep);
+        const notFormed = (why) => { ok(false, `④ ${tag}: NOT FORMED — ${why} (the scene needs a copy still running at the press)`); };
         await nav(BIGP, 'big'); ok(await pick('big', 'copy'), `④ ${tag}: big is on the clipboard`);
         // the transfers of ①–③ end their rows by themselves (1.2 s after a success, 3 s after a stop): ④ starts on a listing with none
         // left, so the row and the popover it judges are this paste's own (its first read met ③'s «Failed» row and pressed ITS Cancel)
@@ -208,12 +208,14 @@ try {
         await answer();
         const BIGROW = `[...document.querySelectorAll('.file-list .file-item.file-uploading')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === ${J(Wd.copying)})`;   // THIS paste's row, by its own name
         const row = await until(`(() => { const r = [...document.querySelectorAll('.file-list .file-item.file-uploading')], b = ${BIGROW}; return b ? { n: r.length, name: ((b.querySelector('.file-name') || {}).textContent || '').trim(), pct: ((b.querySelector('.file-upload-pct') || {}).textContent || '').trim(), where: ${EX}.currentPath } : null; })()`, { timeout: 20000, step: 50 });
+        if (!row) return notFormed('the copy ended before its row was drawn');
         // r7516 (3): A COUNT THAT MOVES — the hub measures what landed every 1.2 s (attachDuPoll): two different readings above zero on the
         // row before its pictures and the press (its first read pictured and pressed before the first reading: «0%», «0 B»)
         const COUNT = `(() => { const r = ${BIGROW}, p = r && r.querySelector('.file-upload-pct'); return p ? p.textContent.trim() : null; })()`;
         const moved = (c) => !!c && /[1-9]/.test(c.replace(/^\d+%/, ''));   // a size past its percent, above zero
         const c1 = await until(`(() => { const c = ${COUNT}; return c && /[1-9]/.test(c.replace(/^\\d+%/, '')) ? c : null; })()`, { timeout: 8000, step: 100 });
         const c2 = c1 && await until(`(() => { const c = ${COUNT}; return c && c !== ${J(c1)} && /[1-9]/.test(c.replace(/^\\d+%/, '')) ? c : null; })()`, { timeout: 8000, step: 100 });
+        if (!c2 && !(await evalJs(`!!(${BIGROW})`))) return notFormed(`the copy ended before its count moved twice («${c1}»)`);
         ok(moved(c1) && moved(c2) && c1 !== c2, `④ ${tag}: its count MOVES while it runs — «${c1}», then «${c2}»`);
         await shot(`4-row.${tag}.png`);
         ok(!!row && row.n === 1 && row.name === Wd.copying && row.where === DEST, `④ ${tag}: ONE row where the paste was made (${row && row.where}), «${row && row.name}», its count «${row && row.pct}»`);
@@ -224,8 +226,10 @@ try {
         const landedAt = () => (names(DBIG) || []).filter((x) => x !== 'keep.txt' && !x.includes('.vs-partial-')).length;
         const before = landedAt();
         const pressed = await evalJs(`(() => { const r = ${BIGROW}, b = r && r.querySelector('.file-upload-cancel'); if (b) b.click(); return !!b; })()`);
+        if (!pressed) return notFormed(`its row was gone before the press (${before} of ${BIG_N} landed)`);
         ok(pressed, `④ ${tag}: the row's own Cancel pressed while it runs (${before} of ${BIG_N} landed at the press)`);
         const t = await toast(Wd.done, { timeout: 60000 });
+        if (t && t.body.startsWith(Wd.done[0])) return notFormed(`the copy ended whole before the press took («${t.body}»)`);
         // r7823 (4) / (5): an ENDED row says its item's own name («big»), never «Copying big…»; it is read AFTER the paste's own refresh has
         // drawn the listing again (the row element the end left is detached, a new one drawn by the listing from its kept state — a FACT,
         // bounded at 2.5 s, inside the 3 s a stopped row stays): a state that only the first paint holds would read «Failed» there
@@ -236,12 +240,27 @@ try {
         // the window after the op's end: its toast came AFTER the worker returned — a write still in flight would land inside 1.5 s (a
         // bounded window, said: there is no fact for «nothing more»)
         const k1 = landedAt(); await sleep(1500); const k2 = landedAt(), m = t && Wd.cancel(DBIG).exec(t.body), n = m ? Number(m[1]) : -1;
-        if (t && t.body.startsWith(Wd.done[0])) ok(false, `④ ${tag}: the merge of ${BIG_N} files ended before the press («${t.body}») — this machine copies faster than its own measure said; the scene did not form`);
         ok(!!m && !t.error && Number(m[2]) === BIG_N, `④ ${tag}: a Cancel said as a Cancel with its count, never a failure — «${t && t.body}»`);
         ok(n >= before && n < BIG_N && n === k1 && k1 === k2 && rd(path.join(DBIG, 'keep.txt')) === BYTES.keep && !(names(DBIG) || []).some((x) => x.includes('.vs-partial-')),
           `④ ${tag}: what landed stays and NOTHING more lands after the press — the sentence counts ${n}, the folder holds ${k1}, then ${k2}; the destination's own keep.txt stays; no partial left`);
         ok(!!rowSays && rowSays.word === Wd.rowCancelled && rowSays.dim && !rowSays.red, `④ ${tag}: the ended row, drawn again by the listing, reads «big» and «${rowSays && rowSays.word}», its bar dim (${rowSays && rowSays.dim}), never the error red (${rowSays && rowSays.red})`, rowSays);
         fs.rmSync(DBIG, { recursive: true, force: true }); fs.mkdirSync(DBIG); fs.writeFileSync(path.join(DBIG, 'keep.txt'), BYTES.keep);
+      });
+
+      // 主开发 r7889 (ii): a Cancel pressed on the row of a copy that had ENDED whole — answered plainly, never nothing, never a failure
+      await scene(`⑤ ${tag}`, async () => {
+        console.log(`⑤ a Cancel pressed after the copy ended whole (${tag})`);
+        const DMID = path.join(DEST, 'mid'); fs.rmSync(DMID, { recursive: true, force: true });
+        await nav(BIGP, 'mid'); ok(await pick('mid', 'copy'), `⑤ ${tag}: mid is on the clipboard`);
+        ok(!!(await until(`${EX}._activeUploads.size === 0 && !document.querySelector('.file-list .file-item.file-uploading')`, { timeout: 15000 })), `⑤ ${tag}: the earlier transfers' rows are gone before the paste`);
+        await nav(DEST, 'big'); await clean(); await paste();   // a NEW name: no question
+        const ENDED5 = `[...document.querySelectorAll('.file-list .file-item.file-uploading.file-upload-done')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === 'mid')`;
+        if (!(await until(`!!(${ENDED5})`, { timeout: 20000, step: 50 }))) { ok(false, `⑤ ${tag}: NOT FORMED — the copy's ended row was never drawn`); return; }
+        const pressed = await evalJs(`(() => { const r = ${ENDED5}, b = r && r.querySelector('.file-upload-cancel'); if (b) b.click(); return !!b; })()`);
+        const t = await toast([Wd.late], { timeout: 5000 });
+        await shot(`5-late-cancel.${tag}.png`);
+        ok(pressed && !!t && !t.error && t.body === Wd.late && (names(DMID) || []).length === MID_N,
+          `⑤ ${tag}: a Cancel pressed on the row of a copy that had ENDED whole — «${t && t.body}» (never nothing, never a failure); the copy stands whole (${(names(DMID) || []).length} of ${MID_N})`);
       });
     }
   }
