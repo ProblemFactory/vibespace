@@ -170,13 +170,14 @@ console.log('④ a start before the first landing');
   await X.ready();
   ok(X.probed === true && X.DISPLAY === ':401' && X.landed() === true && Object.keys(X).join() === 'DISPLAY,XAUTHORITY,probed' && JSON.stringify({ ...X }) === JSON.stringify({ DISPLAY: ':401', XAUTHORITY: H4, probed: true }), `a start that awaits ready() gets the probed pair (${X.DISPLAY}); ready and landed are not carried by a spread`, { ...X });
   const xh = world({ hang: [':411'] }); await live(xh, 411);
-  const t0 = performance.now(); const H = mk(xh, { deadlineMs: 500, xsetMs: 400 }).X_ENV; await H.ready(); const took = performance.now() - t0;
-  ok(H.probed === false && took < 500 * 1.5, `a hung display: ready() settles by the deadline (${Math.round(took)} ms) with the fallback`, { H: { ...H }, took });
+  const DL4 = 500;   // the probe's ONE deadline here (a seam), judged with a stated slack of half of it
+  const t0 = performance.now(); const H = mk(xh, { deadlineMs: DL4, xsetMs: DL4 - 100 }).X_ENV; await H.ready(); const took = performance.now() - t0;
+  ok(H.probed === false && took < DL4 * 1.5, `a hung display: ready() settles by the deadline (${Math.round(took)} ms) with the fallback`, { H: { ...H }, took });
   const WSC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
   const LINE = '          if (!data.hostId) await X_ENV?.ready?.();';
   const order = (t) => { const i = t.indexOf(LINE), j = t.indexOf('await spawnFor(null)[sessionMode]'), k = t.indexOf('`DISPLAY=${X_ENV?.DISPLAY'); return t.split(LINE).length === 2 && i > 0 && i < j && j < k; };
   ok(order(WSC), 'src/ws-create.js: the local start awaits the first probe ONCE, before its spawn ladder and before it writes DISPLAY / XAUTHORITY');
-  ok(!order(WSC.replace(LINE + '\n', '')), 'RED (a ws-create without its line): the anchor names it');
+  ok(!order(WSC.split('\n').filter((l) => !l.startsWith(LINE)).join('\n')), 'RED (a ws-create without its line): the anchor names it');
 }
 
 console.log('⑤ two refreshes at once are one probe');

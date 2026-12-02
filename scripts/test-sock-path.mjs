@@ -152,6 +152,7 @@ const TABLE = {
   'data/bin/vibespace-remote-keeper': 'remote keeper socket under ~/.vibespace/run on the remote host — short by construction (existing)',
   'src/server/apps-ops-door.js': 'the apps operator door ~/.vibespace/apps/operator/ops.sock (lane app-persist-layer1) — socketPathFits asked at open: over ⇒ the door stays off by name (path-too-long)',
   'data/bin/vibespace-app': 'the operator\'s `refresh` — a READER: connects to the door\'s own path (~/.vibespace/apps/operator/ops.sock)',
+  'src/x-env.js': 'the X display probe (主开发 r7303) — a READER: connects to the X servers\' own sockets in /tmp/.X11-unix (a connect test before any child), builds no socket path of its own',
 };
 const PRODUCER_RE = /\.sock['"`]|\bsockDir\b|\bsocketDir\b|agentd\.sock|ControlPath|\bdaemonSocketPath\b|\bwitnessOrRule\b|socketPathFits|data', 'sockets'|SOCKETS_DIR, 'cw-/;
 const codeLines = (src) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/\s.*$/, ''));
