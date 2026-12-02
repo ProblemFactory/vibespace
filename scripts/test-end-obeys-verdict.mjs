@@ -496,8 +496,8 @@ console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r60
   const MUTO = mutantCopies('pool-rank-order', REPO).load('src/server/boot-restore.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8'), KEEP2, '', 'one-order-rank'), 'one-order-rank');
   const revRed = await revScene(MUTO, path.join(ROOT, 'meta10'));
   ok(revRed.staged && revRed.stopReason === 'ended', 'RED (the rank in one order only): the older person\'s copy read after the pool\'s record replaces it', { staged: revRed.staged, stopReason: revRed.stopReason });
-  const OUT = 'const outranks = (a, b) => endRank(a) > endRank(b) && !(poolStop(b) && newerStop(b, a));';
-  const MUTP = mutantCopies('pool-rank', REPO).load('src/server/boot-restore.js', anchored(brSrc, OUT, 'const outranks = (a, b) => endRank(a) > endRank(b);', 'person-outranks-pool'), 'person-outranks-pool');
+  const OUT = 'const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && poolStop(b) && newerStop(b, a));';   // B-882d r7701 (2): the rank reads keepRank now (an exit after the vendor's error between an end and a restart) — the same defect built whole: no pool exception
+  const MUTP = mutantCopies('pool-rank', REPO).load('src/server/boot-restore.js', anchored(brSrc, OUT, 'const outranks = (a, b) => keepRank(a) > keepRank(b);', 'person-outranks-pool'), 'person-outranks-pool');
   const lost = await rowP(MUTP, M7);
   ok(lost.stopReason === 'ended', 'RED (today\'s rank): the older person\'s end outranks the later restart — «terminated by hand» for an end the pool made', { stopReason: lost.stopReason });
   // (4) THE OFFER COUNTS A MARK ONLY FOR ITS OWN STOP: a row with no stop reason of its own carrying a pool mark (an older stop's) is not
