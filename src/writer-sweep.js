@@ -124,7 +124,7 @@ done
 find "$HOME/.vibespace/run" -maxdepth 1 -name '*.json' 2>/dev/null | while read -r kf; do
   grep -q "$RID" "$kf" 2>/dev/null || continue
   grep -q '"exited"' "$kf" 2>/dev/null && continue
-  node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop "$(basename "$kf" .json)" 2>/dev/null | grep '^REFUSED:' || true
+  node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop "$(basename "$kf" .json)" 2>/dev/null | grep -E '^(REFUSED|UNPROVEN):' || true
 done`;
 }
 

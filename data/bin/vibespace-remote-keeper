@@ -174,33 +174,32 @@ function isOurChildPid(pid, m) {
 const said = new Set();
 const sayOnce = (k, line) => { if (said.has(k)) return; said.add(k); log(line); };
 const REFUSED = []; // 'pid:why' — `stop` prints them (REFUSED:<pid>:<why>) so the hub can say it by name
+const UNPROVEN = []; // B-0bd4 U2: pids of a meta with NO recorded birth that still answer — `stop` prints UNPROVEN:<pid> (U1's word: never signalled)
 function proven(m, role) {
   const pid = m && m[role + 'Pid'], tok = m && m[role + 'Start'];
   if (!pid) return false;
-  if (tok) {
-    const v = tokenVerdict(pid, tok, m.bootId);
-    if (v === 'same') return true;
-    if (v === 'pid-recycled' || v === 'unknown') {
-      if (!REFUSED.includes(pid + ':' + v)) REFUSED.push(pid + ':' + v);
-      sayOnce(role + pid, 'pid ' + pid + ' (the ' + role + ' this meta recorded) now belongs to another process — ' + v + ', not signalled');
+  if (!tok) {   // B-0bd4 U2 (主开发 r6722 / r6855): NO recorded birth ⇒ never signalled — no command-line rung, no «cannot verify — assume»
+    if (pidAlive(pid)) {
+      if (!UNPROVEN.includes(pid)) UNPROVEN.push(pid);
+      sayOnce('nobirth' + role + pid, 'pid ' + pid + ' (the ' + role + ' this meta recorded): its record holds no birth — not signalled');
     }
     return false;
   }
-  const ok = role === 'child' ? isOurChildPid(pid, m) : isKeeperPid(pid);
-  if (ok) sayOnce('legacy' + role + pid, 'legacy pid record, cmdline-only — re-recorded at its next start (' + role + ' pid ' + pid + ')');
-  return ok;
+  const v = tokenVerdict(pid, tok, m.bootId);
+  if (v === 'same') return true;
+  if (v === 'pid-recycled' || v === 'unknown') {
+    if (!REFUSED.includes(pid + ':' + v)) REFUSED.push(pid + ':' + v);
+    sayOnce(role + pid, 'pid ' + pid + ' (the ' + role + ' this meta recorded) now belongs to another process — ' + v + ', not signalled');
+  }
+  return false;
 }
-/** The legacy window closes by itself: a birth-less meta whose pids pass today's rung gets their birth now. */
+/** B-0bd4 U2 (主开发 r6722 (ii)): a birth is written ONLY by its own writer at its start — a birth-less meta STAYS birth-less (never
+ *  signalled; said once). Nothing is re-recorded from a command line or from the pid's start of now. */
 function rerecord(m) {
-  if (!m || m.exited !== undefined) return m;
-  const add = {};
-  if (m.childPid && !m.childStart && isOurChildPid(m.childPid, m)) add.childStart = startToken(m.childPid);
-  if (m.keeperPid && !m.keeperStart && isKeeperPid(m.keeperPid)) add.keeperStart = startToken(m.keeperPid);
-  if (!add.childStart && !add.keeperStart) return m;
-  sayOnce('rerecord', 'legacy pid record, cmdline-only — re-recorded at its next start (births written now: ' + Object.keys(add).join(', ') + ')');
-  const n = { ...readMeta(), ...add, bootId: m.bootId || bootToken() };
-  writeMeta(n);
-  return n;
+  if (m && m.exited === undefined && ((m.childPid && !m.childStart) || (m.keeperPid && !m.keeperStart))) {
+    sayOnce('nobirth-meta', 'this meta holds no recorded birth for ' + [m.childPid && !m.childStart ? 'its child' : '', m.keeperPid && !m.keeperStart ? 'its keeper' : ''].filter(Boolean).join(' and ') + ' — nothing is re-recorded, nothing of it is signalled');
+  }
+  return m;
 }
 
 // ── B-a2b0 (主开发 r7811 / r7820; the device agent's own sweep is its precedent, src/agentd/agentd.js sweep()): THE AGE SWEEP's LAW.
@@ -507,12 +506,16 @@ if (mode === 'run') {
   if (m) {
     // identity-verified kills only — a recycled pid must never take a hit (B-5ee1: its recorded birth)
     const targets = ['child', 'keeper'].filter((role) => proven(m, role));
-    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); } catch { } } }
+    let sent = 0;   // B-0bd4 U2: «stopped» is said, and an end written, only for what was SIGNALLED
+    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } }
     setTimeout(() => {
       for (const role of targets) {
         if (pidAlive(m[role + 'Pid']) && proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGKILL'); } catch { } }
       }
       for (const r of REFUSED) console.log('REFUSED:' + r);
+      for (const p of UNPROVEN) console.log('UNPROVEN:' + p);
+      // B-0bd4 U2: nothing signalled while a recorded pid may still be ours — nothing written as ended, its files kept, «not stopped»
+      if (!sent && (REFUSED.length || UNPROVEN.length)) { console.log('not stopped'); process.exit(0); }
       try { fs.unlinkSync(P.sock); } catch { }
       try { fs.unlinkSync(P.in); } catch { }
       if (m.exited === undefined) {
