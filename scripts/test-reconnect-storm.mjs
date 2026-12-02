@@ -741,6 +741,10 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
       return wins.map((w) => !!app.sessions.get(w)?._suspended); })()`);
     const hidB = pre.map((s, i) => (s ? i : -1)).filter((i) => i >= 0), shownB = pre.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
     const U = hidB.includes(12) ? 12 : hidB[hidB.length - 1];   // the window shown at the end: the minimized one
+    // the HUB's own saved layouts, read at three moments (a miss prints them: r7783's storm red, «saved: []» after the reload — did the
+    // hub hold the windows before its restart, after it, after the page's reload?): its desktops and each one's saved window count
+    const hubLayouts = async () => { try { const d = await (await fetch(`http://127.0.0.1:${PORT}/api/layouts`)).json(); return { meta: (d.desktopMeta || []).map((m) => [String(m.id).slice(-6), m.name]), desks: Object.fromEntries(Object.entries(d.desktops || {}).map(([id, v]) => [String(id).slice(-6), ((v && v.autoSave && v.autoSave.windows) || []).length])), legacy: ((d.autoSave && d.autoSave.windows) || []).length, error: d.error || null }; } catch (e) { return String(e && e.message || e); } };
+    const layBefore = await hubLayouts();
     const tStop = Date.now();
     try { srv.kill('SIGTERM'); } catch { }
     const exited = await until(() => srv.exitCode !== null || srv.signalCode !== null, 30000, 100);
@@ -748,6 +752,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     srvB = bootHub();   // the same start as the first (§57c: one site)
     const upB = await until(async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/api/home`)).ok; } catch { return false; } }, 60000);
     const tUp = Date.now();
+    const layAfter = await hubLayouts();
     const back = await until(async () => (await ev(`new Set(window.__storm.b.attached.map((a) => a.i)).size`)) === ids.length, 90000, 500);
     await sleep(2500);   // the ledger flushes within 2 s of a record
     const got = await ev(`(() => { const S = window.__storm.b, first = {}, sent = {}; for (const a of S.attached) if (!(a.i in first)) first[a.i] = a; for (const s of S.sends) if (!(s.i in sent)) sent[s.i] = s; return { first, sent }; })()`);
@@ -797,6 +802,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     await cdp('Page.reload', {});
     const rebooted = await until(async () => { try { return !!(await ev('!window.__oldPage && !!(window.app && window.app.ready)')); } catch { return false; } }, 60000, 250);
     if (rebooted) await ev('window.app.ready.then(() => true)');
+    const layReload = await hubLayouts();
     // the page's restore read as facts (a miss prints them): the desktops, the active one, each saved desktop's window count, the windows drawn
     const restoreFacts = () => ev(`(() => { const app = window.app, dm = app && app.desktopManager; return { href: location.pathname, ready: document.readyState, lang: localStorage.getItem('vibespace.lang'), desktops: dm ? (dm._desktops || []).map((d) => d.name || d.id) : null, active: dm ? String(dm._activeId || '') : null, saved: dm && dm._savedStates ? [...dm._savedStates].map(([id, st]) => [String(id).slice(-6), ((st && st.windows) || []).length]) : null, windows: app && app.wm ? app.wm.windows.size : null, els: document.querySelectorAll('.window').length }; })()`);
     const tabHosts = [10, 11].filter((i) => hidB.includes(i)), otherDesk = hidB.filter((i) => i < 10);
@@ -809,7 +815,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     const winsZ = await ev(`[...window.app.wm.windows].map(([id, w]) => { const v = window.app.sessions.get(id); return v ? (v.sessionId || '?').slice(-6) + (v._suspended ? ':h' : ':s') : (w.type || 'win'); })`);
     check(`(k) STAGE B, THE PAGE's RESTORE (reloaded in Chinese): each tab host behind its guest (${tabHosts.join(', ')}) restored saying shown:false and was answered not_shown, held by its tab; the ${otherDesk.length} windows of the desktops not on screen were not built`,
       rebooted && answeredZ && tabHosts.length === 2 && hostsZ.every((f) => f && f.restoredHidden && f.notShown && f.suspended && /tab/.test(f.reasons)) && deskZ.length === 0,
-      JSON.stringify({ rebooted, answeredZ, hosts: hostsZ, desk: deskZ, windows: winsZ, restore: await restoreFacts().catch((e) => String(e && e.message || e)) }));
+      JSON.stringify({ rebooted, answeredZ, hosts: hostsZ, desk: deskZ, windows: winsZ, restore: await restoreFacts().catch((e) => String(e && e.message || e)), hub: { before: layBefore, after: layAfter, reload: layReload } }));
     const Z = tabHosts[0];
     await holdAnswer(ids[Z] || '');
     const tZ = Date.now();
