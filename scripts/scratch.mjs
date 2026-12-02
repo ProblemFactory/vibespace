@@ -1497,12 +1497,17 @@ function rootedEndJudge(end) {
 }
 /** r7706 (THE BOX's LAW — a suite opens the environment of nothing it did not make): THE ROOTED LISTING, PURE over `procRoot` (a
  *  stand-in table in the legs — it signals nothing). → the identities rooted in `r`. (1) NOTHING BORN BEFORE `since` IS JUDGED AT
- *  ALL — its start (stat field 22) is all that is read of it; (2) among those born since, the working folder and the command line
- *  first, and the ENVIRONMENT only of a process whose parents lead back to this run (`self`, or one already `placed`) or whose NAME
- *  is the device daemon's (B-442c: title-rewritten, detached); (3) what that loses is LEFT (the gate's reaper names leftovers by
- *  root) — never found by opening a stranger. `narrow: false` = the listing before r7706 (every same-uid process judged, every
- *  environment opened): the legs' red control only. `read` = the legs' counting seam. */
-export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, since = 0, read = fs.readFileSync, placed = new Set(), names = null, skip = null, narrow = true, PI = null } = {}) {
+ *  ALL — its start (stat field 22) is all that is read of it; (2) among those born since, of a process whose parents lead back to
+ *  this run (`self`, or one already `placed`) or whose NAME
+ *  is the device daemon's (B-442c: title-rewritten, detached): the working folder and the command line first, then the ENVIRONMENT;
+ *  of any other only its command and arguments and its folder; (3) what that loses is LEFT (the gate's reaper names leftovers by
+ *  root) — never found by opening a stranger. r7726 (主开发's law): what this end judges as the run's own is shown by a FACT THE RUN
+ *  HOLDS — its lineage, the daemon's name, or (r7711) the session keeper (dtach, an argument a socket under the root's own
+ *  …/data/sockets/, nothing opened) — never by a time compared across processes (the start only EXCLUDES: born before the run); a
+ *  process NEAR the root (its cwd or an argv in it) it cannot show as its own is pushed to `near` (said by the end) and left: never
+ *  opened, never signalled. `narrow: false` = the listing before r7706 (every same-uid process judged, every environment opened,
+ *  the folder and the command line alone placing): the legs' red control only. `read` = the legs' counting seam. */
+export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, since = 0, read = fs.readFileSync, placed = new Set(), names = null, skip = null, narrow = true, PI = null, near = null } = {}) {
   const r = path.resolve(String(root || ''));
   const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
   const J = PI || rootedEndJudge('rootedIdsOf');
@@ -1522,10 +1527,18 @@ export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, sinc
   const leadsHere = (ppid) => { for (let q = ppid, k = 0; q > 1 && k < 64; k++) { if (q === self || placed.has(q)) return true; const b = byPid.get(q); if (!b) return false; q = b.ppid; } return false; };
   const out = [];
   for (const { pid, id, ppid } of born) {
+    // what places it NEAR the root: its working folder, or an argv in it (its command and arguments — read of one born since only)
+    let nr = null, raw = '';
+    try { if (under(fs.readlinkSync(`${procRoot}/${pid}/cwd`))) nr = 'cwd'; } catch { }
+    try { raw = String(read(`${procRoot}/${pid}/cmdline`, 'utf8')); } catch { }
+    if (!nr && raw.split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v)))) nr = 'argv';
+    const argv = raw.split('\0').filter(Boolean);
     let rooted = false;
-    try { rooted = under(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }
-    if (!rooted) try { rooted = String(read(`${procRoot}/${pid}/cmdline`, 'utf8')).split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v))); } catch { }
-    if (!rooted && (!narrow || leadsHere(ppid) || daemonNamed(pid, procRoot, read))) try { const env = String(read(`${procRoot}/${pid}/environ`, 'utf8')).split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }   // (2)
+    if (!narrow || leadsHere(ppid) || daemonNamed(pid, procRoot, read)) {   // r7726: a fact the run holds — its lineage, or the daemon's name
+      rooted = !!nr;
+      if (!rooted) try { const env = String(read(`${procRoot}/${pid}/environ`, 'utf8')).split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }   // (2)
+    } else if (nr && argv.length > 1 && path.basename(argv[0]) === 'dtach' && argv.slice(1).some((t) => under(t) && /\/data\/sockets\//.test(t.slice(r.length)))) rooted = true;   // r7711: the SESSION KEEPER by its command and arguments — nothing opened
+    else { if (nr && near) near.push({ pid, starttime: id.starttime, near: nr }); continue; }   // r7726: near, not shown as the run's — said and left
     if (!rooted) continue;
     placed.add(pid);
     out.push(id);
@@ -1548,7 +1561,15 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   // the listing is a function, asked once more after the grace
   const from = since != null ? Number(since) : rootSince(r, { procRoot, self, read });
   const placed = new Set();   // r7706: pids this end placed as rooted — a later process's lineage may lead to one of them
-  const listRooted = (names) => rootedIdsOf(r, { procRoot, self, since: from, read, placed, names, skip, narrow, PI });
+  const nearBy = new Map();   // r7726: pid:start → the processes near the root this end cannot show as the run's own (said once, left)
+  const listRooted = (names) => { const nr = []; const got = rootedIdsOf(r, { procRoot, self, since: from, read, placed, names, skip, narrow, PI, near: nr }); for (const n of nr) nearBy.set(`${n.pid}:${n.starttime}`, n); return got; };
+  const sayNear = () => {
+    for (const n of nearBy.values()) {
+      if (placed.has(n.pid)) continue;
+      let comm = '?'; try { comm = String(read(`${procRoot}/${n.pid}/comm`, 'utf8')).trim() || '?'; } catch { }
+      process.stderr.write(`scratch: endRootedProcesses(): left pid ${n.pid} (${comm}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${r}, but it is not this run's (no lineage to it, not its session keeper, not the device daemon by its name): its environment was never opened, nothing signalled\n`);
+    }
+  };
   const ids = listRooted(pids);
   // THE GRACE BEFORE THE HARD END (主开发 r7304 / r7311 — the dead display sockets): an X server ended by SIGKILL leaves its socket and
   // lock behind. With the hard signal: SIGTERM to every identity, a SYNCHRONOUS bounded wait (ROOTED_GRACE_MS, Atomics.wait — this end
@@ -1573,9 +1594,11 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
       while (left.length && Date.now() < until2) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } left = left.filter(aliveAs); }
       for (const id of left) PI.signalIdentity(id, signal, { procRoot });
     }
+    sayNear();
     return hit;
   }
   for (const id of ids) if (PI.signalIdentity(id, signal, { procRoot }).ok) hit.push(id.pid); // only while it is still the process judged (signal 0: listed)
+  sayNear();
   return hit;
 }
 export const ROOTED_GRACE_MS = 2000;   // r7311: endRootedProcesses' wait between SIGTERM and the hard end (ends early when all are gone)

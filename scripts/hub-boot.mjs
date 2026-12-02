@@ -254,9 +254,10 @@ export function rootedVia(pid, r, procRoot = '/proc') {
 /** r7706: THE HUB's KIN, recorded WHILE IT LIVES — its end (and a hub-only restart) orphans its detached children (their parent becomes
  *  1 or the session's reaper), so a lineage read after it finds nothing. Before the hub is signalled, every process born since the root
  *  whose parents lead to the hub (or to this process, or to one recorded) is recorded by its identity (pid:start): stat files only,
- *  nothing opened. A later listing counts a recorded identity as this run's. resolved root → Set('pid:starttime'). */
+ *  nothing opened. A later listing counts a recorded identity as this run's. resolved root → Set('pid:starttime'). Exported for the
+ *  legs (a stand-in table; it signals nothing). */
 const KIN = new Map();
-function recordKin(r, hubPid, procRoot = '/proc') {
+export function recordKin(r, hubPid, procRoot = '/proc') {
   const since = procRoot === '/proc' ? (MINTED.get(r)?.since || selfSince()) : 0;
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return; }
   const born = new Map();

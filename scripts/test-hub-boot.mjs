@@ -728,9 +728,11 @@ console.log('— the computed mark (B-ba47 follow-up, r979): every road × every
   ok(!!prov && !judge(prov, rShort).ok && gateOf(rShort.env) && urlName in rShort.env && !('VIBESPACE_SESSION_TOKEN' in rShort.env), `RED CONTROL: one handed name (${urlName}) left out of the mark survives the import, while every name the mark holds is gone`, prov && judge(prov, rShort));
 }
 
+const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.test(f)).map((f) => Number(/\/(\d+)\/environ$/.exec(f)[1])))].sort();   // ⑫c / ⑫d: the pids whose environment a listing opened
 // ── ⑫c r7706 (THE BOX's LAW — a suite opens the environment of nothing it did not make): BOTH shared rooted ends, over one stand-in
 // table: nothing born before the root is judged (its start alone is read); among those born since, the ENVIRONMENT only of a process
-// near the root (hub-boot), of one whose parents lead back to this run, or of the device daemon by its NAME — never a stranger's
+// whose parents lead back to this run or of the device daemon by its NAME — never a stranger's; r7711: the session keeper by its
+// command and socket, nothing opened; r7726: a process near the root no fact of the run shows as its own is SAID and left (both ends)
 {
   console.log('⑫c r7706: the rooted ends open no stranger\'s environment (born before the root: only its start; born since: lineage, the name, or near)');
   const FT = scratchDir('hb-narrow'), ft = fakeIn(FT), RN = HB.mintRoot('hb-narrow');
@@ -745,7 +747,6 @@ console.log('— the computed mark (B-ba47 follow-up, r979): every road × every
   ft(9107, { starttime: 1005, ppid: 1, cwd: OUT, env: { HOME: HOMEN }, argv: ['dtach', '-n', path.join(RN, 't', 'data', 'sockets', 'cw-9107'), 'node', 'wrapper.js'] });   // r7711: a SESSION KEEPER re-parented away from the run
   ft(9108, { starttime: 1006, ppid: 9107, cwd: OUT, env: { HOME: HOMEN }, argv: ['node', 'wrapper.js'] });   // the wrapper under it
   fs.mkdirSync(path.join(RN, 'in'), { recursive: true });
-  const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.test(f)).map((f) => Number(/\/(\d+)\/environ$/.exec(f)[1])))].sort();
   const readsOfPid = (seen, pid) => seen.filter((f) => f.includes(`/${pid}/`) && !/\/stat$/.test(f));
   // hub-boot's rootedProcesses (the gate's selection by the HOME / daemon root it handed out)
   const hbNear = [];
@@ -755,7 +756,7 @@ console.log('— the computed mark (B-ba47 follow-up, r979): every road × every
   ok(JSON.stringify(envReads(hbSeen)) === JSON.stringify([9103, 9104, 9105, 9108]), 'hub-boot: environments opened — the descendant, its child, the daemon (by its name), the wrapper under the keeper (its parent placed); the session keeper itself, the stranger born since with no lineage and the stranger\'s shell sitting in the root: NEVER opened (the reads are counted)', envReads(hbSeen));
   const n9106 = hbNear.find((x) => x.pid === 9106);
   ok(!!n9106 && n9106.opened === false && !hbSel.some((x) => x.pid === 9106), 'r7711: the stranger\'s shell sitting in the root is SAID as near and left — never opened, never signalled (as the outsider\'s shell must be)', hbNear);
-  const HB_OPEN = await mutant('narrow-off', patch("    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };", "    const j = rootedVia(pid, r, procRoot);"));
+  const HB_OPEN = await mutant('narrow-off', patch("    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || kin.has(`${pid}:${st0}`) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };", "    const j = rootedVia(pid, r, procRoot);"));
   const { out: hbSelR, seen: hbSeenR } = readsOf(() => HB_OPEN.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
   ok(envReads(hbSeenR).includes(9102) && envReads(hbSeenR).includes(9106) && hbSelR.some((x) => x.pid === 9102), 'RED CONTROL (hub-boot, the listing before r7706): the stranger born since and the stranger\'s shell in the root are OPENED — the one is selected by the HOME planted in it (it would be signalled)', envReads(hbSeenR));
   const HB_OLD = await mutant('since-off', patch("    if (!f || f.starttime < since) continue;", "    if (!f) continue;"));
@@ -763,12 +764,37 @@ console.log('— the computed mark (B-ba47 follow-up, r979): every road × every
   ok(readsOfPid(hbSeenO, 9101).length > 0, 'RED CONTROL (hub-boot without «born since»): the stranger older than the root is read', readsOfPid(hbSeenO, 9101));
   // scratch.mjs's rooted listing (endRootedProcesses / the late listing), the same laws — it signals nothing here (a pure listing)
   const counted = [], cread = (f, ...a) => { counted.push(String(f)); return fs.readFileSync(f, ...a); };
-  const scPick = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread }).map((x) => x.pid).sort().join();
-  ok(readsOfPid(counted, 9101).length === 0 && scPick === '9103,9104,9105,9106,9107,9108', `scratch: the stranger OLDER than the root — nothing of it read but its start; placed: the descendant, its child, the daemon by its name, the one whose cwd is in the root and the session keeper by its socket argument (scratch's own rule: the folder and the command line place), the wrapper under the keeper by its parent (${scPick})`, { scPick });
-  ok(JSON.stringify(envReads(counted)) === JSON.stringify([9103, 9104, 9105, 9108]), 'scratch: environments opened — the descendant, its child, the daemon, the wrapper under the placed keeper; the stranger born since with no lineage NEVER (the reads are counted); the cwd and argv ones placed before any environment', envReads(counted));
+  const scNear = [];
+  const scPick = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread, near: scNear }).map((x) => x.pid).sort().join();
+  ok(readsOfPid(counted, 9101).length === 0 && scPick === '9103,9104,9105,9107,9108', `scratch: the stranger OLDER than the root — nothing of it read but its start; placed: the descendant, its child, the daemon by its name, the session keeper by its command and socket (r7711), the wrapper under the keeper by its parent (${scPick})`, { scPick });
+  ok(JSON.stringify(scNear.map((x) => `${x.pid}:${x.near}`)) === JSON.stringify(['9106:cwd']), 'r7726 (scratch, as hub-boot): the stranger\'s shell sitting in the root — no lineage, not the keeper, not the daemon — is handed back as NEAR (the end says it) and never placed: never signalled', scNear);
+  ok(JSON.stringify(envReads(counted)) === JSON.stringify([9103, 9104, 9105, 9108]), 'scratch: environments opened — the descendant, its child, the daemon, the wrapper under the placed keeper; the stranger born since with no lineage, the keeper and the shell in the root NEVER (the reads are counted)', envReads(counted));
   const counted2 = [], cread2 = (f, ...a) => { counted2.push(String(f)); return fs.readFileSync(f, ...a); };
   const scOld = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread2, narrow: false }).map((x) => x.pid);
-  ok(envReads(counted2).includes(9102) && scOld.includes(9102) && scOld.includes(9101), 'RED CONTROL (scratch, the listing before r7706): the stranger born since is OPENED and placed by its planted HOME, and the one older than the root is judged', { env: envReads(counted2), placed: scOld });
+  ok(envReads(counted2).includes(9102) && scOld.includes(9102) && scOld.includes(9101) && scOld.includes(9106), 'RED CONTROL (scratch, the listing before r7706): the stranger born since is OPENED and placed by its planted HOME, the one older than the root is judged, and the stranger\'s shell in the root is placed by its folder alone (it would be signalled)', { env: envReads(counted2), placed: scOld });
+}
+
+// ── ⑫d r7726 (THE HUB's KIN): the hub's end orphans its detached children — their parent is gone before the listing, so lineage finds
+// nothing. endHub RECORDS them while the hub lives (pid:start, stat files only), and the listing after counts a recorded identity as
+// the run's: a fact the run itself holds, never a time compared across processes
+{
+  console.log('⑫d r7726: the hub\'s children, recorded while it lives, are the run\'s after its end (a fact the run holds)');
+  const FK = scratchDir('hb-kin'), fk = fakeIn(FK), RK = HB.mintRoot('hb-kin'), HOMEK = path.join(RK, 'h');
+  fs.mkdirSync(path.join(FK, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(FK, 'sys', 'kernel', 'random', 'boot_id'), 'b00710');
+  fk(9201, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['node', 'server.js'] });   // the stand-in HUB, detached (no lineage to this run)
+  fk(9202, { starttime: 1001, ppid: 9201, cwd: OUT, env: { HOME: HOMEK }, argv: ['x'] });              // its child
+  fk(9203, { starttime: 1002, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['x'] });                 // a stranger born since (no lineage to the hub)
+  const orphan = () => { fs.rmSync(path.join(FK, '9201'), { recursive: true, force: true }); fs.writeFileSync(path.join(FK, '9202', 'stat'), `9202 (x) S 1 9202 9202 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1001 0 0`); };
+  HB.recordKin(RK, 9201, FK);
+  orphan();   // the hub ends: its child's parent is gone
+  const { out: kSel, seen: kSeen } = readsOf(() => HB.rootedProcesses(RK, { procRoot: FK, since: 900 }));
+  ok(kSel.map((x) => `${x.pid}:${x.via}`).join() === '9202:home' && envReads(kSeen).join() === '9202', 'the hub\'s orphaned child is selected by its RECORD (and only then opened); the stranger born since is never opened', { sel: kSel, env: envReads(kSeen) });
+  fk(9201, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEK }, argv: ['node', 'server.js'] }); fs.writeFileSync(path.join(FK, '9202', 'stat'), `9202 (x) S 9201 9202 9202 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1001 0 0`);
+  const HB_NOKIN = await mutant('kin-off', patch(" || kin.has(`${pid}:${st0}`)", ''));
+  HB_NOKIN.recordKin(RK, 9201, FK);
+  orphan();
+  const { out: kSelR, seen: kSeenR } = readsOf(() => HB_NOKIN.rootedProcesses(RK, { procRoot: FK, since: 900 }));
+  ok(!kSelR.some((x) => x.pid === 9202) && !envReads(kSeenR).includes(9202), 'RED CONTROL (the record unread): the orphaned child is lost to the run — never opened, never selected (it would be left behind)', { sel: kSelR, env: envReads(kSeenR) });
 }
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);
