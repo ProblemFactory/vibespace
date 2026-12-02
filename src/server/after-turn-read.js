@@ -9,10 +9,11 @@
 //   · THE TURN's ACCOUNT, ONCE: kept at the turn's START (prompt_start), read at its END — the slot law: a reading is attributed to the
 //     sign-in the turn used (an Antigravity process holds its account for its life). A turn whose start this hub did not see (one running
 //     across a restart) resolves at its end.
-//   · THE FLOOR: at most ONE read in FIVE MINUTES an account, counted from its last read by ANY caller as kept on disk (src/door-reads.js
-//     lastReadAt) and, within one life of the hub, on the steady clock (the door's sinceLastRunMs: a wall-clock step forward releases
+//   · THE FLOOR: at most ONE read in FIVE MINUTES an account, counted from its last run of the door by ANY caller as its own record keeps
+//     it (src/door-reads.js — memory once read: a turn's end reads no file once warm, 主开发 r7628) and, within one life of the hub, on the steady clock (the door's sinceLastRunMs: a wall-clock step forward releases
 //     nothing). It binds THIS caller only: the wall's one read keeps its own rule, and a person's press is never refused or delayed by it.
-//   · A TURN's END INSIDE THE FLOOR arms ONE OWED READ at the floor's end — one timer an account, made by a turn's end and by nothing
+//   · A TURN's END INSIDE THE FLOOR arms ONE OWED READ just past the floor's end (OWED_MARGIN_MS; a fired owed read is MADE unless a named
+//     reason holds — the clock's grain never is: 主开发 r7628) — one timer an account, made by a turn's end and by nothing
 //     else. It is DROPPED by: a newer turn's end (it REPLACES it, never adds one), a turn of that account starting, the account removed
 //     or signed out (at its time: never read), the hub's stop (server.js shutdown() calls stop() first; the timer is also unref'd:
 //     nothing persists it).
@@ -31,7 +32,8 @@
 // tick or a restart catch-up that arms it is RED).
 const doorReads = require('../door-reads.js');
 
-const FLOOR_MS = 5 * 60 * 1000;   // the owner's 2026-12-01 ruling: at most ONE read in five minutes an account
+const FLOOR_MS = 5 * 60 * 1000;
+const OWED_MARGIN_MS = 1000;   // 主开发 r7628 (2): the owed read's timer is armed this far PAST the floor's end — a runtime timer may fire a few ms early; two automatic reads of one account are never closer than the floor   // the owner's 2026-12-01 ruling: at most ONE read in five minutes an account
 
 function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usageWrite = require('../usage-cache-write.js'), now = Date.now, bootAt = null, conversationsOf = null,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && typeof t.unref === 'function') t.unref(); return t; }, clearTimer = (t) => clearTimeout(t),
@@ -55,9 +57,13 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
   const convs = (key) => { if (typeof conversationsOf !== 'function') return null; try { const l = conversationsOf(key); return Array.isArray(l) ? l : [...(l || [])]; } catch { return null; } };
   /** A TURN OF THE ACCOUNT RUNS — from the conversations' own state at this moment; unknown (no list) counts as running */
   const busy = (key) => { const l = convs(key); return l === null ? true : l.some((s) => s && s._isStreaming === true); };
-  /** THE FLOOR's END for the account: five minutes after its last read on disk (any caller) and, in this life, on the steady clock */
+  /** THE ACCOUNT's LAST RUN OF THE DOOR, by ANY caller — the door reads' own record, which every run stamps before its program starts: memory
+   *  once read, so a turn's end reads NO file once warm (主开发 r7628 (4)) → ms | null (the record could not be read: «not read» — r7628 (5)) */
+  const lastRunOf = (key) => { if (typeof doorReads.unreadOf === 'function' && doorReads.unreadOf(cacheDir, key)) return null; const d = doorReads.readDoorReads(cacheDir, key); return Number(d && d.lastAt) || 0; };
+  /** THE FLOOR's END for the account: five minutes after its last run of the door (any caller, its own record) and, in this life, on the
+   *  steady clock. An unread record judges nothing here: the door refuses the read by name (r7628 (5)) */
   const floorEndOf = (key) => {
-    const last = doorReads.lastReadAt(cacheDir, key, usageWrite);
+    const last = lastRunOf(key) || 0;
     const steady = door && typeof door.sinceLastRunMs === 'function' ? door.sinceLastRunMs(key) : Infinity;
     return Math.max(last + floorMs, steady < floorMs ? now() + (floorMs - steady) : -Infinity);
   };
@@ -78,11 +84,12 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
 
   /** THE READ ITSELF — at a turn's end past the floor, or at its owed read's time */
   function read(key, endAt) {
-    if (doorReads.lastReadAt(cacheDir, key, usageWrite) >= endAt) return null;   // read since the turn ended (a press, a wall): nothing owed
+    { const last = lastRunOf(key); if (last !== null && last >= endAt) return null; }   // read since the turn ended (a press, a wall — any caller's stamp): nothing owed
     return Promise.resolve().then(() => door.read(key, { afterTurn: true })).then((r) => {
       if (r && r.ok) log(`[after-turn-read] ${key}: read ${r.limits} limit(s) after a turn`);
       else if (r && r.code === 'turn-started') log(`[after-turn-read] ${key}: STOP — no automatic read of this account until the hub restarts: ${r.error}`);
-      else if (r && (r.code === 'unparsed' || r.code === 'day-fence')) { /* the door said it, once */ }
+      else if (r && (r.code === 'unparsed' || r.code === 'day-fence' || r.code === 'stamp-unread')) { /* the door said it, once */ }
+      else if (r && r.code === 'auto-reads-off') once('off|' + key, `[after-turn-read] ${key}: read nothing — the automatic reads are off (${r.error || ''}); said once, not at every turn's end`);   // 主开发 r7628 (if cheap)
       else log(`[after-turn-read] ${key}: read nothing (${(r && r.code) || '?'}: ${(r && r.error) || ''}) — no retry; the next turn's end may try`);
       return r;
     }).catch((e) => { log(`[after-turn-read] ${key}: failed: ${e.message}`); return null; });
@@ -107,9 +114,10 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
     if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }
     const l = convs(key);
     if (l === null) { once('no-list', `[after-turn-read] the hub handed no conversation list — no turn can be proven over, nothing is read`); return null; }
-    if (busy(key)) return null;   // a turn of the account runs: its own end arms its read
+    if (busy(key)) { log(`[after-turn-read] ${key}: its owed read is dropped — a turn of the account runs (that turn's end arms its own)`); return null; }
     if (stopOf(key)) return null;
-    if (floorEndOf(key) > now()) return null;   // read meanwhile by another caller: nothing is re-armed (only a turn's end arms)
+    // 主开发 r7628 (1): A FIRED OWED READ IS MADE unless a named reason holds (above; and read(): a read by any caller since the turn's end) —
+    // the clock's grain is never one: the timer was armed OWED_MARGIN_MS past the floor's end, so a fire a few ms early still keeps the floor
     return read(key, w.endAt);
   }
 
@@ -126,10 +134,11 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
     if (busy(key)) return null;           // another turn of the account runs: its own end arms the read
     if (stopOf(key)) return null;
     drop(key);                            // a newer end REPLACES the owed read, never adds one
-    const dueAt = floorEndOf(key);
-    if (dueAt <= now()) return { read: true, key, r: read(key, endAt) };
+    const floorEnd = floorEndOf(key);
+    if (floorEnd <= now()) return { read: true, key, r: read(key, endAt) };
+    const dueAt = floorEnd + OWED_MARGIN_MS;   // 主开发 r7628 (2): past the floor's end, never at it
     const timer = setTimer(() => due(key, dueAt), dueAt - now());
-    owed.set(key, { timer, dueAt, endAt, session });
+    owed.set(key, { timer, dueAt, endAt });   // no conversation object kept (r7628 (6))
     return { armed: true, key, dueAt };
   }
 
@@ -148,4 +157,4 @@ function onTurnEnd(session, rec) { return road ? road.onTurnEnd(session, rec) : 
 /** The hub's stop. */
 function stop() { if (road) road.stop(); }
 
-module.exports = { createAfterTurnRead, configure, onTurnStart, onTurnEnd, stop, FLOOR_MS };
+module.exports = { createAfterTurnRead, configure, onTurnStart, onTurnEnd, stop, FLOOR_MS, OWED_MARGIN_MS };

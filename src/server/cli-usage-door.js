@@ -7,8 +7,8 @@
 // once a minute per account.
 // THE ROWS IT ASKS (lane usage-predict, the row split): a vendor whose descriptor names an instance row (`quota.readsRow`) is
 // refused while that row is off, a press included — Claude's names accounts.onDemandQuotaRefresh, but Claude declares no
-// on-demand reading today, so that branch is a fence for a later one. Every other vendor's AUTOMATIC reads (a wall, a stretch
-// of work) ask its own row, `autoUsageReads` (Antigravity's: antigravity.autoUsageReads — holding no value, it reads Off while
+// on-demand reading today, so that branch is a fence for a later one. Every other vendor's AUTOMATIC reads (a wall, a turn's
+// end) ask its own row, `autoUsageReads` (Antigravity's: antigravity.autoUsageReads — holding no value, it reads Off while
 // Claude's row is Off: src/harness-settings.js readRow), and a PERSON's press asks no row. So a Re-check on an Antigravity
 // account READS while Claude's row is Off — once, counted, paced as any press; before the split that press was refused
 // (403 refresh-off), because Claude's row then governed every vendor.
@@ -31,7 +31,7 @@
 //     nothing written, a loud log line and the refusal said (the vendor's "no turn" claim refuted — the door stays
 //     shut until a person looks); anything else ⇒ said, nothing written.
 //   · AN ANSWER NOT UNDERSTOOD IS NOT ASKED AGAIN (主开发 r5799 law 2 — the Antigravity row's usage stood five days old while its
-//     automatic reads asked, and wrote nothing, after every stretch of work): after ONE 'unparsed' answer for an account (any
+//     automatic reads asked, and wrote nothing, after every stretch of work — the rule of that day): after ONE 'unparsed' answer for an account (any
 //     caller's), its automatic reads (a wall, a turn's end) stop until the hub restarts, as they do on a turn; said ONCE in
 //     the journal. A person's press still reads once and is told the same (the reply's code: the client says its words, r5868). Law 3:
 //     the account's read record keeps the mark (src/door-reads.js noteDoorAnswer — `unreadAt`, cleared by the next reading), so
@@ -98,7 +98,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
   const stopped = new Map();  // account id → why: the judge saw a turn, or an answer it could not read (r5799; a reading understood lifts that one, r5868) — every AUTOMATIC caller stops for that account (law A)
   const saidStop = new Set();   // r5799 law 2: the stops this door SAID in the journal (an answer not understood) — the wall's and the after-turn road's own lines stay quiet about them
   // r5799 law 3: the account's last answer understood or not, on its read record (written only when the mark moves; never awaited)
-  const fenceSaid = new Set();   // 主开发 r7315: `${account}|${day}` — the day's fence said once a day an account
+  const fenceSaid = new Set(), stampUnreadSaid = new Set();   // stampUnreadSaid: 主开发 r7628 (5), one line an account   // 主开发 r7315: `${account}|${day}` — the day's fence said once a day an account
   const noteAnswer = (id, understood, at, code = null) => { try { doorReads.noteDoorAnswer(cacheDir, id, { understood, atMs: at, code: !understood && stopped.get(id) === UNREAD_WHY ? 'unparsed' : code }, { writer: countWriter, log }); } catch (e) { log(`[cli-usage] ${id}: the answer's mark was not kept: ${e.message}`); } };
   async function readOnce(id, a, be, od, caller) {
     const cmd = await cliCmds.check(be, { force: true });
@@ -156,7 +156,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
     /** r5799 law 2: did this door itself say the account's stop in the journal (an answer not understood)? Then a road says nothing more. */
     stopSaid(id) { return saidStop.has(id); },
     /** ONE reading of account `id`, on a person's press (`person`), a wall its conversation named (`wall`) or the end of a
-     *  stretch of its work (`afterTurn`); else refused. */
+     *  turn of its conversations (`afterTurn`); else refused. */
     async read(id, { person = false, wall = false, afterTurn = false } = {}) {
       const caller = person ? 'person' : wall === true ? 'wall' : afterTurn === true ? 'afterTurn' : null;
       if (!caller) return { ok: false, status: 403, code: 'agent_forbidden', error: 'human-triggered only' };
@@ -168,6 +168,9 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
       if (!od || typeof od.judge !== 'function' || !Array.isArray(od.argv)) return { ok: false, status: 400, code: 'no-reading', error: `${harnessOf(be)?.label || be} declares no on-demand usage reading` };
       if (caller === 'wall' && od.onWallSignal !== true) return { ok: false, status: 400, code: 'no-wall-read', error: `${harnessOf(be)?.label || be} declares no reading on a usage wall` };
       if (caller === 'afterTurn' && od.afterTurn !== true) return { ok: false, status: 400, code: 'no-after-turn-read', error: `${harnessOf(be)?.label || be} declares no reading after a turn` };
+      // 主开发 r7628 (5): A STAMP NOT READ IS «NOT READ», NEVER «NO STAMP» — the account's read count could not be read (not «no such file»): its
+      // floor and its day's count are unknown, so the AUTOMATIC callers are refused by name, said once; a person's press is never refused by it
+      if (caller !== 'person') { const ur = typeof doorReads.unreadOf === 'function' ? doorReads.unreadOf(cacheDir, id) : null; if (ur) { if (!stampUnreadSaid.has(id)) { stampUnreadSaid.add(id); log(`[cli-usage] ${be} ${id}: the count of this account's reads could not be read (${ur.code}) — no automatic read until it reads; a person's Re-check still reads (and writes it again)`); } return { ok: false, status: 503, code: 'stamp-unread', error: `the count of this account's reads could not be read (${ur.code}) — no automatic read until it reads` }; } }
       if (caller !== 'person' && stopped.has(id)) return { ok: false, status: 409, code: 'stopped', error: `the automatic reads of this account stopped: ${stopped.get(id)}` };
       if (caller === 'afterTurn') {
         const today = doorReads.todayOf(doorReads.readDoorReads(cacheDir, id), now());

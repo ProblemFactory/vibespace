@@ -28,22 +28,34 @@ function dayOf(ms) {
 }
 const fileOf = (cacheDir, key) => path.join(cacheDir, doorReadsSidecarName(key));
 
-/** THE ONE READER: the account's record — memory once read, else the file (absent, unreadable, not an object ⇒ null). */
+/** THE ONE READER: the account's record — memory once read, else the file (absent or not an object ⇒ null). 主开发 r7628 (5): a file that
+ *  could NOT be read (any failure but «no such file», or torn JSON) answers null too but is NOT memoized as «none» — unreadOf says so, and
+ *  the next ask reads it again */
+const unread = new Map();   // file → { code, at }
 function readDoorReads(cacheDir, key) {
   const f = fileOf(cacheDir, key);
   if (mem.has(f)) return mem.get(f);
   let j = null;
-  try { j = JSON.parse(fs.readFileSync(f, 'utf-8')); } catch { j = null; }
+  try { j = JSON.parse(fs.readFileSync(f, 'utf-8')); } catch (e) { if (!(e && e.code === 'ENOENT')) { unread.set(f, { code: (e && e.code) || 'unparsed', at: Date.now() }); return null; } j = null; }
+  unread.delete(f);
   const rec = j && typeof j === 'object' && !Array.isArray(j) ? j : null;
   mem.set(f, rec);
   return rec;
+}
+
+/** 主开发 r7628 (5): the account's record could not be read (not «no such file») → { code, at } | null — asked of the automatic callers */
+function unreadOf(cacheDir, key) {
+  const f = fileOf(cacheDir, key);
+  if (mem.has(f)) return null;
+  if (!unread.has(f)) readDoorReads(cacheDir, key);
+  return unread.get(f) || null;
 }
 
 /** Today's count by caller (zeros when the record is another day's) and the last run. PURE. */
 function todayOf(rec, nowMs) {
   const same = !!rec && rec.day === dayOf(nowMs);
   const out = { day: dayOf(nowMs), total: 0, lastAt: (rec && Number(rec.lastAt)) || null, unreadAt: (rec && Number(rec.unreadAt) > 0 && Number(rec.unreadAt)) || null,
-    unreadCode: (rec && Number(rec.unreadAt) > 0 && typeof rec.unreadCode === 'string' && rec.unreadCode) || null };
+    unreadCode: (rec && Number(rec.unreadAt) > 0 && typeof rec.unreadCode === 'string' && rec.unreadCode && !(rec.unreadCode === 'day-fence' && !same) && rec.unreadCode) || null };   // the day's fence is its own day's (主开发 r7628, if cheap)
   for (const c of CALLERS) { out[c] = same ? Math.max(0, Math.floor(Number(rec[c]) || 0)) : 0; out.total += out[c]; }
   return out;
 }
@@ -111,6 +123,6 @@ function homeAccountEntry(cache, reads) {
     windowNames: has && cache.windowNames && typeof cache.windowNames === 'object' ? cache.windowNames : null, reads };
 }
 /** Suites only: forget what memory holds (a «restart» of the reader). */
-function _forget() { mem.clear(); }
+function _forget() { mem.clear(); unread.clear(); }
 
-module.exports = { CALLERS, doorReadsSidecarName, dayOf, readDoorReads, todayOf, bumpDoorRead, noteDoorAnswer, lastReadAt, homeAccountEntry, _forget };
+module.exports = { CALLERS, doorReadsSidecarName, dayOf, readDoorReads, todayOf, bumpDoorRead, noteDoorAnswer, lastReadAt, homeAccountEntry, _forget, unreadOf };
