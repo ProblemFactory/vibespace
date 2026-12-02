@@ -89,7 +89,11 @@ function modFor(world, kind = 'wkf') {
           const page = olderOnes.slice(-limit);
           return { records: page.map((m) => rec(id, m)), exhausted: page.length === olderOnes.length };
         },
-        async fetchAttachment() { throw new CH.ChannelError('not-found', 'none'); },
+        async fetchAttachment(convId, { attachmentId } = {}) {   // B-5ab4 unit 2's form: a world that serves its files (the fetch by itself asks it)
+          if (!world.serveFiles) throw new CH.ChannelError('not-found', 'none');
+          meter(1); (world.fetched = world.fetched || []).push(String(attachmentId));
+          return { data: Buffer.alloc(10, 7), mime: 'application/pdf', name: 'a.pdf' };
+        },
       };
     },
   };
@@ -103,7 +107,7 @@ const row = (id, kind, extra = {}) => ({ id, kind, label: id, enabled: true, aut
 let seq = 0;
 const engines = [];
 /** A world: the stand-in vendor, the real engine (or a patched copy), settings `SS`, the injected next looks. */
-async function mkWorld({ spec = [['deep', 260], ['short', 30, 120]], edits = null, dataDir = null, rows = null, keep = true, pollFirst = true, startEngine = false, worldIn = null, headDeadlineMs = null, flightDeadlineMs = null } = {}) {
+async function mkWorld({ spec = [['deep', 260], ['short', 30, 120]], edits = null, dataDir = null, rows = null, keep = true, pollFirst = true, startEngine = false, worldIn = null, headDeadlineMs = null, flightDeadlineMs = null, form = false } = {}) {
   const world = worldIn || worldOf(spec);
   const registry = CH.createChannelRegistry(); registry.register(modFor(world)); registry.register(noWalkMod());
   const dir = dataDir || path.join(ROOT, `w${++seq}`);
@@ -127,7 +131,7 @@ async function mkWorld({ spec = [['deep', 260], ['short', 30, 120]], edits = nul
   let clock = Date.now();
   const looks = [];
   const disk = { now: { free: 100 * GB, total: 1000 * GB }, reads: 0 };   // the placed floor's fact: plenty (the disk leg places its own); `reads` counts the engine's asks
-  const eng = mod.create({ dataDir: dir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (k) => SS[k], liveSessions: () => [], deliver: { async deliverToConversation() { world.delivered = (world.delivered || 0) + 1; return { ok: true, lane: 'message' }; }, stashFor() {} }, log: { log() {}, warn() {}, error() {} }, walkLater: (id, wait, run) => looks.push({ id, wait, run }), diskRead: () => { disk.reads += 1; return disk.now; }, ...(headDeadlineMs ? { walkHeadDeadlineMs: headDeadlineMs } : {}), ...(flightDeadlineMs ? { walkFlightDeadlineMs: flightDeadlineMs } : {}) });
+  const eng = mod.create({ dataDir: dir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (k) => SS[k], liveSessions: () => [], deliver: { async deliverToConversation() { world.delivered = (world.delivered || 0) + 1; return { ok: true, lane: 'message' }; }, stashFor() {} }, log: { log() {}, warn() {}, error() {} }, walkLater: (id, wait, run) => looks.push({ id, wait, run }), diskRead: () => { disk.reads += 1; return disk.now; }, ...(form ? { autoReal: true } : {}), ...(headDeadlineMs ? { walkHeadDeadlineMs: headDeadlineMs } : {}), ...(flightDeadlineMs ? { walkFlightDeadlineMs: flightDeadlineMs } : {}) });
   engines.push(eng);
   if (pollFirst) for (let i = 0; i < 5; i++) { await eng.pass('wk', { force: true }); if (Object.values(eng.store.index.live()).filter((x) => x.adapterId === 'wk').every((x) => x.anchor)) break; }
   if (startEngine) eng.start();
@@ -1057,6 +1061,31 @@ console.log("⑦f the cure round's smalls (r7581): the step that chose a call is
   ok(il.held && il.asked === 0 && il.why === 'failed', `a late failure applied while the step waited in its belt: the call never leaves (${il.asked} asked); the conversation's pause is said («${il.why}»)`, il);
   const ilr = await interLeg([["    { const cur = WalkStep.readWalk(rec.walk); if (!cur || cur.foreign || Number(cur.at) !== Number(eff.at) || Number(cur.step && cur.step.n) !== Number(eff.n)) return { type: 'unwanted', ...base }; }\n", ''], ['() => walkWanted(rec, e, convId) && stepStill());', '() => walkWanted(rec, e, convId));']]);   // r7863: the step is read at every pace wait too — the red cuts both reads
   ok(ilr.setup && ilr.asked === 1, `RED CONTROL: a step that does not read the record's step before its call asks beside the failure (${ilr.asked}) — the leg above would go red`, ilr);
+}
+
+// ── THE FORM (B-5ab4 unit 2, lane bl-vault; 主开发 r7755 / r7808): THE WALK's CALL — with the channels' wiring's readers (`autoReal`) the
+// walk's door is unit 2's: the files of the pages the walk lands are fetched BY THEMSELVES (the files the first sync stored are the live
+// road's: told apart by their messages, older than the first sync's oldest)
+console.log('⑪ the form: the walk\'s landed files go to the fetch by itself\'s door (unit 2, the channels\' wiring\'s readers)');
+{
+  const walkCall = async (edits) => {
+    const W = await mkWorld({ spec: [['files', 260]], form: true, edits });
+    const stored0 = W.eng.store.readTail('wk', 'files', { limit: 5000 });
+    const oldest0 = stored0.length ? String(stored0[0].vendorId) : null;
+    W.world.serveFiles = true;
+    const r = await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.drive({ max: 300 });
+    const walkFiles = (W.world.convs.get('files').recs || []).filter((m) => m.files && oldest0 !== null && m.vendorId < oldest0).map((m) => `f-${m.vendorId}`);
+    const t0 = Date.now();
+    while (Date.now() - t0 < 3000 && !walkFiles.some((id) => (W.world.fetched || []).includes(id))) await new Promise((z) => setTimeout(z, 10));
+    await new Promise((z) => setTimeout(z, 30));
+    const fetched = (W.world.fetched || []).slice();
+    return { started: !!(r && r.ok), setup: W.setup, older: W.world.older.length, walkFiles: walkFiles.length, byWalk: walkFiles.filter((id) => fetched.includes(id)).length, fetched: fetched.length };
+  };
+  const own = await walkCall(null);
+  ok(own.started && own.older >= 1 && own.walkFiles >= 1 && own.byWalk >= 1, `THE WALK's CALL: the walk landed older pages (${own.older} asked) and the files on them (${own.byWalk} of ${own.walkFiles}) were fetched BY THEMSELVES — unit 2's door, the form's readers`, own);
+  const red = await walkCall([['  let attachmentsDoor = autoReal ? attachmentsAuto : null;', '  let attachmentsDoor = null;']]);
+  ok(red.setup && red.older >= 1 && red.walkFiles >= 1 && red.byWalk === 0, 'RED CONTROL (the walk\'s door left null): the walk lands its pages and none of their files is fetched by itself — the leg above is red on it', red);
 }
 
 clearInterval(keepAlive);
