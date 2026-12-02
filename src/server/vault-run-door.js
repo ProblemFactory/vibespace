@@ -2600,6 +2600,10 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const all = [...req.argv, ...(req.env || []).flat(), ...(req.file || []).flat(), req.stdin || '', String(cwd || '')];   // the cwd too: the card prints it
     if (all.some((x) => HC.hiddenCharsOf(String(x), { max: 1 }).length)) return named('hidden_chars');
     if (cwd && DOOR.blocked(String(cwd))) { note('storage_blocked'); return named('storage_blocked', { words: storageWords(String(cwd)) }); }
+    // 主开发 r7317: THE START DOOR — the run's folder asks the ONE verdict too (src/server/cwd-wait.js ask): a storage merely not mounted,
+    // one being connected, one behind the locked vault, a held mounts list — beside the sweep's own block above (a path the liveness
+    // sweep blocked, a parked one: the door's words); refused by name before anything is stat-ed or spawned
+    if (cwd) { const CW = require('./cwd-wait.js'), w = await CW.ask(String(cwd)); if (w) { note('storage_blocked'); return named('storage_blocked', { words: CW.doorWords(w, String(cwd), "the run's folder is on it — nothing ran") }); } }
     const place = fenced(String(cwd || ''), caller.cwd);
     if (!place) { note('cwd_refused', { cwd: String(cwd || '').slice(0, 300) }); return named('cwd_refused'); }
     const base = agentEnv();

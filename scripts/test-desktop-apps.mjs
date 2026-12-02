@@ -1172,7 +1172,7 @@ console.log('B-5ee0 ② relaunchLeaseVerdict');
   ok(gateOf(lv) && lv.code === 'lease' && gateOf(/alpha is driving Calc/.test(lv.error)) && M.relaunchLeaseVerdict({ label: 'Calc' }, null) === null, '② an agent holding the window ⇒ refused by name (who drives what); nobody ⇒ null', lv);
   const routes = read('src/routes/desktop-apps.js');
   const body = routes.slice(routes.indexOf("router.post('/api/desktop/apps/:id/relaunch'"), routes.indexOf("router.post('/api/desktop/apps/:id/relaunch'") + 900);
-  ok(gateOf(/ctx\.windowEngine \? ctx\.windowEngine\.leaseOf\(req\.params\.id\)/.test(body)) && gateOf(/relaunchLeaseVerdict\(/.test(body)) && body.indexOf('relaunchLeaseVerdict(') < body.indexOf('ctx.keeper.relaunch(') && verdictOf(/code === 'lease' \? 409|\|\| code === 'lease' \? 409/.test(routes)), '② WIRING: the relaunch route asks the window engine for the lease BEFORE the keeper relaunches, and answers 409');
+  ok(/ctx\.windowEngine \? ctx\.windowEngine\.leaseOf\(req\.params\.id\)/.test(body) && /relaunchLeaseVerdict\(/.test(body) && body.indexOf('relaunchLeaseVerdict(') < body.indexOf('ctx.keeper.relaunch(') && /code === 'lease' \|\| code === 'storage_blocked' \? 409|\|\| code === 'lease' \|\| code === 'storage_blocked' \? 409/.test(routes), '② WIRING: the relaunch route asks the window engine for the lease BEFORE the keeper relaunches, and answers 409');
 }
 
 // ── B-04da ④: ending a LibreOffice session ASKS it first ──

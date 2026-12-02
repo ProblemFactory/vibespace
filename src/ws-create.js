@@ -520,7 +520,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh)) || ''; } catch { }
             }
             if (!cwd) cwd = os.homedir();
-          } else if (!SP.homeFallback) { // spawn.homeFallback (shell): a terminal in $HOME is fine
+          } else {   // 主开发 r7317 (6): a SHELL asks the start door too — refused like a conversation, never the bare folder, never $HOME in
+            // its place; spawn.homeFallback (shell) keeps $HOME for a MISSING folder only (no recreate, no cwd-missing refusal below)
             // Spawn-cwd preflight (2.226.0, user directive "不要静默失败"): an
             // EXPLICIT cwd that doesn't exist used to fall back to $HOME
             // silently — for claude/codex that broke resumes ("No conversation
@@ -531,16 +532,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // usable; a transcript-coupled session in the wrong dir is not.)
             let missing = false;
             let hostName = '';
-            const dirMissing = () => new Promise((resolve) => {
-              execFile('test', ['-d', cwd], { timeout: 4000 }, (err) => resolve(!!err && err.code === 1));
-            });
+            const dirMissing = () => require('./server/cwd-wait.js').missingAt(cwd);   // 主开发 r7317: THE one folder probe of every start door
             try {
               if (!data.hostId) {
                 // Child-process probe, NEVER node fs (§2.108.3 hung-mount
                 // doctrine: a wedged FUSE path blocks sync fs / eats a
                 // threadpool slot; a stuck child just gets killed by timeout).
                 missing = await dirMissing();
-              } else if (hosts) {
+              } else if (hosts && !SP.homeFallback) {   // a shell on another machine: that machine's folders are its own (r7317 (4)), no probe
                 const hh = hosts.get(data.hostId);
                 if (hh) {
                   hostName = hh.name || hh.host || '';
@@ -583,7 +582,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // dir was recreated empty via prompt-context (_cwdRecreated) — the
             // user's hard requirement against silently continuing on a false
             // premise.
-            if (missing && data.recreateCwd === true) {
+            if (!SP.homeFallback && missing && data.recreateCwd === true) {
               let made = false;
               try {
                 if (!data.hostId) {
@@ -610,7 +609,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 break;
               }
             }
-            if (missing) {
+            if (missing && !SP.homeFallback) {
               global.__vsEvent?.('spawn-cwd-missing', `${data.hostId ? 'host' : 'local'}/${data.resume ? 'resume' : 'new'}`);
               ws.send(JSON.stringify({
                 type: 'error', reqId: data.reqId, code: 'cwd-missing', cwd, hostName: hostName || undefined,

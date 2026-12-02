@@ -798,6 +798,9 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     }
     const execPath = resolveExec(row.exec);
     const cwd = resolveCwd(row.cwd);
+    // 主开发 r7317: THE START DOOR — the hub hands its own machine's launch a gate (src/server/desktop-app-keeper.js: the ONE verdict of
+    // src/server/cwd-wait.js); its refusal is said by name before anything starts; a paired machine is handed none
+    if (cwd && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwd); if (no) throw namedError('storage_blocked', no); }
     if (row.registered || row.flatpak) log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''}: ${AWD.commandLine({ exec: execPath, args: row.args, env: row.env, cwd })}`); // F4b: every launch of a home app journalled with its exact argv
     const id = opts.id || newId(); // a relaunch mints the successor's id first (the old record names it before it stops)
     // B-bfe6: a browser row gets its OWN profile dir (the app session's), its argv from the PURE model (profile flags,

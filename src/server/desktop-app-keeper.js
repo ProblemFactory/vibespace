@@ -420,7 +420,9 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
   // ── the machine's acts (device #0 in-process — zero hops; a paired machine through the desktop-serve op) ──
   async function launch(body, opts = {}) {
     const host = opts && opts.host;
-    if (isLocalHost(host)) { const o = { ...opts }; delete o.host; return machine.launch(body, o); }
+    // 主开发 r7317: THE START DOOR — THIS machine's launch asks the ONE verdict of its folder (src/server/cwd-wait.js ask) through the
+    // gate it hands the shared launch; a paired machine's launch hands none (its own storage stays outside, as for every remote start)
+    if (isLocalHost(host)) { const o = { ...opts }; delete o.host; o.cwdGate = async (cwd) => { const CW = require('./cwd-wait.js'), w = await CW.ask(String(cwd)); return w ? CW.doorWords(w, String(cwd), 'the app was not started') : null; }; return machine.launch(body, o); }
     let r;
     try { r = await acc().call(host, 'launch', { body, settings: settingsForOp() }); }
     catch (e) {

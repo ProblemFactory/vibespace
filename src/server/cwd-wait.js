@@ -18,8 +18,9 @@
 //     verdict stands.
 // The managers register where the server wires them (src/server/mounts-plugins-wiring.js: the vault + the storage mounts;
 // src/server/dial-pairing.js: the hosts + the machine mounts) — before that, in a worker, and in a process with neither,
-// nothing waits. No fs of its own: the managers' answers (shadowedBy / list) only.
+// nothing waits. No fs of its own: the managers' answers (shadowedBy / list) only — its one child is the folder probe (missingAt, r7317).
 
+const { execFile } = require('child_process');   // 主开发 r7317: the ONE folder probe of every start door (missingAt, below)
 const HEAL_MS = 90e3;   // an unlock's restore: every storage mount re-mounted in turn, every machine re-dialed and its pulls healed
 const BACK_MS = 45e3;   // the longest one create waits for its mount (a mount's own connect window is 10–25 s)
 const STEP_MS = 500;
@@ -100,10 +101,41 @@ async function whenBack(cwd, { ms = BACK_MS, now = () => Date.now(), sleep = (t)
   }
 }
 
-/** The refusal's words (the hub's own log and an older page; the page words it itself, src/lib/session-lifecycle.js). */
-const lockedWords = (cwd, w) => `the vault is locked — the folder ${cwd} is on ${w.name}, which opens after the owner unlocks the vault with the second password (nothing was started; the conversation resumes once it is unlocked)`;
-const downWords = (cwd, w) => (w && w.parked ? `${require('../mount-door.js').parkedSentence(w.name, { nextAt: w.parked.at, trying: w.parked.trying, stopped: w.parked.stopped })} (nothing was started in ${cwd})`   // B-edbe: the door's own sentence
-  : w && w.held ? `the folder ${cwd} may be on a mount: ${w.name} — nothing was started and nothing was made there (an empty folder would hide the mount); resume once it reads`   // r3360: «may be»
-  : `the folder ${cwd} is on ${w.name}, which is not mounted right now — nothing was started and nothing was made there (an empty folder would hide the mount); resume once it is back`);
+/** 主开发 r7317 — THE START DOOR: EVERY door that starts a process in a person's folder asks this ONE verdict (a conversation and a
+ *  shell: src/ws-create.js; a job's run: src/jobs.js; a vault run: src/server/vault-run-door.js; a desktop app this machine launches:
+ *  src/server/desktop-app-keeper.js → src/desktop-serve.js) — a running process is never touched (asked at a START only); a paired
+ *  machine's own storage stays outside (its folders are that machine's; its starts are its own). scripts/test-start-door-census.mjs
+ *  pins the sites and reds a fifth start with a folder that does not ask.
+ *  `missingAt(cwd)`: the ONE folder probe — a child bounded at 4 s, never node fs (a wedged mount point holds a sync stat / a pool slot);
+ *  a probe that fails is «not missing» (it never blocks a start by itself).
+ *  `ask(cwd)`: the probe, then `verdict` — every door that may wait for a child.
+ *  `askNow(cwd)`: a job's start, synchronous (its road has no await): no probe — a storage that is down on the path refuses WHETHER ITS
+ *  FOLDER STANDS OR NOT (a standing folder there is the bare mount point's own: a run in it writes where the mount will hide it); a
+ *  held mounts list refuses nothing here (a missing folder fails at the wrapper's own start, as before; nothing is made). */
+const missingAt = (cwd) => new Promise((resolve) => {
+  try { execFile('test', ['-d', String(cwd)], { timeout: 4000 }, (err) => resolve(!!err && err.code === 1)); } catch { resolve(false); }
+});
+async function ask(cwd, { now } = {}) {
+  if (!cwd) return null;
+  let missing = false;
+  try { missing = await missingAt(cwd); } catch { }
+  return verdict(String(cwd), now ? { missing, now } : { missing });
+}
+function askNow(cwd, { now } = {}) {
+  if (!cwd) return null;
+  const p = String(cwd);
+  return verdict(p, now ? { missing: !!downMountOf(p), now } : { missing: !!downMountOf(p) });
+}
 
-module.exports = { register, verdict, whenBack, lockedWords, downWords, HEAL_MS, BACK_MS };
+/** The refusal's words (the hub's own log and an older page; the page words it itself, src/lib/session-lifecycle.js). `doorWords(w, cwd,
+ *  tail)` — THE ONE SENTENCE of every door, its own tail naming what was not started (r7317 (1): one verdict, no copy). */
+const doorWords = (w, cwd, tail = null) => (!w ? ''
+  : w.why === 'vault_locked' ? `the vault is locked — the folder ${cwd} is on ${w.name}, which opens after the owner unlocks the vault with the second password (${tail || 'nothing was started; the conversation resumes once it is unlocked'})`
+  : w.why === 'mount_starting' ? `the folder ${cwd} is on ${w.name}, which is being connected right now (${tail || 'nothing was started'})`
+  : w.parked ? `${require('../mount-door.js').parkedSentence(w.name, { nextAt: w.parked.at, trying: w.parked.trying, stopped: w.parked.stopped })} (${tail || `nothing was started in ${cwd}`})`   // B-edbe: the door's own sentence
+  : w.held ? `the folder ${cwd} may be on a mount: ${w.name} — ${tail || 'nothing was started'} and nothing was made there (an empty folder would hide the mount); resume once it reads`   // r3360: «may be»
+  : `the folder ${cwd} is on ${w.name}, which is not mounted right now — ${tail || 'nothing was started'} and nothing was made there (an empty folder would hide the mount); resume once it is back`);
+const lockedWords = (cwd, w) => doorWords(w, cwd);
+const downWords = (cwd, w) => doorWords(w, cwd);
+
+module.exports = { register, verdict, whenBack, missingAt, ask, askNow, doorWords, lockedWords, downWords, HEAL_MS, BACK_MS };

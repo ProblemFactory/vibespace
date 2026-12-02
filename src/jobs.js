@@ -3402,11 +3402,34 @@ class JobManager {
   }
   /** A WAIT, NEVER A COUNTED FAILURE (kb §18: «a lock is a wait»): no run, the supervisor's count untouched; a locked vault's
    *  ONE helper names the job (the lock's one For-you item — never a new one); the state line says it once */
-  _waitFor(job, why, door) {
+  /** 主开发 r7317 (5): the start door of a job's run → null (go) | false (it WAITS — said once on its own row) | throws (a timer's fire:
+   *  `storage-skip`, its fire skipped and said by _fireCron; a person's press: `storage_down`, refused at once with the door's sentence) */
+  _storageGate(job, trigger, fire) {
+    const cwd = job && job.cmd && job.cmd.cwd;
+    if (!cwd) return null;
+    const CW = require('./server/cwd-wait.js'), w = CW.askNow(String(cwd));
+    if (!w) return null;
+    if (fire) throw Object.assign(new Error(CW.doorWords(w, cwd, 'this fire was skipped; the next one is judged again')), { code: 'storage-skip', why: w.why });
+    if (trigger === 'manual') throw Object.assign(new Error(CW.doorWords(w, cwd, 'the job was not started — start it again once it is back')), { code: 'storage_down', why: w.why });
+    this._waitFor(job, 'storage', null, CW.doorWords(w, cwd, w.why === 'vault_locked' ? 'the run waits and starts once the vault is unlocked' : 'the run waits and starts when it is back'));
+    return false;
+  }
+  /** 主开发 r7317 (5): THE STORAGE's BACK — its ONE signal (a parked storage back, a storage's first answer once mounted: the mounts'
+   *  own hooks, src/server/mounts-plugins-wiring.js), never a poll: every run WAITING on a storage is judged again (one still refused
+   *  waits on, said once — _waitFor's `again`); a storage that never comes back leaves it waiting, said */
+  storageBack(why = 'storage-back') {
+    if (this.readOnly || !this.ready) return;
+    for (const job of this.jobs.values()) {
+      if (job.state !== 'waiting' || job.waitFor !== 'storage') continue;
+      if (!this._waitLive(job)) { this._settleWait(job, 'its schedule was stopped or removed while it waited'); continue; }
+      try { this._startAfter(job, 'storage-back', () => this._waitLive(job)); } catch (e) { this.d.log(`[jobs] ${why} start of ${job.id} refused:`, e.message); }
+    }
+  }
+  _waitFor(job, why, door, words = null) {
     const again = job.state === 'waiting' && job.waitFor === why;
     job.state = 'waiting'; job.waitFor = why; job.proc = null;
     if (why === 'vault' && door) { door.blocked(this.labelOf(job));   /* B-627b: the job's label — the door's line says «Background job “<label>” waits to start» */ if (!again && typeof door.waited === 'function') door.waited(job, why); }   // stage L3's F3: the wait's ONE audit line — at its start, never a sweep
-    this._touch(job, again ? undefined : { what: VJ.waitWords(why) });
+    this._touch(job, again ? undefined : { what: words || VJ.waitWords(why) });   // r7317 (5): a storage wait says the door's own sentence
     this._save();
   }
   /** the frame to the wrapper's fd 3 — written, ended, zeroed (on its write, an error or the close). ONE use line per value,
@@ -3440,9 +3463,14 @@ class JobManager {
   /** a SCHEDULED job's fires judged at its create / start — each would wait ⇒ said beside «scheduled» (a fire's wait is
    *  otherwise heard only when it fires) */
   _cronVaultWait(job) { return job.kind === 'cron' ? this._vaultWaitOf(job) : null; }
-  _spawn(job, trigger, { caller = null } = {}) {
+  _spawn(job, trigger, { caller = null, fire = false } = {}) {
     const vet = M.vetSpec(job);
     if (!vet.ok) { this._refuseRun(job, vet, trigger); throw new Error(vet.error); }
+    // 主开发 r7317 (5): THE START DOOR — a run whose folder's storage is down, parked, being connected or behind the locked vault never
+    // starts (src/server/cwd-wait.js askNow: no probe on this synchronous road): a timer's fire is skipped and said, a person's press is
+    // refused at once, any other start WAITS for the storage's back — BEFORE the budget, the vault and any count (a skipped fire of a job
+    // that would start a billed turn counts nothing and asks nothing)
+    if (this._storageGate(job, trigger, fire) === false) return;
     // B-b14a: THE BUDGET — a start whose bound does not fit beside what the running jobs MEASURABLY use is refused by name (no
     // measure ⇒ not judged: a boot replay, whose jobs were never measured, is never refused here)
     { const bv = this._budgetVerdict(job, M.memoryMbOf(job, this._memoryCtx({ hub: true })), caller); if (bv.refused) throw this._budgetRefusal(job, bv, trigger, caller); }
@@ -5077,8 +5105,17 @@ class JobManager {
       // B-3992: the run's token reads what its CRON was given at create (the parent's grant, handed at every fire like notifyUser)
       if (M.mayReadOf(job)) child.mayRead = M.mayReadOf(job); else delete child.mayRead;
       delete child._untilCursor; delete child._untilHit; // fresh run, fresh scan
-      try { this._spawn(child, trigger); delete job._budgetSkips; this._cronDelivered(job); }   // B-8228: delivered
+      try { this._spawn(child, trigger, { fire: true }); delete job._budgetSkips; delete job._storageSkips; this._cronDelivered(job); }   // B-8228: delivered
       catch (e) {
+        if (e && e.code === 'storage-skip') {
+          // 主开发 r7317 (5): THE FIRE IS SKIPPED AND SAID on the job's own row (one alarm a stretch, the rest counted) — never a For-you
+          // item a fire (the storage's own item tells the person); it counts nothing, owes no catch-up: the next fire is judged afresh
+          if (child && child.state === 'starting' && !(child.runs || []).length) this.jobs.delete(child.id);   // a run that never started leaves no record (the next fire makes its own)
+          if (!job._storageSkips) { job._storageSkips = 1; this._touch(job, { what: `fire skipped — ${e.message}`, alarm: true }); }
+          else { job._storageSkips += 1; this._touch(job, { what: `fire skipped again (${job._storageSkips} in a row) — ${e.message}` }); }
+          this._save();
+          return;
+        }
         if (!(e && e.code === 'memory-budget')) throw e;
         // B-b14a: the next fire as scheduled (a one-time schedule has none: said). Round wh9e7xe8i: ONE alarm a STRETCH of skips —
         // the first; the rest are events with their count (a fire that starts ends the stretch)
