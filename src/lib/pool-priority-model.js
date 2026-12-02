@@ -43,6 +43,14 @@ export function memberState({ loggedIn = true, loginState = null, usage = null, 
   return { code: 'unknown', key: i18nKey('no reading yet'), params: {} };
 }
 
+/** B-4373 unit C (主开发 r7362): a MEMBER-BOUND pool's member in «Members & placement…» — signed in or not, in words. Its readings
+ *  are per model group (the roster's rows draw them), so no one «usable / out» verdict is said here — and never «no reading yet»
+ *  for an account the roster shows readings of. */
+export function boundMemberState(o = {}) {
+  const s = memberState({ ...o, usage: null });
+  return s.code === 'unknown' ? { code: 'signed-in', key: i18nKey('logged in'), params: {} } : s;
+}
+
 /** Turning Manual priority ON: the member the pool sits on first, then the others in
  *  the member list's order — the default stays where it is. */
 export function seedPriority({ current = null, memberIds = [] } = {}) {
