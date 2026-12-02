@@ -195,7 +195,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { WORK_ROOT, REHOME_PREFIX, DRIVER } from './scratch.mjs';
+import { WORK_ROOT, REHOME_PREFIX } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { procStat, procBootMs, procBornMs, machineBootId, readRunRecord, runOwnerState, stampScratchRun, SCRATCH_ROOT_RE, PRODUCT_ROOT_RE, productMarkedRow, SCRATCH_ROOTS_ENV, extraRootPatterns, extraRootRes, passwdHome, scratchRootOf } from './scratch-run.mjs';
 export { SCRATCH_ROOT_RE, SCRATCH_ROOTS_ENV, extraRootPatterns, passwdHome, scratchRootOf };   // the scratch roots' ONE implementation is scratch-run.mjs's (the reach cure)
@@ -1574,7 +1574,7 @@ export const SUITES = [
   { name: 'test-claim-jsonls', tier: 'heavy', why: 'adopted 2026-09-07, was in NO runner (24ms)' },
   { name: 'test-task-colors', tier: 'heavy', why: 'adopted 2026-09-07, was in NO runner (26ms)' }, // Task-group color scalability (2.230.0): auto-distinct colors for unset groups must be deterministic (same id → same color, every client/restart) and well-spread…
   { name: 'test-conversation-index', tier: 'heavy', why: 'adopted 2026-09-07, was in NO runner (29ms)' }, // Conversation-location index (R3 tail): host-inference / dead-host rescue can locate a conversation the raw transcript cache has never seen (ownership recorded from…
-  { name: 'test-graduate-dial', tier: 'heavy', handed: 'ssh-machine', handedWhy: 'a real ssh machine by env (its address, user and key) — no runner hands one today: a no-road line with its reason until one does', why: 'adopted 2026-09-07, was in NO runner (30ms) — server' }, // B-6640 e2e: graduate a REAL ssh machine to dial-out and back. Runs a THROWAWAY server in a git worktree (its own data/ — never touches a live instance) with the…
+  { name: 'test-graduate-dial', tier: 'heavy', handed: 'ssh-machine', handedWhy: 'a real ssh machine by env (its address, user and key) — its road is the box row; no machine there hands one today, so the integrator writes a no-road line with its reason until one does', why: 'adopted 2026-09-07, was in NO runner (30ms) — server' }, // B-6640 e2e: graduate a REAL ssh machine to dial-out and back. Runs a THROWAWAY server in a git worktree (its own data/ — never touches a live instance) with the…
   { name: 'test-machine-migrate', tier: 'heavy', why: 'adopted 2026-09-07, was in NO runner (31ms) — server' }, // B-f3e8 migration guard: dial-tokens.json → host records (dialTokenHash) and host-mounts.json + device-mounts.json → machine-mounts.json. The token migration MUST be…
   { name: 'test-agent-env', tier: 'heavy', why: 'adopted 2026-09-07, was in NO runner (34ms)' }, // agentEnv() contract test (2.227.12) — the sanitizer that keeps the server's container runtime env (and the instance's chart-injected SECRETS) out of agent sessions.…
   { name: 'test-transcript-switchover', tier: 'heavy', why: 'adopted 2026-09-07, was in NO runner (36ms) — server' }, // R3/R5 switchover ladders: the device is PRIMARY, every fallback rung still works, and the live-session overlay is never bypassed.
@@ -3932,8 +3932,10 @@ export function hostPlan(suites, { sourceOf = () => '' } = {}) {
 // mirror verdict's «ran no leg there» names (each with its field, or «NO ROAD FIELD» — a door this table lacks).
 export const HANDED_ROADS = Object.freeze(['box', 'by-word']);
 export const DOORS = Object.freeze([
-  { door: 'driver', road: 'box', what: `the real ${DRIVER.name} through the driver's door (scripts/scratch.mjs DRIVER: ${DRIVER.env} names the binary)`,
-    re: new RegExp(["\\{[^}]*\\bDRIVER\\b[^}]*\\} from '\\./scratch\\.mjs'", DRIVER.env, 'binary' + 'Resolver\\('].join('|')) },
+  // built as the ring builds it (scripts/lib/ends-by-identity.mjs) — never by reading the driver's own export here: a file that reads
+  // it is a DRIVER DOOR file for scripts/chrome-store-census.mjs, whose home census would then judge every HOME this file builds
+  { door: 'driver', road: 'box', what: 'the real agent-browser through the driver\'s door (scripts/scratch.mjs DRIVER: its env names the binary)',
+    re: new RegExp(["\\{[^}]*\\bDRIVER\\b[^}]*\\} from '\\./scratch\\.mjs'", 'VS_AGENT_BROWSER' + '_BIN', 'binary' + 'Resolver\\('].join('|')) },
   { door: 'cli-fence', road: 'by-word', what: 'a real agent CLI on the handed env (scripts/scratch.mjs REAL_CLI_ALLOW; VS_NO_REAL_CLI=1 skips it by name)',
     re: new RegExp(`\\b${['handed', 'Cli'].join('')}(?:Candidates|Named)?\\s*\\(`) },
   { door: 'kernel', road: 'by-word', what: 'the custom browser kernel by its path (an env only the box hands, on the word)',
@@ -5281,7 +5283,8 @@ export const selfSkipBody = (names) => `(${names.length}):${names.length ? ' ' +
  *  a nested run's note in a suite's red tail names no shard); none, two, or an unreadable one is a job the writer cannot verify. */
 /** B-737b (主开发 r372): THE VERDICT'S SUCCESS LINE, PURE — the cut is decided where it is read, so it names the suites that
  *  skipped themselves on the runner («these N ran no leg there: prove them elsewhere»), never only how many the mirror vouches for.
- *  r7572: each name follows with its ROAD — its row's field (handedClassOf), or «NO ROAD FIELD» (a door the table lacks). */
+ *  r7572: each name follows with its ROAD — its row's field (handedClassOf), or «NO ROAD FIELD» (a door the table lacks). The table is
+ *  the JUDGED commit's: the verdict runs only with that commit's own ci.mjs, byte for byte (judgeMirrorRun refuses another). */
 export function heavyVerdictSaid(rec, runId, file, ranEarlier = [], suites = SUITES) {
   const r = rec || {}, sk = Array.isArray(r.skippedOnRunner) ? r.skippedOnRunner : [], pl = heavyPlacedOf(r);
   const rowOf = new Map((suites || []).map((s) => [s.name, s])), roadOf = (n) => (rowOf.has(n) && handedClassOf(rowOf.get(n))) || 'NO ROAD FIELD';   // U2 L4: never «green» bare when a job used placed lines

@@ -1362,8 +1362,9 @@ console.log('\n§8m the range\'s self-hosted rows: named by the scope, each with
   ok(JSON.stringify(hrows.map((r) => [r.name, r.host, r.statedMs])) === JSON.stringify([['test-zz-desk', 'desktop', 12000], ['test-zz-desk-drv', 'handed:driver', 2000], ['test-zz-drv', 'handed:driver', 40000], ['test-zz-fence', 'by-word:cli-fence', null]])
     && hrows.every((r) => Object.keys(r).join() === 'name,host,statedMs'),
     'r7572: a selected row with the field prints its class (handed:<door> / by-word:<door>) whatever its host — a hosted one too; a hosted row without it is never printed; three columns as today');
-  ok(!ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [] }, PH).some((r) => r.name === 'test-zz-drv' || r.name === 'test-zz-fence'),
-    'RED CONTROL (today\'s verb: the desktop and binary scopes only): the hosted handed rows are named nowhere — the .429 proof\'s twelve');
+  const bare = ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [], hosted: ['test-zz-drv', 'test-zz-fence', 'test-zz-hosted'] }, PH.map(({ handed, handedWhy, ...s }) => s));
+  ok(JSON.stringify(bare.map((r) => [r.name, r.host])) === JSON.stringify([['test-zz-desk', 'desktop'], ['test-zz-desk-drv', 'desktop']]),
+    'RED CONTROL (the same lists, the rows as they stood at .429 — no field): the hosted rows are named nowhere and the desktop driver row reads as desktop (the kit\'s) — the .429 proof\'s twelve');
   const CIX = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   ok(CIX.includes("'self-hosted', 'serial-overlap', 'sha',") && CIX.indexOf("if (arg('self-hosted')) {") > 0 && CIX.indexOf("if (arg('self-hosted')) {") < CIX.indexOf("if (arg('list-affected')) {")
     && CIX.includes("for (const h of ['desktop', 'binary']) { const l = listAffected({ range: rangeArg, dir, tier: 'heavy', host: h }); byHost[h] = l.names; console.error(l.summary); }")
