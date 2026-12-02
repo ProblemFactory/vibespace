@@ -2080,6 +2080,28 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   // r7390 (5): the FIRST page could not be read — a broadcast never draws messages under its sentence; one that brings this group's
   // messages asks the first page again (one ask at a time: `rereading`)
   let firstFailed = false, rereading = false;
+  // r7493 (b): ONE re-read at a time — the Retry and a broadcast's ask go through the same door
+  const reread = () => { if (rereading) return; rereading = true; render().catch(() => {}).finally(() => { rereading = false; }); };
+  // r7493 MUST 2: what a person TYPED is never dropped by a redraw the person did not ask for — the foot is drawn ONCE for this group's
+  // state (open / archived): a page that lands, a failure said again, a broadcast keep the box and its words (and the caret) as they are
+  let footState = null;
+  function drawFootOnce() { const st = group && group.archivedAt ? 'archived' : 'open'; if (footState === st && foot.firstChild) return; footState = st; drawFoot(); }
+  // r7492: a FIRST page that could not be read leaves the group unknown (only a page that lands, or a broadcast, names it): ONE ask
+  // of the groups' list route (it reads groups.json, never the log) names its row — then the bar and the box to write in stand AT
+  // OPEN. One ask in the window's life, never a retry of its own, never a timer; an ask that fails leaves the window as it is (the
+  // Retry is the one door); the request ends with the window (its abort signal); the row's strings reach the page as TEXT
+  // (drawBar / drawFoot write names with textContent — a group's name is another party's text)
+  let groupAsked = false;
+  async function knowGroup() {
+    if (groupAsked || group) return;
+    groupAsked = true;
+    const g0 = groupGen;   // H7: a broadcast that lands while the ask waits names the group itself, newer
+    const r = await fetchJson('/api/channel-groups', { signal: winInfo._listenerCtl?.signal });   // fetchJson: null on a failure or an abort
+    if (groupGen !== g0) return;   // a broadcast landed meanwhile: its row is the newer one (it drew the bar and the box)
+    const g = r && Array.isArray(r.groups) ? r.groups.find((x) => x && x.id === groupId) : null;
+    if (!g || group || !firstFailed || winInfo._listenerCtl?.signal?.aborted) return;   // a page or a broadcast named it meanwhile, or the window closed
+    group = g; drawBar(); drawFootOnce();
+  }
   async function loadPage({ prepend = false } = {}) {
     const q = new URLSearchParams({ limit: String(PAGE) });
     if (prepend && oldest !== null) q.set('before', String(oldest));
@@ -2256,28 +2278,29 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   async function render() {
     list.textContent = '';
     seen.clear(); drawn.clear(); oldest = null;
-    firstFailed = false;
     const r = await loadPage({});
     // r7157: A LOG THAT COULD NOT BE READ is said as such, with its retry — never «No messages yet.» (said only when the log was read
     // and holds none) and never the not-found bar; the retry reads again from the start once the cause is gone
     if (r.error && r.error.code === 'page-unreadable') {
       list.appendChild(el('div', 'chanwin-err', t('The messages of this conversation could not be read just now — open it again to try once more')));
       const again = el('button', 'chanwin-retry', t('Retry'));
-      again.addEventListener('click', () => { render().catch(() => {}); }, { signal: winInfo._listenerCtl?.signal });
+      again.addEventListener('click', () => { reread(); }, { signal: winInfo._listenerCtl?.signal });   // r7493 (b): one re-read at a time
       list.appendChild(again);
       firstFailed = true;
-      if (group) { drawBar(); drawFoot(); }   // r7390 (5): the group's bar and its box to write in stand under a page that could not be read
+      if (group) { drawBar(); drawFootOnce(); }   // r7390 (5) + r7493 MUST 2: the bar and the box to write in stand — the box drawn once, its words kept
+      else knowGroup();   // r7492: the group not known yet — ONE ask of the list route names it
       return;
     }
+    firstFailed = false;   // r7493 (b): the «first page failed» state ends only once a page has LANDED (a broadcast during a re-read draws nothing)
     if (r.error || !group) {
       bar.textContent = '';
       bar.appendChild(el('div', 'chanwin-err', groupErrorText(r.error && r.error.code ? r.error : { code: 'not-found' })));
-      foot.textContent = '';
+      foot.textContent = ''; footState = null;
       return;
     }
     if (!r.n) list.appendChild(el('div', 'chanwin-empty', t('No messages yet.')));
     drawBar();
-    drawFoot();
+    drawFootOnce();
     list.scrollTop = list.scrollHeight;
     markRead();   // opening the window is a USER act
   }
@@ -2336,21 +2359,21 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     // first page — read before the clear — drew the original words for good. The cleared records are remembered first
     // (clearedSeen: place() substitutes them) and so is the group's newest entry; nothing is drawn before the first page.
     // r7390 (5): the group becomes known while its first page could not be read — the bar and the box to write in stand at once
-    if (firstFailed && g && !group) { group = g; drawBar(); drawFoot(); }
+    if (firstFailed && g && !group) { group = g; drawBar(); drawFootOnce(); }
     if (Array.isArray(msg.cleared)) { for (const c of msg.cleared) if (c && c.groupId === groupId && c.record) { drawn.set(c.vendorId, c.record); clearedSeen.set(c.vendorId, c.record); } }
     if (!group) { if (g) group = g; return; }
     if (firstFailed) {
       // r7390 (5): never drawn UNDER «could not be read»: the bar follows the broadcast; this group's new messages ask the first
       // page again — a page that lands draws everything, a failure says it again
       if (g) { group = g; drawBar(); }
-      if (Array.isArray(msg.messages) && msg.messages.some((m) => m && m.convId === groupId) && !rereading) { rereading = true; render().catch(() => {}).finally(() => { rereading = false; }); }
+      if (Array.isArray(msg.messages) && msg.messages.some((m) => m && m.convId === groupId)) reread();
       return;
     }
     const wasArchived = !!group.archivedAt;
     if (g) { group = g; drawBar(); }
     const landed = Array.isArray(msg.messages) ? place(msg.messages.filter((m) => m && m.convId === groupId)) : 0;
     if (Array.isArray(msg.cleared)) patchCleared(msg.cleared);
-    if (g && !!g.archivedAt !== wasArchived) drawFoot();
+    if (g && !!g.archivedAt !== wasArchived) drawFootOnce();   // the state changed: drawn for the new state
     // the markers / modes (in `g`) or a departure (a landed record) may have moved a line under an earlier message
     if (g || landed) redrawDelivery();
   };

@@ -2062,6 +2062,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const pageTurn = () => new Promise((r) => setImmediate(r));   // a yield between the count's windows (its own name: unit 2a's nextTurn lives in the same scope)
   const COUNT_TAIL = 64;
   const logChanged = () => Object.assign(new Error('the message log changed while it was read — read it again'), { code: 'ECHANGED' });
+  // r7493 (a): a log that could not be read is «not read» WHATEVER the failure's kind (a short read, an i/o error after a good open):
+  // the same named reply — never «no such record», never «none»
+  const notReadOf = (e) => (e && e.code === 'ECHANGED' ? e : Object.assign(new Error(`the message log could not be read (${(e && e.code) || (e && e.message) || e}) — read it again`), { code: 'ECHANGED', cause: e }));
   async function readExactly(fh, buf, n, pos) { const { bytesRead } = await fh.read(buf, 0, n, pos); if (bytesRead !== n) throw logChanged(); }   // R4: a short read is never parsed
   async function keptNewlines(fh, key, st, windowBytes) {
     const c = lineCounts.get(key);
@@ -2315,7 +2318,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         }
         end = start;
       }
-    } catch (e) { if (e && e.code === 'ECHANGED') throw e; return null; } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a): «not read» by name
+    } catch (e) { throw notReadOf(e); } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a) + r7493 (a): any failure after a good open — never «no such record»
     return null;
   }
 
@@ -3114,7 +3117,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (fs.readSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer
       for (const line of buf.toString('utf-8').split('\n')) { if (!line) continue; try { return patchedOne(adapterId, convId, JSON.parse(line)); } catch { continue; } }
       return null;
-    } catch (e) { if (e && e.code === 'ECHANGED') throw e; return null; } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a): «not read» by name
+    } catch (e) { throw notReadOf(e); } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a) + r7493 (a): any failure after a good open — never «none»
   }
 
   /**

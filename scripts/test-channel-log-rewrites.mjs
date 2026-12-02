@@ -556,6 +556,28 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
   const rr = readers(MB.load('src/channel-store.js', anchored(anchored(anchored(SRC, FREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted find'), OREAD, "      fs.readSync(fd, buf, 0, buf.length, 0);\n", 'the release\'s uncounted oldest'), AREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted audit day'), 'readers-uncounted'));
   ok(rr.planted && rr.find.got === STALE_REC.vendorId && rr.oldest.got === STALE_REC.vendorId && rr.shards.some((x) => x.includes(new Date(T - 5 * DAY).toISOString().slice(0, 10))),
     `RED CONTROL (the release's three readers): a record the log never held FOUND (${rr.find.got}), taken for THE OLDEST (${rr.oldest.got}), and the audit rolled into a day read from nowhere (${rr.shards.join(', ')})`, rr);
+  // r7493 (a): a read that THROWS after a good open (an i/o error) is «not read» by name too — never «no such record» / «none»
+  const plantThrow = (file) => {
+    const o0 = fs.openSync, r0 = fs.readSync, fds = new Set(); let planted = 0;
+    fs.openSync = function (p, ...a) { const fd = o0.call(this, p, ...a); if (path.resolve(String(p)) === path.resolve(file)) fds.add(fd); return fd; };
+    fs.readSync = function (fd, ...a) { if (!fds.has(fd)) return r0.call(this, fd, ...a); planted++; throw Object.assign(new Error('a planted i/o error'), { code: 'EIO' }); };
+    return { done: () => { fs.openSync = o0; fs.readSync = r0; return planted; } };
+  };
+  const readersEIO = (Smod) => {
+    const o = open({}, Smod); fill(o, 50, T);
+    const said = (fn) => { try { const r = fn(); return { threw: null, got: r ? (r.vendorId || r) : null }; } catch (e) { return { threw: e.code || e.message, got: null }; } };
+    const p = plantThrow(logOf(o));
+    const f = said(() => o.st.findRecord(A, C, 'm000010')), od = said(() => o.st.oldestRecord(A, C));
+    const pl = p.done(); shut(o);
+    return { planted: pl > 0, find: f, oldest: od };
+  };
+  const re = readersEIO(S);
+  ok(re.planted && re.find.threw === 'ECHANGED' && re.oldest.threw === 'ECHANGED', `⑰ (a) r7493: a read that THROWS after a good open (EIO) is «not read» by name too — findRecord (${re.find.threw}), oldestRecord (${re.oldest.threw})`, re);
+  const FCATCH = "    } catch (e) { throw notReadOf(e); } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a) + r7493 (a): any failure after a good open — never «no such record»\n";
+  const OCATCH = "    } catch (e) { throw notReadOf(e); } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a) + r7493 (a): any failure after a good open — never «none»\n";
+  const PREV = "    } catch (e) { if (e && e.code === 'ECHANGED') throw e; return null; } finally { try { fs.closeSync(fd); } catch {} }\n";
+  const rer = readersEIO(MB.load('src/channel-store.js', anchored(anchored(SRC, FCATCH, PREV, 'the short read only (find)'), OCATCH, PREV, 'the short read only (oldest)'), 'readers-eio-null'));
+  ok(rer.planted && rer.find.threw === null && rer.find.got === null && rer.oldest.threw === null && rer.oldest.got === null, `RED CONTROL (only a SHORT read named): the i/o error answers «no such record» (${rer.find.got}) and «none» (${rer.oldest.got})`, rer);
 
   // (b) THE 64-BYTE PROBE (r7390 (8)): a log CUT AND GROWN BACK ON ITS INODE between two windows of a trim's walk — the walk reaches
   // the size it set out with, the inode and the size pass; only the probe sees that the bytes it set out to carry are gone

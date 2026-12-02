@@ -1037,7 +1037,8 @@ function create({
     const m = g && G.memberOf(g, member);
     if (!m) return;
     const covered = deliver.owedEntries(member, OWED).filter((e) => e.meta && e.meta.gid === gid && Number(m.reportedUpTo) >= Number(e.meta.at));
-    const rode = covered.filter((e) => { const end = owedPastMarker(g, m, e); if (end && typeof deliver.fellOwed === 'function') { deliver.fellOwed(member, e, end.fall, end.fallDetail || {}); return false; } return true; });
+    // r7493 MUST 1: a HELD answer (the group's log could not be read) keeps the entry PARKED — neither rode nor fallen; its next frame asks again
+    const rode = covered.filter((e) => { const end = owedPastMarker(g, m, e); if (end && end.held) return false; if (end && typeof deliver.fellOwed === 'function') { deliver.fellOwed(member, e, end.fall, end.fallDetail || {}); return false; } return true; });
     if (rode.length) deliver.retryTake(member, rode, { via: 'prompt' });
     // a report that carried an awaited reply settles its record: «held» would be a lie now (acceptance r5, P20)
     const carried = Object.entries(g.awaits || {}).filter(([, a]) => a && a.by === member && Number.isFinite(a.heldAt) && !Number.isFinite(a.wokeAt) && Number(m.reportedUpTo) >= Number(a.answeredAt)).map(([vid]) => vid);

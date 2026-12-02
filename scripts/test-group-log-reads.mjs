@@ -70,9 +70,12 @@ function engineOver(st, { GEmod = GE, fail = 0, holdAt = 0, notice = false, wire
     : k === 'findRecordsBounded' ? (...a) => { calls.bounded++; return t.findRecordsBounded(...a); }
     : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeSync++; if (calls.failRead && b === calls.failRead) { calls.failedReads++; if (o && o.strict) throw Object.assign(new Error('a planted read failure'), { code: 'EIO' }); return []; } return t.readTail(a, b, o); }
     : k === 'readTailAsync' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeAsync++; return t.readTailAsync(a, b, o); } : t[k]) });
-  const box = { judge: null, warns: [], notes: [], copies: [], sends: [], owed: null };   // notes: the search index's notices (onCleared) — 2c's cure (r6878); copies: what each notice read (r7024)
+  const box = { judge: null, warns: [], notes: [], copies: [], sends: [], owed: null, parked: [], fell: [], taken: [] };   // notes: the search index's notices (onCleared) — 2c's cure (r6878); copies: what each notice read (r7024)
   let t = T0 + N * 1000 + 1e6;
-  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; }, ...(wired ? { registerOwedWake: (p, h) => { box.owed = h; }, deliverToConversation: async (...a) => { box.sends.push(a); return { ok: true, lane: 'test' }; } } : {}) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => { box.notes.push([gid, (keys || []).length]); if (notice && box.ge) { const c = box.ge.clearedCopies(gid)[gid] || null; box.copies.push(c ? { keys: c.keys.length, partial: !!c.partial } : null); } }, log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
+  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; }, ...(wired ? { registerOwedWake: (p, h) => { box.owed = h; }, deliverToConversation: async (...a) => { box.sends.push(a); return { ok: true, lane: 'test' }; },
+      // r7493 MUST 1: the owed wakes' park (the settle road reads it): parked entries, the ones taken, the ones fallen
+      owedEntries: (member) => box.parked.filter((x) => x.member === member).map((x) => x.e), retryTake: (member, rode) => { box.taken.push(...rode); box.parked = box.parked.filter((x) => !rode.includes(x.e)); },
+      fellOwed: (member, e, fall) => { box.fell.push(String(fall)); box.parked = box.parked.filter((x) => x.e !== e); } } : {}) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => { box.notes.push([gid, (keys || []).length]); if (notice && box.ge) { const c = box.ge.clearedCopies(gid)[gid] || null; box.copies.push(c ? { keys: c.keys.length, partial: !!c.partial } : null); } }, log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
   box.ge = ge;
   return { ge, calls, box };
 }
@@ -373,6 +376,10 @@ console.log('⑫ r7390 (3)(4)(6)(7)(8): a group log NOT READ on every other road
     const frame = (at) => { try { return X.box.owed ? X.box.owed.render(OTHER, { meta: { gid: X.gid, at, fromAt: at, why: 'always', awaitAt: null, vids: [] }, senders: [ME] }) : 'no owed door'; } catch (e) { return 'threw: ' + (e.code || e.message); } };
     out.owedPast = frame(p1.message.at);    // the marker already PAST the record (owedPastMarker)
     out.owedBelow = frame(p2.message.at);   // the marker below it (owedWords' own read)
+    // r7493 MUST 1: the SETTLE road — the marker moved past a parked owed wake while the log cannot be read: the entry stays, no fall
+    X.box.parked.push({ member: OTHER, e: { meta: { gid: X.gid, at: p2.message.at, fromAt: p2.message.at, why: 'always', awaitAt: null, vids: [] }, senders: [ME] } });
+    await X.ge.commitReports(OTHER, [{ groupId: X.gid, upTo: p2.message.at }]);
+    out.settle = { parked: X.box.parked.length, fell: X.box.fell.slice(), taken: X.box.taken.length };
     out.saidFirst = said();
     X.calls.failRead = null; const good = X.ge.read({ by: G.OWNER, group: X.gid, limit: 5 }); out.goodRead = !!(good && good.ok);
     X.calls.failRead = X.gid; X.ge.read({ by: G.OWNER, group: X.gid, limit: 5 });
@@ -395,6 +402,7 @@ console.log('⑫ r7390 (3)(4)(6)(7)(8): a group log NOT READ on every other road
   ok(typeof x.trailer === 'string' && /^\(1 group\(s\) whose messages could not be read just now — "long" /.test(x.trailer) && /asked again on your next turn\)$/.test(x.trailer.trim()) && !/vibespace-msg read/.test(x.trailer) && !x.marks.includes(x.gid), `⑫ (7) the report's trailer says the group could not be read (${x.trailer}) — never «with new messages: read them»; no marker moves for it`, x);
   ok(x.wake.ok === false && x.wake.reason === 'the group\'s messages could not be read' && x.wake.sent === 0, `⑫ the wake over a log not read is NOT sent («${x.wake.reason}», ${x.wake.sent} sends)`, x);
   ok(x.owedPast && x.owedPast.held === true && WAIT.test(String(x.owedPast.wait)) && x.owedBelow && x.owedBelow.held === true && WAIT.test(String(x.owedBelow.wait)), `⑫ (6) the owed frame over a log not read is HELD on both branches — the marker past the record (owedPastMarker) as below it — never the silent end, never a fall`, x);
+  ok(x.settle && x.settle.parked === 1 && x.settle.fell.length === 0 && x.settle.taken === 0, `⑫ r7493 MUST 1: the marker moved past a parked owed wake while the log cannot be read — the entry STAYS parked (${x.settle && x.settle.parked}), no fall said (${x.settle && x.settle.fell.length}), nothing taken`, x);
   ok(x.saidFirst === 1 && x.goodRead && x.saidAgain === 2, `⑫ (4) the journal says a group not read ONCE (${x.saidFirst}) — and AGAIN after it read well and failed again (${x.saidAgain})`, x);
   ok(x.pair.pg && x.pair.ended === 'ok' && x.pair.closed && x.pair.lost === 0 && !/not delivered/.test(x.pair.text), `⑫ a pair's close over a log not read LANDS (its closed record), and its words omit the count it could not read («${x.pair.text}»)`, x);
   // THE REDS, each its own copy
@@ -409,6 +417,8 @@ console.log('⑫ r7390 (3)(4)(6)(7)(8): a group log NOT READ on every other road
   ok(typeof mp.strip === 'string' && /^threw/.test(mp.strip), `RED CONTROL (the strip's read unguarded): one group not read takes the WHOLE strip (${mp.strip})`, mp);
   const mw = await red("    let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\\'s messages could not be read' }; }", "    let logW; try { logW = readLog(gid); } catch (e) { logW = []; }", 'wake reads empty');
   ok(mw.wake.reason !== 'the group\'s messages could not be read', `RED CONTROL (the release: a log not read read as empty): the wake answers «${mw.wake.reason}» (${mw.wake.sent} sends) — never that the log could not be read`, mw);
+  const ms = await red('if (end && end.held) return false; ', '', 'the settle road takes a held reply for a fall');
+  ok(ms.settle && ms.settle.parked === 0 && ms.settle.fell.length === 1 && ms.settle.fell[0] === 'undefined', `RED CONTROL (the settle road before r7493): the parked wake FALLS for good with no reason («${ms.settle && ms.settle.fell[0]}»)`, ms);
   const m6 = await red("    try { j = sendersRide(g, m, e); } catch (err) { sayUnreadable(g.id, err); return { wait: 'its group\\'s messages could not be read just now — it waits and is asked again', held: true }; }", "    try { j = sendersRide(g, m, e); } catch (err) { return null; }", 'owed past read as carried');
   ok(m6.owedPast === null, `RED CONTROL (the marker-past branch read as carried): the owed frame ends SILENTLY (${JSON.stringify(m6.owedPast)})`, m6);
   const LEN12 = "    const out = RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, raw: false, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n";
@@ -421,8 +431,17 @@ console.log('⑫ r7390 (3)(4)(6)(7)(8): a group log NOT READ on every other road
 {
   // r7390 (5) — the group window after a FAILED FIRST PAGE (no DOM here: read off the source; the coordinator's second walk pictures it)
   const CW5 = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8'), CSS5 = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
-  ok(/list\.appendChild\(again\);\n\s+firstFailed = true;\n\s+if \(group\) \{ drawBar\(\); drawFoot\(\); \}/.test(CW5) && /if \(firstFailed && g && !group\) \{ group = g; drawBar\(\); drawFoot\(\); \}/.test(CW5) && /if \(!group\) \{ if \(g\) group = g; return; \}\n\s+if \(firstFailed\) \{[\s\S]{0,700}?render\(\)[\s\S]{0,120}?return;\n\s+\}/.test(CW5) && /^\.chanwin-retry \{[^}]*border-radius: 999px[^}]*\}/m.test(CSS5),
-    '⑫ (5) the group window after a failed first page: a broadcast never draws under «could not be read» (this group\'s messages ask the first page again); the bar and the box to write in stand; the Retry has its own style');
+  const pins5 = (src) => /list\.appendChild\(again\);\n\s+firstFailed = true;\n\s+if \(group\) \{ drawBar\(\); drawFootOnce\(\); \}[^\n]*\n\s+else knowGroup\(\);/.test(src)
+    && /if \(firstFailed && g && !group\) \{ group = g; drawBar\(\); drawFootOnce\(\); \}/.test(src)
+    && /if \(!group\) \{ if \(g\) group = g; return; \}\n\s+if \(firstFailed\) \{[\s\S]{0,700}?reread\(\);\n\s+return;\n\s+\}/.test(src)
+    && /function drawFootOnce\(\) \{ const st = group && group\.archivedAt \? 'archived' : 'open'; if \(footState === st && foot\.firstChild\) return;/.test(src)
+    && !/async function render\(\) \{[\s\S]*?markRead\(\);/.exec(src)[0].includes('drawFoot();')
+    && /return;\n\s+\}\n\s+firstFailed = false;[^\n]*\n\s+if \(r\.error \|\| !group\) \{/.test(src) && !/firstFailed = false;\n\s+const r = await loadPage\(\{\}\);/.test(src)
+    && /async function knowGroup\(\) \{\n\s+if \(groupAsked \|\| group\) return;\n\s+groupAsked = true;/.test(src);
+  ok(pins5(CW5) && /^\.chanwin-retry \{[^}]*border-radius: 999px[^}]*\}/m.test(CSS5),
+    '⑫ (5) the group window after a failed first page: ONE ask of the list route names the group (r7492); a broadcast never draws under «could not be read» (this group\'s messages ask the page again, one re-read at a time); the foot drawn ONCE for a state — what a person typed is kept (r7493 MUST 2); the failed state ends only at a landed page (r7493 (b)); the Retry has its own style');
+  ok(!pins5(CW5.replace('    drawBar();\n    drawFootOnce();\n', '    drawBar();\n    drawFoot();\n')), 'RED CONTROL (MUST 2: a page that lands redraws the foot from nothing — the typed words gone): the pin above is RED');
+  ok(!pins5(CW5.replace(/    const r = await loadPage\(\{\}\);\n/, '    firstFailed = false;\n    const r = await loadPage({});\n')), 'RED CONTROL ((b): the failed state ended before the page landed): the pin above is RED');
 }
 
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 12, label: 'B-5ab4 unit 2c + its cure + the chain\'s last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
