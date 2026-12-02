@@ -225,17 +225,20 @@ try {
         await evalJs(`(() => { document.querySelectorAll('.upload-popover').forEach((e) => e.remove()); return true; })()`);
         const landedAt = () => (names(DBIG) || []).filter((x) => x !== 'keep.txt' && !x.includes('.vs-partial-')).length;
         const before = landedAt();
+        // 主开发 r7954 (row 2307): the ended row is read AS THE LISTING's OWN REDRAW DREW IT — by that redraw itself, never by a span. The
+        // explorer's _renderItems is watched from before the press: the first render that draws the transfer's KEPT «cancelled» state
+        // records the row it drew (its words and classes, in that render's turn). On the box the paste's refresh drew the listing
+        // before the suite saw its toast, so a «row drawn after my mark» never came and every read was null
+        await evalJs(`(() => { const x = ${EX}; if (!x.__pmxWatch) { const orig = x._renderItems; x._renderItems = function (...a) { const out = orig.apply(this, a); try { if (!this.__pmxEndedRow && [...this._activeUploads.values()].some((u) => u.status === 'cancelled' && (u.displayNames || []).includes('big'))) { const r = [...this.listEl.querySelectorAll('.file-item.file-uploading')].find((e) => ((e.querySelector('.file-name') || {}).textContent || '').trim() === 'big'); this.__pmxEndedRow = r ? { word: ((r.querySelector('.file-upload-pct') || {}).textContent || '').trim(), dim: r.classList.contains('file-upload-cancelled'), red: r.classList.contains('file-upload-error') } : { word: null, dim: null, red: null, none: true }; } } catch { } return out; }; x.__pmxWatch = true; } x.__pmxEndedRow = null; return true; })()`);
         const pressed = await evalJs(`(() => { const r = ${BIGROW}, b = r && r.querySelector('.file-upload-cancel'); if (b) b.click(); return !!b; })()`);
         if (!pressed) return notFormed(`its row was gone before the press (${before} of ${BIG_N} landed)`);
         ok(pressed, `④ ${tag}: the row's own Cancel pressed while it runs (${before} of ${BIG_N} landed at the press)`);
         const t = await toast(Wd.done, { timeout: 60000 });
         if (t && t.body.startsWith(Wd.done[0])) return notFormed(`the copy ended whole before the press took («${t.body}»)`);
-        // r7823 (4) / (5): an ENDED row says its item's own name («big»), never «Copying big…»; it is read AFTER the paste's own refresh has
-        // drawn the listing again (the row element the end left is detached, a new one drawn by the listing from its kept state — a FACT,
-        // bounded at 2.5 s, inside the 3 s a stopped row stays): a state that only the first paint holds would read «Failed» there
-        const ENDED = `[...document.querySelectorAll('.file-list .file-item.file-uploading')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === 'big')`;
-        await evalJs(`(() => { const r = ${ENDED}; if (r) r.dataset.pmxEnded = '1'; return !!r; })()`);
-        const rowSays = await until(`(() => { const r = ${ENDED}; if (!r || r.dataset.pmxEnded) return null; return { word: ((r.querySelector('.file-upload-pct') || {}).textContent || '').trim(), dim: r.classList.contains('file-upload-cancelled'), red: r.classList.contains('file-upload-error') }; })()`, { timeout: 2500, step: 50 });
+        // r7823 (4) / (5): an ENDED row says its item's own name («big»), never «Copying big…» — read from the listing's own redraw of the
+        // transfer's kept state (the watch above): a state that only the end's first paint holds would read «Failed» there. Bounded by the
+        // 3 s a stopped row stands (the row's own expiry): no redraw of it in that time reads «none» — the product's, said by the leg
+        const rowSays = await until(`(() => { const x = ${EX}; return x.__pmxEndedRow || null; })()`, { timeout: 3000, step: 50 });
         await shot(`4-cancelled.${tag}.png`);
         // the window after the op's end: its toast came AFTER the worker returned — a write still in flight would land inside 1.5 s (a
         // bounded window, said: there is no fact for «nothing more»)
