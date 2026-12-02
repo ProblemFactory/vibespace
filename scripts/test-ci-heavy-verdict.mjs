@@ -823,6 +823,14 @@ const OLD_READER_SRC = (SRC.slice(0, UNION_AT) + OLD_BLOCK + SRC.slice(UNION_END
   ok(/these 2 ran no leg there: prove them elsewhere: test-browser-live-fit, test-app-install/.test(said) && /1 heavy suites/.test(said) && /every hosted heavy suite ran a leg there/.test(none) && !/prove them elsewhere/.test(none)
     && CI737.includes('console.log(heavyVerdictSaid(v.rec, vRun, v.file, ranEarlier));'),
     'B-737b: the verdict\'s success line names the suites that ran no leg on the runner («these N ran no leg there: prove them elsewhere: …»), says so when there are none, and IS the line the CLI prints');
+  // r7572: each name follows with its ROAD — its row's field, or «NO ROAD FIELD» (a door the table lacks)
+  const roads = heavyVerdictSaid({ ...rec, skippedOnRunner: ['test-browser-live-fit', 'test-sign-in-notice-cli', 'test-zz-no-such-row'] }, '9', '/m/z');
+  const bareRows = heavyVerdictSaid(rec, '9', '/m/z', [], SUITES.map(({ handed, handedWhy, ...s }) => s));
+  console.log(`    r7572 the roads: «${roads.slice(roads.indexOf('their roads'), roads.indexOf(' — wrote'))}»`);
+  ok(/prove them elsewhere: test-browser-live-fit, test-sign-in-notice-cli, test-zz-no-such-row — their roads: test-browser-live-fit handed:driver, test-sign-in-notice-cli by-word:cli-fence, test-zz-no-such-row NO ROAD FIELD — wrote/.test(roads)
+    && /their roads: test-browser-live-fit handed:driver, test-app-install handed:docker/.test(said) && !/their roads/.test(none),
+    'r7572: the verdict names each «ran no leg there» suite with its road — its row\'s field (handed:<door> / by-word:<door>), or NO ROAD FIELD; the names\' own list stands as it was');
+  ok(/their roads: test-browser-live-fit NO ROAD FIELD, test-app-install NO ROAD FIELD/.test(bareRows), 'RED CONTROL (the rows as they stood at .429, no field): every name reads NO ROAD FIELD');
   // CONTROL: the release's line (a count only) names none of them
   const rel = `✓ heavy verdict: CI mirror run 44774335413 (attempt 1) is green for ${rec.sha} — the HOSTED half: ${rec.selected.length} heavy suites (${rec.jobs.join(', ')}) — wrote /m/x.mirror.green`;
   ok(!/test-browser-live-fit/.test(rel) && /test-browser-live-fit/.test(said), 'CONTROL: the release\'s success line (a count only) names no suite that ran no leg — the cut was decided without the list'); }

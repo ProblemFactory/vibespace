@@ -1355,10 +1355,21 @@ console.log('\n§8m the range\'s self-hosted rows: named by the scope, each with
   ok(JSON.stringify(rows) === JSON.stringify([{ name: 'test-zz-bin', host: 'binary', statedMs: 900 }, { name: 'test-zz-desk', host: 'desktop', statedMs: 12000 }, { name: 'test-zz-none', host: 'binary', statedMs: null }, { name: 'test-zz-quiet', host: 'desktop', statedMs: null }])
     && ci.selfHostedRows({}, P).length === 0 && ci.selfHostedRows(undefined, P).length === 0,
     'every row named once, sorted, with its host and its stated time — a row that states none, and a name no row carries, read as NONE (never zero)');
+  // THE HANDED DOORS (主开发 r7572): a selected row that carries the field prints its class in the host column — a hosted one too
+  const PH = [...P, { name: 'test-zz-drv', tier: 'heavy', handed: 'driver', handedWhy: 'x', why: 'chrome · 40 s' }, { name: 'test-zz-fence', tier: 'heavy', handed: 'cli-fence', handedWhy: 'x', why: 'a fenced leg' },
+    { name: 'test-zz-hosted', tier: 'heavy', why: 'hosted · 1 s' }, { name: 'test-zz-desk-drv', tier: 'heavy', handed: 'driver', handedWhy: 'x', why: 'xpra · 2 s' }];
+  const hrows = ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [], hosted: ['test-zz-drv', 'test-zz-fence', 'test-zz-hosted'] }, PH);
+  ok(JSON.stringify(hrows.map((r) => [r.name, r.host, r.statedMs])) === JSON.stringify([['test-zz-desk', 'desktop', 12000], ['test-zz-desk-drv', 'handed:driver', 2000], ['test-zz-drv', 'handed:driver', 40000], ['test-zz-fence', 'by-word:cli-fence', null]])
+    && hrows.every((r) => Object.keys(r).join() === 'name,host,statedMs'),
+    'r7572: a selected row with the field prints its class (handed:<door> / by-word:<door>) whatever its host — a hosted one too; a hosted row without it is never printed; three columns as today');
+  ok(!ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [] }, PH).some((r) => r.name === 'test-zz-drv' || r.name === 'test-zz-fence'),
+    'RED CONTROL (today\'s verb: the desktop and binary scopes only): the hosted handed rows are named nowhere — the .429 proof\'s twelve');
   const CIX = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   ok(CIX.includes("'self-hosted', 'serial-overlap', 'sha',") && CIX.indexOf("if (arg('self-hosted')) {") > 0 && CIX.indexOf("if (arg('self-hosted')) {") < CIX.indexOf("if (arg('list-affected')) {")
     && CIX.includes("for (const h of ['desktop', 'binary']) { const l = listAffected({ range: rangeArg, dir, tier: 'heavy', host: h }); byHost[h] = l.names; console.error(l.summary); }")
-    && CIX.includes("if (!rangeArg) { console.error('✗ --self-hosted wants --range=<base>..<tip> — nothing listed'); return exitFlushed(2); }"),
+    && CIX.includes("if (!rangeArg) { console.error('✗ --self-hosted wants --range=<base>..<tip> — nothing listed'); return exitFlushed(2); }")
+    && CIX.includes("{ const l = listAffected({ range: rangeArg, dir, tier: 'heavy', host: 'hosted' }); byHost.hosted = l.names; console.error(l.summary); }")
+    && CIX.indexOf("byHost.hosted = l.names;") < CIX.indexOf('const rows = selfHostedRows(byHost)'),
     'WIRING: `ci.mjs --self-hosted --range=<base>..<tip>` is a known verb — the scope\'s own list for each self-hosted host (listAffected with --host), its rows by selfHostedRows; no range is refused, never the whole tier'); }
 
 // ── §8l THE PLACED REDS (the release pipeline's U2, lane bl-ci, 主开发 r5490 line 5 / r5499; its laws L1–L4, r5567): a LINE of a suite —
