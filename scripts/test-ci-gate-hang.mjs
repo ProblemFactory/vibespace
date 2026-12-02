@@ -327,7 +327,7 @@ setInterval(() => {}, 1000);
     const CI_SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf8');
     const MCH = mutantCopies('ci-held', REPO);
     const mut = async (tag, from, to) => { if (CI_SRC.split(from).length !== 2) throw new Error('§12 control patch no longer applies: ' + from.slice(0, 60)); return import(pathToFileURL(MCH.write('scripts/ci.mjs', CI_SRC.replace(from, to), tag, { esm: true })).href); };
-    const byPid = await mut('held-by-pid', 'else if (s === x.starttime) still.push(x);', 'else if (s !== null) still.push(x);');
+    const byPid = await mut('held-by-pid', 'else if (s && s.start === x.starttime) still.push({ ...x, state: s.state });', 'else if (s) still.push({ ...x, state: s.state });');
     put(3311, 555); sleeps.length = 0;
     const bR = await byPid.heldBefore([rows[0]], { procRoot: P, waitMs: 3000, sleep: sleepFake() });
     ok(bR.still.length === 1, 'RED «judged by pid alone»: a pid reused by another start reads as still held', bR);
@@ -338,8 +338,8 @@ setInterval(() => {}, 1000);
     rm(3311);
     // THE WORDS: the retry's own line, the ledger's record and its said line
     const W = CIm.heldSaid('test-x', d);
-    ok(W.length === 1 && /test-x: its retry runs BESIDE 2 held process\(es\) of its first try: pid 3311 \(chrome\), pid 3430 \(chrome\) — in an uninterruptible wait, waited 30 s \(nothing signalled\)/.test(W[0])
-      && /its first try's 2 held process\(es\) went after 4 s/.test(CIm.heldSaid('test-x', c)[0]) && CIm.heldSaid('test-x', null).length === 0 && CIm.heldSaid('test-x', { handed: 0, still: [], gone: 0, unreadable: [], waitedMs: 0 }).length === 0,
+    ok(W.length === 1 && /test-x: its retry runs BESIDE 2 process\(es\) left unjudged at its first try's end: pid 3311 \(chrome, state D\), pid 3430 \(chrome, state D\) — waited 30 s \(nothing signalled\)/.test(W[0])
+      && /the 2 process\(es\) left unjudged at its first try's end went after 4 s/.test(CIm.heldSaid('test-x', c)[0]) && CIm.heldSaid('test-x', null).length === 0 && CIm.heldSaid('test-x', { handed: 0, still: [], gone: 0, unreadable: [], waitedMs: 0 }).length === 0,
       '§12 the retry\'s own line names them by pid and name (or says they went); nothing handed, nothing said', W);
     const DOOR_LINE = '  · the door (scripts/cdp-page-target.mjs): no page target on its DevTools port after 40 asks 250 ms apart (11590 ms after its spawn) — it last saw: the endpoint did not answer (ECONNREFUSED) — chrome 3311 LIVED in state D, an uninterruptible wait: the machine held it — the run had already judged 1 leg(s), so the suite keeps its own verdict (the door ends nothing)';
     ok(JSON.stringify(CIm.machineHeldOf(DOOR_LINE)) === '{"judged":1}' && CIm.machineHeldOf('SKIP: test-x ran nothing — PRECONDITION NOT MET') === null && CIm.machineHeldOf(DOOR_LINE.replace('the machine held it', 'it ended')) === null,
@@ -347,14 +347,22 @@ setInterval(() => {}, 1000);
     const DOOR_SRC = fs.readFileSync(path.join(REPO, 'scripts', 'cdp-page-target.mjs'), 'utf8');
     ok(DOOR_SRC.includes("', an uninterruptible wait: the machine held it'") && DOOR_SRC.includes('the run had already judged ${judged} leg(s)'),
       '§12 the door still writes the words the runner reads (scripts/cdp-page-target.mjs lawOf): its note is a contract');
-    const first = { ok: false, ms: 13000, load: [1.6, 1.8], lines: ['', DOOR_LINE + '\n', ''] }, again = { ok: false, ms: 720000, load: [1.8, 1.7], lines: [''] };
+    // the door's note is read from the WHOLE output (a long suite's note falls out of its last lines)
+    const first = { ok: false, ms: 13000, load: [1.6, 1.8], lines: ['', 'the last lines\n', ''], full: 'the start\n' + DOOR_LINE + '\n' + 'x\n'.repeat(200) }, again = { ok: false, ms: 720000, load: [1.8, 1.7], lines: [''] };
     const rec = CIm.rerunRecord({ sha: 'abcdef01', suite: 'test-x', lane: 1, first, again, held: d, at: 1, host: 'h' });
     const said = CIm.rerunSaid('ci:heavy', 'test-x', first, again, '/x/reruns.jsonl', d);
-    ok(rec.first.machineHeld && rec.first.machineHeld.judged === 1 && rec.beside.length === 2 && rec.beside[0].comm === 'chrome' && rec.heldWaitMs === CIm.HELD_WAIT_MS
-      && /RERUN LEDGER test-x: red \(load 1\.6→1\.8\) — try one: the machine held its browser after 1 leg\(s\) → red again \(load 1\.8→1\.7\) — try two ran BESIDE 2 held process\(es\) of try one: pid 3311 \(chrome\), pid 3430 \(chrome\) — \/x\/reruns\.jsonl$/.test(said),
+    ok(rec.first.machineHeld && rec.first.machineHeld.judged === 1 && rec.beside.length === 2 && rec.beside[0].comm === 'chrome' && rec.beside[0].state === 'D' && rec.heldWaitMs === CIm.HELD_WAIT_MS && rec.heldUnreadable === 0
+      && /RERUN LEDGER test-x: red \(load 1\.6→1\.8\) — try one: the machine held its browser after 1 leg\(s\) → red again \(load 1\.8→1\.7\) — try two ran BESIDE 2 process\(es\) left unjudged at try one's end: pid 3311 \(chrome, state D\), pid 3430 \(chrome, state D\) — \/x\/reruns\.jsonl$/.test(said),
       '§12 THE LEDGER says what the two tries were: try one stopped by a held machine after the door\'s count, try two run BESIDE its held processes, by name', { rec, said });
-    const bare = { ...first, lines: [''] }, said0 = CIm.rerunSaid('ci:heavy', 'test-x', bare, again, '/x/r', null), rec0 = CIm.rerunRecord({ sha: 'a', suite: 't', lane: 1, first: bare, again });
+    const bare = { ...first, lines: [''], full: 'no note here' }, said0 = CIm.rerunSaid('ci:heavy', 'test-x', bare, again, '/x/r', null), rec0 = CIm.rerunRecord({ sha: 'a', suite: 't', lane: 1, first: bare, again });
     ok(!/BESIDE|machine held/.test(said0) && !('beside' in rec0) && !('machineHeld' in rec0.first), '§12 an older helper or a suite without the door (nothing handed, no note): the ledger claims nothing either way', { said0 });
+    // THE WIRING, pinned (the read of r7531: no leg reached the helper's default or the two sites): the helper hands its own env over
+    // the real /proc; both tiers read what try one left before the retry and ask again whether to retry after a wait
+    const HB_SRC2 = fs.readFileSync(path.join(REPO, 'scripts', 'hub-boot.mjs'), 'utf8');
+    ok(HB_SRC2.includes("held = procRoot === '/proc' ? process.env : null") && HB_SRC2.includes('if (held) heldNote(stuck, { procRoot, env: held });')
+      && CI_SRC.split('? await heldBefore(').length === 3 && CI_SRC.split('held: heldNow }').length === 3
+      && CI_SRC.includes("if (heldNow && heldNow.waitedMs && stoppedBy) log(") && CI_SRC.includes('if (heldNow && heldNow.waitedMs) { abandonedWhy = abandoned();'),
+      '§12 THE WIRING: the helper hands its own env over the real /proc; both tiers read what try one left before the retry, hand it to the ledger, and ask again (stopped / abandoned) after a wait');
     // THE RUNNER CARRIES THEM: a planted suite writes its held row beside the hang report it was handed; an older run's file is gone first
     const root2 = mktmp('held-run'), hd2 = path.join(root2, 'fail-logs'), sha2 = 'abcdef0123456789';
     fs.mkdirSync(path.join(root2, 'scripts'), { recursive: true }); fs.mkdirSync(hd2, { recursive: true });

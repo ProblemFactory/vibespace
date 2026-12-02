@@ -956,7 +956,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     const fm = path.join(mktmp('reruns-mut'), 'reruns.jsonl'); plant(fm);
     okd(mut.appendRerun(fm, rec) === 0 && commitsIn(fm).size === K + 5, `CONTROL: a copy of ci.mjs without the bound keeps every commit (${commitsIn(fm).size} > ${K}) — the leg above is red without the change`, String(commitsIn(fm).size));
     for (const c of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: 'reruns bound: ' })) ok(c.pass, c.name, c.pass ? undefined : c.detail);
-    ok(/if \(ledger\) \{ try \{ appendRerun\(ledger, rerunRecord\(\{ sha, suite: s\.name, lane, first: r, again \}\)\); \}/.test(SRC0)
+    ok(/if \(ledger\) \{ try \{ appendRerun\(ledger, rerunRecord\(\{ sha, suite: s\.name, lane, first: r, again, held: heldNow \}\)\); \}/.test(SRC0)
       && /try \{ appendRerun\(path\.join\(d, 'reruns\.jsonl'\), line\); \}/.test(SRC0) && !/appendFileSync\(ledger/.test(SRC0) && !/appendFileSync\(path\.join\(d, 'reruns\.jsonl'\)/.test(SRC0),
       'WIRING: both tiers append their rerun lines through appendRerun (the fast ledger and <markers>/reruns.jsonl), no plain append left');
   }

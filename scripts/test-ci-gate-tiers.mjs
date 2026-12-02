@@ -1005,7 +1005,7 @@ console.log('\n§8f a red fast suite runs once more — green again is FLAKY and
   ok(!!b && b.reds.includes('test-rr-flaky') && !b.flaky.length && !b.lines.length,
     `CONTROL: a copy of ci.mjs without the retry calls the flake RED and counts nothing (${b ? b.reds.join(', ') : 'the cut line is gone'}) — the legs above are red without the change`);
   ok(/ledger: path\.join\(repo, \.\.\.FAST_RERUNS\.split\('\/'\)\)/.test(src) && ci.FAST_RERUNS === 'data/ci-fast/reruns.jsonl' && /hang: \{ dir: hangDir, attempt \} \}\)/.test(src)
-    && /const line = rerunRecord\(\{ sha, suite: s\.name, lane, first, again \}\);/.test(src),
+    && /const line = rerunRecord\(\{ sha, suite: s\.name, lane, first, again, held: heldNow \}\);/.test(src),
     'WIRING: fastGate keeps its ledger in data/ci-fast/reruns.jsonl, a retry\'s hang report is named by its try, and the heavy tier writes the same rerunRecord');
 }
 // ── §8g A VERSION BUMP IS NO DEPENDENCY CHANGE · EVERY SELECTION SAYS ITS ONE RULE (主开发 2026-11-17, the owner's «开发和测试太慢») ──
