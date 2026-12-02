@@ -9405,10 +9405,10 @@ export default {
   "One line only — a line break would start a second command": "只能一行 — 换行会启动第二条命令",
   "The command holds an invisible character — retype it so what runs is what you see": "命令里有看不见的字符 — 请重新输入，让运行的正是你看到的",
   "The command did not start on {machine}": "命令没能在{machine}上启动",
-  "Sign in to {machine}": "登录{machine}",
-  "{machine} asks for your Mac user name and password. VibeSpace does not keep them.": "{machine}需要你的 Mac 用户名和密码。VibeSpace 不会保存。",
-  "{machine} asks for a user name and password. VibeSpace does not keep them.": "{machine}需要用户名和密码。VibeSpace 不会保存。",
-  "{machine} asks for its VNC password. VibeSpace does not keep it.": "{machine}需要它的 VNC 密码。VibeSpace 不会保存。",
+  "Sign in to {machine}": "登录 {machine}",
+  "{machine} asks for your Mac user name and password. VibeSpace does not keep them.": "{machine} 需要你的 Mac 用户名和密码。VibeSpace 不会保存。",
+  "{machine} asks for a user name and password. VibeSpace does not keep them.": "{machine} 需要用户名和密码。VibeSpace 不会保存。",
+  "{machine} asks for its VNC password. VibeSpace does not keep it.": "{machine} 需要它的 VNC 密码。VibeSpace 不会保存。",
   "User name": "用户名",
   "Sign in": "登录",
   "{machine} — its desktop": "{machine} — 它的桌面",
@@ -11763,20 +11763,20 @@ export default {
   "The folder is on {name}, which is not mounted right now — start again once it is back.": "文件夹在 {name} 上，它现在没有挂载——等它恢复后再重新开始。",
   "The folder is on {name}, which opens after the vault is unlocked — unlock it, then start again.": "文件夹在 {name} 上，要等保险库解锁后才能打开——请先解锁，再重新开始。",
   "vault locked": "保险库已锁定", // lane vault-e2e-password-fix-r2
-  "{machine} asks for your Mac user name and password. VibeSpace seals them in the vault and signs in by itself while the vault is unlocked.": "{machine}需要你的 Mac 用户名和密码。VibeSpace 会把它们封进保险库，保险库解锁时自动登录。", // lane desktop-vnc-remember
-  "{machine} asks for its VNC password. VibeSpace seals it in the vault and signs in by itself while the vault is unlocked.": "{machine}需要它的 VNC 密码。VibeSpace 会把它封进保险库，保险库解锁时自动登录。", // lane desktop-vnc-remember
+  "{machine} asks for your Mac user name and password. VibeSpace seals them in the vault and signs in by itself while the vault is unlocked.": "{machine} 需要你的 Mac 用户名和密码。VibeSpace 会把它们封进保险库，保险库解锁时自动登录。", // lane desktop-vnc-remember
+  "{machine} asks for its VNC password. VibeSpace seals it in the vault and signs in by itself while the vault is unlocked.": "{machine} 需要它的 VNC 密码。VibeSpace 会把它封进保险库，保险库解锁时自动登录。", // lane desktop-vnc-remember
   "The remembered password did not work — type it again": "上次记住的密码不对，请重输", // lane desktop-vnc-remember
   "The vault is locked — unlock it to sign in automatically": "保险库已锁定——先解锁后可自动登录", // lane desktop-vnc-remember
   "Remember this machine’s sign-in": "记住这台机器的登录", // lane desktop-vnc-remember
-  "{machine}’s sign-in remembered — sealed in the vault": "已记住{machine}的登录（封进了保险库）", // lane desktop-vnc-remember
+  "{machine}’s sign-in remembered — sealed in the vault": "已记住 {machine} 的登录（封进了保险库）", // lane desktop-vnc-remember
   "Could not remember the sign-in: {why}": "没能记住登录：{why}", // lane desktop-vnc-remember
   "Forget sign-in": "忘掉登录", // lane desktop-vnc-remember
-  "VibeSpace signs in to {machine}’s desktop by itself with the sign-in sealed in the vault — forget it to be asked again": "VibeSpace 用封在保险库里的登录自动登录{machine}的桌面——忘掉后会重新询问", // lane desktop-vnc-remember
-  "{machine}’s sign-in forgotten": "已忘掉{machine}的登录", // lane desktop-vnc-remember
+  "VibeSpace signs in to {machine}’s desktop by itself with the sign-in sealed in the vault — forget it to be asked again": "VibeSpace 用封在保险库里的登录自动登录 {machine} 的桌面——忘掉后会重新询问", // lane desktop-vnc-remember
+  "{machine}’s sign-in forgotten": "已忘掉 {machine} 的登录", // lane desktop-vnc-remember
   "This machine’s desktop sign-in is sealed in the vault; VibeSpace signs in by itself while the vault is unlocked. Forget it in the machine’s dialog (Apps → the machine).": "这台机器的桌面登录已封进保险库；保险库解锁时 VibeSpace 自动登录。可在机器对话框里忘掉（应用 → 这台机器）。", // lane desktop-vnc-remember
   "Sign-in remembered": "登录已记住", // lane desktop-vnc-remember
   "VibeSpace could not use the remembered sign-in: this machine’s sign-in is not one VibeSpace speaks. Sign in by hand.": "VibeSpace 无法使用记住的登录：这台机器的登录方式 VibeSpace 不支持。请手动登录。", // B-e16b (lane nl-mounts, r7231)
-  "VibeSpace could not use the remembered sign-in this time: the machine sent sign-in values VibeSpace does not accept. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：这台机器发来的登录数值 VibeSpace 不接受。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: the machine’s sign-in could not be checked. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：这次没能核对这台机器的登录。请手动登录。", // B-e16b (lane nl-mounts, r7231)
   "VibeSpace could not use the remembered sign-in this time: the sign-in did not finish in time. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：登录没有及时完成。请手动登录。", // B-e16b (lane nl-mounts, r7231)
   "VibeSpace could not use the remembered sign-in this time: it was busy with other sign-ins. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：它正忙于其他登录。请手动登录。", // B-e16b (lane nl-mounts, r7231)
   "VibeSpace could not use the remembered sign-in this time: the sign-in did not complete. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：登录没有完成。请手动登录。", // B-e16b (lane nl-mounts, r7231)
