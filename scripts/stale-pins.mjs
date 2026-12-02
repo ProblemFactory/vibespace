@@ -35,6 +35,15 @@
 // deliberate check that the old text is GONE / a fallback for an older tree (leave it — mark the line `stale-pins: kept`
 // and it is listed apart and does not fail the run).
 //
+// THE ONE CHANGE (r7630 (1), the ten lines' item 3 — lines/bl-ci-r7353-stale-pins-scripts-ten-lines.md): the files a pin may name
+// grow from the product to the product AND scripts/ (its .mjs .js .cjs and every text file under scripts/fixtures/): a script that
+// pins another script's text — a census over a suite's lines, a red control's anchor in another suite, a pattern over a fixture — is
+// judged as a product pin is. A literal is NEVER judged against its own file (a suite's own text is the self-reading census's subject).
+// Such a finding's class is SCRIPT · GONE / MOVED / GENERIC (the same three, among scripts), printed apart; it fails the run as a
+// product one does (a SCRIPT · GENERIC only with --strict). A `stale-pins: kept` mark keeps a line only with its REASON in the
+// mark's own comment (r7630 (5)); a bare mark keeps nothing and its row says so. NOT IN IT: a pin joined at run time; a read
+// through a variable path (r7630 (6)).
+//
 // THE PORT'S ONE DIFFERENCE, said: a `\u{…` escape with no closing brace in a literal is read as the letter `u` (the old tool
 // looped on it for ever). Strings are measured and cut in code points and stripped of Python's whitespace, as the old tool did.
 import fs from 'node:fs';
@@ -46,6 +55,7 @@ import { gitEnvFrom } from './git-env.mjs';
 export const LANES = '/var/tmp/vibespace-lanes';
 export const PRODUCT = Object.freeze(['src', 'public', 'data/bin', 'server.js']);
 export const KEEP_MARK = 'stale-pins: kept';
+export const HOLDERS = Object.freeze([...PRODUCT, 'scripts']);   // r7630: the files a pin may name — the product AND scripts/
 export const K = 8;   // the shingle length of the quick filter (≤ --min)
 const USAGE = 'usage: stale-pins.mjs [--repo DIR] [--min N] [--strict] BASE TIP';
 
@@ -271,12 +281,23 @@ export function forms(kind, raw) {
 
 const TEXT = ['.js', '.mjs', '.cjs', '.css', '.html', '.json', '.md', '.txt', '.svg', '.sh', '.py', '.yaml', '.yml', '.toml'];
 const textual = (p) => TEXT.some((x) => p.endsWith(x)) || !path.basename(p).includes('.');   // data/bin CLIs carry no extension
+/** r7630: a scripts/ file a pin may name — a script (.mjs .js .cjs) or a text file under scripts/fixtures/. */
+export const isScriptHolder = (p) => p.startsWith('scripts/') && (/\.(?:mjs|js|cjs)$/.test(p) || (p.startsWith('scripts/fixtures/') && textual(p)));
+const isProduct = (p) => !p.startsWith('scripts/');
+/** r7630 (5): a kept mark keeps a line only with its REASON in the mark's own comment (words beside the mark) — {marked, reason}. */
+export function keptOf(line) {
+  const i = String(line).indexOf(KEEP_MARK);
+  if (i < 0) return { marked: false, reason: false };
+  const a = Math.max(line.lastIndexOf('//', i), line.lastIndexOf('/*', i)), e = line.indexOf('*/', i);
+  const text = (a < 0 ? line.slice(i + KEEP_MARK.length) : line.slice(a, e >= 0 ? e : line.length)).replace(KEEP_MARK, '').replace(/^\/[\/*]/, '');
+  return { marked: true, reason: /\p{L}{3,}/u.test(text) };
+}
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // Python's os.path.realpath never throws: a root that is not there (a test machine, the hosted runner) is read as written
 const realOf = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
 /** THE SCAN — { lines, code } (code 0 / 1); throws Die (code 2) on a usage or git error. */
-export function scan({ repo, base, tip, min = 16, strict = false }) {
+export function scan({ repo, base, tip, min = 16, strict = false, holders = HOLDERS }) {
   const revs = git(repo, ['rev-list', '--reverse', '--first-parent', `${base}..${tip}`]).toString('utf8').split('\n').filter(Boolean);
   // 1 · the product files BASE..TIP touched — by its net diff and by EVERY commit of the range (text added and then rewritten
   //     inside the range counts) — their removed lines, the lines around each change, and the versions that held text
@@ -285,18 +306,19 @@ export function scan({ repo, base, tip, min = 16, strict = false }) {
   const eat = (diffText) => {
     let cur = null;
     for (const line of diffText.split('\n')) {
-      if (line.startsWith('--- ')) { cur = line.startsWith('--- a/') ? line.slice(6) : null; if (cur) nameSet.add(cur); continue; }
+      if (line.startsWith('--- ')) { cur = line.startsWith('--- a/') ? line.slice(6) : null; if (cur && !isProduct(cur) && !isScriptHolder(cur)) cur = null; if (cur) nameSet.add(cur); continue; }
       if (line.startsWith('+++ ') || line.startsWith('@@') || cur === null) continue;
       if (line.startsWith('-')) { push(removed, cur, line.slice(1)); push(touched, cur, line.slice(1)); }
       else if (line.startsWith(' ')) push(touched, cur, line.slice(1));
     }
   };
-  eat(git(repo, ['diff', '--no-renames', '-U1', base, tip, '--', ...PRODUCT]).toString('utf8'));
-  if (revs.length > 1) eat(git(repo, ['log', '-p', '--first-parent', '-m', '--no-renames', '-U1', '--format=', `${base}..${tip}`, '--', ...PRODUCT]).toString('utf8'));
+  eat(git(repo, ['diff', '--no-renames', '-U1', base, tip, '--', ...holders]).toString('utf8'));
+  if (revs.length > 1) eat(git(repo, ['log', '-p', '--first-parent', '-m', '--no-renames', '-U1', '--format=', `${base}..${tip}`, '--', ...holders]).toString('utf8'));
   const names = [...nameSet].sort(byCode);
   const heldAt = [base, ...revs.slice(1).map((r) => `${r}^`)];   // every version a commit of the range changed FROM
   const text = blobs(repo, [...heldAt.flatMap((h) => names.map((f) => `${h}:${f}`)), ...names.map((f) => `${tip}:${f}`)]);
-  const held = new Map(names.map((f) => [f, heldAt.map((h) => text.get(`${h}:${f}`)).filter((x) => x)]));
+  // r7630: the same version of a file is read once (a file most commits of the range leave alone repeats) — the same answer
+  const held = new Map(names.map((f) => [f, [...new Set(heldAt.map((h) => text.get(`${h}:${f}`)).filter((x) => x))]]));
   const after = new Map(names.map((f) => [f, text.get(`${tip}:${f}`) || '']));
   const remAll = names.flatMap((f) => removed.get(f) || []).join('\n');
   const tchAll = names.flatMap((f) => touched.get(f) || []).join('\n');
@@ -323,12 +345,17 @@ export function scan({ repo, base, tip, min = 16, strict = false }) {
 
   // 3 · a finding: a touched file held it (at BASE or inside the range) and does not at TIP
   const findings = [];
+  const remOf = new Map(names.map((f) => [f, (removed.get(f) || []).join('\n')]));
   for (const [fm, where] of cand) {
-    if (fm.includes('\n')) {
+    const multi = fm.includes('\n');
+    if (multi) {
       const pieces = fm.split('\n').filter((x) => cpLen(x) >= K);
       if (!pieces.length || !pieces.some((x) => tchSh.has(x.slice(0, K)) && tchAll.includes(x))) continue;
     } else if (!(remSh.has(fm.slice(0, K)) && remAll.includes(fm))) continue;
-    const hit = names.filter((f) => !after.get(f).includes(fm) && held.get(f).some((h) => h.includes(fm)));
+    // r7630: a one-line text a file held and holds no more sat on a line that a walked diff REMOVED from that file (every commit's
+    // own diff is read; a binary file is never a holder) — so that file's own removed lines are asked first: the same answer, read
+    // from a few lines instead of every version of every touched file (a touched ci.mjs is 1.5 MB a version)
+    const hit = names.filter((f) => (multi || remOf.get(f).includes(fm)) && !after.get(f).includes(fm) && held.get(f).some((h) => h.includes(fm)));
     if (hit.length) findings.push([fm, where, hit]);
   }
 
@@ -344,43 +371,63 @@ export function scan({ repo, base, tip, min = 16, strict = false }) {
     }
   }
   const klass = (fm) => ((elsewhereBase.get(fm) || []).length ? 'GENERIC' : (elsewhereTip.get(fm) || []).length ? 'MOVED' : 'GONE');
+  // SCRIPT (r7630): among the scripts/ holders — never the hit ones, never a file that pins the text (its own literal holds it)
+  let scriptText = null;
+  const scriptKlass = (fm, hit, where) => {
+    if (!scriptText) {
+      const list = (rev) => git(repo, ['ls-tree', '-r', '--name-only', rev, '--', 'scripts']).toString('utf8').split('\n').filter((p) => p && isScriptHolder(p));
+      const tipS = list(tip), baseS = list(base), all = blobs(repo, [...tipS.map((p) => `${tip}:${p}`), ...baseS.map((p) => `${base}:${p}`)]);
+      scriptText = { tipS, baseS, all };
+    }
+    const skip = new Set([...hit, ...where.map(([p]) => p)]);
+    const at = (rev, files) => files.filter((p) => !skip.has(p) && (scriptText.all.get(`${rev}:${p}`) || '').includes(fm));
+    const b = at(base, scriptText.baseS), t = at(tip, scriptText.tipS);
+    return b.length ? { k: 'SCRIPT · GENERIC', extra: ` — ${b.length} other scripts/ file(s) held it at BASE too` } : t.length ? { k: 'SCRIPT · MOVED', extra: ` — now in ${t.slice(0, 3).join(', ')}` } : { k: 'SCRIPT · GONE', extra: '' };
+  };
 
   const rows = [];
   for (const [fm, where, hit] of findings) {
-    const k = klass(fm);
     for (const [p, off] of where) {
+      const own = hit.filter((f) => f !== p);   // r7630: a literal is never judged against its own file
+      if (!own.length) continue;
+      const prodHit = own.filter(isProduct);
+      const sk = prodHit.length ? null : scriptKlass(fm, own, where);
       const src = stext.get(`${tip}:${p}`);
       let ln = 1;
       for (let q = src.indexOf('\n'); q >= 0 && q < off; q = src.indexOf('\n', q + 1)) ln += 1;
-      const line = src.split('\n')[ln - 1];
-      rows.push({ p, ln, t: tier(p), hit, fm, line, kept: line.includes(KEEP_MARK), k });
+      const line = src.split('\n')[ln - 1], mark = keptOf(line);
+      rows.push({ p, ln, t: tier(p), hit: prodHit.length ? prodHit : own, fm, line, kept: mark.reason, bare: mark.marked && !mark.reason, k: sk ? sk.k : klass(fm), sextra: sk ? sk.extra : null, script: !!sk });
     }
   }
   rows.sort((a, b) => byCode(a.p, b.p) || a.ln - b.ln);
   const kept = rows.filter((r) => r.kept), live = rows.filter((r) => !r.kept);
-  const real = live.filter((r) => r.k !== 'GENERIC'), generic = live.filter((r) => r.k === 'GENERIC');
-  const fail = [...real, ...(strict ? generic : [])];
+  const isGen = (r) => r.k === 'GENERIC' || r.k === 'SCRIPT · GENERIC';
+  const real = live.filter((r) => !r.script && !isGen(r)), scriptReal = live.filter((r) => r.script && !isGen(r)), generic = live.filter(isGen);
+  const fail = [...real, ...scriptReal, ...(strict ? generic : [])];
+  const prodNames = names.filter(isProduct), scriptNames = names.filter((f) => !isProduct(f));
   const lines = [];
   const walked = revs.length > 1 ? `, ${revs.length} commit(s) walked` : '';
-  lines.push(`stale-pins ${base.slice(0, 9)}..${tip.slice(0, 9)}: ${names.length} product file(s) touched${walked}, ${scripts.length} scripts/ files read, `
-    + `${real.length} finding(s)` + (generic.length ? ` + ${generic.length} generic` : '') + (kept.length ? ` + ${kept.length} kept` : ''));
+  lines.push(`stale-pins ${base.slice(0, 9)}..${tip.slice(0, 9)}: ${prodNames.length} product file(s) touched${scriptNames.length ? `, ${scriptNames.length} scripts/ file(s) touched` : ''}${walked}, ${scripts.length} scripts/ files read, `
+    + `${real.length} finding(s)` + (scriptReal.length ? ` + ${scriptReal.length} script` : '') + (generic.length ? ` + ${generic.length} generic` : '') + (kept.length ? ` + ${kept.length} kept` : ''));
   const show = (group) => {
     for (const r of group) {
       const s = r.fm.replace(/\n/g, '\\n');
       let extra = '';
-      if (r.k === 'MOVED') extra = ` — now in ${elsewhereTip.get(r.fm).slice(0, 3).join(', ')}`;
+      if (r.script) extra = r.sextra;
+      else if (r.k === 'MOVED') extra = ` — now in ${elsewhereTip.get(r.fm).slice(0, 3).join(', ')}`;
       else if (r.k === 'GENERIC') extra = ` — ${elsewhereBase.get(r.fm).length} other product file(s) held it at BASE too`;
+      if (r.bare) extra += ` — its «${KEEP_MARK}» mark gives no reason, so it keeps nothing: write why in the same comment`;
       lines.push(`${r.p}:${r.ln} [${r.t}] ${r.k} ⇐ ${r.hit.join(', ')}: «${cpCut(s, 110)}${cpLen(s) > 110 ? '…' : ''}»${extra}`);
       lines.push(`    ${cpCut(pyStrip(r.line), 200)}`);
     }
   };
-  for (const [title, group] of [['FINDINGS (GONE / MOVED)', real], ['GENERIC (common text — fails only with --strict)', generic], ['KEPT (marked «stale-pins: kept»)', kept]]) {
+  for (const [title, group] of [['FINDINGS (GONE / MOVED)', real], ['SCRIPT (text another script held — GONE / MOVED)', scriptReal], ['GENERIC (common text — fails only with --strict)', generic], ['KEPT (marked «stale-pins: kept» with its reason)', kept]]) {
     if (group.length) { lines.push(`— ${title}`); show(group); }
   }
-  if (real.length) {
-    lines.push('Each finding names text the range removed from the product: move the pin / anchor in the same commit (MOVED: '
+  if (real.length || scriptReal.length) {
+    lines.push('Each finding names text the range removed from the product or from another script: move the pin / anchor in the same commit (MOVED: '
       + 're-point it at the file that holds the text now), or — a deliberate absence check or an older-tree fallback — '
-      + 'mark its line «stale-pins: kept».');
+      + 'mark its line «stale-pins: kept — <why>», the reason in the same comment.');
   }
   return { lines, code: fail.length ? 1 : 0 };
 }

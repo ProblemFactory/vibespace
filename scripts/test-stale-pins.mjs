@@ -7,6 +7,10 @@
 //      text added and rewritten INSIDE the range (every commit walked) — the whole output, line by line, and its exit code
 //      CONTROLS: a range that only adds names nothing (0); the kept pin without its mark is a finding
 //   ③ the command line: its usage and refusal roads, each its exit code 2 and its words; --help
+//   ④ THE ONE CHANGE (r7630): a script that pins ANOTHER script's text — the witness made at run time, two commits: suite A's regex
+//      over a line of suite B, B's line wrapped — SCRIPT · GONE; a line moved to another script (MOVED), a common line (GENERIC), a
+//      fixture's row, a bare kept mark (no reason: keeps nothing), a kept mark with its reason; B's own literal of its old line is never
+//      judged against B. RED: the product-only list (the port's) names nothing.
 import './scratch.mjs';   // FIRST: its re-home at import (a suite's HOME, never the person's)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -75,7 +79,7 @@ try {
     '— GENERIC (common text — fails only with --strict)',
     'scripts/test-pinner.mjs:4 [fast] GENERIC ⇐ src/a.js: «const sharedBoiler = require(\'node:fs-shared-helper\');» — 1 other product file(s) held it at BASE too',
     '    const PIN_GEN = "const sharedBoiler = require(\'node:fs-shared-helper\');";',
-    '— KEPT (marked «stale-pins: kept»)',
+    '— KEPT (marked «stale-pins: kept» with its reason)',
     'scripts/test-pinner.mjs:5 [fast] GONE ⇐ src/a.js: «const keptOldLine = theOldWayOfDoingIt();»', `    const PIN_KEPT = 'const keptOldLine = theOldWayOfDoingIt();'; // ${SP.KEEP_MARK} — a deliberate absence check`,
   ];
   const diffAt = WANT.findIndex((w, k) => run.out[k] !== w);
@@ -90,6 +94,47 @@ try {
   const bare = runIn(R.dir, [c0, c3]);
   ok(bare.code === 1 && bare.out[0].endsWith('6 finding(s) + 1 generic') && bare.out.some((l) => l.startsWith('scripts/test-pinner.mjs:5 [fast] GONE')),
     'CONTROL: the same kept pin WITHOUT its mark is a finding (6, no kept group)', bare.out[0]);
+
+  console.log('④ THE ONE CHANGE: a script that pins another script\'s text');
+  const W = repoAt('witness');
+  const CI_ROWS = "export const SUITES = [\n  { name: 'test-a', tier: 'fast', why: 'x' },\n];\n";
+  const A = ["const RE = /fetchTheThing\\(alpha, beta\\) === 'expected-value'/;", "const MOVED_PIN = 'function scriptHelperThatMoves(x) { return x + 1; }';",
+    "const GEN_PIN = 'const sharedCommonLineHere = makeIt(1);';", "const ROW_PIN = 'a fixture row that a suite pins by name';",
+    "const BARE_PIN = 'const removedWithoutReason = makeTheOldThing(3);'; // " + SP.KEEP_MARK,
+    "const KEPT_PIN = 'const removedWithReason = makeTheOldThing(4);'; // " + SP.KEEP_MARK + ' — the old form is checked absent', ''].join('\n');
+  const B1 = ["ok(fetchTheThing(alpha, beta) === 'expected-value', 'the leg');", 'function scriptHelperThatMoves(x) { return x + 1; }', 'const sharedCommonLineHere = makeIt(1);',
+    'const removedWithoutReason = makeTheOldThing(3);', 'const removedWithReason = makeTheOldThing(4);', ''].join('\n');
+  const B2 = ["ok(guard(fetchTheThing(alpha, beta)) === 'expected-value', 'the leg');", "const SELF = 'ok(fetchTheThing(alpha, beta) === \\'expected-value\\'';", ''].join('\n');
+  const w0 = W.commit({ 'scripts/ci.mjs': CI_ROWS, 'scripts/test-a.mjs': A, 'scripts/test-b.mjs': B1, 'scripts/test-d.mjs': 'const sharedCommonLineHere = makeIt(1);\n',
+    'scripts/fixtures/rows.txt': 'a fixture row that a suite pins by name\nanother row\n', 'src/z.js': '// the product, untouched\n' }, 'the witness: before');
+  const w1 = W.commit({ 'scripts/test-b.mjs': B2, 'scripts/test-c.mjs': 'function scriptHelperThatMoves(x) { return x + 1; }\n', 'scripts/fixtures/rows.txt': 'another row\n' }, 'the witness: B wrapped');
+  const wit = runIn(W.dir, [w0, w1]);
+  const WANT4 = [
+    `stale-pins ${s(w0)}..${s(w1)}: 0 product file(s) touched, 2 scripts/ file(s) touched, 5 scripts/ files read, 0 finding(s) + 4 script + 1 generic + 1 kept`,
+    '— SCRIPT (text another script held — GONE / MOVED)',
+    "scripts/test-a.mjs:1 [fast] SCRIPT · GONE ⇐ scripts/test-b.mjs: «fetchTheThing(alpha, beta) === 'expected-value'»", "    const RE = /fetchTheThing\\(alpha, beta\\) === 'expected-value'/;",
+    'scripts/test-a.mjs:2 [fast] SCRIPT · MOVED ⇐ scripts/test-b.mjs: «function scriptHelperThatMoves(x) { return x + 1; }» — now in scripts/test-c.mjs', "    const MOVED_PIN = 'function scriptHelperThatMoves(x) { return x + 1; }';",
+    'scripts/test-a.mjs:4 [fast] SCRIPT · GONE ⇐ scripts/fixtures/rows.txt: «a fixture row that a suite pins by name»', "    const ROW_PIN = 'a fixture row that a suite pins by name';",
+    `scripts/test-a.mjs:5 [fast] SCRIPT · GONE ⇐ scripts/test-b.mjs: «const removedWithoutReason = makeTheOldThing(3);» — its «${SP.KEEP_MARK}» mark gives no reason, so it keeps nothing: write why in the same comment`,
+    `    const BARE_PIN = 'const removedWithoutReason = makeTheOldThing(3);'; // ${SP.KEEP_MARK}`,
+    '— GENERIC (common text — fails only with --strict)',
+    'scripts/test-a.mjs:3 [fast] SCRIPT · GENERIC ⇐ scripts/test-b.mjs: «const sharedCommonLineHere = makeIt(1);» — 1 other scripts/ file(s) held it at BASE too', "    const GEN_PIN = 'const sharedCommonLineHere = makeIt(1);';",
+    '— KEPT (marked «stale-pins: kept» with its reason)',
+    'scripts/test-a.mjs:6 [fast] SCRIPT · GONE ⇐ scripts/test-b.mjs: «const removedWithReason = makeTheOldThing(4);»', `    const KEPT_PIN = 'const removedWithReason = makeTheOldThing(4);'; // ${SP.KEEP_MARK} — the old form is checked absent`,
+  ];
+  const at4 = WANT4.findIndex((w, k) => wit.out[k] !== w);
+  ok(wit.code === 1 && at4 === -1 && wit.out.length === WANT4.length + 1 && /from another script/.test(wit.out[WANT4.length]),
+    'THE WITNESS (two commits made here): suite A\'s regex over suite B\'s wrapped line is SCRIPT · GONE; a line moved to another script SCRIPT · MOVED; a fixture\'s row SCRIPT · GONE; a bare kept mark keeps nothing (said); a common line GENERIC apart; a mark with its reason KEPT — exit 1',
+    { at4, got: wit.out[at4], want: WANT4[at4], code: wit.code });
+  const OLD_LINE = "ok(fetchTheThing(alpha, beta) === 'expected-value'";
+  const selfForms = SP.literals(B2).flatMap(([, k, raw]) => SP.forms(k, raw));
+  ok(B1.includes(OLD_LINE) && !B2.includes(OLD_LINE) && selfForms.includes(OLD_LINE) && !wit.out.some((l) => l.startsWith('scripts/test-b.mjs:')),
+    'NEVER AGAINST ITS OWN FILE: suite B\'s own literal of its removed line (held at BASE, gone at TIP — a finding by the rule) is not a row: B is the self-reading census\'s subject');
+  const prodOnly = SP.scan({ repo: W.dir, base: w0, tip: w1, holders: SP.PRODUCT });
+  ok(prodOnly.code === 0 && prodOnly.lines.length === 1 && prodOnly.lines[0] === `stale-pins ${s(w0)}..${s(w1)}: 0 product file(s) touched, 5 scripts/ files read, 0 finding(s)`,
+    'RED CONTROL (the product-only list, the port\'s): the same range names NOTHING — exit 0', prodOnly.lines);
+  ok(SP.keptOf('x(); // ' + SP.KEEP_MARK).reason === false && SP.keptOf(`/* ${SP.KEEP_MARK} — this script's own snippet */`).reason === true && SP.keptOf('// the old form, checked absent — ' + SP.KEEP_MARK).reason === true && SP.keptOf('x();').marked === false,
+    'the kept mark\'s reason is read in its own comment, before or after the mark; a bare mark has none');
 
   console.log('③ the command line');
   const cli = (argv, cwd) => spawnSync(process.execPath, [TOOL, ...argv], { cwd, encoding: 'utf8', env: gitEnvFrom(process.env) });
