@@ -1275,6 +1275,17 @@ async function autoPass({ lang, viewport }) {
   srv = bootServer(FAKE_ROOMS); if (!(await waitServer())) throw new Error('server did not boot (AUTO)');
   const CC = require(path.join(wt, 'src/channel-caps.js'));
   const tr = (key, params) => L(lang, key, params);
+  // 主开发 r7718: THE VAULT's OWN ASK (set its second password) comes once the Slack credential is stored — the product's, right to come; on the
+  // phone it lies over the full-screen window. Before EVERY shot it is dismissed by its OWN press, «Later», as a person does (never removed
+  // by hand); how often it came and was dismissed is the pass's scene
+  let page = null, vaultCame = 0, vaultLater = 0;
+  const later = async () => {
+    const r = await page.evaljs(`(() => { const d = document.getElementById('vault-setup-dialog'); if (!d) return 0; const b = d.querySelector('.vault-later'); if (!b) return 1; b.click(); return 2; })()`);
+    if (r >= 1) vaultCame++;
+    if (r === 2) { vaultLater++; await waitFor(page, `!document.getElementById('vault-setup-dialog')`, 20); await sleep(200); }
+    return r;
+  };
+  const shot = async (name, sel, opts) => { await later(); return capture(page, tag, name, sel, opts); };
   const open = async () => {
     const page = await newPage(mobile ? { width: 375, height: 667, mobile: true } : { width: 1200, height: 800, mobile: false });
     await page.prime({ lang, theme, sidebarWidth: 260 });
@@ -1297,7 +1308,7 @@ async function autoPass({ lang, viewport }) {
   };
   const lineText = (page, attr, acct = AUTO_ACCT) => page.evaljs(`(() => { const l = document.querySelector('[${attr}=${JSON.stringify(acct)}]'); return l ? l.textContent.trim() : ''; })()`);
   // ── THE FIRST LIFE: the stand-in sync stores the rooms; their files are handed to the fetch by itself; the floor is unread: PAUSED ──
-  let page = await open();
+  page = await open();
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).filter((x) => /^fake-poll-room-/.test(x.id || '')).length >= 8) break; await sleep(250); }
   // THE SLACK ACCOUNT through the product's own paste-back (the stub's recorded token), as test-slack-search-chrome connects it
   const SV = require(path.join(wt, 'scripts/fixtures/slack-vendor.cjs'));
@@ -1309,14 +1320,17 @@ async function autoPass({ lang, viewport }) {
   const pausedWords = CC.autoFetchText({ mb: 200, paused: { why: 'unread' }, waiting: null, queued: 1 }, { t: tr, vendor: '' }).trim();
   const paused = (await card(page, SLACK)) && (await lineText(page, 'data-chan-auto', SLACK)).includes(pausedWords);
   scene(tag, 'the Slack account\'s card: «fetching attachments by themselves: paused — the disk\'s free space could not be read» (REAL: its recorded #general files handed to the fetch by itself; this base\'s floor reader is not wired, its seam holds)', paused, `the card line says «${await lineText(page, 'data-chan-auto', SLACK)}»`);
-  await capture(page, tag, 'card-paused', '[data-shot="card"]', { pad: 4 });
+  await shot('card-paused', '[data-shot="card"]', { pad: 4 });
   // a room opened: its pictures DRAW (a person's open: unit 1 keeps each) — the card's kept line follows its tally
   if (mobile) await closeAllWindows(page);
   await openWin(page, AUTO_ACCT, 'fake-poll-room-1');
   const drew = await waitFor(page, `(() => { const w = ${WIN('fake-poll-room-1')}; return !!(w && [...w.content.querySelectorAll('img')].some((i) => i.complete && i.naturalWidth > 0)); })()`, 60);
   await sleep(800);
   scene(tag, 'a room\'s pictures drawn on its open — each KEPT by unit 1 (REAL)', drew, 'no picture drew in the room\'s window');
-  await capture(page, tag, 'tile-kept', '[data-shot="win"]');
+  // r7725 (b): the KEPT picture brought into view before the shot (the frame showed messages only)
+  await page.evaljs(`(() => { const w = ${WIN('fake-poll-room-1')}; const i = w && [...w.content.querySelectorAll('img')].find((x) => x.complete && x.naturalWidth > 0); if (i) i.scrollIntoView({ block: 'center' }); return !!i; })()`);
+  await sleep(300);
+  await shot('tile-kept', '[data-shot="win"]');
   await closeAllWindows(page);
   if (SLACK) {   // the Slack #general's picture drawn on its open — kept by unit 1 (the Slack card's kept line follows its tally)
     await openWin(page, SLACK, 'C0GENERAL');
@@ -1330,7 +1344,7 @@ async function autoPass({ lang, viewport }) {
   }
   const keptLine = await card(page, SLACK) && await waitFor(page, `!!document.querySelector('[data-chan-kept=${JSON.stringify(SLACK)}]')`, 60);
   scene(tag, 'the Slack account\'s card: its KEPT line under the paused one («Attachments kept: N files · X KB», REAL: unit 1\'s tally of the picture kept on its open)', keptLine, 'no kept line on the card');
-  await capture(page, tag, 'card-kept', '[data-shot="card"]', { pad: 4 });
+  await shot('card-kept', '[data-shot="card"]', { pad: 4 });
   await page.close();
   // ── THE PLANTS (between two boots): five «notes» files of the rooms, never fetched, each given a find by unit 1's OWN door ──
   srv.kill('SIGKILL'); await waitDown(); srv = null;
@@ -1363,8 +1377,10 @@ async function autoPass({ lang, viewport }) {
     await sleep(400);
     const said = await tileText(p);
     await sleep(250);
-    scene(tag, `A PLANT (unit 1's own door wrote the find): ${what} — the tile says «${want(p.k)}»`, !!said && said.includes(want(p.k)), `the tile says «${said}»`);
-    await capture(page, tag, name, '[data-shot="win"]');
+    // r7725 (c): the tile of a file its platform no longer offers has NOTHING TO PRESS (no link, no arrow)
+    const quiet = name !== 'tile-gone' ? true : await page.evaljs(`(() => { const w = ${WIN(p.conv)}; const a = w && [...w.content.querySelectorAll('a.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); return !!a && !a.getAttribute('href') && !a.querySelector('.chanmsg-att-dl'); })()`);
+    scene(tag, `A PLANT (unit 1's own door wrote the find): ${what} — the tile says «${want(p.k)}»${name === 'tile-gone' ? ' and has nothing to press (no link, no arrow)' : ''}`, !!said && said.includes(want(p.k)) && quiet, `the tile says «${said}»; nothing to press: ${quiet}`);
+    await shot(name, '[data-shot="win"]');
     if (name === 'tile-over-open') {
       // THE PERSON's OPEN: the tile's own route (what its press asks) — the file lands, the word goes
       // its body READ to its end (the landing completes with the read — the run above read only the status, and the record was not kept yet)
@@ -1379,7 +1395,7 @@ async function autoPass({ lang, viewport }) {
       const after = await tileText(p);
       await sleep(250);
       scene(tag, 'the same file after a person OPENS it (REAL: its route answered, unit 1 kept it) — the word is gone', got === 200 && after !== null && !after.includes(want(p.k)), `the open answered HTTP ${got}; the tile says «${after}»`);
-      await capture(page, tag, 'tile-over-opened', '[data-shot="win"]');
+      await shot('tile-over-opened', '[data-shot="win"]');
     }
     await closeWin(page, p.conv); await sleep(200);
   }
@@ -1393,7 +1409,8 @@ async function autoPass({ lang, viewport }) {
   await sleep(2600);   // the row's focus mark fades (2.4 s)
   const rowVal = await page.evaljs(`(() => { const s = document.querySelector('.settings-row[data-path="channels.attachmentAutoMB"] select'); return s ? s.value : null; })()`);
   scene(tag, 'the size\'s row in Settings: «Fetch attachments by themselves up to», set to 50 MB (REAL)', rowDrawn && String(rowVal) === '50', `the row drew: ${rowDrawn}; its value: ${rowVal}`);
-  await capture(page, tag, 'settings-size-row', '[data-shot="settings"]');
+  await shot('settings-size-row', '[data-shot="settings"]');
+  scene(tag, `the vault's own ask (its second password, after the Slack credential was stored) came ${vaultCame} time(s) and was dismissed by its own press «Later» each time — no picture has it in front`, vaultCame === vaultLater, `came ${vaultCame}, dismissed ${vaultLater}`);
   await page.close();
 }
 

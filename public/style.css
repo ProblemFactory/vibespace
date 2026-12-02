@@ -7596,6 +7596,9 @@ div.chanblk-attribution { white-space: normal; }
 .chanmsg-pic[data-caption]:hover::after { opacity: 1; }
 .chanmsg-att { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text); font-size: 10px; text-decoration: none; }
 .chanmsg-att:hover { border-color: var(--accent); }
+/* B-5ab4 unit 2 (r7725 (c)): a file its platform no longer offers, nothing kept here — nothing to press */
+.chanmsg-att.chanmsg-att-gone { cursor: default; }
+.chanmsg-att.chanmsg-att-gone:hover { border-color: var(--border); }
 .chanmsg-att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .chanmsg-att-size { color: var(--text-dim); white-space: nowrap; }
 /* A FILE is a small card: its type glyph, its name over its size, the download mark */

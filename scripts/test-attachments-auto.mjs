@@ -876,17 +876,17 @@ console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the f
   const VIEWS = [LOW, { mb: 200, paused: { why: 'low' } }, { mb: 200, paused: { why: 'unread' } },
     { mb: 200, paused: null, waiting: { code: 'rate-limited', sec: 12 } }, { mb: 200, waiting: { code: 'backoff', sec: 30 } }, { mb: -1, waiting: { code: 'background-share', sec: 9 } }];
   const en = VIEWS.map((v) => say(v));
-  ok(en[0] === 'Fetching attachments by themselves: paused — the disk is low (4.1 GB free; it pauses below 5 GB)', 'paused under the floor: F1\'s TWO numbers, in r6592\'s own form («4.1 GB free; it pauses below 5 GB»)', en[0]);
-  ok(en[1] === 'Fetching attachments by themselves: paused — the disk is low', 'paused by the open floor\'s refusal (no read in hand): «the disk is low», no number made up', en[1]);
-  ok(en[2] === 'Fetching attachments by themselves: paused — the disk\'s free space could not be read', 'paused with the disk UNREAD (A2): said as unread, never as low', en[2]);
-  ok(en[3] === 'Fetching attachments by themselves: waiting — Lark asked to slow down (12 s)', 'waiting on the vendor\'s «slow down» (A8): its name and its stated seconds', en[3]);
-  ok(en[4] === 'Fetching attachments by themselves: waiting — Lark refused the last fetch; it tries again (30 s)' && en[5] === 'Fetching attachments by themselves: waiting — the background share of Lark\'s minute is spent (9 s)',
+  ok(en[0] === 'Automatic attachment download: paused — the disk is low (4.1 GB free; it pauses below 5 GB)', 'paused under the floor: F1\'s TWO numbers, in r6592\'s own form («4.1 GB free; it pauses below 5 GB»)', en[0]);
+  ok(en[1] === 'Automatic attachment download: paused — the disk is low', 'paused by the open floor\'s refusal (no read in hand): «the disk is low», no number made up', en[1]);
+  ok(en[2] === 'Automatic attachment download: paused — the disk\'s free space could not be read', 'paused with the disk UNREAD (A2): said as unread, never as low', en[2]);
+  ok(en[3] === 'Automatic attachment download: waiting — Lark asked to slow down (12 s)', 'waiting on the vendor\'s «slow down» (A8): its name and its stated seconds', en[3]);
+  ok(en[4] === 'Automatic attachment download: waiting — Lark refused the last fetch; it tries again (30 s)' && en[5] === 'Automatic attachment download: waiting — the background share of Lark\'s minute is spent (9 s)',
     'waiting on the back-off after a refusal, and on the background share of the minute (A8: never ahead of a person\'s open) — each its own words, under «no limit» too', en.slice(4));
   ok([null, undefined, {}, { mb: 200, paused: null, waiting: null, queued: 0 }, { mb: 0, paused: { why: 'low', free: GB, floor: 5 * GB } }, { mb: 200, waiting: { code: 'rate-limited', sec: 0 } }].every((v) => say(v) === ''),
     'said ONLY while held: running, OFF (the size 0), no view, a wait already over — no line');
   for (const [d, name] of [[ZH, 'zh'], [JA, 'ja']]) {
     const out = VIEWS.map((v) => say(v, mkT(d)));
-    ok(out.every((x, i) => x && x !== en[i] && !/Fetching attachments|asked to slow down|could not be read/.test(x)) && out[0].includes('4.1 GB') && out[0].includes('5 GB') && out[3].includes('Lark') && out[3].includes('12'),
+    ok(out.every((x, i) => x && x !== en[i] && !/Automatic attachment download|asked to slow down|could not be read/.test(x)) && out[0].includes('4.1 GB') && out[0].includes('5 GB') && out[3].includes('Lark') && out[3].includes('12'),
       `${name}: each of the six sentences is said in ${name}, its numbers and the vendor's name kept`, out);
   }
   const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
@@ -928,6 +928,10 @@ console.log('⑧ THE CARD\'s KEPT LINE and A TILE\'s «LARGER THAN THE SIZE» (r
   const WIN = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8'), PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
   const tileSays = (txt) => /\n    if \(ks && ks\.gone\) words\.appendChild\([^\n]*\n    const overW = chanCaps\.overSizeText\(ks, \{ t \}\);[^\n]*\n    if \(overW\) words\.appendChild\(el\('span', 'chanmsg-att-size', overW\)\);\n/.test(txt);
   const cardSays = (txt) => /\n    const keptWords = chanCaps\.autoKeptText\(a\.auto, \{ t \}\);[^\n]*\n    if \(keptWords\) \{ const n = noteLine\('chan-sec-note', keptWords\); n\.dataset\.chanKept = a\.id; out\.push\(n\); \}\n/.test(txt);
+  // r7725 (c): a file its platform no longer offers, nothing kept here, is drawn with NOTHING TO PRESS — the branch returns before the arrow
+  const goneQuiet = (txt) => /\n    if \(ks && ks\.gone && !ks\.kept\) \{\n      c\.removeAttribute\('href'\); c\.removeAttribute\('download'\);\n[^\n]*\n[^\n]*\n      return c;\n    \}\n    c\.appendChild\(icon\('download', 12, 'chanmsg-att-dl'\)\);\n/.test(txt);
+  ok(goneQuiet(WIN), 'r7725 (c): a file its platform NO LONGER OFFERS, nothing kept here: its tile has nothing to press — no link, no arrow (a press would only ask the vendor again); its words say why');
+  ok(!goneQuiet(anchored(WIN, "      c.removeAttribute('href'); c.removeAttribute('download');\n", '', 'the gone tile pressable')), 'RED (this tip): a gone tile that keeps its link and arrow is red by its text');
   ok(tileSays(WIN) && cardSays(PANEL), 'the tile says it beside unit 1\'s «no longer served» (the messages answer\'s keptState); the card says the kept line under its held line (the account summary\'s auto.kept)');
   ok(!tileSays(anchored(WIN, "    if (overW) words.appendChild(el('span', 'chanmsg-att-size', overW));\n", '', 'the release: the tile says nothing')) && !cardSays(anchored(PANEL, "    if (keptWords) { const n = noteLine('chan-sec-note', keptWords); n.dataset.chanKept = a.id; out.push(n); }\n", '', 'the release: no kept line')),
     'RED (the release\'s road): a tile that says nothing of the size (the person learns it only by opening) and a card with no kept line are red');

@@ -1767,15 +1767,15 @@ function autoFetchText(auto, { t = defaultT, vendor = '' } = {}) {
   const p = a.paused && typeof a.paused === 'object' ? a.paused : null;
   if (p && p.why === 'low') {
     const free = num(p.free), floor = num(p.floor);
-    return free !== null && floor > 0 ? t('Fetching attachments by themselves: paused — the disk is low ({free} free; it pauses below {floor})', { free: gb(free), floor: gb(floor) })
-      : t('Fetching attachments by themselves: paused — the disk is low');
+    return free !== null && floor > 0 ? t('Automatic attachment download: paused — the disk is low ({free} free; it pauses below {floor})', { free: gb(free), floor: gb(floor) })
+      : t('Automatic attachment download: paused — the disk is low');
   }
-  if (p && p.why === 'unread') return t('Fetching attachments by themselves: paused — the disk\'s free space could not be read');
+  if (p && p.why === 'unread') return t('Automatic attachment download: paused — the disk\'s free space could not be read');
   const w = a.waiting && typeof a.waiting === 'object' ? a.waiting : null, n = w ? num(w.sec) : null;
   if (!w || !(n > 0)) return '';
-  if (w.code === 'rate-limited') return t('Fetching attachments by themselves: waiting — {vendor} asked to slow down ({n} s)', { vendor, n });
-  if (w.code === 'backoff') return t('Fetching attachments by themselves: waiting — {vendor} refused the last fetch; it tries again ({n} s)', { vendor, n });
-  return t('Fetching attachments by themselves: waiting — the background share of {vendor}\'s minute is spent ({n} s)', { vendor, n });
+  if (w.code === 'rate-limited') return t('Automatic attachment download: waiting — {vendor} asked to slow down ({n} s)', { vendor, n });
+  if (w.code === 'backoff') return t('Automatic attachment download: waiting — {vendor} refused the last fetch; it tries again ({n} s)', { vendor, n });
+  return t('Automatic attachment download: waiting — the background share of {vendor}\'s minute is spent ({n} s)', { vendor, n });
 }
 /** B-5ab4 part B unit 2 (lane bl-vault; r6592's picture): the ACCOUNT CARD's kept line — «Attachments kept: 1,234 files · 3.2 GB» — from
  *  the engine's autoView(account).kept (unit 1's tally, read off the loop); '' before the first count or with nothing kept. */

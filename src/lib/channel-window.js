@@ -373,6 +373,14 @@ function attachmentNode(rec, a, base) {
     const overW = chanCaps.overSizeText(ks, { t });   // unit 2 (lane bl-vault): found larger than the size fetched by itself — fetched when opened
     if (overW) words.appendChild(el('span', 'chanmsg-att-size', overW));
     c.appendChild(words);
+    // B-5ab4 unit 2 (主开发 r7725 (c)): a file its platform NO LONGER OFFERS and nothing kept here is drawn with NOTHING TO PRESS — no
+    // link, no arrow (a press would only ask the vendor again for what it no longer serves); its words say why
+    if (ks && ks.gone && !ks.kept) {
+      c.removeAttribute('href'); c.removeAttribute('download');
+      c.classList.add('chanmsg-att-gone'); c.setAttribute('aria-disabled', 'true');
+      c.title = t('No longer served by its platform');
+      return c;
+    }
     c.appendChild(icon('download', 12, 'chanmsg-att-dl'));
     c.title = t('Download {name} — it is saved, never opened here', { name: a.name || t('attachment') });
     // lane outbox-attachment-preview: a file the viewer draws OPENS on a click — the ONE door the draft's rows use
