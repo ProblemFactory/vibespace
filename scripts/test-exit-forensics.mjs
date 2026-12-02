@@ -649,7 +649,9 @@ if (!HAS_DTACH || !fs.existsSync('/proc/self/cmdline')) {
     fs.writeFileSync(path.join(BUF, idN + '-c.json'), JSON.stringify({ pid: process.pid }));
     const bl = await teardownAsync(makeEngine(M.write('src/server/session-stdout.js', byPid, 'bypid')), idN + '-c');
     ok(verdictOf(bl.endsWith(' wrapper=running socket=none')), 'control (pid identity): a copy that trusts a bare live pid waits on a stranger and names it "running"', bl);
-    const noOwn = editAnchor(stdoutSrc2, '    if (activeSessions.get(id) !== session) return;\n', '', "src/server/session-stdout.js");
+    // the teardown's OWN re-check, told apart by the comment above it at the head of finishTeardown (the re-attach ladder's endGone
+    // opens with the same line since 654523e20): the anchor stands once, the cut removes that one line (2.369.429 proof, 主开发 r7446)
+    const noOwn = editAnchor(stdoutSrc2, '    // session and unlinks its files itself) or a replacement owns it now.\n    if (activeSessions.get(id) !== session) return;\n', '    // session and unlinks its files itself) or a replacement owns it now.\n', "src/server/session-stdout.js");
     ok(noOwn !== stdoutSrc2, 'control (ownership): the patch applies');
     const k2 = await runWrapper('chat', CHAT);
     const kp2 = teardownAsync(makeEngine(M.write('src/server/session-stdout.js', noOwn, 'noown')), k2.id, { waitMs: 800 });
