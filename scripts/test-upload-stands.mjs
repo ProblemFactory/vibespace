@@ -226,7 +226,7 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   const w = wordsOf(ASK_SRC), wr = wordsOf(ALWAYS_MANY);
   const OPS_TEXT = src('src/lib/file-explorer-ops.js');
   ok(w.one === '«a.txt» already exists here. Overwrite existing item(s)?' && w.two === '«a.txt», «b.txt» already exist here. Overwrite existing item(s)?' && w.np === 'Not pasted (already here): «a.txt»' && wr.one.includes('already exist here')
-    && OPS_TEXT.includes('if (!overwriteAll) { declined.push(base); continue; }') && OPS_TEXT.includes("const declinedWords = declined.length ? notPastedWords(declined) : '';") && OPS_TEXT.includes("if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords") && !OPS_TEXT.includes('if (!overwriteAll) { failed++; continue; }')   // stale-pins: kept (an absence check: a Cancel is no failure)
+    && OPS_TEXT.includes("if (!overwriteAll) { declined.push(dest.split('/').pop()); continue; }") && OPS_TEXT.includes("const declinedWords = declined.length ? notPastedWords(declined) : '';") && OPS_TEXT.includes("if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords") && !OPS_TEXT.includes('if (!overwriteAll) { failed++; continue; }')   // stale-pins: kept (an absence check: a Cancel is no failure)
     && OPS_TEXT.includes("message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : '')") && OPS_TEXT.includes("const folder = (clip.dirs || []).includes(src);"),
     `⑬b one name: «${w.one}»; two: «${w.two}»; a paste's Cancel: «${w.np}» — RED (one wording for one and many): «${wr.one}»; (text pins) a paste's Cancel is left out and said, never counted a failure; one wording on every road, the folder sentence only for a folder`, { w, wr });
 }
@@ -238,7 +238,7 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
 // a Cut back into its own folder. One item takes the singular (r7042 «Pasted 1 item»; the empty place's «Paste 1 item», a Copy's and
 // a Cut's toast); a Copy or a Cut tells the bar (its ⋯ comes in the regular class)
 {
-  const intoOf = (text) => { const ctx = vm.createContext({ t: (k, p) => k.replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`)), listNames: PLAN.listNames }); vm.runInContext(askCode(text) + '\nglobalThis.__in = pasteIntoWords; globalThis.__mc = middleCut;', ctx); const long = 'a'.repeat(30) + '-the-middle-' + 'z'.repeat(30); return { one: ctx.__in(1, 'proj'), many: ctx.__in(3, 'proj'), long: ctx.__in(2, long), cut: ctx.__mc(long), emo: ctx.__mc('\u{1F4C1}'.repeat(40)), flag: ctx.__mc(FLAG.repeat(40)) }; };
+  const intoOf = (text) => { const ctx = vm.createContext({ t: (k, p) => k.replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`)), listNames: PLAN.listNames }); vm.runInContext(askCode(text) + '\nglobalThis.__in = pasteIntoWords; globalThis.__mc = middleCut;', ctx); const long = 'a'.repeat(30) + '-the-middle-' + 'z'.repeat(30); return { one: ctx.__in(1, 'proj'), many: ctx.__in(3, 'proj'), long: ctx.__in(2, long), cut: ctx.__mc(long), emo: ctx.__mc('\u{1F4C1}'.repeat(40)), flag: ctx.__mc(FLAG.repeat(40)), onMachine: ctx.__in(1, 'proj', 'mac-studio'), manyOnMachine: ctx.__in(2, 'proj', 'mac-studio') }; };
   const FLAG = '\u{1F1EF}\u{1F1F5}';   // one flag: two code points, one character to a person
   const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
   const NO_CUT = anchored(ASK_SRC, "  if (a.length <= max) return a.join('');", "  return a.join('');", 'a long name never cut');
@@ -246,7 +246,7 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   const BY_UNITS = anchored(ASK_SRC, A_LINE, "  const s = String(name || ''), a = s.split('');", 'a name cut by UTF-16 units');
   const BY_POINTS = anchored(ASK_SRC, A_LINE, "  const s = String(name || ''), a = Array.from(s);", 'a name cut by code points');
   const p = intoOf(ASK_SRC), pr = intoOf(NO_CUT), pu = intoOf(BY_UNITS), pp = intoOf(BY_POINTS);
-  ok(p.one === 'Paste 1 item into «proj»' && p.many === 'Paste 3 items into «proj»' && p.cut.length === 32 && p.cut.includes('…') && p.cut.startsWith('aaaa') && p.cut.endsWith('zzzz') && p.long.includes(p.cut) && pr.cut.length > 32
+  ok(p.one === 'Paste 1 item into «proj»' && p.onMachine === 'Paste 1 item into «proj» on mac-studio' && p.manyOnMachine === 'Paste 2 items into «proj» on mac-studio' && p.many === 'Paste 3 items into «proj»' && p.cut.length === 32 && p.cut.includes('…') && p.cut.startsWith('aaaa') && p.cut.endsWith('zzzz') && p.long.includes(p.cut) && pr.cut.length > 32
     && Array.from(p.emo).length === 32 && !LONE.test(p.emo) && LONE.test(pu.emo) && p.flag === FLAG.repeat(16) + '…' + FLAG.repeat(15) && pp.flag !== p.flag,
     `⑬c one item: «${p.one}»; three: «${p.many}»; a long folder: «${p.long}» (cut to ${p.cut.length}); forty emoji cut to ${Array.from(p.emo).length} characters, no half pair; forty flags cut to 16 + 15 whole flags — RED: never cut (${pr.cut.length} characters); cut by UTF-16 units (a half pair: ${LONE.test(pu.emo)}); cut by code points (a flag split: ${pp.flag !== p.flag})`, { p, pr, pu, pp });
   const OPS2 = src('src/lib/file-explorer-ops.js');
@@ -279,7 +279,8 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   const L = (x) => (x && x.label) || x;
   ok(!!realHere && L(o.copy) === '2@proj' && Object.isFrozen(o.copy.here) && o.copy.here.dir === '/w/proj' && o.copy.clip && o.copy.clip.paths.length === 2 && o.none === null && o.unshown === null && o.cutHome === null && L(o.cutElse) === '1@other' && L(o.cutOtherHost) === '1@proj' && L(o.copyHome) === '1@proj' && L(o.root) === '1@/'
     && L(r1.unshown) === '1@/' && L(r2.cutHome) === '0@proj'
-    && L(o.cutPartHome) === '2@proj' && L(o.remote) === '1@proj@mac-studio' && o.named && Object.isFrozen(o.named.here) && JSON.stringify(o.named.here.names) === JSON.stringify(['a.txt', 'a (copy).txt']) && Object.isFrozen(o.named.here.names) && o.movedAway === null,
+    && L(o.cutPartHome) === '2@proj' && L(o.remote) === '1@proj@mac-studio' && o.named && Object.isFrozen(o.named.here) && JSON.stringify(o.named.here.names) === JSON.stringify(['a.txt', 'a (copy).txt']) && Object.isFrozen(o.named.here.names) && o.movedAway === null && o.cutPartHome.n === 2
+    && OPS2.includes('    const offer = this.pasteOffer();   // r7421 (4): the empty place reads the same offer') && OPS2.includes("action: () => this._paste(offer.here, offer.clip) });"),
     `⑬c the offer: a copy of two into proj → «${L(o.copy)}», its folder and its clipboard frozen (${o.copy && Object.isFrozen(o.copy.here)}, ${o.copy && o.copy.clip && o.copy.clip.paths.length} items); no clipboard → ${o.none}; no folder shown yet → ${o.unshown}; a Cut back into its own folder → ${o.cutHome} (elsewhere «${L(o.cutElse)}», from another machine «${L(o.cutOtherHost)}», a Copy there «${L(o.copyHome)}»); the root «${L(o.root)}» — RED: without the shown-folder line a failed window offers «${L(r1.unshown)}»; without the Cut line its own folder is offered («${L(r2.cutHome)}») — r7421: a Cut partly home says what will move («${L(o.cutPartHome)}»); another machine's folder names it («${L(o.remote)}»); the folder's names kept with the offer, frozen; a Cut another door already moved is not offered (${o.movedAway})`, { o, r1, r2 });
   const TB = src('src/lib/trailing-bar.js');
   const at = (k) => OPS2.indexOf(k);
@@ -291,7 +292,7 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
     && OPS2.includes("    if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }")
     && OPS2.includes("if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }")
     && OPS2.includes("const pastedWords = done === 1 ? t('Pasted 1 item') : t('Pasted {n} items', { n: done });")
-    && OPS2.includes("label: clip.paths.length === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: clip.paths.length })")
+    && OPS2.includes("label: offer.n === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: offer.n })")
     && OPS2.includes("(paths.length === 1 ? t('Cut 1 item') : t('Cut {n} items', { n: paths.length }))") && OPS2.includes("(paths.length === 1 ? t('Copied 1 item') : t('Copied {n} items', { n: paths.length }))")
     && OPS2.includes("new CustomEvent('vs-file-clipboard')") && OPS2.split('clipboardMoved();').length - 1 === 2 && TB.includes("window.addEventListener('vs-file-clipboard', () => update());"),
     '⑬c (text pins) the row menus offer it right after Cut and Cut (n), only with a clipboard, and paste the offer\'s frozen folder and clipboard; no door pastes before a folder is shown (said, never the root); a Cut\'s end clears only its own clipboard; one item takes the singular (Pasted / the empty place\'s Paste / Copied / Cut); a Copy and a Cut\'s paste tell the bar');
@@ -369,12 +370,12 @@ ok(JSON.stringify(w19.flags) === JSON.stringify(want19) && /EIO/.test(String(w19
 console.log('⑳ the path bar a person types in (r7420 (3))');
 {
   const FE20 = src('src/lib/file-explorer.js');
-  const drawOf = (text) => { const i = text.indexOf('  _drawPath(p) {'); const j = i < 0 ? -1 : text.indexOf('\n  }\n', i); return i < 0 || j < 0 ? null : (doc) => vm.runInContext('(function ' + text.slice(i + 2, j + 4) + ')', vm.createContext({ document: doc })); };
+  const drawOf = (text) => { const i = text.indexOf('  _drawPath(p, attended = false) {'); const j = i < 0 ? -1 : text.indexOf('\n  }\n', i); return i < 0 || j < 0 ? null : (doc) => vm.runInContext('(function ' + text.slice(i + 2, j + 4) + ')', vm.createContext({ document: doc })); };
   // a stand-in explorer over the field's own state: where the folder is, what the field holds, whether it holds the focus
-  const land = (draw, { at, value, drawn, focused, to }) => {
+  const land = (draw, { at, value, drawn, focused, to, committed = false, attended = false }) => {
     const pathInput = { value }; const doc = { activeElement: focused ? pathInput : null };
-    const fn = draw(doc); const ex = { currentPath: at, pathInput, _pathDrawn: drawn };
-    fn.call(ex, to); return pathInput.value;
+    const fn = draw(doc); const ex = { currentPath: at, pathInput, _pathDrawn: drawn, _pathCommitted: committed };
+    fn.call(ex, to, attended); return pathInput.value;
   };
   const scenes20 = (draw) => draw ? {
     typingFocused: land(draw, { at: '/w', value: 'payments', drawn: '/w', focused: true, to: '/w' }),        // a copy's refresh lands while the person types
@@ -383,14 +384,17 @@ console.log('⑳ the path bar a person types in (r7420 (3))');
     idle: land(draw, { at: '/w', value: '/w/old', drawn: '/w/old', focused: false, to: '/w' }),             // no person's text: the landing draws
     ownEnter: land(draw, { at: '/w', value: 'payments', drawn: '/w', focused: true, to: '/w/payments' }),   // the person's own Enter lands elsewhere: drawn
     first: land(draw, { at: null, value: '', drawn: '', focused: false, to: '/w' }),                        // the window's first folder
+    committed: land(draw, { at: '/w', value: 'payments', drawn: '/w', focused: true, to: '/w', committed: true }),   // the person pressed Enter (a newer refresh superseded its listing): the bar says the list
+    ownRefresh: land(draw, { at: '/w', value: '/w/paym', drawn: '/w', focused: false, to: '/w', attended: true }),   // the person's own ↻ heals a stale bar
   } : null;
   const g20 = scenes20(drawOf(FE20));
-  const RELEASE20 = anchored(FE20, "    if (!typing) { this.pathInput.value = p; this._pathDrawn = p; }", "    { this.pathInput.value = p; this._pathDrawn = p; }", 'the release: every landing draws the path bar');
+  const RELEASE20 = anchored(FE20, "    if (!typing) { this.pathInput.value = p; this._pathDrawn = p; this._pathCommitted = false; }", "    { this.pathInput.value = p; this._pathDrawn = p; this._pathCommitted = false; }", 'the release: every landing draws the path bar');
   const r20 = scenes20(drawOf(RELEASE20));
-  ok(!!g20 && FE20.includes('      this._drawPath(data.path); this.currentPath = data.path; this.items = data.items;')
-    && g20.typingFocused === 'payments' && g20.typedLeft === 'paym' && g20.focusedSame === '/w' && g20.idle === '/w' && g20.ownEnter === '/w/payments' && g20.first === '/w'
+  ok(!!g20 && FE20.includes('      this._drawPath(data.path, attended); this.currentPath = data.path; this.items = data.items;')
+    && FE20.includes("      onCommit: (info) => { this._pathCommitted = true; ") && FE20.includes("    this.pathInput.addEventListener('input', () => { this._pathCommitted = false; });")
+    && g20.typingFocused === 'payments' && g20.typedLeft === 'paym' && g20.focusedSame === '/w' && g20.idle === '/w' && g20.ownEnter === '/w/payments' && g20.first === '/w' && g20.committed === '/w' && g20.ownRefresh === '/w'
     && !!r20 && r20.typingFocused === '/w' && r20.typedLeft === '/w',
-    `⑳ a refresh of the folder on show never writes into the path bar a person types in (focused: «${g20 && g20.typingFocused}»; left with their text: «${g20 && g20.typedLeft}»); no person's text ⇒ drawn; the person's own Enter elsewhere ⇒ drawn («${g20 && g20.ownEnter}»); every landing goes through it — RED (the release's landing, a copy): the typed path wiped («${r20 && r20.typingFocused}»)`, { g20, r20 });
+    `⑳ a refresh of the folder on show never writes into the path bar a person types in (focused: «${g20 && g20.typingFocused}»; left with their text: «${g20 && g20.typedLeft}»); no person's text ⇒ drawn; the person's own Enter elsewhere ⇒ drawn («${g20 && g20.ownEnter}»); text the person COMMITTED ⇒ drawn («${g20 && g20.committed}»), the person's own ↻ heals a stale bar («${g20 && g20.ownRefresh}»); every landing goes through it — RED (the release's landing, a copy): the typed path wiped («${r20 && r20.typingFocused}»)`, { g20, r20 });
 }
 
 console.log('㉑ the paste run for real (r7421)');
@@ -431,6 +435,12 @@ console.log('㉑ the paste run for real (r7421)');
   const b21r = await runPaste(anchored(OPS21, "    if (clip.op === 'cut' && CUT_DONE.has(clip)) { showToast(t('Nothing was pasted: these items were already moved')); return; }", '', 'the release: no such line'), { clipNow: null, at: hereOf('/w/b'), clip: CUTB, done: new WeakSet([CUTB]), answers: [{ status: 404, json: { error: 'no longer there' } }] });
   ok(!!b21 && b21.posted.length === 0 && b21.toasts.length === 1 && b21.toasts[0] === 'Nothing was pasted: these items were already moved' && b21.refreshes === 0 && !!b21r && b21r.posted.length === 1 && /failed/.test(b21r.toasts.join()),
     `㉑b a Cut another door already moved, pressed from an offer drawn before: «${b21 && b21.toasts[0]}», nothing sent — RED (the release, a copy): sent again, «${b21r && b21r.toasts[0]}»`, { b21, b21r });
+  // (b2) a Cut that moved only PART of its items is not marked moved (its other items are still where they were)
+  const CUTP = { op: 'cut', paths: ['/w/a/p1.txt', '/w/a/p2.txt'], host: '' };
+  const runPart = (text) => runPaste(text, { clipNow: CUTP, at: hereOf('/w/b'), clip: CUTP, answers: [{ status: 200, json: {} }, { status: 404, json: { error: 'no longer there' } }] });
+  const p21 = await runPart(OPS21), p21r = await runPart(anchored(OPS21, "    if (clip.op === 'cut' && done && !failed && !declined.length) CUT_DONE.add(clip);", "    if (clip.op === 'cut' && done) CUT_DONE.add(clip);", 'any moved item marks the Cut'));   // stale-pins: kept (the red restores the follow's first line)
+  ok(!!p21 && !p21.done.has(CUTP) && p21.posted.length === 2 && !!p21r && p21r.done.has(CUTP),
+    `㉑b2 a Cut that moved one item of two (the other failed) is NOT marked moved — an offer drawn before still pastes, never «already moved» — RED (any moved item marks it, a copy): marked`, { p21: p21 && p21.toasts, p21r: p21r && p21r.toasts });
   // (c) a copy into its own folder, the window moved since the draw: the name from the OFFER's names; the question names THAT file
   const COPYC = { op: 'copy', paths: ['/w/p/x.txt'], host: '' };
   const hereC = hereOf('/w/p', ['x.txt', 'x (copy).txt']);
@@ -438,9 +448,9 @@ console.log('㉑ the paste run for real (r7421)');
   const c21 = await runC(OPS21);
   const c21n = await runC(anchored(OPS21, "    const names = new Set(here && Array.isArray(here.names) ? here.names : (this.items || []).map(i => i.name));", '    const names = new Set(this.items.map(i => i.name));', 'the release: the live listing\'s names'));   // stale-pins: kept (the red restores the release's line)
   const c21q = await runC(anchored(OPS21, "message: standsWords([dest.split('/').pop()])", 'message: standsWords([base])', 'the release: the question names the source'));   // stale-pins: kept (the red restores the release's line)
-  ok(!!c21 && c21.posted[0] === '/w/p/x (copy 2).txt' && c21.asked[0] && c21.asked[0].startsWith('STANDS:x (copy 2).txt') && JSON.stringify(c21.toasts) === JSON.stringify(['NOT:x.txt'])
+  ok(!!c21 && c21.posted[0] === '/w/p/x (copy 2).txt' && c21.asked[0] && c21.asked[0].startsWith('STANDS:x (copy 2).txt') && JSON.stringify(c21.toasts) === JSON.stringify(['NOT:x (copy 2).txt'])
     && !!c21n && c21n.posted[0] === '/w/p/x (copy).txt' && !!c21q && c21q.asked[0] && c21q.asked[0].startsWith('STANDS:x.txt'),
-    `㉑c a copy into its OWN frozen folder after the window moved: its name from the offer's names (${c21 && c21.posted[0]}), the question names THAT file (${c21 && c21.asked[0]}), a Cancel left it out — REDs (copies): the live listing's name collides (${c21n && c21n.posted[0]}); the question names the source (${c21q && c21q.asked[0]})`, { c21, c21n, c21q });
+    `㉑c a copy into its OWN frozen folder after the window moved: its name from the offer's names (${c21 && c21.posted[0]}), the question names THAT file (${c21 && c21.asked[0]}), a Cancel left it out and says THAT name (${c21 && c21.toasts[0]}) — REDs (copies): the live listing's name collides (${c21n && c21n.posted[0]}); the question names the source (${c21q && c21q.asked[0]})`, { c21, c21n, c21q });
   // (d) a Copy tells the bar (its ⋯ judges again: trailing-bar.js listens)
   const cs = objMethod(OPS21, '_clipboardSet(op)');
   let told = 0; const exD = { _selection: new Set(['a.txt']), currentPath: '/w', items: [], app: { _fileClipboard: null }, _host: '', _applySelectionClasses: () => { } };

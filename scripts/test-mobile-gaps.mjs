@@ -1272,7 +1272,7 @@ try {
 // each scene prints whether it was formed. The tab group with a Terminal on show is NOT formed here (the camera walks that one).
 if (process.env.VS_UI_SHOTS_DIR) {
   console.log('the paste door\'s pictures (a shots run)');
-  const PICS = path.join(process.env.VS_UI_SHOTS_DIR, 'paste-door'); fs.mkdirSync(PICS, { recursive: true });
+  const PICS = path.join(process.env.VS_UI_SHOTS_DIR, 'paste-door');
   const formed = [];
   const say = (name, isFormed, why = '') => { formed.push(`${name}: ${isFormed ? 'formed' : 'NOT formed'}${why ? ' — ' + why : ''}`); };
   const snap = async (pg, file) => { try { await pg.front?.(); const r = await pg.cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PICS, file), Buffer.from(r.data, 'base64')); return true; } catch { return false; } };
@@ -1280,6 +1280,7 @@ if (process.env.VS_UI_SHOTS_DIR) {
   const menuWords = (pg) => pg.evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((el) => el.textContent.trim())`);
   const menuAway = (pg) => pg.evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); true`);
   try {
+    fs.mkdirSync(PICS, { recursive: true });   // inside the pass's own guard: a folder that cannot be made is a scene not formed, never the suite's end
     const H = await evalJs('app._localHome');
     const LOOK = H + '/look', DROP = H + '/drop', LONGD = H + '/a-folder-with-a-really-long-name-for-the-middle-cut-2026';
     for (const d of [LOOK, DROP, LONGD]) fs.mkdirSync(d, { recursive: true });
@@ -1335,15 +1336,20 @@ if (process.env.VS_UI_SHOTS_DIR) {
     await dp.cdp('Runtime.enable'); await dp.cdp('Page.enable');
     await dp.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await dp.cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-    const rightClick = async (selector) => { const pt = await dp.evalJs(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2 }; })()`); if (!pt) return false;
-      await dp.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y }); await dp.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'right', clickCount: 1 }); await dp.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'right', clickCount: 1 }); await sleep(300); return true; };
+    // the menu's own event, dispatched on the element (said as such in the line: a picture of the menu a right-click opens — no press
+    // by coordinates outside THE still door, test-still-press)
+    const rightClick = async (selector) => { const ok1 = await dp.evalJs(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + Math.min(40, r.width / 2), clientY: r.top + r.height / 2 })); return true; })()`); await sleep(300); return !!ok1; };
     // a row of the window ON SHOW (another Files window restored behind it is never the one pressed)
     const markRow = (tag) => dp.evalJs(`(() => { document.querySelectorAll('[data-pic]').forEach((x) => x.removeAttribute('data-pic')); const w = app.wm.windows.get(app.wm.activeWindowId); const r = w && w.element && w.element.querySelector('.file-item[data-is-dir="false"]'); if (!r) return false; r.setAttribute('data-pic', ${JSON.stringify(tag)}); return true; })()`);
     for (const [lang, pick] of [['en', 'r04.txt'], ['zh', 'r05.txt']]) {
       await dp.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` });
       await dp.cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await dp.waitApp(); await sleep(1500);
-      await dp.evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); if (w) app.wm.focusWindow(w.id); else app.openFileExplorer(${JSON.stringify(LOOK)}); return true; })()`);
-      await dp.waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000);
+      // a Files window of its own, alone in front: the layout this page restored (every window the suite opened) is minimized — the
+      // picture shows the menus, never a pile of windows over them
+      const before = await dp.evalJs(`app.wm.windows.size`);
+      await dp.evalJs(`(app.openFileExplorer(${JSON.stringify(LOOK)}), true)`);
+      await dp.waitFor(`app.wm.windows.size > ${before} && app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000);
+      await dp.evalJs(`(() => { const fid = app.wm.activeWindowId; for (const w of [...app.wm.windows.values()]) if (w.id !== fid && !w.isMinimized) { try { app.wm.minimize(w.id); } catch { } } app.wm.focusWindow(fid); return true; })()`); await sleep(400);
       await copyOne(dp, pick); await goTo(dp, DROP);
       await dp.waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 14`, 8000);
       const want = await dp.evalJs(`${EXW}.pasteOffer()?.label || null`);

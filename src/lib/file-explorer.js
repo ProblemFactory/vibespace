@@ -82,6 +82,8 @@ class FileExplorer {
     this._refreshHostOptions();
     this.pathInput = document.createElement('input'); this.pathInput.className = 'file-path-input';
     this._pathDrawn = '';   // what a navigation's landing last drew in the path bar (r7420 (3): _drawPath)
+    this._pathCommitted = false;   // the person's text was committed (Enter, a pick, leaving the field): no longer «typing»
+    this.pathInput.addEventListener('input', () => { this._pathCommitted = false; });   // a key the person types: typing again
     this._setupPathAutocomplete();
     const btnRefresh = this._btn('\u21BB', t('Refresh')); btnRefresh.onclick = () => this.refresh({ attended: true });   // THE door a person presses (B-23e5 r316)
 
@@ -756,7 +758,7 @@ class FileExplorer {
         throw Object.assign(new Error(fsErrorText(data)), { agentOld: isAgentOld(data.code) }); // verify-r2: a refusal in the reader's language; B-bd27 X1: an old agent's refusal keeps its door
       }
       if (this.currentPath !== data.path) { this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode(); }
-      this._drawPath(data.path); this.currentPath = data.path; this.items = data.items;
+      this._drawPath(data.path, attended); this.currentPath = data.path; this.items = data.items;
       this.winInfo._explorerPath = data.path; // for layout persistence
       if (this.winInfo._openSpec) { this.winInfo._openSpec.path = data.path; this.winInfo._openSpec.host = this._host || undefined; }
       const hostName = this._host ? (this._hostSelect.selectedOptions[0]?.textContent || this._host) : '';
@@ -1125,10 +1127,12 @@ class FileExplorer {
 
   /** 主开发 r7420 (3): a landing draws the path bar — EXCEPT a refresh of the folder on show while a person is typing in it (the
    *  field holds the focus, or holds text the person changed since the last draw): a finished copy's or upload's refresh, a
-   *  mount's, never wipes a typed path. A navigation to another folder (the person's own Enter, a row, a crumb) draws as always */
-  _drawPath(p) {
-    const typing = p === this.currentPath && (document.activeElement === this.pathInput || this.pathInput.value !== this._pathDrawn);
-    if (!typing) { this.pathInput.value = p; this._pathDrawn = p; }
+   *  mount's, never wipes a typed path. A navigation to another folder (the person's own Enter, a row, a crumb) draws as always;
+   *  so does a landing after the person COMMITTED their text (Enter, a pick, leaving the field — the list it shows is then what
+   *  the bar says) and the person's own ↻ (`attended`) */
+  _drawPath(p, attended = false) {
+    const typing = p === this.currentPath && !attended && !this._pathCommitted && (document.activeElement === this.pathInput || this.pathInput.value !== this._pathDrawn);
+    if (!typing) { this.pathInput.value = p; this._pathDrawn = p; this._pathCommitted = false; }
   }
 
   navigateUp({ attended = false } = {}) { this.navigate(this.currentPath.replace(/\/[^/]+\/?$/, '') || '/', { attended }); }   // B-23e5: the Up press passes attended
@@ -1257,7 +1261,8 @@ class FileExplorer {
       host: () => this._host || null, kind: 'folder', create: 'never', picker: false, id: 'file-explorer-path', personOnly: true,   // B-b589: leaving it navigates: only a person's text
       bases: () => (this.currentPath ? [{ path: this.currentPath, label: t('this folder') }] : []),
       // B-23e5: the field's Enter and a picked row are a person's press (marked); leaving the field (blur) and an api set are not
-      onCommit: (info) => { if (info && info.path && info.path !== this.currentPath) this.navigate(info.path, { attended: info.how === 'enter' || info.how === 'pick' }); },
+      // r7420 (3): committed text (Enter, a pick, leaving the field) is no longer «typing» — _drawPath reads _pathCommitted
+      onCommit: (info) => { this._pathCommitted = true; if (info && info.path && info.path !== this.currentPath) this.navigate(info.path, { attended: info.how === 'enter' || info.how === 'pick' }); },
     });
   }
 

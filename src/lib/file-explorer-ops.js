@@ -283,7 +283,8 @@ export function installExplorerOps(FileExplorer) {
     _showBackgroundMenu(x, y) {
     const clip = this.app._fileClipboard;
     const items = [];
-    if (clip?.paths?.length) items.push({ label: clip.paths.length === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: clip.paths.length }), action: () => this._paste() });   // one item takes the singular (the entry's words otherwise as they were, r7003)
+    const offer = this.pasteOffer();   // r7421 (4): the empty place reads the same offer — the count that WILL move, frozen at the draw, none for a Cut all home
+    if (offer) items.push({ label: offer.n === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: offer.n }), action: () => this._paste(offer.here, offer.clip) });   // one item takes the singular (the entry's words otherwise as they were, r7003)
     items.push({ label: t('New File'), action: () => this.createFile() });
     items.push({ label: t('Open Terminal Here'), action: () => this.app.openShellTerminal(this.currentPath, { hostId: this._host || undefined }) });
     items.push({ label: t('New Folder'), action: () => this.createDir() });
@@ -377,13 +378,14 @@ export function installExplorerOps(FileExplorer) {
     if (!this.currentPath) return null;
     if (clip.op === 'cut' && CUT_DONE.has(clip)) return null;   // r7421 (4): already moved by another door
     // r7421 (2): the folder's names kept WITH the offer — a «(copy)» name is chosen from the folder the entry named, never the listing on show at the press
-    const here = Object.freeze({ ...this._here(), names: Object.freeze((this.items || []).map((i) => i && i.name).filter(Boolean)) });
+    const atDraw = this.items || []; let names = null;   // the listing ON SHOW at the draw (a navigation replaces this.items, never edits it): named only when a «(copy)» name is chosen
+    const here = Object.freeze({ ...this._here(), get names() { return names || (names = Object.freeze(atDraw.map((i) => i && i.name).filter(Boolean))); } });
     // r7421 (4): the count is what WILL move — a Cut's items already in this very folder stay where they are
     const moves = clip.op === 'cut' && (clip.host || '') === here.host ? clip.paths.filter((src) => here.path(String(src).split('/').pop()) !== src).length : clip.paths.length;
     if (!moves) return null;
     const folder = String(this.currentPath).split('/').filter(Boolean).pop() || '/';
     const machine = here.host ? ((this._hostNames && this._hostNames[here.host]) || here.host) : null;   // r7421 (3): another machine's folder says which
-    return { label: pasteIntoWords(moves, folder, machine), here, clip };
+    return { label: pasteIntoWords(moves, folder, machine), n: moves, here, clip };
   },
 
     _clipboardSet(op) {
@@ -457,13 +459,13 @@ export function installExplorerOps(FileExplorer) {
           const folder = (clip.dirs || []).includes(src);
           overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : ''), confirmText: t('Overwrite'), danger: true });
         }
-        if (!overwriteAll) { declined.push(base); continue; }   // the person's own Cancel: left out and said so, never a failure
+        if (!overwriteAll) { declined.push(dest.split('/').pop()); continue; }   // r7421 (2): the Cancel names the file the question named   // the person's own Cancel: left out and said so, never a failure
         out = await attempt(true);
       }
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
       if (out.ok) { done++; } else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \d+ of \d+ in /.test(out.error))) said.push(out.error); }   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
-    if (clip.op === 'cut' && done) CUT_DONE.add(clip);   // r7421 (4)
+    if (clip.op === 'cut' && done && !failed && !declined.length) CUT_DONE.add(clip);   // r7421 (4): only a Cut whose every item moved
     if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
