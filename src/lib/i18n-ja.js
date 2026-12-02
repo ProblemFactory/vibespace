@@ -17995,4 +17995,13 @@ export default {
   "Started on {member}: its limit has lifted since its last reading (not read since).": "{member} で開始しました：前回の読み取りの後に上限が解除されています（その後は未読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.": "{pool} のすべてのアカウントが {group} の上限です。{member} で開始しました：その上限が最初に解除されます（{time}）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.": "{pool} のすべてのアカウントが上限です。{member} で開始しました：その上限が最初に解除されます（{time}）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.": "新しい会話は {login} アカウントのうち残りが最も多いものから始まります。各会話は始まったアカウントに留まります。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "starts each conversation on the account with the most room": "各会話を残りが最も多いアカウントで始めます",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "no account of the pool is signed in — it can start no conversation": "プールにサインイン済みのアカウントがありません — 会話を始められません",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Pooled account — each conversation starts on one of your {login} accounts and stays there": "プールアカウント — 各会話は {login} アカウントのいずれかで始まり、そこに留まります",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.": "「{name}」をプールのメンバー一覧から外します。プールの新しい会話はそこで始まらなくなり、すでにそこにある会話はそのまま留まります。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "None of the selected members is signed in — the pool could start no conversation. Sign one in first.": "選択したメンバーはどれもサインインしていません — プールは会話を始められません。先にどれかにサインインしてください。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "All {login} accounts": "すべての {login} アカウント",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Every {login} account is in the pool, including ones you add later": "すべての {login} アカウントがプールに入っています（後で追加するものも含む）",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Pool set to all {login} accounts (incl. future ones)": "プールをすべての {login} アカウントに設定しました（今後追加するものも含む）",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
 };

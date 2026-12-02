@@ -44,6 +44,22 @@ console.log('§1 a member\'s state, in words');
   ok(tZh(out.key, { time: '周二 14:00' }) === '额度用完，周二 14:00 恢复' && tJa(out.key, { time: 'X' }) === 'X まで上限到達', 'zh / ja words', [tZh(out.key, { time: '周二 14:00' }), tJa(out.key, { time: 'X' })]);
 }
 
+console.log('§1b a MEMBER-BOUND pool\'s member (B-4373 unit C, 主开发 r7362)');
+{
+  // its readings are per model group (the roster draws them): «Members & placement…» says signed in or not, never one quota verdict
+  const spent = { fiveHour: { utilization: 0.99, resetsAt: NOW + 3600 }, sevenDay: { utilization: 0.3, resetsAt: NOW + 86400 } };
+  const b = (o) => M.boundMemberState({ nowSec: NOW, ...o });
+  ok(b({ usage: spent }).code === 'signed-in' && b({}).code === 'signed-in' && tEn(b({}).key) === 'logged in' && tZh(b({}).key) === '已登录' && tJa(b({}).key) === 'ログイン済み',
+    'a signed-in member says «logged in» (en / zh / ja) — never «no reading yet», never a Claude-shaped quota verdict', [b({ usage: spent }), b({})]);
+  ok(b({ loggedIn: false }).code === 'signed-out' && b({ loginState: { state: 'expired' } }).code === 'login-expired' && b({ serve: { state: 'lapsed' } }).code === 'lapsed',
+    '…a signed-out, expired or lapsed member says so, as any pool\'s member does');
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const MCb = mutantCopies('bound-member-state', path.resolve('.'));
+  const SRCb = require('node:fs').readFileSync(path.resolve('src/lib/pool-priority-model.js'), 'utf8');
+  const RED = await import(MCb.write('src/lib/pool-priority-model.js', editAnchor(SRCb, '  const s = memberState({ ...o, usage: null });\n', '  const s = memberState(o);\n', 'src/lib/pool-priority-model.js'), 'bound-verdict'));
+  ok(RED.boundMemberState({ nowSec: NOW, usage: spent }).code === 'out', 'RED: the state with the Claude-shaped verdict kept says «out of quota» for a member-bound pool\'s member ⇒ the leg above is red');
+}
+
 console.log('§2 the order: seed, moves, rows');
 {
   const members = [{ id: 'm', name: 'Martin Max' }, { id: 'u', name: 'UCI Max' }, { id: 'f', name: 'Fish Max', email: 'f@example.test' }];

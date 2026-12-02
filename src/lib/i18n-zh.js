@@ -17996,4 +17996,13 @@ export default {
   "Started on {member}: its limit has lifted since its last reading (not read since).": "从 {member} 开始：它的上限在上次读取之后已解除（之后未再读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.": "{pool} 的每个账号的 {group} 都已到上限。从 {member} 开始：它的上限最早解除，在 {time}。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.": "{pool} 的每个账号都已到上限。从 {member} 开始：它的上限最早解除，在 {time}。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.": "新会话从你的 {login} 账号中用量余量最多的那个开始；每个会话一直留在它开始时的账号上。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "starts each conversation on the account with the most room": "每个会话从用量余量最多的账号开始",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "no account of the pool is signed in — it can start no conversation": "池里没有已登录的账号——它无法开始任何会话",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Pooled account — each conversation starts on one of your {login} accounts and stays there": "池账号——每个会话从你的某个 {login} 账号开始，并一直留在那里",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.": "把「{name}」从池的成员列表中移除：池的新会话不再从它开始；已经在它上面的会话留在那里。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "None of the selected members is signed in — the pool could start no conversation. Sign one in first.": "选中的成员都没有登录——这个池无法开始任何会话。请先登录其中一个。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "All {login} accounts": "所有 {login} 账号",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Every {login} account is in the pool, including ones you add later": "每个 {login} 账号都在池中，包括你以后添加的",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Pool set to all {login} accounts (incl. future ones)": "池已设为所有 {login} 账号（包括以后添加的）",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
 };

@@ -484,6 +484,11 @@ export function accountBound(backend) {
 export function memberBound(backend) {
   return serverCapsOf(backend).memberBound === true;
 }
+/** May this harness's accounts form a POOL (backend-caps `pool`, the row the hub's create route refuses by)? A roster draws
+ *  «+ Add pooled account…» only where it says so — never by the harness's name (B-4373 unit C, 主开发 r7362). */
+export function poolCapable(backend) {
+  return serverCapsOf(backend).pool === true;
+}
 /** Does this harness's server STATE the model facts (and re-pin a lock at the turn's end)? Its capability row (backend-caps
  *  `modelFacts`, lane fable-52-cli-321) — never whether a frame of facts has arrived yet (a bar before its first frame). */
 export function declaresModelFacts(backend) {
