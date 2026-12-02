@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { scratch, deadPort, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { standInTwins, neverReached } from './lib/stand-in-twin.mjs';   // 主开发 r7813 (2)
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
@@ -265,8 +266,9 @@ console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): brow
   const PDm = require(path.join(REPO, 'src/server/browser-peer-door.js'));
   const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
   const callsOf = (t) => [...new Set([...t.matchAll(/\bk\.([A-Za-z_]\w*)\b/g)].map((m) => m[1]))];
-  const bracket = { dialogAnswerFor: async () => ({}), dialogTargetFor: () => null, endVerb: () => { }, foreignOf: () => ({ ids: new Set(), pids: new Set() }) };
-  const engine = { holderOf: () => null, holderFor: async () => ({ ok: false, code: 'unused' }) };
+  // 主开发 r7813 (2): browser.profiles asks none of these — they answer NOTHING typed (a call throws by name)
+  const bracket = { dialogAnswerFor: neverReached('bracket.dialogAnswerFor'), dialogTargetFor: neverReached('bracket.dialogTargetFor'), endVerb: () => { }, foreignOf: neverReached('bracket.foreignOf') };
+  const engine = { holderOf: () => null, holderFor: neverReached('engine.holderFor') };
   const w = keeperOf(K, 'door-real');
   const pr = PDm.create({ keeper: w.k, engine, bracket, log: quiet }).profiles({ link: { id: LINK }, conversation: { key: FACTS.key } });
   ok(pr.ok && pr.profiles.length === 1 && pr.profiles[0].id === w.own.id && pr.profiles[0].label === 'Linked use', `browser.profiles over the REAL keeper: the one profile its link\'s row admits (${pr.profiles.map((x) => x.id).join(', ')})`, pr);
@@ -278,4 +280,14 @@ console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): brow
   w.k.shutdown();
 }
 reapAll();
+console.log('the stand-ins answer in the real shape (主开发 r7813 (2))');
+{
+  const TW = [
+    { what: 'the wiring\'s taskIdsForKey', file: 'src/server/mounts-plugins-wiring.js', at: '      taskIdsForKey: (bk) => {', fields: ['ids', 'live'] },
+    { what: 'mediator.grantFor', file: 'src/server/cdp-mediator.js', at: '  async function grantFor({ profileId, browserKey,', fields: ['token', 'url', 'httpBase', 'view'] },
+    { what: 'mediator.urlFor', file: 'src/server/cdp-mediator.js', at: '  function urlFor(profileId, browserKey) {', fields: [] },
+  ];
+  const p = standInTwins(REPO, TW);
+  ok(p.length === 0, `THE STAND-INS' TWINS: ${TW.length} answers typed by hand, each field named in its real function's text (${TW.map((x) => x.what).join(' · ')}); 4 more no leg reaches answer nothing (a call throws by name)`, p);
+}
 report();

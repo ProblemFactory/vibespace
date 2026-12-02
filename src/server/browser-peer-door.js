@@ -10,6 +10,7 @@
 // stream never crosses. The answer passes the reply belt (every conversation of this VibeSpace is foreign to a linked holder).
 const B = require('../browser-profiles.js');
 const PV = require('../browser-peer-verbs.js');
+const PK = require('../browser-passkey.js');   // 主开发 r7813: a passkey judged by its standing states
 
 const OUT_MAX = 256 * 1024;      // the answer's output bound (said when cut: `cut`, `total`)
 const COMMAND_MS = 60 * 1000;    // 主开发 r6995 (6): a command's deadline
@@ -82,14 +83,20 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       const verb = B.auditVerbOf(argv);
       k.tell(bk);
       const paused = typeof k.pausedVerdictFor === 'function' ? k.pausedVerdictFor(bk, profileId, { handles: [], verb }) : null;
-      if (paused) return no('browser_paused', paused.since ? { since: paused.since } : {});
+      // 主开发 r7813 (2): the paused answer (src/browser-takeover.js browserPausedRefusal) names the moment the person took over
+      // `takenAt` — «since» was read here, a field no paused answer has: the moment was never said
+      if (paused) return no('browser_paused', paused.takenAt ? { since: paused.takenAt } : {});
       const road = k.peerRoadOf(profileId, bk);
       if (!road.ok) return no(road.code, { why: road.why });
       const at = k.clock(); f = { browserKey: bk, sessionId: null };
       const dlg = await r.dialogAnswerFor(k, f, profileId, { verb, arm: true, started: true });
       armed = true;
       const d = (dlg && dlg.dialog) || {};
-      if (d.passkey || d.prompt) return no('peer_needs_owner');   // a person's prompt: answered on this page only (the verb ended below)
+      // a person's prompt or passkey STANDING: answered on this page only (the verb ended below). 主开发 r7813: the watch's passkey block is
+      // NEVER null («none», «unknown» when nothing stands) — it refuses only in its standing states, as the route's own rule
+      // (src/routes/browser.js dialogAnswerFor pkStands): every linked ask was refused here before
+      const pkStands = !!(d.passkey && [PK.PASSKEY_OPEN_CODE, PK.PASSKEY_ASK_CODE].includes(d.passkey.state));
+      if (pkStands || d.prompt) return no('peer_needs_owner');
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
       // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
       try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }

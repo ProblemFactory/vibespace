@@ -608,9 +608,9 @@ async function resolveUseRows(use) {
   const B = require('../browser-profiles.js');
   const sv = B.useShapeVerdict(use);
   if (!sv.ok) return { ok: false, status: STATUS[sv.code] || 400, body: { error: sv.error, code: sv.code } };
-  // 主开发 r7703: THE ONE RESOLVER (src/server/who-rows.js) — this door and the who-dialog's (src/routes/browser-trace.js) walk the rows
+  // 主开发 r7703: THE ONE RESOLVER (src/who-rows.js) — this door and the who-dialog's (src/routes/browser-trace.js) walk the rows
   // through ONE function, over every kind the model names; the store's own write judges each row after it
-  return require('../server/who-rows.js').resolveWhoRows(sv, { keyForPickedSession, exceptKeyForPicked, status: STATUS });
+  return require('../who-rows.js').resolveWhoRows(sv, { keyForPickedSession, exceptKeyForPicked, status: STATUS });
 }
 router.post('/api/browser/profiles', async (req, res) => {
   // P4: on a CREATE, `host` is the PAIRED MACHINE the browser runs on (D5

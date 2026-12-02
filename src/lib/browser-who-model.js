@@ -21,6 +21,7 @@
 //   · ALL AGENTS (lane everyone-principal, 2026-10-02): the picker's first row (`EVERYONE_KEY`) IS `use.mode:'all'` —
 //     never a second spelling; the rows picked beside it are KEPT (`use.who` under `all`, restored when All is taken
 //     away), the panel shows "All agents" first ("All agents (N more rows)" when rows are kept).
+import { whoRowAs } from '../who-rows.js'; // PURE → PURE (主开发 r7813): THE ONE MAP — where the dialog and the panel draw each kind
 import { capsOf } from '../backend-caps.js'; // PURE → PURE (lane dc-harness-tail): caps.terminalOnly — a plain shell has no agent to hold a browser
 
 /** The picker key of ALL AGENTS — the dialog's first row (it maps to `use.mode:'all'`). */
@@ -55,8 +56,10 @@ export function chipKeyOf(row) {
 export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', taskOf = () => null } = {}) {
   const u = use && typeof use === 'object' ? use : { mode: 'all' };
   // ALL AGENTS: the value is "All agents"; rows kept beside it are counted, never drawn as if they decided anything
-  if (u.mode === 'all') { const kept = Array.isArray(u.who) ? u.who.length : 0; return { mode: 'all', chips: [], nobody: '', kept, allText: kept ? t('All agents ({n} more rows)', { n: kept }) : t('All agents') }; }
-  const rows = Array.isArray(u.who) ? u.who : [];
+  // 主开发 r7813: a row the ONE MAP draws outside the picker (a linked VibeSpace's: «Linked VibeSpaces» lists it) is no chip and no kept row
+  const pickerOnly = (list) => (Array.isArray(list) ? list : []).filter((w) => w && whoRowAs(w, 'section') === 'picker');
+  if (u.mode === 'all') { const kept = pickerOnly(u.who).length; return { mode: 'all', chips: [], nobody: '', kept, allText: kept ? t('All agents ({n} more rows)', { n: kept }) : t('All agents') }; }
+  const rows = pickerOnly(u.who);
   const chips = rows.map((w) => {
     if (w.kind === 'session') {
       const name = (w.live && w.name) || (w.conversationId ? nameOfConversation(w.conversationId) : '') || '';
@@ -106,7 +109,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
   const v = view && typeof view === 'object' ? view : {};
   const use = v.use && typeof v.use === 'object' ? v.use : { mode: 'all' };
   // the list's rows — under `all` the rows it KEEPS (picked again beside All agents, restored when All is taken away)
-  const listed = ((use.mode === 'only' || use.mode === 'all') && Array.isArray(use.who) ? use.who : []).filter((w) => !(w && w.kind === 'peer'));   // row B-98ea lane A: a linked VibeSpace's row is its own section, never a picker row
+  const listed = ((use.mode === 'only' || use.mode === 'all') && Array.isArray(use.who) ? use.who : []).filter((w) => w && whoRowAs(w, 'section') === 'picker');   // row B-98ea lane A, 主开发 r7813: THE ONE MAP says where a row is drawn (a linked VibeSpace's: its own section), never a picker row
   const rows = [], wire = new Map(), keyOfPick = new Map();
   const titleOf = (g) => String((g && (g.title || g.name)) || (g && g.id) || '');
   const liveGroups = (Array.isArray(groups) ? groups : []).filter((g) => g && g.id && !g.archived);
@@ -171,7 +174,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
   // lane held-except-doors: `exceptPk` = each one's principal key (what a Save that takes it away NAMES — `removeExcept`)
   const exceptSelected = [], exceptExtra = [], exceptWire = new Map(), exceptPk = new Map();
   for (const w of Array.isArray(use.except) ? use.except : []) {
-    if (!w || typeof w !== 'object') continue;
+    if (!w || typeof w !== 'object' || whoRowAs(w, 'section') !== 'picker') continue;   // 主开发 r7813: the picker's kinds only (THE ONE MAP)
     if (w.kind === 'task') {
       const key = `task:${w.id}`;
       if (!wire.has(key)) exceptExtra.push({ key, kind: 'group', id: w.id, name: w.title ? String(w.title) : t('a deleted Task Group'), hint: w.title ? '' : t('not in the list now'), groupIds: [], groupNames: [] });
@@ -279,9 +282,10 @@ export function withPeerTicks(use, ticks) {
   return { ...use, who: [...(Array.isArray(use.who) ? use.who : []), ...rows] };
 }
 /** THE SENTENCE a person reads before Save when a linked VibeSpace is ticked (one text for every form of the grant; 主开发 r6995 (4):
- *  the download is said, never capped) — `name` is the linked VibeSpace's OWN name (drawn escaped by the caller) */
+ *  the download is said, never capped; 主开发 r7819: WHAT THE TICK GIVES said first — that VibeSpace's agents drive this browser on
+ *  this machine, open what this machine can reach, its own network too, and read what the pages show) — `name` is the linked VibeSpace's OWN name (drawn escaped by the caller) */
 export function peerHandOverSentence(name, t = (s, p) => s) {
-  return t('Agents of {name} will see this profile’s pages as signed in here and can act on those sites as that person. This profile’s cookies, saved logins, passkeys and folder stay on this machine. A page there can leave downloaded files in that profile’s download folder on this computer, with no size limit. The browser can open any address this computer can reach: use a profile made for this, never one signed in to this VibeSpace. What is done on those sites stays done after the untick, and it can create access there that the untick does not end. {name} says which conversation asks; this VibeSpace cannot check it. Untick at any time; the tab closes at once.', { name });
+  return t('Agents of {name} drive this browser on this machine: those agents can open any address this machine can reach, its own network too, and read what its pages show. Those agents see this profile’s pages as signed in here and can act on those sites as that person. This profile’s cookies, saved logins, passkeys and folder stay on this machine. A page there can leave downloaded files in that profile’s download folder on this computer, with no size limit. Use a profile made for this, never one signed in to this VibeSpace. What is done on those sites stays done after the untick, and it can create access there that the untick does not end. {name} says which conversation asks; this VibeSpace cannot check it. Untick at any time; the tab closes at once.', { name });
 }
 /** a mint's refusal in this side's words (the code is the server's) */
 export function mintRefusalWords(r, t = (s) => s) {

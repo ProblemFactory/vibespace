@@ -199,6 +199,7 @@ const PURE = new Set(['src/read-stood-whole.js' /* r7522 (lane card-door-in-chat
   'src/fleet-open-plan.js', // row B-079b K5's runners R2 (lane bl-jobs, 主开发 r7254 / r7422): the open, the close and the by-hand verbs — the record rows, the proofs judged by their own words, the target as one field of the presets, the flag as hostile input; requires the PURE stage plan, K4's renderer, the model and the wire
   'src/fleet-manifest.js', // row B-079b K5's runners R1 (lane bl-jobs, 主开发 r7254): the manifest reader — helm's streams cut into kinds, names and digests by their text, the facts of a release typed, the status words; requires nothing
   'src/fleet-stage-plan.js', // row B-079b K5 (lane bl-jobs): the owner's stage commands' decisions over cluster FACTS handed in — the preflight, the classes, the diff, the acts and their argument arrays; never a cluster call
+  'src/who-rows.js', // 主开发 r7703 / r7813: THE ONE RESOLVER and THE ONE MAP of «who may use it» rows — requires nothing (the model, the tray's grant ask and the page load it)
   'src/conversation-spec.js', // lane automation-verbs (design q-046 L2): an automation's open spec (closed fields, each refusal named), the caller's `by`, its audit subject and spend identity
   'src/helper-fact.js', // B-bc9f: a Claude settings file's key-helper fact — ONE rule for this machine's start and a paired machine's probe (bundled)
   'src/rewind-files.js', // row B-437e, the files tier (lane lg-rewind): the files door's PURE decisions — imports only the PURE rewind-door.js

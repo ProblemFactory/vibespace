@@ -1,6 +1,6 @@
 'use strict';
 /**
- * PURE (imports nothing; CJS so the agent route, the For-you bundle and the suites share ONE spelling) — AN ASK THAT
+ * PURE (it loads src/who-rows.js only, the one map of «who may use it» rows; CJS so the agent route, the For-you bundle and the suites share ONE spelling) — AN ASK THAT
  * NAMES A GRANT (lane controls-that-lie, naive study round 4 on 2.369.344, R1).
  *
  * Measured: an agent that could not reach a browser profile asked `vibespace-ask "Share 'Lark (company login)' with me"
@@ -19,6 +19,7 @@
  *   · a plain `--options` label is a REPLY and reads as one («Reply: <label>», src/lib/user-todos-row.js) — it never
  *     wears an action verb.
  */
+const WR = require('./who-rows.js');   // 主开发 r7813: THE ONE MAP of «who may use it» rows (PURE)
 
 const GRANT_FAMILIES = Object.freeze(['browser', 'channel', 'machine']);
 // a family the hub does not grant from an ask: the road that does, named in the refusal (nothing is filed)
@@ -75,7 +76,9 @@ function grantUseBody(view, sessionId) {
   if (use.mode === 'all') return { already: true };
   const who = Array.isArray(use.who) ? use.who : [];
   if (who.some((w) => w && w.kind === 'session' && w.sessionId === sid)) return { already: true };
-  const wire = who.map((w) => (w && w.kind === 'task' ? { kind: 'task', id: String(w.id) } : w && w.kind === 'session' && w.key ? { kind: 'session', key: String(w.key) } : null)).filter(Boolean);
+  // 主开发 r7813: THE ONE MAP's wire — the whole list goes back as it was read (a linked VibeSpace's row and a group's «仅本组» were
+  // dropped here; a row the map does not name goes back as read, so the write refuses it by name: nothing is lost)
+  const wire = who.map((w) => WR.whoRowAs(w, 'wire')).filter(Boolean);
   return { use: { mode: 'only', who: [...wire, { kind: 'session', session: sid }] }, base: view.base };
 }
 

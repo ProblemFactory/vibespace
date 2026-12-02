@@ -683,7 +683,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       // THE FACTS THAT LIFT THE TWO SCENES (the coordinator's condition, r7416: by a FACT read from the tree, never a flag; 主开发 r7703 (4):
       // each fact reads the road its scene really uses):
       //   S2b (the tick SAVED) — the who-dialog's OWN Save door (src/routes/browser-trace.js) hands its rows to the one resolver
-      //     (src/server/who-rows.js) and that resolver passes a linked VibeSpace's row whole (walked here, a row of the model's own shape);
+      //     (src/who-rows.js) and that resolver passes a linked VibeSpace's row whole (walked here, a row of the model's own shape);
       //   S5 (a holder's newest commands) — lane B: src/routes/browser.js EXPORTS dialogAnswerFor / dialogTargetFor / endVerb / foreignOf
       //     as functions (src/server/browser-peer-door.js answers peer_unavailable without the four); and it needs S2b's grant
       const ROUTES2 = path.join(T2, 'src', 'routes', 'browser.js');
@@ -692,11 +692,11 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         let text = ''; try { text = fs.readFileSync(path.join(T2, 'src', 'routes', 'browser-trace.js'), 'utf8'); } catch { text = ''; }
         if (!text.includes('resolveWhoRows(')) missing.push('the who-dialog\'s Save door (src/routes/browser-trace.js) does not hand its rows to resolveWhoRows');
         try {
-          const W = require(path.join(T2, 'src', 'server', 'who-rows.js')), B2 = require(path.join(T2, 'src', 'browser-profiles.js'));
+          const W = require(path.join(T2, 'src', 'who-rows.js')), B2 = require(path.join(T2, 'src', 'browser-profiles.js'));
           const sv = B2.useShapeVerdict({ mode: 'only', who: [{ kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }] });
           const r = sv.ok ? await W.resolveWhoRows(sv, {}) : null;
           if (!(r && r.ok && r.use.who[0] && r.use.who[0].kind === 'peer')) missing.push(`the one resolver does not pass a linked VibeSpace's row whole (${JSON.stringify(sv.ok ? r : sv)})`);
-        } catch (e) { missing.push(`src/server/who-rows.js does not load in the suite (${String((e && e.message) || e).slice(0, 80)})`); }
+        } catch (e) { missing.push(`src/who-rows.js does not load in the suite (${String((e && e.message) || e).slice(0, 80)})`); }
         return { runs: !missing.length, missing };
       })();
       const laneB = (() => {

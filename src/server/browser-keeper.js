@@ -642,7 +642,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** a NEW group row of a «who may use» patch: known / unknown — or, while the Task Group store is held, refused BY THE HOLD'S WORDS */
   const knownTaskOrHeld = (tid) => { const f = taskFacts(tid); if (f === undefined) { const w = heldTaskWords(tid); if (w) return { refusal: { code: 'TASK_GROUPS_UNREAD', error: w } }; } return f !== null; };   // a refusal VALUE the pure verdict returns (主开发's follow), never a throw through its callback
   /** "who may use" in log words (never a name — keys and ids) */
-  const whoWords = (p) => { const U = B.whoMayUse(p); if (!U || U.mode === 'all') return 'all conversations'; if (U.mode !== 'only') return 'an owner shape this release cannot judge'; return 'only ' + (U.who.map((w) => (w.kind === 'session' ? w.id : 'Task Group ' + w.id)).join(', ') || 'nobody'); };
+  const whoWords = (p) => { const U = B.whoMayUse(p); if (!U || U.mode === 'all') return 'all conversations'; if (U.mode !== 'only') return 'an owner shape this release cannot judge'; return 'only ' + (U.who.map((w) => B.whoRowAs(w, 'words')).join(', ') || 'nobody'); };   // 主开发 r7813: THE ONE MAP's words
   const sampleEvery = guardSampleMs || limits.GUARD_SAMPLE_MS;
   const rowOf = (id) => (providers && typeof providers.row === 'function' ? providers.row(id) : B.providerRow(id));
   // P10 (§7.6 tier 3, D27 (b)): the consent SETTING rides every control read —
@@ -2359,11 +2359,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const wasStamp = B.useStamp(p), was = B.useDigestOf(p);
       const next = { ...p, grantUse: { to: v.row.to, except: v.row.except } };
       if (B.useStamp(next) !== wasStamp) {
-        const wasRows = new Set((was.who || []).map((w) => (w.kind === 'session' ? 's:' + w.key : 't:' + w.id)));
+        const wasRows = new Set((was.who || []).map((w) => B.whoRowAs(w, 'key')));   // 主开发 r7813: THE ONE MAP's keys (two linked rows were one «t:undefined»)
         writeUseRow(p, v.row, 'user', patch.removeExcept || []);   // lane grants-unify: THE ONE WRITER (the store), the mirror refreshed
         p.scopeAt = now(); // the instant of the last change — logs and the row's tooltip; never an authorization input
         const nowUse = B.useDigestOf(p);
-        added = (nowUse.who || []).filter((w) => !wasRows.has(w.kind === 'session' ? 's:' + w.key : 't:' + w.id));
+        added = (nowUse.who || []).filter((w) => !wasRows.has(B.whoRowAs(w, 'key')));
         changed.use = { was, now: nowUse };
         // NARROWING (§3.1): every lease on this profile the new list no longer admits is detached NOW (by the user — its own
         // takeover ends with it, its tab closes); a conversation whose Task Groups cannot be read is KEPT and reported

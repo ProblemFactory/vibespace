@@ -288,17 +288,11 @@ function useViewOf(p, live, cache = {}) {
     if (cache.byKey === undefined) { cache.byKey = null; try { cache.byKey = ctx?.bindings?.conversationsByKey ? ctx.bindings.conversationsByKey() : null; } catch { cache.byKey = null; } }
     return cache.byKey ? cache.byKey.get(key) || null : null;
   };
+  // 主开发 r7813: THE ONE MAP (src/who-rows.js whoRowAs) turns every kind into what a person sees — a linked VibeSpace's row too
+  // (it came back as a deleted Task Group: the dialog opened unticked)
+  // (its facts read at the call: exceptOf maps rows before convOf below is set, as before)
   function rowView(w) {
-    if (w.kind === 'session') {
-      const l = live.get(w.id) || null;
-      // lane grants-unify: a conversation with no browser key yet is `cid:<id>` — its conversation id is the key's own;
-      // int347: a row keyed by the browser key ITSELF (a key no binding named when it was written — the migration's carry,
-      // a keeper with no conversation map) holds no conversation id: the bindings store's is its name, as before the unify
-      const own = w.conversationKey && w.conversationKey !== w.id ? w.conversationKey : null;
-      return { kind: 'session', key: w.id, conversationId: (l && l.conversationId) || own || convOf(w.id) || w.conversationKey || null, live: !!l, sessionId: l ? l.sessionId : null, name: l ? l.name : null, backend: l ? l.backend : null };
-    }
-    const f = k && typeof k.taskInfo === 'function' ? k.taskInfo(w.id) : undefined;
-    return { kind: 'task', id: w.id, title: f ? String(f.title || '') || null : null, deleted: f === null, archived: !!(f && f.archived), unreadable: f === undefined, ...(w.only === true ? { only: true } : {}) };   // lane lg-group-parents (the U5b read, BLOCKER 3): the dialog draws the switch from it
+    return B.whoRowAs(w, 'view', { live, convOf: (key) => convOf(key), taskInfo: (id) => (k && typeof k.taskInfo === 'function' ? k.taskInfo(id) : undefined) });
   }
   const ex = exceptOf();
   return {
@@ -405,10 +399,10 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
       if (!p0) return res.status(404).json({ error: `no profile ${req.params.id}`, code: 'not-found' });
       const bv = B.useBaseVerdict(p0, patch.base);
       if (!bv.ok) return res.status(STATUS[bv.code] || 409).json({ error: bv.error, code: bv.code, added: bv.added || [], removed: bv.removed || [] });
-      // 主开发 r7703: THE ONE RESOLVER (src/server/who-rows.js) — this door and src/routes/browser.js's walk the rows through ONE function,
+      // 主开发 r7703: THE ONE RESOLVER (src/who-rows.js) — this door and src/routes/browser.js's walk the rows through ONE function,
       // over every kind the model names (the picture tree's find: this door's own loop sent a linked VibeSpace's row to the task branch);
       // its facts are this door's: the picked live session's key, a left-out conversation's key, a key held on another machine
-      const wr = await require('../server/who-rows.js').resolveWhoRows(sv, {
+      const wr = await require('../who-rows.js').resolveWhoRows(sv, {
         keyForPickedSession: typeof ctx?.keyForPickedSession === 'function' ? ctx.keyForPickedSession : null,
         exceptKeyForPicked: typeof ctx?.exceptKeyForPicked === 'function' ? ctx.exceptKeyForPicked : null,
         remoteHolderOf, status: STATUS,

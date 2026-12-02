@@ -66,6 +66,7 @@ const { parsePin, defaultPinFor } = require('./desktop-pin.js'); // lane e2b: `-
 // (`vibespace-browser new <label>` — every conversation of the owner's may use it, the user pins it to another), so the
 // ONE label cleaner is THE belt (src/peer-text.js): bound, hidden characters folded, the frame rule after the cut
 const PT = require('./peer-text.js');
+const WR = require('./who-rows.js');   // 主开发 r7703 / r7813: THE ONE RESOLVER and THE ONE MAP of «who may use it» rows (PURE)
 const GM = require('./grant-model.js'); // lane grants-unify: THE grant model — "Who can use it" is a row of the ONE grants store
 
 // ── names ───────────────────────────────────────────────────────────────────
@@ -1665,7 +1666,7 @@ function ephemeralDirOf(pairs, { configProfile = null } = {}) {
 /** What a WRITE may produce (the pre-list single shapes `session` / `task` are still READ — see whoMayUse). */
 const OWNER_KINDS = Object.freeze(['only', 'instance']);
 /** The closed set of row kinds of an "only these" list. */
-const WHO_KINDS = Object.freeze(['session', 'task', 'peer']);   // 主开发 r7703: the model names every kind a «who may use it» row takes (row B-98ea: a linked VibeSpace, {kind:'peer', peer, of:'everyone'}) — every door resolves each through src/server/who-rows.js
+const WHO_KINDS = Object.freeze(['session', 'task', 'peer']);   // 主开发 r7703: the model names every kind a «who may use it» row takes (row B-98ea: a linked VibeSpace, {kind:'peer', peer, of:'everyone'}) — every door resolves each through src/who-rows.js, every reader maps each through its whoRowAs (r7813)
 /** At most this many rows in one list (a PATCH over it is refused `too_many`). */
 const WHO_MAX = 64;
 const TASK_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
@@ -1758,7 +1759,7 @@ function scopeOf(p) {
 }
 /** The digest's `use`: keys and ids only (it is the broadcast) — `{mode:'all'[, who: the kept rows]}` |
  *  `{mode:'only', who:[{kind,key|id}]}`. */
-const digestRow = (w) => (w.kind === 'session' ? { kind: 'session', key: w.id, ...(w.conversationKey ? { conversationId: w.conversationKey } : {}) } : { kind: 'task', id: w.id, ...(w.only === true ? { only: true } : {}) });   // lane lg-group-parents (the U5b read, 6)
+const digestRow = (w) => WR.whoRowAs(w, 'digest');   // 主开发 r7813: THE ONE MAP — every kind (a linked VibeSpace's row was a task with no id here)
 function useDigestOf(p) {
   const U = whoMayUse(p);
   if (!U) return null;
@@ -2090,8 +2091,8 @@ function agentAnswerView(body, { me = null, foreign = null, echoes = null } = {}
 function useStamp(p) {
   const U = whoMayUse(p) || { mode: 'unknown' };
   const lines = [JSON.stringify(['m', U.mode === 'all' ? 'all' : U.mode === 'only' ? 'only' : 'unknown'])];
-  for (const w of U.mode === 'only' ? U.who : U.mode === 'all' ? (U.kept || []) : []) { lines.push(JSON.stringify([w.kind === 'session' ? 's' : 't', w.id])); if (w.kind !== 'session' && w.only === true) lines.push(JSON.stringify(['o', w.id])); }   // lane lg-group-parents (the U5b read, BLOCKER 2): «仅本组» is a fact of the list — a flag-only change writes, and a base read before it is stale (a row without the flag keeps its bytes)
-  for (const w of U.except || []) lines.push(JSON.stringify(['x', `${w.kind === 'session' ? 's' : 't'}:${w.id}`]));   // lane grants-unify: an exception is a fact of the list
+  for (const w of U.mode === 'only' ? U.who : U.mode === 'all' ? (U.kept || []) : []) for (const l of WR.whoRowAs(w, 'stamp')) lines.push(JSON.stringify(l));   // 主开发 r7813: THE ONE MAP — a row's lines (a group's «仅本组» line rides; two linked VibeSpaces made ONE stamp before it)
+  for (const w of U.except || []) lines.push(JSON.stringify(['x', WR.whoRowAs(w, 'key')]));   // lane grants-unify: an exception is a fact of the list (its key from THE ONE MAP, r7813)
   return lines.sort().join('\n');
 }
 /** The write's verdict on its base: absent = unconditional (a script); the stamp of the list as it stands NOW = ok;
@@ -2184,20 +2185,20 @@ function usePatchVerdict({ profile, use, knownTask = () => false, knownKey = () 
   if (!sv.ok) return sv;
   const cur = whoMayUse(profile) || { mode: 'unknown' };
   const curRows = [...(cur.who || []), ...(cur.kept || []), ...(cur.except || [])];
-  const had = new Set(curRows.map((w) => w.kind + ':' + w.id));
+  const had = new Set(curRows.map((w) => WR.whoRowAs(w, 'key')));   // 主开发 r7813: THE ONE MAP's keys (every linked VibeSpace's row was «peer:undefined» here)
   const convOfCur = new Map(curRows.filter((w) => w.kind === 'session' && w.conversationKey).map((w) => [w.id, w.conversationKey]));
   const entryOf = (r) => {
     if (r.kind === 'peer') return { entry: { kind: 'peer', peer: r.peer, of: 'everyone' }, wire: { kind: 'peer', peer: r.peer, of: 'everyone' } };   // row B-98ea lane A: the store's write judges it again
     if (r.kind === 'task') {
       // `knownTask` answers true / false — or a REFUSAL of its own (lane bl-windows: the Task Groups store held unread — the hold's
       // words, a value through this pure verdict, never a throw out of its callback)
-      const known = had.has('task:' + r.id) ? true : knownTask(r.id);
+      const known = had.has(WR.whoRowAs({ kind: 'task', id: r.id }, 'key')) ? true : knownTask(r.id);
       if (known && typeof known === 'object') { if (known.refusal) return { refusal: { ...known.refusal, ok: false, taskId: r.id } }; return { refusal: { ok: false, code: 'unknown_task', error: `there is no Task Group ${r.id}`, taskId: r.id } }; }   // any other object is no «known»
       if (!known) return { refusal: { ok: false, code: 'unknown_task', error: `there is no Task Group ${r.id}`, taskId: r.id } };
       return { entry: { kind: 'group', id: r.id, ...(r.only === true || r.only === false ? { only: r.only } : {}) }, wire: { kind: 'task', id: r.id, ...(r.only === true ? { only: true } : {}) } };   // lane lg-group-parents U5b: the ONE writer widens only on an explicit false
     }
     if (r.session !== undefined) return { refusal: { ok: false, code: 'bad-request', error: 'a picked session must be resolved to its conversation before the list is written' } };
-    if (!had.has('session:' + r.key) && !knownKey(r.key)) return { refusal: { ok: false, code: 'unknown_conversation', error: `${r.key} is not a conversation this profile knows (not in its list, not running, not the one that made it, not using it)`, key: r.key } };
+    if (!had.has(WR.whoRowAs({ kind: 'session', key: r.key }, 'key')) && !knownKey(r.key)) return { refusal: { ok: false, code: 'unknown_conversation', error: `${r.key} is not a conversation this profile knows (not in its list, not running, not the one that made it, not using it)`, key: r.key } };
     let key = /^cid:/.test(r.key) ? r.key.slice(4) : (convOfCur.get(r.key) || null);
     if (!key) { try { key = conversationOf(r.key) || null; } catch { key = null; } }
     if (!key || !GM.CONVERSATION_KEY_RE.test(String(key))) return { refusal: { ok: false, code: 'unknown_conversation', error: `${r.key} names no conversation this release can find — pick it again from the list`, key: r.key } };
@@ -3819,7 +3820,7 @@ module.exports = {
   SCOPES, scopeOf, notOwnerRefusal, migrateScopeAll, joinOrLaunch,
   // "Who can use it" is a LIST (2026-09-27): the ONE reader, the admission's words, the agent's view, the whole-list rule,
   // the write's verdicts, the pick that writes the list, the migration
-  AGENT_VIEW_ROWS, WHO_KINDS, WHO_MAX, whoRow, normalizeWho, whoMayUse, useDigestOf, groupsUnreadableRefusal, agentUseOf, agentProfileView,
+  AGENT_VIEW_ROWS, WHO_KINDS, whoRowAs: WR.whoRowAs /* 主开发 r7813: THE ONE MAP, re-exported beside the kinds */, WHO_MAX, whoRow, normalizeWho, whoMayUse, useDigestOf, groupsUnreadableRefusal, agentUseOf, agentProfileView,
   remoteSessionRefusal, ownRow, agentLeaseRow, agentDigestView, // identity verify r2 (2026-09-28): a remote session never uses a profile; the agent's digest
   freshBrowserKey, FRESH_KEY_TRIES, // identity verify r4 (2026-09-28): the fresh-key rule — a key the store still names is never minted again
   agentBrowserView, agentAnswerView, echoesOf, BELT_EXCEPTIONS, MASKED_KEY, MASKED_ID, KEY_IN_TEXT_RE, BELT_MAX_DEPTH, // identity verify r3 (2026-09-28): the browser record's view + THE SERVER BELT every agent answer passes
