@@ -5693,6 +5693,7 @@ function create(deps = {}) {
     // account — a disconnect or a removal forgets it, file and all (a later sign-in may be someone else)
     if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
+    if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)
     const e = live.get(id);
     if (!e) return;
     disarmPush(e, why);

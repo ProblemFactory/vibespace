@@ -238,12 +238,13 @@ async function pricedRun(E, tag) {
   const a1 = e.recheckDueOf(A, t) || []; if (a1[0]) a1[0].key = 'edited-by-a-caller';
   const a2 = e.recheckDueOf(A, t) || [];
   const freshObjects = !!(a1.length && a2[0] && a2[0].key !== 'edited-by-a-caller');
-  // (verdict) a removed account drops its kept sets — its removal is a whole-map touch (the store's fire(null))
+  // (verdict) a removed account drops its kept sets — they go with its other per-account maps at dropLive's «removed» (since
+  // B-f37d A3 a removal touches the index by key, never the whole map; 2.369.429, 主开发 r7449 (B))
   const keptBefore = cost().kept;
   let removed = null; try { removed = await e.remove(A); } catch (err) { removed = String(err && err.message || err); }
   const keptAfter = cost().kept;
   try { await e.stop(); } catch { }
-  return { turns, wrong, revRows, revRows2, revErr, listing, N, FRESH, freshObjects, keptBefore, keptAfter };
+  return { turns, wrong, revRows, revRows2, revErr, listing, N, FRESH, freshObjects, keptBefore, keptAfter, removed };
 }
 {
   const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
@@ -255,7 +256,13 @@ async function pricedRun(E, tag) {
   ok(byWhy('a turn after a write that makes nothing due')[0].rows === 1 && byWhy('a turn after a write that makes nothing due')[0].kept === 1, 'a write that makes nothing due: the turn reads THAT row alone and keeps its answer', byWhy('a turn after a write that makes nothing due'));
   ok(!p.wrong.length, `every one of the ${p.turns.length} answers equals the PURE verdict over all the account's rows at that instant — incl. a row that became a candidate by a write, a row the clock took out, and a clock that went back`, p.wrong.slice(0, 3));
   ok(p.revRows === p.FRESH && p.revRows2 === p.FRESH + 1, `the revisions recheck of a pass reads the ${p.FRESH} rows fresh within 24 h, not the account's ${p.N + p.FRESH + 1} (read ${p.revRows}); a write that makes a row fresh brings it in (${p.revRows2})`, p);
-  ok(gateOf(p.freshObjects) && p.keptBefore >= 2 && p.keptAfter === 0, `a caller editing the recheck list leaves the kept answer whole; removing the account drops its kept sets (${p.keptBefore} → ${p.keptAfter})`, { freshObjects: p.freshObjects, keptBefore: p.keptBefore, keptAfter: p.keptAfter });
+  ok(gateOf(p.freshObjects) && gateOf(!!(p.removed && p.removed.ok === true)) && p.keptBefore >= 2 && p.keptAfter === 0, `a caller editing the recheck list leaves the kept answer whole; the removal answered ok and drops the account's kept sets (${p.keptBefore} → ${p.keptAfter})`, { freshObjects: p.freshObjects, removed: p.removed, keptBefore: p.keptBefore, keptAfter: p.keptAfter });
+  { // RED CONTROL (r7449 (B)): a copy without the «removed» branch's kept-sets line keeps a removed account's kept sets
+    const KEPTGO = "    if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);";
+    const SRC0 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+    const kg = await pricedRun(MC.load('src/server/channels-engine.js', editAnchor(SRC0, KEPTGO, '    // (the mutant: a removal keeps its kept sets)', 'src/server/channels-engine.js'), 'kept-stay'), 'kept-stay');
+    ok(!!(kg.removed && kg.removed.ok === true) && kg.keptBefore >= 2 && kg.keptAfter === kg.keptBefore, `RED CONTROL: a copy whose removal keeps the kept sets reads ${kg.keptBefore} → ${kg.keptAfter} — the leg above would go red`, { removed: kg.removed, keptBefore: kg.keptBefore, keptAfter: kg.keptAfter });
+  }
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
   const MEMO = '      if (stands && t < kr.memo.next) { walkCost.recheckKept++; return kr.memo.due.map((d) => ({ ...d })); }';
   const FRESHSET = '    for (const k of kept.set) {\n      const en = ix[k];\n      walkCost.revisionRows++;\n';
