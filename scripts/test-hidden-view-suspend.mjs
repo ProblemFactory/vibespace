@@ -651,6 +651,29 @@ console.log('— a failed op poisons the resume watermark; the next attach heals
     ok('(b) the same-epoch full rung of a POISONED view rebuilds from the slab (_fullViewReset), not a catch-up', reset === slab && caught === 0, `reset ${!!reset} catchUps ${caught}`);
     ok('(b) …and the heal clears the flag: the next re-attach resumes by seq again', verdictOf((() => { v._lastSeq = 84; v._reattach(true); v._reattachGen++; return lastAttach().sinceSeq === 84; })()), JSON.stringify(lastAttach()));
   }
+  // (b2) STAGE B, r7927 (4): a same-epoch full rung that says the hub KEPT THE HISTORY BACK (`not_shown`) — a hidden view's own re-attach
+  // (its reconnect slot, a `lagged`) — is rebuilt from its ring slab: the catch-up would ask the history road, which reads the whole
+  // transcript of a conversation not loaded. CONTROL: the same rung of a loaded history catches up. RED: the heal's condition without it
+  const ringRung = (proto) => {
+    const v = mk(); Object.setPrototypeOf(v, proto);
+    let reset = 0, caught = 0;
+    v._fullViewReset = function () { reset++; }; v._reattachCatchUp = () => { caught++; };
+    handlers.length = 0; v._reattach(true);
+    for (const h of [...handlers]) h({ type: 'attached', sessionId: 'sid-poison', normEpoch: 'e1', opSeq: 61, totalCount: 70, historyNotLoaded: 'not_shown', messages: [{ id: 'm60' }, { id: 'm61' }] });
+    v._reattachGen++;
+    handlers.length = 0; v._reattach(true);
+    for (const h of [...handlers]) h({ type: 'attached', sessionId: 'sid-poison', normEpoch: 'e1', opSeq: 61, totalCount: 70, messages: [{ id: 'm60' }, { id: 'm61' }] });
+    v._reattachGen++;
+    return { reset, caught };
+  };
+  {
+    const RR = ringRung(Object.getPrototypeOf(mk()));
+    ok('(b2) STAGE B (r7927 (4)): a same-epoch rung answered «not shown» is rebuilt from its ring slab — no catch-up fetch (the history road reads the whole transcript of a conversation not loaded); a loaded rung still catches up', RR.reset === 1 && RR.caught === 1, JSON.stringify(RR));
+    let XCV = null, xErr = null;
+    try { ({ ChatView: XCV } = await import(mutantCopies('stage-b-catch-up', REPO).write('src/lib/chat-view.js', anchored(fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), "      if ((this._seqPoisoned || msg.historyNotLoaded === 'not_shown') && Array.isArray(msg.messages)) {\n", "      if (this._seqPoisoned && Array.isArray(msg.messages)) {   /* STAGE B RED: the ring rung caught up */\n", 'stage-b-catch-up'), 'stage-b-catch-up', { esm: true }))); } catch (e) { xErr = String((e && e.message) || e); }
+    if (!XCV) ok('(b2) STAGE B RED control (the catch-up): the copy could not be built — the control is not the control it says', false, xErr);
+    else { const R = ringRung(XCV.prototype); ok(`(b2) STAGE B RED control (the heal's condition without «not shown»): the ring rung catches up — it asks the history road (${R.caught} catch-ups)`, R.caught === 2 && R.reset === 0, JSON.stringify(R)); }
+  }
   // (c) control: nothing throws ⇒ the watermark follows the ops and the resume asks from it
   {
     const v = mk();

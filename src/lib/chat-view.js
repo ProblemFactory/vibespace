@@ -7526,7 +7526,10 @@ class ChatView {
       // live creates after the lost one moved `_windowEnd` past it. The slab
       // this payload carries is the truth, so the view is rebuilt from it —
       // the epoch path's reset, once — and the flag clears there.
-      if (this._seqPoisoned && Array.isArray(msg.messages)) {
+      // STAGE B, THE LAW (主开发 r7927 (4)): an answer that says the hub KEPT THE HISTORY BACK (`not_shown`: the ring slab is all it holds)
+      // is the truth as well — the catch-up below would fetch the messages past the window from the history road, which reads the
+      // conversation's whole transcript while it is not loaded, for a window nobody sees. Rebuilt from the slab, nothing fetched
+      if ((this._seqPoisoned || msg.historyNotLoaded === 'not_shown') && Array.isArray(msg.messages)) {
         try { this._trace('reattach:heal', { n: msg.messages.length, total: msg.totalCount }); } catch { }
         this._fullViewReset(msg);
         return;
