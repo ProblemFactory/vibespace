@@ -615,11 +615,15 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     const r360 = await p2.rects({ pairs: [[DLG, '.pp-chip, button, .bwho-answer, .pp-input'], [`${DLG} .pp-list`, '.pp-row', { h: true }]], viewport: false, minHeights: [[`${DLG} .pp-row`, 40], [`${DLG} .pp-chip`, 36]] });
     // 主开发 r7540 (F-b): WHAT THE ROOM HOLDS at 360 × 740, said beside the census — the dialog's box, its scrolling body's room against
     // its scroll height, and each part's height (the body's own parts, then the dialog's) — the phone form is chosen from these numbers
-    const room360 = await p2.ev(`(() => { const d = document.querySelector('${DLG}'); if (!d) return null; const b = d.querySelector('.bwho-body') || d; const h = (e) => Math.round(e.getBoundingClientRect().height); const nm = (e) => String(e.className || e.tagName).split(' ')[0] || e.tagName; return { vh: innerHeight, dialog: h(d), body: { room: b.clientHeight, scroll: b.scrollHeight }, bodyParts: [...b.children].filter((c) => getComputedStyle(c).display !== 'none').map((c) => nm(c) + ' ' + h(c)), dialogParts: [...d.children].map((c) => nm(c) + ' ' + h(c)), peers: [...b.querySelectorAll('.bwho-peers > *')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => nm(c) + ' ' + h(c)) }; })()`);
+    const room360 = await p2.ev(`(() => { const d = document.querySelector('${DLG}'); if (!d) return null; const b = d.querySelector('.bwho-body') || d; const h = (e) => Math.round(e.getBoundingClientRect().height); const nm = (e) => String(e.className || e.tagName).split(' ')[0] || e.tagName; return { vh: innerHeight, dialog: h(d), body: { room: b.clientHeight, scroll: b.scrollHeight }, bodyParts: [...b.children].filter((c) => getComputedStyle(c).display !== 'none').map((c) => nm(c) + ' ' + h(c)), dialogParts: [...d.children].map((c) => nm(c) + ' ' + h(c)), peers: [...d.querySelectorAll('.bwho-peers > *')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => nm(c) + ' ' + h(c)) }; })()`);
     console.log(`    (⑧ 360 px, the room: ${J(room360)})`);
     const dW = await p2.ev(`Math.round(document.querySelector('${DLG}').getBoundingClientRect().width)`);
     const docW = await p2.ev('document.documentElement.scrollWidth');
     ok(!r360.problems.length && dW <= 360 && docW <= 360, `⑧ 360 px: the dialog ${dW} px, the page ${docW} px wide; picker rows ≥ 40 px, chips ≥ 36 px, every part inside the dialog`, r360.problems);
+    // 主开发 r7621: WHERE A LINK CANNOT BE MADE AND NONE STANDS (this hub runs with no sign-in) the linked section draws NOTHING — read
+    // once the dialog's links answered (the section's own mark), never before
+    const read360 = await until(() => p2.ev(`(() => { const p = document.querySelector('${DLG} .bwho-peers'); return p && p.dataset.linksRead ? { read: p.dataset.linksRead, shown: getComputedStyle(p).display !== 'none', parts: p.querySelectorAll('input, button, .bwho-peer-row').length } : null; })()`), 8000, 80);
+    ok(!!read360 && read360.shown === false, `⑧ 360 px, a hub with NO sign-in (no link can be made, none stands): the linked section draws nothing — no row, no box, no button: the release's dialog (${J(read360)})`);
     await p2.shot('08-zh-dialog-360', DLG);
 
     // ═══ ⑧ ja and en once each ═══
@@ -866,6 +870,42 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           `⑪ S3 ${lang}: End link answered ${a3[0] && a3[0].status} ${J(a3[0] && a3[0].body)}; the row "${L.main}" is gone after the press, "${L.spare}" stands (${J(gone)})`, { gone, a3 });
         await shotLinked(`22-${lang}-linked-end-row-gone`);
       }
+
+      // ═══ ⑪ S6 — THE PHONE ROOM (主开发 r7540 / r7621, F-b): 360 × 740 on the second hub with FOUR standing links (the spares of zh and
+      // en, two more made the same way): ⑧'s census GREEN (every chip, button, answer and box inside the dialog; picker rows and links
+      // rows excused inside their own scrolling lists); the LAST link's row reachable by a scroll of its list (inside the list's box after
+      // scrollIntoView, the list inside the dialog) and the list BOUNDED (it scrolls). RED: the bound taken off (one rule planted at the
+      // end of the second hub's style.css, which is served unbuilt) — the list no longer scrolls: unbounded, said by name ═══
+      for (const nm of ['Desk E', 'Desk F']) {
+        const m6 = await p3.ev(`fetch('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Study VibeSpace' }) }).then((r) => r.json())`);
+        const s6 = m6 && m6.ok && m6.code ? await pairWith(m6.code, nm) : { ok: false, m6 };
+        ok(linkedVerdict(s6.ok), `⑪ S6: a link "${nm}" made the same way (the owner's code door, the other side's pair)`, s6);
+      }
+      const stand6 = await p3.ev(`fetch('/api/peer-link/links').then((r) => r.json()).then((j) => (j.links || []).map((l) => l.name))`);
+      ok(linkedVerdict(Array.isArray(stand6) && stand6.length === 4), `⑪ S6: FOUR links stand (${J(stand6)})`);
+      const phone6 = async (tag) => {
+        await p3.load('zh', 360, 740, true);
+        await p3.ev(`(() => { window.app.openBrowserProfiles(); return true; })()`);
+        await until(() => p3.ev(`!!document.querySelector('${ROW2} .bprof-who-change')`), 10000, 100);
+        await p3.ev(`(() => { const b = document.querySelector('${ROW2} .bprof-who-change'); b.scrollIntoView({ block: 'center' }); return true; })()`);
+        await p3.click(`${ROW2} .bprof-who-change`);
+        await until(() => p3.ev(`!!document.querySelector('${DLG} .bwho-peers[data-links-read]')`), 10000, 80);
+        const r = await p3.rects({ pairs: [[DLG, '.pp-chip, button, .bwho-answer, .pp-input'], [`${DLG} .pp-list`, '.pp-row', { h: true }], [`${DLG} .bwho-peer-list`, '.bwho-peer-row, .bwho-peer-head', { h: true }]], viewport: false, minHeights: [[`${DLG} .pp-row`, 40], [`${DLG} .pp-chip`, 36]] });
+        const last = await p3.ev(`(() => { const d = document.querySelector('${DLG}'), l = d && d.querySelector('.bwho-peer-list'); if (!l) return null; const rows = l.querySelectorAll('.bwho-peer-row'); const z = rows[rows.length - 1]; if (!z) return { rows: 0 }; z.scrollIntoView({ block: 'nearest' }); const a = z.getBoundingClientRect(), b = l.getBoundingClientRect(), c = d.getBoundingClientRect(); return { rows: rows.length, inList: a.top >= b.top - 1 && a.bottom <= b.bottom + 1, listInDialog: b.top >= c.top - 1 && b.bottom <= c.bottom + 1, bounded: l.scrollHeight > l.clientHeight + 1, list: Math.round(b.height) }; })()`);
+        console.log(`    (⑪ S6 ${tag}: ${J({ problems: r.problems, last })})`);
+        return { r, last };
+      };
+      const g6 = await phone6('the cure');
+      ok(linkedVerdict(!g6.r.problems.length && !!g6.last && g6.last.rows === 4 && g6.last.inList && g6.last.listInDialog && g6.last.bounded),
+        `⑪ S6 (zh, 360 × 740, FOUR links): ⑧'s census green, every part inside the dialog; the links list bounded (${g6.last && g6.last.list} px, it scrolls) and its LAST row reached by a scroll, inside the list and the list inside the dialog`, { problems: g6.r.problems, last: g6.last });
+      await p3.frames();
+      await p3.shot('25-zh-linked-360-four-links', DLG);
+      // its RED: the bound taken off by ONE rule at the end of the second hub's style.css (the page reloads it; nothing is built)
+      const CSS2 = path.join(T2, 'public', 'style.css'), css2 = fs.readFileSync(CSS2, 'utf8');
+      fs.writeFileSync(CSS2, css2 + '\n.bwho-peer-list { max-height: none !important; overflow: visible !important; }   /* test-browser-who-ui S6 RED: the bound taken off */\n');
+      const r6 = await phone6('RED: the bound taken off');
+      fs.writeFileSync(CSS2, css2);
+      ok(linkedVerdict(!!r6.last && r6.last.rows === 4 && !r6.last.bounded), `⑪ S6 RED as it must be: with the bound taken off the links list does not scroll (unbounded, ${r6.last && r6.last.list} px)${r6.r.problems.length ? `; the census: ${r6.r.problems.length} part(s) past their cell` : ''}`, { problems: r6.r.problems, last: r6.last });
 
       // ═══ ⑪ S4 — A PLANT (said in its leg's words and in its pictures' names): End link's «not written» answer when the profiles'
       // rows could not be cleared. The hub stopped, data/grants.json written UNPARSABLE, the hub started again over it: the grants

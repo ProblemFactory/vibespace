@@ -146,8 +146,12 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     codeLine.append(el('div', 'agents-note', t('Give this code to the person of the other VibeSpace. It works once, for 10 minutes. A link by itself lets nobody use anything.')), input, btn(t('Copy'), () => { copyText(String(r.code)); }));
   }
   const mintBtn = btn(t('Link another VibeSpace…'), () => doMint());
-  peerWrap.append(handOver);
-  body.appendChild(peerWrap);
+  // 主开发 r7621 (F-b, the phone room 360 × 740): the section sits OUTSIDE the scrolling body, above the notes and the footer — always on
+  // screen; its links in ONE list bounded by the room that scrolls (as the picker's list is); the mint ONE row (the box, the button)
+  const peerList = el('div', 'bwho-peer-list');
+  const mintRow = el('div', 'bwho-peer-mint');
+  peerWrap.append(peerList, handOver);
+  peerWrap.style.display = 'none';   // drawn once the links answer: where a link can be made (sign-in on), or one stands
   (async () => {
     const lr = await fetchJson('/api/peer-link/links');
     if (!closed && lr && !lr.error && Array.isArray(lr.links)) linksRead = true;
@@ -158,9 +162,17 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
       box.addEventListener('change', () => refreshPeers());
       label.append(box, document.createTextNode(' ' + t('All conversations of {name}', { name: String(l.name || '') })));
       peerBoxes.set(String(l.id), { box, name: String(l.name || '') });
-      peerWrap.insertBefore(head, handOver); peerWrap.insertBefore(label, handOver);
+      peerList.append(head, label);
     }
-    if (!closed) { peerWrap.append(nameBox, mintBtn, codeLine); refreshPeers(); }
+    // 主开发 r7621: WHERE A LINK CANNOT BE MADE AND NONE STANDS (no sign-in: the code door refuses OPEN) the section draws NOTHING — no row,
+    // no box, no button: the release's dialog; links that stand are listed (each with its tick), the mint only where one can be made
+    const linkable = linksRead && lr.linkable === true, stands = linksRead && lr.links.length > 0;
+    if (closed) return;
+    peerList.style.display = stands ? '' : 'none';
+    if (linkable) { mintRow.append(nameBox, mintBtn); peerWrap.append(mintRow, codeLine); }
+    peerWrap.style.display = linkable || stands ? '' : 'none';
+    peerWrap.dataset.linksRead = linksRead ? 'read' : 'unread';   // the fact a reader waits on (the suite's legs): the links answered
+    refreshPeers();
   })();
   // the two notes sit OUTSIDE the scrolling body, right above the footer (the naive-user verifier, 2026-09-28: on a phone
   // the list fills the body, and a note at its end was below the fold — the warning the Save button acts on, and the
@@ -178,7 +190,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const cancel = btn(t('Cancel'), () => shell.close());
   const save = btn(t('Save'), () => doSave(), 'mounts-btn-primary');
   footer.append(cancel, save);
-  shell.dialog.append(notes, footer);
+  shell.dialog.append(peerWrap, notes, footer);   // r7621: the linked section above the notes, outside the scrolling body
 
   const mode = () => (picker.selected().includes(EVERYONE_KEY) ? 'all' : 'only');
   function draft() {

@@ -1979,12 +1979,12 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 }
 .dialog-body label:where(:has(> input:is([type="checkbox"], [type="radio"]))) > input { margin: 0; width: auto; }
 .dialog-body label:where(:has(> input:is([type="checkbox"], [type="radio"]))) > :not(input):nth-child(n+3) { grid-column: 2; }
-.dialog-body input, .dialog-body select, .dialog-body textarea {
+.dialog-body input, .dialog-body select, .dialog-body textarea, .bwho-peers input {
   background: var(--bg-input); border: 1px solid var(--border); color: var(--text);
   padding: 6px 8px; border-radius: var(--radius-sm); font-size: 12px; font-family: inherit;
 }
 .dialog-body textarea { resize: vertical; min-height: 56px; line-height: 1.4; }
-.dialog-body input:focus, .dialog-body select:focus, .dialog-body textarea:focus { outline: none; border-color: var(--accent); }
+.dialog-body input:focus, .dialog-body select:focus, .dialog-body textarea:focus, .bwho-peers input:focus { outline: none; border-color: var(--accent); }
 .dialog-hint { font-size: 11px; color: var(--text-dim); line-height: 1.45; margin: 0; }
 .dialog-hint.hidden { display: none; } /* no global .hidden in this project */
 .dialog-hint.dialog-error { color: var(--red); margin-top: 6px; } /* lane launch-picture-size: showInputDialog's inline refusal (validate) */
@@ -8955,6 +8955,14 @@ label.chan-cap-row { cursor: default; }
   .pp-list, .pp-pop .pp-list, .pp-except-picker .pp-list, .bwho-dialog .pp-list { max-height: 140px; }
 }
 .bwho-notes { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 0 14px 8px; }
+/* row B-98ea lane A (主开发 r7621, F-b): THE LINKED SECTION sits OUTSIDE the scrolling body, above the notes and the footer — always
+   on screen (at 360 × 740 the release's body already scrolls, its picker rows excused inside their list); its links in ONE list bounded
+   by the room that scrolls, as the picker's list is; the mint ONE row. Where no link can be made and none stands it is not drawn */
+.bwho-peers { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); min-width: 0; }
+.bwho-peer-list { display: flex; flex-direction: column; gap: 4px; max-height: 176px; overflow-y: auto; min-height: 0; }
+.bwho-peer-mint { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bwho-peer-mint .bwho-peer-name { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 480px), (pointer: coarse) and (max-height: 800px) { .bwho-peer-list { max-height: 88px; } }
 .bwho-lose, .bwho-refusal, .bproxy-legacy { display: flex; align-items: flex-start; gap: 4px; font-size: 11px; line-height: 1.4; }   /* ONE rule for a dialog note's mark (主开发 18:36Z: the legacy note too) */
 .bwho-lose > .chan-ic, .bwho-refusal > .chan-ic, .bproxy-legacy > .chan-ic { margin-top: 2px; }
 .bwho-lose > span:not(.chan-ic), .bwho-refusal > span:not(.chan-ic), .bproxy-legacy > span:not(.chan-ic) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

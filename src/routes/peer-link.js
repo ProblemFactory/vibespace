@@ -68,7 +68,9 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     const h = engine.held(); if (h) return res.status(503).json(h);
     const k = K();
     const profilesOf = (bk) => { try { return (k && typeof k.leasesFor === 'function' ? k.leasesFor(bk) || [] : []).map((l) => { const p = k.profile(l.profileId); return { profileId: l.profileId, label: p ? String(p.label || '') : '' }; }); } catch { return []; } };
-    res.json({ ok: true, links: engine.list().map((l) => ({ ...l, holders: l.holders.map((h) => ({ ...h, profiles: profilesOf(h.browserKey) })) })), limits: LIMITS });
+    // 主开发 r7621: «linkable» — a link can be made here (sign-in on: the code door refuses OPEN without it); the who-dialog draws its
+    // linked section only where a link can be made or one stands (nothing is drawn for a thing that cannot be used)
+    res.json({ ok: true, linkable: !!authEnabled(), links: engine.list().map((l) => ({ ...l, holders: l.holders.map((h) => ({ ...h, profiles: profilesOf(h.browserKey) })) })), limits: LIMITS });
   });
   // «Close its tab» (the owner's press on a linked holder's row): that holder's lease on that profile detached — its tab closes
   router.post('/api/peer-link/holders/:bk/close', express.json({ limit: '4kb' }), (req, res) => {
