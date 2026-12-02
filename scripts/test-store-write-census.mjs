@@ -2060,8 +2060,9 @@ console.log('⑫ the writer\'s forget is the file owner\'s removal — a step ri
   // …and B-574d's records made ONCE at an end (lane bl-jobs, slice «session-and-job-records»): the writer's entry of a record whose ONE
   // write LANDED with nothing newer owed is released (session-stdout keepTomb, boot-restore keepCopy — nothing rides it then: a step
   // riding that version ran at the landing, before onWritten); a kept copy's removal by its owner (boot-restore unlinkKept: forget,
-  // then its unlink); an end's record that did not land, told «kept nothing» to the person (boot-restore keepEnded: a write of it in
-  // flight is removed again once it lands) — none is a drop of a write someone waits on
+  // then its unlink); an end's record that did not land, told «kept nothing» to the person (boot-restore keepEnded — since B-0bd4 U2
+  // through ONE landing, landKept, which the may-run end's record shares: a write of it in flight is removed again once it lands) —
+  // none is a drop of a write someone waits on
   // …and B-882d (lane nl-mounts): keepExitedAfterError's record of an exit after the vendor's error, made ONCE at a teardown, the same
   // road as keepEnded's — one that did not land is said, «kept nothing», and its write in flight removed again once it lands
   // B-574d browser-stores 8/8 (lane nl-migrations): the browser keeper's records door (forgetRecord) — an install's running marker and a CLI's
@@ -2080,8 +2081,8 @@ console.log('⑫ the writer\'s forget is the file owner\'s removal — a step ri
   const SSF = files.get('src/server/session-stdout.js') || '', BRF = files.get('src/server/boot-restore.js') || '';
   ok(gateOf(SSF.includes('if (ok) { try { if (W.owed(tombPath) === null) W.forget(tombPath); } catch { } return; }')) && gateOf(BRF.includes('if (ok) { try { if (W.owed(file) === null) W.forget(file); } catch { } return; }'))
     && gateOf(/function unlinkKept\(sockFile, file, done = null\) \{\n  try \{ storeWriter\(\)\.forget\(file\); \} catch \{ \}\n  fs\.unlink\(file, /.test(BRF))
-    && verdictOfGuard(BRF.includes("if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[end] ${sockFile}: its ended record could not be written")),
-    '⑫ …B-574d\'s five calls are each of a lawful kind: a record\'s entry released only once its write LANDED with nothing newer owed (keepTomb, keepCopy), a kept copy\'s removal by its owner (unlinkKept: forget, then its unlink), an end\'s record told «kept nothing» (keepEnded)');
+    && verdictOfGuard(BRF.includes("if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`${said} could not be written") && BRF.includes("return landKept(sockFile, endedRecordOf(meta, endedBy, endFacts), id, `[end] ${sockFile}: its ended record`);")),   // B-0bd4 U2: keepEnded's landing is the ONE landing an end's records share (landKept; the may-run end's too)
+    '⑫ …B-574d\'s five calls are each of a lawful kind: a record\'s entry released only once its write LANDED with nothing newer owed (keepTomb, keepCopy), a kept copy\'s removal by its owner (unlinkKept: forget, then its unlink), an end\'s record told «kept nothing» (keepEnded, through the one landing landKept)');
   const planted = new Map(files); planted.set('src/server/browser-keeper.js', files.get('src/server/browser-keeper.js') + '\nfunction zzDrop() { const W = writerOf(); W.forget(storeKey); }\n');
   const pc = forgetCensus(planted);
   ok(pc['src/server/browser-keeper.js'] === FORGET_CALLERS['src/server/browser-keeper.js'] + 1 && !sameCallers(pc, FORGET_CALLERS), 'CONTROL (planted in a copy\'s text): a SECOND caller of the writer\'s forget — a drop of the registry\'s owed write — is red by name', pc);
