@@ -490,4 +490,15 @@ console.log('THE SHORT ROUND (主开发 r7383): NOTICE asked again until the dae
   ok(typeof shown === 'string' && shown.includes(want) && !/object Object|\{since\}/.test(shown), `(f) the detail's «since» line on the page's own renderer: «${shown.slice(0, 120)}» (the instant worded as the page words its time: «${want}»)`);
 }
 
+console.log('THE ROW\'s CLOCK (B-edbe\'s pictures, r7419): the page says a row\'s time with ITS OWN formatter, as the item, the door and the start do');
+{
+  const MWm = require(path.join(REPO, 'src/mount-error-words.js')), AT = Date.UTC(2026, 11, 1, 7, 47), clock = (ms) => `«page:${ms}»`;
+  const row = MWm.wordsFor('liveness_parked', { N: 2, n: 6, at: AT }, { lang: 'en', clock });
+  const NOCLOCK = require(MC.write('src/mount-error-words.js', anchored(read('src/mount-error-words.js'), "lang || 'en', p, { clock });", "lang || 'en', p);", 'the page\'s clock handed through'), 'rowclock-red'));   // stale-pins: kept — the RED restores the call without the page's clock
+  const red = NOCLOCK.wordsFor('liveness_parked', { N: 2, n: 6, at: AT }, { lang: 'en', clock });
+  const SB = read('src/lib/sidebar-mounts.js');
+  ok(row.includes(`«page:${AT}»`) && SB.includes("{ t: tr, lang: resolveLang(), clock: (ms) => when(ms) }") && !red.includes('«page:') && red.includes(LIVENESS.clockOf(AT, 'en')),
+    `the row's words take the page's own clock («${row.slice(0, 90)}…»), the Remote row hands it (src/lib/sidebar-mounts.js); RED (the clock not handed through, in a copy): the device's clock — «${red.slice(0, 90)}…»`);
+}
+
 report();

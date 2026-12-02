@@ -197,10 +197,10 @@ function known(code) {
 
 /** The words of `code` + `params` in the language `t` speaks (t(template, params) — the page's own; default English) —
  *  a `liveness_<key>` code in `lang` from the verdicts' table. → the words, or null for a code this table does not word. */
-function wordsFor(code, params, { t = EN, lang = 'en' } = {}) {
+function wordsFor(code, params, { t = EN, lang = 'en', clock = null } = {}) {
   if (!known(code)) return null;
   const p = params && typeof params === 'object' ? params : {};
-  if (code.startsWith(LIVE) && !Object.prototype.hasOwnProperty.call(WORDS, code)) return LIVENESS.wordsFor(code.slice(LIVE.length), lang || 'en', p);
+  if (code.startsWith(LIVE) && !Object.prototype.hasOwnProperty.call(WORDS, code)) return LIVENESS.wordsFor(code.slice(LIVE.length), lang || 'en', p, { clock });
   if (code === 'mount_point_in_use' || code === 'mount_point_nested') {
     const who = p.removed ? t(PARTS.who_removed, { remotePath: p.remotePath || '' }) : t(PARTS.who_machine, { machine: p.machine || '?', remotePath: p.remotePath || '' });   // 主开发 09:24Z: a missing machine name keeps the release's «?»
     const part = code === 'mount_point_in_use' ? (p.held ? 'same_held' : p.removed ? 'same_removed' : 'same') : (p.kind === 'over' ? 'over' : 'inside') + (p.held ? '_held' : '');

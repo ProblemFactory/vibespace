@@ -157,7 +157,7 @@ ok(liveMiss.length === 0 && Object.keys(LIVENESS.WORDS).includes('wedgedRetry'),
 ok(MW.wordsFor('no_such_code', {}, { t: tZh }) === null && MW.wordsFor(undefined, {}) === null && MW.wordsFor('liveness_nope', {}) === null && MW.wordsFor('constructor', {}) === null, '④ an unknown code (or none) → null: the page shows the hub\'s English');
 const SB = read('src/lib/sidebar-mounts.js');
 const fnBody = (name) => { const i = SB.indexOf(`export function ${name}(`); return i < 0 ? '' : SB.slice(i, SB.indexOf('\n}\n', i)); };
-ok(/MW\.wordsFor\(m && m\.errorCode, \(m && m\.errorParams\) \|\| \{\}, \{ t: tr, lang: resolveLang\(\) \}\) \|\| String\(\(m && m\.error\) \|\| ''\)/.test(fnBody('mountErrorText'))
+ok(/MW\.wordsFor\(m && m\.errorCode, \(m && m\.errorParams\) \|\| \{\}, \{ t: tr, lang: resolveLang\(\), clock: \(ms\) => when\(ms\) \}\) \|\| String\(\(m && m\.error\) \|\| ''\)/.test(fnBody('mountErrorText'))
   && /MW\.wordsFor\(e && e\.code, \(e && e\.body && e\.body\.params\) \|\| \{\}, \{ t: tr, lang: resolveLang\(\) \}\) \|\| \(e && e\.message\) \|\| fallback/.test(fnBody('thrownText')),
   '④ the page\'s two words functions: the code through t() in the device\'s language, else the hub\'s English');
 

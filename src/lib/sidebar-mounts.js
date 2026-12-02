@@ -35,7 +35,8 @@ import { coalesce, singleFlight, patchLastRunRow, rowsByHost, noteLastRun, overl
  *  row — B-fcc7 not empty, B-844b / B-6c4f a folder in use or nested —, every machine-mount refusal) through t(); the hub's
  *  English for a code this page does not know (its sentence, a tool's own text). */
 export function mountErrorText(m) {
-  return MW.wordsFor(m && m.errorCode, (m && m.errorParams) || {}, { t: tr, lang: resolveLang() }) || String((m && m.error) || '');
+  // B-edbe's pictures (r7419): a row's time is said in the PAGE's zone by the page's one formatter, as the item, the door and the start say it
+  return MW.wordsFor(m && m.errorCode, (m && m.errorParams) || {}, { t: tr, lang: resolveLang(), clock: (ms) => when(ms) }) || String((m && m.error) || '');
 }
 /** …a mounts route's refusal (mounts-dialog api(): e.code + e.body.params beside e.message) */
 export function thrownText(e, fallback = '') {

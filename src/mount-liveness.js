@@ -130,11 +130,13 @@ function clockOf(ms, lang) {
   // page-time: a shared CJS table (the hub's words and the page's row through src/mount-error-words.js) cannot import the page's ESM clock
   try { return new Date(n).toLocaleTimeString(LOCALE[lang] || LOCALE.en, { hour: '2-digit', minute: '2-digit' }); } catch { return ''; }   // page-time: the table's own words, in the reader's language
 }
-function wordsFor(key, lang, vars) {
+/** `clock`: the PAGE hands its own formatter (src/lib/page-time.js stampAt: the page's zone, named when the device's differs — the one
+ *  every other time on the page is said in: the item, the door, the start; B-edbe's pictures, r7419); the hub's own sentence keeps clockOf */
+function wordsFor(key, lang, vars, { clock = null } = {}) {
   const w = WORDS[key];
   if (!w) return '';
   const s = w[lang] || w.en;
-  return s.replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? (k === 'at' ? clockOf(vars[k], lang) : String(vars[k])) : ''));
+  return s.replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? (k === 'at' ? (typeof clock === 'function' && Number(vars[k]) > 0 ? clock(Number(vars[k])) : clockOf(vars[k], lang)) : String(vars[k])) : ''));
 }
 
 const STATES = Object.freeze(['ok', 'error', 'hung', 'skipped']);
