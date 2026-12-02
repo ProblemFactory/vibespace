@@ -1357,12 +1357,13 @@ console.log('\n§8m the range\'s self-hosted rows: named by the scope, each with
     'every row named once, sorted, with its host and its stated time — a row that states none, and a name no row carries, read as NONE (never zero)');
   // THE HANDED DOORS (主开发 r7572): a selected row that carries the field prints its class in the host column — a hosted one too
   const PH = [...P, { name: 'test-zz-drv', tier: 'heavy', handed: 'driver', handedWhy: 'x', why: 'chrome · 40 s' }, { name: 'test-zz-fence', tier: 'heavy', handed: 'cli-fence', handedWhy: 'x', why: 'a fenced leg' },
-    { name: 'test-zz-hosted', tier: 'heavy', why: 'hosted · 1 s' }, { name: 'test-zz-desk-drv', tier: 'heavy', handed: 'driver', handedWhy: 'x', why: 'xpra · 2 s' }];
-  const hrows = ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [], hosted: ['test-zz-drv', 'test-zz-fence', 'test-zz-hosted'] }, PH);
-  ok(JSON.stringify(hrows.map((r) => [r.name, r.host, r.statedMs])) === JSON.stringify([['test-zz-desk', 'desktop', 12000], ['test-zz-desk-drv', 'handed:driver', 2000], ['test-zz-drv', 'handed:driver', 40000], ['test-zz-fence', 'by-word:cli-fence', null]])
+    { name: 'test-zz-hosted', tier: 'heavy', why: 'hosted · 1 s' }, { name: 'test-zz-desk-drv', tier: 'heavy', handed: 'driver', handedWhy: 'x', why: 'xpra · 2 s' },
+    { name: 'test-zz-turn', tier: 'heavy', handed: ['cli-fence', 'vendor-turn'], handedWhy: 'x', why: 'slow — 32 s' }];
+  const hrows = ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [], hosted: ['test-zz-drv', 'test-zz-fence', 'test-zz-hosted', 'test-zz-turn'] }, PH);
+  ok(JSON.stringify(hrows.map((r) => [r.name, r.host, r.statedMs])) === JSON.stringify([['test-zz-desk', 'desktop', 12000], ['test-zz-desk-drv', 'handed:driver', 2000], ['test-zz-drv', 'handed:driver', 40000], ['test-zz-fence', 'by-word:cli-fence', null], ['test-zz-turn', 'never:cli-fence+vendor-turn', 32000]])
     && hrows.every((r) => Object.keys(r).join() === 'name,host,statedMs'),
-    'r7572: a selected row with the field prints its class (handed:<door> / by-word:<door>) whatever its host — a hosted one too; a hosted row without it is never printed; three columns as today');
-  const bare = ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [], hosted: ['test-zz-drv', 'test-zz-fence', 'test-zz-hosted'] }, PH.map(({ handed, handedWhy, ...s }) => s));
+    'r7572 / r7589: a selected row with the field prints its class (handed:<door> / by-word:<door> / never:<doors>) whatever its host — a hosted one too; a hosted row without it is never printed; three columns as today');
+  const bare = ci.selfHostedRows({ desktop: ['test-zz-desk', 'test-zz-desk-drv'], binary: [], hosted: ['test-zz-drv', 'test-zz-fence', 'test-zz-hosted', 'test-zz-turn'] }, PH.map(({ handed, handedWhy, ...s }) => s));
   ok(JSON.stringify(bare.map((r) => [r.name, r.host])) === JSON.stringify([['test-zz-desk', 'desktop'], ['test-zz-desk-drv', 'desktop']]),
     'RED CONTROL (the same lists, the rows as they stood at .429 — no field): the hosted rows are named nowhere and the desktop driver row reads as desktop (the kit\'s) — the .429 proof\'s twelve');
   const CIX = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');

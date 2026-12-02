@@ -1925,7 +1925,7 @@ export const SUITES = [
   { name: 'test-desktop-serve-pins', tier: 'fast', why: 'in-process · 0.3 s (source text, plus the op tables read off the two modules it loads; no browser, server or hub — 18 source legs MOVED verbatim from the heavy test-desktop-serve; lane text-legs, B-94d3: a leg that reads only product source text runs in every lane\'s gate; measured 2026-11-17 on the box, alone, the slowest of 3: 205 ms)' },
   { name: 'test-discovery-interpret', tier: 'heavy', why: 'binary — 24.4 s: real processes (sh / tail / sleep) for the process-identity twin + lsof over open rollouts; the discovery-facts parity suite' },
   { name: 'test-desktop-display', tier: 'heavy', why: 'binary — 31.4 s: a real Xvfb (-displayfd allocation, the Xauthority writer, enumeration) + the xpra probe on a fake binary' }, // desktop-display facts: -displayfd allocation never collides, the Xauthority writer admits/refuses real clients, enumeration on a real Xvfb, the xpra probe on a fake binary; every binary leg SKIPs with its reason when absent; per-pid scratch, no fixed display or port (~3s with Xvfb)
-  { name: 'test-stdout-registry', tier: 'heavy', handed: 'cli-fence', handedWhy: 'a real agent CLI on the handed env (scripts/scratch.mjs REAL_CLI_ALLOW) — BY WORD: a box row only on the coordinator\'s word after the fence read; never a lane or kit row', why: 'slow — 32.4 s: every stdout consumer on a fake pty through its real normalizer, a scratch worktree, and the installed claude grepped for its emitted spellings' }, // S5 stdout consumer registry: descriptor caps.streamProtocol → ONE consumer (src/server/stdout/); unknown protocol = loud console.error + telemetry + RAW passthrough (never stream-json); each consumer on a fake pty feeds representative records to its REAL normalizer + id adoption / streaming flag / _stdin_ack / todos / engine calls; wiring pins
+  { name: 'test-stdout-registry', tier: 'heavy', handed: ['cli-fence', 'vendor-turn'], handedWhy: 'the installed claude grepped for its bytes on the handed env (scripts/scratch.mjs REAL_CLI_ALLOW: by word) AND its wire leg ⓕ, a REAL turn of the vendor\'s program — never: by law never run, no word given (主开发 r7589); the suite reads PARTIAL BY LAW at every cut', why: 'slow — 32.4 s: every stdout consumer on a fake pty through its real normalizer, a scratch worktree, and the installed claude grepped for its emitted spellings' }, // S5 stdout consumer registry: descriptor caps.streamProtocol → ONE consumer (src/server/stdout/); unknown protocol = loud console.error + telemetry + RAW passthrough (never stream-json); each consumer on a fake pty feeds representative records to its REAL normalizer + id adoption / streaming flag / _stdin_ack / todos / engine calls; wiring pins
   { name: 'test-stdout-registry-pins', tier: 'fast', why: 'in-process · 0.1 s (text only — 39 source legs MOVED verbatim from the heavy test-stdout-registry; lane lg-text-legs-3, B-94d3: a leg that reads only product source text runs in every lane\'s gate; measured 2026-11-17 on the box, alone, the slowest of 3: 56 ms)' },
   { name: 'test-channels-aggregate', tier: 'heavy', why: 'slow — 53.9 s in-process: the real engine at the owner\'s scale (873 conversations); the money ceiling its wakes answer to stays fast (test-spend-paths), and so do the drain\'s rules (test-channel-drain)' }, // THE AGGREGATED IM (owner ruling 2026-09-26, design §5 inv 6 / §6.2 / §6.5 / §7.3): the REAL engine at the owner's scale — 873 conversations DISCOVERED (the cursor walked past 500) and INGESTED with no track step, the pre-link backlog read; the per-conversation scheduler whose timer-pass call counts ARE the arithmetic (hot 30 s / warm 5 min / cold 15 min); the per-account budget in the VENDOR's unit, exhaustion said with its numbers, the waiting ones first next minute; the owner's override + paused, persisted; push first (the cold safety net, a pushed record for an undiscovered conversation ingested, a kick naming a conversation, the parked-SDK remedy sentence); the agent refresh behind reach / floor / budget; history on demand PREPENDED in order, never a wake; attachments through the ROUTE (nosniff + sandbox, attachment unless a raster inline, svg never, 0600, LRU eviction at the budget) + search; the three assignment grains reaching exactly their sets, a new matching conversation inheriting in one pass, ONE pace ledger per assignment, the scope digest as ONE block; a restart keeps it all; the tracked ⇒ hot migration; lane R2 verify: an inherited grain's daily cap under ONE burst pass with a slow ladder (5 of 100), concurrent agent refreshes each answered by their OWN fetch, the agent share of the minute keeping the hot rows' cadence, a 429 said from the first failure (backoffUntil / lastOkAt), the settings bounds census + the said clamp; r3: a vendor back-off honoured by agent refreshes and window opens (zero calls, consecutiveFailures unmoved, the owner's press still runs), the panel + window re-read on reconnect; controls: the old 5-page discovery, a poll-everything scheduler, the per-conversation-only wake, the foreign-pass refresh, the share at 100 %, the ungated back-off (40 calls, failures 41)
   { name: 'test-channels-aggregate-pins', tier: 'fast', why: 'in-process · 0.1 s (text only — 16 source legs MOVED verbatim from the heavy test-channels-aggregate; lane lg-text-legs-3, B-94d3: a leg that reads only product source text runs in every lane\'s gate; measured 2026-11-17 on the box, alone, the slowest of 3: 78 ms)' },
@@ -3924,20 +3924,25 @@ export function hostPlan(suites, { sourceOf = () => '' } = {}) {
 // of its OWN kind, never a host: a host moves a suite off the hosted shards (the legs the runner does read would go unread), while
 // `handed` moves nothing in the mirror — it says where the door's legs CAN be read. THE DOORS are this ONE PURE table: the code that
 // opens each (comments stripped, as hostOf reads) and its ROAD — 'box' (the integrator's box row: the driver, docker, the ssh
-// machine) or 'by-word' (the fence and the kernel: a box row only on the coordinator's word after the fence read; never a lane's
-// list, never the kit's). NOTHING in the tree hands a door by itself. The driver's door IS the kill-law census's ring
+// machine), 'by-word' (the fence legs that talk only to a loopback stand-in or read the CLI's bytes, and the kernel: a box row only
+// on the coordinator's word after the fence read; never a lane's list, never the kit's) or 'never' (主开发 r7589: a fence leg that
+// would bill a REAL turn of the vendor's program — by law never run, no word is given: the suite reads «partial by law» at every
+// cut). NOTHING in the tree hands a door by itself. The driver's door IS the kill-law census's ring
 // (scripts/lib/ends-by-identity.mjs REAL_DRIVER_RE: the same three shapes, held equal by test-ci-gate-shards §8c). Readers: §8c
 // (an opener without its field, a stale field, a door outside the table — each RED by name), `--hosts` (the doors counted),
-// `--self-hosted` (every selected row that carries the field: `handed:<door>` / `by-word:<door>` in its host column) and the
+// `--self-hosted` (every selected row that carries the field: `handed:` / `by-word:` / `never:<doors>` in its host column) and the
 // mirror verdict's «ran no leg there» names (each with its field, or «NO ROAD FIELD» — a door this table lacks).
-export const HANDED_ROADS = Object.freeze(['box', 'by-word']);
+export const HANDED_ROADS = Object.freeze(['box', 'by-word', 'never']);
 export const DOORS = Object.freeze([
   // built as the ring builds it (scripts/lib/ends-by-identity.mjs) — never by reading the driver's own export here: a file that reads
   // it is a DRIVER DOOR file for scripts/chrome-store-census.mjs, whose home census would then judge every HOME this file builds
   { door: 'driver', road: 'box', what: 'the real agent-browser through the driver\'s door (scripts/scratch.mjs DRIVER: its env names the binary)',
     re: new RegExp(["\\{[^}]*\\bDRIVER\\b[^}]*\\} from '\\./scratch\\.mjs'", 'VS_AGENT_BROWSER' + '_BIN', 'binary' + 'Resolver\\('].join('|')) },
-  { door: 'cli-fence', road: 'by-word', what: 'a real agent CLI on the handed env (scripts/scratch.mjs REAL_CLI_ALLOW; VS_NO_REAL_CLI=1 skips it by name)',
+  { door: 'cli-fence', road: 'by-word', what: 'a real agent CLI on the handed env, talking only to a loopback stand-in or read for its bytes (scripts/scratch.mjs REAL_CLI_ALLOW; VS_NO_REAL_CLI=1 skips it by name)',
     re: new RegExp(`\\b${['handed', 'Cli'].join('')}(?:Candidates|Named)?\\s*\\(`) },
+  // r7589: a REAL turn of the vendor's program (the one-turn probe script, or the CI token's whole turn) — never: a real turn
+  { door: 'vendor-turn', road: 'never', what: 'a REAL turn of the vendor\'s program (billed) — by law never run and no word is given: the suite reads «partial by law» at every cut',
+    re: new RegExp(`${['probe', 'claude', 'stdout'].join('-')}\\.mjs|\\b${['VIBESPACE', 'CI', 'OAT'].join('_')}\\b`) },
   { door: 'kernel', road: 'by-word', what: 'the custom browser kernel by its path (an env only the box hands, on the word)',
     re: new RegExp(`\\b${['VIBESPACE', 'FOCUS', 'PIN', 'KERNEL'].join('_')}\\b`) },
   { door: 'docker', road: 'box', what: 'a container runtime with its image', re: RUNS('docker') },
@@ -3946,11 +3951,12 @@ export const DOORS = Object.freeze([
 const doorNamed = (name) => DOORS.find((d) => d.door === name) || null;
 /** PURE: a row's declared doors — its `handed` (one door's name, or a list), as strings; [] when it has none. */
 export const declaredDoorsOf = (row) => (row && row.handed !== undefined && row.handed !== null ? (Array.isArray(row.handed) ? row.handed : [row.handed]).map(String) : []);
-/** PURE: the class a row's field prints — `handed:<doors>` (every door's road the box) or `by-word:<doors>` (any door by word); null when
- *  the row names no door of the table (no field, or only a name outside it — the census's red, never a class). */
+/** PURE: the class a row's field prints — `never:<doors>` (any door never run: the suite is partial by law), else `by-word:<doors>`
+ *  (any door by word), else `handed:<doors>` (every door's road the box); null when the row names no door of the table (no field, or
+ *  only a name outside it — the census's red, never a class). */
 export function handedClassOf(row) {
-  const doors = declaredDoorsOf(row).filter((d) => doorNamed(d));
-  return doors.length ? `${doors.some((d) => doorNamed(d).road === 'by-word') ? 'by-word' : 'handed'}:${doors.join('+')}` : null;
+  const doors = declaredDoorsOf(row).filter((d) => doorNamed(d)), any = (road) => doors.some((d) => doorNamed(d).road === road);
+  return doors.length ? `${any('never') ? 'never' : any('by-word') ? 'by-word' : 'handed'}:${doors.join('+')}` : null;
 }
 /** PURE over one row + its suite source: { opens, declared, cls, problems } — the doors its code opens, the ones its row names, its
  *  class, and what is wrong: an opener without its field, a stale field (a door its code never opens), a name outside the table, no reason. */
@@ -7135,7 +7141,7 @@ function main(argv) {
     { const l = listAffected({ range: rangeArg, dir, tier: 'heavy', host: 'hosted' }); byHost.hosted = l.names; console.error(l.summary); }   // r7572: a hosted row that carries a handed door is listed too
     const rows = selfHostedRows(byHost), none = rows.filter((r) => r.statedMs === null).map((r) => r.name), sum = rows.reduce((a, r) => a + (r.statedMs || 0), 0);
     const classed = (p) => rows.filter((r) => (p.endsWith(':') ? r.host.startsWith(p) : r.host === p)).length;
-    console.error(`[ci] self-hosted rows over ${rangeArg}: ${rows.length} (${classed('desktop')} desktop, ${classed('binary')} binary, ${classed('handed:')} handed, ${classed('by-word:')} by word) — stated ${Math.round(sum / 1000)} s one at a time; state no time: ${none.join(', ') || 'none'}`);
+    console.error(`[ci] self-hosted rows over ${rangeArg}: ${rows.length} (${classed('desktop')} desktop, ${classed('binary')} binary, ${classed('handed:')} handed, ${classed('by-word:')} by word, ${classed('never:')} never) — stated ${Math.round(sum / 1000)} s one at a time; state no time: ${none.join(', ') || 'none'}`);
     for (const r of rows) console.log(`${r.name}\t${r.host}\t${r.statedMs === null ? 'none' : r.statedMs}`);
     return exitFlushed(0);
   }

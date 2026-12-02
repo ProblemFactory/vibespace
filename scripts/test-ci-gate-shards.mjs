@@ -145,15 +145,17 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
   { const hp = C.handedPlan(heavy, { sourceOf: srcOf }), by = (d) => hp.byDoor[d] || [];
     console.log(`    doors: ${C.DOORS.map((d) => `${d.door} ${by(d.door).length} (${d.road})`).join(' · ')}`);
     ok(!hp.problems.length, `every heavy suite that opens a door names it in its row (handed + handedWhy) — no stale field, no door outside the table${hp.problems.length ? ' — RED: ' + hp.problems.join(' | ') : ''}`);
-    ok(by('driver').length >= 20 && by('cli-fence').length >= 5 && by('kernel').length >= 1 && by('docker').length >= 2 && by('ssh-machine').length >= 1,
+    ok(by('driver').length >= 20 && by('cli-fence').length >= 5 && by('vendor-turn').length >= 1 && by('kernel').length >= 1 && by('docker').length >= 2 && by('ssh-machine').length >= 1,
       `non-vacuous: the doors are opened where the .429 proof found them (${C.DOORS.map((d) => `${d.door} ${by(d.door).length}`).join(', ')})`);
     // the .429 proof's twelve «ran no leg there» names (主开发 r7566): each carries its road now
     const TWELVE = ['app-install', 'browser-bind-stall', 'browser-daemon', 'browser-dialog-chrome', 'browser-environment-measure', 'browser-live-fit', 'browser-paired-scope', 'browser-resources', 'browser-share', 'graduate-dial', 'sign-in-notice-cli', 'vault-focus-pin-kernel'].map((n) => 'test-' + n);
     const cls12 = TWELVE.map((n) => [n, C.handedClassOf(SUITES.find((s) => s.name === n))]);
     ok(cls12.every(([, c]) => !!c), `the twelve the .429 verdict named each carry their road: ${cls12.map(([n, c]) => `${n.slice(5)} ${c}`).join(', ')}`);
-    ok(C.DOORS.map((d) => `${d.door}=${d.road}`).join() === 'driver=box,cli-fence=by-word,kernel=by-word,docker=box,ssh-machine=box' && C.DOORS.every((d) => C.HANDED_ROADS.includes(d.road))
-      && by('cli-fence').every((n) => C.handedClassOf(SUITES.find((s) => s.name === n)).startsWith('by-word:')) && by('kernel').every((n) => C.handedClassOf(SUITES.find((s) => s.name === n)).startsWith('by-word:')),
-      'THE LAW in the table: the driver, docker and the ssh machine to the box; the fence and the kernel BY WORD (every such row prints «by-word:»)');
+    const clsOf = (n) => C.handedClassOf(SUITES.find((s) => s.name === n)) || '';
+    ok(C.DOORS.map((d) => `${d.door}=${d.road}`).join() === 'driver=box,cli-fence=by-word,vendor-turn=never,kernel=by-word,docker=box,ssh-machine=box' && C.DOORS.every((d) => C.HANDED_ROADS.includes(d.road))
+      && by('cli-fence').every((n) => /^(by-word|never):/.test(clsOf(n))) && by('kernel').every((n) => clsOf(n).startsWith('by-word:')) && by('vendor-turn').every((n) => clsOf(n).startsWith('never:'))
+      && clsOf('test-stdout-registry') === 'never:cli-fence+vendor-turn',
+      'THE LAW in the table: the driver, docker and the ssh machine to the box; the fence and the kernel BY WORD; a REAL turn of the vendor\'s program NEVER (主开发 r7589: test-stdout-registry\'s wire leg — the suite partial by law)');
     const { REAL_DRIVER_RE } = await import('./lib/ends-by-identity.mjs');
     ok(C.DOORS[0].door === 'driver' && C.DOORS[0].re.source === REAL_DRIVER_RE.source, 'the driver\'s door IS the kill-law census\'s ring (the same three shapes, one definition)');
     const Q = "'", OPEN = {
@@ -162,6 +164,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
       kernel: `const K = process.env.${['VIBESPACE', 'FOCUS', 'PIN', 'KERNEL'].join('_')};`,
       docker: `spawnSync(${Q}${['dock', 'er'].join('')}${Q}, ['info']);`,
       'ssh-machine': `const H = process.env.${['T', 'HOST'].join('_')};`,
+      'vendor-turn': `execFileSync(process.execPath, [path.join(REPO, 'scripts/${['probe', 'claude', 'stdout'].join('-')}.mjs')]);`,
     };
     const HD = (code, row = {}) => C.handedOf(row, code);
     const per = Object.entries(OPEN).map(([d, code]) => [d, HD(code), HD(code, { handed: d, handedWhy: 'what it reaches, through what' })]);
@@ -172,8 +175,9 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
     ok(/a stale field/.test(HD('const a = 1;', { handed: 'docker', handedWhy: 'x' }).problems.join()) && /no door of the table/.test(HD('', { handed: 'laptop', handedWhy: 'x' }).problems.join())
       && /without a handedWhy/.test(HD(OPEN.docker, { handed: 'docker' }).problems.join()) && HD('', { handed: 'laptop', handedWhy: 'x' }).cls === null,
       'CONTROL: a stale field (its code opens no such door), a door outside the table, a field without its reason — each RED; a name outside the table prints no class');
-    ok(C.handedClassOf({ handed: 'driver' }) === 'handed:driver' && C.handedClassOf({ handed: 'kernel' }) === 'by-word:kernel' && C.handedClassOf({ handed: ['docker', 'cli-fence'] }) === 'by-word:docker+cli-fence' && C.handedClassOf({}) === null,
-      'the class a row prints: «handed:<door>» on the box road, «by-word:<doors>» when any door is by word, none without a field');
+    ok(C.handedClassOf({ handed: 'driver' }) === 'handed:driver' && C.handedClassOf({ handed: 'kernel' }) === 'by-word:kernel' && C.handedClassOf({ handed: ['docker', 'cli-fence'] }) === 'by-word:docker+cli-fence'
+      && C.handedClassOf({ handed: ['cli-fence', 'vendor-turn'] }) === 'never:cli-fence+vendor-turn' && C.handedClassOf({}) === null,
+      'the class a row prints: «handed:<door>» on the box road, «by-word:<doors>» when any door is by word, «never:<doors>» when any door is never run, none without a field');
   }
   // the hosted half: 7 shards (since 2026-11-12, int397 — six could not hold the 45-min limit), LPT over the checked-in runner times
   const tm = C.shardTimings(REPO);
@@ -250,7 +254,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
   const cli = (args) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...args], { cwd: REPO, encoding: 'utf-8', env: { ...process.env, ...GIT_ENV } });
   const hr = cli(['--hosts']);
   ok(hr.status === 0 && new RegExp(`hosts: ${heavy.length} heavy suites = ${plan.desktop.length} desktop \\+ ${plan.binary.length} binary`).test(hr.stdout) && /the design's census \(q-038, 67 names\)/.test(hr.stdout)
-    && /\ndoors: driver \d+ \(box\) · cli-fence \d+ \(by-word\) · kernel \d+ \(by-word\) · docker \d+ \(box\) · ssh-machine \d+ \(box\)/.test(hr.stdout),
+    && /\ndoors: driver \d+ \(box\) · cli-fence \d+ \(by-word\) · vendor-turn \d+ \(never\) · kernel \d+ \(by-word\) · docker \d+ \(box\) · ssh-machine \d+ \(box\)/.test(hr.stdout),
     '`ci.mjs --hosts` prints the partition, the design diff and the doors with their roads (exit 0)');
   ok(cli(['--heavy', '--host=laptop', '--shard', '1/6', '--dry-run']).status === 2, '--host=laptop is a loud exit 2');
   // ONE slice through the CLI is enough to hold it to the in-process split above (the partition is asserted there)
