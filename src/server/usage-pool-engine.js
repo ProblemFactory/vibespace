@@ -1258,7 +1258,17 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
     const { decideStart } = require('../account-pool-auto.js');
     const mem = healthyPoolMembers(poolId);
     const chooseNow = () => decideStart({ family: fam, hinted, defaultStale: staleDefault, baseReadCache: base, currentId: cur, members: mem, readCache, nowSec: nowSecOf(), marked: forDefault ? null : markedForProof(poolId, model), proving: forDefault ? null : provingInFlight(), readReading: poolReadReading(), ...providerIn(a, null, model), hot: true, readLogin: poolReadLogin(), membership, priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(mem), creditsIds: creditsMemberIds(mem), payingIds: overageInUseIds(mem) });
-    const d = chooseNow();
+    let d = chooseNow();
+    // 主开发 r7418 (3): A START WITH NO MODEL FAMILY (the model «Default», no default model set) never reached the mark's proof — decideStart
+    // answers null for it and the pool's default is taken (the walk's scene 6: two starts on a spent Work, nothing said). A PLAN lane binds
+    // every family, so the mark is judged without one: when the default cannot serve on its reading, the marked member whose proof's
+    // gates pass for no family is this start's proof
+    if (!d && !fam && !staleDefault && !forDefault && !verdictOnly && cur) {
+      const mk = markedForProof(poolId, null);
+      let curOk = true; try { curOk = quotaVerdictFor(poolId, { model: null, now: Date.now(), only: cur }).usable === true; } catch { curOk = true; }
+      if (mk && !curOk) { const to = [...mk][0]; d = { to, reason: 'proving', proving: { id: to, name: accounts.get(to)?.name || null, state: 'marked', readAt: null, window: null, stay: false } }; }
+    }
+    if (!verdictOnly) markProofStartWhyNot(poolId, d, { forDefault, model });   // 主开发 r7418 (3): a start that takes no proof says why
     // THE OWNER's SETTING (B-87fd (1), r5472): the pool WAITS by its own setting — the start goes to the free member usable soonest (it meets
     // that member's wall and is continued at the reset); with none it is REFUSED by name: never placed on, never left on, a member that bills
     if (d && d.reason === 'pool-waits') return d.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));
@@ -4917,6 +4927,26 @@ function markProofHeld(sid, now = Date.now()) {
   if (bound || gone) { markProofEnded(sid, p, gone ? 'gone' : p.sentAt ? 'sent-bound' : 'expired'); return false; }
   return true;
 }
+/** 主开发 r7418 (3): A NEW CONVERSATION THAT TAKES NO PROOF of a standing mark says why — once a mark, in the journal (the walk's scene 6
+ *  went silent: two starts on the default, no line) */
+function markProofStartWhyNot(poolId, d, { forDefault = false, model = null } = {}) {
+  try {
+    if (d && d.reason === 'proving' && d.proving && d.proving.state === 'marked') return;
+    for (const m of healthyPoolMembers(poolId)) {
+      const keys = m ? standingPlanMark(m.id) : null;
+      if (!keys) continue;
+      const k = `start-why|${poolId}|${keys.join(',')}`;
+      if (_markProofSaid.has(k)) return;
+      _markProofSaid.add(k); while (_markProofSaid.size > 512) _markProofSaid.delete(_markProofSaid.values().next().value);
+      const g = forDefault || markProofOutFor(m.id) || markProofFiresOut(m.id) ? null : markProofGates(m.id, poolId, model, null);
+      const why = forDefault ? 'the start asked for the pool\'s default itself (the store\'s heal), which takes no proof'
+        : markProofOutFor(m.id) ? 'its one proof is out' : markProofFiresOut(m.id) ? 'a press\'s test is out on it'
+        : g ? `its proof's gate refuses (${g})` : (d && d.to && d.to !== m.id) ? `the start found ${d.to} usable` : 'the pool\'s default serves this start';
+      console.log(`[pool] ${poolId}: a new conversation takes no proof of ${m.id}'s reset mark — ${why}`);
+      return;
+    }
+  } catch { }
+}
 /** 主开发 r7397 (3): A START's PROOF IS SPENT WHEN A TURN RUNS — its conversation streaming (read wherever the proof is asked), or its turn's
  *  end / refusal (markProofRan, markProofRefused), stamps it SENT and spends the mark; until then the mark is only reserved */
 function markProofStartRuns(sid, p, live, now = Date.now(), told = false) {
@@ -5035,7 +5065,9 @@ function markProofPlace(id, session, armWall, now = Date.now(), { only = null, c
   const pm = markProofAtWall(session, now, only);
   if (!pm) return false;
   // 主开发 r7182 (c): THE ARM's ANSWER FIRST — no arm, no move, no «tries» line, no spent mark (a proof is the conversation's own continue)
-  const armed = ar.armIfEnabled(id, session, now + MARK_PROOF_NEAR_MS, 'tries a member marked reset', { ...armWall, cause: { kind: 'mark-proof', member: pm.member } });
+  // 主开发 r7418 (4): the near arm is stated AT THE TICK that fires it (auto-resume's grain, TICK_MS): the chip's «continues at» is the minute it goes
+  const nearAt = (() => { try { const t = typeof ar.tickAt === 'function' ? ar.tickAt(now + MARK_PROOF_NEAR_MS) : null; return Number.isFinite(t) && t >= now + MARK_PROOF_NEAR_MS ? t : now + MARK_PROOF_NEAR_MS; } catch { return now + MARK_PROOF_NEAR_MS; } })();
+  const armed = ar.armIfEnabled(id, session, nearAt, 'tries a member marked reset', { ...armWall, cause: { kind: 'mark-proof', member: pm.member } });
   if (!armed) return false;
   try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
   catch (e) {   // 主开发 r7270 (1): the near arm landed, the link did not — the near arm is TAKEN BACK (never a «continues at» for a proof never placed); the caller arms the wall's own wait

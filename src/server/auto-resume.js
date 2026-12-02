@@ -552,7 +552,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       noTargetAt: Math.max(Number(f.noTargetAt) || 0, Number(r.noTargetAt) || 0),
     };
   }
-  let timer = null;
+  let timer = null, tickBase = 0;   // tickBase: 主开发 r7418 (4) — when the tick's interval started (its grain is TICK_MS from there)
 
   // THE HARNESS'S RESUME VERB (owner ruling 2026-09-08) — `{form, deliver}` or
   // null, from the descriptor registry BY DEFAULT (no wiring to forget, and
@@ -2039,13 +2039,16 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
 
   function start() {
     if (timer) return;
-    timer = setInterval(() => { try { tick(); } catch (e) { log('[auto-resume] tick failed: ' + e.message); } }, TICK_MS);
+    timer = setInterval(() => { try { tick(); } catch (e) { log('[auto-resume] tick failed: ' + e.message); } }, TICK_MS); tickBase = Date.now();
     if (timer.unref) timer.unref();
   }
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } hold.stop(); };
+  /** 主开发 r7418 (4): THE TICK THAT FIRES AN ARM DUE AT `after` — a timed continue goes at the first tick on or after its time (TICK_MS
+   *  grain), so a near arm stated at that tick says the minute it really goes → ms | null (no tick running) */
+  const tickAt = (after) => (timer && tickBase ? tickBase + Math.max(0, Math.ceil((Number(after) - tickBase) / TICK_MS)) * TICK_MS : null);
 
   return {
-    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
+    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, tickAt, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
     bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, canTry, // canTry: 主开发 r8829 (8), the reset mark's pick // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW
