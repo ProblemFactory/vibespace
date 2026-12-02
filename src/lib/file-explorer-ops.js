@@ -514,7 +514,7 @@ export function installExplorerOps(FileExplorer) {
         // r7340 F3: the try that met the question («exists») ends its row AT ONCE — the person answers the question, never two rows
         if (shown && st && st.error === 'exists') { this._activeUploads.delete(key); this._updateUploadRing(); this._renderItems(); shown = false; }
         if (shown) {
-          upload.status = ok ? 'done' : 'error';
+          upload.status = ok ? 'done' : (cancelled ? 'cancelled' : 'error');   // r7516: a Cancel stays a Cancel when the listing draws its row again (its paste's own refresh)
           upload.pct = 100;
           for (const ref of upload.domRefs.values()) {
             ref.row.classList.add(ok ? 'file-upload-done' : 'file-upload-error');

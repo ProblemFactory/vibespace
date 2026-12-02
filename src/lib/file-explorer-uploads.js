@@ -173,7 +173,7 @@ export function installExplorerUploads(FileExplorer) {
     // Store upload metadata — _renderItems reads this to show progress rows
     const upload = {
       xhr: null, files, names, destDir, displayNames, isFolder,
-      pct: 0, status: 'uploading', // status: uploading | done | error
+      pct: 0, status: 'uploading', // status: uploading | done | error | cancelled (a paste's transfer the person cancelled, r7516)
       domRefs: new Map(), // displayName → {fill, pctLabel} — populated by _renderItems
     };
     this._activeUploads.set(uploadId, upload);
@@ -291,7 +291,7 @@ export function installExplorerUploads(FileExplorer) {
         // Build upload row
         const row = document.createElement('div'); row.className = 'file-item file-uploading';
         if (upload.status === 'done') row.classList.add('file-upload-done');
-        if (upload.status === 'error') row.classList.add('file-upload-error');
+        if (upload.status === 'error' || upload.status === 'cancelled') row.classList.add('file-upload-error');
         const iconEl = document.createElement('span'); iconEl.className = 'file-icon';
         iconEl.innerHTML = upload.isFolder && upload.displayNames.length === 1 ? FILE_ICONS.folder : getFileIcon(displayName);
         const nameEl = document.createElement('span'); nameEl.className = 'file-name'; nameEl.textContent = displayName;
@@ -301,7 +301,7 @@ export function installExplorerUploads(FileExplorer) {
         progressFill.style.width = upload.pct + '%';
         progressTrack.appendChild(progressFill);
         const pctLabel = document.createElement('span'); pctLabel.className = 'file-upload-pct';
-        pctLabel.textContent = upload.status === 'error' ? t('Failed') : upload.pct + '%';
+        pctLabel.textContent = upload.status === 'error' ? t('Failed') : upload.status === 'cancelled' ? t('Cancelled') : upload.pct + '%';   // r7516: never «Failed» for a Cancel
         const cancelBtn = document.createElement('button'); cancelBtn.className = 'file-upload-cancel'; cancelBtn.textContent = '\u2715';
         cancelBtn.title = t('Cancel upload');
         cancelBtn.onclick = () => upload.xhr?.abort();
