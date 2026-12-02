@@ -1233,6 +1233,7 @@ export class ChatStatusBar {
       const glogin = t(billingRow(this._backend).cliLogin);
       const label = a.source === 'unknown' ? '?'
         : isPooled ? '⣿ ' + (a.name || t('Pool')) + (a.poolTarget ? ' → ' + a.poolTarget : '')
+        : a.source === 'login-account' && a.pool ? '⣿ ' + String(a.pool) + ' → ' + (a.name || glogin)   // B-4373 unit C (r7362): a member-bound pool's conversation — the pool and the account it is bound to
         : (a.name || (isApi ? (a.source === 'api-console' ? 'Console' : 'API')
           : (a.hostName ? glogin + ' @ ' + a.hostName : glogin)));
       const how = isPooled ? placementNote(a, t) : ''; // WHICH rule placed it — "(pinned)" / "(priority #1)" / "(automatic)", the title chip's words
