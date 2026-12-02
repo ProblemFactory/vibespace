@@ -168,11 +168,15 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
     const moved = killOnly(AG, REL, true, OTHER), blind = killOnly(AG.replace('if (this._childProven(m)) ', ''), REL, true, OTHER);   // stale-pins: kept — the step without its proof (its condition cut; the call stays the agent's own text)
     check(`the pid's start CHANGES before the second step: the SIGTERM went at the press, the step reads the start again (${moved.n2} reads) and sends NO SIGKILL — RED: a step without its proof sends ${blind.kills}`,
       moved.k.ok === true && moved.terms === 1 && moved.n2 === 2 && moved.kills === 0 && blind.kills === 1, JSON.stringify({ moved, blind }));
-    // THE MINTING GUARD (the skeptic's should (2)): the adopt never writes a birth over one the spawn recorded «unread»
-    const mint = (src) => { const S = scene(src, REL, { childPid: 4343, startedAt: Date.now(), cmd: ['stand-in-cli'], startTime: '', birth: 'unread' }); S.o._adopt(S.sid, S.read().meta); const m = S.read().meta; S.done(); return m; };
-    const kept = mint(AG), minted = mint(AG.replace("if (!m.startTime && m.birth !== 'unread') {", 'if (!m.startTime) {'));   // stale-pins: kept — the guard removed
-    check('the adopt never MINTS a birth over one its spawn recorded «unread» (the record stays birthless: never signalled, never guessed later); RED: without the guard it writes the pid\'s start of now',
-      kept.startTime === '' && kept.birth === 'unread' && minted.startTime === 'u' + CUTC, JSON.stringify({ kept, minted }));
+    // THE MINTING (the skeptic's should (2); B-0bd4 U2, 主开发 r6855): the adopt writes NO birth — over one its spawn said «unread», nor
+    // into an older agent's birthless record
+    const mint = (src, meta) => { const S = scene(src, REL, meta); S.o._adopt(S.sid, S.read().meta); const m = S.read().meta; S.done(); return m; };
+    const UNREAD = { childPid: 4343, startedAt: Date.now(), cmd: ['stand-in-cli'], startTime: '', birth: 'unread' }, OLDER = { childPid: 4343, startedAt: Date.now(), cmd: ['stand-in-cli'] };
+    const ADOPT = '    if (this._own.has(m.childPid) || this._adoptWatch.has(sid)) return;';
+    const RELEASE_MINT = AG.replace(ADOPT, '    try { if (!m.startTime) { const st = pidStartTime(m.childPid); if (st) { m.startTime = st; fs.writeFileSync(this._paths(sid).meta, JSON.stringify(m)); } } } catch { }\n' + ADOPT);
+    const kept = mint(AG, UNREAD), older = mint(AG, OLDER), minted = mint(RELEASE_MINT, OLDER);   // stale-pins: kept — the release's mint planted back
+    check('the adopt MINTS NO birth — over one its spawn said «unread», nor into an older agent\'s birthless record (B-0bd4 U2: never signalled, never guessed later); RED: the release\'s mint writes the pid\'s start of now',
+      RELEASE_MINT !== AG && kept.startTime === '' && kept.birth === 'unread' && !older.startTime && minted.startTime === 'u' + CUTC, JSON.stringify({ kept, older, minted }));
     // THE KEEPER CHECK: a keeper the release started ('p') is ALIVE while its text read the release's way is equal
     const keeper = async (src, relText) => {
       const fsK = { promises: { readFile: async () => JSON.stringify({ keeperPid: 5151, keeperStart: 'p' + REL }) } };

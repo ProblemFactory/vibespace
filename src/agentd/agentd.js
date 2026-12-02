@@ -1709,12 +1709,9 @@ const pipeSessions = {
   // this no exit sentinel is ever written and the wrapper streams a dead
   // session forever (keeper parity: vibespace-remote-keeper does the same).
   _adopt(sid, m) {
-    try {
-      if (!m.startTime && m.birth !== 'unread') {   // B-0bd4 U1: a birth SAID unread at the spawn is never minted later (the rest of this minting: U2)
-        const st = pidStartTime(m.childPid);
-        if (st) { m.startTime = st; fs.writeFileSync(this._paths(sid).meta, JSON.stringify(m)); }
-      }
-    } catch { }
+    // B-0bd4 U2 (主开发 r6855): a record with no birth is adopted AS IT IS — nothing is minted, whether its spawn said the birth unread
+    // or an older agent wrote none (a start read NOW names whatever holds that pid now, never the process recorded): it is watched for
+    // its end and never signalled (_childProven reads the recorded birth alone)
     if (this._own.has(m.childPid) || this._adoptWatch.has(sid)) return;
     const t = setInterval(() => {
       const cur = this._meta(sid);
