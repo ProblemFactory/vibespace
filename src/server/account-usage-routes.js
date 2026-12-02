@@ -721,6 +721,7 @@ app.post('/api/accounts/pool-mark', (req, res) => {
     if (!sid) return res.status(400).json({ ok: false, code: 'bad_session', error: 'name one live conversation (sessionId)' });
     if (b.pool !== null && !(typeof b.pool === 'string' && /^pool-[0-9a-f]{6,32}$/.test(b.pool))) return res.status(400).json({ ok: false, code: 'bad_pool', error: 'pool: a pool id, or null to stay on this account' });
     const r = engine.setConversationPoolMark(sid, b.pool);
+    if (r.ok) { try { broadcastActiveSessions(); } catch { } }   // B-4373 unit C (r7362): every open page redraws the conversation's chip and its Pool row (as the pin route does)
     res.status(r.ok ? 200 : (r.status || 400)).json(r);
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
