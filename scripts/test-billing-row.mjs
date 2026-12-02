@@ -139,5 +139,25 @@ for (const f of FILES) { const hits = census(read(f)); ok(hits.length === 0, `${
 const sp = read('src/lib/session-props.js'), want = 'const globalLabel = t(bill.globalLogin);';
 ok(gateOf(sp.includes(want)) && census(sp.replace(want, "const globalLabel = sbe === 'codex' ? t('ChatGPT login') : t('Subscription');")).length === 1, 'census control: session-props with the pre-lane ternary restored is caught');
 
+// ── B-4373 unit C (主开发 r7362): SESSION PROPERTIES › BILLING › «Pool» — a member-bound pool's conversation put IN a pool or OUT ──
+{
+  const AW = await import(pathToFileURL(path.join(repo, 'src/lib/account-wall-words.js')).href);
+  const CODES = ['not_member_bound_pool', 'not_a_member', 'store_unread', 'no_conversation_id', 'remote_session'];
+  const said = CODES.map((c) => AW.poolMarkRefusalWords({ ok: false, code: c }));
+  const other = AW.poolMarkRefusalWords({ ok: false, code: 'nope' });
+  ok(new Set(said).size === CODES.length && !said.includes(other) && AW.poolMarkRefusalWords({ code: 'store_unwired' }) === AW.poolMarkRefusalWords({ code: 'store_unread' }) && said.every((w) => /—|\.$/.test(w)), 'unit C: each refusal of the pool-mark route is said in its own words (an unknown code: the plain fallback)', said);
+  const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  const words = ['Pool', 'Stay on this account', 'Marked in pool «{pool}».', 'Stays on {name}.', '{login} — {pool} → {name}', ...CODES.map((c) => AW.poolMarkRefusalWords({ code: c })), other];
+  const missing = words.filter((k) => !(ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':')));
+  ok(missing.length === 0, `unit C: the Pool row's ${words.length} sentences each have their zh and ja rows`, missing);
+  const sp2 = read('src/lib/session-props.js');
+  const GATE = /const pools = acctId && !s\.host && s\.webuiId && memberBound\(sbe0\) \? \(app\._accounts\?\.accounts \|\| \[\]\)\.filter\(\(x\) => x && x\.type === 'pooled' && x\.memberBound && \(x\.backend \|\| 'claude'\) === sbe0 && \(!Array\.isArray\(x\.members\) \|\| x\.members\.includes\(acctId\)\)\) : \[\];/;
+  const POST = /fetchJson\('\/api\/accounts\/pool-mark', \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON\.stringify\(\{ sessionId: s\.webuiId, pool \}\) \}\)/;
+  ok(GATE.test(sp2) && POST.test(sp2) && /stay\.textContent = t\('Stay on this account'\)/.test(sp2), 'unit C: the Pool row is drawn only for a member-bound harness\'s conversation on this machine, from the pools of that harness that list its account, and its press is the mark\'s person-only route with the conversation\'s own id');
+  ok(!GATE.test(sp2.replace(' && memberBound(sbe0) ?', ' ?')), 'unit C RED: a row drawn for every harness (the member-bound gate dropped) fails that pin');
+  const agy = read('src/harnesses/antigravity.js');
+  ok(/accountId: s\._accountId, \.\.\.\(pool \? \{ pool: pool\.name \|\| s\._poolMark\.pool, poolId: s\._poolMark\.pool \} : \{\}\)/.test(agy), 'unit C: the Antigravity billing identity carries the account\'s id and its pool\'s id (the Pool row\'s two facts)');
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
