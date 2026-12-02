@@ -31,7 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratchDir } from './scratch.mjs';
+import { scratchDir, rootedIdsOf } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import * as HB from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -195,9 +195,11 @@ ok(gateOf(alive(b1.hub.pid, b1.hub.starttime)) && verdictOf(['g1', 'g2', 'g3'].e
 console.log('⑥ selected on RESOLVED paths, the HOME before the daemon root; a cwd or an argv alone is near');
 const R = HB.mintRoot('hb-r'); fs.mkdirSync(path.join(R, 'in')); fs.symlinkSync(OUT, path.join(R, 'out')); fs.symlinkSync(path.join(R, 'in'), path.join(OUT, 'into'));
 const FAKE = scratchDir('hb-fake');
-const fakeIn = (dir) => (pid, { cwd = null, env = null, argv = null, starttime = 1000, state = 'S', threads = null } = {}) => {
+// r7706: a stand-in's parent is THIS run by default (the run's own processes, as every scene here models them); a stranger says ppid 1
+const fakeIn = (dir) => (pid, { cwd = null, env = null, argv = null, starttime = 1000, state = 'S', threads = null, ppid = process.pid, comm = null } = {}) => {
   const d = path.join(dir, String(pid)); fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(d, 'stat'), `${pid} (x) ${state} 1 ${pid} ${pid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${starttime} 0 0`);
+  fs.writeFileSync(path.join(d, 'stat'), `${pid} (x) ${state} ${ppid} ${pid} ${pid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${starttime} 0 0`);
+  if (comm) fs.writeFileSync(path.join(d, 'comm'), comm + '\n');
   if (threads) threads.forEach((st, i) => { const t = path.join(d, 'task', String(pid + i)); fs.mkdirSync(t, { recursive: true }); fs.writeFileSync(path.join(t, 'stat'), `${pid + i} (x) ${st} 1 ${pid} ${pid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${starttime} 0 0`); });
   if (cwd) fs.symlinkSync(cwd, path.join(d, 'cwd'));
   if (env) fs.writeFileSync(path.join(d, 'environ'), Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
@@ -722,6 +724,44 @@ console.log('— the computed mark (B-ba47 follow-up, r979): every road × every
   const [rCut, rShort] = prov ? await Promise.all([runCase(prov, cut), runCase(prov, short)]) : [null, null];
   ok(!!prov && !judge(prov, rCut).ok && gateOf(rCut.env) && urlName in rCut.env, `RED CONTROL: the mark cut from the local road — the floor list alone keeps the provider plan's address (${urlName}) in the child`, prov && judge(prov, rCut));
   ok(!!prov && !judge(prov, rShort).ok && gateOf(rShort.env) && urlName in rShort.env && !('VIBESPACE_SESSION_TOKEN' in rShort.env), `RED CONTROL: one handed name (${urlName}) left out of the mark survives the import, while every name the mark holds is gone`, prov && judge(prov, rShort));
+}
+
+// ── ⑫c r7706 (THE BOX's LAW — a suite opens the environment of nothing it did not make): BOTH shared rooted ends, over one stand-in
+// table: nothing born before the root is judged (its start alone is read); among those born since, the ENVIRONMENT only of a process
+// near the root (hub-boot), of one whose parents lead back to this run, or of the device daemon by its NAME — never a stranger's
+{
+  console.log('⑫c r7706: the rooted ends open no stranger\'s environment (born before the root: only its start; born since: lineage, the name, or near)');
+  const FT = scratchDir('hb-narrow'), ft = fakeIn(FT), RN = HB.mintRoot('hb-narrow');
+  fs.mkdirSync(path.join(FT, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(FT, 'sys', 'kernel', 'random', 'boot_id'), 'b00710');   // the stand-in table is a /proc to the identity judge
+  const SINCE = 900, HOMEN = path.join(RN, 'h');
+  ft(9101, { starttime: 500, ppid: 1, cwd: RN, env: { HOME: HOMEN }, argv: ['x', RN] });          // a STRANGER older than the root (a person's long-lived process)
+  ft(9102, { starttime: 1000, ppid: 1, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });             // a stranger BORN SINCE, no lineage, nothing near (its HOME planted: never to be seen)
+  ft(9103, { starttime: 1001, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });                      // a DESCENDANT of this run (its parent is this process)
+  ft(9104, { starttime: 1002, ppid: 9103, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });          // its child (lineage through a selected parent)
+  ft(9105, { starttime: 1003, ppid: 1, comm: 'vibespace-devic', cwd: OUT, env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });   // the device DAEMON, detached, by its name
+  ft(9106, { starttime: 1004, ppid: 1, cwd: path.join(RN, 'in'), env: { HOME: OUT } });           // a stranger NEAR the root (its cwd in it; its own HOME)
+  fs.mkdirSync(path.join(RN, 'in'), { recursive: true });
+  const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.test(f)).map((f) => Number(/\/(\d+)\/environ$/.exec(f)[1])))].sort();
+  const readsOfPid = (seen, pid) => seen.filter((f) => f.includes(`/${pid}/`) && !/\/stat$/.test(f));
+  // hub-boot's rootedProcesses (the gate's selection by the HOME / daemon root it handed out)
+  const { out: hbSel, seen: hbSeen } = readsOf(() => HB.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
+  const hbPick = hbSel.map((x) => `${x.pid}:${x.via}`).sort().join();
+  ok(readsOfPid(hbSeen, 9101).length === 0 && hbPick === '9103:home,9104:home,9105:daemon-root', `hub-boot: the stranger OLDER than the root — nothing of it read but its start; selected: the descendant, its child (through its selected parent), the daemon by its name (${hbPick})`, { hbPick, reads9101: readsOfPid(hbSeen, 9101) });
+  ok(JSON.stringify(envReads(hbSeen)) === JSON.stringify([9103, 9104, 9105, 9106]), 'hub-boot: environments opened — the descendant, its child, the daemon (by its name), the one NEAR the root (its cwd in it, said as near); the stranger born since with no lineage: NEVER opened', envReads(hbSeen));
+  const HB_OPEN = await mutant('narrow-off', patch("    const j = nearOf(pid, r, procRoot) || leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: null };", "    const j = rootedVia(pid, r, procRoot);"));
+  const { out: hbSelR, seen: hbSeenR } = readsOf(() => HB_OPEN.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
+  ok(envReads(hbSeenR).includes(9102) && hbSelR.some((x) => x.pid === 9102), 'RED CONTROL (hub-boot, the listing before r7706): the stranger born since is OPENED — and selected by the HOME planted in it (it would be signalled)', envReads(hbSeenR));
+  const HB_OLD = await mutant('since-off', patch("    if (!f || f.starttime < since) continue;", "    if (!f) continue;"));
+  const { seen: hbSeenO } = readsOf(() => HB_OLD.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
+  ok(readsOfPid(hbSeenO, 9101).length > 0, 'RED CONTROL (hub-boot without «born since»): the stranger older than the root is read', readsOfPid(hbSeenO, 9101));
+  // scratch.mjs's rooted listing (endRootedProcesses / the late listing), the same laws — it signals nothing here (a pure listing)
+  const counted = [], cread = (f, ...a) => { counted.push(String(f)); return fs.readFileSync(f, ...a); };
+  const scPick = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread }).map((x) => x.pid).sort().join();
+  ok(readsOfPid(counted, 9101).length === 0 && scPick === '9103,9104,9105,9106', `scratch: the stranger OLDER than the root — nothing of it read but its start; placed: the descendant, its child, the daemon by its name, the one near (its cwd) (${scPick})`, { scPick });
+  ok(JSON.stringify(envReads(counted)) === JSON.stringify([9103, 9104, 9105]), 'scratch: environments opened — the descendant, its child, the daemon; the stranger born since with no lineage NEVER (the reads are counted), the near one placed by its cwd before any environment', envReads(counted));
+  const counted2 = [], cread2 = (f, ...a) => { counted2.push(String(f)); return fs.readFileSync(f, ...a); };
+  const scOld = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread2, narrow: false }).map((x) => x.pid);
+  ok(envReads(counted2).includes(9102) && scOld.includes(9102) && scOld.includes(9101), 'RED CONTROL (scratch, the listing before r7706): the stranger born since is OPENED and placed by its planted HOME, and the one older than the root is judged', { env: envReads(counted2), placed: scOld });
 }
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

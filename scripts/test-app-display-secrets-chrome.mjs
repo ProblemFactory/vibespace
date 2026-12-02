@@ -12,6 +12,7 @@
 import { createRequire } from 'module';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 import { spawn, spawnSync } from 'child_process';
+import { bornSinceRun } from './lib/ends-by-identity.mjs';   // r7707 (3): a leaked value stands only in a process born since the run
 import { CHROME_QUIET } from './scratch.mjs'; import { launchChrome, waitPortFile } from './cdp-page-target.mjs';   // B-9dd0 unit 2: a suite's Chrome starts with its background network roads off
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -88,6 +89,7 @@ function procHolders(needle) {
   const out = []; let read = 0;
   for (const d of fs.readdirSync('/proc')) {
     if (!/^[0-9]+$/.test(d)) continue;
+    if (!bornSinceRun(Number(d))) continue;   // r7707 (3): the key this run made cannot stand in a process born before the run — never opened
     let text = '';
     try { text = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); } catch { continue; } // another user's, or gone
     read++;

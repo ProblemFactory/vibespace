@@ -1495,7 +1495,44 @@ export function freeDisplay(seed, { exists = (p) => fs.existsSync(p) } = {}) {
 function rootedEndJudge(end) {
   try { return require('../src/proc-identity.js'); } catch (e) { process.stderr.write(`scratch: ${end}(): src/proc-identity.js could not be loaded (${e && e.message}) — NOTHING was signalled; this root's processes are left running\n`); throw e; }
 }
-export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid, late = true } = {}) {   // late: r7620 (4)'s second listing (false: the suite's red control only)
+/** r7706 (THE BOX's LAW — a suite opens the environment of nothing it did not make): THE ROOTED LISTING, PURE over `procRoot` (a
+ *  stand-in table in the legs — it signals nothing). → the identities rooted in `r`. (1) NOTHING BORN BEFORE `since` IS JUDGED AT
+ *  ALL — its start (stat field 22) is all that is read of it; (2) among those born since, the working folder and the command line
+ *  first, and the ENVIRONMENT only of a process whose parents lead back to this run (`self`, or one already `placed`) or whose NAME
+ *  is the device daemon's (B-442c: title-rewritten, detached); (3) what that loses is LEFT (the gate's reaper names leftovers by
+ *  root) — never found by opening a stranger. `narrow: false` = the listing before r7706 (every same-uid process judged, every
+ *  environment opened): the legs' red control only. `read` = the legs' counting seam. */
+export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, since = 0, read = fs.readFileSync, placed = new Set(), names = null, skip = null, narrow = true, PI = null } = {}) {
+  const r = path.resolve(String(root || ''));
+  const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
+  const J = PI || rootedEndJudge('rootedIdsOf');
+  let pids = names; if (!pids) { try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return []; } }
+  const skipped = skip || new Set([self]);
+  const born = [];
+  for (const pid of pids) {
+    if (skipped.has(pid)) continue;
+    const id = J.identityOf(pid, { procRoot }); // its start time, read BEFORE the judgment below
+    if (!id) continue;
+    if (narrow && !(Number(id.starttime) >= Number(since))) continue;   // (1) born before the root: nothing more of it is read
+    let ppid = 0; if (narrow) try { const st = String(read(`${procRoot}/${pid}/stat`, 'latin1')); ppid = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { }
+    born.push({ pid, id, ppid });
+  }
+  born.sort((a, b) => Number(a.id.starttime) - Number(b.id.starttime) || a.pid - b.pid);   // parents before their children
+  const byPid = new Map(born.map((b) => [b.pid, b]));
+  const leadsHere = (ppid) => { for (let q = ppid, k = 0; q > 1 && k < 64; k++) { if (q === self || placed.has(q)) return true; const b = byPid.get(q); if (!b) return false; q = b.ppid; } return false; };
+  const out = [];
+  for (const { pid, id, ppid } of born) {
+    let rooted = false;
+    try { rooted = under(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }
+    if (!rooted) try { rooted = String(read(`${procRoot}/${pid}/cmdline`, 'utf8')).split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v))); } catch { }
+    if (!rooted && (!narrow || leadsHere(ppid) || daemonNamed(pid, procRoot, read))) try { const env = String(read(`${procRoot}/${pid}/environ`, 'utf8')).split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }   // (2)
+    if (!rooted) continue;
+    placed.add(pid);
+    out.push(id);
+  }
+  return out;
+}
+export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid, late = true, since = null, read = fs.readFileSync, narrow = true } = {}) {   // late: r7620 (4)'s second listing (false: the suite's red control only); since / read: r7706 (the start before which nothing is judged; the legs' counting seam)
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endRootedProcesses(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
   const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
@@ -1509,21 +1546,9 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   const PI = rootedEndJudge('endRootedProcesses'); // 主开发 r5980: A SUITE SIGNALS A PROCESS ONLY BY ITS PID AND ITS START TIME, READ AGAIN AT THE SIGNAL
   // r7311 (lane bl-windows): the rooted identities, judged first — then signalled (graced when the signal is the hard one); r7620 (4):
   // the listing is a function, asked once more after the grace
-  const listRooted = (names) => {
-    const out = [];
-    for (const pid of names) {
-      if (skip.has(pid)) continue;
-      const id = PI.identityOf(pid, { procRoot }); // its start time, read BEFORE the judgment below
-      if (!id) continue;
-      let rooted = false;
-      try { rooted = under(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }
-      if (!rooted) try { rooted = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v))); } catch { }
-      if (!rooted) try { const env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }
-      if (!rooted) continue;
-      out.push(id);
-    }
-    return out;
-  };
+  const from = since != null ? Number(since) : rootSince(r, { procRoot, self, read });
+  const placed = new Set();   // r7706: pids this end placed as rooted — a later process's lineage may lead to one of them
+  const listRooted = (names) => rootedIdsOf(r, { procRoot, self, since: from, read, placed, names, skip, narrow, PI });
   const ids = listRooted(pids);
   // THE GRACE BEFORE THE HARD END (主开发 r7304 / r7311 — the dead display sockets): an X server ended by SIGKILL leaves its socket and
   // lock behind. With the hard signal: SIGTERM to every identity, a SYNCHRONOUS bounded wait (ROOTED_GRACE_MS, Atomics.wait — this end
@@ -1555,6 +1580,29 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
 }
 export const ROOTED_GRACE_MS = 2000;   // r7311: endRootedProcesses' wait between SIGTERM and the hard end (ends early when all are gone)
 export const ROOTED_LATE_MS = 500;     // r7620 (4): the late listing's own short grace (a child started inside the first one)
+/** r7706 (1): THE START BEFORE WHICH NOTHING CAN CARRY `root` — in the stat file's clock (ticks since boot, USER_HZ 100), the LATER of
+ *  this run's own start (`self`'s field 22) and the root's own making (its birth time, when the file system keeps one — on the real
+ *  /proc only), less 2 ticks (hub-boot's rule 1 keeps the same margin). 0 when neither can be read (then nothing is left out by it). */
+function rootSince(r, { procRoot = '/proc', self = process.pid, read = fs.readFileSync } = {}) {
+  let selfStart = 0; try { const st = read(`${procRoot}/${self}/stat`, 'latin1'); selfStart = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[19]) || 0; } catch { }
+  let born = 0;
+  if (procRoot === '/proc') {
+    try {
+      const b = fs.statSync(r).birthtimeMs;
+      const btime = Number((/^btime (\d+)$/m.exec(read('/proc/stat', 'latin1')) || [])[1]);
+      if (b > 0 && btime > 0) born = Math.floor((b / 1000 - btime) * 100);
+    } catch { }
+  }
+  return Math.max(0, Math.max(selfStart, born) - 2);
+}
+/** THE DEVICE DAEMON's NAME (the one gate both rooted ends keep before an environment is opened — r7706): its comm (title-rewritten,
+ *  `vibespace-device` cut to 15) or an argv naming an agentd bundle (a re-exec child before it renames itself). */
+export function daemonNamed(pid, procRoot = '/proc', read = fs.readFileSync) {
+  let comm = '', argv = [];
+  try { comm = String(read(`${procRoot}/${pid}/comm`, 'utf8')).trim(); } catch { }
+  try { argv = String(read(`${procRoot}/${pid}/cmdline`, 'utf8')).split('\0'); } catch { }
+  return comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a));
+}
 /** r7620 (5): ONE DEADLINE ON A SIGNAL's ROAD — the same per-process object scripts/lib/ends-by-identity.mjs keeps (signalRoad /
  *  graceOnRoad: hub-boot's armed end and a suite's own signal listener start it); read here without importing that lib (it loads
  *  src/proc-identity.js, which a tree copied without src/ cannot). Off the road a grace is its own. */
@@ -1579,13 +1627,14 @@ export function endDaemonsOf(root, opts = {}) { return endDaemonIdsOf(root, opts
 /** endDaemonsOf's own road, BY IDENTITY (主开发 r5980 / r6091 M2): each daemon's start time is read before it is judged (its root's
  *  mark in its environment AND its name) and again at the signal; the root's pid FILE is not read at all (a number from a file is no
  *  identity, a name no root). */
-function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes = 2, settleMs = 150 } = {}) {
+function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes = 2, settleMs = 150, since = null } = {}) {
   const PI = rootedEndJudge('endDaemonsOf');
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endDaemonsOf(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
   const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
   const hit = new Map(); // pid → its identity
-  const named = (pid) => { let comm = '', argv = []; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim(); } catch { } try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); } catch { } return comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a)); };
+  const named = (pid) => daemonNamed(pid, procRoot);   // r7706: the one name gate, shared with the rooted listing
+  const from = since != null ? Number(since) : rootSince(r, { procRoot });   // r7706 (1)
   const end = (id) => { if (id && id.pid > 0 && id.pid !== process.pid && !hit.has(id.pid) && PI.signalIdentity(id, signal, { procRoot }).ok) hit.set(id.pid, id); };
   // 主开发 r6091 M2: no branch for the root's pid FILE — a number read from a file is never an identity, and a name is no root (a real
   // hub's own device daemon carries that name): the rooted scan below finds every daemon of this root, by its own mark AND its name
@@ -1594,9 +1643,10 @@ function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes =
     let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return [...hit]; }
     for (const pid of pids) {
       const id = PI.identityOf(pid, { procRoot }); if (!id) continue; // its start time, read BEFORE the judgment
+      if (!(Number(id.starttime) >= from)) continue;   // r7706 (1): born before the root — nothing more of it is read
+      if (!named(pid)) continue;                        // r7706 (2): its NAME first — a stranger's environment is never opened
       let env; try { env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); } catch { continue; }
-      if (!DAEMON_ROOT_ENV.some((n) => under((env.find((kv) => kv.startsWith(n + '=')) || '').slice(n.length + 1)))) continue;
-      if (named(pid)) end(id);
+      if (DAEMON_ROOT_ENV.some((n) => under((env.find((kv) => kv.startsWith(n + '=')) || '').slice(n.length + 1)))) end(id);
     }
   }
   return [...hit.values()];

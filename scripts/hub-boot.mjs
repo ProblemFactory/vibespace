@@ -76,7 +76,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stampScratchRun } from './scratch-run.mjs';
-import { withoutVendorKeys } from './scratch.mjs';
+import { withoutVendorKeys, daemonNamed } from './scratch.mjs';
 import { signalRoad, graceOnRoad } from './lib/ends-by-identity.mjs';   // r7620 (5): ONE deadline on a signal's road, shared by every graced end
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../src/fixture-guard.js');
@@ -214,7 +214,7 @@ function ownRoot(root) {
 
 /** A /proc pid's state (field 3) and start time (clock ticks since boot, field 22) from its stat file — null when gone. */
 function statFields(pid, procRoot = '/proc') {
-  try { const st = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return { state: f[0], starttime: Number(f[19]) }; } catch { return null; }
+  try { const st = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return { state: f[0], ppid: Number(f[1]) || 0, starttime: Number(f[19]) }; } catch { return null; }
 }
 /** Any thread of `pid` in an uninterruptible wait (state D) — its task/<tid>/stat files, which never block. */
 function anyThreadStuck(pid, procRoot = '/proc') {
@@ -251,10 +251,17 @@ export function rootedVia(pid, r, procRoot = '/proc') {
   return { via: null, near: null };
 }
 
+/** r7706: is `pid` NEAR the root — its cwd or an argv path in it (the facts the judgement says as «near»)? No environ read. */
+function nearOf(pid, r, procRoot = '/proc') {
+  try { if (insideRoot(fs.readlinkSync(`${procRoot}/${pid}/cwd`).replace(/ \(deleted\)$/, ''), r)) return true; } catch { /* unreadable */ }
+  try { const toks = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); return toks.some((t) => insideRoot(t, r) || (t.includes('=') && insideRoot(t.slice(t.indexOf('=') + 1), r))); } catch { return false; }
+}
+/** r7706 (1): THIS RUN's own start, in the stat file's clock, less hub-boot's 2-tick margin — 0 when unreadable. */
+const selfSince = () => { const f = statFields(process.pid); return f ? Math.max(0, f.starttime - 2) : 0; };
 /** The processes ROOTED in `root` (selected by the environ), never `self` or its ancestors — each {pid, starttime, via}; the
  *  cwd-only / argv-only ones go to `near` when given. The start time is read before AND after the judgement and must not move.
  *  PURE over `procRoot` (a fake /proc in the suite's legs). */
-export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, near = null, stuck = null, uid = process.getuid() } = {}) {
+export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, near = null, stuck = null, uid = process.getuid(), since: sinceIn = null } = {}) {
   const r = real(String(root));
   const skip = new Set();
   for (let q = self; q > 1 && !skip.has(q);) {
@@ -265,20 +272,32 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
   // ONLY processes younger than the root (rule 1: the root is minted before anything of the suite exists — an older process's
   // environ was fixed before this root's name existed): on the real /proc, a start time before the mint is skipped before any
   // further read — the judgement reads a handful of processes, not the box's thousands
-  const since = procRoot === '/proc' ? (MINTED.get(r)?.since || 0) : 0;
+  // r7706 (1): a root this process did not mint is judged from THIS RUN's own start (nothing born before it can be the run's)
+  const since = sinceIn != null ? Number(sinceIn) : procRoot === '/proc' ? (MINTED.get(r)?.since || selfSince()) : 0;
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return out; }
+  const born = [];
   for (const pid of pids) {
     if (skip.has(pid)) continue;
     // the cheap facts FIRST — the owner, then the state and start time from the stat file — before any read that can wait
     try { if (fs.lstatSync(`${procRoot}/${pid}`).uid !== uid) continue; } catch { continue; }   // another user's: never read
     const f = statFields(pid, procRoot);
     if (!f || f.starttime < since) continue;
+    born.push({ pid, f });
+  }
+  // r7706 (2): THE ENVIRONMENT IS OPENED ONLY of a process NEAR the root (its cwd or an argv path in it: what the judgement already
+  // says), one whose parents lead back to this run (this process, or one already selected), or the device daemon by its NAME — never
+  // a stranger's. Parents before their children (start order), so a child's lineage meets its parent's selection.
+  born.sort((a, b) => a.f.starttime - b.f.starttime || a.pid - b.pid);
+  const byPid = new Map(born.map((b) => [b.pid, b]));
+  const chosen = new Set();
+  const leadsHere = (ppid) => { for (let q = ppid, k = 0; q > 1 && k < 64; k++) { if (q === self || chosen.has(q)) return true; const b = byPid.get(q); if (!b) return false; q = b.f.ppid; } return false; };
+  for (const { pid, f } of born) {
     const st0 = f.starttime;
     if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0 }); continue; }   // an uninterruptible wait: its environ is not read
-    const j = rootedVia(pid, r, procRoot);
+    const j = nearOf(pid, r, procRoot) || leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: null };
     if (!j.via && !j.near) continue;
     if (starttimeOf(pid, procRoot) !== st0) continue;   // the judgement read another process than the start time did
-    if (j.via) out.push({ pid, starttime: st0, via: j.via });
+    if (j.via) { out.push({ pid, starttime: st0, via: j.via }); chosen.add(pid); }
     else if (near) near.push({ pid, starttime: st0, near: j.near });
   }
   return out;

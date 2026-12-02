@@ -279,6 +279,24 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], {}).over.length === 1 && E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], { 'scripts/test-planted-new.mjs': 1 }).over.length === 0, 'CONTROL: outside the ring, a NEW number signal (a pid read from a file) is red; held by its row it is not');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideHandle]], {}).over.length === 0 && verdictOf(E.signalSites(P.outsideHandle).every((x) => x.cls === 'handle')), 'a signal through the suite\'s own spawn handle (its pid off the handle, or child.kill) is not the law\'s class');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', '']], { 'scripts/test-planted-new.mjs': 2 }).under.length === 1, 'CONTROL: a suite cured below its row is red until the row is lowered (the ratchet only falls)');
+  // r7706 / r7707 — THE BOX's LAW ON ENVIRONMENTS (a suite opens the environment of nothing it did not make): every file that walks the
+  // process table and opens environments is a row of scripts/fixtures/environ-walk-debt.json that may only FALL; a new walker is red
+  // by name; a leak scan is kept by name with its reason; the two shared rooted ends are narrowed (test-hub-boot ⑫c) and not rows
+  {
+    const EDEBT = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'environ-walk-debt.json'), 'utf8'));
+    const all = [...fs.readdirSync(path.join(REPO, 'scripts')).filter((n) => n.endsWith('.mjs')).map((n) => `scripts/${n}`), ...fs.readdirSync(path.join(REPO, 'scripts', 'lib')).filter((n) => n.endsWith('.mjs')).map((n) => `scripts/lib/${n}`)]
+      .map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]);
+    const EC = E.environWalkCensus(all, EDEBT);
+    const rows = Object.keys(EDEBT), onBox = rows.filter((f) => /^yes\b/.test(String(EDEBT[f].box || '')));
+    ok(EC.over.length === 0 && EC.stale.length === 0, `THE ENVIRONMENT RATCHET: no file walks the process table opening more environments than its row holds, none new (${EC.over.length ? EC.over.join(' · ') : 'none new'})`, EC.over.concat(EC.stale));
+    ok(EC.under.length === 0, `…and it only falls: a walker cured below its row lowers it (${EC.under.length ? EC.under.join(' · ') : 'none below'}) — ${rows.length} rows, ${onBox.length} of them run on the hub box (a handed door's suite)`, EC.under);
+    ok(rows.every((f) => typeof EDEBT[f].box === 'string' && EDEBT[f].box.length > 0) && rows.filter((f) => EDEBT[f].kept).every((f) => String(EDEBT[f].kept).length > 20), 'every row says whether its file runs on the hub box; every KEPT row (a leak scan) says why', rows.filter((f) => !EDEBT[f].box));
+    ok(E.ENVIRON_ENDERS.every((f) => !(f in EDEBT)), 'the two shared rooted ends (scratch.mjs, hub-boot.mjs) are no rows: they are narrowed (test-hub-boot ⑫c reads it)');
+    const P2 = E.ENVIRON_PLANTED;
+    ok(E.environWalkCensus([['scripts/test-planted-walk.mjs', P2.walker]], {}).over.length === 1, 'CONTROL: a planted NEW walker of the process table that opens environments is named — RED');
+    ok(E.environWalkCensus([['scripts/test-planted-own.mjs', P2.ownChild]], {}).over.length === 0, 'a suite that reads only the environment of a child it spawned walks nothing — no row asked');
+    ok(E.environWalkCensus([['scripts/test-planted-walk.mjs', '']], { 'scripts/test-planted-walk.mjs': { n: 1, box: 'no' } }).under.length === 1, 'CONTROL: a walker cured below its row is red until the row is lowered (the ratchet only falls)');
+  }
   // 主开发 r6091 M1: THE LAW'S CLASS WHATEVER ITS SHAPE — one argument (SIGTERM by default), a pid read inline through nested calls, a tool
   // started to end processes; each in a ring suite is RED
   for (const [form, text] of [['one argument', P.ringOneArg], ['a pid read inline from its file', P.ringInline], ['a started pkill', P.ringTool]]) {

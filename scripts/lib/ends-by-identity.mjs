@@ -157,3 +157,39 @@ export const PLANTED = Object.freeze({
   ringInline: DOOR_IMPORT + "process.kill(Number(fs.readFileSync(path.join(root, 'state', 'agentd.pid'), 'utf8')), 'SIGKILL');\n",
   ringTool: DOOR_IMPORT + "execFileSync('pkill', ['-KILL', '-f', root + '/'], { stdio: 'ignore' });\n",
 });
+
+/** THE BOX's LAW ON ENVIRONMENTS (主开发 r7706 / r7707 — a suite opens the environment of nothing it did not make): a file that WALKS
+ *  the process table (lists /proc, globs /proc/<digits>/environ, or judges through procIds) and opens environments is a SITE; its
+ *  count is the occurrences of an environment path in its code (comment lines out). The two shared rooted ends (scripts/scratch.mjs,
+ *  scripts/hub-boot.mjs) are narrowed by r7706 — they open no stranger's environment — and are not counted; nor this file (its rule's
+ *  own words). Every other walker is a row of scripts/fixtures/environ-walk-debt.json that may only FALL; a new walker is red by
+ *  name; a scan that exists to find a LEAKED value is kept by name with its reason (and judges nothing born before the run). */
+const WALK_RE = /readdirSync\(\s*(?:'\/proc'|"\/proc"|procRoot\b|PROC\w*)|\/proc\/\[0-9\]\*\/environ|\/proc\/\*\/environ|\bprocIds\(/;
+export const ENVIRON_ENDERS = Object.freeze(['scripts/scratch.mjs', 'scripts/hub-boot.mjs', 'scripts/lib/ends-by-identity.mjs']);
+export function environWalkSites(text) {
+  const code = String(text).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+  return WALK_RE.test(code) ? (code.match(/\/environ\b/g) || []).length : 0;
+}
+/** → { counts: {file: n}, over: [], under: [], stale: [] } against `debt` = {file: {n, box, why, kept?}} — over: a walker beyond its
+ *  row (or a NEW one); under: cured below its row (lower it); stale: a row whose file walks no more (remove it). */
+export function environWalkCensus(files, debt = {}) {
+  const out = { counts: {}, over: [], under: [], stale: [] };
+  for (const [rel, text] of files) {
+    if (ENVIRON_ENDERS.includes(rel)) continue;
+    const n = environWalkSites(text);
+    if (n) out.counts[rel] = n;
+    const held = Number((debt[rel] && debt[rel].n) || 0);
+    if (n > held) out.over.push(`${rel}: ${n} > ${held}${held ? '' : ' (a NEW walker of the process table opening environments)'}`);
+    else if (n < held) out.under.push(`${rel}: ${n} < ${held} — lower its row${n ? '' : ' (it walks no more: remove its row)'}`);
+  }
+  for (const rel of Object.keys(debt)) if (!files.some(([f]) => f === rel)) out.stale.push(`${rel}: no such file — remove its row`);
+  return out;
+}
+/** r7707 (3): BORN SINCE THIS RUN — a value the run made (a planted key) can only stand in a process whose start (stat field 22) is
+ *  no earlier than the run's own; a leak scan judges nothing older (it never opens a person's processes that predate the run). */
+const RUN_START = (() => { try { const st = fs.readFileSync('/proc/self/stat', 'latin1'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[19]) || 0; } catch { return 0; } })();
+export function bornSinceRun(pid, procRoot = '/proc') { try { const st = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[19]) >= RUN_START; } catch { return false; } }
+export const ENVIRON_PLANTED = Object.freeze({
+  walker: "for (const d of fs.readdirSync('/proc')) { try { if (fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(mark)) out.push(d); } catch { } }\n",
+  ownChild: "const c = spawn('sleep', ['9']);\nconst env = fs.readFileSync(`/proc/${c.pid}/environ`, 'utf8');\n",
+});
