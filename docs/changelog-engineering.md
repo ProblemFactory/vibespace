@@ -4,6 +4,38 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.430 — 2026-12-02
+
+### The hotfix: three units on 2.369.429, cut twice (主开发 r7631, r7657, r7664)
+- THE UNITS, picked onto the release 6dfd93338 commit by commit (rerere off), in this order: record 2955 (lane bl-windows,
+  row B-2449, four commits: a browser action's step picture opens large over the page, src/lib/browser-trace-view.js
+  frameViewer; a target's why in plain words, src/browser-trace.js targetWhy and cleanStoredEntry), the flicker unit (lane
+  bl-tests-chrome, four commits: a watch of a tab the agent is not on no longer closes and reopens the X picture,
+  src/browser-windows.js watchFrameVerdict and src/browser-picture.js watchSettleStep, with the box scene ⑨ of
+  test-browser-x-picture), and record 2962 (lane card-door-in-chat, row B-c507, two commits: the reason box of a refusal
+  holds lines, src/lib/channel-api-card-view.js reasonBox, one box for the three cards). Each unit's own notes stand in its
+  commit messages and in the kb files it touched; this block is the hotfix's own.
+- NO MEETING. The ten picked commits met nothing that git did not merge: five files are shared by two units
+  (public/style.css, the zh and ja dictionaries, scripts/test-ci-gate.mjs, scripts/test-takeover-census.mjs; and
+  docs/kb-file-structure.md by the first two), each in other hunks. Every unit's picked delta has the patch id of its own
+  range on the release.
+- CUT TWICE. The first candidate 5083bdd3f held the first two units; row B-c507 was lined twelve minutes after that cut and
+  went in (主开发 r7664): the first candidate's hosted run was cancelled, its branch removed, and its version step and signing,
+  never pushed, were discarded and made again on the candidate 3aec948d0.
+- THE CURE ON THE REAL DRIVER (the box): scene ⑨ of test-browser-x-picture, a person's watch of the green tab hidden behind
+  the agent's red one, held 8 s with 0 X mounts in 78 samples (the incident: one every 1.1 to 1.4 s) at the unit's first
+  two forms (rows 2170 and 2172). Both rows read the scene's Chinese leg red, and the second placed it: a SECOND page beside
+  the first page's own watch of that tab stayed on the X picture. Alone, after the first page followed the agent, the same
+  watch held (0 X mounts in 59 samples). The scene now asserts what the hotfix cures, the first page's watch held and the Chinese watch alone (row 2177:
+  ALL PASS, 54). The second page's silent press on a tab another page watches is a known fault, not cured here (row B-4de8).
+- THE ROAD's TWO READINGS OF THE SELF-HOSTED ROWS (主开发 r7669): check (e) reads the range's self-hosted rows (52: 42 desktop
+  on the kit, 10 binary and the doored driver rows on the box) AT THE CANDIDATE; check (d) reads the version step's and the
+  notes' own readers at R0 and R. A suite both checks name is read twice: a reading at the candidate says nothing of the
+  version step's own files.
+- THE DEVICE BUNDLE DID NOT MOVE. No input of the device agent's bundle changed in the range (681 inputs, none in its 36
+  files): the build at the version step gives 2.369.429's 5437426 bytes, signed for 2.369.430 (sha256 b7f3c285…, key
+  634fa9b38a807bd4); section 107's base is restated to the same size.
+
 ## 2.369.429 — 2026-12-02
 
 ### The train after 2.369.428, its two candidates, and what they taught (主开发 r7300, r7359, r7380, r7483)

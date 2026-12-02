@@ -2,6 +2,14 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.430 — 2026-12-02
+
+### Fixed
+- Watching a tab the agent is not on no longer makes an agent browser's live view flicker: the picture holds steady.
+- In a browser action's details, a press on a step's Before or After picture opens it large; Esc or another press closes it.
+- A browser step whose element could not be located says so in plain words instead of a raw system error.
+- The reason box of a refusal now holds several lines: Shift+Enter starts a new line, and only Enter (or the button) sends the refusal.
+
 ## 2.369.429 — 2026-12-02
 
 ### Added
