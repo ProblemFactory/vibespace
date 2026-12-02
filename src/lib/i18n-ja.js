@@ -17047,4 +17047,7 @@ export default {
   "{name} is a secret now — masked again": "{name} は秘密になりました — 再びマスクされます",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "{name} is a user name now — shown, never masked": "{name} はユーザー名になりました — 表示され、マスクされません",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "It could not be changed: {why}": "変更できませんでした：{why}",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Make {name} a user name?": "{name} をユーザー名にしますか？",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
+  "{name} becomes a user name: it is shown on this page, never hidden from an agent’s text, and an agent that may use it can read it. Enter the second password to turn it.": "{name} はユーザー名になります：このページでは表示され、エージェントが書く文章でもマスクされず、それを使えるエージェントは読み取ることもできます。第二パスワードを入力して切り替えます。",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
+  "Make it a user name": "ユーザー名にする",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
 };

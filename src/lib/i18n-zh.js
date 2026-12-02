@@ -17035,7 +17035,7 @@ export default {
   "The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.": "无法读取对方 VibeSpace 的回答：不知道关联是否已建立。这里没有保留任何东西；这个代码只能用一次——请向它的所有者要一个新的。",   // row B-98ea lane B (主开发 r7348 (3)): the pairing's «outcome unknown» answers, said by their code
   "User names": "用户名",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "{who} asks you for a user name: {words}": "{who} 向你要一个用户名：{words}",   // row B-0b6d: a user name — a vault kind of its own, never masked
-  "Type it into the field and press Save to vault. A user name is shown, not hidden — it is kept as a name an agent can use, and an agent that may use it can read it. If what it asks for is a password or a key, Refuse.": "在输入框中输入后按「存入保险库」。用户名直接显示，不会隐藏 — 它作为代理可以使用的名称保存，可以使用它的代理也能读取它。如果它要的其实是密码或密钥，请按「拒绝」。",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Type it into the field and press Save to vault. A user name is shown, not hidden — it is kept as a name an agent can use, and an agent that may use it can read it. If what it asks for is a password or a key, Refuse.": "在输入框中输入后按「存入保险库」。用户名直接显示，不会隐藏 — 它作为 agent 可以使用的名称保存，可以使用它的 agent 也能读取它。如果它要的其实是密码或密钥，请按「拒绝」。",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "Type the user name here": "在此输入用户名",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "A user name — it is shown, not hidden": "用户名 — 直接显示，不会隐藏",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "Add a user name": "添加用户名",   // row B-0b6d: a user name — a vault kind of its own, never masked
@@ -17043,9 +17043,12 @@ export default {
   "User name…": "用户名…",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "It is a secret": "这是机密",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "It is a user name": "这是用户名",   // row B-0b6d: a user name — a vault kind of its own, never masked
-  "Hide it again: masked wherever an agent’s text shows it": "重新隐藏：代理写出的文字里出现它时一律打码",   // row B-0b6d: a user name — a vault kind of its own, never masked
-  "A user name is shown, never hidden — it is not masked in what agents write": "用户名直接显示，从不隐藏 — 代理写出的文字里不会给它打码",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Hide it again: masked wherever an agent’s text shows it": "重新隐藏：agent 写出的文字里出现它时一律打码",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "A user name is shown, never hidden — it is not masked in what agents write": "用户名直接显示，从不隐藏 — agent 写出的文字里不会给它打码",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "{name} is a secret now — masked again": "{name} 现在是机密 — 重新打码",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "{name} is a user name now — shown, never masked": "{name} 现在是用户名 — 直接显示，从不打码",   // row B-0b6d: a user name — a vault kind of its own, never masked
   "It could not be changed: {why}": "无法更改：{why}",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Make {name} a user name?": "把 {name} 设为用户名？",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
+  "{name} becomes a user name: it is shown on this page, never hidden from an agent’s text, and an agent that may use it can read it. Enter the second password to turn it.": "{name} 将成为用户名：在这个页面上直接显示，agent 写出的文字里不再给它打码，可以使用它的 agent 也能读取它。输入第二密码完成转换。",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
+  "Make it a user name": "设为用户名",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
 };

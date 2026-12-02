@@ -65,7 +65,7 @@ const idOf = (entry) => VR.refFor('secrets', entry, 'secret').id;   // the row's
 const refOf = (entry) => VR.refFor('secrets', entry, 'secret').ref;   // the reference an agent writes (vault://…)
 
 let wn = 0;
-async function world({ runMod = RUN, engineMod = VE, routesMod = ROUTES, jobs = null } = {}) {
+async function world({ runMod = RUN, engineMod = VE, routesMod = ROUTES, jobs = null, revealBad = null } = {}) {
   const root = path.join(ROOT, 'w' + (++wn)), dataDir = path.join(root, 'data'), work = path.join(root, 'work'), runRoot = path.join(root, 'run');   // a run's folder is never in the data dir (the run door's fence)
   for (const d of [dataDir, work, runRoot]) fs.mkdirSync(d, { recursive: true });
   const auth = new Auth(dataDir, {}); auth.setPassword('signin-un-' + wn);
@@ -74,7 +74,10 @@ async function world({ runMod = RUN, engineMod = VE, routesMod = ROUTES, jobs = 
   const userTodos = new UserTodoManager({ dataDir, expirySweepMs: 0 });
   const integrations = IS.create({ dataDir, broadcast: () => {}, log: { log() {}, warn() {}, error() {} } });
   const sources = { secrets: () => VC.secretSource({ vault }), integrations: () => ({ vaultRows: () => integrations.vaultRows(), vaultReveal: (e, f) => integrations.vaultReveal(e, f) }) };
-  const mkRun = (mod) => mod.create({ dataDir, vault, sources, userTodos, log: () => {}, liveOf: () => true, runRoot: () => runRoot });
+  if (revealBad) { const real = sources.secrets; sources.secrets = () => { const s0 = real(); return { ...s0, vaultRows: () => s0.vaultRows(), vaultReveal: (e, f) => { if (e === revealBad) throw new Error('key-malformed'); return s0.vaultReveal(e, f); } }; }; }   // one entry whose value cannot be read (a damaged box)
+  const grantsStore = require(path.join(REPO, 'src/server/grants-store.js')).create({ dataDir });
+  const useGrants = require(path.join(REPO, 'src/server/vault-use-grants.js')).create({ grants: () => grantsStore, vault, dataDir, log: () => {} });
+  const mkRun = (mod) => mod.create({ dataDir, vault, sources, userTodos, log: () => {}, liveOf: () => true, runRoot: () => runRoot, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }) });
   const vaultRun = mkRun(runMod);
   const paste = require(path.join(REPO, 'src/server/vault-paste-door.js')).create({ vault, integrations, userTodos, deliver: { stashFor: () => ({ stored: true }) }, vaultRun, log: () => {} });
   const TA = 'vsst_' + hex(16);
@@ -108,7 +111,7 @@ async function world({ runMod = RUN, engineMod = VE, routesMod = ROUTES, jobs = 
     return p;
   };
   const end = async () => { await new Promise((r) => srv.close(r)); try { userTodos.stop(); } catch { } try { vault.close(); } catch { } };
-  return { dataDir, work, vault, userTodos, vaultRun, mkRun, paste, TA, hit, agent, cli, put, caller, runOnce, end, PAGE };
+  return { dataDir, work, vault, userTodos, vaultRun, mkRun, paste, TA, hit, agent, cli, put, caller, runOnce, end, PAGE, useGrants, jobAsks };
 }
 const auditOf = (dataDir) => { try { return fs.readFileSync(path.join(dataDir, VE.AUDIT_FILE || 'vault-audit.jsonl'), 'utf8'); } catch { return ''; } };
 const formsHit = (text, value) => VR.formsOf(value).filter((f) => String(text).includes(f.text)).map((f) => f.form);
@@ -240,9 +243,9 @@ console.log('⑤ THE BROWSER — its frames\' scrub never held a plain entry');
 
 console.log('⑥ THE TURN — the person\'s one press, both ways');
 {
-  const STOPS = [];
+  const STOPS = []; let HELD = null;
   const jobsOf = () => ({ jobs: new Map([['jb-0b6d00e1', { id: 'jb-0b6d00e1', state: 'up', vault: [{ name: 'U', ref: refOf('secret:0b6d0000e1') }] }], ['jb-0b6d00e2', { id: 'jb-0b6d00e2', state: 'waiting', vault: [{ name: 'U', ref: refOf('secret:0b6d0000e1') }] }], ['jb-0b6d00e3', { id: 'jb-0b6d00e3', state: 'up', vault: [{ name: 'U', ref: refOf('secret:0b6d0000e9') }] }]]),
-    vaultRevoked: (id, words) => { STOPS.push([id, words]); return true; }, lockHeldWords: () => null });
+    vaultRevoked: (id, words) => { STOPS.push([id, words]); return true; }, lockHeldWords: () => HELD });
   const w = await world({ jobs: jobsOf() });
   const E = 'secret:0b6d0000e1', VAL = ['deployer', 'ops', hex(3)].join('-');
   w.put(E, VAL, 'password', 'Deploy account');
@@ -264,6 +267,13 @@ console.log('⑥ THE TURN — the person\'s one press, both ways');
     'the turn BACK stops the Background job RUNNING with it unmasked (its start\'s spec), through the take-back\'s road — its owner told once; a waiting job (it re-reads the kind at its start) and a job of another entry are left; the turn TO a user name stops nothing', { t1: t1.json.jobsStopped, t2: t2.json.jobsStopped, STOPS });
   const lines = auditOf(w.dataDir).split('\n').filter((l) => l.includes('"vault-entry-kind"')).map((l) => JSON.parse(l));
   ok(lines.length === 2 && lines.every((l) => l.entry === E && l.by && l.from && l.to) && formsHit(auditOf(w.dataDir), VAL).length === 0, 'ONE audit line a turn {entry, by, from, to} — kinds, never a value (in no form)', lines);
+  // r7504 (5): a turn BACK while Background Work's lock is held — the stop is OWED and done at the lift (as a removed entry's)
+  const t3 = await w.hit('/api/vault/entry-kind', { headers: WIN, body: { entry: E, kind: 'user-name' } });
+  STOPS.length = 0; HELD = 'the jobs records are held';
+  const t4 = await w.hit('/api/vault/entry-kind', { body: { entry: E, kind: 'secret' } });
+  const heldStops = STOPS.length; HELD = null;
+  const lifted = w.jobAsks.afterLift();
+  ok(t3.json.ok && t4.json.ok && heldStops === 0 && lifted === 1 && STOPS.length === 1 && STOPS[0][0] === 'jb-0b6d00e1', 'a turn BACK while Background Work\'s lock is held stops nothing THEN — the stop is OWED, and the lift stops the running job (as a removed entry\'s)', { heldStops, lifted, STOPS });
   const asAgent = await w.agent('/api/vault/entry-kind', { entry: E, kind: 'user-name' });
   const other = await w.hit('/api/vault/entry-kind', { headers: WIN, body: { entry: 'host:dev1', kind: 'user-name' } });
   const bad = await w.hit('/api/vault/entry-kind', { body: { entry: E, kind: 'login' } });
@@ -299,24 +309,86 @@ console.log('⑦ THE REQUEST — an agent asks for a user name');
   ok(!bad.ok && bad.code === 'bad_kind' && /user-name/.test(P.WORDS.bad_kind), 'an unknown kind\'s refusal names the user-name kind', bad);
   const box = fs.readFileSync(path.join(REPO, 'src/lib/vault-paste-box.js'), 'utf8'), pd = fs.readFileSync(path.join(REPO, 'src/server/vault-paste-door.js'), 'utf8');
   ok(/const isUserNameAsk = \(i\) => isSecretAsk\(i\) && i\.action\.kind === 'user-name';/.test(box) && /if \(shown\) \{ input\.type = 'text';/.test(box) && /kind: v\.target\.kind === 'entry' \? v\.target\.entryKind/.test(pd), 'the card\'s box is a SHOWN field for that kind (the item\'s action carries its entry kind)');
+  // r7504 (7): THE SCENE's NAMED DEFENCE, pinned — the card tells the person to Refuse a password asked as a user name, in each language
+  const said = card.i18n.detail.map((l) => l.key).find((k) => /A user name is shown, not hidden/.test(k)) || '';
+  const dict = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  const valOf = (f) => { const m = new RegExp(JSON.stringify(said).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*("(?:[^"\\\\]|\\\\.)*")').exec(dict(f)); return m ? JSON.parse(m[1]) : ''; };
+  ok(/If what it asks for is a password or a key, Refuse\.$/.test(said) && /拒绝/.test(valOf('src/lib/i18n-zh.js')) && /拒否/.test(valOf('src/lib/i18n-ja.js')), 'THE CARD\'s DEFENCE (pinned): «If what it asks for is a password or a key, Refuse» ends its sentence — and its Chinese and Japanese say Refuse too', { said, zh: valOf('src/lib/i18n-zh.js'), ja: valOf('src/lib/i18n-ja.js') });
+  const si = box.slice(box.indexOf('export function secretInput('), box.indexOf('\n}\n', box.indexOf('export function secretInput(')));
+  ok(/i\.autocomplete = 'off';/.test(si) && /notSignIn\(i\)/.test(si) && !/input\.autocomplete\s*=/.test(box.slice(box.indexOf('const shown = isUserNameAsk(item)'), box.indexOf('const shown = isUserNameAsk(item)') + 400)), 'r7504 (6): the SHOWN field is the vault\'s own field (secretInput): autocomplete off and the «not a sign-in» marks — the shown branch changes neither', si.slice(0, 300));
   const P0 = loadAs('src/vault-paste.js', cutOf('src/vault-paste.js', ", 'user-name': 'user-name', username: 'user-name', user: 'user-name' });", ' });'));
   const r0 = P0.requestVerdict({ words, purpose, kind: 'user-name' });
   ok(!r0.ok && r0.code === 'bad_kind', 'RED (the alias table without the kind — the release): --kind user-name is refused', r0);
 }
 
-console.log('⑧ THE ADD DOOR and THE READ DOOR');
+console.log('⑧ THE ADD DOOR and THE READ DOOR — the read is never looser than the use (r7504 (4))');
 {
   const w = await world();
+  const scope = 'w-un', CALLER = { conversationId: 'cid-un-1', sessionKey: 'claude:cid-un-1', name: 'User-name asker', cwd: w.work, scope, conv: 'cid-un-1' };
   const a = await w.hit('/api/vault/secrets', { body: { label: 'Screen share user', kind: 'user-name', value: 'pi', note: 'the screen share' } });
   const rows = ((await w.hit('/api/vault/contents', { method: 'GET' })).json || {}).rows || [];
   const row = rows.find((x) => x.label === 'Screen share user');
   ok(a.status === 200 && a.json.ok && !!row && row.kind === 'user-name' && row.shown === 'pi' && VI.purposeOf(row) === 'user-names', 'the person\'s add of a user name «pi» (2 bytes — no floor): its own rail line, shown in its row', { a: a.json, row });
-  if (row) w.vaultRun.setRunnable({ id: row.id, on: true, reauthed: true });
-  const S = 'secret:0b6d0000a7'; w.put(S, PASSWORD, 'password', 'Plain password'); w.vaultRun.setRunnable({ id: idOf(S), on: true, reauthed: true });
+  const UN = row ? row.entry : null;
+  const S = 'secret:0b6d0000a7'; w.put(S, PASSWORD, 'password', 'Plain password');
+  const M = 'secret:0b6d0000a8'; w.put(M, 'member-name', 'user-name', 'Member user');
+  const N = 'secret:0b6d0000a9'; w.put(N, 'nobody-name', 'user-name', 'Closed user');
+  const listOf = async (door = null) => { if (door) { const r = door.runnableFor(CALLER); return { ents: (r && r.entries) || [], body: JSON.stringify(r) }; } const l = await w.agent('/api/agent/vault/runnable', undefined, 'GET'); return { ents: (l.json && l.json.entries) || [], body: l.body }; };
+  const by = (ents, label) => ents.find((e) => e.label === label) || null;
+  // the switch ALONE opens no read (a use there may still ask)
+  for (const e of [UN, S]) w.vaultRun.setRunnable({ id: idOf(e), on: true, reauthed: true });
+  const l0 = await listOf();
+  ok(!!by(l0.ents, 'Screen share user') && !('value' in by(l0.ents, 'Screen share user')), 'the SWITCH ALONE (ON, no grant, no membership): the entry is listed, its value NOT answered — the read is never looser than the use', by(l0.ents, 'Screen share user'));
+  // a GRANT opens it (the 8-hour grant a paste gives), the password beside it never
+  const g1 = w.vaultRun.grantPasted({ scope, ref: refOf(UN) }), g2 = w.vaultRun.grantPasted({ scope, ref: refOf(S) });
+  const l1 = await listOf(), out = await w.cli(['list']);
+  const eu = by(l1.ents, 'Screen share user'), es = by(l1.ents, 'Plain password');
+  ok(g1.ok !== false && g2.ok !== false && !!eu && eu.value === 'pi' && !!es && !('value' in es) && !l1.body.includes(PASSWORD) && out.includes('user name: pi') && !out.includes(PASSWORD), 'THE READ DOOR: a GRANTED user name is read in `vibespace-vault list` — never the password granted beside it', { eu, es, out: out.slice(0, 500) });
+  // a STANDING MEMBER opens it (its entry ON); the same member with the entry OFF is PAUSED — no value; an entry nobody opened — no value
+  const am = w.useGrants.addMember(idOf(M), { kind: 'conversation', key: 'cid-un-1', name: 'User-name asker' }, { hosts: ['example.test'] });
+  w.vaultRun.setRunnable({ id: idOf(M), on: true, reauthed: true });
+  const l2 = await listOf();
+  ok(!!am && am.ok !== false && !!by(l2.ents, 'Member user') && by(l2.ents, 'Member user').value === 'member-name', 'a STANDING MEMBER (the entry ON) reads it', { am, m: by(l2.ents, 'Member user') });
+  w.vaultRun.setRunnable({ id: idOf(M), on: false });
+  const l3 = await listOf();
+  const mOff = by(l3.ents, 'Member user'), nOff = by(l3.ents, 'Closed user');
+  ok((!mOff || !('value' in mOff)) && (!nOff || !('value' in nOff)) && !l3.body.includes('member-name') && !l3.body.includes('nobody-name'), 'NO VALUE for a PAUSED member (its entry turned OFF) nor for an entry with no grant, no membership and its switch OFF', { mOff, nOff });
+  // REDs — each clause cut, the same door answers what it must not
+  const RD = 'src/server/vault-run-door.js';
+  const noPause = w.mkRun(loadAs(RD, cutOf(RD, 'row.kind === VK.USER_NAME_KIND && !paused && (owns(ref) || !!gRead || !!hd)', 'row.kind === VK.USER_NAME_KIND && (owns(ref) || !!gRead || !!hd)')));
+  const lp = await listOf(noPause);
+  ok(lp.body.includes('member-name'), 'RED (the `!paused` clause cut): the PAUSED member is read — the leg above sees the difference', by(lp.ents, 'Member user'));
+  const anyOpen = w.mkRun(loadAs(RD, cutOf(RD, 'row.kind === VK.USER_NAME_KIND && !paused && (owns(ref) || !!gRead || !!hd)', 'row.kind === VK.USER_NAME_KIND && !paused && true')));
+  w.vaultRun.setRunnable({ id: idOf(N), on: true, reauthed: true });
+  const la = await listOf(anyOpen), lr = await listOf();
+  ok(la.body.includes('nobody-name') && !lr.body.includes('nobody-name'), 'RED (the opener clause cut — own / a grant / a standing member): the switch ALONE is read; the real door does not', { mut: by(la.ents, 'Closed user'), real: by(lr.ents, 'Closed user') });
+  await w.end();
+}
+{
+  // r7504 (7): ONE value that cannot be read answers its row WITHOUT a value — never a failure of the whole list (cure 11 (d))
+  const BAD = 'secret:0b6d0000b9', GOOD = 'secret:0b6d0000ba';
+  const w = await world({ revealBad: BAD });
+  w.put(BAD, 'broken-name', 'user-name', 'Broken user'); w.put(GOOD, 'good-name', 'user-name', 'Good user');
+  for (const e of [BAD, GOOD]) w.vaultRun.grantPasted({ scope: 'w-un', ref: refOf(e) });
   const l = await w.agent('/api/agent/vault/runnable', undefined, 'GET');
-  const ents = (l.json && l.json.entries) || [], eu = ents.find((e) => e.label === 'Screen share user'), es = ents.find((e) => e.label === 'Plain password');
-  const out = await w.cli(['list']);
-  ok(!!eu && eu.value === 'pi' && !!es && !('value' in es) && !l.body.includes(PASSWORD) && out.includes('user name: pi') && !out.includes(PASSWORD), 'THE READ DOOR: a conversation it is open to reads the user name in `vibespace-vault list` — never the password beside it', { eu, es, out: out.slice(0, 600) });
+  const ents = (l.json && l.json.entries) || [], eb = ents.find((e) => e.label === 'Broken user'), eg = ents.find((e) => e.label === 'Good user');
+  ok(l.status === 200 && !!eb && !('value' in eb) && !!eg && eg.value === 'good-name', 'a user name whose value cannot be read is listed WITHOUT a value; the list still answers (200) and the other name is read', { status: l.status, eb, eg });
+  await w.end();
+}
+{
+  // r7504 (7): THE HARDEST SCENE, end to end, as it stands — an agent asks with the kind, the person's reply lands, the entry's kind, what
+  // the asker's list answers (its 8-hour grant); and its twin: asked as a PASSWORD it lands masked and is never read
+  const w = await world();
+  const reqOf = async (args) => { let r = null; for (let i = 0; i < 20; i++) { r = await w.cli(['request', ...args]); if (/\(sr-[0-9a-f]{12}\)/.test(r)) break; await sleep(200); } return (/\((sr-[0-9a-f]{12})\)/.exec(r || '') || [])[1] || null; };
+  const q1 = await reqOf(['the deploy login', '--purpose', 'sign in to the deploy host', '--kind', 'user-name', '--name', 'Deploy login']);
+  const a1 = q1 ? await w.hit(`/api/vault/secret-requests/${q1}/answer`, { body: { answer: 'store', value: 'deployer' } }) : null;
+  const q2 = await reqOf(['the deploy password', '--purpose', 'sign in to the deploy host', '--kind', 'password', '--name', 'Deploy password']);
+  const a2 = q2 ? await w.hit(`/api/vault/secret-requests/${q2}/answer`, { body: { answer: 'store', value: PASSWORD } }) : null;
+  const names = w.vault.secretNames(), n1 = names.find((x) => x.label === 'Deploy login'), n2 = names.find((x) => x.label === 'Deploy password');
+  const l = await w.agent('/api/agent/vault/runnable', undefined, 'GET');
+  const ents = (l.json && l.json.entries) || [], e1 = ents.find((e) => e.label === 'Deploy login'), e2 = ents.find((e) => e.label === 'Deploy password');
+  ok(!!a1 && a1.status === 200 && !!n1 && n1.kind === 'user-name' && !!e1 && e1.value === 'deployer', 'THE HARDEST SCENE as it stands: an agent asks with --kind user-name, the person\'s reply lands — the entry\'s kind is user-name, and the asker\'s list reads it (its 8-hour grant)', { a1: a1 && a1.json, n1, e1 });
+  ok(!!a2 && a2.status === 200 && !!n2 && n2.kind === 'password' && !!e2 && !('value' in e2) && !l.body.includes(PASSWORD), '…its twin, asked as a PASSWORD: it lands masked, and the same list never reads it', { a2: a2 && a2.json, n2, e2 });
   await w.end();
 }
 

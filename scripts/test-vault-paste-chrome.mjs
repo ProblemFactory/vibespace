@@ -919,6 +919,7 @@ try {
       await cdp('Input.insertText', { text: 'deployer' });
       const typed = await evalJs(`document.querySelector(${JSON.stringify(boxOf(aU.id) + ' input.ut-secret-input')})?.value || ''`);
       check(`⑫ ${tag}: the card's field is SHOWN (type text) and says «a user name — shown, not hidden»; the typed name stays visible`, !!box && box.type === 'text' && box.note.length > 0 && typed === 'deployer', { box, typed });
+      if (phone) await until(`!document.querySelector('.global-toast')`, { timeout: 15000 });   // r7504 (3): a phone's picture waits for the toasts to go
       check(`⑫ ${tag}: picture — the request card with its shown field`, await pic(`b0b6d-8-request-card-${tag}.png`));
       check(`⑫ ${tag}: Save to vault stores it`, (phone ? (await tap(boxOf(aU.id) + ' .ut-secret-save')) : (await realClick(boxOf(aU.id) + ' .ut-secret-save'))) === true && !!(await until(`!document.querySelector(${JSON.stringify(boxOf(aU.id))})`, { timeout: 10000 })));
       // (2) A FOR-YOU ITEM DRAWN WHOLE AFTER THE TURN — a password whose value is a name; an item filed BEFORE the turn keeps its mark
@@ -936,6 +937,7 @@ try {
       await until(`[...document.querySelectorAll('#user-todos-popup .ut-item, #phone-home .ut-item')].some((x) => x.textContent.includes(${JSON.stringify(`after the turn (${tag})`)}))`, { timeout: 10000 });
       const t1 = await itemText(`before the turn (${tag})`), t2 = await itemText(`after the turn (${tag})`);
       check(`⑫ ${tag}: the item filed BEFORE the turn keeps its mark; the one filed AFTER it is drawn whole («${VAL}@example.test»)`, !!t1 && !t1.includes(`${VAL}@`) && t1.includes('[vault:') && !!t2 && t2.includes(`${VAL}@example.test`), { t1, t2 });
+      if (phone) await until(`!document.querySelector('.global-toast')`, { timeout: 15000 });   // r7504 (3): a phone's picture waits for the toasts to go
       check(`⑫ ${tag}: picture — the For-you items around the turn`, await pic(`b0b6d-9-foryou-after-turn-${tag}.png`));
     }
     await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });

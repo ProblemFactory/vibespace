@@ -821,7 +821,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     const door = (mod, dir) => { fs.mkdirSync(dir, { recursive: true }); return mod.create({ dataDir: dir, vault: eng8, userTodos: todosU, sources: { secrets: () => require(path.join(REPO, 'src/server/vault-contents.js')).secretSource({ vault: eng8 }) }, instanceKind: () => 'cluster', runRoot: () => ROOT8, log: () => {} }); };
     const RDF = 'src/server/vault-run-door.js', rdSrc = tree.get(RDF) || fs.readFileSync(path.join(REPO, RDF), 'utf8');
     const listOn = async (runU) => {
-      const ons = [`secrets:${UN}#secret`, `secrets:${SE}#secret`].map((id) => runU.setRunnable({ id, on: true, reauthed: true }));
+      const ons = [UN, SE].map((e) => runU.grantPasted({ scope: 'c-un', ref: `vault://secrets/${e}/secret` }));   // r7504 (4): a GRANT opens the read (the switch alone never does)
       const appU = express8(); appU.use(express8.json());
       reg8(appU, { vault: eng8, activeSessions: sessU, getJobs: () => jobs8, run: runU });
       const srvU = await listen(appU);
@@ -837,7 +837,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     const a = await listOn(door(require(path.join(REPO, RDF)), path.join(ROOT8, 'run-un')));
     const seHits = (txt) => formsOf(Buffer.from(SE_VAL)).filter((f) => txt.includes(f));
     ok(putU.ok && putS.ok && a.ons.every((o) => o && o.ok) && a.r.status === 200 && !!a.un && a.un.kind === 'user-name' && a.un.value === UN_VAL,
-      '(f) row B-0b6d — THE NAMED EXCEPTION: the list door answers a USER NAME the conversation may use (ON) beside its name: its value', { status: a.r.status, un: a.un, ons: a.ons });
+      '(f) row B-0b6d — THE NAMED EXCEPTION: the list door answers a USER NAME the conversation may use with no card (its grant) beside its name: its value', { status: a.r.status, un: a.un, ons: a.ons });
     ok(cliText(a.cli).includes(`user name: ${UN_VAL}`), '(f) …and `vibespace-vault list` prints it («user name: <value>» under its entry)', cliText(a.cli).slice(0, 400));
     ok(!!a.se && !('value' in a.se) && seHits(a.r.body).length === 0 && seHits(cliText(a.cli)).length === 0,
       '(f) …THIS KIND ONLY: a password open to the same conversation is listed by the same door WITHOUT its value (in no form, nor in the CLI\'s list)', { se: a.se, hits: seHits(a.r.body) });

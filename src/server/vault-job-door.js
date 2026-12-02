@@ -711,7 +711,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   function kindMasked(entry, { label = null } = {}) {
     const id = String(entry || '');
     if (!jm || !VJ.entryOfRow(id)) return 0;
-    if (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) { log(`[vault-job] ${id} turned back to a secret while Background Work's lock is held — its running jobs could not be looked up`); return 0; }
+    if (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) { owedMasked.set(id, { label }); log(`[vault-job] ${id} turned back to a secret while Background Work's lock is held — its running jobs are stopped once it reads`); return 0; }   // r7504 (5): OWED, done at the lift (as a removed entry's)
     const words = VJ.stopWords('masked', label || VJ.entryOfRow(id));
     const names = (job) => VJ.refsOf(job).some((r) => { const p = VR.parseRef(r.ref); return !!p && p.id === id; });
     let n = 0;
@@ -789,7 +789,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   const bindJobs = (engine) => { jm = engine || null; };
   const owedGone = new Map();   // B-f276 (r5074 (1)): entries gone while the jobs engine held its lock — their jobs' stop, owed
   /** the engine's start at its lock's lift: every owed entry-gone stop is done now, once */
-  const afterLift = () => { const owed = [...owedGone]; owedGone.clear(); let n = 0; for (const [id, o] of owed) n += entryGone(id, o); return n; };
+  const owedMasked = new Map();   // row B-0b6d (r7504 (5)): user names turned back to a secret while the lock was held — their running jobs' stop, owed
+  const afterLift = () => { const owed = [...owedGone]; owedGone.clear(); let n = 0; for (const [id, o] of owed) n += entryGone(id, o); const om = [...owedMasked]; owedMasked.clear(); for (const [id, o] of om) n += kindMasked(id, o); return n; };
   return { gate, payload, noteUses, blocked, waited, onChange, ask, answer, askOver, revoke, revokeAll, dropRow, entryGone, kindMasked, jobGone, rowFacts, usesOf, bindJobs, factsLanded, afterLift };
 }
 

@@ -29,7 +29,8 @@ import { UI_ICONS } from './icons.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { registerMenuItem } from './contributions.js';
 import { showUnlock, showSetup, showChange, vaultFacts, onVaultFacts, refreshVaultFacts, lockNow, setIdleHours, stateIconEl, vaultWaitLine } from './vault-unlock.js';
-import { revealLeftMs, revealHeaders, onRevealChange, noteRevealLeft, forgetReveal, endReveal, revealValue, revealWords, askRevealPassword } from './vault-reveal.js'; // r2: THE PAGE's window (its secret in page memory)
+import { revealLeftMs, revealHeaders, onRevealChange, noteRevealLeft, forgetReveal, endReveal, revealValue, revealWords, askRevealPassword } from './vault-reveal.js';
+import { vaultSecretForm, secretWord } from './vault-secret-form.js';   // row B-0b6d (r7504 (1)): the turn's own dialog asks the second password as the verify dialog does // r2: THE PAGE's window (its secret in page memory)
 import { removeAccount, showReauthAccountDialog } from './channel-account-dialogs.js';
 import { passkeyDeleteWords } from './browser-panel-model.js';
 import { namedLiveRows, providerRemoveWords } from './provider-roster.js';   // the Vault window's provider Remove says which conversations run on it (one wording with the roster)
@@ -337,22 +338,60 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     cp.onclick = async () => { await copyText(String(row.shown)); showToast(t('Copied')); };
     return [nm, cp];
   }
-  /** row B-0b6d: THE TURN of a plain entry — «It is a user name» (shown, never masked) / «It is a secret» (masked again): the entry's
-   *  kind flips in place (its name, value, grants and references stay) — POST /api/vault/entry-kind, the person's own press. */
+  /** row B-0b6d (主开发 r7504 (1)): THE TURN TOWARD A USER NAME is SAID before it lands — ONE dialog of its own that NAMES the entry
+   *  and says what the turn does (shown on this page, never hidden from an agent's text, readable by an agent that may use it), with
+   *  the second password and a Confirm that names the moment. It is asked at EVERY such turn, a window of this page open or not: a
+   *  turn widens for good, so it never rides a window opened to look at values (its own press opens the hub's window it needs).
+   *  → true once turned */
+  function askTurnToName(row) {
+    return new Promise((resolve) => {
+      let done = false;
+      const name = labelWord(row);
+      // one subject: THIS entry's turn toward a user name
+      const { dialog, body, close, raised, ready } = createModalShell({ id: 'vault-kind-turn', key: row.id, title: t('Make {name} a user name?', { name }), dialogClass: 'vault-dialog-box', minWidth: 'min(440px, 92vw)', escapeToClose: true, onClose: () => resolve(done), kind: 'form' });   // a FORM (its second password), as the verify dialog
+      if (raised) { resolve(false); return; }
+      body.appendChild(vwEl('p', 'vault-text vault-kind-turn-says', t('{name} becomes a user name: it is shown on this page, never hidden from an agent’s text, and an agent that may use it can read it. Enter the second password to turn it.', { name })));
+      const pw = vwEl('input', 'vault-pw');
+      pw.type = 'password'; pw.id = 'vault-kind-turn-pw'; pw.autocomplete = secretWord('current'); pw.spellcheck = false; pw.placeholder = t('Second password'); pw.setAttribute('aria-label', t('Second password'));
+      const err = vwEl('div', 'vault-err'); err.setAttribute('role', 'alert');
+      body.append(vaultSecretForm([pw]), err);
+      const cancel = btnEl(t('Cancel'), 'btn-cancel'), go = btnEl(t('Make it a user name'), 'btn-create vault-kind-turn-go');
+      cancel.onclick = () => close();
+      const submit = async () => {
+        if (go._vwBusy) return;   // the re-entry guard (no 'disabled' — the window draws no greyed control)
+        err.textContent = '';
+        if (!pw.value) { pw.focus(); return; }
+        go._vwBusy = true;
+        const w = await fetchJson('/api/vault/reveal-session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw.value }) });
+        pw.value = '';
+        if (!(w && w.ok && typeof w.page === 'string')) { go._vwBusy = false; err.textContent = revealWords(w || {}); if (w && w.code === 'vault_locked') { close(); lockedNow(); } else pw.focus(); return; }
+        const r = await fetchJson('/api/vault/entry-kind', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Page': w.page }, body: JSON.stringify({ entry: row.entry, kind: 'user-name' }) });
+        go._vwBusy = false;
+        if (r && r.ok) { done = true; close(); showToast(t('{name} is a user name now — shown, never masked', { name })); try { refresh(); } catch { } return; }
+        if (r && r.code === 'vault_locked') { close(); lockedNow(); return; }
+        err.textContent = t('It could not be changed: {why}', { why: (r && (r.error || r.code)) || t('server unreachable') });
+      };
+      go.onclick = submit;
+      pw.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); } });
+      const f = vwEl('div', 'dialog-footer'); f.append(cancel, go); dialog.appendChild(f);
+      ready.then((s) => { if (s) setTimeout(() => pw.focus(), 0); });   // once it opens (a keyed form may wait behind the open one's ask)
+    });
+  }
+  /** row B-0b6d: THE TURN of a plain entry — «It is a user name» (its own dialog says the turn: askTurnToName) / «It is a secret»
+   *  (masked again — a click): the entry's kind flips in place (its name, value, grants and references stay) — POST /api/vault/entry-kind. */
   function kindTurn(row) {
     const un = row.kind === 'user-name';
     const b = btnEl(un ? t('It is a secret') : t('It is a user name'), 'vw-kind-turn', { title: un ? t('Hide it again: masked wherever an agent’s text shows it') : t('A user name is shown, never hidden — it is not masked in what agents write') });
     b.onclick = async () => {
-      // a turn TOWARD a user name shows the value and lets an agent that may use it read it: it asks 验证是你 (the run switch's rule); back is a click
       if (b._vwBusy) return;   // the re-entry guard (no 'disabled' — the window draws no greyed control)
-      if (!un && !revealLeftMs() && !(await askRevealPassword())) return;
       b._vwBusy = true;
-      const r = await fetchJson('/api/vault/entry-kind', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(un ? {} : revealHeaders()) }, body: JSON.stringify({ entry: row.entry, kind: un ? 'secret' : 'user-name' }) });
-      b._vwBusy = false;
-      if (r && r.ok) { showToast(un ? t('{name} is a secret now — masked again', { name: labelWord(row) }) : t('{name} is a user name now — shown, never masked', { name: labelWord(row) })); try { refresh(); } catch { } return; }
-      if (r && r.code === 'vault_locked') { lockedNow(); return; }
-      if (r && r.code === 'reveal_needs_password') { forgetReveal(); showToast(revealWords(r), { type: 'error' }); return; }
-      showToast(t('It could not be changed: {why}', { why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' });
+      try {
+        if (!un) { await askTurnToName(row); return; }
+        const r = await fetchJson('/api/vault/entry-kind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entry: row.entry, kind: 'secret' }) });
+        if (r && r.ok) { showToast(t('{name} is a secret now — masked again', { name: labelWord(row) })); try { refresh(); } catch { } return; }
+        if (r && r.code === 'vault_locked') { lockedNow(); return; }
+        showToast(t('It could not be changed: {why}', { why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' });
+      } finally { b._vwBusy = false; }
     };
     return b;
   }

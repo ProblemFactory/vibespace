@@ -806,7 +806,8 @@ console.log('⑩ SAY THE WAIT (lane vault-slow-load — inc-mvk5jyv3; zh): from 
 if (process.env.VS_UI_SHOTS_DIR) {
   console.log('⑪ PICTURES (row B-0b6d) — the add door, the row and its press, the turn both ways: en + zh, desktop + phone');
   const pic = async (name) => { await sleep(400); await shot(name); return fs.existsSync(path.join(SHOTS, name)); };
-  const W = { en: { door: 'User name…', other: 'Other key or password…', toName: 'It is a user name', toSecret: 'It is a secret' }, zh: { door: '用户名…', other: '其他密钥或密码…', toName: '这是用户名', toSecret: '这是机密' } };
+  const W = { en: { door: 'User name…', other: 'Other key or password…', toName: 'It is a user name', toSecret: 'It is a secret', make: 'Make it a user name' }, zh: { door: '用户名…', other: '其他密钥或密码…', toName: '这是用户名', toSecret: '这是机密', make: '设为用户名' } };
+  const toastsGone = () => until(`!document.querySelector('.global-toast')`, { timeout: 15000 });   // r7504 (3): a phone's picture waits for the stacked toasts to go
   const rowOf = (label) => `[...document.querySelectorAll('.vw-list .vw-row')].find((x) => x.textContent.includes(${JSON.stringify(label)}))`;
   const rowFacts = (label) => evalJs(`(() => { const r = ${rowOf(label)}; if (!r) return null; r.scrollIntoView({ block: 'center' }); const t = r.querySelector('.vw-kind-turn'); return { purpose: r.dataset.purpose, shown: r.querySelector('.vw-shown')?.textContent || null, masked: !!r.querySelector('.vw-mask:not([hidden])'), turn: t ? t.textContent : null }; })()`);
   const pressTurn = (label) => evalJs(`(() => { const r = ${rowOf(label)}; const t = r && r.querySelector('.vw-kind-turn'); if (!t) return false; t.click(); return true; })()`);
@@ -821,7 +822,7 @@ if (process.env.VS_UI_SHOTS_DIR) {
     return true;
   };
   for (const [lang, view] of [['en', 'desktop'], ['zh', 'desktop'], ['en', 'phone'], ['zh', 'phone']]) {
-    const tag = `${lang}-${view}`, w = W[lang];
+    const tag = `${lang}-${view}`, w = W[lang], phone = view === 'phone';
     await closeVaultWindow();
     if (view === 'phone') await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true }); else await cdp('Emulation.clearDeviceMetricsOverride');
     await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); true`);
@@ -844,6 +845,7 @@ if (process.env.VS_UI_SHOTS_DIR) {
     await click('.vw-rail .vw-rail-item[data-purpose="user-names"]');
     const r1 = await until(`(() => { const r = ${rowOf(NAME)}; return r && r.querySelector('.vw-shown') ? true : null; })()`, { timeout: 8000 }) ? await rowFacts(NAME) : null;
     check(`⑪ ${tag}: its row under «User names» SHOWS «admin» (no mask, no Show) and carries «${w.toSecret}»`, !!r1 && r1.purpose === 'user-names' && r1.shown === 'admin' && !r1.masked && r1.turn === w.toSecret, r1);
+    if (phone) await toastsGone();
     check(`⑪ ${tag}: picture — the row showing the name`, await pic(`b0b6d-3-row-${tag}.png`));
     // (3) THE TURN, BOTH WAYS — a password «Screen share login» turned to a user name (验证是你 asked when this page's window is closed), then back
     await click('.vw-rail .vw-rail-item[data-purpose="all"]');
@@ -853,20 +855,24 @@ if (process.env.VS_UI_SHOTS_DIR) {
     await until(`!document.querySelector('.vault-secret-add-dialog')`, { timeout: 8000 });
     const p0 = await until(`(() => { const r = ${rowOf(LOGIN)}; return r ? true : null; })()`, { timeout: 8000 }) ? await rowFacts(LOGIN) : null;
     check(`⑪ ${tag}: a password's row is masked and carries «${w.toName}»`, added2 && !!p0 && p0.purpose === 'keys' && p0.shown === null && p0.turn === w.toName, p0);
+    if (phone) await toastsGone();
     check(`⑪ ${tag}: picture — before the turn`, await pic(`b0b6d-4-turn-before-${tag}.png`));
     await pressTurn(LOGIN);
-    const asked = await until(`(() => { if (document.querySelector('#vault-reveal-dialog')) return 'ask'; const r = ${rowOf(LOGIN)}; return r && r.dataset.purpose === 'user-names' ? 'turned' : null; })()`, { timeout: 8000 });
-    if (asked === 'ask') {
-      check(`⑪ ${tag}: picture — the turn toward a user name asks 验证是你 (this page's window was closed)`, await pic(`b0b6d-5-turn-asks-${tag}.png`));
-      await typeInto('#vault-reveal-pw', SECOND); await click('.vault-reveal-go');
-    }
+    // r7504 (1): the turn toward a user name SAYS ITSELF before it lands — its own dialog, asked at every such turn
+    const dlg5 = await until(`(() => { const d = document.querySelector('#vault-kind-turn'); if (!d || d.getBoundingClientRect().height === 0) return null; return { says: d.querySelector('.vault-kind-turn-says')?.textContent || '', go: d.querySelector('.vault-kind-turn-go')?.textContent || '', pw: !!d.querySelector('#vault-kind-turn-pw') }; })()`, { timeout: 8000 });
+    check(`⑪ ${tag}: «${w.toName}» opens the turn's OWN dialog — it names «${LOGIN}», says what the turn does, asks the second password; its Confirm says «${w.make}»`, !!dlg5 && dlg5.says.includes(LOGIN) && dlg5.pw && dlg5.go === w.make && (lang !== 'en' || /never hidden from an agent’s text/.test(dlg5.says)), dlg5);
+    if (phone) await toastsGone();
+    check(`⑪ ${tag}: picture — the turn says itself before it lands`, await pic(`b0b6d-5-turn-asks-${tag}.png`));
+    await typeInto('#vault-kind-turn-pw', SECOND); await click('.vault-kind-turn-go');
     const p1 = await until(`(() => { const r = ${rowOf(LOGIN)}; return r && r.dataset.purpose === 'user-names' && r.querySelector('.vw-shown') ? true : null; })()`, { timeout: 10000 }) ? await rowFacts(LOGIN) : null;
     check(`⑪ ${tag}: «${w.toName}» ⇒ the same entry now SHOWS «deployer-ops» under «User names», with «${w.toSecret}»`, !!p1 && p1.shown === 'deployer-ops' && p1.turn === w.toSecret, p1);
-    check(`⑪ ${tag}: picture — turned to a user name (its toast)`, await pic(`b0b6d-6-turned-to-name-${tag}.png`));
+    if (phone) await toastsGone();
+    check(`⑪ ${tag}: picture — turned to a user name${phone ? '' : ' (its toast)'}`, await pic(`b0b6d-6-turned-to-name-${tag}.png`));
     await pressTurn(LOGIN);
     const p2 = await until(`(() => { const r = ${rowOf(LOGIN)}; return r && r.dataset.purpose === 'keys' ? true : null; })()`, { timeout: 10000 }) ? await rowFacts(LOGIN) : null;
     check(`⑪ ${tag}: «${w.toSecret}» (a click, no password) ⇒ masked again among the keys, with «${w.toName}»`, !!p2 && p2.shown === null && p2.turn === w.toName, p2);
-    check(`⑪ ${tag}: picture — turned back (its toast)`, await pic(`b0b6d-7-turned-back-${tag}.png`));
+    if (phone) await toastsGone();
+    check(`⑪ ${tag}: picture — turned back${phone ? '' : ' (its toast)'}`, await pic(`b0b6d-7-turned-back-${tag}.png`));
   }
   await cdp('Emulation.clearDeviceMetricsOverride');
 }

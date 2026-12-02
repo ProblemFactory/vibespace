@@ -312,6 +312,7 @@ export const EXCUSES = {
   'dialog:static:dialog-grid': 'no phone door: the desk\'s «add a grid» (src/phone-doors.js PHONE_TWINS btn-add-grid: none)',
   'dialog:static:dialog-presets': 'no phone door: the desk\'s arrangements (src/phone-doors.js PHONE_TWINS btn-presets: none)',
   'dialog:self-update-dialog': 'runs the hub\'s self-update — never opened by a census',
+  'dialog:vault-kind-turn': 'needs a plain entry\'s row in the Vault window — opened by «It is a user name» on that row (row B-0b6d, 主开发 r7504: the turn says itself before it lands); test-vault-window-chrome ⑪ draws it on a phone (its shots)',
   'dialog:vault-file-replace': 'needs an owner\'s FILE row (a keyfile entry in the vault) — opened by «Replace file…» on that row (lane lg-vault-file, 主开发 r5048); the walk\'s pictures draw it',
   'dialog:vault-file-decrypt': 'needs an owner\'s ENCRYPTED OpenSSH key row (a keyfile entry whose file needs its passphrase) — opened by «Decrypt and store…» on that row (lane lg-vault-file, B-0830 U3a (b), 主开发 r5838); the dialog is a form of one field and its who-may-use lines',
   'dialog:update-confirm-dialog': 'needs an update on offer from the hub',
