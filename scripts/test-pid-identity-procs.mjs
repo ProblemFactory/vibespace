@@ -14,7 +14,7 @@ import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of its code
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -137,25 +137,36 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
     const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
     fs.writeFileSync(path.join(dir, sid + '.json'), JSON.stringify({ childPid: S.c.pid, cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() }));
     fs.writeFileSync(path.join(dir, sid + '.out'), '');
-    return { dir, sid, S, meta: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')); } catch { return null; } } };
+    // 主开发 r7806 (box row 2252): a record that says mode fifo has its FIFO beside it, as the keeper's own daemon makes it (mkfifo -m 600
+    // <sid>.in). Planted without it, the takeover daemon ended at «takeover: fifo gone» in its own journal (<sid>.err), on every host
+    const fifo = spawnSync('mkfifo', ['-m', '600', path.join(dir, sid + '.in')], { stdio: 'ignore' }).status === 0;
+    return { dir, sid, S, fifo, meta: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')); } catch { return null; } },
+      daemonJournal: () => { try { return fs.readFileSync(path.join(dir, sid + '.err'), 'utf8'); } catch { return ''; } } };
   };
   const mNoOut = mutKeeper('keeper-takeover-ends-it', "    else if (takeoverOutputOnly && pidAlive(childPid)) { log('stopped watching pid ' + childPid + ': not stopped — it may still run'); process.exit(0); }\n", '');
-  // r7735 (the box's first row): the run is ended on the FACT — the takeover daemon's own record in the meta — under a NAMED, counted
-  // expiry, never a fixed 700 ms (a loaded host had not reached its takeover by then; the leg and its red fell together)
+  // r7735: the run is ended on the FACT — the takeover daemon's own record in the meta — under a NAMED, counted expiry, never a fixed
+  // 700 ms. r7806: the box's rows 2230 and 2252 were not the clock (2252 ran alone, unloaded) but the scene, a fifo record with no FIFO;
+  // a scene that does not form SAYS WHAT IT SAW: the takeover daemon's pid, whether it still lives, and its own journal's last lines
   const TAKEOVER_EXPIRY_MS = 15000;
   const runUntilRecorded = async (file, O) => {
     const att = spawn(process.execPath, [file, 'run', O.sid, '0'], { env: { ...process.env, VIBESPACE_KEEPER_DIR: O.dir }, stdio: ['pipe', 'ignore', 'pipe'] });
     let err = ''; att.stderr.on('data', (x) => { err += x; });
     const t0 = Date.now(); let m = null, formed = false;
     while (Date.now() - t0 < TAKEOVER_EXPIRY_MS) { m = O.meta(); if (m && m.keeperPid && m.keeperStart) { formed = true; break; } await new Promise((r) => setTimeout(r, 50)); }
+    // what a scene that did not form saw: the daemon is the keeper's detached spawn (its exit code is not this suite's to read): whether
+    // it still lives (signal 0 sends nothing) and its own journal, whose last line says its end
+    const dpid = Number((/daemon starting pid=(\d+)/.exec(err) || [])[1]) || null;
+    const saw = formed ? null : { daemon: dpid ? `pid ${dpid} ${isAlive(dpid) ? 'still lives' : 'is gone'}` : 'never started', itsJournalEnds: O.daemonJournal().slice(-200) };
     try { att.kill('SIGKILL'); } catch { }   // this suite's own spawn (the run's attach), by its handle
-    return { err, m, formed };
+    return { err, m, formed, saw };
   };
   const [T, TR] = await Promise.all([fifoOrphan('real'), fifoOrphan('red')]);
   const [t, tr] = await Promise.all([runUntilRecorded(KEEPER, T), runUntilRecorded(mNoOut, TR)]);
   const daemonId = (x) => (x.m && x.m.keeperPid && x.m.keeperStart ? PI.identityFromToken(Number(x.m.keeperPid), String(x.m.keeperStart), String(x.m.bootId || '')) : null);
-  if (!t.formed || !tr.formed) {
-    ok(false, `NOT FORMED: the takeover daemon wrote no record within ${TAKEOVER_EXPIRY_MS / 1000} s (the real keeper ${t.formed}, the red copy ${tr.formed}) — nothing of the takeover is judged; the run's journal ends ${JSON.stringify(((t.formed ? tr : t).err || '').slice(-200))}`);
+  if (!T.fifo || !TR.fifo) {
+    ok(false, `NOT FORMED: mkfifo made no FIFO beside the planted fifo record (the real scene ${T.fifo}, the red ${TR.fifo}) — nothing of the takeover is judged`);
+  } else if (!t.formed || !tr.formed) {
+    ok(false, `NOT FORMED: the takeover daemon wrote no record within ${TAKEOVER_EXPIRY_MS / 1000} s (the real keeper ${t.formed}, the red copy ${tr.formed}) — nothing of the takeover is judged; what it saw: ${JSON.stringify({ real: t.saw, red: tr.saw })}; the run's journal ends ${JSON.stringify(((t.formed ? tr : t).err || '').slice(-200))}`);
   } else {
     ok(/a takeover for its output only/.test(t.err) && t.m.outputOnly === true && !t.m.childStart && t.m.keeperPid > 0 && isAlive(T.S.c.pid),
       `the takeover of a birth-less FIFO child is for its OUTPUT ONLY (marked), the child's birth never minted, the child alive (${JSON.stringify({ outputOnly: t.m.outputOnly, childStart: t.m.childStart })})`);

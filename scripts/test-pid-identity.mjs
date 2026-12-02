@@ -228,6 +228,16 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
     "'daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only'", "if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;"];
   const twinGone = twinWords.filter((w) => !keeperSrc.includes(w));
   ok(twinGone.length === 0, `FAST TWIN (r7403): the keeper records childStart / keeperStart / bootId, reads VIBESPACE_KEEPER_DIR, has its stop, and says the ${twinWords.length - 5} words and lines the heavy suite's keeper legs read (a birth-less record, the may-run mark, the liveness of an older daemon)${twinGone.length ? ' — GONE: ' + twinGone.join(' | ') : ''}`);
+  // 主开发 r7806 (box row 2252): the takeover daemon opens the record's FIFO (<sid>.in) BEFORE it writes its record, so the heavy suite's
+  // planted fifo record has its FIFO beside it. Read here: the keeper's order, and the plant. RED: the plant as it stood at 42e4195e7
+  // (no FIFO) is read as missing — the premise whose absence left the takeover daemon at «takeover: fifo gone» on every host
+  const procsSrcT = fs.readFileSync(path.join(REPO, 'scripts/test-pid-identity-procs.mjs'), 'utf8');
+  const tkT = keeperSrc.slice(keeperSrc.indexOf('  if (takeover) {\n    const m = readMeta();'));
+  const fifoFirst = tkT.indexOf("inFd = fs.openSync(P.in, 'r+')") > 0 && tkT.indexOf("inFd = fs.openSync(P.in, 'r+')") < tkT.indexOf('writeMeta({ ...m, keeperPid: process.pid');
+  const PLANT = "spawnSync('mkfifo', ['-m', '600', path.join(dir, sid + '.in')]";
+  const plantsFifo = (src) => { const b = src.indexOf('const fifoOrphan = async'); const e = src.indexOf('return { dir, sid, S, fifo', b); return b > 0 && e > b && src.slice(b, e).includes(PLANT); };
+  ok(fifoFirst && plantsFifo(procsSrcT), 'FAST TWIN (r7806): the takeover daemon opens the record\'s FIFO before its record, and test-pid-identity-procs plants that FIFO beside its fifo record');
+  ok(!plantsFifo(procsSrcT.split(PLANT).join("void (['-m', '600', path.join(dir, sid + '.in')]")), 'RED: the plant without its FIFO (as it stood at 42e4195e7) is read as missing');
 }
 // ── the writer sweep's parse and refusal words (in-process; the two sh kills that print them are in test-pid-identity-procs)
 {
