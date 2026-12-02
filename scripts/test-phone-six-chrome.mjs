@@ -415,13 +415,30 @@ try {
         // r6376 (read on the kit at b3c4868b7, 777 × 867): a state word drawn WHOLE gives the door its own box's room (the bar stood
         // unchanged, 6 px free, the door shown) — the scene wants the bar with no slack: the word at its DOT (or none)
         if (pick.rung !== 'first' || !pick.nameOk || !pick.barOk || !(pick.spare >= 0 && pick.spare < 44) || (pick.state && pick.form !== 'dot')) return { W: ${W}, vc, column, scene: false, one, pick };
-        // TODAY's ORDER (the RED control): the door's conversation again, the head painted FIRST, the door set after
-        chat._search = search; mn._paintHead(); sb.classList.toggle('on', !app.phoneHome?.shown?.() && !!mn._shownChat()?._search); await frames(2);
-        const today = head(); await frames(30); const todayLater = head();
-        // the CURE's ORDER (the product's own updateTitle at this tip), from the same scene (the door off again first)
-        await off(name); chat._search = search; mn.updateTitle(); await frames(2);
-        const cure = head();
-        return { W: ${W}, vc, column, scene: true, pick, today, todayLater, cure };
+        // THE SCENE's PREMISE IS ITS OWN TITLE (主开发 r7321, placement 3 — 2.369.428's hosted proof, placed by a probe at 1a0fa5a57): the
+        // product's own title sync (app.syncSessionIdentity, at every sidebar sessions refresh) may rewrite the window's title to
+        // «name — cwd» mid-scene; the head then draws «Session 1» whole — right — while a read would judge it against the minimum of the
+        // full title. A ROUND whose reads do not all carry the scene's own title is never judged: it is said by name and taken again
+        // (at most 3), the scene set again first. Only a round that HELD its title is judged — its need is the head's own name.
+        const holds = (...xs) => xs.every((x) => x && x.name === name);
+        let today, todayLater, cure, tries = 0; const lost = [];
+        for (;;) {
+          tries++;
+          // TODAY's ORDER (the RED control): the door's conversation again, the head painted FIRST, the door set after
+          chat._search = search; mn._paintHead(); sb.classList.toggle('on', !app.phoneHome?.shown?.() && !!mn._shownChat()?._search); await frames(2);
+          today = head(); await frames(30); todayLater = head();
+          // the CURE's ORDER (the product's own updateTitle at this tip), from the same scene (the door off again first)
+          await off(name); chat._search = search; mn.updateTitle(); await frames(2);
+          cure = head();
+          if (holds(today, todayLater, cure) || tries >= 3) break;
+          lost.push([today, todayLater, cure].filter((x) => x.name !== name).map((x) => x.name.slice(0, 60))[0]);
+          await off(name);   // the scene again: its own title set, the door off, the bar's fit pass waited
+        }
+        // RED CONTROL (the placement, kept): the product's own title sync forced once in a round's read window — that round is caught as
+        // NOT held (never judged)
+        await off(name); chat._search = search; mn.updateTitle(); app.syncSessionIdentity((app.sidebar && app.sidebar._allSessions) || []); await frames(2);
+        const forced = head(); await off(name);
+        return { W: ${W}, vc, column, scene: true, pick, today, todayLater, cure, tries, lost, held: holds(today, todayLater, cure), forcedHeld: holds(forced), forcedTitle: forced.name.slice(0, 60) };
       } finally { chat._search = search; app.wm.setTitle(win.id, title0); mn.updateTitle(); }
     })()`;
     // 主开发 r6376 (the release's hosted run 46376211779, ③b red on a first try: the walk widened once, 669 → 735, and ended with no
@@ -450,7 +467,12 @@ try {
     const pickWords = (p) => (p ? `R ${p.R} px, the name «${p.name}» ${p.full} px, spare ${p.spare} px, rung ${p.rung}, the state word «${p.state}» ${p.form || 'whole'}; the bar: ${(p.items || []).join(', ')}` : '—');
     console.log(`    ③b THE MEASURE at 669: ${measureWords(FIRST3B)} · the width chosen ${W3B}${FIRST3B ? ` (669 + ${FIRST3B.noRoom} + ${MARGIN3B}${W3B === UPRIGHT_MAX3B ? `, held at the portrait's ${UPRIGHT_MAX3B}` : ''})` : ''} · at the pick: ${pickWords(P3B)}`);
     console.log(`    ③b SCENE: viewport ${DOOR && DOOR.W} × 867 (${DOOR && DOOR.vc}${DOOR && DOOR.column ? ', a column' : ''}) · R ${P3B ? P3B.R : '—'} px · the name «${P3B ? P3B.name : '—'}» ${P3B ? P3B.full : '—'} px · spare ${P3B ? P3B.spare : '—'} px · rung ${P3B ? P3B.rung : '—'} · door ${P3B ? (P3B.door ? 'shown' : 'off') : '—'} · scene ${DOOR && DOOR.scene ? 'BUILT' : 'NOT BUILT'} — ${JSON.stringify(DOOR)}`);
-    if (DOOR && DOOR.scene) {
+    if (DOOR && DOOR.scene && !DOOR.held) {
+      // the premise lost in every round: the suite's own red BY NAME, never a judgment of the cure (placement 3, r7321)
+      check(`③b PREMISE REPLACED: the window's title was rewritten from the scene's «${P3B.name}» in each of ${DOOR.tries} rounds (by «${DOOR.lost.join('», «')}») — the product's title sync landed in the read's window every time`, false, DOOR);
+    } else if (DOOR && DOOR.scene) {
+      check(`③b RED CONTROL (placement 3): the product's title sync forced in a round's read window is CAUGHT — that round carries «${DOOR.forcedTitle}», not the scene's «${P3B.name}», and is not judged`, DOOR.forcedHeld === false && DOOR.forcedTitle !== P3B.name, { forcedHeld: DOOR.forcedHeld, forcedTitle: DOOR.forcedTitle });
+      if (DOOR.tries > 1) console.log(`    ③b the scene's title held in round ${DOOR.tries} — ${DOOR.tries - 1} round(s) before it NOT judged: the window's title was rewritten (by «${DOOR.lost.join('», «')}»)`);
       const same = (a, b) => a.more === b.more && a.state === b.state;
       // r3887 (2): what a person sees in TODAY's order — the name's width against its need once the door appears, and still so later
       console.log(`    ③b TODAY's ORDER (what a person sees): the door ${DOOR.today.door ? 'appears' : 'does not appear'}; the name «${DOOR.today.name}» ${DOOR.today.got} px of the ${DOOR.today.need} it needs, the last button at ${DOOR.today.last} of ${DOOR.today.navR} — after 30 frames ${DOOR.todayLater.got} px, last ${DOOR.todayLater.last} (nothing paints it again until the next change)`);
