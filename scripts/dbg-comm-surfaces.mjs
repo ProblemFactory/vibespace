@@ -1303,15 +1303,15 @@ async function autoPass({ lang, viewport }) {
     return page;
   };
   // THE ACCOUNT CARD (desktop: the rail panel's section; phone: the Channels window's «Accounts» part, unfolded as a person does)
-  const card = async (page, acct = AUTO_ACCT) => {
+  const card = async (page, acct = AUTO_ACCT, line = 'data-chan-auto') => {   // `line`: the card line it waits on and frames (the kept line where no auto line is drawn)
     if (!mobile) await openPanel(page);
     else await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
     // «Accounts» unfolded as a person does, on every width (the desktop panel folds it too — the run above shot it folded)
     await waitFor(page, `!!document.querySelector('[data-part="accounts"]')`, 40);
     await page.evaljs(`(() => { for (const p of document.querySelectorAll('[data-part="accounts"]')) if (p.classList.contains('chan-part-collapsed')) p.querySelector('.chan-part-head').click(); return 1; })()`);
     await page.evaljs(`(() => { const s = document.querySelector('[data-adapter=${JSON.stringify(acct)}].chan-collapsed'); if (s) { const h = s.querySelector('.chan-sec-head'); if (h) h.click(); } return 1; })()`);
-    const drawn = await waitFor(page, `!!document.querySelector('[data-chan-auto=${JSON.stringify(acct)}]')`, 60);
-    await page.evaljs(`(() => { for (const e of document.querySelectorAll('[data-shot="card"]')) delete e.dataset.shot; const l = document.querySelector('[data-chan-auto=${JSON.stringify(acct)}]'); const c = l && (l.closest('.chan-sec') || l.parentElement); if (c) c.dataset.shot = 'card'; return !!c; })()`);
+    const drawn = await waitFor(page, `!!document.querySelector('[${line}=${JSON.stringify(acct)}]')`, 60);
+    await page.evaljs(`(() => { for (const e of document.querySelectorAll('[data-shot="card"]')) delete e.dataset.shot; const l = document.querySelector('[${line}=${JSON.stringify(acct)}]'); const c = l && (l.closest('.chan-sec') || l.parentElement); if (c) c.dataset.shot = 'card'; return !!c; })()`);
     return drawn;
   };
   const lineText = (page, attr, acct = AUTO_ACCT) => page.evaljs(`(() => { const l = document.querySelector('[${attr}=${JSON.stringify(acct)}]'); return l ? l.textContent.trim() : ''; })()`);
@@ -1376,17 +1376,17 @@ async function autoPass({ lang, viewport }) {
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === 'fake-poll-room-1')) break; await sleep(250); }
   // ── THE SECOND LIFE: each planted tile in its room's window, scrolled into view (the words the tile draws are the product's) ──
   const OPEN_MAX = 100 * AUTO_MB;   // the stand-in answers in MEMORY: its road keeps the release's bound at the form too — keptStates bounds the open
-  const tileText = (p) => page.evaljs(`(() => { const w = ${WIN(p.conv)}; if (!w) return null; const a = [...w.content.querySelectorAll('a.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); if (!a) return null; a.scrollIntoView({ block: 'center' }); return [...a.querySelectorAll('.chanmsg-att-size')].map((x) => x.textContent.trim()).join(' | '); })()`);
+  const tileText = (p) => page.evaljs(`(() => { const w = ${WIN(p.conv)}; if (!w) return null; const a = [...w.content.querySelectorAll('.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); if (!a) return null; a.scrollIntoView({ block: 'center' }); return [...a.querySelectorAll('.chanmsg-att-size')].map((x) => x.textContent.trim()).join(' | '); })()`);
   const want = (k) => (AUTO_PLANTS[k][1].gone ? tr('No longer served by its platform') : CC.overSizeText({ over: { ...AUTO_PLANTS[k][1].over, max: OPEN_MAX } }, { t: tr }));
   for (const p of planted) {
     const [name, , what] = AUTO_PLANTS[p.k];
     await openWin(page, AUTO_ACCT, p.conv);
-    await waitFor(page, `(() => { const w = ${WIN(p.conv)}; return !!(w && w.content.querySelector('a.chanmsg-att')); })()`, 40);
+    await waitFor(page, `(() => { const w = ${WIN(p.conv)}; return !!(w && w.content.querySelector('.chanmsg-att')); })()`, 40);
     await sleep(400);
     const said = await tileText(p);
     await sleep(250);
     // r7725 (c): the tile of a file its platform no longer offers has NOTHING TO PRESS (no link, no arrow)
-    const quiet = name !== 'tile-gone' ? true : await page.evaljs(`(() => { const w = ${WIN(p.conv)}; const a = w && [...w.content.querySelectorAll('a.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); return !!a && !a.getAttribute('href') && !a.querySelector('.chanmsg-att-dl'); })()`);
+    const quiet = name !== 'tile-gone' ? true : await page.evaljs(`(() => { const w = ${WIN(p.conv)}; const a = w && [...w.content.querySelectorAll('.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); return !!a && !a.getAttribute('href') && !a.querySelector('.chanmsg-att-dl'); })()`);
     scene(tag, `A PLANT (unit 1's own door wrote the find): ${what} — the tile says «${want(p.k)}»${name === 'tile-gone' ? ' and has nothing to press (no link, no arrow)' : ''}`, !!said && said.includes(want(p.k)) && quiet, `the tile says «${said}»; nothing to press: ${quiet}`);
     await shot(name, '[data-shot="win"]');
     if (name === 'tile-over-open') {
@@ -1398,7 +1398,7 @@ async function autoPass({ lang, viewport }) {
       await page.close(); page = await open();   // the page READ AGAIN (as a person's reload): the room's messages and their finds asked anew
       for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === p.conv)) break; await sleep(250); }
       await openWin(page, AUTO_ACCT, p.conv);
-      await waitFor(page, `(() => { const w = ${WIN(p.conv)}; return !!(w && w.content.querySelector('a.chanmsg-att')); })()`, 40);
+      await waitFor(page, `(() => { const w = ${WIN(p.conv)}; return !!(w && w.content.querySelector('.chanmsg-att')); })()`, 40);
       await sleep(400);
       const after = await tileText(p);
       await sleep(250);
@@ -1432,7 +1432,7 @@ async function autoPass({ lang, viewport }) {
     const con3 = await api('POST', '/api/channels/adapters/slack/connect', {});
     const S3 = con3.json && con3.json.adapter && con3.json.adapter.id;
     const fin3 = S3 ? await api('POST', `/api/channels/adapters/${encodeURIComponent(S3)}/auth/finish`, { url: SV.TOKEN }) : null;
-    const readCard = !!(S3 && fin3 && fin3.status === 200) && (await card(page, S3)) && await waitFor(page, `(() => { const k = document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]'); const a = document.querySelector('[data-chan-auto=${JSON.stringify(S3)}]'); return !!k && !(a && a.textContent.trim()); })()`, 160);
+    const readCard = !!(S3 && fin3 && fin3.status === 200) && (await card(page, S3, 'data-chan-kept')) && await waitFor(page, `(() => { const k = document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]'); const a = document.querySelector('[data-chan-auto=${JSON.stringify(S3)}]'); return !!k && !(a && a.textContent.trim()); })()`, 240);
     scene(tag, 'the Slack account\'s card with the disk READ (the floor\'s real reader; a stand-in reading, 600 GB free of 1000 GB; a fresh hub, the account connected again): its #general files fetched by themselves — no pause and no wait, its kept line alone', !!readCard, S3 ? `the card\'s lines: «${await lineText(page, 'data-chan-auto', S3)}» / kept: ${await page.evaljs(`!!document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]')`)}` : `connect ${con3.status}`);
     await shot('card-read', '[data-shot="card"]', { pad: 4 });
     await page.close();
