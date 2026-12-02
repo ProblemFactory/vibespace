@@ -29,11 +29,29 @@
 //        reads 所有 agent（另有 1 行）; re-opened with All + the kept row picked; its chip's ✕ ⇒ {mode:'only'} = the list restored;
 //     ⑧ ja and en once each; the RECT CENSUS at 860 px (the panel) and 360 px (the dialog on a phone: picker rows ≥ 40 px,
 //        chips ≥ 36 px, nothing past its cell or the viewport, no sideways scroll).
+//     ⑪ (row B-98ea lane A — a linked VibeSpace may use a browser profile its owner ticks for it; the coordinator's take follows
+//        PICTURES) the linked doors refuse while a hub has no sign-in (open_instance), so a SECOND hub, sign-in ON, boots through
+//        the suite's ONE server start (bootServer — one spawn site in this file) from a second copy of the tree under the suite's
+//        own scratch root (its own data/ and HOME there, ended by the same cleanup; its address the env road of
+//        src/server/instance-url.js, VIBESPACE_PUBLIC_URL), and a THIRD tab of the SAME Chrome drives it, zh and en. The link is made
+//        through the product's doors only: the dialog's mint, then the other side's pair (the code decoded by src/peer-link.js
+//        decodeCode, a fresh vslk_ secret, its sha256 the proof). Each scene asserted by its words and shot as a PNG:
+//        S1 the name TYPED in its box at the mint and the code shown (20-*); S2 the standing link TICKED, its box checked and the
+//        hand-over sentence under it (21-*); S3 End link pressed, the link's row gone after the press (22-*); S4 the «not written»
+//        answer End link gives when the profiles' rows could not be cleared — A PLANT, said in its file name and its words:
+//        data/grants.json written unparsable while the hub is down, the hub started again over it (24-*-PLANT). TWO SCENES NEED
+//        LANE B's commits (the browser route's four bracket helpers exported, resolveUseRows passing a {kind:'peer'} row): S2b the
+//        tick SAVED and read back (21b-*) and S5 a holder's newest commands in «Linked VibeSpaces» after three asks of its
+//        conversation (23-*). The two lift BY THE FACT, read from the tree the hub runs (never a flag or an env word); while it does not
+//        hold, ONE named skip line each says which part is missing.
 // Artifacts: PNG + JSON per leg under <tmpdir>/vibespace-who-shots/run-<pid>-<time>/ (the newest three kept;
-// VIBESPACE_WHO_SHOTS names another root). SKIPs without chrome, dtach or DejaVu Sans. Run: node scripts/test-browser-who-ui.mjs
+// VIBESPACE_WHO_SHOTS names another root; else the kit's VS_UI_SHOTS_DIR, under its test-browser-who-ui/). SKIPs without chrome,
+// dtach or DejaVu Sans. Run: node scripts/test-browser-who-ui.mjs
 import fs from 'node:fs';
+import { verdictOf as linkedVerdict } from './lib/check.mjs';   // the linked legs' conditions read as one verdict each (a value that is no boolean never throws)
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, deadPort, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
@@ -54,10 +72,16 @@ const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const zhDict = (await import('../src/lib/i18n-zh.js')).default;
 const jaDict = (await import('../src/lib/i18n-ja.js')).default;
 const tr = (lang, k, p) => { let s = (lang === 'zh' ? zhDict[k] : lang === 'ja' ? jaDict[k] : null) || k; if (p) s = s.replace(/\{(\w+)\}/g, (m, x) => (p[x] !== undefined ? String(p[x]) : m)); return s; };
+const WHO_MODEL = await import('../src/lib/browser-who-model.js');   // ⑪: the hand-over sentence, worded as the page words it
+const PLINK = require('../src/peer-link.js');                       // ⑪: the other side's half — decodeCode, LINK_SECRET_RE
 
 const ROOT = scratch('who-ui');
 fs.mkdirSync(ROOT, { recursive: true });
-const SHOTS_ROOT = process.env.VIBESPACE_WHO_SHOTS ? path.resolve(process.env.VIBESPACE_WHO_SHOTS) : path.join(os.tmpdir(), 'vibespace-who-shots');
+// the pictures' root: a person's VIBESPACE_WHO_SHOTS first, else the kit's VS_UI_SHOTS_DIR (one folder for every chrome suite: this
+// suite's own name under it), else the temp folder
+const SHOTS_ROOT = process.env.VIBESPACE_WHO_SHOTS ? path.resolve(process.env.VIBESPACE_WHO_SHOTS)
+  : process.env.VS_UI_SHOTS_DIR ? path.join(path.resolve(process.env.VS_UI_SHOTS_DIR), 'test-browser-who-ui')
+    : path.join(os.tmpdir(), 'vibespace-who-shots');
 const SHOTS = path.join(SHOTS_ROOT, `run-${process.pid}-${Date.now()}`);
 fs.mkdirSync(SHOTS, { recursive: true });
 try { const runs = fs.readdirSync(SHOTS_ROOT).filter((d) => /^run-\d+-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[2]) - Number(a.split('-')[2])); for (const d of runs.slice(3)) fs.rmSync(path.join(SHOTS_ROOT, d), { recursive: true, force: true }); } catch { }
@@ -75,13 +99,20 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { clean
 
 // ── in the page: the roster's extra rows ride every active-sessions frame; every fetch is recorded; the panel's copy can be HELD ──
 function PAGE_WRAPPERS() {
-  const S = (window.__who = { calls: [], holdHK: false, lastHK: null, stubs: [] });
+  const S = (window.__who = { calls: [], holdHK: false, lastHK: null, stubs: [], keepAnswers: false, answers: [] });
   const realFetch = window.fetch.bind(window);
   window.fetch = async function (input, init) {
     const url = String((input && input.url) || input);
     const method = String((init && init.method) || 'GET').toUpperCase();
     let body = null; try { body = init && typeof init.body === 'string' ? JSON.parse(init.body) : null; } catch { body = null; }
     S.calls.push({ url, method, body, at: Date.now() });
+    // ⑪ (the linked hub's tab only): what the linked doors and a profile's writes ANSWERED — the status and the body the page read
+    if (S.keepAnswers && (/\/api\/peer-link\//.test(url) || (method !== 'GET' && /\/api\/browser\/profiles\//.test(url)))) {
+      const r = await realFetch(input, init);
+      let b = null; try { b = await r.clone().json(); } catch { b = null; }
+      S.answers.push({ url, method, status: r.status, body: b, at: Date.now() });
+      return r;
+    }
     if (/\/api\/browser\/housekeeping(\?|$)/.test(url) && method === 'GET') {
       // mirror-193's recipe: the panel's copy HELD a frame (many frames) behind the server
       if (S.holdHK && S.lastHK) return new Response(S.lastHK, { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -187,7 +218,8 @@ else await (async () => {
   fs.mkdirSync(WT, { recursive: true });
   for (const f of ['src', 'public']) fs.cpSync(path.join(repo, f), path.join(WT, f), { recursive: true });
   for (const f of ['server.js', 'package.json']) fs.copyFileSync(path.join(repo, f), path.join(WT, f));
-  for (const f of execFileSync('git', ['-C', repo, 'ls-files', 'data/bin'], { encoding: 'utf8' }).split('\n').filter(Boolean)) {
+  const BIN_FILES = execFileSync('git', ['-C', repo, 'ls-files', 'data/bin'], { encoding: 'utf8' }).split('\n').filter(Boolean);   // (⑪'s second copy reuses the list)
+  for (const f of BIN_FILES) {
     const to = path.join(WT, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(repo, f), to); fs.chmodSync(to, fs.statSync(path.join(repo, f)).mode);
   }
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(WT, 'node_modules'));
@@ -237,12 +269,23 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   const PORT = await freePort(), CDP = await freePort();
   const baseEnv = { ...process.env };
   for (const k of Object.keys(baseEnv)) if (k.startsWith('AGENT_BROWSER_')) delete baseEnv[k];
-  let journal = '';
-  const srv = spawn(process.execPath, ['server.js'], { cwd: WT, env: { ...baseEnv, ...VNC_ENV, PATH: `${FAKE_BIN}:${baseEnv.PATH || '/usr/bin:/bin'}`, PORT: String(PORT), HOME: HOME_DIR, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
-  procs.add(srv);
-  srv.stdout.on('data', (d) => { journal = (journal + d).slice(-40000); }); srv.stderr.on('data', (d) => { journal = (journal + d).slice(-40000); });
-  if (!ok(verdictOf(await until(() => journal.includes('Ready.'), 60000, 200)), 'the scratch server booted', journal.slice(-800))) return;
-  const api = async (method, p, body) => { const res = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? J(body) : undefined }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; };
+  // ONE SERVER START for every hub this suite runs — the first (no sign-in), ⑪'s second (sign-in on) and that one's start again
+  // over S4's plant: ONE spawn site of server.js in this file (test-architecture §57c counts the sites; its ratchet does not move),
+  // the same env, the same ends — its handle in procs, and the cleanup's endRootedProcesses over ROOT (§57b): every tree and HOME
+  // handed in here lies under ROOT or is HOME_DIR. → { srv, port, ready, journalOf(), api }
+  // (`home` defaults to HOME_DIR, the scratchHome the hub-home census follows; ⑪ hands a HOME under ROOT)
+  async function bootServer({ cwd, port, home = HOME_DIR, password = '', extraEnv = {} }) {
+    let journal = '';
+    const srv = spawn(process.execPath, ['server.js'], { cwd, env: { ...baseEnv, ...VNC_ENV, PATH: `${FAKE_BIN}:${baseEnv.PATH || '/usr/bin:/bin'}`, PORT: String(port), HOME: home, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: password, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+    procs.add(srv);
+    srv.stdout.on('data', (d) => { journal = (journal + d).slice(-40000); }); srv.stderr.on('data', (d) => { journal = (journal + d).slice(-40000); });
+    const ready = !!(await until(() => journal.includes('Ready.'), 60000, 200));
+    const api = async (method, p, body) => { const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? J(body) : undefined }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; };
+    return { srv, port, ready, journalOf: () => journal, api };
+  }
+  const hub1 = await bootServer({ cwd: WT, port: PORT, home: HOME_DIR });
+  if (!ok(hub1.ready, 'the scratch server booted', hub1.journalOf().slice(-800))) return;
+  const api = hub1.api;
 
   // ── the Task Groups (the real route) ──
   const TG = {};
@@ -296,7 +339,12 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   // (the launch's tab, then the tab /json/new opened), front() and load() move it; every picture goes through frontShot (its page
   // brought to the front only when it is not there, bounded, one retry said, the front handed back): p2's pictures after p1.front()
   const FS = frontState();
-  async function pageOf(target) {
+  // `o` (⑪, the linked hub's tab): `origin` () => the hub it loads (a getter: that hub starts again on another port), `stubs` the
+  // roster rows its frames carry, `answers` keeps the linked doors' answers, `signIn` (P) => true once the page signed in (before
+  // every load), `settled` the page's own ready expression. None given = the first hub's pages, as before.
+  async function pageOf(target, o = {}) {
+    const origin = o.origin || (() => `http://127.0.0.1:${PORT}`);
+    const settled = o.settled || `!!(window.app._browserProfiles && (window.app._browserProfiles.profiles || []).length && (window.app.sidebar._webuiSessions || []).length >= 40 && (window.app.sidebar._tasks || []).length >= 3)`;
     const cdp = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 });
     await new Promise((r) => cdp.on('open', r));
     procs.add({ kill: () => { try { cdp.close(); } catch { } } });
@@ -308,7 +356,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // both pages keep their focus (two tabs, one window)
     await send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: the first-run wizard never covers the panel
     await send('Page.addScriptToEvaluateOnNewDocument', { source: FONT_SOURCE });
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${PAGE_WRAPPERS.toString()})(); window.__who.stubs = ${J(STUBS)};` });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${PAGE_WRAPPERS.toString()})(); window.__who.stubs = ${J(o.stubs || STUBS)};${o.answers ? ' window.__who.keepAnswers = true;' : ''}` });
     let langScript = null;
     const key = target.id || target.webSocketDebuggerUrl, bring = () => send('Page.bringToFront');
     becameFront(FS, key, bring);
@@ -321,11 +369,12 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         if (langScript) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript });
         langScript = (await send('Page.addScriptToEvaluateOnNewDocument', { source: lang === 'en' ? "try { localStorage.removeItem('vibespace.lang'); } catch {}" : `try { localStorage.setItem('vibespace.lang', ${J(lang)}); } catch {}` })).result.identifier;
         await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
-        await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?cb=${Date.now()}` });
+        if (o.signIn && !(await o.signIn(P))) throw new Error(`the page could not sign in to ${origin()}`);   // ⑪: a hub with a sign-in
+        await send('Page.navigate', { url: `${origin()}/?cb=${Date.now()}` });
         const up = await until(() => ev('(async () => { if (!window.app || !window.app.ready) return false; return await Promise.race([window.app.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 150))]); })()'), 40000, 250);
         if (!up) throw new Error('the app did not boot');
         await until(() => ev(`(() => { const s = document.getElementById('loading-screen'); return !s || getComputedStyle(s).display === 'none' || getComputedStyle(s).opacity === '0'; })()`), 10000);
-        await until(() => ev(`!!(window.app._browserProfiles && (window.app._browserProfiles.profiles || []).length && (window.app.sidebar._webuiSessions || []).length >= 40 && (window.app.sidebar._tasks || []).length >= 3)`), 20000, 150);
+        await until(() => ev(settled), 20000, 150);
       },
       frames: () => ev('new Promise((r) => { const t = setTimeout(r, 400); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 40))); })'),
       text: (sel) => ev(`(() => { const el = document.querySelector(${J(sel)}); return el ? el.textContent.replace(/\\s+/g, ' ').trim() : null; })()`),
@@ -362,6 +411,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   const gets = (p) => p.ev(`window.__who.calls.filter((c) => c.method === 'GET' && c.url.includes('/api/browser/profiles/${WORK}/use')).length`);
   const chipsOf = (p, sel) => p.ev(`[...document.querySelectorAll(${J(sel)})].filter((e) => getComputedStyle(e).display !== 'none').map((e) => ({ key: e.dataset.key, name: (e.querySelector('.pp-chip-name, .bprof-who-name') || e).textContent.trim() }))`);
   const useNow = async () => (await api('GET', `/api/browser/profiles/${WORK}/use`)).json;
+  let p3 = null;   // ⑪: the third tab (the linked hub's)
   try {
     // ═══ ① zh at 1280×800: the row reads 所有 agent, NO <select>, 更改… the house text button ═══
     console.log('— ① zh: the panel row');
@@ -609,8 +659,250 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       }
       await p2.ev(`document.getElementById('browser-who-dialog')?.remove()`);
     }
-    const errs = [...p1.errors, ...p2.errors].filter((e) => !/ResizeObserver/.test(e));
-    ok(!errs.length, `no page exception on either page (${errs.length})`, errs.slice(0, 3));
+
+    // ═══ ⑪ LINKED VIBESPACES, SEEN (row B-98ea lane A; the header says what and why): a SECOND hub, sign-in ON, through the suite's
+    // ONE server start (bootServer) from a second copy of the tree UNDER ROOT — so the cleanup's endRootedProcesses over ROOT ends it
+    // and all it started, as it ends the first — and a THIRD tab of the same Chrome (/json/new — a tab, never a second launch) ═══
+    await (async () => {
+      console.log('— ⑪ linked VibeSpaces: a second hub (sign-in on), a third tab');
+      const T2 = path.join(ROOT, 'app2'), HOME2 = path.join(ROOT, 'home2');
+      for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(HOME2, d), { recursive: true });   // scratchHome's folders
+      for (const f of ['src', 'public']) fs.cpSync(path.join(WT, f), path.join(T2, f), { recursive: true });   // the scratch copy's own bundle, built once above
+      for (const f of ['server.js', 'package.json']) fs.copyFileSync(path.join(WT, f), path.join(T2, f));
+      for (const f of BIN_FILES) { const to = path.join(T2, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(repo, f), to); fs.chmodSync(to, fs.statSync(path.join(repo, f)).mode); }
+      fs.symlinkSync(path.join(repo, 'node_modules'), path.join(T2, 'node_modules'));
+
+      // THE LANE-B FACT (the coordinator's condition): S2b and S5 run when the tree this hub runs holds lane B's two commits —
+      // src/routes/browser.js EXPORTS dialogAnswerFor / dialogTargetFor / endVerb / foreignOf as functions (src/server/browser-peer-door.js
+      // answers peer_unavailable without the four) AND its resolveUseRows passes a {kind:'peer'} row (without it the Save's tick is not
+      // written). Read here from the tree, never a flag or an env word: at the train's tip, where lane B stands, the two scenes run
+      const ROUTES2 = path.join(T2, 'src', 'routes', 'browser.js');
+      const laneB = (() => {
+        const missing = [];
+        let r = null; try { r = require(ROUTES2); } catch (e) { missing.push(`src/routes/browser.js does not load in the suite (${String((e && e.message) || e).slice(0, 80)})`); }
+        const absent = r ? ['dialogAnswerFor', 'dialogTargetFor', 'endVerb', 'foreignOf'].filter((n) => typeof r[n] !== 'function') : [];
+        if (absent.length) missing.push(`src/routes/browser.js exports no ${absent.join(' / ')} as a function`);
+        let text = ''; try { text = fs.readFileSync(ROUTES2, 'utf8'); } catch { text = ''; }
+        const at = text.indexOf('async function resolveUseRows(');
+        const body = at < 0 ? '' : text.slice(at, (text.indexOf('\n}\n', at) + 1) || text.length);
+        if (!(/\.kind\s*===\s*'peer'/.test(body) && /\bkind:\s*'peer'/.test(body))) missing.push(at < 0 ? 'src/routes/browser.js has no resolveUseRows' : "resolveUseRows passes no {kind:'peer'} row");
+        return { runs: !missing.length, missing };
+      })();
+      if (laneB.runs) console.log('  · ⑪ lane B stands in this tree (the four helpers exported, resolveUseRows passes a peer row): S2b and S5 run');
+      else {
+        skip(`⑪ S2b, the tick SAVED and read back (zh + en, 21b-*-linked-tick-saved) — it needs lane B of row B-98ea, not in this tree: ${laneB.missing.join('; ')}`);
+        skip(`⑪ S5, a holder's newest commands in «Linked VibeSpaces» (zh + en, 23-*-linked-holder-commands) — it needs lane B of row B-98ea, not in this tree: ${laneB.missing.join('; ')}`);
+      }
+
+      // ── the second hub: sign-in ON (a made-up password — the linked doors refuse a hub without one: open_instance) ──
+      const SIGN_IN2 = 'who-linked-sign-in-7';
+      const H2 = { hub: null, port: 0, origin: '' };
+      const VNC2 = await vncEnv();   // its own singleton-Desktop names: two hubs run at once
+      // a start (and S4's start again): a free port each time; the address the mint names is that port's (src/server/instance-url.js,
+      // the env road VIBESPACE_PUBLIC_URL — the hub has no other address a code could carry)
+      const bootHub2 = async () => {
+        H2.port = await freePort(); H2.origin = `http://127.0.0.1:${H2.port}`;
+        H2.hub = await bootServer({ cwd: T2, port: H2.port, home: HOME2, password: SIGN_IN2, extraEnv: { ...VNC2, VIBESPACE_PUBLIC_URL: H2.origin } });
+        return H2.hub.ready;
+      };
+      if (!ok(linkedVerdict(await bootHub2()), `⑪ the second hub booted through the suite's one server start — sign-in on, its tree and HOME under ROOT, its address ${H2.origin}`, H2.hub && H2.hub.journalOf().slice(-800))) return;
+
+      // ── the other side's half, by the product's own doors: the code decoded (src/peer-link.js decodeCode), a fresh link secret
+      // (vslk_ + 43 base64url characters, LINK_SECRET_RE), its sha256 the proof; the secret is kept here, never printed ──
+      const SECRETS = new Map();
+      const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+      const pairWith = async (code, name) => {
+        const d = PLINK.decodeCode(code, { now: Date.now() });
+        if (!d.ok) return { ok: false, why: `the code does not decode (${d.code})` };
+        const secret = PLINK.LINK_SECRET_PREFIX + crypto.randomBytes(32).toString('base64url');
+        if (!PLINK.LINK_SECRET_RE.test(secret)) return { ok: false, why: 'the made secret is no link secret' };
+        const r = await fetch(`${H2.origin}/api/peer-link/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: J({ v: 1, nonce: d.n, proof: sha256(secret), name }) });
+        let json = null; try { json = await r.json(); } catch { json = null; }
+        const link = json && json.link;
+        const done = r.status === 200 && !!(json && json.ok) && /^pl-[0-9a-f]{8}$/.test(String(link || ''));
+        if (done) SECRETS.set(link, secret);
+        return { ok: done, status: r.status, json, link, address: d.u, name: d.m };
+      };
+      const askRun = async (link, profile) => {
+        const r = await fetch(`${H2.origin}/api/peer-link/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SECRETS.get(link)}` }, body: J({ v: 1, ask: 'browser.run', conversation: { key: 'conv-b-1', name: 'Planner' }, profile, argv: ['get', 'title'] }) });
+        let json = null; try { json = await r.json(); } catch { json = null; }
+        return { status: r.status, ok: !!(json && json.ok), code: (json && json.code) || null, why: (json && json.why) || null };
+      };
+      // the page signs in as a person's browser does: the sign-in page, then POST /api/login with the password (the cookie it sets)
+      const signIn2 = async (P) => {
+        await P.send('Page.navigate', { url: `${H2.origin}/login?cb=${Date.now()}` });
+        return !!(await until(async () => (await P.ev(`location.origin === ${J(H2.origin)} && document.readyState === 'complete' ? fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN2)} }) }).then((r) => r.status) : 0`)) === 200, 20000, 250));
+      };
+      const t3 = await (await fetch(`http://127.0.0.1:${CDP}/json/new?about:blank`, { method: 'PUT' })).json();
+      p3 = await pageOf(t3, { origin: () => H2.origin, stubs: [], answers: true, signIn: signIn2, settled: '!!(window.app._browserProfiles && (window.app._browserProfiles.profiles || []).length)' });
+      await p3.front();
+      if (!ok(linkedVerdict(await signIn2(p3)), '⑪ the third tab signed in to the second hub (POST /api/login with its password)')) return;
+      // (asked again while the hub's browser side still starts: a refused create makes nothing)
+      let made2 = null;
+      await until(async () => { made2 = await p3.ev(`fetch('/api/browser/profiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label: 'work' }) }).then((r) => r.json())`); return !!(made2 && made2.profile && made2.profile.id); }, 15000, 500);
+      const P2 = made2 && made2.profile && made2.profile.id;
+      if (!ok(linkedVerdict(/^bp-[0-9a-f]{8}$/.test(String(P2 || ''))), `⑪ the profile "work" made on the second hub through the page's own door (${P2})`, made2)) return;
+      const ROW2 = `.bprof-profile[data-profile-id="${P2}"]`;
+
+      // ── the third tab's helpers: what the page read back, a mark on the element a real mouse presses, the panel and the dialog ──
+      const nAnswers = () => p3.ev('window.__who.answers.length');
+      const answersFrom = (n, re) => p3.ev(`window.__who.answers.slice(${n}).filter((a) => ${re}.test(a.method + ' ' + a.url))`);
+      const mark = (name, expr) => p3.ev(`(() => { document.querySelectorAll('[data-who-test="${name}"]').forEach((e) => e.removeAttribute('data-who-test')); const e = ${expr}; if (!e) return false; e.setAttribute('data-who-test', '${name}'); return true; })()`);
+      const press = async (name, expr) => (await mark(name, expr)) && p3.click(`[data-who-test="${name}"]`);
+      const openPanel2 = async (sel) => {
+        await p3.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } window.app.openBrowserProfiles(); return true; })()`);
+        return !!(await until(() => p3.ev(`!!document.querySelector(${J(sel)})`), 10000, 80));
+      };
+      const openWho2 = async () => {
+        await p3.ev(`document.getElementById('browser-who-dialog')?.remove()`);
+        if (!(await p3.click(`${ROW2} .bprof-who-change`))) return false;
+        return !!(await until(() => p3.ev(`!!document.querySelector('${DLG} .bwho-peer-name')`), 10000, 80));
+      };
+      const linkNames = () => p3.ev(`[...document.querySelectorAll('.bprof-linked-row .bprof-linked-name')].map((e) => e.textContent)`);
+      const endOf = (name, word) => `[...document.querySelectorAll('.bprof-linked-row')].filter((r) => (r.querySelector('.bprof-linked-name') || {}).textContent === ${J(name)}).map((r) => [...r.querySelectorAll('button')].find((b) => b.textContent === ${J(word)}))[0]`;
+      const confirmOf = (word) => `[...document.querySelectorAll('button.btn-create')].filter((b) => b.textContent === ${J(word)}).pop()`;
+      const shotLinked = async (file) => { await p3.ev(`(() => { const l = document.querySelector('.bprof-linked'); if (l) l.scrollIntoView({ block: 'nearest' }); return true; })()`); await p3.frames(); await p3.shot(file, '.bprof-linked'); };
+      const scrollTo = (sel, block) => p3.ev(`(() => { const e = ${sel}; if (e) e.scrollIntoView({ block: ${J(block)} }); return true; })()`);
+
+      // the names: this side's, as its owner types it at the mint; each linked VibeSpace's own (a row draws each as that side's own words)
+      const LINKED = {
+        zh: { typed: '书房的 VibeSpace', main: '桌面 B', spare: '桌面 D' },
+        en: { typed: 'Study VibeSpace', main: 'Desk B', spare: 'Desk D' },
+      };
+      const spare = {};
+      for (const lang of ['zh', 'en']) {
+        const L = LINKED[lang], w = (k, p) => tr(lang, k, p);
+        console.log(`— ⑪ ${lang}: S1 the mint, S2 the tick${laneB.runs ? ' (S2b saved, S5 the holder)' : ''}, S3 End link`);
+        await p3.load(lang, 1280, 800);
+        ok(linkedVerdict(await openPanel2(`${ROW2} .bprof-who-change`)), `⑪ ${lang}: the second hub's Agent browser panel shows the row "work"`);
+
+        // ── S1: the name TYPED in its box at the mint, the code shown ──
+        ok(linkedVerdict(await openWho2()), `⑪ S1 ${lang}: the who-dialog opens on "work", its linked section drawn (the name box)`);
+        await p3.click(`${DLG} .bwho-peer-name`);
+        await p3.type(L.typed);
+        ok(linkedVerdict(await press('mint', `[...document.querySelectorAll('${DLG} .bwho-peers button')].find((b) => b.textContent === ${J(w('Link another VibeSpace…'))})`)), `⑪ S1 ${lang}: «${w('Link another VibeSpace…')}» pressed (a real mouse) with "${L.typed}" typed`);
+        const code = await until(() => p3.ev(`(() => { const i = document.querySelector('${DLG} .bwho-peer-code-text'); return i && i.value ? i.value : null; })()`), 10000, 80);
+        const s1 = await p3.ev(`(() => { const d = document.querySelector('${DLG}'); const n = d && d.querySelector('.bwho-peer-name'), note = d && d.querySelector('.bwho-peer-code .agents-note'), refused = d && d.querySelector('.bwho-peer-refused'); return { typed: n ? n.value : null, note: note ? note.textContent : null, refused: refused ? refused.textContent : null }; })()`);
+        const dec = code ? PLINK.decodeCode(code, { now: Date.now() }) : { ok: false, code: 'no code shown' };
+        const note1 = w('Give this code to the person of the other VibeSpace. It works once, for 10 minutes. A link by itself lets nobody use anything.');
+        ok(linkedVerdict(/^vsil_/.test(String(code || '')) && s1 && s1.typed === L.typed && s1.note === note1 && !s1.refused && dec.ok && dec.m === L.typed && dec.u === H2.origin),
+          `⑪ S1 ${lang}: the name typed in its box ("${s1 && s1.typed}") and the code shown (${String(code || '').slice(0, 12)}…, ${String(code || '').length} characters) — it carries this VibeSpace's address (${dec.u}) and the typed name ("${dec.m}"); under it "${s1 && s1.note}"`, { s1, dec });
+        await scrollTo(`document.querySelector('${DLG} .bwho-peer-code')`, 'nearest');
+        await p3.frames();
+        await p3.shot(`20-${lang}-linked-mint-typed-name`, DLG);
+        const pr = code ? await pairWith(code, L.main) : { ok: false, why: 'no code was shown' };
+        if (!ok(linkedVerdict(pr.ok && pr.json.name === L.typed), `⑪ S1 ${lang}: the other side pairs with it (POST /api/peer-link/pair — a fresh link secret's sha256 the proof, its own name "${L.main}") ⇒ ${pr.link}; the answer names this side as typed ("${pr.json && pr.json.name}")`, pr)) return;
+
+        // ── S2: the standing link TICKED — its box checked, the hand-over sentence under it ──
+        ok(linkedVerdict(await openWho2()), `⑪ S2 ${lang}: the dialog opened again (its links are read at the open)`);
+        const rowWords = w('All conversations of {name}', { name: L.main });
+        const boxOf = `[...document.querySelectorAll('${DLG} .bwho-peer-row')].filter((l) => l.textContent.trim() === ${J(rowWords)}).map((l) => l.querySelector('input[type="checkbox"]'))[0]`;
+        ok(linkedVerdict(!!(await until(() => mark('tick', boxOf), 8000, 100))), `⑪ S2 ${lang}: the link's row «${rowWords}» is drawn`);
+        await scrollTo(`(document.querySelector('[data-who-test="tick"]') || {}).parentElement`, 'start');
+        ok(linkedVerdict(await p3.click('[data-who-test="tick"]')), `⑪ S2 ${lang}: its box ticked (a real mouse)`);
+        await p3.frames();
+        const hand = WHO_MODEL.peerHandOverSentence(L.main, w);
+        const tick = () => p3.ev(`(() => { const b = document.querySelector('[data-who-test="tick"]'), s = document.querySelector('${DLG} .bwho-peer-sentence'); if (!b || !s) return null; const lb = b.closest('label').getBoundingClientRect(), sb = s.getBoundingClientRect(); return { checked: b.checked, shown: getComputedStyle(s).display !== 'none' && sb.height > 0, under: sb.top >= lb.bottom - 1, text: s.textContent }; })()`);
+        const s2 = await tick();
+        ok(linkedVerdict(s2 && s2.checked && s2.shown && s2.under && s2.text === hand), `⑪ S2 ${lang}: the box is checked and the hand-over sentence stands under it ("${s2 && String(s2.text).slice(0, 70)}…")`, { s2, want: hand });
+        await p3.shot(`21-${lang}-linked-tick-handover`, DLG);
+
+        if (laneB.runs) {
+          // ── S2b (lane B): the tick SAVED — ONE PATCH, the server's list holds it, the dialog opened again draws it checked ──
+          const n2 = await nAnswers();
+          ok(linkedVerdict(await p3.click(`${DLG} .bwho-footer .mounts-btn-primary`)), `⑪ S2b ${lang}: «${w('Save')}» pressed`);
+          await until(() => p3.ev(`!document.getElementById('browser-who-dialog')`), 8000, 80);
+          const saved = await answersFrom(n2, new RegExp(`^PATCH /api/browser/profiles/${P2}$`));
+          const read2 = await p3.ev(`fetch('/api/browser/profiles/${P2}/use').then((r) => r.json())`);
+          const heldTick = ((read2 && read2.use && read2.use.who) || []).some((x) => x && x.kind === 'peer' && x.peer === pr.link);
+          ok(linkedVerdict(saved.length === 1 && saved[0].status === 200 && heldTick), `⑪ S2b ${lang}: ONE PATCH, answered ${saved[0] && saved[0].status}; the server's list holds the tick {kind:'peer', peer:'${pr.link}'}`, { saved, use: read2 && read2.use });
+          ok(linkedVerdict(await openWho2()), `⑪ S2b ${lang}: the dialog opened again`);
+          const s2b = await until(async () => ((await mark('tick', boxOf)) ? tick() : null), 8000, 100);
+          ok(linkedVerdict(s2b && s2b.checked && s2b.shown && s2b.under && s2b.text === hand), `⑪ S2b ${lang}: the saved tick read back — its box checked at the open, the sentence under it`, s2b);
+          await scrollTo(`(document.querySelector('[data-who-test="tick"]') || {}).parentElement`, 'start');
+          await p3.frames();
+          await p3.shot(`21b-${lang}-linked-tick-saved`, DLG);
+        }
+        await p3.ev(`document.getElementById('browser-who-dialog')?.remove()`);
+
+        if (laneB.runs) {
+          // ── S5 (lane B): three asks of the linked conversation «Planner»; «Linked VibeSpaces» draws the holder's newest commands ──
+          const asks = [];
+          for (let i = 0; i < 3; i++) asks.push(await askRun(pr.link, P2));
+          ok(linkedVerdict(asks.every((a) => a.status === 200 && a.ok)), `⑪ S5 ${lang}: three asks of the linked conversation «Planner» (POST /api/peer-link/ask with its link's secret: browser.run get title, on "work") answered 200`, asks);
+          ok(linkedVerdict(await openPanel2('.bprof-linked-recent')), `⑪ S5 ${lang}: «${w('Linked VibeSpaces')}» draws a holder's newest commands`);
+          const holderWords = w('in use by {who} of {name} · {label}', { who: 'Planner', name: L.main, label: 'work' });
+          const recentHead = w('its last commands: {list}', { list: '' });
+          const s5 = await until(async () => { const v = await p3.ev(`({ head: (document.querySelector('.bprof-linked .bprof-section-title') || {}).textContent || null, holders: [...document.querySelectorAll('.bprof-linked-holder')].map((e) => e.textContent), recent: [...document.querySelectorAll('.bprof-linked-recent')].map((e) => e.textContent) })`); return v && v.recent.some((x) => (x.match(/\bget\b/g) || []).length >= 3) ? v : null; }, 10000, 150);
+          ok(linkedVerdict(s5 && s5.head === w('Linked VibeSpaces') && s5.holders.some((x) => x.startsWith(holderWords)) && s5.recent.some((x) => x.startsWith(recentHead) && (x.match(/\bget\b/g) || []).length === 3)),
+            `⑪ S5 ${lang}: "${s5 && s5.head}" — "${holderWords}", its newest commands "${s5 && s5.recent.join(' | ')}"`, s5);
+          await shotLinked(`23-${lang}-linked-holder-commands`);
+        }
+
+        // the link S4 ends under its plant: made the same way (the owner's code door, from this page; the other side's pair)
+        const minted = await p3.ev(`fetch('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: ${J(L.typed)} }) }).then((r) => r.json())`);
+        const sp = minted && minted.ok && minted.code ? await pairWith(minted.code, L.spare) : { ok: false, minted };
+        ok(linkedVerdict(sp.ok), `⑪ ${lang}: a second link "${L.spare}" (${sp.link}) made the same way — the owner's code door, the other side's pair — kept standing for S4`, sp);
+        spare[lang] = sp.link;
+
+        // ── S3: End link pressed — the link's row gone after the press (the other link stands) ──
+        ok(linkedVerdict(await openPanel2('.bprof-linked-row')), `⑪ S3 ${lang}: «${w('Linked VibeSpaces')}» lists the links`);
+        const before = await until(async () => { const n = await linkNames(); return n.includes(L.main) && n.includes(L.spare) ? n : null; }, 8000, 100);
+        ok(linkedVerdict(!!before), `⑪ S3 ${lang}: before the press the section lists ${J(before)}`);
+        await shotLinked(`22-${lang}-linked-end-before`);
+        const n3 = await nAnswers();
+        ok(linkedVerdict(await press('end', endOf(L.main, w('End link')))), `⑪ S3 ${lang}: «${w('End link')}» pressed on "${L.main}" (a real mouse)`);
+        const ask3 = await until(() => p3.ev(`(() => { const b = ${confirmOf(w('End link'))}; const d = b && b.closest('.dialog'); const h = d && d.querySelector('.dialog-hint'); return b ? (h ? h.textContent : '') : null; })()`), 5000, 80);
+        const nUsed = laneB.runs ? 1 : 0;   // the profiles its holders use here (lane B: Planner's tab in "work")
+        ok(linkedVerdict(ask3 === w('{name} loses the use of {n} profile(s) here', { name: L.main, n: nUsed })), `⑪ S3 ${lang}: the confirm says "${ask3}"`);
+        ok(linkedVerdict(await press('end-ok', confirmOf(w('End link')))), `⑪ S3 ${lang}: the confirm's «${w('End link')}» pressed`);
+        const gone = await until(async () => { const n = await linkNames(); return !n.includes(L.main) && n.includes(L.spare) ? n : null; }, 8000, 100);
+        const a3 = await answersFrom(n3, new RegExp(`^POST /api/peer-link/links/${pr.link}/end$`));
+        ok(linkedVerdict(!!gone && a3.length === 1 && a3[0].status === 200 && !!a3[0].body && a3[0].body.ok === true),
+          `⑪ S3 ${lang}: End link answered ${a3[0] && a3[0].status} ${J(a3[0] && a3[0].body)}; the row "${L.main}" is gone after the press, "${L.spare}" stands (${J(gone)})`, { gone, a3 });
+        await shotLinked(`22-${lang}-linked-end-row-gone`);
+      }
+
+      // ═══ ⑪ S4 — A PLANT (said in its leg's words and in its pictures' names): End link's «not written» answer when the profiles'
+      // rows could not be cleared. The hub stopped, data/grants.json written UNPARSABLE, the hub started again over it: the grants
+      // store reads it as unreadable (its health says so; every write refused), so End link ends the link and its own file lands,
+      // and the drop of the link's entries from the rows is refused — 503 not_written, said on the page by act()'s toast ═══
+      console.log('— ⑪ S4 PLANT: the second hub stopped, data/grants.json written unparsable, the hub started again over it');
+      // the hub alone, by the handle this suite holds (as a restart does); what it started lives under ROOT and ends at the cleanup
+      try { H2.hub.srv.kill('SIGKILL'); } catch { }
+      const down = await until(() => H2.hub.srv.exitCode !== null || H2.hub.srv.signalCode !== null, 10000, 50);
+      if (!ok(linkedVerdict(!!down), `⑪ S4 PLANT: the second hub stopped by its handle (${H2.hub.srv.signalCode || H2.hub.srv.exitCode})`)) return;
+      const GRANTS2 = path.join(T2, 'data', 'grants.json');
+      try { fs.renameSync(GRANTS2, `${GRANTS2}.before-plant`); } catch { /* none written yet */ }
+      fs.mkdirSync(path.dirname(GRANTS2), { recursive: true });
+      fs.writeFileSync(GRANTS2, '{ "PLANT": test-browser-who-ui S4 wrote this on purpose — not JSON, so the grants store cannot read it\n');
+      if (!ok(linkedVerdict(await bootHub2()), `⑪ S4 PLANT: the second hub started again over the planted file, through the same server start (its address now ${H2.origin})`, H2.hub && H2.hub.journalOf().slice(-800))) return;
+      const unread = await until(() => (H2.hub.journalOf().split('\n').find((l) => /\[grants\] grants\.json could not be read/.test(l)) || null), 15000, 100);
+      ok(linkedVerdict(!!unread), `⑪ S4 PLANT: the hub says the planted grants.json could not be read ("${String(unread || '').trim().slice(0, 140)}")`, H2.hub.journalOf().slice(-800));
+      for (const lang of ['zh', 'en']) {
+        const L = LINKED[lang], w = (k, p) => tr(lang, k, p);
+        console.log(`— ⑪ S4 ${lang} (PLANT)`);
+        await p3.load(lang, 1280, 800);
+        ok(linkedVerdict(await openPanel2('.bprof-linked-row')), `⑪ S4 ${lang} (PLANT): «${w('Linked VibeSpaces')}» lists the links`);
+        ok(linkedVerdict(!!(await until(async () => (await linkNames()).includes(L.spare), 8000, 100))), `⑪ S4 ${lang} (PLANT): "${L.spare}" stands`);
+        await p3.ev(`document.querySelectorAll('.global-toast').forEach((t) => t.remove())`);
+        const n4 = await nAnswers();
+        ok(linkedVerdict(await press('end', endOf(L.spare, w('End link')))), `⑪ S4 ${lang} (PLANT): «${w('End link')}» pressed on "${L.spare}" (a real mouse)`);
+        ok(linkedVerdict(!!(await until(() => mark('end-ok', confirmOf(w('End link'))), 5000, 80)) && (await p3.click('[data-who-test="end-ok"]'))), `⑪ S4 ${lang} (PLANT): the confirm's «${w('End link')}» pressed`);
+        const toast = await until(() => p3.ev(`[...document.querySelectorAll('.global-toast .global-toast-body')].map((e) => e.textContent).find((x) => x.startsWith(${J(w('End link'))})) || null`), 8000, 80);
+        const a4 = await answersFrom(n4, new RegExp(`^POST /api/peer-link/links/${spare[lang]}/end$`));
+        const said = (a4[0] && a4[0].body && a4[0].body.error) || '';
+        const gone = await until(async () => !(await linkNames()).includes(L.spare), 8000, 100);
+        ok(linkedVerdict(a4.length === 1 && a4[0].status === 503 && !!a4[0].body && a4[0].body.code === 'not_written' && /could not be removed from the profiles/.test(said) && /the grants store could not be read/.test(said)
+          && toast === w('{what} — {reason}', { what: w('End link'), reason: said }) && !!gone),
+          `⑪ S4 ${lang} (PLANT): End link answered ${a4[0] && a4[0].status} ${a4[0] && a4[0].body && a4[0].body.code}; the page says "${toast}"; the row "${L.spare}" is gone (the link IS ended here)`, { a4, toast });
+        await p3.frames();
+        await p3.shot(`24-${lang}-end-not-written-PLANT`);
+      }
+    })();
+
+    const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : [])].filter((e) => !/ResizeObserver/.test(e));
+    ok(!errs.length, `no page exception on any page — the two tabs of the first hub${p3 ? ' and the linked hub\'s tab' : ''} (${errs.length})`, errs.slice(0, 3));
   } catch (e) { ok(false, 'the legs threw', e && (e.stack || e.message)); }
   finally {
     try { for (const id of Object.values(SID)) if (id) ctl.send(J({ type: 'kill', sessionId: id })); } catch { }
