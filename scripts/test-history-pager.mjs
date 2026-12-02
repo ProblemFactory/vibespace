@@ -147,7 +147,7 @@ sec('③ resumable: the place through JSON, a NEW pager — it goes on where it 
   ok(!!io.calls[0] && io.calls[0].conv === 'c02' && !rest.got.includes('c01|a1'), 'the new pager reads c02 below its cursor first — c01 (the newest) is not read again', JSON.stringify(io.calls[0]));
   ok(JSON.stringify(all) === JSON.stringify(ALL1), `the two halves hand every stored record ONCE (${all.length} of ${ALL1.length})`, all.join(' '));
   const R = mutant('a place read without its cursor', [['msg = { at: m.at, id: m.id };', 'msg = null;']]);
-  if (R) { const b = { place: kept }; const rr = await pass(mk1(R), {}, b, { mod: R }); const twice = [...first.got, ...rr.got].length - new Set([...first.got, ...rr.got]).size; ok(twice > 0, `RED CONTROL (a place read without its in-conversation cursor): c02's records read before the restart are handed again (${twice} twice) — the resume leg above is red on it`); }
+  if (R) { const b = { place: kept }; const rr = await pass(mk1(R), {}, b, { mod: R, max: 40 });   /* bounded: without its cursor the copy reads c02's newest page again at every step */ const twice = [...first.got, ...rr.got].length - new Set([...first.got, ...rr.got]).size; ok(twice > 0, `RED CONTROL (a place read without its in-conversation cursor): c02's records read before the restart are handed again (${twice} twice) — the resume leg above is red on it`); }
 }
 
 sec('④ a row not yet read whose lastAt rises past the place is still read (the touch hook)');
@@ -196,8 +196,8 @@ const isCeil = (c, at, id) => !!c && c.at === at && c.key === (id === null ? HIG
   if (Rd) { const d0 = await moveScene({ mod: Rd, at: 4, inFlight: true, move: raise('m07', T + 8500) }); ok(d0.moves === 1 && !has(d0.r.got, d0.orig('m07')), 'RED CONTROL (the move judged against the caller\'s place): m07 is never read — the leg above is red on it', d0.r.order.join(' ')); }
 }
 
-sec(`⑤ memory: ${N5} conversations — the picks hold one page of them, one scan a page; keys not kept yet are waited for`);
 const N5 = 300, P5 = 25;
+sec(`⑤ memory: ${N5} conversations — the picks hold one page of them, one scan a page; keys not kept yet are waited for`);
 const S5 = mkStore();
 await S5.index.update(() => { for (let i = 0; i < N5; i++) S5.index.entry(A, `n${String(i).padStart(4, '0')}`).lastAt = T + i; });
 {
