@@ -5,7 +5,7 @@
  * BOTH hubs — the asking side refuses locally, the profile's side judges again and never trusts the other's check.
  *
  *   · TEXT VERBS ONLY in the first unit: open and tab new (a web address, NO flag), snapshot / read / get / is, click and its kin,
- *     type, fill (never `--vault`), press (a key, no modifier form until the measurement reads green), keyboard type, back, forward,
+ *     type, fill (never `--vault`), press (a key, no modifier form — a paste chord refused BY NAME, 主开发 r7748), keyboard type, back, forward,
  *     reload, dialog accept|dismiss (the holder's own tab's JavaScript dialog), wait (a duration, a selector, --text / --url / --load).
  *   · FLAGS ANYWHERE: the driver reads its global flags wherever they stand (src/browser-verbs.js, «0.32.0 reads global flags
  *     ANYWHERE in the argv»), so EVERY word that is a flag — before the verb, between verb and noun, after the noun, an `=` form —
@@ -60,10 +60,27 @@ const NEVER = Object.freeze({
   screenshot: 'a picture is not sent through a linked VibeSpace yet', batch: 'one command at a time through a linked VibeSpace',
   passkey: 'a passkey prompt is answered by the profile\'s owner', permission: 'a permission prompt is answered by the profile\'s owner',
   answer: 'a prompt is answered by the profile\'s owner', surfaces: 'a prompt is answered by the profile\'s owner', 'site-reset': 'a site\'s stored login is the owner\'s',
+  keydown: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)', keyup: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)',   // 主开发 r7748 (a)
   mouse: 'pointer commands are not offered through a linked VibeSpace yet', drag: 'pointer commands are not offered through a linked VibeSpace yet',
   console: 'the page\'s console is not offered through a linked VibeSpace', errors: 'the page\'s console is not offered through a linked VibeSpace',
 });
 const NOT_OFFERED = 'not offered through a linked VibeSpace';
+/** 主开发 r7748 (a) — THE LAW: A LINKED ASKER's COMMAND NEVER READS THE HOLDER MACHINE's CLIPBOARD; the clipboard is no part of what a
+ *  profile's grant gives. The measure (scripts/test-browser-peer-driver.mjs ③, box row 2236) proved the driver NOT inert: `press
+ *  Control+v` on the keeper's headed launch pasted the display's clipboard into the page. So every key word that PASTES is refused BY
+ *  NAME, before anything is sent, wherever a key word stands (press, key, keydown, keyup, keyboard), on every launch kind: the
+ *  control or the meta chord with v, and shift with insert. (The table's own key list already takes ONE key and no modifier: this
+ *  says WHY to the asker, and holds if the list ever grows.) */
+const PASTE_WHY = 'a paste is never sent through a linked VibeSpace — the clipboard of the machine that holds the browser is no part of a profile\'s grant';
+const KEY_VERBS = ['press', 'key', 'keydown', 'keyup', 'keyboard'];
+const PASTE_MOD = /^(?:control|ctrl|meta|cmd|command|super|os|controlormeta)$/;
+/** A key word (`Control+v`, `Shift+Insert`, `Meta+KeyV`) → true when it is a paste chord. */
+function pastes(word) {
+  const parts = String(word).split('+').map((p) => p.trim().toLowerCase()).filter(Boolean);
+  if (parts.length < 2) return false;
+  const key = parts[parts.length - 1], mods = parts.slice(0, -1);
+  return ((key === 'v' || key === 'keyv') && mods.some((m) => PASTE_MOD.test(m))) || (key === 'insert' && mods.includes('shift'));
+}
 const WAIT_SCRIPT = new RegExp('^--(?:fn|function|js|eval)(?:=|$)');   // `wait --fn …`: a script — a named red case
 const no = (why) => ({ ok: false, code: 'peer_verb_refused', why });
 
@@ -84,6 +101,7 @@ function peerVerdict(argv) {
   if (!argv.every((w) => typeof w === 'string' && w.length > 0 && w.length <= WORD_MAX && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(w))) return no('a word is empty, too long or carries a control character');
   const verb = argv[0];
   if (isFlag(verb)) return no('no flag stands before the verb of a linked command');
+  if (KEY_VERBS.includes(verb) && argv.slice(1).some(pastes)) return no(PASTE_WHY);   // r7748 (a): BY NAME, before the verb's own row (a held key's too)
   if (Object.prototype.hasOwnProperty.call(NEVER, verb)) return no(`\`${verb}\` — ${NEVER[verb]}`);
   let row = Object.prototype.hasOwnProperty.call(ROWS, verb) ? ROWS[verb] : null;
   if (!row) return no(`\`${verb.slice(0, 40)}\` is ${NOT_OFFERED}`);
@@ -102,7 +120,11 @@ function peerVerdict(argv) {
         return no(launch ? `the flag ${name} decides which browser runs or how it starts — the profile's owner decides that, never a linked VibeSpace` : `the flag ${name.slice(0, 40)} is ${NOT_OFFERED}`);
       }
       if (flags[name] === 1) {
-        const val = w.includes('=') ? w.slice(w.indexOf('=') + 1) : argv[++i];
+        // 主开发 r7748 (b): the table admits ONLY forms the real driver takes as the table reads them — the measure (box row 2236)
+        // showed `snapshot --selector=#a` answered with the WHOLE page and `wait --text=Ready` waiting out its 25 s: the driver reads
+        // an equals form otherwise, so a value flag is written as two words, never «--flag=value»
+        if (w.includes('=')) return no(`write ${name} and its value as two words («${name} <value>») — the browser's driver reads «${name}=…» otherwise`);
+        const val = argv[++i];
         if (val === undefined || val === '' || isFlag(val)) return no(`the flag ${name} takes one value`);
         if (PATHISH.test(val)) return no(`«${val.slice(0, 40)}» is shaped like a path or a local address`);
         if (name === '--load' && !LOAD_STATES.includes(val)) return no(`--load takes ${LOAD_STATES.join(', ')}`);
@@ -136,4 +158,4 @@ function peerVerdict(argv) {
 /** Every verb the table offers (the asking side states it; the profile's side answers it at the pair). */
 const offeredVerbs = () => Object.keys(ROWS);
 
-module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, peerVerdict, offeredVerbs, isFlag };
+module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, peerVerdict, offeredVerbs, isFlag };

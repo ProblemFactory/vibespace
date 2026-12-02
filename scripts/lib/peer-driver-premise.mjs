@@ -32,7 +32,7 @@ export const RUN_ROWS = (origin) => [
     ['click', ['click', '#b'], ['click', 'b']], ['dblclick', ['dblclick', '#b'], ['dblclick', 'b']], ['hover', ['hover', '#a'], ['mouseover', 'a']], ['focus', ['focus', '#f'], ['focusin', 'f']],
     ['check', ['check', '#chk'], ['change', 'chk']], ['uncheck', ['uncheck', '#chk'], ['change', 'chk']], ['scrollintoview', ['scrollintoview', '#bottom'], ['scroll', 'window']],
     ['select', ['select', '#sel', 'two'], ['change', 'sel']], ['scroll', ['scroll', 'up'], null], ['type', ['type', '#txt', 'typed'], ['input', 'txt']], ['fill', ['fill', '#f', 'filled'], ['input', 'f']],
-    ['press', ['press', 'Enter'], ['keydown', 'f']], ['keyboard type', ['keyboard', 'type', 'k'], ['keydown', 'f']],
+    ['press', ['press', 'Enter'], ['keydown', 'f']], ['keyboard type', ['keyboard', 'type', 'k'], ['input', 'f']],   // r7748 (c): box row 2236 — the driver answered «typed» and the page logged NO keydown: the word is judged by what lands (its input on the focused field)
     ['wait', ['wait', '300'], null], ['wait --text', ['wait', '--text', 'Ready'], null], ['wait --load', ['wait', '--load', 'load'], null],
     ['back', ['back'], null], ['forward', ['forward'], null], ['reload', ['reload'], null],
 ];

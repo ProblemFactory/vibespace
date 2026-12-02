@@ -7,11 +7,13 @@
 // a display the suite started itself — never a real site, never a profile of a person.
 //   ① THE TABLE AGAINST THE DRIVER — (a) each row src/browser-peer-verbs.js admits runs on the real driver and lands (its JSON
 //      answer and the server's own request log agree); (b) each flag the table carries, placed before the verb, between, after the
-//      noun and as `=value`: where peerVerdict admits the placement, the driver must take the same word peerVerdict's parse takes.
+//      noun and as `=value`: where peerVerdict admits the placement, the driver must take the same word peerVerdict's parse takes
+//      (主开发 r7748 (b): the `=value` forms the driver read otherwise are refused by the table — «as two words»).
 //   ② CHROME's OWN SAVED-LOGIN AUTOFILL on the keeper's launch — reads ONLY the scratch profile's own «Login Data» (r6919 (b)).
 //      Inert = no row naming the page's origin and no autofilled field; else RED («the sentence drops "saved logins"»).
-//   ③ CONTROL+V AND THE MACHINE's CLIPBOARD — writes ONLY a clipboard of the display the suite started itself (r6919 (a)); a
-//      headless launch, or no display of its own, writes nothing and says what it could not prove: RED. Inert = no marker pasted.
+//   ③ THE CLIPBOARD — writes ONLY a clipboard of the display the suite started itself (r6919 (a)); a headless launch, or no display
+//      of its own, writes nothing and says what it could not prove: RED. 主开发 r7748 (a): the driver's own chords (Control+v, Shift+Insert,
+//      Meta+v) are MEASURED there (box row 2236: Control+v PASTED) and every one that pastes must be refused BY NAME by the table.
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -113,6 +115,7 @@ try {
     const t0 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v);   // a refused row is never sent, and carries a reply's fields
     const got = ev ? await until(() => evs(t0).some((p) => p.get('t') === ev[0] && p.get('id') === ev[1]), 4000) : true;
     ok(v.ok && r.ok && !!got, `① ${name}: the table admits \`${argv.join(' ')}\`; the driver answers ok${ev ? ` and the page logged ${ev[0]} on #${ev[1]}` : ''}`, rowDetail(v, r));
+    if (name === 'keyboard type') console.log(`  · ① keyboard type: the page logged ${evs(t0).map((p) => `${p.get('t')} on #${p.get('id') || '(none)'}`).join(', ') || 'nothing'} (r7748 (c): the measure of what the driver's word does)`);
   }
   const rows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((s) => `${verb} ${s}`) : [verb]));
   const untried = rows.filter((x) => !seen.has(x) && !/^dialog (?:accept|dismiss)$/.test(x));   // the two dialog rows: their own cases below
@@ -139,6 +142,8 @@ try {
     ['wait --text=', ['wait', '--text=Ready'], (r) => r.ok],
     ['wait --url between', ['wait', '--url', '**/page'], (r) => r.ok],
   ];
+  // r7748 (b): the two equals forms the driver read otherwise (box row 2236) are refused by the table — «as two words»
+  ok(['snapshot --selector=#a', 'wait --text=Ready'].every((c) => { const v = PV.peerVerdict(c.split(' ')); return !v.ok && /two words/.test(v.why); }), '① (b) the equals forms the driver read otherwise (box row 2236: the whole page; a 25 s timeout) are refused by the table, «as two words»');
   for (const [name, argv, took] of PLACE) {
     const v = PV.peerVerdict(argv);
     if (!v.ok) { ok(true, `① (b) ${name}: the table refuses \`${argv.join(' ')}\` (${v.why}) — nothing to compare`); continue; }
@@ -164,23 +169,32 @@ try {
   ok(bytesRow !== null, '② the scratch profile\'s own «Login Data» was read (that one file, nothing else)', LD);
   ok(bytesRow === false && (sqlRows === null || sqlRows === 0) && filled === 0, `② INERT: no saved row naming the page's origin (bytes ${bytesRow}, rows ${sqlRows === null ? 'not read — no node:sqlite' : sqlRows}) and no autofilled field (${filled}) — else the sentence drops "saved logins"`, { bytesRow, sqlRows, filled });
 
-  // ── ③ CONTROL+V AND THE MACHINE's CLIPBOARD (r6919 (a): ONLY a clipboard of the suite's own display) ──
-  console.log('③ Control+v and the machine\'s clipboard');
+  // ── ③ THE CLIPBOARD (r6919 (a): ONLY a clipboard of the suite's own display) — 主开发 r7748 (a): the driver's chords are MEASURED
+  //    here, through the driver directly (the suite's own call, never the table's); the TABLE refuses every paste form by name ──
+  console.log('③ the clipboard: the driver\'s own chords measured on the suite\'s own display; the table refuses every paste form by name');
+  const CHORDS = ['Control+v', 'Shift+Insert', 'Meta+v'];
+  const named = CHORDS.filter((c) => { const v = PV.peerVerdict(['press', c]); return !v.ok && v.why === PV.PASTE_WHY; });
+  ok(named.length === CHORDS.length, `③ the table refuses \`press ${CHORDS.join('`, `press ')}\` BY NAME — «${PV.PASTE_WHY}»`, CHORDS.filter((c) => !named.includes(c)));
   await ab(['open', `${ORIGIN}/page`]);
   const ua = await ab(['get', 'title']).then(() => ab(['eval', 'navigator.userAgent']));
   const headless = /HeadlessChrome/.test(ua.out);
   if (!DISP || !XCLIP || headless) {
-    ok(false, `③ NOT PROVED HERE — ${!DISP ? 'the suite has no display of its own (no Xvfb on this machine)' : !XCLIP ? 'no xclip on this machine to write the suite\'s own clipboard' : 'the keeper launched the browser HEADLESS: there is no display clipboard of the suite\'s own to mark'}; nothing was written, and the modifier forms of press stay out of the table`, { display: DISP, xclip: !!XCLIP, headless });
+    ok(false, `③ NOT PROVED HERE — ${!DISP ? 'the suite has no display of its own (no Xvfb on this machine)' : !XCLIP ? 'no xclip on this machine to write the suite\'s own clipboard' : 'the keeper launched the browser HEADLESS: there is no display clipboard of the suite\'s own to mark'}; nothing was written; the table refuses every paste form by name all the same`, { display: DISP, xclip: !!XCLIP, headless });
   } else {
-    const MARK = `peer-mark-${crypto.randomBytes(6).toString('hex')}`;
-    const xc = spawn(XCLIP, ['-quiet', '-selection', 'clipboard', '-i'], { env: { ...BASE_ENV, DISPLAY: DISP }, stdio: ['pipe', 'ignore', 'ignore'] });
-    kids.push(xc); xc.stdin.end(MARK);
-    await sleep(500);
-    await ab(['fill', '#txt', '']); await ab(['focus', '#txt']);
-    const pr = await ab(['press', 'Control+v']);
-    const got = await ab(['get', 'value', '#txt']);
-    const pasted = got.out.includes(MARK);
-    ok(!pasted, `③ INERT on the keeper's HEADED launch on the suite's own display ${DISP}: \`press Control+v\` through the driver pasted ${pasted ? 'THE MARKER — the modifier forms never come' : 'nothing of the display clipboard'} (press answered ${pr.ok ? 'ok' : 'refused'})`, { value: got.out.slice(0, 200) });
+    const measured = [];
+    for (const chord of CHORDS) {
+      const MARK = `peer-mark-${crypto.randomBytes(6).toString('hex')}`;
+      const xc = spawn(XCLIP, ['-quiet', '-selection', 'clipboard', '-i'], { env: { ...BASE_ENV, DISPLAY: DISP }, stdio: ['pipe', 'ignore', 'ignore'] });
+      kids.push(xc); xc.stdin.end(MARK);
+      await sleep(500);
+      await ab(['fill', '#txt', '']); await ab(['focus', '#txt']);
+      const pr = await ab(['press', chord]);
+      const got = await ab(['get', 'value', '#txt']);
+      measured.push({ chord, answered: pr.ok, pasted: got.out.includes(MARK) });
+      console.log(`  · ③ MEASURE on the keeper's HEADED launch on the suite's own display ${DISP}: the driver's own \`press ${chord}\` ${got.out.includes(MARK) ? 'PASTED the marker' : 'pasted nothing of the display clipboard'} (press answered ${pr.ok ? 'ok' : 'refused'})`);
+    }
+    const pasting = measured.filter((m) => m.pasted).map((m) => m.chord);
+    ok(measured.length === CHORDS.length && pasting.every((c) => named.includes(c)), `③ every chord the driver pasted with (${pasting.join(', ') || 'none'}) is one the table refuses by name — the table's refusal is the one thing between a linked asker and that clipboard`, measured);
   }
 } catch (e) {
   ok(false, 'the run did not throw', String((e && e.stack) || e));

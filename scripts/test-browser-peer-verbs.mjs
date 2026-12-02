@@ -33,7 +33,7 @@ console.log('① every allowed row of the first unit is TAKEN');
   const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list', 'snapshot', 'snapshot -i', 'snapshot -i -c -d 3', 'snapshot --selector main',
     'read', 'get text @e3', 'get attr @e3 href', 'get title', 'get url', 'get count li', 'is visible @e2', 'is checked #agree', 'click @e7', 'dblclick @e7', 'hover @e7', 'focus @e7', 'check @e7', 'uncheck @e7',
     'scrollintoview @e7', 'select #size M', 'scroll down 400', 'scroll', 'type @e4 hello', 'fill @e4 a.person@example.test', 'press Enter', 'press a', 'keyboard type hello', 'back', 'forward', 'reload',
-    'dialog accept', 'dialog accept yes', 'dialog dismiss', 'wait 1500', 'wait #done', 'wait --text Ready', 'wait --url https://shop.example.test/done', 'wait --load networkidle', 'wait --load=load'];
+    'dialog accept', 'dialog accept yes', 'dialog dismiss', 'wait 1500', 'wait #done', 'wait --text Ready', 'wait --url https://shop.example.test/done', 'wait --load networkidle', 'wait --load load'];
   const bad = ALLOWED.filter((c) => !takes(W(c)));
   ok(bad.length === 0, `${ALLOWED.length} allowed commands are taken`, bad.map((c) => [c, PV.peerVerdict(W(c)).why]));
   ok(Object.keys(PV.ROWS).length === 24 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs), the list a side states (offeredVerbs)`);
@@ -57,8 +57,8 @@ console.log('③ FLAGS ANYWHERE: a refused flag is refused at every place; the r
   ok(leaks.length === 0, `${REFUSED.length} refused flags × ${places('--x').length} places: none passes`, leaks);
   const launch = PV.peerVerdict(W('click @e1 --executable-path'));
   ok(!launch.ok && /which browser runs or how it starts/.test(launch.why), 'a launch flag (the driver\'s own list) is named as the owner\'s decision', launch);
-  ok(!takes(W('snapshot -d')) && !takes(W('snapshot -d -i')) && !takes(W('snapshot -i=1')) && !takes(W('wait --text')) && !takes(W('wait --load nope')) && takes(W('wait --text=Ready')),
-    'a value flag needs its value (not a flag), a flag of no value takes none, --load names a load state');
+  ok(!takes(W('snapshot -d')) && !takes(W('snapshot -d -i')) && !takes(W('snapshot -i=1')) && !takes(W('wait --text')) && !takes(W('wait --load nope')) && takes(W('wait --text Ready')) && !takes(W('wait --text=Ready')),
+    'a value flag needs its value (not a flag), a flag of no value takes none, --load names a load state; its value is the NEXT word (r7748 (b): never «--flag=value»)');
   ok(!takes(W('-i snapshot')) && !takes(W('--json get title')), 'no flag stands before the verb');
 }
 
@@ -81,6 +81,33 @@ console.log('⑤ ONE parse with the driver\'s table');
   const arity = rowFlags.filter(([f, n]) => (BV.VALUE_FLAGS.includes(f) && n !== 1) || (BV.BOOL_FLAGS.includes(f) && n !== 0));
   ok(arity.length === 0, `each row flag that is a GLOBAL flag of the driver has the driver table's arity (${rowFlags.length} row flags)`, arity);
   ok(Object.keys(PV.ROWS.get.sub).every((n) => BV.GET_NOUNS.includes(n)), '`get`\'s nouns are the driver\'s own (GET_NOUNS)');
+}
+
+console.log('⑥ 主开发 r7748 — a paste is refused BY NAME; a value flag is two words (the measure: box row 2236)');
+{
+  const PASTE = ['press Control+v', 'press Control+V', 'press Ctrl+v', 'press Meta+v', 'press ControlOrMeta+v', 'press Meta+KeyV', 'press Shift+Insert', 'press shift+insert',
+    'keyboard press Control+v', 'keyboard down Meta+v', 'keydown Control+v', 'keyup Shift+Insert', 'key Control+v'];
+  const notNamed = PASTE.filter((c) => { const v = PV.peerVerdict(W(c)); return v.ok || v.why !== PV.PASTE_WHY; });
+  ok(notNamed.length === 0, `(a) every paste form (${PASTE.length}: the control and the meta chord with v, shift with insert, on press, key, keydown, keyup and keyboard) is refused BY NAME — «${PV.PASTE_WHY}»`, notNamed);
+  const other = PV.peerVerdict(W('press Control+a')), held = PV.peerVerdict(W('keydown Control')), typed = PV.peerVerdict(['type', '#f', 'Control+v']);
+  ok(!other.ok && /one key, no modifier/.test(other.why) && !held.ok && /held key/.test(held.why) && typed.ok && !PV.pastes('Control') && !PV.pastes('v') && !PV.pastes('Alt+v'),
+    '(a) another chord keeps its own words («one key, no modifier»), a held key is refused by name, and the TEXT «Control+v» typed into a field is words, not a key', [other.why, held.why, typed]);
+  const VALUE = Object.entries(PV.ROWS).flatMap(([verb, r]) => Object.entries(r.flags || {}).filter(([, n]) => n === 1).map(([f]) => [verb, f]));
+  const val = (verb, f) => (verb === 'wait' && f === '--load' ? 'load' : /depth|^-d$/.test(f) ? '2' : verb === 'wait' && f === '--url' ? '**/page' : verb === 'wait' ? 'Ready' : '#a');
+  const eqTaken = VALUE.filter(([verb, f]) => { const v = PV.peerVerdict([verb, `${f}=${val(verb, f)}`]); return v.ok || !/two words/.test(v.why); });
+  const splitRefused = VALUE.filter(([verb, f]) => !takes([verb, f, val(verb, f)]));
+  ok(VALUE.length >= 7 && eqTaken.length === 0 && splitRefused.length === 0, `(b) every value flag of the table (${VALUE.map(([v, f]) => `${v} ${f}`).join(', ')}) is refused in its «=» form, «as two words», and taken as two words`, { eqTaken, splitRefused });
+  const M2 = mutantCopies('peer-verbs-r7748', REPO);
+  try {
+    const s = src('src/browser-peer-verbs.js');
+    const noPaste = anchored(s, '  if (KEY_VERBS.includes(verb) && argv.slice(1).some(pastes)) return no(PASTE_WHY);', '  if (false) return no(PASTE_WHY);', 'r7748-no-paste-line');
+    const noEq = anchored(s, "        if (w.includes('=')) return no(`write ${name} and its value as two words", "        if (false) return no(`write ${name} and its value as two words", 'r7748-no-equals-line')
+      .replace('        const val = argv[++i];\n', "        const val = w.includes('=') ? w.slice(w.indexOf('=') + 1) : argv[++i];\n");
+    const MP = M2.load('src/browser-peer-verbs.js', noPaste, 'r7748-no-paste'), ME = M2.load('src/browser-peer-verbs.js', noEq, 'r7748-no-equals');
+    const mp = PASTE.filter((c) => MP.peerVerdict(W(c)).why !== MP.PASTE_WHY);
+    ok(mp.length > 0, `RED (the table without the paste line): ${mp.length} paste form(s) are no longer refused by name — the leg above reads each`, mp.slice(0, 4));
+    ok(ME.peerVerdict(W('snapshot --selector=#a')).ok && ME.peerVerdict(W('wait --text=Ready')).ok, 'RED (the table without the two-words line): the two equals forms the driver read otherwise are admitted again');
+  } finally { try { fs.rmSync(M2.dir, { recursive: true, force: true }); } catch { } }
 }
 
 console.log('RED — the product reading only the word after the verb lets a misplaced flag through');
