@@ -20,3 +20,41 @@ export async function keeperLaunch({ kk, profileId, browserKey }) {
   const penv = { ...S.pairsToEnv(pairs), AGENT_BROWSER_CONFIG: kk.configFileFor({ ephemeral: false }), AGENT_BROWSER_JSON: '1' };
   return { v, rec, pairs, penv, why: null };
 }
+
+/** ① (a)'s ROWS — ONE table both suites read (主开发 r7505): [name, argv, the page event it fires | null]. Each argv BEGINS WITH ITS
+ *  VERB — box row 2078 fell on its first row, whose argv was the address alone: the peer table refused it, never the driver. */
+export const RUN_ROWS = (origin) => [
+    ['open', ['open', `${origin}/page`], null], ['tab new', ['tab', 'new', `${origin}/next`], null], ['tab list', ['tab', 'list'], null],
+    ['open (back on the page)', ['open', `${origin}/page`], null], ['snapshot', ['snapshot', '-i'], null], ['read', ['read'], null],
+    ['get text', ['get', 'text', '#a'], null], ['get html', ['get', 'html', '#a'], null], ['get value', ['get', 'value', '#f'], null],
+    ['get attr', ['get', 'attr', '#f', 'id'], null], ['get title', ['get', 'title'], null], ['get url', ['get', 'url'], null], ['get count', ['get', 'count', 'div'], null],
+    ['is visible', ['is', 'visible', '#a'], null], ['is enabled', ['is', 'enabled', '#f'], null], ['is checked', ['is', 'checked', '#chk'], null],
+    ['click', ['click', '#b'], ['click', 'b']], ['dblclick', ['dblclick', '#b'], ['dblclick', 'b']], ['hover', ['hover', '#a'], ['mouseover', 'a']], ['focus', ['focus', '#f'], ['focusin', 'f']],
+    ['check', ['check', '#chk'], ['change', 'chk']], ['uncheck', ['uncheck', '#chk'], ['change', 'chk']], ['scrollintoview', ['scrollintoview', '#bottom'], ['scroll', 'window']],
+    ['select', ['select', '#sel', 'two'], ['change', 'sel']], ['scroll', ['scroll', 'up'], null], ['type', ['type', '#txt', 'typed'], ['input', 'txt']], ['fill', ['fill', '#f', 'filled'], ['input', 'f']],
+    ['press', ['press', 'Enter'], ['keydown', 'f']], ['keyboard type', ['keyboard', 'type', 'k'], ['keydown', 'f']],
+    ['wait', ['wait', '300'], null], ['wait --text', ['wait', '--text', 'Ready'], null], ['wait --load', ['wait', '--load', 'load'], null],
+    ['back', ['back'], null], ['forward', ['forward'], null], ['reload', ['reload'], null],
+];
+/** A driver call's reply as both suites read it — every field the legs read is there, whatever the call did. */
+export const driverReply = (err, out, er) => { let json = null; try { json = JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { json = null; } return { ok: !err && !(json && json.success === false), json, out: String(out || ''), err: String(er || '') }; };
+/** A row the table REFUSES — never sent; the same fields as a reply (the release's `{ ok: false }` had none: its detail crashed). */
+export const refusedRow = (v) => ({ ok: false, json: null, out: '', err: `the table refuses it: ${(v && v.why) || 'no reason given'}` });
+/** One row's detail, built for every row, passed or failed. */
+export const rowDetail = (v, r) => ({ verdict: v, answer: r ? r.json : null, err: String((r && r.err) || '').slice(0, 200) });
+/** THE PREMISES THE REAL RUN READS BEFORE ITS FIRST COMMAND, said as lines (r7505 (3)): the keeper's pairs (their names), the
+ *  record's road, and the table's verdict of every row the run will drive → { lines, refused: [{ name, why }] } — a refused row is a
+ *  named red before any driver call, never a TypeError inside one. */
+export function premiseLines({ L, rows, PV }) {
+  const lines = [], refused = [];
+  const rec = (L && L.rec) || null, penv = (L && L.penv) || null;
+  lines.push(`the keeper's launch: ${L && L.v ? `state ${L.v.state}` : 'no reply'}${L && L.why ? ` — ${L.why}` : ''}`);
+  lines.push(`the record: ${rec ? `launch ${rec.launch || '(none)'} · cdpUrl ${rec.cdpUrl || '(none)'}${rec.launch === 'attach' ? ` · socketDir ${rec.socketDir || '(none)'}` : ''}` : '(none)'}`);
+  lines.push(`the driver env: ${penv ? Object.keys(penv).sort().join(', ') : '(none)'}`);
+  for (const [name, argv] of rows) {
+    const v = PV.peerVerdict(argv);
+    if (!v.ok) refused.push({ name, argv: argv.join(' ').slice(0, 120), why: v.why });
+  }
+  lines.push(`the table admits ${rows.length - refused.length} of the ${rows.length} rows the run drives${refused.length ? ` — REFUSED: ${refused.map((x) => `${x.name} (${x.why})`).join('; ')}` : ''}`);
+  return { lines, refused };
+}

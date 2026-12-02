@@ -9,6 +9,8 @@
 //      a driver call with them reaches THAT browser (the driver answers the record's own cdp url under the pairs' namespace)
 //   ③ the heavy suite reads its premise through this one function (a source pin), never a field of the record
 //   RED: the release's read (a field of the record) finds no pairs on the same record — box row 2033's red, here at the gate
+//   ④ (r7505, box row 2078): the rows the heavy suite drives — each argv led by its verb and admitted by the table, driven through
+//      the fake driver with the heavy suite's own reply and detail builders; RED: the release's first row and its stand-in's crash
 // Run: node scripts/test-browser-peer-driver-premise.mjs
 import { scratch } from './scratch.mjs';
 import fs from 'node:fs';
@@ -16,13 +18,14 @@ import path from 'node:path';
 import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { keeperLaunch } from './lib/peer-driver-premise.mjs';
+import { keeperLaunch, RUN_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';
 import { endIds } from './lib/ends-by-identity.mjs';   // THE KILL LAW: a stand-in's browser is ended by its identity (pid + start time), read again at the signal
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const Kk = require(path.join(REPO, 'src/server/browser-keeper.js'));
 const Ff = require(path.join(REPO, 'src/browser-facts.js'));
 const S = require(path.join(REPO, 'src/browser-stream.js'));
+const PV = require(path.join(REPO, 'src/browser-peer-verbs.js'));
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string' || !n) throw new TypeError('ok(condition, name): the name is a non-empty string — a swapped leg is a crash, never a green'); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1200) : '')); } };
 const ROOT = scratch('peer-driver-premise');
@@ -47,6 +50,7 @@ if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && ali
 if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, id: PI.identityOf(c.pid) }; writeState(s); } out({ success: true, data: { url: process.argv[3] || 'about:blank' } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && s.id) { try { closed = PI.signalIdentity(s.id, 'SIGKILL').ok ? 1 : 0; } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+if (${JSON.stringify(Object.keys(PV.ROWS))}.includes(a)) { out({ success: true, data: {} }); process.exit(0); }   // a row of the peer table: answered as the real driver answers a command (success, data)
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
 // THE SAME KEEPER the heavy suite builds (its own folders; the driver found on its PATH — here the fake)
@@ -57,6 +61,7 @@ const kk = Kk.create({ dataDir: KD, homeDir: KH, env: () => kenv, serverSetting:
   runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
 const prof = kk.createProfile({ label: 'Peer premise' }, { owner: { kind: 'instance', id: null } });
 const fake = (args, env) => new Promise((res) => execFile(path.join(BIN, 'agent-browser'), args, { env: { ...kenv, ...env }, encoding: 'utf8', timeout: 15000 }, (err, out) => { let j = null; try { j = JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { } res({ err, j }); }));
+const drive = (args, env) => new Promise((res) => execFile(path.join(BIN, 'agent-browser'), args, { env: { ...kenv, ...env }, encoding: 'utf8', timeout: 15000 }, (err, out, er) => res(driverReply(err, out, er))));   // the heavy suite's own reply builder
 try {
   const L = await keeperLaunch({ kk, profileId: prof.id, browserKey: KEY });
   console.log('① the launch and the record');
@@ -71,7 +76,22 @@ try {
   ok(!!got && !!got.j && got.j.success === true && !!got.j.data && !!rec && got.j.data.cdpUrl === rec.cdpUrl, 'a driver call with those pairs reaches THAT browser: the driver answers the record\'s own cdp url under the pairs\' namespace', got && got.j);
   console.log('③ one premise, read by the heavy suite');
   const heavy = fs.readFileSync(path.join(REPO, 'scripts/test-browser-peer-driver.mjs'), 'utf8');
-  ok(heavy.includes("import { keeperLaunch } from './lib/peer-driver-premise.mjs';") && heavy.includes('keeperLaunch({ kk, profileId: prof.id, browserKey: KEY })') && !heavy.includes('envPairs'), 'scripts/test-browser-peer-driver.mjs reads its premise through this ONE function — never a field of the record');
+  ok(heavy.includes("import { keeperLaunch, RUN_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';") && heavy.includes('keeperLaunch({ kk, profileId: prof.id, browserKey: KEY })') && !heavy.includes('envPairs'), 'scripts/test-browser-peer-driver.mjs reads its premise through this ONE function — never a field of the record');
+  // ④ (主开发 r7505 — box row 2078 fell in 1.3 s on ①'s FIRST ROW: its argv was the address alone, the peer table refused it, and the
+  // suite's own refusal stand-in had no `err` when its detail was built): THE ROWS the heavy suite drives, judged HERE, fast
+  console.log('④ the rows the heavy suite drives — the same table, the same builders, over the fake driver');
+  const ORIG = 'http://shop.example.test:8080', ROWS4 = RUN_ROWS(ORIG);
+  const notLed = ROWS4.filter(([name, argv]) => argv[0] !== name.split(' ')[0]).map(([name, argv]) => `${name} ← ${argv.join(' ')}`);
+  const P0 = premiseLines({ L, rows: ROWS4, PV });
+  ok(notLed.length === 0 && P0.refused.length === 0, `every row's argv begins with its verb and the table admits it (${ROWS4.length} rows) — the premise the heavy suite prints before it drives them`, { notLed, refused: P0.refused, lines: P0.lines });
+  const crashed = [];
+  for (const [name, argv] of ROWS4) { const v = PV.peerVerdict(argv); const r = v.ok ? await drive(argv, L.penv || {}) : refusedRow(v); try { const d = rowDetail(v, r); if (typeof d.err !== 'string') crashed.push(`${name}: no err`); } catch (e) { crashed.push(`${name}: ${e.name}`); } if (v.ok && !r.ok) crashed.push(`${name}: the driver answered ${JSON.stringify(r.json)}`); }
+  ok(crashed.length === 0, 'each row driven through the fake driver with the heavy suite\'s own reply and detail builders: every reply answers ok and every detail builds (a refused row too)', crashed);
+  const relRows = ROWS4.map((x, i) => (i === 0 ? [x[0], x[1].slice(1), x[2]] : x)), relV = PV.peerVerdict(relRows[0][1]);
+  let relThrew = null; try { const r = { ok: false }; void ({ verdict: relV, answer: r.json, err: r.err.slice(0, 200) }); } catch (e) { relThrew = e.name; }
+  let nowThrew = null; try { rowDetail(relV, refusedRow(relV)); } catch (e) { nowThrew = e.name; }
+  ok(!relV.ok && relThrew === 'TypeError' && premiseLines({ L, rows: relRows, PV }).refused.length === 1 && nowThrew === null, 'RED (box row 2078 — the release\'s first row): the address alone is refused by the table, and the release\'s detail of its stand-in throws a TypeError; the premise line names it and the builders hold', { relV, relThrew, nowThrew });
+  ok(heavy.includes('const RUN = RUN_ROWS(ORIGIN);') && heavy.includes('premiseLines({ L, rows: RUN_ROWS(ORIGIN), PV })') && heavy.includes('refusedRow(v)') && heavy.includes('rowDetail(v, r)') && heavy.includes('resolve(driverReply(err, out, er))') && !heavy.includes('r.err.slice(0, 200)'), 'the heavy suite drives THESE rows with THESE builders and prints its premises before its first command (source pins)');
   const releasePenv = rec && Array.isArray(rec.envPairs) ? S.pairsToEnv(rec.envPairs) : null;
   ok(!!rec && releasePenv === null, 'RED (box row 2033 — the release\'s read): a field of the record holds no pairs — the heavy suite fell there in 1.4 s; here it is red at the gate', rec ? Object.keys(rec) : null);
 } catch (e) { ok(false, 'the run did not throw', String((e && e.stack) || e).slice(0, 800)); }

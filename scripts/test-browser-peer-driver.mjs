@@ -23,7 +23,7 @@ import crypto from 'node:crypto';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { endChild } from './lib/ends-by-identity.mjs';
-import { keeperLaunch } from './lib/peer-driver-premise.mjs';   // r7358: THE PREMISE is ONE function — its fast twin reads the same over a FAKE driver
+import { keeperLaunch, RUN_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';   // r7358: THE PREMISE is ONE function — its fast twin reads the same over a FAKE driver
 
 const require = createRequire(import.meta.url);
 const Kk = require('../src/server/browser-keeper.js');
@@ -95,35 +95,24 @@ const launched = !!(L.v && L.v.state === 'ready'); if (!launched) ok(false, 'THE
 const rec = launched ? L.rec : null;
 const penv = launched ? L.penv : null;   // the keeper's OWN road for a driver call's pairs (attachedEnvFor) — never a field of the record (box row 2033)
 ok(!!penv, `the keeper's launch stands and hands its driver pairs — the keeper's own road (driver ${ver})`, launched ? (L.why || null) : null);
-const ab = (args, timeout = 30000) => new Promise((resolve) => execFile(REAL_AB, args, { env: { ...kenv, ...penv }, encoding: 'utf8', timeout }, (err, out, er) => {
-  let json = null; try { json = JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { }
-  resolve({ ok: !err && !(json && json.success === false), json, out: String(out || ''), err: String(er || '') });
-}));
+const ab = (args, timeout = 30000) => new Promise((resolve) => execFile(REAL_AB, args, { env: { ...kenv, ...penv }, encoding: 'utf8', timeout }, (err, out, er) => resolve(driverReply(err, out, er))));   // the reply as both suites read it
 
 try {
   if (!penv) throw new Error('no launch — every scene below is red by its own line');
+  // r7505 (3): THE PREMISES, SAID BEFORE THEY ARE USED — the pairs, the record's road, the table's verdict of every row it drives
+  const P0 = premiseLines({ L, rows: RUN_ROWS(ORIGIN), PV });
+  for (const line of P0.lines) console.log(`  · ${line}`);
+  ok(P0.refused.length === 0, 'the PREMISES the real run reads, said above before it uses them: the table admits every row it will drive', P0.refused);
   // ── ① (a) EVERY ROW THE TABLE ADMITS LANDS ON THE REAL DRIVER ──
   console.log('① (a) each row the table admits runs on the real driver and lands (its JSON answer and the server log agree)');
-  const RUN = [
-    ['open', [`${ORIGIN}/page`], null], ['tab new', ['tab', 'new', `${ORIGIN}/next`], null], ['tab list', ['tab', 'list'], null],
-    ['open (back on the page)', ['open', `${ORIGIN}/page`], null], ['snapshot', ['snapshot', '-i'], null], ['read', ['read'], null],
-    ['get text', ['get', 'text', '#a'], null], ['get html', ['get', 'html', '#a'], null], ['get value', ['get', 'value', '#f'], null],
-    ['get attr', ['get', 'attr', '#f', 'id'], null], ['get title', ['get', 'title'], null], ['get url', ['get', 'url'], null], ['get count', ['get', 'count', 'div'], null],
-    ['is visible', ['is', 'visible', '#a'], null], ['is enabled', ['is', 'enabled', '#f'], null], ['is checked', ['is', 'checked', '#chk'], null],
-    ['click', ['click', '#b'], ['click', 'b']], ['dblclick', ['dblclick', '#b'], ['dblclick', 'b']], ['hover', ['hover', '#a'], ['mouseover', 'a']], ['focus', ['focus', '#f'], ['focusin', 'f']],
-    ['check', ['check', '#chk'], ['change', 'chk']], ['uncheck', ['uncheck', '#chk'], ['change', 'chk']], ['scrollintoview', ['scrollintoview', '#bottom'], ['scroll', 'window']],
-    ['select', ['select', '#sel', 'two'], ['change', 'sel']], ['scroll', ['scroll', 'up'], null], ['type', ['type', '#txt', 'typed'], ['input', 'txt']], ['fill', ['fill', '#f', 'filled'], ['input', 'f']],
-    ['press', ['press', 'Enter'], ['keydown', 'f']], ['keyboard type', ['keyboard', 'type', 'k'], ['keydown', 'f']],
-    ['wait', ['wait', '300'], null], ['wait --text', ['wait', '--text', 'Ready'], null], ['wait --load', ['wait', '--load', 'load'], null],
-    ['back', ['back'], null], ['forward', ['forward'], null], ['reload', ['reload'], null],
-  ];
+  const RUN = RUN_ROWS(ORIGIN);   // ONE table both suites read (scripts/lib/peer-driver-premise.mjs; its fast twin judges every row)
   const seen = new Set();
   for (const [name, argv, ev] of RUN) {
     const v = PV.peerVerdict(argv);
     seen.add(v.ok ? (v.sub ? `${v.verb} ${v.sub}` : v.verb) : '');
-    const t0 = Date.now(), r = v.ok ? await ab(argv) : { ok: false };
+    const t0 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v);   // a refused row is never sent, and carries a reply's fields
     const got = ev ? await until(() => evs(t0).some((p) => p.get('t') === ev[0] && p.get('id') === ev[1]), 4000) : true;
-    ok(v.ok && r.ok && !!got, `① ${name}: the table admits \`${argv.join(' ')}\`; the driver answers ok${ev ? ` and the page logged ${ev[0]} on #${ev[1]}` : ''}`, { verdict: v, answer: r.json, err: r.err.slice(0, 200) });
+    ok(v.ok && r.ok && !!got, `① ${name}: the table admits \`${argv.join(' ')}\`; the driver answers ok${ev ? ` and the page logged ${ev[0]} on #${ev[1]}` : ''}`, rowDetail(v, r));
   }
   const rows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((s) => `${verb} ${s}`) : [verb]));
   const untried = rows.filter((x) => !seen.has(x) && !/^dialog (?:accept|dismiss)$/.test(x));   // the two dialog rows: their own cases below
@@ -154,7 +143,7 @@ try {
     const v = PV.peerVerdict(argv);
     if (!v.ok) { ok(true, `① (b) ${name}: the table refuses \`${argv.join(' ')}\` (${v.why}) — nothing to compare`); continue; }
     const r = await ab(argv);
-    ok(r.ok && took(r), `① (b) ${name}: the table admits \`${argv.join(' ')}\` and the driver took the same word`, { answer: r.json, out: r.out.slice(0, 300), err: r.err.slice(0, 200) });
+    ok(r.ok && took(r), `① (b) ${name}: the table admits \`${argv.join(' ')}\` and the driver took the same word`, { answer: r.json, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
   }
 
   // ── ② CHROME's OWN SAVED-LOGIN AUTOFILL (r6919 (b): the scratch profile's OWN «Login Data» only) ──
