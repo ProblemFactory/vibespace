@@ -245,8 +245,9 @@ ok(gateOf(S.judgeLine(GEN, { allow: [] }).some((f) => f.rule === 'generic-secret
 console.log('\n④ an allow row suppresses only the finding it overlaps');
 const R1 = P('fixture-', 'refresh-0001'); // assembled, so this source line is no assignment-shaped literal itself
 const twoOf = (v) => `const t = { refresh_token: '${R1}', access_token: '${v}' };`;
-const vDraw = drawn(() => rnd(ALNUM, 20), (v) => findsOf(twoOf(v)) === 'generic-secret-assign,generic-secret-assign' && findsOf(`token: '${v}'`) === 'generic-secret-assign');   // r7773
-ok(!!vDraw, `both assignments meet exactly the generic row, no partner row (which no allow row silences) — ${vDraw ? vDraw.k : 'none of ' + DRAWS} draw(s)`);
+// judgeLine gives ONE finding a row a line (its first match that no allow row covers): both lines meet exactly the generic row
+const vDraw = drawn(() => rnd(ALNUM, 20), (v) => findsOf(twoOf(v)) === 'generic-secret-assign' && findsOf(`token: '${v}'`) === 'generic-secret-assign');   // r7773
+ok(!!vDraw, `the two-assignment line and the lone assignment each meet exactly the generic row (one finding a row a line), no partner row (which no allow row silences) — ${vDraw ? vDraw.k : 'none of ' + DRAWS} draw(s)`);
 const V = vDraw ? vDraw.v : rnd(ALNUM, 20);
 const TWO = twoOf(V);
 ok(verdictOf(S.judgeLine(TWO, { allow: [/fixture-refresh-000/] }).some((f) => f.rule === 'generic-secret-assign')), 'a row covering the FIRST assignment leaves the second one RED (every match on the line is judged)');
