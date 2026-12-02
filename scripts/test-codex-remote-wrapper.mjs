@@ -135,14 +135,19 @@ process.stdin.on('data', (x) => {
     if (m.id !== undefined && m.method) {
       const result = m.method === 'thread/start' ? { thread: { id: 'th-ep-1' } } : {};
       process.stdout.write(JSON.stringify({ id: m.id, result }) + '\\n');
-      if (run === 0 && m.method === 'thread/start') setTimeout(() => { process.stdin.destroy(); fs.writeFileSync(D + '/closed', '1'); setTimeout(() => process.exit(4), 1500); }, 100);
+      if (run === 0 && m.method === 'thread/start') setTimeout(() => process.exit(0), 100);   // the responder ENDS; the shell around it closes the input
     }
   }
 });
+process.stdin.on('end', () => process.exit(0));
 setInterval(() => {}, 1e3);
 `;
-    const w = spawn(process.execPath, [wrapperFile, path.join(d, 'e.buf'), path.join(d, 'e.meta'), process.execPath, '-e', EP],
-      { env: { ...process.env, VIBESPACE_REMOTE_SID: 'cxtest-epipe-' + tag, CODEX_WEBUI_CWD: '/definitely/not/a/local/path' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    // the TRANSPORT is a shell around that responder: once the responder ended (run 0) the shell CLOSES ITS INPUT FOR REAL (exec 0<&-:
+    // no process holds the pipe's read end any more — Node keeps a process's own standard input open, so a responder that «destroyed»
+    // its stdin left the write landing in the pipe: the box's first read, NOT FORMED) and lives 1.5 s more; the close is a marker file
+    const SH = '"$EP_NODE" -e "$EP_SRC"; exec 0<&-; : > "$EP_DIR/closed"; sleep 1.5; exit 4';
+    const w = spawn(process.execPath, [wrapperFile, path.join(d, 'e.buf'), path.join(d, 'e.meta'), 'sh', '-c', SH],
+      { env: { ...process.env, VIBESPACE_REMOTE_SID: 'cxtest-epipe-' + tag, CODEX_WEBUI_CWD: '/definitely/not/a/local/path', EP_NODE: process.execPath, EP_SRC: EP, EP_DIR: d }, stdio: ['pipe', 'pipe', 'pipe'] });
     w.stdout.on('data', () => { }); w.stderr.on('data', () => { });
     const ended = new Promise((r) => w.on('exit', (c) => r(c)));
     let closed = false;
@@ -166,13 +171,16 @@ setInterval(() => {}, 1e3);
   const wsrc = fs.readFileSync(WRAPPER, 'utf8');
   const RELEASE = mutantCopies('codex-epipe', REPO).write('data/bin/codex-chat-wrapper.js', anchored(wsrc, "  child.stdin.on('error', () => { });\n", '', 'the transport input without its listener'), 'no-input-listener');
   const [ep, epR] = await Promise.all([epScene(WRAPPER, 'real'), epScene(RELEASE, 'red')]);
-  if (!ep.closed) check('NOT FORMED: the stand-in transport never answered the handshake and closed its input (15 s)', false, ep.tail);
+  // the scene FORMED only if the write into the closed input FAILED in one copy at least (the real one says it in its journal, the
+  // release's ends 1): a write that landed somewhere is ONE «NOT FORMED» line with what each copy saw, never three reds
+  const failedWrite = ep.said || epR.code === 1;
+  if (!ep.closed || !epR.closed) check(`NOT FORMED: a stand-in transport never answered the handshake and closed its input (15 s) (the real ${ep.closed}, the red ${epR.closed})`, false, ep.tail);
+  else if (!failedWrite) check('NOT FORMED: the write into the closed input did not fail in either copy (no EPIPE said, the release copy did not end) — nothing of the cure is judged', false, JSON.stringify({ real: ep, red: epR }));
   else {
     check(`the write into a transport whose input is gone does not end the wrapper (it lived: code ${ep.code}), and says so in its journal`, ep.code === null && ep.said, ep.tail);
     check(`…the transport's end took the reconnect road (${ep.runs} runs) and the turn's line, queued again by the failed write, reached the NEXT transport`, ep.runs >= 2 && ep.delivered, JSON.stringify(ep));
   }
-  if (!epR.closed) check('NOT FORMED (the red): its stand-in never closed its input', false, epR.tail);
-  else check(`RED: the release's wrapper (no listener on the transport's input) ENDS ${epR.code} on that write, before any reconnect (${epR.runs} run)`, epR.code === 1 && !epR.delivered && epR.runs === 1, JSON.stringify(epR));
+  if (ep.closed && epR.closed && failedWrite) check(`RED: the release's wrapper (no listener on the transport's input) ENDS ${epR.code} on that write, before any reconnect (${epR.runs} run)`, epR.code === 1 && !epR.delivered && epR.runs === 1, JSON.stringify(epR));
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
