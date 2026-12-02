@@ -437,6 +437,7 @@ console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign
   store.setMachineValues('desktop-signin', HOST, { auth: 'vnc', username: '', password: PW });   // sealed BEFORE that layer's start: the right password
   const accessH = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, integrations: store, log: quiet, probeMs: 3000, dataDir: heldDir });
   await accessH.marksRead();
+  await accessH.openMachineDesktop(HOST);   // its probe first (a connection of its own): the window's count below is the window's alone
   const bridgeH = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessH.machineDesktopTarget(id), forwardPort: (h, p) => accessH.forwardPort(h, p) });
   const bridgeReal = bridge; bridge = bridgeH;
   const VNC_CTX = { status: async () => ({ available: true, running: false }) };

@@ -598,11 +598,15 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     // bound) is a fact about the machine until the link's next fresh probe: no tick, no auto, the chip promises nothing. An
     // `unanswered` one (the credentials went out, the machine never answered — it may have counted a failure) is never sent again
     // by itself, like a refusal, until the person signs in anew
-    const signIn = { take: () => { const c = rememberedSignin(hostId); taken = c ? c.at : null; return c; }, said: (v) => {
+    // B-e16b's follow (主开发 r7427 (1)): `sending()` — the gate asks it right before the credentials leave: the row is marked «sent,
+    // not yet answered» and that write has LANDED (awaited) or nothing is sent; the verdict then turns the mark (a good reply clears
+    // it, a refusal makes it «refused», no answer «unanswered» — each written at once, urgent)
+    const signIn = { take: () => { const c = rememberedSignin(hostId); taken = c ? c.at : null; return c; }, sending: () => markSending(hostId, taken), said: (v) => {
       if (!v) return;
-      if (v.ok) { const u0 = signinUnusable.get(hostId); signinUnusable.delete(hostId); if (u0 && u0.kind === 'unanswered') saveMarks(); return; }   // the follow: an «unanswered» mark the row now answered leaves the file too
-      if (v.code === 'refused' && taken != null) { signinRefused.set(hostId, taken); signinUnusable.delete(hostId); markedAt(hostId); saveMarks(); return; }
-      if (v.code === 'unusable' && taken != null) { const kind = UNUSABLE_KINDS.includes(v.kind) ? v.kind : 'other'; signinUnusable.set(hostId, { row: taken, kind }); if (kind === 'key') signinFormUnspoken.add(hostId); if (kind === 'unanswered') { markedAt(hostId); saveMarks(); } }
+      const hadSent = marks.sent.delete(hostId);
+      if (v.ok) { const u0 = signinUnusable.get(hostId); signinUnusable.delete(hostId); if (hadSent || (u0 && (u0.kind === 'unanswered' || u0.kind === 'held'))) saveMarks(); return; }   // the follow: a mark the row now answered leaves the file too
+      if (v.code === 'refused' && taken != null) { signinRefused.set(hostId, taken); signinUnusable.delete(hostId); markedAt(hostId); saveMarks({ urgent: true }); return; }
+      if (v.code === 'unusable' && taken != null) { const kind = UNUSABLE_KINDS.includes(v.kind) ? v.kind : 'other'; signinUnusable.set(hostId, { row: taken, kind }); if (kind === 'key') signinFormUnspoken.add(hostId); if (kind === 'unanswered') { markedAt(hostId); saveMarks({ urgent: true }); } else if (hadSent) saveMarks(); }
     } };
     return { kind: D.VNC_NATIVE.stream, port: vncPort, hostId, humanOnly: true, signIn };
   }
@@ -1008,24 +1012,28 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   //   dialog, never a try on unknown marks. A read that has not answered in MARKS_READ_MS is SAID once and held (its late answer is
   //   used when it comes); a «missing» right after a failed read is read ONCE MORE (a storage coming back answers «not there»
   //   first — src/store-read-hold.js's rule); a read of a file set aside since is never used (`gen`).
-  // A row a person seals in THIS life of the hub cannot be in a file written before: rememberSignin notes that row's own updatedAt
-  // (`sealedHere` — never a clock comparison: a clock behind at a start, or stepped back, would misjudge a row's life) and only
-  // such a row is judged by memory alone while the file is not read — the person's new sign-in works as always. Its marks are
-  // kept in memory and written when the read lands (`owed`); a life that never reads the file keeps them in memory only (THE
-  // KNOWN GAP: a later start that reads the file fine sends such a row once more — the file is never written over unread).
-  // The held file is set aside BY NAME only on a person's own «Forget sign-in» (then the marks are read anew: none) — the whole
-  // file: every machine's marks in it go aside with it.
+  // WHILE THE FILE IS NOT READ NO SIGN-IN GOES OUT BY ITSELF AT ALL (主开发 r7427 (2)): the person signs in by hand each time — the
+  // new typed sign-in works and is sealed, the hub uses it once the file is read. THE MARK IS ON DISK BEFORE A SIGN-IN LEAVES
+  // (r7427 (1)): the gate asks `sending()`: the row marked «sent» (mark 'sent' — a start that finds it treats it as «unanswered»),
+  // the write LANDED (the writer's durable(), awaited), or nothing is sent; so a hub that dies inside the gate's wait never sends
+  // that row again by itself, however often it restarts. A clear or a mark made while the file is not read is OWED and written
+  // when the read lands; a mark whose row no longer stands is dropped at the next write (r7427 (4)). The held file is set aside
+  // BY NAME only on a person's own «Forget sign-in» — the whole file; at that moment every OTHER machine's kept row gets the
+  // careful mark (mark 'aside': its dialog asks once, «not using the remembered sign-in for now»), never «no marks» (r7427 (3)).
   const MARKS_FILE = 'desktop-signin-marks.json';
   const marksFile = dataDir ? path.join(dataDir, MARKS_FILE) : null;
   const MARKS_VALID = (v) => !!v && typeof v === 'object' && v.v === 1 && !!v.marks && typeof v.marks === 'object' && !Array.isArray(v.marks)
-    && Object.values(v.marks).every((m) => !!m && typeof m === 'object' && (m.mark === 'refused' || m.mark === 'unanswered') && m.row != null);
-  const marks = { state: marksFile ? 'reading' : 'read', answer: null, said: false, readAt: 0, tries: 0, gen: 0, missingOnce: false, owed: false, cleared: new Set(), reading: null, aside: null, sealedHere: new Map(), at: new Map() };
+    && Object.values(v.marks).every((m) => !!m && typeof m === 'object' && ['refused', 'unanswered', 'sent', 'aside'].includes(m.mark) && m.row != null);
+  const marks = { state: marksFile ? 'reading' : 'read', answer: null, said: false, readAt: 0, tries: 0, gen: 0, missingOnce: false, owed: false, cleared: new Set(), reading: null, aside: null, sent: new Map(), at: new Map() };   // sent: hostId → the row marked «sent, not yet answered» (r7427 (1))
   const readMarksText = typeof readMarks === 'function' ? readMarks : (f) => fs.promises.readFile(f, 'utf8');   // a suite's seam (a read that lands when it says)
   const marksPaceMs = typeof marksPace === 'function' ? marksPace : (n) => SR.retryDelay(n);   // a suite's seam: the store read's own ladder
   const MARKS_READ_MS = Number(marksBoundMs) > 0 ? Number(marksBoundMs) : 60_000;   // a read past this is SAID and held (Forget may then set the file aside)
-  /** may the remembered row of `hostId` sealed at `rowAt` be sent by itself, as far as the marks go? Read: the marks judge it.
-   *  Not read (yet): only the row a person sealed in THIS life (its own updatedAt, noted by rememberSignin) */
-  const marksAllow = (hostId, rowAt) => marks.state === 'read' || (rowAt != null && marks.sealedHere.get(hostId) === rowAt);
+  /** may a remembered row be sent by itself, as far as the marks go? Only once the file is READ (主开发 r7427 (2): while it is not, no
+   *  sign-in by itself at all — the marks then judge each row) */
+  const marksAllow = () => marks.state === 'read';
+  /** the row a machine keeps NOW (its updatedAt) — null: none; undefined: not known now (the store not wired) */
+  const keptRow = (hostId) => { try { const st = credentialsOf(); const v = st && typeof st.machineView === 'function' ? st.machineView('desktop-signin', hostId) : null; return v && v.hasValues ? v.updatedAt : null; } catch { return undefined; } };
+  const pairedIds = () => { try { return (hosts && typeof hosts.list === 'function' ? hosts.list() : []).map((h) => h && h.id).filter((id) => id && !isLocal(id)); } catch { return []; } };
   const markedAt = (hostId, at = null) => { marks.at.set(hostId, Number.isFinite(at) ? at : Date.now()); };   // a mark's own time (kept across writes)
   /** NOT READ: held, said ONCE in the journal */
   function holdMarks(a) {
@@ -1057,7 +1065,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     for (const [hostId, m] of Object.entries(fileMarks || {})) {
       if (marks.cleared.has(hostId)) continue;
       if (m.mark === 'refused' && !signinRefused.has(hostId)) { signinRefused.set(hostId, m.row); markedAt(hostId, m.at); }
-      else if (m.mark === 'unanswered' && !signinUnusable.has(hostId)) { signinUnusable.set(hostId, { row: m.row, kind: 'unanswered' }); markedAt(hostId, m.at); }
+      else if ((m.mark === 'unanswered' || m.mark === 'sent') && !signinUnusable.has(hostId)) { signinUnusable.set(hostId, { row: m.row, kind: 'unanswered' }); markedAt(hostId, m.at); }   // «sent» found at a start: its answer never came
+      else if (m.mark === 'aside' && !signinUnusable.has(hostId)) { signinUnusable.set(hostId, { row: m.row, kind: 'held' }); markedAt(hostId, m.at); }
     }
     const owed = marks.owed || marks.cleared.size > 0;
     marks.state = 'read'; marks.answer = null; marks.cleared.clear(); marks.missingOnce = false; marks.owed = false;
@@ -1068,31 +1077,49 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     if (marks.state !== 'held' || !marks.answer || marks.answer.state !== 'unreadable') return;
     if (Date.now() - marks.readAt >= marksPaceMs(marks.tries)) readMarksOnce();
   }
-  /** what memory holds, as the file's shape — only the two marks that must outlive a start, each with its own time */
+  /** what memory holds, as the file's shape — only the marks that must outlive a start, each with its own time; a mark whose row
+   *  no longer stands (Forget, a new sign-in, the unpair) is dropped here (r7427 (4)) */
   function marksDoc() {
     const out = {};
-    for (const [hostId, row] of signinRefused) out[hostId] = { row, mark: 'refused', at: marks.at.get(hostId) || Date.now() };
-    for (const [hostId, u] of signinUnusable) if (u && u.kind === 'unanswered' && !out[hostId]) out[hostId] = { row: u.row, mark: 'unanswered', at: marks.at.get(hostId) || Date.now() };
+    const put = (hostId, row, mark) => { if (out[hostId]) return; const k = keptRow(hostId); if (k !== undefined && k !== row) return; out[hostId] = { row, mark, at: marks.at.get(hostId) || Date.now() }; };
+    for (const [hostId, row] of signinRefused) put(hostId, row, 'refused');
+    for (const [hostId, u] of signinUnusable) if (u && (u.kind === 'unanswered' || u.kind === 'held')) put(hostId, u.row, u.kind === 'held' ? 'aside' : 'unanswered');
+    for (const [hostId, row] of marks.sent) put(hostId, row, 'sent');
     return { v: 1, marks: out };
   }
+  /** r7427 (1): the row marked «sent, not yet answered» and that write LANDED → true; anything else → false (nothing is sent) */
+  function markSending(hostId, row) {
+    if (!marksFile) return Promise.resolve(true);   // a layer with no data folder: nothing of it outlives a start
+    if (marks.state !== 'read' || row == null) return Promise.resolve(false);
+    marks.sent.set(hostId, row); markedAt(hostId);
+    if (!saveMarks({ urgent: true })) return Promise.resolve(false);
+    return Promise.resolve(W().durable(marksFile)).then((ok) => ok === true, () => false);
+  }
   /** the file follows memory — ONLY when it was READ (a held or unread file is never written over: the change is OWED to the landing) */
-  function saveMarks() {
-    if (!marksFile) return;
-    if (marks.state !== 'read') { marks.owed = true; return; }
-    try { W().dirty(marksFile, { name: 'desktop-signin-marks.write', mode: 0o600, produce: () => { if (marks.state !== 'read') throw Object.assign(new Error(`${MARKS_FILE} is not read — nothing is written over it`), { code: 'EHELD' }); return JSON.stringify(marksDoc()); } }); }
-    catch (e) { log.warn?.(`[desktop] could not keep ${MARKS_FILE}: ${(e && e.message) || e}`); }
+  function saveMarks({ urgent = false } = {}) {
+    if (!marksFile) return false;
+    if (marks.state !== 'read') { marks.owed = true; return false; }
+    try { W().dirty(marksFile, { name: 'desktop-signin-marks.write', mode: 0o600, urgent, produce: () => { if (marks.state !== 'read') throw Object.assign(new Error(`${MARKS_FILE} is not read — nothing is written over it`), { code: 'EHELD' }); return JSON.stringify(marksDoc()); } }); return true; }
+    catch (e) { log.warn?.(`[desktop] could not keep ${MARKS_FILE}: ${(e && e.message) || e}`); return false; }
   }
   /** a mark cleared by a person (a new sign-in, Forget, the unpair): memory now; the file at once, or when its read lands */
   function clearedMark(hostId) { if (marks.state !== 'read') marks.cleared.add(hostId); saveMarks(); }
   /** «Forget sign-in» on a HELD file: set aside BY NAME (off the loop), then read anew — the marks start empty, said. ONE set-aside
    *  at a time; a read of the old file still in flight is never used after it (`gen`) */
-  function setAsideMarks() {
+  function setAsideMarks(forHost = null) {
     if (!marksFile || marks.state !== 'held') return Promise.resolve(false);
     if (marks.aside) return marks.aside;
     const aside = `${marksFile}.not-read-${Date.now()}`;   // its own name: the time it was set aside (ms)
     const p = fs.promises.rename(marksFile, aside).then(() => {
       log.warn?.(`[desktop] ${MARKS_FILE} (not read) set aside as ${path.basename(aside)} at a person's «Forget sign-in» — the marks start empty`);
       marks.gen++; marks.reading = null; marks.state = 'reading'; marks.answer = null; marks.missingOnce = false;
+      // r7427 (3): the file held every machine's marks — every OTHER machine's kept row gets the careful mark, never «no marks»
+      for (const h of pairedIds()) {
+        if (h === forHost || signinRefused.has(h)) continue;
+        const u = signinUnusable.get(h); if (u && (u.kind === 'unanswered' || u.kind === 'held')) continue;
+        const row = keptRow(h); if (row == null) continue;
+        signinUnusable.set(h, { row, kind: 'held' }); markedAt(h); marks.owed = true;
+      }
       return readMarksOnce();
     }, (e) => {
       log.warn?.(`[desktop] ${MARKS_FILE} could not be set aside (${(e && (e.code || e.message)) || e}) — HELD, never written over`);
@@ -1129,8 +1156,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const locked = vaultLocked();
     const refused = kept && signinRefused.has(hostId) && signinRefused.get(hostId) === at;
     const u = signinUnusable.get(hostId);
-    const unanswered = kept && !!u && u.row === at && u.kind === 'unanswered';   // the machine may have counted it: never sent again by itself
-    const marksOk = !kept || marksAllow(hostId, at);   // B-e16b's follow: the marks file not read (yet) ⇒ a row sealed before this start is not sent by itself
+    const unanswered = kept && !!u && u.row === at && (u.kind === 'unanswered' || u.kind === 'held');   // (held: the careful mark of a set-aside, r7427 (3))   // the machine may have counted it: never sent again by itself
+    const marksOk = !kept || marksAllow();   // B-e16b's follow (r7427 (2)): the marks file not read (yet) ⇒ no row is sent by itself
     const auto = kept && !locked && !refused && !unanswered && marksOk && !formUnspoken && hubSpeaks(vnc) && RS.pickType(auth, vnc.types) !== null;
     const unusable = kept && !refused && !locked && !marksOk ? { kind: 'held' } : kept && !refused && !locked && u && u.row === at ? { kind: u.kind } : null;
     return { kept, auth, at, locked, refused, can, auto, unusable, cannot };
@@ -1177,7 +1204,6 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     if (!password) throw named('bad-request', 'a password is required — nothing was stored');
     if (RS.namesUser(auth) && !username) throw named('bad-request', 'a user name is required for this machine — nothing was stored');
     st.setMachineValues('desktop-signin', hostId, { auth, username: RS.namesUser(auth) ? username : '', password });
-    try { const sv = st.machineView('desktop-signin', hostId); if (sv && sv.updatedAt != null) marks.sealedHere.set(hostId, sv.updatedAt); } catch { /* unnoted: judged like any row while the marks are not read */ }   // the follow: a row of THIS life
     signinRefused.delete(hostId); signinUnusable.delete(hostId); clearedMark(hostId);
     auditSignin(hostId, 'desktop-signin-remember', { ok: true, auth });
     log.log?.(`[desktop] ${hostId}: its desktop sign-in remembered — sealed (${auth})`);
@@ -1189,8 +1215,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const st = signinStore();
     const had = signinState(hostId).kept;
     st.clearMachineValues('desktop-signin', hostId);
-    signinRefused.delete(hostId); signinUnusable.delete(hostId); marks.sealedHere.delete(hostId);
-    clearedMark(hostId); if (marks.state === 'held') setAsideMarks();   // B-e16b's follow: a person's Forget sets a held marks file aside by name (cleared in memory either way)
+    signinRefused.delete(hostId); signinUnusable.delete(hostId); marks.sent.delete(hostId);
+    clearedMark(hostId); if (marks.state === 'held') setAsideMarks(hostId);   // B-e16b's follow: a person's Forget sets a held marks file aside by name (cleared in memory either way)
     if (had) { auditSignin(hostId, 'desktop-signin-forget', { ok: true }); log.log?.(`[desktop] ${hostId}: its desktop sign-in forgotten`); }
     return signinState(hostId);
   }
@@ -1199,7 +1225,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   function forgetMachineSignins(hostId) {
     desktops.delete(hostId);
     signinFormUnspoken.delete(hostId);
-    signinRefused.delete(hostId); signinUnusable.delete(hostId); marks.sealedHere.delete(hostId); clearedMark(hostId);
+    signinRefused.delete(hostId); signinUnusable.delete(hostId); marks.sent.delete(hostId); clearedMark(hostId);
     const st = credentialsOf();
     if (!st || typeof st.clearMachineValues !== 'function') return;
     for (const row of ['desktop-signin', RA.CREDENTIAL_ROW]) {

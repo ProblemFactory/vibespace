@@ -200,6 +200,7 @@ function bridgeOf(ctx) {
         gate = RS.signInGate(creds, {
           toServer: (b) => { try { mine.write(b); } catch { /* closing */ } },
           toBrowser: (b) => { if (ws.readyState === 1) ws.send(b); },
+          beforeSend: typeof signIn.sending === 'function' ? () => signIn.sending() : null,   // B-e16b's follow (r7427 (1)): the «sent» mark lands first
           onEnd: (v) => {
             try { signIn.said(v); } catch { /* the access layer's own */ }
             if (v.ok) { log.log?.(`[desktop-stream] ${id}: signed in with the remembered sign-in (${kind})`); return; }

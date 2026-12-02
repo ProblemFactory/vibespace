@@ -41,7 +41,8 @@ export function machineDh(prime) {
   return { pub: bytesLen(powMod(2n, x, p), L), secret: (peer) => bytesLen(powMod(bigOf(peer), x, p), L) };
 }
 export function fakeVncMachine({ mode = 'vnc', password = '', username = null, name = 'FAKE-DESK', w = 64, h = 48, colour = [40, 150, 70], ardPrime = OAKLEY2, ardRaw = null, ardRawCount = Infinity } = {}) {
-  const st = { mode, password, username, refuseBefore: null, ardPrime, ardRaw, ardRawLeft: ardRawCount };
+  const st = { mode, password, username, refuseBefore: null, ardPrime, ardRaw, ardRawLeft: ardRawCount, holdReply: false, onHeld: null };   // holdReply: the sign-in RECEIVED, its answer held (onHeld(row) at that instant) until releaseHeld()
+  const held = new Set();
   const seen = [];
   const conns = new Set();
   const server = net.createServer((sock) => {
@@ -53,7 +54,7 @@ export function fakeVncMachine({ mode = 'vnc', password = '', username = null, n
     sock.write(st.mode === 'rfb33' ? 'RFB 003.003\n' : 'RFB 003.008\n');
     const refuse = () => { row.verdict = 'refused'; const r = Buffer.from('Authentication failed'); sock.write(Buffer.concat([u32(1), u32(r.length), r])); sock.end(); stage = 'dead'; };
     const pass = () => { row.verdict = 'ok'; sock.write(u32(0)); stage = 'clientinit'; };
-    const judge = (good) => (good ? pass() : refuse());
+    const judge = (good) => { if (st.holdReply) { row.verdict = 'held'; held.add(sock); stage = 'dead'; try { if (typeof st.onHeld === 'function') st.onHeld(row); } catch { /* the suite's own */ } return; } if (good) pass(); else refuse(); };
     const vncChallenge = () => { challenge = crypto.randomBytes(16); sock.write(challenge); stage = 'vnc'; };
     const frame = () => { const px = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) { px[i * 4] = colour[0]; px[i * 4 + 1] = colour[1]; px[i * 4 + 2] = colour[2]; } return Buffer.concat([Buffer.from([0, 0]), u16(1), u16(0), u16(0), u16(w), u16(h), u32(0), px]); };
     sock.on('data', (d) => {
@@ -115,5 +116,5 @@ export function fakeVncMachine({ mode = 'vnc', password = '', username = null, n
       }
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port, seen, st, close: () => { for (const s of conns) s.destroy(); server.close(); } })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port, seen, st, releaseHeld: () => { for (const s of held) { try { s.destroy(); } catch { } } held.clear(); }, close: () => { for (const s of conns) s.destroy(); server.close(); } })));
 }

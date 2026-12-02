@@ -121,7 +121,7 @@ const mOld = await fakeVncMachine({ mode: 'rfb33', password: PW, name: 'WIN-33' 
 const P512 = modpPrime('modp16'), P1024 = modpPrime('modp18');
 const u16b = (n) => Buffer.from([(n >> 8) & 255, n & 255]);
 const EVEN512 = Buffer.from(P512); EVEN512[EVEN512.length - 1] &= 0xfe;
-const MAC5 = 'mac-5', MACB = 'mac-b', MACX = 'mac-x', MACBAD = 'mac-bad', WINR = 'win-r';   // win-r: B-e16b's follow (marks across a start)
+const MAC5 = 'mac-5', MACB = 'mac-b', MACX = 'mac-x', MACBAD = 'mac-bad', WINR = 'win-r', WINO = 'win-o';   // win-o: another machine's mark at a Forget (r7427 (3))   // win-r: B-e16b's follow (marks across a start)
 const PWR = ['Rr', crypto.randomBytes(2).toString('hex'), '%'].join(''), PWR2 = ['Rs', crypto.randomBytes(2).toString('hex'), '&'].join('');
 const mMac5 = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-5', ardPrime: P512 });
 const mMacB = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-B', ardPrime: P1024 });
@@ -129,6 +129,7 @@ const mMacX = await fakeVncMachine({ mode: 'ard', username: 'user ü', password:
 const mMacBad = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-BAD', ardRaw: { generator: Buffer.from([0, 2]), prime: EVEN512, serverKey: Buffer.alloc(512, 7) } });
 const MACHINES = { [HOST]: { m: mWin, platform: 'win32', name: 'Lab PC' }, [MAC]: { m: mMac, platform: 'darwin', name: 'Lab Mac' }, [ULTRA]: { m: mUltra, platform: 'win32', name: 'Ultra PC' }, [OLD]: { m: mOld, platform: 'win32', name: 'Old PC' },
   [WINR]: { m: await fakeVncMachine({ mode: 'vnc', password: PWR, name: 'WIN-R' }), platform: 'win32', name: 'Lab PC R' },
+  [WINO]: { m: await fakeVncMachine({ mode: 'vnc', password: PWR, name: 'WIN-O' }), platform: 'win32', name: 'Lab PC O' },
   [MAC5]: { m: mMac5, platform: 'darwin', name: 'Mac 512' }, [MACB]: { m: mMacB, platform: 'darwin', name: 'Mac 1024' }, [MACX]: { m: mMacX, platform: 'darwin', name: 'Mac past' }, [MACBAD]: { m: mMacBad, platform: 'darwin', name: 'Mac bad' } };
 const dmOf = (hostId) => {
   const net = require('node:net');
@@ -620,7 +621,9 @@ await section('§5g «REFUSED» OUTLIVES A START OF THE HUB — the marks file (
   const LC = layerOf(dR); await LC.marksRead(); await LC.openMachineDesktop(WINR);
   const nC = mR.seen.length;
   const vC = await viaLayer(LC, () => viewer(WINR));
-  ok(rem && rem.refused === false && vC.how === 'hub' && mR.seen.slice(nC).some((r) => r.verdict === 'ok'), 'a person\'s NEW sign-in clears the mark (the file follows): the next start signs in by itself again', { vC: vC.how });
+  await W.durable(path.join(dR, MF));
+  const fileC = (() => { try { return JSON.parse(fs.readFileSync(path.join(dR, MF), 'utf8')); } catch { return null; } })();   // r7427 (4): a good reply clears its «sent» mark in the file
+  ok(rem && rem.refused === false && vC.how === 'hub' && mR.seen.slice(nC).some((r) => r.verdict === 'ok') && !!fileC && !fileC.marks[WINR], 'a person\'s NEW sign-in clears the mark (the file follows): the next start signs in by itself again', { vC: vC.how });
   // unanswered the same: never sent again by itself across a start
   const tgC = LC.machineDesktopTarget(`machine-desktop.${WINR}`);
   const crC = tgC.signIn.take();
@@ -663,7 +666,7 @@ await section('§5g «REFUSED» OUTLIVES A START OF THE HUB — the marks file (
   const remT = LT.rememberSignin(WINR, { password: PWR });
   const nT2 = mR.seen.length;
   const vT2 = await viaLayer(LT, () => viewer(WINR));
-  ok(remT.auto === true && vT2.how === 'hub' && fs.readFileSync(path.join(dT, MF), 'utf8') === TORN, 'a person\'s NEW sign-in while the file is not read works as always (the hub signs in by itself — a row of this life cannot be in that file); the held file is still byte-identical', { remT, vT2: vT2.how });
+  ok(remT.kept === true && remT.auto === false && vT2.how === 'asked' && mR.seen.slice(nT2).length === 1 && fs.readFileSync(path.join(dT, MF), 'utf8') === TORN, 'a person\'s NEW sign-in while the file is not read is SEALED, and still no sign-in goes out by itself (主开发 r7427 (2): the next window asks — one plain connection); the held file is still byte-identical', { remT, vT2: vT2.how });
   // «Forget sign-in» sets the held file aside BY NAME; the marks are read anew (none)
   LT.forgetSignin(WINR);
   await until(() => LT.signinMarksState().state === 'read', 3000, 10);
@@ -752,9 +755,10 @@ await section('§5g «REFUSED» OUTLIVES A START OF THE HUB — the marks file (
   const kK = await clockScene(A, path.join(root, 'marks-k'));
   ok(kK.state === 'held' && kK.how === 'asked' && kK.rows === 1 && !!kK.unusable && kK.unusable.kind === 'held',
     'A ROW THIS LIFE DID NOT SEAL (stamped after the start) is NOT sent by itself while the marks are not read — the hub notes the rows it seals, it never compares clocks', kK);
-  const AK = MUT.load('src/server/desktop-access.js', editAnchor(ACC, "  const marksAllow = (hostId, rowAt) => marks.state === 'read' || (rowAt != null && marks.sealedHere.get(hostId) === rowAt);", "  const marksAllow = (hostId, rowAt) => marks.state === 'read' || (rowAt != null && Number(rowAt) >= marks.readAt);", 'src/server/desktop-access.js'), 'clockrule');
+  const AK = MUT.load('src/server/desktop-access.js', editAnchor(ACC, "  const marksAllow = () => marks.state === 'read';", "  const marksAllow = () => true;", 'src/server/desktop-access.js'), 'notreadallows');
   const kR = await clockScene(AK, path.join(root, 'marks-kr'));
-  ok(kR.state === 'held' && kR.how === 'hub', 'RED (the clock rule — a copy: a row stamped after the start counts as this life\'s): that row is sent by itself while the marks are not read', kR);
+  ok(kR.state === 'held' && kR.how === 'asked' && kR.rows === 2 && !!kR.unusable && kR.unusable.kind === 'other',
+    'RED (the guard cut — a copy: a row allowed while the marks are not read): the hub STARTS its own sign-in (two connections) — and the held file refuses its «sent» mark, so nothing reaches the machine (r7427 (1): the writer\'s refusal of a held file, the second guard) and the dialog asks', kR);
   // A READ THAT NEVER ANSWERS: said once and held past its bound (a person's Forget may then set the file aside)
   const hLog = [];
   const dH = path.join(root, 'marks-h'); fs.mkdirSync(dH, { recursive: true });
@@ -765,6 +769,87 @@ await section('§5g «REFUSED» OUTLIVES A START OF THE HUB — the marks file (
   ok(stH0 === 'reading' && mH.state === 'held' && String(mH.why || '').includes('no answer') && hLog.filter((l) => l.includes('NOT READ')).length === 1,
     'A READ THAT NEVER ANSWERS: held past its bound and said ONCE in the journal (its late answer would be used when it came)', { stH0, mH, said: hLog.length });
   try { LH.shutdown(); } catch { }
+  // ── 主开发 r7427 (1): THE MARK IS ON DISK BEFORE THE SIGN-IN LEAVES. The stand-in machine RECEIVES the sign-in and holds its
+  // answer; at that very instant the leg copies the data folder (the hub «dies» there: what a start would find), and a layer
+  // over the copy opens the next window. RED: a copy whose gate is handed no `sending` (the mark noted only after the wait)
+  const killScene = async (AA, dir) => {
+    const snap = dir + '-at-the-send'; fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(snap, { recursive: true });
+    mR.st.password = PWR; store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR }); await sleep(5);
+    const L1 = layerOf(dir, AA); await L1.marksRead(); await L1.openMachineDesktop(WINR);
+    let atSend = null;
+    mR.st.holdReply = true;
+    mR.st.onHeld = () => { try { atSend = fs.readFileSync(path.join(dir, MF), 'utf8'); fs.writeFileSync(path.join(snap, MF), atSend); } catch { atSend = ''; } };
+    const n1 = mR.seen.length;
+    const pend = viaLayer(L1, () => viewer(WINR));
+    const got = await until(() => mR.seen.slice(n1).some((r) => r.verdict === 'held'), 8000, 10);
+    mR.st.holdReply = false; mR.st.onHeld = null; mR.releaseHeld();   // the answer never comes: the gate ends «unanswered», the window asks
+    const v1 = await pend;
+    try { L1.shutdown(); } catch { }
+    const L2 = layerOf(snap, AA); await L2.marksRead(); await L2.openMachineDesktop(WINR);
+    const n2 = mR.seen.length;
+    const v2 = await viaLayer(L2, () => viewer(WINR));
+    const rows2 = mR.seen.slice(n2);
+    const r = { got: !!got, atSend: (() => { try { return JSON.parse(atSend).marks[WINR] || null; } catch { return null; } })(), v1: v1.how, v2: v2.how, rows2: rows2.map((x) => x.verdict), state2: L2.signinsView(WINR).signin };
+    try { L2.shutdown(); } catch { }
+    return r;
+  };
+  const kS = await killScene(A, path.join(root, 'marks-kill'));
+  const rowNow = store.machineView('desktop-signin', WINR).updatedAt;
+  ok(kS.got && kS.atSend && kS.atSend.mark === 'sent' && kS.atSend.row === rowNow && kS.v2 === 'asked' && kS.rows2.length === 1 && kS.rows2[0] === 'none' && kS.state2.auto === false && !!kS.state2.unusable && kS.state2.unusable.kind === 'unanswered',
+    `THE MARK IS ON DISK BEFORE THE SIGN-IN LEAVES (主开发 r7427 (1)): at the instant the machine received it the file already held «sent» for that row; a start from that instant sends NOTHING (one plain connection, the dialog) — the row is treated as unanswered`, kS);
+  const AS = MUT.load('src/server/desktop-access.js', editAnchor(ACC, "sending: () => markSending(hostId, taken), ", '', 'src/server/desktop-access.js'), 'nosending');
+  const kSr = await killScene(AS, path.join(root, 'marks-kill-r'));
+  ok(kSr.got && !kSr.atSend && kSr.v2 === 'hub' && kSr.rows2.some((x) => x === 'ok'),
+    'RED (the mark after the wait — a copy with no `sending`): at the send the file held nothing for that row, and a start from that instant SENDS it again (the machine counts one more try)', kSr);
+  // ── r7427 (3): FORGET ON ONE MACHINE MUST NOT RELEASE ANOTHER's MARK — the held file aside, every OTHER kept row gets the careful
+  // mark (written when the read lands: the OWED write, r7427 (4)); REDs: no careful mark (a copy); the owed write cut (a copy)
+  const mO = MACHINES[WINO].m;
+  const asideScene = async (AA, dir) => {
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, MF), TORN);
+    store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR });
+    store.setMachineValues('desktop-signin', WINO, { auth: 'vnc', username: '', password: PWR }); await sleep(5);
+    const L = layerOf(dir, AA); await L.marksRead(); await L.openMachineDesktop(WINO);
+    const held0 = L.signinMarksState().state;
+    L.forgetSignin(WINR);
+    await until(() => L.signinMarksState().state === 'read', 3000, 10);
+    await W.durable(path.join(dir, MF));
+    const file = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, MF), 'utf8')); } catch { return null; } })();
+    const nO = mO.seen.length;
+    const vO = await viaLayer(L, () => viewer(WINO));
+    const st = L.signinsView(WINO).signin;
+    const r = { held0, mark: file && file.marks[WINO] ? file.marks[WINO].mark : null, mode: (() => { try { return (fs.statSync(path.join(dir, MF)).mode & 0o777).toString(8); } catch { return null; } })(), vO: vO.how, rowsO: mO.seen.slice(nO).length, kind: st.unusable && st.unusable.kind, auto: st.auto };
+    try { L.shutdown(); } catch { }
+    return r;
+  };
+  const aO = await asideScene(A, path.join(root, 'marks-aside'));
+  ok(aO.held0 === 'held' && aO.mark === 'aside' && aO.vO === 'asked' && aO.rowsO === 1 && aO.kind === 'held' && aO.auto === false && aO.mode === '600',
+    `FORGET ON ONE MACHINE never releases ANOTHER's mark: the held file set aside, the other machine's kept row gets the careful mark («${aO.mark}», written when the read landed — the file's mode ${aO.mode}), its next window ASKS («not using the remembered sign-in for now»)`, aO);
+  const AO1 = MUT.load('src/server/desktop-access.js', editAnchor(ACC, "        signinUnusable.set(h, { row, kind: 'held' }); markedAt(h); marks.owed = true;", '', 'src/server/desktop-access.js'), 'nocareful');
+  const AO2 = MUT.load('src/server/desktop-access.js', editAnchor(ACC, '    if (owed) saveMarks();\n', '', 'src/server/desktop-access.js'), 'noowed');
+  const aO1 = await asideScene(AO1, path.join(root, 'marks-aside-r1')), aO2 = await asideScene(AO2, path.join(root, 'marks-aside-r2'));
+  ok(aO1.mark === null && aO1.vO === 'hub' && aO2.mark === null,
+    `REDs (copies): no careful mark — the other machine's row is SENT by itself after another machine's Forget (${aO1.vO}); the owed write cut — the careful mark never reaches the file (${aO2.mark})`, { aO1, aO2 });
+  // ── r7427 (4): AN UNPAIRING DROPS THAT MACHINE's MARK FROM THE FILE (a refusal marked, then the machine unpaired). RED: its clear cut
+  const unpairScene = async (AA, dir) => {
+    fs.mkdirSync(dir, { recursive: true });
+    mR.st.password = PWR2; store.setMachineValues('desktop-signin', WINR, { auth: 'vnc', username: '', password: PWR }); await sleep(5);   // refused
+    let removed = null;
+    const L = layerOf(dir, AA, { hosts: { ...hosts, onRemoved: (fn) => { removed = fn; return () => { }; } } }); await L.marksRead(); await L.openMachineDesktop(WINR);
+    await viaLayer(L, () => viewer(WINR)); await W.durable(path.join(dir, MF));
+    const before = JSON.parse(fs.readFileSync(path.join(dir, MF), 'utf8')).marks[WINR];
+    if (removed) removed(WINR);
+    await W.durable(path.join(dir, MF));
+    const after = JSON.parse(fs.readFileSync(path.join(dir, MF), 'utf8')).marks[WINR] || null;
+    try { L.shutdown(); } catch { }
+    mR.st.password = PWR;
+    return { before: before && before.mark, after: after && after.mark };
+  };
+  const uP = await unpairScene(A, path.join(root, 'marks-unpair'));
+  const AU = MUT.load('src/server/desktop-access.js', editAnchor(ACC, '    signinRefused.delete(hostId); signinUnusable.delete(hostId); marks.sent.delete(hostId); clearedMark(hostId);', '    signinRefused.delete(hostId); signinUnusable.delete(hostId); marks.sent.delete(hostId);', 'src/server/desktop-access.js'), 'unpairkeeps');
+  const uPr = await unpairScene(AU, path.join(root, 'marks-unpair-r'));
+  ok(uP.before === 'refused' && uP.after === null && uPr.before === 'refused' && uPr.after === 'refused',
+    `AN UNPAIRING drops that machine's mark from the file (${uP.before} → ${uP.after}) — RED (its clear cut, a copy): the mark stays (${uPr.after})`, { uP, uPr });
+  store.clearMachineValues('desktop-signin', WINO);
   store.clearMachineValues('desktop-signin', WINR);
   try { await W.stop(); } catch { }
 });

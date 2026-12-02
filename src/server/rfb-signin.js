@@ -175,7 +175,7 @@ const printable = (b) => Buffer.from(b).subarray(0, 200).toString('latin1').repl
 /** What the gate holds of the machine's bytes before the sign-in ends (B-e16b r7231 (2): nothing a machine sends grows the
  *  hub's memory): a sign-in needs at most 4 + 2 × ARD_MAX_KEY + a refusal's 200 — far below this. */
 const GATE_MAX_BYTES = 64 * 1024;
-function signInGate(creds, { toServer, toBrowser, onEnd, boundMs = 20000, ardBoundMs = ARD_BOUND_MS } = {}) {
+function signInGate(creds, { toServer, toBrowser, onEnd, boundMs = 20000, ardBoundMs = ARD_BOUND_MS, beforeSend = null } = {}) {
   let c = creds;
   let sbuf = Buffer.alloc(0), bbuf = Buffer.alloc(0);
   let phase = 'version', minor = 8, type = null, ended = false, done = false;
@@ -190,8 +190,18 @@ function signInGate(creds, { toServer, toBrowser, onEnd, boundMs = 20000, ardBou
     if (ardWait) { try { ardWait.cancel(); } catch { } ardWait = null; }   // its key agreement freed at once (a worker and a turn)
     try { onEnd(v); } catch { /* the relay's own */ }
   }
-  /** the credentials go to the machine: marked, and the machine gets its whole bound from here to answer */
-  const sendCreds = (b) => { sent = true; clearTimeout(timer); timer = arm(); toServer(b); };
+  /** the credentials go to the machine: marked, and the machine gets its whole bound from here to answer. B-e16b's follow (主开发
+   *  r7427 (1)): `beforeSend()` → a promise of true once the row's «sent, not yet answered» mark has LANDED on disk; anything else ⇒
+   *  NOTHING is sent (the dialog asks) — a hub that dies inside the wait starts with the mark and never sends that row again by
+   *  itself. Its wait runs under the same bound; the machine's bytes queue meanwhile (phase mark-wait) */
+  const go = (b) => { sent = true; clearTimeout(timer); timer = arm(); toServer(b); phase = 'result'; server(); };
+  const sendCreds = (b) => {
+    if (typeof beforeSend !== 'function') { go(b); return; }
+    phase = 'mark-wait';
+    let p; try { p = Promise.resolve(beforeSend()); } catch { p = Promise.resolve(false); }
+    p.then((landed) => { if (ended) { b.fill(0); return; } if (landed !== true) { b.fill(0); unusable('the sign-in could not be noted as sent before it left — nothing was sent', 'other'); return; } go(b); },
+      () => { if (!ended) unusable('the sign-in could not be noted as sent before it left — nothing was sent', 'other'); });
+  };
   const take = (n) => { if (sbuf.length < n) return null; const b = sbuf.subarray(0, n); sbuf = sbuf.subarray(n); return b; };
   const peek = (n) => (sbuf.length < n ? null : sbuf.subarray(0, n));
   // B-e16b r7231 (4): every «unusable» names its KIND — `form` (a sign-in the hub does not speak: an RFB 3.3 server, no type the row
@@ -228,7 +238,7 @@ function signInGate(creds, { toServer, toBrowser, onEnd, boundMs = 20000, ardBou
       } else if (phase === 'challenge') {
         const ch = take(16); if (!ch) return;
         sendCreds(vncResponse(c.password, ch));
-        phase = 'result';
+        return;
       } else if (phase === 'ard') {
         const h = peek(4); if (!h) return;
         const keyLen = h.readUInt16BE(2);
@@ -249,9 +259,7 @@ function signInGate(creds, { toServer, toBrowser, onEnd, boundMs = 20000, ardBou
           if (r.bad) { unusable(r.bad.why, r.bad.kind); return; }
           let out = null;
           try { out = ardSeal(r, c.username, c.password); } catch { if (r.shared) r.shared.fill(0); unusable('the Apple Remote Desktop exchange failed'); return; }
-          sendCreds(out);
-          phase = 'result';
-          server();   // what the machine sent meanwhile is read now
+          sendCreds(out);   // (its result phase, and what the machine sent meanwhile, are read once it left)
         }).catch(() => unusable('the Apple Remote Desktop exchange failed'));
         return;
       } else if (phase === 'tight') {
