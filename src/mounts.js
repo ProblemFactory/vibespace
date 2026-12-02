@@ -2118,8 +2118,16 @@ class MountManager {
     // (m.wedgeDebug — a restart adopts the daemon and never its level): the first alive verdict after it, in this hub's life or the
     // next, asks NOTICE; while it is raised the daemon's own log is bounded (_wedgeDebugBound: EVIDENCE.debugLogBytes since the raise)
     const dkey = `${m.id}:${this._mountGen?.get(m.id) ?? 0}`;
-    if (v.verdict === 'slow' && v.state && v.state.wedged === 1 && !(this._wedgeDebug = this._wedgeDebug || new Set()).has(dkey)) { this._wedgeDebug.add(dkey); m.wedgeDebug = { at: this._nowMs(), size0: await this._mountLogSize(m.id) }; this._save(); await this._wedgeStrikeOne(m, v).catch(() => false); }
-    if (v.verdict === 'alive' && (this._wedgeDebug?.delete(dkey) || m.wedgeDebug)) { if (m.wedgeDebug) { delete m.wedgeDebug; this._save(); } await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false); }
+    // r7383 (a): a daemon is raised AT MOST ONCE — after its bound set NOTICE back it is never raised again (`_wedgeBounded`, its key);
+    // (d): the log's size is read BEFORE the mark, and the record is looked at again after that wait (an Unmount or a removal inside it
+    // leaves no mark on a record that is gone or unwanted)
+    if (v.verdict === 'slow' && v.state && v.state.wedged === 1 && !(this._wedgeDebug = this._wedgeDebug || new Set()).has(dkey) && !this._wedgeBounded?.has(dkey)) {
+      const size0 = await this._mountLogSize(m.id);
+      if (this._state.mounts.includes(m) && m.desired !== 'unmounted' && `${m.id}:${this._mountGen?.get(m.id) ?? 0}` === dkey) { this._wedgeDebug.add(dkey); m.wedgeDebug = { at: this._nowMs(), size0 }; this._save(); await this._wedgeStrikeOne(m, v).catch(() => false); }
+    }
+    // r7383 (the must, M2's own law): the mark is cleared ONLY when the daemon REPLIED to NOTICE — a failed ask leaves it (the record's
+    // and the one in memory), and the next alive verdict asks again: one ask a sweep, never a tight loop
+    if (v.verdict === 'alive' && (this._wedgeDebug?.has(dkey) || m.wedgeDebug)) { if (await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false)) this._wedgeDebugDrop(m, dkey, { stats: false }); }
     else if (v.verdict !== 'alive' && m.wedgeDebug) await this._wedgeDebugBound(m, dkey);
     if (v.verdict === 'alive') {
       // B-edbe: a parked mount's TRY counts back at the sweep's first alive verdict (the root check AND a listing answered) — the
@@ -2140,6 +2148,7 @@ class MountManager {
     if (v.blockMs) this.blockPath(mp, v.blockMs);
     const words = this._sayCoded(m.id, LIVENESS.wordsFor(v.words.key, 'en', v.words.vars), MW.LIVE + v.words.key, v.words.vars);   // B-af94: the page words the verdict from the same table
     if (this._errors.get(m.id) !== words) { this._errors.set(m.id, words); if (!v.teardown) this._notify(); }
+    if (v.teardown && v.verdict === 'died') this._wedgeDebugDrop(m, dkey);   // r7383 (b): a died daemon's marks leave with it (it meets no teardown below)
     if (v.teardown && v.verdict !== 'died') {
       // desired stays 'mounted' → the sweep's dead-mount branch reconnects with backoff; only a user Unmount ends supervision —
       // B-5ce7: unless the verdict PARKS (a wedge: the reconnect re-wedges — the flap loop): kept disconnected, said, a For-you
@@ -2616,13 +2625,17 @@ class MountManager {
   async _wedgeDebugBound(m, key) {
     const mark = m.wedgeDebug, E = MountManager.EVIDENCE;
     if (!mark || (await this._mountLogSize(m.id)) - (Number(mark.size0) || 0) <= E.debugLogBytes) return false;
-    this._wedgeDebugDrop(m, key);
+    // r7383: the mark leaves ONLY on the daemon's reply (else the bound's next look asks again); the daemon is never raised again (a
+    // flapping daemon would cycle raise, 8 MiB, NOTICE); its «stats asked» mark stays while it lives
+    if (!(await this._wedgeLogLevel(m, 'NOTICE', `its log at DEBUG grew past ${Math.round(E.debugLogBytes / 1048576)} MiB`).catch(() => false))) return false;
+    this._wedgeDebugDrop(m, key, { stats: false });
+    (this._wedgeBounded = this._wedgeBounded || new Set()).add(key);
     console.warn(`[mounts] ${m.id}: its log at DEBUG grew past ${Math.round(E.debugLogBytes / 1048576)} MiB — set back to NOTICE`);
-    return this._wedgeLogLevel(m, 'NOTICE', `its log at DEBUG grew past ${Math.round(E.debugLogBytes / 1048576)} MiB`).catch(() => false);
+    return true;
   }
   /** The cure (r7301 S3 / S6): a daemon's marks dropped — its raised mark (in memory and on the record) and its stats mark. */
-  _wedgeDebugDrop(m, key) {
-    this._wedgeDebug?.delete(key); this._statsAsked?.delete(key);
+  _wedgeDebugDrop(m, key, { stats = true } = {}) {   // `stats`: the daemon ENDS (its stats mark and its «bounded» mark leave too)
+    this._wedgeDebug?.delete(key); if (stats) { this._statsAsked?.delete(key); this._wedgeBounded?.delete(key); }
     if (m && m.wedgeDebug) { delete m.wedgeDebug; this._save(); }
   }
   /** B-edbe: ONE rc question to the mount's own daemon over its own control socket — a child bounded at `timeoutMs`, never on the
@@ -3116,7 +3129,7 @@ class MountManager {
     for (const m of this._state.mounts) {
       if (m.desired !== 'mounted') continue;
       if (m.parked) {   // B-5ce7: kept disconnected across a restart — said, its path blocked, its For-you item re-filed (merged)
-        try { this.onPark?.(m, this._parkInfo(m)); } catch { }   // B-edbe: with its ladder
+        try { this.onPark?.(m, { ...this._parkInfo(m), update: true }); } catch { }   // B-edbe: with its ladder — r7383 (c): an UPDATE (a restart never re-opens an item the person dismissed)
         continue;
       }
       if (m.expiresAt && Date.now() > m.expiresAt) { this._errors.set(m.id, 'credential expired'); continue; }

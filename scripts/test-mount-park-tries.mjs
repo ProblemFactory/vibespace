@@ -19,6 +19,7 @@ import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -360,7 +361,7 @@ console.log('THE CURE (主开发 r7301): the item\'s times are instants; DEBUG s
       return { raised, loaded, levels: asked(), kept: !!(R2.rec() && R2.rec().wedgeDebug), verdict: R2.mm._liveness && R2.mm._liveness.get('od') && R2.mm._liveness.get('od').verdict };
     } finally { srv.close(); rc.answer = 'none'; }
   });
-  const MEMONLY = copyMM(anchored(MOUNTS_SRC, "if (v.verdict === 'alive' && (this._wedgeDebug?.delete(dkey) || m.wedgeDebug)) {", "if (v.verdict === 'alive' && this._wedgeDebug?.delete(dkey)) {", 'the mark kept on the record'), 'cure-memonly');
+  const MEMONLY = copyMM(anchored(MOUNTS_SRC, "if (v.verdict === 'alive' && (this._wedgeDebug?.has(dkey) || m.wedgeDebug)) {", "if (v.verdict === 'alive' && this._wedgeDebug?.has(dkey)) {", 'the mark kept on the record'), 'cure-memonly');
   const A = await restart(MM, 'cure-restart'), RA = await restart(MEMONLY, 'cure-memonly');
   ok(A.raised && A.loaded && A.verdict === 'alive' && A.levels.join() === 'DEBUG,NOTICE' && !A.kept && RA.levels.join() === 'DEBUG', `(M2) strike one, then a NEW manager over the same state (its mark read back: ${A.loaded}), then ${A.verdict}: ${A.levels.join(' → ')}, the mark cleared (${!A.kept}); RED (the memory-only mark, in a copy): ${RA.levels.join(' → ')} — left at DEBUG`);
   // (M2) …AND BOUNDED: while raised, the daemon's log past EVIDENCE.debugLogBytes since the raise sets it back, said once
@@ -423,6 +424,70 @@ console.log('THE CURE (主开发 r7301): the item\'s times are instants; DEBUG s
   const refusedItem = MP.itemOf({ id: 'od', name: 'OneDrive' }, { provider: 'OneDrive', n: 3, stopped: 'refused' }).text, refusedDoor = DOOR.parkedSentence('OneDrive', { stopped: 'refused', n: 3 });
   ok(/sign/i.test(refusedItem) && refusedItem.includes('OneDrive') && /OneDrive/.test(String(refusedDoor)) && String(refusedDoor) !== DOOR.parkedSentence('OneDrive', { nextAt: Date.now() + 60e3, n: 2 }),
     `(S7) the tries stopped by a refusal: the item «${refusedItem.slice(0, 100)}…», the door «${String(refusedDoor).slice(0, 100)}…»`);
+}
+
+console.log('THE SHORT ROUND (主开发 r7383): NOTICE asked again until the daemon replies; a daemon raised at most once; the died daemon\'s marks; a restart never re-opens a dismissed item; the record looked at after strike one\'s wait; the page words the detail\'s instant');
+{
+  const http = require('node:http');
+  const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+  const MP = require(path.join(REPO, 'src/server/mount-for-you.js'));
+  const sockOf = async (R) => { const sock = path.join(R.D, 'od.sock'), srv = http.createServer((q, s) => { s.writeHead(200); s.end('goroutine profile: total 1\n'); }); await new Promise((r) => srv.listen(sock, r)); R.mm._rcSocketPick = () => ({ path: sock }); return srv; };
+  const asked = () => rc.order.filter((x) => x.startsWith('options/set')).map((x) => x.replace(/.*"LogLevel":"(\w+)".*/, '$1'));
+  // (MUST) a NOTICE ask that gets no reply leaves the mark: the next alive verdict asks again and clears it on the reply
+  const again = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), srv = await sockOf(R); rc.order = []; rc.answer = 'json';
+    try { await R.sweep(); R.st.hung = false; rc.answer = 'silent'; R.at(1); await R.sweep(); const kept = !!R.rec().wedgeDebug; rc.answer = 'json'; R.at(1); await R.sweep(); return { levels: asked(), kept, cleared: !R.rec().wedgeDebug }; }
+    finally { srv.close(); rc.answer = 'none'; }
+  });
+  const FIRST = copyMM(anchored(MOUNTS_SRC, "    if (v.verdict === 'alive' && (this._wedgeDebug?.has(dkey) || m.wedgeDebug)) { if (await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false)) this._wedgeDebugDrop(m, dkey, { stats: false }); }\n",
+    "    if (v.verdict === 'alive' && (this._wedgeDebug?.delete(dkey) || m.wedgeDebug)) { if (m.wedgeDebug) { delete m.wedgeDebug; this._save(); } await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false); }\n", 'the mark cleared on the reply only'), 'short-first');   // stale-pins: kept — the RED restores the cure's delete-first order
+  const G = await again(MM, 'short-again'), RG = await again(FIRST, 'short-first');
+  ok(G.levels.join() === 'DEBUG,NOTICE,NOTICE' && G.kept && G.cleared && RG.levels.join() === 'DEBUG,NOTICE',
+    `(must) the NOTICE ask unanswered: the mark KEPT (${G.kept}), the next alive verdict asks again and clears it: ${G.levels.join(' → ')}; RED (the delete-first order, in a copy): ${RG.levels.join(' → ')} — left at DEBUG with no mark`);
+  // (a) a daemon raised AT MOST ONCE: after its bound set NOTICE back, a later strike one of the SAME daemon raises nothing
+  const once = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), srv = await sockOf(R), log = path.join(R.D, 'mount-logs', 'od.log'); fs.mkdirSync(path.dirname(log), { recursive: true }); fs.writeFileSync(log, 'started\n');
+    rc.order = []; rc.answer = 'json';
+    try { await R.sweep(); R.mm._probeBackendAccess = async () => 'unknown'; fs.truncateSync(log, 9 * 1024 * 1024); R.at(1); await R.sweep(); R.mm._probeBackendAccess = async () => 'ok'; R.at(1); await R.sweep(); return asked(); }
+    finally { srv.close(); rc.answer = 'none'; }
+  });
+  const RAISE2 = copyMM(anchored(MOUNTS_SRC, ' && !this._wedgeBounded?.has(dkey)) {', ') {', 'raised at most once'), 'short-raise2');
+  const A = await once(MM, 'short-once'), RA = await once(RAISE2, 'short-raise2');
+  ok(A.join() === 'DEBUG,NOTICE' && RA.join() === 'DEBUG,NOTICE,DEBUG', `(a) raised, bounded back to NOTICE, then a later strike one of the same daemon: ${A.join(' → ')}; RED (no «bounded» mark, in a copy): ${RA.join(' → ')} — 8 MiB a raise`);
+  // (b) the DIED daemon's marks leave with it
+  const died = async (M, tag) => quiet(async () => { const R = rig(M, tag); R.rec().wedgeDebug = { at: R.clock.t, size0: 0 }; await R.mm._livenessApply(R.rec(), R.mm.pathOf(R.rec()), { daemonAlive: false, now: R.clock.t }); return !!R.rec().wedgeDebug; });
+  const NODIED = copyMM(anchored(MOUNTS_SRC, "    if (v.teardown && v.verdict === 'died') this._wedgeDebugDrop(m, dkey);", '    // (cut)', 'the died daemon\'s marks'), 'short-nodied');
+  const B = await died(MM, 'short-died'), RB = await died(NODIED, 'short-nodied');
+  ok(B === false && RB === true, `(b) a died daemon's mark dropped where it is forgotten (${B ? 'kept' : 'gone'}); RED (no drop at «died», in a copy): ${RB ? 'kept' : 'gone'}`);
+  // (c) a person's dismissal outlives a hub start: the restore files the park's item as an UPDATE
+  const boot = async (M, tag) => quiet(async () => {
+    const D = fs.mkdtempSync(path.join(ROOT, 'short-fy-' + tag + '-')), u = new UserTodoManager({ dataDir: D, onChange: () => {}, expirySweepMs: 0 }), fy = MP.create({ getUserTodos: () => u });
+    const R = rig(M, 'short-fy-' + tag); R.mm.onPark = (m, info) => fy.park(m, info); R.mm.onUnpark = (m) => fy.unpark(m);
+    await R.sweep(); await R.sweep();
+    const open = () => (u.forSession([MP.ITEM_KEY]) || []).filter((i) => i.status === 'open' && i.action && i.action.type === MP.TYPE);
+    u.setStatus(open()[0].id, 'done', 'user');
+    await R.mm.restore().catch(() => null);
+    return open().length;
+  });
+  const REFILE = copyMM(anchored(MOUNTS_SRC, "        try { this.onPark?.(m, { ...this._parkInfo(m), update: true }); } catch { }", "        try { this.onPark?.(m, this._parkInfo(m)); } catch { }", 'the restore\'s update'), 'short-refile');   // stale-pins: kept — the RED restores the release's re-file
+  const C = await boot(MM, 'live'), RC = await boot(REFILE, 'red');
+  ok(C === 0 && RC === 1, `(c) the park's item dismissed by the person, then a hub start: ${C} re-opened; RED (the restore re-files, in a copy): ${RC}`);
+  // (d) strike one reads the log's size BEFORE the mark and looks at the record again: an Unmount inside that wait leaves no mark
+  const wait = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), srv = await sockOf(R); rc.order = []; rc.answer = 'json';
+    R.mm._mountLogSize = async () => { await R.mm.unmount('od'); return 0; };
+    try { await R.sweep(); return { mark: !!R.rec().wedgeDebug, levels: asked() }; } finally { srv.close(); rc.answer = 'none'; }
+  });
+  const NOLOOK = copyMM(anchored(MOUNTS_SRC, "      if (this._state.mounts.includes(m) && m.desired !== 'unmounted' && `${m.id}:${this._mountGen?.get(m.id) ?? 0}` === dkey) {", '      {', 'the look after the wait'), 'short-nolook');
+  const Dd = await wait(MM, 'short-wait'), RD = await wait(NOLOOK, 'short-nolook');
+  ok(!Dd.mark && Dd.levels.length === 0 && RD.mark && RD.levels.join() === 'DEBUG', `(d) an Unmount inside strike one's wait: no mark, nothing asked (${Dd.levels.join(' → ') || 'nothing'}); RED (no look after the wait, in a copy): marked, ${RD.levels.join(' → ')} on a record the person unmounted`);
+  // (f) THE PAGE words an instant inside the item's DETAIL lines as in its text: the real renderer's line function over the «since» line
+  const { saidLine } = await import(pathToFileURL(path.join(REPO, 'src/lib/user-todos-layout.js')).href);
+  const { stampAt } = await import(pathToFileURL(path.join(REPO, 'src/lib/page-time.js')).href);
+  const first = Date.UTC(2026, 11, 1, 1, 0), it = MP.itemOf({ id: 'od', name: 'OneDrive' }, { provider: 'OneDrive', strikes: 2, n: 9, nextAt: Date.UTC(2026, 11, 1, 6, 5), firstAt: first });
+  const sinceLine = it.i18n.detail.find((l) => l.params && 'since' in l.params), fillT = (k, p) => String(k).replace(/\{(\w+)\}/g, (_, n) => (p && p[n] != null ? p[n] : `{${n}}`));
+  const shown = saidLine(sinceLine, fillT), want = stampAt(first, { now: Date.now(), words: true });
+  ok(typeof shown === 'string' && shown.includes(want) && !/object Object|\{since\}/.test(shown), `(f) the detail's «since» line on the page's own renderer: «${shown.slice(0, 120)}» (the instant worded as the page words its time: «${want}»)`);
 }
 
 report();
