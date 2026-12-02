@@ -1745,7 +1745,7 @@ async function fillVaultElement({
   onBeforeInsert = null,
   frameRoad = false,   // B-5f2e (r5720): `iso` is a FRAME's own (the frame road); the field must sit in THAT frame, by ref
   focusPin = null,   // the vault's focus pin (主开发 r7052 / r7070): {take, release, journalCode} ONLY where the browser's launch recorded the kernel's word
-  pinNow = () => Date.now(),   // r7375 (1): the clock the pin's lease is aged by — the hub's own; a suite holds it
+  pinNow = () => performance.now(),   // r7375 (1) / r7432: the clock the pin's lease is aged by — the hub's MONOTONIC clock (a lease is a length, not an hour: a wall clock set back during a stall would make an aged lease look young); a suite holds it
 } = {}) {
   if (typeof call !== 'function') {
     return { ok: false, code: 'browser_unavailable', error: 'no CDP session is open on the target tab' };
@@ -1999,7 +1999,7 @@ async function fillVaultElement({
         leaseEnds = takeAt + Math.min(PIN_TTL_MS, Number.isInteger(got.ttlMs) && got.ttlMs > 0 ? got.ttlMs : PIN_TTL_MS);   // the kernel's own ttl when shorter
       } else {
         const code = !nodeId ? 'pin_no_node' : !pinTid ? 'pin_no_target' : (got && typeof got.code === 'string' && got.code) || 'pin_failed';
-        if (code === 'pin_unanswered' || code === 'pin_failed') notePinMayStand(pinKeys, pinNow() + PIN_TTL_MS + PIN_MARGIN_MS);   // r7375 (2): it may have been taken
+        if (code === 'pin_unanswered' || code === 'pin_failed') notePinMayStand(pinKeys, pinNow() + PIN_TTL_MS + PIN_MARGIN_MS, pinNow());   // r7375 (2): it may have been taken
         const off = await todaysRoad(code);
         if (off) return off;
       }
@@ -2023,7 +2023,7 @@ async function fillVaultElement({
       lease = null;
       let rel = null;
       try { rel = await pin.release(held); } catch { rel = null; }
-      if (!rel || rel.ok !== true) { pin.journalCode((rel && typeof rel.code === 'string' && rel.code) || 'pin_failed'); notePinMayStand(pinKeys, leaseEnds + PIN_MARGIN_MS); }
+      if (!rel || rel.ok !== true) { pin.journalCode((rel && typeof rel.code === 'string' && rel.code) || 'pin_failed'); notePinMayStand(pinKeys, leaseEnds + PIN_MARGIN_MS, pinNow()); }
       const off = await todaysRoad('pin_aged');
       if (off) return off;
       if (typeof guardBeforeInsert === 'function') {
@@ -2078,7 +2078,7 @@ async function fillVaultElement({
       lease = null;
       let rel = null;
       try { rel = await pin.release(held); } catch { rel = null; }
-      if (!rel || rel.ok !== true) { pin.journalCode((rel && typeof rel.code === 'string' && rel.code) || 'pin_failed'); notePinMayStand(pinKeys, leaseEnds + PIN_MARGIN_MS); }
+      if (!rel || rel.ok !== true) { pin.journalCode((rel && typeof rel.code === 'string' && rel.code) || 'pin_failed'); notePinMayStand(pinKeys, leaseEnds + PIN_MARGIN_MS, pinNow()); }
     }
     try { await evalInWorld(send, ctxId, RESTORE_FRAMES_EXPR); } catch { /* */ }
   }
@@ -2099,7 +2099,8 @@ const PIN_MARGIN_MS = 1000;
 // So a later fill on the tab into ANOTHER node, refused already_pinned, would see today's insert answered focus_moved: that fill waits
 // out this bound ONCE (never past PIN_TTL_MS + PIN_MARGIN_MS), then runs today's road. tab or frame target id → the latest instant
 const pinMayStand = new Map();
-function notePinMayStand(keys, until) {
+function notePinMayStand(keys, until, now) {
+  for (const [k, v] of [...pinMayStand]) if (v <= now) pinMayStand.delete(k);   // r7432: a bound that has passed is dropped (and the map's own bound below)
   for (const k of keys) { pinMayStand.delete(k); pinMayStand.set(k, Math.max(Number(until) || 0, 0)); }
   while (pinMayStand.size > 64) pinMayStand.delete(pinMayStand.keys().next().value);
 }

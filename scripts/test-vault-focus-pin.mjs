@@ -23,6 +23,7 @@
 //   a cut that loses it; §5 ONE insert in each of the nine; §8 the value in no result or error on four more exits
 // r7403 (2): §10 THE REAL-KERNEL ROW's FAST TWIN — its setup (scripts/lib/focus-pin-kernel-setup.mjs) walked on the stand-in, the page's
 //   fields read from its bytes — RED: a page without a field the counts read
+// r7432: §5c the lease aged on the MONOTONIC clock (performance.now held, the wall clock set back an hour) — RED: the wall clock
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -203,6 +204,22 @@ console.log('§5b the lease\'s age at the insert: past the lease less its margin
   ok(red.res && red.res.ok === true && lastInert(red) === 0 && red.said.length === 0, 'RED control: a fill that never ages its lease types under a 2 500 ms old one with nothing written to protect it (the leg above bites)', { said: red.said, inert: lastInert(red) });
 }
 
+// ═══ §5c THE LEASE's CLOCK NEVER GOES BACK (r7432) ════════════════════════
+console.log('§5c the lease is aged on the clock that never goes back (a length, not an hour)');
+{
+  // the fill's own default clock, held through the monotonic clock it reads (performance.now) while the wall clock is SET BACK an hour
+  const heldMono = async (mod) => {
+    const realPerf = performance.now, realDate = Date.now; let t = 7e6;
+    performance.now = () => t;
+    try { return await scene({ mod, afterTake: () => { t += 2000; const back = realDate() - 3600e3; Date.now = () => back; } }); }
+    finally { performance.now = realPerf; Date.now = realDate; }
+  };
+  const o = await heldMono(LF);
+  ok(o.res && o.res.ok === true && o.said.join() === 'pin_aged' && lastInert(o) >= 1 && insertsOf(o) === 1, 'a stall of 2 000 ms on the monotonic clock while the wall clock is set back an hour: the lease is AGED (let go, today\'s road whole, pin_aged, one insert)', { said: o.said, inert: lastInert(o) });
+  const red = await heldMono(lfMutant('  pinNow = () => performance.now(),', '  pinNow = () => Date.now(),', 'wall-clock-age'));
+  ok(red.res && red.res.ok === true && red.said.length === 0 && lastInert(red) === 0, 'RED control: a lease aged on the wall clock looks YOUNG when that clock is set back — the insert under it with nothing written (the leg above bites)', { said: red.said, inert: lastInert(red) });
+}
+
 // ═══ §6 (d) focus_moved ═══════════════════════════════════════════════════
 console.log('§6 (d) focus_moved: nothing was typed, the wipe, never a second insert');
 {
@@ -355,6 +372,6 @@ console.log('§10 the real-kernel row\'s fast twin: its premises read in the pag
   ok(mv.r && mv.r.ok === false && mv.r.code === 'login_form_changed' && /focus moved away/.test(mv.r.error || '') && mv.r.insUncertain === false, 'the fields its moved-focus and type-switch legs read are the fill\'s answer to a kernel\'s focus_moved: ok false, login_form_changed, the moved-focus words, certain', mv.r && { ok: mv.r.ok, code: mv.r.code, error: mv.r.error, insUncertain: mv.r.insUncertain });
 }
 
-for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(row.pass, row.name, row.detail);
+for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 13 })) ok(row.pass, row.name, row.detail);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
