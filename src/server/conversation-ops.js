@@ -222,7 +222,7 @@ function opsOver(getDeps) {
    *  handler's very first refusal carries no reqId); the sink leaves the new session's clients the moment it answers, so
    *  nothing the session prints is ever queued for it. Defined as an arrow (`= async (`) so the spend census counts its
    *  ONE call site (below, under the authorizer), never its definition. */
-  const createHeadless = async (spec, by, birthBy = null) => {
+  const createHeadless = async (spec, by, birthBy = null, { unattended = false } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
     const reqId = 'auto-' + crypto.randomBytes(6).toString('hex');
     let answer = null, settle = null;
     const answered = new Promise((res) => { settle = res; });
@@ -244,7 +244,7 @@ function opsOver(getDeps) {
       },
       on() { }, once() { }, off() { }, removeListener() { }, close() { }, terminate() { }, ping() { },
     };
-    const frame = { type: 'create', ...SPEC.wireOf(spec), cols: 120, rows: 30, reqId, unattended: true };   // B-4373 unit B: a create nobody pressed (ws-create refuses it into a pool whose every account is at its limit)
+    const frame = { type: 'create', ...SPEC.wireOf(spec), cols: 120, rows: 30, reqId, ...(unattended ? { unattended: true } : {}) };   // B-4373 unit B: a create nobody pressed (ws-create refuses it into a pool whose every account is at its limit) — set AFTER the spec's own fields, so no spec unsets it
     let timer = null;
     const ran = Promise.resolve()
       .then(() => D().handleCreate(sink, frame, new Set()))
@@ -275,7 +275,7 @@ function opsOver(getDeps) {
     const g = spendGuard.authorize({ reason: 'automation-open', identity, sessionName: v.spec.name || null });
     if (!g || !g.ok) return refusal('spend_refused', agentSpendWords(g) || 'the spend guard refused', { bucket: (g && g.why) || 'unknown', retryAfter: (g && g.retryAfter) || 0 });
     let r;
-    try { r = await createHeadless(v.spec, b.by, birthBy); }
+    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true }); }   // B-4373 unit C (r7362): an automation key's open — NOBODY PRESSED, named here at its caller
     catch (e) { try { spendGuard.release({ hold: g.hold }); } catch { } throw e; }
     try {
       if (r.ok) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold });
