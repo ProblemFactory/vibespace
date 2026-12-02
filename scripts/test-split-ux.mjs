@@ -944,12 +944,25 @@ else await (async () => {
     await chord(P1, 'PageUp', 33);
     const o3 = (await v2(P1)).order;
     ok(o0[0] === sidA && o1[1] === sidA && o2[2] === sidA && o3[1] === sidA && (await v2(P1)).active === sidA, 'L10 Ctrl+Shift+PageDown moves the active tab one place right (twice more: it stops at the edge), PageUp one place left; the tab stays the active one', S({ o0, o1, o2, o3 }));
-    // CONTROL: a window in no group ⇒ the chord is inert (no move, no toast — the browser keeps it)
+    // CONTROL: a window in no group ⇒ the chord is inert (no move, no toast — the browser keeps it). It stands on its own premise,
+    // proven before the chord (主开发 r7921: one hosted first-try red whose detail could not say which half fell): the window is in no
+    // group and is the active one, and no toast is on the page. The chord is then judged by its own facts: the group's order as it
+    // was, the window manager's move never asked (counted at its door), and no toast in the command's words. Any other toast is
+    // printed, never judged. A premise that did not form is its own line.
     await clearToasts();
     await ev(`const Cw = bySid(${S(sidC)}); wm._detachFromChain(Cw._tabChain, Cw.id); wm.focusWindow(Cw.id); return true;`); await sleep(200);
-    const before10 = (await v2(P1)).order;
-    await chord(P1, 'PageDown', 34);
-    ok(S((await v2(P1)).order) === S(before10) && !(await ev('return !!document.querySelector(".global-toast");')), 'L10 CONTROL: from a window in no group the chord does nothing (inert — no move, no toast)', S(before10));
+    const toastsNow = () => ev('return [...document.querySelectorAll(".global-toast")].map((t) => (t.querySelector(".global-toast-body")?.textContent || t.textContent || "").slice(0, 80));');
+    const pre10 = { ...(await ev(`const Cw = bySid(${S(sidC)}); return { noGroup: !Cw._tabChain, active: wm.activeWindowId === Cw.id };`)), toasts: await toastsNow() };
+    const formed10 = pre10.noGroup === true && pre10.active === true && pre10.toasts.length === 0;
+    ok(formed10, `L10 CONTROL's premise: the window is in no group, it is the active one, no toast is on the page${formed10 ? '' : ' — NOT FORMED'}`, pre10);
+    if (formed10) {
+      const before10 = (await v2(P1)).order;
+      await ev('wm.__l10Moves = 0; wm.__l10Move = wm.moveActiveTab; wm.moveActiveTab = function (...a) { wm.__l10Moves++; return wm.__l10Move.apply(this, a); }; return true;');
+      await chord(P1, 'PageDown', 34);
+      const moves10 = await ev('const n = wm.__l10Moves; wm.moveActiveTab = wm.__l10Move; delete wm.__l10Move; delete wm.__l10Moves; return n;');
+      const after10 = (await v2(P1)).order, said10 = await toastWith('Group two windows first'), toasts10 = await toastsNow();
+      ok(S(after10) === S(before10) && moves10 === 0 && !said10, 'L10 CONTROL: from a window in no group the chord does nothing (inert — no move, no toast)', S({ before10, after10, moves10, toasts10 }));
+    }
 
     // L6 — open a path from a chat: born side by side in THAT chat's chain; the same path again = its tab; tab / window per setting
     await v2scene();
