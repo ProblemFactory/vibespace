@@ -104,6 +104,77 @@ const m3 = readMeta();
 check('meta not streaming after finalize', gateOf(m3) && m3.streaming === false, JSON.stringify(m3 && m3.streaming));
 
 try { sock.destroy(); } catch {}
+
+// ── 主开发 r7736 (lane bl-chat-c): A TRANSPORT WHOSE INPUT IS GONE WHILE IT STILL RUNS. The wrapper's write into it fails (EPIPE); with
+//    no listener on the transport's input that stream error ended the whole wrapper with 1, where its reconnect road was meant. Here
+//    a stand-in transport answers the handshake, then CLOSES its input and lives 1.5 s more; a user turn is written to the wrapper only
+//    once that close is a fact (a marker file, under a counted expiry). The write fails, the wrapper lives, the transport's end takes
+//    the reconnect road, and the turn's line — queued again by the write's own callback — reaches the NEXT transport.
+//    RED: the release's wrapper (no listener on the transport's input) ends 1 on that write, before any reconnect.
+console.log('— a transport whose input is gone while it still runs: the failed write takes the reconnect road, never the wrapper\'s end (r7736) —');
+{
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored } = await import('./scratch.mjs');
+  const REPO = path.join(dir, '..');
+  const epScene = async (wrapperFile, tag) => {
+    const d = fs.mkdtempSync(path.join(tmp, 'epipe-' + tag + '-'));
+    const EP = `
+const fs = require('fs');
+const D = ${JSON.stringify(d)};
+const run = (() => { let n = 0; try { n = fs.readFileSync(D + '/runs', 'utf8').length; } catch {} fs.appendFileSync(D + '/runs', 'x'); return n; })();
+let b = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (x) => {
+  b += x;
+  let i;
+  while ((i = b.indexOf('\\n')) !== -1) {
+    const line = b.slice(0, i); b = b.slice(i + 1);
+    if (!line.trim()) continue;
+    fs.appendFileSync(D + '/in.' + run, line + '\\n');
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.id !== undefined && m.method) {
+      const result = m.method === 'thread/start' ? { thread: { id: 'th-ep-1' } } : {};
+      process.stdout.write(JSON.stringify({ id: m.id, result }) + '\\n');
+      if (run === 0 && m.method === 'thread/start') setTimeout(() => { process.stdin.destroy(); fs.writeFileSync(D + '/closed', '1'); setTimeout(() => process.exit(4), 1500); }, 100);
+    }
+  }
+});
+setInterval(() => {}, 1e3);
+`;
+    const w = spawn(process.execPath, [wrapperFile, path.join(d, 'e.buf'), path.join(d, 'e.meta'), process.execPath, '-e', EP],
+      { env: { ...process.env, VIBESPACE_REMOTE_SID: 'cxtest-epipe-' + tag, CODEX_WEBUI_CWD: '/definitely/not/a/local/path' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    w.stdout.on('data', () => { }); w.stderr.on('data', () => { });
+    const ended = new Promise((r) => w.on('exit', (c) => r(c)));
+    let closed = false;
+    for (let i = 0; i < 150 && !closed; i++) { closed = fs.existsSync(path.join(d, 'closed')); if (!closed) await sleep(100); }   // the close, a FACT (15 s)
+    let delivered = false, code = null;
+    if (closed) {
+      w.stdin.write(JSON.stringify({ type: 'chat-input', text: 'a turn written after the transport closed its input', msgId: 'ep-1' }) + '\n');
+      const t0 = Date.now();
+      while (Date.now() - t0 < 10000) {   // the turn's line at the NEXT transport, or the wrapper's end (a counted expiry: 10 s)
+        try { delivered = /"method":"turn\/start"/.test(fs.readFileSync(path.join(d, 'in.1'), 'utf8')); } catch { }
+        if (delivered || w.exitCode !== null) break;
+        await sleep(100);
+      }
+      code = w.exitCode;
+    }
+    let journal = ''; try { journal = fs.readFileSync(path.join(d, 'codex-chat-wrapper.log'), 'utf8'); } catch { }
+    if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }   // this suite's own wrapper, by its handle
+    let runs = 0; try { runs = fs.readFileSync(path.join(d, 'runs'), 'utf8').length; } catch { }
+    return { closed, delivered, code, runs, said: /transport input: EPIPE — the line is queued for the reconnect/.test(journal), tail: journal.slice(-300) };
+  };
+  const wsrc = fs.readFileSync(WRAPPER, 'utf8');
+  const RELEASE = mutantCopies('codex-epipe', REPO).write('data/bin/codex-chat-wrapper.js', anchored(wsrc, "  child.stdin.on('error', () => { });\n", '', 'the transport input without its listener'), 'no-input-listener');
+  const [ep, epR] = await Promise.all([epScene(WRAPPER, 'real'), epScene(RELEASE, 'red')]);
+  if (!ep.closed) check('NOT FORMED: the stand-in transport never answered the handshake and closed its input (15 s)', false, ep.tail);
+  else {
+    check(`the write into a transport whose input is gone does not end the wrapper (it lived: code ${ep.code}), and says so in its journal`, ep.code === null && ep.said, ep.tail);
+    check(`…the transport's end took the reconnect road (${ep.runs} runs) and the turn's line, queued again by the failed write, reached the NEXT transport`, ep.runs >= 2 && ep.delivered, JSON.stringify(ep));
+  }
+  if (!epR.closed) check('NOT FORMED (the red): its stand-in never closed its input', false, epR.tail);
+  else check(`RED: the release's wrapper (no listener on the transport's input) ENDS ${epR.code} on that write, before any reconnect (${epR.runs} run)`, epR.code === 1 && !epR.delivered && epR.runs === 1, JSON.stringify(epR));
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED`); process.exit(1); }
 console.log('\nall codex-remote-wrapper tests passed');

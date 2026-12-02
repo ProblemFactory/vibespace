@@ -577,7 +577,19 @@ function send(payload) {
     if (REMOTE_SID && !shuttingDown && outQueue.length < 200) outQueue.push(line);
     return;
   }
-  child.stdin.write(`${line}\n`);
+  writeLine(line);
+}
+/** ONE line into the transport (主开发 r7736). Its write's ERROR — a transport gone before or while the line went (EPIPE) — is never the
+ *  wrapper's end: remote, the line goes back to the queue the reconnect flushes (the road a pipe found down already takes); local, the
+ *  child's exit, which follows, says it as before. (The transport's input carries an error listener from its spawn, startChild: an
+ *  input stream's error with no listener ended the whole wrapper with 1, before its reconnect.) */
+function writeLine(line) {
+  child.stdin.write(`${line}\n`, (err) => {
+    if (!err) return;
+    const requeue = REMOTE_SID && !shuttingDown && outQueue.length < 200;
+    log(`transport input: ${(err && (err.code || err.message)) || err} — ${requeue ? 'the line is queued for the reconnect' : 'left to the child\'s exit'}`);
+    if (requeue) outQueue.push(line);
+  });
 }
 
 // the reset-credit consume's per-try answer budget (a suite shortens it to
@@ -3666,6 +3678,9 @@ function startChild() {
     if (REMOTE_SID && !shuttingDown) { scheduleReconnect(); return; }
     process.exit(1);
   }
+  // 主开发 r7736: the transport's input has an error listener from its spawn — a write that meets a transport already gone is said by
+  // the write's own callback (writeLine) and takes the reconnect road; with no listener that stream error ended the wrapper with 1
+  child.stdin.on('error', () => { });
 
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
@@ -3728,7 +3743,7 @@ function startChild() {
   // Flush JSON-RPC lines queued while the pipe was down
   if (outQueue.length && child.stdin.writable) {
     log(`flushing ${outQueue.length} queued outbound line(s)`);
-    for (const l of outQueue.splice(0, outQueue.length)) child.stdin.write(l + '\n');
+    for (const l of outQueue.splice(0, outQueue.length)) writeLine(l);
   }
 }
 
