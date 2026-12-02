@@ -582,7 +582,8 @@ console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'
 {
   const VP = require('../src/server/browser-viewport.js');
   const { WebSocketServer } = require('ws');
-  const TID = T(0x4de8);
+  // each run its OWN tab (the runs go side by side in one module, whose claims are held per tab: one shared id mixed their claims)
+  const TID2 = T(0x4de8), TIDB = T(0x4de9), TIDP = T(0x4dea);
   // THE STAND-IN PAGE (a plant in Chrome's own shape): a tab whose screencast draws nothing unless `paint` runs; each
   // Page.captureScreenshot — on ANY socket of the page — answers its picture (BBBB) and makes the tab produce ONE frame (CCCC) for
   // EVERY socket that started a screencast of it, unless `frameless` is above 0 (a capture answered by no frame: a still visible tab, a
@@ -619,15 +620,15 @@ console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'
   // (captureTarget); at 750 ms the first page leaves — the second page's watch alone to 1000 ms
   const twoPages = async (mod) => {
     const s = await standIn(); const A = side(), B = side();
-    const wa = await mod.watchTarget(s.cdp, TID, hooks(A)); await sleep(250);
-    const wb = await mod.watchTarget(s.cdp, TID, hooks(B)); await sleep(250);
-    const bridgePic = await mod.captureTarget(s.cdp, TID, { timeoutMs: 2000 }); await sleep(250);
+    const wa = await mod.watchTarget(s.cdp, TID2, hooks(A)); await sleep(250);
+    const wb = await mod.watchTarget(s.cdp, TID2, hooks(B)); await sleep(250);
+    const bridgePic = await mod.captureTarget(s.cdp, TID2, { timeoutMs: 2000 }); await sleep(250);
     const bBefore = { polled: B.polled, modes: B.modes.length };
     A.paints = wa && wa.ok ? wa.paints() : null; if (wa && wa.ok) wa.close();
-    const watchesAfterA = mod.watchesOf(TID); await sleep(250);
+    const watchesAfterA = mod.watchesOf(TID2); await sleep(250);
     const bAlone = { polled: B.polled - bBefore.polled, modes: B.modes.slice(bBefore.modes) };
     B.paints = wb && wb.ok ? wb.paints() : null; if (wb && wb.ok) wb.close();
-    const afterB = { watches: mod.watchesOf(TID), claims: mod.capturesOf(TID) };
+    const afterB = { watches: mod.watchesOf(TID2), claims: mod.capturesOf(TID2) };
     await s.close();
     return { ok: !!(wa && wa.ok && wb && wb.ok), first: A, second: B, bridgePic: !!(bridgePic && bridgePic.ok), bAlone, watchesAfterA, afterB, captures: s.seen.captures };
   };
@@ -636,12 +637,12 @@ console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'
   // (the paints the stand-in sent before the watch said «screencast» are counted)
   const bound = async (mod) => {
     const s = await standIn(); const W = side(); let paintsAtFlip = null;
-    const w = await mod.watchTarget(s.cdp, TID, { ...hooks(W), onMode: (m) => { W.modes.push(m); if (m === 'screencast' && paintsAtFlip === null) paintsAtFlip = s.seen.paintsSent; } });
+    const w = await mod.watchTarget(s.cdp, TIDB, { ...hooks(W), onMode: (m) => { W.modes.push(m); if (m === 'screencast' && paintsAtFlip === null) paintsAtFlip = s.seen.paintsSent; } });
     await sleep(250); s.seen.frameless = 4;
     for (let i = 0; i < 40 && s.seen.frameless > 0; i++) await sleep(25);
     const framelessDone = s.seen.frameless === 0;
     await sleep(WIN.CAPTURE_FRAME_MS + 50);
-    const claimsBeforePaint = mod.capturesOf(TID);
+    const claimsBeforePaint = mod.capturesOf(TIDB);
     s.paintOn();
     for (let i = 0; i < 40 && paintsAtFlip === null; i++) await sleep(25);
     const paints = w && w.ok ? w.paints() : null; if (w && w.ok) w.close();
@@ -653,8 +654,8 @@ console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'
   const shown = async (mod) => {
     const s = await standIn(); const W = side();
     s.paintOn();
-    const w = await mod.watchTarget(s.cdp, TID, hooks(W)); await sleep(200);
-    const pic = await mod.captureTarget(s.cdp, TID, { timeoutMs: 2000 }); await sleep(150);
+    const w = await mod.watchTarget(s.cdp, TIDP, hooks(W)); await sleep(200);
+    const pic = await mod.captureTarget(s.cdp, TIDP, { timeoutMs: 2000 }); await sleep(150);
     s.paintOff(); await sleep(120);
     const sent = s.seen.sent, got = W.shown.length;
     if (w && w.ok) w.close();
