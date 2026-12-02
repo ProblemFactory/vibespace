@@ -3650,17 +3650,57 @@ export function writeBuildStamp(cwd, { before = null } = {}) {
 // built (npm writes a debug log on every run: in a tree that does not ignore it, an in-place run would leave its tree
 // dirty and earn no green marker — the box claim's test-ci-heavy-launch control found it), removed after a green build,
 // kept and named after a red one; the update check (it stamps ~/.npm) is off. The box claim's stand-in home holds this.
-export function runBuild({ cwd = repo, log = console.log, reuse = false, env = GIT_ENV } = {}) {   // env: a suite's scratch build hands its own (its compile cache under its own root)
+export const BUILD_TIMEOUT_MS = 600000;
+// ONE PREPARATION AND ONE ENDING for the build's two roads (runBuild: spawnSync; runBuildAsync: a child the run awaits — r7553)
+function buildPrep({ cwd, log, reuse }) {
   if (reuse) {
     const why = buildStampWhy(cwd);
-    if (!why) { log(`  ✓ npm run build — SKIPPED: this tree is built at ${shortSha(gitIn(cwd, ['rev-parse', 'HEAD']))} (its build stamp matches the commit, tree, node, dependencies and every output)`); return { ok: true, ms: 0, reused: true }; }
+    if (!why) { log(`  ✓ npm run build — SKIPPED: this tree is built at ${shortSha(gitIn(cwd, ['rev-parse', 'HEAD']))} (its build stamp matches the commit, tree, node, dependencies and every output)`); return { skip: { ok: true, ms: 0, reused: true } }; }
     log(`  · npm run build: ${why}`);
   }
   const before = reuse ? buildTreeOf(cwd) : null;   // a stamp names the tree the build STARTED from — only if it did not move
   const t = Date.now();
   fs.mkdirSync(WORK_ROOT, { recursive: true });
   const npmDir = fs.mkdtempSync(path.join(WORK_ROOT, 'npm-'));   // /tmp/vs-work (scratch.mjs): never os.tmpdir(), which a TMPDIR may put inside a home
-  const r = spawnSync('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: 600000, encoding: 'utf-8', env: { ...env, npm_config_logs_dir: path.join(npmDir, 'logs'), npm_config_cache: path.join(npmDir, 'cache'), npm_config_update_notifier: 'false' } });
+  return { before, t, npmDir };
+}
+const buildEnvOf = (env, npmDir) => ({ ...env, npm_config_logs_dir: path.join(npmDir, 'logs'), npm_config_cache: path.join(npmDir, 'cache'), npm_config_update_notifier: 'false' });
+export function runBuild({ cwd = repo, log = console.log, reuse = false, env = GIT_ENV } = {}) {   // env: a suite's scratch build hands its own (its compile cache under its own root)
+  const prep = buildPrep({ cwd, log, reuse });
+  if (prep.skip) return prep.skip;
+  const r = spawnSync('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: BUILD_TIMEOUT_MS, encoding: 'utf-8', env: buildEnvOf(env, prep.npmDir) });
+  return buildEnd(r, { cwd, log, reuse, ...prep });
+}
+/** THE HEAVY RUN's BUILD AS AN ASYNC CHILD (主开发 r7543 / r7553, lane bl-ci — test-ci-heavy-launch's first-try red at the .429 proof).
+ *  Node runs a signal handler only on an event-loop turn, never inside spawnSync: a SIGTERM that landed before the build's npm was
+ *  born reached no npm, and the handler waited the WHOLE BUILD while the superseded run held the machine lock, its checkout and its
+ *  registration — and the 30 s forced exit could not fire (its timer is armed by that same handler). Here the build is a child the
+ *  run awaits, held in the run's own `inflight` set from its spawn: a pending signal's handler runs at the wait's first turn and ends
+ *  it with the suites in flight (the same handle and signal as theirs — no new target, no lookup, no process walk). The same
+ *  command, cwd, env, bound and stamp rules as runBuild; its own bound ends its own child (SIGTERM, as spawnSync's timeout does). */
+export function runBuildAsync({ cwd = repo, log = console.log, reuse = false, env = GIT_ENV, inflight = null, timeoutMs = BUILD_TIMEOUT_MS, spawnImpl = spawn } = {}) {
+  const prep = buildPrep({ cwd, log, reuse });
+  if (prep.skip) return Promise.resolve(prep.skip);
+  return new Promise((resolve) => {
+    let child;
+    try { child = spawnImpl('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: buildEnvOf(env, prep.npmDir) }); }
+    catch (e) { resolve(buildEnd({ status: null, signal: null, error: e, stdout: '', stderr: String((e && e.message) || e) }, { cwd, log, reuse, ...prep })); return; }
+    if (inflight) inflight.add(child);
+    let stdout = '', stderr = '', timedOut = false, done = false;
+    child.stdout.on('data', (d) => { stdout = (stdout + d).slice(-262144); });
+    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-262144); });
+    const timer = setTimeout(() => { timedOut = true; try { child.kill('SIGTERM'); } catch { } }, timeoutMs);
+    const end = (status, signal, error) => {
+      if (done) return; done = true; clearTimeout(timer); if (inflight) inflight.delete(child);
+      resolve(buildEnd({ status, signal, error: timedOut ? { code: 'ETIMEDOUT' } : error, stdout, stderr }, { cwd, log, reuse, ...prep }));
+    };
+    child.on('error', (e) => end(null, null, e));
+    child.on('close', (code, signal) => end(code, signal, null));
+    // the build's own exit ends the wait even when a grandchild still holds its pipes (a script that does not pass the signal on)
+    child.on('exit', (code, signal) => { setTimeout(() => end(code, signal, null), 250).unref(); });
+  });
+}
+function buildEnd(r, { cwd, log, reuse, before, t, npmDir }) {
   const ms = Date.now() - t;
   if (r.status === 0) { try { fs.rmSync(npmDir, { recursive: true, force: true }); } catch { } if (reuse) writeBuildStamp(cwd, { before }); log(`  ✓ npm run build (${ms}ms)`); return { ok: true, ms }; }   // a stamp only where one will be asked
   try { const p = buildStampPathOf(cwd); if (p) fs.unlinkSync(p); } catch { }
@@ -6405,7 +6445,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     // first, so the handler runs and the question sees it: no build for a run that is over, and `finally` removes the checkout at once.
     await loopTurn();
     let abandonedWhy = abandoned();
-    const build = abandonedWhy ? { ok: false } : noteChildResult(runBuild({ cwd: runRoot, reuse: !isolate }));   // a built IN-PLACE tree is not rebuilt (THE BUILD STAMP); an --isolate checkout is fresh: no stamp asked, nothing hashed
+    const build = abandonedWhy ? { ok: false } : noteChildResult(await runBuildAsync({ cwd: runRoot, reuse: !isolate, inflight }));   // r7553: an async child held in `inflight` (a signal ends it; the 30 s bound can fire) · a built IN-PLACE tree is not rebuilt (THE BUILD STAMP); an --isolate checkout is fresh: no stamp asked, nothing hashed
     const failed = [], flaky = [], timings = [], absent = [], selfSkipped = [], skippedLegs = []; // skippedLegs: B-4829, the greens that skipped a leg (selfSkipped: B-479e, the ones that ran nothing)
     let laneN = 0, serialNames = [];
     const dirPace = dirSweepPacer();

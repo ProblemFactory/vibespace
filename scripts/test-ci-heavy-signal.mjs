@@ -9,12 +9,15 @@
 // THE WINDOWS ARE PLACED, never loaded: a copy of ci.mjs in a STUB repository (ci-gate-kit's shape: the real module, a stub heavy suite)
 // stalls where an env-named file says (it writes <file>.in on entry; each scene says the stall was reached):
 //   VS_SIG_STALL_PRE   right after the scratch checkout is made (`wt = addScratchWorktree(sha, 'heavy')`) — before the question;
-//   VS_SIG_STALL_BUILD inside runBuild, right before its spawnSync — after the pre-build question, at the build's own start.
+//   VS_SIG_STALL_BUILD at the build's own start — right before runBuildAsync's spawn (the heavy run's road since r7553) and right
+//                      before runBuild's spawnSync (the red arms' road) — after the pre-build question, its child not yet born.
 // The stub's build appends to a file and holds 3 s; its one suite appends to another and holds 3 s.
 //   ①② THE WINDOW BEFORE THE BUILD: SIGTERM in the stall — the cure builds NOTHING and the checkout is gone at once; RED CONTROL
 //       (the loop turn before the pre-build question cut): the build RUNS after the signal and the checkout outlives the cure's bound.
-//   ③④ THE BUILD'S OWN START: SIGTERM in the stall — the cure starts NO suite after the build; RED CONTROL (the loop turn before the
-//       post-build question cut): a lane starts the suite and the signal kills it («✗ test-eml FAILED»).
+//   ③④ THE BUILD'S OWN START: SIGTERM in the stall — the cure (r7553: the build an async child in `inflight`) ENDS THE BUILD and the
+//       checkout goes inside the bound, no suite after; ③b RED CONTROL (the build in spawnSync, today's form — the .429 proof's red
+//       of test-ci-heavy-launch (1b)): the stand-in's whole build is waited; ④ RED CONTROL (the sync build and the post-build loop
+//       turn cut): a lane starts the suite and the signal kills it («✗ test-eml FAILED»).
 //   ⑤ THE CHECKOUT IS GONE ON THE THREE EXIT ROADS (r1427): a signal before the build (①), during it, after it — gone, unregistered,
 //       the lock released, no verdict.
 //   ⑥ the wiring: one loopTurn before each question, nothing else of heavyGate's order moved.
@@ -42,14 +45,20 @@ for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15]]) process.once(sig, () =>
 const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf8');
 const stallOn = (env) => `{ const f = process.env.${env}; if (f && fs.existsSync(f)) { try { fs.writeFileSync(f + '.in', String(process.pid)); } catch { } while (fs.existsSync(f)) sleepSync(20); } }`;
 const WT_LINE = "      wt = addScratchWorktree(sha, 'heavy');\n";
-const BUILD_SPAWN = "  const r = spawnSync('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: 600000, encoding: 'utf-8', env: { ...env, npm_config_logs_dir: path.join(npmDir, 'logs'), npm_config_cache: path.join(npmDir, 'cache'), npm_config_update_notifier: 'false' } });\n";   // B-ba47 pick B: the build's npm writes its logs and cache in the run's own folders
+const BUILD_SPAWN = "  const r = spawnSync('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: BUILD_TIMEOUT_MS, encoding: 'utf-8', env: buildEnvOf(env, prep.npmDir) });\n";   // runBuild (the sync road: the red arms)
+const BUILD_SPAWN_ASYNC = "    try { child = spawnImpl('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: buildEnvOf(env, prep.npmDir) }); }\n";   // runBuildAsync (r7553: the heavy run's road)
+const ASYNC_CALL = ['noteChildResult(await runBuildAsync({ cwd: runRoot, reuse: !isolate, inflight }))', 'noteChildResult(runBuild({ cwd: runRoot, reuse: !isolate }))'];   // the heavy run's build call → today's sync form
 const PRE_TURN = '    await loopTurn();\n    let abandonedWhy = abandoned();\n';
 const POST_TURN = '    if (!abandonedWhy) await loopTurn();\n';
-const planted = (src, tag) => anchored(anchored(src, WT_LINE, WT_LINE + '      ' + stallOn('VS_SIG_STALL_PRE') + '   // PLANTED: the window before the build\n', tag + ': pre'),
-  BUILD_SPAWN, '  ' + stallOn('VS_SIG_STALL_BUILD') + '   // PLANTED: the build\'s own start\n' + BUILD_SPAWN, tag + ': build');
+const planted = (src, tag) => anchored(anchored(anchored(src, WT_LINE, WT_LINE + '      ' + stallOn('VS_SIG_STALL_PRE') + '   // PLANTED: the window before the build\n', tag + ': pre'),
+  BUILD_SPAWN, '  ' + stallOn('VS_SIG_STALL_BUILD') + '   // PLANTED: the build\'s own start (sync road)\n' + BUILD_SPAWN, tag + ': build'),
+  BUILD_SPAWN_ASYNC, '    ' + stallOn('VS_SIG_STALL_BUILD') + '   // PLANTED: the build\'s own start (async road)\n' + BUILD_SPAWN_ASYNC, tag + ': build async');
 const CURE = planted(SRC, 'the cure');
 const NO_PRE = planted(anchored(SRC, PRE_TURN, '    let abandonedWhy = abandoned();\n', 'no pre turn'), 'no pre turn');
-const NO_POST = planted(anchored(SRC, POST_TURN, '', 'no post turn'), 'no post turn');
+// r7553: today's sync build (spawnSync) — a SIGTERM at the build's own start waits the stand-in's whole build
+const SYNC_BUILD = planted(anchored(SRC, ASYNC_CALL[0], ASYNC_CALL[1], 'sync build'), 'sync build');
+// the 11-21 control: the sync build AND the post-build turn cut — a lane starts the suite (the async build's own await would see it)
+const NO_POST = planted(anchored(anchored(SRC, ASYNC_CALL[0], ASYNC_CALL[1], 'sync build for no post turn'), POST_TURN, '', 'no post turn'), 'no post turn');
 
 // ── a stub repository: the module, its siblings, a build and a suite that say when they run ──
 const STUB_SLICE = 'test-eml';   // a name the table puts in the HEAVY tier (ci-gate-kit's stub)
@@ -169,9 +178,9 @@ console.log('⓪ the stub repository: ci.mjs and its whole static closure');
 }
 
 console.log('the scenes, side by side (each stall or step said when reached):');
-const [preCure, preCtl, startCure, startCtl, during, after] = await Promise.all([
+const [preCure, preCtl, startCure, startCtl, startSync, during, after] = await Promise.all([
   stalled(CURE, 'pre-cure', 'VS_SIG_STALL_PRE'), stalled(NO_PRE, 'pre-no-turn', 'VS_SIG_STALL_PRE'),
-  stalled(CURE, 'start-cure', 'VS_SIG_STALL_BUILD'), stalled(NO_POST, 'start-no-turn', 'VS_SIG_STALL_BUILD'),
+  stalled(CURE, 'start-cure', 'VS_SIG_STALL_BUILD'), stalled(NO_POST, 'start-no-turn', 'VS_SIG_STALL_BUILD'), stalled(SYNC_BUILD, 'start-sync-build', 'VS_SIG_STALL_BUILD'),
   road('during-build', 'build'), road('after-build', 'suite'),
 ]);
 const brief = (r) => ({ ...r, out: r.out.split('\n').filter((l) => /stopping|✗|FAILED|build|VERDICT|ABORT/.test(l)).slice(0, 8) });
@@ -189,21 +198,38 @@ judged(preCtl, madeStall(preCtl), preCtl.built && (preCtl.goneMs === null || pre
   `② RED CONTROL (the loop turn before the pre-build question cut, as released): the build RUNS after the signal and the checkout outlives ${BOUND} ms (${preCtl.goneMs === null ? 'not gone in 8 s' : preCtl.goneMs + ' ms'}) — the leg's red, made at will`, brief(preCtl));
 
 console.log('③④ the build\'s own start');
-for (const s of [startCure, startCtl]) ok(madeStall(s, true), `${s.tag}: the scene was made — the gate stalled inside runBuild before its spawn, was SIGTERMed there, and the build (spawned after the signal) ran${madeStall(s, true) ? '' : notMade(s)}`, brief(s));
-judged(startCure, madeStall(startCure, true), !startCure.suiteRan && !/✗ test-eml FAILED/.test(startCure.out) && startCure.goneMs !== null && startCure.unregistered && startCure.lockGone && startCure.verdict.length === 0,
-  '③ THE CURE: one whole loop turn before the post-build question — NO lane starts a suite for a run that is over; the checkout gone, unregistered, the lock released, no verdict', brief(startCure));
+ok(madeStall(startCure), `${startCure.tag}: the scene was made — the gate stalled at the build's own start (before its child is born), was SIGTERMed there${madeStall(startCure) ? '' : notMade(startCure)}`, brief(startCure));
+for (const s of [startCtl, startSync]) ok(madeStall(s, true), `${s.tag}: the scene was made — the gate stalled inside runBuild before its spawnSync, was SIGTERMed there, and the build (spawned after the signal) ran${madeStall(s, true) ? '' : notMade(s)}`, brief(s));
+// r7553 (the .429 proof's first-try red of test-ci-heavy-launch (1b)): the build is an ASYNC child in the run's `inflight` — the queued
+// signal's handler runs at the wait's first turn and ends it: the checkout and the lock go inside the bound, though the stand-in build holds 3 s
+judged(startCure, madeStall(startCure), !startCure.suiteRan && !/✗ test-eml FAILED/.test(startCure.out) && startCure.goneMs !== null && startCure.goneMs < BOUND && startCure.unregistered && startCure.lockGone && startCure.verdict.length === 0,
+  `③ THE CURE: a SIGTERM at the build's own start (its child not yet born) ends the build itself — the checkout gone in ${startCure.goneMs} ms (< ${BOUND}; the stand-in holds 3 s), unregistered, the lock released, NO lane starts a suite, no verdict`, brief(startCure));
+judged(startSync, madeStall(startSync, true), startSync.built && (startSync.goneMs === null || startSync.goneMs >= BOUND) && !startSync.suiteRan,
+  `③b RED CONTROL (the build in spawnSync, today's form): the same signal waits the stand-in's whole build — the checkout outlives ${BOUND} ms (${startSync.goneMs === null ? 'not gone in 8 s' : startSync.goneMs + ' ms'}): the .429 proof's red, made at will`, brief(startSync));
 judged(startCtl, madeStall(startCtl, true), /✗ test-eml FAILED/.test(startCtl.out) || startCtl.suiteRan,
-  '④ RED CONTROL (the loop turn before the post-build question cut, as released): a lane STARTS the suite after the build and the signal kills it — «✗ test-eml FAILED»', brief(startCtl));
+  '④ RED CONTROL (the build in spawnSync AND the loop turn before the post-build question cut, as released on 11-21): a lane STARTS the suite after the build and the signal kills it — «✗ test-eml FAILED»', brief(startCtl));
 
 console.log('⑤ the checkout is gone on the three exit roads');
 for (const s of [during, after]) judged(s, s.reached && s.wt, s.goneMs !== null && s.goneMs < BOUND + 3000 && s.unregistered && s.lockGone && s.verdict.length === 0,
   `${s.tag}: a SIGTERM while the ${s.tag === 'during-build' ? 'build' : 'suite'} runs — the checkout gone in ${s.goneMs} ms, unregistered, the lock released, no verdict`, brief(s));
 ok(!!preCure.goneMs, '…and before the build: ① above');
 
+console.log('⑦ the build\'s async road on its own (r7553)');
+{
+  const { runBuildAsync } = await import('./ci.mjs');
+  const fakeNpm = (script) => (cmd, args, opts) => spawn(process.execPath, ['-e', script], opts);   // a stand-in for npm: the same options
+  const cwd = mktmp('sig-build'), inflight = new Set();   // a folder of its own: a failed build's stamp removal never reaches a real tree
+  const p1 = runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm('setTimeout(() => {}, 300)') });
+  const seen = inflight.size, r1 = await p1;
+  ok(seen === 1 && inflight.size === 0 && r1.ok === true, '⑦ the build is held in the run\'s own inflight while it runs and leaves it at its end (a 300 ms stand-in, green)', { seen, after: inflight.size, r1 });
+  const t0 = Date.now(), r2 = await runBuildAsync({ cwd, log: () => {}, inflight, timeoutMs: 300, spawnImpl: fakeNpm('setTimeout(() => {}, 20000)') });
+  ok(r2.ok === false && inflight.size === 0 && Date.now() - t0 < 5000, '⑦ its own bound ends its own child (the SIGTERM spawnSync\'s timeout sends) — not green, out of inflight, far inside the stand-in\'s 20 s', { r2, ms: Date.now() - t0 });
+}
+
 console.log('⑥ the wiring');
 {
   const hg = SRC.slice(SRC.indexOf('async function heavyGate('), SRC.indexOf('\n}\n', SRC.indexOf('async function heavyGate(')));
-  const preAt = hg.indexOf(PRE_TURN), buildAt = hg.indexOf('noteChildResult(runBuild('), postAt = hg.indexOf(POST_TURN), askAt = hg.indexOf('abandonedWhy = abandonedWhy || abandoned();'), laneAt = hg.indexOf('const laneWorker = async');
+  const preAt = hg.indexOf(PRE_TURN), buildAt = hg.indexOf('noteChildResult(await runBuildAsync('), postAt = hg.indexOf(POST_TURN), askAt = hg.indexOf('abandonedWhy = abandonedWhy || abandoned();'), laneAt = hg.indexOf('const laneWorker = async');
   ok(/export const loopTurn = \(\) => new Promise\(\(res\) => setImmediate\(\(\) => setImmediate\(res\)\)\);/.test(SRC) && (hg.match(/await loopTurn\(\)/g) || []).length === 2,
     'ONE helper, loopTurn (two check phases: a whole poll phase between them), awaited twice in heavyGate');
   ok(preAt > 0 && preAt < buildAt && buildAt < postAt && postAt < askAt && askAt < laneAt,
