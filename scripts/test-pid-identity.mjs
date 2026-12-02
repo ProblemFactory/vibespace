@@ -209,6 +209,17 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   const cRel = await serveCase(() => ({}), OC.createServeLocator);
   ok(cRel.sent.length === 1, `CONTROL: the release's birth-less rung signals that serve (${cRel.sent.length} signal) — RED`);
 }
+// ── r7403 (2) THE FAST TWIN OF test-pid-identity-procs' SETUP: that heavy suite runs rarely, so the premises its real-process legs stand
+//    on are read HERE at every gate — the ssh kill template found by its own reading, the sweep's printed words, the keeper's fields
+{
+  const wsSrcT = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+  const tmT = /execFile\('ssh', \[\.\.\.hosts\.sshArgs\(h\), '--',\n([\s\S]*?)\],\n\s*\{ env: hosts\.sshEnv\(\), timeout: 15000 \}/.exec(wsSrcT);   // the heavy suite's own reading
+  const sshKillT = tmT ? new Function('PI', 'sshSidSafe', 'data', 'return ' + tmT[1].trim())(PI, 'sid-x', { sessionId: 'sid-x' }) : '';
+  ok(!!tmT && sshKillT.startsWith('vs_same_proc() {') && /vs_same_proc "\$P" "\$T"/.test(sshKillT) && sshKillT.includes('kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"'), 'FAST TWIN (r7403): the ssh kill template test-pid-identity-procs runs is found by its own reading, embeds the sh twin, compares before its signals and says UNPROVEN for a birthless record');
+  const legsT = require(path.join(REPO, 'src/writer-sweep.js')).sweepSharedLegs();
+  ok(/SWEPT:/.test(legsT) && /REFUSED:/.test(legsT) && legsT.includes('kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"') && /\$RID/.test(legsT), 'FAST TWIN (r7403): the writer sweep\'s shared legs the heavy suite runs over a local sh print SWEPT / REFUSED / UNPROVEN and read $RID (the plant\'s line is the one its legacy control replaces)');
+  ok(['childStart', 'keeperStart', 'bootId', 'VIBESPACE_KEEPER_DIR', "mode === 'stop'", 'legacy pid record, cmdline-only'].every((w) => keeperSrc.includes(w)), 'FAST TWIN (r7403): the keeper records childStart / keeperStart / bootId, reads VIBESPACE_KEEPER_DIR, has its stop and says its legacy line — the fields and words the heavy suite\'s keeper legs read');
+}
 // ── the writer sweep's parse and refusal words (in-process; the two sh kills that print them are in test-pid-identity-procs)
 {
   const WS = require(path.join(REPO, 'src/writer-sweep.js'));
