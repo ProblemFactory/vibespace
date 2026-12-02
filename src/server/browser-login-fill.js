@@ -1745,6 +1745,7 @@ async function fillVaultElement({
   onBeforeInsert = null,
   frameRoad = false,   // B-5f2e (r5720): `iso` is a FRAME's own (the frame road); the field must sit in THAT frame, by ref
   focusPin = null,   // the vault's focus pin (主开发 r7052 / r7070): {take, release, journalCode} ONLY where the browser's launch recorded the kernel's word
+  pinNow = () => Date.now(),   // r7375 (1): the clock the pin's lease is aged by — the hub's own; a suite holds it
 } = {}) {
   if (typeof call !== 'function') {
     return { ok: false, code: 'browser_unavailable', error: 'no CDP session is open on the target tab' };
@@ -1858,6 +1859,8 @@ async function fillVaultElement({
   value = '';
   const pin = focusPin && typeof focusPin.take === 'function' && typeof focusPin.release === 'function' && typeof focusPin.journalCode === 'function' ? focusPin : null;
   let lease = null;   // the pin's lease while it stands: let go in the finally below, on every exit (r7052 (4))
+  let leaseEnds = 0;   // r7375 (1): the instant the kernel lets it go at the latest — aged from before the take was sent
+  const pinKeys = [String(targetId || ''), String((preOpenedIso && preOpenedIso.targetId) || '')].filter(Boolean);   // the tab (and a frame's own target)
 
   try {
     const elig = await evalInWorld(send, ctxId, verifyTargetNodeExpr(slot, secret));
@@ -1939,6 +1942,37 @@ async function fillVaultElement({
       }
     }
 
+    // ANY answer that is not «ok with a lease», and a lease too old at the insert (r7375 (1)): TODAY's ROAD WHOLE in this same fill — its
+    // arming with its writes, its guard again — said by the code only (r7052 (3)) → null to go on, or the fill's answer to return.
+    // r7375 (2): refused already_pinned while a pin this hub could not let go may stand: wait out its bound ONCE, then today's road
+    const todaysRoad = async (code) => {
+      pin.journalCode(code);
+      pinnedArm = false;
+      if (code === 'already_pinned') {
+        const until = Math.max(0, ...pinKeys.map((k) => pinMayStand.get(k) || 0));
+        const wait = Math.min(PIN_TTL_MS + PIN_MARGIN_MS, until - pinNow());
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        for (const k of pinKeys) pinMayStand.delete(k);
+      }
+      try { await evalInWorld(send, ctxId, RESTORE_FRAMES_EXPR); } catch { /* */ }
+      const prep2 = await evalInWorld(send, ctxId, armAndPrepareTargetExpr(slot, secret, frameRoad === 'tab-process'), { awaitPromise: true });
+      if (!prep2 || !prep2.ok) {
+        val = '';
+        await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
+        const code2 = (prep2 && prep2.code) || 'login_form_changed';
+        return { ok: false, code: code2, error: (prep2 && prep2.error) || `could not prepare target ${targetStr} (${code2})`, attemptedInsert: false, contextId: ctxId };
+      }
+      if (typeof guardBeforeInsert === 'function') {
+        const g1b = guardBeforeInsert({ targetId: iso.targetId, origin: iso.origin, url: iso.url, contextId: ctxId, stage: 'after-prep' });
+        if (g1b && !g1b.ok) {
+          val = '';
+          await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
+          return { code: 'login_phishing', error: 'the tab navigated away before typing — nothing was filled', ...g1b, attemptedInsert: false, contextId: ctxId };
+        }
+      }
+      return null;
+    };
+
     if (pinnedArm) {
       // THE PIN, right before the one insert: the target's own node id (the ref road holds it; the selector road reads the isolated
       // world's target as an object, then DOM.describeNode — neither writes to the page), then the take. «ok with a lease» — the insert
@@ -1956,28 +1990,18 @@ async function fillVaultElement({
         }
       }
       const pinTid = String(targetId || iso.targetId || '');
+      if (pinTid && !pinKeys.includes(pinTid)) pinKeys.push(pinTid);
       let got = null;
+      const takeAt = pinNow();   // r7375 (1): BEFORE the take is sent — the lease is never aged younger than the kernel's own count
       if (nodeId && pinTid) { try { got = await pin.take({ pinned: true, targetId: pinTid, backendNodeId: nodeId, ttlMs: PIN_TTL_MS }); } catch { got = null; } }
-      if (got && got.ok === true && typeof got.leaseId === 'string' && got.leaseId) lease = got.leaseId;
-      else {
-        pin.journalCode(!nodeId ? 'pin_no_node' : !pinTid ? 'pin_no_target' : (got && typeof got.code === 'string' && got.code) || 'pin_failed');
-        pinnedArm = false;
-        try { await evalInWorld(send, ctxId, RESTORE_FRAMES_EXPR); } catch { /* */ }
-        const prep2 = await evalInWorld(send, ctxId, armAndPrepareTargetExpr(slot, secret, frameRoad === 'tab-process'), { awaitPromise: true });
-        if (!prep2 || !prep2.ok) {
-          val = '';
-          await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
-          const code = (prep2 && prep2.code) || 'login_form_changed';
-          return { ok: false, code, error: (prep2 && prep2.error) || `could not prepare target ${targetStr} (${code})`, attemptedInsert: false, contextId: ctxId };
-        }
-        if (typeof guardBeforeInsert === 'function') {
-          const g1b = guardBeforeInsert({ targetId: iso.targetId, origin: iso.origin, url: iso.url, contextId: ctxId, stage: 'after-prep' });
-          if (g1b && !g1b.ok) {
-            val = '';
-            await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
-            return { code: 'login_phishing', error: 'the tab navigated away before typing — nothing was filled', ...g1b, attemptedInsert: false, contextId: ctxId };
-          }
-        }
+      if (got && got.ok === true && typeof got.leaseId === 'string' && got.leaseId) {
+        lease = got.leaseId;
+        leaseEnds = takeAt + Math.min(PIN_TTL_MS, Number.isInteger(got.ttlMs) && got.ttlMs > 0 ? got.ttlMs : PIN_TTL_MS);   // the kernel's own ttl when shorter
+      } else {
+        const code = !nodeId ? 'pin_no_node' : !pinTid ? 'pin_no_target' : (got && typeof got.code === 'string' && got.code) || 'pin_failed';
+        if (code === 'pin_unanswered' || code === 'pin_failed') notePinMayStand(pinKeys, pinNow() + PIN_TTL_MS + PIN_MARGIN_MS);   // r7375 (2): it may have been taken
+        const off = await todaysRoad(code);
+        if (off) return off;
       }
     }
 
@@ -1990,6 +2014,28 @@ async function fillVaultElement({
       }
     }
 
+    // r7375 (1): THE LEASE's AGE AT THE INSERT — the kernel's clock started at the take; a stall of this hub's loop between the take's
+    // answer and here would send the insert with neither the pin nor today's writes. Past the lease less its margin the pin is «not ok»:
+    // let go by its lease, TODAY's ROAD WHOLE in this same fill (its writes, its guards again), said by its code. No await stands between
+    // this reading of the clock and the insert's send
+    if (lease && pinNow() >= leaseEnds - PIN_MARGIN_MS) {
+      const held = lease;
+      lease = null;
+      let rel = null;
+      try { rel = await pin.release(held); } catch { rel = null; }
+      if (!rel || rel.ok !== true) { pin.journalCode((rel && typeof rel.code === 'string' && rel.code) || 'pin_failed'); notePinMayStand(pinKeys, leaseEnds + PIN_MARGIN_MS); }
+      const off = await todaysRoad('pin_aged');
+      if (off) return off;
+      if (typeof guardBeforeInsert === 'function') {
+        const g2b = guardBeforeInsert({ targetId: iso.targetId, origin: iso.origin, url: iso.url, contextId: ctxId, stage: 'before-insert' });
+        if (g2b && !g2b.ok) {
+          val = '';
+          await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
+          return { code: 'login_phishing', error: 'the tab navigated away before typing — nothing was filled', ...g2b, attemptedInsert: false, contextId: ctxId };
+        }
+      }
+    }
+
     const fSalt = secret ? crypto.randomBytes(12).toString('hex') : '';
     const wantHash = secret ? crypto.createHash('sha256').update(`${fSalt}:${val}`, 'utf8').digest('hex') : '';
     const wantUserLen = secret ? null : val.length;
@@ -1997,9 +2043,10 @@ async function fillVaultElement({
 
     const ins = await send('Input.insertText', { text: val });
     val = '';
-    if (lease && ins && ins.error && String(ins.error.message || '') === 'focus_moved') {
+    if (ins && ins.error && String(ins.error.message || '') === 'focus_moved') {
       // the pin's own word: ZERO bytes landed anywhere — «nothing was typed», said as the release says a moved focus; the wipe runs as
-      // today; never retried, never typed a second time (r7052 (2))
+      // today; never retried, never typed a second time (r7052 (2)). r7375 (2): with no lease known too — a pin this hub could not let go
+      // (or a take that got no answer) answers today's insert by the same word
       await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
       return { ok: false, code: 'login_form_changed', error: 'focus moved away from the target element during typing — wiped and refused', attemptedInsert, insUncertain: false, contextId: ctxId };
     }
@@ -2031,7 +2078,7 @@ async function fillVaultElement({
       lease = null;
       let rel = null;
       try { rel = await pin.release(held); } catch { rel = null; }
-      if (!rel || rel.ok !== true) pin.journalCode((rel && typeof rel.code === 'string' && rel.code) || 'pin_failed');
+      if (!rel || rel.ok !== true) { pin.journalCode((rel && typeof rel.code === 'string' && rel.code) || 'pin_failed'); notePinMayStand(pinKeys, leaseEnds + PIN_MARGIN_MS); }
     }
     try { await evalInWorld(send, ctxId, RESTORE_FRAMES_EXPR); } catch { /* */ }
   }
@@ -2044,6 +2091,18 @@ async function fillVaultElement({
 // (armAndPrepareTargetExpr is unchanged, so a fill with no pin sends today's bytes), each cut found exactly once — else null, and the
 // fill takes today's road. Everything else stays: the isolated world, its listeners and observers, the target's focus, every proof.
 const PIN_TTL_MS = 3000;   // the least the fill needs from the take to its read-back (the insert's and the read-back's own bounds); under the kernel's 10 000
+// r7375 (1): THE LEASE's AGE AT THE INSERT. The insert leaves before the lease less this margin, counted from BEFORE the take was sent
+// (the kernel's own clock starts at its receipt, later): the margin covers the insert's way to the kernel (a paired machine's link)
+const PIN_MARGIN_MS = 1000;
+// r7375 (2): A PIN THIS HUB MAY HAVE LEFT STANDING with no lease it knows — a take that got no answer or an odd one (the kernel may
+// have taken it), a release that failed. The contract: while a pin stands, a typed insert on that tab lands IN THAT NODE OR NOWHERE.
+// So a later fill on the tab into ANOTHER node, refused already_pinned, would see today's insert answered focus_moved: that fill waits
+// out this bound ONCE (never past PIN_TTL_MS + PIN_MARGIN_MS), then runs today's road. tab or frame target id → the latest instant
+const pinMayStand = new Map();
+function notePinMayStand(keys, until) {
+  for (const k of keys) { pinMayStand.delete(k); pinMayStand.set(k, Math.max(Number(until) || 0, 0)); }
+  while (pinMayStand.size > 64) pinMayStand.delete(pinMayStand.keys().next().value);
+}
 const PIN_CUTS = Object.freeze([
   ["    const savedFrames = [];\n    try {\n      for (const fr of document.querySelectorAll('iframe, frame')) {\n", "    window.vsLoginFrames = savedFrames;\n",
     "    const savedFrames = [];   // the focus pin: no frame is hidden or made inert\n    window.vsLoginFrames = savedFrames;\n"],
@@ -2194,7 +2253,8 @@ async function wipeTabTypedInputs({ call, frameId = '', oopFrames = null, sessio
 }
 
 module.exports = {
-  pinnedPrepareTargetExpr, PIN_TTL_MS, PIN_CUTS,   // the vault's focus pin (主开发 r7052 / r7070)
+  pinnedPrepareTargetExpr, PIN_TTL_MS, PIN_CUTS, PIN_MARGIN_MS,   // the vault's focus pin (主开发 r7052 / r7070; the margin r7375)
+  forgetPinsMayStand: () => pinMayStand.clear(),   // r7375 (2): a suite's scenes on fresh stand-in kernels start with no memory of the last one's pins
   openIsolatedOrigin,
   openIsolatedChildOrigin, // B-5f2e (r5720)
   resolveSnapshotRef,

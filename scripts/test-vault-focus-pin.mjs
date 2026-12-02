@@ -15,7 +15,12 @@
 //   §6 (d) focus_moved: the release's moved-focus refusal, nothing typed, the wipe, exactly ONE insert — RED: a fill that types again
 //   §7 (e) every exit after the take lets the pin go (a refused guard, a throw, a failed release said by its code) — RED: no release
 //   §8 (f) the stored value is in no pin call, no word said and no method but the insert's own text
-//   §9 the seam's gate in the dialogs (null unless the launch recorded the word), the keeper's one boolean, the device agent's closure
+//   §9 the seam's gate in the dialogs (null unless the launch recorded the word), the keeper's one boolean, the device agent's closure;
+//      THE REAL SEAM driven once over a stand-in browser (r7375 (3)) — RED: the journal word unscrubbed
+// r7375 (the FULL round's follow): §5b the lease's AGE at the insert (a held clock) — RED: no age check; §6b a pin this hub may have
+//   left standing (a take TAKEN but never answered): its own fill lands, a later fill into another node waits its bound ONCE, then
+//   today's road — RED: no wait; the moved-focus words with no lease known — RED: the lease-only branch; §2 the trip's flag kept — RED:
+//   a cut that loses it; §5 ONE insert in each of the nine; §8 the value in no result or error on four more exits
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,7 +53,7 @@ const ELEMENTS = [{ id: 'user', tag: 'input', type: 'text', name: 'Username', ba
 
 /** ONE fill on a fresh stand-in kernel: the seam built as src/server/browser-dialogs.js builds it (the PURE verdicts over the browser-
  *  level session), or none → everything the scene saw */
-async function scene({ mode = {}, seam = true, ref = false, mod = LF, guard = null } = {}) {
+async function scene({ mode = {}, seam = true, ref = false, mod = LF, guard = null, now = null, takeMs = 400, afterTake = null, second = null } = {}) {
   const fk = await startFakeKernel({ firstUrl: URL0, mode: { ...mode } });
   const said = [], sent = [];
   try {
@@ -63,22 +68,32 @@ async function scene({ mode = {}, seam = true, ref = false, mod = LF, guard = nu
     await sendCdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await until(() => sid);
     const pin = seam ? {
-      take: async (q) => ENG.vaultFocusPinAnswer(await bounded(sendCdp(ENG.VAULT_FOCUS_PIN_COMMAND, q), 400)),
+      take: async (q) => { const a = ENG.vaultFocusPinAnswer(await bounded(sendCdp(ENG.VAULT_FOCUS_PIN_COMMAND, q), takeMs)); if (afterTake) afterTake(a); return a; },
       release: async (leaseId) => ENG.vaultFocusPinReleaseAnswer(await bounded(sendCdp(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId }), 400)),
       journalCode: (code) => said.push(code),
     } : null;
     let res = null, threw = null;
     try {
       res = await mod.fillVaultElement({ call: (m, p) => sendCdp(m, p, sid), browserCall: (m, p) => sendCdp(m, p), targetId: tid, trackedUrl: URL0, origin: ORIGIN,
-        target: ref ? '@e2' : '#pw', refEntry: ref ? { backendNodeId: 702 } : null, slot: 'current', value: SECRET, secret: true, focusPin: pin, ...(guard ? { guardBeforeInsert: guard } : {}) });
+        target: ref ? '@e2' : '#pw', refEntry: ref ? { backendNodeId: 702 } : null, slot: 'current', value: SECRET, secret: true, focusPin: pin, ...(guard ? { guardBeforeInsert: guard } : {}), ...(now ? { pinNow: now } : {}) });
     } catch (e) { threw = String(e && e.message); }
-    const out = { res, threw, said, sent, tid, pins: fk.pinCalls(), snaps: fk.insertSnaps(), held: fk.pinHeld(), dom: fk.readDomValues(tid) };
+    // r7375 (2): a SECOND fill on the same tab, the same kernel (its standing pin, if any)
+    let res2 = null, threw2 = null;
+    if (second) {
+      if (second.before) second.before(fk);
+      try {
+        res2 = await mod.fillVaultElement({ call: (m, p) => sendCdp(m, p, sid), browserCall: (m, p) => sendCdp(m, p), targetId: tid, trackedUrl: URL0, origin: ORIGIN,
+          target: second.target, slot: second.slot, value: second.value, secret: second.secret, focusPin: pin, ...(now ? { pinNow: now } : {}) });
+      } catch (e) { threw2 = String(e && e.message); }
+    }
+    const out = { res, threw, res2, threw2, said, sent, tid, pins: fk.pinCalls(), snaps: fk.insertSnaps(), held: fk.pinHeld(), dom: fk.readDomValues(tid) };
     ws.close();
     return out;
-  } finally { try { mod.clearAllFilledSecrets?.(); } catch { } await fk.close(); }
+  } finally { try { mod.clearAllFilledSecrets?.(); } catch { } try { mod.forgetPinsMayStand?.(); } catch { } await fk.close(); }
 }
 const lastInert = (o) => (o.snaps.length ? o.snaps[o.snaps.length - 1].inert : -1);
 const methods = (o) => o.sent.map(([m]) => m);
+const insertsOf = (o) => methods(o).filter((m) => m === 'Input.insertText').length;
 const TODAY_WRITE = "try { if (fr.setAttribute) fr.setAttribute('inert', ''); } catch {}";
 
 // ═══ §1 THE PURE VERDICTS ═════════════════════════════════════════════════
@@ -95,6 +110,7 @@ console.log('§1 the PURE verdicts of the pin, and the probe\'s nested capabilit
   ok(R({ result: { ok: true, pinned: false, leaseId: 'L1' } }).ok === true && R({ result: { ok: false, pinned: false, code: 'lease_not_found' } }).code === 'lease_not_found' && R({ result: { ok: false, code: 'missing_lease_id' } }).code === 'missing_lease_id' && R({ timeout: true }).code === 'pin_unanswered' && R({ error: { message: 'x' } }).code === 'pin_failed',
     'the release: ok, lease_not_found and missing_lease_id by name, no answer pin_unanswered, anything else pin_failed');
   ok(LF.PIN_TTL_MS === 3000 && LF.PIN_TTL_MS <= ENG.VAULT_FOCUS_PIN_TTL_MAX, 'the ttl asked is 3 000 ms: the least the fill needs from the take to its read-back, under the kernel\'s 10 000 ceiling');
+  ok(LF.PIN_MARGIN_MS === 1000 && 2 * LF.PIN_MARGIN_MS < LF.PIN_TTL_MS, 'r7375 (1): the insert leaves before the lease less a 1 000 ms margin (counted from before the take was sent): 2 000 ms of the 3 000 for the take\'s answer, the guard and the send');
   const body = { installed: true, executable: true, version: '1.2.3', protocol: ENG.PROTOCOL, kinds: ['chromium'], features: [] };
   const pv = (b, mod = ENG) => mod.engineAnswerVerdict('probe', { status: 200, body: b }, { id: 'acme.engine', label: 'Acme' });
   const facts = { on: pv({ ...body, capabilities: { vaultFocusPin: true } }), off: pv({ ...body, capabilities: { vaultFocusPin: false } }), word: pv({ ...body, capabilities: { vaultFocusPin: 'true' } }), one: pv({ ...body, capabilities: { vaultFocusPin: 1 } }), top: pv({ ...body, vaultFocusPin: true }), absent: pv(body), arr: pv({ ...body, capabilities: ['vaultFocusPin'] }) };
@@ -109,15 +125,22 @@ console.log('§2 the pinned arming: today\'s text with its four writes cut, its 
 {
   const combos = [['current', true, false], ['current', true, true], ['otp', true, false], ['user', false, false], ['previous', true, false], ['pending', true, true]];
   const writes = [TODAY_WRITE, "try { if (node.setAttribute) node.setAttribute('inert', ''); } catch {}", 'try { badNode.inert = true; } catch {}', "              try { el.inert = true; } catch {}\n"];
-  const kept = ["window.addEventListener('focusin', onTypingFocusGuard, true);", 'new MutationObserver(', 'el.focus()', 'window.vsLoginSnap = { wm: snap, list: snapList };', 'window.vsFocusGuardCleanup = () => {', 'return { ok: true, framesArmed: savedFrames.length };'];
-  const bad = [];
-  for (const [slot, secret, need] of combos) {
-    const e = LF.pinnedPrepareTargetExpr(slot, secret, need);
-    if (typeof e !== 'string') { bad.push([slot, secret, need, 'null']); continue; }
-    const w = writes.filter((x) => e.includes(x)), k = kept.filter((x) => !e.includes(x));
-    if (w.length || k.length) bad.push([slot, secret, need, w, k]);
-  }
-  ok(bad.length === 0, `for ${combos.length} kinds of fill the pinned arming exists, holds none of the four writes (frames, other controls, the trip, the type guard) and keeps every listener, observer, the focus and the snapshot`, bad);
+  const kept = ["window.addEventListener('focusin', onTypingFocusGuard, true);", 'new MutationObserver(', 'el.focus()', 'window.vsLoginSnap = { wm: snap, list: snapList };', 'window.vsFocusGuardCleanup = () => {', 'return { ok: true, framesArmed: savedFrames.length };',
+    'const tripHijack = () => { window.vsFocusHijacked = true; };'];   // r7375 (3): the trip keeps its FLAG (the read-back after the insert reads it)
+  const armBad = (mod) => {
+    const bad = [];
+    for (const [slot, secret, need] of combos) {
+      const e = mod.pinnedPrepareTargetExpr(slot, secret, need);
+      if (typeof e !== 'string') { bad.push([slot, secret, need, 'null']); continue; }
+      const w = writes.filter((x) => e.includes(x)), k = kept.filter((x) => !e.includes(x));
+      if (w.length || k.length) bad.push([slot, secret, need, w, k]);
+    }
+    return bad;
+  };
+  const bad = armBad(LF);
+  ok(bad.length === 0, `for ${combos.length} kinds of fill the pinned arming exists, holds none of the four writes (frames, other controls, the trip, the type guard) and keeps every listener, observer, the focus, the snapshot and the trip's flag`, bad);
+  const flagLost = armBad(lfMutant('const tripHijack = () => { window.vsFocusHijacked = true; };   // the focus pin: the trip keeps its flag only', 'const tripHijack = () => {};   // the focus pin: the trip keeps its flag only', 'trip-flag-lost'));
+  ok(flagLost.length === combos.length, 'RED control: a cut that loses the trip\'s flag (the trip a no-op under the pin) is caught for every kind of fill (the leg above bites)', flagLost.length);
   const fnSrc = (() => { const i = LF_SRC.indexOf('function armAndPrepareTargetExpr('); return LF_SRC.slice(i, LF_SRC.indexOf('\n}\n', i) + 3); })();
   ok(crypto.createHash('sha256').update(fnSrc, 'utf8').digest('hex') === '7f256a39f84f7761e453720a8a71ac17fc0fb5060c4032e24fa2d8eb5b2e68c3',
     'today\'s arming function is byte for byte the release\'s (2.369.427, its source\'s sha256): a fill with no pin sends today\'s bytes, and a change of it re-reads the four cuts');
@@ -157,11 +180,25 @@ console.log('§5 (c) any answer that is not ok with a lease: today\'s road WHOLE
   const seen = [];
   for (const [fm, code] of answers) {
     const o = await scene({ mode: { focusPin: fm } });
-    seen.push([fm, o.res && o.res.ok, o.dom.pw === SECRET, lastInert(o), o.said.join(), o.pins.length]);
+    seen.push([fm, o.res && o.res.ok, o.dom.pw === SECRET, lastInert(o), o.said.join(), o.pins.length, insertsOf(o)]);
   }
-  ok(seen.every(([, good, typed, inert, said, n], i) => good === true && typed && inert >= 1 && said === answers[i][1] && n === 1), `each of the ${answers.length} answers (six refusals, an unknown method, no answer, another shape): the same fill types by today's road with its writes, and ONE word is said, the code only`, seen);
-  const red = await scene({ mode: { focusPin: 'no_such_target' }, mod: lfMutant("        const prep2 = await evalInWorld(send, ctxId, armAndPrepareTargetExpr(slot, secret, frameRoad === 'tab-process'), { awaitPromise: true });", '        const prep2 = { ok: true };', 'no-fallback') });
+  ok(seen.every(([, good, typed, inert, said, n, ins], i) => good === true && typed && inert >= 1 && said === answers[i][1] && n === 1 && ins === 1), `each of the ${answers.length} answers (six refusals, an unknown method, no answer, another shape): the same fill types by today's road with its writes, EXACTLY ONE insert (never two), and ONE word is said, the code only`, seen);
+  const red = await scene({ mode: { focusPin: 'no_such_target' }, mod: lfMutant("      const prep2 = await evalInWorld(send, ctxId, armAndPrepareTargetExpr(slot, secret, frameRoad === 'tab-process'), { awaitPromise: true });", '      const prep2 = { ok: true };', 'no-fallback') });
   ok(red.res && red.res.ok === true && lastInert(red) === 0, 'RED control: a fill that types under a refused pin without re-arming types with nothing protecting it (the leg above bites)', { inert: lastInert(red) });
+}
+
+// ═══ §5b THE LEASE's AGE AT THE INSERT (r7375 (1)) ═══════════════════════
+console.log('§5b the lease\'s age at the insert: past the lease less its margin the pin is «not ok» — let go first, today\'s road whole');
+{
+  const aged = async ({ jump, ttlAnswer = null, mod = LF }) => { let t = 5e6; return scene({ mod, now: () => t, afterTake: () => { t += jump; }, mode: ttlAnswer ? { pinTtlAnswer: ttlAnswer } : {} }); };   // a held clock: the stall lands between the take's answer and the insert
+  const relBeforeIns = (o) => { const r = o.sent.findIndex(([m, p]) => m === ENG.VAULT_FOCUS_PIN_COMMAND && p && p.pinned === false), i = o.sent.findIndex(([m]) => m === 'Input.insertText'); return r >= 0 && i > r; };
+  const old = await aged({ jump: 2000 }), young = await aged({ jump: 1999 }), short = await aged({ jump: 500, ttlAnswer: 1500 });
+  ok(old.res && old.res.ok === true && old.dom.pw === SECRET && old.said.join() === 'pin_aged' && old.pins.length === 2 && relBeforeIns(old) && old.held === null && lastInert(old) >= 1 && insertsOf(old) === 1,
+    'a lease 2 000 ms old at the insert (3 000 less the 1 000 margin): let go by its lease BEFORE the insert, today\'s road whole (its writes stand at the insert), said pin_aged, ONE insert, the value typed and read back', { res: old.res && old.res.ok, said: old.said, inert: lastInert(old), pins: old.pins.length, inserts: insertsOf(old) });
+  ok(young.res && young.res.ok === true && young.said.length === 0 && lastInert(young) === 0 && young.pins.length === 2 && !relBeforeIns(young), '1 999 ms: still the pin — nothing inert at the insert, the release after it', { said: young.said, inert: lastInert(young) });
+  ok(short.res && short.res.ok === true && short.said.join() === 'pin_aged' && lastInert(short) >= 1, 'a kernel that answers a SHORTER ttl (1 500 ms) ages the lease by its own: 500 ms is past 1 500 less the margin', { said: short.said, inert: lastInert(short) });
+  const red = await aged({ jump: 2500, mod: lfMutant('    if (lease && pinNow() >= leaseEnds - PIN_MARGIN_MS) {', '    if (false) {', 'no-age-check') });
+  ok(red.res && red.res.ok === true && lastInert(red) === 0 && red.said.length === 0, 'RED control: a fill that never ages its lease types under a 2 500 ms old one with nothing written to protect it (the leg above bites)', { said: red.said, inert: lastInert(red) });
 }
 
 // ═══ §6 (d) focus_moved ═══════════════════════════════════════════════════
@@ -171,8 +208,35 @@ console.log('§6 (d) focus_moved: nothing was typed, the wipe, never a second in
   const o = await run();
   ok(o.res && o.res.ok === false && o.res.code === 'login_form_changed' && /focus moved away from the target element during typing/.test(o.res.error) && o.res.insUncertain === false && o.dom.pw === '' && o.inserts === 1 && o.held === null,
     'the insert answered focus_moved: the release\'s own moved-focus refusal, certain nothing was typed, the field wiped, exactly ONE insert, the pin let go', { res: o.res, inserts: o.inserts, pw: o.dom.pw });
-  const red = await run(lfMutant("    if (lease && ins && ins.error && String(ins.error.message || '') === 'focus_moved') {", "    if (lease && ins && ins.error && String(ins.error.message || '') === 'focus_moved' && (await send('Input.insertText', { text: 'again' }), false)) {", 'types-again'));
+  const red = await run(lfMutant("    if (ins && ins.error && String(ins.error.message || '') === 'focus_moved') {", "    if (ins && ins.error && String(ins.error.message || '') === 'focus_moved' && (await send('Input.insertText', { text: 'again' }), false)) {", 'types-again'));
   ok(red.inserts === 2, 'RED control: a fill that types again after focus_moved sends a second insert (the leg above bites)', { inserts: red.inserts });
+}
+
+// ═══ §6b A PIN THIS HUB MAY HAVE LEFT STANDING (r7375 (2)) ════════════════
+console.log('§6b a take TAKEN but never answered: its own fill lands; a later fill into another node waits the bound once, then today\'s road');
+{
+  // the contract: while a pin stands, an insert on that tab lands IN THAT NODE OR NOWHERE (focus_moved). The take named this fill's own
+  // node, so today's insert into it lands; a LATER fill into another node is refused already_pinned — it waits out the bound once
+  const late = async (mod = LF) => {
+    let off = 0; const clock = () => Date.now() + off;   // the hub's and the kernel's clock, held: the second fill starts 250 ms before the kernel lets the pin go
+    return scene({ mod, now: clock, takeMs: 60, mode: { focusPin: 'takenLate', pinClock: clock, lateReceiptMs: 900 },
+      second: { target: '#user', slot: 'user', value: 'someone', secret: false, before: (fk) => { fk.setMode({ focusPin: 'ok' }); off = fk.pinUntil() - 250 - Date.now(); } } });
+  };
+  const o = await late();
+  ok(o.res && o.res.ok === true && o.dom.pw === SECRET && o.said[0] === 'pin_unanswered' && o.snaps.length === 2 && o.snaps[0].inert >= 1,
+    'the first fill: its take TAKEN but never answered — today\'s road whole, and its insert into the very node the pin names LANDS', { res: o.res && o.res.ok, said: o.said, snaps: o.snaps });
+  ok(o.res2 && o.res2.ok === true && o.dom.user === 'someone' && o.said.join() === 'pin_unanswered,already_pinned' && o.snaps[1].inert >= 1,
+    'the later fill into ANOTHER node: refused already_pinned, the bound waited out ONCE, today\'s road whole — its insert lands', { res2: o.res2 && { ok: o.res2.ok, code: o.res2.code }, said: o.said, user: o.dom.user });
+  const red = await late(lfMutant('        if (wait > 0) await new Promise((r) => setTimeout(r, wait));\n', '', 'no-wait'));
+  ok(red.res2 && red.res2.ok === false && /focus moved away from the target element during typing/.test(red.res2.error || '') && red.dom.user === '',
+    'RED control: without the wait the later fill types by today\'s road into a node the standing pin does not name — focus_moved, nothing typed (the leg above bites)', { res2: red.res2 && { ok: red.res2.ok, error: red.res2.error }, user: red.dom.user });
+  // the moved-focus words with NO lease known: the take got no answer, the kernel refuses today's insert by its word
+  const mv = async (mod = LF) => { const x = await scene({ mod, takeMs: 60, mode: { focusPin: 'timeout', insertFocusMoved: true } }); return { ...x, inserts: insertsOf(x) }; };
+  const m1 = await mv();
+  ok(m1.res && m1.res.ok === false && /focus moved away from the target element during typing/.test(m1.res.error) && m1.res.insUncertain === false && m1.dom.pw === '' && m1.inserts === 1 && m1.said.join() === 'pin_unanswered',
+    'a take that got no answer, then today\'s insert answered focus_moved: the moved-focus refusal (certain nothing was typed), the wipe, ONE insert', { res: m1.res, inserts: m1.inserts, said: m1.said });
+  const m2 = await mv(lfMutant("    if (ins && ins.error && String(ins.error.message || '') === 'focus_moved') {", "    if (lease && ins && ins.error && String(ins.error.message || '') === 'focus_moved') {", 'moved-lease-only'));
+  ok(m2.res && m2.res.ok === false && !/focus moved away/.test(m2.res.error || ''), 'RED control: the branch read only under a known lease says «browser rejected typing» for the kernel\'s own word (the leg above bites)', m2.res && m2.res.error);
 }
 
 // ═══ §7 (e) EVERY EXIT LETS THE PIN GO ════════════════════════════════════
@@ -192,24 +256,63 @@ console.log('§7 (e) every exit after the take lets the pin go');
 // ═══ §8 (f) THE STORED VALUE ══════════════════════════════════════════════
 console.log('§8 (f) the stored value is in no pin call, no word said, no method but the insert');
 {
-  const o = await scene({ mode: { focusPin: 'already_pinned' } });
-  const p = await scene({});
-  const leak = [o, p].map((x) => ({ pins: JSON.stringify(x.pins).includes(SECRET), said: JSON.stringify(x.said).includes(SECRET), sent: JSON.stringify(x.sent.filter(([m]) => m !== 'Input.insertText')).includes(SECRET) }));
-  ok(leak.every((l) => !l.pins && !l.said && !l.sent), 'pinned and refused alike: the value is in no pin call, no word said, and no method\'s parameters but the one insert\'s', leak);
+  const throwing = (info) => { if (info && info.stage === 'before-insert') throw new Error('a guard that throws'); return { ok: true }; };
+  const exits = { refused: await scene({ mode: { focusPin: 'already_pinned' } }), pinned: await scene({}), moved: await scene({ mode: { insertFocusMoved: true } }), thrown: await scene({ guard: throwing }), relFails: await scene({ mode: { pinReleaseFails: true } }) };
+  { let t = 5e6; exits.aged = await scene({ now: () => t, afterTake: () => { t += 2000; } }); }
+  const leak = Object.entries(exits).map(([k, x]) => ({ k, pins: JSON.stringify(x.pins).includes(SECRET), said: JSON.stringify(x.said).includes(SECRET), sent: JSON.stringify(x.sent.filter(([m]) => m !== 'Input.insertText')).includes(SECRET), answer: JSON.stringify(x.res || null).includes(SECRET) || String(x.threw || '').includes(SECRET) }));
+  ok(leak.every((l) => !l.pins && !l.said && !l.sent && !l.answer) && exits.thrown.threw && exits.moved.res && exits.moved.res.ok === false,
+    'on six exits (refused, pinned, focus_moved, a thrown guard, a failed release, an aged lease) the value is in no pin call, no word said, no method\'s parameters but the one insert\'s, and not in the fill\'s own answer or error', leak.filter((l) => l.pins || l.said || l.sent || l.answer));
 }
 
 // ═══ §9 THE GATE, THE RECORD, THE DEVICE AGENT ════════════════════════════
 console.log('§9 the seam\'s gate in the dialogs, the keeper\'s one boolean, the device agent\'s closure');
 {
   const bd = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8'), kp = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  ok(bd.includes("if (!rec || !rec.browserChoice || rec.browserChoice.vaultFocusPin !== true) return null;") && bd.includes('      focusPin: focusPinSeam(w, pid),') && (bd.match(/focusPinSeam\(/g) || []).length === 2,
-    'the dialogs hand the fill a seam ONLY when this browser\'s launch recorded the word (rec.browserChoice.vaultFocusPin true); one call site');
+  ok(bd.includes("if (!rec || !rec.browserChoice || rec.browserChoice.vaultFocusPin !== true) return null;") && bd.includes('      focusPin: focusPinSeam(w, pid),') && (bd.match(/focusPinSeam\(/g) || []).length === 3,
+    'the dialogs hand the fill a seam ONLY when this browser\'s launch recorded the word (rec.browserChoice.vaultFocusPin true); one call site, and the accessor the leg below drives');
   ok(kp.includes('...(engine.vaultFocusPin === true ? { vaultFocusPin: true } : {})') && kp.includes('...(be && be.engine && be.engine.vaultFocusPin === true ? { vaultFocusPin: true } : {})') && (kp.match(/vaultFocusPin/g) || []).length === 4,
     'the keeper records the one boolean at the launch, from that launch\'s probe fact only (its one hunk)');
   const agentd = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8'), serve = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
   ok(!/browser-login-fill|browser-dialogs/.test(agentd) && !/browser-login-fill|browser-dialogs/.test(serve), 'the device agent\'s bundle (src/agentd/agentd.js and its browser-serve) names neither the fill nor the dialogs: the pin is the hub\'s alone');
+  // r7375 (3): THE REAL SEAM, driven once — the dialogs armed over a stand-in browser that answers the kernel's command as it spells it
+  const BD_REL = 'src/server/browser-dialogs.js', BD_SRC = bd;
+  const seamLeg = async (BDmod) => {
+    const { WebSocketServer } = require(path.join(REPO, 'node_modules/ws'));
+    const cmds = [], logs = []; let choice = { vaultFocusPin: true };
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' }); await new Promise((r) => wss.once('listening', r));
+    wss.on('connection', (sock) => sock.on('message', (raw) => {
+      let m; try { m = JSON.parse(String(raw)); } catch { return; }
+      const p = m.params || {}; const re = (result) => { try { sock.send(JSON.stringify({ id: m.id, result })); } catch { /* closed */ } };
+      if (m.method === ENG.VAULT_FOCUS_PIN_COMMAND) { cmds.push({ session: m.sessionId || null, keys: Object.keys(p).sort().join(','), p }); return re(p.pinned ? { ok: true, pinned: true, targetId: p.targetId, leaseId: 'lease-seam-1', ttlMs: p.ttlMs } : { ok: true, pinned: false, leaseId: p.leaseId }); }
+      if (m.method === 'Target.getTargets') return re({ targetInfos: [{ targetId: 'A'.repeat(32), type: 'page', title: '', url: 'https://shop.example.test/', attached: false }] });
+      if (m.method === 'Target.attachToTarget') return re({ sessionId: 'S' + p.targetId });
+      return re({});
+    }));
+    const PID = 'bp-0000f0c5';
+    const D = BDmod.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: `ws://127.0.0.1:${wss.address().port}/devtools/browser/stand-in` }), holdsDialogsFor: () => true, browserOf: () => ({ browserChoice: choice }) },
+      log: { log() { }, info() { }, error() { }, warn: (x) => logs.push(String(x)) }, leaseCountOf: () => 1, tabsOf: () => [], callTimeoutMs: 1000 });
+    try {
+      await D.arm(PID, { budgetMs: 3000 });
+      const opened = await until(() => !!D.paintFacts(PID), 3000);
+      const seam = D.focusPinSeamFor(PID);
+      const take = seam ? await seam.take({ pinned: true, targetId: 'A'.repeat(32), backendNodeId: 702, ttlMs: 3000 }) : null;
+      const rel = seam ? await seam.release('lease-seam-1') : null;
+      if (seam) seam.journalCode('pin_failed; Vfp#x 9');
+      const gate = [];
+      for (const c of [{ vaultFocusPin: 'true' }, { vaultFocusPin: 1 }, {}]) { choice = c; gate.push(D.focusPinSeamFor(PID)); }
+      return { opened, seam: !!seam, take, rel, cmds, logs, gate };
+    } finally { try { D.shutdown(); } catch { /* */ } for (const c of wss.clients) c.terminate(); await new Promise((r) => wss.close(() => r())); }
+  };
+  const BD = require(path.join(REPO, BD_REL));
+  const sl = await seamLeg(BD);
+  ok(sl.seam && sl.take && sl.take.ok === true && sl.take.leaseId === 'lease-seam-1' && sl.take.ttlMs === 3000 && sl.rel && sl.rel.ok === true && sl.cmds.length === 2 && sl.cmds.every((c) => c.session === null)
+    && sl.cmds[0].keys === 'backendNodeId,pinned,targetId,ttlMs' && sl.cmds[1].keys === 'leaseId,pinned' && sl.cmds[1].p.leaseId === 'lease-seam-1' && sl.gate.every((g) => g === null)
+    && sl.logs.some((l) => l.endsWith('the vault\'s focus pin: pin_failedfpx')) && !sl.logs.filter((l) => /focus pin/.test(l)).some((l) => /[#;]|Vfp/.test(l)),
+    'THE REAL SEAM (the dialogs armed over a stand-in browser): the take and the release ride the browser\'s OWN connection with EXACTLY their keys, each answer judged; the journal word scrubbed to its letters; no seam for a word, a number or no word', { opened: sl.opened, take: sl.take, rel: sl.rel, cmds: sl.cmds.map((c) => [c.session, c.keys]), logs: sl.logs.filter((l) => /focus pin/.test(l)), gate: sl.gate.map((g) => g === null) });
+  const slRed = await seamLeg(M.load(BD_REL, anchored(BD_SRC, ".replace(/[^a-z_]/g, '').slice(0, 40)}`); } catch { /* */ } },   // a code word only", ".slice(0, 40)}`); } catch { /* */ } },   // a code word only", 'journal-unscrubbed'), 'journal-unscrubbed'));
+  ok(slRed.logs.some((l) => /Vfp#x/.test(l)), 'RED control: a seam that journals the word unscrubbed writes what it was handed (the leg above bites)', slRed.logs.filter((l) => /focus pin/.test(l)));
 }
 
-for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 7 })) ok(row.pass, row.name, row.detail);
+for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(row.pass, row.name, row.detail);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

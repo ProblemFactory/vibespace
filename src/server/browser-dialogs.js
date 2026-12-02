@@ -6217,6 +6217,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     passkeysHeld: () => { if (pks) pkRead(); return pkHeldFacts(); }, _passkeyHold: pkStoreHold, // r3261: the store's hold, asked by the keeper (a profile's removal) and the digest; the suite's read again
     paintFacts, freezePaint, thawPaint, // lane browser-swiftshader-cpu: a browser nobody watches and nobody drives paints nothing
     setTabWatch, // 主开发 r4689: the kernel draws a watched tab that is not in front (asked only by the keeper, only where stated AND measured)
+    focusPinSeamFor: (profileId) => { const w = watches.get(String(profileId || '')); return w ? focusPinSeam(w, String(profileId || '')) : null; },   // r7375 (3): the very seam a fill is handed, for the suite's leg over it
     promptIn, answerPrompt, // lane browser-ui-prompts: a file chooser / an HTTP sign-in, named and answerable
     retryOwedShows, // r4176 (b): the idle-paint thaw's failed shows tried again — the keeper's sweep asks it while a viewer watches
     frameFillsOf, clearFrameFillByPerson, // B-5f2e (r5720): the person's line of a frame's fill, and the person's Clear

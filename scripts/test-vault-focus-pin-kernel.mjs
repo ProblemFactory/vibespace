@@ -29,6 +29,10 @@ import { scratch, freePort, deadPort, CHROME_QUIET } from './scratch.mjs';   // 
 // moved by the page between the pin and the insert: nothing typed, no input event, the release's moved-focus refusal; after each fill
 // the pin is let go (a new pin on the same node is taken at once). A field inside a same-process frame is NOT READ here (the page's
 // frame holds a focus thief, not a field the vault fills).
+// r7375 (4), the FULL round's follow: the field turned from a secret field to a text field between the pin and the insert — the
+// contract («a control that was a password field still is one») refuses the insert: nothing typed, no input event; and each of the two
+// page acts has a RED CONTROL of its own: the same act with NO pin taken (a seam that answers ok without asking the kernel — the pinned
+// arming's no-writes road) lets the insert LAND (an input event). After each exit the pin is let go (a new pin on the node at once).
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -134,6 +138,12 @@ async function watchOf(pg) {
     seen: async () => { const s = await inWorld('window.vfpWatchSeen.slice()'); return Array.isArray(s) ? s : ['(the watch could not be read)']; },
   };
 }
+/** r7375 (4): a seam that answers ok WITHOUT asking the kernel — the pinned arming (no writes) with no pin: each page act's red control */
+const noPinSeam = (said) => ({ take: async () => ({ ok: true, leaseId: 'not-asked', ttlMs: 3000 }), release: async () => ({ ok: true }), journalCode: (code) => said.push(code) });
+/** the page's own act at the guard right before the insert, on the page's own session (ordered before the insert the fill sends there) */
+const actAt = (pg, expression) => (info) => { if (info && info.stage === 'before-insert') send('Runtime.evaluate', { expression }, pg.sid); return { ok: true }; };
+/** a new pin on the field, let go at once → the take's verdict (the fill's pin was let go when it answers ok) */
+const pinAgain = async (pg) => { const a = ENG.vaultFocusPinAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: true, targetId: pg.targetId, backendNodeId: await nodeIdOf(pg, '#pw1'), ttlMs: 1000 })); if (a.ok) await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId: a.leaseId }); return a; };
 const fill = (pg, { seam, guard }) => LF.fillVaultElement({ call: (m, p) => send(m, p, pg.sid), browserCall: (m, p) => send(m, p), targetId: pg.targetId, trackedUrl: ORIGIN + '/', origin: ORIGIN, target: '#pw1',
   slot: 'current', value: VALUE, secret: true, focusPin: seam || null, ...(guard ? { guardBeforeInsert: guard } : {}) });
 
@@ -173,6 +183,28 @@ try {
   const seen3 = await p3.ev('({ pw: document.getElementById("pw1").value, i1: document.getElementById("i1").value, inputs: window.__ev.inputTypes.length })');
   ok(r3 && r3.ok === false && r3.code === 'login_form_changed' && /focus moved away/.test(r3.error || '') && r3.insUncertain === false && seen3.pw === '' && seen3.i1 === '' && seen3.inputs === inputsBefore,
     'the insert answered focus_moved: nothing typed anywhere, no input event, the release\'s moved-focus refusal', { r3: r3 && { ok: r3.ok, code: r3.code, error: r3.error }, seen3, inputsBefore });
+  const again3 = await pinAgain(p3);
+  ok(again3.ok === true, 'the pin was let go after the moved-focus exit: a new pin on the same node is taken at once', again3);
+  const p3r = await freshPage();
+  const before3r = await p3r.ev('window.__ev.inputTypes.length');
+  const r3r = await fill(p3r, { seam: noPinSeam([]), guard: actAt(p3r, 'document.getElementById("i1").focus()') });
+  const seen3r = await p3r.ev('({ i1: document.getElementById("i1").value, inputs: window.__ev.inputTypes.length })');
+  ok(seen3r.inputs > before3r, 'RED control: the same steal with NO pin taken (the pinned arming, no writes) lets the insert LAND in the thief — an input event (the leg above bites)', { r3r: r3r && { ok: r3r.ok, code: r3r.code }, seen3r, before3r });
+
+  console.log('the field turned from a secret field to a text field between the pin and the insert (r7375 (4))');
+  const p4 = await freshPage();
+  const before4 = await p4.ev('window.__ev.inputTypes.length');
+  const r4 = await fill(p4, { seam: seamOf([]), guard: actAt(p4, 'document.getElementById("pw1").type = "text"') });
+  const seen4 = await p4.ev('({ pw: document.getElementById("pw1").value, type: document.getElementById("pw1").type, inputs: window.__ev.inputTypes.length })');
+  ok(r4 && r4.ok === false && r4.code === 'login_form_changed' && /focus moved away/.test(r4.error || '') && r4.insUncertain === false && seen4.type === 'text' && seen4.pw === '' && seen4.inputs === before4,
+    'the contract («a control that was a password field still is one»): the insert refused focus_moved — nothing typed, no input event, the fill refused certain', { r4: r4 && { ok: r4.ok, code: r4.code, error: r4.error, insUncertain: r4.insUncertain }, seen4, before4 });
+  const again4 = await pinAgain(p4);
+  ok(again4.ok === true, 'the pin was let go after that exit: a new pin on the same node is taken at once', again4);
+  const p4r = await freshPage();
+  const before4r = await p4r.ev('window.__ev.inputTypes.length');
+  const r4r = await fill(p4r, { seam: noPinSeam([]), guard: actAt(p4r, 'document.getElementById("pw1").type = "text"') });
+  const seen4r = await p4r.ev('({ type: document.getElementById("pw1").type, inputs: window.__ev.inputTypes.length })');
+  ok(seen4r.inputs > before4r, 'RED control: the same switch with NO pin taken lets the insert LAND in the field, now plain text — an input event (the leg above bites)', { r4r: r4r && { ok: r4r.ok, code: r4r.code }, seen4r, before4r });
   console.log('  · a field inside a same-process frame: NOT READ here (the page\'s frame holds a focus thief, not a field the vault fills)');
 } finally {
   try { ws.close(); } catch { }
