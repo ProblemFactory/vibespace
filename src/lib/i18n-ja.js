@@ -5515,6 +5515,7 @@ export default {
   "this computer's disk is full": "このコンピューターのディスクがいっぱいです",
   "Older messages could not be read just now — scroll up again to try once more": "古いメッセージを今は読み込めませんでした — もう一度上にスクロールすると再試行します",
   "The messages of this conversation could not be read just now — open it again to try once more": "この会話のメッセージを今は読み込めませんでした — もう一度開くと再試行します",
+  "The messages of this conversation could not be read just now — press Retry to read them again": "この会話のメッセージを今は読み込めませんでした — 「再試行」を押すともう一度読み込みます",
   "This computer's disk is full — no message was deleted; fetching waits until there is room": "このコンピューターのディスクがいっぱいです — メッセージは削除されていません。空きができるまで取得は待機します",
   "Channel {label}: this computer's disk is full — no message was deleted; fetching waits until there is room": "チャンネル {label}: このコンピューターのディスクがいっぱいです — メッセージは削除されていません。空きができるまで取得は待機します",
   "Free space on this computer's disk: VibeSpace keeps channel messages in the channels folder of its data folder, and with «Every message» they only grow.": "このコンピューターのディスクの空きを増やしてください。VibeSpace はチャンネルのメッセージをデータフォルダー内の channels フォルダーに保存しており、「すべてのメッセージ」では増える一方です。",

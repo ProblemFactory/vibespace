@@ -954,7 +954,7 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
     const png = await pg.cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shotDir, name), Buffer.from(png.result.data, 'base64'));
   };
-  const SAID = { en: 'The messages of this conversation could not be read just now — open it again to try once more', zh: '这个会话的消息暂时无法读取 —— 重新打开它即可重试' };
+  const SAID = { en: 'The messages of this conversation could not be read just now — press Retry to read them again', zh: '这个会话的消息暂时无法读取 —— 按「重试」再读一次' };   // r7698: the sentence names its button
   const page = async (lang, width, height, mobile) => {
     const pg = await newPage();
     try { await pg.cdp('Network.setCacheDisabled', { cacheDisabled: true }); } catch {}

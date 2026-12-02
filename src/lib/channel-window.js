@@ -2282,7 +2282,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     // r7157: A LOG THAT COULD NOT BE READ is said as such, with its retry — never «No messages yet.» (said only when the log was read
     // and holds none) and never the not-found bar; the retry reads again from the start once the cause is gone
     if (r.error && r.error.code === 'page-unreadable') {
-      list.appendChild(el('div', 'chanwin-err', t('The messages of this conversation could not be read just now — open it again to try once more')));
+      list.appendChild(el('div', 'chanwin-err', t('The messages of this conversation could not be read just now — press Retry to read them again')));   // r7698: the sentence names the button it has
       const again = el('button', 'chanwin-retry', t('Retry'));
       again.addEventListener('click', () => { reread(); }, { signal: winInfo._listenerCtl?.signal });   // r7493 (b): one re-read at a time
       list.appendChild(again);

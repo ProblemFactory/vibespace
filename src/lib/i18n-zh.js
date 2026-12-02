@@ -5516,6 +5516,7 @@ export default {
   "this computer's disk is full": "这台电脑的磁盘已满",
   "Older messages could not be read just now — scroll up again to try once more": "较早的消息暂时无法读取 —— 再向上滚动即可重试",
   "The messages of this conversation could not be read just now — open it again to try once more": "这个会话的消息暂时无法读取 —— 重新打开它即可重试",
+  "The messages of this conversation could not be read just now — press Retry to read them again": "这个会话的消息暂时无法读取 —— 按「重试」再读一次",
   "This computer's disk is full — no message was deleted; fetching waits until there is room": "这台电脑的磁盘已满 —— 没有删除任何消息；有空间后才会继续拉取",
   "Channel {label}: this computer's disk is full — no message was deleted; fetching waits until there is room": "频道 {label}：这台电脑的磁盘已满 —— 没有删除任何消息；有空间后才会继续拉取",
   "Free space on this computer's disk: VibeSpace keeps channel messages in the channels folder of its data folder, and with «Every message» they only grow.": "请释放这台电脑的磁盘空间：VibeSpace 把频道消息保存在其数据文件夹的 channels 文件夹中，选「每一条消息」时它们只会增长。",
