@@ -127,6 +127,15 @@ console.log('⑥ the duo bar\'s ⋯ stands only when the window\'s menu holds a 
   ok(TB.windowMenuHolds(R, 'view-1') === true && words(TB.windowMenuRows(R, 'view-1')).includes('Download'), 'a viewer with a file to download holds its Download row: its ⋯ stands', words(TB.windowMenuRows(R, 'view-1')));
   ok(TB.windowMenuHolds(K, 'files-1') === true && words(TB.windowMenuRows(K, 'files-1')).some((x) => /Close/.test(x)), 'the compact class keeps the window-manager verbs: the same files window holds rows there', words(TB.windowMenuRows(K, 'files-1')));
   ok(TB.windowMenuRows(R, 'gone') === null && TB.windowMenuHolds(R, 'gone') === false, 'a window that is gone: no rows, no ⋯');
+  // 主开发 r7421 (6), the paste door: RIGHT AFTER A COPY a Files window's ⋯ stands in the regular class — its menu holds the paste
+  // door's row (the Copy tells the bar: 'vs-file-clipboard', test-upload-stands ㉑d); with nothing copied it holds none
+  let clipF = null;
+  wins.set('files-2', { id: 'files-2', type: 'files', title: '…/home/drop', _explorer: { pasteOffer: () => (clipF ? { label: 'Paste 1 item into «drop»', here: {}, clip: clipF } : null), _paste: () => { } } });
+  const before = TB.windowMenuHolds(R, 'files-2');
+  clipF = { op: 'copy', paths: ['/home/look/a.txt'], host: '' };
+  const after = TB.windowMenuHolds(R, 'files-2'), rowsAfter = words(TB.windowMenuRows(R, 'files-2'));
+  wins.delete('files-2');
+  ok(before === false && after === true && rowsAfter.includes('Paste 1 item into «drop»'), `the regular class: right after a Copy a Files window's ⋯ stands — its menu holds «Paste 1 item into «drop»» (${rowsAfter.join(' · ')}); with nothing copied it held none`, { before, after, rowsAfter });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

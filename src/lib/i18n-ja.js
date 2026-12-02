@@ -2373,6 +2373,9 @@ export default {
   "Pasted {n} items": "{n} 個の項目を貼り付けました",
   "Paste {n} items into «{folder}»": "{n} 個の項目を「{folder}」に貼り付け",
   "Paste 1 item into «{folder}»": "1 個の項目を「{folder}」に貼り付け",
+  "Paste 1 item into «{folder}» on {machine}": "1 個の項目を {machine} の「{folder}」に貼り付け", // r7421 (lane nl-mounts, the paste door small follow)
+  "Paste {n} items into «{folder}» on {machine}": "{n} 個の項目を {machine} の「{folder}」に貼り付け", // r7421 (lane nl-mounts, the paste door small follow)
+  "Nothing was pasted: these items were already moved": "貼り付けていません：これらの項目はすでに移動されています", // r7421 (lane nl-mounts, the paste door small follow)
   "Pasted 1 item": "1 個の項目を貼り付けました",
   "another copy's unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)": "別のコピーの未完了のステージが「{dest}」に残っています：{name} — 今回のコピーには含まれません（実行中のコピー、または中断したコピーのものです）",
   "the move kept its source «{name}»: it holds what was not copied": "移動は元の「{name}」を残しました：コピーされなかったものが含まれています",

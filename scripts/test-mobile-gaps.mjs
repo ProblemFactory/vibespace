@@ -1266,6 +1266,108 @@ try {
   console.error('  ✗ battery crashed: ' + (e.stack || e.message));
 }
 
+// ── THE PASTE DOOR's PICTURES (主开发 r7420 (2) / r7421): a SHOTS RUN only — the kit's --shots hands VS_UI_SHOTS_DIR. The phone (this
+// page) and a desktop width (a page of its own), English and Chinese (Japanese once: the window's menu), by the page's own roads; the
+// Copy is the explorer's own _clipboardSet (the menu Copy's road, said as such). A picture is the coordinator's look, never a check:
+// each scene prints whether it was formed. The tab group with a Terminal on show is NOT formed here (the camera walks that one).
+if (process.env.VS_UI_SHOTS_DIR) {
+  console.log('the paste door\'s pictures (a shots run)');
+  const PICS = path.join(process.env.VS_UI_SHOTS_DIR, 'paste-door'); fs.mkdirSync(PICS, { recursive: true });
+  const formed = [];
+  const say = (name, isFormed, why = '') => { formed.push(`${name}: ${isFormed ? 'formed' : 'NOT formed'}${why ? ' — ' + why : ''}`); };
+  const snap = async (pg, file) => { try { await pg.front?.(); const r = await pg.cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PICS, file), Buffer.from(r.data, 'base64')); return true; } catch { return false; } };
+  const EXW = 'app.wm.windows.get(app.wm.activeWindowId)._explorer';
+  const menuWords = (pg) => pg.evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((el) => el.textContent.trim())`);
+  const menuAway = (pg) => pg.evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); true`);
+  try {
+    const H = await evalJs('app._localHome');
+    const LOOK = H + '/look', DROP = H + '/drop', LONGD = H + '/a-folder-with-a-really-long-name-for-the-middle-cut-2026';
+    for (const d of [LOOK, DROP, LONGD]) fs.mkdirSync(d, { recursive: true });
+    for (let i = 1; i <= 20; i++) fs.writeFileSync(`${LOOK}/r${String(i).padStart(2, '0')}.txt`, 'r');
+    fs.writeFileSync(`${LOOK}/report.docx`, 'x'); fs.writeFileSync(`${LOOK}/notes.txt`, 'n');
+    for (let i = 1; i <= 14; i++) fs.writeFileSync(`${DROP}/d${String(i).padStart(2, '0')}.txt`, 'd');
+    fs.writeFileSync(`${LONGD}/inside.txt`, 'i');
+    const copyOne = async (pg, name) => pg.evalJs(`(async () => { const ex = ${EXW}; await ex.navigate(${JSON.stringify(LOOK)}); ex._selection = new Set([${JSON.stringify(name)}]); ex._clipboardSet('copy'); return !!app._fileClipboard; })()`);
+    const goTo = (pg, dir) => pg.evalJs(`(async () => { await ${EXW}.navigate(${JSON.stringify(dir)}); return ${EXW}.currentPath; })()`);
+    // ── the phone ──
+    await cdp('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 2, mobile: true });
+    const fileRow = '.file-explorer .file-item[data-is-dir="false"]';
+    for (const [lang, pick] of [['en', 'r01.txt'], ['zh', 'r02.txt'], ['ja', 'r03.txt']]) {
+      await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); window.__picOld = 1; true`);
+      await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+      for (let i = 0; i < 150; i++) { try { if (await evalJs('!window.__picOld && !!window.app')) break; } catch { } await sleep(200); }
+      await phone.waitApp(); await sleep(1200);
+      await evalJs(`(() => { document.getElementById('phone-home')?.classList.add('hidden'); const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); if (w) app.wm.focusWindow(w.id); else app.openFileExplorer(${JSON.stringify(LOOK)}); return true; })()`);
+      await waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000);
+      if (lang !== 'ja') {
+        // nothing copied: a row's menu holds no Paste
+        await evalJs(`(app._fileClipboard = null, true)`); await goTo(phone, LOOK);
+        await waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 20`, 8000);
+        await longPress(fileRow); const none = await menuWords(phone);
+        say(`phone-nothing-copied-${lang}.png`, (await snap(phone, `phone-nothing-copied-${lang}.png`)) && none.length > 0 && !(await evalJs(`!!${EXW}.pasteOffer()`)), `menu: ${none.join(' · ').slice(0, 90)}`);
+        await menuAway(phone);
+      }
+      // a Copy, then the folder «drop» (its list fills the phone): a row's own menu offers the paste door right after Cut
+      await copyOne(phone, pick); await goTo(phone, DROP);
+      await waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 14`, 8000);
+      const want = await evalJs(`${EXW}.pasteOffer()?.label || null`);
+      if (lang !== 'ja') {
+        const rows0 = await evalJs(`document.querySelectorAll('.file-explorer .file-item').length`);
+        await longPress(fileRow); const withClip = await menuWords(phone);
+        say(`phone-row-paste-${lang}.png`, (await snap(phone, `phone-row-paste-${lang}.png`)) && !!want && withClip.includes(want), `«${want}»`);
+        await evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].find((el) => el.textContent.trim() === ${JSON.stringify(want || '')})?.click(); true`);
+        const landed = await waitFor(`document.querySelectorAll('.file-explorer .file-item').length === ${rows0 + 1}`, 8000);
+        say(`phone-pasted-${lang}.png`, (await snap(phone, `phone-pasted-${lang}.png`)) && !!landed, landed ? 'the copy landed, the toast on show' : 'no new row');
+        await menuAway(phone); await sleep(2600);   // the toast gone, the copy's ring (if shown) ended
+        await evalJs(`(async () => { const ex = ${EXW}; await ex.navigate(ex.currentPath); return true; })()`);
+      }
+      // the phone's ⋯ (the window's own menu, through the window list): the entry FIRST, a rule after it
+      const winId = await evalJs('app.wm.activeWindowId');
+      await evalJs(`document.querySelector('.mobile-win-switcher')?.remove(); document.getElementById('mobile-nav-title').click(); true`); await sleep(400);
+      await evalJs(`document.querySelector('.mobile-win-switcher .mobile-win-row[data-win-id="${winId}"] .mobile-win-more')?.click(); true`); await sleep(300);
+      const wm0 = await menuWords(phone);
+      say(`phone-window-menu-${lang}.png`, (await snap(phone, `phone-window-menu-${lang}.png`)) && !!want && wm0[0] === want, `first row «${wm0[0] || ''}»`);
+      await menuAway(phone); await evalJs(`document.querySelector('.mobile-win-switcher')?.remove(); true`);
+    }
+    // ── a desktop width (1440×900), a page of its own ──
+    const dT = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
+    const dp = await connectPage(dT.webSocketDebuggerUrl);
+    await dp.cdp('Runtime.enable'); await dp.cdp('Page.enable');
+    await dp.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await dp.cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+    const rightClick = async (selector) => { const pt = await dp.evalJs(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2 }; })()`); if (!pt) return false;
+      await dp.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y }); await dp.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'right', clickCount: 1 }); await dp.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'right', clickCount: 1 }); await sleep(300); return true; };
+    // a row of the window ON SHOW (another Files window restored behind it is never the one pressed)
+    const markRow = (tag) => dp.evalJs(`(() => { document.querySelectorAll('[data-pic]').forEach((x) => x.removeAttribute('data-pic')); const w = app.wm.windows.get(app.wm.activeWindowId); const r = w && w.element && w.element.querySelector('.file-item[data-is-dir="false"]'); if (!r) return false; r.setAttribute('data-pic', ${JSON.stringify(tag)}); return true; })()`);
+    for (const [lang, pick] of [['en', 'r04.txt'], ['zh', 'r05.txt']]) {
+      await dp.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` });
+      await dp.cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await dp.waitApp(); await sleep(1500);
+      await dp.evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); if (w) app.wm.focusWindow(w.id); else app.openFileExplorer(${JSON.stringify(LOOK)}); return true; })()`);
+      await dp.waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000);
+      await copyOne(dp, pick); await goTo(dp, DROP);
+      await dp.waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 14`, 8000);
+      const want = await dp.evalJs(`${EXW}.pasteOffer()?.label || null`);
+      const okRow = (await markRow('row')) && await rightClick('[data-pic="row"]'); const rowMenu = await menuWords(dp);
+      say(`desk-row-menu-${lang}.png`, okRow && (await snap(dp, `desk-row-menu-${lang}.png`)) && !!want && rowMenu.some((r) => r.startsWith(want)), `«${want}»`);
+      await menuAway(dp);
+      const wid = await dp.evalJs('app.wm.activeWindowId');
+      const okTitle = await dp.evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(wid)}); const tb = w && w.element && w.element.querySelector('.window-titlebar'); if (!tb) return false; tb.setAttribute('data-pic-title', '1'); return true; })()`) && await rightClick('[data-pic-title="1"]'); const titleMenu = await menuWords(dp);
+      say(`desk-title-menu-${lang}.png`, okTitle && (await snap(dp, `desk-title-menu-${lang}.png`)) && !!want && String(titleMenu[0] || '').startsWith(want), `first row «${titleMenu[0] || ''}»`);
+      await menuAway(dp);
+      // a long folder name, cut in the middle
+      await goTo(dp, LONGD); await dp.waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 1`, 8000);
+      const wantL = await dp.evalJs(`${EXW}.pasteOffer()?.label || null`);
+      const okL = (await markRow('long')) && await rightClick('[data-pic="long"]'); const longMenu = await menuWords(dp);
+      say(`desk-long-name-${lang}.png`, okL && (await snap(dp, `desk-long-name-${lang}.png`)) && !!wantL && wantL.includes('…') && longMenu.some((r) => r.startsWith(wantL)), `«${wantL}»`);
+      await menuAway(dp);
+    }
+    try { dp.sock.close(); } catch { }
+    say('desk-group-terminal-on-show', false, 'a tab group with a Terminal on show is not formed by this suite — the camera walks it');
+  } catch (e) { say('the pass', false, (e && e.message) || String(e)); }
+  for (const l of formed) console.log('    (picture ' + l + ')');
+  console.log(`    (the paste door's pictures: ${PICS})`);
+}
+
 console.log(`screenshots: ${SHOTS}`);
 console.log(failed ? `FAILED (${failed})` : 'ALL PASS');
 process.exit(failed ? 1 : 0);

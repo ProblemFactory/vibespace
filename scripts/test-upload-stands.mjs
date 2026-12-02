@@ -35,6 +35,11 @@
 //  ⑳ (主开发 r7420 (3), the paste door's find) THE PATH BAR A PERSON TYPES IN: a refresh of the folder on show (a finished copy's,
 //     an upload's) never writes into it while it holds the focus or text the person changed since the last draw; a navigation to
 //     another folder draws as always — the explorer's own _drawPath, run for real — RED (the release's landing): the typed path wiped
+//  ㉑ (主开发 r7421, the paste door's round) THE PASTE RUN FOR REAL (its own _paste, _uniqueName, _clipboardSet and refresh in a vm over a
+//     stand-in explorer): a Copy made while a Cut's paste runs stays (RED: the guard cut — the Copy lost); a Cut another door already
+//     moved is said, nothing sent (RED: the release — sent, «failed»); a copy into its own frozen folder takes its «(copy)» name from
+//     the offer's names and the question names THAT file (REDs: the live listing's name, the source's name); a Copy tells the bar;
+//     a closed window's refresh lists nothing (RED: the release's refresh)
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -222,7 +227,7 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   const OPS_TEXT = src('src/lib/file-explorer-ops.js');
   ok(w.one === '«a.txt» already exists here. Overwrite existing item(s)?' && w.two === '«a.txt», «b.txt» already exist here. Overwrite existing item(s)?' && w.np === 'Not pasted (already here): «a.txt»' && wr.one.includes('already exist here')
     && OPS_TEXT.includes('if (!overwriteAll) { declined.push(base); continue; }') && OPS_TEXT.includes("const declinedWords = declined.length ? notPastedWords(declined) : '';") && OPS_TEXT.includes("if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords") && !OPS_TEXT.includes('if (!overwriteAll) { failed++; continue; }')   // stale-pins: kept (an absence check: a Cancel is no failure)
-    && OPS_TEXT.includes("message: standsWords([base]) + (folder ? ' ' + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : '')") && OPS_TEXT.includes("const folder = (clip.dirs || []).includes(src);"),
+    && OPS_TEXT.includes("message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : '')") && OPS_TEXT.includes("const folder = (clip.dirs || []).includes(src);"),
     `⑬b one name: «${w.one}»; two: «${w.two}»; a paste's Cancel: «${w.np}» — RED (one wording for one and many): «${wr.one}»; (text pins) a paste's Cancel is left out and said, never counted a failure; one wording on every road, the folder sentence only for a folder`, { w, wr });
 }
 
@@ -247,10 +252,12 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   const OPS2 = src('src/lib/file-explorer-ops.js');
   // the offer, as written: its method run over a stand-in explorer (its _here() the frozen snapshot)
   const methodOf = (text, sig) => { const i = text.indexOf('    ' + sig + ' {'); const j = i < 0 ? -1 : text.indexOf('\n  },', i); return i < 0 || j < 0 ? '' : text.slice(i + 4, j + 4); };
-  const offerOf = (text) => { const m = methodOf(text, 'pasteOffer()'); return m ? vm.runInContext('(function ' + m + ')', vm.createContext({ pasteIntoWords: (n, f) => `${n}@${f}` })) : null; };
+  const DONE13 = new WeakSet();   // r7421 (4): the module's own set of Cuts already moved, handed to the method's context
+  const offerOf = (text) => { const m = methodOf(text, 'pasteOffer()'); return m ? vm.runInContext('(function ' + m + ')', vm.createContext({ pasteIntoWords: (n, f, mc) => `${n}@${f}${mc ? '@' + mc : ''}`, CUT_DONE: DONE13 })) : null; };
   const FE = src('src/lib/file-explorer.js'), hereAt = FE.indexOf('  _here() {');
   const realHere = hereAt < 0 ? null : vm.runInContext('(function ' + FE.slice(hereAt + 2, FE.indexOf('\n  }\n', hereAt) + 4) + ')', vm.createContext({}));   // the explorer's OWN snapshot (its path join), never a copy
-  const ex = (o) => ({ app: { _fileClipboard: o.clip }, currentPath: o.at, _host: o.host || '', _here: realHere });
+  const ex = (o) => ({ app: { _fileClipboard: o.clip }, currentPath: o.at, _host: o.host || '', _here: realHere, items: o.items || [], _hostNames: o.names || {} });
+  const movedCut = { op: 'cut', paths: ['/w/x/a.txt'], host: '' }; DONE13.add(movedCut);
   const scenes = (fn) => { const call = (o) => (fn ? fn.call(ex(o)) : 'absent'); return {
     copy: call({ clip: { op: 'copy', paths: ['/w/a.txt', '/w/b.txt'], host: '' }, at: '/w/proj' }),
     none: call({ clip: null, at: '/w/proj' }),
@@ -260,15 +267,20 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
     cutOtherHost: call({ clip: { op: 'cut', paths: ['/w/proj/a.txt'], host: 'h1' }, at: '/w/proj' }),
     copyHome: call({ clip: { op: 'copy', paths: ['/w/proj/a.txt'], host: '' }, at: '/w/proj' }),
     root: call({ clip: { op: 'copy', paths: ['/w/a.txt'], host: '' }, at: '/' }),
+    cutPartHome: call({ clip: { op: 'cut', paths: ['/w/proj/a.txt', '/w/other/b.txt', '/w/other/c.txt'], host: '' }, at: '/w/proj' }),   // r7421 (4): what will move
+    remote: call({ clip: { op: 'copy', paths: ['/w/a.txt'], host: '' }, at: '/w/proj', host: 'h1', names: { h1: 'mac-studio' } }),   // r7421 (3): another machine's folder
+    named: call({ clip: { op: 'copy', paths: ['/w/a.txt'], host: '' }, at: '/w/proj', items: [{ name: 'a.txt' }, { name: 'a (copy).txt' }] }),   // r7421 (2): the folder's names kept
+    movedAway: call({ clip: movedCut, at: '/w/proj' }),   // r7421 (4): already moved by another door
   }; };
   const o = scenes(offerOf(OPS2));
   const NO_SHOWN = anchored(OPS2, '    if (!this.currentPath) return null;\n', '', 'a window with no folder shown offers one');
-  const NO_CUTHOME = anchored(OPS2, "    if (clip.op === 'cut' && (clip.host || '') === here.host && clip.paths.every((src) => here.path(String(src).split('/').pop()) === src)) return null;\n", '', 'a Cut offered back into its own folder');
+  const NO_CUTHOME = anchored(OPS2, '    if (!moves) return null;\n', '', 'a Cut offered back into its own folder');
   const r1 = scenes(offerOf(NO_SHOWN)), r2 = scenes(offerOf(NO_CUTHOME));
   const L = (x) => (x && x.label) || x;
   ok(!!realHere && L(o.copy) === '2@proj' && Object.isFrozen(o.copy.here) && o.copy.here.dir === '/w/proj' && o.copy.clip && o.copy.clip.paths.length === 2 && o.none === null && o.unshown === null && o.cutHome === null && L(o.cutElse) === '1@other' && L(o.cutOtherHost) === '1@proj' && L(o.copyHome) === '1@proj' && L(o.root) === '1@/'
-    && L(r1.unshown) === '1@/' && L(r2.cutHome) === '2@proj',
-    `⑬c the offer: a copy of two into proj → «${L(o.copy)}», its folder and its clipboard frozen (${o.copy && Object.isFrozen(o.copy.here)}, ${o.copy && o.copy.clip && o.copy.clip.paths.length} items); no clipboard → ${o.none}; no folder shown yet → ${o.unshown}; a Cut back into its own folder → ${o.cutHome} (elsewhere «${L(o.cutElse)}», from another machine «${L(o.cutOtherHost)}», a Copy there «${L(o.copyHome)}»); the root «${L(o.root)}» — RED: without the shown-folder line a failed window offers «${L(r1.unshown)}»; without the Cut line its own folder is offered («${L(r2.cutHome)}»)`, { o, r1, r2 });
+    && L(r1.unshown) === '1@/' && L(r2.cutHome) === '0@proj'
+    && L(o.cutPartHome) === '2@proj' && L(o.remote) === '1@proj@mac-studio' && o.named && Object.isFrozen(o.named.here) && JSON.stringify(o.named.here.names) === JSON.stringify(['a.txt', 'a (copy).txt']) && Object.isFrozen(o.named.here.names) && o.movedAway === null,
+    `⑬c the offer: a copy of two into proj → «${L(o.copy)}», its folder and its clipboard frozen (${o.copy && Object.isFrozen(o.copy.here)}, ${o.copy && o.copy.clip && o.copy.clip.paths.length} items); no clipboard → ${o.none}; no folder shown yet → ${o.unshown}; a Cut back into its own folder → ${o.cutHome} (elsewhere «${L(o.cutElse)}», from another machine «${L(o.cutOtherHost)}», a Copy there «${L(o.copyHome)}»); the root «${L(o.root)}» — RED: without the shown-folder line a failed window offers «${L(r1.unshown)}»; without the Cut line its own folder is offered («${L(r2.cutHome)}») — r7421: a Cut partly home says what will move («${L(o.cutPartHome)}»); another machine's folder names it («${L(o.remote)}»); the folder's names kept with the offer, frozen; a Cut another door already moved is not offered (${o.movedAway})`, { o, r1, r2 });
   const TB = src('src/lib/trailing-bar.js');
   const at = (k) => OPS2.indexOf(k);
   ok(OPS2.includes("    if (!clip || !Array.isArray(clip.paths) || !clip.paths.length) return null;")
@@ -379,6 +391,67 @@ console.log('⑳ the path bar a person types in (r7420 (3))');
     && g20.typingFocused === 'payments' && g20.typedLeft === 'paym' && g20.focusedSame === '/w' && g20.idle === '/w' && g20.ownEnter === '/w/payments' && g20.first === '/w'
     && !!r20 && r20.typingFocused === '/w' && r20.typedLeft === '/w',
     `⑳ a refresh of the folder on show never writes into the path bar a person types in (focused: «${g20 && g20.typingFocused}»; left with their text: «${g20 && g20.typedLeft}»); no person's text ⇒ drawn; the person's own Enter elsewhere ⇒ drawn («${g20 && g20.ownEnter}»); every landing goes through it — RED (the release's landing, a copy): the typed path wiped («${r20 && r20.typingFocused}»)`, { g20, r20 });
+}
+
+console.log('㉑ the paste run for real (r7421)');
+{
+  const OPS21 = src('src/lib/file-explorer-ops.js'), FE21 = src('src/lib/file-explorer.js');
+  const objMethod = (text, sig) => { const i = text.indexOf('    ' + sig + ' {'); const j = i < 0 ? -1 : text.indexOf('\n  },', i); return i < 0 || j < 0 ? null : text.slice(i + 4, j + 4); };
+  const tw = (k, p) => k.replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`));
+  // one run of _paste: the stand-in explorer, a scripted fetch (each answer a function of the body), what it said and asked
+  const runPaste = async (text, { clipNow, at, clip, answers = [], done = new WeakSet(), items = [], currentPath = '/w/other', confirm = false }) => {
+    const m = objMethod(text, 'async _paste(at = null, clipAt = null)'), u = objMethod(text, '_uniqueName(base, here = null)');
+    if (!m || !u) return null;
+    const posted = [], toasts = [], asked = []; let moved = 0, refreshes = 0, n = 0;
+    const fetch = async (url, o) => { const body = JSON.parse(o.body); posted.push(body.dest); const a = answers[Math.min(n++, answers.length - 1)] || { status: 200, json: {} }; return { ok: a.status === 200, status: a.status, json: async () => a.json || {} }; };
+    const ctx = vm.createContext({ fetch, t: tw, showToast: (msg) => toasts.push(msg), showConfirmDialog: async (o) => { asked.push(o.message); return confirm; }, standsWords: (ns) => `STANDS:${ns.join(',')}`, notPastedWords: (ns) => `NOT:${ns.join(',')}`, overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: (x) => String(x), clipboardMoved: () => { moved++; }, CUT_DONE: done, resolveLang: () => 'en', JSON });
+    const paste = vm.runInContext('(async function ' + m.slice('async '.length) + ')', ctx), uniq = vm.runInContext('(function ' + u + ')', ctx);
+    const ex = { app: { _fileClipboard: clipNow }, items, currentPath, _here: () => at, _trackTransferOp: async () => ({ ok: true }), refresh: () => { refreshes++; }, _uniqueName: uniq };
+    await paste.call(ex, at, clip);
+    return { posted, toasts, asked, moved, refreshes, clipAfter: ex.app._fileClipboard, done };
+  };
+  const hereOf = (dir, names) => Object.freeze({ dir, host: '', hp: '', hb: (o = {}) => o, path: (nm) => dir + '/' + nm, ...(names ? { names: Object.freeze(names) } : {}) });
+  // (a) a Copy made while a Cut's paste runs stays
+  const CUTA = { op: 'cut', paths: ['/w/a/x.txt'], host: '' }, COPYA = { op: 'copy', paths: ['/w/a/y.txt'], host: '' };
+  // the Copy is made DURING the send: the stand-in's clipboard is replaced while the fetch waits
+  const runA = async (text) => { const m0 = objMethod(text, 'async _paste(at = null, clipAt = null)'); if (!m0) return null;
+    const done = new WeakSet(); let ex = null;
+    const ctx = vm.createContext({ fetch: async () => { ex.app._fileClipboard = COPYA; return { ok: true, status: 200, json: async () => ({}) }; }, t: tw, showToast: () => { }, showConfirmDialog: async () => false, standsWords: (ns) => ns.join(), notPastedWords: (ns) => ns.join(), overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: String, clipboardMoved: () => { }, CUT_DONE: done, resolveLang: () => 'en', JSON });
+    const paste = vm.runInContext('(async function ' + m0.slice('async '.length) + ')', ctx);
+    ex = { app: { _fileClipboard: CUTA }, items: [], currentPath: '/w/b', _here: () => hereOf('/w/b'), _trackTransferOp: async () => ({ ok: true }), refresh: () => { }, _uniqueName: () => '' };
+    await paste.call(ex, hereOf('/w/b'), CUTA);
+    return { kept: ex.app._fileClipboard === COPYA, cleared: ex.app._fileClipboard === null, done: done.has(CUTA) }; };
+  const a21 = await runA(OPS21);
+  const a21r = await runA(anchored(OPS21, "    if (clip.op === 'cut' && done && this.app._fileClipboard === clip) {", "    if (clip.op === 'cut' && done) {", 'the release-era guard cut: any clipboard cleared'));
+  ok(!!a21 && a21.kept && a21.done && !!a21r && a21r.cleared,
+    `㉑a a Copy made while a Cut's paste runs STAYS on the clipboard (the Cut marked moved) — RED (the guard cut, a copy): the Copy lost`, { a21, a21r });
+  // (b) a Cut another door already moved: said, nothing sent
+  const CUTB = { op: 'cut', paths: ['/w/a/z.txt'], host: '' }, doneB = new WeakSet([CUTB]);
+  const b21 = await runPaste(OPS21, { clipNow: null, at: hereOf('/w/b'), clip: CUTB, done: doneB, answers: [{ status: 404, json: { error: 'no longer there' } }] });
+  const b21r = await runPaste(anchored(OPS21, "    if (clip.op === 'cut' && CUT_DONE.has(clip)) { showToast(t('Nothing was pasted: these items were already moved')); return; }", '', 'the release: no such line'), { clipNow: null, at: hereOf('/w/b'), clip: CUTB, done: new WeakSet([CUTB]), answers: [{ status: 404, json: { error: 'no longer there' } }] });
+  ok(!!b21 && b21.posted.length === 0 && b21.toasts.length === 1 && b21.toasts[0] === 'Nothing was pasted: these items were already moved' && b21.refreshes === 0 && !!b21r && b21r.posted.length === 1 && /failed/.test(b21r.toasts.join()),
+    `㉑b a Cut another door already moved, pressed from an offer drawn before: «${b21 && b21.toasts[0]}», nothing sent — RED (the release, a copy): sent again, «${b21r && b21r.toasts[0]}»`, { b21, b21r });
+  // (c) a copy into its own folder, the window moved since the draw: the name from the OFFER's names; the question names THAT file
+  const COPYC = { op: 'copy', paths: ['/w/p/x.txt'], host: '' };
+  const hereC = hereOf('/w/p', ['x.txt', 'x (copy).txt']);
+  const runC = (text) => runPaste(text, { clipNow: COPYC, at: hereC, clip: COPYC, items: [{ name: 'q.txt' }], currentPath: '/w/other', answers: [{ status: 409, json: {} }], confirm: false });
+  const c21 = await runC(OPS21);
+  const c21n = await runC(anchored(OPS21, "    const names = new Set(here && Array.isArray(here.names) ? here.names : (this.items || []).map(i => i.name));", '    const names = new Set(this.items.map(i => i.name));', 'the release: the live listing\'s names'));   // stale-pins: kept (the red restores the release's line)
+  const c21q = await runC(anchored(OPS21, "message: standsWords([dest.split('/').pop()])", 'message: standsWords([base])', 'the release: the question names the source'));   // stale-pins: kept (the red restores the release's line)
+  ok(!!c21 && c21.posted[0] === '/w/p/x (copy 2).txt' && c21.asked[0] && c21.asked[0].startsWith('STANDS:x (copy 2).txt') && JSON.stringify(c21.toasts) === JSON.stringify(['NOT:x.txt'])
+    && !!c21n && c21n.posted[0] === '/w/p/x (copy).txt' && !!c21q && c21q.asked[0] && c21q.asked[0].startsWith('STANDS:x.txt'),
+    `㉑c a copy into its OWN frozen folder after the window moved: its name from the offer's names (${c21 && c21.posted[0]}), the question names THAT file (${c21 && c21.asked[0]}), a Cancel left it out — REDs (copies): the live listing's name collides (${c21n && c21n.posted[0]}); the question names the source (${c21q && c21q.asked[0]})`, { c21, c21n, c21q });
+  // (d) a Copy tells the bar (its ⋯ judges again: trailing-bar.js listens)
+  const cs = objMethod(OPS21, '_clipboardSet(op)');
+  let told = 0; const exD = { _selection: new Set(['a.txt']), currentPath: '/w', items: [], app: { _fileClipboard: null }, _host: '', _applySelectionClasses: () => { } };
+  if (cs) vm.runInContext('(function ' + cs + ')', vm.createContext({ clipboardMoved: () => { told++; }, showToast: () => { }, t: tw })).call(exD, 'copy');
+  ok(!!cs && told === 1 && exD.app._fileClipboard && exD.app._fileClipboard.op === 'copy', `㉑d a Copy tells the bar once (${told}) — the bar's ⋯ judges again at once`, { told });
+  // (e) a closed window's refresh lists nothing
+  const refreshOf = (text) => { const i = text.indexOf('  refresh({ attended = false } = {}) {'); if (i < 0) return null; const line = text.slice(i, text.indexOf('\n', i)); return vm.runInContext('(function ' + line.slice(2, line.lastIndexOf('}') + 1) + ')', vm.createContext({})); };
+  const navs = (fn, disposed) => { let n = 0; fn.call({ _disposed: disposed, currentPath: '/w', navigate: () => { n++; } }); return n; };
+  const rf = refreshOf(FE21), rfr = refreshOf(anchored(FE21, '  refresh({ attended = false } = {}) { if (this._disposed) return; ', '  refresh({ attended = false } = {}) { ', 'the release refresh'));
+  ok(!!rf && navs(rf, true) === 0 && navs(rf, false) === 1 && FE21.includes('  dispose() {\n    this._disposed = true;') && !!rfr && navs(rfr, true) === 1,
+    `㉑e a press (or a ring) that ends after its window closed refreshes nothing that is gone (closed: ${rf && navs(rf, true)} listings; open: ${rf && navs(rf, false)}) — RED (the release's refresh, a copy): ${rfr && navs(rfr, true)}`);
 }
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }

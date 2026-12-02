@@ -707,7 +707,7 @@ try {
     const live = await says(PQ, 'live'), red = await says(anchored(PQ, "op === 'cut' && sameHost && !destHost", "op === 'cut' && sameHost", 'the choice keyed on this machine'), 'red');
     const keyed = (d, w) => d.includes(`${JSON.stringify(w)}: "`);
     ok(JSON.stringify(live) === JSON.stringify(['replaced', 'merged', 'merged', 'merged', 'merged', 'merged']) && red[1] === 'replaced'
-      && OPS.includes("const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';") && OPS.includes(`message: standsWords([base]) + (folder ? ' ' + (replaces ? t('${REPLACE_W}') : t('${MERGE_W}')) : '')`)
+      && OPS.includes("const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';") && OPS.includes(`message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + (replaces ? t('${REPLACE_W}') : t('${MERGE_W}')) : '')`)
       && OPS.includes('fsNoteText(noted[0])') && [MERGE_W, REPLACE_W, LEFT_W, SKIP_W, KEPT_W].every((w) => keyed(zh, w) && keyed(ja, w)),
       `the choice per road (this machine's Cut, one remote machine's Cut, this machine's copy, a remote copy, a cross-machine Cut, a cross-machine copy): ${live.join(' / ')}; RED (keyed on the Cut alone, in a copy): a remote machine's Cut said «${red[1]}»; the page asks through it; zh and ja hold all five`);
   }

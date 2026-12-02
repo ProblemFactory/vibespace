@@ -10,6 +10,8 @@ import { isOfficeFile } from '../office-open.js'; // §7.9: which files offer "O
 /** the app's file clipboard changed (a Copy, a Cut, a Cut's paste): the bar's ⋯ judges again whether the window's menu holds a row
  *  (the paste door, r6999) — trailing-bar.js listens */
 const clipboardMoved = () => { try { window.dispatchEvent(new CustomEvent('vs-file-clipboard')); } catch { } };
+/** r7421 (4): a Cut whose paste has moved its items (any door) — an offer drawn before is never pressed into a failure */
+const CUT_DONE = new WeakSet();
 
 /**
  * FileExplorer ops mixin — context/background menus, clipboard (copy/cut/
@@ -373,10 +375,15 @@ export function installExplorerOps(FileExplorer) {
     const clip = this.app && this.app._fileClipboard;
     if (!clip || !Array.isArray(clip.paths) || !clip.paths.length) return null;
     if (!this.currentPath) return null;
-    const here = this._here();
-    if (clip.op === 'cut' && (clip.host || '') === here.host && clip.paths.every((src) => here.path(String(src).split('/').pop()) === src)) return null;
+    if (clip.op === 'cut' && CUT_DONE.has(clip)) return null;   // r7421 (4): already moved by another door
+    // r7421 (2): the folder's names kept WITH the offer — a «(copy)» name is chosen from the folder the entry named, never the listing on show at the press
+    const here = Object.freeze({ ...this._here(), names: Object.freeze((this.items || []).map((i) => i && i.name).filter(Boolean)) });
+    // r7421 (4): the count is what WILL move — a Cut's items already in this very folder stay where they are
+    const moves = clip.op === 'cut' && (clip.host || '') === here.host ? clip.paths.filter((src) => here.path(String(src).split('/').pop()) !== src).length : clip.paths.length;
+    if (!moves) return null;
     const folder = String(this.currentPath).split('/').filter(Boolean).pop() || '/';
-    return { label: pasteIntoWords(clip.paths.length, folder), here, clip };
+    const machine = here.host ? ((this._hostNames && this._hostNames[here.host]) || here.host) : null;   // r7421 (3): another machine's folder says which
+    return { label: pasteIntoWords(moves, folder, machine), here, clip };
   },
 
     _clipboardSet(op) {
@@ -394,7 +401,7 @@ export function installExplorerOps(FileExplorer) {
     const stem = dot > 0 ? base.slice(0, dot) : base;
     const ext = dot > 0 ? base.slice(dot) : '';
     let cand = `${stem} (copy)${ext}`, n = 2;
-    const names = new Set(this.items.map(i => i.name));
+    const names = new Set(here && Array.isArray(here.names) ? here.names : (this.items || []).map(i => i.name));   // r7421 (2): an offer's own folder's names
     while (names.has(cand)) cand = `${stem} (copy ${n++})${ext}`;
     return (here ? here.dir : this.currentPath) + '/' + cand;
   },
@@ -402,6 +409,7 @@ export function installExplorerOps(FileExplorer) {
     async _paste(at = null, clipAt = null) {
     const clip = clipAt && Array.isArray(clipAt.paths) ? clipAt : this.app._fileClipboard;   // an entry's offer: what it named (the clipboard when its menu was drawn)
     if (!clip || !clip.paths.length) return;
+    if (clip.op === 'cut' && CUT_DONE.has(clip)) { showToast(t('Nothing was pasted: these items were already moved')); return; }   // r7421 (4): pressed after another door moved them — said, never «failed»
     const api = clip.op === 'cut' ? '/api/file/move' : '/api/file/copy';
     // Cross-host aware: clipboard remembers its SOURCE host; posting with
     // srcHost/destHost routes same-host ops to cp/mv and cross-host (or
@@ -447,7 +455,7 @@ export function installExplorerOps(FileExplorer) {
           const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';   // r6340 (9): the one pure choice (src/lib/paste-question.js)
           // r6992 (c): ONE wording of «already here» on every road (the upload's); the road's own second sentence only for a FOLDER
           const folder = (clip.dirs || []).includes(src);
-          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: standsWords([base]) + (folder ? ' ' + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : ''), confirmText: t('Overwrite'), danger: true });
+          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : ''), confirmText: t('Overwrite'), danger: true });
         }
         if (!overwriteAll) { declined.push(base); continue; }   // the person's own Cancel: left out and said so, never a failure
         out = await attempt(true);
@@ -455,6 +463,7 @@ export function installExplorerOps(FileExplorer) {
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
       if (out.ok) { done++; } else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \d+ of \d+ in /.test(out.error))) said.push(out.error); }   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
+    if (clip.op === 'cut' && done) CUT_DONE.add(clip);   // r7421 (4)
     if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words

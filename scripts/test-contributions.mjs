@@ -564,6 +564,16 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
     pasted.length = 0; const gRow = gFiles.find((i) => i.label === 'Paste 1 item into «shown»'); if (gRow) gRow.action();
     ok(J(pastes(gTerm)) === J([]) && J(pastes(gFiles)) === J(['Paste 1 item into «shown»']) && J(pastes(gHost)) === J(['Paste 1 item into «hidden»']) && J(pasted) === J(['Paste 1 item into «shown»']),
       `the paste door in a GROUP's menu follows the tab on show: a terminal on show → ${J(pastes(gTerm))} (the hidden Files host never offered); another Files tab on show → ${J(pastes(gFiles))}, its press pastes there (${J(pasted)}); the host on show → ${J(pastes(gHost))}`);
+    // 主开发 r7421 (1): THE OFFER IS FROZEN AT THE DRAW — a stand-in whose NEXT answer is another folder and other items (the window
+    // moved by a layout sync, the clipboard replaced): the menu drawn ONCE, then moved and replaced, then pressed ⇒ the FIRST folder and
+    // the FIRST items, the explorer asked once (a press that asked again would paste «second» — this leg is red then)
+    let asks = 0; const got = [];
+    const moving = { pasteOffer: () => { asks++; return asks === 1 ? { label: 'Paste 1 item into «first»', here: { tag: 'first' }, clip: { tag: 'items-1' } } : { label: 'Paste 1 item into «second»', here: { tag: 'second' }, clip: { tag: 'items-2' } }; }, _paste: (at, clip) => got.push([at && at.tag, clip && clip.tag]) };
+    const drawn = rowsOf({ type: 'files', _explorer: moving });
+    const asksAtDraw = asks;
+    const fRow = drawn.find((i) => String(i.label || '').startsWith('Paste')); if (fRow) fRow.action();
+    ok(!!fRow && fRow.label === 'Paste 1 item into «first»' && asksAtDraw === 1 && asks === 1 && J(got) === J([['first', 'items-1']]),
+      `the offer is FROZEN at the draw: drawn once (${asksAtDraw} ask), the window moved and the clipboard replaced, the press pastes the FIRST folder and the FIRST items (${J(got)}) — the explorer never asked again (${asks})`, { asksAtDraw, asks, got });
   }
   // window actions drive the same wm/app calls
   const calls = [];

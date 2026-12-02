@@ -564,7 +564,7 @@ console.log('①c the person\'s words: the files router says a remembered dead p
       ['src/lib/doc-window-ui.js', "const a = await read({ pressed: true });", 'the document window\'s FIRST read when a press opened it (alone; its info after it)'],
       ['src/lib/file-explorer.js', "{ host: this._host || undefined, attended }); return; }", 'a pressed path that is a file opens by the same press'],
       ['src/lib/file-explorer.js', "navigateUp({ attended = false } = {}) { this.navigate(this.currentPath.replace(/\\/[^/]+\\/?$/, '') || '/', { attended }); }", 'Up hands its press on'],
-      ['src/lib/file-explorer.js', "  refresh({ attended = false } = {}) { this.navigate(this.currentPath, { attended }); }", 'Refresh hands its press on (a refresh after a file op: none)'],
+      ['src/lib/file-explorer.js', "  refresh({ attended = false } = {}) { if (this._disposed) return; this.navigate(this.currentPath, { attended }); }", 'Refresh hands its press on (a refresh after a file op: none)'],
       ['src/lib/phone-files.js', "ex.navigate(c.dataset.path, { attended: true });", 'a breadcrumb pressed (the phone)'],
       ['src/lib/file-explorer-uploads.js', "this.app.openFile(entry.path, entry.name, { attended: true });", 'an upload\'s row pressed'],
       ['src/lib/file-explorer-ops.js', "this.app.openFileExplorer(fullPath, { attended: true }) });", 'the context menu\'s Open in new window, pressed'],
@@ -697,7 +697,7 @@ console.log('①c the person\'s words: the files router says a remembered dead p
     // r316 MUST 2: ONE PRESS, ONE WORKER — the listing a press sends carries the mark; the file-info probe after its refusal never does
     const fe = readSrc('src/lib/file-explorer.js'), fr = readSrc('src/routes/files.js');
     ok(fe.includes("const { data, info } = await listingAndProbe(fetch, `/api/files?path=${encodeURIComponent(dirPath)}${this._hp()}`, `/api/file/info?path=${encodeURIComponent(dirPath)}${this._hp()}`, init);") && fe.includes("if (info && !info.isDirectory) { this.app.openFile(")
-      && fe.includes("  refresh({ attended = false } = {}) { this.navigate(this.currentPath, { attended }); }") && fe.includes("this._startPressed = !!winInfo._explorerPressed;") && fr.includes("return attendedOf(req) ? { call: (op, payload, opts = {}) => pool.call(op, payload, { ...opts, attended: true }) } : pool;")
+      && fe.includes("  refresh({ attended = false } = {}) { if (this._disposed) return; this.navigate(this.currentPath, { attended }); }") && fe.includes("this._startPressed = !!winInfo._explorerPressed;") && fr.includes("return attendedOf(req) ? { call: (op, payload, opts = {}) => pool.call(op, payload, { ...opts, attended: true }) } : pool;")
       && fr.includes("call: (op, payload, opts) => sfsPlain(req).call(op, payload, opts),") && readSrc('src/dir-collect.js').includes("const IDLE_ONLY = Object.freeze({ idleOnly: true });"),
       'PIN (r316 / r336): the explorer lists and probes through explorer-listing; a refresh after a delete or a host change carries no mark; a restored window none (its press only from openFileExplorer\'s own word); the router hands the mark to the pool; the folder field\'s dir slice, built once, never reads the mark of the request it closed over (B-d833: its calls carry idleOnly only, never a mark)');
     // r336: ONE PRESS, ONE WORKER at the page's own level — the explorer's listing step over a STAND-IN fetch: a storage refusal of the

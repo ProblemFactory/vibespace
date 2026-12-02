@@ -846,6 +846,7 @@ class FileExplorer {
   // ws.onGlobal closure + ResizeObserver + in-flight upload XHRs outlived the
   // window and pinned the instance + its detached DOM tree forever).
   dispose() {
+    this._disposed = true;   // r7421 (5): a press or a ring that ends after the window closed refreshes nothing (refresh())
     if (this._bkHandler) { this.app.ws.offGlobal(this._bkHandler); this._bkHandler = null; }
     this._offBkLift?.(); this._offBkLift = null;
     if (this._previewRO) { this._previewRO.disconnect(); this._previewRO = null; }
@@ -1131,7 +1132,7 @@ class FileExplorer {
   }
 
   navigateUp({ attended = false } = {}) { this.navigate(this.currentPath.replace(/\/[^/]+\/?$/, '') || '/', { attended }); }   // B-23e5: the Up press passes attended
-  refresh({ attended = false } = {}) { this.navigate(this.currentPath, { attended }); }   // the Refresh button's press passes attended; a refresh after a delete, a host change: none
+  refresh({ attended = false } = {}) { if (this._disposed) return; this.navigate(this.currentPath, { attended }); }   // r7421 (5): a closed window's explorer lists nothing   // the Refresh button's press passes attended; a refresh after a delete, a host change: none
 
   
   

@@ -2373,6 +2373,9 @@ export default {
   "Pasted {n} items": "已粘贴 {n} 个项目",
   "Paste {n} items into «{folder}»": "把 {n} 个项目粘贴到“{folder}”",
   "Paste 1 item into «{folder}»": "把 1 个项目粘贴到“{folder}”",
+  "Paste 1 item into «{folder}» on {machine}": "把 1 个项目粘贴到 {machine} 上的“{folder}”", // r7421 (lane nl-mounts, the paste door small follow)
+  "Paste {n} items into «{folder}» on {machine}": "把 {n} 个项目粘贴到 {machine} 上的“{folder}”", // r7421 (lane nl-mounts, the paste door small follow)
+  "Nothing was pasted: these items were already moved": "没有粘贴：这些项目已经移走了", // r7421 (lane nl-mounts, the paste door small follow)
   "Pasted 1 item": "已粘贴 1 个项目",
   "another copy's unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)": "另一次复制未完成的暂存留在“{dest}”中：{name}——它不属于这次复制（那次复制仍在进行，或已中止）",
   "the move kept its source «{name}»: it holds what was not copied": "移动保留了源“{name}”：其中有未复制的内容",

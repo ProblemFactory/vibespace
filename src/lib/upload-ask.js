@@ -46,8 +46,9 @@ export function middleCut(name, max = 32) {
   const keep = max - 1, head = Math.ceil(keep / 2), tail = Math.floor(keep / 2);
   return a.slice(0, head).join('') + '…' + a.slice(a.length - tail).join('');
 }
-export function pasteIntoWords(n, folder) {
+export function pasteIntoWords(n, folder, machine = null) {
   const f = middleCut(folder);
+  if (machine) { const m = middleCut(machine); return n === 1 ? t('Paste 1 item into «{folder}» on {machine}', { folder: f, machine: m }) : t('Paste {n} items into «{folder}» on {machine}', { n, folder: f, machine: m }); }   // r7421 (3): a folder on ANOTHER machine says which
   return n === 1 ? t('Paste 1 item into «{folder}»', { folder: f }) : t('Paste {n} items into «{folder}»', { n, folder: f });
 }
 /** A PASTE the person's Cancel left out (r6992 (b)): said as the upload's Cancel says it, never a failure. */

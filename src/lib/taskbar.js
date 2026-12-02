@@ -493,8 +493,8 @@ export function registerWindowMenu() {
   // hidden tab's. The offer is made when the menu is drawn (its folder frozen: verify-r6 E1) and the press pastes THAT offer.
   const pasteWin = (c) => { const ch = c.group && c.win && c.win._tabChain; const w = ch && Array.isArray(ch.tabs) && ch.tabs.length >= 2 ? c.app?.wm?.windows?.get(ch.tabs[ch.active]) : c.win; return w && w.type === 'files' && w._explorer && typeof w._explorer.pasteOffer === 'function' ? w : null; };
   const PASTE_OFFERS = new WeakMap();   // ctx → { w, o }: the same ctx draws the row and runs it (contributions.js menuItems)
-  const pasteOffer = (c) => { const w = pasteWin(c), o = w ? w._explorer.pasteOffer() : null; if (o) PASTE_OFFERS.set(c, { w, o }); else PASTE_OFFERS.delete(c); return o; };
-  registerCommand({ id: 'window.filesPaste', title: (c) => pasteOffer(c)?.label || t('Paste'), run: (c) => { const k = PASTE_OFFERS.get(c); return k ? k.w._explorer._paste(k.o.here, k.o.clip) : undefined; } });   // no offer drawn: nothing (never a paste nobody was offered)
+  const pasteOffer = (c) => { if (!PASTE_OFFERS.has(c)) { const w = pasteWin(c); PASTE_OFFERS.set(c, { w, o: w ? w._explorer.pasteOffer() : null }); } return PASTE_OFFERS.get(c).o; };   // r7421 (1): asked ONCE per drawn menu — its row, its rule and its title read that one offer
+  registerCommand({ id: 'window.filesPaste', title: (c) => pasteOffer(c)?.label || t('Paste'), run: (c) => { const k = PASTE_OFFERS.get(c); return k && k.o ? k.w._explorer._paste(k.o.here, k.o.clip) : undefined; } });   // no offer drawn: nothing (never a paste nobody was offered)
   registerMenuItem({ menu: M, group: 'navigation', order: 4, id: 'window/files-paste', command: 'window.filesPaste', when: (c) => !!pasteOffer(c) });
   registerMenuItem({ menu: M, group: 'navigation', order: 5, when: (c) => !!pasteOffer(c), separator: true });
   registerMenuItem({ menu: M, group: 'navigation', order: 10, id: 'window/switch-window', when: (c) => !!c.switchSubmenu, label: () => t('Switch window'), children: (c) => switchWindowItems(c.app, c.id) });
