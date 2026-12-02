@@ -28,6 +28,7 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const remote = require(path.join(REPO, 'src/opencode-remote.js'));
 const serve = require(path.join(REPO, 'src/opencode-serve.js'));
+const PI = require(path.join(REPO, 'src/proc-identity.js'));   // B-0bd4 U2 (H): a record's birth, as the op records it
 
 let pass = 0; const fails = [];
 const ok = (name, cond, detail) => { if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fails.push(name); console.log(`  ✗ ${name}${detail ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : ''}`); } };
@@ -354,7 +355,7 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
   {
     const home = mkHome(); const sock = await socket();
     const h = await holder(home, { ours: true, port: sock.port, stubborn: true });
-    writeRec(home, { port: sock.port, pid: h.pid, startedAt: Date.now(), cwd: home });
+    writeRec(home, { port: sock.port, pid: h.pid, start: PI.startToken(h.pid), bootId: PI.bootToken(), startedAt: Date.now(), cwd: home });   // its TRUE birth (B-0bd4 U2 H: the op signals only by it)
     const r = await runIn(home);
     const rec = readRec(home);
     ok('a recorded serve that is ALIVE and silent is NOT spawned over: the op fails honestly and starts nothing',
@@ -369,7 +370,7 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
     else {
       const home2 = mkHome(); const sock2 = await socket();
       const h2 = await holder(home2, { ours: true, port: sock2.port, stubborn: true });
-      writeRec(home2, { port: sock2.port, pid: h2.pid, startedAt: Date.now(), cwd: home2 });
+      writeRec(home2, { port: sock2.port, pid: h2.pid, start: PI.startToken(h2.pid), bootId: PI.bootToken(), startedAt: Date.now(), cwd: home2 });
       const ctl = await runIn(home2, { script: preFix });
       const rec2 = readRec(home2);
       ok('NEGATIVE CONTROL: the PRE-FIX script starts a SECOND serve and overwrites the record — the live one is now unnamed, and on an ssh host nothing can ever reach it again',
@@ -388,6 +389,8 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
     const rec = readRec(home);
     ok('a recorded serve whose pid is DEAD is cleared and replaced — the op succeeds on the new serve',
       r.ok === true && spawns(home).length === 1 && !!rec && rec.port !== sock.port, { r, rec, spawns: spawns(home) });
+    ok('…and the new record carries its serve\'s BIRTH, read at the spawn (B-0bd4 U2 H: its start and the boot, the hub\'s record\'s shape)',
+      !!rec && typeof rec.start === 'string' && rec.start.length > 1 && rec.bootId === (PI.bootToken() || null) && (!alive(rec.pid) || rec.start === PI.startToken(rec.pid)), rec);
   }
 
   // ③ A RECYCLED PID: alive, provably NOT that serve — replace the record, and
@@ -415,6 +418,32 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
     ok('a recorded serve that misses the first probe but answers the LONGER confirm one is adopted, not replaced',
       r.ok === true && spawns(home).length === 0 && !!rec && rec.port === sock.port && rec.pid === h.pid, { r, rec, spawns: spawns(home) });
     ok('…and it is never signalled for being slow', alive(h.pid) === true && h.signalled() === false);
+  }
+
+  // ⑤ B-0bd4 U2 (H, 主开发 r6855 / r7640): alive, «serve» by its command line, silent — but its record holds NO BIRTH (an older op wrote
+  //    it): NEVER signalled, refused by name with the way to end it there, the record kept, nothing started. RED: the release's settle
+  //    (the command line alone) signals it.
+  {
+    const RELEASE_FROM = "  if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }\n  if (bv !== 'same') {";
+    const relHome = mkHome();
+    const relSettle = SCRIPT.split(RELEASE_FROM).length - 1 === 1 ? (() => { const f = path.join(relHome, 'op-release-settle'); fs.writeFileSync(f, editAnchor(SCRIPT, RELEASE_FROM, "  if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }\n  if (false) {", 'data/bin/vibespace-opencode-op'), { mode: 0o755 }); return f; })() : null;
+    const home = mkHome(); const sock = await socket();
+    const h = await holder(home, { ours: true, port: sock.port, stubborn: true });
+    writeRec(home, { port: sock.port, pid: h.pid, startedAt: Date.now(), cwd: home });   // no start: an older op's record
+    const r = await runIn(home);
+    const rec = readRec(home), e = r.error || '';
+    ok('⑤ a silent recorded serve whose record holds NO BIRTH is NEVER signalled (B-0bd4 U2 H): nothing started, the record kept',
+      r.ok === false && h.signalled() === false && alive(h.pid) === true && spawns(home).length === 0 && !!rec && rec.pid === h.pid, { r, rec });
+    ok('…its refusal says «not stopped», names the pid and the port, and TEACHES THE WAY (what to run there to see it and end it, then ask again)',
+      e.includes('not stopped: the recorded') && e.includes(`pid ${h.pid}, port ${sock.port}`) && e.includes('its record holds no start') && e.includes(`«ps -o args= -p ${h.pid}»`) && e.includes(`«kill ${h.pid}» ends it. Then ask again.`), e);
+    if (!relSettle) ok('RED: the release\'s settle copy can be built (its anchor stands)', false);
+    else {
+      const home2 = mkHome(); const sock2 = await socket();
+      const h2 = await holder(home2, { ours: true, port: sock2.port, stubborn: true });
+      writeRec(home2, { port: sock2.port, pid: h2.pid, startedAt: Date.now(), cwd: home2 });
+      await runIn(home2, { script: relSettle });
+      ok('RED: the release\'s settle (the command line alone) SIGTERMs that birth-less serve', h2.signalled() === true);
+    }
   }
 
   for (const k of kids) { try { process.kill(k.pid, 'SIGKILL'); } catch { } }

@@ -174,6 +174,10 @@ const twinSame = (a, b) => twinOf(a) != null && twinOf(a) === twinOf(b);
 const keeperSrc = fs.readFileSync(KEEPER, 'utf8');
 ok(gateOf(twinSame(src, keeperSrc)) && verdictOf(/function tokenVerdict\(pid, token, bootId, io\)/.test(twinOf(keeperSrc))), `the keeper carries the SHIPPED TWIN byte-for-byte (${(twinOf(src) || '').length} chars: startToken, bootToken, tokenVerdict)`);
 ok(!twinSame(src, keeperSrc.replace("if (cur !== String(token)) return 'pid-recycled';", "if (cur != String(token)) return 'pid-recycled';")), 'CONTROL: a keeper copy whose twin drifted by one character is RED');
+// B-0bd4 U2 (H): the OpenCode op on a paired machine carries the same twin (it records and judges a serve's birth; it ships alone too)
+const opSrc = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-opencode-op'), 'utf8');
+ok(twinSame(src, opSrc) && /startTokenOf\(child\.pid\)/.test(opSrc) && /tokenVerdict\(pid, String\(rec\.start\), String\(rec\.bootId \|\| ''\)\)/.test(opSrc), 'the OpenCode op carries the SHIPPED TWIN byte-for-byte, records its serve\'s birth at the spawn and judges it before its one signal');
+ok(!twinSame(src, opSrc.replace("if (cur !== String(token)) return 'pid-recycled';", "if (cur != String(token)) return 'pid-recycled';")), 'CONTROL: an op copy whose twin drifted by one character is RED');
 
 // ── MOVED to the heavy scripts/test-pid-identity-procs.mjs (B-0bd4 U1 follow, 主开发 r7364 — the tier rule's named-debt bound): THE REAL
 //    KEEPER's stop over stub children, THE LEGACY WINDOW CLOSING BY ITSELF and THE TWO SH KILLS over a local sh — real processes, 10.8 s of

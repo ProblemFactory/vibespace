@@ -23,7 +23,7 @@ const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-kee
 // [file, needle, kind, guard|why, signals, win = 12 lines above, sites = 1]
 export const ROWS = [
   [OP, "process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'", 'probe', 'existence half of the serve verdict (cmdline + uid read beside it)', 'nothing'],
-  [OP, "process.kill(pid, 'SIGTERM')", 'scan', 'v\\.verdict', 'a recorded opencode serve, after a cmdline+uid verdict read in the same call', 14],
+  [OP, "process.kill(pid, 'SIGTERM')", 'identity', "bv !== 'same'", 'a recorded opencode serve: its RECORDED BIRTH judged same in the same call, after the cmdline+uid verdict (B-0bd4 U2 H: a birth-less record or a start not read now is refused, never signalled)', 14],
   [OP, "process.kill(child.pid, 'SIGTERM')", 'handle', 'child.pid', 'its own spawned serve'],
   [RK, 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'liveness polls of the keeper\'s child', 'nothing'],
   [RK, "process.kill(m.childPid, 'SIGTERM')", 'identity', "proven\\(m, 'child'\\)", 'a pipe-mode orphan claude, by its recorded birth alone (B-0bd4 U2: a birth-less one is never signalled — the may-run mark)', 14],
@@ -162,7 +162,8 @@ export const RECORDS = [
   ['ci heavy lock / reaper rows', CI, 'looksLikeHeavyRun(', 'cmdline now (lock) · starttime (reaper rows)'],
   ['session-meta wrapper/pty pids', 'src/claude-lock-capture.js', 'wrapperPidOf(', 'never signalled (ppid depth only)'],
   ['remote keeper meta childPid/keeperPid', RK, 'keeperStart: startToken(process.pid), childStart, bootId', 'start token + bootId (a birth-less meta: never signalled, never re-recorded — B-0bd4 U2)'],
-  ['opencode serve record', 'src/opencode-serve.js', 'start: state.start, bootId: state.bootId', 'start token + bootId (legacy: cmdline+uid)'],
+  ['opencode serve record', 'src/opencode-serve.js', 'start: state.start, bootId: state.bootId', 'start token + bootId (B-0bd4 U1: a birth-less record is never signalled, «not stopped»)'],
+  ['opencode serve record on a paired machine (the op)', OP, "start: born.token || null, bootId: boot || null", 'start token + bootId at its spawn (B-0bd4 U2 H: a birth-less record or a start not read now is refused, never signalled)'],
   ['chat-wrapper meta childPid (the interrupt)', 'data/bin/chat-wrapper.js', 'meta.childStart = ', 'start token + bootId (B-0bd4 U1: no birth — the second step withheld, said once; an unread one said in the meta, childBirth)'],
 ];
 
