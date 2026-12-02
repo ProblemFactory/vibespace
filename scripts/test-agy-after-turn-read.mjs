@@ -276,8 +276,9 @@ console.log('⑥ AN IDLE ACCOUNT is never read; a read since the turn ended leav
   const c = await idleScene();
   ok('an account with no turn is never armed or read', c.never);
   ok('a press after the turn\'s end and before its owed read: the owed read reads NOTHING (the account was read since)', c.r2 && c.r2.armed && c.pr && c.pr.ok && c.runs === 2 && c.t.afterTurn === 1, JSON.stringify(c.t));
-  const idleRed = await idleScene(mutant(F, "    { const last = lastRunOf(key); if (last !== null && last >= endAt) return null; }   // read since the turn ended (a press, a wall — any caller's stamp): nothing owed\n", ''));
-  ok('CONTROL ⑥ (an idle account read): without the read-since check (its ONE place since 主开发 r7628) the account read by the press is read AGAIN by the owed read', idleRed.runs === 3, String(idleRed.runs));
+  const idleRed = await idleScene(mutantN(F, [["    { const last = lastRunOf(key); if (last !== null && last >= endAt) return null; }   // read since the turn ended (a press, a wall — any caller's stamp): nothing owed\n", ''],
+    ["    { const since = door && typeof door.sinceLastRunMs === 'function' ? door.sinceLastRunMs(key) : Infinity;\n", "    { const since = Infinity;\n"]]));
+  ok('CONTROL ⑥ (an idle account read): without the read-since checks (the stamp\'s, r7628; the steady clock\'s at the fire, r7659 (1)) the account read by the press is read AGAIN by the owed read', idleRed.runs === 3, String(idleRed.runs));
 }
 
 console.log('⑦ A RESTART makes no burst: nothing caught up; the floor on disk; a turn running across it is SEEN');
@@ -749,7 +750,7 @@ console.log('⑯ 主开发 r7628 — the owed read whose timer fires early is MA
   const restartScene = async (mod = ATR) => {
     const X = mkAcct('Early restart'), s = sess(X);
     await turn(mkRoad({}, mod), s);
-    door = mkDoor();   // a new life: the door's steady memory is gone; the floor is the disk's record alone
+    door = mkDoor(); DR._forget();   // a new life: the door's steady memory AND the record's memory are gone; the floor is the disk's record alone (r7659 (6))
     const road2 = mkRoad({ setTimer: early }, mod);
     const r2 = await turn(road2, s, 150e3);
     const owedAt = road2.owedAt(X.id);
@@ -804,6 +805,78 @@ console.log('⑯ 主开发 r7628 — the owed read whose timer fires early is MA
   ok('(r7628) a turn of the account STARTING drops its owed read (that turn\'s own end arms its read)', sd.armed && sd.after === null, JSON.stringify(sd));
   const sdr = await startScene(mutant(F, '    turnOf.set(session, key);\n    drop(key);\n', '    turnOf.set(session, key);\n'));
   ok('CONTROL ⑯: a start that keeps the owed read leaves it armed while the turn runs', sdr.armed && sdr.after !== null, JSON.stringify(sdr));
+}
+
+console.log('⑰ 主开发 r7659 — the floor at the fire on the steady clock; the day\'s fence leaves whole; an unread record\'s bounded retry; the cold install');
+{
+  // (1) A WALL CLOCK STEPPED BACK between the arming and a press: the press's stamp (by the wall) reads as older than the turn's end, but the
+  // door's steady memory places it INSIDE the floor at the fire — nothing is owed (said); RED: the fire without the steady check reads again
+  const stepScene = async (mod = ATR) => {
+    const X = mkAcct('Step back'), road = mkRoad({}, mod), s = sess(X);
+    await turn(road, s);                       // read at once
+    const r2 = await turn(road, s, 60e3);      // inside the floor: ONE owed read armed
+    clock.t -= 10 * 60e3;                      // the WALL clock steps back ten minutes (the steady clock does not)
+    await pass_(30e3);
+    const n0 = logs.length;
+    const pr = await door.read(X.id, { person: true });
+    await pass_(215e3);                        // the owed read's time (armed ~241 s after the second end, steady) passes: it fires ~215 s after the press
+    road.stop();
+    clock.t += 10 * 60e3;                      // the wall clock back where the other scenes expect it
+    return { armed: !!(r2 && r2.armed), press: !!(pr && pr.ok), runs: runsOf(X), said: logs.slice(n0).some((l) => /owed read is dropped — the account was read \d+ s ago by the door's steady clock/.test(l)) };
+  };
+  const sb = await stepScene();
+  ok('(r7659 (1)) the wall clock stepped BACK between the arming and a press: at the fire the door\'s steady memory places the press inside the floor — nothing is owed, said in the journal (2 runs: the first read, the press)', sb.armed && sb.press && sb.runs === 2 && sb.said, JSON.stringify(sb));
+  const sbr = await stepScene(mutant(F, "      if (since < floorMs) { log(", "      if (false) { log("));
+  ok('CONTROL ⑰ (r7659 (1)): the fire without the steady check reads AGAIN seconds after the press (two requests inside the floor)', sbr.runs === 3, JSON.stringify(sbr));
+  ok(`(r7659 (1)) the margin's numbers: the owed read is armed ${MARGIN} ms past the floor's end, so a timer up to ${MARGIN - 1} ms early still finds the last run ≥ the floor (${FLOOR} ms) old — ⑯'s one-ms-early fire still reads`, MARGIN === 1000 && FLOOR === 300000);
+  // (2) THE DAY's FENCE LEAVES WHOLE on another day: its mark AND its time (the row would say «answered in a shape that cannot be read»)
+  const fence = { day: DR.dayOf(T0), person: 0, wall: 0, afterTurn: 288, lastAt: T0, unreadAt: T0 - 60e3, unreadCode: 'day-fence' };
+  const sameDay = DR.todayOf(fence, T0 + 60e3), nextDay = DR.todayOf(fence, T0 + 86400e3), unp = DR.todayOf({ ...fence, unreadCode: 'unparsed' }, T0 + 86400e3);
+  ok('(r7659 (2)) the day\'s fence on its own day: its mark and its time; on another day NEITHER (an idle account\'s row says nothing old); a mark not understood stays across days (law 3)',
+    sameDay.unreadCode === 'day-fence' && sameDay.unreadAt === T0 - 60e3 && nextDay.unreadCode === null && nextDay.unreadAt === null && unp.unreadCode === 'unparsed' && unp.unreadAt === T0 - 60e3, JSON.stringify({ sameDay, nextDay, unp }));
+  const DRF = mutant('src/door-reads.js', "unreadAt: (!fenceGone && rec && Number(rec.unreadAt) > 0", "unreadAt: (rec && Number(rec.unreadAt) > 0");   // stale-pins: kept — the RED plants back the time kept without its mark
+  const nf2 = DRF.todayOf(fence, T0 + 86400e3);
+  ok('CONTROL ⑰ (r7659 (2)): the time kept without its mark — the row fills the cause with «unparsed» the day after a fence', nf2.unreadAt === T0 - 60e3 && nf2.unreadCode === null, JSON.stringify(nf2));
+  // (3) AN UNREAD RECORD's RETRY IS BOUNDED: read again at most once in UNREAD_RETRY_MS (an /api/usage ask inside it reads nothing); a run of
+  // the door (force: a person's press) reads it now; past the bound a turn's end heals it without a person
+  const boundScene = (M) => {
+    const K = 'bound-' + Math.random().toString(36).slice(2, 8), fK = path.join(CACHE, M.doorReadsSidecarName(K));
+    fs.writeFileSync(fK, '{torn');
+    const realRead = fs.readFileSync; let n = 0; const at = [];
+    fs.readFileSync = function (f, ...a) { if (String(f) === fK) n++; return realRead.call(this, f, ...a); };
+    try {
+      const u1 = M.unreadOf(CACHE, K, { nowMs: T0 }); at.push(n);
+      M.unreadOf(CACHE, K, { nowMs: T0 + 1000 }); M.readDoorReads(CACHE, K, { nowMs: T0 + 2000 }); at.push(n);
+      M.readDoorReads(CACHE, K, { force: true, nowMs: T0 + 3000 }); at.push(n);
+      const R = M.UNREAD_RETRY_MS || 300000;
+      const u3 = M.unreadOf(CACHE, K, { nowMs: T0 + 3000 + R - 1 }); at.push(n);
+      fs.writeFileSync(fK, JSON.stringify({ day: M.dayOf(T0), person: 1, wall: 0, afterTurn: 0, lastAt: T0 }));   // the file heals
+      const u4 = M.unreadOf(CACHE, K, { nowMs: T0 + 3000 + R }); at.push(n);
+      return { at, u1: !!u1, u3: !!u3, u4: !!u4, healed: (M.readDoorReads(CACHE, K) || {}).lastAt === T0 };
+    } finally { fs.readFileSync = realRead; }
+  };
+  const bd = boundScene(DR);
+  ok('(r7659 (3)) an unread record is read ONCE, not again inside the bound (an ask of the turn\'s end or of /api/usage reads nothing), at once by a run of the door, and past the bound again — healed without a person',
+    bd.u1 && bd.at.join() === '1,1,2,2,3' && bd.u3 && !bd.u4 && bd.healed, JSON.stringify(bd));
+  const bdr = boundScene(mutant('src/door-reads.js', "  { const u = unread.get(f); if (u && !force && nowMs - u.triedAt < UNREAD_RETRY_MS) return null; }", "  {}"));
+  ok('CONTROL ⑰ (r7659 (3)): without the bound the failing file is read at EVERY ask (the route\'s, the turn\'s end\'s)', bdr.at[1] >= 3, JSON.stringify(bdr));
+  // (5) THE COLD INSTALL: an account read by a build that kept no door record (its reading on disk, no record) — the first turn's end after the
+  // update judges the floor by the usage cache's own time (read once), never at once inside that read's floor
+  const coldScene = async (mod = ATR) => {
+    const X = mkAcct('Cold install'), s = sess(X);
+    await door.read(X.id, { person: true });   // the reading, made by the door…
+    fs.rmSync(path.join(CACHE, DR.doorReadsSidecarName(X.id)), { force: true });   // …on a build that kept no record of the run
+    DR._forget(); door = mkDoor();             // the update: a new life
+    await pass_(120e3);
+    const road = mkRoad({}, mod);
+    const r = await turn(road, s, 60e3);       // its first turn's end, three minutes after that reading
+    road.stop();
+    return { armed: !!(r && r.armed), runs: runsOf(X) };
+  };
+  const cd = await coldScene();
+  ok('(r7659 (5)) an install coming from a build without the door\'s record: the first turn\'s end three minutes after a reading ARMS the owed read (the floor from the cache\'s own time) — never a read inside that reading\'s floor', cd.armed && cd.runs === 1, JSON.stringify(cd));
+  const cdr = await coldScene(mutant(F, "    if (!cold.has(key)) {", "    if (cold.set(key, 0)) { } else if (!cold.has(key)) {"));
+  ok('CONTROL ⑰ (r7659 (5)): without the fallback the first turn\'s end reads at once, inside that reading\'s floor', cdr.runs === 2, JSON.stringify(cdr));
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

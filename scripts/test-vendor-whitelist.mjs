@@ -621,11 +621,11 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
       /fired\.some\(\(f\) => f\.key === key && f\.limitId === sig\.limitId && Math\.abs\(f\.resetsAt - sig\.resetsAt\) <= SAME_RESET_S\)/, /disarmed\.set\(key,/, /if \(disarmed\.has\(key\)\)/,
       /if \(doorReads\.lastReadAt\(cacheDir, key, usageWrite\) >= sig\.measuredAt\) return null;/] },
     'src/server/after-turn-read.js': { n: 1, gates: [/door\.read\(key, \{ afterTurn: true \}\)/, /return od && od\.afterTurn === true \? String\(session\._accountId\) : null;/,
-      // the owner's ruling of 2026-12-01 (主开发 r7310 / r7315 / r7628): the floor of five minutes, from the door's own record of its last run (any caller) and the
-      // steady clock; the turn's account kept at its start; a read since the turn ended leaves nothing owed; ONE owed read an account,
+      // the owner's ruling of 2026-12-01 (主开发 r7310 / r7315 / r7628 / r7659): the floor of five minutes, from the door's own record of its last run (any caller) and the
+      // steady clock (at the owed read's fire too, r7659 (1)); the turn's account kept at its start; a read since the turn ended leaves nothing owed; ONE owed read an account,
       // replaced never added; dropped for an account removed or signed out
       /const FLOOR_MS = 5 \* 60 \* 1000;/, /if \(!\(endAt >= born\)\) return null;/, /\{ const last = lastRunOf\(key\); if \(last !== null && last >= endAt\) return null; \}/,
-      /const last = lastRunOf\(key\) \|\| 0;/, /const OWED_MARGIN_MS = 1000;/, /const dueAt = floorEnd \+ OWED_MARGIN_MS;/, /doorReads\.unreadOf\(cacheDir, key\)/, /return Math\.max\(last \+ floorMs, steady < floorMs \? now\(\) \+ \(floorMs - steady\) : -Infinity\);/, /if \(busy\(key\)\) return null;/,
+      /const last = lastRunOf\(key\) \|\| 0;/, /const OWED_MARGIN_MS = 1000;/, /const dueAt = floorEnd \+ OWED_MARGIN_MS;/, /doorReads\.unreadOf\(cacheDir, key, \{ nowMs: now\(\) \}\)/, /if \(since < floorMs\) \{ log\(`\[after-turn-read\] \$\{key\}: its owed read is dropped/, /return Math\.max\(last \+ floorMs, steady < floorMs \? now\(\) \+ \(floorMs - steady\) : -Infinity\);/, /if \(busy\(key\)\) return null;/,
       /turnOf\.set\(session, key\);/, /const key = kept \|\| keyOf\(session\);/, /drop\(key\);\s+\/\/ a newer end REPLACES the owed read, never adds one/, /if \(gone\) \{ log\(/,
       // law A (the look of 2026-11-15 06:16Z): «a turn runs» from the conversations themselves; the door's stop; the paired machine's fence
       /return l === null \? true : l\.some\(\(s\) => s && s\._isStreaming === true\);/, /door\.stoppedWhy\(key\)/, /if \(session\.host\) return null;/] },

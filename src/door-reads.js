@@ -5,9 +5,10 @@
 // (bumpDoorRead: the door, BEFORE its spawn — the count is written first, and a count that could not be written refuses the
 // read), ONE reader (readDoorReads). MEMORY IS AUTHORITATIVE once a key is read (the store writer's law): the file is written
 // on the writer's own thread (src/store-writer.js `dirty` / `durable`), never synchronously on the hub's loop.
-// It is ON DISK so a hub restart can add no read: the after-turn read's 30-minute ceiling and the wall's re-read are counted
-// from `lastReadAt` — the later of the account's last RECORDED reading (its cache file's `fetchedAt`) and the door's last run
-// (a run that wrote nothing counts too: it was a request all the same). The day is the hub's local day (the row says «today»).
+// It is ON DISK so a hub restart can add no read: the after-turn read's FIVE-MINUTE FLOOR (src/server/after-turn-read.js) is counted
+// from `lastAt` — the START of the door's last run of the account by ANY caller (stamped before its program starts; a run that wrote
+// nothing counts too: it was a request all the same), never from its answer; the wall's re-read uses `lastReadAt` (the later of the
+// account's last RECORDED reading — its cache file's `fetchedAt` — and `lastAt`). The day is the hub's local day (the row says «today»).
 // THE LAST ANSWER NOT UNDERSTOOD (主开发 r5799 law 3 — the Antigravity row's usage stood five days old and said only its age):
 // `unreadAt` = since when the account's reads have written nothing (the first read that failed), `unreadCode` = the cause of the
 // last one (主开发 r5868 (2): every cause the door names — 'unparsed', 'timeout', 'not-installed', …), both kept until an answer is
@@ -29,14 +30,18 @@ function dayOf(ms) {
 const fileOf = (cacheDir, key) => path.join(cacheDir, doorReadsSidecarName(key));
 
 /** THE ONE READER: the account's record — memory once read, else the file (absent or not an object ⇒ null). 主开发 r7628 (5): a file that
- *  could NOT be read (any failure but «no such file», or torn JSON) answers null too but is NOT memoized as «none» — unreadOf says so, and
- *  the next ask reads it again */
-const unread = new Map();   // file → { code, at }
-function readDoorReads(cacheDir, key) {
+ *  could NOT be read (any failure but «no such file», or torn JSON) answers null too but is NOT memoized as «none» — unreadOf says so.
+ *  主开发 r7659 (3): ITS RETRY IS BOUNDED — the failing file is read again at most once in UNREAD_RETRY_MS (an /api/usage request or a
+ *  turn's end inside it reads nothing from disk), so a turn's end heals it without a person once a floor has passed; a run of the door
+ *  (`force`: a person's press, the one caller the refusal never stops) reads it now. */
+const UNREAD_RETRY_MS = 5 * 60 * 1000;   // = the after-turn read's floor
+const unread = new Map();   // file → { code, at (the first failure), triedAt (the last read of the file) }
+function readDoorReads(cacheDir, key, { force = false, nowMs = Date.now() } = {}) {
   const f = fileOf(cacheDir, key);
   if (mem.has(f)) return mem.get(f);
+  { const u = unread.get(f); if (u && !force && nowMs - u.triedAt < UNREAD_RETRY_MS) return null; }   // r7659 (3): not read again inside the bound
   let j = null;
-  try { j = JSON.parse(fs.readFileSync(f, 'utf-8')); } catch (e) { if (!(e && e.code === 'ENOENT')) { unread.set(f, { code: (e && e.code) || 'unparsed', at: Date.now() }); return null; } j = null; }
+  try { j = JSON.parse(fs.readFileSync(f, 'utf-8')); } catch (e) { if (!(e && e.code === 'ENOENT')) { const u = unread.get(f); unread.set(f, { code: (e && e.code) || 'unparsed', at: u ? u.at : nowMs, triedAt: nowMs }); return null; } j = null; }
   unread.delete(f);
   const rec = j && typeof j === 'object' && !Array.isArray(j) ? j : null;
   mem.set(f, rec);
@@ -44,18 +49,19 @@ function readDoorReads(cacheDir, key) {
 }
 
 /** 主开发 r7628 (5): the account's record could not be read (not «no such file») → { code, at } | null — asked of the automatic callers */
-function unreadOf(cacheDir, key) {
+function unreadOf(cacheDir, key, { nowMs = Date.now() } = {}) {
   const f = fileOf(cacheDir, key);
   if (mem.has(f)) return null;
-  if (!unread.has(f)) readDoorReads(cacheDir, key);
+  readDoorReads(cacheDir, key, { nowMs });   // r7659 (3): a first ask reads; a failing file is read again only past its bound
   return unread.get(f) || null;
 }
 
 /** Today's count by caller (zeros when the record is another day's) and the last run. PURE. */
 function todayOf(rec, nowMs) {
   const same = !!rec && rec.day === dayOf(nowMs);
-  const out = { day: dayOf(nowMs), total: 0, lastAt: (rec && Number(rec.lastAt)) || null, unreadAt: (rec && Number(rec.unreadAt) > 0 && Number(rec.unreadAt)) || null,
-    unreadCode: (rec && Number(rec.unreadAt) > 0 && typeof rec.unreadCode === 'string' && rec.unreadCode && !(rec.unreadCode === 'day-fence' && !same) && rec.unreadCode) || null };   // the day's fence is its own day's (主开发 r7628, if cheap)
+  const fenceGone = !!rec && rec.unreadCode === 'day-fence' && !same;   // the day's fence is its own day's: its mark AND its time leave together (主开发 r7628, r7659 (2))
+  const out = { day: dayOf(nowMs), total: 0, lastAt: (rec && Number(rec.lastAt)) || null, unreadAt: (!fenceGone && rec && Number(rec.unreadAt) > 0 && Number(rec.unreadAt)) || null,
+    unreadCode: (!fenceGone && rec && Number(rec.unreadAt) > 0 && typeof rec.unreadCode === 'string' && rec.unreadCode && rec.unreadCode) || null };
   for (const c of CALLERS) { out[c] = same ? Math.max(0, Math.floor(Number(rec[c]) || 0)) : 0; out.total += out[c]; }
   return out;
 }
@@ -65,7 +71,7 @@ function todayOf(rec, nowMs) {
 function bumpDoorRead(cacheDir, key, caller, atMs, opts = {}) {
   const writer = opts.writer || STORE_WRITER, log = opts.log || LOG;
   if (!CALLERS.includes(caller)) throw new Error(`door-reads: unknown caller ${JSON.stringify(caller)}`);
-  const f = fileOf(cacheDir, key), prev = readDoorReads(cacheDir, key);
+  const f = fileOf(cacheDir, key), prev = readDoorReads(cacheDir, key, { force: true });   // a run of the door reads the record NOW (r7659 (3))
   const t = todayOf(prev, atMs);
   const next = { day: t.day, person: t.person, wall: t.wall, afterTurn: t.afterTurn, lastAt: Math.max(Number(atMs) || 0, Number(prev && prev.lastAt) || 0), lastBy: caller,
     ...(t.unreadAt ? { unreadAt: t.unreadAt, ...(t.unreadCode ? { unreadCode: t.unreadCode } : {}) } : {}) };   // law 3: the mark stays until an answer is read
@@ -125,4 +131,4 @@ function homeAccountEntry(cache, reads) {
 /** Suites only: forget what memory holds (a «restart» of the reader). */
 function _forget() { mem.clear(); unread.clear(); }
 
-module.exports = { CALLERS, doorReadsSidecarName, dayOf, readDoorReads, todayOf, bumpDoorRead, noteDoorAnswer, lastReadAt, homeAccountEntry, _forget, unreadOf };
+module.exports = { CALLERS, doorReadsSidecarName, dayOf, readDoorReads, todayOf, bumpDoorRead, noteDoorAnswer, lastReadAt, homeAccountEntry, _forget, unreadOf, UNREAD_RETRY_MS };

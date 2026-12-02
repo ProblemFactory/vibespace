@@ -9,9 +9,11 @@
 //   · THE TURN's ACCOUNT, ONCE: kept at the turn's START (prompt_start), read at its END — the slot law: a reading is attributed to the
 //     sign-in the turn used (an Antigravity process holds its account for its life). A turn whose start this hub did not see (one running
 //     across a restart) resolves at its end.
-//   · THE FLOOR: at most ONE read in FIVE MINUTES an account, counted from its last run of the door by ANY caller as its own record keeps
-//     it (src/door-reads.js — memory once read: a turn's end reads no file once warm, 主开发 r7628) and, within one life of the hub, on the steady clock (the door's sinceLastRunMs: a wall-clock step forward releases
-//     nothing). It binds THIS caller only: the wall's one read keeps its own rule, and a person's press is never refused or delayed by it.
+//   · THE FLOOR: at most ONE read in FIVE MINUTES an account, counted from the START of its last run of the door by ANY caller (the door
+//     stamps it before the program starts — never from its answer: 主开发 r7659 (4)) as its own record keeps it (src/door-reads.js — memory
+//     once read: a turn's end reads no file once warm, r7628; an install with no record yet: the usage cache's own time, read once, r7659
+//     (5)) and, within one life of the hub, on the steady clock (the door's sinceLastRunMs: a wall-clock step forward releases nothing; at
+//     the owed read's fire a step BACK releases nothing either, r7659 (1)). It binds THIS caller only: the wall's one read keeps its own rule, and a person's press is never refused or delayed by it.
 //   · A TURN's END INSIDE THE FLOOR arms ONE OWED READ just past the floor's end (OWED_MARGIN_MS; a fired owed read is MADE unless a named
 //     reason holds — the clock's grain never is: 主开发 r7628) — one timer an account, made by a turn's end and by nothing
 //     else. It is DROPPED by: a newer turn's end (it REPLACES it, never adds one), a turn of that account starting, the account removed
@@ -32,14 +34,14 @@
 // tick or a restart catch-up that arms it is RED).
 const doorReads = require('../door-reads.js');
 
-const FLOOR_MS = 5 * 60 * 1000;
-const OWED_MARGIN_MS = 1000;   // 主开发 r7628 (2): the owed read's timer is armed this far PAST the floor's end — a runtime timer may fire a few ms early; two automatic reads of one account are never closer than the floor   // the owner's 2026-12-01 ruling: at most ONE read in five minutes an account
+const FLOOR_MS = 5 * 60 * 1000;   // the owner's 2026-12-01 ruling: at most one after-turn read in five minutes an account
+const OWED_MARGIN_MS = 1000;   // 主开发 r7628 (2): the owed read's timer is armed this far PAST the floor's end — a runtime timer may fire a few ms early; two automatic reads of one account are never closer than the floorling: at most ONE read in five minutes an account
 
 function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usageWrite = require('../usage-cache-write.js'), now = Date.now, bootAt = null, conversationsOf = null,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && typeof t.unref === 'function') t.unref(); return t; }, clearTimer = (t) => clearTimeout(t),
   log = (l) => console.log(l), floorMs = FLOOR_MS } = {}) {
   const born = Number.isFinite(bootAt) ? bootAt : now();
-  const owed = new Map();          // account → { timer, dueAt, endAt, session } — THE ONE OWED READ an account
+  const owed = new Map();          // account → { timer, dueAt, endAt } — THE ONE OWED READ an account
   const turnOf = new WeakMap();    // conversation → the account its running turn STARTED on (kept at prompt_start, read at prompt_end)
   const said = new Set();
   const once = (k, line) => { if (!said.has(k)) { said.add(k); log(line); } };
@@ -58,8 +60,18 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
   /** A TURN OF THE ACCOUNT RUNS — from the conversations' own state at this moment; unknown (no list) counts as running */
   const busy = (key) => { const l = convs(key); return l === null ? true : l.some((s) => s && s._isStreaming === true); };
   /** THE ACCOUNT's LAST RUN OF THE DOOR, by ANY caller — the door reads' own record, which every run stamps before its program starts: memory
-   *  once read, so a turn's end reads NO file once warm (主开发 r7628 (4)) → ms | null (the record could not be read: «not read» — r7628 (5)) */
-  const lastRunOf = (key) => { if (typeof doorReads.unreadOf === 'function' && doorReads.unreadOf(cacheDir, key)) return null; const d = doorReads.readDoorReads(cacheDir, key); return Number(d && d.lastAt) || 0; };
+   *  once read, so a turn's end reads NO file once warm (主开发 r7628 (4)) → ms | null (the record could not be read: «not read» — r7628 (5)).
+   *  主开发 r7659 (5): an account with NO record yet (an install coming from a build without the door's record) falls back to its usage
+   *  cache's own time, read ONCE an account in this life — so the first turn's end after an update never reads inside a read made
+   *  minutes before it; the first run of the door then writes the record, and the record rules. */
+  const cold = new Map();   // account → its usage cache's fetchedAt, read once while it has no door record
+  const lastRunOf = (key) => {
+    if (typeof doorReads.unreadOf === 'function' && doorReads.unreadOf(cacheDir, key, { nowMs: now() })) return null;
+    const d = doorReads.readDoorReads(cacheDir, key, { nowMs: now() });
+    if (d) return Number(d.lastAt) || 0;
+    if (!cold.has(key)) { let at = 0; try { at = Number((usageWrite.readCacheObject(cacheDir, key) || {}).fetchedAt) || 0; } catch { at = 0; } cold.set(key, at); }
+    return cold.get(key);
+  };
   /** THE FLOOR's END for the account: five minutes after its last run of the door (any caller, its own record) and, in this life, on the
    *  steady clock. An unread record judges nothing here: the door refuses the read by name (r7628 (5)) */
   const floorEndOf = (key) => {
@@ -116,6 +128,13 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
     if (l === null) { once('no-list', `[after-turn-read] the hub handed no conversation list — no turn can be proven over, nothing is read`); return null; }
     if (busy(key)) { log(`[after-turn-read] ${key}: its owed read is dropped — a turn of the account runs (that turn's end arms its own)`); return null; }
     if (stopOf(key)) return null;
+    // 主开发 r7659 (1): THE FLOOR AT THE FIRE, ON THE STEADY CLOCK: a run of the door for this account that the door's own steady memory
+    // places INSIDE the floor (a press or a wall read since the arming) means nothing is owed, whatever the wall clock says (a step back
+    // would make that run look older than the turn's end). The early timer still reads: it was armed OWED_MARGIN_MS (1000 ms) past the
+    // floor's end, so a run from before the arming is at least floor + 1000 ms − the timer's earliness old at the fire — a timer up to
+    // 999 ms early still finds it ≥ the floor.
+    { const since = door && typeof door.sinceLastRunMs === 'function' ? door.sinceLastRunMs(key) : Infinity;
+      if (since < floorMs) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was read ${Math.round(since / 1000)} s ago by the door's steady clock, inside the floor of ${Math.round(floorMs / 60000)} min (read since its turn ended)`); return null; } }
     // 主开发 r7628 (1): A FIRED OWED READ IS MADE unless a named reason holds (above; and read(): a read by any caller since the turn's end) —
     // the clock's grain is never one: the timer was armed OWED_MARGIN_MS past the floor's end, so a fire a few ms early still keeps the floor
     return read(key, w.endAt);

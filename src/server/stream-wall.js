@@ -137,7 +137,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
       } else if (r && r.code === 'turn-started') {
         disarmed.set(key, 'the judge saw a turn');
         log(`[stream-wall] ${key}: STOP — the wall re-check is DISARMED until the hub restarts: ${r.error}`);
-      } else if (r && r.code === 'unparsed') { /* r5799 law 2: the door said it, once; the door's stop holds the next wall */ }
+      } else if (r && (r.code === 'unparsed' || r.code === 'stamp-unread')) { /* r5799 law 2 / r7659 (6): the door said it, once; it holds the next wall */ }
       else log(`[stream-wall] ${key}: the wall re-check read nothing (${(r && r.code) || '?'}: ${(r && r.error) || ''}) — no retry; a later wall may try again`);
       return r;
     }).catch((e) => { log(`[stream-wall] ${key}: the wall re-check failed: ${e.message}`); return null; });

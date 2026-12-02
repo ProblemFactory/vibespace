@@ -98,7 +98,8 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
   const stopped = new Map();  // account id → why: the judge saw a turn, or an answer it could not read (r5799; a reading understood lifts that one, r5868) — every AUTOMATIC caller stops for that account (law A)
   const saidStop = new Set();   // r5799 law 2: the stops this door SAID in the journal (an answer not understood) — the wall's and the after-turn road's own lines stay quiet about them
   // r5799 law 3: the account's last answer understood or not, on its read record (written only when the mark moves; never awaited)
-  const fenceSaid = new Set(), stampUnreadSaid = new Set();   // stampUnreadSaid: 主开发 r7628 (5), one line an account   // 主开发 r7315: `${account}|${day}` — the day's fence said once a day an account
+  const fenceSaid = new Set();   // 主开发 r7315: `${account}|${day}` — the day's fence said once a day an account
+  const stampUnreadSaid = new Set();   // 主开发 r7628 (5): an unread count record said once an account
   const noteAnswer = (id, understood, at, code = null) => { try { doorReads.noteDoorAnswer(cacheDir, id, { understood, atMs: at, code: !understood && stopped.get(id) === UNREAD_WHY ? 'unparsed' : code }, { writer: countWriter, log }); } catch (e) { log(`[cli-usage] ${id}: the answer's mark was not kept: ${e.message}`); } };
   async function readOnce(id, a, be, od, caller) {
     const cmd = await cliCmds.check(be, { force: true });
