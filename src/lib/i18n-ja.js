@@ -1661,7 +1661,7 @@ export default {
   "Cancelled: {words}": "キャンセルしました：{words}",
   "Copying": "コピー中",
   "Moving": "移動中",
-  "{done} of {total}": "{done} / {total}",
+  "{done} of {total}": "{done}（全 {total}）",
   "Copying {name}…": "{name} をコピー中…",
   "Moving {name}…": "{name} を移動中…",
   "MCP tool calls (any server)": "MCP ツール呼び出し（全サーバー）",

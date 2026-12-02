@@ -174,12 +174,13 @@ const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED
 function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = mergeRefusal(src, dest, stood);
   if (no) throw no;
-  const total = filesIn(src), shown = o.shown || dest;   // r7340 F1: the count says «of how many»
-  let landed = 0, rel = path.basename(src);
+  const total = filesIn(src);   // r7340 F1: the count says «of how many»
+  let landed = 0, rel = path.basename(src), one = false;   // one: a FILE pasted (no folder merged) — said from the folder it lands in, by its name there
   try {
     for (const stack = [[src, dest]]; stack.length;) {
       const [s, d] = stack.pop(), lst = fs.lstatSync(s);
-      rel = path.relative(src, s) || path.basename(s);
+      if (s === src) one = !lst.isDirectory();   // the walk's own first look (the source itself): no other
+      rel = path.relative(src, s) || (one ? path.basename(dest) : path.basename(s));
       if (lst.isDirectory()) {
         try { fs.mkdirSync(d, { recursive: d === dest }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
         const dl = fs.lstatSync(d);
@@ -192,7 +193,7 @@ function mergeOver(src, dest, tag, o = {}) {
       else stageCopy(s, d, tag);
       landed++;
     }
-  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, shown, rel, e); }   // a refusal before anything landed keeps its own words
+  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }   // a refusal before anything landed keeps its own words
 }
 // B-e0df round 3 (r6076 (2): «this machine's MOVE with Overwrite merges»): a FOLDER moved onto a folder that stands is ONE counted merge —
 // what only the destination holds STAYS (the release replaced the whole folder): the whole walk read first (mergeRefusal: a kind conflict

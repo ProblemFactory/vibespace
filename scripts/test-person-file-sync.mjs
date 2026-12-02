@@ -427,13 +427,13 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
   const c1 = await owRun(SFW_LIVE, 'copy');
   ok(!c1.err && same(c1.at, NEW) && before(c1.log, 'fsyncSync there.txt.vs-partial', 'rename there.txt.vs-partial') && !c1.left.length, 'copy with overwrite over a FILE: the new bytes land through its own partial, synced BEFORE the rename that replaces the old one (nothing left beside it)', `${c1.err ? c1.err.message : ''} ${c1.log.join(' → ')}`);
   const c2 = await owRun(SFW_LIVE, 'copy', atPartial);
-  ok(!!c2.err && /there\.txt could not be put on disk \(EIO\) — not saved/.test(c2.err.message) && same(c2.at, OLD) && !c2.left.length, '…a PLACED sync failure is a failed copy said by name: the file that stood is byte for byte as it was, no partial left', c2.err ? c2.err.message : 'NO ERROR');
+  ok(!!c2.err && /^landed 0 of 1 in .+: there\.txt: the disk could not read or write it$/.test(c2.err.message) && same(c2.at, OLD) && !c2.left.length, '…a PLACED sync failure is a failed copy said by name: the file that stood is byte for byte as it was, no partial left', c2.err ? c2.err.message : 'NO ERROR');
   // copy, over a TREE that stands: the MERGE kept (what only the destination holds stays)
   const c3 = await owRun(SFW_LIVE, 'copy', undefined, { kind: 'tree' });
   ok(!c3.err && same(c3.at, NEW) && same(c3.inner, NEW) && same(c3.onlyThere, OLD) && before(c3.log, 'fsyncSync a.txt.vs-partial', 'rename a.txt.vs-partial') && before(c3.log, 'fsyncSync b.txt.vs-partial', 'rename b.txt.vs-partial') && !c3.left.length,
     'copy with overwrite over a TREE: the MERGE kept (the file only the destination holds stays), EACH file landed through its own synced partial', `${c3.err ? c3.err.message : ''} ${c3.log.join(' → ')}`);
   const c4 = await owRun(SFW_LIVE, 'copy', (k, p) => k === 'fsyncSync' && /a\.txt\.vs-partial-/.test(String(p)), { kind: 'tree' });
-  ok(!!c4.err && /a\.txt could not be put on disk \(EIO\)/.test(c4.err.message) && same(c4.at, OLD) && same(c4.onlyThere, OLD) && !c4.left.length, '…a PLACED sync failure on one file: that file is byte for byte as it was, the rest of the tree untouched by it, no partial left', c4.err ? c4.err.message : 'NO ERROR');
+  ok(!!c4.err && /^landed [01] of 2 in .+dest-tree: a\.txt: the disk could not read or write it$/.test(c4.err.message) && same(c4.at, OLD) && same(c4.onlyThere, OLD) && !c4.left.length, '…a PLACED sync failure on one file: that file is byte for byte as it was, the rest of the tree untouched by it, no partial left', c4.err ? c4.err.message : 'NO ERROR');
   // move, over a FILE that stands: one device (one rename) and across devices (staged and synced first)
   const m1 = await owRun(SFW_LIVE, 'move');
   ok(!m1.err && same(m1.at, NEW) && !m1.srcLeft && !m1.left.length, 'move with overwrite over a FILE on one device: one rename replaces it, the source gone', m1.err ? m1.err.message : m1.log.join(' → '));
@@ -447,7 +447,7 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
   ok(!m4.err && same(m4.at, NEW) && same(m4.inner, NEW) && same(m4.onlyThere, OLD) && !m4.srcLeft && !m4.left.length && !m4.asides.length, 'move with overwrite over a TREE on one device: MERGED — a.txt and inner/b.txt landed, only-there.txt STAYS, the source gone after, nothing set aside', m4.err ? m4.err.message : m4.log.join(' → '));
   const m5 = await owRun(SFW_LIVE, 'move', (k, p) => k === 'fsyncSync' && /b\.txt\.vs-partial/.test(String(p)), { kind: 'tree', exdev: true });
   const m5n = m5.err && /^landed (\d) of 2 in /.exec(m5.err.message);
-  ok(!!m5n && /dest-tree: inner\/b\.txt: b\.txt could not be put on disk \(EIO\)/.test(m5.err.message) && same(m5.at, m5n[1] === '1' ? NEW : OLD) && same(m5.onlyThere, OLD) && m5.inner === null && m5.srcLeft && fs.existsSync(path.join(m5.src, 'inner', 'b.txt')) && !m5.left.length,
+  ok(!!m5n && /dest-tree: inner\/b\.txt: the disk could not read or write it$/.test(m5.err.message) && same(m5.at, m5n[1] === '1' ? NEW : OLD) && same(m5.onlyThere, OLD) && m5.inner === null && m5.srcLeft && fs.existsSync(path.join(m5.src, 'inner', 'b.txt')) && !m5.left.length,
     '…across devices with a PLACED sync failure on one file: «landed N of 2 …: inner/b.txt: …» — what landed stays, that file\'s source KEPT, only-there.txt stays, nothing left beside a name', m5.err ? m5.err.message : 'NO ERROR');
   const m6 = await owRun(SFW_LIVE, 'move', undefined, { kind: 'tree', exdev: true });
   ok(!m6.err && same(m6.at, NEW) && same(m6.inner, NEW) && same(m6.onlyThere, OLD) && !m6.srcLeft && !m6.left.length && before(m6.log, 'fsyncSync a.txt.vs-partial', 'rename a.txt.vs-partial') && before(m6.log, 'fsyncSync b.txt.vs-partial', 'rename b.txt.vs-partial'), '…across devices: each file staged and SYNCED beside its name first, renamed into place, only-there.txt stays, the source removed only after', m6.err ? m6.err.message : m6.log.join(' → '));
@@ -568,7 +568,7 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
     return { ...out, first, other, landedNew: first ? read(path.join(dest, first, `${first}.txt`)) : null, otherNow: read(path.join(dest, other, `${other}.txt`)), outOne: read(path.join(outside, 'one.txt')), outTwo: read(path.join(outside, 'two.txt')),
       left: fs.readdirSync(outside).concat(fs.readdirSync(path.join(dest, other))).filter((n) => /\.vs-partial/.test(n)) };
   };
-  const COUNT_CUT = MC.write(SFW_REL, withOps(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, shown, rel, e); }   // a refusal before anything landed keeps its own words\n", '  } catch (e) { throw e; }\n', 'the count said')), 'sfw-count-cut');   // stale-pins: kept — the RED cuts the count
+  const COUNT_CUT = MC.write(SFW_REL, withOps(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }   // a refusal before anything landed keeps its own words\n", '  } catch (e) { throw e; }\n', 'the count said')), 'sfw-count-cut');   // stale-pins: kept — the RED cuts the count
   const mid = await midRun(SFW_LIVE), rMid = await midRun(COUNT_CUT), mid2 = await midRun(SFW_LIVE, { failSecond: true }), rMid2 = await midRun(COUNT_CUT, { failSecond: true });
   ok(!!mid.err && mid.err.code === 'ENOTDIR' && /^landed 1 of \d+ in .+: .+: a link stands in its place$/.test(mid.err.message)   /* round 3's second follow (r7340 F1): every road's ONE sentence */ && same(mid.landedNew, NEW) && same(mid.outOne, OLD) && same(mid.outTwo, OLD) && !mid.left.length
     && !!rMid.err && / — nothing was replaced$/.test(rMid.err.message) && same(rMid.landedNew, NEW),
@@ -596,7 +596,8 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
   // the laws unit's should (r6759): a Cancel pressed WHILE this machine's move runs (one call of the worker: it cannot stop it) — the road
   // HOLDS it: the op is never marked «cancelled» at the press, and the reply carries the move's note; RED (the hold cut): «cancelled» at once
   // (the page's sink then drops the reply and its note)
-  const HOLD_CUT = anchored(FILES, "    if (op) { if (op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true }); op.holdsCancel = true; }\n", '', 'this machine\'s move holds its Cancel');
+  const HOLD_CUT = anchored(anchored(FILES, "    if (op) { if (op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true }); op.holdsCancel = true; }\n", '', 'this machine\'s move holds its Cancel'),
+    "  op.holdsCancel = true;   // the copy and the move HOLD their Cancel (the DELETE only asks)\n", '', 'the mark\'s hold (r7516 (1))');   // BOTH holds cut: the defect whole
   const DO_MOVE_HC = require(MC.write(FILES_REL, HOLD_CUT + '\nmodule.exports.__doMove = doMove;   // the suite\'s own handle (this copy only)\n', 'files-do-move-hold-cut')).__doMove;
   const heldMove = async (doMove) => {
     const dir = path.join(ROOT, `ow-held-${++seq}`), src = path.join(dir, 'src-tree'), dest = path.join(dir, 'dest-tree'), away = path.join(dir, 'elsewhere');

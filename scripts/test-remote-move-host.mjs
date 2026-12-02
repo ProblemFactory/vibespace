@@ -68,7 +68,7 @@ const machine = (Cls, sc, { refuse = null, win = null } = {}) => {
     execFile('sh', ['-c', cmd], { env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: sc.home }, encoding: 'buffer', timeout: 10000 }, (err, out, e) => (err ? reject(new Error(String(e || '').trim() || err.message)) : resolve(out)));
   });
   m._spawn = (id, cmd) => { sc.calls.started.push(cmd); throw new Error('the suite: a transfer stream was started'); };   // a cross-machine relay never runs here
-  m.info = async (id, p) => { sc.calls.started.push(`info ${p}`); throw new Error('the suite: a cross-machine read was started'); };
+  m.info = async (id, p) => { sc.calls.started.push(`info ${p}`); return { isDirectory: fs.statSync(String(p).replace(/^~(?=\/|$)/, sc.home)).isDirectory() }; };   // that machine's own look (its home for `~`): round 3's small follow reads a failed look at a name that stands as that storage's refusal
   if (win) m._win = async () => win;
   return m;
 };

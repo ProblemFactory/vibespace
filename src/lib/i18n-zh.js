@@ -1662,7 +1662,7 @@ export default {
   "Cancelled: {words}": "已取消：{words}",
   "Copying": "正在复制",
   "Moving": "正在移动",
-  "{done} of {total}": "{done} / {total}",
+  "{done} of {total}": "{done}（共 {total}）",
   "Copying {name}…": "正在复制 {name}…",
   "Moving {name}…": "正在移动 {name}…",
   "MCP tool calls (any server)": "MCP 工具调用（所有服务器）",

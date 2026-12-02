@@ -316,7 +316,8 @@ try {
     const stalled = { call: async (op, x, o) => { if (op === 'move') { seen.timeoutMs = o && o.timeoutMs; throw Object.assign(new Error('Storage not responding (operation timed out).'), { status: 503, safeFsTimeout: true, deadline: true }); } return W_LIVE.runOp(op, x).result; } };
     const sc = scene(), res = await call(LIVE.__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { P: stalled });
     const BARE = anchored(anchored(FILES, /    if \(overwrite && e && e\.deadline\) return res\.status\(400\)[^\n]*\n/, '', 'the stop said'),   // stale-pins: kept — the RED cuts the words
-      ", overwrite ? { timeoutMs: LAND_MS } : {});", ');', 'the landing\'s deadline');
+      "moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {});",
+      "moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d });", 'the landing\'s deadline');   // the MOVE's own call: the copy with Replace takes the deadline too (r7516)
     const rseen = {}; const rstalled = { call: async (op, x, o) => { if (op === 'move') { rseen.timeoutMs = o && o.timeoutMs; throw Object.assign(new Error('Storage not responding (operation timed out).'), { status: 503, safeFsTimeout: true, deadline: true }); } return W_LIVE.runOp(op, x).result; } };
     const r = scene(), red = await call(routes(BARE, 'r3-move-bare').__doMove, { src: r.from, dest: r.site, overwrite: true }, { P: rstalled });
     ok(seen.timeoutMs === 600000 && res.code === 400 && /^the move into \S+ did not end within 10 minutes and was stopped: the files it had moved stand in \S+, the rest stay in \S+$/.test(String(res.body && res.body.error))
@@ -362,7 +363,7 @@ try {
       try { return { res: await call(routes(text, tag).__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { P, op }), ops, src: read(path.join(sc.from, 'x.txt')), site: read(path.join(sc.site, 'x.txt')) }; }
       finally { fs.promises.lstat = l0; }
     };
-    const NO_LOOK = anchored(FILES, "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true });\n    const cm = overwrite ? localCancelMark(op) : localCancelMark(null);\n", "    const cm = overwrite ? localCancelMark(op) : localCancelMark(null);\n", 'the look before the worker');
+    const NO_LOOK = anchored(FILES, "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true });\n    const cm = await localCancelMark(overwrite ? op : null);\n", "    const cm = await localCancelMark(overwrite ? op : null);\n", 'the look before the worker');
     const a = await run(FILES, 'r3f-look-live'), r = await run(NO_LOOK, 'r3f-look-red');
     ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was moved' && !a.ops.includes('move') && a.src === 'new x\n' && a.site === 'old x\n' && r.ops.includes('move'),
       `«${a.res.body && a.res.body.error}», the worker never asked, both folders as they were; RED (the look cut, in a copy): the worker moved (${r.ops.join(' · ')})`, { a: a.res.body, r: r.res.body });
@@ -377,7 +378,7 @@ try {
       fs.cpSync = function (s, d, ...a) { if (path.basename(String(s)) === 'b.txt') throw Object.assign(new Error(`EACCES: permission denied, copyfile '${s}' -> '${d}'`), { code: 'EACCES', errno: -13, syscall: 'copyfile' }); return cp0.call(fs, s, d, ...a); };
       try { return { res: await call(LIVE.__doCopy, { src: sc.from, dest: sc.site, overwrite: true }, { W: Wk }), sc }; } finally { fs.cpSync = cp0; }
     };
-    const RAW = worker(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, shown, rel, e); }", '  } catch (e) { throw e; }', 'the one sentence'), 'r3f2-raw');
+    const RAW = worker(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }", '  } catch (e) { throw e; }', 'the one sentence'), 'r3f2-raw');
     const a = await run(W_LIVE), r = await run(RAW);
     const err = String(a.res.body && a.res.body.error), p = (a.res.body && a.res.body.params) || {};
     ok(a.res.code === 400 && a.res.body.code === 'merge_stopped' && p.why === 'permission denied' && p.file === 'b.txt' && p.total === 3 && /^landed [0-2] of 3 in .+: b\.txt: permission denied$/.test(err) && !err.includes(a.sc.from) && !/vs-partial|copyfile|EACCES/.test(err) && read(path.join(a.sc.site, 'keep.txt')) === 'kept\n'
