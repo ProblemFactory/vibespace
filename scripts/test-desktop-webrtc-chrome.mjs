@@ -784,7 +784,11 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let last = null; for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.parentElement && !n.parentElement.closest('button') && n.textContent.trim()) last = n;
     let lastBox = null; if (last) { const t = last.textContent.trimEnd(); const rg = document.createRange(); rg.setStart(last, t.length - 1); rg.setEnd(last, t.length); lastBox = rg.getBoundingClientRect(); }
     const btn = e.querySelector('.desktop-strip-tcc-open');
-    return { door: btn ? inside(btn.getBoundingClientRect()) : null, last: inside(lastBox), noScroll: st.scrollWidth <= st.clientWidth + 1, lines: lastBox && e.getBoundingClientRect().height > 2 * lastBox.height ? 'wrapped' : 'one' };
+    // r7396: the door AT REST reads as a button — a border that is drawn, a ground unlike the row's (never transparent)
+    const clear = (c) => !c || c === 'transparent' || String(c).split(' ').join('') === 'rgba(0,0,0,0)';   // no escapes: this text is a page expression
+    const bcs = btn ? getComputedStyle(btn) : null, rowBg = getComputedStyle(e).backgroundColor;
+    const looks = bcs ? { border: bcs.borderTopStyle !== 'none' && parseFloat(bcs.borderTopWidth) > 0 && !clear(bcs.borderTopColor), ground: !clear(bcs.backgroundColor) && bcs.backgroundColor !== rowBg, bg: bcs.backgroundColor, row: rowBg, bc: bcs.borderTopColor } : null;
+    return { door: btn ? inside(btn.getBoundingClientRect()) : null, looks, last: inside(lastBox), noScroll: st.scrollWidth <= st.clientWidth + 1, lines: lastBox && e.getBoundingClientRect().height > 2 * lastBox.height ? 'wrapped' : 'one' };
   })()`;
   const drawnScene = async (mode, lang, phone, planted = null) => {
     const pp = phone ? await page(375, 667, PHONE, { touch: true, lang }) : await page(1280, 800, DESK, { lang });
@@ -805,9 +809,15 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   const drawn = [];
   for (const mode of ['regrant-ok', 'tcc-ok']) for (const lang of ['zh', 'en']) for (const phone of [false, true]) drawn.push(await drawnScene(mode, lang, phone));
   const whole = (d) => !!d.notice && d.notice.door === true && d.notice.last === true && d.notice.noScroll === true && (d.mode !== 'regrant-ok' || !d.gave || (!!d.note && d.note.last === true && d.note.noScroll === true));
+  const aButton = (d) => !!d.notice && !!d.notice.looks && d.notice.looks.border === true && d.notice.looks.ground === true;
   ok(drawn.length === 8 && drawn.every(whole) && drawn.filter((d) => d.gave).length >= 2, 'r7339: a notice and its door are never cut — the re-grant notice and the settings door\'s, at 1100 px and at 375 px, in Chinese and English: the door\'s box inside the window and the strip, the sentence\'s last character drawn inside, no sideways scroll; the give note\'s last character too', JSON.stringify(drawn));
   const drawnRed = await drawnScene('regrant-ok', 'zh', false, RELEASE_ROW);
   ok(!!drawnRed.notice && drawnRed.notice.door === false, 'r7339 RED CONTROL (the release\'s one row planted back): the door «打开设置和访达» lies outside the window', JSON.stringify(drawnRed));
+  // 主开发 r7396: AT REST THE NOTICE's DOOR READS AS A BUTTON — the theme's own button (a drawn border, a ground unlike the row's), for
+  // every scene above (the re-grant door and the settings door, 1100 / 375 px, zh / en); RED: the release's door (no ground, no border)
+  ok(drawn.every(aButton), 'r7396: at rest every notice door reads as a button — a drawn border and a ground unlike its row\'s (the theme\'s own primary button), re-grant and settings doors, 1100 / 375 px, zh / en', JSON.stringify(drawn.map((d) => ({ mode: d.mode, lang: d.lang, at: d.at, looks: d.notice && d.notice.looks }))));
+  const greyDoor = await drawnScene('tcc-ok', 'en', false, '.desktop-strip .file-tool-btn.desktop-strip-tcc-open { background: transparent !important; border-color: transparent !important; }');
+  ok(!!greyDoor.notice && !aButton(greyDoor), 'r7396 RED CONTROL (the release\'s door planted back: no ground, no border): the door reads as grey words, not a button', JSON.stringify(greyDoor.notice && greyDoor.notice.looks));
   // 主开发 r7278: THE SAME FOUR SCENES IN ENGLISH — pictures only (the legs above read the Chinese words), taken only with --shots
   if (SHOTS) {
     for (const mode of ['tcc-ok', 'regrant-ok', 'regrant-old']) {

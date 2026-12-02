@@ -9817,6 +9817,11 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
 .machine-desktop-handover-note { color: var(--text-secondary); font-size: 12px; margin: 6px 0; }
 .machine-desktop-handover-why { color: var(--red, #e55); font-size: 12px; margin: 6px 0; }
 .desktop-strip .file-tool-btn.desktop-strip-tcc-open { width: auto; height: auto; min-height: 20px; padding: 0 8px; border-radius: 8px; white-space: nowrap; }
+/* 主开发 r7396 (B-cef0): A NOTICE's DOOR READS AS A BUTTON AT REST — the door is the whole of the owner's correction, never grey words
+   at the row's end: the theme's own primary button (its accent ground and border, its accent-fg words, the small radius), the same for
+   every notice door of the strip (the Mac permission / FFmpeg doors, the firewall notice's copy) */
+.desktop-strip .file-tool-btn.desktop-strip-tcc-open, .desktop-strip .file-tool-btn.desktop-strip-fw-copy { background: var(--accent); border: 1px solid var(--accent); color: var(--accent-fg, #fff); border-radius: var(--radius-sm); }
+.desktop-strip .file-tool-btn.desktop-strip-tcc-open:hover, .desktop-strip .file-tool-btn.desktop-strip-fw-copy:hover { background: var(--accent-hover); color: var(--accent-fg, #fff); }
 /* lane desktop-display-modes: the mode control (icon + words), the switcher's ▾ menu, ② a pane per display laid out as on the machine
    (its fold button on hover, a folded pane's stub along the top), a pane's sentence + its one act, THE STILL (a switch's last picture) */
 .desktop-strip-mode { display: inline-flex; align-items: center; gap: 5px; }
