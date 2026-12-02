@@ -11632,6 +11632,7 @@ export default {
   "It asked for the stored secret “{thing}”.": "要的是保存的机密「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for “{thing}”.": "要的是「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for a stored value.": "要的是一个保存的值", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a stored value that does not exist — what it typed is not kept.": "要的是一个并不存在的保存值 — 它输入的内容不会被保留", // lane lg-vault-file 主开发 r7733 (iii): the daily failing card — an entry that does not exist, nothing typed kept
   "It came through the vault’s setup.": "经由保险库的设置", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through the vault’s unlock.": "经由保险库的解锁", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a change of the second password.": "经由修改第二密码", // lane lg-vault-file r6891: the daily failing card, flat words

@@ -21,6 +21,7 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 // Run: node scripts/test-vault-failing-words.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
@@ -57,10 +58,12 @@ const RELEASE_RETURN = "  { const what = VU.entryLabel(c.entry), rl = [{ key: FA
 const MUT = M.load('src/server/vault-hooks.js', anchored(src('src/server/vault-hooks.js'), /^ {2}return \{ pw, urgency: pw \? 'urgent' : 'high', text: .*$/m, () => RELEASE_RETURN, 'the card builder\'s return'), 'release-card-words');
 
 console.log('① EACH ACTOR CLASS AND ENTRY KIND — drawn in zh and ja; the REAL store takes it; RED = the product with the release\'s words');
+// r7733: the hub's names (the engine's secretNames rows) — an entry is named by its LABEL (an agent's own by its short name)
+const NAMES = [{ name: 'agent:conv-a/deploy-token' }, { name: 'secret:smtp-relay', label: 'SMTP relay' }];
 const CASES = [
   { tag: 'a conversation by name, an agent secret, the run door, an unworded code', c: { actor: 'Lane Q', by: 'agent', entry: 'agent:conv-a/deploy-token', door: 'run', outcome: 'not_granted', n: 20 }, names: ['Lane Q', 'deploy-token', 'not_granted'], english: ['a conversation', 'the agent secret', 'Through run', 'the last answer'] },
   { tag: 'a conversation with no name (the route\'s fallback), the second password, the unlock door, a worded code', c: { actor: 'a conversation', by: 'agent', entry: VU.VAULT_ENTRY, door: 'unlock', outcome: 'human_only', n: 20 }, names: [], english: ['a conversation', 'the second password', 'unlock', 'human_only'] },
-  { tag: 'a background job by its label, a stored secret (its name WITHOUT its kind prefix — r7136 (4)), its start', c: { actor: 'nightly backup', by: 'job', entry: 'secret:smtp-relay', door: 'service', outcome: 'denied', n: 20 }, names: ['nightly backup', 'smtp-relay'], english: ['secret:smtp-relay', 'a job', 'the stored secret', 'service'] },
+  { tag: 'a background job by its label, a stored secret (by its NAME, the label a person gave it — r7733 (i)), its start', c: { actor: 'nightly backup', by: 'job', entry: 'secret:smtp-relay', door: 'service', outcome: 'denied', n: 20 }, names: ['nightly backup', 'SMTP relay'], english: ['secret:smtp-relay', 'a job', 'the stored secret', 'service'] },
   { tag: 'a background job with no name, a machine link token', c: { actor: 'a job', by: 'job', entry: 'host:dial-mac01', door: 'service', outcome: 'denied', n: 21 }, names: [], english: ['a job', 'a machine link token', 'dial-mac01', 'service'] },
   { tag: 'an automation key by name, an automation key entry, the device link door', c: { actor: 'Deploy bot', by: 'automation', entry: 'apikey:ak-0001', door: 'link-token', outcome: 'no_link', n: 20 }, names: ['Deploy bot'], english: ['a conversation', 'an automation key', 'link-token'] },
   { tag: 'an automation key with no name, a sealed file key', c: { actor: null, by: 'automation', entry: 'file:accounts.json', door: 'browser-proxy', outcome: 'denied', n: 20 }, names: [], english: ['a conversation', 'a sealed file key', 'browser-proxy'] },
@@ -72,7 +75,7 @@ const CASES = [
   { tag: 'the passkeys store\'s key (its file name «browser-passkeys.key»), the passkey door', c: { actor: 'Lane S', by: 'agent', entry: 'browser-passkeys.key', door: 'passkey', outcome: 'denied', n: 20 }, names: ['Lane S'], english: ['the passkeys store key', 'passkey'] },
 ];
 for (const { tag, c, names, english } of CASES) {
-  const w = VH.failingCardWords(c), kept = filed(w), item = kept && kept.i18n;
+  const w = VH.failingCardWords(c, VH.seenEntry(c.entry, NAMES)), kept = filed(w), item = kept && kept.i18n;
   const zh = draw('zh', item || w.i18n), ja = draw('ja', item || w.i18n), all = [...zh, ...ja].join('\n');
   const left = english.filter((p) => all.includes(p)), missing = names.filter((n) => !zh.join('\n').includes(n) || !ja.join('\n').includes(n));
   ok(!!item && flat(w.i18n) && JSON.stringify(item) === JSON.stringify(w.i18n) && left.length === 0 && missing.length === 0 && !/\{\w+\}/.test(all) && w.text === identity(c) && kept.text === identity(c),
@@ -154,6 +157,7 @@ console.log('⑥ THE COUNT AND THE HOUR ARE THE RELEASE\'s — the same cards at
     const clock = { t: 1800000000000 };
     const v = VE.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, now: () => clock.t });
     await v.setup('correct horse battery staple', {});
+    v.secretPut('secret:smtp', 'smtp-relay-value-0b6d', { label: 'SMTP relay' });   // r7733: the knocked entry EXISTS — its card names it; the identity text stays the release's
     const t = new UserTodoManager({ dataDir: d, onChange: () => {}, expirySweepMs: 0, now: () => clock.t });
     const adds = []; let k = 0;
     const add0 = t.add.bind(t);
@@ -184,7 +188,7 @@ console.log('⑦ every word in zh and ja, with the same parameters');
   const keys = [...new Set([...Object.values(VH.FAIL_HEAD).flatMap((r) => [r.named, r.anon].filter(Boolean)), VH.FAIL_PW_HEAD.named, VH.FAIL_PW_HEAD.anon, ...Object.values(VH.FAIL_ENTRY), ...Object.values(VH.FAIL_DOOR), VH.FAIL_CODE_ANY, VH.FAIL_ANSWER_LEAD, ...Object.values(VH.FAIL_CODE_WORDS), VH.FAILING_ONCE, VH.FAILING_PW_HINT])];
   const ps = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   const bad = keys.filter((k) => !(k in DICT.zh) || !(k in DICT.ja) || ps(DICT.zh[k]) !== ps(k) || ps(DICT.ja[k]) !== ps(k));
-  ok(keys.length === 58 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);
+  ok(keys.length === 59 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);
 }
 
 console.log('⑧ a card stored BEFORE this unit still draws (its rows in STORED_WORDS_LEGACY)');
@@ -206,22 +210,60 @@ console.log('⑨ 主开发 r7136 — own names only; a worded answer under its f
   ok(!!kept && dl.key === VH.FAIL_DOOR.any && al.key === VH.FAIL_CODE_ANY && al.params.code === 'toString' && typeof dl.key === 'string', '(1) a door «constructor» and a code «toString» are no rows: «a vault door» and the code drawn as a code — the store takes the card whole', w.i18n.detail);
   const PLAIN = MP.load('src/server/vault-hooks.js', anchored(anchored(src('src/server/vault-hooks.js'), "ownWord(FAIL_DOOR, String(c.door || ''))", () => 'FAIL_DOOR[c.door]', 'own-door'), 'const worded = ownWord(FAIL_CODE_WORDS, code);', () => 'const worded = FAIL_CODE_WORDS[code];', 'own-code'), 'plain-lookups');
   let pr = null; try { const pw0 = PLAIN.failingCardWords(odd); pr = { door: typeof pw0.i18n.detail[1].key, kept: !!filed(pw0) }; } catch (e) { pr = { threw: String((e && e.message) || e) }; }
-  ok(!!pr && (pr.threw || pr.door !== 'string' || pr.kept === false), 'RED: the plain lookups read an inherited property as a row (a function in the line) — the card is lost or broken', pr);
+  ok(!!pr && (!!pr.threw || pr.door !== 'string' || pr.kept === false), 'RED: the plain lookups read an inherited property as a row (a function in the line) — the card is lost or broken', pr);
   // (2) a WORDED last answer is drawn under its frame: the lead, then the page's own sentence
   const wd = VH.failingCardWords({ actor: 'Lane U', by: 'agent', entry: 'secret:y', door: 'run', outcome: 'human_only', n: 20 }).i18n;
   const lead = wd.detail.findIndex((l) => l.key === VH.FAIL_ANSWER_LEAD), zhw = draw('zh', wd);
   ok(lead > 0 && wd.detail[lead + 1].key === VH.FAIL_CODE_WORDS.human_only && zhw.includes(DICT.zh[VH.FAIL_ANSWER_LEAD]) && zhw.indexOf(DICT.zh[VH.FAIL_ANSWER_LEAD]) + 1 === zhw.indexOf(DICT.zh[VH.FAIL_CODE_WORDS.human_only]),
     '(2) a worded last answer comes under its frame — «最后一次的回答是：», then the page\'s own sentence — never a bare line that reads as an instruction', zhw);
-  // (4) a kind's entry is named without its kind prefix (the line's word already says the kind)
-  const en = VH.failingCardWords({ actor: 'Lane V', by: 'agent', entry: 'secret:smtp-relay', door: 'run', outcome: 'denied', n: 20 }).i18n.detail[0];
-  const enEmpty = VH.failingCardWords({ actor: 'Lane V', by: 'agent', entry: 'secret:', door: 'run', outcome: 'denied', n: 20 }).i18n.detail[0];
-  ok(en.key === VH.FAIL_ENTRY.secret && en.params.thing === 'smtp-relay' && !draw('zh', { text: en, detail: [] })[0].includes('secret:') && enEmpty.key === VH.FAIL_ENTRY.none, '(4) «smtp-relay», never «secret:smtp-relay»; a kind with no name after its prefix draws the «no name» word', [en, enEmpty]);
+  // (4) r7733 (i): an entry is named by its NAME (its label) — never its id, with or without its kind prefix; unread, it is «a stored value»
+  const en = VH.failingCardWords({ actor: 'Lane V', by: 'agent', entry: 'secret:smtp-relay', door: 'run', outcome: 'denied', n: 20 }, { name: 'SMTP relay' }).i18n.detail[0];
+  const enUnread = VH.failingCardWords({ actor: 'Lane V', by: 'agent', entry: 'secret:smtp-relay', door: 'run', outcome: 'denied', n: 20 }).i18n.detail[0];
+  ok(en.key === VH.FAIL_ENTRY.secret && en.params.thing === 'SMTP relay' && !draw('zh', { text: en, detail: [] })[0].includes('smtp-relay') && enUnread.key === VH.FAIL_ENTRY.none, '(4) r7733: «SMTP relay» (its label), never «smtp-relay» or «secret:smtp-relay»; with no names read, «a stored value» — never its id', [en, enUnread]);
   // (5) A TYPED NAME IS DRAWN AS TYPED — a brace pattern, markup and a dictionary's own English sentence, in zh and ja
   const NAME = '{n} <b>Lane</b> Only a person can do this';
   const hw = VH.failingCardWords({ actor: NAME, by: 'agent', entry: 'agent:conv-h/deploy-token', door: 'run', outcome: 'not_granted', n: 20 }), hk = filed(hw);
   const hz = draw('zh', hk ? hk.i18n : hw.i18n), hj = draw('ja', hk ? hk.i18n : hw.i18n);
   ok(!!hk && hw.i18n.text.params.who === NAME && hz[0].includes(`「${NAME}」`) && hj[0].includes(`「${NAME}」`) && !hz[0].includes(DICT.zh['Only a person can do this'] || '\u0000'),
     '(5) a name holding «{n}», markup and a dictionary sentence is drawn AS TYPED in zh and ja — never filled, never translated, never markup', { zh: hz[0], ja: hj[0] });
+}
+
+console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never an address; nothing between the marks is a link; an entry that does not exist keeps no typed word');
+{
+  const FY = await import(pathToFileURL(path.join(REPO, 'src/lib/foryou-links.js')).href);   // THE page's segmenter (the tray's and the window's links)
+  const linksIn = (lines) => lines.flatMap((l) => FY.segmentText(l).filter((g) => g.t === 'link').map((g) => g.s));
+  const TYPED = `sk-live-${crypto.randomBytes(6).toString('hex')}`;   // a value typed where a name belongs
+  const NAMED = ['secret', 'deploy-key-entry'].join(':');   // the stored entry's own name, built at run time (the secret scan reads the kind's prefix glued to a word as a value)
+  const scene = async (H, tag) => {
+    const d = path.join(DIR, `eng-r7733-${tag}`); fs.mkdirSync(d, { recursive: true });
+    const clock = { t: 1800000000000 };
+    const v = VE.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, now: () => clock.t });
+    await v.setup('correct horse battery staple', {});
+    v.secretPut(NAMED, 'deploy-key-value-7733', { label: 'Deploy key' });
+    const t = new UserTodoManager({ dataDir: d, onChange: () => {}, expirySweepMs: 0, now: () => clock.t });
+    H.wireVaultHooks({ vault: v, userTodos: t, log: quiet });
+    const knock = (ref, conv) => { for (let i = 0; i < 20; i++) { clock.t += 20e3; v.noteUse(ref, { by: 'agent', door: 'run', conv }, { outcome: 'entry_not_runnable', actor: 'Lane N' }); } };
+    knock(`vault://secrets/${NAMED}/secret`, 'c-named');
+    knock(`vault://secrets/${TYPED}/secret`, 'c-typed');
+    const cards = t.forSession(VH.VAULT_INBOX_KEY).filter((it) => String(it.text || '').startsWith(VH.FAILING_TEXT)).map((it) => JSON.parse(JSON.stringify(it)));
+    t.stop(); try { v.close(); } catch { }
+    return cards;
+  };
+  const cards = await scene(VH, 'unit');
+  const named = cards.find((c) => (c.i18n.detail || []).some((l) => l.params && l.params.thing === 'Deploy key'));
+  const typed = cards.find((c) => c !== named);
+  const zhN = named ? draw('zh', named.i18n) : [], jaN = named ? draw('ja', named.i18n) : [];
+  ok(cards.length === 2 && !!named && zhN.some((l) => l.includes('「Deploy key」')) && jaN.some((l) => l.includes('「Deploy key」')) && ![...zhN, ...jaN].some((l) => (l.includes(NAMED) || /\/\/secrets|vault:/.test(l))),
+    '(i) twenty refused runs of an entry that EXISTS: the card names it «Deploy key» (its label) in zh and ja — no address, no id', { zh: zhN, ja: jaN });
+  ok(!!named && linksIn([...zhN, ...jaN]).length === 0, '(ii) nothing in the card is drawn as a link by the page\'s own segmenter (src/lib/foryou-links.js segmentText)', linksIn([...zhN, ...jaN]));
+  const whole = JSON.stringify(typed || {}), zhT = typed ? draw('zh', typed.i18n) : [];
+  ok(!!typed && !whole.includes(TYPED) && (typed.i18n.detail || []).some((l) => l.key === VH.FAIL_ENTRY.missing) && zhT.some((l) => l.includes(DICT.zh[VH.FAIL_ENTRY.missing])) && /a stored value that does not exist$/.test(typed.text),
+    '(iii) twenty refused runs of an address that names NO entry (a value typed where a name belongs): the card says ONE fixed sentence — the stored item (its text, detail and words) keeps nothing the caller typed', { text: typed && typed.text, detail: typed && typed.detail });
+  // RED: the card as it was (the address between the marks — 4527b83bc's form): the typed word is kept, the address drawn as a link
+  const ADDR = M.load('src/server/vault-hooks.js', anchored(anchored(src('src/server/vault-hooks.js'), 'function failingCardWords(c, seen = seenEntry(c && c.entry, null)) {', () => 'function failingCardWords(c, seen = null) {', 'r7733-default'), 'const w = failingCardWords(c, seenEntry(c.entry, names));', () => 'const w = failingCardWords(c, null);', 'r7733-filing'), 'r7733-address');
+  const was = await scene(ADDR, 'address'), wasAll = JSON.stringify(was);
+  const wasLines = was.flatMap((c) => draw('zh', c.i18n));
+  ok(was.length === 2 && wasAll.includes(TYPED) && linksIn(wasLines).length > 0, 'RED (the card as it was — the address between the marks): the typed word is kept in the stored item, and the page draws the address as a link', { kept: wasAll.includes(TYPED), links: linksIn(wasLines) });
 }
 
 try { store.stop(); } catch { }

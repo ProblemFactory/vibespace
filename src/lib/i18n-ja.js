@@ -11631,6 +11631,7 @@ export default {
   "It asked for the stored secret “{thing}”.": "求めたのは保存されたシークレット「{thing}」です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for “{thing}”.": "求めたのは「{thing}」です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It asked for a stored value.": "求めたのは保存された値です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a stored value that does not exist — what it typed is not kept.": "求めたのは存在しない保存済みの値です — 入力された内容は保存されません", // lane lg-vault-file 主开发 r7733 (iii): the daily failing card — an entry that does not exist, nothing typed kept
   "It came through the vault’s setup.": "保管庫のセットアップ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through the vault’s unlock.": "保管庫のロック解除経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a change of the second password.": "第二パスワードの変更経由です", // lane lg-vault-file r6891: the daily failing card, flat words

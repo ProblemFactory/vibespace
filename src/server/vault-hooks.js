@@ -33,6 +33,7 @@ const SIGNED_OUT_CODE = 4401;
 const VB = require('../vault-blocked.js');   // PURE: the lock epoch's list and the item's words
 const VI = require('../vault-inventory.js'); // PURE: the two producers' rules (lane vault-window-v2)
 const VU = require('../vault-use.js');       // PURE: the use law — an entry in words (lane vault-use-law)
+const VR = require('../vault-run.js');      // PURE: a caller's reference read (主开发 r7733: the failing card names an entry, never its address)
 const VL = require('../vault-loud.js');      // PURE: what a locked vault says at once (lane vault-locked-loud) — `item` here
 
 // lane vault-relock-door (owner 2026-10-20 「为啥我有的时候更新后需要重新输入二次密码有时候不用」): the restart's For-you item. The
@@ -95,6 +96,7 @@ const FAIL_ENTRY = Object.freeze({
   secret: i18nKey('It asked for the stored secret “{thing}”.'),
   named: i18nKey('It asked for “{thing}”.'),
   none: i18nKey('It asked for a stored value.'),
+  missing: i18nKey('It asked for a stored value that does not exist — what it typed is not kept.'),   // 主开发 r7733 (iii)
 });
 /** The door, one word a door slug that reaches noteUse (the census: scripts/test-vault-failing-words.mjs); `any` = a door it does not know. */
 const FAIL_DOOR = Object.freeze({
@@ -155,8 +157,26 @@ function failWho(c) {
   if (cls === 'system') return { cls, name: null };
   return { cls, name: FAIL_FALLBACKS.includes(raw) ? null : VB.actorOf(raw) };
 }
-function failEntryLine(entry) {
+/** 主开发 r7733: WHAT THE CARD NAMES. An entry of the secrets store (its name, or a caller's address of it, `vault://…`) is named
+ *  ONLY when it EXISTS, and by the name a person reads (its label; an agent's own entry by its own short name) — an address or an
+ *  id is nothing a person can read. One that does NOT exist is said by ONE fixed sentence: no word the caller typed is kept (a value
+ *  typed where a name belongs is never stored in the card). PURE: `names` = the engine's secretNames() rows, or null when they
+ *  cannot be read (a locked vault). → { name } | { missing } | { unnamed } | null (an entry the card's own words already say). */
+function seenEntry(entry, names) {
+  const s = String(entry == null ? '' : entry);
+  let n = null;
+  if (s.startsWith('vault://')) { const r = VR.parseRef(s); if (!r || r.store !== 'secrets') return { unnamed: true }; n = String(r.entry); }
+  else if (/^(?:secret|agent|totp|provider|keyfile|web-login):/.test(s)) n = s;   // the secrets store's entries a person names (a host link, a sealed file, an automation key keep their own words)
+  else return null;
+  if (!Array.isArray(names)) return { unnamed: true };
+  const row = names.find((x) => x && x.name === n);
+  if (!row) return { missing: true };
+  const name = failClean(row.label || (n.startsWith('agent:') ? n.slice(n.lastIndexOf('/') + 1) : ''), 80);
+  return name ? { name } : { unnamed: true };
+}
+function failEntryLine(entry, seen = null) {
   const n = String(entry || '');
+  if (seen) return seen.name ? { key: /^(?:vault:\/\/)?agent:/.test(n) ? FAIL_ENTRY.agent : FAIL_ENTRY.secret, params: { thing: seen.name } } : { key: seen.missing ? FAIL_ENTRY.missing : FAIL_ENTRY.none };
   if (n === VU.VAULT_ENTRY) return { key: FAIL_ENTRY.vault };
   if (n === VU.CONTENTS_ENTRY) return { key: FAIL_ENTRY.contents };
   const kind = n.includes(':') ? n.slice(0, n.indexOf(':')) : '';
@@ -168,7 +188,7 @@ function failEntryLine(entry) {
   const t = failClean(kind ? n.slice(n.indexOf(':') + 1) : n, 80);
   return kind ? (t ? { key: FAIL_ENTRY.secret, params: { thing: t } } : { key: FAIL_ENTRY.none }) : t ? { key: FAIL_ENTRY.named, params: { thing: t } } : { key: FAIL_ENTRY.none };
 }
-function failingCardWords(c) {
+function failingCardWords(c, seen = seenEntry(c && c.entry, null)) {   // `seen` = what the hub knows of the entry (fileFailing: seenEntry over its names) — unread, a secrets entry is never named by its id or address
   const pw = c.entry === VU.VAULT_ENTRY && c.by === 'human';
   const { cls, name } = failWho(c), n = Number(c.n) || 0;
   const head = pw ? (name ? { key: FAIL_PW_HEAD.named, params: { who: name, n } } : { key: FAIL_PW_HEAD.anon, params: { n } })
@@ -177,9 +197,10 @@ function failingCardWords(c) {
   const code = String(c.outcome || '');
   const worded = ownWord(FAIL_CODE_WORDS, code);
   const answer = pw && code === 'wrong_password' ? null : worded ? [{ key: FAIL_ANSWER_LEAD }, { key: worded }] : [{ key: FAIL_CODE_ANY, params: { code } }];   // the second password's head already says «wrong»
-  const lines = [...(pw ? [] : [failEntryLine(c.entry)]), door, ...(answer || []), { key: pw ? FAILING_PW_HINT : FAILING_ONCE }];
+  const lines = [...(pw ? [] : [failEntryLine(c.entry, seen)]), door, ...(answer || []), { key: pw ? FAILING_PW_HINT : FAILING_ONCE }];
   const who = VB.actorName(c.actor, c.by === 'job' ? 'a job' : c.by === 'human' ? 'someone' : 'a conversation');   // THE IDENTITY's words — the release's, byte for byte
-  return { pw, urgency: pw ? 'urgent' : 'high', text: `${FAILING_TEXT} — ${who}: ${VU.entryLabel(c.entry)}`, detail: lines.map(VB.english).join('\n'), i18n: { text: head, detail: lines } };
+  const what = !seen || seen.name ? VU.entryLabel(c.entry) : seen.missing ? 'a stored value that does not exist' : 'a stored value';   // r7733 (iii): the identity keeps no typed word either
+  return { pw, urgency: pw ? 'urgent' : 'high', text: `${FAILING_TEXT} — ${who}: ${what}`, detail: lines.map(VB.english).join('\n'), i18n: { text: head, detail: lines } };
 }
 function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plugins = null, sealed = [], integrations = null, redial = null, userTodos = null, log = console }) {
   const rederive = () => {
@@ -239,7 +260,9 @@ function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plu
   // lane vault-use-law (design q-043 D7): THE DAILY-FAILURE CARD — one item per actor × entry, filed when the engine's count
   // reaches 20 in a day (`onFailing` runs once a day per pair); the owner resolves it, an unlock never does
   function fileFailing(c) {
-    const w = failingCardWords(c);   // lane lg-vault-file r6891: THE card's words (PURE, above) — flat words, the release's identity text
+    let names = null;   // 主开发 r7733: the entry is named by what a person reads, and only when it exists (seenEntry) — read here, at the 20th failure
+    try { names = vault.state() === 'unlocked' && typeof vault.secretNames === 'function' ? vault.secretNames() : null; } catch { names = null; }
+    const w = failingCardWords(c, seenEntry(c.entry, names));   // lane lg-vault-file r6891: THE card's words (PURE, above) — flat words, the release's identity text
     try {
       userTodos.add(VAULT_INBOX_KEY, { origin: 'vault', kind: 'notice', urgency: w.urgency, by: 'agent', sessionName: 'Vault', text: w.text, detail: w.detail, i18n: w.i18n });
     } catch (e) { log.warn?.(`[vault] the failed-uses item was not filed: ${(e && e.message) || e}`); }
@@ -304,4 +327,4 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
 
 module.exports = { wireVaultHooks, blockedItemWords, WAITING_TEXT, MORE_PLUS, createVaultAttention, SIGNED_OUT_CODE, VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE,
   FAILING_TEXT, FAILING_LINE, FAILING_PW_LINE, FAILING_DOOR, FAILING_ONCE, FAILING_PW_HINT,
-  failingCardWords, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS, FAIL_CODE_ANY, FAIL_ANSWER_LEAD, FAIL_FALLBACKS };   // lane lg-vault-file r6891: the card's flat words   // lane vault-use-law: the daily-failure card
+  failingCardWords, seenEntry, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS, FAIL_CODE_ANY, FAIL_ANSWER_LEAD, FAIL_FALLBACKS };   // lane lg-vault-file r6891: the card's flat words   // lane vault-use-law: the daily-failure card
