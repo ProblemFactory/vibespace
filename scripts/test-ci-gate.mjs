@@ -69,22 +69,25 @@ const printProfile = () => {
 // coverage) are the integrator's: they move only at the pick. In a lane's gate on the kit they read red ON THEIR OWN in 45 of one
 // day's 400 gate runs on the second machine (76 more beside other reds), with one second of headroom at the release 1b6208606:
 // a red every lane explained away, which hid the reds beside it. So the kit hands a lane's LIST gate (never a whole tier, never the
-// integrator's first, never a heavy mode) VS_GATE_SCOPE=lane and VS_GATE_BASE=<the gate's --base, a full sha> — VS_ is the suites'
-// namespace, carried by shape through a re-home (src/home-verdict.js ENV_ROWS; read literally below, so §113's census sees them). With
-// EXACTLY the word «lane» those two lines are SAID with the unit's own numbers and never judged; no switch, an empty one or any
-// other word judges them as before; every other leg is judged in both. The scope is printed here and again before the closing
-// words, so nobody infers it from a missing red. The said lines never call the sum or the coverage green, ok or passed. §2's
-// census: the two names are held by this suite alone of every tracked file but the prose (set nowhere: ci.yml, the hooks,
-// ci.mjs), so the integrator's tip, the candidate's whole tier and the hosted fast parts print «judged» — READY quotes it.
+// integrator's first, never a heavy mode) VS_GATE_SCOPE with the word «lane» and VS_GATE_BASE with the gate's --base as a full sha
+// (VS_ is the suites' namespace, carried by shape through a re-home: src/home-verdict.js ENV_ROWS; both are read literally, so
+// §113 sees them). Only the exact word WITH a full-sha base makes a lane's scope: the two lines are then SAID with the unit's own
+// numbers and never judged. No switch, an empty one, any other word, or no full-sha base judges them as before; every other leg is
+// judged in both. The scope is printed here and again before the closing words, so nobody infers it from a missing red; the said
+// lines never call the sum or the coverage green, ok or passed. §2's census: the two names are READ by this suite alone and SET by
+// no tracked file but the prose, so the integrator's tip, the candidate's whole tier and the hosted fast parts print «judged» —
+// READY quotes it. A file that only NAMES them (the kit's hand list, hub-home-census.mjs KIT_HANDED) is said, never red.
 const GATE_SCOPE_ENV = 'VS_GATE_SCOPE', GATE_BASE_ENV = 'VS_GATE_BASE';   // the census's words (§2); the reads are literal
-const gateScopeOf = (value) => (value === 'lane' ? 'lane' : 'judged');
+const FULL_SHA = /^[0-9a-f]{40}$/;
+const gateScopeOf = (value, base) => (value === 'lane' && FULL_SHA.test(String(base || '')) ? 'lane' : 'judged');
 const scopeWords = (scope) => (scope === 'lane' ? "a lane's gate: the sum and the coverage said, not judged" : 'judged');
-const GATE_SCOPE = gateScopeOf(process.env.VS_GATE_SCOPE);
+const GATE_SCOPE = gateScopeOf(process.env.VS_GATE_SCOPE, process.env.VS_GATE_BASE);
 console.log(`THE GATE's SCOPE (r7810): ${scopeWords(GATE_SCOPE)}`);
 /** PURE (r7810): a ci.mjs TEXT's fast rows and their STATED times, read as text (a base is never imported): every row of the
- *  shape tableTiersOf reads (`{ name: 'x', tier: 'fast'`), its `why` literal read to its closing quote, its time by
- *  fastRuleFindings (the reader the sum line takes; no time = 0, as the sum counts it). A why that is no plain literal is
- *  UNKNOWN by name, never a zero. → { ok, ms: Map<name, ms>, unknown: [names] } */
+ *  shape tableTiersOf reads (`{ name: 'x', tier: 'fast'`), its FIRST `why:` field a plain literal read to its closing quote and
+ *  ending the field there (`,` or `}` next), its time by fastRuleFindings (the reader the sum line takes; no time = 0, as the sum
+ *  counts it). A why that is anything else — an identifier, a template with ${…}, a `+` join — is UNKNOWN by name, never a zero.
+ *  → { ok, ms: Map<name, ms>, unknown: [names] } */
 const statedFastOf = (text) => {
   const a = typeof text === 'string' ? text.indexOf('export const SUITES = [') : -1, b = a < 0 ? -1 : text.indexOf('\n];', a);
   const ms = new Map(), unknown = [];
@@ -92,28 +95,31 @@ const statedFastOf = (text) => {
   const body = text.slice(a, b), heads = [...body.matchAll(/\{\s*name:\s*'([^'\n]+)',\s*tier:\s*'(\w+)'/g)];
   heads.forEach((m, k) => {
     if (m[2] !== 'fast') return;
-    const seg = body.slice(m.index, k + 1 < heads.length ? heads[k + 1].index : body.length), w = /\bwhy:\s*(['"`])/.exec(seg);
-    let j = w ? w.index + w[0].length : seg.length, why = '';
-    while (w && j < seg.length && seg[j] !== w[1] && !(w[1] === '`' && seg.startsWith('${', j))) { const step = seg[j] === '\\' ? 2 : 1; why += seg.slice(j, j + step); j += step; }
-    if (!w || seg[j] !== w[1]) { unknown.push(m[1]); return; }
+    const seg = body.slice(m.index, k + 1 < heads.length ? heads[k + 1].index : body.length), w = /\bwhy:\s*/.exec(seg);
+    const q = w ? seg[w.index + w[0].length] : '', plain = ["'", '"', '`'].includes(q);
+    let j = w ? w.index + w[0].length + 1 : seg.length, why = '';
+    while (plain && j < seg.length && seg[j] !== q && !(q === '`' && seg.startsWith('${', j))) { const step = seg[j] === '\\' ? 2 : 1; why += seg.slice(j, j + step); j += step; }
+    if (!plain || seg[j] !== q || !/^\s*[,}]/.test(seg.slice(j + 1))) { unknown.push(m[1]); return; }
     ms.set(m[1], fastRuleFindings({ why }, '').measuredMs || 0);
   });
   return { ok: heads.length > 0, ms, unknown };
 };
 const msSum = (stated) => [...stated.ms.values()].reduce((x, y) => x + y, 0);
-/** (r7810) the base's two texts through git, read only in a lane's scope. A base not handed, not a full sha, or not readable here
- *  (a shallow checkout, a machine without it) is a SKIP said by name: never a pass, never a zero. → { skip } | { stated, unread } */
+/** (r7810) the base's two texts through git, read only in a lane's scope: its table (for the unit's seconds) and its readings (for
+ *  the rows this unit adds without one), each SKIPPED apart, said by name — never a pass, never a zero. A base not a full sha, or
+ *  not here (a shallow checkout, a machine without it), skips both. → { skip, stated, unread, readsSkip } */
 const baseFactsAt = (sha) => {
-  if (!/^[0-9a-f]{40}$/.test(String(sha || ''))) return { skip: `no base handed: ${GATE_BASE_ENV} is ${sha ? `«${String(sha).slice(0, 48)}», not a full sha` : 'unset'}` };
+  const s9 = String(sha || '').slice(0, 9);
+  if (!FULL_SHA.test(String(sha || ''))) { const why = `no base handed: ${GATE_BASE_ENV} is ${sha ? `«${String(sha).slice(0, 48)}», not a full sha` : 'unset'}`; return { skip: why, stated: null, unread: null, readsSkip: why }; }
   const ciAt = spawnSync('git', ['-C', REPO, 'show', `${sha}:scripts/ci.mjs`], { env: GIT_ENV, encoding: 'utf8', maxBuffer: 64 << 20 });
-  if (ciAt.status !== 0) return { skip: `the base ${sha.slice(0, 9)}'s table is not readable here (git show exit ${ciAt.status})` };
+  const stated = ciAt.status === 0 ? statedFastOf(ciAt.stdout) : null;
+  const skip = !stated ? `the base ${s9}'s table is not readable here (git show exit ${ciAt.status})`
+    : !stated.ok || stated.unknown.length ? `the base ${s9}'s table is not read whole as text (${stated.ok ? 'no plain why: ' + stated.unknown.join(', ') : 'no SUITES array'})` : '';
   const readsAt = spawnSync('git', ['-C', REPO, 'show', `${sha}:scripts/fixtures/ci-fast-timings.json`], { env: GIT_ENV, encoding: 'utf8', maxBuffer: 64 << 20 });
   let reads = null;
   try { reads = readsAt.status === 0 ? JSON.parse(readsAt.stdout).ms : null; } catch { reads = null; }
-  if (!reads || typeof reads !== 'object') return { skip: `the base ${sha.slice(0, 9)}'s readings are not readable here (git show exit ${readsAt.status})` };
-  const stated = statedFastOf(ciAt.stdout);
-  if (!stated.ok || stated.unknown.length) return { skip: `the base ${sha.slice(0, 9)}'s table is not read whole as text (${stated.ok ? 'no plain why: ' + stated.unknown.join(', ') : 'no SUITES array'})` };
-  return { stated, unread: [...stated.ms.keys()].filter((n) => typeof reads[n] !== 'number') };
+  const readsSkip = skip || (reads && typeof reads === 'object' ? '' : `the base ${s9}'s readings are not readable here (${readsAt.status !== 0 ? `git show exit ${readsAt.status}` : 'no «ms» table in it'})`);
+  return { skip, stated: skip ? null : stated, unread: readsSkip ? null : [...stated.ms.keys()].filter((n) => typeof reads[n] !== 'number'), readsSkip };
 };
 /** PURE (r7810): THE TWO TIER LINES in a scope. «judged»: the two legs as ever (their words unchanged: the kit reads them).
  *  «lane»: no leg; two SAID lines with the unit's own numbers — «this unit +N s; the tier X s of Y s» and the rows without a
@@ -125,16 +131,17 @@ const tierLegs = (scope, f) => {
     [f.unread.length <= floor, `…and those readings cover the table — ${f.unread.length} fast row(s) without one (at most 5 %): ${f.unread.join(', ') || 'none'}`],
   ] };
   const s1 = (ms) => (ms / 1000).toFixed(1), over = f.tipMs - f.capMs, head = "SAID, not judged (a lane's gate, r7810) —";
-  const tipText = f.tipStated && f.tipStated.ok && !f.tipStated.unknown.length ? f.tipStated : null;
-  const skip = f.base.skip || (tipText ? '' : "this tip's table is not read whole as text");
-  const n = skip ? null : msSum(tipText) - msSum(f.base.stated), added = f.base.skip ? null : f.unread.filter((x) => !f.base.unread.includes(x));
+  const signed = (ms) => `${ms < 0 && s1(-ms) !== '0.0' ? '-' : '+'}${s1(Math.abs(ms))}`;
+  const tipWhole = !!f.tipStated && f.tipStated.ok && !f.tipStated.unknown.length;
+  const skip = f.base.skip || (tipWhole ? '' : "this tip's table is not read whole as text");
+  const n = skip ? null : msSum(f.tipStated) - msSum(f.base.stated), added = f.base.unread ? f.unread.filter((x) => !f.base.unread.includes(x)) : null;
   return { judged: [], said: [
-    `${head} the fast sum: this unit ${n === null ? '+?' : (n < 0 ? '-' : '+') + s1(Math.abs(n))} s; the tier ${s1(f.tipMs)} s of ${f.capMs / 1000} s, `
+    `${head} the fast sum: this unit ${n === null ? '+?' : signed(n)} s; the tier ${s1(f.tipMs)} s of ${f.capMs / 1000} s, `
       + (over >= 0 ? `${s1(over)} s over the cap: the integrator's, at the pick` : `${s1(-over)} s under the cap`)
       + (skip ? ` (SKIP: ${skip})` : ` (the base ${s1(msSum(f.base.stated))} s over ${f.base.stated.ms.size} rows; this tip over ${f.rows})`),
     `${head} the coverage: ${f.unread.length} of ${f.rows} fast rows without a reading, at most ${floor} by the line`
       + (f.unread.length > floor ? `, ${f.unread.length - floor} past it: the readings' refresh, at the pick` : '')
-      + `; this unit adds ${added === null ? `? (SKIP: ${f.base.skip})` : added.length + (added.length ? ': ' + added.join(', ') : '')}`,
+      + `; this unit adds ${added === null ? `? (SKIP: ${f.base.readsSkip})` : added.length + (added.length ? ': ' + added.join(', ') : '')}`,
   ] };
 };
 
@@ -347,53 +354,93 @@ console.log('\n§2 tier hygiene');
     const tier = tierLegs(GATE_SCOPE, { capMs: FAST_SUM_CAP_MS, tipMs: budget, rows: fast.length, unread, tipStated, base: GATE_SCOPE === 'lane' ? baseFactsAt(process.env.VS_GATE_BASE) : null });
     for (const [holds, line] of tier.judged) ok(holds, line);
     for (const line of tier.said) console.log('  · ' + line);
-    // ITS LEGS, judged in every scope. ① the switch is one exact word
-    const NOT_LANE = [undefined, '', 'Lane', 'lanes', ' lane', 'lane ', 'LANE', 'judged', '1'];
-    ok(gateScopeOf('lane') === 'lane' && NOT_LANE.every((v) => gateScopeOf(v) === 'judged') && gateScopeOf(null) === 'judged',
-      `THE SCOPE (r7810): only the exact word «lane» makes a lane's scope; no switch, «», «Lane», «lanes», « lane», «lane », «LANE», «judged» and «1» judge — this run: ${scopeWords(GATE_SCOPE)}`);
+    // ITS LEGS, judged in every scope. ⓪ THIS RUN: its scope is the one its handed words make, and the two lines went through it —
+    // a call site that forced «lane», or said the lines in a judged run, is red here (the fresh reader's find, r7810)
+    const handedScope = gateScopeOf(process.env.VS_GATE_SCOPE, process.env.VS_GATE_BASE);
+    ok(GATE_SCOPE === handedScope && (handedScope === 'lane' ? tier.judged.length === 0 && tier.said.length === 2 : tier.judged.length === 2 && tier.said.length === 0),
+      `THIS RUN's SCOPE (r7810) is the one its handed words make (${scopeWords(handedScope)}), and the two tier lines went through it: ${tier.judged.length} judged, ${tier.said.length} said`);
+    // ① the switch: the one exact word, with a full-sha base
+    const SHA40 = 'f'.repeat(40), NOT_LANE = [undefined, '', 'Lane', 'lanes', ' lane', 'lane ', 'LANE', 'judged', '1'];
+    ok(gateScopeOf('lane', SHA40) === 'lane' && NOT_LANE.every((v) => gateScopeOf(v, SHA40) === 'judged') && gateScopeOf(null, null) === 'judged'
+      && [undefined, '', 'main', SHA40.slice(1), SHA40 + 'f', SHA40.toUpperCase()].every((x) => gateScopeOf('lane', x) === 'judged'),
+      `THE SCOPE (r7810): only the exact word «lane» WITH a full-sha base makes a lane's scope; no switch, «», «Lane», «lanes», « lane», «lane », «LANE», «judged», «1» — and «lane» with no base, «main», 39 or 41 hex or upper case — judge; this run: ${scopeWords(GATE_SCOPE)}`);
     // ② the text reader (it reads a base) reads this tip's own scripts/ci.mjs as the imported table does, to the millisecond
     ok(tipStated.ok && !tipStated.unknown.length && tipStated.ms.size === fast.length && msSum(tipStated) === budget,
       `the text reader of a table reads this tip's scripts/ci.mjs as the imported table: ${tipStated.ms.size} of ${fast.length} fast rows, ${msSum(tipStated)} of ${budget} ms${tipStated.unknown.length ? ' — no plain why: ' + tipStated.unknown.join(', ') : ''}`);
     // ③ planted tables of one unit: a row restated (1.0 → 1.5 s), a row removed (2 s), a row added (3 s, an escaped quote in its
-    // why), a heavy row, a double-quoted why; a why built by code is UNKNOWN by name, never a zero
+    // why), a heavy row, a double-quoted why. UNKNOWN by name, never a zero: a why by an identifier, a template with ${…}, a `+`
+    // join, an identifier whose row later holds a `why:` text
     const T = (rows) => `export const SUITES = [\n${rows.join('\n')}\n];\n`;
     const R = (n, tier, why, q = "'") => `  { name: '${n}', tier: '${tier}', why: ${q}${why}${q} },`;
     const pBase = statedFastOf(T([R('p-a', 'fast', 'PURE · 1.0 s'), R('p-b', 'fast', 'in-process · 2 s'), R('p-c', 'heavy', 'server · 30 s'), R('p-d', 'fast', 'PURE · 500 ms', '"')]));
     const pTip = statedFastOf(T([R('p-a', 'fast', 'PURE · 1.5 s'), R('p-c', 'heavy', 'server · 30 s'), R('p-d', 'fast', 'PURE · 500 ms', '"'), R('p-e', 'fast', "in-process · 3 s (it\\'s new)")]));
-    const pCode = statedFastOf(T([R('p-a', 'fast', 'PURE · 1.0 s'), R('p-f', 'fast', '').replace("why: ''", 'why: WHY_F'), R('p-g', 'fast', 'PURE · $' + '{x} s', '`')]));
+    const pCode = statedFastOf(T([R('p-a', 'fast', 'PURE · 1.0 s'), R('p-f', 'fast', '').replace("why: ''", 'why: WHY_F'), R('p-g', 'fast', 'PURE · $' + '{x} s', '`'),
+      R('p-h', 'fast', "in-process ' + 'PURE · 3 s"), R('p-i', 'fast', '').replace("why: ''", "why: WHY_I, over: 'why: PURE · 9 s'")]));
     ok([...pBase.ms].join() === 'p-a,1000,p-b,2000,p-d,500' && [...pTip.ms].join() === 'p-a,1500,p-d,500,p-e,3000' && msSum(pTip) - msSum(pBase) === 1500
-      && pCode.ok && pCode.unknown.join() === 'p-f,p-g' && !statedFastOf('const SUITES = [];').ok,
-      `planted: the base 3.5 s and the tip 5.0 s by the text reader (a row restated, one removed, one added, a heavy row not counted) — this unit +1.5 s; a why built by code is unknown by name (${pCode.unknown.join(', ')})`);
+      && pCode.ok && pCode.unknown.join() === 'p-f,p-g,p-h,p-i' && [...pCode.ms].join() === 'p-a,1000' && !statedFastOf('const SUITES = [];').ok,
+      `planted: the base 3.5 s and the tip 5.0 s by the text reader (a row restated, one removed, one added, a heavy row not counted) — this unit +1.5 s; a why not a closed plain literal is unknown by name (${pCode.unknown.join(', ')})`);
     // ④ an over-cap, under-covered planted tier: SAID under «lane», with N, X, Y, K and the added rows by name, and no leg
-    const pFacts = (base) => ({ capMs: 10000, tipMs: 12340, rows: 40, unread: ['p-x', 'p-y', 'p-z'], tipStated: pTip, base });
-    const pLane = tierLegs('lane', pFacts({ stated: pBase, unread: ['p-x'] }));
+    const B = (stated, unreadAt) => ({ skip: '', stated, unread: unreadAt, readsSkip: '' });
+    const pFacts = (base, tipAt = pTip) => ({ capMs: 10000, tipMs: 12340, rows: 40, unread: ['p-x', 'p-y', 'p-z'], tipStated: tipAt, base });
+    const pLane = tierLegs('lane', pFacts(B(pBase, ['p-x'])));
     const NOT_A_PASS = /\b(?:green|ok|pass(?:ed|es)?)\b/i;
     ok(pLane.judged.length === 0 && pLane.said.length === 2
       && pLane.said[0].includes('the fast sum: this unit +1.5 s; the tier 12.3 s of 10 s, 2.3 s over the cap') && pLane.said[0].includes('the base 3.5 s over 3 rows')
       && pLane.said[1].includes('the coverage: 3 of 40 fast rows without a reading, at most 2 by the line, 1 past it') && pLane.said[1].endsWith('this unit adds 2: p-y, p-z')
       && !pLane.said.some((l) => NOT_A_PASS.test(l)),
       `a lane's scope SAYS the two tier lines and judges neither, never calling them green, ok or passed: «${pLane.said.join(' | ')}»`);
-    // RED CONTROL: the same tier in every scope but the exact word is red on both lines
-    const reds = NOT_LANE.map((v) => tierLegs(gateScopeOf(v), pFacts({ stated: pBase, unread: [] })));
+    const pZero = tierLegs('lane', pFacts(B(pTip, []))), pLess = tierLegs('lane', pFacts(B(pTip, []), pBase));
+    ok(pZero.said[0].includes('this unit +0.0 s;') && pLess.said[0].includes('this unit -1.5 s;'),
+      `the unit's sign: no change says «+0.0 s», a unit that takes 1.5 s away says «-1.5 s» (${pZero.said[0].split(';')[0].split(': ').pop()} · ${pLess.said[0].split(';')[0].split(': ').pop()})`);
+    // RED CONTROL: the same tier in every scope but the exact word with a full-sha base is red on both lines
+    const reds = [...NOT_LANE.map((v) => gateScopeOf(v, SHA40)), gateScopeOf('lane', undefined), gateScopeOf('lane', 'main')].map((s) => tierLegs(s, pFacts(B(pBase, []))));
     ok(reds.every((r) => r.said.length === 0 && r.judged.length === 2 && r.judged.every(([holds]) => !holds)),
-      `RED CONTROL: the same over-cap, under-covered tier with no switch, «», «Lane», «lanes» and the rest is RED on both lines (${reds.map((r) => r.judged.filter(([h]) => !h).length).join('/')} red of 2)`);
-    // ⑤ the base not readable: SAID as a SKIP by name, never a pass and never a zero
-    const pSkip = tierLegs('lane', pFacts(baseFactsAt('f'.repeat(40))));
-    const noBase = [baseFactsAt(undefined).skip, baseFactsAt('main').skip, baseFactsAt('f'.repeat(40)).skip];
+      `RED CONTROL: the same over-cap, under-covered tier with no switch, «», «Lane», «lanes», the rest, or «lane» with no full-sha base is RED on both lines (${reds.map((r) => r.judged.filter(([h]) => !h).length).join('/')} red of 2)`);
+    // ⑤ the base not readable: SAID as a SKIP by name, never a pass and never a zero; the table and the readings skip apart
+    const pSkip = tierLegs('lane', pFacts(baseFactsAt(SHA40)));
+    const noBase = [baseFactsAt(undefined).skip, baseFactsAt('main').skip, baseFactsAt(SHA40).skip];
+    const pReads = tierLegs('lane', pFacts({ skip: '', stated: pBase, unread: null, readsSkip: "the base p's readings are not readable here (no «ms» table in it)" }));
     ok(noBase[0].includes('unset') && noBase[1].includes('not a full sha') && noBase[2].includes('is not readable here') && pSkip.judged.length === 0
-      && pSkip.said[0].includes('this unit +? s;') && pSkip.said[0].includes('(SKIP: ') && pSkip.said[1].includes('this unit adds ? (SKIP: ') && !pSkip.said.some((l) => NOT_A_PASS.test(l)),
-      `a base not handed, not a full sha or not here is SAID as a SKIP by name, never a pass: ${noBase.join(' · ')}`);
-    // ⑥ THE NAMES ARE SET NOWHERE IN THE TREE: one fixed-string git grep over every tracked file but the prose (*.md); a holder
-    // but this suite is red by name. CONTROL: a planted repository whose workflow sets the switch is found by the same reader.
-    const holdersOf = (root) => { const g = spawnSync('git', ['-C', root, 'grep', '-l', '-F', '-e', GATE_SCOPE_ENV, '-e', GATE_BASE_ENV, '--', '.', ':(exclude)*.md'], { env: GIT_ENV, encoding: 'utf8' }); return g.status === 0 || g.status === 1 ? String(g.stdout || '').split('\n').filter(Boolean).sort() : null; };
-    const held = holdersOf(REPO), others = (held || []).filter((x) => x !== 'scripts/test-ci-gate.mjs');
-    ok(held !== null && held.includes('scripts/test-ci-gate.mjs') && others.length === 0,
-      `THE NAMES (r7810): ${GATE_SCOPE_ENV} and ${GATE_BASE_ENV} are held by this suite alone of every tracked file but the prose — set nowhere in the tree (ci.yml, the hooks, ci.mjs)${held === null ? ' — the search did not run' : others.length ? ' — ALSO HELD BY: ' + others.join(', ') : ''}`);
+      && pSkip.said[0].includes('this unit +? s;') && pSkip.said[0].includes('(SKIP: ') && pSkip.said[1].includes('this unit adds ? (SKIP: ') && !pSkip.said.some((l) => NOT_A_PASS.test(l))
+      && pReads.said[0].includes('this unit +1.5 s;') && pReads.said[1].endsWith("this unit adds ? (SKIP: the base p's readings are not readable here (no «ms» table in it))"),
+      `a base not handed, not a full sha or not here is SAID as a SKIP by name, never a pass; a base whose readings alone are unreadable still gives the unit's seconds: ${noBase.join(' · ')}`);
+    // ⑤b THE REAL ROAD: this checkout's HEAD as a base reads whole through the same two git shows (HEAD is in every checkout)
+    const headAt = spawnSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { env: GIT_ENV, encoding: 'utf8' });
+    const hereBase = headAt.status === 0 ? baseFactsAt(String(headAt.stdout).trim()) : null;
+    ok(!!hereBase && !hereBase.skip && !hereBase.readsSkip && hereBase.stated.ms.size > 100 && Array.isArray(hereBase.unread),
+      `the real road: this checkout's HEAD as a base reads whole through git show — ${hereBase ? hereBase.skip || hereBase.readsSkip || `${hereBase.stated.ms.size} fast rows, ${hereBase.unread.length} without a reading` : `git rev-parse HEAD exit ${headAt.status}`}`);
+    // ⑥ THE NAMES: READ by this suite alone, SET by no tracked file but the prose. One fixed-string git grep -n (-I: text files)
+    // over every tracked file but the prose (*.md) gives the LINES holding either name; each line is judged for a READ
+    // (process.env.<name>) and a SET (env.<name> = / env['<name>'] =, a shell or workflow `<name>=`, a `<name>:` key); a file
+    // that only NAMES them (the kit's hand list) is said. Nothing is read whole. NOT SEEN (said): a Dockerfile `ENV <name> <value>`,
+    // a name built from pieces. CONTROL: a planted repository with each form.
+    const NAME_READ = (n) => new RegExp(`process\\.env(?:\\.${n}\\b|\\[\\s*['"\`]${n}['"\`]\\s*\\])`);
+    const NAME_SET = (n) => new RegExp(`\\benv(?:\\.${n}|\\[\\s*['"\`]${n}['"\`]\\s*\\])\\s*=(?!=)|(?:^|[^\\w.$])${n}=(?!=)|(?:^|[{,\\s])['"\`]?${n}['"\`]?\\s*:(?!:)`);
+    const namesCensus = (root) => {
+      const g = spawnSync('git', ['-C', root, 'grep', '-n', '-I', '-F', '-e', GATE_SCOPE_ENV, '-e', GATE_BASE_ENV, '--', '.', ':(exclude)*.md'], { env: GIT_ENV, encoding: 'utf8', maxBuffer: 16 << 20 });
+      if (g.status !== 0 && g.status !== 1) return null;
+      const by = new Map();
+      for (const l of String(g.stdout || '').split('\n').filter(Boolean)) {
+        const i = l.indexOf(':'), j = l.indexOf(':', i + 1), file = l.slice(0, i), text = l.slice(j + 1), e = by.get(file) || { read: false, set: [] };
+        by.set(file, e);
+        for (const n of [GATE_SCOPE_ENV, GATE_BASE_ENV]) { if (NAME_READ(n).test(text)) e.read = true; if (NAME_SET(n).test(text)) e.set.push(`${file}:${l.slice(i + 1, j)}`); }
+      }
+      const files = [...by.keys()].sort();
+      return { readers: files.filter((f) => by.get(f).read), setters: files.flatMap((f) => by.get(f).set), namers: files.filter((f) => !by.get(f).read && !by.get(f).set.length) };
+    };
+    const census = namesCensus(REPO);
+    ok(!!census && census.readers.join() === 'scripts/test-ci-gate.mjs' && census.setters.length === 0,
+      `THE NAMES (r7810): ${GATE_SCOPE_ENV} and ${GATE_BASE_ENV} are READ by this suite alone and SET by no tracked file but the prose (ci.yml, the hooks, ci.mjs: none)${!census ? ' — the search did not run' : (census.readers.join() !== 'scripts/test-ci-gate.mjs' ? ' — READ BY: ' + census.readers.join(', ') : '') + (census.setters.length ? ' — SET AT: ' + census.setters.join(', ') : '') + (census.namers.length ? ' — named only (said): ' + census.namers.join(', ') : '')}`);
     const scopeRepo = makeRepo('gate-scope');
-    commit(scopeRepo, '.github/workflows/ci.yml', `jobs:\n  fast:\n    env:\n      ${GATE_SCOPE_ENV}: lane\n`, 'a workflow that hands the switch');
-    commit(scopeRepo, 'docs/notes.md', `${GATE_SCOPE_ENV} named in prose\n`, 'prose');
-    const scopeHeld = holdersOf(scopeRepo);
-    ok(scopeHeld !== null && scopeHeld.join() === '.github/workflows/ci.yml', `CONTROL: a planted workflow that sets ${GATE_SCOPE_ENV} is found by the same reader, the prose is not: ${scopeHeld ? scopeHeld.join(', ') || 'none' : 'the search did not run'}`);
+    for (const [rel, body] of [['.github/workflows/ci.yml', `jobs:\n  fast:\n    env:\n      ${GATE_SCOPE_ENV}: lane\n`], ['scripts/run.sh', `${GATE_BASE_ENV}=x node scripts/ci.mjs\n`],
+      ['scripts/reader.mjs', `const s = process.env.${GATE_SCOPE_ENV};\n`], ['scripts/handed.mjs', `export const HANDED = ['${GATE_SCOPE_ENV}', '${GATE_BASE_ENV}'];\n`], ['docs/notes.md', `${GATE_SCOPE_ENV}: lane, in prose\n`]]) {
+      fs.mkdirSync(path.dirname(path.join(scopeRepo, rel)), { recursive: true });
+      fs.writeFileSync(path.join(scopeRepo, rel), body);
+    }
+    git(scopeRepo, ['add', '-A']);
+    const pc = namesCensus(scopeRepo);
+    ok(!!pc && pc.readers.join() === 'scripts/reader.mjs' && pc.setters.join() === '.github/workflows/ci.yml:4,scripts/run.sh:1' && pc.namers.join() === 'scripts/handed.mjs',
+      `CONTROL: over a planted repository the census names the second reader (${pc ? pc.readers.join(', ') : '?'}) and each setter by line (${pc ? pc.setters.join(', ') : '?'}), says the hand list (${pc ? pc.namers.join(', ') : '?'}) and reads no prose`);
     const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `test-x-${i}`, tier: 'fast', why: 'in-process · 1 s' })), readsOf = (n) => Object.fromEntries(twenty.slice(0, n).map((s) => [s.name, 1000]));
     ok(covered(twenty, readsOf(19)) && !covered(twenty, readsOf(18)), 'CONTROL: 19 of 20 rows read (95 %) is covered, 18 of 20 is red');
     const planted = understated([{ name: 'test-x-under', tier: 'fast', why: 'in-process · 100 ms' }, { name: 'test-x-true', tier: 'fast', why: 'in-process · 300 ms' }, { name: 'test-x-exc', tier: 'fast', why: 'EXCEPTION · 1 ms' }], { 'test-x-under': 2000, 'test-x-true': 2000, 'test-x-exc': 99999 });
