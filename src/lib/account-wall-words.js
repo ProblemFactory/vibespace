@@ -357,3 +357,14 @@ export function markProofCardFacts(body, { t = id, when = clockOf } = {}) {
   return null;
 }
 
+
+/** B-4373 unit C (主开发 r7362): the pool-mark route's refusals, in the page's words (src/server/usage-pool-engine.js setConversationPoolMark) */
+export function poolMarkRefusalWords(r, { t = id } = {}) {
+  const c = r && r.code;
+  return c === 'not_member_bound_pool' ? t('That pool does not keep its conversations on their own accounts — nothing was changed.')
+    : c === 'not_a_member' ? t('That pool does not list this conversation\'s account — nothing was changed.')
+    : c === 'store_unread' || c === 'store_unwired' ? t('The pool marks could not be read — nothing was changed.')
+    : c === 'no_conversation_id' ? t('This conversation has no id yet — its pool can be set once it has started.')
+    : c === 'remote_session' ? t('A conversation on another machine has no pool here.')
+    : t('The pool could not be set — nothing was changed.');
+}
