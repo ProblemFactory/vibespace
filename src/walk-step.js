@@ -1,0 +1,311 @@
+'use strict';
+/**
+ * B-5ab4 step 3A — THE EARLIER-MESSAGES WALK's ONE WRITER (lane lg-providers, 主开发 r7394 / r7395). PURE: no clock (the
+ * caller hands `now`), no store, no adapter, no request — this module names no vendor and builds nothing that reaches one.
+ *
+ * `walkNext(state, event, {now, gapMs})` → `{state, effect, say, log}`: the next state of ONE account's walk and the ONE
+ * effect the engine performs next (src/server/channels-engine.js walkPump, this function's only caller). The state IS the
+ * account record's `walk` (v: 2): the phase and its why, a wait's end, the account's ladders and each conversation's own
+ * counters all live there, so a hub restart keeps the vendor's own wait and every ladder (a restart inside a wait looks
+ * again only at its end).
+ *
+ *   phase    running | wait (why, until, key: the conversation a pause belongs to) | hold (why: a record door — the person's
+ *            setting, the account, the vault, the store, the sign-in — woken by a fact or a press) | ended (limit) |
+ *            stopped (the person's stop) | done (every conversation of the scope ended)
+ *   counts   done, all, failed (the conversations a failure or a refusal ended), fetched, oldestAt
+ *   ladders  signIn (expired sign-ins in a row), saves (pages in a row this computer could not save)
+ *   convs    { [convId]: {still, unread, fails} } — only while non-zero, at most BOUNDS.convsMax at once: past it the walk
+ *            ENDS by «counters-full», said (a counter is never dropped in silence)
+ *
+ * EVENTS: press / stop (the person's), look / restart (the loop's), and the answers of the effects — hold, queue, head, page,
+ * slow (a page's save past its deadline), failed (`late`: a flight that failed AFTER its deadline — the same failure road),
+ * unwanted (the doors closed mid-step), endWritten, saveFailed (a write of this state did not land).
+ * EFFECTS: readHold, readQueue, readHead(convId), call(convId, cursor), writeEnd(convId, code, words), later(ms), cancel,
+ * none. An answer carries the walk's `at` and the step's `n`: an answer of an older step is read and dropped (the walk goes
+ * on at its gap). The engine lands this state BEFORE an effect that reaches the vendor (a call): a write that did not land
+ * is a failed save, and no call leaves.
+ */
+
+const V = 2;
+const PHASES = Object.freeze(['running', 'wait', 'hold', 'ended', 'stopped', 'done']);
+const LIVE = Object.freeze(['running', 'wait', 'hold']);
+const PAUSES = Object.freeze([60e3, 5 * 60e3, 30 * 60e3]);
+const BOUNDS = Object.freeze({
+  holdMs: 15e3,                 // a hold or a short wait looks again after this
+  signInHoldMs: 5 * 60e3,       // an expired sign-in waits this long before the next try
+  pauses: PAUSES,               // a failure's pauses (one conversation's, or the account's failed saves); past the last: the end
+  stillMax: 2,                  // pages in a row that landed nothing older end a conversation (no-progress)
+  unreadMax: 3,                 // unread head reads in a row end a conversation (log-unread / log-not-messages)
+  signInMax: 3,                 // expired sign-ins in a row END the walk
+  vendorWaitMaxMs: 60 * 60e3,   // the vendor's own wait (Retry-After) is held at most this long
+  convsMax: 64,                 // conversations that may carry a counter at once
+  scopeMax: 200,                // conversations one window-scope walk names
+  holdLookMaxMs: 5 * 60e3,      // a hold looks again at most this far apart
+});
+/** The longest wait the walk itself ever sets: an «until» read from the record further ahead is held at this bound, said once. */
+const UNTIL_MAX_MS = Math.max(BOUNDS.vendorWaitMaxMs, BOUNDS.signInHoldMs, BOUNDS.holdMs, ...PAUSES);
+/** The record doors: a HOLD (woken by a fact or a press) — every other why is a WAIT with its end. */
+const HOLD_WHYS = Object.freeze(['not-supported', 'disabled', 'bounds', 'index-held', 'vault-locked', 'sign-in']);
+/** The account's waits: a page that comes meanwhile (a step already out) never lifts them before their end. */
+const ACCOUNT_WAITS = Object.freeze(['vendor-limit', 'sign-in', 'not-saved', 'vault-locked', 'account-changed']);
+const NONE = Object.freeze({ kind: 'none' });
+
+const num = (x, d = 0) => (x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x)) ? Number(x) : d);
+const isLive = (s) => !!s && LIVE.includes(s.phase);
+const inScope = (s, c) => s.scope === 'account' || (s.scope && Array.isArray(s.scope.convs) && s.scope.convs.includes(String(c)));
+const clone = (s) => (s ? JSON.parse(JSON.stringify(s)) : s);
+
+function scopeOf(w) {
+  return w && w.scope === 'account' ? 'account' : { convs: Array.isArray(w && w.scope && w.scope.convs) ? w.scope.convs.map(String).slice(-BOUNDS.scopeMax) : [] };
+}
+
+/** A NEW walk (a press on a walk that is not on): its `n` goes on from the record's, so an answer of the old walk is stale. */
+function fresh(t, by, scope, prev) {
+  return {
+    v: V, on: true, by: by || 'owner', at: t, scope, phase: 'running', why: null, since: null, until: null, key: null, facts: null,
+    limit: null, doneAt: null, endedAt: null, counts: { done: 0, all: 0, failed: 0, fetched: 0, oldestAt: null },
+    signIn: 0, saves: 0, convs: {}, step: { convId: null, n: num(prev && prev.step && prev.step.n) + 1 },
+  };
+}
+
+/** THE READER: the record's walk in the v2 shape, or null. U1's older shape (no `v`) is read once — on: true reads as running
+ *  (its wait word is said again by the next look), a limit as ended, doneAt as done, anything else as stopped; its counts are
+ *  carried, its ladders start at zero. The writer writes only v: 2. */
+function readWalk(w) {
+  if (!w || typeof w !== 'object') return null;
+  const v2 = w.v === V;
+  const c = v2 ? (w.counts || {}) : { done: w.convs && w.convs.done, all: w.convs && w.convs.all, failed: w.convs && w.convs.failed, fetched: w.fetched, oldestAt: w.oldestAt };
+  let phase;
+  if (v2 && PHASES.includes(w.phase)) phase = w.phase;
+  else if (w.on === true) phase = 'running';
+  else if (w.limit) phase = 'ended';
+  else if (num(w.doneAt) > 0) phase = 'done';
+  else phase = 'stopped';
+  const waits = phase === 'wait' || phase === 'hold';
+  const convs = {};
+  if (v2 && w.convs && typeof w.convs === 'object') {
+    for (const [id, x] of Object.entries(w.convs)) {
+      const e = { still: num(x && x.still), unread: num(x && x.unread), fails: num(x && x.fails) };
+      if (e.still || e.unread || e.fails) convs[id] = e;
+    }
+  }
+  return {
+    v: V, on: LIVE.includes(phase), by: w.by || null, at: num(w.at) || null, scope: scopeOf(w), phase,
+    why: v2 && waits ? (w.why ? String(w.why) : null) : null, since: v2 && waits ? (num(w.since) || null) : null,
+    until: v2 && phase === 'wait' ? (num(w.until) || null) : null, key: v2 && phase === 'wait' && w.key ? String(w.key) : null,
+    facts: v2 && waits && w.facts && typeof w.facts === 'object' ? { ...w.facts } : null,
+    limit: w.limit && typeof w.limit === 'object' ? { code: String(w.limit.code || ''), words: String(w.limit.words || ''), at: num(w.limit.at) || null } : null,
+    doneAt: num(w.doneAt) || null, endedAt: num(w.endedAt) || null,
+    counts: { done: num(c.done), all: num(c.all), failed: num(c.failed), fetched: num(c.fetched), oldestAt: num(c.oldestAt) || null },
+    signIn: v2 ? num(w.signIn) : 0, saves: v2 ? num(w.saves) : 0, convs,
+    step: { convId: v2 && w.step && w.step.convId ? String(w.step.convId) : null, n: v2 && w.step ? num(w.step.n) : 0 },
+  };
+}
+
+function setRunning(s) { s.phase = 'running'; s.on = true; s.why = null; s.since = null; s.until = null; s.key = null; s.facts = null; }
+function setWait(s, t, why, ms, key = null, facts = null) {
+  const same = s.phase === 'wait' && s.why === why;
+  s.phase = 'wait'; s.on = true; s.why = why; s.since = same && s.since ? s.since : t; s.until = t + ms; s.key = key; s.facts = facts;
+  return { kind: 'later', ms };
+}
+function setHold(s, t, why, ms, facts) {
+  const same = s.phase === 'hold' && s.why === why;
+  s.phase = 'hold'; s.on = true; s.why = why; s.since = same && s.since ? s.since : t; s.until = null; s.key = null; s.facts = facts || null;
+  return { kind: 'later', ms: Math.min(Math.max(1000, ms), BOUNDS.holdLookMaxMs) };
+}
+function setEnded(s, t, code, words) {
+  s.phase = 'ended'; s.on = false; s.why = null; s.since = null; s.until = null; s.key = null; s.facts = null;
+  s.limit = { code, words: String(words || code).slice(0, 400), at: t }; s.endedAt = t; s.step = { convId: null, n: num(s.step && s.step.n) + 1 };
+  return { kind: 'cancel' };
+}
+/** A conversation's counter, made when it is first needed — null past the map's bound (the caller ends the walk by name). */
+function convEntry(s, c) {
+  if (!s.convs[c]) { if (Object.keys(s.convs).length >= BOUNDS.convsMax) return null; s.convs[c] = { still: 0, unread: 0, fails: 0 }; }
+  return s.convs[c];
+}
+function tidy(s, c) { const e = s.convs[c]; if (e && !e.still && !e.unread && !e.fails) delete s.convs[c]; }
+/** An account wait still running: a step already out never lifts it before its end. */
+const accountWaitAhead = (s, t) => s.phase === 'wait' && ACCOUNT_WAITS.includes(s.why) && num(s.until) > t;
+
+/** THE STEP. Never throws; an event it does not know changes nothing. */
+function walkNext(s0, ev, ctx = {}) {
+  const t = num(ctx.now);
+  const gap = Math.max(0, num(ctx.gapMs, BOUNDS.holdMs));
+  const e = ev && typeof ev === 'object' ? ev : {};
+  const s = clone(s0) || null;
+  const out = (state, effect, say = false, log = null) => ({ state, effect: effect || NONE, say: !!say, log });
+  const end = (state, code, words) => out(state, setEnded(state, t, code, words), true);
+  const over = (state) => end(state, 'counters-full', `more than ${BOUNDS.convsMax} conversations carry a pending count at once — the walk ended there; fetching again starts it anew`);
+  const notSaved = (state, words) => {
+    state.saves = num(state.saves) + 1;
+    if (state.saves > PAUSES.length) return end(state, 'not-saved', `the earlier messages came but could not be saved on this computer ${state.saves} times in a row — the walk ended there (${words})`);
+    return out(state, setWait(state, t, 'not-saved', PAUSES[state.saves - 1]), true);
+  };
+
+  // ── THE PERSON's EVENTS: applied whatever is in flight (a stop lands before any further request of the walk) ──
+  if (e.type === 'press') {
+    const conv = e.scope && typeof e.scope === 'object' && e.scope.convId ? String(e.scope.convId) : null;
+    if (!isLive(s)) return out(fresh(t, e.by, conv ? { convs: [conv] } : 'account', s), { kind: 'readHold' }, true);
+    if (!conv) s.scope = 'account';
+    else if (s.scope !== 'account') s.scope = { convs: [...new Set([...s.scope.convs, conv])].slice(-BOUNDS.scopeMax) };
+    if (s.phase === 'wait' && s.key) { setRunning(s); return out(s, { kind: 'later', ms: gap }, true); }   // a press lifts ONE conversation's pause, never an account wait
+    return out(s, NONE, true);   // the walk goes on at its own pace: a second press keeps the gap between steps
+  }
+  if (e.type === 'stop') {
+    if (!isLive(s)) return out(s, NONE);
+    const c = e.convId ? String(e.convId) : null;
+    if (c && s.scope === 'account') return out(s, NONE);   // a window's stop inside the account's walk is refused at the door
+    if (c) {
+      const left = s.scope.convs.filter((x) => x !== c);
+      if (left.length) {
+        s.scope = { convs: left };
+        delete s.convs[c];
+        if (s.step.convId === c) s.step = { convId: null, n: s.step.n + 1 };   // its answers in flight are stale from now on
+        if (Number.isFinite(Number(e.left)) && e.left !== null) s.counts.all = num(e.left) + s.counts.done;
+        if (s.phase === 'wait' && s.key === c) { setRunning(s); return out(s, { kind: 'later', ms: gap }, true); }   // its own pause leaves with it
+        return out(s, NONE, true);
+      }
+    }
+    s.phase = 'stopped'; s.on = false; s.why = null; s.since = null; s.until = null; s.key = null; s.facts = null; s.endedAt = t;
+    s.step = { convId: null, n: s.step.n + 1 };
+    return out(s, { kind: 'cancel' }, true);
+  }
+
+  if (!isLive(s)) return out(s, NONE);   // ended, stopped, done: no answer moves them
+  const stale = (x) => num(x.at) !== num(s.at) || num(x.n) !== num(s.step.n) || (x.convId !== undefined && String(x.convId) !== String(s.step.convId));
+  const goOn = () => out(s, { kind: 'later', ms: gap });   // a stale answer: the walk goes on at its gap (never stalls)
+
+  if (e.type === 'look' || e.type === 'restart') {
+    if (s.phase === 'wait') {
+      const left = num(s.until) - t;
+      if (left > UNTIL_MAX_MS) {   // a clock that went back, a damaged record: held at the bound, said once
+        s.until = t + UNTIL_MAX_MS; s.facts = { ...(s.facts || {}), bounded: true };
+        return out(s, { kind: 'later', ms: UNTIL_MAX_MS }, true, `a wait read from the record ended further ahead than the walk ever waits — held at ${Math.round(UNTIL_MAX_MS / 60e3)} min`);
+      }
+      if (left > 0) return out(s, { kind: 'later', ms: left });
+    }
+    return out(s, { kind: 'readHold' });   // its end passed (or a hold): ONE look
+  }
+  if (e.type === 'hold') {
+    const a = e.answer;
+    const was = `${s.phase}/${s.why}/${JSON.stringify(s.facts)}`;
+    if (!a) { if (s.phase !== 'running') setRunning(s); return out(s, { kind: 'readQueue' }, was !== `${s.phase}/${s.why}/${JSON.stringify(s.facts)}`); }
+    const why = String(a.why || 'held');
+    const eff = HOLD_WHYS.includes(why) ? setHold(s, t, why, num(a.ms, 60e3), a.facts) : setWait(s, t, why, Math.max(1000, num(a.ms, BOUNDS.holdMs)), null, a.facts || null);
+    return out(s, eff, was !== `${s.phase}/${s.why}/${JSON.stringify(s.facts)}`);
+  }
+  if (e.type === 'queue') {
+    const keys = Array.isArray(e.keys) ? e.keys.map(String) : [];
+    s.counts.done = num(e.done); s.counts.failed = num(e.failed); s.counts.all = keys.length + num(e.unwalked) + s.counts.done;
+    if (!keys.length) {
+      if (num(e.unwalked) > 0) return out(s, setWait(s, t, 'live-sync', BOUNDS.holdMs), true);   // every one left is one the poll has not walked
+      s.phase = 'done'; s.on = false; s.why = null; s.since = null; s.until = null; s.key = null; s.facts = null; s.doneAt = t;
+      s.step = { convId: null, n: s.step.n + 1 };
+      return out(s, { kind: 'cancel' }, true);
+    }
+    s.step = { convId: keys[0], n: s.step.n + 1 };
+    return out(s, { kind: 'readHead', convId: keys[0], at: s.at, n: s.step.n });
+  }
+  if (e.type === 'head') {
+    if (stale(e)) return goOn();
+    const c = String(e.convId), a = e.answer || {};
+    if (a.join) return out(s, setWait(s, t, 'page-landing', Math.max(1000, num(a.ms, BOUNDS.holdMs))), true);   // a page of it is still landing: no second request
+    if (a.floor) return out(s, { kind: 'later', ms: Math.max(250, num(a.floor)) });
+    if (a.exhausted) return out(s, { kind: 'writeEnd', convId: c, code: null, words: null, afterCall: false, at: s.at, n: s.step.n });
+    if (a.unread) {
+      const cv = convEntry(s, c); if (!cv) return over(s);
+      cv.unread += 1;
+      const notRec = a.unread === 'head-not-record';
+      const code = notRec ? 'log-not-messages' : 'log-unread';
+      if (cv.unread >= BOUNDS.unreadMax) {
+        const words = notRec
+          ? `this conversation's oldest stored line is not a message (${cv.unread} times in a row) — its walk ended there; nothing was asked`
+          : `this conversation's stored messages could not be read (${a.unread}) ${cv.unread} times in a row — its walk ended there; nothing was asked`;
+        delete s.convs[c];
+        return out(s, { kind: 'writeEnd', convId: c, code, words, afterCall: false, at: s.at, n: s.step.n }, true);
+      }
+      return out(s, setWait(s, t, code, BOUNDS.holdMs, c), true);   // «not read» is never «none»: nothing asked, nothing marked read
+    }
+    if (s.convs[c]) { s.convs[c].unread = 0; tidy(s, c); }
+    if (accountWaitAhead(s, t)) return out(s, { kind: 'later', ms: num(s.until) - t });
+    const was = s.phase;
+    if (s.phase !== 'running') setRunning(s);
+    const r = a.record || null;
+    return out(s, { kind: 'call', convId: c, cursor: r ? { at: num(r.at), vendorId: r.vendorId ? String(r.vendorId) : null } : null, at: s.at, n: s.step.n }, was !== 'running');
+  }
+  if (e.type === 'slow') {
+    if (stale(e)) return goOn();
+    return out(s, setWait(s, t, 'page-landing', BOUNDS.holdMs), true);
+  }
+  if (e.type === 'page') {
+    if (stale(e)) return goOn();
+    const c = String(e.convId), l = e.landed || {}, oldest = e.oldest || null;
+    const appended = num(l.appended);
+    const ol = l.oldestLanded && num(l.oldestLanded.at) > 0 ? l.oldestLanded : null;
+    s.counts.fetched += appended;
+    if (appended > 0 && ol && (!s.counts.oldestAt || num(ol.at) < s.counts.oldestAt)) s.counts.oldestAt = num(ol.at);
+    s.signIn = 0; s.saves = 0;
+    if (s.convs[c]) { s.convs[c].fails = 0; tidy(s, c); }
+    const hold = accountWaitAhead(s, t);   // an account wait that came meanwhile stands
+    if (!hold && s.phase !== 'running') setRunning(s);
+    if (l.exhausted) { delete s.convs[c]; return out(s, { kind: 'writeEnd', convId: c, code: null, words: null, afterCall: true, at: s.at, n: s.step.n }, true); }
+    const moved = appended > 0 && !!ol && (!oldest || num(ol.at) < num(oldest.at) || (num(ol.at) === num(oldest.at) && String(ol.vendorId) < String(oldest.vendorId)));
+    if (moved) return out(s, { kind: 'later', ms: hold ? num(s.until) - t : gap }, true);
+    const cv = convEntry(s, c); if (!cv) return over(s);
+    cv.still += 1;
+    if (cv.still >= BOUNDS.stillMax) {
+      const n = cv.still; delete s.convs[c];
+      return out(s, { kind: 'writeEnd', convId: c, code: 'no-progress', words: `${n} pages in a row landed nothing older than the oldest message kept here — this conversation's walk ended there`, afterCall: true, at: s.at, n: s.step.n }, true);
+    }
+    return out(s, { kind: 'later', ms: hold ? num(s.until) - t : gap });
+  }
+  if (e.type === 'failed') {
+    if (e.late ? num(e.at) !== num(s.at) : stale(e)) return e.late ? out(s, NONE) : goOn();
+    const c = e.convId ? String(e.convId) : null, code = String(e.code || 'vendor-error'), d = e.detail || {}, words = String(e.words || code).slice(0, 300);
+    if (code === 'missing-scope') return end(s, 'missing-scope', words);
+    if (code === 'rate-limited') return out(s, setWait(s, t, 'vendor-limit', Math.min(Math.max(BOUNDS.holdMs, num(d.retryAfterSec) * 1000), BOUNDS.vendorWaitMaxMs)), true);
+    if (code === 'auth-expired') {
+      s.signIn = num(s.signIn) + 1;
+      if (s.signIn >= BOUNDS.signInMax) return end(s, 'sign-in', `the sign-in expired ${s.signIn} times in a row — sign in again, then fetch the earlier messages again (${words})`);
+      return out(s, setWait(s, t, 'sign-in', BOUNDS.signInHoldMs), true);
+    }
+    if (code === 'older-not-saved') return notSaved(s, words);
+    if (code === 'vault-locked' || code === 'account-changed') return out(s, setWait(s, t, code, BOUNDS.holdMs), true);
+    if (!c || !inScope(s, c)) return e.late ? out(s, NONE) : goOn();
+    const cv = convEntry(s, c); if (!cv) return over(s);
+    if (e.late) { cv.fails += 1; return out(s, NONE, true); }   // counted: the conversation's next step meets it live
+    if (code === 'forbidden' || code === 'not-found') { delete s.convs[c]; return out(s, { kind: 'writeEnd', convId: c, code, words, afterCall: true, at: s.at, n: s.step.n }, true); }
+    cv.fails += 1;
+    if (cv.fails > PAUSES.length) { delete s.convs[c]; return out(s, { kind: 'writeEnd', convId: c, code, words, afterCall: true, at: s.at, n: s.step.n }, true); }
+    return out(s, setWait(s, t, 'failed', PAUSES[cv.fails - 1], c), true);
+  }
+  if (e.type === 'unwanted') {
+    if (stale(e)) return goOn();
+    return out(s, { kind: 'later', ms: gap });   // a door closed mid-step (a setting, the account, the store): the next look's hold says which — never at once (a door the hold did not see would spin)
+  }
+  if (e.type === 'endWritten') {
+    if (stale(e)) return goOn();
+    delete s.convs[String(e.convId)];
+    s.counts.done += 1; if (e.code) s.counts.failed += 1;
+    s.step = { convId: null, n: s.step.n };
+    return out(s, { kind: 'later', ms: e.afterCall ? gap : 0 }, true);
+  }
+  if (e.type === 'saveFailed') return notSaved(s, String(e.words || 'a write of the walk did not land'));
+  return out(s, NONE);
+}
+
+/** The record as the card and the routes read it (U1's view's keys kept; + phase, waitingUntil). */
+function viewOf(s) {
+  if (!s) return null;
+  const waits = s.phase === 'wait' || s.phase === 'hold';
+  const f = waits && s.facts ? s.facts : null;
+  return {
+    on: !!s.on, by: s.by || null, at: num(s.at) || null, scope: s.scope === 'account' ? 'account' : { convs: s.scope.convs.slice() }, phase: s.phase,
+    convs: { done: num(s.counts.done), all: num(s.counts.all), failed: num(s.counts.failed) }, oldestAt: num(s.counts.oldestAt) || null, fetched: num(s.counts.fetched),
+    waitingSince: waits ? (num(s.since) || null) : null, waitingWhy: waits ? (s.why || null) : null, waitingUntil: s.phase === 'wait' ? (num(s.until) || null) : null,
+    waitingFacts: f ? { free: num(f.free) || null, floor: num(f.floor) || null, unread: !!f.unread, bounded: !!f.bounded } : null,
+    limit: s.limit ? { code: s.limit.code, words: s.limit.words, at: s.limit.at } : null, doneAt: num(s.doneAt) || null, endedAt: num(s.endedAt) || null,
+  };
+}
+
+module.exports = { walkNext, readWalk, viewOf, fresh, V, PHASES, LIVE, BOUNDS, UNTIL_MAX_MS, HOLD_WHYS, ACCOUNT_WAITS };

@@ -1441,13 +1441,15 @@ console.log('§FS the full search: the call sites (a press, an explicit --full �
   ok(tickSpot > 0 && gateOf(jp.vendorSearch.includes('feedDue')) && keyed !== PANEL && jk.keystroke === true && jk.askCalls === 5, 'CONTROL: a vendor search planted in the feed\'s tick, and a keystroke listener in the dialog, are each caught by name', JSON.stringify({ tick: jp.vendorSearch, keystroke: jk.keystroke }));
 }
 
-// §WALK B-5ab4 step 3A (lane lg-providers, 主开发 r6564 / r6571): THE EARLIER-MESSAGES WALK IS A PERSON'S ACT. Its vendor road is
-// loadOlder's own (`olderFlight` → `e.adapter.older(`), reached from the person's scroll (`loadOlder`) and the walk's step
-// (`walkStep`) only; `walkStep` from `walkPump` only; `walkPump` from `walkStart` (the two person doors), `walkResume` (the start:
-// a record a PERSON wrote) and its own next look (`walkLater`) only — the look armed by the pump, or by a person's narrowing
-// (`walkNarrowed`, from `walkStop` only: one conversation stopped, the others' look comes at once; U1's second cure, r7267); `walkStart` / `walkStop` from the four routes only, each
-// refusing every bearer. No timer, no ingest, no feed tick starts one. A derived census over the function bodies; CONTROLS: a
-// walkStart planted in the feed's tick, and a resume that drops the person's mark, are each caught by name.
+// §WALK B-5ab4 step 3A (lane lg-providers, 主开发 r6564 / r6571; its ONE WRITER, r7394 / r7395): THE EARLIER-MESSAGES WALK IS A
+// PERSON'S ACT. Its vendor road is loadOlder's own (`olderFlight` → `e.adapter.older(`), reached from the person's scroll (`loadOlder`)
+// and the walk's call (`walkStep`) only; the call is ONE effect the engine performs (`walkEffect`) for the pump (`walkPump`), which
+// alone applies the walk's events through its one writer — src/walk-step.js `walkNext`, PURE, called from `walkApply` only (the
+// pump's own step): the walk's whole state is the account record's `walk`, so a wait (the vendor's own) and every ladder are kept
+// across a restart. `walkPump` is reached from the person's two doors (`walkStart`, `walkStop`), `walkResume` (the start: a record
+// a PERSON wrote), its own next look (`walkLater`) and the late failure of its own call (`walkStep`) only; the step module names no
+// adapter and builds no request. No timer, no ingest, no feed tick starts one. A derived census over the function bodies;
+// CONTROLS: a walkStart planted in the feed's tick, and a resume that drops the person's mark, are each caught by name.
 console.log('§WALK the earlier-messages walk: a person\'s press starts it — never a timer, an ingest, a feed tick');
 {
   const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf-8');
@@ -1459,14 +1461,17 @@ console.log('§WALK the earlier-messages walk: a person\'s press starts it — n
     const resume = code(b.get('walkResume') || ''), pump = code(b.get('walkPump') || '');
     return {
       adapterOlder: callers(b, /e\.adapter\.older\(/), olderFlight: callers(b, /\bolderFlight\(/, 'olderFlight'), walkStep: callers(b, /\bwalkStep\(/, 'walkStep'),
-      walkPump: callers(b, /\bwalkPump\(/, 'walkPump'), walkLater: callers(b, /\bwalkLater\(/, 'walkLater'), walkNarrowed: callers(b, /\bwalkNarrowed\(/, 'walkNarrowed'), walkStart: callers(b, /\bwalkStart\(/, 'walkStart'), walkResume: callers(b, /\bwalkResume\(/, 'walkResume'),
+      walkEffect: callers(b, /\bwalkEffect\(/, 'walkEffect'), walkPump: callers(b, /\bwalkPump\(/, 'walkPump'), walkLater: callers(b, /\bwalkLater\(/, 'walkLater'), walkApply: callers(b, /\bwalkApply\(/, 'walkApply'), walkNext: callers(b, /\bwalkNext\(/, 'walkNext'), walkStart: callers(b, /\bwalkStart\(/, 'walkStart'), walkResume: callers(b, /\bwalkResume\(/, 'walkResume'),
       personMarkResume: /w\.by !== 'owner'/.test(resume), personMarkPump: /w\.by !== 'owner'/.test(pump),
     };
   };
-  const want = { adapterOlder: 'olderFlight', olderFlight: 'loadOlder,walkStep', walkStep: 'walkPump', walkPump: 'walkLater,walkResume,walkStart', walkLater: 'walkNarrowed,walkPump', walkNarrowed: 'walkStop', walkStart: '', walkResume: 'start', personMarkResume: true, personMarkPump: true };
+  const want = { adapterOlder: 'olderFlight', olderFlight: 'loadOlder,walkStep', walkStep: 'walkEffect', walkEffect: 'walkPump', walkPump: 'walkLater,walkResume,walkStart,walkStep,walkStop', walkLater: 'walkPump', walkApply: 'walkPump', walkNext: 'walkApply', walkStart: '', walkResume: 'start', personMarkResume: true, personMarkPump: true };
   const ENGS = engineSource(REPO);
   const j = judge(ENGS);
-  ok(JSON.stringify(j) === JSON.stringify(want), 'the walk\'s vendor road (olderFlight → e.adapter.older) is reached only from the person\'s scroll and the walk\'s step; the step only from the pump; the pump only from the person\'s start, the start\'s resume of a PERSON\'s record and its own next look', JSON.stringify(j));
+  ok(JSON.stringify(j) === JSON.stringify(want), 'the walk\'s vendor road (olderFlight → e.adapter.older) is reached only from the person\'s scroll and the walk\'s call; the call only as the effect the pump performs; the walk\'s one writer (walkNext) only from the pump\'s own step; the pump only from the person\'s two doors, the start\'s resume of a PERSON\'s record, its own next look and its own call\'s late failure', JSON.stringify(j));
+  { const st = read('src/walk-step.js').split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*\*)/.test(l)).join('\n');
+    const named = ['require(', 'fetch(', 'adapter', 'olderFlight', 'http', 'older('].filter((w) => st.includes(w));
+    ok(named.length === 0, `the walk's one writer (src/walk-step.js) names no adapter and builds no request: none of ${['require(', 'fetch(', 'adapter', 'olderFlight', 'http', 'older('].join(' ')} in its code (${named.join(', ') || 'none'})`, named); }
   const rc = read('src/routes/channels.js');
   const doors = (rc.match(/engine\(\)\.walk(?:Start|Stop)\(/g) || []).length;
   const guarded = (rc.match(/if \(refuseAgentBearer\(req, res, WALK_IS_OWNERS\)\) return; readerAnswer\(res, await engine\(\)\.walk(?:Start|Stop)\(/g) || []).length;

@@ -3124,9 +3124,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  line as it is (the walk reads its time and id — no side line is applied, so nothing is read on the loop). No deadline here: the
    *  caller races it (the walk's walkHeadRead, one read in flight a log). */
   const HEAD_LINE_MAX = TAIL_BYTES;
-  /** r7267's readers: a line is the oldest RECORD only when it parses to one (an object with a time and the vendor's id) — `null`,
-   *  `{}` or a torn piece is never taken for it (nor for «no log»). */
-  const headRecordOf = (line) => { let x = null; try { x = JSON.parse(line); } catch { return null; } return x && typeof x === 'object' && !Array.isArray(x) && Number.isFinite(Number(x.at)) && Number(x.at) > 0 && x.vendorId ? x : null; };
+  /** r7267's readers + the reducer's round (r7395): a line is the oldest RECORD only when it parses to one — an object with a time
+   *  (its vendor id rides the cursor when it has one: a record without it is still the cursor, by its time). `false` = the line
+   *  PARSED but is not a message (`{}`, `null`, a number): «not a record», never «could not be read»; `null` = a torn piece. */
+  const headRecordOf = (line) => { let x; try { x = JSON.parse(line); } catch { return null; } return x && typeof x === 'object' && !Array.isArray(x) && Number.isFinite(Number(x.at)) && Number(x.at) > 0 ? x : false; };
   async function oldestRecordAsync(adapterId, convId) {
     let fh = null;
     try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch (e) { return e && e.code === 'ENOENT' ? { record: null } : { unread: (e && e.code) || 'open' }; }
@@ -3142,9 +3143,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         // and more to read within the window ⇒ the window grows (a torn first line before one long record is read past, r7267's readers)
         const lines = buf.toString('utf-8').split('\n');
         const whole = at >= size ? lines : lines.slice(0, -1);
-        for (const line of whole) { if (!line) continue; const x = headRecordOf(line); if (x) return { record: x }; }   // the stored line as it is: the walk's cursor (its time, its id) — no side line read on the loop
-        if (at >= size) return { unread: 'head-unparsed' };
-        if (at >= HEAD_LINE_MAX || !bytesRead) return { unread: whole.some(Boolean) ? 'head-unparsed' : 'head-past-window' };
+        let notRecord = false;
+        for (const line of whole) { if (!line) continue; const x = headRecordOf(line); if (x) return { record: x }; if (x === false) notRecord = true; }   // the stored line as it is: the walk's cursor (its time, its id) — no side line read on the loop
+        if (at >= size) return { unread: notRecord ? 'head-not-record' : 'head-unparsed' };
+        if (at >= HEAD_LINE_MAX || !bytesRead) return { unread: notRecord ? 'head-not-record' : whole.some(Boolean) ? 'head-unparsed' : 'head-past-window' };
       }
     } catch (e) { return { unread: (e && e.code) || 'read' }; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }

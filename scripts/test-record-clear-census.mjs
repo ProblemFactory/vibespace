@@ -161,8 +161,8 @@ const CHANNELS_GATES = {
   adapterFor: 'store.index.entry(rec.id',                // lane webhook-l1-server: the adapter's `findRecord` dep reads ITS OWN account's indexed conversation
   flushPushBatch: 'store.index.entry(rec.id',           // the adapter record's own conversation
   loadOlder: 'known(',
-  walkStep: 'store.index.live()',                       // B-5ab4 step 3A (lane lg-providers): the earlier-messages walk's step — the conversation's index row first, then its log's oldest record
-  walkHeadRead: { callers: ['walkStep'] },              // U1's cure (主开发 r7267 (E)): a helper — the log's oldest record with a deadline, one read in flight a log; its one call site sits in walkStep, after the index row
+  walkEffect: 'store.index.live()',                     // B-5ab4 step 3A (lane lg-providers; its one writer, r7394 / r7395): the walk's effects — the head read's effect reads the conversation's index row first, then its log's oldest record
+  walkHeadRead: { callers: ['walkEffect'] },            // U1's cure (主开发 r7267 (E)): a helper — the log's oldest record with a deadline, one read in flight a log; its one call site sits in walkEffect, after the index row
   storedHit: 'store.index.has(',                        // design 010: a vendor hit's "already stored?" — an index row first, then the conversation's oldest record / the id
   attentionTail: 'store.index.has(',                    // lane decision-attention: the judge's body — an index row first, then the conversation's newest records
   vendorSearch: 'store.index.has(',                     // design 010 S6 (lane channels-followups): the `storedAt` hint — an index row first, then the id's stored instant (no text)

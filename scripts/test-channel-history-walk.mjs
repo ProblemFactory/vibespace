@@ -36,6 +36,8 @@ process.on('exit', cleanup);
 fs.rmSync(ROOT, { recursive: true, force: true });
 const MUTE = mutantCopies('chan-history-walk', REPO);
 const ENGINE_SRC = engineSource(REPO);
+const STEP = require(path.join(REPO, 'src/walk-step.js'));   // B-5ab4 step 3A (r7394 / r7395): the walk's one writer
+const STEP_SRC = fs.readFileSync(path.join(REPO, 'src/walk-step.js'), 'utf-8');
 const GB = 1024 * 1024 * 1024;
 
 /** THE STAND-IN VENDOR: conversations of `count` messages a minute apart (the newest an hour ago); older() pages strictly older than `before`. */
@@ -77,6 +79,7 @@ function modFor(world, kind = 'wkf') {
           const f = world.failNext.shift();
           if (f) throw new CH.ChannelError(f.code, f.words || 'refused', { retryable: f.code !== 'forbidden', detail: f.detail || {} });
           const x = world.convs.get(id); const all = x ? x.recs : [];
+          if (world.empty && world.empty.has(id)) return { records: [], exhausted: false };   // r7395: an empty page with a cursor (the vendor says there is more)
           if (world.stuck && world.stuck.has(id)) return { records: all.slice(-limit).map((m) => rec(id, m)), exhausted: false };   // U1's cure (r7111 (2)): pages by whole seconds — the same page again, nothing older
           const olderOnes = before ? all.filter((m) => m.at < before.at || (m.at === before.at && m.vendorId < before.vendorId)) : all;
           const page = olderOnes.slice(-limit);
@@ -103,8 +106,17 @@ async function mkWorld({ spec = [['deep', 260], ['short', 30, 120]], edits = nul
   if (!dataDir) { fs.mkdirSync(path.join(dir, 'channels'), { recursive: true }); fs.writeFileSync(path.join(dir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: rows || [row('wk', 'wkf'), row('nw', 'nowalk')] })); }
   let mod = ENG, setup = true;
   if (edits) {
-    let e = ENGINE_SRC;
-    for (const [a, b] of edits) { if (e.split(a).length !== 2) setup = false; e = e.replace(a, b); }
+    // an edit marked 'step' goes to a copy of the walk's one writer (src/walk-step.js), which the engine copy requires instead
+    let e = ENGINE_SRC, st = STEP_SRC;
+    for (const [a, b, where] of edits) {
+      if (where === 'step') { if (st.split(a).length !== 2) setup = false; st = st.replace(a, b); }
+      else { if (e.split(a).length !== 2) setup = false; e = e.replace(a, b); }
+    }
+    if (st !== STEP_SRC) {
+      const req0 = "require('../walk-step.js')";
+      if (e.split(req0).length !== 2) setup = false;
+      e = e.replace(req0, `require(${JSON.stringify(MUTE.write('src/walk-step.js', st, `step-${seq}`))})`);
+    }
     mod = MUTE.load('src/server/channels-engine.js', e, `walk-${seq}`);
   }
   const SS = { 'channels.retention': keep ? 'keep' : 'bounds' };   // lane lg-rewind's 2b: unset = keep; only «bounds» trims
@@ -116,7 +128,7 @@ async function mkWorld({ spec = [['deep', 260], ['short', 30, 120]], edits = nul
   if (pollFirst) for (let i = 0; i < 5; i++) { await eng.pass('wk', { force: true }); if (Object.values(eng.store.index.live()).filter((x) => x.adapterId === 'wk').every((x) => x.anchor)) break; }
   if (startEngine) eng.start();
   const rec = () => eng.adapterRecords().adapters.find((r) => r.id === 'wk');
-  const walk = () => (rec() && rec().walk) || null;
+  const walk = () => (rec() && rec().walk ? STEP.viewOf(STEP.readWalk(rec().walk)) : null);   // the record as the card reads it (v: 2)
   /** Run the looks: each advances the clock by its wait (`step` may shorten it) and is awaited; ends when no look is owed. */
   async function drive({ max = 200, step = (w) => w, stopWhen = null } = {}) {
     let n = 0;
@@ -330,7 +342,7 @@ console.log('⑤ the stop; one conversation\'s walk; after a restart only a pers
   await sleep(0);
   ok(!!(H.looks.length === 0 && H.world.older.length === 0), 'a record the HUB wrote (by: hub) is never resumed — no look, no vendor call');
   H.eng.stop();
-  const HR = await mkWorld({ rows: [hubRow], startEngine: true, edits: [["      if (!w || w.on !== true || w.by !== 'owner') continue;", '      if (!w || w.on !== true) continue;'], ["    if (!w || w.on !== true || w.by !== 'owner') return;", '    if (!w || w.on !== true) return;']] });
+  const HR = await mkWorld({ rows: [hubRow], startEngine: true, edits: [["      if (!w || w.on !== true || w.by !== 'owner') continue;", '      if (!w || w.on !== true) continue;'], ["    if (!person && (!w || w.on !== true || w.by !== 'owner')) return;", '    if (!person && (!w || w.on !== true)) return;']] });
   { const t0 = Date.now(); while (!HR.world.older.length && !HR.looks.length && Date.now() - t0 < FACT_MS) await sleep(2); }
   ok(!!(HR.setup && (HR.world.older.length >= 1 || HR.looks.length >= 1)), 'RED CONTROL: a resume that drops the person\'s mark walks the hub\'s record — a pump nobody asked for (its vendor call or its next look)', { setup: HR.setup, calls: HR.world.older.length, looks: HR.looks.length });
   HR.eng.stop();
@@ -372,7 +384,7 @@ console.log('⑦ the cure (r7111): the waits said, a stuck conversation ended, n
   for (const c of ['rate-limited', 'auth-expired', 'vault-locked', 'account-changed']) got[c] = await waitOf(c);
   ok(got['rate-limited'].why === 'vendor-limit' && got['auth-expired'].why === 'sign-in' && got['vault-locked'].why === 'vault-locked' && got['account-changed'].why === 'account-changed' && Object.values(got).every((x) => x.on && x.since && x.asked === 1) && got['rate-limited'].wait >= 30e3,
     `each wait of a step says its why on the record: ${Object.entries(got).map(([c, x]) => `${c} ⇒ ${x.why}`).join(' · ')}`, got);
-  const rl = await waitOf('rate-limited', [[", wait: 'vendor-limit' };   // the vendor's own wait", ' };   // the vendor\'s own wait']]);
+  const rl = await waitOf('rate-limited', [["    if (code === 'rate-limited') return out(s, setWait(s, t, 'vendor-limit', Math.min(Math.max(BOUNDS.holdMs, num(d.retryAfterSec) * 1000), BOUNDS.vendorWaitMaxMs)), true);", "    if (code === 'rate-limited') return out(s, { kind: 'later', ms: Math.min(Math.max(BOUNDS.holdMs, num(d.retryAfterSec) * 1000), BOUNDS.vendorWaitMaxMs) }, true);", 'step']]);
   ok(rl.setup && rl.why === null && rl.on, `RED CONTROL: the tip's step says nothing of the vendor's limit (waitingWhy ${rl.why}) — the leg above would go red`, rl);
   // the live sync's wait: every conversation left is one the poll never walked
   const L = await mkWorld({ pollFirst: false });
@@ -392,7 +404,7 @@ console.log('⑦ the cure (r7111): the waits said, a stuck conversation ended, n
   };
   const s1 = await stuck();
   ok(s1.deepAsks === 2 && s1.end && s1.end.code === 'no-progress' && /nothing older/.test(s1.end.words) && s1.shortAsked && s1.failed >= 1, `a conversation whose pages bring nothing older is asked TWICE (${s1.deepAsks}), then ended by name («${s1.end && s1.end.code}»), and the walk goes on to the next (short asked: ${s1.shortAsked})`, s1);
-  const s2 = await stuck([["    if (!moved) {", '    if (false) {']]);
+  const s2 = await stuck([["    const moved = appended > 0 && !!ol && (!oldest || num(ol.at) < num(oldest.at) || (num(ol.at) === num(oldest.at) && String(ol.vendorId) < String(oldest.vendorId)));", '    const moved = true;', 'step']]);
   ok(s2.setup && s2.deepAsks > 2 && !s2.end, `RED CONTROL: the tip asks the same place again (${s2.deepAsks} asks of «deep» in 14 looks) — the leg above would go red`, s2);
 }
 {
@@ -436,7 +448,7 @@ console.log('⑦ the cure (r7111): the waits said, a stuck conversation ended, n
   };
   const d = await doneLeg();
   ok(!!d.doneAt && d.convs && d.convs.failed === 1 && d.convs.done === 2, `a walk whose «deep» ended by a refusal completes with its done time AND convs.failed ${d.convs && d.convs.failed} of ${d.convs && d.convs.done} — the card can say it truly`, d);
-  const dr = await doneLeg([["      if (out.ended) { q.done++; if (!(out.ended === 'exhausted' || out.ended === 'gone')) q.failed++; }", '      if (out.ended) { q.done++; }'], ['{ done++; if (en.olderEnd.code) failed++; }', '{ done++; }']]);
+  const dr = await doneLeg([['    s.counts.done += 1; if (e.code) s.counts.failed += 1;', '    s.counts.done += 1;', 'step'], ['{ done++; if (en.olderEnd.code) failed++; }', '{ done++; }'], ['if (i >= 0) { q.keys.splice(i, 1); q.done++; if (eff.code) q.failed++; }', 'if (i >= 0) { q.keys.splice(i, 1); q.done++; }']]);
   ok(dr.setup && dr.doneAt && !(dr.convs && dr.convs.failed), `RED CONTROL: the tip's record keeps no count of the conversations a failure ended (failed ${dr.convs && dr.convs.failed}) — the leg above would go red`, dr);
 }
 {
@@ -469,7 +481,7 @@ console.log('⑦ the cure (r7111): the waits said, a stuck conversation ended, n
   };
   const st = await stopLeg();
   ok(st.standing && st.asked === 0 && st.on === false, `a stop that lands during a step's own wait is followed by NO request (${st.asked})`, st);
-  const sr = await stopLeg([["    if (stopped || !w || w.on !== true || !walkScopeHas(w, convId)) return false;", '    if (stopped || !w) return false;']]);
+  const sr = await stopLeg([["    s.phase = 'stopped'; s.on = false; s.why = null; s.since = null; s.until = null; s.key = null; s.facts = null; s.endedAt = t;\n    s.step = { convId: null, n: s.step.n + 1 };\n    return out(s, { kind: 'cancel' }, true);", '    return out(s, NONE, true);   // (the mutant: a stop that changes nothing)', 'step']]);
   ok(sr.setup && sr.standing && sr.asked === 1, `RED CONTROL: the tip asks the page the stop meant to end (${sr.asked}) — the leg above would go red`, sr);
 }
 {
@@ -522,7 +534,7 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
   };
   const u = await unreadLeg();
   ok(u.first.why === 'log-unread' && u.first.deepAsks === 0 && u.deepAsks === 0 && !(Number(u.readAt) > 0) && !!u.end && u.end.code === 'log-unread' && u.shortAsked && u.failed === 1, `a log whose oldest record could not be read: NOTHING asked of it (${u.deepAsks}), nothing marked read, the wait said («${u.first.why}»), the third unread read ends it by its own word («${u.end && u.end.code}»), the walk goes on`, u);
-  const ur = await unreadLeg([['    if (!head || head.unread) {', '    if (false) {']]);
+  const ur = await unreadLeg([["answer: !head || head.unread ? { unread: (head && head.unread) || 'unread' } : { record: head.record || null } };", "answer: { record: (head && head.record) || null } };"]]);
   ok(ur.setup && ur.deepAsks >= 1 && Number(ur.readAt) > 0, `RED CONTROL: a step that takes «not read» for «no log» asks the vendor from the newest (${ur.deepAsks} asks) and marks the conversation read — the leg above would go red`, ur);
 
   // (A) PROGRESS IS WHAT LANDED: the head read says «none» on a log that holds the vendor's newest page: two asks that land nothing, then the end
@@ -537,7 +549,7 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
   };
   const g = await landedLeg();
   ok(g.deepAsks === 2 && !!g.end && g.end.code === 'no-progress', `pages that LAND nothing older end the conversation after two asks (${g.deepAsks}), whatever the head read said — progress is what landed`, g);
-  const gr = await landedLeg([['    if (!moved) {', '    if (oldest ? !(oldestAt !== null && oldestAt < Number(oldest.at)) : !recs.length) {']]);
+  const gr = await landedLeg([["    const moved = appended > 0 && !!ol && (!oldest || num(ol.at) < num(oldest.at) || (num(ol.at) === num(oldest.at) && String(ol.vendorId) < String(oldest.vendorId)));", '    const moved = oldest ? (appended > 0 && !!ol && num(ol.at) < num(oldest.at)) : true;', 'step']]);
   ok(gr.setup && gr.deepAsks > 2 && !gr.end, `RED CONTROL: the first cure's guard (a non-empty page with no oldest counts as moving) asks the same newest page again (${gr.deepAsks} asks in 14 looks) — the leg above would go red`, gr);
 
   // the store's head read: ABSENT apart from UNREAD; one long message as the oldest is read whole (the window grows past 64 KB)
@@ -551,27 +563,28 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
     fs.writeFileSync(path.join(md, 'long.ndjson'), JSON.stringify({ ...rec0, vendorId: 'long-1', text: '长'.repeat(40000) }) + '\n' + line0 + '\n');
     fs.writeFileSync(path.join(md, 'huge.ndjson'), JSON.stringify({ ...rec0, vendorId: 'huge-1', text: 'x'.repeat(2200 * 1024) }) + '\n');
     fs.writeFileSync(path.join(md, 'junk.ndjson'), 'not a record\n');
+    { const { vendorId, ...noId } = rec0; fs.writeFileSync(path.join(md, 'novid.ndjson'), JSON.stringify(noId) + '\n'); }   // a record without the vendor's id: the cursor by its time
     fs.writeFileSync(path.join(md, 'notrec.ndjson'), '{}\nnull\n');   // JSON that is not a record: never the oldest record, never «no log»
     fs.writeFileSync(path.join(md, 'torn.ndjson'), '{"at":1,"vendo\n' + JSON.stringify({ ...rec0, vendorId: 'long-2', text: '长'.repeat(30000) }) + '\n' + line0 + '\n');   // a torn first line, then one long record
     fs.writeFileSync(path.join(md, 'empty.ndjson'), '');
     fs.mkdirSync(path.join(md, 'dir.ndjson')); fs.writeFileSync(path.join(md, 'dir.ndjson', 'x'), 'x');   // a folder where the log should be: a read that fails
     const st = mod.createChannelStore({ dir: d, log: { log() {}, warn() {}, error() {} } });
     const out = {};
-    for (const c of ['long', 'huge', 'junk', 'notrec', 'torn', 'empty', 'dir', 'none']) { const r = await st.oldestRecordAsync('wk', c); out[c] = r && r.record ? `record ${r.record.vendorId}` : r && r.unread ? `unread ${r.unread}` : r && 'record' in r ? 'absent' : String(r); }
+    for (const c of ['long', 'huge', 'junk', 'notrec', 'novid', 'torn', 'empty', 'dir', 'none']) { const r = await st.oldestRecordAsync('wk', c); out[c] = r && r.record ? `record ${r.record.vendorId || '(no id)'}` : r && r.unread ? `unread ${r.unread}` : r && 'record' in r ? 'absent' : String(r); }
     try { st.close(); } catch { }
     return out;
   };
   const hs = await headOf(CS, 'real');
-  ok(hs.long === 'record long-1' && hs.huge === 'unread head-past-window' && hs.junk === 'unread head-unparsed' && hs.notrec === 'unread head-unparsed' && hs.torn === 'record long-2' && hs.empty === 'absent' && hs.none === 'absent' && /^unread E/.test(hs.dir), `the head read tells ABSENT from UNREAD: ${Object.entries(hs).map(([k, v]) => `${k} ⇒ ${v}`).join(' · ')}`, hs);
+  ok(hs.long === 'record long-1' && hs.huge === 'unread head-past-window' && hs.junk === 'unread head-unparsed' && hs.notrec === 'unread head-not-record' && hs.novid === 'record (no id)' && hs.torn === 'record long-2' && hs.empty === 'absent' && hs.none === 'absent' && /^unread E/.test(hs.dir), `the head read tells ABSENT from UNREAD: ${Object.entries(hs).map(([k, v]) => `${k} ⇒ ${v}`).join(' · ')}`, hs);
   const STSRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
   const hl = '  const HEAD_LINE_MAX = TAIL_BYTES;\n';
   const CSm = MUTE.load('src/channel-store.js', anchored(STSRC, hl, '  const HEAD_LINE_MAX = 64 * 1024;\n', 'head-64k'), 'head-64k');
   const hr = CSm ? await headOf(CSm, 'red') : null;
   ok(!!(hr && hr.long !== 'record long-1' && hr.torn !== 'record long-2'), `RED CONTROL: a 64 KB head window does not read one long message as the oldest (${hr && hr.long}; after a torn line: ${hr && hr.torn}) — the leg above would go red`, hr);
-  const shape = "return x && typeof x === 'object' && !Array.isArray(x) && Number.isFinite(Number(x.at)) && Number(x.at) > 0 && x.vendorId ? x : null; };";
+  const shape = "return x && typeof x === 'object' && !Array.isArray(x) && Number.isFinite(Number(x.at)) && Number(x.at) > 0 ? x : false; };";
   const CSs = MUTE.load('src/channel-store.js', anchored(STSRC, shape, 'return x; };', 'head-any-json'), 'head-any-json');
   const hx = CSs ? await headOf(CSs, 'any') : null;
-  ok(!!(hx && hx.notrec !== 'unread head-unparsed'), `RED CONTROL: a head read that takes any JSON for the record answers «${hx && hx.notrec}» for a line that is not one — the leg above would go red`, hx);
+  ok(!!(hx && hx.notrec !== 'unread head-not-record'), `RED CONTROL: a head read that takes any JSON for the record answers «${hx && hx.notrec}» for a line that is not one — the leg above would go red`, hx);
 }
 {
   // (B) A SECOND PRESS KEEPS «ENDED BY A FAILURE»: a refusal ends «deep», a second press while the walk is on, then the end
@@ -588,7 +601,7 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
   };
   const pz = await pressLeg();
   ok(pz.mid === 1 && pz.afterPress === 1 && !!pz.doneAt && !!pz.convs && pz.convs.failed === 1 && pz.convs.done === 2, `a SECOND press while the walk is on keeps «ended by a failure»: at its end failed ${pz.convs && pz.convs.failed} of ${pz.convs && pz.convs.done} done`, pz);
-  const pr = await pressLeg([[', failed: was ? Number(was.convs && was.convs.failed) || 0 : 0 },', ' },']]);
+  const pr = await pressLeg([["    if (!conv) s.scope = 'account';", "    s.counts.failed = 0; if (!conv) s.scope = 'account';", 'step']]);
   ok(pr.setup && !(Number(pr.afterPress) > 0), `RED CONTROL: a start that rewrites the record without the failed count says «no conversation ended by a failure» (failed ${pr.afterPress === undefined ? 'absent' : pr.afterPress}) — the leg above would go red`, pr);
 }
 {
@@ -597,9 +610,7 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
     const W = await mkWorld({ edits });
     await W.eng.walkStart('wk', { convId: 'deep' }, { by: 'owner' });
     await W.settle();
-    await W.eng.walkStart('wk', { convId: 'short' }, { by: 'owner' });
-    { const t0 = Date.now(); while (W.looks.length < 2 && Date.now() - t0 < FACT_MS) await new Promise((z) => setImmediate(z)); }   // the second press's own step has ended (its look owed)
-    if (W.looks.length < 2) harness("the second window's first step");
+    await W.eng.walkStart('wk', { convId: 'short' }, { by: 'owner' });   // a second press keeps the gap: the walk's own next look steps (r7395)
     let letGo = null, standing = false; const held = new Promise((z) => { letGo = z; });
     const real = W.eng.store.oldestRecordAsync;
     W.eng.store.oldestRecordAsync = async (a, c) => { if (c === 'deep' && !standing) { standing = true; await held; } return real(a, c); };
@@ -614,7 +625,7 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
   };
   const c1 = await partLeg();
   ok(c1.standing && c1.after === 0 && c1.shortAsked, `two windows walking, one STOPPED during its step: not one more request for it (${c1.after}); the other goes on`, c1);
-  const c2 = await partLeg([['    if (stopped || !w || w.on !== true || !walkScopeHas(w, convId)) return false;', '    if (stopped || !w || w.on !== true) return false;']]);
+  const c2 = await partLeg([['    if (stopped || !w || w.on !== true || !walkScopeHas(w, convId)) return false;', '    if (stopped || !w || w.on !== true) return false;'], ["  if (e.type === 'head') {\n    if (stale(e)) return goOn();", "  if (e.type === 'head') {", 'step']]);
   ok(c2.setup && c2.standing && c2.after >= 1, `RED CONTROL: a re-check that reads only the account's switch asks the stopped conversation's page (${c2.after}) — the leg above would go red`, c2);
 }
 {
@@ -680,12 +691,12 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
   // A THROW IS SAID: a read that throws inside the pump — the record says «error», the next look is armed
   const th = await afterFirst((W) => { W.eng.store.heldOf = () => { throw new Error('a store read that throws'); }; });
   ok(th.why === 'error' && th.looks === 1 && th.asked === 0, `a throw inside the walk's look is SAID («${th.why}») and the walk looks again (${th.looks} look owed) — never a walk that stops unsaid`, { why: th.why, looks: th.looks });
-  const thr = await afterFirst((W) => { W.eng.store.heldOf = () => { throw new Error('a store read that throws'); }; }, [["      log.warn(`[channels] ${adapterId}: the earlier-messages walk met an error — it looks again in a minute: ${(err && err.message) || err}`);\n", '      throw err;\n']]);
+  const thr = await afterFirst((W) => { W.eng.store.heldOf = () => { throw new Error('a store read that throws'); }; }, [["        log.warn(`[channels] ${adapterId}: the earlier-messages walk met an error — it looks again in a minute: ${(err && err.message) || err}`);\n", '        throw err;\n']]);
   ok(thr.setup && thr.why !== 'error' && thr.looks === 0, `RED CONTROL: a pump with no catch ends the walk unsaid (${thr.looks} looks, waiting ${thr.why}) — the leg above would go red`, { why: thr.why, looks: thr.looks });
   // THE SIGN-IN AS THE ADAPTER SAYS IT NOW: needs a new sign-in ⇒ held, no request
   const si = await afterFirst((W) => { W.world.authState = { state: 'needs-reauth', expiresAt: null, scopes: ['x'], why: 'expired' }; });
   ok(si.asked === 0 && si.why === 'sign-in', `an account whose sign-in the adapter calls dead: HELD («${si.why}»), ${si.asked} pages asked`, { asked: si.asked, why: si.why });
-  const sir = await afterFirst((W) => { W.world.authState = { state: 'needs-reauth', expiresAt: null, scopes: ['x'], why: 'expired' }; }, [["    if (st && (st.state === 'needs-reauth' || st.state === 'needs-credentials' || (st.state === 'unknown' && st.why === 'never-authenticated'))) return { why: 'sign-in', ms: WALK_SIGNIN_HOLD_MS };", '']]);
+  const sir = await afterFirst((W) => { W.world.authState = { state: 'needs-reauth', expiresAt: null, scopes: ['x'], why: 'expired' }; }, [["    if (st && (st.state === 'needs-reauth' || st.state === 'needs-credentials' || (st.state === 'unknown' && st.why === 'never-authenticated'))) return { why: 'sign-in', ms: WalkStep.BOUNDS.signInHoldMs };", '']]);
   ok(sir.setup && sir.asked >= 1, `RED CONTROL: a hold that reads only a cached state asks with a dead sign-in (${sir.asked}) — the leg above would go red`, { asked: sir.asked });
   // A STOP CUTS THE REQUEST AT ITS PACE DOOR: the page's request waits before its pace (placed), the person stops, it is never sent
   const paceLeg = async (edits = null) => {
@@ -737,8 +748,8 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
   };
   const dk = await diskLeg();
   ok(dk.on === false && dk.why === null, `a stop while the hold's disk read is out: the stopped record says no wait (${dk.why})`, dk);
-  const dkr = await diskLeg([['      if (!same()) return lost();   // after the hold: never a wait word onto a stopped record\n', '']]);
-  ok(dkr.setup && dkr.on === false && dkr.why === 'disk', `RED CONTROL: a pump that writes its hold after a stop leaves «${dkr.why}» on a stopped walk — the leg above would go red`, dkr);
+  const dkr = await diskLeg([['  if (!isLive(s)) return out(s, NONE);   // ended, stopped, done: no answer moves them\n', '', 'step']]);
+  ok(dkr.setup && dkr.why === 'disk', `RED CONTROL: a pump that writes its hold after a stop leaves «${dkr.why}» on a stopped walk — the leg above would go red`, dkr);
 }
 {
   // A PAGE THAT CAME AND COULD NOT BE SAVED HERE is the ACCOUNT's ladder: at most four pages asked, then the walk ENDS, said
@@ -751,7 +762,7 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
   };
   const sv = await saveLeg();
   ok(sv.asked === 4 && sv.on === false && !!sv.limit && sv.limit.code === 'not-saved', `pages that come and cannot be saved here: ${sv.asked} asked in all (the account's pauses 1 / 5 / 30 min), then the walk ENDS by its own word («${sv.limit && sv.limit.code}»)`, sv);
-  const svr = await saveLeg([["    if (code === 'older-not-saved') return walkNotSaved(rec, words);\n", '']]);
+  const svr = await saveLeg([["    if (code === 'older-not-saved') return notSaved(s, words);\n", '', 'step']]);
   ok(svr.setup && svr.asked > 4, `RED CONTROL: a failed save on each conversation's own ladder asks ${svr.asked} pages this computer cannot keep — the leg above would go red`, svr);
   // A SLOW SAVE IS SAID: the page's save never answers — the step says «a page is still landing», and no second request leaves
   const slowLeg = async (edits = null) => {
@@ -766,7 +777,7 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
   };
   const sl = await slowLeg();
   ok(sl.asked === 1 && sl.why1 === 'page-landing' && sl.why === 'page-landing', `a page whose save never answers: the step says «${sl.why1}», the next steps join that one flight (${sl.asked} request)`, sl);
-  const slr = await slowLeg([['    try { landed = await Promise.race([flight, late]); }', '    try { landed = await flight; }']]);
+  const slr = await slowLeg([['    try { landedPage = await Promise.race([flight, late]); }', '    try { landedPage = await flight; }']]);
   ok(slr.setup && slr.looks === 0 && slr.why1 !== 'page-landing', `RED CONTROL: a step with no deadline on its save holds the walk with nothing said (${slr.looks} looks, waiting ${slr.why1}) — the leg above would go red`, slr);
   // AN EXPIRED SIGN-IN three times in a row ENDS the walk, said — never a request every 15 s
   const expLeg = async (edits = null) => {
@@ -778,7 +789,7 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
   };
   const ex = await expLeg();
   ok(ex.asked === 3 && ex.on === false && !!ex.limit && ex.limit.code === 'sign-in', `an expired sign-in three times in a row: ${ex.asked} pages asked, then the walk ENDS by its own word («${ex.limit && ex.limit.code}»)`, ex);
-  const exr = await expLeg([['      if (n >= WALK_AUTH_MAX) {', '      if (false) {']]);
+  const exr = await expLeg([['      if (s.signIn >= BOUNDS.signInMax) return end(', '      if (false) return end(', 'step']]);
   ok(exr.setup && exr.asked > 3, `RED CONTROL: a walk that only waits on an expired sign-in asks again and again (${exr.asked}) — the leg above would go red`, exr);
 }
 {
@@ -789,7 +800,7 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
     W.world.failNext.push({ code: 'forbidden', words: 'slack: not_in_channel', detail: { error: 'not_in_channel' } });
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
     await W.settle();
-    await W.eng.store.adapters.update(() => { W.rec().walk.convs = { done: 0, all: 0, failed: 0 }; });   // the lost count
+    await W.eng.store.adapters.update(() => { W.rec().walk.counts = { ...W.rec().walk.counts, done: 0, all: 0, failed: 0 }; });   // the lost count
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
     await W.drive();
     return { doneAt: W.walk().doneAt, convs: W.walk().convs, setup: W.setup };
@@ -804,15 +815,77 @@ console.log("⑦c the lane's readers (r7267): the pause, the sign-in, a throw, a
     await W.eng.walkStart('wk', { convId: 'deep' }, { by: 'owner' });
     await W.settle();
     await W.eng.walkStart('wk', { convId: 'short' }, { by: 'owner' });
-    { const t0 = Date.now(); while (W.looks.length < 2 && Date.now() - t0 < FACT_MS) await new Promise((z) => setImmediate(z)); }
     await W.eng.walkStop('wk', { convId: 'short' }, { by: 'owner' });
     await W.eng.walkStop('wk', { convId: 'short' }, { by: 'owner' });
     return { convs: W.walk().convs, on: W.walk().on, setup: W.setup };
   };
   const tw = await twiceLeg();
   ok(tw.on === true && tw.convs.all === 1, `one conversation stopped twice while another walks: the count stands at ${tw.convs.all} (what is left + done)`, tw);
-  const twr = await twiceLeg([['    const patch = { convs: { done: q.done, all: q.keys.length + q.done, failed: q.failed } };', '    const patch = { convs: { done: q.done, all: Math.max(0, (Number(rec.walk.convs && rec.walk.convs.all) || 0) - 1), failed: q.failed } };']]);
+  const twr = await twiceLeg([['        if (Number.isFinite(Number(e.left)) && e.left !== null) s.counts.all = num(e.left) + s.counts.done;', '        s.counts.all = Math.max(0, s.counts.all - 1);', 'step']]);
   ok(twr.setup && twr.convs.all === 0, `RED CONTROL: a stop that decrements the count reads «0 of 0» while a conversation walks — the leg above would go red`, twr);
+}
+
+// ── ⑦d THE ONE WRITER's ENGINE SIDE (主开发 r7395): a call only after its state LANDED; a restart keeps the vendor's wait; a
+//    failure after the page's deadline takes the failure road; a prepend abandoned every time; an empty page with a cursor
+console.log("⑦d the one writer (r7395): the call after the landing, the restart that keeps a wait, the late failure, the abandoned prepend, the empty page");
+{
+  // (1) A CALL LEAVES ONLY AFTER ITS STATE HAS LANDED: the record's write does not land — no request, the save ladder says it
+  const landLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.settle();
+    const real = W.eng.store.adapters.update;
+    W.eng.store.adapters.update = (fn) => real(fn, { paced: true }).then(() => { throw Object.assign(new Error('adapters.json not written (EIO)'), { code: 'EIO' }); });
+    const o0 = W.world.older.length; const l = W.looks.shift(); W.tick(l.wait); await l.run();
+    W.eng.store.adapters.update = real;
+    return { asked: W.world.older.length - o0, why: W.walk().waitingWhy, setup: W.setup };
+  };
+  const ld = await landLeg();
+  ok(ld.asked === 0 && ld.why === 'not-saved', `the walk's record does not land: NO request leaves (${ld.asked}), the save ladder says it («${ld.why}»)`, ld);
+  const ldr = await landLeg([["    if (!landed) return { type: 'saveFailed', words: \"the walk's record could not be written before its request — no request left\" };\n", '']]);
+  ok(ldr.setup && ldr.asked === 1, `RED CONTROL: a call made before its state landed leaves (${ldr.asked}) — the leg above would go red`, ldr);
+  // (2) A RESTART KEEPS THE VENDOR's WAIT: a 120 s Retry-After on the record, the hub restarts — no request before its end
+  const restartLeg = async (edits = null) => {
+    const P = await mkWorld();
+    await P.eng.walkStart('wk', 'account', { by: 'owner' });
+    await P.settle();
+    P.world.failNext.push({ code: 'rate-limited', words: 'slow down', detail: { retryAfterSec: 120 } });
+    { const l = P.looks.shift(); P.tick(l.wait); await l.run(); }
+    const why0 = P.walk().waitingWhy;
+    P.eng.stop();
+    const o0 = P.world.older.length;
+    const R = await mkWorld({ dataDir: P.dir, pollFirst: false, startEngine: true, worldIn: P.world, edits });
+    await R.settle();
+    return { why0, asked: P.world.older.length - o0, wait: R.looks.length ? R.looks[0].wait : null, why: R.walk().waitingWhy, setup: R.setup };
+  };
+  const rs = await restartLeg();
+  ok(rs.why0 === 'vendor-limit' && rs.asked === 0 && rs.wait >= 100e3 && rs.why === 'vendor-limit', `a restart inside the vendor's 120 s wait: NO request (${rs.asked}); the first look comes at the wait's end (${Math.round(rs.wait / 1000)} s), said («${rs.why}»)`, rs);
+  const rsr = await restartLeg([["    until: v2 && phase === 'wait' ? (num(w.until) || null) : null,", '    until: null,', 'step']]);
+  ok(rsr.setup && rsr.asked >= 1, `RED CONTROL: a reader that drops the wait's end asks at once after a restart (${rsr.asked}) — the leg above would go red`, rsr);
+  // (3) A FAILURE AFTER THE PAGE's DEADLINE takes the failure road (the save fails 100 ms after a 30 ms deadline)
+  const lateLeg = async (edits = null) => {
+    const W = await mkWorld({ edits, flightDeadlineMs: 30 });
+    W.eng.store.prependRecordsAsync = () => new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' })), 100));
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    { const t0 = Date.now(); while (W.walk().waitingWhy !== 'not-saved' && Date.now() - t0 < 1500) await sleep(10); }
+    return { why: W.walk().waitingWhy, setup: W.setup };
+  };
+  const lt = await lateLeg();
+  ok(lt.why === 'not-saved', `a save that fails after the page's deadline is read by the failure road: the account's save ladder says it («${lt.why}»), never swallowed`, lt);
+  const ltr = await lateLeg([["      flight.then(() => {}, (err) => { const ev = walkFailedOf(err, base); if (ev.type === 'failed') walkPump(rec.id, { ...ev, late: true }).catch((e2) => log.warn(`[channels] ${rec.id}: the walk's late failure could not be read: ${(e2 && e2.message) || e2}`)); });\n", '      flight.catch(() => {});\n']]);   // the second cure's form: a late failure swallowed
+  ok(ltr.setup && ltr.why === 'page-landing', `RED CONTROL: a step that reads a late failure as stale leaves «${ltr.why}» — the failure swallowed; the leg above would go red`, ltr);
+  // (4) A PREPEND ABANDONED EVERY TIME (the log rewritten meanwhile): the account's save ladder — four requests, then the walk ENDS
+  const ab = await mkWorld();
+  ab.eng.store.prependRecordsAsync = async () => ({ appended: 0, duplicates: 0, widened: [], abandoned: true, why: 'the log changed' });
+  await ab.eng.walkStart('wk', 'account', { by: 'owner' });
+  await ab.drive({ max: 40 });
+  ok(ab.world.older.length === 4 && ab.walk().on === false && ab.walk().limit && ab.walk().limit.code === 'not-saved', `a prepend abandoned every time: ${ab.world.older.length} requests, then the walk ENDS by «${ab.walk().limit && ab.walk().limit.code}»`, ab.walk());
+  // (5) AN EMPTY PAGE WITH A CURSOR (the vendor says there is more): two asks, then the conversation ends by no-progress
+  const em = await mkWorld();
+  em.world.empty = new Set(['deep']);
+  await em.eng.walkStart('wk', 'account', { by: 'owner' });
+  await em.drive({ max: 20 });
+  ok(em.world.older.filter((x) => x.id === 'deep').length === 2 && em.entry('deep').olderEnd && em.entry('deep').olderEnd.code === 'no-progress', `an empty page with a cursor: ${em.world.older.filter((x) => x.id === 'deep').length} asks, then «${em.entry('deep').olderEnd && em.entry('deep').olderEnd.code}» (a page of duplicates: ⑦ (2), the same two)`, em.entry('deep').olderEnd);
 }
 
 clearInterval(keepAlive);
