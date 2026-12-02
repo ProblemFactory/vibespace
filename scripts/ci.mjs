@@ -3265,7 +3265,7 @@ export function appendRerun(file, rec, { keep = RERUNS_KEEP } = {}) {
 // files go. Only the runner's own names are judged — `<sha8>.<suite>.<try>.log` and hang-report.mjs's
 // `<sha8>.<suite>.<try>.hang.json` (`nosha` for none); anything else in the dir is never touched. → the removed paths
 export const FAIL_LOGS_KEEP = 30;
-const FAIL_LOG_NAME = /^([0-9a-f]*|nosha)\.[^/]+\.\d+\.(?:log|hang\.json)$/;
+const FAIL_LOG_NAME = /^([0-9a-f]*|nosha)\.[^/]+\.\d+\.(?:log|hang\.json|exit-note\.\d+\.json)$/;   // + the exit note (r7426)
 export function pruneFailLogs(dir, keep = FAIL_LOGS_KEEP) {
   let names = []; try { names = fs.readdirSync(dir); } catch { return []; }
   const by = new Map();
@@ -3411,7 +3411,7 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
     const t = Date.now(), l0 = load1();
     const tag = `[lane ${lane}]`;
     const hangFile = hang && hang.dir ? hangReportName(shortSha(sha), s.name, hang.attempt) : '';
-    const hr = hangFile ? { dir: hang.dir, file: path.join(hang.dir, hangFile), ...hangReportArgv({ dir: hang.dir, filename: hangFile, flags: hang.flags }) } : { argv: [], armed: false };
+    const hr = hangFile ? { dir: hang.dir, file: path.join(hang.dir, hangFile), ...hangReportArgv({ dir: hang.dir, filename: hangFile, flags: hang.flags, note: hang.note === undefined ? true : hang.note }) } : { argv: [], armed: false };   // + the exit note beside the report (lane nl-mounts, 主开发 r7426)
     let child;
     let egressOn = false, egressFile = '';   // B-9dd0: made inside the guard below — a folder that cannot be made is this row's red, never the runner's crash
     try {
@@ -3446,6 +3446,7 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
       if (done) return;
       done = true;
       clearTimeout(budget);
+      if (!asked && hr.noteFile) { try { fs.rmSync(hr.noteFile, { force: true }); } catch { } }   // r7426: an end that was not the bound leaves no exit note
       inflight.delete(child);
       const ms = Date.now() - t;
       // the box's 1-min loadavg when the suite started → when it ended, on EVERY suite line (q-038 ④: a red under load

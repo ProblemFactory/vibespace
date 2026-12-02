@@ -128,6 +128,54 @@ else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); consol
   const plant = { 'test-planted-hang': IDLE('test-planted-hang'), 'test-planted-hang20': IDLE('test-planted-hang20'), 'test-planted-sync': SYNC, 'test-planted-partial-old': PARTIAL_OF(path.join(root, 'partial-old.formed'), CONTROL_STALL_MS), 'test-planted-old': IDLE('test-planted-old') };
   for (const [n, src] of Object.entries(plant)) fs.writeFileSync(path.join(root, 'scripts', n + '.mjs'), src);
   const row = (name) => ({ name, tier: 'fast', budgetMs: 3000 });
+  // THE EXIT NOTE (lane nl-mounts, 主开发 r7088 / r7420 (4) / r7426): a suite that prints ALL PASS and calls process.exit(0) while a
+  // worker is blocked in a FIFO's open — the exit waits for that worker for ever (no JS runs: no report). It exits at its FACT (a
+  // thread of its own waits in wait_for_partner, /proc). A FORK the suite starts inherits the exec arguments (the writer's --require
+  // too) and exits with a live worker — it writes NOTHING (its parent is the suite, not the runner). Each scene is ASKED AT ITS FACT
+  // (the r6085 form, askAtExit below): spawned with the runner's own arming, its fact waited for (a counted ceiling), then the
+  // runner's own deadline (askThenKill) and readHangReport — never against a fixed bound
+  const fifoOk = spawnSync('mkfifo', [path.join(root, 'scripts', 'exit.fifo')]).status === 0 && spawnSync('mkfifo', [path.join(root, 'scripts', 'exit-old.fifo')]).status === 0;
+  const EXIT_PLANT = (fifo) => `import fs from 'node:fs';
+import path from 'node:path';
+import { Worker } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+const fifo = path.join(path.dirname(fileURLToPath(import.meta.url)), ${JSON.stringify(fifo)});
+const w = new Worker("require('node:fs').openSync(require('node:worker_threads').workerData, 'r')", { eval: true, workerData: fifo });
+const blocked = () => { try { return fs.readdirSync('/proc/self/task').some((t) => { try { return fs.readFileSync('/proc/self/task/' + t + '/wchan', 'utf8').includes('wait_for_partner'); } catch { return false; } }); } catch { return false; } };
+const t0 = Date.now();
+const tick = () => { if (blocked() || Date.now() - t0 > 15000) { console.log('§1 planted: ALL PASS, then exit with a worker blocked in a FIFO open (' + (blocked() ? 'blocked' : 'NOT blocked') + ')'); process.exit(0); } else setTimeout(tick, 20); };
+w.on('online', tick);
+`;
+  const FORK_PLANT = `import { fork } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const c = fork(path.join(path.dirname(fileURLToPath(import.meta.url)), 'exit-fork-child.cjs'));
+c.on('exit', (code) => { console.log('§1 planted: the fork ended (' + code + ')'); });
+setInterval(() => {}, 1000);
+`;
+  fs.writeFileSync(path.join(root, 'scripts', 'exit-fork-child.cjs'), "const { Worker } = require('node:worker_threads');\nnew Worker('setInterval(() => {}, 1000)', { eval: true });\nsetTimeout(() => process.exit(7), 200);\n");
+  for (const [n, src] of Object.entries({ 'test-planted-exit': EXIT_PLANT('exit.fifo'), 'test-planted-exit-old': EXIT_PLANT('exit-old.fifo'), 'test-planted-exit-fork': FORK_PLANT, 'test-planted-exit-fork-red': FORK_PLANT })) fs.writeFileSync(path.join(root, 'scripts', n + '.mjs'), src);
+  const NOTE_SRC = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'exit-note.cjs'), 'utf-8'), PPID_LINE = '  if (!own || process.ppid !== Number(own[1])) return;';
+  const redWriter = path.join(root, 'red-writer', `.exit-note.${process.pid}.cjs`);   // RED: the writer with no parent check (a copy)
+  fs.mkdirSync(path.dirname(redWriter), { recursive: true }); fs.writeFileSync(redWriter, NOTE_SRC.includes(PPID_LINE) ? NOTE_SRC.replace(PPID_LINE, '  if (!own) return;') : '');
+  const noteOf = (name) => path.join(hangDir, HR.exitNoteName(HR.hangReportName('abcdef01', name, 1)));
+  // the runner's arming and its ask, at the scene's FACT: `fact(out, hr)` over the plant's stdout so far (≤ 20 s, counted — past it a
+  // named red, and the ask still ends the plant)
+  const askAtExit = async (name, note, fact) => {
+    const filename = HR.hangReportName('abcdef01', name, 1), hr = { dir: hangDir, file: path.join(hangDir, filename), ...HR.hangReportArgv({ dir: hangDir, filename, note }) };
+    let child, out = '', spawnError = null;
+    try { child = spawn(process.execPath, [...hr.argv, path.join(root, 'scripts', name + '.mjs')], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: process.env.PATH } }); }
+    catch (e) { return { formedMs: null, out, rep: null, why: `did not start (${e && (e.code || e.message)})` }; }
+    child.on('error', (e) => { spawnError = e; });
+    child.stdout.on('data', (d) => { out += d; });
+    const t0 = Date.now(), ceilingMs = 20000, gone = () => child.exitCode !== null || child.signalCode !== null || !!spawnError;
+    let formedMs = null;
+    while (formedMs === null && !gone() && Date.now() - t0 < ceilingMs) { if (fact(out, hr)) formedMs = Date.now() - t0; else await new Promise((r) => setTimeout(r, 25)); }
+    const seen = HR.askThenKill(child, hr);
+    await seen.done;
+    if (!spawnError && child.exitCode === null && child.signalCode === null) await new Promise((r) => child.once('exit', r));
+    return { formedMs, ceilingMs, out, noteFile: hr.noteFile, rep: HR.readHangReport(seen, { root, envExcluded: hr.envExcluded }) };
+  };
   const flags20 = new Set([...process.allowedNodeEnvironmentFlags].filter((f) => f !== '--report-exclude-env'));
   // asked AT ITS FACT: the planted suite spawned with the runner's own arming (hangReportName at try 2, hangReportArgv), its marker waited
   // for (≤ 20 s, counted), then the runner's own deadline (askThenKill) — a ceiling passed is a named red, and the ask still ends the suite
@@ -151,7 +199,7 @@ else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); consol
     try { fs.rmSync(marker, { force: true }); } catch { }   // the release: the worker's child leaves its spawnSync now (its 30 s backstop unused)
     return { formedMs, ceilingMs, diedEarly, armed: !!hr.armed, asked: !!seen.asked, waitedMs: seen.waitedMs, signal: child.signalCode, rep: HR.readHangReport(seen, { root, envExcluded: hr.envExcluded }) };
   };
-  const [hang, h20, sync, old, partOld, atFact, lateFact] = await Promise.all([
+  const [hang, h20, sync, old, partOld, atFact, lateFact, exitN, exitOld, forkN, forkRed] = await Promise.all([
     runSuiteAsync(row('test-planted-hang'), { root, sha, lane: 1, hang: { dir: hangDir, attempt: 1 } }),
     runSuiteAsync(row('test-planted-hang20'), { root, sha, lane: 2, hang: { dir: hangDir, attempt: 1, flags: flags20 } }),
     runSuiteAsync(row('test-planted-sync'), { root, sha, lane: 3, hang: { dir: hangDir, attempt: 1 } }),
@@ -159,6 +207,10 @@ else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); consol
     runSuiteAsync(row('test-planted-partial-old'), { root, sha, lane: 4, hang: { dir: hangDir, attempt: 2 } }),   // the OLD form, the stall placed
     askAtFact('test-planted-partial', 0),
     askAtFact('test-planted-partial-late', STALL_MS),
+    askAtExit('test-planted-exit', true, (out, hr) => !!hr.noteFile && fs.existsSync(hr.noteFile)),   // the note written = the exit reached
+    askAtExit('test-planted-exit-old', false, (out) => out.includes('then exit with')),   // RED: the runner without the writer (its exit follows that line in the same turn)
+    askAtExit('test-planted-exit-fork', true, (out) => out.includes('the fork ended')),
+    askAtExit('test-planted-exit-fork-red', redWriter, (out) => out.includes('the fork ended')),   // RED: a writer with no parent check
   ]);
   try { fs.rmSync(path.join(root, 'partial-old.formed'), { force: true }); } catch { }   // the control's worker never reached its child; said, never left
   const file = path.join(hangDir, 'abcdef01.test-planted-hang.1.hang.json');
@@ -189,6 +241,33 @@ else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); consol
     `CONTROL (RED) of the placed stall: the OLD form — the row's fixed 3 s budget, the worker idle in its loop before its block (${CONTROL_STALL_MS} ms) — reads a WHOLE report naming the worker: it answered (${threadsOf(partOld.lines[0])})`);
   ok(!old.ok && /ETIMEDOUT, SIGTERM\)/.test(old.lines[0]) && old.lines[0].trim().split('\n').length === 1 && !/hang report|\[hang\]/.test(old.lines.join('\n')) && !fs.readdirSync(hangDir).some((f) => f.includes('test-planted-old')),
     'CONTROL (RED): the old path (no `hang`) — one ✗ line, no report, no digest: the hang is the stdout tail and nothing else');
+  // THE EXIT NOTE's legs
+  const sayOf = (x) => (x && x.rep ? x.rep.head + '\n' + x.rep.lines.join('\n') : '');
+  const exitHead = exitN.rep ? exitN.rep.head : '', noteText = (() => { try { return fs.readFileSync(noteOf('test-planted-exit'), 'utf-8'); } catch { return ''; } })();
+  const note = (() => { try { return JSON.parse(noteText); } catch { return null; } })();
+  const workerAtExit = !!note && Array.isArray(note.threads) && note.threads.some((t) => !t.main && t.state === 'S') && note.threads.some((t) => t.main);
+  console.log('      ' + exitHead);
+  ok(fifoOk && exitN.formedMs !== null && exitN.out.includes('ALL PASS, then exit') && exitN.out.includes('(blocked)')
+    && /^ — no hang report \(asked with SIGUSR2, [^)]*\); it reached its exit \(code 0\) -?\d+\.\d s before the bound — its threads there: main [RSD]/.test(exitHead) && exitHead.includes(`exit note: ${noteOf('test-planted-exit')}`)
+    && workerAtExit && /threads at the deadline: [^\n]*wait_for_partner/.test(sayOf(exitN)),
+    `THE EXIT NOTE (asked at its fact: the note written after ${exitN.formedMs} ms): a suite held in its exit by a worker blocked in a FIFO open answers no report — the ✗ line says it REACHED its exit (code 0), its threads there (the main thread and a waiting one), and /proc names the worker's wait (${(sayOf(exitN).match(/threads at the deadline: [^\n]*/) || [''])[0]})`, sayOf(exitN));
+  ok(!!note && JSON.stringify(Object.keys(note).sort()) === JSON.stringify(['at', 'code', 'held', 'threads']) && note.code === 0 && Array.isArray(note.threads) && note.threads.length > 1 && !noteText.includes(root) && !noteText.includes(REPO) && !/env|argv|cwd|PATH|HOME/i.test(Object.keys(note).join()),
+    `the note holds the time, the exit code, the handles by kind and the threads (${note && note.threads.length}) — nothing of the environment, the arguments or the working folder (no path in it)`, note);
+  ok(fifoOk && exitOld.formedMs !== null && exitOld.out.includes('(blocked)') && /^ — no hang report \(/.test(exitOld.rep ? exitOld.rep.head : '') && !/it reached its exit/.test(sayOf(exitOld)) && !fs.existsSync(noteOf('test-planted-exit-old')),
+    'RED (the runner without the writer — `note: false`): the same suite\'s ✗ line says «no hang report» and nothing more', exitOld.rep && exitOld.rep.head);
+  ok(forkN.formedMs !== null && forkN.out.includes('the fork ended (7)') && !fs.existsSync(noteOf('test-planted-exit-fork')) && /^ — hang report: /.test(forkN.rep ? forkN.rep.head : ''),
+    'A FORK THAT INHERITS THE EXEC ARGUMENTS WRITES NOTHING: the suite\'s fork ended (7) with a live worker under the inherited --require — no note (its parent is the suite, not the runner); the suite itself, held idle, answered its report', forkN.rep && forkN.rep.head);
+  const redNote = (() => { try { return JSON.parse(fs.readFileSync(noteOf('test-planted-exit-fork-red'), 'utf-8')); } catch { return null; } })();
+  ok(NOTE_SRC.includes(PPID_LINE) && forkRed.formedMs !== null && !!redNote && redNote.code === 7,
+    `RED (a writer with no parent check, a copy): the fork wrote the suite's note — code ${redNote && redNote.code}, a process the runner never started`);
+  // a normal end leaves no note (the runner's finish), and the pruner judges the note's name
+  const greenNote = noteOf('test-planted-green');
+  fs.writeFileSync(path.join(root, 'scripts', 'test-planted-green.mjs'), "console.log('ALL PASS');\n");
+  const green = await runSuiteAsync({ name: 'test-planted-green', tier: 'fast', budgetMs: 20000 }, { root, sha, lane: 10, hang: { dir: hangDir, attempt: 1 } });   // it ends at once: the bound is never its clock
+  const CI_SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
+  ok(green.ok && !fs.existsSync(greenNote) && fs.existsSync(path.join(hangDir, `.exit-note.${process.pid}.cjs`))
+    && CI_SRC.includes("if (!asked && hr.noteFile) { try { fs.rmSync(hr.noteFile, { force: true }); } catch { } }") && (CI_SRC.match(/const FAIL_LOG_NAME = [^;]+;/) || [''])[0].includes('|exit-note\\.\\d+\\.json)'),
+    'a NORMAL end leaves no exit note (the runner removes it at its finish: the writer had written one at the exit); the pruner\'s name rule judges the note\'s name; the runner\'s copy of the writer stands in its fail-log folder');
   // THE CENSUS: no report the tier leaves carries an environment or a token shape; the control proves the census can see one
   const reports = fs.readdirSync(hangDir).filter((f) => f.endsWith('.hang.json'));
   const leaks = reports.filter((f) => { const t = fs.readFileSync(path.join(hangDir, f), 'utf-8'); return SHAPES.some((x) => t.includes(x)) || /"environmentVariables": \{\s*"/.test(t); });
@@ -208,7 +287,7 @@ else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); consol
     'WIRING: the fast tier arms every suite (its reports in its own fail-log dir, data/ci-fast/fail-logs — beside a red suite\'s whole output)');
   ok(/runSuiteAsync\(s, \{ root: runRoot, absentIsSkip: !!isolate, sha, lane, inflight, hang: \{ dir: path\.join\(d, 'fail-logs'\), attempt: 1 \} \}\)/.test(CI) && /runSuiteAsync\(s, \{ root: runRoot, sha, lane, inflight, hang: \{ dir: path\.join\(d, 'fail-logs'\), attempt: 2 \} \}\)/.test(CI),
     'WIRING: the heavy tier arms try 1 and the in-row retry (try 2) into <markers>/fail-logs — hub, hosted, the AIDev batch (ci-remote copies fail-logs back)');
-  ok(CI.includes("const hangFile = hang && hang.dir ? hangReportName(shortSha(sha), s.name, hang.attempt) : '';") && CI.includes("const hr = hangFile ? { dir: hang.dir, file: path.join(hang.dir, hangFile), ...hangReportArgv({ dir: hang.dir, filename: hangFile, flags: hang.flags }) } : { argv: [], armed: false };")
+  ok(CI.includes("const hangFile = hang && hang.dir ? hangReportName(shortSha(sha), s.name, hang.attempt) : '';") && CI.includes("const hr = hangFile ? { dir: hang.dir, file: path.join(hang.dir, hangFile), ...hangReportArgv({ dir: hang.dir, filename: hangFile, flags: hang.flags, note: hang.note === undefined ? true : hang.note }) } : { argv: [], armed: false };")
     && CI.includes('if (hr.armed) asked = askThenKill(child, hr);') && CI.includes('const hl = asked ? readHangReport(asked, { root, envExcluded: hr.envExcluded }) : null'),
     'WIRING (r6085): runSuiteAsync\'s deadline is made of the functions the partial scene is asked by — its arming (hangReportName at the try, hangReportArgv), askThenKill, and readHangReport for the ✗ line (the scene\'s own spawn is a stand-in; the ✗ line\'s composition is read by the other rows)');
 }
