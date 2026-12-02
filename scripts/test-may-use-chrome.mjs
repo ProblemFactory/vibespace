@@ -81,9 +81,18 @@ const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expre
 const until = async (expr, ms = 15000) => { const t0 = Date.now(); let v = null; while (Date.now() - t0 < ms) { try { v = await evalJs(expr); } catch { v = null; } if (v) return v; await sleep(150); } return v; };
 const j = async (method, p, body, headers = {}) => { const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }); let json = null; try { json = await r.json(); } catch { } return { status: r.status, json }; };
 const shot = async (name) => { if (!SHOTS) return; const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); };
+// r7695 (the find): the Page domain ENABLED before the seed — a script added to every new document is evaluated only for a Page
+// agent that is enabled; this suite never enabled it, so the onboarded mark never landed and every one of its pictures on
+// 2.369.429 carried the welcome tour over the page (the product opens the tour only when that mark is missing)
+await cdp('Page.enable');
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
 await cdp('Page.navigate', { url: `${BASE}/` });
 check('the page booted', !!(await until(`!!(window.app && window.app.ready)`, 30000)) && (await evalJs('app.ready.then(() => true)')) && !!(await until(`!document.getElementById('loading-screen')`, 30000)));
+// THE SEED's WITNESS (r7695): the mark is in the page's own storage BEFORE the app read it, and no welcome tour stands over the
+// page — the app's tour check runs at boot (app.js _maybeShowOnboarding); give it its turn, then judge what the page shows
+await sleep(600);
+const seeded = await evalJs(`(() => { const w = document.getElementById('welcome'); return { mark: localStorage.getItem('vs-onboarded'), tour: !!(w && w.classList.contains('onboarding') && !w.classList.contains('hidden')) }; })()`);
+check('the seeded onboarded mark landed before the app read it — no welcome tour over the page (a picture of the tour is no picture of the page)', !!seeded && seeded.mark === '1' && seeded.tour === false, seeded);
 
 console.log('— a LIVE conversation (the stub CLI behind the real wrapper), a Task Group, three fake channel accounts');
 const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
