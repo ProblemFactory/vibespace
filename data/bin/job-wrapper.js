@@ -972,7 +972,11 @@ function onStop(sig, at, by) {
   const treeCut = tree.cut || fromIntent.cut;
   if (tree.pruned) { sayOwn(`[job-wrapper] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another job's or conversation's)\n`); }   // B-c134 cure 2: said, as the engine's walk says it
   if (stopTree.length || treeCut) { sayOwn(`[job-wrapper] stop: ${stopTree.length} process${stopTree.length === 1 ? '' : 'es'} it started outside its group (${[...new Set(stopTree.map((r) => r[3]))].join(', ') || '—'}) hear${stopTree.length === 1 ? 's' : ''} it from the wrapper${treeHeard < stopTree.length ? ` (${stopTree.length - treeHeard} could not be signalled: gone, or not ours)` : ''}${treeCut ? '; its process tree was read only in part — what it started may be left' : ''}\n`); }
-  RECORD.unseen = [...RECORD.over.values()].filter((r) => { const now = rowOf(r[0]); return !!now && now[1] === r[1] && now[2] !== process.pid; }).length;   // r6110 (b): each one once — the members past its rows alive at the stop OUTSIDE its group (the group's own hear the group's signal)
+  // 主开发 r7534 (a): WHAT THE STOP COULD NOT LOOK AT is a member past the record's rows, alive at the stop outside its group, that NO
+  // reach of this stop signalled — one this stop's reach DID signal (its SIGTERM landed: the intent's tree, the walk at the stop) was
+  // looked at: never counted here, so the count no longer races the stop's own signal and its words stay true. COUNTED AND SAID only:
+  // no signal, no target, no order changes; the record's field keeps its shape.
+  RECORD.unseen = [...RECORD.over.values()].filter((r) => { const now = rowOf(r[0]); return !!now && now[1] === r[1] && now[2] !== process.pid && !landed(termKey(r)); }).length;   // r6110 (b): each one once — the members past its rows alive at the stop OUTSIDE its group (the group's own hear the group's signal)
   if (!scoped() && (RECORD.unseen || RECORD.cut)) sayOwn(`[job-wrapper] stop: its stop could not look at ${RECORD.unseen ? `${RECORD.unseen} process${RECORD.unseen === 1 ? '' : 'es'}` : 'every process'} it started (${RECORD.unseen ? `its record holds ${RECORD.max}` : 'its walk was cut at its bound'}) — they may be left running\n`);   // B-1217 (c)
   if (scoped() && !listed) scopeTerm(sig);
   const on = mainBy === 'engine' || mainBy === 'wrapper' ? ` on ${sig}` : ''; // «did not end on SIGTERM» only when one reached it

@@ -103,39 +103,58 @@ ok(R1h.h && R1h.hAlive === false, 'RED (the record without the stop\'s keep-out 
 // ════════ §2 WHAT A STOP COULD NOT LOOK AT — the exit record, the run's own line, the journal (never an alarm) ════════
 console.log('§2 what a stop could not look at rides the exit record to the run\'s own line and the journal — one sentence a cause, never an alarm');
 const WORDS = anchored(anchored(PACE(WRAP), 'max: 4096,', 'max: 1,', 'a record that holds one'), '    if (Date.now() - t0 > 250) { out.cut = true; break; }', '    if (true) { out.cut = true; break; }   /* PLACED: the last look cut at once */', 'the last look cut at once');
-// the job lives ten paces before READY (1 s at the placed 100 ms), so its record has walked its members (one kept, the rest past)
-// (r6110 (b)): the two members past the record's one row are OUTSIDE its group (their own sessions) — what the group's signal does not reach
-// THE SCENE's PREMISE IS WITNESSED (the form's alone reading on 2.369.426, UTC zone ONCE at a load near 40, placed by reading: «0 of the
-// two» — no member stood past the record's one row at the stop, so the record had nothing to count; the product counted right what its
-// walks held): the suite's copy of the wrapper says, at each walk, which pids stand past the record's rows; a scene whose last walk
-// before the stop held NO member there did not form — asked again with the job's life doubled (1, 2, 4, 8 s: more paces), at most four
-// tries, the try said; a scene still not formed after its last try is the suite's red BY ITS OWN NAME (主开发 r6219), judged by a
-// pure control. FORMED AT WILL below: a record that never walks before the stop (its pace placed past the scene) — the gate's reading
+// THE SCENE (主开发 r7532 / r7534): the two members are OUTSIDE the job's group (their own sessions, no environment) and LEAVE ITS TREE
+// after the record walked them — a subshell starts them and ends after the job's life (1 s at first: ten paces at the placed 100 ms),
+// so they are re-parented out: neither the walk at the stop nor the engine's tree reaches them, ONLY THE RECORD KNEW THEM, and the
+// record holds one row — so both stand past it, «2 of the two», with no clock. (The scene before it kept them in the tree: the stop's
+// own reach then signalled them and the count, read a moment later, raced that signal — read once red in a UTC zone, b153d5130.)
+// THE PREMISE IS WITNESSED: the suite's copy of the wrapper says, at each walk, which pids stand past the record's rows and whether
+// that walk was cut; a scene whose last walk before the stop did not hold BOTH members there did not form — asked again with the job's
+// life doubled (1, 2, 4, 8 s), at most four tries, the try said; a scene still not formed after its last try is the suite's red BY ITS
+// OWN NAME (主开发 r6219), judged by a pure control. FORMED AT WILL below: a record that never walks before the stop — the gate's reading
 const WALK_END = '  if (Date.now() - t0 > 2 * RECORD.walkMs) RECORD.skip = true;\n';
 const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
-const wordsScene = async (src, tag, life = 1) => {
+const wordsScene = async (src, tag, life = 1, { ignoreTerm = false } = {}) => {
   const READY = path.join(D, `${tag}.ready`), S1 = path.join(D, `${tag}.s1`), S2 = path.join(D, `${tag}.s2`), PAST = path.join(D, `${tag}.past`);
-  const seen = anchored(src, WALK_END, WALK_END + `  try { require('fs').writeFileSync(${JSON.stringify(PAST)}, JSON.stringify([...RECORD.over.values()].map((r) => r[0]))); } catch { }   /* the suite's witness: who stands past the rows */\n`, 'the walk says who stands past the record\'s rows');
-  const r = await run(seen, tag, `setsid /bin/sh -c 'echo $$ > ${S1}; exec sleep 300' & setsid /bin/sh -c 'echo $$ > ${S2}; exec sleep 300' & sleep ${life}; : > ${READY}; while :; do sleep 0.1; done`, READY);
+  const seen = anchored(src, WALK_END, WALK_END + `  try { require('fs').writeFileSync(${JSON.stringify(PAST)}, JSON.stringify({ past: [...RECORD.over.values()].map((r) => r[0]), cut: !!RECORD.cut })); } catch { }   /* the suite's witness: who stands past the rows, and whether that walk was cut */\n`, 'the walk says who stands past the record\'s rows');
+  // each member: its own session, no environment (so the machine's scan has no mark either), started by a subshell that ends after the
+  // job's life — then the members are re-parented OUT of the tree; `trap` (when asked) makes a member outlive the stop's SIGTERM
+  const member = (f) => `setsid env -i /bin/sh -c '${ignoreTerm ? 'trap "" TERM; ' : ''}echo $$ > ${f}; exec sleep 300'`;
+  const r = await run(seen, tag, `( ${member(S1)} & ${member(S2)} & sleep ${life} ); sleep 0.3; : > ${READY}; while :; do sleep 0.1; done`, READY);
   for (const f of [S1, S2]) idOf(f);   // ours: ended by identity at the suite's end
-  let past = []; try { past = JSON.parse(fs.readFileSync(PAST, 'utf8')); } catch { }
+  let w = { past: [], cut: false }; try { w = JSON.parse(fs.readFileSync(PAST, 'utf8')); } catch { }
   const members = [pidIn(S1), pidIn(S2)].filter((n) => n > 1);
-  return { ...r, past, met: members.some((n) => past.includes(n)), life };
+  return { ...r, past: w.past, walkCutSeen: w.cut, met: members.length === 2 && members.every((n) => w.past.includes(n)), life };
 };
-const unformedRec = (z) => `THE SCENE «two members outside the group, a record of one» DID NOT FORM in ${z.tries} tries (no member past the record's row at its last walk before the stop — the job's life last ${z.life} s): the suite's own red, its last reading (${JSON.stringify(z.past)})`;
+const unformedRec = (z) => `THE SCENE «two members outside the group, a record of one» DID NOT FORM in ${z.tries} tries (not both members past the record's row at its last walk before the stop — the job's life last ${z.life} s): the suite's own red, its last reading (${JSON.stringify(z.past)})`;
 let R2 = null; for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2 = { ...(await wordsScene(WORDS, `words-${k}`, life)), tries: k }; if (R2.met) break; }
 ok(/^THE SCENE «two members outside the group, a record of one» DID NOT FORM in 4 tries .*the job's life last 8 s\): the suite's own red, its last reading \(\[\]\)$/.test(unformedRec({ tries: 4, life: 8, past: [] })), 'CONTROL (主开发 r6219): a scene not formed at its last try is the suite\'s red by its own name (the scene, the tries, the last reading)');
 if (!R2.met) ok(false, unformedRec(R2), { past: R2.past, reach: R2.run.reach });
 const re = R2.run.reach || {};
 ok(R2.up && R2.ended, `PLANT: the job ran with three members (a record that holds one) and was stopped — a member past the record's row at its last walk (try ${R2.tries} of 4, the job's life ${R2.life} s)`, { up: R2.up, ended: R2.ended, past: R2.past });
-// THE COUNT's LAW is «each once, never once a pace»: the two outside its group past the record's one row, over TEN paces (1 s at the placed
-// 100 ms) — the release form would have counted ten or more; a member forked after the record's last walk is rightly unseen (1 is true
-// on a loaded machine, where a walk past its bound skips its next turn — the box-zone reading of acc2799a8's gate), never more than 2
-ok(re.unseen >= 1 && re.unseen <= 2 && re.lookCut === true && !re.walkCut, `the run's record carries what its stop could not look at — EACH ONCE (r6110 (b)): ${re.unseen} of the two outside its group past the record's one row, over ten paces (never once a pace); the last look cut`, re);
+// THE COUNT's LAW is «each once, never once a pace»: the two outside its group past the record's one row, over TEN paces and more (the
+// release form would have counted ten or more) — EXACTLY 2: only the record knew them and no reach of the stop signalled them; the
+// walk's cut said as the witness saw it at the last walk (true facts, never a clock)
+ok(re.unseen === 2 && re.lookCut === true && !!re.walkCut === !!R2.walkCutSeen, `the run's record carries what its stop could not look at — EACH ONCE (r6110 (b)): ${re.unseen} of the two outside its group past the record's one row, over ten paces (never once a pace); the last look cut`, { reach: re, walkCutSeen: R2.walkCutSeen });
 ok(R2.logs.some((l) => l.includes('its stop could not look at') && l.includes('its stop could not check the whole machine for a process that left it at once')), 'the journal says both, one sentence a cause', R2.logs.filter((l) => /could not/.test(l)));
 ok(R2.snap.run && R2.snap.run.reach && R2.snap.run.reach.lookCut === true && R2.snap.run.reach.unseen === re.unseen, 'the snapshot hands the run\'s line its facts', R2.snap.run && R2.snap.run.reach);
-ok(/\[job-wrapper\] stop: its stop could not look at (1 process|2 processes) it started \(its record holds 1\) — they may be left running/.test(R2.log), 'the job\'s own log says the first reach\'s limit', R2.log.split('\n').filter((l) => /could not look/.test(l)));
+ok(/\[job-wrapper\] stop: its stop could not look at 2 processes it started \(its record holds 1\) — they may be left running/.test(R2.log), 'the job\'s own log says the first reach\'s limit', R2.log.split('\n').filter((l) => /could not look/.test(l)));
 const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.unseen \|\| RECORD\.cut \|\| LAST_LOOK\.cut\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');
+// 主开发 r7534 (c): A MEMBER THE STOP's REACH SIGNALLED IS NEVER COUNTED — a copy whose stop ALSO reaches the members past the rows
+// (planted into its tree, as an engine's tree read before its signal would hold them) and members that OUTLIVE a SIGTERM (`trap`): the
+// SIGTERM lands, the members stay alive — the count must still say nothing of them (they were looked at); its RED, the count before
+// r7534, says «2» of the very processes its stop signalled
+const REACH_ANCHOR = '  stopTree = [...keyed.values()].filter((r) => !(kt && kt(r[0])));\n';
+// its stop's grace PLACED at 1 s in this copy (the members outlive the SIGTERM, so the stop waits its whole grace before it ends them:
+// the product's 10 s would cost the fast tier twenty seconds; the count is read before the grace, so the law is the same)
+const STOP_LINE = 'const stopMs = asked && Number(asked.stopMs) > 0 ? Math.min(Number(asked.stopMs), 10000) : 10000;';
+const REACHED = anchored(anchored(WORDS, REACH_ANCHOR, REACH_ANCHOR + '  stopTree.push(...RECORD.over.values());   /* PLANTED: the stop\'s reach holds the members past the rows */\n', 'the stop reaches the members past the rows'), STOP_LINE, 'const stopMs = 1000;   /* PLACED: a 1 s grace (the suite\'s clock) */', 'the stop\'s grace at 1 s');
+let R2s = null; for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2s = { ...(await wordsScene(REACHED, `words-reached-${k}`, life, { ignoreTerm: true })), tries: k }; if (R2s.met) break; }
+if (!R2s.met) ok(false, unformedRec(R2s), { past: R2s.past, reach: R2s.run.reach });
+ok(R2s.ended && !((R2s.run.reach || {}).unseen > 0), `r7534 (c): a member past the rows that the stop's reach SIGNALLED is never counted «could not look at» — its SIGTERM landed, it outlived it, the count says nothing of it (try ${R2s.tries})`, { reach: R2s.run.reach, said: R2s.log.split('\n').filter((l) => /could not look/.test(l)) });
+const RACED = anchored(REACHED, ' && !landed(termKey(r))', '', 'the count before r7534 (every live member past the rows)');
+let R2x = null; for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2x = { ...(await wordsScene(RACED, `words-raced-${k}`, life, { ignoreTerm: true })), tries: k }; if (R2x.met) break; }
+ok(R2x.met && (R2x.run.reach || {}).unseen === 2, 'RED (the count before r7534): it says «could not look at 2» of the very processes its own stop signalled (the leg above bites)', { reach: R2x.run.reach, met: R2x.met });
 const R2r = await wordsScene(noReach, 'words-red');
 ok(R2r.ended && !R2r.run.reach, 'RED (the exit record without its reach): the run carries nothing of what its stop could not look at', R2r.run.reach || null);
 // THE RED's ROAD, FORMED AT WILL (no load, no signal): a record that never walks before the stop (its pace placed past the scene) —
