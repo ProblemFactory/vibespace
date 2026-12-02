@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { endChild } from './lib/ends-by-identity.mjs';
+import { keeperLaunch } from './lib/peer-driver-premise.mjs';   // r7358: THE PREMISE is ONE function — its fast twin reads the same over a FAKE driver
 
 const require = createRequire(import.meta.url);
 const Kk = require('../src/server/browser-keeper.js');
@@ -89,11 +90,11 @@ const KEY = 'bk-0000be98';
 const kk = Kk.create({ dataDir: KD, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY]),
   runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
 const prof = kk.createProfile({ label: 'Peer measure' }, { owner: { kind: 'instance', id: null } });
-let launched = false;
-try { const v = await kk.start(prof.id, { why: 'heavy' }); launched = !!v && v.state === 'ready'; if (!launched) throw new Error(`the launch answered ${JSON.stringify(v).slice(0, 200)}`); } catch (e) { ok(false, 'THE KEEPER launched the scratch profile (a scene that cannot form with a driver present is red)', String((e && e.message) || e)); }
-const rec = launched ? (kk._reg().browsers || {})[prof.id] : null;
-const penv = rec && Array.isArray(rec.envPairs) ? { ...S.pairsToEnv(rec.envPairs), AGENT_BROWSER_CONFIG: kk.configFileFor({ ephemeral: false }), AGENT_BROWSER_JSON: '1' } : null;
-ok(!!penv, `the keeper's launch stands and hands its driver pairs (driver ${ver})`, rec ? Object.keys(rec) : null);
+const L = await keeperLaunch({ kk, profileId: prof.id, browserKey: KEY });   // scripts/lib/peer-driver-premise.mjs — read by scripts/test-browser-peer-driver-premise.mjs over the fake driver
+const launched = !!(L.v && L.v.state === 'ready'); if (!launched) ok(false, 'THE KEEPER launched the scratch profile (a scene that cannot form with a driver present is red)', L.why);
+const rec = launched ? L.rec : null;
+const penv = launched ? L.penv : null;   // the keeper's OWN road for a driver call's pairs (attachedEnvFor) — never a field of the record (box row 2033)
+ok(!!penv, `the keeper's launch stands and hands its driver pairs — the keeper's own road (driver ${ver})`, launched ? (L.why || null) : null);
 const ab = (args, timeout = 30000) => new Promise((resolve) => execFile(REAL_AB, args, { env: { ...kenv, ...penv }, encoding: 'utf8', timeout }, (err, out, er) => {
   let json = null; try { json = JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { }
   resolve({ ok: !err && !(json && json.success === false), json, out: String(out || ''), err: String(er || '') });
