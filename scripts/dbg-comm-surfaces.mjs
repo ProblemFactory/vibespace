@@ -356,6 +356,9 @@ const openPanel = async (page, id = 'channels') => {
   const ok = await page.evaljs(`(() => { const sb = window.app.sidebar; if (!sb._railEl) return false; if (!sb.isOpen) sb.toggle(true); if (sb._activeTab !== ${JSON.stringify(id)}) sb._railGo(${JSON.stringify(id)}); return true; })()`);
   if (!ok) return false;
   if (id === 'channels') { await waitFor(page, `document.querySelectorAll('.rail-panel-channels .chan-row').length > 0`); await sleep(300); await tagSections(page); }
+  // B-c27e (主开发 r7747, lane bl-ci's read): 'mounts' is a LIST tab, not one of the rail's PANEL_TABS — no `.rail-panel-mounts` is ever
+  // drawn, so the poll below ran out its 5 s bound in every census pass. Its fact: the tab active and its own list drawn (`.mounts-panel`)
+  else if (id === 'mounts') { await waitFor(page, `window.app.sidebar._activeTab === 'mounts' && !!document.querySelector('#sidebar .mounts-panel')`, 20); await sleep(500); }
   else { await waitFor(page, `!!document.querySelector('.rail-panel-${id}')`, 20); await sleep(500); }
   return true;
 };
