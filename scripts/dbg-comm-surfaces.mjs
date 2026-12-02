@@ -1370,17 +1370,10 @@ async function autoPass({ lang, viewport }) {
     try { await store.files.mark(spec, { ...AUTO_PLANTS[k][1] }); planted.push({ k, conv, msg: String(r.vendorId), att: String(a.id), name: a.name }); } catch (e) { log(tag, 'plant failed', e.message); }
   }
   store.close && store.close();
-  srv = bootServer(withDisk(FAKE_ROOMS, DISK_ROOMY)); if (!(await waitServer())) throw new Error('server did not boot (AUTO, second life)');
+  srv = bootServer(withDisk(FAKE_ROOMS, DISK_LOW)); if (!(await waitServer())) throw new Error('server did not boot (AUTO, second life)');   // still LOW: the fetch by itself paused, the plants stand as planted
   { const r = await api('PATCH', '/api/settings', { 'channels.attachmentAutoMB': 50 }); if (r.status !== 200) log(tag, 'the size setting', 'HTTP', r.status, String(r.text || '').slice(0, 120)); }
   page = await open();
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === 'fake-poll-room-1')) break; await sleep(250); }
-  // r7755: THE CARD WITH THE DISK READ — the floor's real reader on a roomy disk: no pause, no wait, the kept line alone
-  if (SLACK) {
-    const readCard = (await card(page, SLACK)) && await waitFor(page, `(() => { const k = document.querySelector('[data-chan-kept=${JSON.stringify(SLACK)}]'); const a = document.querySelector('[data-chan-auto=${JSON.stringify(SLACK)}]'); return !!k && !(a && a.textContent.trim()); })()`, 80);
-    scene(tag, 'the Slack account\'s card with the disk READ (the floor\'s real reader; a stand-in reading, 600 GB free of 1000 GB): no pause and no wait — its kept line alone', readCard, `the card\'s lines: «${await lineText(page, 'data-chan-auto', SLACK)}» / kept: ${await page.evaljs(`!!document.querySelector('[data-chan-kept=${JSON.stringify(SLACK)}]')`)}`);
-    await shot('card-read', '[data-shot="card"]', { pad: 4 });
-    if (mobile) await closeAllWindows(page);
-  }
   // ── THE SECOND LIFE: each planted tile in its room's window, scrolled into view (the words the tile draws are the product's) ──
   const OPEN_MAX = 100 * AUTO_MB;   // the stand-in answers in MEMORY: its road keeps the release's bound at the form too — keptStates bounds the open
   const tileText = (p) => page.evaljs(`(() => { const w = ${WIN(p.conv)}; if (!w) return null; const a = [...w.content.querySelectorAll('a.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); if (!a) return null; a.scrollIntoView({ block: 'center' }); return [...a.querySelectorAll('.chanmsg-att-size')].map((x) => x.textContent.trim()).join(' | '); })()`);
@@ -1427,6 +1420,23 @@ async function autoPass({ lang, viewport }) {
   await shot('settings-size-row', '[data-shot="settings"]');
   scene(tag, `the vault's own ask (its second password, after the Slack credential was stored) came ${vaultCame} time(s) and was dismissed by its own press «Later» each time — no picture has it in front`, vaultCame === vaultLater, `came ${vaultCame}, dismissed ${vaultLater}`);
   await page.close();
+  // ── THE THIRD LIFE (主开发 r7755 / r7830: the card where the disk IS read — Chinese, desktop and phone): a FRESH hub on a ROOMY stand-in
+  // disk (600 GB free of 1000 GB), the Slack account connected again through its paste-back — a credential stored in an earlier life is
+  // the vault's (its second password never set), so the card is read in the life that stored it. Its recorded #general files are
+  // fetched by themselves at once (the floor has room): no pause, no wait, the kept line alone
+  if (lang === 'zh') {   // (the second life's page is closed above)
+    srv.kill('SIGKILL'); await waitDown(); srv = null;
+    resetData();
+    srv = bootServer(withDisk(FAKE_ROOMS, DISK_ROOMY)); if (!(await waitServer())) throw new Error('server did not boot (AUTO, third life)');
+    page = await open();
+    const con3 = await api('POST', '/api/channels/adapters/slack/connect', {});
+    const S3 = con3.json && con3.json.adapter && con3.json.adapter.id;
+    const fin3 = S3 ? await api('POST', `/api/channels/adapters/${encodeURIComponent(S3)}/auth/finish`, { url: SV.TOKEN }) : null;
+    const readCard = !!(S3 && fin3 && fin3.status === 200) && (await card(page, S3)) && await waitFor(page, `(() => { const k = document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]'); const a = document.querySelector('[data-chan-auto=${JSON.stringify(S3)}]'); return !!k && !(a && a.textContent.trim()); })()`, 160);
+    scene(tag, 'the Slack account\'s card with the disk READ (the floor\'s real reader; a stand-in reading, 600 GB free of 1000 GB; a fresh hub, the account connected again): its #general files fetched by themselves — no pause and no wait, its kept line alone', !!readCard, S3 ? `the card\'s lines: «${await lineText(page, 'data-chan-auto', S3)}» / kept: ${await page.evaljs(`!!document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]')`)}` : `connect ${con3.status}`);
+    await shot('card-read', '[data-shot="card"]', { pad: 4 });
+    await page.close();
+  }
 }
 
 const runs = [];

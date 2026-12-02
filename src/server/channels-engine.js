@@ -6891,7 +6891,7 @@ function create(deps = {}) {
       };
       return it;
     };
-    const roomUse = room || (by === 'owner' && seamOpenHold ? async () => { openHeld = await seamOpenHold(); return !openHeld; } : null);
+    const roomUse = room || (by === 'owner' && seamOpenHold && !openUnread ? async () => { openHeld = await seamOpenHold(); return !openHeld; } : null);   // r7808 (2): an open with the disk NOT read takes the release's road — its bound, no room asked
     const keepInto = async (spec, stream, source) => {
       let L;
       try { L = await store.files.put({ ...spec, stream: tallied(stream), bound, room: roomUse }); }

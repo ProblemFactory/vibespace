@@ -344,7 +344,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     let eng = null;
     const sm = pager ? { ...seams, pageOf: pagerOf(W, () => eng, pager) } : seams;
     const logOf = warns ? { ...quiet, warn: (x) => warns.push(String(x)) } : quiet;
-    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? (typeof mb === 'function' ? mb() : mb) : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoKeepPage: pager ? (pager.limit0 || 2) : undefined, autoReal: real, ...(realDisk ? {} : { diskRead: () => (typeof disk === 'function' ? disk() : disk) }) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
+    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? (typeof mb === 'function' ? mb() : mb) : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoKeepPage: pager ? (pager.limit0 || 2) : undefined, ...(real ? { autoReal: true } : {}), ...(realDisk ? {} : { diskRead: () => (typeof disk === 'function' ? disk() : disk) }) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
     if (pass) await eng.pass('pics', { force: true });
     if (start) eng.start();
     const keepOf = () => (JSON.parse(fs.readFileSync(adaptersFile, 'utf8')).adapters.find((x) => x.id === 'pics') || {}).autoKeep;
@@ -736,14 +736,14 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const foreign = async () => {
     const warns = [];
     const R = await rig('foreign', TWO, { seams: OPEN, pager: {}, warns, autoKeep: { owed: true, from: null, done: false, mb: 200, by: 'update' } });
-    await settle(() => { const k = R.keepOf(); return !!(k && k.v === 2 && k.pass === null && k.owed === null) && R.W.pages >= 1; });
+    await settle(() => { const k = R.keepOf(); return !!(k && k.v === 3 && k.pass === null && k.owed === null) && R.W.pages >= 1; });
     await R.eng.pass('pics', { force: true }); await sleep(60);
     const out = { said: warns.filter((w) => /of another version/.test(w)).length, keep: R.keepOf(), pages: R.W.pages };
     stop(R);
     return out;
   };
   const fv = await foreign();
-  ok(fv.said === 1 && fv.keep.v === 2 && fv.pages >= 1, 'r7336 (1): a keep record of ANOTHER VERSION is read as none — the whole history owed once (the pass ran), SAID ONCE in the journal, never a crash', fv);
+  ok(fv.said === 1 && fv.keep.v === 3 && fv.pages >= 1, 'r7336 (1): a keep record of ANOTHER VERSION is read as none — the whole history owed once (the pass ran), SAID ONCE in the journal, never a crash', fv);
   // r7336 (4) — WHAT LEFT THE ENGINE REALLY LEFT: the reducer's door is the ONE writer of the keep state
   const direct = (t) => ({ writers: (t.match(/\.autoKeep = /g) || []).length, door: (t.match(/AA\.keepStep\(/g) || []).length, old: (t.match(/autoKeepSet\(|autoFresh\(|autoDrained\(|AA\.(?:step|finish|oweSpan|shadowAt|retryAt|fresh|drained)\(/g) || []).length, refusals: (t.match(/attRefused\.set\(/g) || []).length });
   const own0 = direct(ENGSRC), planted = direct(ENGSRC + '\nfunction x(rec) { rec.autoKeep = {}; attRefused.set(1, 2); }\n');
@@ -823,7 +823,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // (e) «THE UPDATE's ONE START»: a second boot of the same account runs no pass of its own
   const boots = async (E0, tag) => {
     const R1 = await rig(`once-${tag}`, files, { E0, seams: OPEN, pager: {} });
-    await settle(() => { const k = R1.keepOf(); return !!(k && k.v === 2 && k.pass === null && k.owed === null) && R1.eng.autoView('pics').queued === 0; });
+    await settle(() => { const k = R1.keepOf(); return !!(k && k.v === 3 && k.pass === null && k.owed === null) && R1.eng.autoView('pics').queued === 0; });
     stop(R1);
     const R2 = await rig(`once-${tag}`, files, { E0, reuse: true, seams: OPEN, pager: {} });
     await settle(() => R2.eng.autoView('pics').queued === 0);

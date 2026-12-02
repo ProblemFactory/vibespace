@@ -436,7 +436,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     sayScenes('⑤ the auto passes', sceneOf(rows3));
     const AUTO_SHOTS = ['card-paused', 'tile-kept', 'card-kept', 'card-read', 'tile-over-open', 'tile-over-opened', 'tile-gone', 'tile-failed', 'tile-disk', 'tile-max', 'settings-size-row'];
     const missing = [];
-    for (const lang of AUTO_LANGS) for (const v of AUTO_VIEWS) for (const n of AUTO_SHOTS) { const f = path.join(autoOut, `auto-${lang}-${v}-${n}.png`); if (!fs.existsSync(f) || fs.statSync(f).size < 1500) missing.push(path.basename(f)); }
+    for (const lang of AUTO_LANGS) for (const v of AUTO_VIEWS) for (const n of AUTO_SHOTS) { if (n === 'card-read' && lang !== 'zh') continue;   /* r7830: the card with the disk read, Chinese (its third life) */ const f = path.join(autoOut, `auto-${lang}-${v}-${n}.png`); if (!fs.existsSync(f) || fs.statSync(f).size < 1500) missing.push(path.basename(f)); }
     ok(missing.length === 0, `every picture the coordinator asked is taken: ${AUTO_SHOTS.length} scenes × ${AUTO_LANGS.length} languages × ${AUTO_VIEWS.length} widths`, missing.join(', '));
     const kitShots = process.env.VS_UI_SHOTS_DIR;   // the kit's --shots folder (its pack carries PNGs only, bounded)
     if (kitShots) {
