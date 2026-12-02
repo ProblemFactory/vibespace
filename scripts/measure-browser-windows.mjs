@@ -13,6 +13,8 @@
 //   3. windows: `Target.createTarget {newWindow:true}` → a second window; does B's session switch to that target by its
 //      CDP id (`tab <targetId>`), what does B's `tab list` list, where does B's `tab new` land (and `window new`), where
 //      does a raw `createTarget {newWindow:false}` land after the second window was activated;
+//      row B-1202: after the CLI's own `window new`, which tab session A's own stream server names active (and its next
+//      command's url, `get url`) — the live view and Take over follow that row;
 //   4. frames per window state: Page.startScreencast frames in 3 s + document.visibilityState + rAF ticks for: A's tab
 //      (window 1, active), B's first tab (window 1, background), W2 (window 2, active), the same with window 2
 //      MINIMIZED and window 1 placed UNDER window 2; Page.captureScreenshot's time on a background tab; the daemon's
@@ -20,8 +22,12 @@
 //   5. activateTarget across windows: visibility of every tab before / after activating window 2's tab and after
 //      activating window 1's background tab (raises a window? hides the other window's tab?).
 //
-// `WT=<checkout> MODE=headless|hidden node scripts/measure-browser-windows.mjs [out.json]`; zero vendor calls; the
+// `WT=<checkout> MODE=headless|hidden [ONLY=windows] node scripts/measure-browser-windows.mjs [out.json]`; zero vendor calls; the
 // scratch root, the daemons and the Chrome it started are ended on exit (by this run's own root, never a name).
+// ONLY=windows (row B-1202, 主开发 r7643): the setup, step 1's two opens and the windows scene (3) ALONE — step 1's daemon count is
+// left out and steps 2, 4–7 do not run, so nothing in the path that runs walks the machine's processes or opens another process's
+// environment. THE DRIVER: the product's own resolver over the PATH this run is handed (browser-facts binaryResolver('agent-browser',
+// process.env)), its directory put first on the runs' PATH — a row hands its own link first on that PATH.
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -37,6 +43,8 @@ const MED = require(path.join(WT, 'src/server/cdp-mediator.js'));
 const { WebSocket } = require(path.join(WT, 'node_modules/ws'));
 const OUT = process.argv[2] || null;
 const MODE = process.env.MODE === 'hidden' ? 'hidden' : 'headless';
+// row B-1202 (主开发 r7643): `ONLY=windows` runs the windows scene (3) ALONE — no step that walks the machine's processes runs
+const ONLY = process.env.ONLY === 'windows' ? 'windows' : '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')));
 // the CLI itself, past the VibeSpace shim (data/bin first on a session's PATH) — the product's own resolver
@@ -131,7 +139,7 @@ try {
   const ob = await run(bx.env, [...pin, 'open', U('b')]);
   S1.open = { a: { ok: oa.ok, ms: oa.ms }, b: { ok: ob.ok, ms: ob.ms, out: ob.ok ? '' : P(ob.out).slice(0, 300) } };
   await sleep(500);
-  S1.daemons = { a: daemonsOf(KA).length, b: daemonsOf(KB).length, aPids: daemonsOf(KA), bPids: daemonsOf(KB) };
+  S1.daemons = ONLY ? { left: 'out — ONLY=windows walks no process of the machine (主开发 r7643)' } : { a: daemonsOf(KA).length, b: daemonsOf(KB).length, aPids: daemonsOf(KA), bPids: daemonsOf(KB) };
   S1.namespaces = { a: (ax.env.find((x) => /NAMESPACE/.test(x)) || '').replace(/^.*=/, ''), b: (bx.env.find((x) => /NAMESPACE/.test(x)) || '').replace(/^.*=/, '') };
   const list1 = (await getJson(cdpHttp + '/json/list')) || [];
   const tA = list1.find((t) => t.type === 'page' && /anim\?a/.test(t.url)), tB = list1.find((t) => t.type === 'page' && /anim\?b/.test(t.url));
@@ -140,6 +148,7 @@ try {
   S1.sameWindowToday = !!(S1.windowOfA && S1.windowOfB && S1.windowOfA.windowId === S1.windowOfB.windowId);
   report.steps.topology = S1; console.log('1 topology', JSON.stringify(S1));
 
+  if (!ONLY) { // ONLY=windows: step 2 does not run (its mediated twin counts daemons by walking the machine's processes)
   // ── 2. serialization (cooperative: one namespace) ──
   const ser = async (ex, ey) => {
     const w = run(ex, [...pin, 'wait', '5000']);
@@ -157,6 +166,8 @@ try {
   report.steps.serialization.mediatedOtherSession = await ser(mc.env, md.env);
   report.steps.serialization.mediatedDaemons = { c: daemonsOf(KC).length, d: daemonsOf(KD).length };
   console.log('2 serialization', JSON.stringify(report.steps.serialization));
+
+  } // step 2
 
   // ── 3. windows ──
   const S3 = {};
@@ -206,8 +217,23 @@ try {
   S3.aWindowNew = { ok: wn.ok, ms: wn.ms, out: P(wn.out).slice(0, 400), newPages: await Promise.all(fresh.map(async (t) => ({ url: P(t.url), window: await winOf(t.id) }))) };
   const agu = await run(ax.env, [...pin, 'get', 'url']);
   S3.aGetUrlAfterWindowNew = P(agu.out).slice(0, 120);
+  // row B-1202 (主开发 r7635 (1)): after the CLI's own `window new`, WHICH tab session A's own stream server names `active` — the
+  // live view and Take over follow that row (src/server/browser-stream.js, the `tabs` handler) — the new window's tab, or still the
+  // first; read 3.5 s on the daemon's stream, the same way step 4 reads session B's
+  const spA = await kk.streamPortFor(Ss.streamTargetFor({ browserKey: KA, set: kk.setFor(KA), profiles: kk.list().profiles }));
+  if (spA && spA.ok) {
+    const recA = { frame: 0, tabs: null };
+    const wsA = new WebSocket(`ws://127.0.0.1:${spA.port}`, { headers: { Origin: Ss.originHeaderFor(spA.port) } });
+    wsA.on('message', (d) => { let m; try { m = JSON.parse(String(d)); } catch { return; } if (m.type === 'frame') recA.frame++; else if (m.type === 'tabs') recA.tabs = (m.tabs || []).map((t) => ({ url: P(t.url), active: !!t.active, targetId: String(t.targetId || '').slice(0, 8) })); });
+    await new Promise((r) => wsA.once('open', r));
+    await sleep(3500);
+    wsA.close();
+    const newIds = fresh.map((t) => String(t.id).slice(0, 8)), act = (recA.tabs || []).find((t) => t.active) || null;
+    S3.aStreamAfterWindowNew = { fps: +(recA.frame / 3.5).toFixed(1), tabs: recA.tabs, newTabs: newIds, activeTab: act ? act.targetId : null, activeIsTheNewWindowsTab: !!act && newIds.includes(act.targetId) };
+  } else S3.aStreamAfterWindowNew = { error: spA ? spA.error || spA.code : 'no port' };
   report.steps.windows = S3; console.log('3 windows', JSON.stringify(S3, null, 1));
 
+  if (!ONLY) { // ONLY=windows: steps 4–7 do not run
   // ── 4. frames per window state ──
   async function frames(targetId, ms = 3000) {
     const pg = cdp(`${cdpHttp.replace(/^http/, 'ws')}/devtools/page/${targetId}`); await pg.opened;
@@ -377,6 +403,8 @@ try {
   if (W4) S7.focusFalseWindowTab = await clickProbe(W4);
   S7.g3created = !!(g3r.result && g3r.result.targetId);
   report.steps.input = S7; console.log('7 input', JSON.stringify(S7, null, 1));
+  } // steps 4–7
+  if (ONLY) report.only = ONLY;
   bs.close();
 } catch (e) {
   report.error = String(e && e.stack || e);
