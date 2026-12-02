@@ -1915,8 +1915,7 @@ function registerWsHandler(wss, ctx) {
               // after the join a hidden attach whose joined rebuild loaded the history is answered with it (hidden is read again)
               if (session._rebuildPromise) {
                 try { await session._rebuildPromise; } catch { }
-                if (ws.readyState !== WS_OPEN) break;
-                if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // gone, or ended meanwhile: the release's two answers
                 hidden = notShownAttach(data, session);
               }
               if (session.host && hosts && !session._historyLoaded && !hidden && (session.claudeSessionId || session.backendSessionId)) {
@@ -1985,9 +1984,10 @@ function registerWsHandler(wss, ctx) {
                   // STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild — one another page's hidden attach began
                   // while this read waited is joined first (rebuildHistory would hand this attach ITS promise and drop these records), then
                   // this attach rebuilds from its own records when the history is still not loaded
-                  for (let j = 0; session._rebuildPromise && j < 8; j++) { try { await session._rebuildPromise; } catch { } }
-                  if (ws.readyState !== WS_OPEN) break;
-                  if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                  if (session._rebuildPromise) {   // only when one is in flight: no step of this road changes otherwise
+                    for (let j = 0; session._rebuildPromise && j < 8; j++) { try { await session._rebuildPromise; } catch { } }
+                    if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                  }
                   if (!session._historyLoaded) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
@@ -2087,6 +2087,7 @@ function registerWsHandler(wss, ctx) {
               // can't provide it (init records are stdout-only), so freshly
               // resumed sessions had an empty mode until the first reply
               const chatStatus = sm.chatStatus() || {};
+              if (hidden) Object.defineProperty(chatStatus, 'fromRing', { value: true });   // r7927: a status read from the RING alone (not enumerable: never on the wire)
               if (!chatStatus.permissionMode && session._permissionMode) chatStatus.permissionMode = session._permissionMode;
               if (!chatStatus.effort && session._effort) chatStatus.effort = session._effort;
               // …and the PENDING pick separately (2.369.62): `effort` is what
@@ -2099,7 +2100,7 @@ function registerWsHandler(wss, ctx) {
               chatStatus.modelLocked = !!session._modelLocked;
               chatStatus.lockedModel = session._lockedModel || null;
               chatStatus.lockedContext = session._lockedContext || null;   // B-6c55: the person's context ask beside the target
-              if (!(hidden && !session._historyLoaded)) session._transcriptModel = chatStatus.lastAsked || chatStatus.model || null;   // r7927: never from a ring slab (the chip and the Lock's target keep what the hub held until a shown load)
+              if (!chatStatus.fromRing) session._transcriptModel = chatStatus.lastAsked || chatStatus.model || null;   // r7927: never from a ring slab (the chip and the Lock's target keep what the hub held until a shown load)
                 // the model the conversation would continue with — the record's LAST (round 11; else the attach's) — a Lock's target when nothing else is known (round 9)
               // THE MODEL FACTS (lane fable-52-cli-321 r4): the ask (the lock, else the pick, else the spawn model), the lock and the
               // served model, each numbered from the conversation's one counter — the chip shows these and nothing a client draws

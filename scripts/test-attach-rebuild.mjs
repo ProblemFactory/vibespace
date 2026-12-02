@@ -1015,10 +1015,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     };
     const seamOk = (pg) => [1, 2, 3].every((k) => pg.at(k).length === 1) && pg.at(1)[0] < pg.at(2)[0] && pg.at(2)[0] < pg.at(3)[0] && pg.twice.length === 0;
     const wshText = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-    const TOP = ['              if (session._rebuildPromise) {', '              if (false) {   // RED: no join at the top'];
+    const TOP = ['\n              if (session._rebuildPromise) {\n', '\n              if (false) {   // RED: no join at the top\n'];
     const LOOP = [['for (let j = 0; session._rebuildPromise && j < 8; j++)', 'for (let j = 0; false; j++)   /* RED: no join at the rebuild call */'], ['if (!session._historyLoaded) await rebuildHistory(session, data.sessionId, sm.raw(),', 'await rebuildHistory(session, data.sessionId, sm.raw(),']];
     const CAUSE = ['if (hidden && !session._historyNotLoaded) {', "if (hidden && session._historyNotLoaded !== 'not_shown') {   // RED: the ring rebuild over another page's cause"];
-    const MODEL = ['if (!(hidden && !session._historyLoaded)) session._transcriptModel =', 'session._transcriptModel =   /* RED: the ring writes the model */'];
+    const MODEL = ['if (!chatStatus.fromRing) session._transcriptModel =', 'session._transcriptModel =   /* RED: the ring writes the model */'];
     const a3f = copy('stage-b-a3f787d25', [TOP, ...LOOP, CAUSE, MODEL]), noTop = copy('stage-b-no-top-join', [TOP]), noLoop = copy('stage-b-no-call-join', LOOP);
 
     // M1 — TWO PAGES: page C's window off-screen (its ring rebuild, not_shown); page A SHOWS it (a full rebuild, HELD in the chain); page
