@@ -6,7 +6,7 @@
 // thread or a person there. PURE functions, every branch a leg, the pre-fix / base
 // rule as the negative control. 2.369.343 (lane vault-slow-load — inc-mvk5jyv3 «保险库操作好像加载时间有点长» carried no
 // timing at all) the page's last 20 requests: fetchTimingOf + the ring the incident snapshot carries.
-import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { selfGapIsFreeze, jankStormVerdict, paintGapKind } from '../src/lib/telemetry-client.js';
 import * as tc from '../src/lib/telemetry-client.js';
 import fs from 'node:fs';
@@ -197,9 +197,11 @@ console.log(JSON.stringify(out));`;
     // MUTANTS — each RED by name: a stall opened after ONE held tick (the tick a task delayed); the first form's «time since the
     // last answer», asked at every tick
     const M1 = TSRC.replace('if (tickGap < 1500 && !mainHeld(prevTick, tickNow)) heldTicks++;', 'if (tickGap < 1500) heldTicks++;');
-    const M2 = TSRC.replace('let probeAt = 0, undeliveredSince = 0, heldTicks = 0, probeGap = null;', 'let probeAt = 0, undeliveredSince = 0, heldTicks = 0, probeGap = null, lastAnswer = Date.now();')
-      .replace('const now = Date.now(), lat = now - probeAt; probeAt = 0; heldTicks = 0;', 'const now = Date.now(), lat = now - probeAt; probeAt = 0; heldTicks = 0; lastAnswer = now;')
-      .replace('    flushProbeGap();\n    if (!probeAt) { probe(); return; }', '    flushProbeGap();\n    if (tickNow - lastAnswer > 2000 && !stallStart) stallStart = lastAnswer;\n    if (!probeAt) { probe(); return; }');
+    // r7482 (lane bl-tests-a, the anchor census's find at 2.369.428): M2 BUILT WHOLE from the one edit that is still the defect —
+    // the product itself now declares lastAnswer (its probe state) and stamps it at each answer, so the first form's two other edits
+    // had nothing left to add (one anchor stood no longer, the other doubled the product's own line); its third edit, a stall opened
+    // from the time since the last answer at every tick, IS the first form: applied exactly once (anchored() fails by name)
+    const M2 = anchored(TSRC, '    flushProbeGap();\n    if (!probeAt) { probe(); return; }', '    flushProbeGap();\n    if (tickNow - lastAnswer > 2000 && !stallStart) stallStart = lastAnswer;\n    if (!probeAt) { probe(); return; }', 'M2: the first form, a stall from the time since the last answer');
     const m1 = M1 !== TSRC ? sim(copy('m1', M1), 'storm', 1200) : null, m2 = M2 !== TSRC ? sim(copy('m2', M2), 'task', 1500) : null;
     ok(!!m1 && (m1.comp + m1.ring) > 0 && !!m2 && m2.comp > 0, `CONTROLS: a held tick that does not ask whether the page's own long frames held it ⇒ ${m1 && m1.ring} of 10 storms written as a compositor stall (ring lines, ${m1 && m1.comp} incidents); the first form's time since the last answer ⇒ ${m2 && m2.comp} of 50 of 1 500 ms — both RED`, { m1, m2 });
     if (process.env.VS_STALL_SIM_KEEP) console.log('    (sim kept in ' + dir + ')'); else try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }

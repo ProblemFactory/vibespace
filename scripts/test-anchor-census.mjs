@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// THE ANCHOR CENSUS (lane bl-tests-a, 主开发 r7466) — FAST, PURE, in-process: no suite is run and no copy is written. For every suite
+// under scripts/, every copy-edit whose anchor and product file resolve to literals is judged STATICALLY against the tree's product
+// text (scripts/anchor-census.mjs): the anchor must stand as many times as the call means — once, unless its mode says otherwise — and
+// a chain of edits on one source is judged in its order, on the text the earlier literal edits leave. EACH MISS IS ITS OWN RED BY
+// NAME (the suite, its line, the product file, the anchor's first sixty characters, found N times). What it cannot read is COUNTED
+// by family and printed, never silent. WHY: the 2.369.429 candidate's first hosted run read seven heavy suites red because a unit had
+// changed a product line another lane's heavy suite pins by text; four were plain anchors of this form, and each would have been red
+// in any lane's fast gate had something judged the anchors without running the suites.
+//  ① ITS OWN CONTROLS — a fixture suite over fixture products, in memory: an anchor MOVED (found 0), one standing TWICE (found 2), a
+//     CHAIN whose second anchor the first edit removes (found 0 after it) — each red by name; an anchor that stands once, a 'first'
+//     mode, a const anchor in a bare replace on a data/bin text — judged, no miss; a closure helper — said at the CALL's line; a
+//     computed anchor, a RegExp anchor, a non-product source — each counted in its family.
+//  ② THE TREE — every suite, every literal anchor: one red a miss, the counts of what it read and could not, its own time.
+import './scratch.mjs';   // test-architecture §113 PICK C: every suite takes the scratch import first
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { performance } from 'node:perf_hooks';
+import os from 'node:os';
+import { Worker } from 'node:worker_threads';
+import { checker } from './lib/check.mjs';
+import { censusOf, UNREAD } from './anchor-census.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const t0 = performance.now();
+
+console.log("① the census's own controls — a fixture suite over fixture products, in memory");
+{
+  const PRODUCTS = { 'src/fx.js': 'const a = 1;\nconst b = 2;\nreturn b;\nreturn b;\n', 'data/bin/fx': '#!/bin/sh\necho one\n' };
+  const LINES = [
+    "import fs from 'node:fs';",
+    "import path from 'node:path';",
+    "import { fileURLToPath } from 'node:url';",
+    "import { anchored } from './scratch.mjs';",
+    "const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');",
+    "const SRC = fs.readFileSync(path.join(REPO, 'src/fx.js'), 'utf8');",
+    "function editAnchor(text, from, to, file, mode = 'one') { const t = String(text); return mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to); }",
+    "const good = editAnchor(SRC, 'const a = 1;', 'const a = 9;', 'src/fx.js');",
+    "const moved = editAnchor(SRC, 'const c = 3;', 'x', 'src/fx.js');",
+    "const twice = editAnchor(SRC, 'return b;', 'return 0;', 'src/fx.js');",
+    "const chain = anchored(anchored(SRC, 'const b = 2;', 'const b = 5;', 'one'), 'const b = 2;', 'y', 'two');",
+    "const first = editAnchor(SRC, 'return b;', 'return 1;', 'src/fx.js', 'first');",
+    "const mut = (from, to) => SRC.replace(from, to);",
+    "const viaHelper = mut('const zz = 0;', 'q');",
+    "const ANCH = 'echo one';",
+    "const bin = fs.readFileSync(path.join(REPO, 'data/bin/fx'), 'utf8').replace(ANCH, 'echo two');",
+    "const computed = editAnchor(SRC, ['const a', ' = 1;'].join(''), 'x', 'src/fx.js');",
+    "const re = editAnchor(SRC, /const \\w+/, 'x', 'src/fx.js');",
+    "const scratchCopy = editAnchor(fs.readFileSync(process.env.X, 'utf8'), 'a', 'b', 'copy');",
+    "const guarded = SRC.includes('const q = 7;') ? SRC.replace('const q = 7;', 'x') : null;",
+    "const bareTwice = SRC.replace('return b;', 'return 2;');",
+  ];
+  const at = (needle) => LINES.findIndex((l) => l.startsWith(needle)) + 1;
+  const r = censusOf('scripts/test-fixture-anchors.mjs', LINES.join('\n'), { readProduct: (rel) => PRODUCTS[rel] ?? null });
+  const missAt = (line) => r.misses.filter((m) => m.line === line);
+  const said = (m) => `«ANCHOR (${m.product}) at ${m.suite}:${m.line}: ${m.anchor} — found ${m.found} times, ${m.meant} meant»`;
+  const mv = missAt(at('const moved')), tw = missAt(at('const twice')), ch = missAt(at('const chain')), vh = missAt(at('const viaHelper'));
+  ok(mv.length === 1 && mv[0].found === 0 && mv[0].meant === 'once' && mv[0].product === 'src/fx.js' && mv[0].anchor.includes('const c = 3;'), `① CONTROL — an anchor MOVED is red by name: ${mv.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  ok(tw.length === 1 && tw[0].found === 2 && tw[0].meant === 'once', `① CONTROL — an anchor standing TWICE is red by name: ${tw.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  ok(ch.length === 1 && ch[0].found === 0 && ch[0].anchor.includes('const b = 2;'), `① CONTROL — a CHAIN whose second anchor the first edit removes is red by name, judged on the text the first leaves: ${ch.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  ok(vh.length === 1 && vh[0].found === 0, `① a closure helper's anchor is judged at the CALL that hands it (line ${at('const viaHelper')}, not the helper's own line ${at('const mut')}): ${vh.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  ok(!missAt(at('const good')).length && !missAt(at('const first')).length && !missAt(at('const bin')).length && !missAt(at('const bareTwice')).length && r.judged === 9,
+    `① an anchor that stands once, a 'first' mode, a const anchor in a bare replace on a data/bin text, a bare .replace whose anchor stands twice (it cuts the first: at least once): judged, no miss — ${r.judged} judged of the fixture's 9, ${r.misses.length} misses (the three controls and the helper's)`, r);
+  const famAt = (fam, line) => (r.unread[fam] || []).some((x) => x.line === line);
+  ok(famAt('anchor', at('const computed')) && famAt('regexp', at('const re')) && famAt('source', at('const scratchCopy')) && famAt('guarded', at('const guarded')) && !missAt(at('const guarded')).length,
+    `① what it cannot read is COUNTED by family: a computed anchor (${UNREAD.anchor.slice(0, 40)}…), a RegExp anchor, a source not read from the tree's product files, and an edit under a test of its own anchor (guarded: never a miss)`, r.unread);
+}
+
+console.log('② the tree — every literal anchor of every suite under scripts/, against the product file it edits');
+// the suites read in WORKER THREADS of this one process (one slice each: the tree's ~1 400 parses are most of the time), summed here
+const SUITES = fs.readdirSync(path.join(REPO, 'scripts')).filter((n) => /^test-.*\.mjs$/.test(n) && n !== 'test-anchor-census.mjs').sort();
+const N = Math.max(1, Math.min(4, typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length));
+const slices = Array.from({ length: N }, (_, k) => SUITES.filter((_, i) => i % N === k));
+const WORKER = "const { parentPort, workerData: d } = require('worker_threads'); import(d.mod).then((m) => parentPort.postMessage({ ok: true, r: m.treeCensus(d.repo, d.names) }), (e) => parentPort.postMessage({ ok: false, error: String((e && e.stack) || e).slice(0, 600) }));";
+const parts = await Promise.all(slices.map((names) => new Promise((res) => {
+  const w = new Worker(WORKER, { eval: true, workerData: { mod: pathToFileURL(path.join(REPO, 'scripts/anchor-census.mjs')).href, repo: REPO, names } });
+  w.once('message', (m) => { res(m); w.terminate(); });
+  w.once('error', (e) => res({ ok: false, error: String((e && e.stack) || e).slice(0, 600) }));
+})));
+for (const [k, m] of parts.entries()) ok(m.ok === true, `② the census's worker ${k + 1} of ${N} read its slice (${slices[k].length} suites)`, m.ok ? undefined : m.error);
+let judged = 0, read = 0, msParse = 0, msWalk = 0, products = 0;
+const misses = [], unread = {}, skips = [];
+for (const m of parts) {
+  if (!m.ok) continue;
+  const r = m.r;
+  judged += r.judged; read += r.read; msParse += r.msParse; msWalk += r.msWalk; products = Math.max(products, r.products); misses.push(...r.misses); skips.push(...r.skips);
+  for (const [fam, u] of Object.entries(r.unread)) { const a = (unread[fam] = unread[fam] || { count: 0, suites: new Set(), examples: [] }); a.count += u.count; u.suites.forEach((x) => a.suites.add(x)); for (const e of u.examples) if (a.examples.length < 3) a.examples.push(e); }
+}
+misses.sort((a, b) => (a.suite < b.suite ? -1 : a.suite > b.suite ? 1 : a.line - b.line));
+// THE HELD MISSES (scripts/fixtures/anchor-census-held.json): an anchor a suite keeps absent ON PURPOSE, with its reason — printed,
+// never red; an entry that no longer misses is red (the list only falls)
+const HELD = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/anchor-census-held.json'), 'utf8')).held;
+const isHeld = (m) => HELD.find((h) => h.suite === m.suite && h.anchor === m.full);
+const open = misses.filter((m) => !isHeld(m)), held = misses.filter(isHeld);
+for (const m of open) ok(false, `ANCHOR (${m.product}) at ${m.suite}:${m.line} (${m.family}): ${m.anchor} — found ${m.found} times, ${m.meant} meant`);
+for (const m of held) console.log(`  HELD (absent on purpose — ${isHeld(m).why}): ${m.suite}:${m.line} ${m.anchor}`);
+const stale = HELD.filter((h) => !misses.some((m) => m.suite === h.suite && m.full === h.anchor));
+ok(!stale.length, `② every held entry still names a miss (the held list only falls): ${HELD.length} held, ${stale.length} no longer missing`, stale);
+const notRead = Object.values(unread).reduce((k, u) => k + u.count, 0);
+ok(judged > 0 && open.length === 0, `② the tree: ${judged} literal anchor(s) judged in ${read} of ${SUITES.length} suites — each stands as its call means (${open.length} miss(es), each its own red above; ${held.length} held on purpose); ${notRead} call(s) it cannot read, counted below`);
+console.log("  WHAT IT CANNOT READ — counted by family, never silent (the debt a suite's own edit leaves this census):");
+for (const [fam, why] of Object.entries(UNREAD)) {
+  const u = unread[fam];
+  if (!u || !u.count) continue;
+  console.log(`    ${fam}: ${u.count} call(s) in ${u.suites.size} suite(s) — ${why}; e.g. ${u.examples.map((x) => `${x.suite}:${x.line}${x.why ? ` (${x.why})` : ''}`).join(', ')}`);
+}
+// 主开发 r7482 (4): the guarded edits that do not apply today — a control that builds less than it says when nothing says so: LISTED,
+// never red. No printed line here says the launcher's skip word: a row that led with it would count as this suite's own skip
+skips.sort((a, b) => (a.suite < b.suite ? -1 : a.suite > b.suite ? 1 : a.line - b.line));
+console.log(`  GUARDED EDITS THAT DO NOT APPLY TODAY — ${skips.length} of the ${(unread.guarded && unread.guarded.count) || 0} guarded (listed, never red; the same class as a stale anchor when the suite says nothing of it):`);
+for (const x of skips) console.log(`    NOT APPLIED ${x.suite}:${x.line} (${x.product}, ${x.family}): ${x.anchor} — ${x.why}`);
+console.log(`  the census's own time: ${Math.round(performance.now() - t0)} ms on ${N} worker thread(s) (${read} suites read, ${products} product files in the largest slice; the parse ${msParse} ms and the walk ${msWalk} ms summed over the workers)`);
+report();

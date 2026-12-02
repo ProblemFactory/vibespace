@@ -389,10 +389,15 @@ console.log('\nB-76dc every surface asks fieldWhole; the ask filer cuts nothing 
     every: [row, iw].every((src) => [...src.matchAll(/wordsHtml\(([^)]*)\)/g)].filter((m) => /\b(words|detail|src)\b/.test(m[1])).every((m) => /whole/.test(m[1]))),
   });
   const sv = surfaces(ROWS, IWS, VPB);
-  ok(verdictOf(Object.values(sv).every(Boolean)), 'B-76dc: the tray row, the vault paste row, the For-you window\'s pane and the paste dialog each draw an item\'s stored field with fieldWhole\'s answer — no wordsHtml of an item\'s words without `whole`', sv);
-  ok(!Object.values(surfaces(ROWS, IWS.replace("wordsInto(c.detail, v.detail, fieldWhole(it, 'detail', v.detail))", 'wordsInto(c.detail, v.detail)').replace('el.innerHTML = wordsHtml(src, { whole });', 'el.innerHTML = wordsHtml(src);'), VPB)).every(Boolean)   // stale-pins: kept (the train tip's shape, planted)
-    && !Object.values(surfaces(ROWS.replace("wordsHtml(detail || '', { whole: fieldWhole(i, 'detail', detail) })", "wordsHtml(detail || '')"), IWS, VPB)).every(Boolean)   // stale-pins: kept (the train tip's shape, planted)
-    && !Object.values(surfaces(ROWS, IWS, VPB.replace(", whole: fieldWhole(item, 'detail', detail) })", ' })'))).every(Boolean), 'B-76dc RED controls: the train tip\'s pane, its vault paste row, its paste dialog (no whole) are each refused');   // stale-pins: kept (the train tip's shapes, planted)
+  ok(Object.values(sv).every(Boolean), 'B-76dc: the tray row, the vault paste row, the For-you window\'s pane and the paste dialog each draw an item\'s stored field with fieldWhole\'s answer — no wordsHtml of an item\'s words without `whole`', sv);
+  // each edit by its named anchor (a red row if it stands other than once). The pane's detail edit anchors on the whole-field
+  // argument alone, which stands once with or without the call's plainOf(it) (its form from 2.369.429, where the whole call's
+  // anchor stood 0 times and the copy kept its whole silently); false is the argument's default, so the copy is the train
+  // tip's shape, and that edit alone is refused too (the pane's law must not lean on the wordsInto edit beside it)
+  ok(!Object.values(surfaces(ROWS, editAnchor(editAnchor(IWS, "fieldWhole(it, 'detail', v.detail)", 'false', 'src/lib/inbox-window.js'), 'el.innerHTML = wordsHtml(src, { whole });', 'el.innerHTML = wordsHtml(src);', 'src/lib/inbox-window.js'), VPB)).every(Boolean)   // stale-pins: kept (the train tip's shape, planted)
+    && !surfaces(ROWS, editAnchor(IWS, "fieldWhole(it, 'detail', v.detail)", 'false', 'src/lib/inbox-window.js'), VPB).pane
+    && !Object.values(surfaces(editAnchor(ROWS, "wordsHtml(detail || '', { whole: fieldWhole(i, 'detail', detail) })", "wordsHtml(detail || '')", 'src/lib/user-todos-row.js'), IWS, VPB)).every(Boolean)   // stale-pins: kept (the train tip's shape, planted)
+    && !Object.values(surfaces(ROWS, IWS, editAnchor(VPB, ", whole: fieldWhole(item, 'detail', detail) })", ' })', 'src/lib/vault-paste-box.js'))).every(Boolean), 'B-76dc RED controls: the train tip\'s pane, its pane\'s detail alone, its vault paste row, its paste dialog (no whole) are each refused');   // stale-pins: kept (the train tip's shapes, planted)
   // THE ASK FILER CUTS NOTHING ITSELF (its code, comments stripped): no «…» literal and no … escape — the store's clip at its caps
   // (src/user-todos.js TEXT_MAX / DETAIL_MAX) is the only cut an ask's field can carry, which is what the whole reading trusts
   const codeOnly = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');

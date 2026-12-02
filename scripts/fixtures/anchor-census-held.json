@@ -1,0 +1,7 @@
+{
+  "about": "THE ANCHOR CENSUS's held misses (scripts/test-anchor-census.mjs, lane bl-tests-a, 主开发 r7466): an anchor a suite keeps absent ON PURPOSE, each with its reason. A miss here is printed, never red; an entry that no longer misses is RED (the list only falls). A stale control is never held here: it is a red by name until its suite is cured.",
+  "held": [
+    { "suite": "scripts/test-suite-files-parse.mjs", "anchor": "a line no file has", "why": "its own «control built nothing» leg: a mutant copy byte-identical to its file must throw, so the anchor is absent on purpose" },
+    { "suite": "scripts/test-browser-prompts.mjs", "anchor": "const PERSON_SIGNIN_HOOK = false;", "why": "the B-b56d OUT block's anchor (its own «stale-pins: kept» note): that block runs only with the switch OFF, and the product ships it ON" }
+  ]
+}

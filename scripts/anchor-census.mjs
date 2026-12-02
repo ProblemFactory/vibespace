@@ -1,0 +1,376 @@
+// THE ANCHOR CENSUS (lane bl-tests-a, 主开发 r7466) — PURE: reads a suite's TEXT and judges, without running it and without writing a
+// copy, every copy-edit whose anchor and product file it can resolve to literals: the anchor must stand in the tree's product text as
+// many times as the call means (once, unless its mode says otherwise), and a chain of edits on one source is judged in its order, each
+// on the text the earlier literal edits leave. WHY: the 2.369.429 candidate's first hosted run read seven heavy suites red because a
+// unit changed a product line another lane's suite pins by text, and four of them were plain anchors of the copy-edit form — each
+// would have been red in any lane's fast gate had something judged the anchors. What it cannot read is COUNTED by family, never
+// silent. The structural censuses (scripts/mutant-copy.mjs unanchoredEdits / anchorHelpers: a helper fails BY NAME when its anchor
+// moves) stay theirs; this one reads the VALUE: does the anchor stand today.
+// THE FORMS IT READS: scripts/scratch.mjs anchored(src, anchor, to, name, { count }) (count n exactly, 'any' = at least once); a
+// suite's own editAnchor(text, from, to, file, mode = 'one') ('one' exactly once; 'first' / 'all' / 'join' at least once); any other
+// function of a suite whose edit's anchor is its own parameter (a closure over a product text — «mut(from, to, tag)» — or a path
+// parameter read inside — «patched(rel, from, to, tag)», «mutant(rel, from, to)»: judged at each call, once); a bare
+// .replace(a, b) (once) / .replaceAll(a, b) / .split(a).join(b) (at least once) on a product text; the composite engine text of
+// scripts/channels-engine-src.mjs engineSource(repo). A SOURCE is a product file (src/, server.js, data/bin/, public/) read from the
+// tree by a path the census resolves: a literal, path.join / path.resolve of the repo root and literals, a template of them, a
+// new URL('../src/…', import.meta.url), a const holding one, or a suite's own one-line reader of such a path.
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { engineSource } from './channels-engine-src.mjs';
+
+const req = createRequire(import.meta.url);
+const acorn = req('acorn');
+export const PRODUCT = /^(?:src\/|server\.js$|data\/bin\/|public\/)/;
+export const UNREAD = Object.freeze({
+  anchor: 'a computed anchor (a variable not bound to a literal, a template with a value, a concatenation of values, a member)',
+  regexp: 'a RegExp anchor (its matches are a pattern\'s, not a text the census counts)',
+  source: 'a source that is not a product file read from the tree (a scratch copy, a computed path, a map, a parameter)',
+  replacement: 'an edit after a computed replacement in its chain (the text it edits cannot be known)',
+  count: 'a computed count or mode',
+  guarded: 'an edit under a test of its own anchor (the suite asks whether it stands before it edits: an absence is its own road)',
+  parse: 'a suite that does not parse',
+  error: 'a census error inside one suite (said with its message)',
+});
+const OPTS = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true });
+export function parseSuite(src) { for (const t of ['module', 'script']) { try { return acorn.parse(src, OPTS(t)); } catch { } } return null; }
+
+const FN = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const PARAM = Object.freeze({ t: 'param' });
+const str = (s) => ({ t: 'str', s });
+const isStr = (v) => !!v && v.t === 'str';
+const countOf = (s, a) => { let n = 0; for (let i = s.indexOf(a); i !== -1; i = s.indexOf(a, i + a.length)) n++; return n; };
+/** a text value's content, its pending edits applied once (an edit's result is built only when a later edit reads it) */
+const textS = (v) => { if (v.ops && v.ops.length && v.s != null) { let t = v.s; try { for (const [op, a, b] of v.ops) t = op(t, a, b); } catch { t = null; } v.s = t; v.ops = []; } return v.s; };
+const normRel = (p) => { const n = path.posix.normalize(String(p).replace(/^\.\//, '')); return n === '.' ? '' : n.startsWith('../') || n === '..' ? null : n.replace(/\/$/, ''); };
+class Scope {
+  constructor(parent) { this.vars = new Map(); this.parent = parent || null; }
+  get(n) { for (let s = this; s; s = s.parent) if (s.vars.has(n)) return s.vars.get(n); return undefined; }
+  set(n, v) { for (let s = this; s; s = s.parent) if (s.vars.has(n)) { s.vars.set(n, v); return; } }
+  declare(n, v) { this.vars.set(n, v); }
+}
+/** the names a binding pattern declares */
+const namesOf = (p, out = []) => { if (!p) return out; if (p.type === 'Identifier') out.push(p.name); else if (p.type === 'AssignmentPattern') namesOf(p.left, out); else if (p.type === 'RestElement') namesOf(p.argument, out); else if (p.type === 'ObjectPattern') for (const q of p.properties) namesOf(q.type === 'RestElement' ? q.argument : q.value, out); else if (p.type === 'ArrayPattern') for (const q of p.elements) namesOf(q, out); return out; };
+const paramNames = (fn) => fn.params.map((p) => (p.type === 'AssignmentPattern' ? p.left : p)).map((p) => (p && p.type === 'Identifier' ? p.name : null));
+
+/** ONE suite's census. `file` = its repo path (named in every row); `readProduct(rel)` → the tree's text or null; `engineText()` → the
+ *  composite engine text. → { judged, misses: [{ suite, line, product, anchor, found, meant }], unread: { family: [{ line, why }] } } */
+export function censusOf(file, src, { readProduct, engineText = () => null }) {
+  const out = { judged: 0, misses: [], unread: {}, skips: [], ms: { parse: 0, walk: 0 } };
+  const tParse = Date.now();
+  const unread = (family, node, why = '') => { (out.unread[family] = out.unread[family] || []).push({ line: lineOf(node), why }); };
+  const ast = parseSuite(src);
+  out.ms.parse = Date.now() - tParse;
+  const starts = [0]; for (let i = 0; i < src.length; i++) if (src.charCodeAt(i) === 10) starts.push(i + 1);
+  function lineOf(node) { const pos = node ? node.start : 0; let lo = 0, hi = starts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (starts[m] <= pos) lo = m; else hi = m - 1; } return lo + 1; }
+  if (!ast) { unread('parse', null, 'acorn could not parse it as a module or a script'); return out; }
+  const self = `scripts/${path.posix.basename(file)}`;
+  const products = new Map();
+  const product = (rel) => { if (!products.has(rel)) products.set(rel, readProduct(rel)); return products.get(rel); };
+  const walked = new Set(), cache = new Map();
+
+  // ── values: { t: 'str' | 'path' | 'text' | 'fn' | 'anchored' | 'engine' | 're' | 'meta' }, PARAM, or undefined (not known) ──
+  const asPath = (v) => (v && v.t === 'path' ? v.p : isStr(v) ? normRel(v.s) : null);
+  const joinPaths = (vals) => {
+    const parts = [];
+    for (const v of vals) { if (v && v.t === 'path') parts.push(v.p); else if (isStr(v)) parts.push(v.s); else return undefined; }
+    if (!vals.length || !(vals[0] && vals[0].t === 'path')) return undefined;   // the first must be a known folder of the tree
+    const p = normRel(path.posix.join(...parts.map((x) => (x === '' ? '.' : x))));
+    return p == null ? undefined : { t: 'path', p };
+  };
+  const textOf = (rel, label) => {
+    if (!rel || !PRODUCT.test(rel)) return undefined;
+    const s = product(rel);
+    return { t: 'text', s: s == null ? null : String(s), file: label || rel, missing: s == null };
+  };
+  /** the literal anchors a test asks about — `x.includes('a')`, `x.indexOf('a')`, `x.split('a')` — which guard what follows it */
+  const guardsOf = (test, scope) => {
+    const out = new Set();
+    const go = (n) => { if (!n || typeof n.type !== 'string' || FN.has(n.type)) return; if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && /^(?:includes|indexOf|split|lastIndexOf)$/.test(n.callee.property.name || '') && n.arguments[0]) { const v = ev(n.arguments[0], scope, { silent: true }); if (isStr(v)) out.add(v.s); } for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach(go); else if (c && typeof c.type === 'string') go(c); } };
+    go(test); return out;
+  };
+  const withGuards = (ctx, test, scope) => { const g = guardsOf(test, scope); if (!g.size) return ctx; return { ...ctx, guards: new Set([...(ctx.guards || []), ...g]) }; };
+  const calleeName = (c) => (c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' ? c.property.name : null);
+
+  function ev(node, scope, ctx) {
+    if (!node) return undefined;
+    const keep = !ctx.silent && !ctx.attribute;   // a helper's body read for ONE call is that call's: never kept for the next
+    if (keep && cache.has(node)) return cache.get(node);
+    const v = evRaw(node, scope, ctx);
+    if (keep) cache.set(node, v);
+    return v;
+  }
+  function evRaw(node, scope, ctx) {
+    switch (node.type) {
+      case 'Literal': return node.regex ? { t: 're' } : typeof node.value === 'string' ? str(node.value) : undefined;
+      case 'TemplateLiteral': {
+        if (!node.expressions.length) return str(node.quasis.map((q) => q.value.cooked).join(''));
+        const vals = node.expressions.map((e) => ev(e, scope, ctx));
+        if (vals.every(isStr)) return str(node.quasis.map((q, i) => q.value.cooked + (i < vals.length ? vals[i].s : '')).join(''));
+        if (vals[0] && vals[0].t === 'path' && node.quasis[0].value.cooked === '' && vals.slice(1).every(isStr)) {   // `${REPO}/src/x.js`
+          const rest = node.quasis.slice(1).map((q, i) => q.value.cooked + (i + 1 < vals.length ? vals[i + 1].s : '')).join('');
+          const p = normRel(path.posix.join(vals[0].p || '.', rest)); return p == null ? undefined : { t: 'path', p };
+        }
+        return undefined;
+      }
+      case 'BinaryExpression': {
+        const l = ev(node.left, scope, ctx), r = ev(node.right, scope, ctx);
+        if (node.operator === '+' && isStr(l) && isStr(r)) return str(l.s + r.s);
+        if (/^[!=]==?$/.test(node.operator) && isStr(l) && isStr(r)) return { t: 'bool', b: (l.s === r.s) === (node.operator[0] === '=') };   // a choice by a known word
+        return undefined;
+      }
+      case 'UnaryExpression': { const a = ev(node.argument, scope, ctx); return node.operator === '!' && a && a.t === 'bool' ? { t: 'bool', b: !a.b } : undefined; }
+      case 'Identifier': return node.name === '__dirname' ? { t: 'path', p: 'scripts' } : scope.get(node.name);
+      case 'MetaProperty': return node.meta.name === 'import' && node.property.name === 'meta' ? { t: 'importMeta' } : undefined;
+      case 'MemberExpression': {
+        const o = ev(node.object, scope, ctx);
+        if (o && o.t === 'importMeta' && !node.computed && node.property.name === 'url') return { t: 'meta' };
+        if (o && o.t === 'path' && !node.computed && (node.property.name === 'pathname' || node.property.name === 'href')) return o;   // a URL of the tree's: its path
+        if (!node.computed) return undefined;
+        ev(node.property, scope, ctx); return undefined;
+      }
+      case 'AwaitExpression': case 'ParenthesizedExpression': return ev(node.argument || node.expression, scope, ctx);
+      case 'NewExpression': {
+        const args = node.arguments.map((a) => ev(a, scope, ctx));
+        if (calleeName(node.callee) === 'URL' && isStr(args[0]) && args[1] && args[1].t === 'meta') { const p = normRel(path.posix.join('scripts', args[0].s)); return p == null ? undefined : { t: 'path', p }; }
+        if (calleeName(node.callee) === 'URL' && args.length === 1 && args[0] && args[0].t === 'meta') return { t: 'path', p: self };
+        return undefined;
+      }
+      case 'FunctionExpression': case 'ArrowFunctionExpression': { walkFn(node, scope, ctx); return { t: 'fn', node, scope }; }
+      case 'AssignmentExpression': {
+        const v = ev(node.right, scope, ctx);
+        if (node.operator === '=' && node.left.type === 'Identifier') scope.set(node.left.name, v); else ev(node.left, scope, ctx);
+        return v;
+      }
+      case 'CallExpression': return call(node, scope, ctx);
+      case 'LogicalExpression': {
+        const l = ev(node.left, scope, ctx);
+        if (node.operator === '&&') return ev(node.right, scope, withGuards(ctx, node.left, scope));
+        const r = ev(node.right, scope, ctx);
+        if (l !== undefined) return l;
+        // a fallback is the value only when the left is an environment word the census cannot read (the root's `process.env.REPO ||`);
+        // a computed left (`lines.find(…) || ''`) makes the whole value computed — its fallback is never the anchor
+        return node.left.type === 'MemberExpression' && /^process\.env\b/.test(src.slice(node.left.start, node.left.end)) ? r : undefined;
+      }
+      case 'ConditionalExpression': {
+        const t = ev(node.test, scope, ctx);
+        const a = ev(node.consequent, scope, withGuards(ctx, node.test, scope));
+        const b = ev(node.alternate, scope, ctx);
+        if (t && t.t === 'bool') return t.b ? a : b;   // a choice the census can make (a known word compared)
+        const nothing = (n) => !n || (n.type === 'Literal' && n.value == null) || (n.type === 'Identifier' && n.name === 'undefined');
+        return nothing(node.alternate) ? a : undefined;   // `cond ? copy : null`: the copy; any other choice: not known
+      }
+      default: {   // anything else: every child read, so an edit nested anywhere is still judged
+        for (const k in node) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = node[k]; if (Array.isArray(c)) c.forEach((x) => x && typeof x.type === 'string' && ev(x, scope, ctx)); else if (c && typeof c.type === 'string') ev(c, scope, ctx); }
+        return undefined;
+      }
+    }
+  }
+
+  /** judge one edit: `src` the text value, `anchorV` / `toV` values, `meant` 1 | n | 'atLeast', `op` how the edit is applied */
+  function judge(at, ctx, srcV, anchorV, toV, meant, op, family) {
+    if (anchorV === PARAM || srcV === PARAM) return undefined;   // a helper's own body: its callers are judged
+    if (ctx.silent) return undefined;
+    at = ctx.attribute || at;   // a helper's edit is said at the CALL that handed it its anchor
+    if (anchorV && anchorV.t === 're') { unread('regexp', at, family); return undefined; }
+    if (!isStr(anchorV)) { unread('anchor', at, family); return undefined; }
+    if (!srcV || srcV.t !== 'text') { unread('source', at, family); return undefined; }
+    const base = srcV.missing ? null : textS(srcV);
+    // a guarded edit that does not apply today (its branch's guard, or its own anchor, does not stand): listed — the same class as a stale anchor
+    // when nothing says the skip (a control that builds less than it says)
+    const skip = (why) => out.skips.push({ line: lineOf(at), product: srcV.file, anchor: JSON.stringify(anchorV.s).slice(0, 62), family, why });
+    if (ctx.guards && base != null && [...ctx.guards].some((g) => g !== anchorV.s && countOf(base, g) === 0)) { unread('guarded', at, `${family} — a branch whose guard does not stand`); skip('its branch\'s guard does not stand'); return { t: 'text', s: null, file: srcV.file }; }
+    if (ctx.guards && ctx.guards.has(anchorV.s)) {   // the suite asks first: counted, and its edit still read for the chain after it
+      unread('guarded', at, family);
+      if (base != null && countOf(base, anchorV.s) === 0) skip('its own anchor does not stand');
+      return base != null && isStr(toV) ? { t: 'text', s: base, ops: [[op, anchorV.s, toV.s]], file: srcV.file } : { t: 'text', s: null, file: srcV.file };
+    }
+    if (base == null && !srcV.missing) { unread('replacement', at, `${family} on ${srcV.file}`); return undefined; }
+    if (meant === undefined) { unread('count', at, family); return undefined; }
+    out.judged++;
+    const a = anchorV.s, found = srcV.missing || a === '' ? 0 : countOf(base, a);
+    const ok = meant === 'atLeast' ? found >= 1 : found === meant;
+    if (!ok) out.misses.push({ suite: file, line: lineOf(at), product: srcV.file + (srcV.missing ? ' (the file is gone)' : ''), anchor: JSON.stringify(a).slice(0, 62), full: a, found, meant: meant === 'atLeast' ? 'at least once' : meant === 1 ? 'once' : `${meant} times`, family });
+    if (!isStr(toV) || srcV.missing) return { t: 'text', s: null, file: srcV.file };
+    return { t: 'text', s: base, ops: [[op, a, toV.s]], file: srcV.file };   // built only when a later edit reads it
+  }
+  const ONCE = (t, a, b) => t.replace(a, b), ALL = (t, a, b) => t.replaceAll(a, b), JOIN = (t, a, b) => t.split(a).join(b), LIT_ONCE = (t, a, b) => t.replace(a, () => b), LIT_ALL = (t, a, b) => t.replaceAll(a, () => b);
+
+  function call(node, scope, ctx) {
+    const c = node.callee;
+    // a bare edit on a product text: .replace / .replaceAll, and .split(a).join(b)
+    if (c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier') {
+      const m = c.property.name;
+      if ((m === 'replace' || m === 'replaceAll') && node.arguments.length >= 2) {
+        const o = ev(c.object, scope, ctx), a = ev(node.arguments[0], scope, ctx), b = ev(node.arguments[1], scope, ctx);
+        if (o && o.t === 'path') return o;   // a path tidied (a trailing slash cut): still the path
+        // a bare .replace cuts the FIRST match by its own meaning: it must stand at least once; inside a helper (a call's own anchor,
+        // the «mut(from, to, tag)» kind that checks its count) exactly once
+        if (o && o.t === 'text') return judge(node, ctx, o, a, b, m === 'replace' && ctx.exactOnce ? 1 : 'atLeast', m === 'replace' ? ONCE : ALL, `a bare .${m}`);
+        return undefined;
+      }
+      if (m === 'join' && c.object.type === 'CallExpression' && calleeName(c.object.callee) === 'split' && c.object.callee.type === 'MemberExpression') {
+        const o = ev(c.object.callee.object, scope, ctx), a = ev(c.object.arguments[0], scope, ctx), b = ev(node.arguments[0], scope, ctx);
+        if (!ctx.silent && !ctx.attribute) cache.set(c.object, undefined);
+        if (o && o.t === 'text') return judge(node, ctx, o, a, b, 'atLeast', JOIN, 'a bare .split().join()');
+        return undefined;
+      }
+      if (m === 'toString' && !node.arguments.length) { const o = ev(c.object, scope, ctx); return o && o.t === 'text' ? o : undefined; }
+      if (m === 'readFileSync' || (m === 'readFile' && c.object.type === 'MemberExpression')) { const p = ev(node.arguments[0], scope, ctx); node.arguments.slice(1).forEach((x) => ev(x, scope, ctx)); return textOf(asPath(p)); }
+      if ((m === 'join' || m === 'resolve') && /^(?:path|posix|path\.posix)$/.test(src.slice(c.object.start, c.object.end))) return joinPaths(node.arguments.map((x) => ev(x, scope, ctx)));
+      if (m === 'dirname' && /^(?:path|posix|path\.posix)$/.test(src.slice(c.object.start, c.object.end))) { const p = ev(node.arguments[0], scope, ctx); return p && p.t === 'path' ? { t: 'path', p: normRel(path.posix.dirname(p.p)) ?? '' } : undefined; }
+      if (m === 'cwd' && src.slice(c.object.start, c.object.end) === 'process') return { t: 'path', p: '' };
+    }
+    const fv = c.type === 'Identifier' ? scope.get(c.name) : ev(c, scope, ctx);
+    const name = calleeName(c);
+    const args = node.arguments.map((x) => (x.type === 'SpreadElement' ? (ev(x.argument, scope, ctx), undefined) : ev(x, scope, ctx)));
+    if (name === 'readFileSync') return textOf(asPath(args[0]));
+    if (name === 'fileURLToPath') return args[0] && args[0].t === 'meta' ? { t: 'path', p: self } : args[0] && args[0].t === 'path' ? args[0] : undefined;
+    if (name === 'String' && c.type === 'Identifier' && !scope.get('String')) return args[0] && args[0].t === 'text' ? args[0] : isStr(args[0]) ? args[0] : undefined;
+    if (name === 'join' || name === 'resolve') { if (fv === undefined && c.type === 'Identifier') { const j = joinPaths(args); if (j) return j; } }
+    if (name === 'dirname' && c.type === 'Identifier' && fv === undefined) return args[0] && args[0].t === 'path' ? { t: 'path', p: normRel(path.posix.dirname(args[0].p)) ?? '' } : undefined;
+    if (fv && fv.t === 'engine') { const s = engineText(); return { t: 'text', s: s == null ? null : String(s), file: 'engineSource (src/server/channels-engine.js and its family files)', missing: s == null }; }
+    if ((fv && fv.t === 'anchored') || (fv === undefined && c.type === 'Identifier' && name === 'anchored')) {   // imported here, or re-exported by a world file: its signature
+      const opt = node.arguments[4];
+      let meant = 1;
+      if (opt) { meant = undefined; if (opt.type === 'ObjectExpression') { const p = opt.properties.find((q) => q.type === 'Property' && !q.computed && (q.key.name || q.key.value) === 'count'); if (!p) meant = 1; else { const cv = p.value.type === 'Literal' ? p.value.value : undefined; meant = cv === 'any' ? 'atLeast' : Number.isInteger(cv) && cv > 0 ? cv : undefined; } } }
+      return judge(node, ctx, args[0], args[1], args[2], meant, meant === 1 ? LIT_ONCE : LIT_ALL, 'anchored()');
+    }
+    if (fv && fv.t === 'fn') return callFn(node, fv, args, ctx, name);
+    // the shared shapes imported from another module (a world file's editAnchor, a re-exported anchored): read by their signature
+    if (fv === undefined && c.type === 'Identifier' && name === 'editAnchor' && node.arguments.length >= 4) return callFn(node, { t: 'fn', node: { params: [1, 2, 3, 4, 5].map((i) => ({ type: 'Identifier', name: `p${i}` })), body: { type: 'BlockStatement', body: [] } }, scope: scope }, args, ctx, 'editAnchor');
+    return undefined;
+  }
+
+
+  /** a call of a suite's own function: its editAnchor; a helper whose edit's anchor is its own parameter (judged here, once a call); a
+   *  reader (its returned text); anything else not known */
+  function callFn(node, fv, args, ctx, name) {
+    const fn = fv.node, ps = paramNames(fn);
+    if (name === 'editAnchor' && ps.length >= 4) {
+      let meant = 1, op = ONCE;
+      if (ps.length >= 5 && node.arguments.length >= 5) {
+        const m = args[4];
+        if (!isStr(m)) meant = undefined; else if (m.s === 'one') meant = 1; else { meant = 'atLeast'; op = m.s === 'join' ? JOIN : m.s === 'all' ? ALL : ONCE; }
+      }
+      return judge(node, ctx, args[0], args[1], args[2], meant, op, 'editAnchor()');
+    }
+    if ((ctx.depth || 0) > 6) return undefined;
+    const inner = new Scope(fv.scope);
+    ps.forEach((p, i) => { if (p) inner.declare(p, args[i]); });
+    const quiet = { silent: true, depth: (ctx.depth || 0) + 1 };
+    const body = fn.body;
+    const stmts = body.type === 'BlockStatement' ? body.body : [{ type: 'ReturnStatement', argument: body }];
+    // the edit whose anchor is this function's own parameter (a helper): judged at THIS call, on the call's own values
+    const edit = editOf(fn);
+    if (edit) {
+      for (const s of stmts) { if (s.type === 'VariableDeclaration') for (const d of s.declarations) namesOf(d.id).forEach((n) => inner.declare(n, d.id.type === 'Identifier' && d.init && !containsNode(d.init, edit) ? ev(d.init, inner, quiet) : undefined)); }
+      return ev(edit, inner, { silent: false, depth: quiet.depth, attribute: node, exactOnce: countsOwn.get(fn) === true });
+    }
+    // a reader: its returned value, read quietly
+    const ret = stmts.find((s) => s.type === 'ReturnStatement');
+    if (ret && stmts.length <= 3) { for (const s of stmts) if (s.type === 'VariableDeclaration') for (const d of s.declarations) namesOf(d.id).forEach((n) => inner.declare(n, d.id.type === 'Identifier' && d.init ? ev(d.init, inner, quiet) : undefined)); const r = ev(ret.argument, inner, quiet); return r && (r.t === 'text' || r.t === 'path') ? r : undefined; }
+    return undefined;
+  }
+  const containsNode = (root, target) => { let hit = false; const go = (n) => { if (hit || !n || typeof n.type !== 'string') return; if (n === target) { hit = true; return; } for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach(go); else if (c && typeof c.type === 'string') go(c); } }; go(root); return hit; };
+  /** a function's own edit: the first anchored / editAnchor / .replace / .replaceAll / .split().join() in its body (not in a nested
+   *  function) whose anchor is one of its parameters — the function is then a HELPER, judged at each call */
+  const editCache = new Map(), countsOwn = new Map();
+  function editOf(fn) {
+    if (editCache.has(fn)) return editCache.get(fn);
+    const ps = new Set(paramNames(fn).filter(Boolean));
+    let found = null;
+    const go = (n, top) => {
+      if (found || !n || typeof n.type !== 'string') return;
+      if (!top && FN.has(n.type)) return;
+      if (n.type === 'CallExpression') {
+        const nm = calleeName(n.callee), a = n.arguments;
+        const anchorArg = nm === 'anchored' || nm === 'editAnchor' ? a[1] : (nm === 'replace' || nm === 'replaceAll') && n.callee.type === 'MemberExpression' ? a[0] : nm === 'join' && n.callee.type === 'MemberExpression' && n.callee.object.type === 'CallExpression' && calleeName(n.callee.object.callee) === 'split' ? n.callee.object.arguments[0] : null;
+        if (anchorArg && anchorArg.type === 'Identifier' && ps.has(anchorArg.name)) { found = n; return; }
+      }
+      for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach((x) => go(x, false)); else if (c && typeof c.type === 'string') go(c, false); }
+    };
+    go(fn.body, true);
+    editCache.set(fn, found);
+    // a helper that COUNTS its anchor (`text.split(from).length`, the «found N times, one meant» kind) means it exactly once
+    if (found) { const a = found.callee.type === 'MemberExpression' && calleeName(found.callee) !== 'join' ? found.arguments[0] : null; const nm = a && a.type === 'Identifier' ? a.name : null; countsOwn.set(fn, !!nm && new RegExp(`\\.split\\(\\s*(?:String\\()?${nm}\\)?\\s*\\)\\.length`).test(src.slice(fn.body.start, fn.body.end))); }
+    return found;
+  }
+
+  // ── the ordered walk: statements in source order, scopes for blocks and functions, each function body walked ONCE ──
+  function hoist(stmts, scope) { for (const s of stmts) if (s.type === 'FunctionDeclaration' && s.id) scope.declare(s.id.name, { t: 'fn', node: s, scope }); }
+  function walkFn(fn, scope, ctx) {
+    if (ctx.silent || walked.has(fn)) return;
+    walked.add(fn);
+    const inner = new Scope(scope);
+    for (const p of fn.params) namesOf(p).forEach((n) => inner.declare(n, PARAM));
+    if (fn.body.type === 'BlockStatement') { hoist(fn.body.body, inner); fn.body.body.forEach((s) => stmt(s, inner)); } else ev(fn.body, inner, { silent: false });
+  }
+  function stmt(s, scope, g = null) {
+    const ctx = g ? { silent: false, guards: g } : { silent: false };
+    if (!s) return;
+    switch (s.type) {
+      case 'ImportDeclaration': {
+        const from = String(s.source.value);
+        for (const sp of s.specifiers) {
+          const imported = sp.type === 'ImportSpecifier' ? (sp.imported.name || sp.imported.value) : null;
+          if (/(?:^|\/)scratch\.mjs$/.test(from) && imported === 'anchored') scope.declare(sp.local.name, { t: 'anchored' });
+          else if (/(?:^|\/)channels-engine-src\.mjs$/.test(from) && imported === 'engineSource') scope.declare(sp.local.name, { t: 'engine' });
+        }
+        return;
+      }
+      case 'VariableDeclaration':
+        for (const d of s.declarations) { const v = d.init ? ev(d.init, scope, ctx) : undefined; const ns = namesOf(d.id); ns.forEach((n) => scope.declare(n, d.id.type === 'Identifier' ? v : undefined)); }
+        return;
+      case 'FunctionDeclaration': walkFn(s, scope, ctx); return;
+      case 'ClassDeclaration': ev(s.body, scope, ctx); return;
+      case 'ExpressionStatement': ev(s.expression, scope, ctx); return;
+      case 'ReturnStatement': case 'ThrowStatement': ev(s.argument, scope, ctx); return;
+      case 'BlockStatement': { const b = new Scope(scope); hoist(s.body, b); s.body.forEach((x) => stmt(x, b, g)); return; }
+      case 'IfStatement': { ev(s.test, scope, ctx); const g2 = guardsOf(s.test, scope); stmt(s.consequent, scope, g2.size ? new Set([...(g || []), ...g2]) : g); stmt(s.alternate, scope, g); return; }
+      case 'ForStatement': { const b = new Scope(scope); if (s.init) (s.init.type === 'VariableDeclaration' ? stmt(s.init, b) : ev(s.init, b, ctx)); ev(s.test, b, ctx); ev(s.update, b, ctx); stmt(s.body, b); return; }
+      case 'ForOfStatement': case 'ForInStatement': { const b = new Scope(scope); ev(s.right, b, ctx); if (s.left.type === 'VariableDeclaration') for (const d of s.left.declarations) namesOf(d.id).forEach((n) => b.declare(n, undefined)); stmt(s.body, b); return; }
+      case 'WhileStatement': case 'DoWhileStatement': ev(s.test, scope, ctx); stmt(s.body, scope); return;
+      case 'TryStatement': stmt(s.block, scope); if (s.handler) { const b = new Scope(scope); namesOf(s.handler.param).forEach((n) => b.declare(n, undefined)); stmt(s.handler.body, b); } stmt(s.finalizer, scope); return;
+      case 'SwitchStatement': ev(s.discriminant, scope, ctx); for (const cs of s.cases) { ev(cs.test, scope, ctx); cs.consequent.forEach((x) => stmt(x, scope)); } return;
+      case 'LabeledStatement': stmt(s.body, scope); return;
+      case 'ExportNamedDeclaration': case 'ExportDefaultDeclaration': if (s.declaration) { if (s.declaration.type === 'FunctionDeclaration' || s.declaration.type === 'VariableDeclaration' || s.declaration.type === 'ClassDeclaration') stmt(s.declaration, scope); else ev(s.declaration, scope, ctx); } return;
+      default: return;
+    }
+  }
+  const tWalk = Date.now();
+  try {
+    const top = new Scope(null);
+    hoist(ast.body, top);
+    ast.body.forEach((s) => stmt(s, top));
+    for (const [fnName, v] of top.vars) if (v && v.t === 'fn' && v.node.type === 'FunctionDeclaration') walkFn(v.node, top, { silent: false });
+  } catch (e) {
+    unread('error', null, String((e && e.message) || e).slice(0, 160));
+  }
+  out.ms.walk = Date.now() - tWalk;
+  return out;
+}
+
+/** THE TREE's CENSUS over `names` (suite files under scripts/): each read and judged here (a worker runs one slice), the results
+ *  summed — misses whole, what it cannot read counted by family with its suites and three examples, the parse and walk times. */
+export const EDITS = /\banchored\s*\(|\beditAnchor\s*\(|\.replace(?:All)?\s*\(|\.split\s*\(|engineSource\s*\(/;
+export const READS = /['"`](?:\.\.\/)?(?:src|data\/bin|public)(?:\/|['"`])|server\.js|engineSource/;
+export function treeCensus(repo, names) {
+  const texts = new Map();
+  const readProduct = (rel) => { if (!texts.has(rel)) { let t = null; try { t = fs.readFileSync(path.join(repo, rel), 'utf8'); } catch { } texts.set(rel, t); } return texts.get(rel); };
+  let engine;
+  const engineText = () => { if (engine === undefined) { try { engine = engineSource(repo); } catch { engine = null; } } return engine; };
+  const sum = { judged: 0, read: 0, misses: [], unread: {}, skips: [], msParse: 0, msWalk: 0, products: 0 };
+  const add = (fam, suite, x) => { const u = (sum.unread[fam] = sum.unread[fam] || { count: 0, suites: [], examples: [] }); u.count++; if (!u.suites.includes(suite)) u.suites.push(suite); if (u.examples.length < 3) u.examples.push({ suite, ...x }); };
+  for (const n of names) {
+    const src = fs.readFileSync(path.join(repo, 'scripts', n), 'utf8');
+    if (!EDITS.test(src) || !READS.test(src)) continue;
+    sum.read++;
+    let r;
+    try { r = censusOf(`scripts/${n}`, src, { readProduct, engineText }); } catch (e) { add('error', `scripts/${n}`, { line: 0, why: String((e && e.message) || e).slice(0, 120) }); continue; }
+    sum.judged += r.judged; sum.misses.push(...r.misses); sum.msParse += r.ms.parse; sum.msWalk += r.ms.walk; sum.skips.push(...r.skips.map((x) => ({ suite: `scripts/${n}`, ...x })));
+    for (const [fam, rows] of Object.entries(r.unread)) for (const x of rows) add(fam, `scripts/${n}`, x);
+  }
+  sum.products = texts.size;
+  return sum;
+}

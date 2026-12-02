@@ -332,13 +332,20 @@ function dayStartClock() {
 // shape), loses the failing row to the neighbour.
 {
   const esrc = engineSource(REPO);
-  const PRE = esrc
-    .replace('    const a = store.adapters.live();', '    const a = JSON.parse(JSON.stringify(store.adapters.live()));')
-    .replace("await store.adapters.update(() => { rec.lastPass = { at: now(), ok: true, code: null }; rec.consecutiveFailures = 0; });",
-             "rec.lastPass = { at: now(), ok: true, code: null }; rec.consecutiveFailures = 0; await store.adapters.update((live) => { live.adapters = recs.adapters; });")
-    .replace("await store.adapters.update(() => { rec.lastPass = { at: now(), ok: false, code }; rec.consecutiveFailures = e.failures; });",
-             "rec.lastPass = { at: now(), ok: false, code }; rec.consecutiveFailures = e.failures; await store.adapters.update((live) => { live.adapters = recs.adapters; });");
-  ok(PRE !== esrc && verdictOf(/JSON.parse\(JSON.stringify\(store.adapters.live\(\)\)\)/.test(PRE)),
+  // r7482 (lane bl-tests-a, the anchor census's find at 2.369.428): the pre-fix engine BUILT WHOLE — each edit applied exactly
+  // once (anchored() fails by name). The two write-backs are restated to today's lines (the paced update, lastOkAt, the learnt
+  // budget): before, both anchors stood no longer, so the copy was only the private re-parse and the failing row was lost because it
+  // was never written; now each pass writes its private copy WHOLE back, and the neighbour's older copy, written after it, loses the
+  // failing row — the defect this control exists for
+  const PRE = anchored(anchored(anchored(esrc,
+    '    const a = store.adapters.live();', '    const a = JSON.parse(JSON.stringify(store.adapters.live()));', 'the pre-fix engine: a private re-parsed copy per call'),
+    "await store.adapters.update(() => { rec.lastPass = { at: now(), ok: true, code: null }; rec.lastOkAt = rec.lastPass.at; rec.consecutiveFailures = 0; if (quiet && quiet.changed) rec.budgetLearned = quiet.state; }, { paced: true });",
+    "rec.lastPass = { at: now(), ok: true, code: null }; rec.lastOkAt = rec.lastPass.at; rec.consecutiveFailures = 0; if (quiet && quiet.changed) rec.budgetLearned = quiet.state; await store.adapters.update((live) => { live.adapters = recs.adapters; }, { paced: true });",
+    'the pre-fix engine: a passing pass writes its copy whole back'),
+    "await store.adapters.update(() => { rec.lastPass = { at: now(), ok: false, code, error: String((err && err.message) || err).slice(0, 400) }; rec.consecutiveFailures = e.failures; if (learnt && learnt.changed) rec.budgetLearned = learnt.state; }, { paced: true });",
+    "rec.lastPass = { at: now(), ok: false, code, error: String((err && err.message) || err).slice(0, 400) }; rec.consecutiveFailures = e.failures; if (learnt && learnt.changed) rec.budgetLearned = learnt.state; await store.adapters.update((live) => { live.adapters = recs.adapters; }, { paced: true });",
+    'the pre-fix engine: a failing pass writes its copy whole back');
+  ok(PRE !== esrc && /JSON.parse\(JSON.stringify\(store.adapters.live\(\)\)\)/.test(PRE),
     'NEGATIVE CONTROL setup: the pre-fix engine (a private re-parsed copy per call, written whole back) was reconstructed from the shipped bytes');
   const engCopy = patchPath('src/server', 'channels-engine');
   writeCopy(engCopy, PRE);
