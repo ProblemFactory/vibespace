@@ -890,6 +890,9 @@ export function installSidebarMounts(Sidebar) {
         // its words stand alone; «Couldn’t connect:» heads only a row that is not connected
         const swept = m.mounted && /^liveness_/.test(String(m.errorCode || ''));
         err.textContent = (swept ? '' : tr('Couldn’t connect:') + ' ') + mountErrorText(m).slice(0, 300);   // B-af94: the hub's code, in the reader's language
+        // 主开发 r7607: those words are no failure — drawn in the theme's WARNING text colour under the row's green dot; the error red
+        // stays for a row that is not connected
+        if (swept) err.classList.add('mounts-errline-warn');
         err.title = mountErrorText(m);
         // Dead Google OAuth token (invalid_grant: revoked/expired) — offer the
         // guided re-authorization right where the failure is visible.

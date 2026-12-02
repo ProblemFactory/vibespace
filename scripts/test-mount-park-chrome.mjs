@@ -157,9 +157,16 @@ try {
       await load(lang); const tag = `${lang}.${form}`;
       ok(await openRemote(), `⑥ ${tag}: the Remote column opens with the planted rows`);
       const lim = await rowLine('OneDrive'), ctl = await rowLine('Drive');
+      // 主开发 r7607: the DRAWN colour — the connected row's words in the theme's warning text colour (--warn-text), the row not
+      // connected in the error red (--red); each read against a probe of its own variable in the same page and theme
+      const ink = await evalJs(`(() => { const line = (n) => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === n); const e = r && r.querySelector('.mounts-errline'); return e ? getComputedStyle(e).color : null; };
+        const probe = (v) => { const p = document.createElement('span'); p.style.color = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+        return { lim: line('OneDrive'), ctl: line('Drive'), warn: probe('--warn-text'), red: probe('--red') }; })()`);
       await shot(`6-limited-row.${tag}.png`);
       ok(typeof lim === 'string' && lim.includes(WORDS[lang].limited) && !lim.startsWith(WORDS[lang].head) && typeof ctl === 'string' && ctl.startsWith(WORDS[lang].head),
         `⑥ ${tag}: the CONNECTED row's words stand alone (no «${WORDS[lang].head}» head) — «${lim}»; the row not connected keeps its head — «${ctl}»`);
+      ok(!!ink && !!ink.warn && ink.lim === ink.warn && ink.ctl === ink.red && ink.warn !== ink.red,
+        `⑥ ${tag}: drawn in the theme's WARNING colour under the green dot (${ink && ink.lim} = --warn-text ${ink && ink.warn}); the row not connected keeps the error red (${ink && ink.ctl} = --red ${ink && ink.red})`, ink);
     }
   }
 } catch (e) {
