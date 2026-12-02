@@ -106,7 +106,7 @@ const statedFastOf = (text) => {
 };
 const msSum = (stated) => [...stated.ms.values()].reduce((x, y) => x + y, 0);
 /** (r7810) the base's two texts through git, read only in a lane's scope: its table (for the unit's seconds) and its readings (for
- *  the rows this unit adds without one), each SKIPPED apart, said by name — never a pass, never a zero. A base not a full sha, or
+ *  the rows this unit adds without one), each «not known here» apart, said by name — never a pass, never a zero. A base not a full sha, or
  *  not here (a shallow checkout, a machine without it), skips both. → { skip, stated, unread, readsSkip } */
 const baseFactsAt = (sha) => {
   const s9 = String(sha || '').slice(0, 9);
@@ -138,10 +138,10 @@ const tierLegs = (scope, f) => {
   return { judged: [], said: [
     `${head} the fast sum: this unit ${n === null ? '+?' : signed(n)} s; the tier ${s1(f.tipMs)} s of ${f.capMs / 1000} s, `
       + (over >= 0 ? `${s1(over)} s over the cap: the integrator's, at the pick` : `${s1(-over)} s under the cap`)
-      + (skip ? ` (SKIP: ${skip})` : ` (the base ${s1(msSum(f.base.stated))} s over ${f.base.stated.ms.size} rows; this tip over ${f.rows})`),
+      + (skip ? ` (not known here: ${skip})` : ` (the base ${s1(msSum(f.base.stated))} s over ${f.base.stated.ms.size} rows; this tip over ${f.rows})`),
     `${head} the coverage: ${f.unread.length} of ${f.rows} fast rows without a reading, at most ${floor} by the line`
       + (f.unread.length > floor ? `, ${f.unread.length - floor} past it: the readings' refresh, at the pick` : '')
-      + `; this unit adds ${added === null ? `? (SKIP: ${f.base.readsSkip})` : added.length + (added.length ? ': ' + added.join(', ') : '')}`,
+      + `; this unit adds ${added === null ? `? (not known here: ${f.base.readsSkip})` : added.length + (added.length ? ': ' + added.join(', ') : '')}`,
   ] };
 };
 
@@ -396,14 +396,14 @@ console.log('\n§2 tier hygiene');
     const reds = [...NOT_LANE.map((v) => gateScopeOf(v, SHA40)), gateScopeOf('lane', undefined), gateScopeOf('lane', 'main')].map((s) => tierLegs(s, pFacts(B(pBase, []))));
     ok(reds.every((r) => r.said.length === 0 && r.judged.length === 2 && r.judged.every(([holds]) => !holds)),
       `RED CONTROL: the same over-cap, under-covered tier with no switch, «», «Lane», «lanes», the rest, or «lane» with no full-sha base is RED on both lines (${reds.map((r) => r.judged.filter(([h]) => !h).length).join('/')} red of 2)`);
-    // ⑤ the base not readable: SAID as a SKIP by name, never a pass and never a zero; the table and the readings skip apart
+    // ⑤ the base not readable: SAID by name («not known here»), never a pass and never a zero; the table and the readings apart
     const pSkip = tierLegs('lane', pFacts(baseFactsAt(SHA40)));
     const noBase = [baseFactsAt(undefined).skip, baseFactsAt('main').skip, baseFactsAt(SHA40).skip];
     const pReads = tierLegs('lane', pFacts({ skip: '', stated: pBase, unread: null, readsSkip: "the base p's readings are not readable here (no «ms» table in it)" }));
     ok(noBase[0].includes('unset') && noBase[1].includes('not a full sha') && noBase[2].includes('is not readable here') && pSkip.judged.length === 0
-      && pSkip.said[0].includes('this unit +? s;') && pSkip.said[0].includes('(SKIP: ') && pSkip.said[1].includes('this unit adds ? (SKIP: ') && !pSkip.said.some((l) => NOT_A_PASS.test(l))
-      && pReads.said[0].includes('this unit +1.5 s;') && pReads.said[1].endsWith("this unit adds ? (SKIP: the base p's readings are not readable here (no «ms» table in it))"),
-      `a base not handed, not a full sha or not here is SAID as a SKIP by name, never a pass; a base whose readings alone are unreadable still gives the unit's seconds: ${noBase.join(' · ')}`);
+      && pSkip.said[0].includes('this unit +? s;') && pSkip.said[0].includes('(not known here: ') && pSkip.said[1].includes('this unit adds ? (not known here: ') && !pSkip.said.some((l) => NOT_A_PASS.test(l))
+      && pReads.said[0].includes('this unit +1.5 s;') && pReads.said[1].endsWith("this unit adds ? (not known here: the base p's readings are not readable here (no «ms» table in it))"),
+      `a base not handed, not a full sha or not here is SAID by name («not known here»), never a pass; a base whose readings alone are unreadable still gives the unit's seconds: ${noBase.join(' · ')}`);
     // ⑤b THE REAL ROAD: this checkout's HEAD as a base reads whole through the same two git shows (HEAD is in every checkout)
     const headAt = spawnSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { env: GIT_ENV, encoding: 'utf8' });
     const hereBase = headAt.status === 0 ? baseFactsAt(String(headAt.stdout).trim()) : null;
