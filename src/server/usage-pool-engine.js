@@ -1186,7 +1186,11 @@ function memberBoundPick(poolId, { model = null, hinted = false, now = Date.now(
   let limitId = null; try { limitId = !hinted && model && typeof limitIdOf === 'function' ? (limitIdOf(model) || null) : null; } catch { limitId = null; }
   const rd = poolReadReading();   // THE reading door (r3136 / B-9a24): the member's reading, its identity group's stand-in; a held or unread mark carries no numbers (unread)
   const members = healthyPoolMembers(poolId).map((m) => { const r = rd(m.id); return { id: m.id, limits: r && Array.isArray(r.limits) ? r.limits : [] }; });
-  return require('../account-pool-auto.js').decideBoundStart({ members, limitId, walls: [], left: [], pinned: false, nowSec: nowSecOf(now) });
+  const d = require('../account-pool-auto.js').decideBoundStart({ members, limitId, walls: [], left: [], pinned: false, nowSec: nowSecOf(now) });
+  if (!d) return d;
+  // B-4373 unit C (r7362): the line after the create names the model's group — the limit's own name from the members' readings
+  let group = null; if (limitId) for (const m of members) { const l = m.limits.find((x) => x && x.limitId === limitId); if (l) { group = l.name || limitId; break; } }
+  return { ...d, limitId, group };
 }
 /** B-4373 unit A — THE CHOOSER's ANSWER for a member-bound pool: a NEW conversation's start, answered as { boundPick } (the store binds the
  *  conversation to that real account and keeps the pool as its mark); it has no default to place, no carry and no fallback (null); a
