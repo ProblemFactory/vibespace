@@ -17988,4 +17988,5 @@ export default {
   "This conversation has no id yet — its pool can be set once it has started.": "这个会话还没有 id——开始后才能设置它的池。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "A conversation on another machine has no pool here.": "别的机器上的会话在这里没有池。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "The pool could not be set — nothing was changed.": "池设置不了——什么都没有改。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "{pool} — the account with the most room": "{pool} — 用量余量最多的账号",   // lane bl-accounts, B-4373 unit C: the New Session form's member-bound pool option (主开发 r7362)
 };

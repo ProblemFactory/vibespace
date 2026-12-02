@@ -17987,4 +17987,5 @@ export default {
   "This conversation has no id yet — its pool can be set once it has started.": "この会話にはまだ ID がありません——始まってからプールを設定できます。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "A conversation on another machine has no pool here.": "別のマシンの会話には、ここでのプールはありません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "The pool could not be set — nothing was changed.": "プールを設定できませんでした——何も変更していません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "{pool} — the account with the most room": "{pool} — 残りが最も多いアカウント",   // lane bl-accounts, B-4373 unit C: the New Session form's member-bound pool option (主开发 r7362)
 };

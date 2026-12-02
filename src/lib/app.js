@@ -2307,6 +2307,7 @@ class App {
         // Local-only by design (directory-symlink mechanics).
         if (a.pooled || a.type === 'pooled') {
           if (onHost) opts.push([a.id, a.name + ' — ' + t('pool (this machine only)'), true]);
+          else if (a.memberBound) opts.push([a.id, t('{pool} — the account with the most room', { pool: a.name })]);   // B-4373 unit C (r7362): a member-bound pool picks a member at Create — the option says what Create will do
           else opts.push([a.id, a.name + (a.currentName ? ` → ${a.currentName}` : ' · ' + t('pool'))]);
           continue;
         }
