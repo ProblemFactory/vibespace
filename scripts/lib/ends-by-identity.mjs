@@ -37,6 +37,15 @@ export function endAgent(stateDir, signal = 'SIGKILL') {
 }
 export const endIds = (ids, signal = 'SIGKILL', opts = {}) => (ids || []).map((id) => endId(id, signal, opts)).filter((r) => r.ok).map((r) => r.target);
 
+/** ONE DEADLINE ON A SIGNAL's ROAD (主开发 r7620 (5)): every graced end of this process shares it — hub-boot's endGraced, scratch's
+ *  endRootedProcesses, endIdsGraced below. The road's first signal starts it (`signalRoad(budgetMs)`: hub-boot's armed end, a suite's
+ *  own signal listener) — the gate's TERM → KILL window is ten seconds —, and each grace then takes only what is left of it less
+ *  1.5 s for the rest of the end (`graceOnRoad`). Off the road each grace is its own. */
+const ROAD = (globalThis[Symbol.for('vibespace.signal-road')] ||= { end: 0 });   // ONE per process: scratch.mjs reads the same object (it imports nothing of src/)
+export const ROAD_BUDGET_MS = 5000, ROAD_KEEP_MS = 1500;
+export function signalRoad(budgetMs = ROAD_BUDGET_MS) { if (!ROAD.end) ROAD.end = Date.now() + Math.max(0, Number(budgetMs) || 0); return ROAD.end; }
+export function graceOnRoad(graceMs) { const g = Math.max(0, Number(graceMs) || 0); return ROAD.end ? Math.min(g, Math.max(0, ROAD.end - Date.now() - ROAD_KEEP_MS)) : g; }
+
 /** THE GRACE BEFORE THE HARD END, synchronous — for an exit hook (lane bl-windows, 主开发 r7304 / r7311 — the dead display sockets): an
  *  X server ended by SIGKILL leaves its socket and lock behind, one ended by SIGTERM removes them. SIGTERM to each identity, a bounded
  *  SYNCHRONOUS wait (Atomics.wait — an exit hook cannot await) that ENDS the moment every one is gone — no pid, another start time, or
@@ -44,9 +53,9 @@ export const endIds = (ids, signal = 'SIGKILL', opts = {}) => (ids || []).map((i
  *  it is still that process. → the identities that needed the hard signal. */
 export function endIdsGraced(ids, { graceMs = 2000, group = false } = {}) {
   const list = (ids || []).filter((id) => endId(id, 'SIGTERM', { group }).ok);
-  const alive = (id) => { const now = idOf(id.pid); if (!now || String(now.starttime) !== String(id.starttime)) return false; try { const st = require('node:fs').readFileSync(`/proc/${id.pid}/stat`, 'latin1'); return st.slice(st.lastIndexOf(')') + 2)[0] !== 'Z'; } catch { return false; } };
+  const alive = (id) => { const now = idOf(id.pid); if (!now || String(now.starttime) !== String(id.starttime)) return false; try { const st = fs.readFileSync(`/proc/${id.pid}/stat`, 'latin1'); return st.slice(st.lastIndexOf(')') + 2)[0] !== 'Z'; } catch { return false; } };
   let live = list;
-  const until = Date.now() + Math.max(0, graceMs);
+  const until = Date.now() + graceOnRoad(graceMs);   // r7620 (5): on a signal's road, only what is left of the road's one deadline
   while (live.length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } live = live.filter(alive); }
   for (const id of live) endId(id, 'SIGKILL', { group });
   return live;

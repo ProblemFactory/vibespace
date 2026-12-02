@@ -523,6 +523,9 @@ const plant = (name) => {
 async function deadShape(tag, { red = null } = {}) {
   const label = red ? `RED ${red} (${tag})` : tag;
   console.log(`② ${label} — the pod rebuild: the hub and every process it started killed; the boot, then «Resume all» (${PAGES} page${PAGES > 1 ? 's' : ''}, one create in flight each)`);
+  // r7620 (6): the hard signal through the helper is GRACED since unit B (SIGTERM first, up to 2 s, then the hard end) — the pod
+  // rebuild this scene stands for sends SIGTERM first too: the hub, dtach, the wrappers and the device daemon run their shutdown
+  // handlers before the restore under test (a TRUE crash would ask the helper for graceMs: 0)
   const n = await stopHub('SIGKILL');
   liveIds.clear();   // every one of them died with its processes
   console.log(`  ended ${n} processes (the hub and every process carrying its HOME: dtach, wrappers, the stand-ins, the device daemon — the helper, by identity)`);
@@ -592,7 +595,7 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   check(formed ? `${label}: THE SCENE FORMED — ${liveIds.size} of ${asked} conversations alive before the restart (the suite's own witness: each one's process by number and start${goneWords}), its floor ${floor}`
     : `${label}: THE SCENE DID NOT FORM — ${liveIds.size} of ${asked} conversations alive before the restart (the suite's own witness${goneWords}), under its floor ${floor}: nothing of it is judged`, formed);
   const tKill = Date.now();   // r7457 (2): each conversation's age at the kill is said against it
-  await stopHub('SIGKILL', { hubOnly: true });
+  await stopHub('SIGKILL', { hubOnly: true });   // r7620 (6): graced (SIGTERM first) — the hub's own shutdown runs before the restart
   // every LIVE conversation's buffer filled to the chat wrapper's ring (500 KB) — FOR EVERY RESTART, once the hub has stopped: a
   // page's re-attach makes the wrapper rewrite its buffer from its own memory (the queue's resync), so a buffer planted once is
   // gone by the next restart. Stream-json turns, each init with its billing source and each turn with its result line; written

@@ -47,7 +47,7 @@ import { scratch, freePort } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endIdsGraced, idOf } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its display processes end SIGTERM first
+import { endIdsGraced, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its display processes end SIGTERM first
 const require = createRequire(import.meta.url);
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -196,7 +196,7 @@ function readStoreAll() {
   return out;
 }
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { signalRoad(); cleanup(); process.exit(1); });   // r7620 (5): its two graced ends share the road's ONE deadline
 
 const facts = await D.hostFacts({});
 const APP = ['xmessage', 'xterm', 'xlogo'].map((n) => [n, D.binOnPath(n, { env: process.env })]).find(([, p]) => p);

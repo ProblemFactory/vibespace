@@ -23,16 +23,18 @@
 //   ⑩ WIRING desktop-serve: the keeper's Stop of an app whose display part dies without its files ⇒ its two files gone after
 //      the teardown, the person's Stop answered first (RED: the call cut — the files stay)
 //   ⑪ WIRING vnc.js: stop() of the Desktop's server that dies without its files ⇒ afterStop removes them (RED: the call cut)
+//   ⑬ unit B's cure (r7620 (4) / (5)): the rooted end lists ONCE MORE after its grace — a rooted process whose own end starts a
+//      rooted child inside the grace leaves none standing (RED: the late listing off); the graces share the road's ONE deadline
 //   ⑫ THE STANDING GUARD (unit B, r7311 (7)): every file under scripts/ that STARTS a display server itself is a ledger row naming its
 //      SIGTERM-first end (an anchor its text must hold); a new start with no row, or a row whose anchor is gone, is RED (planted reds)
 // Run: node scripts/test-x-display-leftovers.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratch, anchored, freePort } from './scratch.mjs';
+import { scratch, anchored, freePort, endRootedProcesses } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const XL_PATH = path.join(repo, 'src/x-display-leftovers.js');
@@ -312,8 +314,8 @@ try {
     const vncRow = M.DISPLAY_BACKENDS.find((b) => b.id === 'vnc-display');
     const BACKENDS = Object.freeze([Object.freeze({ ...vncRow, needs: Object.freeze([Object.freeze(['fakex'])]), recipes: Object.freeze({ fakex: 'fake-x' }) })]);
     const ROWS = Object.freeze([Object.freeze({ id: 'standin', label: 'Stand-in App', exec: APP, args: Object.freeze([]), category: 'app' })]);
-    const lines = []; const log = { log: (s) => lines.push(String(s)), warn: (s) => lines.push(String(s)), error: (s) => lines.push(String(s)) };
-    const scene = async (tag, { hold = false } = {}) => {
+    const lines = [], warned = []; const log = { log: (s) => lines.push(String(s)), warn: (s) => { lines.push(String(s)); warned.push(String(s)); }, error: (s) => lines.push(String(s)) };
+    const scene = async (tag, { hold = false, onHold = null } = {}) => {
       const keeper = K.create({ dataDir: path.join(root, `k-${tag}`), env: () => ({ PATH: `${bin}:${process.env.PATH}`, HOME: home }), broadcast: () => {}, display, backends: BACKENDS, registryRows: ROWS, log, tickMs: 3600e3, serverNotice: () => 1 });
       const r0 = await keeper.launch({ appId: 'standin' });
       const id = r0 && (r0.id || (r0.app && r0.app.id));
@@ -325,7 +327,7 @@ try {
       if (hold) { const gate = new Promise((r) => { release = r; }); XL.removeEndedDisplayFiles = (a) => { started = true; return gate.then(() => real(a)); }; }
       const answered = await Promise.race([keeper.stop(id, { why: 'user' }).then(() => 'answered'), sleep(8000).then(() => 'held')]);
       const startedAtAnswer = started;
-      if (hold) { release(); XL.removeEndedDisplayFiles = real; }
+      if (hold) { if (onHold) onHold(); release(); XL.removeEndedDisplayFiles = real; }
       const gone = await until(() => !exists(sockOf(N)) && !exists(lockOf(N)), 3000);
       try { keeper.shutdown(); } catch { }
       return { id, up: !!up, answered, startedAtAnswer, gone: !!gone };
@@ -340,6 +342,14 @@ try {
     ok(green.up && green.answered === 'answered' && green.startedAtAnswer === true, 'r7311 (3): the person\'s Stop ANSWERED while the judgement of its display\'s files was still held open — the teardown never awaits it (the reply\'s bound stays the grace: STOP_GRACE_MS + 1.5 s a part)', green);
     ok(green.gone, 'released, the judgement removes the display part\'s OWN two files (its server gone)', { green, lines: lines.filter((l) => /display :31/.test(l)) });
     ok(lines.some((l) => /display :31 — socket removed · lock removed/.test(l)), 'the hub\'s log says what it removed, by number', lines.slice(-6));
+    // r7622 (the xpra measure read it): «kept: another's lock» is NOT a rung's ordinary reply — a WARNING, once a record. ONE line of the
+    // stand-in gives it: while the judgement is held, the dead server's lock is rewritten to name another process
+    try { fs.unlinkSync(sockOf(N)); fs.unlinkSync(lockOf(N)); } catch { }
+    const w0 = warned.length;
+    const other = await scene('another', { hold: true, onHold: () => fs.writeFileSync(lockOf(N), String(424242).padStart(10) + '\n') });
+    const said = await until(() => { const w = warned.slice(w0).filter((l) => /display :31 — .*kept: another's lock \(pid 424242\)/.test(l)); return w.length ? w : null; }, 3000);
+    ok(other.up && !!said && said.length === 1 && exists(sockOf(N)) && exists(lockOf(N)), 'r7622: a lock that names another process keeps both files and is said ONCE, as a WARNING (never the ordinary level: the xpra rung\'s ordinary reply after a Stop is «absent»)', { said, other });
+    try { fs.unlinkSync(sockOf(N)); fs.unlinkSync(lockOf(N)); } catch { }
   }
   console.log('⑪ WIRING vnc.js: the Desktop\'s server dies on SIGTERM without its files');
   {
@@ -371,29 +381,93 @@ try {
     // the servers' names built here, never spelled whole in this suite's code (the tier rule reads a suite's program names)
     const XN = ['X' + 'vfb', 'X' + 'vnc', 'X' + 'tigervnc'];
     const START = new RegExp(`\\b(?:spawn|spawnDetached|execFile)\\(\\s*['"](?:${XN.join('|')})['"]|\\.start(?:XServer|Xpra)\\(|spawnDetached\\(facts\\.bins\\.(?:${XN.join('|')})\\b`, 'g');
+    // r7620 K6 (the tests round's MUST): a start through a VARIABLE is a start too — by the display server's own argument shape (its
+    // first argument -displayfd: an X server's own word) …
+    const DFD = '-' + 'displayfd';
+    const SPAWNS = '(?:spawn|spawnDetached|execFile|spawnSync|execFileSync)';
+    const START_SHAPE = new RegExp(`\\b${SPAWNS}\\(\\s*[A-Za-z_$][\\w$.]*\\s*,\\s*\\[\\s*['"]${DFD}['"]`);
+    // … or a program found by a LOOKUP of a display server's name (command -v <it> · binOnPath('<it>')) and then STARTED through the
+    // name it was given (a lookup that only asks whether it is installed is no start)
+    const LOOKUP = new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*=[^;\\n]*?(?:command -v (?:${XN.join('|')})\\b|binOnPath\\(\\s*['"](?:${XN.join('|')})['"])`, 'g');
+    const startsIn = (code) => {
+      if ((code.match(START) || []).length || START_SHAPE.test(code)) return true;
+      for (const m of code.matchAll(LOOKUP)) if (new RegExp(`\\b${SPAWNS}\\(\\s*${m[1].replace(/\$/g, '\\$')}\\s*,`).test(code)) return true;
+      return false;
+    };
+    // OUT OF THE SCAN's REACH, named (r7620, said): the scan reads scripts/*.mjs; a fixture under scripts/fixtures/ that starts a
+    // display server is listed here with where it runs, so the debt stays visible
+    const OUT_OF_REACH = Object.freeze({ 'scripts/fixtures/app-system-driver.cjs': 'starts its display in the app-system driver\'s POD (the container\'s own namespace, its own /tmp): never on the box\'s /tmp' });
     // THE LEDGER: file → the anchor of its SIGTERM-first end (an X server ended so removes its own socket and lock)
     const LEDGER = Object.freeze({
       'scripts/capture-evdev-keymap.mjs': "xv.kill('SIGTERM')",
       'scripts/test-app-display-a11y-bus-tree.mjs': "k.kill('SIGTERM')",
       'scripts/test-app-display-secrets-chrome.mjs': "XVFB.kill('SIGTERM')",   // B-e5d3
+      'scripts/measure-tier3.mjs': "process.kill(c.pid, 'SIGTERM')",   // r7620 K6: started through a lookup (binOnPath)
+      'scripts/measure-window-targets.mjs': "process.kill(c.pid, 'SIGTERM')",   // r7620 K6: started through a lookup (binOnPath)
+      'scripts/test-browser-display-chrome.mjs': 'endIdsGraced(xvfbId ? [xvfbId] : [])',   // r7620 K6: it ended its X server with the hard signal FIRST — now SIGTERM first, by its identity
       'scripts/test-browser-live.mjs': "endChild(c, 'SIGTERM', { group: true })",
+      'scripts/test-browser-tier3-chrome.mjs': "c.kill('SIGTERM')",   // r7620 K6: started through a variable
       'scripts/test-desktop-display.mjs': 'async function endOwnX(',   // r7311: its three hard ends
       'scripts/test-remoteapp-launch.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
       'scripts/test-window-dialog.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
       'scripts/test-window-target.mjs': "endChild(k, 'SIGTERM', { group: true })",   // r7311: lane E's viewer
+      'scripts/test-window-targets.mjs': "process.kill(c.pid, 'SIGTERM')",   // r7620 K6: started through a lookup (binOnPath)
     });
     const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     const judge = (files, ledger) => {
-      const starts = files.filter(([, t]) => (codeOf(t).match(START) || []).length).map(([f]) => f);
+      const starts = files.filter(([, t]) => startsIn(codeOf(t))).map(([f]) => f);
       return { unrowed: starts.filter((f) => !(f in ledger)), stale: Object.keys(ledger).filter((f) => !starts.includes(f)), noAnchor: Object.entries(ledger).filter(([f, a]) => { const e = files.find(([g]) => g === f); return e && !e[1].includes(a); }).map(([f]) => f), starts };
     };
     const files = fs.readdirSync(path.join(repo, 'scripts')).filter((n) => n.endsWith('.mjs')).map((n) => [`scripts/${n}`, fs.readFileSync(path.join(repo, 'scripts', n), 'utf8')]);
     const j = judge(files, LEDGER);
-    ok(j.starts.length >= 8 && !j.unrowed.length && !j.stale.length && !j.noAnchor.length, `every one of the ${j.starts.length} files that start a display server ends it SIGTERM first (a ledger row and its anchor), none new, none stale`, j);
+    ok(j.starts.length >= 13 && !j.unrowed.length && !j.stale.length && !j.noAnchor.length, `every one of the ${j.starts.length} files that start a display server ends it SIGTERM first (a ledger row and its anchor), none new, none stale`, j);
+    ok(['scripts/test-browser-display-chrome.mjs', 'scripts/test-browser-tier3-chrome.mjs', 'scripts/test-window-targets.mjs'].every((f) => j.starts.includes(f)), 'r7620 K6: the starts through a VARIABLE are seen (test-browser-display-chrome, test-browser-tier3-chrome, test-window-targets)', j.starts);
+    for (const [f, where] of Object.entries(OUT_OF_REACH)) { let t = ''; try { t = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { } ok(t.includes(`'${XN[0]}'`), `OUT OF THE SCAN's REACH, named (a fixture, not scripts/*.mjs): ${f} — ${where}`, f); }
     const planted = [...files, ['scripts/test-planted-x.mjs', `const x = spawn('${XN[0]}', [':9']);\nprocess.on('exit', () => x.kill('SIGKILL'));\n`]];
     ok(judge(planted, LEDGER).unrowed.join() === 'scripts/test-planted-x.mjs', 'RED: a planted suite that starts a display server with no row is named');
+    const viaVar = [...files, ['scripts/test-planted-var.mjs', `const bin = process.env.X_BIN;\nconst x = spawn(bin, ['${DFD}', '3', '-nolisten', 'tcp']);\nprocess.on('exit', () => x.kill('SIGKILL'));\n`]];
+    ok(judge(viaVar, LEDGER).unrowed.join() === 'scripts/test-planted-var.mjs', 'RED (r7620 K6): a planted start through a VARIABLE (the server\'s own argument shape) with no row is named');
+    const viaLookup = [...files, ['scripts/test-planted-lookup.mjs', `const b = D.binOnPath('${XN[0]}', { env: process.env });\nconst x = spawn(b, [':9']);\nprocess.on('exit', () => x.kill('SIGKILL'));\n`]];
+    ok(judge(viaLookup, LEDGER).unrowed.join() === 'scripts/test-planted-lookup.mjs', 'RED (r7620 K6): a planted start through the NAME a lookup gave (no argument shape at all) with no row is named');
+    const askOnly = [...files, ['scripts/test-planted-ask.mjs', `const has = D.binOnPath('${XN[1]}', { env: process.env });\nif (!has) console.log('no server here');\n`]];
+    ok(judge(askOnly, LEDGER).unrowed.length === 0, 'QUIET: a lookup that only asks whether a display server is installed starts nothing (no row asked)');
     const gone = files.map(([f, t]) => [f, f === 'scripts/test-window-target.mjs' ? t.split("endChild(k, 'SIGTERM', { group: true })").join("endChild(k, 'SIGKILL', { group: true })") : t]);
     ok(judge(gone, LEDGER).noAnchor.join() === 'scripts/test-window-target.mjs', 'RED: a row whose SIGTERM-first end is gone (the hard end alone) is named');
+  }
+
+  console.log('⑬ unit B\'s cure (r7620 (4) / (5)): the rooted end lists once more after its grace; the graces share the road\'s ONE deadline');
+  {
+    const RT = path.join(root, 'rooted'); fs.mkdirSync(RT, { recursive: true });
+    const LATE = path.join(RT, 'late.pid'), PARENT = path.join(RT, 'parent.cjs');
+    // a rooted process whose OWN END starts a rooted child (its cwd the root) and then exits — inside the rooted end's grace
+    fs.writeFileSync(PARENT, `const { spawn } = require('child_process'); const fs = require('fs');
+process.on('SIGTERM', () => { const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: ${JSON.stringify(RT)}, detached: true, stdio: 'ignore' }); fs.writeFileSync(${JSON.stringify(LATE)}, String(c.pid)); c.unref(); setTimeout(() => process.exit(0), 30); });
+setInterval(() => {}, 1000); process.stdout.write('up\\n');
+`);
+    const standing = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return st.slice(st.lastIndexOf(')') + 2)[0] !== 'Z'; } catch { return false; } };
+    const run = async (opts) => {
+      try { fs.unlinkSync(LATE); } catch { }
+      const p = spawn(process.execPath, [PARENT], { cwd: RT, stdio: ['ignore', 'pipe', 'ignore'] });
+      await new Promise((r) => { p.stdout.once('data', r); setTimeout(r, 5000); });
+      const hit = endRootedProcesses(RT, opts);
+      const latePid = await until(() => { try { return Number(fs.readFileSync(LATE, 'utf8')) || null; } catch { return null; } }, 3000);
+      const gone = latePid ? !!(await until(() => !standing(latePid), 2000)) : null;
+      return { parent: p.pid, latePid, hit, gone };
+    };
+    const red = await run({ late: false });
+    ok(!!red.latePid && red.gone === false, 'RED (the listing once, as before the cure): the child a dying rooted process started inside the grace is left standing', red);
+    try { endRootedProcesses(RT); } catch { }   // the red's child, ended by the same rooted end (by identity), before the green scene
+    await until(() => !red.latePid || !standing(red.latePid), 3000);
+    const green = await run({});
+    ok(!!green.latePid && green.gone === true && green.hit.includes(green.latePid), 'r7620 (4): ONE more listing after the grace finds that child and ends it (SIGTERM, a short bounded wait, then the hard end) — none left standing', green);
+    // (5) the road's ONE deadline, in a CHILD (the road is per-process state: never set in this suite's own process)
+    const LIB = new URL('./lib/ends-by-identity.mjs', import.meta.url).href;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(LIB)}).then((L) => { const off = L.graceOnRoad(2000); const end = L.signalRoad(1600); const on = L.graceOnRoad(2000); const again = L.signalRoad(60000); process.stdout.write(JSON.stringify({ off, on, first: again === end, shared: globalThis[Symbol.for('vibespace.signal-road')].end === end })); })`], { encoding: 'utf8', timeout: 10000 });
+    let road = null; try { road = JSON.parse(r.stdout); } catch { road = { stdout: r.stdout, stderr: String(r.stderr || '').slice(0, 300) }; }
+    ok(!!road && road.off === 2000 && road.on >= 0 && road.on <= 100 && road.first === true && road.shared === true, 'r7620 (5): off the road a grace is its own (2000 ms); on it, only what is left of its ONE deadline less 1.5 s (a 1.6 s road leaves ≤ 100 ms); the first signal sets the deadline, a later one keeps it; the deadline is ONE per-process object', road);
+    const SCR = fs.readFileSync(path.join(repo, 'scripts/scratch.mjs'), 'utf8'), HB = fs.readFileSync(path.join(repo, 'scripts/hub-boot.mjs'), 'utf8');
+    ok(SCR.includes("globalThis[Symbol.for('vibespace.signal-road')]") && SCR.split('rootedGrace(ROOTED_').length === 3 && HB.includes('const grace = graceOnRoad(graceMs);') && HB.includes('budgetEnd = signalRoad(5000);'),
+      'r7620 (5): scratch\'s rooted end (both its waits) and hub-boot\'s graced end read the same road; hub-boot\'s armed end starts it', null);
   }
 } catch (e) {
   ok(false, 'the suite ran to its end', (e && e.stack) || String(e));

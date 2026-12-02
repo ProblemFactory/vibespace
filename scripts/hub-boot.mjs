@@ -25,7 +25,9 @@
 //     stopped or cleaned at a start. Hubs that must outlive each other's stop take a root each.
 //   hub.ready({ ms, path }) → true | false — waits (bounded, never throws) until GET <path> (default /api/home) answers.
 //   hub.log() → what THIS start wrote to the log so far · hub.waitForLog(re, ms) → the first matching line | null
-//   hub.stop({ signal, hubOnly }) → { signalled: [{pid, via}], left: [{pid, why}] } — ends the hub and EVERYTHING IT STARTED,
+//   hub.stop({ signal, hubOnly, graceMs }) → { signalled: [{pid, via}], left: [{pid, why}] } — ends the hub and EVERYTHING IT STARTED
+//     (r7620 (6): the hard signal, named or by default, is GRACED — SIGTERM first, up to graceMs; a suite that must stage a TRUE
+//     crash asks graceMs: 0),
 //     BY IDENTITY, never by a name, a pattern, a parent id or a working directory (the kill law):
 //     ① the hub: the pid AND start time recorded at its spawn, re-read just before the signal;
 //     ② (unless hubOnly — a restart leg whose sessions must outlive the hub) every process whose READABLE environ carries a
@@ -75,6 +77,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stampScratchRun } from './scratch-run.mjs';
 import { withoutVendorKeys } from './scratch.mjs';
+import { signalRoad, graceOnRoad } from './lib/ends-by-identity.mjs';   // r7620 (5): ONE deadline on a signal's road, shared by every graced end
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../src/fixture-guard.js');
 const { withoutConversationNames } = require('../src/conversation-env.js');
@@ -192,7 +195,7 @@ export function mintRoot(name) {
  *  process, so it dies by it and its parent reads the signal (a suite's own listener left in place answers it instead: the code). */
 function endBySignal(sig) {
   const code = 128 + os.constants.signals[sig];
-  process.exitCode = code; bySignal = true; budgetEnd = Date.now() + 5000;
+  process.exitCode = code; bySignal = true; budgetEnd = signalRoad(5000);   // r7620 (5): the road's one deadline (the lib's: endIdsGraced and scratch's rooted end read it too)
   try { process.emit('exit', code); } catch { /* a suite's 'exit' listener threw — the end still runs, below */ }
   try { endAll(); } catch { /* idempotent: a no-op when the emit already ran it */ }
   process.removeListener(sig, OWN[sig]);   // only the helper's own listener (a suite's, registered before the mint, stays)
@@ -311,8 +314,7 @@ export const GRACE_MS = 2000, GRACE_STEP_MS = 20;
 const aliveAs = (x, procRoot) => { const f = statFields(x.pid, procRoot); return !!f && f.starttime === x.starttime && f.state !== 'Z'; };
 export function endGraced(list, { signal = 'SIGKILL', procRoot = '/proc', kill, graceMs = GRACE_MS } = {}) {
   if (signal !== 'SIGKILL') return endByIdentity(list, { signal, procRoot, kill });
-  const room = bySignal ? Math.max(0, budgetEnd - Date.now() - 1500) : Infinity;   // the signal's road: the rest of the end keeps 1.5 s
-  const grace = Math.min(Math.max(0, graceMs), room);
+  const grace = graceOnRoad(graceMs);   // the signal's road: only what is left of its ONE deadline, the rest of the end keeps 1.5 s (r7620 (5))
   if (!grace) return { ...endByIdentity(list, { signal, procRoot, kill }), hard: [] };
   const soft = endByIdentity(list, { signal: 'SIGTERM', procRoot, kill });
   const sent = new Set(soft.signalled.map((s) => s.pid));
@@ -520,9 +522,9 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
         await sleep(100);
       }
     },
-    stop({ signal = 'SIGKILL', hubOnly = false } = {}) {
+    stop({ signal = 'SIGKILL', hubOnly = false, graceMs = GRACE_MS } = {}) {   // r7620 (6): the hard signal is GRACED (SIGTERM first); graceMs: 0 = a true crash
       hub.stopped = true;
-      return endHub({ pid: hub.pid, starttime: hub.starttime, root: r, hubOnly, signal });
+      return endHub({ pid: hub.pid, starttime: hub.starttime, root: r, hubOnly, signal, graceMs });
     },
   };
   MINTED.get(r).hubs.push(hub);

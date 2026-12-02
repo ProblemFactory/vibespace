@@ -28,7 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { endIdsGraced, idOf } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): the apps' display processes end SIGTERM first
+import { endIdsGraced, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): the apps' display processes end SIGTERM first
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
 import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1: the device agent ended by its own birth record
 
@@ -164,6 +164,9 @@ export async function bootXpraWindow(part) {
   const appsOf = (w) => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(w, 'data/desktop-apps.json'), 'utf8')).apps).map((a) => ({ ...a, _wt: w })); } catch { return []; } };
   const recordedApps = () => worktrees.flatMap(appsOf);
   const recordedPids = () => recordedApps().flatMap((a) => Object.values(a.pids || {})).filter(Boolean);
+  // r7620 (3): the identities RECORDED AT THE START — each part's pid with the start the store wrote beside it (desktop-serve rec.starts),
+  // never read from the pid at cleanup (a pid taken by another process in between would be read as ours); a part with no start: none
+  const recordedIds = () => recordedApps().flatMap((a) => Object.entries(a.pids || {}).map(([k, p]) => (p && a.starts && a.starts[k] != null ? { pid: Number(p), starttime: a.starts[k] } : null))).filter(Boolean);
   // A crashed run used to leave xpra's own Xvfb alive (measured: two `Xvfb-for-Xpra` orphans, cwd `/tmp/vs-deskxpra-smoke-… (deleted)`):
   // killing the RECORDED pids kills xpra, and its Xvfb child outlives that. The sweep the keeper itself runs: every
   // process whose environ carries this worktree's session marker (`VIBESPACE_DESKTOP_APP=<id>`) or its XAUTHORITY
@@ -183,7 +186,7 @@ export async function bootXpraWindow(part) {
     try { chrome.kill('SIGKILL'); } catch {}
     try { srv?.kill('SIGKILL'); } catch {}
     for (const c of ctlServers) { try { c.kill('SIGKILL'); } catch {} }
-    endIdsGraced(recordedPids().map((p) => idOf(p)).filter(Boolean));   // r7311 (lane bl-windows — the dead display sockets): xpra and the X servers end SIGTERM first (an X server ended so removes its socket and lock)
+    endIdsGraced(recordedIds());   // r7311 (lane bl-windows — the dead display sockets): xpra and the X servers end SIGTERM first (an X server ended so removes its socket and lock); r7620 (3): by the identities recorded at their start
     const swept = markerSweep();
     if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.join(', ')})`);
     // §5's agent session (dtach + the wrapper + the fake claude): by EVIDENCE — its token in the environ / argv, or this worktree's socket dir in the argv
@@ -224,7 +227,7 @@ export async function bootXpraWindow(part) {
     try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch {}
   };
   process.on('exit', cleanup);
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { signalRoad(); cleanup(); process.exit(1); });   // r7620 (5): the road's ONE deadline before its graced ends
 
   check('worktree server boots', await bootedCopy(srv, PORT), srv.bootWhy);
   const WebSocket = require('ws');

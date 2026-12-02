@@ -1568,19 +1568,22 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  (`rec.display`), ONLY under the identity recorded with it (`rec.pids.x` + `rec.starts.x`), never through a link, never
    *  a socket somebody listens on, never by listing the folder. Asynchronous and NEVER awaited by the teardown: a person's
    *  Stop answers when it answered before (its bound stays the grace: STOP_GRACE_MS + 1.5 s a part). The xpra rung's `x`
-   *  is xpra itself: its Xvfb writes the lock under ITS pid, so the files stay («another's lock») until that Xvfb ends them —
-   *  said in the log; the heavy measure of the xpra Stop decides whether that display needs an end of its own. `display.xFilesRoot`
+   *  is xpra itself: its Xvfb writes the lock under ITS pid, so the files stay («another's lock») until that Xvfb ends them.
+   *  THE MEASURE READ IT (主开发 r7622; test-xpra-stop-measure at 603cd4976): on the xpra rung a real Stop leaves NOTHING — at the
+   *  stop, 3 s and 10 s after, the socket and the lock are gone, xpra's own display server gone, this line «socket absent · lock
+   *  absent». So «absent» is that rung's ordinary reply, and «kept: another's lock» is NOT: where it is said (on any rung — its
+   *  display server outlived the stop) it is a WARNING, once a record; no removal is added for xpra. `display.xFilesRoot`
    *  = the suites' seam (a scratch folder; '/tmp' otherwise). → the judgement's promise (null when nothing was recorded). */
   function displayFilesAfter(rec) {
     const args = { display: rec.display, serverPid: rec.pids && rec.pids.x, serverStart: rec.starts && rec.starts.x, root: display.xFilesRoot || XL.X_ROOT };
     if (!args.display || !args.serverPid || args.serverStart == null) return null;
     return XL.removeEndedDisplayFiles(args).then((r) => {
-      // r7369 (3): ONE journal line for every outcome. «Another's lock» is said at the ordinary level ONCE a record (a Stop's second pass
-      // is silent): on the xpra rung the lock names xpra's OWN Xvfb — that rung's ordinary answer until the xpra measure decides — and
-      // on any rung it only ever keeps (no rung is spelled here: §DB1)
+      // r7369 (3): ONE journal line for every outcome. r7622 (the measure read it): «another's lock» is a WARNING, said ONCE a record (a
+      // Stop's second pass is silent) — on the xpra rung too, whose ordinary reply after a Stop is «absent» (its display server is gone
+      // with it); where the lock still names another process, that server outlived the stop. It only ever keeps (no rung spelled: §DB1)
       const words = `${r.socket || ''} ${r.lock || ''}`;
       if (r.removed && r.removed.length) log.log?.(`[desktop] ${rec.id}: ${r.said} (its X server ended without removing them)`);
-      else if (/kept: another's lock/.test(words)) { if (!xpraSaid.has(rec.id)) { xpraSaid.add(rec.id); log.log?.(`[desktop] ${rec.id}: ${r.said} — the display's lock names another process (on the xpra rung: xpra's own display server)`); } }
+      else if (/kept: another's lock/.test(words)) { if (!xpraSaid.has(rec.id)) { xpraSaid.add(rec.id); log.warn?.(`[desktop] ${rec.id}: ${r.said} — the display's lock names another process (its display server outlived the stop)`); } }
       else if (/kept: /.test(words) || r.refused) log.warn?.(`[desktop] ${rec.id}: ${r.said}`);
       else log.log?.(`[desktop] ${rec.id}: ${r.said}`);
       return r;
@@ -2056,7 +2059,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   function pruneHistory() {
     const t = now();
     const done = Object.values(store.apps).filter((r) => !M.isLiveState(r.state)).sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-    done.forEach((r, i) => { if (i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) delete store.apps[r.id]; xpraSaid.delete(r.id); });   // r7372: the marks go with their records
+    done.forEach((r, i) => { if (i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) { delete store.apps[r.id]; xpraSaid.delete(r.id); } });   // r7372 / r7620 (2): a mark goes WITH its record (a record the prune keeps keeps its mark)
   }
 
   // ── the tick: liveness (adopted sessions have no child handles), the hub's idle verdict, the belt, the resource SAMPLE ──

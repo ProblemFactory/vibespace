@@ -1495,7 +1495,7 @@ export function freeDisplay(seed, { exists = (p) => fs.existsSync(p) } = {}) {
 function rootedEndJudge(end) {
   try { return require('../src/proc-identity.js'); } catch (e) { process.stderr.write(`scratch: ${end}(): src/proc-identity.js could not be loaded (${e && e.message}) — NOTHING was signalled; this root's processes are left running\n`); throw e; }
 }
-export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid } = {}) {
+export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid, late = true } = {}) {   // late: r7620 (4)'s second listing (false: the suite's red control only)
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endRootedProcesses(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
   const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
@@ -1507,18 +1507,24 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   const hit = [];
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return hit; }
   const PI = rootedEndJudge('endRootedProcesses'); // 主开发 r5980: A SUITE SIGNALS A PROCESS ONLY BY ITS PID AND ITS START TIME, READ AGAIN AT THE SIGNAL
-  const ids = [];   // r7311 (lane bl-windows): the rooted identities, judged first — then signalled (graced when the signal is the hard one)
-  for (const pid of pids) {
-    if (skip.has(pid)) continue;
-    const id = PI.identityOf(pid, { procRoot }); // its start time, read BEFORE the judgment below
-    if (!id) continue;
-    let rooted = false;
-    try { rooted = under(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }
-    if (!rooted) try { rooted = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v))); } catch { }
-    if (!rooted) try { const env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }
-    if (!rooted) continue;
-    ids.push(id);
-  }
+  // r7311 (lane bl-windows): the rooted identities, judged first — then signalled (graced when the signal is the hard one); r7620 (4):
+  // the listing is a function, asked once more after the grace
+  const listRooted = (names) => {
+    const out = [];
+    for (const pid of names) {
+      if (skip.has(pid)) continue;
+      const id = PI.identityOf(pid, { procRoot }); // its start time, read BEFORE the judgment below
+      if (!id) continue;
+      let rooted = false;
+      try { rooted = under(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }
+      if (!rooted) try { rooted = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v))); } catch { }
+      if (!rooted) try { const env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }
+      if (!rooted) continue;
+      out.push(id);
+    }
+    return out;
+  };
+  const ids = listRooted(pids);
   // THE GRACE BEFORE THE HARD END (主开发 r7304 / r7311 — the dead display sockets): an X server ended by SIGKILL leaves its socket and
   // lock behind. With the hard signal: SIGTERM to every identity, a SYNCHRONOUS bounded wait (ROOTED_GRACE_MS, Atomics.wait — this end
   // runs in exit hooks) that ends the moment every one is gone (no pid, another start time, or a zombie of this process), then the hard
@@ -1527,15 +1533,32 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
     for (const id of ids) if (PI.signalIdentity(id, 'SIGTERM', { procRoot }).ok) hit.push(id.pid);
     const aliveAs = (id) => { try { const st = fs.readFileSync(`${procRoot}/${id.pid}/stat`, 'latin1'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return String(f[19]) === String(id.starttime) && f[0] !== 'Z'; } catch { return false; } };
     let live = ids.filter((id) => hit.includes(id.pid));
-    const until = Date.now() + ROOTED_GRACE_MS;
+    const until = Date.now() + rootedGrace(ROOTED_GRACE_MS);   // r7620 (5): on a signal's road, only what is left of its ONE deadline
     while (live.length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } live = live.filter(aliveAs); }
     for (const id of live) PI.signalIdentity(id, signal, { procRoot });
+    // r7620 (4): a rooted process whose own end STARTED a rooted child inside the grace (the old immediate hard end had no such window)
+    // is caught by ONE more listing after it — bounded: what it finds gets SIGTERM, a short bounded wait, then the hard signal
+    const seen = new Set(ids.map((id) => `${id.pid}:${id.starttime}`));
+    let now2 = []; if (late) try { now2 = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { now2 = []; }
+    const after = late ? listRooted(now2).filter((id) => !seen.has(`${id.pid}:${id.starttime}`)) : [];
+    if (after.length) {
+      for (const id of after) if (PI.signalIdentity(id, 'SIGTERM', { procRoot }).ok) hit.push(id.pid);
+      let left = after.filter((id) => hit.includes(id.pid));
+      const until2 = Date.now() + rootedGrace(ROOTED_LATE_MS);
+      while (left.length && Date.now() < until2) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } left = left.filter(aliveAs); }
+      for (const id of left) PI.signalIdentity(id, signal, { procRoot });
+    }
     return hit;
   }
   for (const id of ids) if (PI.signalIdentity(id, signal, { procRoot }).ok) hit.push(id.pid); // only while it is still the process judged (signal 0: listed)
   return hit;
 }
 export const ROOTED_GRACE_MS = 2000;   // r7311: endRootedProcesses' wait between SIGTERM and the hard end (ends early when all are gone)
+export const ROOTED_LATE_MS = 500;     // r7620 (4): the late listing's own short grace (a child started inside the first one)
+/** r7620 (5): ONE DEADLINE ON A SIGNAL's ROAD — the same per-process object scripts/lib/ends-by-identity.mjs keeps (signalRoad /
+ *  graceOnRoad: hub-boot's armed end and a suite's own signal listener start it); read here without importing that lib (it loads
+ *  src/proc-identity.js, which a tree copied without src/ cannot). Off the road a grace is its own. */
+function rootedGrace(ms) { const road = globalThis[Symbol.for('vibespace.signal-road')]; const g = Math.max(0, Number(ms) || 0); return road && road.end ? Math.min(g, Math.max(0, road.end - Date.now() - 1500)) : g; }
 
 /** The env names a vibespace-device daemon takes its root from (src/agentd/agentd.js ROOT: VIBESPACE_DEVICE_ROOT, else
  *  VIBESPACE_AGENTD_ROOT, else ~/.vibespace/agentd under HOME) — both kept by agent-env.js daemonEnv across a re-exec. */

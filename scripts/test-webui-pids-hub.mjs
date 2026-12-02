@@ -101,7 +101,7 @@ const ids = [];
 const BUF = path.join(wt, 'data', 'session-buffers');
 await until(async () => ids.length === SESSIONS && ids.every((id) => fs.existsSync(path.join(BUF, id + '.json'))), 15000);
 ok(ids.length === SESSIONS && ids.every((id) => fs.existsSync(path.join(BUF, id + '.json'))), `${SESSIONS} shell sessions, each with its side file`, ids);
-hub.stop({ signal: 'SIGKILL', hubOnly: true });
+hub.stop({ signal: 'SIGKILL', hubOnly: true });   // r7620 (6): graced since unit B (SIGTERM first): the hub's shutdown writes land before the planted fifo below (stop() is synchronous) — the sessions outlive the hub either way
 await until(async () => hub.child.exitCode !== null || hub.child.signalCode !== null, 20000);
 { const f = path.join(BUF, ids[1] + '.json'), text = fs.readFileSync(f, 'utf8'); fs.rmSync(f); execSync(`mkfifo ${JSON.stringify(f)}`); placed.set(f, text); }
 serve();

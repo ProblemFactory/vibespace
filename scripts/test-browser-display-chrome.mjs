@@ -34,6 +34,7 @@ import { scratch, endRootedProcesses, freeDisplay, driverArgs } from './scratch.
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endIdsGraced, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7620 K6 (lane bl-windows — the dead display sockets): its X server ends SIGTERM first
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
 const F = require('../src/browser-facts.js');
@@ -72,15 +73,15 @@ const ROOT = scratch('bdisp-chrome'); // short: the daemon's socket path lives u
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'h'), XDG = path.join(ROOT, 'x'), TMP = path.join(ROOT, 't'), SOCK = path.join(ROOT, 's'), DATA = path.join(ROOT, 'd'), DCWD = path.join(ROOT, 'c');
 for (const d of [path.join(HOME, '.agent-browser'), path.join(HOME, '.vibespace'), XDG, TMP, SOCK, DATA, DCWD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-let srv = null, pageSrv = null, xvfb = null;
+let srv = null, pageSrv = null, xvfb = null, xvfbId = null;   // xvfbId: its identity read at its start (r7620 K6)
 function cleanup() {
   try { srv?.close(); } catch { /* */ } try { pageSrv?.close(); } catch { /* */ }
-  try { xvfb?.kill('SIGKILL'); } catch { /* */ }
+  try { endIdsGraced(xvfbId ? [xvfbId] : []); } catch { /* */ }   // r7620 K6: SIGTERM first (an X server ended so removes its own socket and lock), a bounded synchronous wait, the hard end after — by the identity read at its start
   try { endRootedProcesses(ROOT); } catch { /* */ }
   fs.rmSync(ROOT, { recursive: true, force: true });
 }
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { signalRoad(); cleanup(); process.exit(130); });   // r7620 (5): the road's ONE deadline
 
 // THE PATH the browser launches with decides the no-display RUNG (addendum): NOX = every tool of the shell's PATH but
 // Xvfb (a symlink farm — Chrome's wrapper script needs coreutils) ⇒ the headless rung; XV = a PRIVATE dir holding only
@@ -234,6 +235,7 @@ console.log('— ③ a display this machine HAS (a private Xvfb) under a config 
     // -displayfd: Xvfb picks a FREE display number and writes it — never a machine-global name claimed by this suite
     const num = await new Promise((resolve) => {
       xvfb = spawn(xv, ['-displayfd', '3', '-screen', '0', '1280x720x24', '-nolisten', 'tcp'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'], env: { ...BASE_ENV, HOME } });
+      xvfbId = idOf(xvfb.pid);   // r7620 K6: the identity the end signals by (its start read now)
       let buf = '';
       xvfb.stdio[3].on('data', (d) => { buf += String(d); if (/\n/.test(buf)) resolve(Number(buf.trim())); });
       xvfb.once('exit', () => resolve(null));
