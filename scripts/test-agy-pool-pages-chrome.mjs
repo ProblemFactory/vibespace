@@ -62,10 +62,13 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 const DATA = path.join(wt, 'data');
-// THE PLANT (named, the product's own AccountManager), under the HOME the hub runs with
+// THE PLANT (named, the product's own AccountManager), under the HOME the hub runs with — for the plant alone: hub-boot refuses a root
+// that holds the process's own HOME, so the suite's HOME is put back before the hub starts
+const HOME0 = process.env.HOME;
 process.env.HOME = fakeHome;
 const { am: plantAm, ids } = await PL.plantAccounts(DATA);
 try { plantAm.close(); } catch { }   // its writes are on disk (persisted); from here the hub's own AccountManager is the one writer of that folder
+process.env.HOME = HOME0;
 const nameOf = (key) => PL.MEMBERS.find((m) => m.key === key).name;
 
 // the stand-in CLIs: the fake agy (its usage answer = the scene's envelope file) and a claude that only answers its version
