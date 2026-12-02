@@ -970,7 +970,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     };
     const SHOW_CAPS = ['op-seq', 'history-on-show'];
     const { createSessionBroadcast } = require(path.join(REPO, 'src/server/session-broadcast.js'));
-    const seamRec = (k) => ({ type: 'assistant', uuid: `seam-${k}`, timestamp: new Date(1788700000000 + k * 1000).toISOString(), message: { id: `msg_seam_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `seam message ${k}` }] } });
+    // a seam message is a whole turn — its answer and its result (a live assistant record with no result after it is a STREAM: the next
+    // one replaces its text, as the CLI's partials do)
+    const seamRec = (k) => [{ type: 'assistant', uuid: `seam-${k}`, timestamp: new Date(1788700000000 + k * 1000).toISOString(), message: { id: `msg_seam_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `seam message ${k}` }] } },
+      { type: 'result', subtype: 'success', timestamp: new Date(1788700000500 + k * 1000).toISOString(), duration_ms: 10, total_cost_usd: 0 }];
     const rigS = (WSHx, tag) => {
       const sid = `seam-${tag}`, transcript = makeRecords(6), RING = 10, cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0 };
       let readGate = null;
@@ -991,7 +994,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const session = { backend: 'claude', mode: 'chat', claudeSessionId: 'cl-' + sid, cwd: '/srv/stand-in', buffer: '', name: sid, clients: new Map(), _normalizer: createMessageManager('claude', sid), _historyLoaded: false, _normEpoch: 1 };
       session._normalizer.onOp((op) => BC.broadcastToSession(session, sid, { type: 'msg', sessionId: sid, ...op }));   // as boot-restore wires it (the rebuild carries the listener over)
       sessions.set(sid, session);
-      const say = (rec) => { transcript.push(rec); feedLive(session, rec); };   // the CLI writes it to the transcript AND the hub takes it live
+      const say = (recs) => { for (const rec of [].concat(recs)) { transcript.push(rec); feedLive(session, rec); } };   // the CLI writes it to the transcript AND the hub takes it live
       const connect = () => { const h = {}, frames = []; const sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock); return { sock, h, frames }; };
       let aid = 0;
       const attach = (c, { shown = true, since = null } = {}) => { const id = ++aid; c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: id, caps: SHOW_CAPS, ...(shown ? {} : { shown: false }), ...(since ? { sinceSeq: since.seq, sinceEpoch: since.epoch } : {}) })); return id; };
@@ -1000,7 +1003,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const witness = () => { const real = session._rebuildPromise, w = { joins: 0 }; if (real) session._rebuildPromise = { then: (a, b) => { w.joins++; return real.then(a, b); } }; return w; };
       const page = (c) => {   // the window as the page folds its frames
         let view = null, seq = null, epoch = null, cause = null; const twice = [];
-        const add = (f) => { if (f.op === 'create' && f.message && view) { if (view.some((m) => m.id === f.message.id)) twice.push(f.message.id); else view.push(f.message); } if (typeof f.seq === 'number') seq = f.seq; };
+        const add = (f) => {
+          if (f.op === 'create' && f.message && view) { if (view.some((m) => m.id === f.message.id)) twice.push(f.message.id); else view.push(f.message); }
+          else if (f.op === 'edit' && f.id && f.fields && view) { const m = view.find((x) => x.id === f.id); if (m) Object.assign(m, f.fields); }   // the page applies an edit to its card
+          if (typeof f.seq === 'number') seq = f.seq;
+        };
         for (const f of c.frames) {
           if (f.sessionId !== sid) continue;
           if (f.type === 'attached') { if (f.slab === 'held') { for (const x of f.replay || []) add(x); } else view = (f.messages || []).slice(); seq = f.opSeq; epoch = f.normEpoch; cause = f.historyNotLoaded || null; }
@@ -1156,7 +1163,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const svc = TSx.createTranscriptService({ activeSessions: R.sessions, hosts: null, loadLine: LLQ, createSessionMessages: () => ({ raw: () => [], async rawAsync() { v.reads++; } }) });
           const vp = svc.page({ backend: 'claude', sessionId: 'cl-' + R.sid, cwd: '/srv/stand-in' }, { offset: 0, limit: 5 }).then((x) => { v.done = true; return x; }, (e) => { v.done = true; return { error: String((e && e.message) || e) }; });
           await until(() => LLQ.stats().joined >= 1 || LLQ.stats().inMaking >= 2 || v.reads >= 1);
-          const during = { joined: LLQ.stats().joined, inMaking: LLQ.stats().inMaking, viewReads: v.reads };
+          const during = { joined: LLQ.stats().joined, admitted: LLQ.stats().admitted, inMaking: LLQ.stats().inMaking, viewReads: v.reads };   // admitted: the slots taken since the reset (a view's slot may have come and gone by now)
           g.open();
           const both = await until(() => !!R.answer(P, s1) && v.done);
           const out = await vp;
@@ -1165,9 +1172,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       };
       try {
         const o = await oneName(TS, 'one-name'), ok1 = await oneName(ownKey, 'own-key'), np = await oneName(noPass, 'no-pass');
-        ok(o.formed && o.during.joined === 1 && o.during.inMaking === 1 && o.both && o.viewReads === 0 && o.attachReads === 1 && o.messages === 5 && o.after === 0,
+        ok(o.formed && o.during.joined === 1 && o.during.admitted === 1 && o.during.inMaking === 1 && o.both && o.viewReads === 0 && o.attachReads === 1 && o.messages === 5 && o.after === 0,
           'STAGE B (r7927, required), ONE NAME A CONVERSATION: a view asked while the attach\'s read holds the conversation\'s slot JOINED that slot (one in the making) and, the history loaded by the attach, read nothing — its page answered from the loaded history', JSON.stringify(o));
-        ok(ok1.formed && ok1.during.inMaking === 2 && ok1.viewReads === 1 && np.formed && np.during.joined === 1 && np.viewReads === 1,
+        ok(ok1.formed && ok1.during.admitted === 2 && ok1.during.joined === 0 && ok1.viewReads === 1 && np.formed && np.during.joined === 1 && np.during.admitted === 1 && np.viewReads === 1,
           `RED (a copy with the view's own key: a second slot, ${ok1.viewReads} read beside the attach's; a copy without the loaded pass: joined, then read the tail again — ${np.viewReads})`, JSON.stringify({ ownKey: ok1, noPass: np }));
       } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
     }
