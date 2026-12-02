@@ -110,8 +110,11 @@ is_code_path() {
     # docs OUTSIDE docs/ that suites read (lane frp-token-proof r3c — test-ci-gate-push derives them by their whole path,
     # a directory read included): test-helm-render + test-integration-registry hold deploy/README.md (its values, its
     # generated redirect block); every fixture is a suite's input — test-doc-wheel reads doc-wheel/ whole, test-doc-window
-    # (-width) read doc-print/lane-brief.md + doc-wheel/31-, 32-, test-record-shape's census walks the directory
-    deploy/README.md|scripts/fixtures/*) return 0 ;;
+    # (-width) read doc-print/lane-brief.md + doc-wheel/31-, 32-, test-record-shape's census walks the directory;
+    # test-fleet-release-rights reads deploy/fleet-release/admission-proofs.md (the proofs P1 to P7, B-079b K4); the
+    # derivation names that folder's .md through test-fleet-stage's folder literal (B-079b K5, which copies named scripts
+    # out of it) — the K4 suite's own literal is hidden from it by its comment strip (主开发 r7919 / r7930)
+    deploy/README.md|deploy/fleet-release/*.md|scripts/fixtures/*) return 0 ;;
     # (b) documentation: nothing the gate reads.
     docs/*|*.md) return 1 ;;
   esac
