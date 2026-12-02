@@ -515,6 +515,10 @@ html, body {
 .acct-key-row:has(.acct-usage-cell) .acct-key-line > .acct-key-tail { grid-column: 1 / -1; grid-row: 2; }
 .acct-key-tail { color: var(--text-dim); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1000 auto; }
 .acct-usage-cell { display: flex; justify-content: flex-end; }
+/* B-4373 unit C: a member-bound pool's usage cell lists each member's own reading, one line each (the member's name, then its cell) */
+.acct-usage-cell.acct-pool-usage { flex-direction: column; align-items: flex-end; gap: 2px; }
+.acct-pool-mem-use { display: flex; align-items: center; gap: 6px; }
+.acct-pool-mem-name { font-size: 11px; opacity: .75; white-space: nowrap; }
 .acct-key-row.is-default { background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: var(--radius-sm); }
 /* Per-account usage readout (5h / 7d mini bars) inside an account row. */
 .acct-usage { display: inline-flex; align-items: center; gap: 5px; font-size: 9px; color: var(--text-dim); }

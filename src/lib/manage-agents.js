@@ -30,7 +30,7 @@ import { accountsWithTails, withHostKeyTail, tailOf } from './account-tails.js';
 import { cliWhereWords, remoteCliWhereWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: the census line (where the login shell found each CLI)
 import { track } from './telemetry-client.js';
 import { openPermissionRulesDialog, runLocalOracle } from './permission-rules-view.js';
-import { permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta } from './agent-meta.js';
+import { permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable } from './agent-meta.js';
 import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last day — 0 days left still serves (the server's)
 import { rosterResetOffer } from '../reset-credit.js'; // PURE (design-reset-credits p2): what a row says about stored reset credits
 import { renderProviderRows, namedLiveRows } from './provider-roster.js'; // lane lg-providers U5 (B-d578): a third party's rows under the roster
@@ -51,7 +51,7 @@ import * as quotaModel from '../quota-model.js'; // PURE: the display verdict ev
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
 import { THRESH } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
 import { markOwnNotice, newPressMark } from './notice-words.js'; // B-2083 unit B (r5539): the press's own mark — the pool's notice of it is for every OTHER page
-import { memberState, seedPriority, movePriority, priorityRows, rowWords, placementWords, gatherCount, gatherConfirmWords, gatherWords, evictedWords, fallbackPressToasts, pinAllConfirmWords, pinAllWords, pinClearWords } from './pool-priority-model.js'; // manual priority (2026-09-28): the Members… dialog's rows, words and moves (PURE)
+import { memberState, boundMemberState, seedPriority, movePriority, priorityRows, rowWords, placementWords, gatherCount, gatherConfirmWords, gatherWords, evictedWords, fallbackPressToasts, pinAllConfirmWords, pinAllWords, pinClearWords } from './pool-priority-model.js'; // manual priority (2026-09-28): the Members… dialog's rows, words and moves (PURE)
 import { deviceLocale } from './i18n.js';
 import { overageState, spendControlState } from '../spend-authorizer.js'; // the ONE overage / spend-control verdict (PURE)
 import { dialRowState } from '../dial-facts.js'; // lane-pairing ③: THE one dial state (the machine row, this card, the pairing sheet)
@@ -370,6 +370,13 @@ export function billingRowHtml({ codex = false, billing = 'allow' } = {}, t, esc
     <div class="usage-note pool-bill-note">${esc(never ? t('The pool never moves a conversation, or starts one, on an account that bills by itself: it waits at the wall and goes on at the reset. A pin, or a press of yours, still spends.') + ' ' + t('A paired device that cannot reach the hub keeps the list it last had, so a usage-credits account inside its quota there can go past its quota before the hub hands it a new list.') : t('When every account with quota left is out, the pool goes on with an account that bills — paid overage, or usage credits past their quota — and says so.'))} ${esc(t('An account counts as billing only when its usage reading says so (extra usage turned on, or in use); an account whose reading does not say is treated as an ordinary account, as it is today.'))}</div>
   </div>`;
 }
+/** B-4373 unit C (主开发 r7362): WHICH PARTS «Members & placement…» DRAWS for a pool — `bound` is the hub's row (backend-caps
+ *  memberBound, never the harness's name). A member-bound pool's dialog is its MEMBERS alone: no placement radio (nor its order and
+ *  drag), no keys section, no per-member gather / pin item (the routes refuse them `member_bound`). The keys section's words and
+ *  the paid-overage row follow the billing row's `apiKeys` (the dialog's `codex`, fallbackSectionHtml / billingRowHtml). PURE */
+export function poolDialogParts({ bound = false } = {}) {
+  return bound ? { placement: false, keys: false, memberActs: false } : { placement: true, keys: true, memberActs: true };
+}
 /** the section's HTML — the switch (its words say the BILL, r3316 (4)) and the list (r3316 (5)) */
 export function fallbackSectionHtml({ codex = false, cross = 'never', picked = [], choices = [], unread = null, damaged = null } = {}, t, esc) {
   const head = `<div class="pool-fb-head">${esc(t('When every member is out: pay-as-you-go API keys'))}</div>`;   // (r3945 (2)) METERED keys, never «provider» alone (read as a vendor)
@@ -418,6 +425,33 @@ export function fallbackRowHtml(a, t, esc) {
 export function hostKeyImported(accts, cliKey) {
   const tails = new Set((accts || []).map((a) => a && a.tail).filter((x) => typeof x === 'string' && x));
   return !!(cliKey && typeof cliKey.tail === 'string' && cliKey.tail && tails.has(cliKey.tail));
+}
+/** B-4373 unit C (主开发 r7362 (a)): HOW A MEMBER-BOUND POOL BEHAVES, in plain words from declared rows (the hub's caps
+ *  `memberBound`, the descriptor's billing row's account word) — the create dialog's line under its name field, the add button's
+ *  hover, the Members dialog's head. Never a rule about pooling. null for a pool that is not member-bound (its own words stand). */
+export function boundPoolLine(backend) {
+  if (!memberBound(backend)) return null;
+  const b = billingRow(backend);
+  return t('A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.', { login: t(b.accountLogin || b.globalLogin) });
+}
+/** B-4373 unit C (主开发 r7362): A MEMBER-BOUND POOL's ROW on an isolated-home roster. It has no current member (each conversation
+ *  is bound to the real account its start picked), so the row never says «no target»: it says what the pool DOES, and its usage
+ *  cell lists each member's own reading as that member's row draws it — each a cell the 8 s poll repaints by the member's own key.
+ *  data-pooled: never one of the two rows closest to a reset (markSoonRows). PURE → the row's HTML */
+export function boundPoolRowHtml(a, { isDef = false, usageOf = () => '', login = '' } = {}) {
+  const { POOL, STAR_F, STAR_O, DOTS } = ROSTER_ICONS;
+  const members = Array.isArray(a && a.memberOptions) ? a.memberOptions : [];
+  const what = members.length ? escHtml(t('starts each conversation on the account with the most room'))
+    : `<span class="ob-warn">${escHtml(t('no account of the pool is signed in — it can start no conversation'))}</span>`;
+  const uses = members.map((m) => `<span class="acct-pool-mem-use"><span class="acct-pool-mem-name">${escHtml(m.name || m.id)}</span><span class="acct-usage-cell" data-usage-src="home" data-usage-key="${escHtml(m.id)}">${usageOf(m.id)}</span></span>`).join('');
+  return `<div class="acct-key-row${isDef ? ' is-default' : ''}" data-id="${escHtml(a.id)}" data-pooled="1">
+        <span class="acct-type-icon" title="${escHtml(t('Pooled account — each conversation starts on one of your {login} accounts and stays there', { login }))}">${POOL}</span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${what}</span></span></span>
+        <span class="acct-usage-cell acct-pool-usage">${uses}</span>
+        <span class="acct-key-actions">
+          <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>
+          <button class="acct-icon acct-menu" title="${t('More actions')}">${DOTS}</button>
+        </span></div>`;
 }
 export const rosterSort = (a, b) => acctTypeRank(a) - acctTypeRank(b) || String(a.name || '').localeCompare(String(b.name || ''));
 // Roster row icons (SVG only, never emoji) — shared by both rosters so a
@@ -1858,8 +1892,9 @@ export function installManageAgents(App, ctx = {}) {
     const mode = Array.isArray(a.priority) && a.priority.length ? 'priority' : 'automatic';
     const top = mode === 'priority' ? members.find((m) => m.id === a.priority[0]) : null;
     const items = [
-      { label: t('Members & placement…'), title: placementWords(mode, t) + (top ? ' — #1 ' + top.name : ''), action: () => this._poolMembersDialog(id, a, refresh) },
+      { label: t('Members & placement…'), title: a.memberBound ? t('starts each conversation on the account with the most room') : placementWords(mode, t) + (top ? ' — #1 ' + top.name : ''), action: () => this._poolMembersDialog(id, a, refresh) },
     ];
+    if (a.memberBound) return items;   // B-4373 unit C (r7362): a member-bound pool has no link — nothing to switch, hot or cold: no hot item, no caption
     if (hotOk) items.push({ label: (a.hot ? '✓ ' : '') + t('Hot switch (no restart)'), action: () => patchPool({ hot: !a.hot }) });
     else items.push({ caption: t('Hot switch unavailable — every switch restarts the session'), title: t('The Codex app-server keeps its login in memory, so a re-pointed login never reaches a running session (verified) — switches restart the conversation via resume.') });
     return items;
@@ -1878,13 +1913,14 @@ export function installManageAgents(App, ctx = {}) {
       && (Array.isArray(p.members) && p.members.length ? p.members.includes(a.id) : true));
     return pools.map((p) => ({
       label: t('Exclude from pool “{pool}”', { pool: p.name }),
-      title: t('Removes “{name}” from the pool’s member list. The pool’s conversations running on it move to another member at once — or, when no other member can take them, stop after their current turn and wait; conversations that picked it directly keep running on it.', { name: a.name }),
+      title: p.memberBound ? t('Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.', { name: a.name })   // B-4373 unit C: nothing moves off a member-bound pool's account
+        : t('Removes “{name}” from the pool’s member list. The pool’s conversations running on it move to another member at once — or, when no other member can take them, stop after their current turn and wait; conversations that picked it directly keep running on it.', { name: a.name }),
       action: async () => {
         const explicit = Array.isArray(p.members) && p.members.length > 0;
         const members = (explicit ? p.members : subs.map((x) => x.id)).filter((id) => id !== a.id);
         if (!members.length) { showToast(t('“{name}” is the pool’s only member — add another subscription first, or remove the pool.', { name: a.name }), { type: 'error', duration: 8000 }); return; }
         if (!members.some((mid) => { const x = subs.find((y) => y.id === mid); return !!(x && (x.loggedIn || signinUnread(x))); })) {   // B-360d: a member not read yet is no «not signed in»
-          showToast(t('None of the selected members is signed in — the pool would keep billing its current (non-member) target. Sign one in first.'), { type: 'error', duration: 8000 }); return;
+          showToast(p.memberBound ? t('None of the selected members is signed in — the pool could start no conversation. Sign one in first.') : t('None of the selected members is signed in — the pool would keep billing its current (non-member) target. Sign one in first.'), { type: 'error', duration: 8000 }); return;
         }
         let r;
         try {
@@ -1922,13 +1958,13 @@ export function installManageAgents(App, ctx = {}) {
     const codex = backend === 'codex';
     const name = await showInputDialog({
       title: t('Pooled account'),
-      label: codex
+      label: boundPoolLine(backend) || (codex
         ? t('One account entry that internally switches between your logged-in ChatGPT accounts. Sessions pick it like any account; you (or auto-switching) choose which real account it currently uses — every switch restarts the session (Codex cannot switch hot).')
-        : t('One account entry that internally switches between your logged-in subscriptions. Sessions pick it like any account; you (or later, auto-switching) choose which real subscription it currently uses.'),
+        : t('One account entry that internally switches between your logged-in subscriptions. Sessions pick it like any account; you (or later, auto-switching) choose which real subscription it currently uses.')),
       value: t('Pool'), confirmText: t('Create'),
     });
     if (name == null) return;
-    try { await api('/api/accounts/pool', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(codex ? { name, backend: 'codex' } : { name }) }); showToast(t('Pooled account created')); }
+    try { await api('/api/accounts/pool', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, backend }) }); showToast(t('Pooled account created')); }   // B-4373 unit C: the roster's own harness, every time (the hub refuses one whose caps say no pool)
     catch (e) { showToast(e?.message || t('Create failed'), { type: 'error' }); }
     refresh?.();
   },
@@ -1976,10 +2012,18 @@ export function installManageAgents(App, ctx = {}) {
     // Members are the pool's OWN backend's logins (a codex pool switches
     // among ChatGPT accounts — 2.369.18; the dialog was claude-only)
     const be = a?.backend || 'claude';
-    const codex = be === 'codex';
+    // B-4373 unit C (主开发 r7362): the dialog's parts come from DECLARED rows, never the harness's name — the descriptor's billing
+    // row says whether a pool of it may list pay-as-you-go keys (`apiKeys`: without them no keys list, no paid-overage row, and the
+    // save sends neither); the hub's row says whether the pool is MEMBER-BOUND (`bound`, below: the members alone)
+    const codex = !billingRow(be).apiKeys;
     const effHot = a?.hotSupported !== false && !!a?.hot;
     const subs = (list?.accounts || []).filter((x) => x.type === 'subscription' && (x.backend || 'claude') === be && !x.pooled);
     const fresh = (list?.accounts || []).find((x) => x.id === poolId) || a || {};
+    // B-4373 unit C (r7362): a MEMBER-BOUND pool's dialog is its MEMBERS only — no placement radio, no order or its drag, no keys
+    // list, no paid-overage row, no per-member gather / pin item (its routes refuse them `member_bound`); the «All» box and Save stay
+    const bound = !!(fresh.memberBound || a?.memberBound);
+    const parts = poolDialogParts({ bound });
+    const boundLogin = t(billingRow(be).accountLogin || billingRow(be).globalLogin);
     // lane dialog-unsaved-guard: members / placement / order changed and not saved ⇒ ✕ / Esc / the backdrop asks
     const { body, close, raised } = createModalShell({ id: 'pool-members-dialog', key: poolId, title: t('Pool members — {name}', { name: a?.name || '' }), minWidth: '460px', escapeToClose: true,   // not the subject: a — the pool's own row as the list drew it (its id is the key)
       unsaved: { isDirty: () => JSON.stringify(st) !== st0, save: () => save() }, kind: 'form' });
@@ -2006,21 +2050,21 @@ export function installManageAgents(App, ctx = {}) {
     let crossTouched = false, fbTouched = false, billingTouched = false;   // (r3908 (1)) what the person touched is sent with its opening value
     const st0 = JSON.stringify(st);
     const nowSec = () => Date.now() / 1000;
-    const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return memberState({ serve: x.serve || null, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
+    const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return (bound ? boundMemberState : memberState)({ serve: x.serve || null, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
     const fmtTime = (ms) => when(ms);
     const draw = () => {
       // B-2083 unit B: how many live conversations of THIS pool are pinned to each member (the row's «Back to automatic» shows only then)
       const pinnedHere = (id) => (this.sidebar?._webuiSessions || []).filter((x) => x && x.accountId === poolId && x.poolPin && x.poolPin.memberId === id).length;
-      const rows = priorityRows({ members: subs, checked: st.checked, order: st.order, mode: st.mode, current: fresh.current || null, stateOf, pinnedHere });
+      const rows = priorityRows({ members: subs, checked: st.checked, order: st.order, mode: st.mode, current: fresh.current || null, stateOf, pinnedHere }).map((r) => (parts.memberActs ? r : { ...r, actions: [] }));
       body.innerHTML = `
-      <div class="usage-note">${escHtml(codex ? t('The pool switches between these ChatGPT accounts. Not-signed-in accounts are skipped until they log in.') : t('The pool switches between these subscriptions. Not-signed-in accounts are skipped until they log in.'))}</div>
-      <div class="pool-place-row" role="radiogroup" aria-label="${escHtml(t('Placement'))}">
+      <div class="usage-note">${escHtml(bound ? boundPoolLine(be) : codex ? t('The pool switches between these ChatGPT accounts. Not-signed-in accounts are skipped until they log in.') : t('The pool switches between these subscriptions. Not-signed-in accounts are skipped until they log in.'))}</div>
+      ${!parts.placement ? '' : `<div class="pool-place-row" role="radiogroup" aria-label="${escHtml(t('Placement'))}">
         <label class="pool-place-opt"><input type="radio" name="pool-place" value="automatic" ${st.mode === 'automatic' ? 'checked' : ''}><span><b>${escHtml(t('Automatic'))}</b><br><span class="pool-mem-sub">${escHtml(t('the pool picks: the member whose weekly quota resets soonest'))}</span></span></label>
         <label class="pool-place-opt"><input type="radio" name="pool-place" value="priority" ${st.mode === 'priority' ? 'checked' : ''}><span><b>${escHtml(t('Manual priority'))}</b><br><span class="pool-mem-sub">${escHtml(t('your order: the top usable member serves; an exhausted one hands over to the next and takes back at each conversation’s next stop'))}</span></span></label>
-      </div>
+      </div>`}
       <label class="pool-mem-row pool-mem-all"><input type="checkbox" id="pool-mem-all" ${st.all ? 'checked' : ''}>
-        <span><b>${escHtml(codex ? t('All ChatGPT accounts') : t('All subscriptions'))}</b><br><span class="pool-mem-sub">${escHtml(t('including accounts you add in the future'))}</span></span></label>
-      ${st.all && subs.length ? `<div class="usage-note pool-mem-all-note">${escHtml(codex ? t('Every ChatGPT account is in the pool, including ones you add later') : t('Every subscription is in the pool, including ones you add later'))}</div>` : ''}
+        <span><b>${escHtml(bound ? t('All {login} accounts', { login: boundLogin }) : codex ? t('All ChatGPT accounts') : t('All subscriptions'))}</b><br><span class="pool-mem-sub">${escHtml(t('including accounts you add in the future'))}</span></span></label>
+      ${st.all && subs.length ? `<div class="usage-note pool-mem-all-note">${escHtml(bound ? t('Every {login} account is in the pool, including ones you add later', { login: boundLogin }) : codex ? t('Every ChatGPT account is in the pool, including ones you add later') : t('Every subscription is in the pool, including ones you add later'))}</div>` : ''}
       <div class="pool-mem-list">${rows.map((r) => { const w = rowWords(r, t, { fmtTime }); return `
         <div class="pool-mem-row pool-prio-row${r.place ? ' ranked' : ''}" data-id="${escHtml(r.id)}"${r.place ? ' draggable="true"' : ''}>
           ${r.place ? `<span class="pool-prio-grip" title="${escHtml(t('Drag to reorder'))}" aria-hidden="true">⋮⋮</span>` : ''}
@@ -2030,7 +2074,7 @@ export function installManageAgents(App, ctx = {}) {
           ${r.actions.length ? `<button class="agent-btn pool-prio-menu" data-id="${escHtml(r.id)}" title="${escHtml(t('More actions'))}" aria-label="${escHtml(t('More actions'))}">⋯</button>` : ''}
         </div>`; }).join('')}
         ${subs.length ? '' : `<div class="empty-hint">${escHtml(t('No subscription accounts yet'))}</div>`}</div>
-      ${fallbackSectionHtml({ codex, cross: st.cross, picked: st.fb, choices: fbChoices, unread: fbUnread, damaged: fbDamaged }, t, escHtml)}
+      ${!parts.keys ? '' : fallbackSectionHtml({ codex, cross: st.cross, picked: st.fb, choices: fbChoices, unread: fbUnread, damaged: fbDamaged }, t, escHtml)}
       ${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}
       <div class="dialog-buttons"><button class="btn-create" id="pool-mem-save">${escHtml(t('Save'))}</button></div>`;
       wire(rows);
@@ -2105,7 +2149,7 @@ export function installManageAgents(App, ctx = {}) {
       // — the pool would keep billing the current (now non-member) target
       // while the row still shows it, with nothing telling the user why
       if (members && !members.some((mid) => { const x = subs.find((y) => y.id === mid); return !!(x && (x.loggedIn || signinUnread(x))); })) {   // B-360d
-        showToast(t('None of the selected members is signed in — the pool would keep billing its current (non-member) target. Sign one in first.'), { type: 'error', duration: 8000 }); return;
+        showToast(bound ? t('None of the selected members is signed in — the pool could start no conversation. Sign one in first.') : t('None of the selected members is signed in — the pool would keep billing its current (non-member) target. Sign one in first.'), { type: 'error', duration: 8000 }); return;
       }
       const priority = st.mode === 'priority' ? st.order.filter((id) => (members ? members.includes(id) : true)) : [];
       if (st.mode === 'priority' && !priority.length) { showToast(t('Put at least one member in the order (or choose Automatic)'), { type: 'error' }); return; }
@@ -2116,7 +2160,7 @@ export function installManageAgents(App, ctx = {}) {
         if (r?.error) { showToast(r.error, { type: 'error' }); return; }
       } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }
       close(); refresh?.();
-      showToast((members ? t('Pool members updated ({n} selected)', { n: members.length }) : codex ? t('Pool set to all ChatGPT accounts (incl. future ones)') : t('Pool set to all subscriptions (incl. future ones)')) + ' · ' + placementWords(st.mode, t));
+      showToast((members ? t('Pool members updated ({n} selected)', { n: members.length }) : bound ? t('Pool set to all {login} accounts (incl. future ones)', { login: boundLogin }) : codex ? t('Pool set to all ChatGPT accounts (incl. future ones)') : t('Pool set to all subscriptions (incl. future ones)')) + (bound ? '' : ' · ' + placementWords(st.mode, t)));
       { const kept = evictedWords(r?.evicted, t); if (kept) showToast(kept, { type: 'error', duration: 10000 }); } // the act's own answer: what could NOT leave a removed member (verify r1)
       // Narrowing away the current target re-points the pool IMMEDIATELY —
       // same consequences as an explicit target switch (review B1): tell the
@@ -2770,10 +2814,12 @@ export function installManageAgents(App, ctx = {}) {
   },
 
 
-  // ── THE ROSTER OF A HARNESS WITH ISOLATED-HOME LOGINS AND NO POOL (lane antigravity-harness: the Antigravity CLI's
-  // Google accounts). This machine only — a named account's usage cell draws the reading its last ⋯ Re-check left
-  // (lane antigravity-card-fixes: /api/usage homeAccounts, stamped 'home' so the 8 s poll repaints it), no pool button
-  // (caps.pool false); the words come from the descriptor's billing row, so nothing here names the harness.
+  // ── THE ROSTER OF A HARNESS WITH ISOLATED-HOME LOGINS (lane antigravity-harness: the Antigravity CLI's Google accounts).
+  // This machine only — a named account's usage cell draws the reading its last ⋯ Re-check left (lane antigravity-card-fixes:
+  // /api/usage homeAccounts, stamped 'home' so the 8 s poll repaints it). Its pool (B-4373 unit C, 主开发 r7362): the add
+  // control where the served caps say `pool`, a pool's row by its own branch (member-bound: what it does, its members'
+  // readings — boundPoolRowHtml), «Exclude from pool» on an account's ⋯. The words come from the descriptor's billing row,
+  // so nothing here names the harness.
   async _renderHomeAccounts(ctx, be) {
     const { body, selectedHost, done, refresh } = ctx;
     if (selectedHost) return; // the roster lives under “This machine” (a remote run of these logins is not wired)
@@ -2800,6 +2846,7 @@ export function installManageAgents(App, ctx = {}) {
       <span class="acct-key-actions"><button class="acct-icon acct-def ${!defId ? 'on' : ''}" title="${!defId ? t('Default for new sessions — pick another to change') : t('Set as default for new sessions')}">${!defId ? STAR_F : STAR_O}</button></span></div>`;
     const lines = list.map((a) => {
       const isDef = defId === a.id;
+      if (a.type === 'pooled') return boundPoolRowHtml(a, { isDef, usageOf, login });   // B-4373 unit C: an account-bound harness's pool is member-bound (backend-caps deriveMemberBound)
       const ident = signinUnread(a) ? factsWordsHtml(a) : a.loggedIn ? escHtml(a.email || t('logged in')) : `<span class="ob-warn">${t('not logged in')}</span>`;
       return `<div class="acct-key-row${isDef ? ' is-default' : ''}" data-id="${escHtml(a.id)}">
         <span class="acct-type-icon" title="${escHtml(t('{login} account — runs on this machine', { login }))}">${CROWN}</span>
@@ -2819,6 +2866,14 @@ export function installManageAgents(App, ctx = {}) {
     addBtn.title = t('Sign in another {login} account for the {cli} — stored in VibeSpace, switchable per session', { login, cli: label });
     addBtn.onclick = () => { done(); this._addHomeSubscription(be); };
     head.append(title, addBtn);
+    // B-4373 unit C (r7362): «+ Add pooled account…» where the SERVED caps say this harness pools (backend-caps `pool`, never its
+    // name) and one of its accounts is signed in — the Claude menu's and the Codex button's own gate; this roster is this machine's
+    if (poolCapable(be) && list.some((x) => x.type === 'subscription' && (x.loggedIn || signinUnread(x)))) {
+      const poolBtn = document.createElement('button'); poolBtn.className = 'agent-btn acct-add'; poolBtn.textContent = '+ ' + t('Add pooled account…');
+      poolBtn.title = boundPoolLine(be) || '';
+      poolBtn.onclick = () => { done(); this._createPoolDialog(be, refresh); };
+      head.append(poolBtn);
+    }
     if (ctx.stale?.()) return;
     row.append(head, left);
     body.appendChild(row);
@@ -2867,10 +2922,17 @@ export function installManageAgents(App, ctx = {}) {
         refresh();
       };
       const r = e.target.closest('.acct-menu').getBoundingClientRect();
-      showContextMenu(r.left, r.bottom + 4, [
+      // B-4373 unit C (r7362): a pool's ⋯ = the pools' ONE block (Members…; a member-bound pool draws no hot item) + Rename + Remove;
+      // an account's gains «Exclude from pool “…”», as the Claude and Codex menus have it
+      showContextMenu(r.left, r.bottom + 4, a?.pooled ? [
+        ...this._poolMenuItems(id, a, refresh),
+        { label: t('Rename account'), action: doRename },
+        { separator: true }, { label: t('Remove account'), action: doDelete },
+      ] : [
         { label: t('Sign in again'), action: () => { done(); this._signInHomeAccount(be, id); } },
         { label: t('Re-check'), action: doRecheck },
         { label: t('Rename account'), action: doRename },
+        ...this._excludeFromPoolItems(a, list, refresh),   // one click off a pool (B-ad05)
         { separator: true }, { label: t('Remove account'), action: doDelete },
       ]);
     };
