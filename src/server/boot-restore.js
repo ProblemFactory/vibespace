@@ -1937,7 +1937,7 @@ async function readoptOrphanKeeperSessions() {
     const bufFile = path.join(BUFFERS_DIR, id + '.buf');
     const metaFileW = path.join(BUFFERS_DIR, id + '.json');
     const inner = `export PATH="$HOME/.vibespace/bin:$HOME/.local/bin:$PATH"; [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; `
-      + `exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run ${meta.keeperSid} __VS_OFFSET__`;
+      + `exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run ${meta.keeperSid} __VS_OFFSET__ --caps mayrun`;   // B-0bd4 U2 (r7574 (1)): the hub's wrappers read the may-live sentinel
     const sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', inner]; // lane lg-remote-hardening (D8b): the agent door
     let ptyProc;
     try {

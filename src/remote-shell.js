@@ -109,7 +109,7 @@ const acctFolderAssign = (envVar, dir) => `${envVar}="${dir}" `;
 const acctSecretAssign = (name, file) => `${name}="$(cat "${file}")" `;
 /** THE KEEPER ROAD'S TAIL (ssh chat's keeper fallback): ` node <keeper> run <sid> __VS_OFFSET__` — a resume — or with ` -- <cmd> …`
  *  a start (`cmd` = the program and its args, each already quoted by the caller). */
-const keeperRunTail = ({ sid, shq, cmd = null }) => ` node "$HOME/.vibespace/bin/vibespace-remote-keeper" run ${shq(sid)} __VS_OFFSET__` + (cmd ? ' -- ' + cmd.join(' ') : '');
+const keeperRunTail = ({ sid, shq, cmd = null }) => ` node "$HOME/.vibespace/bin/vibespace-remote-keeper" run ${shq(sid)} __VS_OFFSET__ --caps mayrun` + (cmd ? ' -- ' + cmd.join(' ') : '');   // B-0bd4 U2 (r7574 (1)): the hub's wrappers read the may-live sentinel
 
 /** THE REMOTE ROADS' MARK (B-ba47's follow-up, 主开发 r979): the names THIS command writes into the remote child's env — the cwd
  *  export, the token / account `$(cat)` assignments, the browser prelude's export, every pre-quoted `NAME=` pair before the
