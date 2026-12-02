@@ -630,7 +630,7 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
     /** hidden, shown, `press` at `pressAt` ms after the resume (`unpinAt`: the re-measure took the live flag first — the one
      *  the re-tail never trusts), the re-measure's displacement at `at`; THE STATE read 50 ms after it (the decision's frame
      *  has run; the next rung is ≥ 300 ms away) and 0.4 s after it */
-    const leg = async ({ press = null, pressAt = Math.round(K.settle / 4), at = gap(r1, r2, 0.5), pinned = true, unpinAt = null }) => {
+    const leg = async ({ press = null, pressAt = Math.round(K.settle / 4), at = gap(r1, r2, 0.5), pinned = true, unpinAt = null, inside = false }) => {
       const { v, list, traces, nc } = view(pinned);
       v.setSuspended(true); v.setSuspended(false);
       const t0 = v._resumeAt, wait = (ms) => nap(Math.max(0, ms - (Date.now() - t0)));
@@ -642,10 +642,18 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
         afterPress = { pinnedAtSuspend: v._pinnedAtSuspend, series: (v._resumeRetailTimers || []).length, settle: (v._resumeSettleUntil || 0) > Date.now(),
           positioned: v._positionedSince(t0), stamped: v._navigatedSince(t0) };
       }
-      await wait(at); list.scrollHeight = 4339; list.scrollTop = 0; list.fire('scroll');
-      await wait(at + 50); const mid = state();
-      await wait(at + 400);
-      return { press, pressAt, at, wasPinned: pinned, afterPress, mid, ...state(), traces: [...new Set(traces)] };
+      // r7545 (2) — THE DISPLACEMENT AT A FACT, NOT ONLY A CLOCK (the .429 proof's fast 2/2 on Node 24, first try: eleven scenes on one
+      // loop at load 3.3 to 5.4 — the press's timer and the displacement's came due together and ran back to back, the displacement
+      // landing INSIDE the ↓'s own chain of frames (_forceScrollToBottom), whose next frame wrote the bottom again). Each scene's
+      // displacement now waits for the press's chain to have ENDED (the view's own fact: _fsbActive false), then its time; `inside`
+      // places it in the chain on purpose (the other order, judged by itself: the press wins). Every read is timed from the displacement
+      let chainLive = null;
+      if (inside) chainLive = !!v._fsbActive;
+      else { await wait(at); const tEnd = Date.now() + 2000; while (v._fsbActive && Date.now() < tEnd) await nap(5); }
+      const tD = Date.now(); list.scrollHeight = 4339; list.scrollTop = 0; list.fire('scroll');
+      await nap(Math.max(0, tD + 50 - Date.now())); const mid = state();
+      await nap(Math.max(0, tD + 400 - Date.now()));
+      return { press, pressAt, at, inside, chainLive, chainEnded: !v._fsbActive, wasPinned: pinned, afterPress, mid, ...state(), traces: [...new Set(traces)] };
     };
     return Promise.all([
       leg({}),                                                                  // the control: no press
@@ -655,6 +663,7 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
       leg({ press: 'send', pressAt: r2 - 100, at: r2 }),                        // ON the second rung, by name (r8's leg): either order holds
       leg({ press: 'down', pressAt: Math.round(K.settle / 4) + 50, unpinAt: Math.round(K.settle / 4) }), // the ↓ on a window the re-measure unpinned
       leg({ press: 'down', at: Math.round(K.settle / 4) + 150, pinned: false }), // the ↓ in a window that had no repair
+      leg({ press: 'down', pinned: false, inside: true }),                    // r7545 (2): …the displacement INSIDE the ↓'s own chain (the other order)
       leg({ press: 'open' }), leg({ press: 'bar' }),                            // r9: a needs card opened, a run-bar landing — at the live tail
       leg({ press: 'bar', at: Math.round(K.settle / 4) + 600, pinned: false }), // r10: the run bar in a window that had no repair (the ↓'s downB) — displaced past the landing's 400 ms mute, inside the settle window
     ]).then((legs) => Object.assign(legs, { K }));
@@ -798,7 +807,7 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
   const R8 = await r8Legs;
   if (R8.missing) ok('r8: the REAL scroll listener, onSend and ↓ are read out of chat-view.js', false, JSON.stringify(R8.missing));
   else {
-    const [ctl, sA, sB, sG1, sG2, sRung, downA, downB, open, bar, barB] = R8, { K } = R8, [r1, r2] = K.rungs;
+    const [ctl, sA, sB, sG1, sG2, sRung, downA, downB, downIn, open, bar, barB] = R8, { K } = R8, [r1, r2] = K.rungs;
     // THE ORACLE IS THE STATE (r9): the pin held and the view at the bottom 50 ms after the displacement (before any later rung
     // could repair it) and at the end, and the setter's own unpin never written — `unpinSkipResume` is evidence (printed),
     // never the pass condition: a rung that re-asserts the bottom first leaves the handler nothing to trace
@@ -816,7 +825,9 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
     ok(`RED-able (r8 — 15475151 and fdf241de alike: the ↓ ran the whole _noteUserNav): THE ↓ AT THE TAIL keeps the tail too — on a window the re-measure unpinned (the live flag the re-tail never trusts) it is stamped, leaves the repair armed and the displacement at +${downA.at} ms keeps the pin; a click on its own button, it ends the settle WINDOW`,
       gateOf(armed(downA)) && downA.afterPress.settle === false && verdictOf(held(downA)), JSON.stringify(downA));
     ok('…while behind a ↓ in a window that had NO repair (unpinned when it was hidden) the re-measure\'s displacement unpins honestly (scrolledAway, the ↓ back) — as on every tree: no pinned window left displaced with the ↓ hidden',
-      !!downB.afterPress && gateOf(downB.afterPress.stamped) && downB.pinned === false && verdictOf(downB.traces.includes('unpin/scrolledAway')), JSON.stringify(downB));
+      !!downB.afterPress && downB.afterPress.stamped && downB.pinned === false && downB.traces.includes('unpin/scrolledAway') && downB.chainEnded === true, JSON.stringify(downB));
+    ok('r7545 (2): …and the OTHER ORDER, placed — the displacement INSIDE the ↓\'s own chain of frames (no frame between the press and it): the press wins — pinned at the bottom 50 ms after and at the end, nothing left displaced, no unpin (what a person who pressed ↓ gets)',
+      !!downIn.afterPress && downIn.chainLive === true && downIn.mid.pinned === true && downIn.mid.fromBottom <= 1 && downIn.pinned === true && downIn.fromBottom <= 1 && !downIn.traces.some((x) => /^unpin\//.test(x)), JSON.stringify(downIn));
     ok(`RED-able (r9 — 215604e74 and every tree before: scrolledAway, 3637 px up): A NEEDS CARD OPENED and A RUN-BAR LANDING at the live tail ${open.pressAt} ms after the window is shown again keep the tail — stamped, the repair left armed (the REAL openCard and _landOnHeader judge it where they land) — so the displacement at +${open.at} ms keeps the pin`,
       verdictOf([open, bar].every((r) => armed(r) && held(r))), JSON.stringify([open, bar]));
     ok(`RED-able (r10 — the r9 acceptance's MAJOR: bd5c5fd98 left the settle WINDOW open at the bar, pinned 3637 px up with the ↓ hidden): THE RUN BAR AT THE TAIL ends the settle WINDOW as the ↓ does (a keeps-door outside the list — a click on the list ends it through _noteUserInput) — the repair kept (pinned window: the displacement at +${bar.at} ms holds), and behind a bar landing in a window that had NO repair the re-measure's displacement at +${barB.at} ms unpins honestly (scrolledAway, the ↓ back)`,
