@@ -21,6 +21,8 @@
 //   left standing (a take TAKEN but never answered): its own fill lands, a later fill into another node waits its bound ONCE, then
 //   today's road — RED: no wait; the moved-focus words with no lease known — RED: the lease-only branch; §2 the trip's flag kept — RED:
 //   a cut that loses it; §5 ONE insert in each of the nine; §8 the value in no result or error on four more exits
+// r7403 (2): §10 THE REAL-KERNEL ROW's FAST TWIN — its setup (scripts/lib/focus-pin-kernel-setup.mjs) walked on the stand-in, the page's
+//   fields read from its bytes — RED: a page without a field the counts read
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -311,6 +313,46 @@ console.log('§9 the seam\'s gate in the dialogs, the keeper\'s one boolean, the
     'THE REAL SEAM (the dialogs armed over a stand-in browser): the take and the release ride the browser\'s OWN connection with EXACTLY their keys, each answer judged; the journal word scrubbed to its letters; no seam for a word, a number or no word', { opened: sl.opened, take: sl.take, rel: sl.rel, cmds: sl.cmds.map((c) => [c.session, c.keys]), logs: sl.logs.filter((l) => /focus pin/.test(l)), gate: sl.gate.map((g) => g === null) });
   const slRed = await seamLeg(M.load(BD_REL, anchored(BD_SRC, ".replace(/[^a-z_]/g, '').slice(0, 40)}`); } catch { /* */ } },   // a code word only", ".slice(0, 40)}`); } catch { /* */ } },   // a code word only", 'journal-unscrubbed'), 'journal-unscrubbed'));
   ok(slRed.logs.some((l) => /Vfp#x/.test(l)), 'RED control: a seam that journals the word unscrubbed writes what it was handed (the leg above bites)', slRed.logs.filter((l) => /focus pin/.test(l)));
+}
+
+// ═══ §10 THE REAL-KERNEL ROW's FAST TWIN (主开发 r7403 (2)) ════════════════
+console.log('§10 the real-kernel row\'s fast twin: its premises read in the page\'s bytes, its setup walked on the stand-in');
+{
+  const KS = await import('./lib/focus-pin-kernel-setup.mjs');
+  const PAGE = fs.readFileSync(path.join(REPO, 'scripts/fixtures/vault-focus-pin-fixture.html'), 'utf8');
+  const pr = KS.pagePremises(PAGE);
+  ok(pr.read.length >= 4 && pr.fields.length === 0 && pr.ids.length === 0, `the row's premises in the kernel side's page: every counter its counts read (${pr.read.join(', ')}) is one the page declares, every id its legs act on is in the page`, pr);
+  const prRed = KS.pagePremises(PAGE.replace('domMutations: 0', 'domMutationsX: 0').replace('id="i1"', 'id="iX"'));
+  ok(prRed.fields.includes('domMutations') && prRed.ids.includes('i1'), 'RED control: a page without a field the counts read, or an id a leg acts on, is red HERE, in the lane\'s gate', prRed);
+  const KORIGIN = 'https://shop.example.test';
+  const walk = async ({ seamKind, mode = {}, act = null }) => {
+    const fk = await startFakeKernel({ firstUrl: KORIGIN + '/', mode });
+    try {
+      const tid = fk.targets()[0].targetId;
+      fk.setDom(tid, { url: KORIGIN + '/', elements: [{ id: 'i1', tag: 'input', type: 'text', name: 'short', backendNodeId: 801 }, { id: 'pw1', tag: 'input', type: 'password', name: 'vault-pw', backendNodeId: 802 }] });
+      const ws = new WebSocket(fk.wsUrl);
+      await new Promise((r) => ws.once('open', r));
+      let idSeq = 0, sid = null; const pending = new Map(), order = [];
+      ws.on('message', (raw) => { const m = JSON.parse(String(raw)); if (m.method === 'Target.attachedToTarget') sid = m.params.sessionId; if (m.id && pending.has(m.id)) { const fn = pending.get(m.id); pending.delete(m.id); fn(m); } });
+      const send = (method, params = {}, sessionId = undefined) => new Promise((resolve) => { const id = ++idSeq; pending.set(id, resolve); order.push(method === 'Runtime.evaluate' && params && params.expression === act ? 'the page\'s act' : method); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+      await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+      await until(() => sid);
+      const said = [];
+      const seam = seamKind === 'pin' ? KS.seamOver((m, p, s) => bounded(send(m, p, s), 400), ENG, said) : seamKind === 'none' ? KS.noPinSeam(said) : null;
+      const r = await LF.fillVaultElement(KS.fillOptions({ send, sid, targetId: tid, origin: KORIGIN, value: SECRET, seam, guard: act ? KS.actAt(send, sid, act) : null }));
+      ws.close();
+      return { r, said, order, pins: fk.pinCalls(), snaps: fk.insertSnaps(), dom: fk.readDomValues(tid) };
+    } finally { try { LF.clearAllFilledSecrets?.(); } catch { } try { LF.forgetPinsMayStand?.(); } catch { } await fk.close(); }
+  };
+  const ACT = 'document.getElementById("i1").focus()';
+  const a = await walk({ seamKind: 'pin', act: ACT });
+  const at = (x) => a.order.indexOf(x);
+  ok(a.r && a.r.ok === true && a.dom.pw1 === SECRET && a.said.length === 0 && a.pins.length === 2 && a.pins[0].backendNodeId === 802 && a.pins[0].ttlMs === 3000 && at(ENG.VAULT_FOCUS_PIN_COMMAND) >= 0 && at(ENG.VAULT_FOCUS_PIN_COMMAND) < at('the page\'s act') && at('the page\'s act') < at('Input.insertText'),
+    'the row\'s setup on the stand-in: its seam takes the pin on #pw1 (the page\'s field) with 3 000 ms, its page act is sent AFTER the take and BEFORE the insert on the page\'s session, the fill answers the fields the row reads (ok, the value read back, no word said)', { ok: a.r && a.r.ok, said: a.said, order: a.order.filter((m) => /VibeSpace|act|insertText/.test(m)) });
+  const n = await walk({ seamKind: 'none' });
+  ok(n.r && n.r.ok === true && n.pins.length === 0 && n.snaps.length === 1 && n.snaps[0].inert === 0, 'its red controls\' seam (ok without asking the kernel): NOT ONE pin call, and the pinned arming with nothing inert at the insert', { pins: n.pins.length, snaps: n.snaps });
+  const mv = await walk({ seamKind: 'pin', mode: { insertFocusMoved: true } });
+  ok(mv.r && mv.r.ok === false && mv.r.code === 'login_form_changed' && /focus moved away/.test(mv.r.error || '') && mv.r.insUncertain === false, 'the fields its moved-focus and type-switch legs read are the fill\'s answer to a kernel\'s focus_moved: ok false, login_form_changed, the moved-focus words, certain', mv.r && { ok: mv.r.ok, code: mv.r.code, error: mv.r.error, insUncertain: mv.r.insUncertain });
 }
 
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(row.pass, row.name, row.detail);

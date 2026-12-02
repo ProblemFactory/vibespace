@@ -33,6 +33,8 @@ import { scratch, freePort, deadPort, CHROME_QUIET } from './scratch.mjs';   // 
 // contract («a control that was a password field still is one») refuses the insert: nothing typed, no input event; and each of the two
 // page acts has a RED CONTROL of its own: the same act with NO pin taken (a seam that answers ok without asking the kernel — the pinned
 // arming's no-writes road) lets the insert LAND (an input event). After each exit the pin is let go (a new pin on the node at once).
+// r7403 (2): ITS FAST TWIN — the setup (the counts, the seams, the act, the fill's options) lives in scripts/lib/focus-pin-kernel-setup.mjs;
+// scripts/test-vault-focus-pin.mjs §10 walks it on the stand-in kernel in every lane's gate and reads the page's fields from its bytes.
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -40,6 +42,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { launchChrome } from './cdp-page-target.mjs';
 import { endChild } from './lib/ends-by-identity.mjs';
+import { COUNTS, seamOver, noPinSeam, actAt as actOver, fillOptions } from './lib/focus-pin-kernel-setup.mjs';   // r7403 (2): the setup its fast twin walks
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const WebSocket = require(path.join(REPO, 'node_modules/ws'));
@@ -111,12 +114,7 @@ async function freshPage() {
   return { targetId, sid, ev };
 }
 const nodeIdOf = async (pg, sel) => { const d = await send('DOM.getDocument', {}, pg.sid); const q = await send('DOM.querySelector', { nodeId: d.result.root.nodeId, selector: sel }, pg.sid); const dn = await send('DOM.describeNode', { nodeId: q.result.nodeId }, pg.sid); return dn.result.node.backendNodeId; };
-const seamOf = (said) => ({
-  take: async (q) => ENG.vaultFocusPinAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, q)),
-  release: async (leaseId) => ENG.vaultFocusPinReleaseAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId })),
-  journalCode: (code) => said.push(code),
-});
-const COUNTS = '({ dom: window.__ev.domMutations, frame: window.__ev.iframeMutations, untrusted: window.__ev.untrustedCount, inputs: window.__ev.inputTypes.length, value: document.getElementById("pw1").value })';
+const seamOf = (said) => seamOver(send, ENG, said);
 /** r7354 (2) / r7356: the suite's OWN watch, started right before a fill, and the page's own counts at that moment → { before, seen() } */
 async function watchOf(pg) {
   const ft = await send('Page.getFrameTree', {}, pg.sid);
@@ -138,14 +136,10 @@ async function watchOf(pg) {
     seen: async () => { const s = await inWorld('window.vfpWatchSeen.slice()'); return Array.isArray(s) ? s : ['(the watch could not be read)']; },
   };
 }
-/** r7375 (4): a seam that answers ok WITHOUT asking the kernel — the pinned arming (no writes) with no pin: each page act's red control */
-const noPinSeam = (said) => ({ take: async () => ({ ok: true, leaseId: 'not-asked', ttlMs: 3000 }), release: async () => ({ ok: true }), journalCode: (code) => said.push(code) });
-/** the page's own act at the guard right before the insert, on the page's own session (ordered before the insert the fill sends there) */
-const actAt = (pg, expression) => (info) => { if (info && info.stage === 'before-insert') send('Runtime.evaluate', { expression }, pg.sid); return { ok: true }; };
+const actAt = (pg, expression) => actOver(send, pg.sid, expression);
 /** a new pin on the field, let go at once → the take's verdict (the fill's pin was let go when it answers ok) */
 const pinAgain = async (pg) => { const a = ENG.vaultFocusPinAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: true, targetId: pg.targetId, backendNodeId: await nodeIdOf(pg, '#pw1'), ttlMs: 1000 })); if (a.ok) await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId: a.leaseId }); return a; };
-const fill = (pg, { seam, guard }) => LF.fillVaultElement({ call: (m, p) => send(m, p, pg.sid), browserCall: (m, p) => send(m, p), targetId: pg.targetId, trackedUrl: ORIGIN + '/', origin: ORIGIN, target: '#pw1',
-  slot: 'current', value: VALUE, secret: true, focusPin: seam || null, ...(guard ? { guardBeforeInsert: guard } : {}) });
+const fill = (pg, { seam, guard }) => LF.fillVaultElement(fillOptions({ send, sid: pg.sid, targetId: pg.targetId, origin: ORIGIN, value: VALUE, seam, guard }));
 
 try {
   // ③ the first pin answers ok with a lease
