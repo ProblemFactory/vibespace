@@ -95,8 +95,9 @@ const hotRun = async (Smod) => {
 const h = await hotRun(S);
 ok(h.pages === N && h.hotSide === 0 && h.hotLog === 0 && h.dups === '1,1,1,1,1', `① after cold reads of ${h.pages} conversations, the place cache stands as the poll left it (the 500 hot conversations' next reads read ${h.hotSide} bytes of their side files on the loop) and so do the dedup sets (five duplicates answered, ${h.hotLog} bytes of their logs read)`, h);
 ok(h.coldKept > 0, `① …and nothing was kept for a conversation read only cold: its next ordinary read and its first append read its side file and its log (${h.coldKept} bytes) — no place, no set built by the cold read`, h);
-const COLD = "    return { records: cold ? coldRecords(out.slice(-want)) : patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };\n";
-const WARM = MB.load('src/channel-store.js', anchored(SRC, COLD, "    return { records: patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };\n", 'a cold read through the patches'), 'cold-patched');
+// the return line the dedup build's `raw` shares (the re-stand on this tip, 主开发 r7797): its cold branch cut for the red
+const COLD = "    return { records: raw ? out.slice(-want) : cold ? coldRecords(out.slice(-want)) : patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };\n";
+const WARM = MB.load('src/channel-store.js', anchored(SRC, COLD, "    return { records: raw ? out.slice(-want) : patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };\n", 'a cold read through the patches'), 'cold-patched');
 const hr = await hotRun(WARM);
 ok(hr.hotSide > 0, `RED CONTROL (a cold read through the patches — the release's road): the thousand reads push the poll's hot places out of the cache — their next reads read ${hr.hotSide} bytes of their side files on the loop`, hr);
 

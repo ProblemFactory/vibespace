@@ -167,6 +167,7 @@ const SRH = require('./store-read-hold.js');   // B-f276 family (主开发 r3188
 const SH = require('./store-hold.js'); // B-f276 1b (主开发 r809): THE STORE HOLD — one per family: the read, the hold, the ladder, the lift
 const crypto = require('crypto');
 const PC = require('./channel-index-pieces.js');   // row B-f37d A1: the one index file, read in pieces (PURE)
+const { DEDUP_SETS_MAX, DEDUP_ID_BYTES, DEDUP_PLACE_BYTES, cacheRow } = require('./cache-bounds.js');   // row B-5ab4 (主开发 r7288 (1)): the dedup sets' bound, in the one place of constants (PURE)
 const { sideKey, validateSide, isSystemRecord, asSystemRecord, isDraftRecord, asDraftRecord } = require('./channel-record.js');   // + the system pair: lane lark-system-records; + the draft pair: lane gmail-draft-not-a-message
 // lane lark-threads (A1): THE PLACE PATCH's PURE rules (widen-only, the fold, the compaction) — imports only channel-record
 const Thr = require('./channel-thread.js');
@@ -469,7 +470,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** lane channel-threads: ONE hook every log writer calls AFTER its bytes are durable — `(adapterId, convId,
    *  {kind:'append'|'prepend'|'trim'|'side', fresh?, msgs?})` — so the engine's derived caches (the thread index,
    *  the message → conversation map) follow every writer, never a list of call sites. A throwing hook is logged. */
-  const wrote = (adapterId, convId, what) => { if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
+  const wrote = (adapterId, convId, what) => { if (!what || (what.kind !== 'side' && what.kind !== 'place')) { const b = dedupBuilds.get(`${adapterId}/${convId}`); if (b) b.written++; }   // r7288: a dedup build in flight reads again
+    if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
   if (!dir) throw new Error('channel-store: dir is required');
   const warn = (...a) => { try { (log.warn || log.log || console.warn).apply(log, a); } catch { } };
   /** row B-5ab4 unit 2a: a message log's handle that wrote nothing (a read, or the open that begins a log) closed ONCE — a failed close
@@ -847,7 +849,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const countRowsTo = (o, cap) => { let n = 0; if (o && typeof o === 'object') for (const k in o) { if (++n > cap) break; } return n; };   // a bounded count
   let interval = null;
   let closed = false;
-  const dedup = new Map(); // `${adapterId}/${convId}` -> Set<vendorId>
+  const dedup = new Map(); // `${adapterId}/${convId}` -> Set<vendorId>; its ORDER is the use order (row B-5ab4, r7288: the bound lets the first go)
+  // row B-5ab4 (主开发 r7287 (2), r7288): a FIRST build in flight OFF THE LOOP, one a conversation (single flight): key → {written, p};
+  // `written` counts the writes of that log that landed under its read — the build reads again, never caches a set short of them
+  const dedupBuilds = new Map();
+  let dedupLetGo = 0;   // the census: sets let go by the bound since boot
   // r7287 (b) (my reader's find): a trim OFF the loop in flight → the vendorIds appended to its conversation while it runs (its side trim
   // keeps their lines: a message appended between the rename and the side trim is in the new log but in none of the walk's sets)
   // r7390 (1): a SET of watches a conversation (two trims that overlap each hear every append; each deletes only its own)
@@ -950,7 +956,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // vendorId → {threadKey, root, replyTo}) — what the place door judges an offer against; REBUILT with the set (every
   // reader of it asks `dedupSet` first, so a set dropped on a failed write takes this map's next rebuild with it)
   const basePlaces = new Map();
-  const dropDedup = (k) => { dedup.delete(k); basePlaces.delete(k); };
+  const dropDedup = (k) => { dedup.delete(k); basePlaces.delete(k); const b = dedupBuilds.get(k); if (b) b.written++; };
 
   // ── WHICH ROWS CHANGED (lane channel-index-copy): the incremental write and the engine's kept totals read it ──
   // A row is touched by `entry()` (the door every row write goes through). Reaching the WHOLE map inside an update —
@@ -1746,7 +1752,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function dedupSet(adapterId, convId) {
     const key = `${adapterId}/${convId}`;
     let s = dedup.get(key);
-    if (s) return s;
+    if (s) return touchSet(key, s);
     s = new Set();
     const bp = new Map();
     // STRICT (r5): this is the WRITE-side reader. A log that cannot be read
@@ -1759,9 +1765,56 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // and the retry re-reads — a re-read costs a page, a guess costs a
     // phantom message nobody removes. The set is NOT cached on the throw.
     for (const r of readTail(adapterId, convId, { limit: DEDUP_MAX, strict: true })) { s.add(r.vendorId); notePlace(bp, r); }
-    dedup.set(key, s);
-    basePlaces.set(key, bp);
+    keepSet(key, s, bp);
     return s;
+  }
+  /** row B-5ab4 (主开发 r7287 (2), r7288 (4)): THE BOUND ON THE SETS — the Map's order is the use order (a hit moves its set to
+   *  the end); past DEDUP_SETS_MAX (src/cache-bounds.js) the least recently used conversation's set and its base places are LET GO:
+   *  memory only — nothing on disk is touched, no record dropped; that conversation's next writer builds its set again from the
+   *  log (the prepend's road off the loop, the poll's synchronously — as for a conversation never touched since boot). */
+  function touchSet(key, s) { dedup.delete(key); dedup.set(key, s); return s; }
+  function keepSet(key, s, bp) {
+    dedup.delete(key); dedup.set(key, s); basePlaces.set(key, bp);
+    while (dedup.size > DEDUP_SETS_MAX) { const old = dedup.keys().next().value; dedup.delete(old); basePlaces.delete(old); dedupLetGo++; }
+  }
+  /** row B-5ab4 (主开发 r7287 (2), r7288 (2)): THE PREPEND ROAD's FIRST DEDUP READ, OFF THE LOOP — the set `dedupSet` builds, from
+   *  the store's async tail (a FileHandle, windows) under the SAME strict rule: only ENOENT, «no log yet», is empty; any other
+   *  failure throws and NOTHING is cached (r5). Single flight: a second asker awaits the first build. EXACT: a write of that log
+   *  that lands under the read (`written`, counted at `wrote` and `dropDedup`) reads again; a set a synchronous writer built
+   *  meanwhile is the one that stands; a log changed under two reads throws «log changed» (the caller abandons, nothing cached). */
+  function dedupSetAsync(adapterId, convId) {
+    const key = `${adapterId}/${convId}`;
+    const hit = dedup.get(key);
+    if (hit) return Promise.resolve(touchSet(key, hit));
+    const fl = dedupBuilds.get(key);
+    if (fl) return fl.p;
+    const b = { written: 0, p: null };
+    b.p = (async () => {
+      try {
+        for (let i = 0; i < 2; i++) {
+          b.written = 0;
+          const r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true });
+          const stands = dedup.get(key);
+          if (stands) return touchSet(key, stands);   // a synchronous writer (the poll's append) built it under the read: its set is exact
+          if (r.stale || b.written) continue;   // a rewrite renamed under the read, or a write landed: read again
+          const s = new Set(), bp = new Map();
+          for (const x of r.records) { s.add(x.vendorId); notePlace(bp, x); }
+          keepSet(key, s, bp);
+          return s;
+        }
+        throw logChanged();
+      } finally { dedupBuilds.delete(key); }
+    })();
+    dedupBuilds.set(key, b);
+    return b.p;
+  }
+  /** row B-5ab4 (主开发 r7288 (1)): the dedup sets' census row — the sets kept against their bound; it reads at most
+   *  DEDUP_SETS_MAX sizes (no set walked). Bytes ESTIMATED from the stated per-entry costs (src/cache-bounds.js). */
+  function dedupCensus() {
+    let ids = 0, places = 0;
+    for (const x of dedup.values()) ids += x.size;
+    for (const x of basePlaces.values()) places += x.size;
+    return cacheRow('channel dedup sets', { bytes: ids * DEDUP_ID_BYTES + places * DEDUP_PLACE_BYTES, count: dedup.size, unit: `conversations (of ${DEDUP_SETS_MAX}; ${ids} ids, ${places} places; ${dedupLetGo} let go since boot)`, ceiling: DEDUP_SETS_MAX * DEDUP_MAX * (DEDUP_ID_BYTES + DEDUP_PLACE_BYTES), kind: 'heap', basis: 'estimated (ids × DEDUP_ID_BYTES + places × DEDUP_PLACE_BYTES, src/cache-bounds.js — provisional)', enforced: { by: ['src/channel-store.js#keepSet'], when: `past ${DEDUP_SETS_MAX} conversations' sets the least recently used is let go (memory only — rebuilt from the log by its next writer)` } });
   }
 
   /** lane lark-threads: a stored record's own place, kept only when it has one (the door's `cur`). */
@@ -1814,6 +1867,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!fresh.length) return { appended: 0, duplicates, lastAt: null, lastText: null, healed: false, freshAt: [], fresh: [], widened };
     const fp = logPath(adapterId, convId);
     fs.mkdirSync(path.dirname(fp), { recursive: true, mode: 0o700 });
+    // r7288: an append STARTS — a dedup build in flight reads again (the append may land a prefix and throw; the release's lines below
+    // stay byte for byte: the heavy suites rebuild the pre-fix store from them)
+    { const b = dedupBuilds.get(`${adapterId}/${convId}`); if (b) b.written++; }
     let healed;
     try {
       healed = appendLines(fp, fresh.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -2009,7 +2065,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  place patch — placesOf is never asked, so the place cache (the poll's hot places) is neither filled nor let go and no side file is
    *  read on the loop at a miss; this walk keeps no count and builds no set: the store's caches stay as it found them. */
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
-  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false } = {}) {
+  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const out = [];
@@ -2043,7 +2099,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       stale = !(await sameFile(fh, fp));   // asked while the handle is open: its inode cannot have come back
     } finally { try { await fh.close(); } catch {} }
     out.sort(cmpRecord);
-    return { records: cold ? coldRecords(out.slice(-want)) : patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };
+    // r7288: `raw` — the dedup build reads the bytes as written (readTail's strict reader does the same: the door judges an offer
+    // against the stored copy AND the patches apart)
+    return { records: raw ? out.slice(-want) : cold ? coldRecords(out.slice(-want)) : patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };
   }
   /** the chain's follow (主开发 r6836 (1)): THE FILE A PAGE READ IS THE FILE THAT STANDS — compared after the walk through its own
    *  handle (the old inode still open, so its number cannot be reused): a clear or a fold that renamed its new file in meanwhile is
@@ -2657,10 +2715,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   async function prependRecordsAsync(adapterId, convId, records) {
     if (goneAccounts.has(adapterId)) return { appended: 0, duplicates: 0, widened: [], gone: true };
     const list = Array.isArray(records) ? records : [];
-    const set = dedupSet(adapterId, convId);
     const fp = logPath(adapterId, convId);
     const headIds = new Set();
-    { let fh = null; try { fh = await fs.promises.open(fp, 'r'); const b = Buffer.allocUnsafe(TAIL_BYTES); const { bytesRead } = await fh.read(b, 0, b.length, 0); const t = b.toString('utf-8', 0, bytesRead); const cut = bytesRead === b.length ? t.lastIndexOf('\n') : t.length; for (const l of t.slice(0, Math.max(0, cut)).split('\n')) { const id = l ? recVendorId(l) : null; if (id) headIds.add(id); } } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }
+    // row B-5ab4 (主开发 r7287 (2), r7288 (3)): THE HEAD READ PROVEN — it reads until it holds min(size, TAIL_BYTES) bytes; a read of
+    // nought bytes before that is the log changing (`logChanged`): the prepend is abandoned «short», never deduped against half a head.
+    // Then THE FIRST DEDUP READ OFF THE LOOP (dedupSetAsync) — asked after the head read, so no await stands between the set and its judging
+    let set;
+    try {
+    { let fh = null; try { fh = await fs.promises.open(fp, 'r'); const want = Math.min((await fh.stat()).size, TAIL_BYTES); const b = Buffer.allocUnsafe(want); let got = 0; while (got < want) { const { bytesRead } = await fh.read(b, got, want - got, got); if (!(bytesRead > 0)) throw logChanged(); got += bytesRead; } const t = b.toString('utf-8', 0, got); const cut = got === TAIL_BYTES ? t.lastIndexOf('\n') : t.length; for (const l of t.slice(0, Math.max(0, cut)).split('\n')) { const id = l ? recVendorId(l) : null; if (id) headIds.add(id); } } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }
+    set = await dedupSetAsync(adapterId, convId);
+    } catch (e) { if (e && e.code === 'ECHANGED') return { appended: 0, duplicates: 0, widened: [], abandoned: true, why: 'short' }; throw e; }
     const inBatch = new Set(), fresh = [], offers = [];
     let duplicates = 0;
     for (const r of list) {
@@ -2694,7 +2758,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (fi < page.length) await write(page.slice(fi).map((x) => JSON.stringify(x)).join('\n') + '\n');   // ordering after every stored record
     });
     if (!r.renamed) return { appended: 0, duplicates, widened, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
-    for (const x of fresh) rememberVendorId(set, x.vendorId);
+    // r7288: the set that stands NOW learns the page — the one this prepend began with may have been let go by the bound and built
+    // again while the page was written; none kept ⇒ that conversation's next writer reads the log, the page in it
+    { const cur = dedup.get(`${adapterId}/${convId}`); if (cur) for (const x of fresh) rememberVendorId(cur, x.vendorId); }
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const x of fresh) notePlace(bp, x); }
     wrote(adapterId, convId, { kind: 'prepend', fresh });
     return { appended: fresh.length, duplicates, widened, oldestLanded: oldestLandedOf(fresh) };   // r7267 (A): the walk's progress is what landed
@@ -4668,6 +4734,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
     appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded, trim, audit, auditTail, close,
+    dedupCensus,   // row B-5ab4 (主开发 r7288 (1)): the dedup sets' census row (server.js's owners' line)
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, oldestRecordAsync, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,

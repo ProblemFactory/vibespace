@@ -386,7 +386,18 @@ function cacheRow(name, { bytes = 0, count = 0, unit = 'entries', ceiling = null
   return { name: String(name), bytes: b, count: Math.max(0, Number(count) || 0), unit, ceiling, kind, basis, live, enforced, over: !!(ceiling && b > ceiling) };
 }
 
+// row B-5ab4 (主开发 r7287 (2), r7288 (1)): THE CHANNEL STORE's DEDUP SETS — for each conversation a writer touched, one Set of its
+// newest DEDUP_MAX (8 000) ids and the stored places of those that carry one. AT MOST DEDUP_SETS_MAX conversations' sets are kept;
+// past it the least recently used is LET GO (memory only: nothing on disk is touched; its next writer reads its tail again, exact).
+// PROVISIONAL: the hub's memory budget is the owner's ruling and its numbers wait on E0. THE WORST CASE: 256 sets × 8 000 ids ×
+// DEDUP_ID_BYTES = 187.5 MiB, and when every record carries a place, 256 × 8 000 × DEDUP_PLACE_BYTES = 312.5 MiB beside them —
+// 500 MiB in all. The bytes an entry costs are an ESTIMATE, never measured here (an id of 30–40 characters ≈ 56 bytes of string
+// + its Set slot and the table's slack; a place: a Map slot + a three-field object): the census row says «estimated».
+const DEDUP_SETS_MAX = 256;
+const DEDUP_ID_BYTES = 96;
+const DEDUP_PLACE_BYTES = 160;
+
 module.exports = {
-  MB, DAY_MS, LEDGER_WINDOW_DAYS, LEDGER_HOT_MAX_BYTES, JSONL_CACHE_MAX_BYTES, JSONL_CACHE_IDLE_MS, JSONL_CACHE_MAX_ENTRIES, JSONL_LIVE_MAX_BYTES, ESTIMATOR_LINES_MAX_BYTES,
+  MB, DAY_MS, DEDUP_SETS_MAX, DEDUP_ID_BYTES, DEDUP_PLACE_BYTES, LEDGER_WINDOW_DAYS, LEDGER_HOT_MAX_BYTES, JSONL_CACHE_MAX_BYTES, JSONL_CACHE_IDLE_MS, JSONL_CACHE_MAX_ENTRIES, JSONL_LIVE_MAX_BYTES, ESTIMATOR_LINES_MAX_BYTES,
   ESTIMATOR_LINES_IDLE_MS, ESTIMATOR_LIVE_MAX_BYTES, COLD_COLUMNS_MAX_BYTES, COLD_FOLD_DEADLINE_MS, COLD_QUEUE_MAX, COLD_ROW_BUDGET, COLD_TERMINATE_DEADLINE_MS, foldCapRule, locOk, locOf, evictLru, evictIdle, ledgerCutoff, ledgerCutoffSorted, coldable, idHash, ColdSlab, HashIndex, cacheRow, TOKEN_FIELDS, NAME_FIELDS,
 };

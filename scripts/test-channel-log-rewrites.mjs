@@ -631,5 +631,117 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
   const tr = await twoTrims(MB.load('src/channel-store.js', anchored(SRC, OPEN, "    const watches = new Set([watch]); appendWatch.set(watchKey, watches);\n", 'one slot a conversation (the second trim takes the first one\'s)'), 'one-watch-slot'));
   ok(tr.fired && tr.premise === 'walking' && tr.kept === 0, `RED CONTROL (one watch slot a conversation): the second trim took the slot — the first trim's side trim DROPPED that line (${tr.kept})`, tr);
 }
+console.log('⑱ r7287 (2) / r7288: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE LOOP, its head read proven, its sets bounded');
+{
+  const TB = 2 * 1024 * 1024;   // the store's TAIL_BYTES: the async tail's first window starts at size − TB
+  const base = open(); const recs = fill(base, 9000, T);   // ~4 MB: past DEDUP_MAX, and the tail's first window lies past the head's
+  const size0 = fs.statSync(logOf(base)).size;
+  const copyOf = (Smod = S) => { const t = open({}, Smod); fs.mkdirSync(path.dirname(logOf(t)), { recursive: true }); fs.copyFileSync(logOf(base), logOf(t)); return t; };   // a store with NO set, over the same bytes
+  // THE PLANT's hook: every FileHandle read of one log passes fn(pos, len) — undefined: read as it is; {bytesRead}: answered so; a throw:
+  // the read fails. `onClose`: each such handle's close, after it resolved.
+  const hookReads = (file, fn, onClose = null) => {
+    const O0 = fs.promises.open;
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== path.resolve(file)) return fh;
+      return new Proxy(fh, { get(t, k) {
+        if (k === 'read') return async (buf, off, len, pos) => { const v = await fn(pos, len); if (v) return { bytesRead: v.bytesRead, buffer: buf }; return t.read(buf, off, len, pos); };
+        if (k === 'close') return async () => { const r = await t.close(); if (onClose) onClose(); return r; };
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      } });
+    };
+    return () => { fs.promises.open = O0; };
+  };
+  const older = rec(700000, recs[0].at - 60e3);
+  const occ = (o, id, conv = C) => fs.readFileSync(logOf(o, conv), 'utf8').split('\n').filter((l) => l.includes(`"vendorId":"${id}"`)).length;
+  const census = (o) => { const r = o.st.dedupCensus(); const m = /(\d+) let go/.exec(r.unit); return { sets: r.count, letGo: m ? Number(m[1]) : null }; };
+
+  // (a) a prepend on a conversation with NO set builds it off the loop
+  const firstRead = async (Smod) => {
+    const t = copyOf(Smod); const c = countSync(logOf(t));
+    const w = await t.st.prependRecordsAsync(A, C, [older, { ...recs[8999] }]);
+    const bytes = c.done(); shut(t);
+    return { bytes, appended: w.appended, duplicates: w.duplicates };
+  };
+  const fa = await firstRead(S);
+  ok(fa.bytes === 0 && fa.appended === 1 && fa.duplicates === 1, `⑱ (a) a prepend on a conversation with NO set builds it OFF THE LOOP — no synchronous read of its log (${fa.bytes} bytes); the newest record's copy judged a duplicate by that set`, fa);
+  const SYNC1 = "    set = await dedupSetAsync(adapterId, convId);\n";
+  const ra = await firstRead(MB.load('src/channel-store.js', anchored(SRC, SYNC1, "    set = dedupSet(adapterId, convId);\n", 'the release\'s synchronous first read'), 'dedup-sync-first'));
+  ok(ra.bytes > 0 && ra.duplicates === 1, `RED CONTROL (the release's first read): the set is built by a SYNCHRONOUS tail read on the loop — ${ra.bytes} bytes`, ra);
+
+  // (b) two prepends at once build the set ONCE — the first build's read HELD until the second prepend has asked (a fact: its head
+  // read's handle closed, then one turn), never a count of loop turns
+  const twoAtOnce = async (Smod) => {
+    const t = copyOf(Smod); let builds = 0, held = null, release = null, closes = 0, armed = false;
+    const heldNow = new Promise((r) => { held = r; });
+    const gate = new Promise((r) => { release = r; });
+    const off = hookReads(logOf(t), async (pos) => { if (pos !== size0 - TB) return; builds++; if (builds === 1) { held(); await gate; } }, () => { if (armed && ++closes === 1) setImmediate(release); });
+    let ws = null;
+    try {
+      const p1 = t.st.prependRecordsAsync(A, C, [rec(710000, recs[0].at - 120e3)]);
+      await heldNow; armed = true;
+      const p2 = t.st.prependRecordsAsync(A, C, [{ ...recs[8998] }]);
+      ws = await Promise.all([p1, p2]);
+    } finally { off(); }
+    shut(t);
+    return { builds, first: ws[0].appended, dup: ws[1].duplicates };
+  };
+  const tb = await twoAtOnce(S);
+  ok(tb.builds === 1 && tb.first === 1 && tb.dup === 1, `⑱ (b) two prepends at once: the set is built ONCE (${tb.builds}) — the second awaits the first's build and judges by it`, tb);
+  const FLIGHT = "    if (fl) return fl.p;\n";
+  const rb = await twoAtOnce(MB.load('src/channel-store.js', anchored(SRC, FLIGHT, '', 'no single flight'), 'dedup-no-flight'));
+  ok(rb.builds === 2, `RED CONTROL (no single flight): the same set built twice (${rb.builds})`, rb);
+
+  // (c) a planted nought-byte HEAD read: abandoned «short», the log byte for byte
+  const headNought = async (Smod) => {
+    const t = copyOf(Smod); const before = fs.readFileSync(logOf(t)); let fired = false;
+    const off = hookReads(logOf(t), (pos) => { if (!fired && pos === 0) { fired = true; return { bytesRead: 0 }; } });
+    let w = null, err = null;
+    try { w = await t.st.prependRecordsAsync(A, C, [older, { ...recs[0] }]); } catch (e) { err = e; } finally { off(); }
+    const same = before.equals(fs.readFileSync(logOf(t))), copies = occ(t, recs[0].vendorId); shut(t);
+    return { fired, same, copies, abandoned: !!(w && w.abandoned), why: (w && w.why) || null, threw: err ? (err.code || err.message) : null };
+  };
+  const hc = await headNought(S);
+  ok(hc.fired && hc.same && hc.abandoned && hc.why === 'short' && !hc.threw && hc.copies === 1, `⑱ (c) the head read answered nought bytes: the prepend is ABANDONED «${hc.why}», the log byte for byte as before`, hc);
+  const HEAD = "const want = Math.min((await fh.stat()).size, TAIL_BYTES); const b = Buffer.allocUnsafe(want); let got = 0; while (got < want) { const { bytesRead } = await fh.read(b, got, want - got, got); if (!(bytesRead > 0)) throw logChanged(); got += bytesRead; } const t = b.toString('utf-8', 0, got); const cut = got === TAIL_BYTES ? t.lastIndexOf('\\n') : t.length; ";
+  const RELHEAD = "const b = Buffer.allocUnsafe(TAIL_BYTES); const { bytesRead } = await fh.read(b, 0, b.length, 0); const t = b.toString('utf-8', 0, bytesRead); const cut = bytesRead === b.length ? t.lastIndexOf('\\n') : t.length; ";
+  const rc = await headNought(MB.load('src/channel-store.js', anchored(SRC, HEAD, RELHEAD, 'the release\'s head read'), 'dedup-head-release'));
+  ok(rc.fired && !rc.same && rc.copies === 2 && !rc.abandoned, `RED CONTROL (the release's head read): judged against HALF a head (none) — the log's oldest record stored twice (${rc.copies})`, rc);
+
+  // (d) THE BOUND: 300 conversations written — 256 sets kept, the least recently used let go; a let-go conversation's next prepend
+  // builds its set again and still answers its duplicate exactly
+  const bound = async (Smod) => {
+    const t = open({}, Smod);
+    for (let i = 0; i < 300; i++) t.st.appendRecords(A, `b${i}`, [rec(800000 + i, T - 3600e3)]);
+    const c1 = census(t);
+    const w = await t.st.prependRecordsAsync(A, 'b0', [rec(900000, T - 7200e3), rec(800000, T - 3600e3)]);
+    const c2 = census(t);   // b0's set built again: still 256 kept, one more let go
+    const out = { ...c1, after: c2, appended: w.appended, duplicates: w.duplicates, copies: occ(t, 'm800000', 'b0') }; shut(t);
+    return out;
+  };
+  const bd = await bound(S);
+  ok(bd.sets === 256 && bd.letGo === 44 && bd.after.sets === 256 && bd.after.letGo === 45 && bd.appended === 1 && bd.duplicates === 1 && bd.copies === 1, `⑱ (d) 300 conversations: ${bd.sets} sets kept (the bound 256), ${bd.letGo} let go; the first one let go answers its duplicate exactly on its next prepend (stored ${bd.copies} time)`, bd);
+  const BOUND = "    while (dedup.size > DEDUP_SETS_MAX) { const old = dedup.keys().next().value; dedup.delete(old); basePlaces.delete(old); dedupLetGo++; }\n";
+  const rd = await bound(MB.load('src/channel-store.js', anchored(SRC, BOUND, '', 'no bound'), 'dedup-no-bound'));
+  ok(rd.sets === 300, `RED CONTROL (no bound): every conversation's set kept (${rd.sets})`, rd);
+
+  // (e) a FAILED first read caches nothing: the prepend says it; the next one builds the set and judges exactly
+  const failedFirst = async (Smod) => {
+    const t = copyOf(Smod); let fired = false;
+    const off = hookReads(logOf(t), (pos) => { if (!fired && pos === size0 - TB) { fired = true; throw Object.assign(new Error('a planted read failure'), { code: 'EIO' }); } });
+    let err = null;
+    try { await t.st.prependRecordsAsync(A, C, [older, { ...recs[0] }]); } catch (e) { err = e; } finally { off(); }
+    const setsAfter = census(t).sets;
+    const w2 = await t.st.prependRecordsAsync(A, C, [{ ...recs[8999] }]);
+    const out = { fired, threw: err ? (err.code || err.message) : null, setsAfter, duplicates: w2.duplicates, copies: occ(t, recs[8999].vendorId) }; shut(t);
+    return out;
+  };
+  const fe = await failedFirst(S);
+  ok(fe.fired && fe.threw === 'EIO' && fe.setsAfter === 0 && fe.duplicates === 1 && fe.copies === 1, `⑱ (e) a failed first read is SAID (${fe.threw}) and caches nothing (${fe.setsAfter} sets); the next prepend builds the set and answers its duplicate exactly`, fe);
+  const READ1 = "          const r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true });\n";
+  const re = await failedFirst(MB.load('src/channel-store.js', anchored(SRC, READ1, "          let r; try { r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true }); } catch { r = { records: [] }; }\n", 'an empty set cached on a failure'), 'dedup-empty-cached'));
+  ok(re.fired && !re.threw && re.copies === 2, `RED CONTROL (an empty set cached on a failure): the newest record's copy stored twice (${re.copies})`, re);
+  shut(base);
+}
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

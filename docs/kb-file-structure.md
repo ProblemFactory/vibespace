@@ -390,6 +390,7 @@ src/channel-files.js — NEW (B-5ab4 3B unit 1, r6592/r6654): THE ATTACHMENTS KE
 src/channel-store.js — + (B-5ab4 unit 1) store.files = channels/files/ (the purge takes an account's kept folders); moveOldAttachments: the old cache's ONE move into the layout (link, never a copy or a delete), off the loop ⇒ kb-file-structure.md
 src/channel-store.js — + (B-5ab4 unit 2a) the log rewritten OFF THE LOOP: trimAsync by windows + rewriteLog, prependRecordsAsync, search by windows, findRecordAsync, findRecord bounded (64 MiB) ⇒ kb-file-structure.md
 src/channel-store.js — + (r7290 (3), r7390) A SHORT READ IS NEVER THE WHOLE: findRecord, oldestRecord and the audit's day count their reads («not read» by name); the trim's append watch a SET a conversation; readTail's two flags (strict, raw); what a rewrite may lose, said ⇒ kb-file-structure.md
+src/channel-store.js — + (r7288) the prepend's first dedup read OFF THE LOOP (dedupSetAsync), its head read proven, at most 256 sets (DEDUP_SETS_MAX, provisional), the census row «channel dedup sets»; the poll's sync first build a known debt ⇒ kb-file-structure.md
 src/channel-store.js — + (r7287) A REWRITE CARRIES THE WHOLE OR NOTHING: a nought-byte read is «log changed»; the walk must reach the start size and end on the same bytes before the rename; the side read and the sync tail count their reads; the side trim keeps late appends and late widenings
 src/channel-store.js — + (B-5ab4 unit 2c) findRecordsAsync (one walk for a set of ids, off the loop) and findRecordsBounded (its synchronous twin, the newest 64 MiB) ⇒ kb-file-structure.md
 src/channel-store.js — + (r7780) THE COLD READ: readTailAsync / readTailSettled {cold: true} for an account-wide pass — off the loop, no cache, count or set touched (no place patch), kinds re-judged; replaced under both reads ⇒ «not read» ⇒ kb-file-structure.md
@@ -12647,6 +12648,17 @@ read is strict and NOT raw. A GROUP LOG NOT READ (r7157, r7390 (3)(4)(7)): the u
 newest time (one read a change, never one a broadcast for each member); the journal says a failure once until the group reads well
 again; the turn's report names such a group «could not be read just now — asked again on your next turn»; an older page abandoned
 because a read came back short says so (`why: 'log-short'`), «rewritten» only when the log was replaced, cut or removed.
+
+**B-5ab4 THE PREPEND ROAD's FIRST DEDUP READ (lane lg-rewind, 2026-12-01, 主开发 r7287 (2) / r7288).** `dedupSetAsync` builds the
+dedup set off the loop (the async tail, raw records; strict: only ENOENT reads empty, a failure caches nothing; single flight; a
+write that lands under its read reads again); the prepend's head read reads until it holds min(size, 2 MiB) — a nought read
+abandons it «short». At most DEDUP_SETS_MAX = 256 conversations' sets (src/cache-bounds.js), the least recently used let go —
+memory only, rebuilt from the log by its next writer. THE WORST CASE (PROVISIONAL, ESTIMATED: the owner's memory budget waits on
+E0): 256 × 8 000 ids × 96 bytes = 187.5 MiB, and 256 × 8 000 places × 160 bytes = 312.5 MiB when every record carries one — 500
+MiB. The census row «channel dedup sets» (`dedupCensus`, enforced by `keepSet`) joins the memory census through server.js's
+owners' line. A KNOWN DEBT: the poll's `appendRecords` keeps its SYNCHRONOUS first build — the LAST synchronous whole-tail read on
+that road (up to DEDUP_MAX = 8 000 records parsed on the loop, once per conversation the poll first touches after boot or after its
+set was let go); its measure is that read's loop time on the owner's largest logs.
 
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door
