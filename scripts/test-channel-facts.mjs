@@ -42,6 +42,12 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const J = (x) => JSON.stringify(x);
+/** §8's list (主开发 r7833): every answer that RODE the flight (cached false) names each of `vids` and no foreign id — at least one rode */
+const listOfFlight = (rs, vids) => { const rode = rs.filter((x) => x && x.cached === false); return rode.length >= 1 && rode.every((x) => !!x.all && Object.keys(x.all).length === vids.length && !('foreign-msg' in x.all)); };
+/** §8's two kinds of answer: those that RODE the flight (cached false) and those served from its side lines (cached true) */
+const answerRoads = (rs) => ({ rode: rs.filter((x) => x && x.cached === false).length, fromSide: rs.filter((x) => x && x.cached === true).length });
+/** the leg's FIRST form (the red control's): the first of the answers judged, whatever road it took */
+const listOfFirst = (rs, vids) => !!(rs[0] && rs[0].all) && Object.keys(rs[0].all).length === vids.length && !('foreign-msg' in rs[0].all);
 const R = require(path.join(REPO, 'src/channel-record.js'));
 const CF = require(path.join(REPO, 'src/channel-facts.js'));
 const G = require(path.join(REPO, 'src/channels/gmail.js'));
@@ -328,7 +334,8 @@ console.log('§8 the engine + the route');
   };
   const dataDir = path.join(ROOT, 'mf');
   fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'mf', kind: 'mf', label: 'mf', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null }, scan: null }] }));
+  const ADAPTERS0 = JSON.stringify({ v: 1, adapters: [{ id: 'mf', kind: 'mf', label: 'mf', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null }, scan: null }] });
+  fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), ADAPTERS0);
   const registry = CH.createChannelRegistry(); registry.register(mod);
   const eng = ENG.create({ dataDir, registry, env: {}, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
   try {
@@ -346,7 +353,12 @@ console.log('§8 the engine + the route');
     const res = await Promise.all(asks);
     gate = null;
     ok(calls === 1 && verdictOf(res.every((x) => x.ok && x.facts.length === 2)), 'V5: 20 Details clicks on one old thread = ONE vendor call (single-flight per thread)', J({ calls, codes: res.map((x) => x.code) }));
-    ok(gateOf(res[0].all) && Object.keys(res[0].all).length === vids.length && !('foreign-msg' in res[0].all), 'the answer names every message of the thread it filled (`all`) — never one this conversation\'s log does not hold');
+    // THE LIST RIDES THE FLIGHT (主开发 r7833): only an answer that rode the vendor flight carries `all`; an ask whose stored-message
+    // lookup (store.findRecordAsync, on the thread pool) lands after the flight wrote its side lines answers from them (cached) with no
+    // list. The twenty lookups finish in any order, so the list is judged on the answers that rode the flight — never on the first
+    const k8 = answerRoads(res);
+    ok(k8.rode >= 1 && k8.rode + k8.fromSide === res.length, `PREMISE: at least one of the twenty answers rode the flight (${k8.rode} rode it, ${k8.fromSide} answered from its side lines)`, J(k8));
+    ok(verdictOf(listOfFlight(res, vids)), 'the answers that rode the flight name every message of the thread it filled (`all`) — never one this conversation\'s log does not hold', J(k8));
     const sides = eng.store.readSide('mf', C, {});
     ok(sides.filter((x) => x.k === 'fx').length === vids.length && !sides.some((x) => x.msg === 'foreign-msg'), 'V8: one fx line per stored message; the vendor\'s foreign id is never written to this side log', J(sides.map((x) => x.msg)));
     ok(verdictOf(sides.filter((x) => x.k === 'fx').every((x) => x.facts.every((f) => f.k !== 'list'))), 'a kind the adapter did not declare (caps.facts) is dropped by the registry before it is stored');
@@ -376,6 +388,34 @@ console.log('§8 the engine + the route');
     const rl = await eng.messageFacts('mf', C, 'late-1');
     ok(!rl.ok && rl.code === 'rate-limited' && rl.retryAfterSec === 7 && calls === 2 && !eng.store.readSide('mf', C, {}).some((x) => x.msg === 'late-1'), 'a vendor refusal is answered by name with its wait; nothing is written');
   } finally { eng.stop(); }
+  // THE PLANTED ORDER (主开发 r7833): a fresh account of the same kind; the FIRST ask's stored-message lookup is HELD until every
+  // other answer is in — a fact: the flight rode and wrote its side lines — so the first answer comes from those lines. The leg's
+  // first form (the first answer's list) reads RED on that order; the leg above holds on it. Never ordered by load or a sleep.
+  {
+    const dir2 = path.join(ROOT, 'mf-order');
+    fs.mkdirSync(path.join(dir2, 'channels'), { recursive: true });
+    fs.writeFileSync(path.join(dir2, 'channels', 'adapters.json'), ADAPTERS0);
+    const eng2 = ENG.create({ dataDir: dir2, registry, env: {}, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [] });
+    try {
+      await eng2.pass('mf', { force: true });
+      const C2 = 'fake-poll-ops';
+      const vids2 = eng2.store.readTail('mf', C2, { limit: 50 }).map((r) => r.vendorId);
+      answer = () => ({ facts: Object.fromEntries(vids2.map((v) => [v, [{ k: 'subject', v: 'Re: the plan' }]])) });
+      const real = eng2.store.findRecordAsync;
+      let release = null, held = 0;
+      const hold = new Promise((z) => { release = z; });
+      eng2.store.findRecordAsync = (...a) => { if (held++ === 0) return hold.then(() => real(...a)); return real(...a); };
+      const asks = Array.from({ length: 20 }, () => eng2.messageFacts('mf', C2, vids2[1]));
+      const rest = await Promise.all(asks.slice(1));   // every other answer is in: the flight rode and wrote its side lines
+      release();
+      const planted = [await asks[0], ...rest];
+      eng2.store.findRecordAsync = real;
+      const k2 = answerRoads(planted);
+      ok(planted[0].ok === true && planted[0].cached === true && k2.rode >= 1, `PREMISE: the planted order formed — the first answer came from the flight's side lines (cached), ${k2.rode} rode the flight, ${k2.fromSide} answered from its side lines`, J(k2));
+      ok(listOfFirst(planted, vids2) === false, 'RED CONTROL: the leg\'s first form (the first answer\'s list) reads RED on that order — the leg would go red with no fault of the product', J({ first: planted[0].cached, all: !!planted[0].all }));
+      ok(verdictOf(listOfFlight(planted, vids2)), 'the leg above holds on that order: the answers that rode the flight name every message of the thread', J(k2));
+    } finally { eng2.stop(); }
+  }
   // the route: an agent token is refused by name (V5)
   const routes = require(path.join(REPO, 'src/routes/channels.js'));
   const router = routes.router || routes;
