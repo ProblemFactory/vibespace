@@ -316,8 +316,9 @@ try {
     });
     const good = await table(TS10);
     const rowOk = (x) => x.consumed && (x.source !== 'device' || (x.served.length > 0 && x.served.every((b) => b === true)))
-      && x.first.every((b) => b === true) && x.second.every((b) => b === false) && (!x.line || (x.second.length > 0 && (x.source === 'device' || x.first.length > 0)));
-    for (const x of good.out) ok(rowOk(x), `${x.name}: the first reply ${x.source === 'device' ? `served while bulk (${x.served.join(',')})` : `read bulk (${x.first.join(',') || 'no line: the file itself'})`}, consumed at its reply; the read after a person's (${x.second.join(',') || 'no line'})`, x);
+      && x.first.every((b) => b === true) && x.second.every((b) => b === false) && (!x.line || (x.second.length > 0 && (x.source === 'device' || x.source === 'hub-copy' || x.first.length > 0)))
+      && (x.source !== 'hub-copy' || x.first.length === 0);   // STAGE B (r7043, memo 1 law 6): a reply the hub's own copy answers reads NOTHING of the file (its whole-tail warm rides the view's flight, after the copy's answer)
+    for (const x of good.out) ok(rowOk(x), `${x.name}: the first reply ${x.source === 'device' ? `served while bulk (${x.served.join(',')})` : x.source === 'hub-copy' ? `read nothing of the file — the hub's copy answered (stage B: no whole-tail warm; ${x.first.join(',') || 'no read'})` : `read bulk (${x.first.join(',') || 'no line: the file itself'})`}, consumed at its reply; the read after a person's (${x.second.join(',') || 'no line'})`, x);
     ok(good.out.filter((x) => x.source === 'device-failed').length === good.warns.filter((w) => /device read failed for h10/.test(w)).length,
       `every device that failed was SAID once (${good.warns.length} saying(s)), its local fallback then replied`, good.warns);
     // RED: THE TIP'S SHAPE — the consume inside three roads (view after its conversion, status, the todos read), no door
