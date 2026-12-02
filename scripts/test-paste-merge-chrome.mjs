@@ -108,7 +108,9 @@ const EX = 'window.__pmx._explorer';
 const nav = async (dir, name) => { await evalJs(`(async () => { await ${EX}.navigate(${J(dir)}); return true; })()`); return until(`${EX}.currentPath === ${J(dir)} && Array.isArray(${EX}.items) && ${EX}.items.some((i) => i.name === ${J(name)})`, { timeout: 15000 }); };
 const pick = (name, op) => evalJs(`(() => { const x = ${EX}; x._selection = new Set([${J(name)}]); x._applySelectionClasses(); x._clipboardSet(${J(op)}); return !!(app._fileClipboard && app._fileClipboard.op === ${J(op)} && app._fileClipboard.paths.length === 1); })()`);
 const clean = () => evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast, .upload-popover').forEach((e) => e.remove()); return true; })()`);
-const paste = () => evalJs(`(() => { ${EX}._paste(); return true; })()`);
+// each paste starts on a listing whose earlier transfers have ended their rows (a success's row goes 1.2 s after, a stop's 3 s): every
+// picture shows its own scene's row and toast only (the first read's ③ picture still held ②'s two «Failed» rows)
+const paste = async () => { await until(`${EX}._activeUploads.size === 0 && !document.querySelector('.file-list .file-item.file-uploading')`, { timeout: 15000 }); return evalJs(`(() => { ${EX}._paste(); return true; })()`); };
 const question = () => until(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.querySelector('.dialog-footer .btn-create.danger')); return d ? { title: ((d.querySelector('.dialog-header h3') || {}).textContent || '').trim(), hint: (d.querySelector('.dialog-hint') || {}).textContent || '', yes: ((d.querySelector('.dialog-footer .btn-create.danger') || {}).textContent || '').trim() } : null; })()`, { timeout: 15000 });
 const answer = () => evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.querySelector('.dialog-footer .btn-create.danger')); const b = d && d.querySelector('.dialog-footer .btn-create.danger'); if (b) b.click(); return !!b; })()`);
 const toast = (starts, { timeout = 30000 } = {}) => until(`(() => { const t = [...document.querySelectorAll('#global-toasts .global-toast')].map((x) => ({ body: ((x.querySelector('.global-toast-body') || x).textContent || '').trim(), error: x.classList.contains('global-toast-error') })).find((x) => ${J(starts)}.some((s) => x.body.startsWith(s))); return t || null; })()`, { timeout });
@@ -194,10 +196,14 @@ try {
       await scene(`④ ${tag}`, async () => {
         console.log(`④ a Cancel's answer, mid-merge of ${BIG_N} files (${tag})`);
         await nav(BIGP, 'big'); ok(await pick('big', 'copy'), `④ ${tag}: big is on the clipboard`);
+        // the transfers of ①–③ end their rows by themselves (1.2 s after a success, 3 s after a stop): ④ starts on a listing with none
+        // left, so the row and the popover it judges are this paste's own (its first read met ③'s «Failed» row and pressed ITS Cancel)
+        ok(!!(await until(`${EX}._activeUploads.size === 0 && !document.querySelector('.file-list .file-item.file-uploading')`, { timeout: 15000 })), `④ ${tag}: the earlier transfers' rows are gone before the paste`);
         await nav(DEST, 'big'); await clean(); await paste();
         ok(!!(await question()), `④ ${tag}: the question asks (dest/big stands)`);
         await answer();
-        const row = await until(`(() => { const r = [...document.querySelectorAll('.file-list .file-item.file-uploading')]; return r.length ? { n: r.length, name: ((r[0].querySelector('.file-name') || {}).textContent || '').trim(), pct: ((r[0].querySelector('.file-upload-pct') || {}).textContent || '').trim(), where: ${EX}.currentPath } : null; })()`, { timeout: 20000, step: 50 });
+        const BIGROW = `[...document.querySelectorAll('.file-list .file-item.file-uploading')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === ${J(Wd.copying)})`;   // THIS paste's row, by its own name
+        const row = await until(`(() => { const r = [...document.querySelectorAll('.file-list .file-item.file-uploading')], b = ${BIGROW}; return b ? { n: r.length, name: ((b.querySelector('.file-name') || {}).textContent || '').trim(), pct: ((b.querySelector('.file-upload-pct') || {}).textContent || '').trim(), where: ${EX}.currentPath } : null; })()`, { timeout: 20000, step: 50 });
         await shot(`4-row.${tag}.png`);
         ok(!!row && row.n === 1 && row.name === Wd.copying && row.where === DEST, `④ ${tag}: ONE row where the paste was made (${row && row.where}), «${row && row.name}», its count «${row && row.pct}»`);
         const pop = await evalJs(`(() => { const x = ${EX}; x._triggerUpload(x._uploadBtn); const p = document.querySelector('.upload-popover'); return p ? { head: ((p.querySelector('.upload-menu-label') || {}).textContent || '').trim(), items: p.querySelectorAll('.upload-active-item').length, size: ((p.querySelector('.upload-active-size') || {}).textContent || '').trim() } : null; })()`);
@@ -206,10 +212,10 @@ try {
         await evalJs(`(() => { document.querySelectorAll('.upload-popover').forEach((e) => e.remove()); return true; })()`);
         const landedAt = () => (names(DBIG) || []).filter((x) => x !== 'keep.txt' && !x.includes('.vs-partial-')).length;
         const before = landedAt();
-        const pressed = await evalJs(`(() => { const b = document.querySelector('.file-list .file-item.file-uploading .file-upload-cancel'); if (b) b.click(); return !!b; })()`);
+        const pressed = await evalJs(`(() => { const r = ${BIGROW}, b = r && r.querySelector('.file-upload-cancel'); if (b) b.click(); return !!b; })()`);
         ok(pressed, `④ ${tag}: the row's own Cancel pressed while it runs (${before} of ${BIG_N} landed at the press)`);
         const t = await toast(Wd.done, { timeout: 60000 });
-        const rowSays = await evalJs(`(() => { const r = document.querySelector('.file-list .file-item.file-uploading .file-upload-pct'); return r ? r.textContent.trim() : null; })()`);
+        const rowSays = await evalJs(`(() => { const r = ${BIGROW}, p = r && r.querySelector('.file-upload-pct'); return p ? p.textContent.trim() : null; })()`);
         await shot(`4-cancelled.${tag}.png`);
         const k1 = landedAt(); await sleep(1500); const k2 = landedAt(), m = t && Wd.cancel(DBIG).exec(t.body), n = m ? Number(m[1]) : -1;
         if (t && t.body.startsWith(Wd.done[0])) ok(false, `④ ${tag}: the merge of ${BIG_N} files ended before the press («${t.body}») — this machine copies faster than its own measure said; the scene did not form`);
