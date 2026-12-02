@@ -3624,6 +3624,8 @@ export default {
   "it does not answer": "它没有响应",
   "Couldn’t reach this session’s machine to check which accounts it can use — this row is a guess from cached data.": "无法连上此会话所在的机器以检查它能使用哪些账号——此行是根据缓存数据的猜测。",
   "Show in Remote": "在远程中显示",
+  "Not started: its folder is on {name}, which opens after the vault is unlocked — start it again then.": "未启动：它的文件夹在 {name} 上，需在解锁保险库后才能打开 —— 解锁后再启动它。",
+  "Not started: its folder is on {name}, which is not connected right now — start it again once it is back.": "未启动：它的文件夹在 {name} 上，而它现在没有连接 —— 等它恢复后再启动。",
   "Waiting for {name} to come up before starting — this can take up to {s} s.": "正在等待 {name} 就绪后再启动 — 最多可能需要 {s} 秒。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "创建会话耗时异常——它可能仍在进行中；刷新此标签页会放弃它",
   "Custom OAuth client id (optional)": "自定义 OAuth client id(可选)",

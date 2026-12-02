@@ -3410,7 +3410,7 @@ class JobManager {
     const CW = require('./server/cwd-wait.js'), w = CW.askNow(String(cwd));
     if (!w) return null;
     if (fire) throw Object.assign(new Error(CW.doorWords(w, cwd, 'this fire was skipped; the next one is judged again')), { code: 'storage-skip', why: w.why });
-    if (trigger === 'manual') throw Object.assign(new Error(CW.doorWords(w, cwd, 'the job was not started — start it again once it is back')), { code: 'storage_down', why: w.why });
+    if (trigger === 'manual') throw Object.assign(new Error(CW.doorWords(w, cwd, 'the job was not started — start it again once it is back')), { code: 'storage_down', why: w.why, storage: { why: w.why, name: w.name || '' } });   // the page words it in the reader's language (src/lib/jobs-panel.js)
     this._waitFor(job, 'storage', null, CW.doorWords(w, cwd, w.why === 'vault_locked' ? 'the run waits and starts once the vault is unlocked' : 'the run waits and starts when it is back'));
     return false;
   }
@@ -5716,7 +5716,7 @@ class JobManager {
       return { ok: true, after };
     }
     joinPress();
-    try { this._spawn(job, 'manual', { caller }); } catch (e) { if (e && e.code === 'memory-budget') this._undoRefusedPress(job); else delete job._press; return { error: e.message, ...(e && e.code ? { code: e.code } : {}), ...(e && e.budget ? { budget: e.budget } : {}) }; } // B-f8c7: the run-time vet's refusal is an answer · B-b14a: the budget's too
+    try { this._spawn(job, 'manual', { caller }); } catch (e) { if (e && e.code === 'memory-budget') this._undoRefusedPress(job); else delete job._press; return { error: e.message, ...(e && e.code ? { code: e.code } : {}), ...(e && e.budget ? { budget: e.budget } : {}), ...(e && e.storage ? { storage: e.storage } : {}) }; } // B-f8c7: the run-time vet's refusal is an answer · B-b14a: the budget's too
     delete job._press;
     this._save();
     return job.state === 'waiting' ? this._waitAnswer(job) : { ok: true }; // lane vault-job-road r2: a wait is said as one

@@ -166,6 +166,13 @@ async function jobAction(app, j, act, refresh) {
   if (act === 'rm' && r?.error && r.code === 'being-removed') r.error = t('Being removed: its removal is not saved yet. It finishes by itself, and the row goes once it is saved.');
   if (act === 'rm' && r?.error && r.code === 'live') r.error = t('This job is in the jobs list now, not the archive: remove it there.');
   if (act === 'rm' && r?.error && r.code === 'not-durable') r.error = t('Not removed yet: the storage has not saved the removal in time. It finishes by itself once the storage answers.');
+  // 主开发 r7317 (5): a press on a job whose folder's storage is down — refused at once, in the reader's language, with the storage's door
+  if (r?.error && r.code === 'storage_down' && r.storage) {
+    const name = r.storage.name || '';
+    showToast(r.storage.why === 'vault_locked' ? t('Not started: its folder is on {name}, which opens after the vault is unlocked — start it again then.', { name }) : t('Not started: its folder is on {name}, which is not connected right now — start it again once it is back.', { name }), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(name) } });
+    refresh?.();
+    return;
+  }
   if (r?.error) showToast(r.error, { type: 'error' });
   refresh?.();
 }

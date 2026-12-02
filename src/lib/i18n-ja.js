@@ -3624,6 +3624,8 @@ export default {
   "it does not answer": "応答がありません",
   "Couldn’t reach this session’s machine to check which accounts it can use — this row is a guess from cached data.": "このセッションのマシンに到達できず、使用可能なアカウントを確認できません——この行はキャッシュデータからの推測です。",
   "Show in Remote": "リモートで表示",
+  "Not started: its folder is on {name}, which opens after the vault is unlocked — start it again then.": "開始していません：フォルダーは {name} 上にあり、ボールトのロックを解除すると開きます — 解除後にもう一度開始してください。",
+  "Not started: its folder is on {name}, which is not connected right now — start it again once it is back.": "開始していません：フォルダーは {name} 上にあり、いまは接続されていません — 戻ったらもう一度開始してください。",
   "Waiting for {name} to come up before starting — this can take up to {s} s.": "{name} の準備ができるのを待ってから開始します — 最大 {s} 秒かかることがあります。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "セッションの作成に時間がかかっています——まだ進行中の可能性があります。タブを再読み込みすると中断されます",
   "Custom OAuth client id (optional)": "カスタム OAuth client id(任意)",

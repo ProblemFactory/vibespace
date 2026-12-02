@@ -10,6 +10,9 @@
 //      the page's own zone (src/lib/page-time.js: the instance's, the hub's here: UTC), named — never the device's unnamed time
 //   ③ the Files window at the parked storage's folder: the door's own sentence
 //   ④ a conversation started in that folder: refused where it was started, the door's sentence and its «Show in Remote»
+//   ⑦ the start doors (主开发 r7317 (6)): a SHELL started in that folder — refused like a conversation, never the bare folder, never $HOME
+//   ⑧ the start doors (r7317 (5)): a STOPPED job planted in that folder, its Start pressed in Background Work — refused at once in the
+//      reader's language, with «Show in Remote»; nothing runs in the bare folder
 //   ⑥ «limited»: its row and words — a PLANT in the page's own answer (no hub reaches «limited» without a real daemon's profile), its
 //      connected row with NO «Couldn't connect:» head; a control row that is not connected keeps it
 // NOT FORMED HERE: ⑤ the row after the mount is back — the sweep's alive verdict on a MOUNTED storage, and no mount of any kind runs on
@@ -57,6 +60,9 @@ fs.writeFileSync(path.join(DATA, 'mounts.json'), JSON.stringify({ mounts: [{ id:
   parked: { at: NOW - 10 * 60e3, verdict: 'wedged', reason: 'the listing hung 2 sweeps in a row while the backend answered each time', strikes: 2, provider: 'OneDrive', mp: MP, n: 6, nextAt: NEXT, firstAt: FIRST } }], shares: [] }, null, 2));
 // its For-you item OPEN (the restore files the park's item as an update: it fills an open one, never a dismissed one)
 fs.writeFileSync(path.join(DATA, 'user-todos.json'), JSON.stringify({ items: [{ id: 'ut-0d0d0d0d0d', sessionKey: 'mounts', text: 'Storage OneDrive is disconnected', detail: '', urgency: 'high', kind: 'action', status: 'open', by: 'agent', sessionName: 'Storage', jobId: null, i18n: null, action: { type: 'mount-reconnect', mountId: ID }, itemKey: `park:${ID}`, expiresAt: null, options: null, reply: null, origin: 'server', createdAt: NOW, resolvedAt: null, resolvedBy: null }] }));
+// 主开发 r7317 (the start doors' pictures): a STOPPED job whose folder is that parked storage's — its own store's record, written before
+// the start (⑧ presses its Start)
+fs.writeFileSync(path.join(DATA, 'jobs.json'), JSON.stringify([{ id: 'jb-parkdoor1', kind: 'task', name: 'nightly export', state: 'down', desiredUp: false, owner: {}, access: { conversations: [] }, cmd: { argv: ['sh', '-c', 'true'], cwd: FOLDER }, runs: [], createdAt: NOW - 3600e3 }]));
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, TZ: 'UTC', VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: path.join(BIN, 'claude') } });
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
@@ -97,8 +103,8 @@ const openRemote = async () => {
 };
 const rowLine = (name) => evalJs(`(() => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === ${JSON.stringify(name)}); const e = r && r.querySelector('.mounts-errline'); return e ? e.textContent : null; })()`);
 const WORDS = {
-  en: { parked: 'trying again by itself at', foryou: 'tries again by itself at', door: 'is reconnecting by itself', head: 'Couldn’t connect:', limited: 'slowing down or refusing its requests', show: 'Show in Remote' },
-  zh: { parked: '自动重试', foryou: '自动重试', door: '正在自动重新连接', head: '连接失败:', limited: '放慢或拒绝它的请求', show: '' },
+  en: { job: 'which is not connected right now', parked: 'trying again by itself at', foryou: 'tries again by itself at', door: 'is reconnecting by itself', head: 'Couldn’t connect:', limited: 'slowing down or refusing its requests', show: 'Show in Remote' },
+  zh: { job: '而它现在没有连接', parked: '自动重试', foryou: '自动重试', door: '正在自动重新连接', head: '连接失败:', limited: '放慢或拒绝它的请求', show: '' },
 };
 // «limited» (⑥): a PLANT in the page's own answer — rclone available, ONE connected row coded liveness_limited and a control row not connected
 const LIMITED_PLANT = `(() => { const F = window.fetch; window.fetch = async function (input, init) { const r = await F.apply(this, arguments); try {
@@ -158,6 +164,21 @@ try {
       await shot(`4-start-refused.${tag}.png`);
       ok(!!toast && pageSays(toast.body) && !!toast.door && (!WORDS[lang].show || toast.door.includes(WORDS[lang].show)) && fs.readdirSync(FOLDER).join() === 'notes.md',
         `④ ${tag}: the start is refused where it was made — the door's sentence (${toast && toast.body}) and its door «${toast && toast.door}»; the bare folder holds only the person's file`);
+      // 主开发 r7317 (6): a SHELL started in that folder — refused like a conversation, never the bare folder, never $HOME in its place
+      console.log(`⑦ a shell started in that folder (${tag})`);
+      await evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); app.createSession({ cwd: ${JSON.stringify(FOLDER)}, name: 'park-shell-${tag}', mode: 'terminal', backend: 'shell' }); return true; })()`);
+      const sh = await until(`(() => { const t = [...document.querySelectorAll('#global-toasts .global-toast.global-toast-error')].map((x) => ({ body: (x.querySelector('.global-toast-body') || x).textContent, door: (x.querySelector('.global-toast-action') || {}).textContent || '' })).find((x) => x.body.includes('OneDrive')); return t || null; })()`, { timeout: 20000 });
+      await shot(`7-shell-refused.${tag}.png`);
+      ok(!!sh && pageSays(sh.body) && !!sh.door && (!WORDS[lang].show || sh.door.includes(WORDS[lang].show)) && fs.readdirSync(FOLDER).join() === 'notes.md',
+        `⑦ ${tag}: a SHELL is refused where it was started, like a conversation — the door's sentence (${sh && sh.body}) and «${sh && sh.door}»; nothing opened in the bare folder`);
+      // 主开发 r7317 (5): a person's press on a JOB whose folder is on it — refused at once, in the reader's language, with the storage's door
+      console.log(`⑧ a job's Start pressed in that folder (${tag})`);
+      await evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); const s = app.sidebar; if (typeof s._railGo === 'function') s._railGo('jobs'); return true; })()`);
+      const pressed = await until(`(() => { const c = [...document.querySelectorAll('.jobs-card')].find((x) => x.textContent.includes('nightly export')); const b = c && c.querySelector('.jobs-btn.jobs-btn-ok'); if (!b) return null; b.click(); return true; })()`, { timeout: 15000 });
+      const jt = await until(`(() => { const t = [...document.querySelectorAll('#global-toasts .global-toast.global-toast-error')].map((x) => ({ body: (x.querySelector('.global-toast-body') || x).textContent, door: (x.querySelector('.global-toast-action') || {}).textContent || '' })).find((x) => x.body.includes('OneDrive') && x.body.includes(${JSON.stringify(WORDS[lang].job)})); return t || null; })()`, { timeout: 15000 });
+      await shot(`8-job-press-refused.${tag}.png`);
+      ok(!!pressed && !!jt && !!jt.door && (!WORDS[lang].show || jt.door.includes(WORDS[lang].show)) && fs.readdirSync(FOLDER).join() === 'notes.md',
+        `⑧ ${tag}: a job's Start on that folder is refused at once — «${jt && jt.body}», its door «${jt && jt.door}»; nothing ran in the bare folder`);
     }
   }
 
