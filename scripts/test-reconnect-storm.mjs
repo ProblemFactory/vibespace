@@ -765,8 +765,12 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
       return file;
     };
     const tU = Date.now();
+    // THE PICTURE's PLANT (said as a plant in the unit's line): the hub's answer to ONE window's shown ask is held 1500 ms in the page
+    // (its socket's own message handler, that answer only, once) — so the line «Loading its saved history…» stands for the camera
+    const holdAnswer = (sid) => ev(`(() => { const ws = window.app.ws.ws, h = ws.onmessage; let once = 0; ws.onmessage = function (e) { if (!once && typeof e.data === 'string' && e.data.startsWith('{"type":"attached"') && e.data.includes(${JSON.stringify(JSON.stringify(sid))})) { once = 1; setTimeout(() => h.call(ws, e), 1500); return; } return h.call(ws, e); }; return true; })()`);
     const lineOf = (sid) => `(() => { const app = window.app; for (const [id] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)}) { const el = v._historyNotLoadedEl; return el && el.isConnected ? el.textContent.trim() : null; } } return null; })()`;
     const lineSeen = async (sid) => { let t = null; await until(async () => { t = await ev(lineOf(sid)); return !!t; }, 5000, 10); return t; };   // drawn at the show (the hider's sync may run a frame later)
+    await holdAnswer(ids[U]);
     await ev(`(() => { window.app.wm.restore(window.__stormWins[${U}]); return true; })()`);
     const lineU = await lineSeen(ids[U]);
     await shotOf('stage-b-shown-line-en.png', ids[U]);
@@ -789,34 +793,34 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     // hosts behind their guests restore with shown:false and are answered not_shown (their histories were never shown since the restart);
     // the windows of the desktops not on screen are not built (no attach); one host brought to its chain's front says its line in
     // Chinese, then loads. The frames are read by a script the page runs before its own (the socket's sends and «attached» heads)
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const W = window.WebSocket; window.__sbFrames = [];
-      const Wrapped = function (...a) { const s = new W(...a); const send0 = s.send.bind(s);
-        s.send = (d) => { try { if (typeof d === 'string' && d.startsWith('{"type":"attach"')) { const m = JSON.parse(d); window.__sbFrames.push({ dir: 'out', sid: m.sessionId, shown: m.shown !== false }); } } catch { } return send0(d); };
-        s.addEventListener('message', (e) => { try { if (typeof e.data === 'string' && e.data.startsWith('{"type":"attached"')) { const h = e.data.slice(0, 4000); const sid = (/"sessionId":"([^"]+)"/.exec(h) || [])[1]; window.__sbFrames.push({ dir: 'in', sid, cause: (/"historyNotLoaded":"([^"]+)"/.exec(h) || [])[1] || null }); } } catch { } });
-        return s; };
-      Wrapped.prototype = W.prototype; Object.assign(Wrapped, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 }); window.WebSocket = Wrapped; })();` });
     await ev(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
     await cdp('Page.reload', {});
     const rebooted = await until(async () => { try { return !!(await ev('!!(window.app && window.app.ready)')); } catch { return false; } }, 60000, 250);
     if (rebooted) await ev('window.app.ready.then(() => true)');
     const tabHosts = [10, 11].filter((i) => hidB.includes(i)), otherDesk = hidB.filter((i) => i < 10);
-    const answeredZ = await until(async () => { const f = await ev('window.__sbFrames || []'); return tabHosts.every((i) => f.some((x) => x.dir === 'in' && x.sid === ids[i])); }, 60000, 250);
+    // the views' OWN facts (chat-view: _restoredHidden = the restore's first attach said shown:false; _historyNotShown = answered not_shown)
+    const viewOf = (sid) => `(() => { const app = window.app; for (const [id] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)}) return { win: String(id), restoredHidden: !!v._restoredHidden, notShown: !!v._historyNotShown, asked: !!v._historyShowAsked, suspended: !!v._suspended, reasons: [...(v._hiddenReasons || [])].join('+'), n: (v._messages || []).length }; } return null; })()`;
+    const answeredZ = await until(async () => { for (const i of tabHosts) { const f = await ev(viewOf(ids[i])); if (!f || !(f.notShown || f.n > 0)) return false; } return true; }, 60000, 250);
     await sleep(1500);
-    const fz = await ev('window.__sbFrames || []');
-    const firstOut = (i) => fz.find((x) => x.dir === 'out' && x.sid === ids[i]), firstIn = (i) => fz.find((x) => x.dir === 'in' && x.sid === ids[i]);
-    check(`(k) STAGE B, THE PAGE's RESTORE (reloaded in Chinese): each tab host behind its guest (${tabHosts.join(', ')}) restored saying shown:false and was answered not_shown; the ${otherDesk.length} windows of the desktops not on screen were not attached at all`,
-      rebooted && answeredZ && tabHosts.length === 2 && tabHosts.every((i) => firstOut(i) && firstOut(i).shown === false && firstIn(i) && firstIn(i).cause === 'not_shown') && otherDesk.every((i) => !firstOut(i)),
-      JSON.stringify({ rebooted, answeredZ, hosts: tabHosts.map((i) => [firstOut(i), firstIn(i)]), desk: otherDesk.filter((i) => firstOut(i)) }));
+    const hostsZ = []; for (const i of tabHosts) hostsZ.push(await ev(viewOf(ids[i])));
+    const deskZ = []; for (const i of otherDesk) { const f = await ev(viewOf(ids[i])); if (f) deskZ.push(i); }
+    const winsZ = await ev(`[...window.app.wm.windows].map(([id, w]) => { const v = window.app.sessions.get(id); return v ? (v.sessionId || '?').slice(-6) + (v._suspended ? ':h' : ':s') : (w.type || 'win'); })`);
+    check(`(k) STAGE B, THE PAGE's RESTORE (reloaded in Chinese): each tab host behind its guest (${tabHosts.join(', ')}) restored saying shown:false and was answered not_shown, held by its tab; the ${otherDesk.length} windows of the desktops not on screen were not built`,
+      rebooted && answeredZ && tabHosts.length === 2 && hostsZ.every((f) => f && f.restoredHidden && f.notShown && f.suspended && /tab/.test(f.reasons)) && deskZ.length === 0,
+      JSON.stringify({ rebooted, answeredZ, hosts: hostsZ, desk: deskZ, windows: winsZ }));
     const Z = tabHosts[0];
-    await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(ids[Z] || '')}) { const ch = w._tabChain; if (ch) app.wm.switchTab(ch, ch.tabs.indexOf(id)); return true; } } return false; })()`);
+    await holdAnswer(ids[Z] || '');
+    const tZ = Date.now();
+    await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(ids[Z] || '')}) { const ch = w._tabChain || (window.app.wm.windows.get(w._tabHostId || '') || {})._tabChain; if (ch) app.wm.switchTab(ch, ch.tabs.map(String).indexOf(String(id))); return true; } } return false; })()`);
     const lineZ = await lineSeen(ids[Z] || '');
     await shotOf('stage-b-shown-line-zh.png', ids[Z]);
-    const loadedZ = await until(async () => ev(`(() => { const app = window.app; for (const [id] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(ids[Z] || '')}) return v._historyNotShown === false && (v._messages || []).length > 0 && !(v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected); } return false; })()`), 60000, 250);
+    const loadedZ = await until(async () => { const f = await ev(viewOf(ids[Z] || '')); return !!f && !f.notShown && f.n > 0; }, 60000, 250);
     await sleep(800);
     await shotOf('stage-b-shown-loaded-zh.png', ids[Z]);
-    const outZ = (await ev('window.__sbFrames || []')).filter((x) => x.dir === 'out' && x.sid === ids[Z]).map((x) => x.shown);
-    check(`(k) STAGE B, in Chinese: the host brought to its chain's front said its line («${lineZ}»), asked once with a shown attach (${outZ.join(' → ')}), and loaded (${loadedZ ? 'yes' : 'NO'})`,
-      lineZ === '正在加载保存的历史…' && loadedZ && outZ.length === 2 && outZ[0] === false && outZ[1] === true, JSON.stringify({ lineZ, outZ }));
+    const fZ = await ev(viewOf(ids[Z] || ''));
+    const framesZ = await ev(`(window.__vsAttachFrames || []).filter((f) => f.sid === ${JSON.stringify(ids[Z] || '')} && f.t >= ${tZ}).map((f) => ({ slab: f.slab, n: f.n }))`);
+    check(`(k) STAGE B, in Chinese: the host brought to its chain's front said its line («${lineZ}»), asked once (${(framesZ || []).length} answer after the show) and loaded (${loadedZ ? 'yes' : 'NO'})`,
+      lineZ === '正在加载保存的历史…' && loadedZ && (framesZ || []).length === 1 && !!fZ && !fZ.suspended, JSON.stringify({ lineZ, framesZ, view: fZ }));
     try { await ev(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`); } catch { }
   }
   result.pageErrors = pageErrors.slice(0, 5);
