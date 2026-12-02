@@ -6545,8 +6545,13 @@ function create(deps = {}) {
    *  (2) ITS TURN: a pace never idle never holds it back without end — a busy drain, or a walk whose gap (its share of the minute) is no
    *      longer than the bucket's idle time after its page (Slack's and Lark's defaults at the share's top, 50 %: a one-unit page every
    *      3 s / 2 s, the bucket idle again 3 s / 2 s after it, never sooner). Once the fetch by itself has found
-   *      the pace in use for AUTO_TURN_REFILLS refills (a refill = the burst over the rate) since its last spend, it takes ONE unit as a
-   *      read takes it (the unit in the bucket, never a debt); its count starts again at that spend (`charge`, `e.autoPaceFrom`).
+   *      the pace in use for AUTO_TURN_REFILLS refills (a refill = the burst over the rate) since its last spend, ONE fetch goes as a
+   *      read goes: a unit in the bucket here, then the adapter's own pace at the fetch's own cost (1 on Slack and Lark, 20 on Gmail),
+   *      never a debt; its count starts again at that spend (`charge`, `e.autoPaceFrom`). EIGHT (主开发 r8006): a file waits at most
+   *      eight refills behind a busy pace (24 s Slack, 40 s Lark, 8 s Gmail at their defaults) and the fetches by themselves take at
+   *      most one fetch in eight refills of it (a sixteenth of Slack's and Gmail's pace, a fortieth of Lark's).
+   *      The turn is never outside the ONE background share (the gate reads `walkShareRefusal` first; its fetch is charged `auto`), and
+   *      never through the vendor's own wait (the door refuses `backoff` before it asks the gate: nothing spent, the count stands).
    *  0 = go (or no pace declared, or a bucket never charged: full), else the milliseconds to wait (at most a minute; asked again then).
    *  The card says nothing of it. A person's open is not «by itself»: it takes the pace as a read does (no gate of this). */
   const AUTO_TURN_REFILLS = 8;
