@@ -744,7 +744,17 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     // the HUB's own saved layouts, read at three moments (a miss prints them: r7783's storm red, «saved: []» after the reload — did the
     // hub hold the windows before its restart, after it, after the page's reload?): its desktops and each one's saved window count
     const hubLayouts = async () => { try { const d = await (await fetch(`http://127.0.0.1:${PORT}/api/layouts`)).json(); return { meta: (d.desktopMeta || []).map((m) => [String(m.id).slice(-6), m.name]), desks: Object.fromEntries(Object.entries(d.desktops || {}).map(([id, v]) => [String(id).slice(-6), ((v && v.autoSave && v.autoSave.windows) || []).length])), legacy: ((d.autoSave && d.autoSave.windows) || []).length, error: d.error || null }; } catch (e) { return String(e && e.message || e); } };
+    // THE RELOAD's PREMISE (its read at 0513e93cf: the hub held NO window of the scene before the restart, 0 on every desktop): the
+    // windows were built by script, and the layout's anti-echo guard saves only after a person's input (layout.js _userDirty: a real
+    // keydown / pointerdown). One real key (Shift: nothing acts on it), the save asked, and the hub's own layouts read until they hold
+    // the scene's windows — the Chinese reload restores only what the hub holds
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+    await ev('(() => { window.app.layoutManager.scheduleAutoSave(); return true; })()');
+    const heldAll = (L) => L && L.desks && Object.values(L.desks).reduce((n, k) => n + k, 0) >= ids.length;
+    const savedB = await until(async () => heldAll(await hubLayouts()), 15000, 250);
     const layBefore = await hubLayouts();
+    check(`(k) STAGE B's reload premise: after a person's key the page saved its layout and the hub holds the scene's ${ids.length} windows (${JSON.stringify(layBefore && layBefore.desks)})`, savedB, JSON.stringify(layBefore));
     const tStop = Date.now();
     try { srv.kill('SIGTERM'); } catch { }
     const exited = await until(() => srv.exitCode !== null || srv.signalCode !== null, 30000, 100);
