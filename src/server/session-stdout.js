@@ -546,10 +546,13 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the tail is read to the length asked at its
       // start; read short (or the read threw), NO .tail is written from unread bytes and the BUFFER IS KEPT — it is then the only whole
       // evidence (removed by the age sweep, the tomb's own life); the tomb's meta says so (`tailUnread`)
-      let tailUnread = null;
+      // r7522 (3): the BUFFER IS KEPT WHENEVER NO TAIL LANDED — an open that throws, or the tail's own write that throws (a full disk),
+      // is no tail either: the conversation's only copy stays, the tomb says why (`tailUnread: { error }`)
+      let tailUnread = null, bufThere = false;
       try {
         const bufPath = path.join(BUFFERS_DIR, id + '.buf');
         const st = fs.statSync(bufPath);
+        bufThere = true;
         const fd = fs.openSync(bufPath, 'r');
         const take = Math.min(st.size, 65536);
         const tail = Buffer.alloc(take);
@@ -557,7 +560,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
         try { while (got < take) { const k = fs.readSync(fd, tail, got, take - got, st.size - take + got); if (!(k > 0)) break; got += k; } } catch { tailUnread = { asked: take, read: got }; } finally { fs.closeSync(fd); }
         if (!tailUnread && got < take) tailUnread = { asked: take, read: got };
         if (!tailUnread) fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);
-      } catch { /* no buffer / read failed — nothing to keep */ }
+      } catch (e) { if (bufThere && !tailUnread) tailUnread = { error: (e && e.code) || 'error' }; }   // no buffer: nothing to keep
       try {
         const tomb = { ...(wrapperMeta && typeof wrapperMeta === 'object' ? wrapperMeta : (settle.torn ? { metaUnreadable: true } : { metaMissing: true })),
           exitedAt: Date.now(), socketFate: facts.socketFate, wrapperFate: facts.wrapperFate, settleMs: settle.waitedMs, ...(tailUnread ? { tailUnread } : {}) };

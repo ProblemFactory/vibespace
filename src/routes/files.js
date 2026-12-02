@@ -423,7 +423,7 @@ router.get('/api/file/info', async (req, res) => {
 // Read text file content (limit raised to 10MB)
 router.get('/api/file/content', async (req, res) => {
   const R = rfs(req);
-  if (R) { try { return res.json(await R.fs.readText(R.host, remotePath(req.query.path))); } catch (e) { return res.status(400).json({ ...fsErrorBody(e), size: e.size, ...(e && e.code === 'file_not_there' ? { code: 'file_not_there' } : {}) }); } }   // r2221 ★7: the machine's own «not there», typed
+  if (R) { try { return res.json(await R.fs.readText(R.host, remotePath(req.query.path))); } catch (e) { return res.status(e && e.notRead ? 409 : 400).json({ ...fsErrorBody(e), size: e.size, ...(e && e.code === 'file_not_there' ? { code: 'file_not_there' } : {}), ...(e && e.notRead ? { code: 'not_read_whole' } : {}) }); } }   // r2221 ★ · r7522 (6): a read not whole keeps its 4097: the machine's own «not there», typed
   const filePath = safePath(req.query.path);
   try {
     const r = await sfs(req).call('readText', { path: filePath, maxSize: 10 * 1024 * 1024 });

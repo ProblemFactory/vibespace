@@ -204,6 +204,28 @@ async function shortTomb(modPath, tag) {
   ok(r.zeros && !r.bufKept, `①s RED CONTROL (the release's read): a .tail of zeros (${r.tail} bytes) and the buffer removed after it — the evidence gone`, r);
 }
 
+// r7522 (3): THE BUFFER IS KEPT WHENEVER NO TAIL LANDED — the buffer's open that throws (EMFILE) writes no tail and keeps the .buf; the
+// tomb says why (`tailUnread.error`). RED CONTROL: the catch before the cure (it kept nothing on an open that threw)
+async function openFailTomb(modPath, tag) {
+  const root = path.join(D, tag); fs.mkdirSync(root, { recursive: true });
+  const eng = engineOf(modPath, root), id = `sess-sjr-${tag}`, bufF = path.join(root, 'buffers', id + '.buf');
+  placeWrapper(root, id, 7); fs.writeFileSync(bufF, 'the last screen, its first line\nits second line\n');
+  const ro = fs.openSync;
+  fs.openSync = function (f, ...a) { if (String(f) === bufF && a[0] === 'r') throw Object.assign(new Error('EMFILE: too many open files (a stand-in)'), { code: 'EMFILE' }); return ro.call(this, f, ...a); };
+  try { quiet(() => teardown(eng, root, id)); } finally { fs.openSync = ro; }
+  const TD = path.join(root, 'data', 'exit-tombs'), metaF = path.join(TD, id + '.meta.json'), tailF = path.join(TD, id + '.tail');
+  await until(() => fs.existsSync(metaF) && jobsUnder(TD) === 0, 8000);
+  let meta = null; try { meta = JSON.parse(fs.readFileSync(metaF, 'utf8')); } catch { meta = null; }
+  return { tail: fs.existsSync(tailF), bufKept: fs.existsSync(bufF), unread: (meta && meta.tailUnread) || null };
+}
+{
+  const g = await openFailTomb(path.join(ROOT, SS_REL), 'tomb-openfail');
+  ok(!g.tail && g.bufKept && g.unread && g.unread.error === 'EMFILE', `①s r7522 (3) the buffer's open throws: no .tail, the buffer KEPT, the tomb says why (${JSON.stringify(g.unread)})`, g);
+  const NEW_CATCH = "      } catch (e) { if (bufThere && !tailUnread) tailUnread = { error: (e && e.code) || 'error' }; }   // no buffer: nothing to keep\n";
+  const r = await openFailTomb(M.write(SS_REL, anchored(SSTXT, NEW_CATCH, '      } catch { /* no buffer / read failed — nothing to keep */ }\n', 'r7522 the catch before the cure'), 'catch-before'), 'tomb-openfail-red');
+  ok(!r.bufKept, 'r7522 RED CONTROL (the catch before the cure): an open that throws removes the conversation\'s only copy', r);
+}
+
 console.log('— ② a dead socket\'s stopped copy: the store writer; the live meta removed only after the copy landed —');
 async function reboot(modPath, tag, n = 12) {
   const W = world(tag), socks = Array.from({ length: n }, (_, i) => W.add(i + 1));

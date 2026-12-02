@@ -137,6 +137,33 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
   fs.rmSync(d2, { recursive: true, force: true });
 }
 
+// r7522 (5) (unit D's cure round, lane card-door-in-chat — THE SHORT-READ LAW): a PULL lands a remote file only from a WHOLE read —
+// a counted short read is skipped (the next pass reads it again); an OLDER agent's padded read stands only when the file did not shrink
+// under it (the ONE rule, src/read-stood-whole.js): one that only GREW lands. RED CONTROL: the pull without those checks lands them
+{
+  const T = Buffer.from('a remote note, forty bytes long, or so!\n'), now2 = Math.floor(Date.now() / 1000);
+  const pullOf = async (Lib, mode) => {
+    const d3 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctx-pull-')), g3 = { id: 'g3', title: 'G3', contextDir: d3 };
+    const dev = {
+      async runCmd() { return { stdout: `${now2}\t${sha(T)}\t./note.md`, code: 0 }; },
+      async fsMkdir() { }, async fsWrite() { },
+      async fsReadRange() { return mode === 'short' ? { size: T.length, data: T.subarray(0, 10), counted: true } : mode === 'shrank' ? { size: T.length, data: Buffer.concat([T.subarray(0, T.length - 9), Buffer.alloc(9)]), counted: false } : { size: T.length, data: T, counted: false }; },
+      async fsStat() { return { stat: { size: mode === 'shrank' ? T.length - 9 : T.length + 30, mtimeMs: Date.now() } }; },
+    };
+    try { await Lib.syncGroupCtxOverDevice({ hosts: mkHosts(dev), hostId: 'h3', group: g3, remoteDir: rdir, onSkip: () => { } }); const f = path.join(d3, 'note.md'); return fs.existsSync(f) ? fs.readFileSync(f) : null; }
+    finally { fs.rmSync(d3, { recursive: true, force: true }); }
+  };
+  const CS3 = require('../src/ctx-sync.js');
+  const s1 = await pullOf(CS3, 'short'), s2 = await pullOf(CS3, 'shrank'), s3 = await pullOf(CS3, 'grew');
+  ok(s1 === null && s2 === null && !!s3 && s3.equals(T), 'r7522 (5) the pull: a counted SHORT read lands nothing, an older agent\'s padded read of a file that SHRANK lands nothing, one that only GREW lands whole');
+  const CSRC3 = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'ctx-sync.js'), 'utf8');
+  const M3 = mutantCopies('ctx-sync-pull', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'));
+  const noChecks = M3.load('src/ctx-sync.js', anchored(anchored(CSRC3, "      if (typeof r.size === 'number' && r.data.length !== Math.min(r.size, FILE_CAP + 1)) continue;\n", '', 'r7522 the pull with no count check'),
+    /      if \(!r\.counted\) \{[^\n]*\n/, '', 'r7522 the pull with no re-check'), 'ctx-pull-no-checks');
+  const r1 = await pullOf(noChecks, 'short'), r2 = await pullOf(noChecks, 'shrank');
+  ok(!!r1 && r1.length === 10 && !!r2 && r2.includes(0), 'r7522 RED CONTROL (the pull with no checks): ten bytes of forty land as the file, and an older agent\'s zeros land');
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -298,5 +298,81 @@ try {
   const cr = await fetchWith(Rel.RemoteFs, { counted: true }), or = await fetchWith(Rel.RemoteFs, { counted: false, movedAfter: true });
   ok(cr.r && cr.kept && cr.bytes.length < SZ && or.r && or.kept && or.bytes.includes(0), `r7308 RED CONTROL (the release's fetch): a short copy kept as the file (${cr.bytes && cr.bytes.length} of ${SZ} bytes), and an older agent's zeros kept`, { short: cr.bytes && cr.bytes.length, zeros: or.bytes && or.bytes.includes(0) });
 }
+// r7522 (unit D's cure round, lane card-door-in-chat): (1) ONE RULE for an older agent's read (src/read-stood-whole.js) — a file that
+// only GREW stands, one that SHRANK or was rewritten at the same size does not; (2) a download whose read FAILS after a byte went to
+// the page is DESTROYED, never ended clean — the Windows road and the other devices' road; before the first byte a named refusal;
+// (5) the content sniff judges a whole read only; the desktop door's «not read». Each with its RED (a copy with the release's line)
+{
+  const RF2 = require(path.join(REPO, 'src/remote-fs.js')), RFSRC2 = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8');
+  const RSW = require(path.join(REPO, 'src/read-stood-whole.js')), B = { size: 100, mtimeMs: 1790000000000 };
+  const table = [
+    ['grew', RSW.stoodWhole(B, { size: 150, mtimeMs: 1790000009000 }, 100), true], ['the same', RSW.stoodWhole(B, { size: 100, mtimeMs: 1790000000000 }, 100), true],
+    ['shrank', RSW.stoodWhole(B, { size: 90, mtimeMs: 1790000009000 }, 100), false], ['rewritten at the same size', RSW.stoodWhole(B, { size: 100, mtimeMs: 1790000009000 }, 100), false],
+    ['no stat after', RSW.stoodWhole(B, null, 100), false], ['no time before (size only)', RSW.stoodWhole({ size: 40 }, { size: 40, mtimeMs: 5 }, 40), true],
+  ];
+  ok(table.every(([, got, want]) => got === want), 'r7522 (1) THE ONE RULE: a file that grew or stands as it was is whole; one that shrank, one rewritten at the same size, or no stat after, is not', table.map(([n, g]) => [n, g]));
+  const TEXT2 = 'a growing log, its first thirty!\n', SZ2 = Buffer.byteLength(TEXT2);
+  const grewDm = () => { let stats = 0; return {
+    fsStat: async () => ({ stat: stats++ === 0 ? { size: SZ2, mtimeMs: 1790000000000, isDir: false } : { size: SZ2 + 40, mtimeMs: 1790000003000, isDir: false } }),
+    fsReadRange: async (p0, pos, len) => ({ size: SZ2, data: Buffer.from(TEXT2).subarray(pos, pos + len), counted: false }) }; };
+  const grewFetch = async (Cls) => {
+    const out = path.join(scratch('rmh-grew'), `copy-${Math.random().toString(36).slice(2, 8)}.txt`); fs.mkdirSync(path.dirname(out), { recursive: true });
+    const m = new Cls({ get: () => ({ id: 'm1', name: 'm1', transport: 'ssh' }) });
+    let r = null, threw = null; try { r = await m._winFetchToLocal(grewDm(), 'C:/made/log.txt', out, 1 << 20); } catch (e) { threw = e; }
+    return { r, threw, bytes: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null };
+  };
+  const gg = await grewFetch(RF2.RemoteFs);
+  ok(gg.r && !gg.threw && gg.bytes === TEXT2, `r7522 (1) an OLDER agent's read of a file that only GREW under it lands whole (${gg.threw ? gg.threw.message : 'landed'})`);
+  const NOW_UNMOVED = '  async _unmoved(dm, p, st, askedEnd = st && st.size) { try { const s2 = (await dm.fsStat(p)).stat; return !!st && RSW.stoodWhole(st, s2, askedEnd); } catch { return false; } }';
+  const OLD_UNMOVED = '  async _unmoved(dm, p, st, askedEnd = st && st.size) { try { const s2 = (await dm.fsStat(p)).stat; return !!s2 && !!st && s2.size === st.size && s2.mtimeMs === st.mtimeMs; } catch { return false; } }';
+  const RelU = mutantCopies('rmh-grew', REPO).load('src/remote-fs.js', anchored(RFSRC2, NOW_UNMOVED, OLD_UNMOVED, 'r7522 the rule before: equal size and time'), 'equal-rule');
+  const gr = await grewFetch(RelU.RemoteFs);
+  ok(gr.threw && gr.threw.code === 'not_read_whole', `r7522 RED CONTROL (the rule before: equal size and time): a file that only GREW is refused — a live log never lands while it grows (${gr.threw && gr.threw.code})`);
+  // (2) the downloads, into a response as the route hands it
+  const resOf = () => { const r = { headersSent: false, code: 200, chunks: [], ended: false, destroyed: false, json: null, h: {},
+    on() { return r; }, once() { return r; }, write(b) { r.headersSent = true; r.chunks.push(Buffer.from(b)); return true; }, end() { r.ended = true; r.headersSent = true; },
+    destroy(e) { r.destroyed = true; r.err = e; }, status(c) { r.code = c; return r; }, json(o) { r.json = o; r.headersSent = true; r.ended = true; },
+    removeHeader(k) { delete r.h[k]; }, setHeader(k, v) { r.h[k] = v; } }; return r; };
+  const winThrowDm = () => ({ fsStat: async () => ({ stat: { size: SZ2, mtimeMs: 1, isDir: false } }),
+    fsReadRange: async (p0, pos) => { if (pos > 0) throw new Error('read-range stalled'); return { size: SZ2, data: Buffer.from(TEXT2).subarray(0, 12), counted: true }; } });
+  const winZeroDm = () => ({ fsStat: async () => ({ stat: { size: SZ2, mtimeMs: 1, isDir: false } }), fsReadRange: async () => ({ size: SZ2, data: Buffer.alloc(0), counted: true }) });
+  const winStream = async (Cls, dm) => { const m = new Cls({ get: () => ({ id: 'm1', name: 'm1', transport: 'dial' }) }), res = resOf(); await m._winStreamTo(dm, 'C:/made/log.txt', res, { beforeBody: () => res.setHeader('Content-Disposition', 'attachment') }); return res; };
+  const ws1 = await winStream(RF2.RemoteFs, winThrowDm()), ws0 = await winStream(RF2.RemoteFs, winZeroDm());
+  ok(ws1.destroyed && !ws1.ended && ws1.chunks.length === 1, 'r7522 (2) the Windows download: a read that THROWS after a byte went to the page DESTROYS the response — never a clean end of a cut file', { destroyed: ws1.destroyed, ended: ws1.ended });
+  ok(!ws0.destroyed && ws0.code === 409 && ws0.json && ws0.json.code === 'not_read_whole' && /not read whole/.test(String(ws0.json.error)) && !ws0.h['Content-Disposition'], 'r7522 (2) …nothing read before the first byte: a named refusal with its words (409, not_read_whole), no file named', { code: ws0.code, json: ws0.json });
+  const RelW = mutantCopies('rmh-stream', REPO).load('src/remote-fs.js', anchored(RFSRC2, '    } catch (e) { this._endUnread(res, e); }', '    } catch { try { res.end(); } catch { } }', 'r7522 the release: the Windows catch ends clean'), 'release-win-catch');
+  const ws1r = await winStream(RelW.RemoteFs, winThrowDm());
+  ok(ws1r.ended && !ws1r.destroyed, 'r7522 RED CONTROL (the release\'s Windows catch): the cut download ENDS CLEAN — the person saves a cut file as a whole one', { ended: ws1r.ended, destroyed: ws1r.destroyed });
+  const devThrowDm = { runStream: async (cmd, args, { onData }) => { onData(Buffer.from('the first part of the file\n')); throw new Error('the link dropped'); } };
+  const devStream = async (Cls) => { const m = new Cls({ get: () => ({ id: 'd1', name: 'd1', transport: 'dial' }) }), res = resOf(); m._dev = async () => devThrowDm; await m._devStreamTo('d1', 'cat', ['/made/up.txt'], res, { beforeBody: () => res.setHeader('Content-Disposition', 'attachment') }); return res; };
+  const ds1 = await devStream(RF2.RemoteFs);
+  ok(ds1.destroyed && !ds1.ended && ds1.chunks.length === 1, 'r7522 (2) the other devices\' download: a read that throws after bytes were sent DESTROYS the response', { destroyed: ds1.destroyed, ended: ds1.ended });
+  const RelD = mutantCopies('rmh-stream', REPO).load('src/remote-fs.js', anchored(RFSRC2, '      else try { res.destroy(e); } catch {}', '      else try { res.end(); } catch {}', 'r7522 the release: the devices\' catch ends clean'), 'release-dev-catch');
+  const ds1r = await devStream(RelD.RemoteFs);
+  ok(ds1r.ended && !ds1r.destroyed, 'r7522 RED CONTROL (the release\'s devices\' catch): the cut download ENDS CLEAN', { ended: ds1r.ended, destroyed: ds1r.destroyed });
+  // (5) the content sniff judges a whole read only: an older agent's padded zeros of a file that shrank are never «binary»
+  const sniffDm = () => { let stats = 0; const T = Buffer.from('plain text of a hundred bytes, '.repeat(4)).subarray(0, 100); return {
+    fsStat: async () => ({ stat: stats++ === 0 ? { size: 100, mtimeMs: 1790000000000, isDir: false } : { size: 60, mtimeMs: 1790000002000, isDir: false } }),
+    fsReadRange: async (p0, pos, len) => ({ size: 100, data: Buffer.concat([T.subarray(0, 60), Buffer.alloc(len - 60)]), counted: false }) }; };
+  const sniff = async (Cls) => { const m = new Cls({ get: (id) => ({ id, name: id, transport: 'dial' }) }); m._win = async () => null; m._dev = async () => sniffDm(); m._devAbs = async (id, d, p0) => p0; return m.info('dev-1', '/home/u/notes.txt'); };
+  const sn = await sniff(RF2.RemoteFs);
+  ok(sn && sn.isBinary === false, `r7522 (5) the content sniff: an older agent's padded read of a file that shrank is not judged — a text file is never called binary by zeros it did not hold (${sn && sn.isBinary})`);
+  const RelS = mutantCopies('rmh-sniff', REPO).load('src/remote-fs.js', anchored(RFSRC2, 'if (rr.data.length === want && (rr.counted || await this._unmoved(dm, abs, st.stat, want))) isBinary = rr.data.includes(0);', 'if (rr.data.length === want) isBinary = rr.data.includes(0);', 'r7522 the sniff before: any read of the length'), 'sniff-any');
+  const snr = await sniff(RelS.RemoteFs);
+  ok(snr && snr.isBinary === true, 'r7522 RED CONTROL (the sniff on any read of the length): the padded zeros call a text file binary', snr && snr.isBinary);
+  // (5) the desktop door: a paired machine's file whole or «not read» by name
+  const ACC = require(path.join(REPO, 'src/server/desktop-access.js')), DASRC = fs.readFileSync(path.join(REPO, 'src/server/desktop-access.js'), 'utf8');
+  const doorDm = (mode) => { const T = Buffer.from('an xpra client file of forty bytes, so!\n'); return { desktopServe: async () => ({}),
+    fsReadRange: async () => (mode === 'short' ? { size: T.length, data: T.subarray(0, 10), counted: true } : mode === 'shrank' ? { size: T.length, data: Buffer.concat([T.subarray(0, T.length - 9), Buffer.alloc(9)]), counted: false } : { size: T.length, data: T, counted: false }),
+    fsStat: async () => ({ stat: { size: mode === 'shrank' ? T.length - 9 : T.length + 30, mtimeMs: 2 } }) }; };
+  const door = async (Mod, mode) => { const dm = doorDm(mode); const a = Mod.create({ hosts: { list: () => [{ id: 'mac', name: 'Mac', transport: 'dial' }], get: (id) => (id === 'mac' ? { id: 'mac', name: 'Mac', transport: 'dial' } : null), isLocal: (id) => !id || id === 'local', deviceBounded: async () => dm }, install: false, log: { log() { }, warn() { }, error() { }, info() { } } });
+    let data = null, code = null; try { data = await a.readFile('mac', '/home/u/.xpra/file', 1024); } catch (e) { code = e && e.code; } try { a.shutdown && a.shutdown(); } catch { } return { data: data && data.length, code }; };
+  const d1 = await door(ACC, 'short'), d2 = await door(ACC, 'shrank'), d3 = await door(ACC, 'grew');
+  ok(d1.code === 'not-read' && d2.code === 'not-read' && d3.data === 40 && !d3.code, `r7522 (5) the desktop door: a counted short read and an older agent's read of a file that shrank are «not read» by name; one that only grew is handed whole (${JSON.stringify([d1, d2, d3])})`);
+  const DA_SHORT = "    if (r.size != null && r.data.length !== Math.min(r.size, maxBytes)) throw named('not-read', `${absPath} on ${hostId}: ${r.data.length} of ${r.size} bytes read — not read whole`);\n";
+  const RelDA = mutantCopies('rmh-door', REPO).load('src/server/desktop-access.js', anchored(DASRC, DA_SHORT, '', 'r7522 the door with no count check'), 'door-no-count');
+  const d1r = await door(RelDA, 'short');
+  ok(d1r.data === 10 && !d1r.code, 'r7522 RED CONTROL (the door with no count check): ten bytes of forty handed on as the whole file', d1r);
+}
 
 report();

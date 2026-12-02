@@ -416,6 +416,42 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     const r = await srScene(RelHM, 'release');
     ok(r.zeros, 'r7308 RED CONTROL (the release: no statement after the read): the padded zeros are landed as the remote transcript', r);
   }
+  // r7522 (1) / (5) (unit D's cure round): THE DELTA's re-check, by the ONE rule — an older agent's DELTA read of a transcript that only
+  // GREW during the read lands (a live conversation grows every turn); one that SHRANK under it lands nothing. REDS: the delta landed with
+  // no re-check (zeros in the cache); the rule before (equal size and time) refusing a transcript that only grew
+  {
+    const dTid = '88888888-6666-4555-8444-333333333333', dPath = `/home/u/.codex/sessions/2026/09/05/rollout-2026-09-05T00-00-00-${dTid}.jsonl`;
+    const t1 = Buffer.from(rollout(dTid, '/work/remote', 'remote codex thread', 20));
+    const t2 = Buffer.concat([t1, Buffer.from(rec({ timestamp: '2026-09-05T00:02:00.000Z', type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 7, cached_input_tokens: 0, output_tokens: 2 }, total_token_usage: { total_tokens: 9 } } } }))]);
+    const dScene = async (HM, tag, after) => {
+      const dd = path.join(home, 'hostdata-srd-' + tag); fs.mkdirSync(dd, { recursive: true });
+      const h2 = new HM({ dataDir: dd }); h2._state.hosts.push({ id: 'hs', name: 'S', transport: 'dial' });
+      h2._ssh = async () => { throw new Error('the legacy ssh rung: not taken in this leg'); };
+      let phase = 1, stats2 = 0; const offs = [];
+      h2.deviceBounded = async () => ({
+        runCmd: async () => ({ stdout: dPath + '\n', stderr: '', code: 0 }),
+        fsStat: async () => ({ stat: phase === 1 ? { size: t1.length, mtimeMs: 6000e3 } : stats2++ === 0 ? { size: t2.length, mtimeMs: 6001e3 } : after === 'grew' ? { size: t2.length + 50, mtimeMs: 6002e3 } : { size: t2.length - 9, mtimeMs: 6002e3 } }),
+        fsReadRange: async (p0, off, len) => { if (phase === 2) offs.push(off); return phase === 1 ? { data: t1.subarray(off, off + len), counted: true } : after === 'grew' ? { data: t2.subarray(off, off + len) } : { data: Buffer.concat([t2.subarray(off, off + len - 9), Buffer.alloc(9)]) }; },
+      });
+      const c1 = await h2.fetchTranscript('hs', 'codex', dTid);
+      phase = 2;
+      let c2 = null, threw = null; try { c2 = await h2.fetchTranscript('hs', 'codex', dTid); } catch (e) { threw = e; }
+      const cached = (c2 || c1) && fs.existsSync(c2 || c1) ? fs.readFileSync(c2 || c1) : null;
+      return { first: !!c1, delta: offs.includes(t1.length), threw: threw && threw.message, landed: !!cached && cached.equals(t2), zeros: !!cached && cached.includes(0) };
+    };
+    const dg = await dScene(HostManager, 'grew', 'grew'), ds = await dScene(HostManager, 'shrank', 'shrank');
+    ok(dg.first && dg.delta && dg.landed && !dg.threw && ds.delta && !ds.zeros && !ds.landed,
+      `r7522 an older agent's DELTA read: a transcript that only GREW during it lands (delta read ${dg.delta}, landed ${dg.landed}); one that SHRANK lands nothing (no zeros: ${!ds.zeros})`, { dg, ds });
+    const HSRC2 = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8');
+    const RelDelta = mutantCopies('codex-zst-delta', REPO).load('src/hosts.js', editAnchor(HSRC2, "          await unmovedAfter(delta);   // r7308: an older agent's padded read is landed only on a file that did not move under it\n", '', 'src/hosts.js'), 'release-delta').HostManager;
+    const rds = await dScene(RelDelta, 'shrank-rel', 'shrank');
+    ok(rds.zeros, 'r7522 RED CONTROL (the delta with no re-check): the padded zeros are landed in the cached transcript', rds);
+    const OLD_RULE = "const unmovedAfter = async (r) => { if (r && r.counted) return; const s2 = await dm.fsStat(remotePath); if (!s2 || !s2.stat || s2.stat.size !== size || Math.floor(s2.stat.mtimeMs / 1000) !== mtime) throw new Error('read-range not counted by this agent and the file moved under it — not read'); };";
+    const NOW_RULE = "const unmovedAfter = async (r) => { if (r && r.counted) return; const s2 = await dm.fsStat(remotePath); if (!s2 || !s2.stat || !require('./read-stood-whole.js').stoodWhole({ size, mtimeMs: mtime * 1000 }, { size: s2.stat.size, mtimeMs: Math.floor(s2.stat.mtimeMs / 1000) * 1000 }, size)) throw new Error('read-range not counted by this agent and the file shrank or was rewritten under it — not read'); };";
+    const RelEq = mutantCopies('codex-zst-delta', REPO).load('src/hosts.js', editAnchor(HSRC2, NOW_RULE, OLD_RULE, 'src/hosts.js'), 'rule-before').HostManager;
+    const rdg = await dScene(RelEq, 'grew-rel', 'grew');
+    ok(!rdg.landed, 'r7522 RED CONTROL (the rule before: equal size and time): a transcript that only GREW during the read is refused — the chat goes stale during a turn', rdg);
+  }
 
   // the slab win must survive: the SAME plain file growing still syncs a delta
   reads.length = 0;

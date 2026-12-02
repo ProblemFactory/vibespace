@@ -284,7 +284,7 @@ const EMPTY_CATCH_DEBT = Object.freeze({
   "src/server/decision-engine.js": 1,
   "src/server/goal-sync.js": 1,
   "src/server/ops-routes.js": 2,
-  "src/server/session-stdout.js": 1,
+  "src/server/session-stdout.js": 0,   /* r7522 (lane card-door-in-chat): the exit tomb's catch is no longer empty (it says why no tail landed) */
   "src/server/stdout/claude-stream-json.js": 1,
   "src/server/vault-engine.js": 3,
   "src/server/vault-run-door.js": 3,

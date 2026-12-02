@@ -1728,7 +1728,7 @@ console.log('①s r7308 the editor: a paired machine\'s file read short is refus
     try { return await httpAsk(srv.address().port, `/api/file/content?host=dev-1&path=${encodeURIComponent('/home/u/notes.txt')}`); } finally { srv.close(); }
   };
   const g = await routeAsk(require(path.join(REPO, 'src/remote-fs.js')));
-  ok(g.status >= 400 && /not read whole/.test(String(g.json && g.json.error)) && !(g.json && 'content' in g.json),
+  ok(g.status === 409 && g.json && g.json.code === 'not_read_whole' && /not read whole/.test(String(g.json && g.json.error)) && !(g.json && 'content' in g.json),   // r7522 (6): the 409 kept through the route
     `①s the editor's real route: a short read is refused by name (${g.status}: «${g.json && String(g.json.error).slice(0, 70)}»), no text handed to the page — no save can cut the file`, g.json);
   const RFSRC = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8');
   const NOW_EDIT = "        if (rr.data.length !== st.stat.size || (!rr.counted && !(await this._unmoved(dm, abs, st.stat)))) throw notReadWhole(filePath, rr.data.length, st.stat.size);\n";

@@ -103,6 +103,7 @@ function homeFromOutput(out) {
 }
 
 /** r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a remote file read short is «not read», named */
+const RSW = require('./read-stood-whole.js');   // r7522 (1): an older agent's read, judged by one rule
 const notReadWhole = (p, got, size) => Object.assign(new Error(`${p}: ${got} of ${size} bytes read — not read whole; nothing was shown or saved, open it again`), { code: 'not_read_whole', notRead: true, status: 409 });
 
 class RemoteFs {
@@ -215,9 +216,9 @@ class RemoteFs {
       }
       // r7308 (the short-read law, lane card-door-in-chat): a download is the whole file or it ENDS UNFINISHED (destroyed, never a
       // clean end of a cut file); an older agent's padded bytes are whole only when the file stands as stated after the read
-      if (!gone && (pos < (st.size || 0) || (!counted && !(await this._unmoved(dm, filePath, st))))) { try { res.destroy(new Error('not read whole')); } catch { } return; }
+      if (!gone && (pos < (st.size || 0) || (!counted && !(await this._unmoved(dm, filePath, st))))) { this._endUnread(res, notReadWhole(filePath, pos, st.size || 0)); return; }
       name(); res.end();
-    } catch { try { res.end(); } catch { } }
+    } catch (e) { this._endUnread(res, e); }   // r7522 (2): a read that THROWS never ends a download clean
   }
   /** A Windows agent's file → a LOCAL file, bounded (fetchToLocal's twin over read-range). */
   async _winFetchToLocal(dm, filePath, outPath, cap) {
@@ -240,9 +241,15 @@ class RemoteFs {
     return { size: written };
   }
 
+  /** r7522 (2): A DOWNLOAD NEVER ENDS CLEAN AFTER A FAILED READ — once a byte went to the page the response is DESTROYED (the person's
+   *  save fails, never a cut file kept as whole); before the first byte, a named refusal with its words (409 for a read not whole). */
+  _endUnread(res, e) {
+    if (res.headersSent) { try { res.destroy(e instanceof Error ? e : new Error('not read whole')); } catch { } return; }
+    try { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e && e.notRead ? 409 : (e && e.status) || 502).json({ error: String((e && e.message) || e), ...(e && e.notRead ? { code: 'not_read_whole' } : {}) }); } catch { }
+  }
   /** r7308: an OLDER agent (no `read-range-counted`) pads a short read with zeros — its bytes are whole only when the file still
    *  stands as stated (its size and its time) after the read */
-  async _unmoved(dm, p, st) { try { const s2 = (await dm.fsStat(p)).stat; return !!s2 && !!st && s2.size === st.size && s2.mtimeMs === st.mtimeMs; } catch { return false; } }
+  async _unmoved(dm, p, st, askedEnd = st && st.size) { try { const s2 = (await dm.fsStat(p)).stat; return !!st && RSW.stoodWhole(st, s2, askedEnd); } catch { return false; } }   // r7522 (1): the ONE rule (src/read-stood-whole.js) — a file that only grew stands
 
   // Run a remote command, resolve stdout (Buffer). Rejects on non-zero exit.
   // DIAL hosts have no ssh — route the SAME shell command over the device link
@@ -367,7 +374,7 @@ class RemoteFs {
         const isDirectory = !!st.stat.isDir;
         let isBinary = false;
         if (!isDirectory && st.stat.size > 0) {
-          try { const want = Math.min(8192, st.stat.size), rr = await dm.fsReadRange(abs, 0, want); if (rr.data.length === want) isBinary = rr.data.includes(0); } catch { }   // r7308: judged from a whole read only
+          try { const want = Math.min(8192, st.stat.size), rr = await dm.fsReadRange(abs, 0, want); if (rr.data.length === want && (rr.counted || await this._unmoved(dm, abs, st.stat, want))) isBinary = rr.data.includes(0); } catch { }   // r7308: judged from a whole read only; r7522: an older agent's padded zeros never judged
         }
         return { path: filePath, size: st.stat.size || 0, modified: st.stat.mtimeMs || 0, isBinary, isDirectory };
       } catch (e) {
@@ -755,7 +762,7 @@ class RemoteFs {
       res.end();
     } catch (e) {
       if (!res.headersSent) { unname(); res.status(502).json({ error: e.message }); }
-      else try { res.end(); } catch {}
+      else try { res.destroy(e); } catch {}   // r7522 (2): bytes already sent — destroyed, never a clean end of a cut file
     }
   }
 

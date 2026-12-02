@@ -193,6 +193,16 @@ const inc = (await import(path.join(repo, 'src', 'incident.js'))).default || (aw
   const Rel = mutantCopies('incident-short-read', repo).load('src/incident.js', anchored(ISRC, NOW_CT, OLD_CT, 'r7308 the release copyTail'), 'release-copytail');
   const rr = tailRun(Rel);
   check('r7308 RED CONTROL (the release\'s copyTail): the frozen copy holds zeros for the screen it did not read', !!rr.file && rr.file.includes(0), JSON.stringify(rr.r));
+  // r7522 (4): copyCapped (a transcript's frozen tail) read short writes NO file and says it by name — never a short copy with no mark
+  const cdst = path.join(d, 'cap.tail');
+  const capRun = (M) => { try { fs.rmSync(cdst); } catch {} const r = shortOn(src, () => M.copyCapped(src, cdst, 64 * 1024)); return { r, file: fs.existsSync(cdst) ? fs.readFileSync(cdst) : null }; };
+  const gc = capRun(inc);
+  check('r7522 (4) copyCapped read short: NO file, said by name (short-read) — the bundle tells a short copy from a whole one', !!gc.r && gc.r.error === 'short-read' && gc.file === null, JSON.stringify(gc.r));
+  const NOW_CC = "      let n = 0;\n      while (n < buf.length) { const k = fs.readSync(fd, buf, n, buf.length - n, start + n); if (!(k > 0)) break; n += k; }\n      if (n < buf.length) return { error: 'short-read', read: n, asked: buf.length };\n      fs.writeFileSync(dest, buf);\n";
+  const OLD_CC = "      const n = fs.readSync(fd, buf, 0, buf.length, start);\n      fs.writeFileSync(dest, buf.subarray(0, n));\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+  const RelC = mutantCopies('incident-capped-short', repo).load('src/incident.js', anchored(ISRC, NOW_CC, OLD_CC, 'r7522 the release copyCapped'), 'release-capped');
+  const rc = capRun(RelC);
+  check('r7522 RED CONTROL (the release\'s copyCapped): a SHORT copy written with no mark (' + (rc.file && rc.file.length) + ' bytes, its answer ' + JSON.stringify(rc.r) + ')', !!rc.file && rc.file.length === 10 && !rc.r.error, JSON.stringify(rc.r));
 }
 const probe = inc.buildRemoteTranscriptProbe([CID, TID]);
 check('remote probe: claude find line = the pre-B-8ebb expression', verdictOf(probe.includes(`find "$HOME"/.claude/projects -maxdepth 2 -name "${CID}.jsonl" 2>/dev/null | head -3); do probe_transcript "$f" "claude"; done`)), probe.slice(0, 300));

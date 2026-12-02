@@ -133,10 +133,10 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       if (!r?.data) continue;
       if (r.data.length > FILE_CAP) { onSkip(rel, 'size', r.data.length); continue; }
       // r7308 (the short-read law, lane card-door-in-chat): only a WHOLE read is written here — a short count (the file's size as the
-      // device stated it at the read) is «not read», and an older agent's padded bytes stand only when a stat after the read still
-      // says that size; else nothing is written (the next pass reads it again)
+      // device stated it at the read) is «not read», and an older agent's padded bytes stand only when the file did not shrink under the
+      // read (r7522: the ONE rule, src/read-stood-whole.js — a file that only grew lands); else nothing is written (the next pass reads it again)
       if (typeof r.size === 'number' && r.data.length !== Math.min(r.size, FILE_CAP + 1)) continue;
-      if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(`${remoteDir}/${rel}`)).stat; } catch { s2 = null; } if (!s2 || s2.size !== r.size) continue; }
+      if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(`${remoteDir}/${rel}`)).stat; } catch { s2 = null; } if (!require('./read-stood-whole.js').stoodWhole({ size: r.size }, s2, r.data.length)) continue; }   // r7522 (1): the ONE rule
       await fsp.mkdir(path.dirname(lp), { recursive: true });
       await fsp.writeFile(lp, r.data);
       pulled++;

@@ -113,8 +113,12 @@ function copyCapped(src, dest, cap) {
     try {
       const start = st.size > cap ? st.size - cap : 0;
       const buf = Buffer.alloc(Math.min(cap, st.size));
-      const n = fs.readSync(fd, buf, 0, buf.length, start);
-      fs.writeFileSync(dest, buf.subarray(0, n));
+      // r7522 (4): read to the length asked at its start (as copyTail); short, NO file is written and the bundle says so by name —
+      // never a short copy beside a whole one with no mark
+      let n = 0;
+      while (n < buf.length) { const k = fs.readSync(fd, buf, n, buf.length - n, start + n); if (!(k > 0)) break; n += k; }
+      if (n < buf.length) return { error: 'short-read', read: n, asked: buf.length };
+      fs.writeFileSync(dest, buf);
       return { bytes: n, truncatedFrom: st.size > cap ? st.size : null };
     } finally { fs.closeSync(fd); }
   } catch (e) { return { error: e.code || e.message }; }
@@ -377,4 +381,4 @@ async function captureRemote({ hosts, hostIds, cids }) {
   return out;
 }
 
-module.exports = { captureLocal, captureRemote, buildRemoteTranscriptProbe, REMOTE_SCRIPT, copyJsonWhole, copyTail /* r7308: its short-read leg (test-incident) */, META_COPY_MAX };
+module.exports = { captureLocal, captureRemote, buildRemoteTranscriptProbe, REMOTE_SCRIPT, copyJsonWhole, copyTail /* r7308: its short-read leg (test-incident) */, copyCapped /* r7522 (4): its short-read leg */, META_COPY_MAX };

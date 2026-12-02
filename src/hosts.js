@@ -3413,7 +3413,7 @@ class HostManager {
         // r7308 (the short-read law, lane card-door-in-chat): an agent that does not COUNT its read (no `read-range-counted`: it pads a
         // short read with zeros) is never trusted beyond what still stands — its bytes are landed only when the file's size and time
         // after the read are the ones stated before it; else «not read» (the ssh rung, the next poll)
-        const unmovedAfter = async (r) => { if (r && r.counted) return; const s2 = await dm.fsStat(remotePath); if (!s2 || !s2.stat || s2.stat.size !== size || Math.floor(s2.stat.mtimeMs / 1000) !== mtime) throw new Error('read-range not counted by this agent and the file moved under it — not read'); };
+        const unmovedAfter = async (r) => { if (r && r.counted) return; const s2 = await dm.fsStat(remotePath); if (!s2 || !s2.stat || !require('./read-stood-whole.js').stoodWhole({ size, mtimeMs: mtime * 1000 }, { size: s2.stat.size, mtimeMs: Math.floor(s2.stat.mtimeMs / 1000) * 1000 }, size)) throw new Error('read-range not counted by this agent and the file shrank or was rewritten under it — not read'); };   // r7522 (1): the ONE rule — a transcript that only grew stands
         // cache "valid" requires the FILE to actually hold meta.size bytes — a
         // pre-2.187.0 truncated fetch stamped full-size meta over a 256KB stump,
         // and for a transcript that never grows again (stopped session) the

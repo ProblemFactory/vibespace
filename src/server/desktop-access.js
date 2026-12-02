@@ -734,7 +734,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     // r7308 (the short-read law, lane card-door-in-chat): the file whole or «not read» by name — never a shorter file handed on as
     // the whole; an older agent's padded bytes stand only when a stat after the read still says the size it read
     if (r.size != null && r.data.length !== Math.min(r.size, maxBytes)) throw named('not-read', `${absPath} on ${hostId}: ${r.data.length} of ${r.size} bytes read — not read whole`);
-    if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(String(absPath))).stat; } catch { s2 = null; } if (!s2 || s2.size !== r.size) throw named('not-read', `${absPath} on ${hostId} moved under its read — not read whole`); }
+    if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(String(absPath))).stat; } catch { s2 = null; } if (!require('../read-stood-whole.js').stoodWhole({ size: r.size }, s2, r.data.length)) throw named('not-read', `${absPath} on ${hostId} shrank under its read — not read whole`); }   // r7522 (1): the ONE rule
     return r.data;
   }
 

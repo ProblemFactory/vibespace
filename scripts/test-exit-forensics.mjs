@@ -1025,7 +1025,7 @@ function tombTeardown(eng, id, metaObj) {
   // NEGATIVE CONTROLS on the server: patched copies of session-stdout.js.
   const stdoutSrc = read('src/server/session-stdout.js');
   {
-    const CATCH = '      } catch { /* no buffer / read failed — nothing to keep */ }\n';
+    const CATCH = "      } catch (e) { if (bufThere && !tailUnread) tailUnread = { error: (e && e.code) || 'error' }; }   // no buffer: nothing to keep\n";   // r7522 (3): the buffer kept whenever no tail landed
     // the line after the tomb sweep: the wrapper files' removal — THE ONE LIST since lane human-cli r5 (it was the .buf unlink)
     const AFTER = "      require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread });";   // r7308: the .buf kept when its tail was not read whole
     const SWEEP_END = '      } catch {}\n' + AFTER;

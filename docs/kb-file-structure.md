@@ -3,6 +3,7 @@
 Moved VERBATIM out of CLAUDE.md (tier-2 pass). Each `### path` section is that file's full operating essay — invariants, incidents, gotchas. **READ the entry BEFORE modifying the file; UPDATE it in the same commit when behavior changes.**
 
 ## INDEX (one line per file; the essay is below)
+src/read-stood-whole.js (NEW, PURE — r7522, lane card-door-in-chat) — an OLDER agent's read (no read-range-counted: it pads a short read) judged by ONE rule: it stands when the file after the read is at least the end asked, and at the same size the same time
 src/heap-bound.js (NEW, PURE — INCIDENT H1, 主开发 r6929) — the hub's heap bound: a quarter of the control group's (the jobs' rule) or the machine's memory, floor the runtime's own, ceiling 8192 MB, an operator's flag left; Workers keep their own ⇒ essay «THE HEAP BOUND FOLLOWS THE MACHINE»
 scripts/test-heap-bound.mjs (NEW, fast — H1) — the bound's table with mutant reds, the jobs' cgroup rule on planted files, the one execve over a fake (marker, line, floor, kept lines), the clear for the Workers MEASURED in node children with its red control
 scripts/test-heap-bound-start.mjs (NEW, heavy — H1) — real hubs with an injected memory reading: 128 GB one exec at the same pid, the 8192 ceiling; 2 GB the floor; the operator's flag and the off road left alone
