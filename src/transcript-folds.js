@@ -64,10 +64,12 @@ const tooLong = (e) => !!e && (e.code === 'ERR_STRING_TOO_LONG' || e instanceof 
 
 /** FNV-1a 32 of a string → a file's fold lane: ONE worker a file (law 2) */
 function hash32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
-// r7410 (7): A FILE's LANE IS KEYED BY ITS PLAIN IDENTITY — the store keys a fold by codex.js plainJsonlPath, so a .zst rollout and its
-// plain copy in the compressed-transcript cache (`<the .zst path's sha1, 16 hex>-<mtime>-<size>.jsonl` in vibespace-zst-<uid>) are ONE
-// file in ONE lane, known by their names alone (no stat, no read, no decompression on the hub's loop); any other path by its resolved
-// spelling (two spellings of one file never build two folds)
+// r7410 (7): A FILE's LANE IS KEYED BY ITS PLAIN IDENTITY — a .zst rollout and its plain copy in the compressed-transcript cache
+// (`<the .zst path's sha1, 16 hex>-<mtime>-<size>.jsonl` in vibespace-zst-<uid>) are ONE lane, known by their names alone (no stat, no
+// read, no decompression on the hub's loop); any other path by its resolved spelling. The store keys a fold by the RESOLVED path too
+// (create's keyOf; r7846 (d)), so two spellings of one path are one lane and one fold. WHAT DOES NOT HOLD, said: a rollout that is
+// zstd by its bytes alone (no .zst name) and its cache copy may land in two lanes — it is known only by the name it does not have;
+// every caller asks by the rollout's own name today
 const ZST_CACHED = /^([0-9a-f]{16})-\d+-\d+\.jsonl$/;
 function laneKeyOf(fp) {
   if (!fp) return '';
@@ -104,28 +106,32 @@ function insertByLine(list, item) { const i = upper(list, item.line - 0.5, 0, li
 // r7410 THE MUST + LAW 5: with no cap of the lane's own, the runtime collects when it chooses, so a heap reading counts what it has not
 // collected yet (measured at 2b56959fe: a claude fold worker read 56.0 MiB beside 10.5 MiB of folds; the codex worker after the same kind
 // of pass, 15.6 MiB). The bound judges the LIVE heap: a reading past it is taken again after ONE full collection of this worker, and only
-// what is still live may evict folds. The runtime's own collector, fetched once a worker: its flag set and reset in one synchronous step
-// (never on the hub's main thread, never on a device's own loop)
+// what is still live may evict folds. The runtime's own collector, fetched once a worker (never on the hub's main thread, never on a
+// device's own loop), as src/usage-cold-worker.js fetches its own: a worker whose context already has gc uses it and touches no flag;
+// else the flag is set, the collector fetched, and the flag switched OFF in the same synchronous step — switched off, not restored
+// (r7846 (d): it was off when this worker's context was made, or gc would be there)
 let _collector = null;
 function workerCollector() {
   if (isMainThread) return null;
   if (_collector === null) {
     _collector = false;
-    try { const v8 = require('v8'); v8.setFlagsFromString('--expose-gc'); try { _collector = require('vm').runInNewContext('gc'); } finally { v8.setFlagsFromString('--no-expose-gc'); } } catch { _collector = false; }
+    if (typeof globalThis.gc === 'function') _collector = globalThis.gc;
+    else { try { const v8 = require('v8'); v8.setFlagsFromString('--expose-gc'); try { _collector = require('vm').runInNewContext('gc'); } finally { v8.setFlagsFromString('--no-expose-gc'); } } catch { _collector = false; } }
   }
   return _collector || null;
 }
 
 function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null } = {}) {   // heapOf / bound / collectOf: tests only (a heap read, a bound, a collection handed)
-  const sets = new Map();   // fp → its folds, least recently used first
+  const sets = new Map();   // the resolved path → its folds, least recently used first
+  const keyOf = (fp) => require('path').resolve(String(fp));   // r7846 (d): two spellings of one path are one fold, as one lane
   let bytes = 0, buf = null;
   const stats = { builds: 0, rebuilt: 0, extends: 0, evicted: 0, bytesRead: 0, pages: 0, longHanded: 0, longJudged: 0, maxParsed: 0, over: 0 };
   const theBudget = () => (budget != null ? budget : isMainThread ? DEVICE_BUDGET : BUDGET);
   const chunkBuf = () => (buf && buf.length === chunkSize() ? buf : (buf = Buffer.allocUnsafe(chunkSize())));
 
   const countOf = (s) => HEAD + 512 + (s.off ? s.off.byteLength : 0)
-    + (s.turns ? s.turns.list.length * 200 + s.turns.cands.byteLength + s.turns.longs.size * 48 + (s.turns.pend.length + s.turns.unjudged.size) * 64 : 0)
-    + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size) * 64 : 0);
+    + (s.turns ? s.turns.list.length * 200 + s.turns.cands.byteLength + s.turns.longs.size * 48 + (s.turns.pend.length + s.turns.unjudged.size + s.turns.later.size) * 64 : 0)
+    + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size + s.cuts.later.size) * 64 : 0);
   function account(s) { if (s.dead) return; const b = countOf(s); bytes += b - s.counted; s.counted = b; }
   function touch(s) { sets.delete(s.fp); sets.set(s.fp, s); s.at = clock(); }
   // a fold whose pass is not done (its index, its walk, a long line out on its road) — never evicted while it was asked in the last
@@ -204,6 +210,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
 
   /** THE LINE INDEX (the release's getJsonlLineIndex, codex.js): `{ mtimeMs, size, offsets, totalLines }` — or FOLD_MORE under a page */
   function index(fp) {
+    fp = keyOf(fp);
     const st = fs.statSync(fp);
     let s = sets.get(fp);
     if (s) touch(s);
@@ -296,9 +303,11 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
   /** THE TURN FOLD (the release's scanJsonlUserTurns): `{ backend, sig, needle, cand, judge }` → the turns in line order (a fresh
    *  array; `.unjudged` = { code, lines } when a line no road could judge) — or FOLD_MORE under a page */
   function turns(fp, { backend = 'claude', sig = '', needle = '"role":"user"', cand, judge } = {}) {
+    fp = keyOf(fp);
     const ent = index(fp), s = sets.get(fp);
     let t = s.turns;
-    if (!t || t.backend !== backend || t.needle !== needle) t = s.turns = { backend, needle, sig, to: 0, list: [], cands: new Uint32Array(256), nc: 0, longs: new Map(), pend: [], unjudged: new Set(), ri: -1, relist: null };
+    if (!t || t.backend !== backend || t.needle !== needle) t = s.turns = { backend, needle, sig, to: 0, list: [], cands: new Uint32Array(256), nc: 0, longs: new Map(), pend: [], unjudged: new Set(), later: new Map(), retried: new Set(), call: null, ri: -1, relist: null };
+    againAtNewCall(t, ent);
     const handle = (k, text) => {
       if (text === null) { t.unjudged.add(k); return; }
       const raw = text.trim();
@@ -340,8 +349,10 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
 
   /** THE CUTS (new): every row of the cut kinds, its own facts by line, in line order — or FOLD_MORE under a page */
   function cuts(fp) {
+    fp = keyOf(fp);
     const ent = index(fp), s = sets.get(fp);
-    const c = s.cuts || (s.cuts = { to: 0, rows: [], pend: [], unjudged: new Set() });
+    const c = s.cuts || (s.cuts = { to: 0, rows: [], pend: [], unjudged: new Set(), later: new Map(), retried: new Set(), call: null });
+    againAtNewCall(c, ent);
     const handle = (k, text) => {
       if (text === null) { c.unjudged.add(k); return; }
       let rec; try { rec = JSON.parse(text.trim()); } catch { return; }
@@ -356,9 +367,18 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return out;
   }
 
+  /** r7846 (a): A DEADLINE THAT ONLY PASSES THROUGH costs no turn for the fold's life — a long line whose judge met its deadline is said
+   *  UNJUDGED in that call's answer and asked ONCE more at the next call (the driver stamps each call; its own pages never re-ask); a
+   *  second deadline leaves it unjudged, said */
+  function againAtNewCall(f, ent) {
+    if (!_page || _page.call == null || f.call === _page.call) return;
+    f.call = _page.call;
+    for (const [line, p] of f.later) { f.unjudged.delete(line); f.retried.add(line); if (line < ent.totalLines) f.pend.push(p); }
+    f.later.clear();
+  }
   /** the long lines' answers from their road (the driver's `put`): kept by line, never parsed again (a turn's under its signature) */
   function put(fp, answers) {
-    const s = sets.get(fp);
+    const s = sets.get(keyOf(fp));
     if (!s || !Array.isArray(answers)) return;
     for (const a of answers) {
       if (!a || typeof a.line !== 'number') continue;
@@ -368,7 +388,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       if (i < 0) continue;
       const p = f.pend.splice(i, 1)[0];
       stats.longJudged++;
-      if (a.unjudged) { f.unjudged.add(a.line); continue; }
+      if (a.unjudged) { f.unjudged.add(a.line); if (a.why === 'deadline' && !f.retried.has(a.line)) f.later.set(a.line, p); continue; }   // r7846 (a): a deadline's line asked once more at the next call
       if (a.kind === 'cut') { if (a.cut) insertByLine(f.rows, { line: a.line, ...a.cut }); continue; }
       if (a.cand && a.sig !== f.sig) { f.pend.push(p); continue; }   // judged under other rows: asked again
       f.longs.set(a.line, { cand: !!a.cand });
@@ -378,6 +398,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
   }
 
   function status(fp) {
+    fp = keyOf(fp);
     let heap = null; if (readHeap) { try { heap = liveHeap(); } catch { } }   // a fold worker's own heap as law 5 judges it (r7410: the LIVE heap)
     const s = sets.get(fp);
     if (!s) return { known: false, bytes, budget: theBudget(), heap, stats: { ...stats } };
@@ -387,7 +408,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       ids: null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
-  return { index, turns, cuts, put, status, atOpEnd, stats, has: (fp) => sets.has(fp), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
+  return { index, turns, cuts, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
 }
 
 /** ONE PAGE of a fold op (transcript-worker.js runOp's head, via codex.js pagedOp): `run()` under the payload's page; FOLD_MORE ⇒
@@ -396,7 +417,8 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
 function paged(store, payload, run) {
   const p = payload.page || PAGE, prev = _page, before = store.bytes();
   _page = { bytes: Math.max(1, Number(p.bytes) || PAGE.bytes), ms: Math.max(1, Number(p.ms) || PAGE.ms), t0: clock(), used: 0,
-    chunk: Number(p.chunk) > 0 ? Number(p.chunk) : 0, long: Number(p.long) > 0 ? Number(p.long) : 0, holdMs: Number(p.holdMs) > 0 ? Math.min(Number(p.holdMs), 30000) : 0 };
+    chunk: Number(p.chunk) > 0 ? Number(p.chunk) : 0, long: Number(p.long) > 0 ? Number(p.long) : 0, holdMs: Number(p.holdMs) > 0 ? Math.min(Number(p.holdMs), 30000) : 0,
+    call: payload.call != null ? payload.call : null };   // r7846 (a): the driver's call this page belongs to
   try {
     const out = run();
     const r = out && out.result;

@@ -529,7 +529,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
   // machine that merely did not answer
   async function agentNames(r, word) {
     if (!r.host || !hosts?.deviceBounded) return 'unreachable';
-    try { const dm = await hosts.deviceBounded(r.host, 6000); const caps = (await dm?.connect?.())?.info?.capabilities; if (!caps || typeof caps.includes !== 'function') return 'unreachable'; return caps.includes(word) ? 'yes' : 'older'; }
+    // r7846 (b): a hello READ with no list of capabilities is an OLDER agent (never asked), not an unreachable one
+    try { const dm = await hosts.deviceBounded(r.host, 6000); const hello = await dm?.connect?.(); if (!hello || typeof hello !== 'object') return 'unreachable'; const caps = hello.info && hello.info.capabilities; if (!caps || typeof caps.includes !== 'function') return 'older'; return caps.includes(word) ? 'yes' : 'older'; }
     catch { return 'unreachable'; }
   }
   async function folds(ref, q = {}) {

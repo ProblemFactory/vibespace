@@ -110,7 +110,7 @@ console.log('F1 the line index');
     const b0 = st.stats.bytesRead; fs.appendFileSync(fp, add); const e = st.index(fp); read += st.stats.bytesRead - b0;
     same = same && sameIdx(e, FOLDS.create().index(fp)) && sameIdx(e, R.getJsonlLineIndex(fp));
   }
-  ok(same && st.stats.extends === 5 && st.stats.rebuilt === 0 && read === appended, `F1 five appends: each EXTENDED (${read} bytes read for ${appended} appended) and equal to a rebuild${R ? ' and to the release' : ''}`);
+  ok(same && st.stats.extends === 5 && st.stats.rebuilt === 0 && read === appended, `F1 five appends: each EXTENDED (${read} bytes read for ${appended} appended) and equal to a rebuild and to the release`);
   const M = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'push(s, s.size); s.scanTo = s.size;', 's.scanTo = s.size;', 'an extend that drops the first appended line'));
   const sm = M.create(); sm.index(fp); fs.appendFileSync(fp, claudeText(400, 3));
   ok(!sameIdx(sm.index(fp), FOLDS.create().index(fp)), 'F1 RED CONTROL — an extend that drops an append\'s first line answers a table unlike a rebuild');
@@ -131,7 +131,7 @@ console.log('F2 the identity');
   const premise = Buffer.from(t1)[b0 - 1] === 0x0a && Buffer.byteLength(t1) > b0 && t1.slice(0, 4096) === t0.slice(0, 4096);
   const want = FOLDS.create().index(fp), got = st.index(fp);
   ok(premise && sameIdx(got, want) && st.stats.rebuilt === 1 && st.stats.extends === 0, `F2 a file REPLACED by a rename (a new inode, the same first 4 KiB, a newline at the old end, longer) is indexed again (premise ${premise})`);
-  ok(!!rel0 && !sameIdx(R.getJsonlLineIndex(fp), want), "F2 RED (the release's own rule: size, mtime and the old end's newline): it EXTENDED over the replaced file — its table is not the file's");
+  ok(!sameIdx(R.getJsonlLineIndex(fp), want) && rel0.totalLines > 0, "F2 RED (the release's own rule: size, mtime and the old end's newline): it EXTENDED over the replaced file — its table is not the file's");
   const M = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, '  function sameFile(s, st, fd) {\n', '  function sameFile(s, st, fd) { return true;\n', 'the release\'s rule: no identity'));
   const fq = fileOf(t0, 'replaced-red.jsonl'), sm = M.create(); sm.index(fq); fs.writeFileSync(fq + '.new', t1); fs.renameSync(fq + '.new', fq);
   ok(!sameIdx(sm.index(fq), FOLDS.create().index(fq)), 'F2 RED CONTROL — without the identity (the release\'s rule) the replaced file is extended: a wrong table');
@@ -158,7 +158,7 @@ console.log('F3 the turn fold');
     const b0 = S.stats.bytesRead; const m = C.scanJsonlUserTurns(fc, 'claude'); mineRead += S.stats.bytesRead - b0;
     { let got = 0; fs.readSync = function (...a) { const n = realRead.apply(fs, a); got += n; return n; }; try { same = same && J(m) === J(R.scanJsonlUserTurns(fc, 'claude')); } finally { fs.readSync = realRead; } relRead += got; }
   }
-  ok(same && mineRead <= 2 * appended, `F3 four appends: the fold read ${mineRead} bytes for ${appended} appended (the index and the walk, the appended bytes alone)${R ? `; the release read ${relRead} (the whole file each time) — its answers equal` : ''}`);
+  ok(same && mineRead <= 2 * appended, `F3 four appends: the fold read ${mineRead} bytes for ${appended} appended (the index and the walk, the appended bytes alone); the release read ${relRead} (the whole file each time) — its answers equal`);
   const X = codexOver(anchored(FOLDS_SRC, "if (!t || t.backend !== backend || t.needle !== needle) t = s.turns =", 'if (true) t = s.turns =', 'a fold scanned again at every change'));
   const fr = fileOf(claudeText(0, 120)); X.scanJsonlUserTurns(fr, 'claude'); const XS = X._foldsForTest(), xb = XS.stats.bytesRead; fs.appendFileSync(fr, claudeText(120, 10)); X.scanJsonlUserTurns(fr, 'claude');
   ok(XS.stats.bytesRead - xb > fs.statSync(fr).size, `F3 RED CONTROL — a turn fold scanned again at every change reads the whole file for one append (${XS.stats.bytesRead - xb} bytes)`);
@@ -205,7 +205,7 @@ console.log('F6 the long line');
   const asked = seen.filter((x) => x.op === 'foldLine').map((x) => x.line);
   const turn17 = got.find((t) => t.line === pictureLine);
   ok(!!turn17 && J(got) === J(R.scanJsonlUserTurns(fp, 'claude')) && asked.includes(pictureLine) && asked.length === 2 && S.stats.maxParsed <= 64 * KiB && mp0 <= 64 * KiB,
-    `F6 a person's prompt with a picture (one ${Math.round(Buffer.byteLength(text.split('\n')[pictureLine]) / KiB)} KiB line) keeps its turn: judged ONCE on the release's own road (foldLine asked for lines ${asked.join(', ')}), the fold never parsed a line past its 64 KiB bound (the longest it parsed: ${S.stats.maxParsed} bytes)${R ? '; the turns equal the release\'s' : ''}`);
+    `F6 a person's prompt with a picture (one ${Math.round(Buffer.byteLength(text.split('\n')[pictureLine]) / KiB)} KiB line) keeps its turn: judged ONCE on the release's own road (foldLine asked for lines ${asked.join(', ')}), the fold never parsed a line past its 64 KiB bound (the longest it parsed: ${S.stats.maxParsed} bytes); the turns equal the release's`);
   seen.length = 0; fs.appendFileSync(fp, claudeText(40, 5)); const again = await C.scanJsonlUserTurnsAsync(fp, 'claude');
   ok(again.length === got.length + 5 && seen.filter((x) => x.op === 'foldLine').length === 0, 'F6 …kept by line: an append asks no long line again');
   // the reds: (i) the 8 MiB exit as first written (a long line dropped), (ii) the bound removed (the fold parses it)
@@ -490,6 +490,28 @@ console.log('F16 the cure round (r7410)');
     '    if (pool.inPlace) await new Promise((res) => setImmediate(res));   // law 4', '    if (Array.isArray(longAsk) && longAsk.length) { put = await judgeLongLines(pool, payload, longAsk); longAsk = null; }\n    if (pool.inPlace) await new Promise((res) => setImmediate(res));   // law 4', 'the judge outside the try (2/2)'));
   const jsRed = await judged(JO, (p, n, X) => { if (n === 0) throw shortErr(); return X.foldLineJudged(p); });
   ok(!!jsRed.e && jsRed.e.code === FOLDS.SHORT && jsRed.n === 1, `F16 (3) RED CONTROL — the judge outside the driver's try (4a7bd1078): its short read reaches the caller raw (${jsRed.e && jsRed.e.code}), never asked again`);
+  // r7846 (c): the second short read on THIS road, given its 4a7bd1078 status — said «restarting» (the same red as F15's, on the judge's road)
+  const JC = codexOver(FOLDS_SRC, anchored(CX_SRC, "      if (e && e.code === FOLDS.SHORT) throw readerRefusedAs('the transcript changed while it was read — try again in a moment', 'changed', FOLDS.SHORT);", '      if (e && e.code === FOLDS.SHORT) e.status = 503;', 'the second short read given its old status'));
+  const js2Red = await judged(JC, () => { throw shortErr(); });
+  ok(!!js2Red.e && /restarting/.test(js2Red.e.message) && js2Red.e.readerCause !== 'changed', `F16 r7846 (c) RED CONTROL — the judge's second short read given its old status (4a7bd1078): «${js2Red.e && js2Red.e.message}»`);
+  // r7846 (a): A DEADLINE THAT ONLY PASSES THROUGH costs no turn for the fold's life — the line said unjudged in that call's answer,
+  // asked ONCE more at the NEXT call (never a page of the same call); a second deadline leaves it unjudged, said
+  const passing = async (X, deadlines) => {
+    const fp = fileOf(picText); let n = 0, left = deadlines;
+    X._setTranscriptPoolForTest(runnerOf(X, { foldLine: (p) => { n++; if (left-- > 0) throw deadlineErr(); return X.foldLineJudged(p); } }));
+    X._setPageForTest({ bytes: 1 << 20, ms: 60000, chunk: 16 * KiB, long: 64 * KiB });
+    try {
+      const calls = [];
+      for (let k = 0; k < 3; k++) { const r = await X.scanJsonlUserTurnsAsync(fp, 'claude'); calls.push({ turns: r.length, unjudged: r.unjudged ? r.unjudged.lines : null, asks: n, same: J(r) === J(relTurns) }); }
+      return calls;
+    } finally { X._setTranscriptPoolForTest(null); X._setPageForTest(null); }
+  };
+  const once = await passing(C, 1), twice = await passing(C, 2);
+  ok(J(once[0].unjudged) === J([picLine]) && once[1].unjudged === null && once[1].same && once[2].same && J(once.map((x) => x.asks)) === J([1, 2, 2])
+    && J(twice.map((x) => x.asks)) === J([1, 2, 2]) && J(twice[2].unjudged) === J([picLine]),
+    `F16 r7846 (a) a deadline that only passes through: the first call says the line unjudged; the NEXT call asks it once more and answers its turn (asks ${once.map((x) => x.asks).join(', ')}; the turns then equal the release's); two deadlines: asked once more, then said unjudged and asked no more (asks ${twice.map((x) => x.asks).join(', ')})`);
+  const onceRed = await passing(codexOver(anchored(FOLDS_SRC, " if (a.why === 'deadline' && !f.retried.has(a.line)) f.later.set(a.line, p);", '', "a deadline unjudged for the fold's life")), 1);
+  ok(J(onceRed[1].unjudged) === J([picLine]) && onceRed[1].asks === 1, `F16 r7846 (a) RED CONTROL — the e7c57640b form: one passing deadline marks the line unjudged for the fold's life (the next call asks nothing: asks ${onceRed.map((x) => x.asks).join(', ')})`);
 
   // (4) THE DRIVER's STATED BOUND: at most FOLD_ASKS_MAX asks a call, past it refused by name
   const ASKS_MAX = Number((/const FOLD_ASKS_MAX = (\d+);/.exec(CX_SRC) || [])[1]);
@@ -588,13 +610,17 @@ console.log('F16 the cure round (r7410)');
   // (7) A MACHINE MERELY UNREACHABLE answers «unreachable», never «older»
   const TS = require(path.join(REPO, 'src/transcript-service.js')), TS_PATH = path.join(REPO, 'src/transcript-service.js');
   const dref = { backend: 'claude', sessionId: SID, cwd: '/srv/folds', host: 'machine-b' };
-  const hostsOf = (how) => ({ deviceBounded: async () => { if (how === 'down') throw new Error('no route to the machine'); return { connect: async () => ({ info: { capabilities: how === 'older' ? ['transcript-op'] : ['transcript-op', 'transcript-folds'] } }), transcriptOp: async () => ({ base: 0, turns: [] }) }; } });
+  const hostsOf = (how) => ({ deviceBounded: async () => { if (how === 'down') throw new Error('no route to the machine'); return { connect: async () => (how === 'nolist' ? { info: {} } : { info: { capabilities: how === 'older' ? ['transcript-op'] : ['transcript-op', 'transcript-folds'] } }), transcriptOp: async () => ({ base: 0, turns: [] }) }; } });
   const said = async (TSmod, how) => (await TSmod.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: hostsOf(how) }).folds(dref, { kind: 'status' })).unavailable || 'answered';
-  const words = { down: await said(TS, 'down'), older: await said(TS, 'older'), named: await said(TS, 'named') };
+  const words = { down: await said(TS, 'down'), older: await said(TS, 'older'), nolist: await said(TS, 'nolist'), named: await said(TS, 'named') };
   const TSR = loadAt(TS_PATH, anchored(fs.readFileSync(TS_PATH, 'utf8'), "    catch { return 'unreachable'; }\n", "    catch { return 'older'; }\n", 'a throw read as older'));
   const downRed = await said(TSR, 'down');
   ok(words.down === 'unreachable' && words.older === 'agent-older' && words.named === 'answered' && downRed === 'agent-older', `F16 (7) the agent's word: a machine that did not answer says «${words.down}», one whose hello lacks the word «${words.older}», one that names it is asked (${words.named}); RED CONTROL — a throw read as older: «${downRed}»`);
 
+  // r7846 (b): a hello READ with no list of capabilities is an older agent, never asked — never «unreachable»
+  const TSB = loadAt(TS_PATH, anchored(fs.readFileSync(TS_PATH, 'utf8'), "if (!caps || typeof caps.includes !== 'function') return 'older';", "if (!caps || typeof caps.includes !== 'function') return 'unreachable';", 'a hello without its list read as unreachable'));
+  const nolistRed = await said(TSB, 'nolist');
+  ok(words.nolist === 'agent-older' && nolistRed === 'unreachable', `F16 r7846 (b) a hello read with no list of capabilities says «${words.nolist}» (never asked); RED CONTROL — the e7c57640b form: «${nolistRed}»`);
   // (7) A FILE's LANE FROM ITS PLAIN IDENTITY: a .zst rollout and its plain copy in the cache (the reader's own name rule, pinned) are one
   // lane; two spellings of one path are one lane
   const cacheRule = CX_SRC.includes("const key = crypto.createHash('sha1').update(fp).digest('hex').slice(0, 16);") && CX_SRC.includes('const out = path.join(dir, `${key}-${Math.round(st.mtimeMs)}-${st.size}.jsonl`);') && CX_SRC.includes('const dir = path.join(os.tmpdir(), `vibespace-zst-${uid}`);');
@@ -607,6 +633,12 @@ console.log('F16 the cure round (r7410)');
   const LR = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, "const laneOf = (fp) => ((hash32(laneKeyOf(fp)) & 1) ? 'fold2' : 'fold');", "const laneOf = (fp) => ((hash32(String(fp || '')) & 1) ? 'fold2' : 'fold');", 'the raw spelling hashed'));
   ok(cacheRule && laneSame(FOLDS) === pairs.length && lanesSeen.size === 2 && spell, `F16 (7) the lane: ${laneSame(FOLDS)} of ${pairs.length} .zst rollouts share a lane with their plain copy (both lanes used: ${[...lanesSeen].join(', ')}; the cache's name rule pinned: ${cacheRule}); two spellings of one path, one lane: ${spell}`);
   ok(laneSame(LR) < pairs.length, `F16 (7) RED CONTROL — the raw spelling hashed (4a7bd1078): only ${laneSame(LR)} of ${pairs.length} pairs share a lane`);
+  // r7846 (d): the store is keyed by the resolved path too — two spellings of one path are one lane AND one fold
+  fs.mkdirSync(path.join(DIR, 'a'), { recursive: true });
+  const spelledFile = fileOf(claudeText(0, 5), 'spelled-store.jsonl');
+  const foldsOf = (Mod) => { const st = Mod.create({ budget: 1 << 30 }); for (const x of [DIR + '/a/../spelled-store.jsonl', DIR + '/./spelled-store.jsonl', spelledFile]) st.index(x); return st.files().length; };
+  const oneFold = foldsOf(FOLDS), oneFoldRed = foldsOf(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, "  const keyOf = (fp) => require('path').resolve(String(fp));", '  const keyOf = (fp) => String(fp);', 'the store keyed by the spelling')));
+  ok(oneFold === 1 && oneFoldRed === 3, `F16 r7846 (d) three spellings of one path: ${oneFold} fold in the store; RED CONTROL — the store keyed by the spelling (e7c57640b): ${oneFoldRed} folds of one file`);
 
   // (7) THE DEVICE ROAD KEEPS «unjudged» through its text reply (the agent sends it beside the list; the service puts it back on the list)
   const AG = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');

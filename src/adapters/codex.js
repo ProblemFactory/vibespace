@@ -851,18 +851,23 @@ function _transcriptPoolGet() {
 let _pageForTest = null;
 /** tests only (test-transcript-folds): the driver's page handed small, with its seams (chunk, long, a placed hold); null restores */
 function _setPageForTest(p) { _pageForTest = p || null; }
-// r7410 (4): THE DRIVER's STATED BOUND — at most FOLD_ASKS_MAX asks a call (64 MiB a page: 256 GiB), past it refused by name; r7410 (5):
-// a SECOND short read says what happened (the file changed while it was read) — the reader's refusal by name, its own words and cause
+// r7410 (4): THE DRIVER's STATED BOUND — at most FOLD_ASKS_MAX asks a call, past it refused by name ('fold-pages-bound', cause busy).
+// A page ends at its bytes OR its time, so the bound is in pages, not bytes (r7846 (d)): 64 MiB pages are 256 GiB, but on a device a page
+// ends at 4 MiB or 50 ms and a slow disk reaches the bound well under 16 GiB — no lockout: the pass's state is kept (held 60 s), and the
+// next call goes on from where this one stopped. r7410 (5): a SECOND short read says what happened (the file changed while it was read).
+// BOTH REFUSALS CARRY NO STATUS, A STATED CHOICE (r7846 (d)): they are the file's answer, not the pool's — poolRead takes them as the op's
+// own (poolAnswered) and writes no refusal record and no retry clock (nextReadAt); the route still answers 503 by readerRefusedAnswer
 const FOLD_ASKS_MAX = 4096;
 const readerRefusedAs = (message, readerCause, why) => Object.assign(new Error(message), { code: 'transcript_reader_restarting', readerCause, why, storageHung: false, readerGone: false, retryAt: Date.now() + 2000 });
+let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a deadline's line once more at the NEXT call, never a page of this one
 async function foldedCall(pool, op, payload, opts) {
-  const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE);
+  const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE), call = ++_foldCalls;
   let put = null, shortOnce = false;
   for (let n = 0; ; n++) {
     if (n >= FOLD_ASKS_MAX) throw readerRefusedAs(`the transcript could not be read to its end within ${FOLD_ASKS_MAX} pages — try again in a moment`, 'busy', 'fold-pages-bound');
     let r;
     try {
-      r = await pool.call(op, { ...payload, page, ...(put ? { put } : {}) }, n ? { ...(opts || {}), page: true } : opts);
+      r = await pool.call(op, { ...payload, page, call, ...(put ? { put } : {}) }, n ? { ...(opts || {}), page: true } : opts);
       put = null;
       if (r && Array.isArray(r.__turns)) { const t = r.__turns; t.unjudged = r.unjudged; return t; }   // the map's code word rides the list, in-process
       const more = r && r.__foldMore;
