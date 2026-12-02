@@ -1281,6 +1281,7 @@ function create(deps = {}) {
     const by = (sp && sp.by) || e.chargeBy || 'owner';
     w.by[by] = (w.by[by] || 0) + x;
     paceCharge(e, x);   // lane R5: the same units drain the per-second bucket (rule 18)
+    if (by === 'auto') e.autoPaceFrom = null;   // B-5ab4 unit 2's form (r8000): a fetch by itself spent the pace — its turn's count starts again
   }
   /** AN AGENT'S SHARE OF THE MINUTE (2026-09-26, lane R2 verify): the
    *  refresh floor is per conversation, so a loop over cold rows could spend
@@ -6535,13 +6536,20 @@ function create(deps = {}) {
     const ms = autoPaceWait(rec, e);   // the pace's idle time only — read again here, right before the vendor's call
     return ms > 0 ? { ok: false, code: 'pace', error: `the account's pace is in use by its own reads — fetched by itself once it stands idle (${ms} ms)`, retryAfterMs: ms, retryAfterSec: Math.ceil(ms / 1000) } : null;
   }
-  /** THE PACE's IDLE TIME ONLY (the form's heavy read: test-channels-e2e ⑰'s first read of 41 rooms at 2 a second stood at 15 in 100 s):
-   *  every metered unit drains the account's per-second bucket (rule 18; `charge`), and a fetch by itself is metered UNPACED — so the
-   *  files of the new rooms (a third of their messages) put the bucket in debt and the account's own reads (the drain reads as the bucket fills) waited
-   *  behind them. A fetch by itself now goes only when the bucket is FULL and has stood full one unit longer (nobody charged it
-   *  meanwhile): a read that waits on the pace — the drain's (it spends at its cost, never waiting for a full bucket) or a paced call's —
-   *  always goes first, and the bucket is never put in debt by a fetch by itself. 0 = idle (or no pace declared, or a bucket never
-   *  charged: full), else the milliseconds until it would be (at most a minute; asked again then). The card says nothing of it. */
+  /** THE PACE's IDLE TIME, AND A TURN WITHIN A BOUND (the form's heavy read: test-channels-e2e ⑰'s first read of 41 rooms at 2 a second
+   *  stood at 15 in 100 s; 主开发 r8000: accepted, and no starving): every metered unit drains the account's per-second bucket (rule 18;
+   *  `charge`), and a fetch by itself was metered UNPACED — the files of the new rooms (a third of their messages) put the bucket in debt
+   *  and the account's own reads (the drain reads as the bucket fills) waited behind them.
+   *  (1) IDLE: a fetch by itself goes when the bucket is FULL and has stood full one unit longer (nobody charged it meanwhile) — a read
+   *      that waits on the pace (the drain spends at its cost, never waiting for a full bucket; a paced call) always goes first.
+   *  (2) ITS TURN: a pace never idle never holds it back without end — a busy drain, or a walk whose gap (its share of the minute) is no
+   *      longer than the bucket's idle time after its page (Slack's and Lark's defaults at the share's top, 50 %: a one-unit page every
+   *      3 s / 2 s, the bucket idle again 3 s / 2 s after it, never sooner). Once the fetch by itself has found
+   *      the pace in use for AUTO_TURN_REFILLS refills (a refill = the burst over the rate) since its last spend, it takes ONE unit as a
+   *      read takes it (the unit in the bucket, never a debt); its count starts again at that spend (`charge`, `e.autoPaceFrom`).
+   *  0 = go (or no pace declared, or a bucket never charged: full), else the milliseconds to wait (at most a minute; asked again then).
+   *  The card says nothing of it. A person's open is not «by itself»: it takes the pace as a read does (no gate of this). */
+  const AUTO_TURN_REFILLS = 8;
   function autoPaceWait(rec, e) {
     const d = paceDecl(rec);
     if (!d || !e || !e.paceTok) return 0;
@@ -6549,7 +6557,12 @@ function create(deps = {}) {
     const b = bucketOf(d, e), t = paceClock();
     const raw = b.tokens + (Math.max(0, t - b.lastRefillAt) * d.unitsPerSec) / 1000 - (Number(e.paceInflight) || 0);   // NOT capped at the burst: how long it has stood full
     const short = d.burst + 1 - raw;
-    return short <= 1e-6 ? 0 : Math.max(1, Math.min(60e3, Math.ceil((short * 1000) / d.unitsPerSec)));
+    if (short <= 1e-6) return 0;   // (1) idle
+    if (e.autoPaceFrom === null || e.autoPaceFrom === undefined) e.autoPaceFrom = t;   // the pace found in use: its turn is counted from here
+    const turnAt = e.autoPaceFrom + (AUTO_TURN_REFILLS * d.burst * 1000) / d.unitsPerSec;
+    const turn = t >= turnAt;
+    if (turn) return Drain.paceWaitMs(bucketSeen(d, e), t, 1);   // (2) its turn: the unit in the bucket, as a read takes it (0 = go)
+    return Math.max(1, Math.min(60e3, Math.ceil((short * 1000) / d.unitsPerSec), Math.ceil(turnAt - t)));
   }
   /** THE DOOR: queue a stored message's files; answers at once (never awaits a vendor). */
   function attachmentsAuto(adapterId, convId, records, { by = 'live' } = {}) {

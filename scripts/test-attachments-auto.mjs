@@ -300,6 +300,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     caps: { ...fake.fakePoll.caps, receive: 'poll', attachments: 'fetch', ...(streamed ? { attachmentsStreamed: true } : {}), olderHistory: 'page', budget: { unit: 'request', default: W.budget || 600, settingKey: null, metered: true }, ...(W.pace ? { pace: W.pace } : {}) },
     create(record, deps) {
       const meter = deps.meter || (() => {});
+      W.deps = deps;   // the pace legs' reader stands in the pace through the adapter's own door (deps.pace, then the meter)
       const rec = (m) => REC.makeRecord({ adapterId: record.id, convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} });
       return {
         auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
@@ -308,7 +309,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
         async history() { meter(1); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },
         async older() { meter(1); return { records: [], exhausted: true }; },
         async fetchAttachment(id, { attachmentId, streamed: asked = false } = {}) {
+          if (W.pace && typeof deps.pace === 'function') await deps.pace(1);   // a declared pace: the fetch is paced as Slack's (the pace, then the meter)
           meter(1); W.calls.push(attachmentId);
+          if (typeof W.clockOf === 'function') (W.callsAt = W.callsAt || []).push(W.clockOf());   // a leg's pace clock at the vendor's call
           const f = W.script[attachmentId] || {};
           if (f.say === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 9 } });
           if (streamed && asked) { const st = streamOf(f); st.cancel = () => { W.cancels = (W.cancels || 0) + 1; return st.return(); }; return { stream: st, length: f.said !== undefined ? f.said : (f.stated ?? null), mime: f.mime || 'application/pdf', name: f.name }; }   // r7437 (4): a body ENDED by its cancel is counted
@@ -935,16 +938,23 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // in debt and the account's own reads waited behind them. A fetch by itself now goes only when the bucket is FULL and has stood full one
   // unit longer: with the pace's clock standing after the live sync's pass (the bucket never full again) NOTHING is fetched by itself —
   // no try, no find, no words on the card; once the clock runs, the three files go one by one
-  const paceScene = async (E0, tag) => {
+  const paceScene = async (E0, tag, upTo = 'all') => {   // `upTo`: a red stops once its fact is read ('hold', 'person')
     const pc = { t: 0, at: 0, run: false };
     const paceClock = () => (pc.run ? pc.t + (performance.now() - pc.at) : pc.t);
     const pfiles = Array.from({ length: 3 }, (_, i) => ({ name: `p${i}.pdf`, stated: 1 * MB, real: 16 }));
-    const R = await rig(`form-pace-${tag}`, pfiles, { E0, real: true, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock });
+    const R = await rig(`form-pace-${tag}`, pfiles, { E0, real: true, budget: 6000, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 40, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock });   // 40 a second, a burst of 40 (a minute of 6 000)
     const b0 = R.eng.budgetOf('pics');
     const held = await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length > 0 || !!(v.waiting && v.waiting.code === 'pace'); }, 3000);
     await new Promise((r) => setTimeout(r, 120));   // nothing is asked while the clock stands (a late fetch would show here)
     const v1 = R.eng.autoView('pics');
     const out = { held, passSpent: b0 && b0.spent, during: R.W.calls.length, waiting: v1.waiting && v1.waiting.code, queued: v1.queued, card: cardOf(R) };
+    if (upTo === 'hold') { stop(R); return out; }
+    // r8000 (2): A PERSON's OWN OPEN is not «by itself» — with the bucket below full (the clock still standing) it is fetched at once, taking
+    // the pace as a read does (the unit in the bucket); the fetch by itself still holds
+    const pr = await R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });
+    out.person = !!(pr && pr.ok); out.personCode = pr && pr.code; out.personCalls = R.W.calls.slice();
+    out.heldAfter = (R.eng.autoView('pics').waiting || {}).code || null;
+    if (upTo === 'person') { stop(R); return out; }
     pc.at = performance.now(); pc.run = true;   // the pace's clock runs: nobody else spends it
     await settle(() => R.W.calls.length >= 3, 5000);
     out.after = R.W.calls.length;
@@ -956,9 +966,44 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   };
   const pa = await paceScene(ENG, 'own');
   ok(pa.held && pa.during === 0 && pa.waiting === 'pace' && pa.queued === 3 && pa.card === '' && pa.after === 3 && pa.kept === 3 && pa.finds === 0,
-    'THE PACE\'s IDLE TIME ONLY: with the account\'s bucket below full (the live sync\'s pass spent it, the pace\'s clock standing) NOTHING is fetched by itself — three files queued, no try, no find, no words on the card; once the clock runs the bucket fills and stands full, and the three are fetched by themselves and kept', pa);
-  const paR = await paceScene(copyOf([['  function autoPaceWait(rec, e) {\n    const d = paceDecl(rec);', '  function autoPaceWait(rec, e) {\n    return 0; const d = paceDecl(rec);']], 'the fetch by itself unpaced'), 'red');
+    'THE PACE\'s IDLE TIME ONLY: with the account\'s bucket below full (the live sync\'s pass spent it, the pace\'s clock standing) NOTHING is fetched by itself — three files queued, no try, no find, no words on the card; once the clock runs the bucket fills and stands full, and the rest are fetched by themselves and kept', pa);
+  ok(pa.person === true && JSON.stringify(pa.personCalls) === '["f0"]' && pa.heldAfter === 'pace',
+    'r8000 (2): a PERSON\'s own open of a queued file, with the bucket below full: fetched at once — it takes the pace as a read does (the unit in the bucket), never waiting for a full bucket; the fetch by itself still holds', pa);
+  const paP = await paceScene(copyOf([["    if (typeof gate === 'function') { const g = gate(rec, e); if (g) return g; }", "    { const g = (typeof gate === 'function' ? gate : (r1, e1) => seamShare(r1, e1))(rec, e); if (g) return g; }"]], 'every open on the pace rule'), 'red-person', 'person');
+  ok(paP.person === false && paP.personCode === 'pace', 'RED (a person\'s open put on the fetch by itself\'s gate): refused while the bucket stands below full — the leg above is red on it', paP);
+  const paR = await paceScene(copyOf([['  function autoPaceWait(rec, e) {\n    const d = paceDecl(rec);', '  function autoPaceWait(rec, e) {\n    return 0; const d = paceDecl(rec);']], 'the fetch by itself unpaced'), 'red', 'hold');
   ok(paR.during === 3, `RED (the fetch by itself metered unpaced, as the form read before this cure): ${paR.during} fetched by themselves while the account's bucket stood below full — the units the account's own reads were waiting for`, paR);
+  // r8000 (1): NO STARVING — a pace that is never idle (here a READER STANDING IN THE PACE, through the adapter's own door: the pace, then
+  // the meter — the door a walk's page takes; it spends each step what the bucket refilled, so the bucket is never full) never holds the
+  // fetches by themselves back without end: each gets its TURN once the pace was found in use for 8 refills (a refill = the burst over the
+  // rate: 1 s at 8 a second), the unit taken as a read takes it — three files, three turns, all while the reader still stands
+  const busyScene = async (E0, tag, maxSteps) => {
+    const pc = { t: 0 }, clock = { skew: 0 };
+    const bfiles = Array.from({ length: 3 }, (_, i) => ({ name: `w${i}.pdf`, stated: 1 * MB, real: 16 }));
+    const R = await rig(`form-pace-busy-${tag}`, bfiles, { E0, real: true, clock, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
+    const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
+    const STEP = 200, PER = (8 * STEP) / 1000;   // a fifth of a refill a step: the reader spends what the bucket refilled
+    let steps = 0;
+    for (; steps < maxSteps && R.W.calls.length < 3; steps++) {
+      pc.t += STEP; clock.skew += STEP;   // the pace's clock and the engine's move together
+      await R.W.deps.pace(PER); R.W.deps.meter(PER);
+      R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // a kick: the same files handed again (a queued one once; a kept one judged «kept»)
+      await new Promise((r) => setTimeout(r, 4));
+    }
+    const at = (R.W.callsAt || []).slice();   // the pace's clock at each vendor call (the same turn as its meter)
+    const out = { at, steps, calls: R.W.calls.slice(), finds: 0 };
+    const recsF = await Promise.all(bfiles.map((_, i) => R.eng.store.files.recordOf({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })));
+    out.finds = recsF.filter((x) => x && x.over).length;
+    stop(R);
+    return out;
+  };
+  const REFILL = 1000;   // the burst over the rate (8 / 8 a second)
+  const bz = await busyScene(ENG, 'own', 200);
+  const gaps = bz.at.map((x, i) => x - (i ? bz.at[i - 1] : 0));
+  ok(bz.at.length === 3 && gaps.every((g) => g >= 8 * REFILL && g <= 10 * REFILL) && bz.finds === 0,
+    `r8000 (1): a READER STANDING IN THE PACE the whole time (the bucket never full) — the three files queued are fetched by themselves WHILE it stands, each within its turn: 8 refills after the pace was found in use (at most 2 refills late: the leg's steps), never after the reader; no find`, { at: bz.at, gaps, steps: bz.steps });
+  const bzR = await busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 100);
+  ok(bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 200) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor
@@ -1057,6 +1102,8 @@ console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the f
     'waiting on the back-off after a refusal, and on the background share of the minute (A8: never ahead of a person\'s open) — each its own words, under «no limit» too', en.slice(4));
   ok([null, undefined, {}, { mb: 200, paused: null, waiting: null, queued: 0 }, { mb: 0, paused: { why: 'low', free: GB, floor: 5 * GB } }, { mb: 200, waiting: { code: 'rate-limited', sec: 0 } }].every((v) => say(v) === ''),
     'said ONLY while held: running, OFF (the size 0), no view, a wait already over — no line');
+  ok(say({ mb: 200, paused: null, waiting: { code: 'pace', sec: 1 } }) === '' && say({ mb: 200, waiting: { code: 'pace', sec: 1 } }, mkT(ZH)) === '' && say({ mb: 200, waiting: { code: 'pace', sec: 1 } }, mkT(JA)) === '',
+    'the form (r8000): waiting on the pace\'s idle time — NO line (a wait of milliseconds; the card says the account\'s own reads), in en / zh / ja');
   for (const [d, name] of [[ZH, 'zh'], [JA, 'ja']]) {
     const out = VIEWS.map((v) => say(v, mkT(d)));
     ok(out.every((x, i) => x && x !== en[i] && !/Automatic attachment download|asked to slow down|could not be read/.test(x)) && out[0].includes('4.1 GB') && out[0].includes('5 GB') && out[3].includes('Lark') && out[3].includes('12'),
