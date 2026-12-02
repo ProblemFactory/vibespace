@@ -802,21 +802,21 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
     const sa = body(['PNG-', 'BYTES-', 'STREAMED']), sb = body(['xx', 'yy']), sc = body(['AAAA', 'BBBB'], { breakAt: 1 }), sd = body(['zz', 'ww']);
     S.W.byMsg = { m1: ({ streamed }) => { asked.push(streamed); return answerOf(sa, 18); }, m2: () => answerOf(sb, 200 * 1024 * 1024), m3: () => answerOf(sc, 8), m4: () => answerOf(sd, 200 * 1024 * 1024) };
     const a = await S.get('pic-1'), b = await S.get('pic-2'), c = await S.get('pic-3');
-    // B-5ab4 unit 2 (主开发 r7197 MUST 3): a PERSON's open on the streamed road has NO size bound (only the disk floor) — the length law
-    // stands for a caller that NAMES its bound (a fetch by itself its size; an agent's fetch the release's 100 MB)
+    // B-5ab4 unit 2 (主开发 r7197 / r7336): a PERSON's open on the streamed road is unbounded ONLY with the open floor wired — in this rig
+    // none is, so the release's 100 MB bound stays; the length law also stands for a caller that NAMES its bound (a fetch by itself)
     const d = await S.eng.attachment('pics', 'room', 'pic-4', { msg: 'm4', bound: 100 * 1024 * 1024 });
     await new Promise((z) => setTimeout(z, 20));   // the ended body's own callback, settled
     const tally = await S.eng.store.files.tallyOf('pics');
-    const out = { asked, a: { status: a.status, body: a.buf.toString() }, b: { status: b.status, code: b.json && b.json.code, pulled: sb.pulled }, d: { ok: !!(d && d.ok), code: d && d.code, by: d && d.cut && d.cut.by, pulled: sd.pulled, cancelled: sd.cancelled }, c: { status: c.status, code: c.json && c.json.code }, tally: { files: tally.files, bytes: tally.bytes }, parts: partsLeft(S.dataDir) };
+    const out = { asked, a: { status: a.status, body: a.buf.toString() }, b: { status: b.status, code: b.json && b.json.code, by: b.json && b.json.cut && b.json.cut.by, pulled: sb.pulled, cancelled: sb.cancelled }, d: { ok: !!(d && d.ok), code: d && d.code, by: d && d.cut && d.cut.by, pulled: sd.pulled, cancelled: sd.cancelled }, c: { status: c.status, code: c.json && c.json.code }, tally: { files: tally.files, bytes: tally.bytes }, parts: partsLeft(S.dataDir) };
     S.server.close(); try { S.eng.stop(); } catch {}
     return out;
   };
   const LEN = '        if (!fspec || (Number.isFinite(said) && said > bound)) {';
   const noLength = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, LEN, '        if (!fspec) {', 'src/server/channels-engine.js'), 'eng-no-length');
   const s = await scene(ENG, 'streamed'), sr = await scene(noLength, 'streamed-ctl');
-  ok(s.asked[0] === true && s.a.status === 200 && s.a.body === 'PNG-BYTES-STREAMED' && s.b.status === 200 && s.d.code === 'too-large' && s.d.by === 'length' && s.d.pulled === 0 && gateOf(s.d.cancelled)
-    && s.c.code === 'transport' && s.tally.files === 2 && s.tally.bytes === 22 && s.parts === 0 && sr.d.ok === true,
-    `㉑ an open asked the vendor's body streamed (${s.asked[0]}) and it landed in the kept layout («${s.a.body}»); a PERSON's open of a said 200 MB lands too (${s.b.status}: no size bound on the streamed road, r7197); a CALLER's bound of 100 MB refuses the said 200 MB «${s.d.code}» by its length before a byte was read (${s.d.pulled} pulled, the body ended: ${s.d.cancelled}); a body broken mid-way: «${s.c.code}», nothing kept (${s.tally.files} kept files, ${s.parts} part left) — RED (no length check): the said 200 MB was streamed and kept under the 100 MB bound (${sr.d.ok})`, JSON.stringify({ s, sr }));
+  ok(s.asked[0] === true && s.a.status === 200 && s.a.body === 'PNG-BYTES-STREAMED' && s.b.status === 413 && s.b.code === 'too-large' && s.b.by === 'length' && s.b.pulled === 0 && gateOf(s.b.cancelled) && s.d.code === 'too-large' && s.d.by === 'length' && s.d.pulled === 0 && gateOf(s.d.cancelled)
+    && s.c.code === 'transport' && s.tally.files === 1 && s.tally.bytes === 18 && s.parts === 0 && sr.b.status === 200 && sr.d.ok === true,
+    `㉑ an open asked the vendor's body streamed (${s.asked[0]}) and it landed in the kept layout («${s.a.body}»); a PERSON's open of a said 200 MB with no open floor wired: «${s.b.code}» by its length before a byte (${s.b.status}; r7336 — unbounded only with the open floor); a CALLER's bound of 100 MB refuses the said 200 MB «${s.d.code}» by its length before a byte was read (${s.d.pulled} pulled, the body ended: ${s.d.cancelled}); a body broken mid-way: «${s.c.code}», nothing kept (${s.tally.files} kept file, ${s.parts} part left) — RED (no length check): the said 200 MB was streamed and kept (${sr.b.status}, ${sr.d.ok})`, JSON.stringify({ s, sr }));
 }
 
 // B-5ab4 unit 1 (r6592 A3; the fresh read's should 3 / 13): THE VENDOR's «NOT FOUND» is remembered on the kept file's record (the

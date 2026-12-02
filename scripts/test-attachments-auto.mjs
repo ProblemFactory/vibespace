@@ -71,30 +71,142 @@ console.log('③ the finds, never paid twice (A3)');
 console.log('④ the queue\'s overflow (r6655)');
 {
   const e = (i, at) => ({ account: 'a', conv: 'c', msg: 'm' + i, att: 'f', msgAt: at });
-  const r1 = A.enqueue([], [e(1, 100), e(2, 200), e(1, 100)], 5);
-  ok(r1.queue.length === 2 && r1.added === 2 && r1.dropped === 0 && r1.owedFrom === undefined, 'the same file is queued once; nothing dropped owes nothing');
-  const r2 = A.enqueue(r1.queue, [e(3, 300), e(4, 400), e(5, 500), e(6, 600)], 4);
-  ok(r2.queue.length === 4 && r2.dropped === 2 && r2.owedFrom === 200 && r2.queue[0].msg === 'm3', 'past the bound the OLDEST are dropped — and the keep pass is owed again from the newest dropped message\'s time (the pass walks newest first: it meets them again)', r2);
-  let st = A.owe({}, 200); st = A.owe(st, 150); ok(st.owed && st.from === 200 && !st.done, 'two owed starts keep the NEWER one, so no stretch is skipped');
-  ok(A.owe({ owed: true, from: 100 }, null).from === null && A.finish(st).owed === false && A.step(st, 120).from === 120, 'owed from the newest (null) wins; a pass steps older; a finished pass owes nothing');
-  ok(A.enqueue([], [e(1, 100), e(2, 200), e(3, 300)], 1).owedTo === 100, 'the overflow names the span it owes: from the newest dropped down to the OLDEST dropped (owedTo)');
-  // r7197 MUST 2: OWED MEANS RUN — the span helpers (the engine runs them: ⑥)
-  const sp = A.oweSpan({ owed: false, done: true, mb: 200 }, 500, 300);
-  ok(sp.owed && sp.from === 500 && sp.stopAt === 300 && sp.mb === 200 && A.oweSpan(sp, 700, 100).stopAt === 100 && A.oweSpan(sp, 700, 100).from === 700 && A.oweSpan({ owed: true, from: 900 }, 500, 300).stopAt === undefined,
-    'a SPAN owed: from its newest down to its oldest (stopAt); two merge to the newer start and the older stop; an unbounded owed pass stays unbounded', sp);
-  ok(A.pastStop(sp, 299) && !A.pastStop(sp, 300) && !A.pastStop({ owed: true }, 1) && A.finish(sp).stopAt === undefined, 'a page past the stop ends the span; a finished pass keeps no stop');
-  const sh = A.shadowAt(A.shadowAt({}, 400, 200), 600, 300);
-  ok(sh.queued.from === 600 && sh.queued.to === 200 && !('queued' in A.drained(sh)) && A.fresh(sh).queued !== undefined && A.fresh(sh, { boot: true }).owed === true && A.fresh(sh, { boot: true }).from === 600 && A.fresh(sh, { boot: true }).stopAt === 200,
-    'THE QUEUE\'s SHADOW: what the queue holds only in memory (newest 600 … oldest 200); the drain clears it; ONLY the hub\'s start folds it into the pass (a restart lost the queue)', sh);
-  const rt = A.retryAt(A.retryAt({ owed: false, done: true }, 300), 500);
-  ok(rt.retry.from === 500 && rt.retry.to === 300 && rt.owed === false && A.fresh(rt).owed === true && A.fresh(rt).from === 500 && A.fresh(rt).stopAt === 300 && !('retry' in A.fresh(rt)),
-    'A RETRY (a file that left the queue for a reason that is no find) is NOT owed at once — a fresh start folds it into the pass: asked ONCE a round', rt);
-  const RF = MUT.load('src/attachment-auto.js', anchored(SRC, "  for (const f of boot ? ['retry', 'queued'] : ['retry']) {", "  for (const f of []) {", 'nothing folds'), 'fold');
-  ok(RF.fresh(rt).owed === false, 'RED: a fresh start that folds nothing — what failed is never asked again, and a restart loses the queue');
+  const q1 = [], r1 = A.enqueueInto(q1, [e(1, 100), e(2, 200), e(1, 100)], 5);
+  ok(q1.length === 2 && r1.added === 2 && r1.dropped === 0 && r1.owedFrom === undefined, 'the same file is queued once; nothing dropped owes nothing');
+  const r2 = A.enqueueInto(q1, [e(3, 300), e(4, 400), e(5, 500), e(6, 600)], 4);
+  ok(q1.length === 4 && r2.dropped === 2 && r2.owedFrom === 200 && r2.owedTo === 100 && q1[0].msg === 'm3', 'past the bound the OLDEST are dropped — the span they leave (from the newest dropped to the oldest) is OWED (④b: the reducer takes it)', r2);
+  const RQ = MUT.load('src/attachment-auto.js', anchored(SRC, "  return { added, dropped: gone.length, owedFrom: gone.length ? (times.length === gone.length ? Math.max(...times) : null) : undefined,", "  return { added, dropped: gone.length, owedFrom: undefined,", 'the overflow owes nothing'), 'owe');
+  ok(RQ.enqueueInto([], [e(1, 100), e(2, 200)], 1).owedFrom === undefined, 'RED: an overflow that names no span — the dropped files would be owed by nothing');
   ok(A.needOf(190 * MB, 200) === 190 * MB && A.needOf(null, 200) === 200 * MB && A.needOf(null, -1) === 0 && A.needOf(null, -1, { memoryMax: 100 * MB }) === 100 * MB && A.needOf(null, 200, { memoryMax: 100 * MB }) === 100 * MB,
     'r7197 MUST 1: what a file NEEDS above the floor before a fetch by itself — its stated size; unstated, the bound it may land (the size, or the memory bound); under no limit with nothing stated, nothing beyond the floor');
   ok(A.wakeAfter(0) === 5 * 60e3 && A.wakeAfter(1) === 10 * 60e3 && A.wakeAfter(2) === 20 * 60e3 && A.wakeAfter(30) === 6 * 3600e3 && A.WAKE_MAX_MS === 6 * 3600e3,
     'r7197 (d): the pause\'s wake grows slower while nothing changes — 5, 10, 20 min … at most 6 h');
+}
+
+console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE reducer — its cases, then EVERY sequence of five events');
+{
+  // r7336 (1): a state of another version — or a broken one — is NO RECORD: the whole history owed once
+  ok(A.keepRead({ owed: true, from: null, done: false }) === null && A.keepRead({ v: 1 }) === null && A.keepRead(null) === null
+    && A.keepRead({ v: 2, pass: null, owed: null, queued: null, retry: null, round: -1 }) === null && A.keepRead({ v: 2, pass: { from: 'x' }, owed: null, queued: null, retry: null, round: 0 }) === null,
+    'r7336 (1): a state of another version (or of a broken shape) reads as NO RECORD — never a guess at its fields');
+  const first = A.keepStep(A.keepRead({ owed: true, from: 5 }), { t: 'raise', mb: 200 });
+  ok(first.state.v === 2 && first.state.owed && first.state.owed.from === null && first.state.owed.to === undefined && first.state.by === 'update' && first.asks.take === true,
+    '…and NO RECORD owes the WHOLE history once, its pass asked at once (owed means run)', first.state);
+  // N1: a span owed WHILE a pass runs is never touched by that pass's pages
+  let s = A.keepStep(first.state, { t: 'take' }).state;
+  s = A.keepStep(s, { t: 'page', before: null, olderThan: 400, done: false }).state;
+  s = A.keepStep(s, { t: 'overflow', from: 900, to: 800 }).state;
+  s = A.keepStep(s, { t: 'fail', at: 700 }).state;
+  s = A.keepStep(s, { t: 'page', before: 400, olderThan: 100, done: false }).state;
+  s = A.keepStep(s, { t: 'page', before: 100, olderThan: null, done: true }).state;
+  const tk = A.keepStep(s, { t: 'take' });
+  ok(s.pass === null && s.owed.from === 900 && s.owed.to === 800 && s.retry.from === 700 && tk.state.pass.from === 900 && tk.state.pass.to === 800 && tk.state.owed === null,
+    'r7334 N1: the overflow owed WHILE a pass ran stays owed through its pages and its end — the next TAKE takes it; the retry waits apart', s);
+  const stale = A.keepStep({ ...tk.state }, { t: 'page', before: 12345, olderThan: 1, done: false }).state;
+  ok(JSON.stringify(stale) === JSON.stringify(tk.state), 'a page of a pass that is no longer the running one moves NOTHING (its place is asked again after every wait)');
+  // N2: the retry folds ONLY at an arrival
+  const ar = A.keepStep(tk.state, { t: 'arrival' }).state;
+  ok(tk.state.retry.from === 700 && ar.retry === null && ar.owed.from === 700 && ar.round === tk.state.round + 1, 'r7334 N2: the retry folds into what is owed ONLY at a fresh ARRIVAL (its round raised); no other event folds it', ar);
+  // the stuck page ENDS the pass, said once
+  const st0 = A.keepStep(A.keepStep(first.state, { t: 'take' }).state, { t: 'page', before: null, olderThan: 50, done: false }).state;
+  const stk = A.keepStep(st0, { t: 'page', before: 50, olderThan: 50, done: false });
+  ok(stk.state.pass === null && stk.state.ended === 'pager-stuck' && stk.said === 'stuck', 'a page that neither moved the place nor said done ENDS the pass, said once', stk);
+  const RS = MUT.load('src/attachment-auto.js', anchored(SRC, "      if (!Number.isFinite(older) || (s.pass.from !== null && !(older < s.pass.from))) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once\n", '', 'no end at a stuck page'), 'stuck');
+  ok(RS.keepStep(st0, { t: 'page', before: 50, olderThan: 50, done: false }).state.pass !== null, 'RED: a reducer that does not judge the pager\'s place keeps the pass on the same page for ever');
+  // THE FINDS of r7334: failures counted (3), a low disk's cut (one more try), each lifted by a raise, the round judged
+  const f1 = A.failFind(null, 4, 200 * MB, 1), f3 = A.failFind(A.failFind(f1.over, 5, 200 * MB, 2).over, 6, 200 * MB, 3);
+  ok(f1.over.n === 1 && !f1.over.stopped && f3.over.n === 3 && f3.over.stopped && A.FAIL_MAX === 3, 'r7334 N2: a failure by itself is COUNTED on the file\'s record — at the THIRD it is a find (stopped)');
+  const V = (record, round = 7, s0 = 200) => A.verdictOf({ stated: null, record }, s0, { round }).v;
+  ok(V({ over: f1.over }, 4) === 'later' && V({ over: f1.over }, 5) === 'fetch' && V({ over: f3.over }) === 'over' && V({ over: f3.over }, 7, 500) === 'fetch',
+    'the verdict: failed in THIS round — later; in an older round — fetched; at its bound — never by itself; a RAISE lifts it');
+  const d1 = A.diskFind(null, 300 * MB, Infinity, 1), d2 = A.diskFind(d1.over, 10, Infinity, 2), dFull = A.diskFind(null, 5, Infinity, 3, { full: true });
+  const dj = JSON.parse(JSON.stringify(d1.over));   // a find written to the record: Infinity → null
+  ok(dj.size === null && A.verdictOf({ stated: null, record: { over: dj } }, -1).v === 'aside', 'a no-limit find written to the record (its size null in JSON) still reads as NO LIMIT — a stored find is never lifted as if raised past 0', dj);
+  ok(!d1.over.stopped && d1.over.received === 300 * MB && d2.over.stopped && dFull.over.stopped && A.DISK_TRIES === 2 && A.ASIDE_MAX === 32,
+    'r7334 N4: a low disk\'s cut records the bytes it got; at most ONE more try (the second cut stops it); a full aside (32) stops it at once');
+  const va = A.verdictOf({ stated: null, record: { over: d1.over } }, -1, { round: 1 });
+  ok(va.v === 'aside' && va.need === 300 * MB + 1 && A.verdictOf({ stated: null, record: { over: d2.over } }, -1).v === 'over', 'its one more try waits ASIDE for room above the floor GREATER than what it got (need R + 1); stopped, it is never asked by itself', va);
+  // THE ONE QUEUE OBJECT: enqueue in place
+  const q0 = [], r0 = A.enqueueInto(q0, [{ account: 'a', conv: 'c', msg: 'm1', att: 'f', msgAt: 1 }, { account: 'a', conv: 'c', msg: 'm2', att: 'f', msgAt: 2 }], 1);
+  ok(q0.length === 1 && r0.dropped === 1 && r0.owedFrom === 1 && r0.owedTo === 1 && q0[0].msg === 'm2', 'r7334 N3: the queue object is changed IN PLACE (never replaced); what it drops is owed by its span');
+
+  // THE MODEL: the reducer, ONE queue object (bound 3) and its aside (bound 1), a history of five messages (pages of 2), arrivals 6 and
+  // 7, and a worker whose ask ends kept / failed / cut by a low disk — EVERY sequence of five of its nine events, checked after each:
+  // (Q) the shadow equals what the queue object and its aside hold; (L1) no stored file is in no pass, owed span, retry, queue, aside
+  // or find; (L2) no ask of a file at its bound, nor of one that failed since the last ARRIVAL (or a raise)
+  const ACTS = ['page', 'ok', 'fail', 'disk', 'arrival', 'sync', 'start', 'raise', 'take'];
+  const it = (t) => ({ account: 'a', conv: 'c', msg: 'm' + t, att: 'f', msgAt: t });
+  // Each PREFIX is played ONCE: a node of the tree of sequences is a copy of its parent's world with one more action (the same checks,
+  // after every action, as replaying each of the 59 049 sequences from its start — a fifth of the work); the reducer is PURE, so the
+  // keep state is shared by reference and only the model's own arrays and files are copied
+  const lawOf = (M2) => {
+    let m = null;
+    const file = () => ({ kept: false, fails: 0, failRound: -1, failArr: -1, tries: 0, stopped: false });
+    const ev = (e) => { const r = M2.keepStep(m.keep, e); m.keep = r.state; if (r.asks.take) m.keep = M2.keepStep(m.keep, { t: 'take' }).state; };   // the engine starts an owed pass at once
+    const shadow = () => ev({ t: 'shadow', span: M2.spanOfItems(m.q.map(it), m.aside.map(it)) });
+    const enq = (ts) => { const qi = m.q.map(it), r = M2.enqueueInto(qi, ts.map(it), 3); m.q = qi.map((x) => x.msgAt); if (r.dropped) ev({ t: 'overflow', from: r.owedFrom, to: r.owedTo }); shadow(); };
+    const work = (outcome) => {
+      const fromAside = m.aside.length > 0, list = fromAside ? m.aside : m.q;
+      if (!list.length) return;
+      const t = list.shift(); shadow();
+      const x = m.f[t];
+      if (x.kept || x.stopped) return;
+      if (x.fails && x.failRound === m.keep.round) return;   // 'later'
+      if (x.tries && !fromAside) { if (!m.aside.includes(t)) { if (m.aside.length >= 1) x.stopped = true; else m.aside.push(t); } shadow(); return; }   // 'aside' (full: a find)
+      if (x.fails && x.failArr === m.arrivals) m.bad = m.bad || `asked file ${t} that failed since the last arrival`;   // (L2)
+      if (outcome === 'ok') x.kept = true;
+      else if (outcome === 'fail') { x.fails++; x.failRound = m.keep.round; x.failArr = m.arrivals; if (x.fails >= M2.FAIL_MAX) x.stopped = true; else ev({ t: 'fail', at: t }); }
+      else { x.tries++; if (x.tries >= M2.DISK_TRIES || m.aside.length >= 1) x.stopped = true; else m.aside.push(t); }
+      shadow();
+    };
+    const acts = {
+      page: () => {
+        const p = m.keep.pass; if (!p) return;
+        const before = p.from, avail = m.stored.filter((t) => before === null || t <= before).sort((a, b) => b - a), pg = avail.slice(0, 2);
+        if (pg.length) enq(pg);
+        ev({ t: 'page', before, olderThan: pg.length ? pg[pg.length - 1] - 1 : null, done: pg.length >= avail.length });
+      },
+      ok: () => work('ok'), fail: () => work('fail'), disk: () => work('disk'),
+      arrival: () => { if (m.next > 7) return; const t = m.next++; m.stored.push(t); m.f[t] = file(); m.arrivals++; ev({ t: 'arrival' }); enq([t]); },
+      sync: () => {},   // a history page of the timed sync with no fresh record
+      start: () => { m.q = []; m.aside = []; ev({ t: 'start' }); },
+      raise: () => { m.mb += 100; ev({ t: 'raise', mb: m.mb }); for (const t of m.stored) { const x = m.f[t]; if (x.stopped || x.fails || x.tries) Object.assign(x, { stopped: false, fails: 0, tries: 0, failRound: -1, failArr: -1 }); } },
+      take: () => ev({ t: 'take' }),
+    };
+    const cov = (sp, t) => !!sp && (sp.from === null || t <= sp.from) && (sp.to === undefined || t >= sp.to);
+    const check = (k) => {
+      const want = JSON.stringify(M2.spanOfItems(m.q.map(it), m.aside.map(it)) ?? null), got = JSON.stringify(m.keep.queued ?? null);
+      if (want !== got) return `(Q) after ${k}: the shadow ${got} is not the queue's ${want}`;
+      for (const t of m.stored) { const x = m.f[t]; if (x.kept || x.stopped || m.q.includes(t) || m.aside.includes(t) || cov(m.keep.pass, t) || cov(m.keep.owed, t) || cov(m.keep.retry, t)) continue; return `(L1) after ${k}: file ${t} is in nothing`; }
+      return m.bad;
+    };
+    const copy = (x) => { const f = {}; for (const t of Object.keys(x.f)) f[t] = { ...x.f[t] }; return { ...x, stored: x.stored.slice(), q: x.q.slice(), aside: x.aside.slice(), f }; };
+    return (n) => {
+      m = { keep: null, stored: [1, 2, 3, 4, 5], next: 6, q: [], aside: [], f: {}, arrivals: 0, mb: 200, bad: null };
+      for (const t of m.stored) m.f[t] = file();
+      ev({ t: 'raise', mb: 200 });
+      let leaves = 0;
+      const walk = (at, path) => {
+        for (const k of ACTS) {
+          m = copy(at); acts[k]();
+          const seq = [...path, k], b = check(k);
+          if (b) return `${seq.join(' → ')}: ${b}`;
+          if (seq.length === n) { leaves++; continue; }
+          const deeper = walk(m, seq);
+          if (deeper) return deeper;
+        }
+        return null;
+      };
+      const bad = walk(m, []);
+      return { n: leaves, bad };
+    };
+  };
+  const exhaust = (M2) => lawOf(M2)(5);
+  const t0 = Date.now(), own = exhaust(A);
+  ok(own.bad === null && own.n === 59049, `r7336: EVERY sequence of five of the nine events (${own.n}) keeps the laws — the shadow is the queue's, no file is in nothing, nothing is asked at its bound or within its round (${Date.now() - t0} ms)`, own);
+  const RO = MUT.load('src/attachment-auto.js', anchored(SRC, "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to };\n", "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to }; s.owed = null;\n", 'the page overwrites what was owed'), 'overwrite');
+  const red = exhaust(RO);
+  ok(red.bad !== null && /\(L1\)/.test(red.bad), 'RED (this tip\'s overwrite: a pass\'s page clears what was owed while it ran): the search finds a file in nothing', red.bad);
 }
 
 console.log('⑤ the settings row (r6655): the steps as one choice row, the stored value MB');
@@ -139,6 +251,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const n = f.real || 16, chunk = Math.min(n, 256 * 1024);
     for (let at = 0, i = 0; at < n; at += chunk, i++) {
       if (f.breakAt !== undefined && i === f.breakAt) throw new CH.ChannelError('transport', 'the connection dropped (a stand-in)');
+      if (f.enospcAt !== undefined && at >= f.enospcAt && (f.enospcTimes ?? Infinity) > (f.enospcSeen = (f.enospcSeen || 0)) ) { f.enospcSeen++; throw Object.assign(new Error('no space left (a stand-in disk)'), { code: 'ENOSPC' }); }
       yield Buffer.alloc(Math.min(chunk, n - at), 7);
     }
   })();
@@ -168,15 +281,16 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const MB = 1024 * 1024;
   /** THE PAGER's stand-in (lane lg-rewind's seam): the stored records of the room, newest first, `before` INCLUSIVE (null = the newest);
    *  `olderThan` = one under the page's oldest; `stuck` answers the same place for ever (a page that neither moves nor says done) */
-  const pagerOf = (W, eng, { stuck = false, limit0 = 2 } = {}) => async (id, { before = null, limit = 200 } = {}) => {
+  const pagerOf = (W, eng, { stuck = false, limit0 = 2, holdAt = 0, hold = null } = {}) => async (id, { before = null, limit = 200 } = {}) => {
     W.pages++;
+    if (hold && W.pages === holdAt) await hold;   // a page held until the leg releases it (r7334 N1: what is owed meanwhile)
     await new Promise((r) => setImmediate(r));   // a page is I/O: it yields the loop (a stand-in that answered in the same tick starved every timer — the stuck red's loop ran out of memory)
     const all = eng().store.readTail(id, 'room', { limit: 5000 }).filter((r) => r && (before === null || Number(r.at) <= Number(before))).sort((x, y) => y.at - x.at);
     const page = all.slice(0, Math.min(limit, limit0));
     if (stuck) return { records: page.map((record) => ({ convId: 'room', record })), olderThan: before === null ? (page.length ? page[0].at : null) : before, done: false };
     return { records: page.map((record) => ({ convId: 'room', record })), olderThan: page.length ? page[page.length - 1].at - 1 : null, done: page.length >= all.length };
   };
-  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null } = {}) {
+  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null } = {}) {
     const W = worldOf(files), registry = CH.createChannelRegistry();
     if (typeof onWorld === 'function') onWorld(W);   // a leg's stand-ins that watch the vendor's calls
     registry.register(moduleOf(W, { streamed }));
@@ -188,7 +302,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const bc = [];   // what the engine pushed to the clients
     let eng = null;
     const sm = pager ? { ...seams, olderPage: pagerOf(W, () => eng, pager) } : seams;
-    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now(), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : undefined), liveSessions: () => [], log: quiet, autoSeams: sm });
+    const logOf = warns ? { ...quiet, warn: (x) => warns.push(String(x)) } : quiet;
+    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : undefined), liveSessions: () => [], log: logOf, autoSeams: sm });
     if (pass) await eng.pass('pics', { force: true });
     if (start) eng.start();
     const keepOf = () => (JSON.parse(fs.readFileSync(adaptersFile, 'utf8')).adapters.find((x) => x.id === 'pics') || {}).autoKeep;
@@ -249,151 +364,241 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   {
     const R = await rig('keep', files, { seams: { ...OPEN, olderPage: async () => ({ records: [], done: true }) } });
     const rec = () => JSON.parse(fs.readFileSync(path.join(R.dataDir, 'channels', 'adapters.json'), 'utf8')).adapters.find((x) => x.id === 'pics');
-    await settle(() => rec() && rec().autoKeep && rec().autoKeep.done === true);
+    await settle(() => { const k = rec() && rec().autoKeep; return !!(k && k.v === 2 && k.pass === null && k.owed === null); });
     const k1 = rec().autoKeep;
-    ok(k1 && k1.by === 'update' && k1.done === true && k1.mb === 200, 'F2: the update\'s ONE start — the keep pass ran once for the account, recorded on its record (it never starts again by itself)', k1);
+    ok(k1 && k1.v === 2 && k1.by === 'update' && k1.pass === null && k1.owed === null && k1.mb === 200, 'F2: the update\'s ONE start — the keep pass ran once for the account, recorded on its record (it never starts again by itself)', k1);
   }
-  // ── r7197: THE ROUND's THREE MUSTS AND ITS SMALLS, each on the REAL engine, each with a copy of it as its RED ──
+  // ── r7197 / r7334 / r7336: THE MUSTS ON THE REAL ENGINE, each with a copy of it (or of its reducer) as its RED ──
   const ENGSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
-  const copyOf = (edits, tag) => { let t = ENGSRC; for (const [from, to] of edits) t = anchored(t, from, to, tag); return MUT.load('src/server/channels-engine.js', t, tag); };
+  const copyOf = (edits, tag, { aa = null } = {}) => {
+    let t = ENGSRC;
+    if (aa) {   // the engine with a copy of its PURE reducer (its require pointed at the copy)
+      let a = SRC; for (const [from, to] of aa) a = anchored(a, from, to, tag);
+      const aaPath = MUT.write('src/attachment-auto.js', a, `${tag}-aa`);
+      t = anchored(t, "const AA = require('../attachment-auto.js');", `const AA = require(${JSON.stringify(aaPath)});`, tag);
+    }
+    for (const [from, to] of edits) t = anchored(t, from, to, tag);
+    return MUT.load('src/server/channels-engine.js', t, tag);
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const stop = (R) => { try { R.eng.stop(); } catch { /* stopped */ } };
   const SPEC0 = { account: 'pics', kind: 'pics', conv: 'room', msg: 'm0', msgAt: Date.UTC(2026, 10, 30, 12, 0, 0), att: 'f0' };
-  const DONE = { owed: false, done: true, mb: 200, by: 'update' };   // an account whose update pass ran already
-  // MUST 1 — A LOW DISK PAUSES, NEVER LOOPS. The floor 5 000 MB; a file of 190 MB; the disk had room for it when the worker asked, and
-  // falls below the floor at the door's first byte (another writer); the partial goes — and the floor reads room again (or keeps low)
+  const specOf = (i) => ({ ...SPEC0, msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` });
+  const DONE = { v: 2, pass: null, owed: null, queued: null, retry: null, round: 0, mb: 200, by: 'update' };   // an account whose update pass ran already
+  const keepNow = (R) => R.eng.autoView('pics').keep;   // the keep state as the engine holds it NOW (the file is written after)
+  const OPENW = { ...OPEN, openHold: async () => null };   // the open floor WIRED (the form's): a person's open unbounded, stopped only by it
+  const CC0 = require(path.join(REPO, 'src/channel-caps.js'));
+  const recordOf0 = async (R, i = 0) => { let r0 = null; for (let k = 0; k < 200 && !(r0 && (r0.over || r0.kept)); k++) { r0 = await R.eng.store.files.recordOf(specOf(i)); if (!(r0 && (r0.over || r0.kept))) await sleep(10); } return r0; };
+  // MUST 1 — A LOW DISK PAUSES, NEVER LOOPS: the floor 5 000 MB, a file of 190 MB; room when the worker asked, held at the door's first byte
   const FL = 5000 * MB;
   const diskScene = async (E0, tag, { stays = false } = {}) => {
     const box = { W: null, seen: 0, free: 5300 * MB };
     const floorHold = async ({ need = 0 } = {}) => {
-      if (box.W && box.W.calls.length > box.seen) { box.seen = box.W.calls.length; box.free = stays ? 5100 * MB : 5300 * MB; return { why: 'low', free: 4990 * MB, floor: FL }; }   // the door's first room ask after a vendor call
+      if (box.W && box.W.calls.length > box.seen) { box.seen = box.W.calls.length; box.free = stays ? 5100 * MB : 5300 * MB; return { why: 'low', free: 4990 * MB, floor: FL }; }
       return box.free - (Number(need) || 0) < FL ? { why: 'low', free: box.free, floor: FL } : null;
     };
-    const R = await rig(`disk-${tag}`, [{ name: 'big.bin', stated: 190 * MB, real: 64 }], { E0, streamed: true, seams: { floorHold, share: () => null }, onWorld: (W) => { box.W = W; } });   // the streamed road: on the road in memory 190 MB is past the memory bound
-    await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.paused.why === 'low') && R.W.calls.length >= 1; });   // (e) the positive fact: the disk stopped it
+    const R = await rig(`disk-${tag}`, [{ name: 'big.bin', stated: 190 * MB, real: 64 }], { E0, streamed: true, seams: { floorHold, share: () => null }, onWorld: (W) => { box.W = W; } });
+    await settle(() => { const v = R.eng.autoView('pics'); return (!!(v.paused && v.paused.why === 'low') && R.W.calls.length >= 1) || R.W.calls.length >= 3; });   // the disk stopped it — or (the red's own fact) it was asked a third time
     await sleep(60);
-    const out = { calls: R.W.calls.length, paused: R.eng.autoView('pics').paused, queued: R.eng.autoView('pics').queued };
+    const v = R.eng.autoView('pics');
+    const out = { calls: R.W.calls.length, paused: v.paused, queued: v.queued, aside: v.aside };
     stop(R);
     return out;
   };
-  const d1 = await diskScene(ENG, 'own'), d2 = await diskScene(ENG, 'stays', { stays: true });
-  ok(d1.calls === 1 && d1.queued === 1 && d2.calls === 1 && d2.paused && d2.paused.free === 5100 * MB && d2.paused.floor === FL,
-    'r7197 MUST 1: the disk crosses the floor at the door\'s first byte — ONE vendor call, then the PAUSE (the file kept at the head of the queue, never asked at once again); with the disk still low the pause says the floor reader\'s TWO numbers (5100 MB free, 5000 MB the floor)', { d1, d2 });
+  const d1 = await diskScene(ENG, 'own');
+  ok(d1.calls === 1 && d1.aside === 1 && d1.queued === 0 && d1.paused && d1.paused.free === 4990 * MB && d1.paused.floor === FL,
+    'r7197 MUST 1 / r7334: the disk holds at the door\'s first byte — ONE vendor call, then the PAUSE with the two numbers of the hold that CUT it; the file set ASIDE (the account\'s other files go on)', d1);
   const LOOP = copyOf([
-    ['        const hold = await seamFloor({ need: AA.needOf(q[0].stated, autoSetting(), { memoryMax: autoMemoryMax(rec) }) });\n', '        const hold = await seamFloor({ need: 0 });\n'],
+    ['          const h = await seamFloor({ need: item.need ?? AA.needOf(item.stated, autoSetting(), { memoryMax: autoMemoryMax(rec) }) });\n', '          const h = await seamFloor({ need: 0 });\n'],
     ['const n = first ? need : 0;', 'const n = 0;'],
-    ["      st.paused = (await seamFloor({ need })) || { why: 'low' };\n      st.lowUntil = now() + AA.wakeAfter(st.lowWaits); st.lowWaits++;\n      q.unshift(it);\n      return;\n", "      st.paused = { why: 'low' }; q.unshift(it); return;\n"],
+    ["    if (code === 'disk-low') {\n", "    if (code === 'disk-low') { autoQOf(rec.id).unshift(it); return;\n"],
   ], 'the release\'s disk road');
   const dr = await diskScene(LOOP, 'red');
   ok(dr.calls >= 3, 'RED (the release\'s road: the room asked without the file\'s size, a «disk low» put back with no wait): the same file is asked of the vendor again at once, without end', dr);
-  // MUST 2 (a) — A PASS CUT BY A RESTART RUNS: the first life stores two messages (the seams hold: nothing fetched), the restart's own
-  // START runs the owed pass (the queue's shadow it lost) — no live sync in the second life: only the pass can hand them
+  // r7334 N4 — A FILE OF UNSTATED SIZE A LOW DISK CUT AFTER R BYTES: at most ONE more try, and only with free room above the floor GREATER
+  // than R; then it waits for a person (the disk refusing after 2 MB stood in by its body: ENOSPC; the clock stepped past each wake)
+  const n4Scene = async (E0, tag) => {
+    const clock = { skew: 0 }, disk = { free: FL + 10 * MB };
+    const floorHold = async ({ need = 0 } = {}) => (disk.free - (Number(need) || 0) < FL ? { why: 'low', free: disk.free, floor: FL } : null);
+    const R = await rig(`n4-${tag}`, [{ name: 'clip.bin', stated: null, real: 3 * MB, enospcAt: 2 * MB, enospcTimes: 2 }], { E0, mb: -1, streamed: true, clock, seams: { floorHold, share: () => null } });
+    const kick = async (ms) => { clock.skew += ms; R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 5 }), { by: 'keep' }); await sleep(120); };
+    await settle(() => R.eng.autoView('pics').aside === 1 || R.W.calls.length >= 2);   // set aside after its cut — or (the red's own fact) asked again at once
+    const r1 = await R.eng.store.files.recordOf(SPEC0);
+    disk.free = FL + 1 * MB; await kick(7 * 60e3);   // room above the floor by LESS than R (2 MB): nothing asked
+    const less = R.W.calls.length;
+    disk.free = FL + 4 * MB; await kick(30 * 60e3);   // by MORE than R: its ONE more try (cut again: stopped)
+    await settle(() => R.W.calls.length >= 2, 800);
+    const more = R.W.calls.length;
+    disk.free = FL + 900 * MB; await kick(6 * 3600e3);   // room for anything: nothing — it waits for a person
+    const r2 = await R.eng.store.files.recordOf(SPEC0);
+    const out = { R: r1 && r1.over && r1.over.received, less, more, after: R.W.calls.length, over: r2 && r2.over, tile: r2 && r2.over ? CC0.overSizeText({ over: r2.over }) : '' };
+    stop(R);
+    return out;
+  };
+  const n4 = await n4Scene(ENG, 'own');
+  ok(n4.R === 2 * MB && n4.less === 1 && n4.more === 2 && n4.after === 2 && n4.over && n4.over.by === 'disk' && n4.over.stopped && n4.tile === 'Not fetched by itself (the disk was low) — fetched when you open it',
+    'r7334 N4: a file of UNSTATED size under no limit, cut by the disk after R = 2 MB — room above the floor by less than R asks nothing; by more, ONE more try; cut again it waits for a person, its tile says so', n4);
+  const n4r = await n4Scene(copyOf([["    if (code === 'disk-low') {\n", "    if (code === 'disk-low') { autoQOf(rec.id).unshift(it); return;\n"]], 'a cut put back'), 'red');
+  ok(n4r.less >= 2, 'RED (this tip: a cut file put back at the head, asked at every wake with no need beyond the floor): the room by less than R asks the vendor again', n4r);
+  // MUST 2 (a) — A PASS CUT BY A RESTART RUNS: the first life stores two messages (the seams hold), the restart's own START folds the shadow
   const TWO = [{ name: 'a.pdf', stated: 1 * MB, real: 32 }, { name: 'b.pdf', stated: 1 * MB, real: 32 }];
   const restart = async (E0, tag) => {
     const R1 = await rig(`boot-${tag}`, TWO);
     await settle(() => { const k = R1.keepOf(); return R1.eng.autoView('pics').queued === 2 && !!(k && k.queued); });
     stop(R1);
     const R2 = await rig(`boot-${tag}`, TWO, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: {} });
-    await settle(() => R2.eng.startedCount() >= 1);   // (e) the positive fact: the start ran
+    await settle(() => R2.eng.startedCount() >= 1);
     await settle(() => R2.W.calls.length >= 2, 400);
-    const out = { started: R2.eng.startedCount(), calls: R2.W.calls.slice().sort(), pages: R2.W.pages, keep: R2.keepOf() };
+    const out = { started: R2.eng.startedCount(), calls: R2.W.calls.slice().sort(), pages: R2.W.pages, keep: keepNow(R2) };
     stop(R2);
     return out;
   };
   const b1 = await restart(ENG, 'own');
-  ok(b1.started === 1 && JSON.stringify(b1.calls) === '["f0","f1"]' && b1.pages >= 1 && b1.keep && !b1.keep.owed, 'r7197 MUST 2: a queue the restart LOST is run at the hub\'s START — its shadow on the account\'s record folds into the pass, the pager hands the two messages again, both fetched by themselves', b1);
-  const NOBOOT = copyOf([["    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep && typeof rec.autoKeep === 'object') autoFresh(rec, { boot: true });\n", '']], 'no run at the start');
-  const b2 = await restart(NOBOOT, 'red');
-  ok(b2.started === 1 && b2.calls.length === 0 && b2.pages === 0, 'RED: a start that runs no owed pass — the two files the restart took out of the queue are never fetched', b2);
-  // MUST 2 (b) — THE OVERFLOW IS RUN AT THE DRAIN: the queue's bound at three (a copy of the engine changing that one number), six files
-  const QB = ['    const q = AA.enqueue(autoQ.get(adapterId) || [], items);\n', '    const q = AA.enqueue(autoQ.get(adapterId) || [], items, 3);\n'];
+  ok(b1.started === 1 && JSON.stringify(b1.calls) === '["f0","f1"]' && b1.pages >= 1 && b1.keep && b1.keep.pass === null && b1.keep.owed === null, 'r7197 MUST 2 / r7334: a queue the restart LOST is run at the hub\'s START — its shadow folds into what is owed, the pass hands both messages again, both fetched', b1);
+  const b2 = await restart(copyOf([["    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const ks = keepEvent(rec, { t: 'start' }); if (ks && ks.pass) autoKeepKick(); }\n", '']], 'no run at the start'), 'red');
+  ok(b2.started === 1 && b2.calls.length === 0 && b2.pages === 0, 'RED: a start that sends no event — the two files the restart took out of the queue are never fetched', b2);
+  // MUST 2 (b) — THE OVERFLOW IS OWED AND RUN: the queue's bound at three (a copy changing that one number), six files
+  const QB = ['  const autoQMax = AA.QUEUE_MAX;', '  const autoQMax = 3;'];   // the queue's ONE bound at three (what it holds and where the pass yields)
   const SIX = Array.from({ length: 6 }, (_, i) => ({ name: `f${i}.pdf`, stated: 1 * MB, real: 32 }));
   const drainScene = async (E0, tag) => {
     const R = await rig(`drain-${tag}`, SIX, { E0, seams: OPEN, pager: { limit0: 2 }, autoKeep: DONE });
     await settle(() => R.W.calls.length >= 3 && R.eng.autoView('pics').queued === 0);
     await settle(() => new Set(R.W.calls).size >= 6, 400);
-    const out = { calls: R.W.calls.length, files: new Set(R.W.calls).size, pages: R.W.pages, keep: R.keepOf() };
+    const out = { calls: R.W.calls.length, files: new Set(R.W.calls).size, pages: R.W.pages, keep: keepNow(R) };
     stop(R);
     return out;
   };
   const o1 = await drainScene(copyOf([QB], 'the queue bound at three'), 'own');
-  ok(o1.files === 6 && o1.calls === 6 && o1.pages >= 1 && o1.keep && !o1.keep.owed, 'r7197 MUST 2 / r6655: SIX files handed to a queue of THREE — three dropped and OWED (their span), the pass RUN at the drain hands them again: every one fetched, each once', o1);
-  const o2 = await drainScene(copyOf([QB, ["  function autoDrained(rec) { const k = rec.autoKeep; if (k && k.queued) autoKeepSet(rec, AA.drained(k)); if (rec.autoKeep && rec.autoKeep.owed) autoKeepKick(); }\n", "  function autoDrained(rec) { const k = rec.autoKeep; if (k && k.queued) autoKeepSet(rec, AA.drained(k)); }\n"]], 'no run at the drain'), 'red');
-  ok(o2.files === 3 && o2.pages === 0 && o2.keep && o2.keep.owed, 'RED: a drain that runs no owed pass — the three dropped files stay owed and are never fetched', o2);
-  // MUST 2 (c) — A FILE THAT FAILS (its body broken part way: no remembered refusal) IS ASKED ONCE A ROUND: never again at the drain;
-  // once more at the next fresh start (the vendor's next message), never in a loop
+  ok(o1.files === 6 && o1.calls === 6 && o1.pages >= 1 && o1.keep && o1.keep.pass === null && o1.keep.owed === null, 'r6655 / r7334: SIX files handed to a queue of THREE — the three dropped are OWED by their span, an owed pass RUN: every one fetched, each once', o1);
+  const o2 = await drainScene(copyOf([QB, ["      if (q.dropped) keepEvent(rec, { t: 'overflow', from: q.owedFrom ?? null, to: q.owedTo });   // r6655: what the queue dropped is OWED (and an owed pass is RUN)\n", '']], 'the overflow owes nothing'), 'red');
+  ok(o2.files === 3 && o2.pages === 0, 'RED: an overflow that owes nothing — the three dropped files are never fetched', o2);
+  // r7334 N1 — WHAT IS OWED WHILE A PASS RUNS IS NEVER ERASED BY ITS PAGES: the newest file's body breaks (its retry stands); the pass's
+  // SECOND page is held; a message ARRIVES during the hold (the retry folds into what is owed, apart from the running pass); released,
+  // the pass ends and takes what is owed — the file is asked again
+  const idle = (R) => { const k = keepNow(R), v = R.eng.autoView('pics'); return !!k && k.pass === null && k.owed === null && k.retry === null && v.queued === 0 && !v.aside; };   // nothing runs, nothing is owed: nothing can ask again
+  const n1Scene = async (E0, tag, { red = false } = {}) => {
+    let releasePage = null; const hold = new Promise((r) => { releasePage = r; });
+    const files6 = SIX.map((f, i) => (i === 5 ? { ...f, real: 600 * 1024, breakAt: 1 } : f));
+    const R = await rig(`n1-${tag}`, files6, { E0, streamed: true, seams: OPEN, pager: { limit0: 2, holdAt: 2, hold } });
+    const f5 = () => R.W.calls.filter((x) => x === 'f5').length;
+    await settle(() => R.W.pages >= 2 && f5() >= 1 && new Set(R.W.calls).size >= 6);   // every file asked once (f5 failed); the pass's 2nd page HELD
+    R.W.recs.push({ vendorId: 'm9', at: Date.UTC(2026, 10, 30, 12, 0, 9), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 'later', attachments: [] });
+    await R.eng.pass('pics', { force: true });   // an ARRIVAL during the held page: the retry folds into what is owed
+    const owedDuring = keepNow(R) && keepNow(R).owed;
+    releasePage();
+    await settle(() => (red ? idle(R) : f5() >= 2), 1500);   // the file asked again — or (the red's own fact) the keep idle with nothing owed
+    await sleep(60);
+    const out = { owedDuring, f5: f5(), keep: keepNow(R) };
+    stop(R);
+    return out;
+  };
+  const q1 = await n1Scene(ENG, 'own');
+  ok(q1.owedDuring && q1.f5 === 2 && q1.keep && q1.keep.pass === null && q1.keep.owed === null,
+    'r7334 N1: a retry folded while the pass\'s page is held stays owed APART from the running pass — the pass ends, takes it, and the file is asked again', q1);
+  const q2 = await n1Scene(copyOf([], 'n1-red', { aa: [["      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to };\n", "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to }; s.owed = null;\n"]] }), 'red', { red: true });
+  ok(q2.f5 === 1 && q2.keep && q2.keep.pass === null && q2.keep.owed === null, 'RED (this tip: the pass\'s page writes over what was owed while it waited): the file is never asked again', q2);
+  // r7334 N3 — ONE QUEUE OBJECT: files handed while another is in flight are fetched (the old road replaced the object and dropped them)
+  const n3Scene = async (E0, tag, { red = false } = {}) => {
+    let release = null; const gate = new Promise((r) => { release = r; });
+    const R = await rig(`n3-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32, gate }], { E0, seams: OPEN });
+    await settle(() => R.W.calls.length >= 1);   // the first file's fetch is IN FLIGHT (its body held)
+    for (const i of [1, 2]) { R.W.recs.push({ vendorId: `m${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: `f${i}`, attachments: [{ id: `f${i}`, name: `f${i}.pdf`, mime: 'application/pdf', bytes: MB }] }); R.W.script[`f${i}`] = { name: `f${i}.pdf`, stated: MB, real: 32 }; }
+    await R.eng.pass('pics', { force: true });   // a later message hands two more files WHILE the first is in flight
+    release();
+    await settle(() => (red ? R.eng.autoView('pics').queued === 0 : new Set(R.W.calls).size >= 3), 800);   // all three asked — or (the red's own fact) its queue emptied
+    await sleep(red ? 40 : 0);
+    const out = { files: [...new Set(R.W.calls)].sort() };
+    stop(R);
+    return out;
+  };
+  const m3 = await n3Scene(ENG, 'own');
+  ok(JSON.stringify(m3.files) === '["f0","f1","f2"]', 'r7334 N3: ONE queue object — the files handed while the first is in flight stay in the object the worker takes from: all three fetched', m3);
+  const m3r = await n3Scene(copyOf([
+    ['    const q = AA.enqueueInto(autoQOf(adapterId), items, autoQMax);\n', '    const q0 = autoQOf(adapterId).slice(); const q = AA.enqueueInto(q0, items, autoQMax); autoQ.set(adapterId, q0);\n'],
+    ['        await autoOne(rec, pick.item, st);\n', '        await autoOne(rec, pick.item, st); if (!pick.list.length) autoQ.delete(id);\n'],
+  ], 'the queue replaced'), 'red', { red: true });
+  ok(m3r.files.length < 3, 'RED (this tip: the queue REPLACED at an enqueue, the runner deleting the new one when its old one empties): the files handed meanwhile are dropped', m3r);
+  // r7334 N2 — A FAILING FILE: counted, folded only at an ARRIVAL, three by itself and it waits for a person (its tile says so)
   const FAIL = [{ name: 'ok.pdf', stated: 1 * MB, real: 32 }, { name: 'cut.bin', stated: 1 * MB, real: 600 * 1024, breakAt: 1 }];
-  const failScene = async (E0, tag, { fresh = true } = {}) => {
+  const failScene = async (E0, tag) => {
     const R = await rig(`fail-${tag}`, FAIL, { E0, streamed: true, seams: OPEN, pager: {}, autoKeep: DONE });
     const f1 = () => R.W.calls.filter((x) => x === 'f1').length;
     await settle(() => f1() >= 1 && R.eng.autoView('pics').queued === 0);
-    await sleep(80);
+    await sleep(60);
     const first = f1();
-    if (fresh) {
-      R.W.recs.push({ vendorId: 'm9', at: Date.UTC(2026, 10, 30, 12, 0, 9), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 'later', attachments: [] });
-      await R.eng.pass('pics', { force: true });
-      await settle(() => f1() >= 2);
-      await sleep(60);
-    }
-    const out = { first, after: f1(), keep: R.keepOf() };
+    await R.eng.pass('pics', { force: true }); await sleep(120);   // a history page of the timed sync with NO fresh record
+    const sync = f1();
+    const arrive = async (i) => { R.W.recs.push({ vendorId: `m${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 'later', attachments: [] }); const b0 = f1(); await R.eng.pass('pics', { force: true }); await settle(() => f1() >= Math.min(3, b0 + 1), 600); await sleep(60); };
+    await arrive(9); const a1 = f1();
+    await arrive(10); const a2 = f1();
+    await arrive(11); const a3 = f1();
+    const r1 = await R.eng.store.files.recordOf(specOf(1));
+    const out = { first, sync, a1, a2, a3, over: r1 && r1.over, tile: r1 && r1.over ? CC0.overSizeText({ over: r1.over }) : '', keep: keepNow(R) };
     stop(R);
     return out;
   };
   const c1 = await failScene(ENG, 'own');
-  ok(c1.first === 1 && c1.after === 2 && c1.keep && c1.keep.retry, 'r7197 MUST 2: a file whose body broke part way is asked ONCE a round — never again at the drain; once more at the next fresh start (the vendor\'s next message), its retry owed again', c1);
-  const c2 = await failScene(copyOf([["    if (!['not-found', 'recalled', 'account-changed'].includes(code)) { st.failed.add(AA.keyOf(it)); autoKeepSet(rec, AA.retryAt(rec.autoKeep || {}, it.msgAt)); }\n", "    if (!['not-found', 'recalled', 'account-changed'].includes(code)) { autoKeepSet(rec, AA.oweSpan(rec.autoKeep || {}, it.msgAt, it.msgAt)); }\n"]], 'a failure owed to the drain'), 'red', { fresh: false });
-  ok(c2.first >= 3, 'RED: a failure that owes the PASS (run at the drain), no round\'s mark — the same broken body asked again and again, without a fresh start', c2);
-  // MUST 2 (d) — A PAGE THAT NEITHER MOVES THE PLACE NOR SAYS DONE ENDS THE PASS (said once; no page read again)
-  const stuckScene = async (E0, tag) => {
-    const R = await rig(`stuck-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, seams: OPEN, pager: { stuck: true }, autoKeep: { owed: true, from: null, done: false, mb: 200, by: 'update' } });
-    await settle(() => { const k = R.keepOf(); return R.W.pages >= 6 || !!(k && k.ended === 'pager-stuck'); });
-    await sleep(50);
-    const out = { pages: R.W.pages, keep: R.keepOf() };
+  ok(c1.first === 1 && c1.sync === 1 && c1.a1 === 2 && c1.a2 === 3 && c1.a3 === 3 && c1.over && c1.over.by === 'failures' && c1.over.n === 3 && c1.over.stopped && c1.tile === 'Not fetched by itself (it failed 3 times) — fetched when you open it' && c1.keep && c1.keep.retry === null,
+    'r7334 N2: a body that always breaks — asked ONCE; a sync page with no fresh record asks nothing; each ARRIVAL asks once more; at the THIRD failure it waits for a person, its tile says so', c1);
+  const c2 = await failScene(copyOf([['if (rec) autoStarts(rec, { fresh });', 'if (rec) autoStarts(rec, { fresh: true });']], 'a fold at every page'), 'red');
+  ok(c2.sync >= 2, 'RED (this tip: the retry folded at every page of the timed sync): the failing file asked again with no arrival — a vendor call by a timer', c2);
+  // r7336 (1) — A STATE OF ANOTHER VERSION: read as none, the whole history owed once, SAID once in the journal
+  const foreign = async () => {
+    const warns = [];
+    const R = await rig('foreign', TWO, { seams: OPEN, pager: {}, warns, autoKeep: { owed: true, from: null, done: false, mb: 200, by: 'update' } });
+    await settle(() => { const k = R.keepOf(); return !!(k && k.v === 2 && k.pass === null && k.owed === null) && R.W.pages >= 1; });
+    await R.eng.pass('pics', { force: true }); await sleep(60);
+    const out = { said: warns.filter((w) => /of another version/.test(w)).length, keep: R.keepOf(), pages: R.W.pages };
     stop(R);
     return out;
   };
-  const s1 = await stuckScene(ENG, 'own');
-  ok(s1.pages === 2 && s1.keep && s1.keep.ended === 'pager-stuck' && !s1.keep.owed, 'r7197 MUST 2: a page that neither moves the place nor says done ENDS the pass, said once — the stuck page read once, never again', s1);
-  const s2 = await stuckScene(copyOf([["        if (!(Number.isFinite(older) && (cur === null || older < Number(cur)))) {   // a page that neither moved the place nor said done\n          log.warn(`[channels] ${rec.id}: the keep pass read a page that neither moved its place nor said done — the pass ENDS here (no page is read again)`);\n          autoKeepSet(rec, { ...AA.finish(rec.autoKeep), ended: 'pager-stuck' });\n          break;\n        }\n", '']], 'no end at a stuck page'), 'red');
-  ok(s2.pages >= 6, 'RED: a pass that does not judge its pager\'s place reads the same page for ever', s2);
-  // MUST 3 — THE TILE's PROMISE IS TRUE: on the STREAMED road a file found larger than the size LANDS at a person's open (no size bound:
-  // only the disk floor); on the road in memory a stated 150 MB is found «more than this connection can fetch», never asked
-  const openScene = async (E0, tag) => {
-    const R = await rig(`open3-${tag}`, [{ name: 'big.mp4', stated: 300 * MB, said: 300 * MB, real: 64 }], { E0, streamed: true, seams: OPEN });
-    let rec0 = null;
-    for (let i = 0; i < 200 && !(rec0 && rec0.over); i++) { rec0 = await R.eng.store.files.recordOf(SPEC0); if (!(rec0 && rec0.over)) await sleep(10); }   // (e) the find stands first
+  const fv = await foreign();
+  ok(fv.said === 1 && fv.keep.v === 2 && fv.pages >= 1, 'r7336 (1): a keep record of ANOTHER VERSION is read as none — the whole history owed once (the pass ran), SAID ONCE in the journal, never a crash', fv);
+  // r7336 (4) — WHAT LEFT THE ENGINE REALLY LEFT: the reducer's door is the ONE writer of the keep state
+  const direct = (t) => ({ writers: (t.match(/\.autoKeep = /g) || []).length, door: (t.match(/AA\.keepStep\(/g) || []).length, old: (t.match(/autoKeepSet\(|autoFresh\(|autoDrained\(|AA\.(?:step|finish|oweSpan|shadowAt|retryAt|fresh|drained)\(/g) || []).length, refusals: (t.match(/attRefused\.set\(/g) || []).length });
+  const own0 = direct(ENGSRC), planted = direct(ENGSRC + '\nfunction x(rec) { rec.autoKeep = {}; attRefused.set(1, 2); }\n');
+  ok(own0.writers === 1 && own0.door === 1 && own0.old === 0 && /function keepEvent\(rec, ev\) \{\n    const raw = rec\.autoKeep, cur = AA\.keepRead\(raw\);/.test(ENGSRC),
+    'r7336 (4): THE CENSUS — one assignment of the keep state in the engine (keepEvent: the state read at the moment, the reducer\'s answer written), the reducer called once, the old writers nought', own0);
+  ok(planted.writers === 2, 'RED: a planted direct writer of the keep state is counted', planted);
+  ok(own0.refusals === 1 && /function rememberRefusal\(k, r\) \{ const t = now\(\); for \(const \[k0, r0\] of attRefused\) if \(!r0 \|\| r0\.until <= t\) attRefused\.delete\(k0\); attRefused\.set\(k, r\); \}/.test(ENGSRC) && planted.refusals === 2,
+    'r7334\'s should: a remembered refusal (a person\'s, or a fetch by itself\'s «\\0auto» key) is written through ONE door that first drops the entries past their time — the map holds only live refusals; RED: a planted direct write is counted', own0);
+  // MUST 3 — THE TILE's PROMISE IS TRUE: with the OPEN FLOOR wired (the form's), a file found over the size LANDS at a person's open on
+  // the streamed road; WITHOUT it (this base) the release's bound stays and the tile never promises what the open refuses
+  const openScene = async (E0, tag, seams) => {
+    const R = await rig(`open3-${tag}`, [{ name: 'big.mp4', stated: 300 * MB, said: 300 * MB, real: 64 }], { E0, streamed: true, seams });
+    const rec0 = await recordOf0(R);
+    const ks = await R.eng.keptStates('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 5 }));
+    const tileOver = ks && ks[0] && ks[0].attachments && ks[0].attachments[0] && ks[0].attachments[0].keptState && ks[0].attachments[0].keptState.over;
     const r = await R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });
-    const out = { over: rec0 && rec0.over, ok: !!(r && r.ok), code: r && r.code, calls: R.W.calls.length };
+    const out = { over: rec0 && rec0.over, tileOver, ok: !!(r && r.ok), code: r && r.code, calls: R.W.calls.length };
     stop(R);
     return out;
   };
-  const t1 = await openScene(ENG, 'own');
-  ok(t1.over && t1.over.by === 'length' && t1.ok && t1.calls === 1, 'r7197 MUST 3: a 300 MB file found larger than the 200 MB size (by its length, never asked by itself) LANDS at a person\'s open on the streamed road — «fetched when you open it» is true', t1);
-  const t2 = await openScene(copyOf([["    const bound = boundAsked != null ? boundAsked : (by === 'owner' ? Infinity : ATTACHMENT_MAX_BYTES);\n", '    const bound = boundAsked != null ? boundAsked : ATTACHMENT_MAX_BYTES;\n']], 'the release\'s bound on an open'), 'red');
-  ok(!t2.ok && t2.code === 'too-large', 'RED (the release\'s bound on a person\'s open): the tile\'s promise refused at 100 MB', t2);
+  const t1 = await openScene(ENG, 'own', OPENW);
+  ok(t1.over && t1.over.by === 'length' && t1.ok && t1.calls === 1, 'r7197 MUST 3 / r7336: with the open floor WIRED a 300 MB file found over the 200 MB size LANDS at a person\'s open on the streamed road', t1);
+  const t0 = await openScene(ENG, 'unwired', OPEN);
+  ok(!t0.ok && t0.code === 'too-large' && t0.tileOver && t0.tileOver.max === 100 * MB && CC0.overSizeText({ over: t0.tileOver }) === 'Larger than 100 MB — more than this connection can fetch' && t1.tileOver && t1.tileOver.max === undefined && CC0.overSizeText({ over: t1.tileOver }) === 'Larger than 200 MB — fetched when you open it',
+    'r7336 (the form\'s law, in this base): WITHOUT the open floor the release\'s 100 MB bound stays — and the tile (its find carrying that bound) says «more than this connection can fetch», never «fetched when you open it»', t0);
+  const t2 = await openScene(copyOf([["(by === 'owner' && seamOpenHold ? Infinity : ATTACHMENT_MAX_BYTES)", 'ATTACHMENT_MAX_BYTES']], 'the release\'s bound on an open'), 'red', OPENW);
+  ok(!t2.ok && t2.code === 'too-large', 'RED (the release\'s bound on every open): the tile\'s promise refused even with the open floor wired', t2);
   const memScene = async (E0, tag) => {
     const R = await rig(`mem-${tag}`, [{ name: 'huge.bin', stated: 150 * MB, real: 64 }], { E0, seams: OPEN });   // no streaming capability: the road in memory
-    let rec0 = null;
-    for (let i = 0; i < 200 && !(rec0 && (rec0.over || rec0.kept)); i++) { rec0 = await R.eng.store.files.recordOf(SPEC0); if (!(rec0 && (rec0.over || rec0.kept))) await sleep(10); }
-    const out = { over: rec0 && rec0.over, kept: !!(rec0 && rec0.kept), calls: R.W.calls.length };
+    const rec0 = await recordOf0(R);
+    const out = { over: rec0 && rec0.over, calls: R.W.calls.length };
     stop(R);
     return out;
   };
-  const CC0 = require(path.join(REPO, 'src/channel-caps.js'));
   const m1 = await memScene(ENG, 'own');
   ok(m1.over && m1.over.by === 'memory' && m1.over.size === 100 * MB && m1.calls === 0 && CC0.overSizeText({ over: m1.over }) === 'Larger than 100 MB — more than this connection can fetch',
-    'r7197 MUST 3: on the road IN MEMORY (Gmail\'s; no `attachmentsStreamed`) a stated 150 MB under a 200 MB size is never asked — found «memory», and its tile says the truth: more than this connection can fetch', m1);
-  const m2 = await memScene(copyOf([['    const v = AA.verdictOf({ stated: it.stated, record }, size, { memoryMax: mem });\n', '    const v = AA.verdictOf({ stated: it.stated, record }, size, { memoryMax: null });\n']], 'no memory bound'), 'red');
+    'r7197 MUST 3: on the road IN MEMORY (Gmail\'s; no `attachmentsStreamed`) a stated 150 MB under a 200 MB size is never asked — found «memory», its tile says so', m1);
+  const m2 = await memScene(copyOf([['    const v = AA.verdictOf({ stated: it.stated, record }, size, { memoryMax: mem, round });\n', '    const v = AA.verdictOf({ stated: it.stated, record }, size, { memoryMax: null, round });\n']], 'no memory bound'), 'red');
   ok(m2.calls === 1, 'RED: a worker that does not know its road\'s memory bound asks the vendor for the 150 MB body (into the hub\'s memory)', m2);
-  // (a) A PERSON's OPEN NEVER JOINS A FETCH BY ITSELF: the size 1 MB, an unstated 2 MB file whose by-itself fetch is IN FLIGHT (its body
-  // held); the person opens it — its own flight, its own (no) bound: it lands
+  // (a) A PERSON's OPEN NEVER JOINS A FETCH BY ITSELF: its own vendor call while the background's body is held (it lands after it)
   const beside = async (E0, tag, { window = 3000 } = {}) => {
     let release = null; const gate = new Promise((r) => { release = r; });
     const R = await rig(`beside-${tag}`, [{ name: 'clip.bin', stated: null, real: 2 * MB, gate }], { E0, mb: 1, streamed: true, seams: OPEN });
-    await settle(() => R.W.calls.length >= 1);   // (e) the by-itself fetch is in flight, its body HELD
+    await settle(() => R.W.calls.length >= 1);
     const p = R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });
-    // the fact: the person's OWN vendor call while the background's body is still held (a joined open makes none). Its landing may wait
-    // for the held one's end — unit 1's door lands one identity at a time — and then lands the 2 MB under its own (no) bound
     await settle(() => R.W.calls.length >= 2, window);
     const ownCall = R.W.calls.length >= 2;
     release();
@@ -403,21 +608,20 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     return out;
   };
   const a1 = await beside(ENG, 'own');
-  ok(a1.ok && a1.raced === 'own' && a1.calls === 2, 'r7197 (a): a person\'s open of a file whose fetch BY ITSELF is in flight is its OWN flight — not the background\'s bound (1 MB), its floor or its refusal: the 2 MB file lands', a1);
+  ok(a1.ok && a1.raced === 'own' && a1.calls === 2, 'r7197 (a): a person\'s open of a file whose fetch BY ITSELF is in flight makes its OWN vendor call — not the background\'s bound (1 MB), floor or refusal: the 2 MB file lands', a1);
   const a2 = await beside(copyOf([["    const k = `${adapterId}/${convId}/${scope || ''}/${attId}${by === 'auto' ? '\\0auto' : ''}`;\n", "    const k = `${adapterId}/${convId}/${scope || ''}/${attId}`;\n"]], 'one flight for both'), 'red', { window: 300 });
   ok(!a2.ok && a2.code === 'too-large' && a2.raced === 'held', 'RED: one flight for both — the person waits on the background\'s fetch and is told its 1 MB cut', a2);
-  // (b) A STRAY STORED VALUE NEVER WIDENS: -5 reads the default (200 MB), never «no limit»
+  // (b) A STRAY STORED VALUE NEVER WIDENS
   const strayMb = async (E0, tag) => { const R = await rig(`stray-${tag}`, files, { E0, mb: -5 }); const v = R.eng.autoView('pics').mb; stop(R); return v; };
   const sv = await strayMb(ENG, 'own'), sr = await strayMb(copyOf([['    if (!Number.isFinite(raw) || raw < 0) return AA.AUTO_DEFAULT;\n', '']], 'the clamped road'), 'red');
   ok(sv === 200, 'r7197 (b): a stored -5 reads the DEFAULT 200 MB — only the one stored value means no limit', sv);
   ok(sr === -1, 'RED (the engine\'s bound row clamps -5 to -1): a junk value WIDENED to no limit', sr);
-  // (e) «NEVER PAID TWICE» WITH A RED THAT FAILS: a file found over the size by its CUT (unstated) is handed again — not asked again
+  // (e) «NEVER PAID TWICE»: a file found over the size by its CUT, handed again, is not asked again
   const twice = async (E0, tag) => {
     const R = await rig(`twice-${tag}`, [{ name: 'lark.bin', stated: null, real: 3 * MB }], { E0, mb: 1, seams: OPEN });
-    let rec0 = null;
-    for (let i = 0; i < 200 && !(rec0 && rec0.over); i++) { rec0 = await R.eng.store.files.recordOf(SPEC0); if (!(rec0 && rec0.over)) await sleep(10); }
+    const rec0 = await recordOf0(R);
     const again = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
-    await settle(() => again.queued === 1 && R.eng.autoView('pics').queued === 0);   // handed, and JUDGED
+    await settle(() => again.queued === 1 && R.eng.autoView('pics').queued === 0);
     await sleep(40);
     const out = { over: rec0 && rec0.over && rec0.over.by, calls: R.W.calls.length };
     stop(R);
@@ -426,21 +630,21 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const w1 = await twice(ENG, 'own'), w2 = await twice(copyOf([['    let record = null; try { record = store.files ? await store.files.recordOf(spec) : null; } catch { record = null; }\n', '    let record = null;\n']], 'the finds not read back'), 'red');
   ok(w1.over === 'cut' && w1.calls === 1, 'never paid twice (A3): a file found over the size by its cut, handed again, is NOT asked again', w1);
   ok(w2.calls === 2, 'RED: a worker that does not read the finds back asks the vendor for it again', w2);
-  // (e) «THE UPDATE's ONE START» WITH A RED THAT FAILS: a second boot of the same account runs no pass of its own
+  // (e) «THE UPDATE's ONE START»: a second boot of the same account runs no pass of its own
   const boots = async (E0, tag) => {
     const R1 = await rig(`once-${tag}`, files, { E0, seams: OPEN, pager: {} });
-    await settle(() => { const k = R1.keepOf(); return !!(k && k.done) && R1.eng.autoView('pics').queued === 0; });
+    await settle(() => { const k = R1.keepOf(); return !!(k && k.v === 2 && k.pass === null && k.owed === null) && R1.eng.autoView('pics').queued === 0; });
     stop(R1);
-    const R2 = await rig(`once-${tag}`, files, { E0, reuse: true, seams: OPEN, pager: {} });   // the second boot: its first sync
+    const R2 = await rig(`once-${tag}`, files, { E0, reuse: true, seams: OPEN, pager: {} });
     await settle(() => R2.eng.autoView('pics').queued === 0);
     await sleep(60);
     const out = { pages2: R2.W.pages, by: (R2.keepOf() || {}).by };
     stop(R2);
     return out;
   };
-  const u1 = await boots(ENG, 'own'), u2 = await boots(copyOf([["    if (!k || typeof k !== 'object') { autoKeepSet(rec, { ...AA.owe({}, null), mb: cur, by: 'update' }); return autoFresh(rec); }\n", "    if (true) { autoKeepSet(rec, { ...AA.owe({}, null), mb: cur, by: 'update' }); return autoFresh(rec); }\n"]], 'the update at every boot'), 'red');
+  const u1 = await boots(ENG, 'own'), u2 = await boots(copyOf([['  const keepForeignSaid = new Set();\n', '  const keepForeignSaid = new Set(), keepBooted = new Set();\n'], ['    const raw = rec.autoKeep, cur = AA.keepRead(raw);\n', '    const raw = rec.autoKeep, cur = keepBooted.has(rec.id) ? AA.keepRead(raw) : (keepBooted.add(rec.id), null);\n']], 'the update at every boot'), 'red');
   ok(u1.pages2 === 0 && u1.by === 'update', 'F2: the update\'s ONE start — a second boot of the account reads no page of its own', u1);
-  ok(u2.pages2 >= 1, 'RED: an update that starts again at every boot walks the history again', u2);
+  ok(u2.pages2 >= 1, 'RED: an engine that reads its keep record as none at its first event (an update at every boot) — the second boot walks the history again', u2);
   // THE VIEW ASKS NOTHING (test-sliced-walk's find: a tally a view asked answered later and changed a digest no push said — the fresh
   // engine's whole build against the sliced one): three views of an account whose files never landed ask unit 1's tally nothing
   const ESRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');

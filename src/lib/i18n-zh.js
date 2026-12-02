@@ -17461,4 +17461,6 @@ export default {
   "Larger than the size fetched by itself — fetched when you open it": "超过自动下载的大小——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than {size} — more than this connection can fetch": "大于 {size}——超出这个连接能下载的大小",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound
   "Larger than this connection can fetch": "超出这个连接能下载的大小",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound
+  "Not fetched by itself (it failed {n} times) — fetched when you open it": "未自动下载（已失败 {n} 次）——打开时再下载",   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
+  "Not fetched by itself (the disk was low) — fetched when you open it": "未自动下载（磁盘空间不足）——打开时再下载",   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
 };

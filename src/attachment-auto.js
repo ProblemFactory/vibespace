@@ -34,7 +34,7 @@ const goneFind = (status, at) => ({ gone: { status, at } });
 /** r7197 MUST 3: a road that is NOT streamed (an adapter that answers the whole body in memory) keeps the release's memory bound for a
  *  fetch by itself AND a person's open, whatever the size — its find says so by its own word, and no raise re-opens it. */
 const memoryFind = (bytes, max, at) => ({ over: { by: 'memory', bytes, size: max, at } });
-const sizeOf = (o) => { const n = Number(o && o.size); return Number.isFinite(n) ? n : Infinity; };
+const sizeOf = (o) => { if (!o || o.size === null || o.size === undefined) return Infinity; const n = Number(o.size); return Number.isFinite(n) ? n : Infinity; };   // a size stored under no limit (JSON writes Infinity as null) is no limit — never 0
 /**
  * THE VERDICT for one file of a stored message — its vendor-stated size (null when the vendor states none: every Lark file),
  * unit 1's record of it (or null), the setting:
@@ -45,8 +45,10 @@ const sizeOf = (o) => { const n = Number(o && o.size); return Number.isFinite(n)
  *   over     — found larger than the size, and the size not raised past what it was then (a RAISE re-opens only this kind, A3);
  *   wait     — its STATED size is over the size: nothing is fetched; `find` marks it (fetched when a person opens it);
  *   fetch    — fetch it by itself, the stream cut at `bound` (an unstated size, A7: cut there, the temp removed, nothing lands).
+ *   later    — r7334: it failed by itself in THIS round: not before the next fresh arrival;
+ *   aside    — r7334: a low disk cut it: its one more try waits for room (`need`) above the floor.
  */
-function verdictOf({ stated = null, record = null } = {}, setting, { memoryMax = null } = {}) {
+function verdictOf({ stated = null, record = null } = {}, setting, { memoryMax = null, round = null } = {}) {
   const size = boundOf(setting);
   if (size === 0) return { v: 'off' };
   const mem = Number(memoryMax) > 0 ? Number(memoryMax) : null;   // the road's memory bound (r7197): null on a streamed road
@@ -56,7 +58,13 @@ function verdictOf({ stated = null, record = null } = {}, setting, { memoryMax =
   if (r.gone) return { v: 'gone' };
   if (r.removed) return { v: 'removed' };
   if (r.over && r.over.by === 'memory') return { v: 'over' };   // the connection's bound, not the size: no raise re-opens it
-  if (r.over && !(size > sizeOf(r.over))) return { v: 'over' };
+  // r7334: a file that FAILED by itself (its count, its round) or that a LOW DISK cut (its bytes, its tries) — a RAISE lifts both
+  if (r.over && (r.over.by === 'failures' || r.over.by === 'disk') && !(size > sizeOf(r.over))) {
+    if (r.over.stopped) return { v: 'over' };   // at its bound: only a person's open (or a raise) asks again
+    if (r.over.by === 'failures' && round !== null && r.over.round === round) return { v: 'later' };   // failed in THIS round: never again before a fresh arrival
+    if (r.over.by === 'disk') { const st = Number(stated); return { v: 'aside', need: Math.max(stated != null && stated !== '' && Number.isFinite(st) ? st : 0, Number(r.over.received) + 1) }; }   // its one more try waits for room above the floor greater than what it got (and room for its stated size)
+  }
+  if (r.over && r.over.by !== 'failures' && r.over.by !== 'disk' && !(size > sizeOf(r.over))) return { v: 'over' };
   const s = Number(stated);
   if (stated != null && stated !== '' && Number.isFinite(s)) {
     if (mem !== null && s > mem) return { v: 'wait', find: memoryFind(s, mem) };   // more than this connection can fetch — never called
@@ -68,29 +76,6 @@ function verdictOf({ stated = null, record = null } = {}, setting, { memoryMax =
 const isGoneAnswer = (a) => !!a && (a.status === 404 || a.status === 410 || a.code === 'gone' || a.code === 'not-found');
 
 const keyOf = (e) => [e.account, e.conv, e.msg, e.att].map((x) => String(x)).join('\0');
-/**
- * THE QUEUE (one account's): `items` appended, the same file never twice; past `max` the OLDEST are dropped — and the account's
- * keep pass is OWED AGAIN from where they stand: `owedFrom` = the newest dropped message's time (the pass walks newest first, so
- * from there it meets every dropped file again); null when nothing was dropped. → { queue, added, dropped, owedFrom }
- */
-function enqueue(queue, items, max = QUEUE_MAX) {
-  const q = Array.isArray(queue) ? queue.slice() : [], seen = new Set(q.map(keyOf));
-  let added = 0;
-  for (const it of Array.isArray(items) ? items : []) { const k = keyOf(it); if (seen.has(k)) continue; seen.add(k); q.push(it); added++; }
-  const over = Math.max(0, q.length - Math.max(1, max)), gone = over ? q.splice(0, over) : [];
-  const times = gone.map((e) => Number(e.msgAt)).filter(Number.isFinite);
-  return { queue: q, added, dropped: gone.length, owedFrom: gone.length ? (times.length ? Math.max(...times) : null) : undefined, owedTo: gone.length && times.length ? Math.min(...times) : undefined };
-}
-/**
- * THE KEEP PASS's STATE (per account, kept in the account's own state): { owed, from, done }. `owe` marks it owed again from a
- * time (null = from the newest), keeping the NEWER of two owed starts so no stretch is skipped; `step` moves the cursor older.
- */
-function owe(state, from = null) {
-  const s = state && typeof state === 'object' ? state : {};
-  const cur = s.owed ? s.from : undefined;
-  const next = cur === undefined ? from : (cur === null || from === null ? null : Math.max(cur, from));
-  return { owed: true, from: next, done: false };
-}
 /** r7197 MUST 1: what a file NEEDS of the disk above the floor before a fetch by itself — its stated size; an unstated one, the bound
  *  it may land (the size, or the road's memory bound); under no limit with nothing stated, nothing beyond the floor itself. */
 function needOf(stated, setting, { memoryMax = null } = {}) {
@@ -112,36 +97,71 @@ function mergeSpan(span, from = null, to = undefined) {
   const nt = span.to === undefined || span.to === null || t === undefined ? undefined : Math.min(Number(span.to), t);
   return nt === undefined ? { from: nf } : { from: nf, to: nt };
 }
-/** r7197 MUST 2 — OWED MEANS RUN. A span owed to the pass: merged with a pass already owed (the newer start wins; an unbounded owed pass
- *  stays unbounded, two bounded ones reach the older stop); `stopAt` ends the pass once a page goes past it. */
-function oweSpan(state, from = null, to = undefined) {
-  const s = state && typeof state === 'object' ? state : {};
-  const t = to === null || to === undefined || !Number.isFinite(Number(to)) ? undefined : Number(to);
-  const stopAt = !s.owed ? t : (s.stopAt === undefined || s.stopAt === null || t === undefined ? undefined : Math.min(Number(s.stopAt), t));
-  const out = { ...s, ...owe(s, from === undefined ? null : from) };
-  if (stopAt === undefined) delete out.stopAt; else out.stopAt = stopAt;
+/* ══ r7334 / r7336: THE KEEP's STATE BY ONE WRITER ══════════════════════════════════════════════════════════════════════════════════
+ * The account's keep state (rec.autoKeep) changes ONLY here: `keepStep(state, event)` → { state, asks, said }. The engine reads the
+ * state at the moment of each event and writes back what this answers — no caller keeps a copy across a wait. The state:
+ *   pass   — the RUNNING pass's own span { from, to? } (from: its place, null = the newest; to: where it ends): only PAGE moves it;
+ *   owed   — a span owed and NOT yet taken: what is owed while a pass runs lands HERE, never in the pass, and the next TAKE takes it;
+ *   queued — the queue's SHADOW: the span of what the account's one queue object (and its aside) holds, at every change of it;
+ *   retry  — what failed by itself, folded into `owed` only at a FRESH ARRIVAL (never at a history page of the timed sync, never at
+ *            a wake); round — raised at each fresh arrival (a file that failed in this round is not asked again before the next).
+ * A state of another version, or a broken one, reads as NO RECORD: the whole history owed once (the engine says so, once). */
+const KEEP_V = 2, FAIL_MAX = 3, DISK_TRIES = 2, ASIDE_MAX = 32;
+const spanOk = (x) => !!x && typeof x === 'object' && (x.from === null || Number.isFinite(x.from)) && (x.to === undefined || Number.isFinite(x.to));
+const cloneSpan = (x) => (x ? (x.to === undefined ? { from: x.from } : { from: x.from, to: x.to }) : null);
+function keepRead(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== KEEP_V) return null;
+  for (const f of ['pass', 'owed', 'queued', 'retry']) if (!(raw[f] === null || spanOk(raw[f]))) return null;
+  if (!Number.isInteger(raw.round) || raw.round < 0) return null;
+  const out = { v: KEEP_V, pass: cloneSpan(raw.pass), owed: cloneSpan(raw.owed), queued: cloneSpan(raw.queued), retry: cloneSpan(raw.retry), round: raw.round, mb: raw.mb ?? null, by: raw.by ?? null };
+  if (raw.ended) out.ended = String(raw.ended);
   return out;
 }
-/** THE QUEUE's SHADOW: what the queue holds only in memory, kept on the account's record — folded into the pass at the hub's START (a
- *  restart lost the queue); cleared when the queue drains (every file judged: kept, a find, or owed again). */
-const shadowAt = (state, from, to) => ({ ...(state || {}), queued: mergeSpan(state && state.queued, from, to) });
-const drained = (state) => { const out = { ...(state || {}) }; delete out.queued; return out; };
-/** a file that left the queue unfetched for a reason that is NOT a find (a transport cut, a vendor's or a store's error) owes a RETRY
- *  from its message's time — folded into the pass at the next FRESH start (the hub's start, an append, a raise), never at a drain:
- *  asked ONCE a round, never in a loop. */
-const retryAt = (state, at) => ({ ...(state || {}), retry: mergeSpan(state && state.retry, at, at) });
-/** A FRESH start: the owed retry (and, at the hub's start, the queue's shadow) fold into the pass. */
-function fresh(state, { boot = false } = {}) {
-  let s = state && typeof state === 'object' ? { ...state } : {};
-  for (const f of boot ? ['retry', 'queued'] : ['retry']) {
-    const sp = s[f];
-    if (sp && typeof sp === 'object') { delete s[f]; s = oweSpan(s, sp.from === undefined ? null : sp.from, sp.to); }
+const mergeInto = (a, b) => (b ? mergeSpan(a, b.from, b.to) : a);
+const samePlace = (a, b) => (a === null || a === undefined ? b === null || b === undefined : Number(a) === Number(b));
+function keepStep(state, ev = {}) {
+  const e = ev && typeof ev === 'object' ? ev : {};
+  const s = state ? { ...state } : { v: KEEP_V, pass: null, owed: { from: null }, queued: null, retry: null, round: 0, mb: e.mb ?? null, by: 'update' };   // NO RECORD: the whole history owed once
+  let said = null;
+  switch (e.t) {
+    case 'raise': if (isRaise(s.mb, e.mb)) { s.owed = mergeInto(s.owed, { from: null }); s.by = 'raise'; } s.mb = e.mb ?? s.mb; break;   // a lowering is remembered, nothing owed
+    case 'start': if (s.queued) { s.owed = mergeInto(s.owed, s.queued); s.queued = null; } break;   // the restart lost the queue: its shadow is owed
+    case 'arrival': if (s.retry) { s.owed = mergeInto(s.owed, s.retry); s.retry = null; } s.round += 1; break;
+    case 'shadow': s.queued = e.span && spanOk(e.span) ? cloneSpan(e.span) : null; break;
+    case 'overflow': s.owed = mergeInto(s.owed, { from: e.from ?? null, to: e.to }); break;
+    case 'fail': s.retry = mergeSpan(s.retry, e.at, e.at); break;
+    case 'take': if (!s.pass && s.owed) { s.pass = s.owed; s.owed = null; delete s.ended; } break;
+    case 'page': {
+      if (!s.pass || !samePlace(s.pass.from, e.before)) break;   // a page of a pass that is no longer the running one moves nothing
+      const older = e.olderThan === null || e.olderThan === undefined ? NaN : Number(e.olderThan);
+      if (e.done || (Number.isFinite(older) && s.pass.to !== undefined && older < s.pass.to)) { s.pass = null; break; }   // its span walked
+      if (!Number.isFinite(older) || (s.pass.from !== null && !(older < s.pass.from))) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once
+      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to };
+      break;
+    }
+    default: break;
   }
-  return s;
+  return { state: s, asks: { take: !s.pass && !!s.owed }, said };
 }
-/** the page went past the pass's stop: the span is walked */
-const pastStop = (state, olderThan) => !!state && state.stopAt !== undefined && state.stopAt !== null && Number.isFinite(Number(state.stopAt)) && Number.isFinite(Number(olderThan)) && Number(olderThan) < Number(state.stopAt);
-const step = (state, olderThan) => ({ ...(state || {}), owed: true, from: Number.isFinite(Number(olderThan)) ? Number(olderThan) : (state && state.from) ?? null });
-const finish = (state) => { const out = { ...(state || {}), owed: false, done: true }; delete out.stopAt; return out; };
+/** the span of the files the queue object and its aside hold (by their messages' times), or null — the shadow, derived */
+function spanOfItems(...lists) {
+  const t = lists.flat().map((x) => (x ? Number(x.msgAt) : NaN));
+  if (!t.length) return null;
+  if (t.some((x) => !Number.isFinite(x))) return { from: null };   // a file of no known time: owed from the newest, to the end
+  return { from: Math.max(...t), to: Math.min(...t) };
+}
+/** the finds of r7334 on unit 1's record: a failure by itself (counted, its round) and a low disk's cut (its bytes, its tries) */
+const failFind = (prev, round, bound, at) => { const n = (prev && prev.by === 'failures' ? Number(prev.n) || 0 : 0) + 1; return { over: { by: 'failures', n, round, size: bound, stopped: n >= FAIL_MAX, at } }; };
+const diskFind = (prev, received, bound, at, { full = false } = {}) => { const tries = (prev && prev.by === 'disk' ? Number(prev.tries) || 0 : 0) + 1; return { over: { by: 'disk', received: Number(received) || 0, tries, size: bound, stopped: full || tries >= DISK_TRIES, at } }; };
+/** IN PLACE (r7334 N3: ONE queue object an account, never replaced while it lives): the same file never twice; past `max` the OLDEST
+ *  go — their span is OWED (from the newest dropped to the oldest) */
+function enqueueInto(queue, items, max = QUEUE_MAX) {
+  const seen = new Set(queue.map(keyOf));
+  let added = 0;
+  for (const it of Array.isArray(items) ? items : []) { const k = keyOf(it); if (seen.has(k)) continue; seen.add(k); queue.push(it); added++; }
+  const over = Math.max(0, queue.length - Math.max(1, max)), gone = over ? queue.splice(0, over) : [];
+  const times = gone.map((x) => Number(x.msgAt)).filter(Number.isFinite);
+  return { added, dropped: gone.length, owedFrom: gone.length ? (times.length === gone.length ? Math.max(...times) : null) : undefined, owedTo: gone.length && times.length === gone.length ? Math.min(...times) : undefined };
+}
 
-module.exports = { NO_LIMIT, AUTO_STEPS, AUTO_DEFAULT, QUEUE_MAX, WAKE_FIRST_MS, WAKE_MAX_MS, autoMBOf, boundOf, isRaise, verdictOf, cutFind, lengthFind, goneFind, memoryFind, isGoneAnswer, keyOf, enqueue, owe, step, finish, needOf, wakeAfter, mergeSpan, oweSpan, shadowAt, drained, retryAt, fresh, pastStop };
+module.exports = { KEEP_V, FAIL_MAX, DISK_TRIES, ASIDE_MAX, keepRead, keepStep, spanOfItems, failFind, diskFind, enqueueInto, NO_LIMIT, AUTO_STEPS, AUTO_DEFAULT, QUEUE_MAX, WAKE_FIRST_MS, WAKE_MAX_MS, autoMBOf, boundOf, isRaise, verdictOf, cutFind, lengthFind, goneFind, memoryFind, isGoneAnswer, keyOf, needOf, wakeAfter, mergeSpan };

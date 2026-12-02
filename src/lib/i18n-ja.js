@@ -17460,4 +17460,6 @@ export default {
   "Larger than the size fetched by itself — fetched when you open it": "自動取得の上限を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than {size} — more than this connection can fetch": "{size} より大きいファイル — この接続で取得できる大きさを超えています",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound
   "Larger than this connection can fetch": "この接続で取得できる大きさを超えています",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound
+  "Not fetched by itself (it failed {n} times) — fetched when you open it": "自動では取得しません（{n} 回失敗しました）— 開いたときに取得します",   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
+  "Not fetched by itself (the disk was low) — fetched when you open it": "自動では取得しません（ディスクの空きが不足しました）— 開いたときに取得します",   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
 };

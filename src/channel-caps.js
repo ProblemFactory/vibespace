@@ -1795,6 +1795,12 @@ function overSizeText(ks, { t = defaultT } = {}) {
   if (!o || k.kept || k.gone) return '';
   const b = num(o.size);
   const mb = b > 0 ? Math.round(b / 1048576) : 0, size = mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`;
+  // r7334: a file a fetch by itself gave up on — its failures (3 by itself) or a low disk's cut past its one more try: said only at
+  // its bound (`stopped`); below it no tile word (it is asked again by itself)
+  if (o.by === 'failures' || o.by === 'disk') return !o.stopped ? '' : o.by === 'failures' ? t('Not fetched by itself (it failed {n} times) — fetched when you open it', { n: num(o.n) || 3 }) : t('Not fetched by itself (the disk was low) — fetched when you open it');
+  // r7336: an open BOUNDED on this account (the road in memory, or no open floor wired) — the tile never promises what the open refuses
+  const max = num(o.max), mmb = max > 0 ? Math.round(max / 1048576) : 0, maxWords = mmb >= 1024 && mmb % 1024 === 0 ? `${mmb / 1024} GB` : `${mmb} MB`;
+  if (max > 0 && o.by !== 'memory' && num(o.bytes) > max) return t('Larger than {size} — more than this connection can fetch', { size: maxWords });
   // r7197 MUST 3: a find of the road's MEMORY bound (an adapter that answers the whole body in memory) is never «fetched when you open
   // it» — an open meets the same bound: the tile says what is true
   if (o.by === 'memory') return b > 0 ? t('Larger than {size} — more than this connection can fetch', { size }) : t('Larger than this connection can fetch');

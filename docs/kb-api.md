@@ -549,7 +549,7 @@ question about another machine is the failure the rule exists to stop.
   GOOD pass — "last sync"; `lastPass` is stamped by a failure too) and
   `backoffUntil` (the retry instant while a failed pass backs off, else null),
   `attachments {files, bytes,
-  budgetBytes, fetch}`, `auto {mb, queued, paused, waiting, keep, kept}` (B-5ab4
+  budgetBytes, fetch}`, `auto {mb, queued, aside, paused, waiting, keep, kept}` (B-5ab4
   unit 2: the fetch by itself — `paused {why: 'low'|'unread', free?, floor?}`,
   `waiting {code, sec}`, `keep` the keep pass's record, `kept {files, bytes}`
   unit 1's tally or null), `linkedAt`, `assignment` (the account grain),
