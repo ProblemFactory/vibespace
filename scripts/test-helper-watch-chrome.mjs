@@ -130,6 +130,14 @@ const attach = async (sid) => {
 };
 /** View Log on the running card (a real press), then the viewer's head line and ONE more record after it opened */
 const viewLog = async (lang, SENTENCE) => {
+  // the helper's card folds with its run («1 agent ops · running…», chat.collapseKinds 'agent' — the default): the run's header opens it,
+  // as a person does, before the press (test-agy-subagent-chrome's road; the first run of this suite pressed a folded, hidden button)
+  const MSGX = `([...document.querySelectorAll('.chat-view .chat-agent-view-btn')].map((b) => b.closest('.chat-msg')).find(Boolean) || null)`;
+  for (let i = 0; i < 4; i++) {
+    if (!(await evalJs(`(() => { const m = ${MSGX}; return !!m && m.classList.contains('chat-run-collapsed'); })()`))) break;
+    await evalJs(`(() => { let x = (${MSGX}).previousElementSibling; while (x && !x.classList.contains('chat-run-header')) x = x.previousElementSibling; if (x) x.click(); return !!x; })()`);
+    await waitFor(`(() => { const m = ${MSGX}; return !!m && !m.classList.contains('chat-run-collapsed') && m.querySelector('.chat-agent-view-btn').getBoundingClientRect().height > 0; })()`, 2500);
+  }
   const pressed = await RCK('.chat-view .chat-agent-view-btn', { scroll: 'center' });
   const opened = await waitFor(`!!${HEAD} && ${SENTENCE}.test(${HEAD}.textContent)`, 30000);
   const first = await viewerRead();
