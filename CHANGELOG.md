@@ -2,6 +2,40 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.429 — 2026-12-02
+
+### Added
+- When a Claude Code conversation on this machine tries to read one of your SSH private keys, the step is stopped and a card asks: Allow once, Always or Deny.
+- A secret an agent asks you to paste into the Vault opens on its own page from the link it gives you: paste and save it there, without the whole app.
+- An agent's request to see a Channels conversation, or to be woken by its messages, opens on its own page from the link it gives you: approve or deny there.
+- An agent can read a Channels conversation's whole stored history page by page, and list the conversations it can see past the newest 200.
+
+### Changed
+- An upload onto a name that already exists asks «Overwrite?» first, in Files and in the chat box; Cancel leaves those files out and says which.
+- Attachments you open in Channels are now kept for good (the storage limit is off by default), and a file its platform no longer serves says so.
+- OneDrive storages now limit their own request rate and keep folder listings for up to an hour; one already connected gets this when it next connects.
+
+### Fixed
+- A conversation whose process was ended outside VibeSpace now shows as ended, with Resume, instead of reconnecting about once a second for good.
+- Cancelling the «Overwrite?» question of a paste is no longer shown as a failure; the message names what was not pasted.
+- Two copies of the same file name between machines, running at the same time, no longer break each other.
+- A copy between two other machines that fails after the file arrived whole now says the file is there, and a move says it kept its source.
+- The Vault's locked notice in For you lists each thing waiting on it on its own line, in your language instead of English.
+- After you unlock the Vault, a request for a secret in For you no longer keeps saying the Vault is locked.
+- A few long For you notices are no longer cut off mid-sentence, or left in English when VibeSpace is set to Chinese or Japanese.
+- In an attachment's viewer, the Download button no longer covers the first line of the text.
+- Through Channels, an agent can message a conversation that has just started; before, it was told «no such conversation» for up to 15 minutes.
+- On a machine reached over SSH, a conversation whose history file is gone no longer makes the machine count as unreachable for a minute, with stale histories.
+- Importing a configuration writes a Claude or Codex CLI sign-in whole or not at all; if it cannot, it says which one and why, and the earlier one is kept.
+- In a container, a browser profile kept across a restart opens at once; the old container's lock no longer delays or refuses it (after one new image).
+- A message moved to a conversation's waiting list after a failed delivery is no longer lost at a restart when that list could not be saved at that moment.
+- After a sudden power loss, a conversation just started keeps its name and model, and a Task Group's archived Activity log changed just before is not cut short.
+- Channels still loads at a start when its stored list of conversations is very large; before, one past about 500 MB could not be read.
+- With Auto-continue on, a pool conversation on this machine that would wait at a limit gives an account you marked as reset its one try, and says so.
+- A usage refresh you ask of one account is no longer skipped because another was told to wait; after a reset mark, a refresh that cannot run says why.
+- On Linux, many leftover X11 sockets or a hung X11 display no longer stall VibeSpace at startup or when pasting a picture into a terminal first fails.
+- On a paired machine, a Terminate that cannot prove which process is the conversation's now keeps it listed and says why (after its agent updates).
+
 ## 2.369.428 — 2026-12-01
 
 ### Fixed

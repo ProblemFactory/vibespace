@@ -4,6 +4,61 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.429 — 2026-12-02
+
+### The train after 2.369.428, its two candidates, and what they taught (主开发 r7300, r7359, r7380, r7483)
+- THE LIST. The train of record lines 2737 to 2880 on 2.369.428, less the lines held (2837–2841, 2844), superseded or
+  released before: 109 lines, 254 commits. No unit of this train wrote a block here: each unit's own notes stand in its
+  commit message and in the kb files it touched. This block is the train's own.
+- THE MOVE. The train stood on 2.369.427 when the incident hotfix 2.369.428 shipped; it moved ONCE onto it, its own 174
+  commits replayed in order (rerere off). It met the release in eight commits, every one in an integrator's file (the fast
+  readings table twice, the kb three times, the censuses three times), none in a product file, and was proven against ONE
+  three-way merge of the release and the old train: every file outside that merge's seven conflicted files byte-equal, every
+  conflict block holding both sides. The two legacy rows of the vault's locked notice name 2.369.428 (the last release that
+  stores their sentences); five dated INDEX lines that landed after the hotfix's essay went back to the INDEX.
+- THE GENERATED COMMIT (row B-1747 part 2: a guard on every inline assertion helper of the suites) IS MADE ONCE, LAST, AT
+  THE CANDIDATE. Made in the middle of the train it met every later unit that touched one of its 1033 suites (three record
+  lines stopped on it; below it they picked with no meeting), so it came off the tail and was made once more by the tool
+  over the candidate's tree, on the kit: 1103 helpers in 1033 files, the self-check failed in 0, a second run over the
+  applied tree had nothing to do, test-writer-sweep (its red at 2.369.427) green alone. At the second candidate the second
+  run again had nothing to do: no guard commit.
+- SCRIPTS PIN SCRIPTS. A suite can read another script's TEXT by a pattern: test-pod-update-engine pinned test-auth's census
+  call, which the guard wraps; it read red, and its pattern now takes the wrap as optional. The stale-pin scan reads product
+  files only, so the hunt was made by hand over the whole tree (82 scripts read the text of a script the generated commit
+  edits; each read at the generated tip or with the candidate's tier).
+- TWO CLASSES NAMED FOR THIS TRAIN, each a meeting where no line was changed by both sides: two units changing NEIGHBOURING
+  lines of a product file (src/ws-create.js: the display probe's one await, then B-0bd4 U1's block), and two units ADDING a
+  section at one place where one later moved its own section into a suite of its own (scripts/test-pool-auto.mjs, which ends
+  equal to the train's own file). Each side's lines kept whole; anything else in a product file still stops.
+- THE EGRESS CENSUS. test-permission-mode-ack (in-process, no child) joined the carried rows: it left the readers' scope
+  only on this train, when B-0bd4 U1 took the adapter's one use of the process-identity reader out of
+  src/adapters/claude-code.js and the display probe moved from src/server/cli-env.js to src/x-env.js.
+- THE CAP. The fast tier's stated sum is 2849.033 s over 1061 rows; with test-x-env restated at 6.1 s (its alone reading)
+  2851.133 s, so the cap is 2852 s (from 2811 s). The fourteen cures of the second candidate move no row.
+- THE FIRST CANDIDATE a7601ee57 (262 commits on 2.369.428). Before its proof: test-ci-gate green alone in both zones; the
+  tree-wide scanners that ride every lane gate green in both zones; test-ci-gate-deep and test-egress-census green alone as
+  heavy reads. Its desktop rows on the kit: 45 read, 0 red (eight more, held for the hub, green on the box). Its 17
+  self-hosted box rows: 16 with no cross, test-opencode-s9 red (its planted record carried no birth). Its hosted proof (run
+  46803494246): the four fast jobs green on both Node versions; in the heavy jobs 3031 suite reads, 21 of them red twice (11
+  suites) and 2 red on a first try only.
+- THE FOURTEEN CURES. Every red was placed by its lane and cured on the first candidate itself, one suite file each:
+  anchors, premises and pins that later units of this train had moved; one clock law read under the hosted runner's load,
+  now a named skip there; one boot scene that lost sight of a conversation it had planted, which now names the one it misses
+  and looks again right before the boot (no road was found by which the product leaves a living conversation unregistered).
+  ONE cure is a product line: src/server/channels-engine.js, a removed account's kept sets now go with its other per-account
+  maps (a fault made and cured inside this train, so it has no user line).
+- THE SECOND CANDIDATE 8c1dee72c (276 commits on 2.369.428: the first and the fourteen, picked in one order with the product
+  line last). The cures were read together before the pick, at a dry pick whose tree is the candidate's own: the six heavy
+  ones in one heavy run on the first test machine, the vault seal's four cells three times, the boot scene three times, all
+  green. At the candidate: test-ci-gate green alone in both zones, test-ci-gate-deep and the riders green; its whole fast
+  tier on the held first machine 4264 rows, both zones and the Node 22 pass, 0 red and no first-try red; its six binary rows
+  on the box green; its hosted proof run 46821613918.
+- THE DEVICE AGENT, signed anew: 5437426 bytes (2.369.428 shipped 5410556: +26870, +0.497 %), sha256 700ad01d…; 19 of its
+  681 inputs changed on this train, none of them in the fourteen cures.
+- THE LANES' REPOSITORY. Its remote-tracking master had stood at 2.369.413 since 11-20 (no lane fetches there), so a suite
+  that scans the commits above it read a range of 4100 commits: test-queue-steer ran 860–905 s against a 900 s budget. It
+  now follows each release (one guarded ref write after the push); the same suite reads in about 97 s.
+
 ## 2.369.428 — 2026-12-01
 
 ### The hotfix: three units on 2.369.427, one proof (主开发 r7178 / r7220)
