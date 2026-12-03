@@ -76,13 +76,12 @@ const G8 = (() => {
   const P = { fetchedAt: Date.now(), fiveHour: { utilization: 0.3, resetsAt: R5 }, sevenDay: { utilization: 1, status: 'limited', resetsAt: nowS + 86400 } };
   const PA = require(path.join(REPO, 'src/account-pool-auto.js')), MF = require(path.join(REPO, 'src/model-family.js'));
   const d = PA.decidePoolSwitch({ currentId: 'acct-p', members: [{ id: 'acct-p', name: 'Member P' }, { id: 'acct-w', name: 'Member W' }], readCache: (id) => MF.projectCacheForFamily(id === 'acct-w' ? u : P, 'opus'), nowSec: nowS, proactive: false, hot: true, explain: true });
-  const notice = PA.poolBlockedNotice(d, { poolName: 'Pool', currentName: 'Member P' });
   const S9 = PA.poolBlockedSaid(d, { poolName: 'Pool', currentName: 'Member P' });
   const blockedFrame = { type: 'server-notice', key: 'pool-stuck-shot', level: 'warn', text: PA.enOfSaid(S9), i18n: PA.i18nOfSaid(S9) };
   const K9 = PA.POOL_NOTICE_KEYS, A9 = PA.said(K9.authStuck, { pool: 'Pool', name: 'Member W', state: PA.said(K9.authFailing, { why: { quote: 'invalid_grant: token revoked' } }) });
   const authFrame = { type: 'server-notice', key: 'pool-authfail-shot', level: 'warn', text: PA.enOfSaid(A9), i18n: PA.i18nOfSaid(A9) };
   const armed = { enabled: true, armed: true, resetsAt: R5 * 1000, cause: { scope: 'pool', soonest: { id: 'acct-p', name: 'Member P', bucket: { label: '5h', resetsAt: R5 * 1000 } }, rejector: { id: 'acct-w', name: 'Member W', ownWall: { label: 'opus', resetsAt: R * 1000, guess: 'cap' }, floor: [] } } };
-  return { u, notice, armed, blockedFrame, authFrame };
+  return { u, armed, blockedFrame, authFrame };
 })();
 if (SC.skip) { console.log(`SKIP: ${SC.skip}`); process.exit(0); }
 // the engine's own English sentences (the card parser's templates, pinned equal to the engine's keys by the fast suite) and the start's
@@ -132,7 +131,6 @@ window.armedLine = () => {   // ⑧ the armed chip's words (its title), written 
   if (title) caption(document.getElementById('host'), '⏵', title);
   return title;
 };
-window.bootNotice = (text) => { showToast(text, { type: 'warning', duration: 600000 }); return text; };
 window.bootFrame = (msg) => { const w = noticeWords(msg, t, { when: (ms, form) => stampAt(ms, form === 'iso' ? { full: true } : undefined), dur: (ms) => durationMark(ms) }); showToast(w, { type: 'warning', duration: 600000 }); return w; };   // ⑨ as app.js says a server-notice frame
 const appOf = async () => { const settings = new SettingsManager(); await settings.load();
   return { settings, isMobile: innerWidth <= 768, ws: { onGlobal: () => () => {}, offGlobal() {}, onStateChange() {}, offStateChange() {} }, wm: { windows: new Map(), createWindow: () => null, revealWindow() {} } }; };
@@ -323,8 +321,9 @@ try {
     const g = (await open(lang, S)) ? await ev(`window.bootGuess(${J(G8.u)}, 760)`) : null;
     if (ok(!!g && g.rings >= 2, `${at}: the roster's usage cell drawn by the real renderer (${g && g.rings} rings)`, g)) {
       const noteW = await T('guessed');
-      ok(g.note === noteW && (lang === 'en' ? /a guess — Anthropic refused without naming a limit/.test(g.ring) && /a guess — Anthropic refused/.test(g.noteTitle) : /推测——Anthropic 拒绝时没有指明限额/.test(g.ring) && /推测/.test(g.noteTitle)),
-        `${at}: the row says «${g.note}» and the ring says it is a guess («${g.ring.slice(0, 140)}»)`, g);
+      // 主开发 r8687 (1): the guess's SENTENCE is said ONCE — by the «guessed» mark's line; the ring says it in one word
+      ok(g.note === noteW && g.ring.endsWith(' · ' + noteW) && (lang === 'en' ? !/a guess — Anthropic refused/.test(g.ring) && /a guess — Anthropic refused without naming a limit/.test(g.noteTitle) : !/推测——Anthropic/.test(g.ring) && /推测——Anthropic 拒绝时没有指明限额/.test(g.noteTitle)),
+        `${at}: the row says «${g.note}», the ring says it in one word («${g.ring.slice(-60)}»), the sentence once («${g.noteTitle.slice(0, 120)}»)`, g);
       await ev('window.painted()');
       ok(await shot(`guess-row-${lang}-1200.png`, await frameOf('#host')), `${at}: the row and its ring pictured (guess-row-${lang}-1200.png)`);
     }
@@ -337,9 +336,11 @@ try {
   }
   {
     const S = sizeOf(1200), at = '⑧ the notice (en)';
-    if (ok(await open('en', S) && typeof (await ev(`window.bootNotice(${J(G8.notice)})`)) === 'string', `${at}: the pool's own notice shown as the page shows a server notice`)) {
+    // 主开发 r8687 (2): the notice as the page says it — its frame through the page's own noticeWords (app.js): the time in the page's
+    // zone and words, no seconds and no zone letter (the server's English with its ISO time is the journal's)
+    if (ok(await open('en', S) && typeof (await ev(`window.bootFrame(${J(G8.blockedFrame)})`)) === 'string', `${at}: the pool's own notice shown as the page shows a server notice`)) {
       const tn = await ev('window.painted().then(() => window.toastNow())');
-      ok(!!tn && /Member W \(opus 0% until [^)]*— a guess: the refusal named no limit\)/i.test(tn.text) && tn.whole, `${at}: «${tn && tn.text.slice(0, 200)}» — the guess said in its English sentence, whole`, tn);
+      ok(!!tn && /Member W \(opus 0% until [^)]*— a guess: the refusal named no limit\)/i.test(tn.text) && !/\d:\d\d:\d\d/.test(tn.text) && !/\d\dZ\b/.test(tn.text) && tn.whole, `${at}: «${tn && tn.text.slice(0, 200)}» — the guess said in its English sentence, whole, its time in the page's zone with no seconds and no zone letter`, tn);
       ok(await shot('guess-notice-en-1200.png', { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (guess-notice-en-1200.png)`);
     }
   }

@@ -2274,7 +2274,7 @@ export function installManageAgents(App, ctx = {}) {
         : pair.estPct != null
         ? `${escHtml(tipName || label)}: ${p}% · ${escHtml(t('est {pct}%', { pct: pair.estPct }))}${pair.rolled ? ' · ' + escHtml(t('window reset since last reading')) : ''}`
         : `${escHtml(tipName || label)}: ${p}%`) + escHtml(etaTip(x));
-      const guessW = guessText(x0, { t, name: tipName || label });   // r8321 (3): a guessed mark says so on its ring
+      const guessW = guessText(x0, { t, name: tipName || label });   // r8321 (3): a guessed mark says so on its ring — in ONE word (主开发 r8687: its sentence is said once, by the «guessed» mark under it)
       const eta = bucketEta(x, now);
       // 2026-09-16 (owner: 排版非常歪): a label-less column renders an EMPTY SLOT of
       // the label's height, so every donut sits at the same y whether or not
@@ -2289,7 +2289,7 @@ export function installManageAgents(App, ctx = {}) {
       const staleOf = (tt) => (lk && laneAts.get(lk) ? staleLaneAge(laneAts.get(lk), Math.max(0, ...laneAts.values()), now, { t: tt }) : '');
       const stale = staleOf(markT);
       const staleTip = stale ? ' · ' + escHtml(t('read {age} ago', { age: staleOf(t) })) : '';
-      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}"><span class="acct-usage-donut${pair.estPct != null ? ' acct-donut-est' : ''}${v.unconfirmed ? ' acct-donut-unconfirmed' : ''}${v.served ? ' acct-donut-served' : ''}${guessW ? ' acct-donut-guessed' : ''}" title="${tip}${staleTip}${guessW ? ' · ' + escHtml(guessW) : ''}" style="background:${bg}"><span>${escHtml(label)}</span></span>${stale ? `<span class="acct-donut-age" aria-hidden="true">${escHtml(stale)}</span>` : ''}${etaHtml}</span>`;
+      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}"><span class="acct-usage-donut${pair.estPct != null ? ' acct-donut-est' : ''}${v.unconfirmed ? ' acct-donut-unconfirmed' : ''}${v.served ? ' acct-donut-served' : ''}${guessW ? ' acct-donut-guessed' : ''}" title="${tip}${staleTip}${guessW ? ' · ' + escHtml(t('guessed')) : ''}" style="background:${bg}"><span>${escHtml(label)}</span></span>${stale ? `<span class="acct-donut-age" aria-hidden="true">${escHtml(stale)}</span>` : ''}${etaHtml}</span>`;
     };
     // an ON-DEMAND reading (onDemandUsageView) names its own windows; every other row is the 5h + 7d (+ scoped) view
     const wins = Array.isArray(u.windows) ? u.windows : null;
