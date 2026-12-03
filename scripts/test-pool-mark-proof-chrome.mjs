@@ -160,10 +160,10 @@ window.bootRefresh = (answer) => {   // the meter's own call: the route's answer
   return w.text;
 };
 window.toastNow = () => { const els = [...document.querySelectorAll('#global-toasts .global-toast')], el = els[els.length - 1] || null, body = el ? el.querySelector('.global-toast-body') : null, r = el ? el.getBoundingClientRect() : null;
-  return { text: body ? body.textContent.replace(/\s+/g, ' ').trim() : '', cls: el ? el.className : '', whole: !!body && body.scrollWidth <= body.clientWidth + 1 && body.scrollHeight <= body.clientHeight + 1 && !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 }; };
+  return { text: body ? body.textContent.replace(/\\s+/g, ' ').trim() : '', cls: el ? el.className : '', whole: !!body && body.scrollWidth <= body.clientWidth + 1 && body.scrollHeight <= body.clientHeight + 1 && !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 }; };
 window.bootClaimDialog = (onDemand) => { const w = claimConfirmWords({ t, name: 'Home', lane: 'plan:7d', onDemand }); window.__cd = showConfirmDialog({ title: w.title, message: w.message, confirmText: w.confirmText }); return w.message; };
 window.dialogNow = () => { const d = [...document.querySelectorAll('.dialog')].pop() || null, r = d ? d.getBoundingClientRect() : null;
-  return { open: !!d, text: d ? d.textContent.replace(/\s+/g, ' ').trim() : '', inView: !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5, sel: d ? (d.className || d.getAttribute('role') || '') : '' }; };
+  return { open: !!d, text: d ? d.textContent.replace(/\\s+/g, ' ').trim() : '', inView: !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5, sel: d ? (d.className || d.getAttribute('role') || '') : '' }; };
 window.card = () => {
   const el = document.querySelector('.chat-vs-notice'), title = el ? el.querySelector('.chat-vs-notice-title') : null, body = el ? el.querySelector('.chat-text') : null;
   return { title: title ? title.textContent.trim() : '', body: body ? body.textContent.replace(/\\s+/g, ' ').trim() : '', folded: !!(el && el.querySelector('details')), dots: !!el && /…/.test(el.textContent) };
