@@ -28,8 +28,6 @@ const WORD_TTL_MS = 10 * 60 * 1000;  // ten minutes
 const WORD_MAX_PENDING = 4;          // live words (and so pending requests) at once
 const WINDOW_SEC = 60;               // a request's stamp within ±60 s of the hub's clock
 const HEADER_MAX = 400;              // the credential header, refused past this before anything else is read
-const PAIR_BODY_MAX = 2048;          // the pair door's body, refused past this before a byte is read
-const VERB_BODY_MAX = 4096;          // a read verb's body (a mark and an id)
 const LIMIT_MAX = 600;               // the request limit a person may set, a minute
 const NAME_MAX = 40;                 // a frontend's name as it calls itself
 const ID_RE = /^fe-[0-9a-f]{12}$/;
@@ -196,7 +194,7 @@ function frontendNameOf(s) {
 }
 
 module.exports = {
-  LABEL, KEY_LABEL, WORD_LABEL, ALPHABET, WORD_LEN, WORD_TTL_MS, WORD_MAX_PENDING, WINDOW_SEC, HEADER_MAX, PAIR_BODY_MAX, VERB_BODY_MAX, LIMIT_MAX, NAME_MAX,
+  LABEL, KEY_LABEL, WORD_LABEL, ALPHABET, WORD_LEN, WORD_TTL_MS, WORD_MAX_PENDING, WINDOW_SEC, HEADER_MAX, LIMIT_MAX, NAME_MAX,
   b64uOf, bytesOf, mintWord, normWord, wordHashOf, mintId, isId, requestLineVerdict, headerOf, signedText, bodyHashOf, timeVerdict,
   keyWordsOf, isPub, verify, createNonceMemory, nonceMaxFor, rateVerdict, frontendNameOf,
 };

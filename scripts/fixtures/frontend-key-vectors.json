@@ -1,8 +1,50 @@
 {
   "about": "Row B-3dc8 (the decoupled frontend's second part): the published vectors a frontend runs its own code against. Each key is made from its 32-byte seed (RFC 8032: the seed IS the private key). keyWords = the first 60 bits of sha256('vibespace-frontend-key/v1\\n' + the raw 32-byte public key), 12 symbols of Crockford's base-32 in three groups of four. text = the seven-line signed text; sig = its Ed25519 signature (base64url, no padding); header = the X-VibeSpace-Frontend value. scripts/test-frontend-key.mjs holds every value equal to what src/frontend-key.js and node's crypto compute.",
   "vectors": [
-    { "name": "rfc8032-test-1 key, a pair request", "seedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60", "label": "pair", "id": null, "verb": "pair", "time": 1796300000, "nonce": "AAAAAAAAAAAAAAAAAAAAAA", "body": "{\"word\":\"ABCDE-FGH12\",\"name\":\"Notes\"}", "pub": "TO-FILL", "keyWords": "TO-FILL", "bodyHash": "TO-FILL", "sig": "TO-FILL", "header": "TO-FILL" },
-    { "name": "rfc8032-test-1 key, a read verb", "seedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60", "label": "verb", "id": "fe-0123456789ab", "verb": "foryou.list", "time": 1796300060, "nonce": "ZmVuY2Vfbm9uY2VfMDAwMQ", "body": "{}", "pub": "TO-FILL", "keyWords": "TO-FILL", "bodyHash": "TO-FILL", "sig": "TO-FILL", "header": "TO-FILL" },
-    { "name": "a second key (seed 01..20), the same verb at another hub's id", "seedHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20", "label": "verb", "id": "fe-ba9876543210", "verb": "hello", "time": 1796300100, "nonce": "c2Vjb25kX2tleV9ub25jZQ", "body": "", "pub": "TO-FILL", "keyWords": "TO-FILL", "bodyHash": "TO-FILL", "sig": "TO-FILL", "header": "TO-FILL" }
+    {
+      "name": "rfc8032-test-1 key, a pair request",
+      "seedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+      "label": "pair",
+      "id": null,
+      "verb": "pair",
+      "time": 1796300000,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAA",
+      "body": "{\"word\":\"ABCDE-FGH12\",\"name\":\"Notes\"}",
+      "pub": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+      "keyWords": "PCMK-G7N7-JP60",
+      "bodyHash": "de2763f2dd57e07ad65ec24f54630b04cfc5ef23467b73980ce3a8d6692c689f",
+      "sig": "CZ7BdXzxeLfMF1r7pn-C-0CxDAD_sRMSfbh6_ijjUwmH2spSJgEApVNIFHdSF7gDN_Nrsp-EpTvunGHAwIoRCQ",
+      "header": "v1.-.1796300000.AAAAAAAAAAAAAAAAAAAAAA.CZ7BdXzxeLfMF1r7pn-C-0CxDAD_sRMSfbh6_ijjUwmH2spSJgEApVNIFHdSF7gDN_Nrsp-EpTvunGHAwIoRCQ"
+    },
+    {
+      "name": "rfc8032-test-1 key, a read verb",
+      "seedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+      "label": "verb",
+      "id": "fe-0123456789ab",
+      "verb": "foryou.list",
+      "time": 1796300060,
+      "nonce": "ZmVuY2Vfbm9uY2VfMDAwMQ",
+      "body": "{}",
+      "pub": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+      "keyWords": "PCMK-G7N7-JP60",
+      "bodyHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "sig": "8rJs88pMYOusfYbvttVq8F_wkKD5YXgADQ4SspfKVjzj9Pw0VCGez567JsmS5OCd_JD1w7KRPx9FbpLIkRKCDA",
+      "header": "v1.fe-0123456789ab.1796300060.ZmVuY2Vfbm9uY2VfMDAwMQ.8rJs88pMYOusfYbvttVq8F_wkKD5YXgADQ4SspfKVjzj9Pw0VCGez567JsmS5OCd_JD1w7KRPx9FbpLIkRKCDA"
+    },
+    {
+      "name": "a second key (seed 01..20), the same verb at another hub's id",
+      "seedHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "label": "verb",
+      "id": "fe-ba9876543210",
+      "verb": "hello",
+      "time": 1796300100,
+      "nonce": "c2Vjb25kX2tleV9ub25jZQ",
+      "body": "",
+      "pub": "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
+      "keyWords": "525C-VR85-CPT6",
+      "bodyHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sig": "MW0_beVKpHl3t7M8kvX66z4edxO1WS3dst_W91h36SyFdGr12UuE1lmKh01qvCBABWHL9bFrl3fUXg_fdeIXDQ",
+      "header": "v1.fe-ba9876543210.1796300100.c2Vjb25kX2tleV9ub25jZQ.MW0_beVKpHl3t7M8kvX66z4edxO1WS3dst_W91h36SyFdGr12UuE1lmKh01qvCBABWHL9bFrl3fUXg_fdeIXDQ"
+    }
   ]
 }
