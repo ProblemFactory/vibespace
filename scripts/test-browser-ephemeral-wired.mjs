@@ -30,9 +30,9 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES } from './scratch.mjs';
+import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, verdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -52,6 +52,17 @@ const VIEW_AT = 3000, LEAVE_AT = 20000; // the live view attaches 3 s after the 
 
 // ── this run's root: every folder of every world lies under it ──
 const ROOT = scratch('ephwired');
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// The hub keeper's daemons (its record in the hub's data folder and any world's own, tied by its socket folder under ROOT) with
+// their process groups, the browsers it recorded, and their own children read while they live (the crash handler is the browser's
+// child); the bare driver's daemon by the driver's own launch-free answer for its session. Held right after each launch (while the
+// browser lives) and again at the end; ended by identity, then the shared end.
+const held = createHeld();
+const storesOf = () => [path.join(ROOT, 'hub', 'data')].concat(fs.readdirSync(ROOT).map((n) => path.join(ROOT, n, 'data'))).filter((d, i, a) => a.indexOf(d) === i && fs.existsSync(path.join(d, 'browser-profiles.json')));
+const holdWorld = (w) => {
+  try { const ds = storesOf(); if (ds.length) holdBrowserRecords(held, ROOT, ds); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+  if (w && w.closeEnv) try { askDriverDaemon(held, { bin: REAL_AB, env: w.closeEnv, roots: ROOT, what: `${w.tag}'s own session` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+};
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
 // the session bus, the display and every VibeSpace / agent-browser setting of the shell this runs in are never handed on
@@ -70,7 +81,7 @@ const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, '
 const MY_START = (statOf(process.pid) || {}).st;
 // a red, a throw, a signal: this root's processes are ended by identity before the root itself is removed (scratch.mjs's
 // closer runs after every exit listener)
-process.on('exit', () => { try { endMine(); } catch { /* best effort at exit */ } });
+process.on('exit', () => { try { for (const w of Object.values(W)) holdWorld(w); endHeld(held); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 const isAlive = (id) => { if (!id || !Number.isInteger(id.pid) || id.st == null) return false; const s = statOf(id.pid); return !!s && s.st === id.st && s.state !== 'Z' && s.state !== 'X'; };
 const isZombie = (id) => { const s = id ? statOf(id.pid) : null; return !!s && s.st === id.st && s.state === 'Z'; };
@@ -301,7 +312,7 @@ function viewer(w) {
   if (t.unref) t.unref();
 }
 
-const runArm = async (w, setup) => { await setup(w); try { await captureLaunch(w); } catch (e) { w.r.captureThrew = String(e && e.message); } printLaunch(w); await watchArm(w); };
+const runArm = async (w, setup) => { await setup(w); try { await captureLaunch(w); } catch (e) { w.r.captureThrew = String(e && e.message); } holdWorld(w); printLaunch(w); await watchArm(w); };   // B-1279: held while its browser lives
 console.log(`— ONE hub (one keeper, the dialog watch, the routes + the shipped CLI, the live view's bridge, the recorder) on the hidden-window rung, three conversations (view · tap · ctl) and the bare driver side by side; each watch starts at its own verb: no command for ${WATCH_MS / 1000} s (offsets are from that arm's verb); view: a viewer +${VIEW_AT / 1000} s → leaves +${LEAVE_AT / 1000} s; ctl: a viewer +${VIEW_AT / 1000} s to the end`);
 await Promise.all([runArm(W.view, wiredArm), runArm(W.tap, wiredArm), runArm(W.ctl, wiredArm), runArm(W.bare, bareArm)]);
 
@@ -390,37 +401,24 @@ ok(lived(W.bare), `THE BARE DRIVER (bare): no keeper, no wiring, the same pairs 
 for (const w of KARMS.filter((x) => x.gone.daemon)) {
   const t1 = Date.now(); const again = await cli(w.token, ['open', U('/' + w.tag + '-again')], S.pairsToEnv(w.r.pairs || [])); await sleep(5000);
   const rec = recOf(w);
+  holdWorld(w);   // B-1279: the browser the verb launched again, with its children, held while it lives (the stop below ends it)
   console.log(`MEASURE B-346d again [${w.tag}] (not a proof): the next verb ${again.ok ? 'ok' : 'FAILED ' + again.err} in ${again.ms} ms → the keeper ${rec && rec.state} (pid ${rec && rec.pid}); the dialog watch since: ${JSON.stringify(hubJournal.filter((j) => j.src === 'dialog' && j.at >= t1).map((j) => `${j.lvl} ${j.m.slice(0, 200)}`)).slice(0, 2000)}`);
 }
 
-// ── the end: the keeper stops each browser, the bare driver closes its own, then this root's leftovers by identity ──
+// ── the end: the keeper stops each browser, the bare driver closes its own, then what the run HOLDS by identity, then the shared end ──
+for (const w of ARMS) holdWorld(w);   // B-1279: every tree read once more while its parents live, before the stops
 for (const w of KARMS) { try { if (w.profileId) await kk.stop(w.profileId); } catch { /* its daemon is gone already */ } }
 for (const x of [() => trace.shutdown && trace.shutdown(), () => bridge.shutdown && bridge.shutdown(), () => dialogs.shutdown && dialogs.shutdown(), () => kk.shutdown()]) { try { x(); } catch { /* best effort */ } }
 try { srv.close(); } catch { /* closed */ }
 if (W.bare.closeEnv) await ab(['close', '--all'], W.bare.closeEnv, 20000);
 pages.close();
 await sleep(2000); // the stops settle (Chrome's own exit) before the leftovers are counted
-const leftover = endMine();
-console.log(`the end: ${leftover.length} process(es) of this root were still running after the stops and the driver's close (ended by pid + start time): ${JSON.stringify(leftover)}`);
+for (const w of ARMS) holdWorld(w);
+const ended = endHeld(held);
+try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
+const endV = verdict(held);
+console.log(`the end: ${ended.signalled.length} process(es) the run held were still running after the stops and the driver's close (ended by pid + start time, ${ended.hard.length} by the hard signal) — ${endV.line}`);
+ok(endV.standing.length === 0, `THE END's OWN VERDICT (B-1279, 主开发 r8222): ${endV.line}`, endV.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`));
 report();
 
 
-/** This root's processes (cwd, an argv token or HOME / XDG_RUNTIME_DIR / TMPDIR under ROOT; never this process or its
- *  ancestors; born after this process started), each SIGKILLed only while its start time still matches — synchronous,
- *  so it also runs at exit. */
-function endMine() {
-  const skip = new Set(); for (let q = process.pid; q > 1 && !skip.has(q);) { skip.add(q); const s = statOf(q); if (!s) break; q = s.ppid; }
-  const hit = []; let pids = []; try { pids = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number); } catch { return hit; }
-  for (const pid of pids) {
-    if (skip.has(pid)) continue;
-    const s1 = statOf(pid); if (!s1 || s1.st == null || MY_START == null || s1.st < MY_START) continue;
-    let rooted = false;
-    try { rooted = under(fs.readlinkSync(`/proc/${pid}/cwd`), ROOT); } catch { /* not ours to read */ }
-    if (!rooted) try { rooted = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => under(t, ROOT) || t.split('=').slice(1).some((v) => under(v, ROOT))); } catch { /* gone */ }
-    if (!rooted) try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', 'XDG_RUNTIME_DIR', 'TMPDIR'].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1), ROOT)); } catch { /* gone */ }
-    if (!rooted) continue;
-    const s2 = statOf(pid); if (!s2 || s2.st !== s1.st) continue;
-    if (endId({ pid, starttime: s1.st }, 'SIGKILL').ok) hit.push(`${pid}:${s1.st}`); // its start, read again at the signal
-  }
-  return hit;
-}

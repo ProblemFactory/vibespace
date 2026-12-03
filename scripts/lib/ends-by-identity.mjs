@@ -242,6 +242,7 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-mount-daemon-start.mjs',   // B-1279 (1): its stand-in's recorded pids
   'test-browser-resources.mjs',   // B-1279, record 3112 (主开发 r8251 (B) / r8629 / r8720): named by its records and its daemons' own sockets, no environment opened
   'test-browser-ephemeral-life.mjs',   // B-1279 re-formed (3): every kind by the run's own records and trees (keeper records, the driver's answer, children held), its verdict line
+  'test-browser-ephemeral-wired.mjs',   // B-1279 re-formed (4): every kind by the run's own records and trees (the hub keeper's records, the driver's answer, children held), its verdict line
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
