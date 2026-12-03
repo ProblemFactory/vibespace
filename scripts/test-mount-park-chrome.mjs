@@ -11,6 +11,7 @@
 //   ③ the Files window at the parked storage's folder: the door's own sentence
 //   ④ a conversation started in that folder: refused where it was started, the door's sentence and its «Show in Remote»
 //   ⑦ the start doors (主开发 r7317 (6)): a SHELL started in that folder — refused like a conversation, never the bare folder, never $HOME
+//      (⑦b, 主开发 r8163: the toast gone, the window's body keeps its «Show in Remote» beside the sentence)
 //   ⑧ the start doors (r7317 (5)): a STOPPED job planted in that folder, its Start pressed in Background Work — refused at once in the
 //      reader's language, with «Show in Remote»; nothing runs in the bare folder
 //   ⑥ «limited»: its row and words — a PLANT in the page's own answer (no hub reaches «limited» without a real daemon's profile), its
@@ -175,6 +176,12 @@ try {
       await shot(`7-shell-refused.${tag}.png`);
       ok(!!sh && pageSays(sh.body) && !!sh.door && (!WORDS[lang].show || sh.door.includes(WORDS[lang].show)) && fs.readdirSync(FOLDER).join() === 'notes.md',
         `⑦ ${tag}: a SHELL is refused where it was started, like a conversation — the door's sentence (${sh && sh.body}) and «${sh && sh.door}»; nothing opened in the bare folder`);
+      // 主开发 r8163 (the look at ⑦): the toast goes in seconds; the refused window keeps the sentence AND its door, in its body's own slot
+      await evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); return true; })()`);
+      const bodyDoor = await until(`(() => { const b = [...document.querySelectorAll('.empty-hint-door .mount-door-open')].find((x) => x.getClientRects().length > 0); return b ? b.textContent : null; })()`, { timeout: 5000 });
+      await shot(`7b-shell-door.${tag}.png`);
+      ok(typeof bodyDoor === 'string' && (!WORDS[lang].show || bodyDoor.includes(WORDS[lang].show)),
+        `⑦b ${tag}: the toast gone, the refused window still says its sentence with its door «${bodyDoor}» in its body (主开发 r8163)`);
       // 主开发 r7317 (5): a person's press on a JOB whose folder is on it — refused at once, in the reader's language, with the storage's door
       console.log(`⑧ a job's Start pressed in that folder (${tag})`);
       await evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); const s = app.sidebar; if (typeof s._railGo === 'function') s._railGo('jobs'); return true; })()`);

@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { anchored } from './scratch.mjs';
-import { REPO, tick, S, T, DOC, hub, loadHandler, pageOn, loadLifecycle } from './layout-dup-world.mjs';
+import { REPO, tick, S, T, DOC, hub, loadHandler, pageOn, loadLifecycle, made } from './layout-dup-world.mjs';
 
 const { ok, report } = checker();
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -123,6 +123,10 @@ console.log('② the page says what the create waits for, and the watchdog waits
   const instLate = await seamed(SRC, 'late'), instLateR2 = await seamed(anchored(SRC, REPL, '', 'ce65-no-replace'), 'late-r2'), instLateR3 = await seamed(anchored(SRC, REARM, '', 'ce65-no-rearm'), 'late-r3');
   const instDone = await seamed(anchored(SRC, DONE13, FAST, 'done-fast'), 'done'), instDoneR = await seamed(anchored(anchored(SRC, DONE13 + RETIME, DONE13 + ' }', 'ce65-no-retime'), DONE13, FAST, 'done-r-fast'), 'done-r');
   const instDoorR = await seamed(anchored(SRC, DOOR, '', 'ce65-no-door'), 'door-r');
+  // B-edbe's start doors (主开发 r8163, the look at ⑦): a NEW start refused the same way leaves its window with the sentence — its body
+  // keeps the same door in its own slot; the RED cuts that slot in a copy
+  const BODY = "        if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) { const d = document.createElement('div'); d.className = 'empty-hint empty-hint-door';";
+  const instBodyR = await seamed(anchored(SRC, BODY, "        if (false) { const d = document.createElement('div'); d.className = 'empty-hint empty-hint-door';", 'edbe-no-body-door'), 'body-r');
   // ④'s LATE SCENES (each copy's toasts carry its tag, apart from ③'s counts): (a) the watchdog speaks (no frame yet), then the frame
   // (a 1 ms wait) and the hub never answers ⇒ its first words taken away, and the watchdog speaks AGAIN after the new wait; (b) a frame
   // (60 s), the 15 s timer (moved), then the done frame — in a copy whose done deadline is 0.3 s, not 13 s — ⇒ it speaks at the NEW
@@ -130,11 +134,13 @@ console.log('② the page says what the create waits for, and the watchdog waits
   const late = async (inst) => { const { c } = await start(inst, 2); c.o.onTimeout(); await tick(10); fr(c, 1); };
   const done = async (inst) => { const { c } = await start(inst, 4); fr(c, 60000); c.o.onTimeout(); await tick(10); c.cb({ type: 'create-waiting', reqId: c.m.reqId, cwd: c.m.cwd, waitsFor: 'NAS share', done: true }); };
   const door = async (inst) => { const { P, c } = await start(inst, 3), s0 = seamToasts.length, shown = [], looks = []; P.app.sidebar._railShow = (id) => shown.push(id); P.app.sidebar._focusMountRow = (name) => { looks.push(name); return looks.length >= 3; }; c.cb({ type: 'error', reqId: c.m.reqId, code: 'mount_down', cwd: c.m.cwd, waitsFor: 'NAS share', message: 'the folder is on NAS share, which is not mounted right now' }); const t = seamToasts.slice(s0).find((x) => x.o && x.o.type === 'error'); if (t && t.o.action) t.o.action.run(); return { label: t && t.o.action && t.o.action.label, shown, looks }; };
+  const bodyDoor = async (inst) => { const P = page(inst), m0 = made.length, shown = [], looks = []; P.app.sidebar._railShow = (id) => shown.push(id); P.app.sidebar._focusMountRow = (name) => { looks.push(name); return looks.length >= 3; }; P.app.createSession({ cwd: '/srv/nas/proj', name: 'Sh', mode: 'terminal', backend: 'shell' }); await tick(20); const c = P.creates[0]; if (!c) return { made: false, shown, looks }; c.cb({ type: 'error', reqId: c.m.reqId, code: 'mount_down', cwd: c.m.cwd, waitsFor: 'NAS share', message: 'the folder is on NAS share, which is not mounted right now' }); const b = made.slice(m0).find((e) => e.tagName === 'BUTTON' && /\bmount-door-open\b/.test(e.className)); if (b && typeof b.onclick === 'function') b.onclick(); return { made: true, label: b && b.textContent, slot: !!b && !!b.parent && /\bempty-hint-door\b/.test(b.parent.className), shown, looks }; };
   const tB = life().length;
   const g3 = await scene(install, { answer: false, ms: 1 }), g5 = await scene(install, { answer: false, ms: 1, unnamedError: true }), r6 = await scene(installOldSilence, { ms: 1, answer: false, unnamedError: true, close: true });
   const l5 = await scene(install, { ms: 1, answer: false, backend: 'opencode', lost: true }), rl6 = await scene(installOldSilence, { ms: 1, answer: false, backend: 'opencode', lost: true, close: true });
   const r7 = await scene(installEndFirst, { ms: 1, unnamedError: true });
   const dr = await door(instLate), drr = await door(instDoorR);
+  const bd = await bodyDoor(instLate), bdr = await bodyDoor(instBodyR);
   await done(instDone); await done(instDoneR);
   await late(instLate); await late(instLateR2); await late(instLateR3);   // last: the earliest second speech is 2 s after these
   const longs = (tag) => toastsOf(tag).filter((x) => LONG.test(x.m));
@@ -157,6 +163,8 @@ console.log('② the page says what the create waits for, and the watchdog waits
     `the done frame after a moved watchdog: it speaks at the NEW deadline (${D.length}, the copy's 0.3 s + 2 s); RED (no re-time): ${Dr.length} — it waits for the old 60 s + 2 s`);
   ok(SRC.split(DOOR).length === 2 && dr.label === 'Show in Remote' && dr.shown.join() === 'mounts' && dr.looks.length === 3 && dr.looks.every((x) => x === 'NAS share') && !drr.label,
     `the mount_down refusal names its door: «${dr.label}» opens the sidebar through its one show door on ${dr.shown.join()} and asks for the mount's row until the panel has drawn it (${dr.looks.length} asks, then stops); RED (no door): ${drr.label || 'no button'}`);
+  ok(SRC.split(BODY).length === 2 && bd.made && bd.label === 'Show in Remote' && bd.slot && bd.shown.join() === 'mounts' && bd.looks.length === 3 && bd.looks.every((x) => x === 'NAS share') && bdr.made && !bdr.label,
+    `a SHELL's start refused the same way (主开发 r8163): its window keeps the sentence AND the door in its body's own slot — «${bd.label}» opens the sidebar on ${bd.shown.join()} at the mount's row (${bd.looks.length} asks); RED (the slot cut, in a copy): ${bdr.label || 'no button'} once the toast is gone`);
   // the REAL row ask (sidebar-mounts' two methods, run over a stand-in document): the mount's row, else the machine's by the hub's
   // name for it (name, else host, else id), and false while nothing is drawn; RED: a copy without the machine's road
   const FOCUS_A = '    _focusMountRow(name) {', FOCUS_B = '    _showAddHostDialog(hd, from = null) {';

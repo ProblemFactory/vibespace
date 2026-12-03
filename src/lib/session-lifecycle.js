@@ -476,6 +476,9 @@ export function installSessionLifecycle(App, ctx = {}) {
           + (resumeId ? `\n\n${t('Conversation')}: ${resumeId}` : '')
           + (cwd ? `\n${cwd}` : '');
         winInfo.content.appendChild(err);
+        // B-edbe's start doors (主开发 r8163, the look at ⑦): the door a sentence names stays in view where the sentence stays — the toast
+        // goes in seconds, the window keeps the sentence, so its body carries the same «Show in Remote» in its own slot (never in the words)
+        if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) { const d = document.createElement('div'); d.className = 'empty-hint empty-hint-door'; d.style.cssText = 'padding:0 24px 24px'; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-cancel mount-door-open'; b.textContent = t('Show in Remote'); b.onclick = () => this._openMountsAt(msg.waitsFor); d.append(b); winInfo.content.appendChild(d); }
         const label = sessionName || (resumeId ? resumeId.slice(0, 8) : '');
         this.wm.setTitle(winInfo.id, label ? `${t('Create failed')} — ${label}` : t('Create failed'));
         return true;
