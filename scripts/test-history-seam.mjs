@@ -303,7 +303,7 @@ console.log('§9 a short read is never taken for the whole (主开发 r7299 (1);
   };
   const e1 = ends(SMALL);
   ok(e1.threw === 'ESHORTREAD', `a read that ENDS short (the file cut under it): «not read» by name (${e1.threw})`, e1);
-  const REL = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, "const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n", `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'the readers\' small bounds'), "    if (n !== len) throw Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' });\n", '', 'the release\'s one read'), 'lr-uncounted'));
+  const REL = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, "const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n", `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'the readers\' small bounds'), '    try { n = readWholeSync(fd, buf, 0, len, startByte); } catch', '    try { n = fs.readSync(fd, buf, 0, len, startByte); } catch', 'the release\'s one read'), 'lr-uncounted'));
   const er = ends(REL);
   ok(!er.threw && er.recs < total, `RED (the release's single read): half a slab answered as the whole — ${er.recs} of ${total} records, no «not read»`, er);
 }

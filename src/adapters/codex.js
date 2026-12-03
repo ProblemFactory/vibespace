@@ -1645,9 +1645,8 @@ function readJsonlLineRange(fp, startLine, endLine) {
     // 主开发 r7299 (1) (lane lg-store-writes' find, in E1's hunk): A SHORT READ IS NEVER TAKEN FOR THE WHOLE — the release read once and
     // parsed what came back: a transcript cut or rewritten between its line index and this read handed half a slab as the whole. The
     // count is checked; a short one is «not read» (ESHORTREAD — the route answers transcript-unreadable), never a shorter slab
-    let n = 0;
-    while (n < len) { const r = readWholeSync(fd, buf, n, len - n, startByte + n); if (!(r > 0)) break; n += r; }
-    if (n !== len) throw Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' });   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
+    let n;
+    try { n = readWholeSync(fd, buf, 0, len, startByte); } catch (e) { throw e && e.code === 'ESHORTREAD' ? Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' }) : e; }   // r7700 / r7717 / r8702: ONE call of the whole reader (it loops to the ask itself) — a short window is «not read» in the route's code and words
     const text = buf.toString('utf-8', 0, n);
     const records = [];
     let li = s;
