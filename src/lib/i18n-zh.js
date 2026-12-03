@@ -5749,6 +5749,7 @@ export default {
   "Covered by a dialog — not pressed": "被对话框挡住——未点击",   // row B-8b15 (主开发 r8038): a press refused as covered, on its step
   "Covered by another element — not pressed": "被另一个元素挡住——未点击",
   "Not judged whether the target was covered": "未判断目标是否被挡住",
+  "Not judged in time whether the target was covered": "未能及时判断目标是否被挡住",
   "Action": "操作",
   "Page": "页面",
   "Profile": "配置",

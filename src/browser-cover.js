@@ -136,12 +136,14 @@ const STEP_WORDS = Object.freeze({
   dialog: 'Covered by a dialog — not pressed',
   element: 'Covered by another element — not pressed',
   not_judged: 'Not judged whether the target was covered',
+  // r8576 (4): a read that did not end inside its bound (another site's frame that did not reply in time) — the person meets it on the step
+  not_judged_bound: 'Not judged in time whether the target was covered',
 });
 function stepWord(cover) {
   const c = cover && typeof cover === 'object' ? cover : null;
   if (!c || !STATES.includes(c.state)) return '';
   if (c.state === 'covered') return STEP_WORDS[c.role === 'dialog' ? 'dialog' : 'element'];
-  if (c.state === 'not_judged') return STEP_WORDS.not_judged;
+  if (c.state === 'not_judged') return c.why === 'bound' ? STEP_WORDS.not_judged_bound : STEP_WORDS.not_judged;
   return '';
 }
 /** the record a step / an audit carries, bounded and closed (never a page's value) */

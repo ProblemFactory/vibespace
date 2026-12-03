@@ -905,13 +905,18 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
     console.log(`  · ⑩ ${scene}: ${JSON.stringify(row)}`);
   }
   const NS10 = Object.keys(WANT).length;
-  ok(gateOf(n10.ok) && rows10.length === NS10 && rows10.every((r) => r.got === r.want), `⑩ the ${NS10} scenes on the real driver: every covered one refused BY NAME by the hub before the driver ran (nothing pressed); the free target, the pointer-events:none layer, a CSS-zoomed page and a slotted component button inside the site's own dialog pressed; another site's frame holding the target pressed; the scrolled pages and a target half below the fold NOT JUDGED (r8201: until measured) (${rows10.filter((r) => r.got === r.want).length} of ${NS10})`, rows10.filter((r) => r.got !== r.want));
+  // r8576 (3): the two scenes whose target sits in ANOTHER SITE's frame are named by the coordinator «cannot always be judged in time»:
+  // each accepts its judged verdict OR «not judged (bound)» (the press then runs: the law's own fallback); any other scene ending on its
+  // bound stays a red of its own (below)
+  const IN_TIME_NOT = ['oopUnder', 'scrollFrameOop'];
+  const inTimeOk = (r) => r.got === r.want || (IN_TIME_NOT.includes(r.scene) && !!r.read && r.read.bound === true && r.read.state === 'not_judged' && !r.cli.refused);
+  ok(gateOf(n10.ok) && rows10.length === NS10 && rows10.every(inTimeOk), `⑩ the ${NS10} scenes on the real driver: every covered one refused BY NAME by the hub before the driver ran (nothing pressed); the free target, the pointer-events:none layer, a CSS-zoomed page and a slotted component button inside the site's own dialog pressed; another site's frame holding the target pressed; the scrolled pages and a target half below the fold NOT JUDGED (r8201: until measured); another site's frame under the top dialog refused WHEN its frame replies in time (r8576) (${rows10.filter(inTimeOk).length} of ${NS10})`, rows10.filter((r) => !inTimeOk(r)));
   const meas10 = rows10.filter((r) => r.measure).map((r) => ({ scene: r.scene, outcome: r.outcome, ...r.measure }));
   console.log(`  · ⑩ r8201 (1) THE MEASURE of the node-at-a-location call on scrolled / zoomed pages: ${JSON.stringify(meas10)}`);
   console.log(`  · ⑩ r8201 (3) THE MEASURE of a target half below the fold under a bottom bar: ${JSON.stringify(rows10.filter((r) => r.scene === 'halfFold').map((r) => ({ outcome: r.outcome, landed: r.landed, cli: r.cli })))}`);
   ok(meas10.length >= 4 && meas10.every((m) => m.atViewportPoint && m.atDocumentPoint), `⑩ r8201 (1): the scrolled and zoomed scenes measured both points (${meas10.length}) — the line quotes which one names the target`, meas10);
   const holes10 = rows10.filter((r) => ['xframeTarget', 'pseudoCover', 'oopUnder'].includes(r.scene));
-  ok(holes10.length === 3 && holes10.every((r) => r.got === 'covered' && r.cli.refused && r.read && r.read.state === 'covered'), '⑩ THE THREE HOLES the driver said «Done» over (a same-site frame\'s target under the top dialog: landed on the dialog; another site\'s: through the dialog; a body::after backdrop: on the body) are refused BY NAME, nothing pressed', holes10);
+  ok(holes10.length === 3 && holes10.every((r) => (r.got === 'covered' && r.cli.refused && r.read && r.read.state === 'covered') || (r.scene === 'oopUnder' && inTimeOk(r))), '⑩ THE THREE HOLES the driver said «Done» over (a same-site frame\'s target under the top dialog: landed on the dialog; another site\'s: through the dialog; a body::after backdrop: on the body) are refused BY NAME, nothing pressed — the hole of another site\'s frame under the top dialog WHEN its frame replies in time (r8576: else «not judged (bound)», the press runs)', holes10);
   const oop10 = rows10.find((r) => r.scene === 'oopFree');
   ok(!!oop10 && !!oop10.read && oop10.read.state === 'not_judged' && oop10.got === 'pressed', '⑩ another site\'s frame holding the target, nothing over it: «not judged» (the top page cannot see inside), the driver runs and the press lands', oop10);
   // r8527: a read that ENDED ON ITS BOUND is said as that, apart — never the slow end of a healthy read; each with the asks it made
@@ -921,10 +926,14 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
   const mid10 = ms10.length ? ms10[Math.floor(ms10.length / 2)] : null, slow10 = ms10.length ? ms10[ms10.length - 1] : null;
   ok(ms10.length + bound10.length >= rows10.length - 1 && slow10 !== null && slow10 <= 600, `⑩ r7995 (6) THE COST: the read over the ${ms10.length} scenes it ended by a fact — the middle ${mid10} ms, the slow end ${slow10} ms, its bound 600 ms; ended ON the bound (said apart): ${bound10.length ? bound10.join(', ') : 'none'}`, { ms10, bound10 });
   // r8535 (2): a read that ends ON its bound is said apart AND is a red line of its own — unless the coordinator has named that scene
-  // «cannot be judged in time» (none named)
-  const IN_TIME_NOT = [];
-  if (!bound10.length) ok(true, '⑩ r8535 (2): no scene ended ON its bound');
-  for (const sc10 of bound10) ok(IN_TIME_NOT.includes(sc10), `⑩ r8535 (2): ${sc10} ended ON its bound (its read not judged in time) — a red of its own unless named «cannot be judged in time»`, rows10.find((r) => r.scene === sc10));
+  // (r8576: the two scenes of another site's frame, IN_TIME_NOT above): each of those says which it was THIS run, with its milliseconds
+  for (const sc10 of IN_TIME_NOT) {
+    const r = rows10.find((x) => x.scene === sc10);
+    ok(!!r && !!r.read && inTimeOk(r), `⑩ r8576 (3): ${sc10} (named «cannot always be judged in time»): ${r && r.read ? (r.read.bound ? 'NOT JUDGED (bound) — the press ran' : `judged ${r.read.state} — ${r.outcome}`) + ` in ${r.read.ms} ms this run` : 'no read'}`, r);
+  }
+  const boundOther10 = bound10.filter((x) => !IN_TIME_NOT.includes(x));
+  if (!boundOther10.length) ok(true, '⑩ r8535 (2): no other scene ended ON its bound');
+  for (const sc10 of boundOther10) ok(false, `⑩ r8535 (2): ${sc10} ended ON its bound (its read not judged in time) — a red of its own (not named «cannot always be judged in time»)`, rows10.find((r) => r.scene === sc10));
   // r8212 (a) + (b): THE MATRIX, the judge as a MEASURE — every generated scene pressed TWICE: through the hub's door, and by a CLI copy
   // with NO guard (the driver's own press; the inner button reports its own click from inside its root: the ground truth). THE LAW: the
   // hub refuses ONLY where the unguarded press does NOT land on the target. RED: any scene where it landed and the hub refused. PRINTED,

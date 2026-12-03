@@ -2048,11 +2048,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       } else if (CV.pendingFresh({ slot: s, epoch0: ep0, epoch1: ep1, navSeqAtNote: s && s.navSeqs && s.navSeqs.has(e.targetId) ? s.navSeqs.get(e.targetId) : null, navSeq: e.navSeq })) specs = s.specs;
       else return out({});
       entry = refs ? ((refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null) : null;
+      let ranOut = false; // r8576: the resolution's OWN socket ran out of the read's time (its deadline is what is left of the bound)
       if (!entry && specs && specs.has(key)) {
         const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
         entry = rr && rr.ok && rr.entry ? rr.entry : null;
+        ranOut = !!(rr && rr.reason === 'ax_timeout');
       }
-      if (!entry) return out({ timedOut: now() - t0 > boundMs });
+      if (!entry) return out({ timedOut: ranOut || now() - t0 > boundMs }); // «bound» by that fact, never by a millisecond's comparison
     } else if (!word.startsWith('-')) selector = word;
     else return out({});
     const left = boundMs - (now() - t0);
@@ -2061,7 +2063,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!sess || !sess.ok) return out({ timedOut: !!(sess && sess.timedOut) });
     let facts = await require('./browser-cover-read.js').readCover({ send: sess.send, attach: sess.attachTarget, topFrameId: e.targetId, entry, selector, deadline: t0 + boundMs, now, worlds: worldsOf(e), close: sess.close });
     if (tabEpochOf(pid, t.browserKey).seq !== ep0) return out({}); // a tab mover came during the read: what it read may not be the driver's tab
-    if (now() - t0 > boundMs) facts = { ...facts, timedOut: true };
+    if (now() - t0 > boundMs || (typeof sess.isTimedOut === 'function' && sess.isTimedOut())) facts = { ...facts, timedOut: true }; // r8576: the read's own socket ran out (its deadline IS the bound): said «bound» by that fact
     return out(facts);
   }
   /** `screenshot` while a loop stands: `Page.captureScreenshot` on the looping tab through this socket, bounded (measured:

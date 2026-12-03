@@ -5748,6 +5748,7 @@ export default {
   "Covered by a dialog — not pressed": "ダイアログに覆われています — 押していません",   // row B-8b15 (主开発 r8038): a press refused as covered, on its step
   "Covered by another element — not pressed": "別の要素に覆われています — 押していません",
   "Not judged whether the target was covered": "対象が覆われているかは判断していません",
+  "Not judged in time whether the target was covered": "対象が覆われているかを時間内に判断できませんでした",
   "Action": "操作",
   "Page": "ページ",
   "Profile": "プロファイル",

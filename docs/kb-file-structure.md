@@ -17641,6 +17641,13 @@ The Design window replaced the Claude CLI's /design kit, and `data/design-kit/<c
   - r8552: the ledger's state lives OFF the socket object, in a WeakMap of its own keyed by the socket. test-session-schema (run by the build) reads every `x._field =` write in src as a conversation's record field: row 2380's build was red on three fields written on the socket.
   - Box ⑩ prints each scene's asks. Its cost leg says a read that ended on its bound APART (by scene), never as the slow end of a healthy read. r8535 (2): each such scene is ALSO a red line of its own, unless the coordinator has named it «cannot be judged in time».
   - test-browser-cover ④b runs the ledger over a stand-in socket and pins both hand-overs.
+- **ANOTHER SITE's FRAME IN TIME (r8576, the coordinator's ruling):**
+  - Row 2375 ran two scenes to the bound; row 2384, at the same product, judged both in time. The bound is a matter of time, not of the scene.
+  - THE HOLE OF ANOTHER SITE's FRAME UNDER THE TOP PAGE's DIALOG IS REFUSED WHEN ITS FRAME REPLIES IN TIME. A read that does not end inside its bound is «not judged», and the press runs: the law's own fallback. The bound is not raised.
+  - The step says so in its own words: «Not judged in time whether the target was covered» (STEP_WORDS.not_judged_bound, en / zh / ja).
+  - The bound is said by the read's own socket running out (the ref resolution's «ax_timeout», the read's `isTimedOut`), never by comparing a millisecond.
+  - test-browser-cover ④c places the hang: the stand-in's frame holds its AX query past a 200 ms bound ⇒ «not judged (bound)», and the asks line names «Accessibility.queryAXTree on frame NO ANSWER». RED: a copy of the read that outwaits its bound reads the hang as «covered».
+  - Box ⑩ names oopUnder and scrollFrameOop «cannot always be judged in time». Each accepts its judged verdict OR «not judged (bound)», and its line says which with its milliseconds. Any other scene that ends on its bound stays a red of its own.
 - **NOT MEASURED:** whether the DRIVER itself drops its frame scope at a navigation. The hub ends its mark there (the safe side for the hub's own read); a driver that kept its scope would press inside the old frame's place, which the hub then judges in the top document.
 
 ### src/browser-windows.js — PURE A WINDOW PER HOLDER (lane browser-windows, 2026-10-01, NEW)

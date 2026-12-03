@@ -263,6 +263,77 @@ console.log('— ④b r8527: THE READ\'s OWN ASK LEDGER (row 2375: two scenes en
     '④b …and coverAt hands the ledger\'s socket to BOTH of the read\'s short sockets (the ref\'s resolution and the read), and says the asks of a read that could not judge BEFORE its read line (the box suite takes the last line as the read)', { n: (coverBody.match(/WebSocketImpl: ledger\.WS,/g) || []).length });
 }
 
+console.log('— ④c r8576: THE FALLBACK BY A PLACED HANG — another site\'s frame holds its ask past the bound ⇒ «not judged (bound)», the hub\'s asks line names that ask and where it went, the press is not refused');
+{
+  const http = require('node:http');
+  const { WebSocketServer } = require('ws');
+  const D = require('../src/server/browser-dialogs.js');
+  const PID = 'bp-a00008b1', BK = 'bk-00008b15', tgt = { profileId: PID, browserKey: BK };
+  // THE STAND-IN BROWSER on the loopback: the tab T1 holds a frame of ANOTHER SITE (F1, a process of its own: not in the tab's frame tree,
+  // a target whose parent is T1) under the top page's dialog. THE PLACED HANG: the frame's AX query answers only after HOLD_MS (row 2375:
+  // oopUnder and scrollFrameOop ran to the bound); every other ask answers at once, in the real shapes
+  const HOLD_MS = 600;
+  const standIn = () => {
+    const sessions = new Map(), timers = new Set(); let n = 0;
+    const wss = new WebSocketServer({ noServer: true });
+    const srv = http.createServer((q, r) => { r.statusCode = 404; r.end(); });
+    srv.on('upgrade', (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => wss.emit('connection', ws)));
+    wss.on('connection', (ws) => ws.on('message', (d) => {
+      const m = JSON.parse(String(d)), p = m.params || {}, tid = m.sessionId ? sessions.get(m.sessionId) || '' : '';
+      const reply = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify({ id: m.id, ...o, ...(m.sessionId ? { sessionId: m.sessionId } : {}) })); };
+      switch (m.method) {
+        case 'Target.getTargets': return reply({ result: { targetInfos: [{ targetId: 'T1', type: 'page', url: 'https://top.example/', title: 'top', attached: false }, { targetId: 'F1', type: 'iframe', parentFrameId: 'T1', url: 'https://idp.example.net/f', title: '', attached: false }] } });
+        case 'Target.attachToTarget': { const sid = `S-${p.targetId}-${++n}`; sessions.set(sid, String(p.targetId)); return reply({ result: { sessionId: sid } }); }
+        case 'Page.getFrameTree': return reply({ result: { frameTree: { frame: { id: tid, loaderId: 'L-' + tid, url: tid === 'F1' ? 'https://idp.example.net/f' : 'https://top.example/' } } } });
+        case 'Page.createIsolatedWorld': return reply({ result: { executionContextId: tid === 'F1' ? 9 : 5 } });
+        case 'Runtime.evaluate': return reply({ result: { result: { type: 'object', objectId: 'doc-' + tid } } });
+        case 'Accessibility.queryAXTree': {
+          if (tid !== 'F1') return reply({ result: { nodes: [] } });
+          const tm = setTimeout(() => { timers.delete(tm); reply({ result: { nodes: [{ backendDOMNodeId: 77, role: { value: 'button' }, name: { value: 'Target' } }] } }); }, HOLD_MS);
+          timers.add(tm); return undefined;
+        }
+        case 'Page.getLayoutMetrics': return reply({ result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } });
+        case 'DOM.resolveNode': return reply({ result: { object: { objectId: 'o-' + p.backendNodeId } } });
+        case 'Runtime.callFunctionOn': return reply({ result: { result: { value: p.functionDeclaration === CR.RECT_FN ? { x: 100, y: 100, w: 120, h: 50, vw: 400, vh: 300 } : p.functionDeclaration === CV.COVER_WALK_FN ? { inside: false, label: false, dialog: true, owner: true } : null } } });
+        case 'DOM.getFrameOwner': return reply({ result: { backendNodeId: 60 } });
+        case 'DOM.getBoxModel': return reply({ result: { model: { content: [45, 61, 445, 61, 445, 361, 45, 361] } } });
+        case 'DOM.getNodeForLocation': return reply({ result: { backendNodeId: 70, frameId: 'T1' } });   // the top page's own dialog over the frame
+        case 'DOM.describeNode': return reply({ result: { node: { nodeName: 'DIV', backendNodeId: p.backendNodeId } } });
+        default: return reply({ result: {} });
+      }
+    }));
+    return {
+      async listen() { await new Promise((r) => srv.listen(0, '127.0.0.1', r)); this.url = `ws://127.0.0.1:${srv.address().port}/devtools/browser/stand-in`; return this; },
+      async close() { for (const tm of timers) clearTimeout(tm); for (const c of wss.clients) c.terminate(); await new Promise((r) => srv.close(() => r())); },
+    };
+  };
+  // the REAL watch, the REAL read and its two short sockets over the stand-in; a press by the snapshot's ref, its bound 200 ms
+  const press = async (Dm) => {
+    const ch = await standIn().listen();
+    const lines = [];
+    const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn() { }, error() { }, log: (x) => lines.push(String(x)) } });
+    try {
+      const armed = await dl.arm(PID);
+      dl.noteActiveTab(tgt, 'T1');
+      const noted = await dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: 'Target', nth: 0 }] });
+      const rec = await dl.coverAt(tgt, { argv: ['click', '@e1'], boundMs: 200 });
+      const cov = lines.filter((l) => l.startsWith('[browser-cover]'));
+      return { armed: !!(armed && armed.ok), pending: !!(noted && noted.pending), rec, asks: cov.find((l) => l.includes("the read's asks — ")) || null, read: cov.filter((l) => / — read in \d+ ms/.test(l)).pop() || null };
+    } finally { dl.shutdown(); await ch.close(); }
+  };
+  const real = await press(D);
+  // RED: a copy of the read that OUTWAITS its bound (twenty times it) — the frame replies, and the hang is read as «covered»
+  const dsrcH = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+  const DH = mutantCopies('browser-cover-hang', REPO).load('src/server/browser-dialogs.js', anchored(dsrcH, '  async function coverAt(t, { argv = [], boundMs = coverReadMs } = {}) {', '  async function coverAt(t, { argv = [], boundMs: askedMs = coverReadMs } = {}) { const boundMs = askedMs * 20;', 'a read that outwaits its bound'), 'read-outwaits-bound');
+  const red = await press(DH);
+  ok(real.armed && real.pending && !!real.rec && real.rec.state === 'not_judged' && real.rec.why === 'bound' && /\d+:Accessibility\.queryAXTree on frame NO ANSWER \(out \d+ ms\)/.test(String(real.asks)) && /: not_judged \(bound\) — read in \d+ ms \(the tab by the hub's own record\)$/.test(String(real.read))
+    && red.armed && !!red.rec && red.rec.state === 'covered' && red.rec.role === 'dialog',
+    '④c r8576 (2): another site\'s frame holds its AX query past the read\'s bound ⇒ «not judged (bound)» (the press is NOT refused: the driver runs as today), and the hub\'s asks line names the ask that did not come back and where it went («Accessibility.queryAXTree on frame NO ANSWER»). RED: a read that outwaits its bound reads the hang as «covered» (the frame replied late; the press would wait, then be refused)',
+    { real: { rec: real.rec, asks: real.asks, read: real.read }, red: { rec: red.rec } });
+  ok(CV.stepWord({ state: 'not_judged', why: 'bound' }) === 'Not judged in time whether the target was covered' && CV.stepWord({ state: 'not_judged', why: 'unresolved' }) === 'Not judged whether the target was covered',
+    '④c r8576 (4): the step says a read that did not end inside its bound in its own words («Not judged in time …»), apart from any other doubt');
+}
+
 console.log('— ⑤ THE FAST TWIN of the box matrix (r8212 (c)): the generated scenes over stand-ins, the expected column COPIED from the box row');
 {
   const { coverScenes } = await import('./fixtures/cover-matrix.mjs');
