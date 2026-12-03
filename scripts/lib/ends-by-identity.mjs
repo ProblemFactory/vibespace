@@ -247,6 +247,7 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-browser-share.mjs',   // B-1279 re-formed (6): every kind by the run's own facts (the keepers' records, each lease's daemon by the driver's answer, children held), its verdict line
   'test-browser-dialog-chrome.mjs',   // B-1279 re-formed (7): every kind by the run's own facts (each world's keeper records, each lease's daemon by the driver's answer, children held), its verdict line
   'test-tailnet-reach-chrome.mjs',   // B-1279 re-formed (8): every kind by the run's own facts (its Chromes by handle with their children, the leg's daemon by the driver's answer with its tree), its verdict line
+  'test-browser-live-fit.mjs',   // B-1279 re-formed (9): every kind by the run's own facts (the hub's tree, its keeper's records and session metas, the client's tree), its verdict line
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
