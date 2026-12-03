@@ -2187,16 +2187,56 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  the log is the very one it was taken from: the same inode and device, the same size (nothing appended, nothing cut), a newline
    *  right before the offset, and the line AT the offset the boundary record itself (its time and its id). Any other log — rewritten,
    *  torn, grown since — is read BY TIME from its end, exactly as readTailAsync reads it (the same windows, the same stop rule): a page
-   *  is never read from a stale offset. → { records, cursor, road: 'cursor' | 'time', whole } (`stale` when a rename landed meanwhile) */
+   *  is never read from a stale offset. 主开发 r8767 THE ORDER LAW: the cursor's page is the time road's page ONLY on a log filed in the
+   *  store's strict order — and the store appends in arrival order, never sorting (a thread's replies with old instants land at the END,
+   *  a poll files an older record after a newer one, a vendor's instants are skewed) — so the cursor is trusted only on a log PROVEN in
+   *  order (provenOrdered: one read of the log whole, kept for the file as it stands); on any other log every page goes by time (the
+   *  release's cost, said once for that file). The file's numbers are compared as TEXT (a BigInt stat: an inode past 2^53 is never
+   *  rounded). → { records, cursor, road: 'cursor' | 'time' } (`stale` when a rename landed meanwhile) */
   const KEEP_CURSOR_WINDOW = 256 * 1024;   // r8656 (1): the cursor road's window — a page of 200 records is far under it
+  /** 主开发 r8767: THE ORDER PROOF — is the log, as it stands, filed in the store's strict order ((at, vendorId) rising from each line to
+   *  the next)? Read ONCE whole through the page's own handle (off the loop, a yield between windows; a line that does not parse is
+   *  passed by, as every reader passes it by), and kept for the file as it stands: its inode, device, size and modified time — any write
+   *  moves one of them. ONE entry a conversation, dropped with its count (forgetCount / forgetCounts). A log not in order is SAID once
+   *  for that file: its pages go by time. key → { id, ordered } */
+  const keepOrder = new Map();
+  async function provenOrdered(adapterId, convId, fh, st) {
+    const key = `${adapterId}/${convId}`, id = `${st.ino}:${st.dev}:${st.size}:${st.mtime}`;
+    const k = keepOrder.get(key);
+    if (k && k.id === id) return k.ordered;
+    let ordered = true, prev = null, pos = 0, carry = Buffer.alloc(0);
+    while (ordered && pos < st.size) {
+      const n = Math.min(TAIL_BYTES, st.size - pos);
+      const buf = Buffer.allocUnsafe(n);
+      await readExactly(fh, buf, n, pos);   // within the size it stood at: a shorter read is a log cut under the handle (R4)
+      pos += n;
+      let chunk = carry.length ? Buffer.concat([carry, buf]) : buf;
+      if (pos < st.size) {
+        const nl = chunk.lastIndexOf(0x0a);
+        carry = nl < 0 ? chunk : chunk.subarray(nl + 1);
+        chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(0, nl);
+      } else carry = Buffer.alloc(0);
+      for (const line of chunk.toString('utf-8').split('\n')) {
+        if (!line) continue;
+        let r; try { r = JSON.parse(line); } catch { continue; }
+        if (prev && cmpRecord(prev, r) >= 0) { ordered = false; break; }
+        prev = r;
+      }
+      if (ordered && pos < st.size) await pageTurn();
+    }
+    keepOrder.set(key, { id, ordered });
+    if (!ordered) warn(`[channels] ${key}: the keep pass reads this log's pages by time — it is not filed in order (a record filed after a later one; ${st.size} bytes): the cursor's gain does not cover it`);
+    return ordered;
+  }
   async function readKeepPageAsync(adapterId, convId, { limit = 200, before = null, beforeId = null, cursor = null, windowBytes = TAIL_BYTES } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
     let fh;
-    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], cursor: null, road: 'time', whole: true }; throw e; }
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], cursor: null, road: 'time' }; throw e; }
     try {
-      const st = await fh.stat();
+      const sb = await fh.stat({ bigint: true });   // r8767: the file's numbers whole — an inode past 2^53 is compared as text, never rounded
+      const st = { size: Number(sb.size), ino: String(sb.ino), dev: String(sb.dev), mtime: String(sb.mtimeNs) };
       let end = st.size, road = 'time';
       const c = cursor && typeof cursor === 'object' ? cursor : null;
       if (c && before !== null && Number.isInteger(c.off) && c.off >= 0 && c.off < st.size && c.ino === st.ino && c.dev === st.dev && c.size === st.size) {
@@ -2208,6 +2248,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         let r0 = null;
         if ((lead === 0 || h[0] === 0x0a) && nl >= 0) { try { r0 = JSON.parse(h.toString('utf-8', lead, nl)); } catch { r0 = null; } }
         if (r0 && Number(r0.at) === Number(before) && String(r0.vendorId == null ? '' : r0.vendorId) === String(beforeId == null ? '' : beforeId)) { end = c.off; road = 'cursor'; }
+        if (road === 'cursor' && !(await provenOrdered(adapterId, convId, fh, st))) { end = st.size; road = 'time'; }   // r8767: the order law — a log not proven in order is paged by time
       }
       const hits = [];
       let carry = Buffer.alloc(0);
@@ -2241,11 +2282,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         end = start;
       }
       const stale = !(await sameFile(fh, fp));
-      if (stale) return { records: [], cursor: null, road, whole: false, stale: true };
+      if (stale) return { records: [], cursor: null, road, stale: true };
       hits.sort((x, y) => cmpRecord(x.r, y.r));
       const tp = hits.slice(-want);
       const oldest = tp[0];
-      return { records: coldRecords(tp.map((x) => x.r)), cursor: oldest ? { off: oldest.so, ino: st.ino, dev: st.dev, size: st.size } : null, road, whole: end <= 0 };
+      return { records: coldRecords(tp.map((x) => x.r)), cursor: oldest ? { off: oldest.so, ino: st.ino, dev: st.dev, size: st.size } : null, road };
     } finally { try { await fh.close(); } catch (e) { warn(`[channels] ${adapterId}/${convId}: the keep page's log could not be closed (${(e && e.code) || 'error'})`); } }   // a read handle: said, never under an empty catch
   }
   /** r8656 (1): the keep page from the file that stands — at most two reads (as readTailSettled); a log replaced under both throws
@@ -2264,8 +2305,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  truncate-back) is counted again once. key → {ino, size, nl, tail} */
   const lineCounts = new Map();   // row B-5ab4 unit 2b (主开发 r6700): ONE entry a conversation that exists — dropped at every write that is not an append (a trim, a prepend, a rewrite, a fold) and with its account — a reaction's side line
   // (kind 'side': the side file alone) leaves the message log and its count as they are (row B-5ab4 unit 2b cure, 主开发 r6814)
-  function forgetCount(adapterId, convId) { lineCounts.delete(`${adapterId}/${convId}`); }
-  function forgetCounts(adapterId) { for (const k of [...lineCounts.keys()]) if (k.startsWith(`${adapterId}/`)) lineCounts.delete(k); }
+  function forgetCount(adapterId, convId) { lineCounts.delete(`${adapterId}/${convId}`); keepOrder.delete(`${adapterId}/${convId}`); }   // r8767: the order proof with it
+  function forgetCounts(adapterId) { for (const k of [...lineCounts.keys()]) if (k.startsWith(`${adapterId}/`)) lineCounts.delete(k); for (const k of [...keepOrder.keys()]) if (k.startsWith(`${adapterId}/`)) keepOrder.delete(k); }
   const pageTurn = () => new Promise((r) => setImmediate(r));   // a yield between the count's windows (its own name: unit 2a's nextTurn lives in the same scope)
   const COUNT_TAIL = 64;
   const logChanged = () => Object.assign(new Error('the message log changed while it was read — read it again'), { code: 'ECHANGED' });

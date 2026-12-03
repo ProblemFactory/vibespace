@@ -70,9 +70,10 @@ const pair = (x) => ({ at: x.at, key: x.key });
 function startPlace(start) { const s = num(start); return { v: PLACE_V, start: s, ceil: { at: s, key: HIGH }, phase: 'main', main: null, tail: null, msg: null }; }
 
 /** A kept place, or null when it is not one this pager wrote (the caller starts the pass again: nothing is lost by a start). */
-/** 主开发 r8656 (1): a byte cursor kept on the message boundary — { off, ino, dev, size }, all whole numbers; anything else is dropped (the
- *  next page is read by time) */
-const offOk = (o) => !!o && typeof o === 'object' && [o.off, o.ino, o.dev, o.size].every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) && o.off < o.size;
+/** 主开发 r8656 (1): a byte cursor kept on the message boundary — { off, ino, dev, size }: the offset and the size whole numbers, the
+ *  file's inode and device as TEXT of digits (r8767: a number past 2^53 kept whole, never every cursor dropped); anything else is
+ *  dropped (the next page is read by time) */
+const offOk = (o) => !!o && typeof o === 'object' && [o.off, o.size].every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) && o.off < o.size && [o.ino, o.dev].every((v) => typeof v === 'string' && /^\d{1,40}$/.test(v));
 function placeRead(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== PLACE_V) return null;
   if (typeof raw.start !== 'number' || !Number.isFinite(raw.start) || !pairOk(raw.ceil)) return null;

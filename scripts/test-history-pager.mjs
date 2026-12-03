@@ -40,6 +40,11 @@
 //      («unread», its cause and count); the pass goes on and hands every other record once. RED: no pass-by (the pass stands for ever)
 //   ⑲ 主开发 r8656 (1): THE DEEP PAGE — the keep page by its byte cursor hands the read by time's records at about N parses (by time
 //      ≥ 10 × N); a rewritten, torn or grown log is read by time. RED: the cursor trusted without its checks (a stale offset)
+//   ⑳ 主开发 r8767: THE ORDER LAW — on ANY order of the file the cursor's pass hands exactly what the read by time hands, each record
+//      once (a log not proven in order is paged by time): the round's two scenes (a record filed after a later one; replies with old
+//      instants at the log's end) and an inode past 2^53 (kept as text). THE TABLE THAT WALKS (every order of six records × pages of
+//      1–3, the thread-tail and skewed-instant shapes at 3 000 records) is the heavy twin's: scripts/test-history-pager-orders.mjs
+//      (HISTORY_PAGER_ORDERS=1). RED: today's cursor (no proof of order; the inode as a number)
 // Per-pid scratch (scripts/scratch.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,6 +62,7 @@ const CS = require(path.join(REPO, 'src/channel-store.js'));
 const PFILE = path.join(REPO, 'src/server/channels-history-pager.js');
 const PSRC = fs.readFileSync(PFILE, 'utf8');
 const HP = require(PFILE);
+const ORDERS = process.env.HISTORY_PAGER_ORDERS === '1';   // ⑳'s table that walks: the heavy twin's (scripts/test-history-pager-orders.mjs)
 const quiet = { log() { }, warn() { }, error() { } };
 const T = 1.9e12, A = 'acct-hp', HIGH = '\uffff';
 const stores = [];
@@ -539,8 +545,8 @@ sec('⑲ THE DEEP PAGE (主开发 r8656 (1)): the keep page by its byte cursor �
   const byCur = await deepPass(S9), byTimeRun = await deepPass(S9, { byTime: true });
   ok(byCur.done && byTimeRun.done && JSON.stringify(byCur.got) === JSON.stringify(byTimeRun.got) && JSON.stringify([...byCur.got].sort()) === JSON.stringify(ALL9),
     'the cursor\'s pass hands EXACTLY the read by time\'s records, in its order — every stored record once', { cur: byCur.got.length, time: byTimeRun.got.length });
-  ok(byCur.roads.filter((x) => x === 'cursor').length >= Math.floor(N9 / P9) - 2 && byCur.parsed <= 3 * N9 && byTimeRun.parsed >= 10 * N9,
-    `THE COST: ${N9} records in pages of ${P9} — by its cursor ${byCur.parsed} records parsed (its first page has no cursor: one window by time, here the whole log) (${(byCur.parsed / N9).toFixed(2)} × N), by time from the end ${byTimeRun.parsed} (${(byTimeRun.parsed / N9).toFixed(1)} × N)`, { cursorPages: byCur.roads.filter((x) => x === 'cursor').length, pages: byCur.roads.length });
+  ok(byCur.roads.filter((x) => x === 'cursor').length >= Math.floor(N9 / P9) - 2 && byCur.parsed <= 4 * N9 && byTimeRun.parsed >= 10 * N9,
+    `THE COST: ${N9} records in pages of ${P9} — by its cursor ${byCur.parsed} records parsed (its first page has no cursor: one window by time, here the whole log; r8767: the order proof one read of it whole) (${(byCur.parsed / N9).toFixed(2)} × N), by time from the end ${byTimeRun.parsed} (${(byTimeRun.parsed / N9).toFixed(1)} × N)`, { cursorPages: byCur.roads.filter((x) => x === 'cursor').length, pages: byCur.roads.length });
   // (b) A REWRITTEN LOG (an older record prepended through a new file: its inode and every offset move) after the fifth page: the next
   // page is read BY TIME, and the pass still hands every record once, the prepended one with them
   const first = { vendorId: 'n_first', at: T - 5, text: 't n_first', author: { id: 'p1', name: 'P' } };
@@ -566,6 +572,107 @@ sec('⑲ THE DEEP PAGE (主开发 r8656 (1)): the keep page by its byte cursor �
   const grow = (st, step) => { if (step !== 5) return; st.appendRecords(A, 'deep', [{ vendorId: 'n_late', at: T + N9 + 10, text: 't n_late', author: { id: 'p1', name: 'P' } }]); };
   const gr = await deepPass(await deepStore(CS, 'grown'), { edit: grow });
   ok(gr.done && gr.roads[5] === 'time' && ALL9.every((x) => gr.got.includes(x)) && new Set(gr.got).size === gr.got.length, 'a log GROWN since the cursor was taken (a record appended): its next page is read by time, every record before it handed once', { road6: gr.roads[5], got: gr.got.length });
+}
+
+sec('⑳ THE ORDER LAW (主开发 r8767): on ANY order of the file the cursor\'s pass hands exactly what the read by time hands, each record once — a log not proven in order is paged by time; the file\'s numbers kept as text');
+{
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const SSRC20 = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+  const M20 = mutantCopies('history-pager-order', REPO);
+  // TODAY's CURSOR (d12e7cfaa, the round's must): trusted on a log never proven in order
+  let CSN = null;
+  try { CSN = M20.load('src/channel-store.js', anchored(SSRC20, "        if (road === 'cursor' && !(await provenOrdered(adapterId, convId, fh, st))) { end = st.size; road = 'time'; }", '        { }', 'the cursor trusted with no proof of order'), 'order-unproven'); } catch (e) { ok(false, `ANCHOR of the red control «no proof of order»: ${e.message}`); }
+  let n20 = 0;
+  /** a store of the module given, its conversations planted IN THE FILE ORDER given (the store's own append — it never sorts) */
+  const orderStore = async (CSmod, convs) => { const st = CSmod.createChannelStore({ dir: path.join(ROOT, `order-${++n20}`), log: quiet }); stores.push(st); await plant(st, convs); return st; };
+  /** one pass over the account: by the keep page's cursor, or BY TIME (a store that has no keep page) → the handed ids in order, by conversation too */
+  const orderPass = async (st, { byTime = false, page = 2, hp = HP } = {}) => {
+    const roads = [];
+    const cold = hp.coldPageOf(byTime ? { readTailSettled: (...a) => st.readTailSettled(...a) } : st);
+    const pager = hp.createHistoryPager({ index: st.index, pageOf: async (a, c, o) => { const r = await cold(a, c, o); roads.push(r.road || 'time'); return r; }, page });
+    const r = await pass(pager, {}, { place: hp.startPlace(T + 1e7) }, { mod: hp });
+    const by = new Map();
+    for (const g of r.got) { const [c, v] = g.split('|'); if (!by.has(c)) by.set(c, []); by.get(c).push(v); }
+    return { got: r.got, by, done: r.done, failed: r.failed, roads };
+  };
+  const same = (x, y) => x.done && y.done && JSON.stringify(x.got) === JSON.stringify(y.got);
+  const say = (x) => x.got.map((g) => g.split('|')[1]).join(' ');
+  /** one scene: the cursor's pass and the time pass over ONE store, and today's cursor over its own copy of it */
+  const scene = async (convs, page) => {
+    const st = await orderStore(CS, convs);
+    const cur = await orderPass(st, { page }), time = await orderPass(st, { byTime: true, page });
+    const red = CSN ? await orderPass(await orderStore(CSN, convs), { page }) : null;
+    return { cur, time, red, all: idsOf(convs).join() };
+  };
+  // (a) THE FIRST READER's SCENE: the file holds P1@4 P2@6 P3@5 P4@8 P5@9 P6@10 (a poll filed an older record after a newer one); pages
+  // of 2, so the first page is P5 P6 and the cursor stands at P5 — the boundary of the round's scene
+  const scA = [{ id: 'order-a', lastAt: T + 10, recs: [4, 6, 5, 8, 9, 10].map((t, i) => ({ vendorId: `p${i + 1}`, at: T + t })) }];
+  const A20 = await scene(scA, 2);
+  ok(same(A20.cur, A20.time) && [...A20.cur.got].sort().join() === A20.all, `(a) a record filed after a later one (the file P1@4 P2@6 P3@5 P4@8 P5@9 P6@10, pages of 2): the cursor's pass hands exactly the time pass's sequence, each once — ${say(A20.cur)}`, JSON.stringify({ cur: say(A20.cur), time: say(A20.time), roads: A20.cur.roads }));
+  if (A20.red) ok(!same(A20.red, A20.time) && !A20.red.got.includes('order-a|p2'), `RED CONTROL (today's cursor, no proof of order): ${say(A20.red)} — P2 is never handed — the leg above is red on it`, JSON.stringify({ red: say(A20.red) }));
+  // (b) THE SECOND READER's SCENE: an ordered log, then a thread's replies with OLD instants appended at its END (the thread walk); pages of 3
+  const scB = [{ id: 'order-b', lastAt: T + 110, recs: [...Array.from({ length: 12 }, (_, i) => ({ vendorId: `m${String(i).padStart(2, '0')}`, at: T + 10 * i })), { vendorId: 'r0', at: T + 25 }, { vendorId: 'r1', at: T + 26 }] }];
+  const B20 = await scene(scB, 3);
+  ok(same(B20.cur, B20.time) && [...B20.cur.got].sort().join() === B20.all, `(b) a thread's replies with old instants filed at the log's end (pages of 3): the cursor's pass hands exactly the time pass's sequence, each once — ${say(B20.cur)}`, JSON.stringify({ cur: say(B20.cur), time: say(B20.time), roads: B20.cur.roads }));
+  if (B20.red) ok(!same(B20.red, B20.time) && !B20.red.got.includes('order-b|r0'), `RED CONTROL (today's cursor, no proof of order): ${say(B20.red)} — the replies are never handed — the leg above is red on it`, JSON.stringify({ red: say(B20.red) }));
+  // (c) AN INODE PAST 2^53 (a filesystem's 64-bit file numbers): the cursor kept and compared as TEXT — never rounded, never every cursor
+  // dropped. The conversation's log answers every stat (its handle's and its path's) with its inode + 2^60
+  const BIG = 2n ** 60n;
+  const bigIno = (file) => {
+    const O0 = fs.promises.open, S0 = fs.promises.stat;
+    const lift = (s, big) => { if (big) s.ino += BIG; else s.ino = Number(BigInt(s.ino) + BIG); return s; };
+    fs.promises.open = async function (p, ...a) { const fh = await O0.call(this, p, ...a); if (path.resolve(String(p)) === file) { const s0 = fh.stat.bind(fh); fh.stat = async (o) => lift(await s0(o), !!(o && o.bigint)); } return fh; };
+    fs.promises.stat = async function (p, ...a) { const s = await S0.call(this, p, ...a); return path.resolve(String(p)) === file ? lift(s, !!(a[0] && a[0].bigint)) : s; };
+    return () => { fs.promises.open = O0; fs.promises.stat = S0; };
+  };
+  const scC = [{ id: 'order-c', lastAt: T + 299, recs: Array.from({ length: 300 }, (_, i) => ({ vendorId: `b${String(i).padStart(3, '0')}`, at: T + i })) }];
+  const bigPass = async (CSmod, hp = HP) => { const st = await orderStore(CSmod, scC); const undo = bigIno(path.resolve(st.logPath(A, 'order-c'))); try { return await orderPass(st, { page: 20, hp }); } finally { undo(); } };
+  const C20 = await bigPass(CS), curC = C20.roads.filter((x) => x === 'cursor').length;
+  ok(C20.done && curC >= 300 / 20 - 2 && [...C20.got].sort().join() === idsOf(scC).join(), `(c) a log whose inode is past 2^53 (its own + 2^60): its cursor is kept as text — ${curC} of ${C20.roads.length} pages by the cursor, every record once`, JSON.stringify({ roads: C20.roads }));
+  let CSI = null, HPI = null;
+  try { CSI = M20.load('src/channel-store.js', anchored(SSRC20, `      const sb = await fh.stat({ bigint: true });   // r8767: the file's numbers whole — an inode past 2^53 is compared as text, never rounded
+      const st = { size: Number(sb.size), ino: String(sb.ino), dev: String(sb.dev), mtime: String(sb.mtimeNs) };`, '      const st = await fh.stat(); st.mtime = String(st.mtimeMs);', 'the file\'s numbers as numbers'), 'order-ino-number'); } catch (e) { ok(false, `ANCHOR of the red control «the inode as a number» (the store): ${e.message}`); }
+  HPI = mutant('the cursor kept as safe numbers only', [["const offOk = (o) => !!o && typeof o === 'object' && [o.off, o.size].every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) && o.off < o.size && [o.ino, o.dev].every((v) => typeof v === 'string' && /^\\d{1,40}$/.test(v));",
+    "const offOk = (o) => !!o && typeof o === 'object' && [o.off, o.ino, o.dev, o.size].every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) && o.off < o.size;"]]);
+  if (CSI && HPI) { const CR = await bigPass(CSI, HPI), curR = CR.roads.filter((x) => x === 'cursor').length;
+    ok(curR === 0, `RED CONTROL (today's numbers: the inode a rounded number, the cursor kept only as a safe one): EVERY cursor dropped — ${curR} of ${CR.roads.length} pages by the cursor, every page at the time road's cost — the leg above is red on it`, JSON.stringify({ roads: CR.roads })); }
+  if (ORDERS) {
+    // (d) THE TABLE THAT WALKS (the heavy twin): every order of six records in the file (720) × pages of 1, 2 and 3 — one conversation
+    // an order, walked by the cursor's pass and by the time pass: the handed sequences equal, conversation by conversation
+    const perms = (xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((q) => [x, ...q])));
+    const orders = perms([0, 1, 2, 3, 4, 5]);
+    const tab = orders.map((o, k) => ({ id: `t${String(k).padStart(3, '0')}`, lastAt: T + k * 100 + 50, recs: o.map((j) => ({ vendorId: `r${j}`, at: T + k * 100 + 10 * j })) }));
+    const stT = await orderStore(CS, tab), stR = CSN ? await orderStore(CSN, tab) : null;
+    const rows = [];
+    for (const page of [1, 2, 3]) {
+      const cur = await orderPass(stT, { page }), time = await orderPass(stT, { byTime: true, page }), red = stR ? await orderPass(stR, { page }) : null;
+      let eq = 0, once = 0, redDiff = 0;
+      for (const c of tab) {
+        const x = JSON.stringify(cur.by.get(c.id) || []), y = time.by.get(c.id) || [];
+        if (x === JSON.stringify(y)) eq++;
+        if (y.length === 6 && new Set(y).size === 6) once++;
+        if (red && JSON.stringify(red.by.get(c.id) || []) !== JSON.stringify(y)) redDiff++;
+      }
+      rows.push({ page, eq, once, cursorPages: cur.roads.filter((x) => x === 'cursor').length, pages: cur.roads.length, redDiff, done: cur.done && time.done && (!red || red.done) });
+    }
+    console.log(`  THE TABLE (${orders.length} orders of six records): ${rows.map((r) => `pages of ${r.page} — the cursor's pass = the time pass's in ${r.eq}, each record once in ${r.once}, ${r.cursorPages} of ${r.pages} pages by the cursor; today's cursor differs in ${r.redDiff}`).join(' · ')}`);
+    ok(rows.every((r) => r.done && r.eq === orders.length && r.once === orders.length), `(d) THE TABLE THAT WALKS: every order of six records (${orders.length}) × pages of 1, 2 and 3 — the cursor's pass hands exactly the time pass's sequence in every one, each record once`, JSON.stringify(rows));
+    if (stR) ok(rows.every((r) => r.done) && rows.some((r) => r.redDiff > 0), `RED CONTROL (today's cursor, no proof of order): the table goes red — ${rows.map((r) => r.redDiff).join(' / ')} orders differ (pages of 1 / 2 / 3) — the leg above is red on it`, JSON.stringify(rows));
+    // (e) THE THREAD-TAIL SHAPE and (f) THE SKEWED-INSTANT SHAPE at 3 000 records, pages of 50: thirty replies with old instants filed
+    // at the end; twenty records filed among older ones with instants sixty places ahead — more than a page, so each crosses a page's
+    // boundary wherever the pages fall (a vendor's skewed clock)
+    const N20 = 3000;
+    const base = Array.from({ length: N20 }, (_, i) => ({ vendorId: `n${String(i).padStart(4, '0')}`, at: T + 10 * i }));
+    const withLast = (id, recs) => [{ id, lastAt: Math.max(...recs.map((r) => r.at)), recs }];
+    const scE = withLast('order-e', [...base, ...Array.from({ length: 30 }, (_, k) => ({ vendorId: `q${String(k).padStart(2, '0')}`, at: T + 10 * ((97 * k + 13) % N20) + 5 }))]);
+    const scF = withLast('order-f', base.map((r, i) => (i % 150 === 75 ? { ...r, at: T + 10 * (i + 60) + 3 } : r)));
+    for (const [tag, sc, cut] of [['(e) the thread-tail shape (30 replies with old instants at the end of 3 000)', scE, 'order-e|q'], ['(f) the skewed-instant shape (20 of 3 000 filed among older ones, sixty places ahead)', scF, null]]) {
+      const X = await scene(sc, 50), curN = X.cur.roads.filter((x) => x === 'cursor').length;
+      console.log(`  ${tag}: the cursor's pass ${X.cur.got.length} handed (${curN} of ${X.cur.roads.length} pages by the cursor), the time pass ${X.time.got.length}${X.red ? `, today's cursor ${X.red.got.length} (${X.red.got.filter((g) => !X.time.got.includes(g)).length} not the time pass's, ${X.time.got.filter((g) => !X.red.got.includes(g)).length} of the time pass's never handed)` : ''}`);
+      ok(same(X.cur, X.time) && [...X.cur.got].sort().join() === X.all && new Set(X.cur.got).size === X.cur.got.length, `${tag}, pages of 50: the cursor's pass hands exactly the time pass's sequence, each record once (${X.cur.got.length})`, JSON.stringify({ cur: X.cur.got.length, time: X.time.got.length, roads: [curN, X.cur.roads.length] }));
+      if (X.red) ok(!same(X.red, X.time) && (!cut || !X.red.got.some((g) => g.startsWith(cut))), `RED CONTROL (today's cursor, no proof of order): ${tag} — its pass is not the time pass's — the leg above is red on it`, JSON.stringify({ red: X.red.got.length, time: X.time.got.length }));
+    }
+  }
 }
 
 for (const st of stores) { try { st.close(); } catch { } }
