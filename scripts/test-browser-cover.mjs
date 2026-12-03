@@ -95,6 +95,10 @@ console.log('— ② the place of a frame\'s target in the top page (probe ⑪, 
     '② r8478 (1): a PENDING snapshot is read as it stands only while it is this tab\'s at its present navigation and no tab mover came since its note — never after a navigation, a mover (before or during the read), out of its scope, an unknown slot, or once adopted (then the adopted road reads it)', pt);
   const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
   ok(dsrc.includes("if (!CV.refsFresh({ slot: s, tabId: e.targetId, refs, navSeq: e.navSeq })) return out({});"), '② …and coverAt stands on that one guard (pinned)');
+  // r8495 (3): the read's PENDING road stands on the pending judge, and coverAt's own body never adopts (no snapshotForFill in it)
+  const coverBody = dsrc.slice(dsrc.indexOf('  async function coverAt('), dsrc.indexOf('\n  }\n', dsrc.indexOf('  async function coverAt(')));
+  ok(coverBody.length > 0 && coverBody.includes("} else if (CV.pendingFresh({ slot: s, epoch0: ep0, epoch1: ep1, navSeqAtNote: s && s.navSeqs && s.navSeqs.has(e.targetId) ? s.navSeqs.get(e.targetId) : null, navSeq: e.navSeq })) specs = s.specs;") && !coverBody.includes('snapshotForFill('),
+    '② r8495 (3): …and coverAt reads a pending slot through the pending judge (pinned), its body adopting nothing (no snapshotForFill)', { coverBody: coverBody.length });
 }
 
 console.log('— ③ the walk over a stand-in DOM (one function, booleans only)');

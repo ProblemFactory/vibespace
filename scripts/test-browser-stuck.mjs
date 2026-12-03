@@ -1349,7 +1349,7 @@ let userDrives = false;
 const effProfile = { id: EPH, ephemeral: true, owner: { kind: 'conversation', id: KEY }, provider: 'chromium', sharing: 'owner', label: '(ephemeral) Chat', dir: null };
 const stubKeeper = {
   resolveFor: () => (userDrives ? { ok: false, code: 'browser_paused', error: 'the user drives this browser' } : { ok: true, kind: 'none', handles: [] }),
-  currentTabOf: async () => ({ ok: true, targetId: 'T1' }), // row B-8b15 (r8472): the session's own `tab list` row marked active, as the real keeper reads it
+  currentTabOf: async ({ profileId = '', ephemeral = false } = {}) => (ephemeral || profileId === EPH ? { ok: false, code: 'current_tab_unreadable', error: 'VibeSpace could not read which tab this conversation is on (a browser of its own is not read on this road) — nothing was filled; try again' } : { ok: true, targetId: 'T1' }), // row B-8b15 (r8495): the REAL shape — the keeper's currentTabOf refuses an ephemeral browser's tab list
   ensureEphemeral: async () => ({ profile: { id: EPH, label: effProfile.label }, browser: { state: 'ready' }, lease: {}, created: false }),
   socketRootOf: () => ({ socketDir: path.join(ROOT, 'sock'), runtimeDir: null }), configFileFor: () => CFG, clock: () => Date.now(),
   profile: (id) => (id === EPH ? effProfile : null), profileByRef: () => null, setFor: () => ({ attachments: [], handles: [] }), audit() { }, noteLeaseUrl() { },
@@ -1824,7 +1824,7 @@ try {
     ok(f1.code === 0 && !/target_covered/.test(f1.out + f1.err) && clicks() === c0 + 3 && f2.code === 1 && /\[target_covered\]/.test(f2.err) && r.code === 1 && f3.code === 1 && /\[target_covered\]/.test(f3.err) && clicks() === c0 + 3 && !!closed2,
       '③v r8201 (5): the driver put in a frame by a `frame` verb that SUCCEEDED ⇒ a press is not judged and runs; `frame main` ends it ⇒ refused again; a FAILED `frame` verb marks nothing ⇒ refused; every read\'s session closed', { f1: f1.code, f2: f2.code, f3: f3.code, frameMissing: r.code, clicks: clicks() - c0, closed2 });
     // r8472 (row 2369): A PRESS BY A SNAPSHOT REF, THE REAL ROAD — `snapshot -i` through the driver: its audit files the refs PENDING (no tab
-    // named, as on the real driver); the hub reads the driver's own current tab (the keeper's currentTabOf), adopts the snapshot there and
+    // named, as on the real driver); the hub names the tab by its own record (one tab here), reads the pending refs as they stand and
     // resolves the ref by the AX query (the CDP stand-in answers it in the real shape) ⇒ refused by name. Row 2369's premise, witnessed: the
     // slot is PENDING at the press (the read of 11786b01b waited for an adopted one: «not_judged (unresolved) — read in 0 ms», every press)
     {
@@ -1858,6 +1858,79 @@ try {
     const noCover = MUT.write('data/bin/vibespace-browser', editAnchor(cliSrcV, coverNeedle, '  if (false) {', 'data/bin/vibespace-browser'), 'no-cover-door');
     r = await runCli(['click', '#t'], { cli: noCover });
     ok(gateOf(cliSrcV.includes(coverNeedle)) && verdictOf(clicks() === c0 + 4) && !/target_covered/.test(r.out + r.err), '③v CONTROL: a CLI copy without the door hands the covered press to the driver (today\'s road: the press goes where the cover is)', { code: r.code, clicks: clicks() - c0 });
+    // r8495 (1): THE DRIVER's ROAD — two tabs and no record of the hub's (the watch trusts neither), so the read asks the driver's own tab
+    // list; the stand-in keeper replies in the REAL shape (an ephemeral browser's list is refused) ⇒ not judged, the press runs; the journal
+    // names the road. And a SLOW refusal past the read's bound ⇒ not judged (bound), the press runs. A watch of its own with its journal kept
+    {
+      ch.addTab('T2');
+      const runRoad = async (slowMs) => {
+        const lines = [];
+        let asked = 0;
+        const kp = { ...stubKeeper, currentTabOf: async (q) => { asked++; if (slowMs) await sleep(slowMs); return stubKeeper.currentTabOf(q); } };
+        const dl = D.create({ keeper: kp, log: { warn() { }, log: (x) => lines.push(String(x)) }, enableTimeoutMs: 400, holdersOf: () => [], leaseCountOf: () => 1, pageAnswerMs: 400, closeGoneMs: 300 });
+        await dl.arm(EPH);
+        const a2 = mkApp(R, dl); const s2 = http.createServer(a2.app); const p2 = await freePort(); await new Promise((rr) => s2.listen(p2, '127.0.0.1', rr));
+        const was = cliEnv.VIBESPACE_API; cliEnv.VIBESPACE_API = `http://127.0.0.1:${p2}`;
+        try {
+          const ready = !!(await until(() => dl.rememberedTabOf({ profileId: EPH, browserKey: KEY, ephemeral: true }) === null && (dl.ownTabs({ profileId: EPH, browserKey: KEY, ephemeral: true }) || []).length >= 2, 5000, 25));
+          const c0r = clicks(); const r = await runCli(['click', '#t']);
+          return { ready, code: r.code, refused: /\[target_covered\]/.test(r.err), ran: clicks() - c0r, asked, line: lines.filter((l) => l.startsWith('[browser-cover]')).pop() || null };
+        } finally { cliEnv.VIBESPACE_API = was; await new Promise((rr) => s2.close(() => rr())); dl.shutdown(); mkApp(R); }
+      };
+      ch.cover = covered;
+      const roadA = await runRoad(0), roadB = await runRoad(900);
+      // THE LIST NAMING THE TAB: a NAMED browser (the real keeper reads its session's `tab list` and names the row marked active), the
+      // read asked directly (this suite's CLI world is ephemeral) — two tabs, no record of the hub's ⇒ the stand-in list names T1 ⇒ judged
+      // there: covered by the dialog, the journal saying «the tab by the driver's own list»
+      const named = await (async () => {
+        const lines = []; let asked = 0;
+        const kp = { cdpEndpointFor: async () => ({ ok: true, url: ch.url }), onLease: () => () => { }, setFor: () => ({ attachments: [{ profileId: NAMED }] }), ephemeralFor: () => null,
+          currentTabOf: async (q) => { asked++; return stubKeeper.currentTabOf(q); } };
+        const dl = D.create({ keeper: kp, log: { warn() { }, log: (x) => lines.push(String(x)) }, enableTimeoutMs: 400, holdersOf: () => [], leaseCountOf: () => 1 });
+        try {
+          const a = await dl.arm(NAMED);
+          const tgt = { profileId: NAMED, browserKey: KEY, sessionId: 'sess-1', ephemeral: false };
+          const ready = !!(await until(() => { const w = dl._watches.get(NAMED); return !!w && w.state === 'open' && [...w.targets.values()].filter((x) => x.sid).length >= 2 && dl.rememberedTabOf(tgt) === null; }, 5000, 25));
+          const rec = await dl.coverAt(tgt, { argv: ['click', '#t'] });
+          return { armed: !!(a && a.ok), ready, asked, state: rec && rec.state, role: rec && rec.role, line: lines.filter((l) => l.startsWith('[browser-cover]')).pop() || null };
+        } finally { dl.shutdown(); }
+      })();
+      ch.targets.delete('T2'); for (const c of ch.wss.clients) c.send(JSON.stringify({ method: 'Target.targetDestroyed', params: { targetId: 'T2' } }));
+      ok(named.armed && named.ready && named.asked === 1 && named.state === 'covered' && named.role === 'dialog' && /covered by dialog — read in \d+ ms \(the tab by the driver's own list\)$/.test(String(named.line))
+        && roadA.ready && roadB.ready && roadA.code === 0 && !roadA.refused && roadA.ran === 1 && roadA.asked >= 1 && /not_judged \(unresolved\) — read in \d+ ms \(the tab by the driver's own list\)$/.test(String(roadA.line))
+        && roadB.code === 0 && !roadB.refused && roadB.ran === 1 && roadB.asked >= 1 && /not_judged \(bound\) — read in \d+ ms \(the tab by the driver's own list\)$/.test(String(roadB.line)),
+        '③v r8495 (1): two tabs, no record of the hub\'s — the read asks the driver\'s own tab list (the journal says «the tab by the driver\'s own list»): a named browser\'s list names T1 ⇒ judged there (covered by the dialog); in the real shape an ephemeral browser\'s list is refused ⇒ not judged, the press runs; a list slower than the read\'s bound ⇒ not judged (bound), the press runs (this world\'s browser is ephemeral, so its list never names a tab here: the box row measures that road)', { named, roadA, roadB });
+    }
+    // r8495 (2): A PRESS BY A REF, THEN A FILL — the vault's fill adopts the snapshot by its own road (snapshotForFill), as on the release,
+    // ONLY IF the read left the slot pending. This world holds no vault (a fill here would need a sealed login, a grant and a sign-in page's
+    // fields: test-vault-login-chrome's world), so the state the fill reads is pinned: the real read leaves the slot pending; RED: a copy of
+    // the read in 44e7a9101's form (it adopted at the press) leaves it ADOPTED — the fill would meet a slot somebody else adopted
+    {
+      const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+      const PEND = '      } else if (CV.pendingFresh({ slot: s, epoch0: ep0, epoch1: ep1, navSeqAtNote: s && s.navSeqs && s.navSeqs.has(e.targetId) ? s.navSeqs.get(e.targetId) : null, navSeq: e.navSeq })) specs = s.specs;\n';
+      const ADOPT = '      } else if (CV.pendingFresh({ slot: s, epoch0: ep0, epoch1: ep1, navSeqAtNote: s && s.navSeqs && s.navSeqs.has(e.targetId) ? s.navSeqs.get(e.targetId) : null, navSeq: e.navSeq })) { specs = s.specs; snapshotForFill(w, t, e, { ep0, ep1 }); }\n';
+      const Dadopt = MUT.load('src/server/browser-dialogs.js', editAnchor(SRC, PEND, ADOPT, 'src/server/browser-dialogs.js'), 'b8b15-read-adopts');
+      const fillMeets = async (Dmod) => {
+        const dl = Dmod.create({ keeper: stubKeeper, log: { warn() { }, log() { } }, enableTimeoutMs: 400, holdersOf: () => [], leaseCountOf: () => 1, pageAnswerMs: 400, closeGoneMs: 300 });
+        await dl.arm(EPH);
+        const a2 = mkApp(R, dl); const s2 = http.createServer(a2.app); const p2 = await freePort(); await new Promise((rr) => s2.listen(p2, '127.0.0.1', rr));
+        const was = cliEnv.VIBESPACE_API; cliEnv.VIBESPACE_API = `http://127.0.0.1:${p2}`;
+        try {
+          const ready = !!(await until(() => dl.rememberedTabOf({ profileId: EPH, browserKey: KEY, ephemeral: true }) === 'T1', 5000, 25));
+          setPlan({ click: { out: '✓ Done' }, snapshot: { out: '- button "Target" [ref=e1]' } });
+          ch.cover = coverAns({ ax: true, hitBid: 70, walk: { inside: false, label: false, dialog: true, pseudoOwnerInside: false, owner: true } });
+          await runCli(['snapshot', '-i']);
+          const before = dl.snapshotSlotOf({ profileId: EPH, browserKey: KEY, ephemeral: true });
+          const pr = await runCli(['click', '@e1']);
+          const after = dl.snapshotSlotOf({ profileId: EPH, browserKey: KEY, ephemeral: true });
+          return { ready, refused: /\[target_covered\]/.test(pr.err), before: before && { tid: before.tid, seq: before.seq }, after: after && { tid: after.tid, seq: after.seq } };
+        } finally { cliEnv.VIBESPACE_API = was; await new Promise((rr) => s2.close(() => rr())); dl.shutdown(); mkApp(R); setPlan({ click: { out: '✓ Done' } }); ch.cover = covered; }
+      };
+      const real = await fillMeets(D), red = await fillMeets(Dadopt);
+      const adoptsGate = gateOf(SRC.includes(PEND));
+      ok(adoptsGate && real.ready && red.ready && real.refused && real.before && real.before.tid === null && real.after && real.after.tid === null && real.after.seq === real.before.seq && verdictOf(red.refused && !!red.after && red.after.tid === 'T1'),
+        '③v r8495 (2): a press by a ref, then a fill — the read leaves the slot PENDING (the fill adopts it by its own road, as on the release); RED: the read in 44e7a9101\'s form adopts it at the press (the slot names T1 before any fill)', { real, red });
+    }
     ch.cover = null;
   }
 } finally {
