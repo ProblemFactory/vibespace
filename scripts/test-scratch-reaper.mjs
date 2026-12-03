@@ -29,7 +29,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { judgeScratch, scratchOrphans, reapScratchOrphans, reapScratchOrphansAsync, reapByHand, acquireReaperLock, acquireReaperLockAsync, verdictReport, scratchRootClaims, SCRATCH_ROOT_RE, REAPER_LOCK_WAIT_MS, defaultReaperLockPath, dirSweepPacer, sweepDirsNow } from './ci.mjs';
 import { sweepDue, sweepPaceLine, sweepScratchDirs, SWEEP_PACE } from './scratch-sweep.mjs';
-import { scratch, scratchDir, scratchHome, stampScratchRun, readRunRecord, runOwnerState, RUN_RECORD, endDaemonsOf, endRootedProcesses } from './scratch.mjs';
+import { scratch, scratchDir, scratchHome, stampScratchRun, readRunRecord, runOwnerState, RUN_RECORD, endDaemonsOf, endDaemonsAndWait, endRootedProcesses } from './scratch.mjs';
 import { procStat, procUid, machineBootId, makeRunRecord, procBootMs, procBornMs } from './scratch-run.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -836,6 +836,36 @@ const listed = (mod, pid, opts) => (mod && mod.judgeScratch ? mod.judgeScratch(o
     ok(gateOf(alive(C)) && gateOf(alive(D)) && !ended.includes(C) && !ended.includes(D), 'B-442c: …and leaves a non-daemon with the same env (a session) and another root\'s daemon alive');
     let refused = null; try { endDaemonsOf('/home'); } catch (e) { refused = e.message; }
     ok(verdictOf(/refusing root/.test(refused || '')), 'endDaemonsOf refuses a root outside /tmp (a scratch dir only)');
+  }
+  // (26b) 主开发 r8182 / r8194 — THE HOSTED SHAPE ON THE KIT (the train's hosted run 47020319775: test-agentd's self-upgrade successor and
+  // test-agentd-remote's daemon started through a shell that exits — each LEFT by the shared end, its root then removed under it): a real
+  // process with the device daemon's title, started by a shell that exits (ITS LINEAGE CUT on purpose), its working folder outside the
+  // root, the root only in its environment — and its OWN birth record under the root (state/agentd.birth: pid, start, boot), written by
+  // itself as the agent writes it since 2.369.430. The shared end reads that record in the root's own state folder and ends that one
+  // process, its start read again at the signal; nothing of it opened. RED: a copy of scratch.mjs without the record road (the train at
+  // 397ac6c3f) LEAVES it, said and still running
+  {
+    const R = mkRoot('birth'), DR = path.join(R, 'agentd'), BIRTH = path.join(DR, 'state', 'agentd.birth');
+    fs.mkdirSync(path.join(DR, 'state'), { recursive: true });
+    const BODY = `process.title = 'vibespace-device'; const fs = require('fs'); const st = fs.readFileSync('/proc/self/stat', 'latin1'); const start = st.slice(st.lastIndexOf(') ') + 2).split(' ')[19]; let boot = ''; try { boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { } const f = ${JSON.stringify(BIRTH)}; fs.writeFileSync(f + '.tmp', JSON.stringify({ pid: process.pid, start: 'l' + start, boot })); fs.renameSync(f + '.tmp', f); process.on('SIGTERM', () => process.exit(0)); setInterval(() => { }, 1e6);`;
+    const sh = spawn('sh', ['-c', '"$1" -e "$2" </dev/null >/dev/null 2>&1 &', 'sh', process.execPath, BODY], { cwd: QUIET_CWD, env: { ...QUIET_ENV, VIBESPACE_AGENTD_ROOT: DR }, stdio: 'ignore', detached: true });
+    await new Promise((res) => { sh.on('exit', res); sh.on('error', res); });   // the shell is gone: its child, the daemon, is nobody's of this run
+    let rec = null; for (let k = 0; k < 250 && !rec; k++) { try { rec = JSON.parse(fs.readFileSync(BIRTH, 'utf8')); } catch { sleepSync(20); } }
+    const pid = rec ? Number(rec.pid) : 0;
+    if (pid > 0) plant(pid);   // the suite's own end, by identity, if a leg below fails
+    const comm = (q) => { try { return fs.readFileSync(`/proc/${q}/comm`, 'utf8').trim(); } catch { return ''; } };
+    for (let k = 0; k < 100 && pid > 0 && !comm(pid).startsWith('vibespace-devic'); k++) sleepSync(20);
+    const alive = (q) => { const st = procStat(q); return !!st && st.state !== 'Z' && st.state !== 'X'; };
+    const ofThisRun = (q) => { for (let x = q, n = 0; x > 1 && n < 64; n++) { if (x === process.pid) return true; const st = procStat(x); if (!st) return false; x = st.ppid; } return false; };
+    let cwd = ''; try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`); } catch { }
+    const formed = pid > 0 && alive(pid) && comm(pid).startsWith('vibespace-devic') && !ofThisRun(pid) && !(cwd === R || cwd.startsWith(R + '/'));
+    const SCSRC = fs.readFileSync(path.join(REPO, 'scripts', 'scratch.mjs'), 'utf8'), SC_END = '  const births = born.size ? birthRecordsUnder(r, { procRoot, PI: J }) : new Set();';
+    const scOld = SCSRC.includes(SC_END) ? await import(pathToFileURL(M.write('scripts/scratch.mjs', SCSRC.replace(SC_END, '  const births = new Set();'), 'birth-off', { esm: true })).href) : null;
+    const left = scOld ? scOld.endDaemonsOf(DR, { passes: 1, settleMs: 50 }) : null;
+    sleepSync(150);
+    ok(gateOf(formed) && !!scOld && !left.includes(pid) && gateOf(alive(pid)), `RED CONTROL (the shared end without the record road — the train at 397ac6c3f): the suite's own daemon whose lineage is cut (pid ${pid}, its parent not of this run, its folder ${cwd || '?'}) is LEFT — said, nothing opened — and still runs: the hosted red`, { formed, ended: left, alive: alive(pid), rec, anchor: !!scOld });
+    const end = endDaemonsAndWait(DR);
+    ok(gateOf(formed) && end.pids.includes(pid) && gateOf(end.gone) && !end.killed && !alive(pid), 'r8020 (1) / r8182: the shared end reads the daemon\'s OWN birth record in the root\'s own state folder and ends that one process — gone on SIGTERM, never killed, nothing of it opened', end);
   }
   for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 25 })) ok(verdictOf(c.pass), c.name + (c.pass ? '' : ' — ' + c.detail));
 }

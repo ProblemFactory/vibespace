@@ -31,7 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratchDir, rootedIdsOf } from './scratch.mjs';
+import { scratchDir, rootedIdsOf, daemonIdsOf } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import * as HB from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -782,7 +782,7 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   ok(sR.some((l) => /left pid 9105 \(vibespace-devic\) alone — the device daemon's shape, but nothing this run holds ties it to /.test(l)) && !eR.left.some((x) => x.pid === 9105), 'r7914: hub-boot\'s end SAYS that daemon and leaves it — and keeps it out of its `left` list (it is no process of this root)', { said: sR.filter((l) => / 9105 /.test(l)), left: eR.left });
   const n9106 = hbNear.find((x) => x.pid === 9106);
   ok(!!n9106 && n9106.opened === false && !hbSel.some((x) => x.pid === 9106), 'r7711: the stranger\'s shell sitting in the root is SAID as near and left — never opened, never signalled (as the outsider\'s shell must be)', hbNear);
-  const SEL_NOW = "    const j = keeper ? { via: 'session-socket', near: null } : own ? rootedVia(pid, r, procRoot) : dn && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (dn ? 'daemon' : null), opened: false };";
+  const SEL_NOW = "    const j = keeper ? { via: 'session-socket', near: null } : own ? rootedVia(pid, r, procRoot) : rec ? { via: 'birth-record', near: null } : dn && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (dn ? 'daemon' : null), opened: false };";
   const HB_OPEN = await mutant('narrow-off', patch(SEL_NOW, "    const j = rootedVia(pid, r, procRoot);"));
   const { out: hbSelR, seen: hbSeenR } = readsOf(() => HB_OPEN.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
   ok(envReads(hbSeenR).includes(9102) && envReads(hbSeenR).includes(9106) && hbSelR.some((x) => x.pid === 9102), 'RED CONTROL (hub-boot, the listing before r7706): the stranger born since and the stranger\'s shell in the root are OPENED — the one is selected by the HOME planted in it (it would be signalled)', envReads(hbSeenR));
@@ -823,6 +823,71 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   const counted2 = [], cread2 = (f, ...a) => { counted2.push(String(f)); return fs.readFileSync(f, ...a); };
   const scOld = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread2, narrow: false }).map((x) => x.pid);
   ok(envReads(counted2).includes(9102) && scOld.includes(9102) && scOld.includes(9101) && scOld.includes(9106), 'RED CONTROL (scratch, the listing before r7706): the stranger born since is OPENED and placed by its planted HOME, the one older than the root is judged, and the stranger\'s shell in the root is placed by its folder alone (it would be signalled)', { env: envReads(counted2), placed: scOld });
+}
+
+// ── ⑫e 主开发 r8020 (1), THE AGENT's OWN BIRTH RECORD (the cost r7914 accepted, closed): both rooted enders read the device agent's own
+// record under the root (<its root>/state/agentd.birth — pid, start, boot; 2.369.430 and later) and judge the ONE process it names, nothing
+// of it opened. A record naming a pid that now carries another start, one of another boot, one without a start, one of a process born
+// before the run, or one reached through a link in the root pointing out of it names NOTHING — the shape road as before (said and left).
+// Made-up pids at 2^22 and above (no live process carries one); every listing here is pure — it signals nothing (hub-boot's end: the leg's kill)
+{
+  console.log('⑫e r8020 (1): the agent\'s own birth record names the ONE process — nothing opened; a record of anything else names nothing');
+  const FB = scratchDir('hb-birth'), fb = fakeIn(FB), RB = HB.mintRoot('hb-birth');
+  fs.mkdirSync(path.join(FB, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(FB, 'sys', 'kernel', 'random', 'boot_id'), 'b00710');   // the stand-in table is a /proc to the identity judge
+  const SINCE = 900, BOOT = 'b00710', B = (k) => 4194400 + k;
+  const rec = (rel, body) => { const d = path.join(RB, rel, 'state'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'agentd.birth'), JSON.stringify(body)); };
+  // r7914's case: the daemon's SHAPE, detached (no lineage), its folder outside, its title hiding its script — only its environment names the root
+  const daemon = (k, starttime) => fb(B(k), { starttime, ppid: 1, comm: 'vibespace-devic', cwd: OUT, env: { VIBESPACE_DEVICE_ROOT: path.join(RB, 'd' + k) } });
+  daemon(1, 1101); rec('d1', { pid: B(1), start: 'l1101', boot: BOOT });                                    // its record: pid, start, this boot
+  daemon(2, 1102); rec(path.join('h', '.vibespace', 'agentd'), { pid: B(2), start: 'l1150', boot: BOOT });   // a number REUSED: the pid now carries another start (three folders down)
+  daemon(3, 1103); rec('d3', { pid: B(3), start: 'l1103', boot: 'another-boot' });                          // a record of ANOTHER BOOT
+  daemon(4, 1104); rec('d4', { pid: B(4), start: '', boot: BOOT, birth: 'unread' });                         // a record WITHOUT a start
+  daemon(5, 500); rec('d5', { pid: B(5), start: 'l500', boot: BOOT });                                      // a process born BEFORE the run
+  daemon(6, 1106); fs.mkdirSync(path.join(OUT, 'b6', 'state'), { recursive: true }); fs.writeFileSync(path.join(OUT, 'b6', 'state', 'agentd.birth'), JSON.stringify({ pid: B(6), start: 'l1106', boot: BOOT }));
+  fs.mkdirSync(path.join(RB, 'd6'), { recursive: true }); fs.symlinkSync(path.join(OUT, 'b6', 'state'), path.join(RB, 'd6', 'state'));   // a record reached through a LINK in the root pointing OUT of it
+  fb(B(7), { starttime: 1107, ppid: 1, comm: 'node', cwd: OUT, env: { HOME: path.join(RB, 'h') }, argv: ['node', path.join(OUT, 'other.js')] }); rec('d7', { pid: B(7), start: 'l1107', boot: BOOT });   // no daemon's shape: the record alone names it (an agent writes it of itself)
+  const LEFT = [2, 3, 4, 6].map(B).join(), NAMED = [1, 7].map(B).join();
+  const nonStat = (seen, pid) => seen.filter((f) => f.includes(`/${pid}/`) && !/\/stat$/.test(f));
+  // hub-boot's rootedProcesses and its end
+  const hbNear = [];
+  const { out: hbSel, seen: hbSeen } = readsOf(() => HB.rootedProcesses(RB, { procRoot: FB, since: SINCE, near: hbNear }));
+  const hbPick = hbSel.map((x) => `${x.pid}:${x.via}`).sort().join();
+  ok(hbPick === `${B(1)}:birth-record,${B(7)}:birth-record`, 'r8020 (1) (hub-boot): the agent its own birth record under the root names (pid, start, this boot) is SELECTED — r7914\'s case, its shape detached with no tie but its environment — and so is the one process a record names without the shape; nothing else', hbPick);
+  ok(envReads(hbSeen).length === 0 && nonStat(hbSeen, B(5)).length === 0, 'r8020 (1) (hub-boot): NOTHING of them opened — no environment read; of the process born before the run only its start', { env: envReads(hbSeen), b5: nonStat(hbSeen, B(5)) });
+  ok(hbNear.filter((x) => x.near === 'daemon' && x.opened === false).map((x) => x.pid).sort().join() === LEFT && !hbSel.some((x) => [2, 3, 4, 5, 6].map(B).includes(x.pid)), 'r8020 (1) (hub-boot): a record naming a reused number, one of another boot, one without a start, one reached through a link out of the root — each names NOTHING: those daemons are said and left as before (r7914); the one born before the run is not judged', hbNear);
+  const sig = [];
+  const { out: eB, said: sB } = saidDuring(() => HB.endRooted(RB, { procRoot: FB, kill: (p, s) => { sig.push(p); }, graceMs: 0 }));
+  ok([1, 7].map(B).every((p) => sig.includes(p)) && ![2, 3, 4, 6].map(B).some((p) => sig.includes(p)) && [2, 3, 4, 6].map(B).every((p) => sB.some((l) => l.includes(`left pid ${p} (vibespace-devic) alone`) && l.includes('no birth record under it names it'))) && !eB.left.some((x) => [2, 3, 4, 6].map(B).includes(x.pid)),
+    'r8020 (1) (hub-boot\'s end): the processes the records name are signalled (by the leg\'s seam, their start read again); the daemons no record names are SAID — «no birth record under it names it» — and left, out of its `left` list', { sig: [...new Set(sig)], said: sB.filter((l) => /left pid/.test(l)) });
+  // scratch.mjs's rooted listing and endDaemonsOf's pass (daemonIdsOf), both pure
+  const counted = [], cread = (f, ...a) => { counted.push(String(f)); return fs.readFileSync(f, ...a); };
+  const scNear = [];
+  const scPick = rootedIdsOf(RB, { procRoot: FB, since: SINCE, read: cread, near: scNear }).map((x) => x.pid).sort().join();
+  ok(scPick === NAMED && envReads(counted).length === 0 && scNear.filter((x) => x.near === 'daemon').map((x) => x.pid).sort().join() === LEFT, 'r8020 (1) (scratch, as hub-boot): placed — the processes the records name, nothing opened; the daemons no record names are near, said and left', { placed: scPick, near: scNear });
+  // endDaemonsOf's one pass, as its pure listing (daemonIdsOf — §57d: a suite on the boot helper calls no old rooted end; the ender
+  // signals exactly what this listing hands it, and says what it hands back as left)
+  const passOf = (mod) => { const left = []; const ids = mod.daemonIdsOf(RB, { procRoot: FB, since: SINCE, left }); return { ends: ids.map((x) => x.pid).sort().join(), left: left.map((x) => x.pid).sort().join() }; };
+  const scD = passOf({ daemonIdsOf });
+  ok(scD.ends === NAMED && scD.left === LEFT, 'r8020 (1) (scratch endDaemonsOf\'s pass): it ends the processes the records name; each daemon no record names is handed back to be SAID and left', scD);
+  // RED CONTROLS — today's road (no record read) in both enders; the record judged by its pid alone; a record followed through a link
+  const HB_BIRTH = "  const births = born.length ? birthRecordsUnder(r, { procRoot }) : new Set();";
+  const HB_TODAY = await mutant('birth-off', patch(HB_BIRTH, '  const births = new Set();'));
+  const hbNearT = [], hbSelT = HB_TODAY.rootedProcesses(RB, { procRoot: FB, since: SINCE, near: hbNearT });
+  ok(!hbSelT.some((x) => x.pid === B(1)) && hbNearT.some((x) => x.pid === B(1) && x.near === 'daemon'), 'RED CONTROL (hub-boot, today\'s road — no birth record read): the agent its own record names is left and said (the cost r7914 accepted)', hbSelT.map((x) => `${x.pid}:${x.via}`));
+  const SCSRC = fs.readFileSync(path.join(REPO, 'scripts', 'scratch.mjs'), 'utf8');
+  const SC_LIST = '  const births = narrow && born.length ? birthRecordsUnder(r, { procRoot, PI: J, read }) : new Set();', SC_END = '  const births = born.size ? birthRecordsUnder(r, { procRoot, PI: J }) : new Set();';
+  const SC_SAME = '        if (cur && Number(cur.starttime) === st && !(b.boot && cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);', SC_IN = '      if (Number(b && b.pid) > 1 && st > 0 && insideRoot(f, rr)) {';
+  ok(SCSRC.includes(SC_LIST) && SCSRC.includes(SC_END) && SCSRC.includes(SC_SAME) && SCSRC.includes(SC_IN), 'CONTROL: the lines the red copies of scratch.mjs are rebuilt from are in it');
+  const scCopy = async (tag, src) => import(pathToFileURL(M.write('scripts/scratch.mjs', src, tag, { esm: true })).href);
+  const SC_TODAY = await scCopy('birth-off-scratch', SCSRC.replace(SC_LIST, '  const births = new Set();').replace(SC_END, '  const births = new Set();'));
+  const scT = SC_TODAY.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid), scDT = passOf(SC_TODAY);
+  ok(!scT.includes(B(1)) && !scDT.ends.split(',').includes(String(B(1))) && scDT.left.split(',').includes(String(B(1))), 'RED CONTROL (scratch, today\'s road): the agent its own record names is neither placed nor ended — left and said', { placed: scT, pass: scDT });
+  const SC_PID = await scCopy('birth-pid-alone', SCSRC.replace(SC_SAME, '        if (cur) out.add(`${Number(b.pid)}:${cur.starttime}`);'));
+  const scP = SC_PID.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid);
+  ok(scP.includes(B(2)) && scP.includes(B(3)), 'RED CONTROL (the record judged by its pid alone, its start and boot unread): the reused number and the record of another boot PLACE their processes (they would be signalled)', scP);
+  const SC_LINK = await scCopy('birth-through-link', SCSRC.replace(SC_IN, '      if (Number(b && b.pid) > 1 && st > 0) {'));
+  const scL = SC_LINK.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid);
+  ok(scL.includes(B(6)), 'RED CONTROL (a record read through a link out of the root): the process a record OUTSIDE the root names is placed', scL);
 }
 
 // ── ⑫d r7726 (THE HUB's KIN): the hub's end orphans its detached children — their parent is gone before the listing, so lineage finds

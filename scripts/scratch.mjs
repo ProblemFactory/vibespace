@@ -1560,6 +1560,7 @@ export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, sinc
   const byPid = new Map(born.map((b) => [b.pid, b]));
   const leadsHere = (ppid) => { for (let q = ppid, k = 0; q > 1 && k < 64; k++) { if (q === self || placed.has(q)) return true; const b = byPid.get(q); if (!b) return false; q = b.ppid; } return false; };
   const out = [];
+  const births = narrow && born.length ? birthRecordsUnder(r, { procRoot, PI: J, read }) : new Set();   // r8020 (1): the agent's own birth records under the root
   for (const { pid, id, ppid } of born) {
     // what places it NEAR the root: its working folder, or an argv in it (its command and arguments — read of one born since only)
     // r7906: of EVERY process born since, its command line (and, through daemonNamed, its comm) is read — never its environment
@@ -1570,11 +1571,13 @@ export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, sinc
     const argv = raw.split('\0').filter(Boolean);
     let rooted = false;
     const own = !narrow || leadsHere(ppid) || (kin && kin.has(`${pid}:${id.starttime}`));   // r7726: a fact the run holds — its lineage, or a child RECORDED while its placed parent lived (`kin`)
-    const dn = !own && daemonNamed(pid, procRoot, read);   // r8010 (3): the daemon's shape asked ONCE a process
+    const rec = !own && births.has(`${pid}:${id.starttime}`);   // r8020 (1): the ONE process an agent's birth record under the root names
+    const dn = !own && !rec && daemonNamed(pid, procRoot, read);   // r8010 (3): the daemon's shape asked ONCE a process
     if (own) {
       rooted = !!nr;
       if (!rooted) try { const env = String(read(`${procRoot}/${pid}/environ`, 'utf8')).split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }   // (2)
-    } else if (dn && (cwdIn || (argv.length > 1 && under(argv[1])))) rooted = true;   // r7906: the DAEMON by its SHAPE, tied to the root by its working folder or its script (no environment): nothing opened
+    } else if (rec) rooted = true;   // r8020 (1): named by the agent's own birth record (pid, start, boot) — nothing of it opened
+    else if (dn && (cwdIn || (argv.length > 1 && under(argv[1])))) rooted = true;   // r7906: the DAEMON by its SHAPE, tied to the root by its working folder or its script (no environment): nothing opened
     else if (nr && argv.length > 1 && path.basename(argv[0]) === 'dtach' && argv.slice(1).some((t) => under(t) && /(?:^|\/)data\/sockets\//.test(path.relative(r, path.resolve(t))))) rooted = true;   // r7711: the SESSION KEEPER by its command and arguments — nothing opened
     else { if ((nr || dn) && near) near.push({ pid, starttime: id.starttime, near: dn ? 'daemon' : nr }); continue; }   // r7726: near, not shown as the run's — said and left; r7914: the daemon's shape with no tie — said and left, its environment never opened
     if (!rooted) continue;
@@ -1611,7 +1614,7 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
       if (placed.has(n.pid)) continue;
       let comm = '?'; try { comm = String(read(`${procRoot}/${n.pid}/comm`, 'utf8')).trim() || '?'; } catch { }
       process.stderr.write(n.near === 'daemon'
-        ? `scratch: endRootedProcesses(): left pid ${n.pid} (${comm}) alone — the device daemon's shape, but nothing this run holds ties it to ${r} (no lineage, no recorded parent, neither its working folder nor its script inside): its environment was never opened, nothing signalled (r7914)\n`
+        ? `scratch: endRootedProcesses(): left pid ${n.pid} (${comm}) alone — the device daemon's shape, but nothing this run holds ties it to ${r} (no lineage, no recorded parent, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened, nothing signalled (r7914)\n`
         : `scratch: endRootedProcesses(): left pid ${n.pid} (${comm}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${r}, but it is not this run's (no lineage to it, not its session keeper, not the device daemon's shape with its tie): its environment was never opened, nothing signalled\n`);
     }
   };
@@ -1671,6 +1674,37 @@ export function daemonNamed(pid, procRoot = '/proc', read = fs.readFileSync) {
   try { argv = String(read(`${procRoot}/${pid}/cmdline`, 'utf8')).split('\0').filter(Boolean); } catch { }
   return argv.length > 1 && DAEMON_RUNTIMES.has(path.basename(argv[0])) && DAEMON_ARGV.test(argv[1]);
 }
+/** 主开发 r8020 (1), THE AGENT's OWN BIRTH RECORD (the cost r7914 accepted, closed): a device agent writes `<its root>/state/agentd.birth`
+ *  ({pid, start, boot}, since 2.369.430) at its start. Both rooted enders read the records UNDER the root — the root's own state folder and
+ *  that of each folder inside it, BIRTH_DEPTH folders down, never through a link (a record whose real path leaves the root is not under
+ *  it) — and each names ONE process: the one whose pid carries the record's start NOW (stat field 22), on this boot (the record's boot,
+ *  where both are read). Nothing of that process is opened; at the signal its start and boot are read again (signalIdentity). A record
+ *  missing, unreadable, without a start (`birth: 'unread'`), of another boot, or naming a pid that now carries another start (gone, a
+ *  number reused): it names nothing — the shape road stands, as before. Bounded: BIRTH_DIRS folders read at most (the rest are not read:
+ *  nothing named). → Set('pid:starttime') */
+export const BIRTH_DEPTH = 5, BIRTH_DIRS = 2000;
+export function birthRecordsUnder(root, { procRoot = '/proc', PI = null, read = fs.readFileSync, depth = BIRTH_DEPTH, maxDirs = BIRTH_DIRS } = {}) {
+  const r = path.resolve(String(root || '')), rr = realOf(r), out = new Set();
+  let J = PI, level = [r], dirs = 0;
+  for (let k = 0; k <= depth && level.length; k++) {
+    const next = [];
+    for (const d of level) {
+      if (++dirs > maxDirs) return out;
+      const f = path.join(d, 'state', 'agentd.birth');
+      let b = null; try { b = JSON.parse(String(read(f, 'utf8'))); } catch { b = null; }
+      const st = b && /^l\d+$/.test(String(b.start || '')) ? Number(String(b.start).slice(1)) : NaN;
+      if (Number(b && b.pid) > 1 && st > 0 && insideRoot(f, rr)) {
+        J = J || rootedEndJudge('birthRecordsUnder');
+        const cur = J.identityOf(Number(b.pid), { procRoot });
+        if (cur && Number(cur.starttime) === st && !(b.boot && cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);
+      }
+      let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { }
+      for (const e of ents) if (e.isDirectory() && e.name !== 'node_modules' && e.name !== '.git') next.push(path.join(d, e.name));   // a link is no folder here: never followed
+    }
+    level = next;
+  }
+  return out;
+}
 /** r7620 (5): ONE DEADLINE ON A SIGNAL's ROAD — the same per-process object scripts/lib/ends-by-identity.mjs keeps (signalRoad /
  *  graceOnRoad: hub-boot's armed end and a suite's own signal listener start it); read here without importing that lib (it loads
  *  src/proc-identity.js, which a tree copied without src/ cannot). Off the road a grace is its own. */
@@ -1702,40 +1736,55 @@ function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes =
   const PI = rootedEndJudge('endDaemonsOf');
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endDaemonsOf(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
-  const rReal = realOf(r), under = (x) => insideRoot(x, rReal);   // r8010: the ONE tie rule — by path segments, through no link
   const hit = new Map(); // pid → its identity
   const leftSaid = new Set();   // r7914: a daemon's shape nothing ties to this root — said once (pid:start), left
-  const named = (pid) => daemonNamed(pid, procRoot);   // r7906: the one SHAPE gate, shared with the rooted listing
   const from = since != null ? Number(since) : rootSince(r, { procRoot, self });   // r7706 (1)
   if (from == null) { try { process.stderr.write(`scratch: endDaemonsOf(): this run's own start could not be read — no daemon of ${r} judged, nothing signalled (r7906)\n`); } catch { } return []; }
   const end = (id) => { if (id && id.pid > 0 && id.pid !== process.pid && !hit.has(id.pid) && PI.signalIdentity(id, signal, { procRoot }).ok) hit.set(id.pid, id); };
   // 主开发 r6091 M2: no branch for the root's pid FILE — a number read from a file is never an identity, and a name is no root (a real
-  // hub's own device daemon carries that name): the rooted scan below finds every daemon of this root, by its own mark AND its name
+  // hub's own device daemon carries that name): the rooted scan (daemonIdsOf) finds every daemon of this root, by its own mark AND its name
   for (let k = 0; k < passes; k++) {
     if (k) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, settleMs);
-    let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return [...hit]; }
-    const born = new Map();   // r7906: pid → {id, ppid} of every process born since the run (stat files only)
-    for (const pid of pids) {
-      const id = PI.identityOf(pid, { procRoot }); if (!id) continue; // its start time, read BEFORE the judgment
-      if (!(Number(id.starttime) >= from)) continue;   // r7706 (1): born before the root — nothing more of it is read
-      let ppid = 0; try { const st = String(fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1')); ppid = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { }
-      born.set(pid, { id, ppid });
-    }
-    const leads = (q0) => { for (let q = q0, n = 0; q > 1 && n < 64; n++) { if (q === self) return true; const b = born.get(q); if (!b) return false; q = b.ppid; } return false; };
-    for (const [pid, { id, ppid }] of born) {
-      if (!named(pid)) continue;   // r7906: the daemon's SHAPE first — an editor or a shell command naming the bundle is no daemon
-      let cwd = ''; try { cwd = cwdTarget(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }   // r8010 (2): past the kernel's «(deleted)»
-      let argv = []; try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch { }
-      if (under(cwd) || (argv.length > 1 && under(argv[1]))) { end(id); continue; }   // r7906: tied by its working folder or its script — nothing opened
-      if (!leads(ppid)) {   // r7914 (the coordinator's ruling): only its environment could tie it — LEFT AND SAID, its environment never opened
-        if (!leftSaid.has(`${pid}:${id.starttime}`)) { leftSaid.add(`${pid}:${id.starttime}`); let comm = '?'; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim() || '?'; } catch { } try { process.stderr.write(`scratch: endDaemonsOf(): left pid ${pid} (${comm}) alone — the device daemon's shape, but nothing this run holds ties it to ${r} (no lineage, neither its working folder nor its script inside): its environment was never opened, nothing signalled (r7914)\n`); } catch { } }
-        continue;
-      }
-      let env; try { env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); } catch { continue; }   // a daemon of this run's lineage
-      if (DAEMON_ROOT_ENV.some((n) => under((env.find((kv) => kv.startsWith(n + '=')) || '').slice(n.length + 1)))) end(id);
+    const left = [];
+    for (const id of daemonIdsOf(r, { procRoot, since: from, self, PI, left })) end(id);
+    for (const { pid, starttime } of left) {   // r7914 (the coordinator's ruling): LEFT AND SAID, its environment never opened
+      if (leftSaid.has(`${pid}:${starttime}`)) continue;
+      leftSaid.add(`${pid}:${starttime}`); let comm = '?'; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim() || '?'; } catch { } try { process.stderr.write(`scratch: endDaemonsOf(): left pid ${pid} (${comm}) alone — the device daemon's shape, but nothing this run holds ties it to ${r} (no lineage, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened, nothing signalled (r7914)\n`); } catch { }
     }
   }
   return [...hit.values()];
+}
+/** r8020 (1): endDaemonsOf's ONE PASS as a LISTING, PURE over `procRoot` (a stand-in table in the legs, as rootedIdsOf — it signals nothing).
+ *  → the identities that pass ends: born since `since`; then the ONE process an agent's own birth record under the root names (nothing
+ *  of it opened); then the daemon's SHAPE (daemonNamed) with a tie that needs no environment (its working folder or its script under the
+ *  root, nothing opened); else only a daemon of this run's LINEAGE has its environment read for the root's mark. A shape with no tie, no
+ *  record and no lineage is pushed to `left` ({pid, starttime}: the ender says it) — its environment never opened (r7914). */
+export function daemonIdsOf(root, { procRoot = '/proc', since = 0, self = process.pid, PI = null, left = null } = {}) {
+  const J = PI || rootedEndJudge('daemonIdsOf');
+  const r = path.resolve(String(root || ''));
+  const rReal = realOf(r), under = (x) => insideRoot(x, rReal);   // r8010: the ONE tie rule — by path segments, through no link
+  const out = [];
+  let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return out; }
+  const born = new Map();   // r7906: pid → {id, ppid} of every process born since the run (stat files only)
+  for (const pid of pids) {
+    const id = J.identityOf(pid, { procRoot }); if (!id) continue; // its start time, read BEFORE the judgment
+    if (!(Number(id.starttime) >= Number(since))) continue;   // r7706 (1): born before the root — nothing more of it is read
+    let ppid = 0; try { const st = String(fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1')); ppid = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { }
+    born.set(pid, { id, ppid });
+  }
+  const leads = (q0) => { for (let q = q0, n = 0; q > 1 && n < 64; n++) { if (q === self) return true; const b = born.get(q); if (!b) return false; q = b.ppid; } return false; };
+  const births = born.size ? birthRecordsUnder(r, { procRoot, PI: J }) : new Set();   // r8020 (1): the agent's own birth records under the root
+  for (const [pid, { id, ppid }] of born) {
+    if (births.has(`${pid}:${id.starttime}`)) { out.push(id); continue; }   // r8020 (1): the ONE process a birth record names — nothing of it opened
+    if (!daemonNamed(pid, procRoot)) continue;   // r7906: the daemon's SHAPE first — an editor or a shell command naming the bundle is no daemon
+    let cwd = ''; try { cwd = cwdTarget(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }   // r8010 (2): past the kernel's «(deleted)»
+    let argv = []; try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch { }
+    if (under(cwd) || (argv.length > 1 && under(argv[1]))) { out.push(id); continue; }   // r7906: tied by its working folder or its script — nothing opened
+    if (!leads(ppid)) { if (left) left.push({ pid, starttime: id.starttime }); continue; }   // r7914: only its environment could tie it — left (said by the ender), never opened
+    let env; try { env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); } catch { continue; }   // a daemon of this run's lineage
+    if (DAEMON_ROOT_ENV.some((n) => under((env.find((kv) => kv.startsWith(n + '=')) || '').slice(n.length + 1)))) out.push(id);
+  }
+  return out;
 }
 
 /** mirror-green-217 (the 2.369.217 Actions red, ENOTEMPTY rmdir of agentd/state): END a daemon root's daemon(s) AND WAIT

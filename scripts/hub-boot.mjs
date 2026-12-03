@@ -76,7 +76,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stampScratchRun } from './scratch-run.mjs';
-import { withoutVendorKeys, daemonNamed, insideRoot as insideRootOf, cwdTarget } from './scratch.mjs';   // r8010: the ONE tie rule lives in scratch.mjs, beside daemonNamed
+import { withoutVendorKeys, daemonNamed, insideRoot as insideRootOf, cwdTarget, birthRecordsUnder } from './scratch.mjs';   // r8010: the ONE tie rule lives in scratch.mjs, beside daemonNamed; r8020 (1): the agent's birth records, read by the same rule
 import { signalRoad, graceOnRoad } from './lib/ends-by-identity.mjs';   // r7620 (5): ONE deadline on a signal's road, shared by every graced end
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../src/fixture-guard.js');
@@ -324,6 +324,7 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
   born.sort((a, b) => a.f.starttime - b.f.starttime || a.pid - b.pid);
   const byPid = new Map(born.map((b) => [b.pid, b]));
   const chosen = new Set(), kin = KIN.get(r) || new Set();   // kin: the hub's processes recorded while it lived (recordKin)
+  const births = born.length ? birthRecordsUnder(r, { procRoot }) : new Set();   // r8020 (1): the ONE process each agent's own birth record under the root names (pid:start, this boot)
   const leadsHere = (ppid) => { for (let q = ppid, k = 0; q > 1 && k < 64; k++) { if (q === self || chosen.has(q)) return true; const b = byPid.get(q); if (!b) return false; q = b.f.ppid; } return false; };
   for (const { pid, f } of born) {
     const st0 = f.starttime;
@@ -333,8 +334,9 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
     // script in the root), nothing opened; EVERY OTHER near process is said as near and left — its environment never opened
     const nr = nearOf(pid, r, procRoot);
     const keeper = !!nr && sessionKeeperOf(pid, r, procRoot), own = leadsHere(f.ppid) || kin.has(`${pid}:${st0}`);
-    const dn = !keeper && !own && daemonNamed(pid, procRoot);   // r8010 (3): the daemon's shape asked ONCE a process
-    const j = keeper ? { via: 'session-socket', near: null } : own ? rootedVia(pid, r, procRoot) : dn && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (dn ? 'daemon' : null), opened: false };
+    const rec = !keeper && !own && births.has(`${pid}:${st0}`);   // r8020 (1): named by the agent's own birth record — nothing of it opened
+    const dn = !keeper && !own && !rec && daemonNamed(pid, procRoot);   // r8010 (3): the daemon's shape asked ONCE a process
+    const j = keeper ? { via: 'session-socket', near: null } : own ? rootedVia(pid, r, procRoot) : rec ? { via: 'birth-record', near: null } : dn && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (dn ? 'daemon' : null), opened: false };
     if (!j.via && !j.near) continue;
     if (starttimeOf(pid, procRoot) !== st0) continue;   // the judgement read another process than the start time did
     if (j.via) { out.push({ pid, starttime: st0, via: j.via }); chosen.add(pid); }
@@ -405,7 +407,7 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
       if (done.has(`${n.pid}:${n.starttime}`)) continue;
       // r7914 (the coordinator's ruling): the daemon's SHAPE that nothing this run holds ties to the root — SAID and left, its environment
       // never opened; it is no process of this root, so it is not in `left` (on the hub box it is a person's own device agent)
-      if (n.near === 'daemon') { say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — the device daemon's shape, but nothing this run holds ties it to ${root} (no lineage, no recorded kin, neither its working folder nor its script inside): its environment was never opened (r7914)`); continue; }
+      if (n.near === 'daemon') { say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — the device daemon's shape, but nothing this run holds ties it to ${root} (no lineage, no recorded kin, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened (r7914)`); continue; }
       left.push({ pid: n.pid, why: `its ${n.near} only` });
       say(n.opened === false
         ? `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but it is not this run's (no lineage to it, not its session keeper): its environment was never opened`
