@@ -1527,6 +1527,8 @@ export function renderChannelsPanel(app, c) {
         }
         page = { ...page, rows: acc };
       }
+      // B-f37d C4a: a page refused by the older mail's own code keeps the rows and the cursor and SAYS so at the list's end
+      if (page && page.error && /^(archive-|cold-)/.test(String(page.code || ''))) { const lc = store.lists.get(name); if (lc) lc.coldCode = String(page.code); }
       if (!c.isConnected || !page || page.error) return;
       if (name === 'search' && (store.lists.get('search') || {}).q !== q) return;   // the words moved on while it was read
       applyPage(store, name, page, { replace: !more, gen, q });
@@ -1595,6 +1597,23 @@ export function renderChannelsPanel(app, c) {
     if (scrollQueued) return;
     scrollQueued = true;
     raf(() => { scrollQueued = false; for (const [name, el] of ends) if (el.isConnected && nearEnd(el)) pull(name); });
+  }
+  /** B-f37d C4a (主开发 r8567 line 10): THE END ROW of a list over older mail — what the archive behind it is doing, in words: being
+   *  read (not asked yet, pending, a page read late), cannot be read now (failed, held, a page refused), not searched here yet (a
+   *  filter); lines left unread with their count. A plain status row, never a control. `acct`: an account card's own archive state. */
+  function coldNoteEl(name, acct = null) {
+    const l = store.lists.get(name);
+    const a = l && l.archive && typeof l.archive === 'object' ? l.archive : null;
+    const states = [...(a && Array.isArray(a.accounts) ? a.accounts : []), ...(acct && acct.state ? [acct] : [])].map((x) => x && x.state);
+    const code = l ? l.coldCode : null, words = [];
+    if (code === 'archive-not-ready' || code === 'cold-not-ready' || states.includes('pending')) words.push(t('Older mail is being read…'));
+    else if (code || states.includes('failed') || states.includes('held')) words.push(t('The older mail of this account cannot be read now'));
+    if (a && a.searched === false) words.push(t('Older mail is not searched here yet'));
+    if (a && Number(a.unread) > 0) words.push(t('{n} older threads could not be read now', { n: Number(a.unread) }));
+    if (!words.length) return null;
+    const el = chanLine('empty-hint chan-groups-empty chan-list-note', words.join(' · '));
+    el.setAttribute('role', 'status');
+    return el;
   }
   /** The END of a paged list: while the server has more, the sentinel (a skeleton row while a page is read); else null. */
   function endOfList(name) {
@@ -1824,6 +1843,8 @@ export function renderChannelsPanel(app, c) {
     warmAvatars(ib.rows.filter((r) => r && r.conv && r.conv.peer).slice(0, 40).map((r) => ({ account: r.conv.adapterId, author: r.conv.peer, conv: r.conv.id })));
     const allEnd = fs.view === 'all' ? endOfList(allName) : null;
     if (allEnd) list.appendChild(allEnd);
+    const allNote = fs.view === 'all' ? coldNoteEl(allName) : null;   // B-f37d C4a: the older mail behind the list, in words
+    if (allNote) list.appendChild(allNote);
     if (fs.moreInAll > 0) {
       const more = moreToggle(t('{n} more in All', { n: fs.moreInAll }), () => { VIEW = 'all'; draw(); wantAll(); });
       more.dataset.moreInAll = String(fs.moreInAll);
@@ -2217,6 +2238,8 @@ export function renderChannelsPanel(app, c) {
   function moreRows(a, rows) {
     const end = endOfList(accountList(a.id));
     if (end) rows.appendChild(end);
+    const note = coldNoteEl(accountList(a.id), a.archive && a.archive.state !== 'ready' ? a.archive : null);   // B-f37d C4a
+    if (note) rows.appendChild(note);
   }
   /** An account's listed conversations — the kept facts (`counts.byAdapter`), else what is held. */
   function accountCount(a, held) {

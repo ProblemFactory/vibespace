@@ -10,6 +10,7 @@ import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE o
 import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
 import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js';
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays } from './utils.js';
+import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
 import { sandboxCardWords, afterErrorWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { track } from './telemetry-client.js';
 import { renderCodeBlock, rehighlightCodeBlock, stripAnsi, getHljsLanguages } from './highlight.js';
@@ -1374,6 +1375,8 @@ class ChatRenderers {
     const rows = d && Array.isArray(d.rows) ? d.rows : [];
     const hit = rows.find((c) => c && c.id === ref.convId && (!ref.account || c.adapterLabel === ref.account)) || rows.find((c) => c && c.id === ref.convId);
     if (hit) this.app?.openChannel?.(hit.adapterId, hit.id);
+    // B-f37d C4a (主开发 r8567): the older mail not read yet (or not readable now) is never «not in Channels any more» — a thread on disk
+    else if (d && d.error && /^(archive-|cold-)/.test(String(d.code || ''))) showToast(routeErrorText(d), { type: 'error' });
     else showToast(t('This conversation is not in Channels any more'), { type: 'error' });
   }
 

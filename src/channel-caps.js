@@ -1286,6 +1286,8 @@ function freshnessText(claim, { t = defaultT, short = false } = {}) {
     case 'paused': return short ? t('paused') : t('refresh paused');
     case 'unknown': return t('polling');
     case 'bound': return t('within {age}', { age: age() });
+    // B-f37d C4a (主开发 r8567): a thread read from the account's older mail — no lane carries it until it is opened (never «unknown»)
+    case 'older': return short ? t('older mail') : t('older mail — checked for new mail once it is opened');
     default: return t('unknown');
   }
 }

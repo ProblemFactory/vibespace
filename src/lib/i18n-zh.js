@@ -17552,4 +17552,11 @@ export default {
   "guessed": "推测",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
   "{m}: its {b} limit is a guess — Anthropic refused without naming a limit; other models still use it.": "{m}：它的 {b} 限额是推测——Anthropic 拒绝时没有指明限额；其他模型仍可使用它。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
   "{m}: refused for {b} without a named limit — kept off it for that model until its reset.": "{m}：{b} 被拒绝但未指明限额——在重置前不再用于该模型。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  // B-f37d C4a (lane hub-loop-stalls, 主开发 r8567): the list over older mail — its pill and its end rows
+  "older mail": "更早邮件",
+  "older mail — checked for new mail once it is opened": "更早邮件 —— 打开后才检查新邮件",
+  "Older mail is being read…": "正在读取更早的邮件…",
+  "The older mail of this account cannot be read now": "这个账号的更早邮件现在读不到",
+  "Older mail is not searched here yet": "这里暂时还不搜索更早的邮件",
+  "{n} older threads could not be read now": "{n} 个更早的会话现在读不到",
 };

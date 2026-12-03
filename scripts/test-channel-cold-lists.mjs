@@ -23,6 +23,8 @@
 //      equal the same threads all hot; a kept head promoted stands once, as its hot row. RED: the release's heads (none kept)
 //   ⑨ THE AGENTS' LIST STAYS HOT and says the archive apart: no reach — byte for byte the list with no archive; a rule only — a
 //      plain mark, no number; the account grain — the number of its live older threads; never an older row, never a cold boundary
+//   ⑩ THE WORDS: the pill «older mail» (never «unknown»), its zh and ja rows; a page's archive kept by the client store for the
+//      list's end row. RED: the release's freshness words — «unknown»
 // Run: node scripts/test-channel-cold-lists.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -290,6 +292,26 @@ try {
     const acct = w.e.listFor(AG1, {});
     ok(!!(ga && ga.ok) && JSON.stringify(acct.archive) === JSON.stringify({ rows: 9, listed: false }) && acct.conversations.length === 1 && !acct.next,
       `the account grain: the list stays hot (${acct.conversations.length} row, no cold boundary) and says ${JSON.stringify(acct.archive)}`);
+  }
+  console.log('⑩ THE WORDS: the pill «older mail» in three languages; the client keeps a page\'s archive for the list\'s end row');
+  {
+    const caps = require(path.join(REPO, 'src/channel-caps.js'));
+    const R = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-rows.js')).href);
+    const dict = (f) => { const t = fs.readFileSync(path.join(REPO, f), 'utf8').replace(/\\'/g, "'"); const out = {}; for (const m of t.matchAll(/^\s+"((?:[^"\\]|\\.)*)": "((?:[^"\\]|\\.)*)",/gm)) out[JSON.parse(`"${m[1]}"`)] = JSON.parse(`"${m[2]}"`); return out; };
+    const zh = dict('src/lib/i18n-zh.js'), ja = dict('src/lib/i18n-ja.js');
+    const KEYS = ['older mail', 'older mail — checked for new mail once it is opened', 'Older mail is being read…', 'The older mail of this account cannot be read now', 'Older mail is not searched here yet', '{n} older threads could not be read now'];
+    const short = caps.freshnessText({ state: 'older' }, { short: true }), long = caps.freshnessText({ state: 'older' });
+    ok(short === 'older mail' && long === 'older mail — checked for new mail once it is opened' && KEYS.every((k) => zh[k] && ja[k]), `the pill «${short}» (its tooltip «${long}»); every new sentence has its zh and ja rows (${KEYS.filter((k) => zh[k] && ja[k]).length} of ${KEYS.length})`);
+    const CSRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8');
+    const NOCASE = anchored(CSRC, "    case 'older': return short ? t('older mail') : t('older mail — checked for new mail once it is opened');\n", '', 'the older pill');
+    const red = MC.load('src/channel-caps.js', NOCASE, 'no-older').freshnessText({ state: 'older' }, { short: true });
+    ok(red === 'unknown', `RED (the release's words, in a copy): an older row's pill reads «${red}»`);
+    const st = R.createRowStore();
+    const l = R.applyPage(st, 'all', { rows: [], next: null, total: 3, archive: { accounts: [{ id: A, state: 'pending', code: 'archive-not-ready' }] } });
+    const l2 = R.applyPage(st, 'all', { rows: [], next: null, total: 3 });
+    ok(l === l2 && st.lists.get('all').archive === null, 'the client store drops a page\'s archive with the next page that has none (the end row follows the page on screen)');
+    const l3 = R.applyPage(R.createRowStore(), 'all', { rows: [], next: null, total: 3, archive: { accounts: [{ id: A, state: 'pending' }] } });
+    ok(l3.archive && l3.archive.accounts[0].state === 'pending', `a page's archive kept for the end row: ${JSON.stringify(l3.archive)}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

@@ -17551,4 +17551,11 @@ export default {
   "guessed": "推測",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
   "{m}: its {b} limit is a guess — Anthropic refused without naming a limit; other models still use it.": "{m}：{b} の制限は推測です——Anthropic は制限を示さずに拒否しました。ほかのモデルは引き続き使えます。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
   "{m}: refused for {b} without a named limit — kept off it for that model until its reset.": "{m}：{b} は制限を示さずに拒否されました——リセットまでそのモデルには使われません。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  // B-f37d C4a (lane hub-loop-stalls, 主开发 r8567): the list over older mail — its pill and its end rows
+  "older mail": "以前のメール",
+  "older mail — checked for new mail once it is opened": "以前のメール —— 開いたときに新着を確認します",
+  "Older mail is being read…": "以前のメールを読み込み中…",
+  "The older mail of this account cannot be read now": "このアカウントの以前のメールは今は読めません",
+  "Older mail is not searched here yet": "ここではまだ以前のメールを検索しません",
+  "{n} older threads could not be read now": "{n} 件の以前のスレッドは今は読めません",
 };

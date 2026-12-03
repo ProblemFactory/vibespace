@@ -128,6 +128,7 @@ export function applyPage(store, name, page, { replace = false, gen = Infinity, 
   l.next = page.next || null;
   l.total = page.total != null ? Number(page.total) : l.total;
   l.loaded = true; l.stale = false; l.had = 0;
+  l.archive = page.archive && typeof page.archive === 'object' ? page.archive : null; l.coldCode = null;   // B-f37d C4a: what the older mail behind this page is doing
   return l;
 }
 
