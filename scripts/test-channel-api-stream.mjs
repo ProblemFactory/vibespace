@@ -1,0 +1,281 @@
+#!/usr/bin/env node
+// test-channel-api-stream — row B-3774 (b), lane lg-providers (主开发 r7855 / r8076): THE API DOOR's STREAMED READ. An agent's READ call
+// (`stream: true`) whose answer the hub KEEPS as a file — never handed as text toward the model — bounded by the person's size for files
+// fetched by themselves (channels.attachmentAutoMB: Off = none), the disk's floor its room; ONE call an ask (cut, broken, refused or revoked:
+// nothing kept, never asked again by itself); the redirect rule as the door has it; the agent reads its own kept file (another's: the
+// uniform not-found; one gone with its account: said by name); kept under the account's own `api-` folder — its OWN figure («fetched by
+// agents»), never trimmed by the attachments' limit nor in the sum it judges, gone WITH the account whatever its retention; a conversation
+// that no longer exists: listed with the orphans, gone only by the person's own sweep (exactly what it showed).
+// FAST, in-process: the REAL channels engine (its files door, its tally) under the REAL door (src/server/channel-api.js) with a stand-in
+// vendor (a Response over a ReadableStream: no vendor call, no network). Every leg counts bytes, files and calls — never a time; each RED is a
+// patched copy of the product, written outside the tree.
+import './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { scratch, anchored, landingWriter } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const { ok, report } = checker();
+const FACT_MS = 20000;
+const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
+const ORCH = require(path.join(REPO, 'src/server/channel-api.js'));
+const F = require(path.join(REPO, 'src/channel-api.js'));
+const ACL = require(path.join(REPO, 'src/channel-acl.js'));
+const LARK = require(path.join(REPO, 'src/channels/lark.js'));
+const { MountManager } = require(path.join(REPO, 'src/mounts.js'));
+const ROOT = scratch('chan-api-stream');
+const MUTE = mutantCopies('chan-api-stream', REPO);
+const quiet = { log() {}, info() {}, warn() {}, error() {} };
+const MB = 1048576;
+const A = 'fake-poll';   // the engine's own stand-in account (VIBESPACE_CHANNELS_FAKE) — the credential's account
+const AG = { kind: 'agent', id: 'agent-1', name: 'Agent', groups: [] }, AG2 = { kind: 'agent', id: 'agent-2', name: 'Agent two', groups: [] };
+const HOST = 'open.feishu.cn', PATH0 = '/open-apis/drive/v1/files/tok123/download';
+let seq = 0;
+const engines = [];
+const ENG_SRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+const ORCH_SRC = fs.readFileSync(path.join(REPO, 'src/server/channel-api.js'), 'utf8');
+const AUTH_SRC = fs.readFileSync(path.join(REPO, 'src/server/channels-auth.js'), 'utf8');
+const FILES_SRC = fs.readFileSync(path.join(REPO, 'src/channel-files.js'), 'utf8');
+const waitFor = async (fact, what) => { const t0 = Date.now(); while (!fact() && Date.now() - t0 < FACT_MS) await new Promise((z) => setImmediate(z)); if (!fact()) ok(false, `the suite waited ${FACT_MS} ms for ${what} — it never came (a harness line, never a leg's verdict)`); };
+const filesUnder = (d) => { const out = []; const walk = (x) => { let ns = []; try { ns = fs.readdirSync(x, { withFileTypes: true }); } catch { return; } for (const n of ns) { const q = path.join(x, n.name); if (n.isDirectory()) walk(q); else if (/^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/.test(n.name)) out.push(q); } }; walk(d); return out; };
+
+/** A WORLD: the real engine (its files door) + the real door over a stand-in engine whose api keep / read / drop ARE the real engine's. */
+async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount = false } = {}) {
+  const dataDir = path.join(ROOT, `w${++seq}`);
+  fs.mkdirSync(dataDir, { recursive: true });
+  const SS = { 'channels.attachmentAutoMB': autoMB };
+  const W = { floor: null, SS, known: new Set([AG.id, AG2.id]), accountsOn: true, listed: true, charges: 0, vendor: [], next: null };
+  const eng = Eng.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: quiet, liveSessions: () => [], serverSetting: (k) => SS[k], autoSeams: { floorHold: async () => W.floor } });
+  engines.push(eng);
+  const e = { rows: [] };
+  // `listed`: the account offered as a raw-API credential now (false = turned off, or its kind declares no row) — its RECORD still exists
+  e.apiAccounts = () => (W.accountsOn && W.listed ? [{ id: A, kind: 'lark', label: 'Lark · ops' }] : []);
+  e.apiGrants = () => e.rows;
+  e.apiTierFor = (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows);
+  e.setApiGrants = async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; };
+  e.apiCredential = (id) => (id === A && W.accountsOn && W.listed ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-9', gate: () => null, charge: () => { W.charges++; }, rateLimited: () => {} } : null);
+  e.apiStreamBound = () => eng.apiStreamBound();
+  e.apiKeep = (s) => eng.apiKeep(s);
+  e.apiFileOf = (s) => eng.apiFileOf(s);
+  e.apiConvDrop = (s) => eng.apiConvDrop(s);
+  e.apiAccountKnown = (id) => W.accountsOn && eng.apiAccountKnown(id);   // the REAL engine's record (accountsOn: a stand-in removal for a red's world)
+  const fetchFn = async (url, init) => { W.vendor.push({ url: String(url), auth: init && init.headers && init.headers.authorization, method: init && init.method }); return W.next(String(url), init); };
+  // a storage mount's lent sign-in (D3), for the mount leg — its token current, so no refresh is ever asked
+  const getMounts = () => (mount ? { oauthClientsFor: () => [{ mountId: 'm1', name: 'Drive' }], oauthTokenOf: () => ({ token: { access_token: 'ya29.CURRENT', expiry: '2999-01-01T00:00:00Z', refresh_token: '1//r' }, clientId: 'cid', clientSecret: 'cs' }), oauthApiRows: () => MountManager.OAUTH_API } : null);
+  const api = Orch.create({ dataDir, engine: e, fetchFn, getMounts, writer: landingWriter(), log: quiet, knownConversations: async () => W.known, streamIdleMs: 150 });
+  await api.setTiers(A, [{ principal: AG, tier }, { principal: AG2, tier: 'read' }], { by: 'user' });
+  if (mount) await api.setTiers('mount:m1', [{ principal: AG, tier: 'read' }], { by: 'user' });
+  return { eng, api, e, W, dataDir, apiDir: () => { let ns = []; try { ns = fs.readdirSync(eng.store.files.root); } catch { /* nothing landed yet: no folder */ } return path.join(eng.store.files.root, ns.find((n) => n.startsWith('api-')) || 'none'); } };
+}
+/** A stand-in vendor body: `total` bytes in `chunk`s, counted as they are PULLED; it can stall (never answer) or break midway. */
+function bodyOf({ total, chunk = 65536, stallAt = null, breakAt = null }, count) {
+  return new ReadableStream({
+    async pull(ctl) {
+      if (count.sent >= total) { ctl.close(); return; }
+      if (stallAt != null && count.sent >= stallAt) { await new Promise(() => {}); return; }
+      if (breakAt != null && count.sent >= breakAt) { ctl.error(Object.assign(new Error('connection reset'), { code: 'ECONNRESET' })); return; }
+      const n = Math.min(chunk, total - count.sent);
+      count.sent += n;
+      ctl.enqueue(new Uint8Array(n).fill(7));
+    },
+  });
+}
+const answer = (body, { status = 200, stated = null, type = 'application/pdf', name = 'report.pdf' } = {}) => new Response(body, { status, headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name}"`, ...(stated != null ? { 'content-length': String(stated) } : {}) } });
+const ask = (api, ctx, extra = {}) => api.call(ctx, { cred: A, method: 'GET', host: HOST, path: PATH0, stream: true, ...extra });
+
+console.log('① the streamed read: a READ kept as a file, never in the reply; the agent reads its own; the bound, Off, a write, the stated length');
+{
+  const w = await world({ autoMB: 64 });
+  const c1 = { sent: 0 };
+  w.W.next = () => answer(bodyOf({ total: 3 * MB }, c1));
+  const r = await ask(w.api, AG);
+  const mine = r.ok ? await w.api.keptFileOf(AG, A, r.kept.id) : null;
+  const other = r.ok ? await w.api.keptFileOf(AG2, A, r.kept.id) : null;
+  ok(r.ok === true && !!r.kept && r.kept.bytes === 3 * MB && r.kept.name === 'report.pdf' && r.kept.mime === 'application/pdf' && r.json === undefined && r.text === undefined && r.bodyBase64 === undefined && w.W.charges === 1 && w.W.vendor.length === 1 && w.W.vendor[0].auth === 'Bearer u-TOKEN-9',
+    `a READ asked to stream is KEPT (${r.kept && r.kept.bytes} bytes, «${r.kept && r.kept.name}»): the reply carries the kept file's id and facts, no body; ONE call, ONE unit of the meter (${w.W.charges})`, { ok: r.ok, code: r.code, kept: r.kept });
+  ok(!!mine && mine.ok === true && fs.statSync(mine.file).size === 3 * MB && mine.file.includes(`${path.sep}api-`) && !!other && other.code === 'not-found',
+    `the agent reads ITS OWN kept file (${mine && mine.bytes} bytes, in the account's own «api-» folder); another conversation asking for its id: the uniform not-found («${other && other.code}»)`, { mine: mine && mine.code, other: other && other.code });
+  // a WRITE never streams — refused by name, nothing sent (asked under a tier that WOULD send that write: only the stream rule refuses it)
+  const n0 = w.W.vendor.length;
+  const ww = await world({ autoMB: 64, tier: 'write-auto' });
+  ww.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+  const wr = await ask(ww.api, AG, { method: 'POST', body: Buffer.from('{}') });
+  ok(wr.ok === false && wr.code === 'api_stream_write' && ww.W.vendor.length === 0, `a call that writes asking to stream is refused BY NAME («${wr.code}»), under a tier that would send it: nothing sent (${ww.W.vendor.length} calls)`, wr);
+  // the size Off: no streamed read — refused by name, nothing sent
+  w.W.SS['channels.attachmentAutoMB'] = 0;
+  const off = await ask(w.api, AG);
+  w.W.SS['channels.attachmentAutoMB'] = 1;
+  ok(off.ok === false && off.code === 'api_stream_off' && w.W.vendor.length === n0, `the person's size Off: the streamed read is refused BY NAME («${off.code}»), nothing sent`, off);
+  // the vendor's own length past the bound: not one byte read; an unstated body past it: cut — nothing kept either way
+  const c2 = { sent: 0 };
+  w.W.next = () => answer(bodyOf({ total: 3 * MB }, c2), { stated: 3 * MB });
+  const big = await ask(w.api, AG);
+  const c3 = { sent: 0 };
+  w.W.next = () => answer(bodyOf({ total: 3 * MB }, c3));
+  const cut = await ask(w.api, AG);
+  const kept = filesUnder(w.apiDir()).length;
+  ok(big.code === 'api_stream_too_large' && c2.sent <= 65536 && cut.code === 'api_stream_too_large' && c3.sent > MB && kept === 1,
+    `past the person's 1 MB: a stated 3 MB is refused before its body is read (${c2.sent} bytes pulled), an unstated one is cut at the bound (${c3.sent} pulled) — «${big.code}», «${cut.code}»; nothing kept (still ${kept} file)`, { big: big.code, cut: cut.code, pulled: [c2.sent, c3.sent], kept });
+  const RedStated = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    if (stated != null && stated > stream.bound) { cancel(); return { ...F.streamTooLarge(stream.bound, { stated }), status: res.status }; }   // the vendor's own length past the bound: not one byte read\n", '', 'stream-reads-stated'), 'stream-reads-stated');
+  const wr2 = await world({ autoMB: 1, Orch: RedStated });
+  const c4 = { sent: 0 };
+  wr2.W.next = () => answer(bodyOf({ total: 3 * MB }, c4), { stated: 3 * MB });
+  await ask(wr2.api, AG);
+  ok(c4.sent > MB, `RED CONTROL: a door that does not read the vendor's own length pulls ${c4.sent} bytes of a file it can never keep — the leg above would go red`, c4);
+  const RedWrite = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, 'F.streamRefusal(cls, streamBound) ||', "F.streamRefusal('read', streamBound) ||", 'stream-writes'), 'stream-writes');
+  const wr3 = await world({ autoMB: 64, Orch: RedWrite, tier: 'write-auto' });
+  wr3.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+  await ask(wr3.api, AG, { method: 'POST', body: Buffer.from('{}') });
+  // a storage mount's lent sign-in: its removal takes no agents' folder, so a streamed read on it is refused by name — nothing sent
+  const wm = await world({ autoMB: 64, mount: true });
+  wm.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+  const mt = await wm.api.call(AG, { cred: 'mount:m1', method: 'GET', path: '/drive/v3/files', stream: true });
+  ok(mt.ok === false && mt.code === 'api_stream_mount' && wm.W.vendor.length === 0, `a streamed read on a storage mount's lent sign-in is refused BY NAME («${mt.code}»): nothing sent (${wm.W.vendor.length} calls)`, mt);
+  const RedMount = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "      const sr = (c.source === 'mount' ?", "      const sr = (false ?", 'stream-on-mount'), 'stream-on-mount');
+  const wm2 = await world({ autoMB: 64, mount: true, Orch: RedMount });
+  wm2.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+  await wm2.api.call(AG, { cred: 'mount:m1', method: 'GET', path: '/drive/v3/files', stream: true });
+  ok(wm2.W.vendor.length >= 1, `RED CONTROL: a door without the mount rule sends it (${wm2.W.vendor.length} call) and keeps a file no removal takes — the leg above would go red`, wm2.W.vendor.length);
+  ok(wr3.W.vendor.length >= 1, `RED CONTROL: a door that lets a write stream SENDS it (${wr3.W.vendor.length} call) — the leg above would go red`, wr3.W.vendor.length);
+}
+
+console.log('② one call an ask: broken, stalled, revoked, the disk low — nothing kept, never asked again by itself; a redirect to another host is refused');
+{
+  const w = await world({ autoMB: 64 });
+  const before = () => filesUnder(w.apiDir()).length;
+  const b0 = before();
+  w.W.next = () => answer(bodyOf({ total: 4 * MB, breakAt: MB }, { sent: 0 }));
+  const broke = await ask(w.api, AG);
+  w.W.next = () => answer(bodyOf({ total: 4 * MB, stallAt: MB }, { sent: 0 }));
+  const stalled = await ask(w.api, AG);
+  w.W.floor = { why: 'disk' };
+  w.W.next = () => answer(bodyOf({ total: 2 * MB }, { sent: 0 }));
+  const low = await ask(w.api, AG);
+  w.W.floor = null;
+  ok(broke.code === 'api_stream_broken' && stalled.code === 'api_stream_broken' && low.code === 'api_stream_disk' && before() === b0 && w.W.vendor.length === 3,
+    `a body that broke («${broke.code}»), one that stalled past its idle bound («${stalled.code}»), the disk under its floor («${low.code}»): nothing kept (${before()} files), each ONE call — never asked again by itself (${w.W.vendor.length} calls for 3 asks)`, { broke: broke.code, stalled: stalled.code, low: low.code, calls: w.W.vendor.length });
+  // the agent's words: the reason once, in words (never a bare code), «nothing was kept» once
+  const once = (x) => (String(x.error || '').match(/nothing was kept/g) || []).length === 1;
+  ok(/sent nothing for 0 s|sent nothing for \d+ s/.test(stalled.error || '') && /connection reset|ECONNRESET/.test(broke.error || '') && once(stalled) && once(broke) && once(low) && !/\bapi_stream_\w+/.test(`${stalled.error} ${broke.error} ${low.error}`),
+    `the agent reads each failure once, in words: «${stalled.error}» · «${broke.error}» · «${low.error}»`, { stalled: stalled.error, broke: broke.error, low: low.error });
+  // a revoke while the file comes: nothing kept, the answer withheld
+  const cr = { sent: 0 };
+  w.W.next = () => new Response(new ReadableStream({ async pull(ctl) { if (cr.sent === 0) { cr.sent += 65536; ctl.enqueue(new Uint8Array(65536)); return; } if (cr.sent === 65536) { await w.api.setTiers(A, [{ principal: AG2, tier: 'read' }], { by: 'user' }); } if (cr.sent >= 2 * MB) { ctl.close(); return; } cr.sent += 65536; ctl.enqueue(new Uint8Array(65536)); } }), { status: 200, headers: { 'content-type': 'application/pdf' } });
+  const rv = await ask(w.api, AG);
+  ok(rv.ok === false && rv.code === 'api_not_granted' && before() === b0, `the access taken back while the file came: the answer withheld («${rv.code}»), nothing kept (${before()} files)`, rv);
+  // the redirect rule as the door has it: a 302 to another host is refused, the sign-in never sent there, nothing kept
+  await w.api.setTiers(A, [{ principal: AG, tier: 'read' }], { by: 'user' });
+  const n0 = w.W.vendor.length;
+  w.W.next = (url) => (url.includes(HOST) ? new Response(null, { status: 302, headers: { location: 'https://drive-cdn.example.test/blob/1' } }) : answer(bodyOf({ total: 1024 }, { sent: 0 })));
+  const rd = await ask(w.api, AG);
+  ok(rd.ok === false && /^api_redirect/.test(rd.code) && w.W.vendor.length === n0 + 1 && !w.W.vendor.some((x) => x.url.includes('example.test')) && before() === b0,
+    `a vendor's redirect to another host: refused by the door's own rule («${rd.code}»), nothing sent there (the sign-in never leaves its host), nothing kept`, { code: rd.code, calls: w.W.vendor.map((x) => x.url) });
+}
+
+console.log('③ never whole in memory: a 16 MB body goes to disk as it comes — the bytes pulled from the vendor never run far ahead of the bytes on disk');
+{
+  // the measure is BYTES, never a heap reading (a collector's timing is no fact): at each pull, what the vendor has handed so far minus
+  // what stands on disk (the landing's temp, then its file) — the most the door held in memory at once
+  const leadOf = async (w) => {
+    const c = { sent: 0 };
+    let lead = 0;
+    const onDisk = () => { let n = 0; const walk = (x) => { let ns = []; try { ns = fs.readdirSync(x, { withFileTypes: true }); } catch { return; } for (const e of ns) { const q = path.join(x, e.name); if (e.isDirectory()) walk(q); else if (e.name.startsWith('.part-') || /^f-[0-9a-f]{16}/.test(e.name)) { try { n += fs.statSync(q).size; } catch { } } } }; walk(w.eng.store.files.root); return n; };
+    const total = 16 * MB, chunk = 65536;
+    w.W.next = () => answer(new ReadableStream({ pull(ctl) { if (c.sent >= total) { ctl.close(); return; } lead = Math.max(lead, c.sent - onDisk()); c.sent += chunk; ctl.enqueue(new Uint8Array(chunk).fill(3)); } }));
+    const r = await ask(w.api, AG);
+    return { r, lead, sent: c.sent };
+  };
+  const t = await leadOf(await world({ autoMB: 64 }));
+  const RedWhole = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "      if (!res.body || typeof res.body.getReader !== 'function') { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield ab; return; }", "      { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield ab; return; }", 'stream-whole'), 'stream-whole');
+  const x = await leadOf(await world({ autoMB: 64, Orch: RedWhole }));
+  ok(t.r.ok === true && t.r.kept.bytes === 16 * MB && t.lead <= MB && x.lead >= 8 * MB,
+    `a 16 MB body kept: at most ${t.lead} bytes were ever pulled ahead of the disk (one megabyte its bound); RED CONTROL: a door that reads the whole body first held ${x.lead} bytes before writing one`, { tree: t.lead, red: x.lead, kept: t.r.kept, redOk: x.r.ok });
+}
+
+console.log('④ its own figure, never trimmed, never in the trim\'s sum; gone WITH the account; a conversation that no longer exists: the person\'s own sweep');
+{
+  const w = await world({ autoMB: 64 });
+  w.W.next = () => answer(bodyOf({ total: 2 * MB }, { sent: 0 }));
+  const r1 = await ask(w.api, AG);
+  w.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }), { name: 'b.csv', type: 'text/csv' });
+  const r2 = await ask(w.api, AG2);
+  await waitFor(() => { const v = w.eng.autoView(A); return v && v.agents && v.agents.files === 2; }, 'the agents\' figure');
+  const v = w.eng.autoView(A);
+  const trim = await w.eng.store.files.trimTo(A, 1);
+  const left = filesUnder(w.apiDir()).length;
+  ok(r1.ok && r2.ok && v.agents.files === 2 && v.agents.bytes === 3 * MB && !v.kept && trim.removed === 0 && left === 2,
+    `the account's tally: «fetched by agents» ${v.agents.files} files · ${v.agents.bytes} bytes — its own figure, the attachments' none (${JSON.stringify(v.kept)}); a limit of 1 byte trims nothing of them (${trim.removed} removed, ${left} left)`, { agents: v.agents, kept: v.kept, trim });
+  const RedFiles = MUTE.load('src/channel-files.js', anchored(FILES_SRC, '    for (const a of await accountDirs(account)) if (isApiDir(a) === !!api) await walk(a, 0);', '    for (const a of await accountDirs(account)) await walk(a, 0);', 'trim-takes-api'), 'trim-takes-api');
+  const redDoor = RedFiles.createChannelFiles({ root: w.eng.store.files.root });
+  const redTally = await redDoor.tallyOf(A);
+  ok(redTally.files === 2, `RED CONTROL: a files door whose walk reads the agents' folder counts them as attachments (${redTally.files} files) — so the person's limit would judge and trim them; the leg above would go red`, redTally);
+  // a conversation that no longer exists: listed with the orphans; the person's sweep acts on exactly what it showed
+  w.W.known = new Set([AG2.id]);
+  const o = await w.api.apiOrphans();
+  const changed = await w.api.removeApiOrphans({ files: o.files, bytes: o.bytes + 1 });
+  const swept = await w.api.removeApiOrphans({ files: o.files, bytes: o.bytes });
+  const after = filesUnder(w.apiDir()).length;
+  const gone = await w.api.keptFileOf(AG, A, r1.kept.id), stays = await w.api.keptFileOf(AG2, A, r2.kept.id);
+  ok(o.files === 1 && o.bytes === 2 * MB && o.conversations === 1 && changed.changed === true && swept.files === 1 && after === 1 && gone.code === 'not-found' && stays.ok === true,
+    `agent-1 no longer exists: its file is listed with the orphans (${o.files} file, ${o.bytes} bytes); a sweep naming other numbers changes nothing («changed»); the person's sweep takes exactly it (${swept.files}), agent-2's stays (${after} left)`, { o: { files: o.files, bytes: o.bytes }, swept, after });
+  // an account TURNED OFF (or whose kind offers no raw API now) is not removed: its record stands, the agent still reads its own file
+  w.W.listed = false;
+  const off = await w.api.keptFileOf(AG2, A, r2.kept.id);
+  w.W.listed = true;
+  ok(off.ok === true && off.bytes === MB, `the account not offered as a credential now (turned off) — its record stands, so the agent still reads its own kept file («${off.code || 'ok'}»), never «removed with its account»`, off);
+  const RedLive = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, `  const accountGone = (cred) => { const e = eng(); try { return e && typeof e.apiAccountKnown === 'function' ? !e.apiAccountKnown(String(cred)) : !allCreds().some((x) => x.id === String(cred)); } catch { return false; } };`, '  const accountGone = (cred) => !allCreds().some((x) => x.id === String(cred));', 'gone-means-unlisted'), 'gone-means-unlisted');
+  const wl = await world({ autoMB: 64, Orch: RedLive });
+  wl.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
+  const kl = await ask(wl.api, AG);
+  wl.W.listed = false;
+  const tl = await wl.api.keptFileOf(AG, A, kl.kept.id);
+  ok(tl.code === 'api_file_removed_with_account', `RED CONTROL: a door that reads «removed» as «not offered as a credential now» tells the agent of a turned-off account «${tl.code}» — the leg above would go red`, tl);
+  // gone WITH the account, whatever its retention; the agent asking again is told so by name (the REAL engine's record is gone)
+  const rm = await w.eng.remove(A).catch((e) => ({ error: e && e.message }));
+  const told = await w.api.keptFileOf(AG2, A, r2.kept.id);
+  ok(!rm.error && filesUnder(w.apiDir()).length === 0 && told.code === 'api_file_removed_with_account' && /removed with its account/.test(told.error || ''),
+    `the account removed (it keeps its message logs: no purge declared) — the files agents fetched through it go WITH it (${filesUnder(w.apiDir()).length} left); the agent asking again is told «${told.code}»: ${told.error}`, { rm, told });
+  const authKeep = MUTE.write('src/server/channels-auth.js', anchored(AUTH_SRC, "    if (store.files && typeof store.files.removeApi === 'function') {", '    if (false) {', 'removal-keeps-api'), 'removal-keeps-api');
+  const EngKeep = MUTE.load('src/server/channels-engine.js', anchored(ENG_SRC, "const ChannelsAuth = require('./channels-auth.js');", `const ChannelsAuth = require(${JSON.stringify(authKeep)});`, 'engine-auth-keeps'), 'engine-auth-keeps');
+  const wk = await world({ autoMB: 64, Eng: EngKeep });
+  wk.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
+  await ask(wk.api, AG);
+  await wk.eng.remove(A).catch(() => null);
+  ok(filesUnder(wk.apiDir()).length === 1, `RED CONTROL: a removal that keeps them leaves the agents' file with no account to count it (${filesUnder(wk.apiDir()).length}) — the leg above would go red`);
+  // the words stand twice in keptFileOf (before its read and after it): the red takes both
+  const RedTold = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };\n", '', 'not-told', { count: 2 }), 'not-told');
+  const wt = await world({ autoMB: 64, Orch: RedTold });
+  wt.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
+  const k = await ask(wt.api, AG);
+  wt.W.accountsOn = false;
+  const t2 = await wt.api.keptFileOf(AG, A, k.kept.id);
+  ok(t2.code !== 'api_file_removed_with_account', `RED CONTROL: a door without those words answers «${t2.code}» for a file gone with its account — the leg above would go red`, t2);
+}
+
+console.log('⑤ THE FAST TWIN of the pictures\' plant (主开发 r7403 (2) / r8092): the same plant on the stand-in adapter, the same fields read back');
+{
+  // scripts/test-channel-api-files-ui.mjs boots a hub on this plant and draws its three surfaces; here the plant's premise is read in
+  // process, so a wrong premise is red in the fast gate: both figures apart, the removal's words, and the orphans a booted door reads
+  const { EXPECT, plantAgentsFiles } = await import('./lib/api-files-plant.mjs');
+  const CAPS = require(path.join(REPO, 'src/channel-caps.js'));
+  const w = await world({ autoMB: 200 });
+  const p = await plantAgentsFiles({ tree: REPO, dataDir: w.dataDir, cred: A, kind: 'slack', writer: landingWriter(), eng: w.eng });
+  await waitFor(() => { const v = w.eng.autoView(A); return !!(v && v.agents && v.agents.files === EXPECT.agents.files && v.kept && v.kept.files === EXPECT.kept.files); }, 'the plant\'s two figures');
+  const v = w.eng.autoView(A);
+  const words = { kept: CAPS.autoKeptText(v), agents: CAPS.agentsKeptText(v), go: CAPS.agentsGoText(v) };
+  // what the booted hub's door reads: a FRESH door on the same data folder (the plant's door wrote its index), no conversation known
+  const fresh = ORCH.create({ dataDir: w.dataDir, engine: w.e, fetchFn: async () => { throw new Error('the twin sends nothing'); }, writer: landingWriter(), log: quiet, knownConversations: async () => new Set() });
+  const o = await fresh.apiOrphans();
+  fresh.close();
+  ok(p.kept.length === 3 && p.attachments === 2 && !!v.kept && v.kept.bytes === EXPECT.kept.bytes && !!v.agents && v.agents.bytes === EXPECT.agents.bytes
+    && words.kept === 'Attachments kept: 2 files · 5 MB' && words.agents === 'Fetched by agents: 3 files · 6 MB' && words.go === 'The 3 files agents fetched through its API (6 MB) are deleted from this server with it.'
+    && o.conversations === EXPECT.orphans.conversations && o.files === EXPECT.orphans.files && o.bytes === EXPECT.orphans.bytes,
+  `the plant read back: «${words.kept}» beside «${words.agents}» (two figures); the removal says «${words.go}»; a door booted on it lists ${o.files} files in ${o.conversations} conversations with the orphans (${o.bytes} bytes)`, { kept: v.kept, agents: v.agents, words, o: { conversations: o.conversations, files: o.files, bytes: o.bytes }, p: p.kept });
+}
+
+for (const e of engines) { try { e.stop(); } catch { } }
+report();

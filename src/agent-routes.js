@@ -2743,7 +2743,7 @@ app.get('/api/agent/channels/watches', (req, res) => {
 const rawApi = () => { const c = channelsEngine(); return c && c.rawApi ? c.rawApi : null; };
 // lane inline-receipts-compose-api: the API proposals' cards (src/server/channel-api-cards.js) — `collect` = the CLI waiting on one
 const apiCardsOf = () => { const c = channelsEngine(); return c && c.apiCards && typeof c.apiCards.collect === 'function' ? c.apiCards : null; };
-const API_STATUS = Object.freeze({ api_unread: 503, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
+const API_STATUS = Object.freeze({ api_unread: 503, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
 const apiAnswer = (res, r) => {
   const { touch, ...out } = r || {};
   if (out.ok) return res.json(out);
@@ -2762,13 +2762,48 @@ app.post('/api/agent/channels/api', async (req, res) => {
   if (typeof b.bodyBase64 === 'string') body = Buffer.from(b.bodyBase64, 'base64');
   else if (typeof b.body === 'string') body = b.body;
   let r;
-  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null }); }
+  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true }); }   // B-3774 (b): `stream` — a read kept as a file
   catch (e) { return chanFail(res, e); }
   if (r && r.touch) touchChannel(id, [r.touch]);
   // lane inline-receipts-compose-api: `collect` (`api … --wait`) on a call that filed a proposal = the CLI waits on it now —
   // its receipt is held for the CLI to read inline (the poll below renews the hold); no `collect` ⇒ the receipt message
   if (r && r.code === 'api_pending' && r.proposal && b.collect === true && apiCardsOf()) { try { await apiCardsOf().collect(r.proposal.id); } catch {} }
   apiAnswer(res, r);
+});
+// B-3774 (b), lane lg-providers (主开发 r7855 (5)): THE AGENT READS ITS OWN KEPT FILE (a streamed read's answer) by the ATTACHMENT verb's
+// own road — the file as it is now, its length said, nosniff, sandboxed, an attachment, never stored; the tier asked before the first await
+// and after the last (channel-api keptFileOf); another conversation's or an unknown id: the uniform not-found; one gone with its account: said
+app.get('/api/agent/channels/api/file', async (req, res) => {
+  const hit = agentSession(req, res);
+  if (!hit) return;
+  if (!integrationOnMaster()) return res.status(403).json({ error: 'VibeSpace integration is off' });
+  const api = rawApi();
+  if (!api || typeof api.keptFileOf !== 'function') return res.status(503).json({ error: 'Channels are not available on this instance', code: 'unavailable' });
+  const [s, id] = hit;
+  const cred = typeof req.query.cred === 'string' ? req.query.cred.slice(0, 200) : '';
+  const kid = typeof req.query.id === 'string' ? req.query.id.slice(0, 80) : '';
+  if (!cred || !kid) return res.status(400).json({ error: 'cred and id are required (the streamed call\'s answer names both)', code: 'bad-request' });
+  let kf, fh = null;
+  try {
+    kf = await api.keptFileOf(channelPrincipal(s, id), cred, kid);
+    if (!kf || !kf.ok) return res.status(kf && kf.code === 'api_file_removed_with_account' ? 410 : kf && kf.code === 'api_file_gone' ? 410 : API_STATUS[kf && kf.code] || 404).json({ ...(kf || {}), error: (kf && kf.error) || 'not found', code: (kf && kf.code) || 'not-found' });
+    try { fh = await require('fs').promises.open(kf.file, 'r'); } catch { return res.status(410).json({ ok: false, code: 'api_file_gone', error: `«${kf.name}» left this hub while it was served` }); }
+    const size = (await fh.stat()).size;
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'attachment');
+    res.setHeader('Content-Length', String(size));
+    res.setHeader('X-VibeSpace-Attachment', encodeURIComponent(JSON.stringify({ mime: kf.mime || null, bytes: size, name: kf.name || null, source: 'api' })));
+    const st = fh.createReadStream();
+    fh = null;   // the stream owns (and closes) it now
+    st.on('error', () => res.destroy());
+    st.pipe(res);
+  } catch (e) {
+    if (fh) fh.close().catch((ce) => console.warn(`[agent-routes] a kept api file's read handle did not close (${(ce && ce.code) || 'failed'})`));   // a failed close is said (the fd-close census)
+    if (!res.headersSent) chanFail(res, e); else res.destroy();
+  }
 });
 app.get('/api/agent/channels/api/creds', (req, res) => {
   const hit = agentSession(req, res);

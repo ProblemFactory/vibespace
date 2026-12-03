@@ -31,7 +31,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, knownConversations = null, streamIdleMs = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -58,7 +58,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const a0 = SR.storeAnswer(read, { valid: PROPOSALS_SHAPE });
     const j = hold.start(a0) === 'data' ? a0.value : {};
     startRead = a0.state === 'data' && !hold.held();   // r5729: a record READ (its bodies' orphans judged only then)
-    return { proposals: j.proposals || {}, shapes: Array.isArray(j.shapes) ? j.shapes : [] };
+    return { proposals: j.proposals || {}, shapes: Array.isArray(j.shapes) ? j.shapes : [], kept: j.kept && typeof j.kept === 'object' && !Array.isArray(j.kept) ? j.kept : {} };   // B-3774 (b): the kept files' index
   })();
   const heldRefusal = () => ({ ok: false, code: 'api_unread', error: hold.words() });
   const stamps = new Map();        // `${cred}|${principal id}` -> call instants (the grant's budget)
@@ -220,12 +220,12 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   /** THE ONE FETCH SITE (test-vendor-whitelist §14): https to a host the credential's DECLARED row names (`row.hosts`, or
    *  its `refresh` endpoint for a mount's token), `redirect: 'manual'` (a Location is judged by the fence, never followed
    *  blind), 30 s. */
-  function vendorFetch(url, init, row) {
+  function vendorFetch(url, init, row, signal = null) {
     const u = new URL(url);
     const hosts = new Set([...((row && row.hosts) || []), ...(row && row.refresh ? [new URL(row.refresh).host] : [])]);
     if (u.protocol !== 'https:' || !hosts.has(u.host)) throw Object.assign(new Error(`${u.host} is not a vendor API host`), { code: 'api_host_refused' });
     if (!fetchFn) throw Object.assign(new Error('no fetch on this server'), { code: 'api_unavailable' });
-    return fetchFn(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(F.TIMEOUT_MS) });
+    return fetchFn(url, { ...init, redirect: 'manual', signal: signal || AbortSignal.timeout(F.TIMEOUT_MS) });   // B-3774 (b): a streamed read's own signal (its head within 30 s, then its idle bound)
   }
   async function readBounded(res) {
     const chunks = []; let n = 0; let truncated = false;
@@ -259,8 +259,11 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
    *  redirect is never followed by itself (B-fc37): its target is judged by the fence like the call (`F.judgeRedirect`,
    *  the tier asked again just then) and a target it does not clear is sent NOTHING — the refusal names where the vendor
    *  pointed; one the user may still choose lands in `kept.target` (approve keeps it for 重新提交). */
-  async function run(ctx, cred, c, req, kept = null) {
+  async function run(ctx, cred, c, req, kept = null, stream = null) {
     const t0 = now();
+    const ac = stream ? new AbortController() : null;   // B-3774 (b): the streamed read's own signal — its head within the call's 30 s
+    const headT = ac ? setTimeout(() => ac.abort(Object.assign(new Error('timed out after 30 s'), { name: 'TimeoutError' })), F.TIMEOUT_MS) : null;
+    if (headT && headT.unref) headT.unref();
     let token;
     try { token = await c.bearer(); } catch (e) { return { ok: false, code: 'api_cred_expired', error: `the credential cannot be used now (${String((e && e.message) || e).slice(0, 200)}) — the user re-authorizes it in Channels` }; }
     if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();   // the revoke may have landed while the token was read
@@ -269,7 +272,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     try {
       for (;;) {
         c.charge();
-        res = await vendorFetch(F.urlOf(cur), { method: cur.method, headers: { ...cur.headers, authorization: `Bearer ${token}` }, body: cur.body || undefined }, F.vendorRowOf(c));
+        res = await vendorFetch(F.urlOf(cur), { method: cur.method, headers: { ...cur.headers, authorization: `Bearer ${token}` }, body: cur.body || undefined }, F.vendorRowOf(c), ac ? ac.signal : null);
         if (tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };   // …or while the vendor answered: the answer is withheld (the audit keeps that it ran)
         const location = res.headers.get('location');
         if (!F.REDIRECT_STATUSES.includes(res.status) || !location) break;
@@ -279,7 +282,9 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
         hops++; seen.push(F.addressOf(j.req)); cur = j.req;
       }
     } catch (e) { return { ok: false, code: (e && e.code && /^api_/.test(e.code)) ? e.code : 'api_vendor_unreachable', error: `the vendor could not be reached (${String((e && e.name === 'TimeoutError' ? 'timed out after 30 s' : e && e.message) || e).slice(0, 200)})` }; }
+    if (headT) clearTimeout(headT);
     if (res.status === 429) c.rateLimited(Number(res.headers.get('retry-after')) || 30);
+    if (stream && res.status >= 200 && res.status < 300) return streamOut(ctx, cred, c, cur, res, stream, token, t0, ac);   // B-3774 (b): a 2xx body is KEPT, never read into the answer
     const b = await readBounded(res);
     if (tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
     // the bearer itself never rides an answer — a vendor echo of the request is cut out of ANY body, binary too (verify r1 M5)
@@ -289,6 +294,101 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     // (the bearer never rides an answer — not even inside a vendor's echo of it in scope=)
     const scopeSays = res.status === 403 ? scopeRefusalOf(c, cur, String(res.headers.get('www-authenticate') || '').split(token).join(REDACTED)) : null;
     return { ok: true, status: res.status, headers: beltValue(hdrs), ...beltBody(scrubToken(b.body, token), res.headers.get('content-type')), bytes: b.bytes, truncated: b.truncated, ms: now() - t0, ...(scopeSays ? { scopeSays } : {}) };
+  }
+  // ── B-3774 (b), lane lg-providers (主开发 r7855 / r8076): THE STREAMED READ's body — piped into the files door (never whole in
+  //    memory, never text toward the model); ONE call: cut, broken, refused or revoked keeps nothing and is never asked again by itself
+  const KEPT_INDEX_MAX = 5000;
+  const IDLE_MS = Number(streamIdleMs) > 0 ? Number(streamIdleMs) : F.STREAM_IDLE_MS;   // a constructor value (a suite's short bound), never an env knob
+  const IDLE = Symbol('idle');
+  async function streamOut(ctx, cred, c, cur, res, stream, token, t0, ac) {
+    const hdrs = F.responseHeaders(res.headers);
+    for (const k of Object.keys(hdrs)) hdrs[k] = hdrs[k].split(token).join(REDACTED);
+    const stated = Number(res.headers.get('content-length')) > 0 ? Number(res.headers.get('content-length')) : null;
+    const cancel = () => { try { ac.abort(); } catch { } if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); };
+    if (stated != null && stated > stream.bound) { cancel(); return { ...F.streamTooLarge(stream.bound, { stated }), status: res.status }; }   // the vendor's own length past the bound: not one byte read
+    const named = F.keptNameOf(cur, res.headers);
+    const name = beltValue(named.name), mime = beltValue(named.mime);   // the vendor's words (its file name, its type): belted once, here — the index, the answer and every sentence carry the belted form
+    let revoked = false;
+    // the body, chunk by chunk: a chunk that does not come within its IDLE bound breaks it (a deadline, never a retry); a revoke while
+    // it comes ends it (nothing kept)
+    async function* body() {
+      if (!res.body || typeof res.body.getReader !== 'function') { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield ab; return; }
+      const rd = res.body.getReader();
+      try {
+        for (;;) {
+          let it = null;
+          const idle = new Promise((z) => { it = setTimeout(() => z(IDLE), IDLE_MS); });   // a live call's deadline holds its process (never unref'd)
+          const r = await Promise.race([rd.read(), idle]);
+          clearTimeout(it);
+          if (r === IDLE) throw Object.assign(new Error(`the vendor sent nothing for ${Math.round(IDLE_MS / 1000)} s`), { code: 'api_stream_idle' });
+          if (r.done) return;
+          if (tierNow(ctx, cred).tier === 'none') { revoked = true; throw Object.assign(new Error('the access was taken back while the file came'), { code: 'api_not_granted' }); }
+          if (r.value && r.value.length) yield Buffer.from(r.value);
+        }
+      } finally { try { await rd.cancel(); } catch { } try { ac.abort(); } catch { } }
+    }
+    const at = now();   // the landing's ONE time: its month folder, and the index's (the read finds the file by it)
+    let k;
+    try { k = await eng().apiKeep({ cred, conv: ctx.id, id: stream.id, at, name, mime, stated, stream: body(), bound: stream.bound }); }
+    catch (e) { k = { ok: false, code: 'api_stream_broken', error: String((e && e.message) || e).slice(0, 200) }; }
+    if (!k || !k.ok) cancel();   // a keep that never read the body (refused while held) leaves no socket reading
+    if (revoked || tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
+    if (!k || !k.ok) {
+      const code = (k && k.code) || 'api_stream_broken';
+      if (code === 'api_stream_too_large') return { ...F.streamTooLarge(stream.bound, { received: k.received }), status: res.status };
+      if (code === 'api_stream_disk') return { ok: false, code, status: res.status, error: 'the disk is nearly full (under the floor this hub keeps free for files fetched by themselves) — nothing was kept; ask again once there is room' };
+      if (code === 'api_stream_gone') return { ok: false, code, status: res.status, error: 'the account was removed while the file came — nothing was kept' };
+      return { ok: false, code: 'api_stream_broken', status: res.status, error: `the file broke off while it came (${String((k && k.error) || 'it did not land').slice(0, 200)}) — nothing was kept, and it is not asked again by itself` };
+    }
+    state.kept[stream.id] = { cred, conv: ctx.id, name, mime, bytes: k.bytes, at };
+    const ids = Object.keys(state.kept);
+    if (ids.length > KEPT_INDEX_MAX) for (const id of ids.sort((a, b) => (state.kept[a].at || 0) - (state.kept[b].at || 0)).slice(0, ids.length - KEPT_INDEX_MAX)) delete state.kept[id];
+    save();
+    return { ok: true, status: res.status, headers: beltValue(hdrs), kept: { id: stream.id, name, mime, bytes: k.bytes }, bytes: k.bytes, truncated: false, ms: now() - t0 };
+  }
+  /** THE AGENT's READ of ITS OWN kept file (the route then serves it by the attachment verb's road): the tier asked before the first await and
+   *  after the last; another conversation's id, an unknown one: the uniform not-found; one whose account was removed: SAID by name
+   *  (主开发 r8076 (1)) — never «not found», never an empty read. */
+  const accountGone = (cred) => { const e = eng(); try { return e && typeof e.apiAccountKnown === 'function' ? !e.apiAccountKnown(String(cred)) : !allCreds().some((x) => x.id === String(cred)); } catch { return false; } };   // a record that cannot be read now is never «removed»
+  async function keptFileOf(ctx, cred, id) {
+    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
+    if (hold.held()) return heldRefusal();   // the door's own record unread: said by name (api_unread), never «not found»
+    const e0 = state.kept[String(id || '')];
+    if (!e0 || e0.conv !== ctx.id || e0.cred !== String(cred)) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };
+    if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };
+    let f = null;
+    try { f = await eng().apiFileOf({ cred: e0.cred, conv: e0.conv, id: String(id), at: e0.at, name: e0.name, mime: e0.mime }); } catch { f = null; }
+    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
+    if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };
+    if (!f) return { ok: false, code: 'api_file_gone', error: `«${e0.name}» is no longer on this hub` };
+    return { ok: true, file: f.file, bytes: f.bytes, name: f.name || e0.name, mime: f.mime || e0.mime };
+  }
+  /** B-3774 (b) (主开发 r8076): the kept files of conversations that NO LONGER EXIST (the hub's own knowledge — its live sessions, its
+   *  records; one that cannot be read offers nothing) — listed with the orphans; an entry whose account is gone has no bytes left
+   *  (they went with it) and is not counted. → {conversations, files, bytes, ids} */
+  async function apiOrphans() {
+    const none = (why) => ({ conversations: 0, files: 0, bytes: 0, ids: [], ...(why ? { why } : {}) });
+    if (hold.held()) return none('held');
+    if (typeof knownConversations !== 'function') return none('unknown');
+    let known;
+    try { known = await knownConversations(); } catch { return none('records-unreadable'); }
+    if (!(known instanceof Set)) return none('records-unreadable');
+    const ids = Object.keys(state.kept).filter((id) => { const e = state.kept[id]; return e && !known.has(e.conv) && !accountGone(e.cred); });
+    const convs = new Set(ids.map((id) => state.kept[id].conv));
+    return { conversations: convs.size, files: ids.length, bytes: ids.reduce((n, id) => n + (Number(state.kept[id].bytes) || 0), 0), ids };
+  }
+  /** THE PERSON's SWEEP (a cookie door): acts only on exactly what it named ({files, bytes} as apiOrphans answered); else {changed} */
+  async function removeApiOrphans({ files, bytes } = {}) {
+    const o = await apiOrphans();
+    if (o.files !== Number(files) || o.bytes !== Number(bytes)) return { changed: true, now: { conversations: o.conversations, files: o.files, bytes: o.bytes } };
+    const pairs = new Map();
+    for (const id of o.ids) { const e = state.kept[id]; pairs.set(`${e.cred}\u0000${e.conv}`, e); }
+    let left = 0;
+    for (const e of pairs.values()) { const r = await eng().apiConvDrop({ cred: e.cred, conv: e.conv }).catch(() => ({ removed: false })); if (!r || !r.removed) left++; }
+    let n = 0, b = 0;
+    for (const id of o.ids) { n++; b += Number(state.kept[id].bytes) || 0; delete state.kept[id]; }
+    save({ act: true });
+    return { conversations: o.conversations, files: n, bytes: b, ...(left ? { left } : {}) };
   }
   /** B-4e97: the ONE line a scope refusal adds — the vendor's own challenge names the scope, else the row's declaration for
    *  the host the call went to (the held token lacks every scope it lists); null when neither says so. */
@@ -475,6 +575,16 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const shapes = shapesOf(ctx, cred);
     const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape, shapes });
     const touch = { op: 'api', adapterId: cred, title: `${req.method} ${req.path}`, kind: c.kind };
+    // B-3774 (b) (主开发 r7855): THE STREAMED READ — asked by the agent (`stream: true`), judged as every read; refused BY NAME for a write
+    // (a call that writes never streams), for a read the judge would propose (never filed as a proposal), and when the person's size
+    // for files fetched by themselves is Off; its bound is that size, read now
+    const streamAsk = input.stream === true;
+    let streamBound = null;
+    if (streamAsk) {
+      try { streamBound = Number(eng() && typeof eng().apiStreamBound === 'function' ? eng().apiStreamBound() : 0); } catch { streamBound = 0; }
+      const sr = (c.source === 'mount' ? { ok: false, code: 'api_stream_mount', error: 'a streamed read keeps its file under a connected Channels account, and a storage mount\'s lent sign-in belongs to no such account — nothing was sent; ask it without --stream (its answer then comes in the reply)' } : null) || F.streamRefusal(cls, streamBound) || (vd.ok && vd.action === 'propose' ? { ok: false, code: 'api_stream_needs_approval', error: 'this read waits for the user\'s approval, and a streamed read is never filed as a proposal — nothing was sent; ask it without --stream (its answer then comes in the reply)' } : null);
+      if (sr) { line(req, { verdict: 'refused', code: sr.code }); return { ...sr, touch }; }
+    }
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
     if (!bs.ok) { line(req, { verdict: 'refused', code: bs.code }); return { ...bs, touch }; }
@@ -517,7 +627,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const g = c.gate();
     if (g) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ...g, code: 'api_budget', touch }; }
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
-    const r = await run(ctx, cred, c, req);
+    const r = await run(ctx, cred, c, req, null, streamAsk ? { bound: streamBound, id: newId() } : null);
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
     if (underHour && sentOf(r)) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted; r5982 (e): an ended window's count leaves
     line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so
@@ -641,7 +751,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   }
   { const t = setTimeout(() => { if (startRead) moveBodies({ sweep: true }); }, 0); if (t.unref) t.unref(); }
   function lifted(v) {
-    state.proposals = (v && v.proposals) || {}; state.shapes = v && Array.isArray(v.shapes) ? v.shapes : [];
+    state.proposals = (v && v.proposals) || {}; state.shapes = v && Array.isArray(v.shapes) ? v.shapes : []; state.kept = v && v.kept && typeof v.kept === 'object' && !Array.isArray(v.kept) ? v.kept : {};
     { const t = setTimeout(() => moveBodies(), 0); if (t.unref) t.unref(); }
     const heldNow = require('./groups-hold.js').held(), mark = { stamped: false }, n = state.shapes.length;
     for (const cred of new Set(state.shapes.map((s) => s && s.cred))) state.shapes = state.shapes.filter((s) => shapeStays(s, cred, heldNow, mark));
@@ -853,7 +963,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

@@ -469,6 +469,8 @@ function accountLines(app, a, kinds) {
     if (keptWords) { const n = noteLine('chan-sec-note', keptWords); n.dataset.chanKept = a.id; out.push(n); }
     const unreadWords = chanCaps.autoUnreadText(a.auto, { t });   // the form's follow (主开发 r8539 (1)): conversations the keep pass passed by
     if (unreadWords) { const n = noteLine('chan-sec-note', unreadWords); n.dataset.chanUnread = a.id; out.push(n); }
+    const agentsWords = chanCaps.agentsKeptText(a.auto, { t });   // B-3774 (b) (r8076 (2)): the files agents fetched through its api door — their own figure
+    if (agentsWords) { const n = noteLine('chan-sec-note', agentsWords); n.dataset.chanAgentsKept = a.id; out.push(n); }
     // owner ruling (2026-09-28): the HELD sign-in lacks the reactions read scope — "can be read after one Re-authorize",
     // or (the last consent was narrowed because the vendor refused it) the vendor's refusal BY NAME; one verb.
     // lane lark-search-poll (§5.3): ONE line for EVERY declared grant the sign-in lacks — an account predating both lanes

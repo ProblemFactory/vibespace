@@ -1795,6 +1795,25 @@ function autoUnreadText(auto, { t = defaultT } = {}) {
   if (!(n > 0)) return '';
   return n === 1 ? t('History not read: 1 conversation — its files are not fetched by themselves') : t('History not read: {n} conversations — their files are not fetched by themselves', { n: n.toLocaleString('en-US') });
 }
+/** B-3774 (b), lane lg-providers (主开发 r8076 (2)): the files AGENTS fetched through the account's api door — ITS OWN figure beside the
+ *  attachments' («Fetched by agents: 3 files · 12 MB»), never read as one with them; '' with none. `auto` = the engine's autoView(account). */
+function agentsKeptText(auto, { t = defaultT } = {}) {
+  const k = auto && typeof auto === 'object' && auto.agents && typeof auto.agents === 'object' ? auto.agents : null;
+  const n = k ? num(k.files) : null, b = k ? num(k.bytes) : null;
+  if (!(n > 0) || b === null) return '';
+  const size = agentsSizeText(b);
+  return n === 1 ? t('Fetched by agents: 1 file · {size}', { size }) : t('Fetched by agents: {n} files · {size}', { n: n.toLocaleString('en-US'), size });
+}
+const agentsSizeText = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : b >= 1048576 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+/** B-3774 (b) (主开发 r8076 (1)): the account removal's sentence COUNTING the files agents fetched through its api door, said BEFORE the
+ *  press, whatever its retention — the card's own figure in the same words; '' when there are none. */
+function agentsGoText(auto, { t = defaultT } = {}) {
+  const k = auto && typeof auto === 'object' && auto.agents && typeof auto.agents === 'object' ? auto.agents : null;
+  const n = k ? num(k.files) : null, b = k ? num(k.bytes) : null;
+  if (!(n > 0) || b === null) return '';
+  const size = agentsSizeText(b);
+  return n === 1 ? t('The file agents fetched through its API ({size}) is deleted from this server with it.', { size }) : t('The {n} files agents fetched through its API ({size}) are deleted from this server with it.', { n: n.toLocaleString('en-US'), size });
+}
 /** B-5ab4 part B unit 2 (lane bl-vault; r6592 A3's picture): a TILE's word for a file found LARGER THAN THE SIZE fetched by itself —
  *  «Larger than 200 MB — fetched when you open it», the size the find was made under (`keptState.over.size`, bytes). '' for no such
  *  find, once the file is kept (a person's open fetched it), or when the platform no longer serves it (unit 1's own word). */
@@ -1851,7 +1870,7 @@ function narrowRowVerdict(flow, scopes = []) {
 module.exports = {
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
   autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
-  autoKeptText, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»
+  autoKeptText, agentsKeptText, agentsGoText, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»
   autoUnreadText,   // the form's follow (主开发 r8539 (1)): the card's «history not read» line
   consentEndOf,   // lane lark-signin-dialog
   sendWhyText, threadWhyText, reactWhyText, reactReadText, refusedScopeText,

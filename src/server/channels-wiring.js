@@ -9,6 +9,7 @@
  * back the handle the shutdown path flushes. Everything it knows about the
  * feature is in `src/server/channels-engine.js` and `src/routes/channels.js`.
  */
+const path = require('path');   // B-3774 (b): the session records' folder (the hub's knowledge of its conversations)
 const { create: createEngine } = require('./channels-engine.js');
 const { create: createGroups } = require('./groups-engine.js');
 const channelsRoutes = require('../routes/channels.js');
@@ -132,7 +133,10 @@ function create({ app, dataDir, lineageOf = null, bcastAll = () => {}, now = () 
   const step = typeof bootStep === 'function' ? bootStep : (name, fn) => { const bt = require('./boot-trace.js').current(); return bt && typeof bt.step === 'function' ? bt.step(name, fn) : fn(); };
   const channels = createEngine({ dataDir, autoReal: true, broadcast: (msg) => bcastAll(msg), now, env, integrations, userTodos, deliver, serverSetting, liveSessions, lineageOf, readMembership, mountClients, httpInbound: true, decisionEngine, publicUrl, bootStep: step });   // lane pod-oauth-callback: the instance's address (a redirect consent lands on its route)   // + D1's ONE decision engine: lane decision-attention's judged rows + lane decision-rule's pre-judge
   // B-2198: the raw API pass-through's orchestrator (src/server/channel-api.js) — reached by the agent and owner routes as `channels.rawApi`
-  channels.rawApi = createChannelApi({ dataDir, engine: channels, getMounts, now, notice: typeof serverNotice === 'function' ? serverNotice : null, broadcast: (msg) => { bcastAll(msg); if (channels.apiCards) channels.apiCards.onUpdate(msg); } });
+  // B-3774 (b) (主开发 r8076): the hub's knowledge of its conversations (src/server/chat-attachments.js hubKnowledge — its live sessions, its
+  // records) — a kept api file of a conversation that no longer exists is listed with the orphans
+  const apiKnowledge = require('./chat-attachments.js').hubKnowledge({ activeSessions: (typeof sessions === 'function' && sessions()) || new Map(), metaDir: path.join(dataDir, 'session-meta') });
+  channels.rawApi = createChannelApi({ dataDir, engine: channels, knownConversations: () => apiKnowledge.knownIds(), getMounts, now, notice: typeof serverNotice === 'function' ? serverNotice : null, broadcast: (msg) => { bcastAll(msg); if (channels.apiCards) channels.apiCards.onUpdate(msg); } });
   // B-2198 part 2: ONE card per proposal in the chat, the Outbox and For you; the next-turn receipt; the 24 h expiry + withdrawal
   channels.apiCards = createApiCards({ dataDir, api: () => channels.rawApi, userTodos, deliver, now, names: (adapterId, convId) => channels.conversationName(adapterId, convId), grantsUnread: () => (typeof channels.grantsUnread === 'function' ? channels.grantsUnread() : false) });
   // AGENT GROUPS (design §22): the SAME store (groups.json + the group logs

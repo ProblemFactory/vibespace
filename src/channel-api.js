@@ -414,10 +414,46 @@ function apiGrant({ principal, cred, tier, perDay = null, at = null, by = 'user'
   return { ...v.grant, ...(Number(perDay) > 0 ? { perDay: Math.min(100000, Math.floor(Number(perDay))) } : {}) };
 }
 
+// ── B-3774 (b), lane lg-providers (主开发 r7855): THE STREAMED READ — a READ call whose answer the hub KEEPS as a file (never handed as
+//    text toward the model; the agent reads it by the attachment verb's own road), bounded by the person's size for files fetched by
+//    themselves (channels.attachmentAutoMB: Off = no streamed read). ONE call an ask: a stream cut, broken or refused keeps nothing and
+//    is never asked again by itself. Its deadlines (never a timer that asks again): the vendor's head within the call's own 30 s, and a
+//    body that sends nothing for STREAM_IDLE_MS is broken.
+const STREAM_IDLE_MS = 30e3;
+const STREAM_NAME_MAX = 120;
+const MB_BYTES = 1048576;
+const sizeWords = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(b / MB_BYTES))} MB`);
+/** May this call be kept as a file? → null, or the refusal by name (nothing is sent either way). `cls` = classOf; `bound` = bytes
+ *  (Infinity = «No limit»; 0 = Off). */
+function streamRefusal(cls, bound) {
+  if (cls !== 'read') return refuse('api_stream_write', 'only a read (GET or HEAD) is kept as a file — a call that writes never streams; nothing was sent');
+  if (!(Number(bound) > 0)) return refuse('api_stream_off', 'fetching files by themselves is Off in Settings (Channels: «Fetch attachments by themselves up to»), and that size is also the most an agent\'s streamed read may keep — nothing was sent; the user can raise it there');
+  return null;
+}
+/** A body past the bound: its words (`stated` = the vendor's own Content-Length, or null when the body itself went past). */
+function streamTooLarge(bound, { stated = null, received = null } = {}) {
+  const over = `the ${sizeWords(bound)} the user set for files fetched by themselves — nothing was kept; the user can raise that size in Settings`;
+  return refuse('api_stream_too_large', Number(stated) > 0 ? `the vendor says the file is ${sizeWords(Number(stated))}, over ${over}` : `the file ran past ${over}`, { bound, ...(Number(received) > 0 ? { received: Number(received) } : {}) });
+}
+/** The kept file's NAME (shown to the agent; the path on disk is the hub's own) and type, from the vendor's answer and the call. */
+function keptNameOf(req, headers) {
+  const get = (k) => (headers && typeof headers.get === 'function' ? headers.get(k) : headers && headers[k]) || '';
+  const cd = String(get('content-disposition'));
+  let name = '';
+  const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(cd);
+  if (star) { try { name = decodeURIComponent(star[1].trim()); } catch { name = ''; } }
+  if (!name) { const plain = /filename\s*=\s*"?([^";]+)"?/.exec(cd); if (plain) name = plain[1].trim(); }
+  if (!name) { const seg = String((req && req.path) || '').split('?')[0].split('/').filter(Boolean).pop() || ''; try { name = decodeURIComponent(seg); } catch { name = seg; } }
+  name = name.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, '_').replace(/^\.+/, '').trim().slice(0, STREAM_NAME_MAX) || 'body';
+  const mime = String(get('content-type')).split(';')[0].trim().toLowerCase().slice(0, 100) || 'application/octet-stream';
+  return { name, mime };
+}
+
 module.exports = {
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
   bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
+  STREAM_IDLE_MS, STREAM_NAME_MAX, streamRefusal, streamTooLarge, keptNameOf,   // B-3774 (b): the streamed read
 };

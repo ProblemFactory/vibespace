@@ -17645,6 +17645,14 @@ export default {
   "Attachments kept: {n} files · {size}": "保存済みの添付ファイル：{n} 件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "History not read: 1 conversation — its files are not fetched by themselves": "読み取れない履歴：1 件の会話 — その添付ファイルは自動では取得しません",   // the form's follow (r8539 (1)): the card's «not read» line
   "History not read: {n} conversations — their files are not fetched by themselves": "読み取れない履歴：{n} 件の会話 — その添付ファイルは自動では取得しません",   // the form's follow (r8539 (1)): the card's «not read» line
+  "Fetched by agents: 1 file · {size}": "エージェントが取得したファイル: 1 件 · {size}",
+  "Fetched by agents: {n} files · {size}": "エージェントが取得したファイル: {n} 件 · {size}",
+  "Files agents fetched for conversations that no longer exist: {n} files, {size}": "存在しなくなった会話のためにエージェントが取得したファイル: {n} 件、{size}",
+  "Remove {n} files ({size}) that agents fetched for conversations that no longer exist? This cannot be undone.": "存在しなくなった会話のためにエージェントが取得した {n} 件のファイル（{size}）を削除しますか？元に戻せません。",
+  "The file agents fetched through its API ({size}) is deleted from this server with it.": "エージェントがこの API 経由で取得した 1 件のファイル（{size}）も一緒にこのサーバーから削除されます。",
+  "The {n} files agents fetched through its API ({size}) are deleted from this server with it.": "エージェントがこの API 経由で取得した {n} 件のファイル（{size}）も一緒にこのサーバーから削除されます。",
+  "Removed \"{name}\" — the files agents fetched through it could not be removed from disk now": "「{name}」を削除しました — エージェントが取得したファイルは今はディスクから削除できませんでした",
+  "It is also the most an agent may keep with one streamed read through an account's API; Off turns that read off.": "エージェントがアカウントの API で 1 回のストリーム読み取りで保存できる上限でもあります。オフにするとこの読み取りはできません。",
   "Larger than {size} — fetched when you open it": "{size} を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than the size fetched by itself — fetched when you open it": "自動取得の上限を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than {size} — more than this connection can fetch": "{size} より大きいファイル — この接続で取得できる大きさを超えています",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound

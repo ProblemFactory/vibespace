@@ -1403,7 +1403,7 @@ const SETTINGS_SCHEMA = {
     type: 'enum', numeric: true, default: 200, options: [{ value: 0, label: t('Off') }, { value: 50, label: t('50 MB') }, { value: 100, label: t('100 MB') }, { value: 200, label: t('200 MB') }, { value: 500, label: t('500 MB') }, { value: 1024, label: t('1 GB') }, { value: 2048, label: t('2 GB') }, { value: 5120, label: t('5 GB') }, { value: 10240, label: t('10 GB') }, { value: -1, label: t('No limit') }],
     label: t('Fetch attachments by themselves up to'),
     description: t('A file a message carries, up to this size, is fetched as soon as the message is stored and kept; a larger one is fetched when you open it.'),
-    details: [t('A file whose size the service does not state is fetched up to this size and stops there. Nothing is ever deleted by this; while the disk is low it pauses by itself.')],
+    details: [t('A file whose size the service does not state is fetched up to this size and stops there. Nothing is ever deleted by this; while the disk is low it pauses by itself.'), t('It is also the most an agent may keep with one streamed read through an account\'s API; Off turns that read off.')],   // B-3774 (b) (主开发 r7855 (1)): the row's own words say it
     category: t('Channels'), liveApply: true,   // an everyday row: the owner's own ask (r6653)
   },
   // The per-VENDOR rows (Lark / Gmail requests per minute and per second) are DERIVED from

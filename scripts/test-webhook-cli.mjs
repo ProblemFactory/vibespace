@@ -76,7 +76,7 @@ try {
   console.log('§5 the CLI never prints a vswh_ token');
   const DOOR = "async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }";   // int248 r2 (verify r1 #1): a pairing code too
   const rawWrites = (s) => (s.match(/process\.(stdout|stderr)\.write\(|console\.(info|warn|debug|trace|dir|table)\(/g) || []).length;
-  ok(src.split('\n').filter((l) => l === DOOR).length === 1 && !/\.json\(\)/.test(src) && (src.match(/await answerOf\(res\)/g) || []).length === 7 /* lane channels-proposals-recall: + the recall answer */ && rawWrites(src) === 0, 'THE ANSWER DOOR: one line, verbatim; every server answer (7 reads) is parsed through it, none by res.json(); no raw stdout / stderr write');
+  ok(src.split('\n').filter((l) => l === DOOR).length === 1 && !/\.json\(\)/.test(src) && (src.match(/await answerOf\(res\)/g) || []).length === 8 /* lane channels-proposals-recall: + the recall answer; B-3774 (b), lane lg-providers: + a kept api file's refusal (api --stream) */ && rawWrites(src) === 0, 'THE ANSWER DOOR: one line, verbatim; every server answer (8 reads) is parsed through it, none by res.json(); no raw stdout / stderr write');
   ok(rawWrites(src.replace(DOOR, DOOR + "\nprocess.stdout.write('vswh_' + 'x');")) === 1 && verdictOf(/\.json\(\)/.test(src.replace('await answerOf(res)', 'await res.json()'))), 'CONTROLS: a planted raw write / one answer read past the door ⇒ the census is RED');
   const leakyAnswers = (j) => { const s = JSON.stringify(j).replace(/"__T__"/g, JSON.stringify(TOKEN + ' ' + CODE)); return JSON.parse(s); };
   const plant = [

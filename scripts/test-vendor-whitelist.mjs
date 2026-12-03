@@ -1660,6 +1660,18 @@ console.log('§14 the Channels raw API: ONE fetch site, the host table, the gran
   };
   ok(census14(src0).length === 0, '§14 the raw API: ONE fetch site behind the host table, no redirect, the grant, the account meter', census14(src0).join('; '));
   ok(gateOf(src0.includes('await vendorFetch(row.refresh,')) && census14(src0.replace('await vendorFetch(row.refresh,', 'await fetch(row.refresh,')).length > 0, 'CONTROL: §14 a raw fetch( planted beside vendorFetch (the mount refresh) is red (verify r1)');
+  // B-3774 (b), lane lg-providers (主开发 r7855 (6)): THE ONE FETCH SITE's BODY READERS, each a ROW by name — a vendor's body is read only
+  // by these functions (a 3xx's own body is cancelled unread); a new reader is RED until it is a row here, with what bounds it
+  const BODY_READERS = Object.freeze({
+    readBounded: 'the call\'s answer: at most RESPONSE_MAX (4 MiB) in memory, the rest cancelled and said (truncated), then the belt',
+    streamOut: 'B-3774 (b) the streamed READ: a 2xx body piped chunk by chunk into the files door (the engine\'s apiKeep → store.files.put), bounded by channels.attachmentAutoMB and the disk floor, an idle deadline between chunks — never whole in memory, never text toward the model',
+    refreshMount: 'a storage mount\'s token endpoint answer (its own refresh, JSON) — the token kept in memory only',
+  });
+  const readersOf = (src) => { const out = new Set(); for (const m of src.matchAll(/(?:^|\n)  (?:async )?function (\w+)\([^)]*\) \{[\s\S]*?\n  \}(?=\n)/g)) if (/\b\w+\.(?:body\.getReader|arrayBuffer|text|json|blob)\(/.test(m[0])) out.add(m[1]); return out; };
+  const readers0 = readersOf(src0), unnamed = [...readers0].filter((f) => !BODY_READERS[f]), unread = Object.keys(BODY_READERS).filter((f) => !readers0.has(f));
+  ok(unnamed.length === 0 && unread.length === 0, `§14 the one fetch site's BODY READERS are named, each with its bound (${[...readers0].join(', ')})`, { unnamed, unread });
+  const plantedReader = src0.replace('    if (headT) clearTimeout(headT);\n', '    if (headT) clearTimeout(headT);\n    if (res.status === 299) await res.text();\n');
+  ok(gateOf(plantedReader !== src0) && readersOf(plantedReader).has('run') && !BODY_READERS.run, '§14 CONTROL: a copy whose run reads the vendor\'s body itself (no row) is found as an unnamed reader', [...readersOf(plantedReader)]);
   // THE HOSTS ARE DERIVED FROM THE DECLARATIONS (never a second hand list): every adapter module's `api` row + the mounts'
   const chDir = path.join(REPO, 'src/channels');
   const declared = [...fs.readdirSync(chDir).filter((f) => /\.js$/.test(f)).map((f) => require(path.join(chDir, f))).filter((m) => m && m.adapter && m.adapter.api).map((m) => ({ who: m.adapter.kind, row: m.adapter.api })),

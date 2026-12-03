@@ -17646,6 +17646,14 @@ export default {
   "Attachments kept: {n} files · {size}": "已保留的附件：{n} 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "History not read: 1 conversation — its files are not fetched by themselves": "无法读取的历史：1 个会话——其中的附件不会自动下载",   // the form's follow (r8539 (1)): the card's «not read» line
   "History not read: {n} conversations — their files are not fetched by themselves": "无法读取的历史：{n} 个会话——其中的附件不会自动下载",   // the form's follow (r8539 (1)): the card's «not read» line
+  "Fetched by agents: 1 file · {size}": "代理抓取的文件：1 个 · {size}",
+  "Fetched by agents: {n} files · {size}": "代理抓取的文件：{n} 个 · {size}",
+  "Files agents fetched for conversations that no longer exist: {n} files, {size}": "代理为已不存在的会话抓取的文件：{n} 个，{size}",
+  "Remove {n} files ({size}) that agents fetched for conversations that no longer exist? This cannot be undone.": "要删除代理为已不存在的会话抓取的 {n} 个文件（{size}）吗？此操作无法撤销。",
+  "The file agents fetched through its API ({size}) is deleted from this server with it.": "代理通过它的 API 抓取的 1 个文件（{size}）会随它一起从本服务器删除。",
+  "The {n} files agents fetched through its API ({size}) are deleted from this server with it.": "代理通过它的 API 抓取的 {n} 个文件（{size}）会随它一起从本服务器删除。",
+  "Removed \"{name}\" — the files agents fetched through it could not be removed from disk now": "已移除「{name}」——代理通过它抓取的文件现在无法从磁盘上删除",
+  "It is also the most an agent may keep with one streamed read through an account's API; Off turns that read off.": "这也是代理通过账号 API 的一次流式读取最多可保存的大小；关闭则不能流式读取。",
   "Larger than {size} — fetched when you open it": "大于 {size}——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than the size fetched by itself — fetched when you open it": "超过自动下载的大小——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than {size} — more than this connection can fetch": "大于 {size}——超出这个连接能下载的大小",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound

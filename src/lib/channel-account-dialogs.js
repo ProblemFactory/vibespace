@@ -52,7 +52,7 @@ import { techFold } from './plain-words.js'; // lane ui-plain-words: the vendor'
 import { mountsDialog, wireOAuthConnect, reauthDialog, wireStepPaste, api as mountsApi } from './mounts-dialog.js';
 import { routeErrorText, routeErrorDoor, policyModeText } from './channel-words.js';
 import * as P from '../channel-policy.js';
-import { narrowRowVerdict, consentEndOf } from '../channel-caps.js';   // lane lark-consent-chain ADDENDUM 1: the narrowing row only where the vendor can refuse; lane lark-signin-dialog: a consent's end
+import { narrowRowVerdict, consentEndOf, agentsGoText } from '../channel-caps.js';   // lane lark-consent-chain ADDENDUM 1: the narrowing row only where the vendor can refuse; lane lark-signin-dialog: a consent's end
 import { ownerPolicyModel, guardRowsEl, showAccountReachDialog } from './channel-reach-editor.js';   // lanes account-policy-door + guards-door: the policy row's model and guard rows
 import { icon, el, btn } from './channel-chrome.js';
 import { accountTitle } from './channel-avatar.js';   // lane channels-badges: the badge's hover title and the card's name are ONE spelling
@@ -1019,7 +1019,10 @@ export async function removeAccount(app, a) {
   const provider = providerOf(a);
   // design 012: an adapter that declares `retention: 'purge-on-remove'` (Slack) takes its local copy with it — said here
   const purge = a.retention === 'purge-on-remove';
-  const yes = await showConfirmDialog({ title: tr('Remove "{name}"?', { name }), message: purge ? tr('The account record, its conversation list AND its local copy go away: the saved messages, the fetched files and its ended outbox proposals are deleted from this server ({provider}\'s terms ask for it). Nothing is deleted on {provider}.', { provider }) : tr('The account record and its conversation list go away (the message logs stay on disk). Nothing is deleted on {provider}.', { provider }), confirmText: tr('Remove'), danger: true });
+  // B-3774 (b) (主开发 r8076 (1)): the files agents fetched through its api door go WITH it, whatever its retention — counted here, before the press
+  const agWords = agentsGoText(a.auto, { t: tr });
+  const agentsGo = agWords ? ' ' + agWords : '';
+  const yes = await showConfirmDialog({ title: tr('Remove "{name}"?', { name }), message: purge ? tr('The account record, its conversation list AND its local copy go away: the saved messages, the fetched files and its ended outbox proposals are deleted from this server ({provider}\'s terms ask for it). Nothing is deleted on {provider}.', { provider }) : tr('The account record and its conversation list go away (the message logs stay on disk). Nothing is deleted on {provider}.', { provider }) + agentsGo, confirmText: tr('Remove'), danger: true });
   if (!yes) return false;
   const r = await fetchJson(`/api/channels/adapters/${enc(a.id)}`, { method: 'DELETE' });
   if (r && r.code === 'account-referenced') { showRemoveRefusedDialog(app, a, (r.detail && r.detail.refs) || []); return false; }
@@ -1030,6 +1033,7 @@ export async function removeAccount(app, a) {
   // B-360d unit 1 (r1542 (1)): a removal whose journal is not rewritten yet says so — some of its data stays on disk until then
   if (r && r.stampsHeld) { showToast(r.stampsHeld === 'index' ? tr("The removed account {name}: its conversations' fetch times are not erased from disk yet — the conversation list could not be read at this start; they are erased after the next start that reads it", { name }) : tr("The removed account {name}: its conversations' fetch times are not erased from disk yet — their file could not be read at this start; they are erased after the next start that reads it", { name }), { type: 'warn', duration: 9000 }); return true; }   // r5016 (1): the held family's own sentence on the first removal too
   if (r && r.journalOwed) { showToast(tr('Removed "{name}" — some of its saved data is not erased from disk yet; it is erased when the disk takes the next write', { name }), { type: 'warn', duration: 9000 }); return true; }
+  if (r && r.apiLeft) { showToast(tr('Removed "{name}" — the files agents fetched through it could not be removed from disk now', { name }), { type: 'warn', duration: 9000 }); return true; }   // B-3774 (b): said, never silent
   showToast(tr('Removed "{name}"', { name }));
   return true;
 }
