@@ -32,6 +32,10 @@
 //      peerReply (the owning door's one call). ④ judges what CROSSES of every reading row; ⑤ is the gate — what crosses of every tree
 //      form on the page of seventeen kinds of node carries no value, no masked box's length, no select's choice, and keeps every ref;
 //      ① (b) / (c) have their snapshot rows back, the depth fact placed on the listing's own levels (box row 2329's two reds).
+//   ⑥ 主开发 r8474 — MEASURED BEFORE THE CURE (judged after it): every reading row (read, get text, get html, get attr … value) against
+//      a text box, a masked box, a text area, a select, both editable regions and a PLANT (the page's own script mirroring what is
+//      typed into the value attribute), printed whole; a text area holding a typed list, a list box, a long text — their lines
+//      untrimmed. ① (a) prints each act's own reply; ⑤ judges the depth and a combined form too, its leak check on the listing and refs.
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -106,7 +110,17 @@ const FIELDS = `<!doctype html><title>peer fields</title><form id="ff" onsubmit=
 <div id="host"></div><iframe id="fr" src="/frame-field" title="Framed form"></iframe></form>
 <script>document.getElementById('nm').addEventListener('input',(e)=>e.target.setAttribute('aria-label','Name '+e.target.value));
 document.getElementById('host').attachShadow({mode:'open'}).innerHTML='<label>Shadow <input id="sh"></label>';</script>`;
-const FRAME_FIELD = '<!doctype html><title>framed</title><label>Framed <input id="fi"></label>';   // ⑤ r8239 (iv): a field inside a frame of the same site
+const FRAME_FIELD = '<!doctype html><title>framed</title><label>Framed <input id="fi"></label>';
+// ⑥ (主开发 r8474): THE READING ROWS against every kind, and THREE SHAPES the cure needs measured — a text area holding a typed list
+// («- eggs» on its own line), a select drawn as a list box (multiple), a long text in an editable region with no role. THE PLANT,
+// said as a plant: this page's own script MIRRORS what is typed into the value ATTRIBUTE (#rm and the masked #rpm), as some pages do
+const READS = `<!doctype html><title>peer reads</title><form id="rf" onsubmit="return false">
+<label>Plain <input id="rt"></label><label>Masked <input id="rp" type="password"></label><label>Notes <textarea id="ra"></textarea></label>
+<label>Choose <select id="rs"><option value="o1">one</option><option value="o2">two</option></select></label>
+<label>Colours <select id="rl" multiple size="3"><option>red</option><option>green</option><option>blue</option></select></label>
+<div id="re1" role="textbox" contenteditable="true" aria-label="Marked region"></div><div id="re2" contenteditable="true"></div><div id="re3" contenteditable="true"></div>
+<label>Mirrored <input id="rm"></label><label>Mirrored masked <input id="rpm" type="password"></label></form>
+<script>/* THE PLANT */ for (const id of ['rm', 'rpm']) { const e = document.getElementById(id); e.addEventListener('input', () => e.setAttribute('value', e.value)); }</script>`;   // ⑤ r8239 (iv): a field inside a frame of the same site
 // (#hollow, the empty group and #deep served «snapshot»'s compact and depth facts; kept for the unit that brings the tree back, r8087 (3))
 const LOGIN = `<!doctype html><title>peer login</title><form id="lf" method="post" action="/login-post"><input id="u" name="username" autocomplete="username"><input id="p" type="password" name="password" autocomplete="current-password"><button id="go" type="submit">Sign in</button></form>`;
 const srv = http.createServer((q, r) => {
@@ -121,6 +135,7 @@ const srv = http.createServer((q, r) => {
   if (q.url.startsWith('/soon-load')) { r.end('<!doctype html><title>soon</title><script>setTimeout(()=>{location.replace(\'/slow\');},800);</script>'); return; }
   if (q.url.startsWith('/fields')) { r.end(FIELDS); return; }   // ⑤
   if (q.url.startsWith('/frame-field')) { r.end(FRAME_FIELD); return; }   // ⑤ r8239 (iv)
+  if (q.url.startsWith('/reads')) { r.end(READS); return; }   // ⑥ r8474
   if (q.url.startsWith('/slow')) { r.setHeader('cache-control', 'no-store'); r.end('<!doctype html><title>slow</title><p id="slow">slow</p><img src="/slow-img" alt="">'); return; }
   r.end(PAGE);
 });
@@ -195,6 +210,7 @@ try {
     const got = ev ? await until(() => evs(t0).some((p) => p.get('t') === ev[0] && p.get('id') === ev[1]), 4000) : true;
     const fact = name === 'wait' ? t2 - t0 >= 290 : kind ? st.formed && (await WAIT_FACT[kind](r, t2 - t0, t0, t2)) : true;
     ok(v.ok && r.ok && !!got && fact, `① ${name}: the table admits \`${argv.join(' ')}\`; the driver answers ok${ev ? ` and the page logged ${ev[0]} on #${ev[1]}` : ''}`, rowDetail(v, r));
+    if (!/^(?:snapshot|read|get |is |tab list)/.test(name)) console.log(`  · ① REPLY of the act \`${argv.join(' ')}\` (what crosses by the «act» rule): ${String(r.out || '').trim().slice(0, 240) || '(nothing)'}`);   // r8474: measured, printed
     if (name === 'keyboard type') console.log(`  · ① keyboard type: the page logged ${evs(t0).map((p) => `${p.get('t')} on #${p.get('id') || '(none)'}`).join(', ') || 'nothing'} (r7748 (c): the measure of what the driver's word does)`);
   }
   const rows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((s) => `${verb} ${s}`) : [verb]));
@@ -318,7 +334,7 @@ try {
   const shown = (line) => MARKS.reduce((l, m) => l.split(m).join('‹mark›'), String(line)).trim().slice(0, 220);
   const pathsOf = (json, m) => { const hits = []; const walk = (v, at) => { if (typeof v === 'string') { if (v.includes(m)) hits.push(at || '(the whole reply)'); } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k); }; walk(json, ''); return hits; };
   const shapes = new Set(), refKeys = new Set();
-  const FORMS = [['snapshot'], ['snapshot', '-i'], ['snapshot', '-c'], ['snapshot', '-s', '#ff']];
+  const FORMS = [['snapshot'], ['snapshot', '-i'], ['snapshot', '-c'], ['snapshot', '-s', '#ff'], ['snapshot', '-d', '3'], ['snapshot', '-i', '-c', '-d', '3']];   // r8474: the depth and a combined form too
   let unreadable = 0;
   const CROSS = [];   // row B-98ea unit (3): what crosses of each form
   for (const f of FORMS) {
@@ -342,7 +358,8 @@ try {
     // the page itself writes from what was typed is page text, as ruled — that field's own value is judged by its line's mark), no masked
     // box's dots, no select's choice, and its refs still name every ref the reply named
     const pr = PV.peerReply(f, r.out), crossing = pr.ok ? String(pr.out) : '', crossList = pr.ok ? String(JSON.parse(pr.out).data.snapshot || '') : '';
-    const leaked = NODES.filter((nd) => nd.how !== 'check' && nd.sel !== '#nm' && nd.mark.split('\n').some((m) => crossing.includes(m))).map((nd) => nd.kind);
+    const crossRefs = pr.ok ? JSON.stringify(Object.values(JSON.parse(pr.out).data.refs || {}).map((x) => x.name)) : '';
+    const leaked = NODES.filter((nd) => nd.how !== 'check' && nd.sel !== '#nm' && nd.mark.split('\n').some((m) => crossList.includes(m) || crossRefs.includes(m))).map((nd) => nd.kind);   // r8474: the listing and the refs names, never the origin's port
     if (/combobox "Choose"[^\n]*: two/.test(crossList) || /\bselected\b/.test(crossList)) leaked.push('the select\'s choice');
     if (new RegExp(`- textbox "Name [^"]*" \\[[^\\]]*\\]: (?!${PV.VALUE_MARK})`).test(crossList)) leaked.push('the name field\'s own value');
     const refsKept = pr.ok && data.refs ? JSON.stringify(Object.keys(JSON.parse(pr.out).data.refs || {})) === JSON.stringify(Object.keys(data.refs)) : !data.refs;
@@ -359,6 +376,51 @@ try {
   ok(unreadable === 0, `⑤ every form of the measure (${FORMS.length}) read as the driver's JSON with a listing — the lines above are what the function is written from`, unreadable);
   ok(CROSS.length === FORMS.length && CROSS.every((c) => c.ok && !c.leaked.length && !c.dots && c.refsKept && c.marks > 0),
     `⑤ THE GATE (row B-98ea unit (3)): what crosses of every tree form (${FORMS.length}) carries no value of the ${NODES.filter((nd) => nd.how !== 'check').length} kinds of field the page fills — a masked box's length and a select's choice none either — stands «${PV.VALUE_MARK}» in their place, and keeps every ref`, CROSS);
+
+  // ── ⑥ 主开发 r8474 — MEASURED BEFORE THE CURE, judged after it: what the driver returns for every READING row against every kind
+  //    (printed whole), and the three shapes the cure needs. Its only reds are its premises (the marks landed, by the suite's own read) ──
+  console.log('⑥ the reading rows against every kind, and three shapes, measured whole (r8474: before the cure)');
+  await ab(['open', `${ORIGIN}/reads`]);
+  const T6 = crypto.randomBytes(3).toString('hex');
+  const LONG = `lmark${T6}` + ' word'.repeat(70);   // a long text: does the driver cut the name it computes from it?
+  const R6 = [
+    { kind: 'text box', sel: '#rt', mark: `rtmark${T6}` }, { kind: 'masked box', sel: '#rp', mark: `rpmark${T6}` },
+    { kind: 'text area, a typed list', sel: '#ra', mark: `Shopping${T6}\n- eggs${T6}\nmilk${T6}` },
+    { kind: 'editable region with the role textbox', sel: '#re1', mark: `re1mark${T6}` }, { kind: 'editable region with no role', sel: '#re2', mark: `re2mark${T6}` },
+    { kind: 'editable region with no role, a long text', sel: '#re3', mark: LONG },
+    { kind: 'a field the page MIRRORS into its value attribute (the plant)', sel: '#rm', mark: `rmmark${T6}` }, { kind: 'a masked box the page mirrors (the plant)', sel: '#rpm', mark: `rpmmark${T6}` },
+  ];
+  for (const nd of R6) await ab(['fill', nd.sel, nd.mark]);
+  await ab(['select', '#rs', 'o2']); await ab(['select', '#rl', 'green']);
+  const own6 = await ab(['eval', `JSON.stringify(${JSON.stringify(R6.map((nd) => nd.sel))}.map((s) => { const e = document.querySelector(s); return e ? (e.isContentEditable ? e.textContent : String(e.value)) : null; }).concat([document.querySelector('#rs').value, [...document.querySelector('#rl').selectedOptions].map((o) => o.text).join(',')]))`]);
+  const held6 = (() => { try { const d = own6.json && own6.json.data; const v = d && (d.result ?? d); return JSON.parse(typeof v === 'string' ? v : JSON.stringify(v)); } catch { return null; } })();
+  const unformed6 = R6.filter((nd, i) => !(Array.isArray(held6) && typeof held6[i] === 'string' && nd.mark.split('\n').every((m) => held6[i].includes(m))));
+  ok(unformed6.length === 0 && Array.isArray(held6) && held6[R6.length] === 'o2' && held6[R6.length + 1] === 'green', `⑥ the premise: every node of the reads page holds its mark, «two» chosen, «green» chosen in the list box (the suite's own read)${unformed6.length ? ` — NOT FORMED for ${unformed6.map((nd) => nd.kind).join('; ')}` : ''}`, { held6 });
+  const M6 = R6.flatMap((nd) => nd.mark.split('\n'));
+  const show6 = (t) => M6.reduce((x, m) => x.split(m).join('‹mark›'), String(t));
+  // (i) every reading row against every kind — what the driver RETURNS, printed whole (the marks shown as ‹mark›)
+  const ROWS6 = [['read'], ['get', 'text', 'body'], ['get', 'html', 'body'], ...R6.flatMap((nd) => [['get', 'text', nd.sel], ['get', 'html', nd.sel], ['get', 'attr', nd.sel, 'value']]),
+    ['get', 'text', '#rs'], ['get', 'html', '#rs'], ['get', 'attr', '#rs', 'value'], ['get', 'text', '#rl'], ['get', 'html', '#rl']];
+  for (const argv of ROWS6) {
+    const r = await ab(argv), out = String(r.out || r.err || '').trim();
+    const carried = R6.filter((nd) => nd.mark.split('\n').some((m) => out.includes(m))).map((nd) => nd.kind);
+    console.log(`  · ⑥ MEASURE \`${argv.join(' ')}\`: ${carried.length ? `CARRIES ${carried.join('; ')}` : 'carries no mark'}${/\bselected\b/.test(out) ? ' · says «selected»' : ''} — WHOLE «${show6(out).slice(0, 1600)}»`);
+  }
+  // (ii) the typed list in the text area, (iii) the list box, (iv) the long text — their tree lines printed UNTRIMMED (each line as JSON)
+  for (const f of [['snapshot'], ['snapshot', '-i']]) {
+    const r = await ab(f), listing = String((r.json && r.json.data && r.json.data.snapshot) || '');
+    const ls = listing.split('\n'), at = ls.findIndex((l) => l.includes('"Notes"'));
+    const near = at < 0 ? [] : ls.slice(at, at + 8);
+    console.log(`  · ⑥ MEASURE \`${f.join(' ')}\` — the text area holding a typed list, its lines UNTRIMMED: ${near.map((l) => JSON.stringify(show6(l))).join(' | ') || 'its line is not in the listing'}`);
+    const lb = ls.map((l, i) => [l, i]).filter(([l]) => /"Colours"|listbox|"red"|"green"|"blue"/.test(l)).map(([l]) => JSON.stringify(show6(l)));
+    console.log(`  · ⑥ MEASURE \`${f.join(' ')}\` — the list box (multiple, «green» chosen): ${lb.join(' | ') || 'not in the listing'}`);
+    const longLine = ls.find((l) => l.includes(`lmark${T6}`)) || '';
+    const nameM = /^ *- \S+ "((?:[^"\\]|\\.)*)"/.exec(longLine);
+    console.log(`  · ⑥ MEASURE \`${f.join(' ')}\` — the long text (${LONG.length} characters) in a region with no role: ${longLine ? `its line ${longLine.length} characters; its NAME ${nameM ? `${nameM[1].length} characters${nameM[1] === LONG ? ', EQUAL to the text' : LONG.startsWith(nameM[1].replace(/…$/, '')) ? ', a CUT of the text' : ', another text'}` : 'none'} — «${show6(longLine).slice(0, 300)}»` : 'not in the listing'}`);
+    const refs = (r.json && r.json.data && r.json.data.refs) || {};
+    const longRefs = Object.entries(refs).filter(([, x]) => x && typeof x.name === 'string' && x.name.includes(`lmark${T6}`)).map(([k, x]) => `${k} ${x.role} ${x.name.length} characters`);
+    console.log(`  · ⑥ MEASURE \`${f.join(' ')}\` — the long text in the refs table: ${longRefs.join('; ') || 'in no refs name'}`);
+  }
 
   // ── ② CHROME's OWN SAVED-LOGIN AUTOFILL (r6919 (b): the scratch profile's OWN «Login Data» only) ──
   console.log('② Chrome\'s own saved-login autofill on the keeper\'s launch');
