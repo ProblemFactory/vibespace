@@ -563,7 +563,7 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const pf = kit(KW, 'proofs');
   scene('the kit\'s «proofs»: P1–P7 with their words', pf);
   const pr = section(KW, 'proofs');
-  ok(pf.code === 0 && ['P6', 'P1', 'P2', 'P3', 'P4', 'P5'].every((n) => verdictOf(pr, n) === A_.AS_EXPECTED) && /^informing/.test(verdictOf(pr, 'P7')) && /ValidatingAdmissionPolicy 'fleet-release-only' with binding 'fleet-release-only' denied request: the annotations stay/.test(reportOf(KW)) && verdictOf(pr, 'the fence\'s refusal (the read-first list\'s last row)') === A_.AS_TREE, 'proofs: P1–P6 as expected, each with the words that came — the fence names itself AND its own message (admission.yaml\'s); P7 informs; the read-first list\'s last row settled', pr.map((r) => `${r[0]}: ${r[1]}`));
+  ok(pf.code === 0 && ['P6', 'P1', 'P2', 'P3', 'P4', 'P5'].every((n) => verdictOf(pr, n) === A_.AS_EXPECTED) && /^informing/.test(verdictOf(pr, 'P7')) && new RegExp(`ValidatingAdmissionPolicy '${TREE.policy}' with binding '${A_.testBindingName(KNS)}' denied request: the annotations stay`).test(reportOf(KW)) && verdictOf(pr, 'the fence\'s refusal (the read-first list\'s last row)') === A_.AS_TREE, 'proofs: P1–P6 as expected, each with the words that came — the fence names itself, the binding that met the request (the test namespace\'s: r8664) AND its own message (admission.yaml\'s); P7 informs; the read-first list\'s last row settled', pr.map((r) => `${r[0]}: ${r[1]}`));
   // token-proofs — the same proofs as a REAL short-lived token, compared; the token in no output and no report; the owner never copied
   const tp = kit(KW, 'token-proofs', { input: 'yes\n' });
   scene('the kit\'s «token-proofs»', tp);
