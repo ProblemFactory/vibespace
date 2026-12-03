@@ -4985,7 +4985,8 @@ function markProofEnded(sid, p, why) {
   // 主开发 r7990 (3) / r7999 (3) — ONE RULE AT THE PROOF's END: EVERY UNSENT END of a person's try (a failed write, a row the batch passed
   // over — storage busy, a Stop asked after the placement —, its hold lapsing) puts its link back on the member it named, before the mark
   // is given back: else its next turn bills the marked account outside any proof
-  if (p && !p.sentAt && p.cause === 'continue' && p.prev && p.prev !== p.member && p.sess) { try { if (sessionBillingMember(p.sess, p.poolId).id === p.member) accounts.ensureSessionPoolLink(p.poolId, sid, p.prev, { why: 'mark-proof' }); } catch (e) { console.warn(`[pool] ${sid}: the unsent try's link could not go back to ${p.prev} (${e.message})`); } }
+  // r8256 (i): …and a rider of a used-up pin, placed by the press or a wall (its `prev`: where it rode)
+  if (p && !p.sentAt && (p.cause === 'continue' || p.rider) && p.prev && p.prev !== p.member && p.sess) { try { if (sessionBillingMember(p.sess, p.poolId).id === p.member) accounts.ensureSessionPoolLink(p.poolId, sid, p.prev, { why: 'mark-proof' }); } catch (e) { console.warn(`[pool] ${sid}: the unsent try's link could not go back to ${p.prev} (${e.message})`); } }
   if (p && p.member) markProofPushSoon(p.member);   // r7990 M2: its try may be open again (given back) — or for good gone: the buttons follow
   if (p && p.sess && p.cause === 'start') p.sess._markProofStart = null;
   // 主开发 r7270 THE LAW: only a proof ended UNSENT says «not tried» and gives its mark back — a SENT one was tried: its end is said in the
@@ -5046,7 +5047,7 @@ function markProofGates(member, poolId, model, session = null, now = Date.now(),
 /** AT A WALL: the proof this walled conversation takes → { member, keys } | null */
 function markProofAtWall(session, now = Date.now(), only = null) {
   const sid = session && session._webuiId, poolId = session && session._accountId;
-  if (!sid || !poolId || session.host || poolPinOf(session)) return null;   // a pin is the person's; a remote conversation's link is its machine's
+  if (!sid || !poolId || session.host || pinHolds(session)) return null;   // a pin is the person's (a used-up pin it rides off counts, r8256 (i)); a remote conversation's link is its machine's
   const a = accounts.get(poolId);
   if (!a || a.type !== 'pooled') return null;
   if (!capsOf(a.backend || 'claude').planC) {   // its process holds its member for life: no per-conversation link to place a proof by
@@ -5078,13 +5079,14 @@ function markProofPlace(id, session, armWall, now = Date.now(), { only = null, c
   const nearAt = (() => { try { const t = typeof ar.tickAt === 'function' ? ar.tickAt(now + MARK_PROOF_NEAR_MS) : null; return Number.isFinite(t) && t >= now + MARK_PROOF_NEAR_MS ? t : now + MARK_PROOF_NEAR_MS; } catch { return now + MARK_PROOF_NEAR_MS; } })();
   const armed = ar.armIfEnabled(id, session, nearAt, 'tries a member marked reset', { ...armWall, cause: { kind: 'mark-proof', member: pm.member } });
   if (!armed) return false;
+  let rider = null; try { rider = pinRides(session) ? (sessionBillingMember(session, session._accountId).id || null) : null; } catch { rider = null; }   // r8256 (i): a rider of a used-up pin goes back to riding where it rode if its try ends unsent
   try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
   catch (e) {   // 主开发 r7270 (1): the near arm landed, the link did not — the near arm is TAKEN BACK (never a «continues at» for a proof never placed); the caller arms the wall's own wait
     console.warn(`[pool] ${id}: the reset mark's proof could not be placed on ${pm.member} (${e.message}) — its near arm is taken back; the wall's own wait follows`);
     try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { }
     return false;
   }
-  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session, cause, goesAt: cause === 'press' ? now : nearAt };   // sess: 主开发 r7378 (2) — the process it was placed in
+  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session, cause, goesAt: cause === 'press' ? now : nearAt, ...(rider ? { prev: rider, rider: true } : {}) };   // sess: 主开发 r7378 (2) — the process it was placed in
   _markProofs.set(id, mp); markProofSpend(mp.keys);
   console.log(`[pool] ${id}: ${pm.member}, marked reset by a person and unconfirmed, takes this conversation as its one proof — its own continue in ${MARK_PROOF_NEAR_MS / 1000} s`);
   markProofPushSoon(pm.member);   // r7990 M2
@@ -5160,7 +5162,7 @@ function markProofOnTyped(id, session, now = Date.now()) {
 function markProofGate(id, session, mp, now = Date.now()) {
   if (!markProofHeld(id, now)) return false;   // markProofHeld ended it and said so (主开发 r7270 (3): one journal line an end)
   let why = null, code = null;
-  if (poolPinOf(session)) { why = 'pinned since'; code = 'pinned'; }
+  if (pinHolds(session)) { why = 'pinned since'; code = 'pinned'; }   // r8256 (i): a rider of a used-up pin is no «pinned since»
   else {
     const lands = (() => { try { const f = fireIdentityFor(session); return f ? f.key : null; } catch { return null; } })();
     if (lands !== mp.member) { why = 'the conversation no longer lands on it'; code = 'moved'; }
@@ -5634,7 +5636,7 @@ function markProofPressPick(key, live, now = Date.now()) {
   const capStop = (s) => { const f = s && s._stoppedBy; return !!(f && f.kind === 'quota' && f.bucket === 'scoped'); };
   const cands = [];
   for (const [id, s] of live) {
-    if (!s || s.host || s._isStreaming || poolPinOf(s) || capStop(s) || _markProofs.has(id)) continue;
+    if (!s || s.host || s._isStreaming || pinHolds(s) || capStop(s) || _markProofs.has(id)) continue;   // r8256 (i): a conversation riding off its used-up pin is a candidate
     const a = s._accountId ? accounts.get(s._accountId) : null;
     if (!a || a.type !== 'pooled' || !capsOf(a.backend || 'claude').planC) continue;   // a process that holds its member for life takes no proof
     if (!healthyPoolMembers(a.id).some((m) => m && m.id === key) || lands(s) === key) continue;
@@ -5672,7 +5674,7 @@ function markProofOffStopped(key, now = Date.now()) {
   const ar = getAutoResume();
   let n = 0, goes = 0; const pools = new Set();
   for (const s of activeSessions.values()) {
-    if (!s || s.host || s._isStreaming || !s._stoppedBy || s._stoppedBy.kind !== 'quota' || poolPinOf(s)) continue;
+    if (!s || s.host || s._isStreaming || !s._stoppedBy || s._stoppedBy.kind !== 'quota' || pinHolds(s)) continue;   // r8256 (i)
     const a = s._accountId ? accounts.get(s._accountId) : null;
     if (!a || a.type !== 'pooled' || !capsOf(a.backend || 'claude').planC || !healthyPoolMembers(a.id).some((m) => m && m.id === key)) continue;
     try { if (ar && typeof ar.enabledFor === 'function' && ar.enabledFor(s)) continue; } catch { }   // armed ones are the pick's
@@ -10616,6 +10618,19 @@ function poolPinOf(session, poolId = null) {
   if (poolId && session._accountId !== poolId) return null;
   return p;
 }
+/** 主开发 r8256 (i) / r8268: A PIN THAT IS USED UP COUNTS FOR THE RESET MARK's ONE TRY — a pinned conversation whose link is NOT its pin rides a
+ *  member the pool chose because its pin cannot serve; it takes the try like an unpinned conversation, and its pin is never written. A
+ *  conversation on its own pin (link = pin) is never moved by the try. The ONE predicate of the try's pin exit (markProofAtWall, its fire
+ *  gate markProofGate, the press's pick, the press's «off» count) → true (it rides) | false (no pin, or on its pin) */
+function pinRides(session, poolId = null) {
+  try {
+    const p = poolPinOf(session, poolId);
+    if (!p) return false;
+    const on = sessionBillingMember(session, poolId || session._accountId).id;
+    return !!on && on !== p.memberId;
+  } catch { return false; }
+}
+const pinHolds = (session, poolId = null) => !!poolPinOf(session, poolId) && !pinRides(session, poolId);   // on its own pin: never moved by a try
 function pinNotice(poolId, sid, s, kind, { member = null, target = null, pays = null } = {}, cold = false) {
   const key = PIN_KEYS[kind] || PIN_KEYS['pin-member-unknown'];
   const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, sid), member: nameOf(member), target: nameOf(target) };

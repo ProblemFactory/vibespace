@@ -233,7 +233,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const pinScene = (E) => { const v = world({ E }); if (!v) return null; const s = v.mk('s'); s._poolPin = { memberId: v.X, at: Date.now() - 1000 }; v.wall(s, v.X); return v.on('s'); };
     const r = pinScene(engReal);
     ck(`mark proof ⑥: a conversation pinned to Work is never moved for a proof (on ${r})`, r === 'X');
-    const red = engRed('pin-dropped', [['  if (!sid || !poolId || session.host || poolPinOf(session)) return null;', '  if (!sid || !poolId || session.host) return null;   /* PATCHED */']]);
+    const red = engRed('pin-dropped', [['  if (!sid || !poolId || session.host || pinHolds(session)) return null;', '  if (!sid || !poolId || session.host) return null;   /* PATCHED */']]);
     const b = red ? pinScene(red) : null;
     ck(`mark proof ⑥ RED: without the pin clause the person's pin is written over by a proof (on ${b})`, b === 'M');
   }

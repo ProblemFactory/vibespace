@@ -9,6 +9,8 @@
 //   second — the camera's scene 9: a start took the mark, its conversation went before its turn ran, the mark stands again; the person's
 //            SECOND press (its reply: the toast's words) and the member the NEXT start is placed on (the strip's billing pill)
 //   typed  — a message typed into the stopped conversation through the real typing path (src/server/user-input.js): the card it shows
+//   riders — 主开发 r8256 (i): twenty conversations armed on Work's limit, each pinned to Spare (used up) and riding Work; the press on Home:
+//            its reply (the toast names the conversation that went) and that conversation's «tries» card
 // `mods` takes a copy of a module in its place (a red control's copy): { engine, autoResume, routes, userInput }.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +18,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./accounts-landed.cjs');   // accounts.json is the store writer's — each save waited for
 
-export const TITLES = Object.freeze({ s: 'Parser refactor', t: 'Search index', n1: 'Release notes', typed: 'Docs pass' });
+export const TITLES = Object.freeze({ s: 'Parser refactor', t: 'Search index', n1: 'Release notes', typed: 'Docs pass', rider: 'Billing export' });
 export const TYPED_WORDS = 'carry on please';
 
 export async function markProofScenes({ repo, root, mods = {} }) {
@@ -34,7 +36,7 @@ export async function markProofScenes({ repo, root, mods = {} }) {
   const lines = [];
   const quietly = (f) => { const o = console.log, w = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return f(); } finally { console.log = o; console.warn = w; } };
   const quietlyA = async (f) => { const o = console.log, w = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return await f(); } finally { console.log = o; console.warn = w; } };
-  const world = () => {
+  const world = ({ armed = null } = {}) => {
     const dir = fs.mkdtempSync(path.join(root, 'w-')), dataDir = path.join(dir, 'data');
     const am = new AccountManager({ dataDir });
     if (!am.poolSupported()) return null;
@@ -47,7 +49,7 @@ export async function markProofScenes({ repo, root, mods = {} }) {
     // the person's mark, as the claim route stores it (src/usage-reset-claim.js), a minute old
     fs.writeFileSync(path.join(dataDir, 'usage-reset-claims.json'), JSON.stringify({ v: 1, claims: { [M]: { lanes: { 'plan:7d': { at: Date.now() - 60000, by: 'person', before: 100 } } } }, outcomes: {}, seen: {} }));
     const sessions = new Map();
-    const arStub = { armIfEnabled: () => null, enabledFor: () => false, noteFireOutcome: () => false, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, fireNow() { }, armedIds: () => [], armStamp: () => null, fireNowOnClaim: () => ({ sent: true }), firesOutOn: () => [] };
+    const arStub = { armIfEnabled: (id, s0, at) => (armed ? { id, resetsAt: at } : null), enabledFor: () => !!armed, noteFireOutcome: () => false, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, fireNow() { }, armedIds: () => (armed ? [...armed.keys()] : []), armStamp: (id) => (armed && armed.has(id) ? armed.get(id) : null), fireNowOnClaim: () => ({ sent: true }), firesOutOn: () => [] };   // `armed`: id → its arm stamp (the press's pick reads them)
     const eng = ENG.create({
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: dir, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { }, serverSetting: () => undefined, getAccounts: () => am,
@@ -105,5 +107,18 @@ export async function markProofScenes({ repo, root, mods = {} }) {
     writeSessionInput: (s0, line) => { onAtWrite = c.on('typed'); written.push(line); }, onPersonTurn: (id, s0) => c.eng.markProofOnTyped(id, s0), log() { } }).send;
   const r = await quietlyA(async () => send('typed', TYPED_WORDS, { origin: 'ws', steer: true, personPage: true }));   // the frame the page's own box sends
   out.typed = { ok: !!(r && r.ok), written: written.length, onAtWrite, card: cards.find((t) => /^Pool "/.test(t)) || null, cards: cards.length, title: TITLES.typed, words: TYPED_WORDS };
+
+  // ── riders (主开发 r8256 (i)): twenty armed on Work, each pinned to Spare (used up) and riding Work; the press on Home moves the oldest ──
+  const armed = new Map(), d = world({ armed });
+  const rcards = new Map();
+  for (let i = 0; i < 20; i++) {
+    const id = 'r' + String(i).padStart(2, '0'), s = d.mk(id);
+    s.name = i === 0 ? TITLES.rider : `Task ${i + 1}`; s._stoppedBy = { kind: 'quota', memberId: d.X, at: Date.now() - (60 - i) * MIN }; s._poolPin = { memberId: d.Y, at: Date.now() - 3600e3 };
+    s._normalizer = { injectPeerCard: (cd) => { if (!rcards.has(id)) rcards.set(id, []); rcards.get(id).push(String((cd && cd.text) || '')); } }; s._historyLoaded = true;
+    armed.set(id, Date.now() - (40 - i) * MIN);
+  }
+  const pressR = quietly(() => d.eng.claimPressTest(d.M, ['plan:7d'], { pressed: { at: Date.now() } }));
+  const went = [...armed.keys()].filter((id) => d.on(id) === 'Home');
+  out.riders = { reply: pressR, went, stayed: [...armed.keys()].filter((id) => d.on(id) === 'Work').length, card: (rcards.get(went[0] || '') || []).find((t) => /^Pool "/.test(t)) || null, title: TITLES.rider };
   return out;
 }

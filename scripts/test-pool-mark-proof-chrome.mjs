@@ -14,6 +14,8 @@
 //      NO start, and the next conversation says where its start went: its strip's «Conversation settings» door, pressed, its «Who pays»
 //      row (the pool → Work; on a desk the bar keeps the billing pill behind that door, the title bar's chip is the window's)
 //   ④ L4 THE TYPED CARD — the card above the person's own message: their message IS the try, no continue's time
+//   ⑤ 主开发 r8256 (i) A PIN THAT IS USED UP — twenty conversations armed on Work, each pinned to Spare (used up) and riding it: the press's
+//      toast names the conversation that went to Home («… moved to this account …», nineteen waiting), and that conversation's card
 //   RED CONTROLS (law 1: each judged on a witness, a plant never in force is a named SKIP): ① the bar without the button's own row AND
 //   chat.css without its whole rules ⇒ at 390 px the button is cut, under a chip or folded; ② the stopped list's mapper as 22/n had it
 //   ⇒ the dialog draws no line. ③ and ④ have their reds in the fast suite (test-pool-mark-proof, r8033 L3 / L4: the 18/n promise, the
@@ -58,6 +60,7 @@ ok(SC.route.code === 200 && SC.route.body.eligible.length === 1 && !!row0 && !!r
 ok(SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.reply.proof !== true && SC.second.next !== 'Home',
   `…the second press promises no start, and the next start goes to ${SC.second.next} (${J({ first: SC.second.first, reply: SC.second.reply, next: SC.second.next })})`);
 ok(SC.typed.ok && SC.typed.onAtWrite === 'Home' && !!SC.typed.card && !/Its continue goes at/.test(SC.typed.card), `…the typed message went to Home, and its card names no continue's time (${J(SC.typed.card)})`);
+ok(!!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && SC.riders.went.length === 1 && SC.riders.stayed === 19 && !!SC.riders.card, `…twenty pinned riders: the press moved ONE to Home, nineteen stay (${J(SC.riders && { reply: SC.riders.reply, went: SC.riders.went, stayed: SC.riders.stayed })})`);
 
 // THE RED's ROUTE (②): the stopped list's mapper as 22/n had it — the row's try dropped (anchored), a copy outside the checkout
 const MPM = mutantCopies('mark-proof-chrome', REPO);
@@ -139,6 +142,14 @@ window.bootCard = async (card, words, width) => {
   list.appendChild(cr._renderVibespaceNotice({ peerFrom: 'VibeSpace', role: 'system' }, card));   // the notice card as the conversation draws it
   const u = document.createElement('div'); u.className = 'chat-msg chat-msg-user'; const tx = document.createElement('div'); tx.className = 'chat-text'; tx.textContent = words; u.appendChild(tx); list.appendChild(u);
   return true;
+};
+window.bootRider = async (card, reply, width) => {
+  await window.bootCard(card, '', width);
+  const u = document.querySelector('.chat-msg-user'); if (u) u.remove();   // no person's words here: the press moved it
+  const what = laneWords('plan:7d', { t });
+  const said = claimAnsweredWords({ ok: true, test: reply }, { t, what, name: 'Home' });
+  showToast(said.text, { ...(said.type ? { type: said.type } : {}), duration: 600000 });
+  return said.text;
 };
 window.card = () => {
   const el = document.querySelector('.chat-vs-notice'), title = el ? el.querySelector('.chat-vs-notice-title') : null, body = el ? el.querySelector('.chat-text') : null;
@@ -267,6 +278,16 @@ try {
         ok(!!c && c.title === head && c.body.includes(body.replace(/\s+/g, ' ').trim()) && !c.folded && !c.dots && !/goes at|继续在|发出/.test(c.body), `${at}: the card says the person's message is the try, whole, with no time («${c && c.title}» · «${c && c.body}»)`, { c, head, body });
         ok(await shot(`marktry-typed-card-${lang}-1200.png`, await frameOf('#host')), `${at}: the card pictured above the person's message (marktry-typed-card-${lang}-1200.png)`);
       } }
+  }
+  // ⑤ 主开发 r8256 (i): the press moved ONE pinned rider — the toast names it, and its card
+  for (const lang of LANGS) {
+    const S = sizeOf(1200), at = `⑤ ${lang}`;
+    if (!ok(await open(lang, S) && typeof (await ev(`window.bootRider(${J(SC.riders.card)}, ${J(SC.riders.reply)}, 760)`)) === 'string', `${at}: the press's answer and the moved conversation's card drawn`)) continue;
+    const s5 = await ev('window.painted().then(() => window.second ? { toast: [...document.querySelectorAll("#global-toasts .global-toast-body")].map((x) => x.textContent.replace(/\\s+/g, " ").trim()).pop() || "", card: window.card() } : null)');
+    const wantHead = await T('Tries {member}: your reset mark', { member: 'Home' });
+    ok(!!s5 && s5.toast.includes(SC.riders.title) && s5.toast.includes('19') && !!s5.card && s5.card.title.includes(wantHead) && s5.card.body.includes(SC.riders.title) && (lang === 'en' || !/moved to this account/.test(s5.toast)),
+      `${at}: the toast names the conversation that went («${s5 && s5.toast}») and its card says it tries Home («${s5 && s5.card && s5.card.title}»)`, s5);
+    ok(await shot(`marktry-rider-moved-${lang}-1200.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (marktry-rider-moved-${lang}-1200.png)`);
   }
   // RED CONTROL ① — THE CURE TAKEN OUT (the bar without the button's own row AND chat.css without its whole rules): at 390 px the button
   // is cut, under a chip or folded
