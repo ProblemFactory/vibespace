@@ -268,6 +268,7 @@ export const HOME_ROWS = Object.freeze({
     "const srv2 = spawn('node', ['server.js'], { cwd: wt2, env: { ...env2, ...VNC_ENV, PORT: String(PORT2), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PA",
   ], why: '③ and ③b: worktree servers over a FAKE agent-browser and a fake claude — no real driver runs there', pin: /fake claude \+ fake agent-browser/ },
   'scripts/test-browser-mediation-chrome.mjs': { sites: [
+    "const e = { ...env, HOME, AGENT_BROWSER_SOCKET_DIR: path.dirname(nd), AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: sn, AGENT_BROWSER_JSON: '1' };",
     "const shell4 = { ...BASE_ENV, HOME: H4, VIBESPACE_API: `http://127.0.0.1:${stub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_stub' };",
     "const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };",
     "const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(), runtime: Ff.crea",
@@ -282,7 +283,7 @@ export const HOME_ROWS = Object.freeze({
     "const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };",
     "const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY10]), runtime: ",
     "const env10 = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: `http://127.0.0.1:${port10}`, VIBESPACE_SESSION_TOKEN: TOKEN10, VIBESPACE_SESSION_CW",
-  ], why: '③ r4\'s shell, whose CLI the stub answers with config = NAVCFG (built by driverArgs: §47e), and ⑧ to ⑩\'s thirteen keeper homes, whose browser is the FAKE kernel (an engine fixture\'s executablePath) — no real Chrome there' },
+  ], why: '③ r4\'s shell, whose CLI the stub answers with config = NAVCFG (built by driverArgs: §47e), and ⑧ to ⑩\'s thirteen keeper homes, whose browser is the FAKE kernel (an engine fixture\'s executablePath) — no real Chrome there; and the driver\'s ONE launch-free question (`session info --json`) asked for each session found under the run\'s own socket folders (B-1279 driverDaemonsUnder) — no launch' },
   'scripts/test-browser-paired-scope.mjs': { sites: [
     "const withDeviceEnv = async (fn) => { const keep = { PATH: process.env.PATH, HOME: process.env.HOME }; process.env.PATH = `${path.dirname(REAL_AB)}:${keep.PATH ",
     "const withDeviceEnv = async (fn) => { const keep = { PATH: process.env.PATH, HOME: process.env.HOME }; process.env.PATH = `${path.dirname(REAL_AB)}:${keep.PATH ",

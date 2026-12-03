@@ -8,7 +8,6 @@
 "scripts/test-browser-ephemeral.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-live-input.mjs": {"n": 1, "box": "yes — 2.369.429's box rows · a handed door's suite · the hotfix's box readers", "why": ""},
 "scripts/test-browser-live-ui.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-browser-mediation-chrome.mjs": {"n": 9, "box": "yes — a handed door's suite · the hotfix's box readers", "why": ""},
 "scripts/test-browser-passkey-chrome.mjs": {"n": 1, "box": "yes — a handed door's suite · the hotfix's box readers", "why": ""},
 "scripts/test-browser-profiles.mjs": {"n": 1, "box": "yes — a handed door's suite", "why": ""},
 "scripts/test-browser-takeover-queue-ui.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},

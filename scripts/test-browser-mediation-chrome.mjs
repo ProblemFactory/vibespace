@@ -100,9 +100,10 @@ import http from 'node:http';
 import crypto from 'node:crypto';   // lane browser-login: ⑩'s fixture passwords, built at run time
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, CHROME_STORE, CHROME_QUIET, driverArgs, driverHome } from './scratch.mjs';
+import { scratch, freePort, CHROME_STORE, CHROME_QUIET, driverArgs, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { endId, endIds, endChild, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { tiedUnder, createHeld, holdBrowserRecords, endHeld, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -136,10 +137,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const real = (() => { try { return require('../src/browser-facts.js').binaryResolver('agent-browser', process.env)(); } catch { return null; } })();
   if (real) { process.env.PATH = `${path.dirname(real)}:${process.env.PATH || ''}`; console.log(`agent-browser: ${real} (its directory first on this suite's PATH)`); }
 }
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')));
+// B-1279 (主开发 r8061): the daemons' socket root is the run's OWN short runtime folder (never the machine's XDG_RUNTIME_DIR, where
+// every run's namespaces were made before): each daemon's socket folder then lies under a folder of this run, and the driver's own
+// answer about it (session info) is tied by that path — the end opens no process's environment
+const XDG0 = scratch('mcx'); fs.mkdirSync(XDG0, { recursive: true, mode: 0o700 });
+const FACTS = require('../src/browser-facts.js');   // B-1279: the module's own reference (each leg's `Ff` is block-scoped)
+const BASE_ENV = { ...withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')))), XDG_RUNTIME_DIR: XDG0 };   // B-1279 (主开发 r8537 F4): never the session's bus, displays or temp folder; the runtime folder the run's own
 const ROOT = scratch('browser-mediation-chrome');
+/** B-1279 (主开発 r8537 F3): a keeper's stop with the suite's own bound (30 s), said when it runs out or fails; `must` keeps a leg's
+ *  own red (a late or failed stop throws into the leg, as an unbounded throwing stop did) */
+async function stopBounded(k, id, opts, { must = false } = {}) {
+  const sb = await boundedStop(opts ? k.stop(id, opts) : k.stop(id), `the keeper's stop of ${id}`);
+  if (must && !sb.ok) throw new Error(`the keeper's stop of ${id} ${sb.late ? 'did not answer within the suite\'s bound' : 'failed: ' + sb.error}`);
+  return sb;
+}
 function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+BASE_ENV.TMPDIR = cliTmpOf(ROOT);   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(HOME, { recursive: true });
 // r4 (takeover finding 2): vibespace-browser reads the ACCOUNT's home off its passwd entry, never $HOME — a
 // run whose scratch HOME stands in for the account's injects the passwd answer with a preload (the path baked
@@ -148,11 +162,116 @@ const cliUnder = (home) => { const f = path.join(ROOT, `passwd-${path.basename(h
 const SOCK3 = scratch('mc3'); // r3 ③: a short socket root for the config legs' daemons (removed in cleanup)
 const NS_PREFIX = `vs-mediation-${process.pid}-`;
 const procs = new Set();
-/** The daemons THIS run spawned: found by the namespace this pid minted,
- *  read off our own children's environ — never anybody else's. */
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// ONE held set for the run (its verdict) and one per world (each in-process keeper's own scratch root): every world's keeper
+// records (its data/browser-profiles.json — the driver's daemon with its group, the browser it recorded, their children: the product's own stop leaves no crash handler
+//  — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net)), the driver daemons the driver names under the run's own socket folders,
+// the suite's own Chromes (the shared one and the person's) by their handles with their children. The records are read EVERY
+// SECOND while the run lives, again before each keeper stop of the legs; each world's end ends its own set by identity (never
+// another world's — the run's shared Chrome lives on), the run's end ends what the run holds, then the shared narrowed end over
+// every root of this run; the suite's own verdict line counts what still stands (r8222 (3)).
+const sayOnceSet = new Set();
+const sayOnce = (m) => { if (!sayOnceSet.has(m)) { sayOnceSet.add(m); console.error(`  ${m}`); } };
+const sayErr = (e) => sayOnce(`keeper-record-ends: ${e && e.message}`);
+const runHeld = createHeld({ say: sayOnce });
+const WORLD_ROOTS = [];   // each world's own scratch root, as its leg makes it
+const worldSets = new Map();
+const worldSet = (KR) => { if (!worldSets.has(KR)) worldSets.set(KR, createHeld({ say: sayOnce })); return worldSets.get(KR); };
+const holdKid = (c, kind) => { const id = c && Number(c.pid) > 1 && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { runHeld.add(id, kind, 'its handle'); runHeld.addTree(id, kind, 'its handle'); } };
+const joinRun = (h) => { for (const id of h.ids.values()) runHeld.add(id, id.kind, id.from, { group: id.group }); };
+/** a world's keeper records, held into the world's set (and the run's) while what they name lives */
+function holdWorld(KR) {
+  if (!fs.existsSync(KR)) return;
+  const h = worldSet(KR);
+  let dirs = []; try { dirs = fs.readdirSync(KR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(KR, e.name)).filter((d) => fs.existsSync(path.join(d, 'browser-profiles.json'))); } catch { }
+  try { if (dirs.length) holdBrowserRecords(h, KR, dirs); } catch (e) { sayErr(e); }
+  joinRun(h);
+}
+const holdNow = () => { for (const p of procs) holdKid(p, 'the suite\'s own Chrome'); for (const KR of [ROOT, ...WORLD_ROOTS]) holdWorld(KR); };
+const holdTick = setInterval(() => { try { holdNow(); } catch { /* the next tick reads again */ } }, 1000); holdTick.unref();
+/** the daemons this run's driver ran, named by the DRIVER over the socket folders this run owns, held with their trees while they
+ *  live (a leg's own close ends the browser a daemon launched: its children are read first) */
+// B-1279 (主开发 r8537 F5): every world's own root too — a world's attached sessions are named at the run's end and on a signal,
+// not only in that world's finally
+function holdDrivers() { try { for (const id of driverDaemonsUnder([XDG0, SOCK3, ROOT, ...WORLD_ROOTS].filter((x) => fs.existsSync(x)))) { runHeld.add(id, 'driver daemon (asked)', 'its socket folder under the run', { group: true }); runHeld.addTree(id, 'driver daemon (asked)', 'its socket folder under the run'); } } catch (e) { sayErr(e); } }
+/** A leg's own end of the daemons THIS run's driver ran — B-1279 (主开发 r8061 / r8222): named by the DRIVER's own word over the
+ *  socket folders this run owns (driverDaemonsUnder), held with their trees while they live, then ended by identity with their
+ *  groups (joined to the run's verdict) — never a listing that opens every process's environment. */
 function reapDaemons() {
-  // by identity (主开发 r5980): the start read before and after the judgment, and again at the signal
-  endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(`AGENT_BROWSER_NAMESPACE=${NS_PREFIX}`) && fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes('agent-browser')), 'SIGKILL');
+  const h = createHeld({ say: sayOnce });
+  try { for (const id of driverDaemonsUnder([XDG0, SOCK3, ROOT])) { h.add(id, 'driver daemon (asked)', 'its socket folder under the run', { group: true }); h.addTree(id, 'driver daemon (asked)', 'its socket folder under the run'); } } catch (e) { sayErr(e); }
+  joinRun(h);
+  try { endHeld(h); } catch (e) { console.error(`  the leg's held end: ${e && e.message}`); }
+}
+const ME0 = idOf(process.pid);
+/** still THAT process: the same start, and not a zombie */
+function stillThat(id) {
+  const now = id && idOf(id.pid);
+  if (!now || String(now.starttime) !== String(id.starttime)) return false;
+  try { const st = fs.readFileSync(`/proc/${id.pid}/stat`, 'latin1'); return st.slice(st.lastIndexOf(')') + 2).split(' ')[0] !== 'Z'; } catch { return false; }
+}
+/** the identity of the daemon a `session info` answer names — only when its socket folder lies under one of `roots` by path segments
+ *  through no link, and its start is no earlier than this run's own; else null */
+function ownDaemon(d, roots) {
+  if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1) return null;
+  const sd = String(d.socketDir || '');
+  if (!sd || !roots.some((r) => tiedUnder(sd, r))) return null;
+  const id = idOf(d.pid);
+  return id && ME0 && Number(id.starttime) >= Number(ME0.starttime) ? id : null;
+}
+/** B-1279 (主开发 r8061): the driver daemons standing under `roots` (folders of this run), by the DRIVER's own word. Every socket root
+ *  under them (a folder holding `namespaces/`, found by listing this run's own folders, bounded, through no link) is read: each
+ *  namespace in it and each name its files carry (`<session>.sock` and its siblings; the namespace's own name too) is asked with
+ *  `session info --json` under that root (launch-free: the one call that never starts or restarts a daemon, src/browser-verbs.js).
+ *  An answer counts only when its socket folder lies under `roots` and its pid's start is no earlier than this run's own. → ids */
+function driverDaemonsUnder(roots, env = BASE_ENV) {
+  let bin = null; try { bin = FACTS.binaryResolver('agent-browser', env)(); } catch { }
+  if (!bin) return [];
+  const nsDirs = [];
+  const find = (d, n) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { if (!e.isDirectory()) continue; const q = path.join(d, e.name); if (e.name === 'namespaces') nsDirs.push(q); else if (n > 0) find(q, n - 1); } };
+  for (const r of roots) find(r, 4);
+  const ids = [];
+  for (const nd of nsDirs) {
+    let nss = []; try { nss = fs.readdirSync(nd); } catch { }
+    for (const ns of nss) {
+      const names = new Set([ns]);
+      for (const d of [path.join(nd, ns, 'run'), path.join(nd, ns)]) { let fsn = []; try { fsn = fs.readdirSync(d); } catch { } for (const f of fsn) { const b = f.replace(/\.[^.]*$/, ''); if (b) names.add(b); } }
+      for (const sn of names) {
+        const e = { ...env, HOME, AGENT_BROWSER_SOCKET_DIR: path.dirname(nd), AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: sn, AGENT_BROWSER_JSON: '1' };
+        let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: e, encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
+        let a = null; try { const j = JSON.parse(String(out).trim().split('\n').pop()); a = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
+        const id = ownDaemon(a, roots); if (id && !ids.some((x) => x.pid === id.pid)) ids.push(id);
+      }
+    }
+  }
+  return ids;
+}
+/** the identities a keeper RECORDED (each daemon, and the browser it launched), read off the keeper's own record */
+function recordedIds(kk) {
+  const out = []; let bs = {}; try { bs = (kk && kk._reg && kk._reg().browsers) || {}; } catch { }
+  for (const r of Object.values(bs)) for (const x of [r, r && r.browser]) if (x && Number.isInteger(x.pid) && x.pid > 1 && x.starttime != null) out.push({ pid: x.pid, starttime: String(x.starttime) });
+  return out;
+}
+/** B-1279: what of a world is STILL STANDING, by facts the run holds — each identity its keeper recorded (`pre`, read before its
+ *  stop) still that process; each driver daemon the driver names under the world's folder; what the shared narrowed end shows under
+ *  it (its lineage, the session keeper, the device daemon's shape: listed, not signalled). → pids */
+function standingIn(KR, pre = []) {
+  const out = new Set();
+  for (const id of pre) if (stillThat(id)) out.add(id.pid);
+  for (const id of driverDaemonsUnder([KR])) if (stillThat(id)) out.add(id.pid);
+  let rooted = []; try { rooted = endRootedProcesses(KR, { signal: 0 }); } catch { }
+  for (const pid of rooted) out.add(pid);
+  return [...out];
+}
+/** B-1279: a world's end — its keeper's own records (keeper-record-ends), the driver daemons the driver names under its folder,
+ *  then the shared narrowed end over it */
+function endWorld(KR) {
+  holdWorld(KR);
+  const h = worldSet(KR);
+  for (const id of driverDaemonsUnder([KR])) { h.add(id, 'driver daemon (asked)', 'its socket folder under the world', { group: true }); h.addTree(id, 'driver daemon (asked)', 'its socket folder under the world'); }
+  joinRun(h);
+  try { endHeld(h); } catch (e) { console.error(`  the world's held end: ${e && e.message}`); }   // SIGTERM with each one's group, a grace on the road, SIGKILL — each only while still that process
+  try { endRootedProcesses(KR); } catch { }
 }
 /** Chrome is spawned in its OWN process group and killed as a group: a
  *  SIGKILLed browser process leaves its network utility child alive for a
@@ -161,26 +280,27 @@ function reapDaemons() {
  *  kill the group, wait synchronously (cleanup runs on 'exit'), then remove
  *  with retries. */
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* none */ } };
-/** r2: the daemons' own directories under the machine's socket root — `<XDG>/agent-browser/namespaces/
- *  <this run's prefix>*` (the HOME root is inside ROOT) — were left behind by every run (127 of them
- *  on the dev box); only this pid's minted prefix is ever removed. */
-function reapNamespaceDirs() {
-  const xdg = process.env.XDG_RUNTIME_DIR;
-  if (!xdg) return;
-  const nsRoot = path.join(xdg, 'agent-browser', 'namespaces');
-  let names = []; try { names = fs.readdirSync(nsRoot); } catch { return; }
-  for (const n of names) if (n.startsWith(NS_PREFIX)) { try { fs.rmSync(path.join(nsRoot, n), { recursive: true, force: true }); } catch { /* next run */ } }
+let endDone = null;
+function endAll() {
+  clearInterval(holdTick);
+  try { holdNow(); } catch { /* best effort */ }
+  // the daemons this run's driver ran, by the DRIVER's own word over the socket folders this run owns — held with their trees
+  holdDrivers();
+  let ended = { signalled: [], hard: [] };
+  try { ended = endHeld(runHeld); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  for (const p of procs) endChild(p, 'SIGKILL', { group: true }); // its own spawns, by the handle
+  for (const r of [ROOT, XDG0, SOCK3, ...WORLD_ROOTS].filter((x) => fs.existsSync(x))) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }
+  return { ended, v: endVerdict(runHeld) };
 }
 function cleanup() {
-  reapDaemons();
-  reapNamespaceDirs();
-  for (const p of procs) endChild(p, 'SIGKILL', { group: true }); // its own spawns, by the handle
+  if (!endDone) endDone = endAll();
   try { fs.rmSync(SOCK3, { recursive: true, force: true }); } catch { /* next run */ }
+  try { fs.rmSync(XDG0, { recursive: true, force: true }); } catch { /* next run */ }
   for (let i = 0; i < 5; i++) { sleepSync(i ? 250 : 400); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* retry */ } if (!fs.existsSync(ROOT)) break; }
   if (fs.existsSync(ROOT)) console.error(`  ! scratch ${ROOT} could not be removed`);
 }
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537): the signals run the same end under the shared road and print its verdict
 
 const B_isLoop = (u) => /^wss?:\/\/127\.0\.0\.1:\d+\//.test(String(u || '')); // lane engine-plugin ⑧
 const getJson = (url) => new Promise((res) => http.get(url, (r) => { let b = ''; r.on('data', (c) => b += c); r.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { j = null; } res({ status: r.statusCode, json: j, raw: b }); }); }).on('error', (e) => res({ status: 0, error: e.message })));
@@ -215,7 +335,7 @@ let AB = null;
 async function launchChrome() {
   const port = await freePort();
   const dir = path.join(ROOT, 'chrome'); fs.mkdirSync(dir, { recursive: true });
-  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, '--window-size=1024,768', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...process.env, HOME: CHROME_HOME } });   // (lane chrome-157: a scratch HOME — the person's download place is ITS Downloads, never the runner's)
+  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, '--window-size=1024,768', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...withoutSession(process.env), HOME: CHROME_HOME } });   // (lane chrome-157: a scratch HOME — the person's download place is ITS Downloads, never the runner's)
   procs.add(c);
   let err = ''; c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
   let ver = null;
@@ -621,7 +741,7 @@ else if (AB) {
       const rootC = iC && typeof iC.socketDir === 'string' && iC.socketDir.endsWith(tail) ? iC.socketDir.slice(0, -tail.length) : null;
       ok(gateOf(iC) && iC.active === true && gateOf(rootC) && gateOf(iD) && iD.active === false && verdictOf(String(iD.socketDir || '').startsWith(DECOY + '/')), `r2 CONTROL (the real binary): the same session under another SOCKET_DIR is ANOTHER daemon (active under ${rootC}, inactive under the decoy) — the socket root picks the daemon`, JSON.stringify({ iC, iD }));
       const calls = [];
-      const answer = { ok: true, kind: 'attachment', handle: 'work', env: envPairsOf('c', g1), spawnEnv: [], socketDir: rootC, runtimeDir: process.env.XDG_RUNTIME_DIR || null, profile: { id: 'bp-0000000c', label: 'Work' }, lease: { since: Date.now() }, others: 0, handles: [], isDefault: true, pinTab: false };
+      const answer = { ok: true, kind: 'attachment', handle: 'work', env: envPairsOf('c', g1), spawnEnv: [], socketDir: rootC, runtimeDir: BASE_ENV.XDG_RUNTIME_DIR || null, profile: { id: 'bp-0000000c', label: 'Work' }, lease: { since: Date.now() }, others: 0, handles: [], isDefault: true, pinTab: false };
       const stub = http.createServer((req, res) => { let b = ''; req.on('data', (d) => b += d); req.on('end', () => { calls.push(req.url); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(req.url === '/api/agent/browser/resolve' ? answer : { ok: true })); }); });
       await new Promise((r) => stub.listen(0, '127.0.0.1', r));
       const shell = { TMPDIR: cliTmpOf(ROOT), PATH: process.env.PATH, HOME, XDG_RUNTIME_DIR: DECOY_XDG, VIBESPACE_API: `http://127.0.0.1:${stub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_stub', AGENT_BROWSER_CDP: 'http://127.0.0.1:1', AGENT_BROWSER_PROXY: 'http://127.0.0.1:1', AGENT_BROWSER_ARGS: '--remote-debugging-port=1', AGENT_BROWSER_SESSION: 'vfy-e', AGENT_BROWSER_NAMESPACE: NS_PREFIX + 'e', AGENT_BROWSER_SOCKET_DIR: DECOY, AGENT_BROWSER_JSON: '1' };
@@ -721,6 +841,7 @@ else if (AB) {
       try { await raw.call('Target.detachFromTarget', { sessionId: rs7 }); } catch { /* gone */ }
       med.revoke({ profileId: PID7, browserKey: BK7 });
     }
+    holdDrivers();   // B-1279: before D's close
     const ca = await ab('d', g2, ['close', '--all']);
     await sleep(300);
     const kept = (await raw.call('Target.getTargets')).result.targetInfos.filter((t) => t.type === 'page').map((t) => t.title);
@@ -905,6 +1026,7 @@ if (AB && CHROME) {
         ok(pre !== src && gateOf(r2.ok) && gateOf(pdfAt(path.join(A, 'frame2.pdf'))) && !fs.existsSync(path.join(Bd, 'frame2.pdf')), 'lane L r5 F1 NEGATIVE CONTROL (the REAL daemon): the r4 hand-over (patched copy, the word as typed) — judged in B — lands in A, the daemon\'s own frame', JSON.stringify({ r2: [r2.ok, r2.so.slice(-200), r2.se.slice(-300)], inA: fs.existsSync(path.join(A, 'frame2.pdf')), inB: fs.existsSync(path.join(Bd, 'frame2.pdf')) }));
       }
     }
+    holdDrivers();   // B-1279: the bare daemon's own Chrome and its children, read before the leg's close ends them
     await bare(['close']);
   }
   stub.close();
@@ -925,7 +1047,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
   if (!ver4) skip(`${DRIVER.skip} ④ agent-browser is not runnable here (put the real binary first on PATH) — the keeper-launcher leg needs it`);
   else if (!CHROME) skip('④ no chrome on this box for the keeper-launcher leg');
   else await (async () => {
-    const KR = scratch('mc4'); fs.rmSync(KR, { recursive: true, force: true });
+    const KR = scratch('mc4'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
     const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x');
     for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     driverHome(KH);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
@@ -941,10 +1063,18 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
     // relaunched Chrome first: ④ r3 M1 `{"orphanB":[],"state":"stopped"}` (one tick injected in that window = the same
     // red, every run). `tickMs: 3600e3`, as every hand-ticked keeper leg of test-browser-ephemeral.
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live4, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, userTodos: inbox4, tickMs: 3600e3 });
-    const mineIds = () => procIds((pid) => fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR)); // identities (主开发 r5980): the start read before and after the judgment
-    const mine = () => mineIds().map((x) => x.pid);
     // Chrome rewrites its process title — /proc/<pid>/cmdline is then ONE space-joined string, not NUL-separated argv
-    const chromesOn = (dir) => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((pid) => { try { const c = ' ' + fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ') + ' '; return c.includes(` --user-data-dir=${dir} `) && !c.includes(' --type='); } catch { return false; } }).length;
+    // B-1279 (主开发 r8061): the Chrome on a profile directory, by Chrome's OWN record of who holds it — the directory's SingletonLock
+    // (`<host>-<pid>`, read by the product's src/browser-facts.js readSingletonLock) — when that pid lives and its own command line names
+    // the directory as a browser process (no `--type=`); never a listing of /proc. Chrome's singleton admits ONE browser per directory: a
+    // second exits on the lock (exit code 21 — the CONTROL below measures it)
+    // (the leg's SIGNALS only; its start read before and after that judgment — the same start both times, 主开发 r8537)
+    const chromeIdsOn = (dir) => { const l = Ff.readSingletonLock(dir); if (!l || !Number.isInteger(l.pid) || l.pid <= 1) return []; const id0 = idOf(l.pid); const c = ' ' + String(Ff.procCmdline(l.pid) || '').replace(/\0/g, ' ') + ' '; if (!id0 || !c.includes(` --user-data-dir=${dir} `) || c.includes(' --type=')) return []; const id = idOf(l.pid); return id && String(id.starttime) === String(id0.starttime) ? [id] : []; };
+    // B-1279 (主开发 r8537 F2): the leg's COUNT of Chromes on a directory has its parent's sight back — every browser process (no
+    // `--type=`) whose command line names the directory, 0..N, through the ONE read-only reader (command lines and stat only, never an
+    // environment; its rows carry no start, so no signal comes from it): «exactly 1» can go red by two again
+    const chromeRowsOn = (dir) => ownProcesses({ roots: [KR], needle: ` --user-data-dir=${dir} `, without: ' --type=' });
+    const chromesOn = (dir) => chromeRowsOn(dir).length;
     try {
       const bank = kk.createProfile({ label: 'Bank' }, { owner: { kind: 'instance', id: null } });
       const cfg = kk.configFileFor({ ephemeral: false });
@@ -971,8 +1101,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // leaves its Chrome ALIVE holding the profile's SingletonLock — the binary itself then refuses a relaunch on the
       // directory (exit 21, the CONTROL). The keeper recorded that Chrome at launch; its tick ends it, and the next start
       // comes up with a NEW DevToolsActivePort.
-      const chromeIdsOn = (dir) => procIds((pid) => { const c = ' ' + fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ') + ' '; return c.includes(` --user-data-dir=${dir} `) && !c.includes(' --type='); }); // identities (主开发 r5980)
-      const chromePidsOn = (dir) => chromeIdsOn(dir).map((x) => x.pid);
+      const chromePidsOn = (dir) => chromeRowsOn(dir).map((x) => x.pid);   // B-1279 (主开发 r8537 F2): the one reader
       const dtp = () => { try { return fs.readFileSync(path.join(bank.dir, 'DevToolsActivePort'), 'utf8'); } catch { return null; } };
       const recK = kk.browserOf(bank.id);
       const c1 = chromePidsOn(bank.dir);
@@ -1001,7 +1130,10 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // the RELAUNCHED Chrome (the lock of the directory the keeper minted, no live daemon its parent) and the profile must
       // start again (r2 left it alive and answered profile_locked "it may be the user's own browser" forever).
       const ppidOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { return null; } };
-      const abEnvKeys = (pid) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((kv) => kv.startsWith('AGENT_BROWSER_')).map((kv) => kv.split('=')[0]); } catch { return null; } };
+      // B-1279 (主开发 r8537): each environment measure reads ONE process of the run's own (the keeper's recorded daemon by its record's
+      // start; the daemon's own child), and only while its start reads the same before and after
+      const sameAround = (pid, start, read) => { const a = idOf(pid); if (!a || (start != null && String(a.starttime) !== String(start))) return null; const out = read(); const b = idOf(pid); return b && String(b.starttime) === String(a.starttime) ? out : null; };
+      const abEnvKeys = (pid, start) => sameAround(pid, start, () => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((kv) => kv.startsWith('AGENT_BROWSER_')).map((kv) => kv.split('=')[0]); } catch { return null; } });
       const recA = kk.browserOf(bank.id); const idsA = chromeIdsOn(bank.dir); const cA = idsA.map((x) => x.pid);
       endId(idsA[0], 'SIGTERM');
       for (let i = 0; i < 100 && Ff.pidAlive(cA[0]); i++) await sleep(50);
@@ -1014,8 +1146,9 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // rewrite overwrites the region (its command line's tail + NULs); with it UNSET (a private-XDG gate shape, AIDev)
       // the region is left as exec'd — the daemon's environment copied WHOLE, its AGENT_BROWSER_* too: the daemon
       // scrubs nothing, at the first launch or this one. The reading is judged by the shape, both ways.
-      const envRead = (pid) => { let raw; try { raw = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); } catch { return { kind: 'unreadable' }; } const ch = raw.split('\0').filter(Boolean); return ch.some((e) => e.startsWith('HOME=')) && ch.some((e) => e.startsWith('PATH=')) ? { kind: 'environment', ab: ch.filter((e) => e.startsWith('AGENT_BROWSER_')).map((e) => e.split('=')[0]).sort() } : { kind: 'title', head: ch.join(' ').slice(0, 60) }; };
-      const eB = cB.length ? envRead(cB[0]) : null; const abD = (abEnvKeys(recA.pid) || []).sort(); const busSet = !!kenv.DBUS_SESSION_BUS_ADDRESS;
+      const envReadRaw = (pid) => { let raw; try { raw = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); } catch { return { kind: 'unreadable' }; } const ch = raw.split('\0').filter(Boolean); return ch.some((e) => e.startsWith('HOME=')) && ch.some((e) => e.startsWith('PATH=')) ? { kind: 'environment', ab: ch.filter((e) => e.startsWith('AGENT_BROWSER_')).map((e) => e.split('=')[0]).sort() } : { kind: 'title', head: ch.join(' ').slice(0, 60) }; };
+      const envRead = (pid) => sameAround(pid, null, () => envReadRaw(pid)) || { kind: 'unreadable' };
+      const eB = cB.length ? envRead(cB[0]) : null; const abD = (abEnvKeys(recA.pid, recA.starttime) || []).sort(); const busSet = !!kenv.DBUS_SESSION_BUS_ADDRESS;
       const envNoWitness = !!eB && (busSet ? eB.kind === 'title' : eB.kind === 'environment' && abD.length > 0 && JSON.stringify(eB.ab) === JSON.stringify(abD));
       ok(cA.length === 1 && gateOf(daemonLived) && gateOf(reo.ok) && cB.length === 1 && cB[0] !== cA[0] && ppidOf(cB[0]) === recA.pid && verdictOf(envNoWitness), `④ r3 M1 CONTROL (the binary itself): its Chrome ${cA[0]} ended, the daemon ${recA.pid} LIVED, and the next verb under the keeper's session relaunched Chrome ${cB[0]} IN THE SAME DAEMON — its /proc environ is no witness (session bus ${busSet ? 'set ⇒ overwritten by Chrome\'s own title rewrite' : `unset ⇒ the daemon's environment copied whole, its ${abD.length} AGENT_BROWSER_* keys too`}; read: ${eB && eB.kind})`, JSON.stringify({ cA, cB, daemonLived, ppid: cB.map(ppidOf), env: eB, daemonAb: abD, reo: reo.out.slice(-300) }));
       endId({ pid: recA.pid, starttime: recA.starttime }, 'SIGKILL');
@@ -1092,19 +1225,19 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
         ok(relaunches >= 1 && relaunches <= Bp.HEAL_BUDGET && gateOf(recS.closed) && recS.closed.code === 'browser_unstable' && !recS.browser && left.length === 0 && gateOf(eS) && eS.code === 'browser_unstable' && n.length === 1 && n[0].key === 'browser' && gateOf(n[0].text.includes('Storm')) && verdictOf(n[0].text.includes(String(Bp.HEAL_BUDGET))),
           `④ r5 MAJOR 1: a Chrome killed 2 s after every relaunch on the REAL ${ver4} — ${relaunches} relaunches (≤ ${Bp.HEAL_BUDGET}), then \`${recS.closed && recS.closed.code}\` with ${left.length} Chromes left, the attach refused by name, ONE notice ("${n[0] ? n[0].text.slice(0, 80) : ''}") (${perTick.join(' ')})`, JSON.stringify({ perTick, relaunches, closed: recS.closed, left, err: eS && (eS.code + ' ' + eS.message), notices: n }));
         // the user's Stop resets it: the next start runs with a fresh ledger
-        await kk.stop(storm.id, { why: 'user' }).catch(() => { });
+        holdWorld(KR); await stopBounded(kk, storm.id, { why: 'user' });
         let eS2 = null; try { await kk.attach({ profileId: storm.id, browserKey: KD4, sessionId: 'sess-d4' }); } catch (e) { eS2 = (e.code || '') + ' ' + e.message; }
         const recS2 = kk.browserOf(storm.id); const cS2 = await waitOne(storm.dir);
         ok(!eS2 && recS2.state === 'ready' && !recS2.closed && cS2.length === 1 && gateOf(recS2.browser) && recS2.browser.pid === cS2[0] && !(recS2.heals && recS2.heals.attempts && recS2.heals.attempts.length), `④ r5 MAJOR 1: …the user's Stop resets it — the next attach starts ONE Chrome (${cS2[0]}) on a fresh ledger`, eS2 || JSON.stringify({ closed: recS2.closed, heals: recS2.heals, cS2 }));
-        await kk.stop(storm.id).catch(() => { });
+        holdWorld(KR); await stopBounded(kk, storm.id);
       }
       // MAJOR 2: a REAL Chrome the human launched by hand on the MINTED directory (no daemon, no mark, no debugging port) —
       // the agent's next start is refused BY NAME and the human's Chrome LIVES; closed by hand ⇒ the start runs
-      await kk.stop(bank.id).catch(() => { });
+      holdWorld(KR); await stopBounded(kk, bank.id);
       const HUMAN = fs.existsSync('/opt/google/chrome/chrome') ? '/opt/google/chrome/chrome' : CHROME;
       const lockPid = (dir) => { try { return Number((/-(\d+)$/.exec(fs.readlinkSync(path.join(dir, 'SingletonLock'))) || [])[1]) || null; } catch { return null; } };
-      const humanOn = async (dir) => { const h = spawn(HUMAN, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', detached: true }); procs.add(h); for (let i = 0; i < 200 && lockPid(dir) !== h.pid; i++) await sleep(25); return h; };
-      const killHuman = async (h) => { endChild(h, 'SIGKILL', { group: true }); for (let i = 0; i < 100 && Ff.pidAlive(h.pid); i++) await sleep(30); procs.delete(h); };
+      const humanOn = async (dir) => { const h = spawn(HUMAN, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', detached: true, env: withoutSession(process.env) }); procs.add(h); for (let i = 0; i < 200 && lockPid(dir) !== h.pid; i++) await sleep(25); return h; };
+      const killHuman = async (h) => { holdKid(h, 'the person\'s Chrome'); endChild(h, 'SIGKILL', { group: true }); for (let i = 0; i < 100 && Ff.pidAlive(h.pid); i++) await sleep(30); procs.delete(h); };
       const h1 = await humanOn(bank.dir);
       let eH = null; try { await kk.start(bank.id, { why: 'the agent\'s next verb' }); } catch (e) { eH = e; }
       await sleep(300);
@@ -1114,7 +1247,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       let eH2 = null; try { await kk.start(bank.id, { why: 'after the human closed it' }); } catch (e) { eH2 = (e.code || '') + ' ' + e.message; }
       const cOwn = chromePidsOn(bank.dir);
       ok(!eH2 && kk.browserOf(bank.id).state === 'ready' && cOwn.length === 1 && verdictOf(cmdOf(cOwn[0]).includes(' ' + markArg + ' ')), `④ r4 MAJOR 2: …closed by hand ⇒ the start runs (ONE Chrome ${cOwn[0]}, marked)`, eH2 || JSON.stringify(cOwn));
-      await kk.stop(bank.id).catch(() => { });
+      holdWorld(KR); await stopBounded(kk, bank.id);
       // CONTROL (the r3 rule, a runtime neuter of the PURE verdict the keeper reads at call time): "the directory is minted"
       // ALONE makes the holder the keeper's own — the agent's next start ENDS the human's real Chrome
       {
@@ -1125,7 +1258,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
         let ended = false; for (let i = 0; i < 60 && !(ended = !Ff.pidAlive(h2.pid)); i++) await sleep(50);
         ok(!eC && verdictOf(ended), `④ r4 MAJOR 2 CONTROL: with "minted alone" (the r3 rule) the start ENDS the human's real Chrome ${h2.pid} — the leg above can go red`, eC ? eC.message : `alive: ${Ff.pidAlive(h2.pid)}`);
         await killHuman(h2);
-        await kk.stop(bank.id).catch(() => { });
+        holdWorld(KR); await stopBounded(kk, bank.id);
       }
       // CONTROL (MAJOR 1): a keeper copy with NO heal (scripts/mutant-copy.mjs) on the same real binary — after the Chrome's
       // SIGTERM the leased tick leaves 0 Chromes and a lease verb under the next /resolve env is "Connection refused"
@@ -1150,7 +1283,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
             const a3 = await kc.attach({ profileId: b2.id, browserKey: KC4, sessionId: 'sess-c4' });
             const t3 = await run(a3.env, [...pin, 'get', 'title']);
             ok(c0.length === 1 && after.length === 0 && kc.browserOf(b2.id).state === 'ready' && !t3.ok && verdictOf(/refused|connect failed/i.test(t3.out)), `④ r4 MAJOR 1 CONTROL: a keeper copy with no heal — after the SIGTERM the leased tick leaves ${after.length} Chromes, the record \`${kc.browserOf(b2.id).state}\`, and a lease verb under the next /resolve env fails "${(t3.out.trim().split('\n').pop() || '').slice(0, 80)}"`, JSON.stringify({ c0, after, t3: t3.out.slice(-300) }));
-            await kc.stop(b2.id).catch(() => { });
+            holdWorld(KR); await stopBounded(kc, b2.id);
           } finally { kc.shutdown(); }
         } else ok(false, '④ r4 MAJOR 1 CONTROL: the healBrowser anchor was not found in src/server/browser-keeper.js');
         for (const r of copiesCensus(Mh.files, Mh.dir, REPO, { minCopies: 1, label: '④ r4 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
@@ -1158,7 +1291,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
     } catch (e) { ok(false, '④ the keeper-launcher leg threw', e && (e.stack || e.message)); }
     finally {
       try { kk.shutdown(); } catch { }
-      endIds(mineIds(), 'SIGKILL');
+      endWorld(KR);   // B-1279: its keeper's records, the driver's own word, the shared end
       await sleep(300);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1176,7 +1309,7 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
   let ver8 = null; try { ver8 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim(); } catch { }
   if (!ver8) skip(`${DRIVER.skip} ⑧ agent-browser is not runnable here (put the real binary first on PATH) — the fake-kernel leg needs it`);
   else await (async () => {
-    const KR = scratch('mc8'); fs.rmSync(KR, { recursive: true, force: true });
+    const KR = scratch('mc8'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
     const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x'), PROOT = path.join(KR, 'p');
     for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
@@ -1191,8 +1324,6 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
     // the plugin runs `--version` from its node --permission child, and Node 24 hands that sandbox to a NODE child through
     // NODE_OPTIONS (measured: the fake kernel then cannot even read node_modules/ws) — a native kernel ignores it; the fake drops it
     fs.writeFileSync(KP8, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
-    const mine = () => mineIds().map((x) => x.pid);
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG8 });
     let c8 = null;
     try {
@@ -1211,15 +1342,16 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
       const gv = await c8.call('VibeSpace.getVersion');
       ok(gateOf(gv.result) && gv.result.protocol === 1 && gateOf(Array.isArray(gv.result.kinds)) && gv.result.kinds.length === 20 && verdictOf(gv.result.features.includes('surfaces')), `⑧ OUR OWN CDP socket on the record's url: VibeSpace.getVersion answers protocol ${gv.result && gv.result.protocol}, ${gv.result && gv.result.kinds && gv.result.kinds.length} kinds, features ${gv.result && gv.result.features && gv.result.features.join(',')}`, JSON.stringify(gv));
       c8.ws.close(); c8 = null;
-      await kk.stop(pk.id, { why: 'user' });
+      const pre8 = recordedIds(kk);   // B-1279: the identities its keeper recorded, read before its end
+      holdWorld(KR); await stopBounded(kk, pk.id, { why: 'user' }, { must: true });
       LD8.shutdown(); // the plugin's own process is the loader's — ended with it, before the census of this leg's processes
       await sleep(600);
-      const left8 = mine().map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
+      const left8 = standingIn(KR, pre8).map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
       ok(left8.length === 0, `⑧ the stop ended the kernel and the CLI's daemon, the loader its plugin — no process of this leg is left (${left8.join(' | ') || 'none'})`);
     } finally {
       try { if (c8) c8.ws.close(); } catch { }
       try { LD8.shutdown(); } catch { }
-      endIds(mineIds(), 'SIGKILL');
+      endWorld(KR);   // B-1279: its keeper's records, the driver's own word, the shared end
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1237,7 +1369,7 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
   let verB = null; try { verB = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim(); } catch { }
   if (!verB) skip(`${DRIVER.skip} ⑧b agent-browser is not runnable here (put the real binary first on PATH) — the conversation-browser leg needs it`);
   else await (async () => {
-    const KR = scratch('mc8b'); fs.rmSync(KR, { recursive: true, force: true });
+    const KR = scratch('mc8b'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
     const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x'), PROOT = path.join(KR, 'p');
     for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
@@ -1255,8 +1387,6 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
     const KPB = REGB.kernelPath(EID);
     fs.mkdirSync(path.dirname(KPB), { recursive: true });
     fs.writeFileSync(KPB, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
-    const mine = () => mineIds().map((x) => x.pid);
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.defaultEngine' ? 'plugin:' + EID : undefined), liveKeys: () => new Set([KEYB]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REGB });
     let cB = null, eph = null;
     try {
@@ -1268,7 +1398,7 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
       const recB = eph ? kk.browserOf(eph.profileId) : null;
       let cfgB = null; try { cfgB = JSON.parse(fs.readFileSync(kk.configFileFor({ ephemeral: true, pairs }), 'utf8')); } catch { }
       // the kernel's argv as it RUNS (/proc): what the real CLI handed it from the config's one line
-      const kpid = mine().find((pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('fake-kernel.mjs'); } catch { return false; } });
+      const kpid = [recB && recB.browser, recB && Number.isInteger(recB.pid) ? Ff.browserOfDaemon(recB.pid) : null].filter((x) => x && Number.isInteger(x.pid)).map((x) => x.pid).find((pid) => String(Ff.procCmdline(pid) || '').includes('fake-kernel.mjs'));   // B-1279: the keeper's record or the daemon's own child, never a listing
       let argvB = []; try { argvB = fs.readFileSync(`/proc/${kpid}/cmdline`, 'utf8').split('\0'); } catch { }
       ok(gateOf(recB) && recB.state === 'ready' && !recB.lastError && gateOf(recB.browserChoice) && recB.browserChoice.kind === 'plugin' && recB.browserChoice.id === EID, `⑧b the REAL ${verB} STARTED the conversation's browser on the engine: ready, no error, the record {kind:'plugin'}`, JSON.stringify({ ev: ev instanceof Error ? `${ev.code}: ${ev.message}` : ev && ev.state, rec: recB && { state: recB.state, lastError: recB.lastError, choice: recB.browserChoice } }));
       let wtext = ''; try { wtext = cfgB ? fs.readFileSync(cfgB.executablePath, 'utf8') : ''; } catch { }
@@ -1288,16 +1418,17 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
       // keeper-sweep-yields (2.369.407): the conversation lets go FIRST — a detach, the road every product caller takes before a retire
       // (detach, dropChild and the orphan sweep drop or check the lease); a retire of a record its conversation still holds keeps the
       // record AND its browser now (nothing of a carried conversation is ended) — the retire then joins the detach's own (single flight)
+      const preB = recordedIds(kk);   // B-1279: the identities its keeper recorded, read before its end
       try { kk.detach({ profileId: eph.profileId, browserKey: KEYB, by: 'user' }); } catch { }
       try { await kk.retireEphemeral(eph.profileId, 'test'); } catch { }
       LDB.shutdown();
       await sleep(600);
-      const leftB = mine().map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
+      const leftB = standingIn(KR, preB).map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
       ok(leftB.length === 0, `⑧b the retire ended the kernel and the CLI's daemon, the loader its plugin — no process of this leg is left (${leftB.join(' | ') || 'none'})`);
     } finally {
       try { if (cB) cB.ws.close(); } catch { }
       try { LDB.shutdown(); } catch { }
-      endIds(mineIds(), 'SIGKILL');
+      endWorld(KR);   // B-1279: its keeper's records, the driver's own word, the shared end
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1319,7 +1450,7 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
   let ver9 = null; try { ver9 = REAL9 ? execFileSync(REAL9, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
   if (!ver9) skip(`${DRIVER.skip} ⑨ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the surfaces leg needs it`);
   else await (async () => {
-    const KR = scratch('mc9'); fs.rmSync(KR, { recursive: true, force: true });
+    const KR = scratch('mc9'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
     const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x'), PROOT = path.join(KR, 'p');
     for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
@@ -1332,8 +1463,6 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
     const KP9 = REG9.kernelPath(EID);
     fs.mkdirSync(path.dirname(KP9), { recursive: true });
     fs.writeFileSync(KP9, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
-    const mine = () => mineIds().map((x) => x.pid);
     const KEY9 = 'bk-0000f9a1', TOKEN9 = 'vsst_mc9_surfaces', SID9 = 'sess-mc9';
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY9]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG9 });
     let srv9 = null, dw9 = null;
@@ -1376,17 +1505,18 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
       ok(r.code === 0 && gateOf(/https:\/\/example\.test\/next/.test(r.out)) && !dw9.factFor({ profileId: pk.id, browserKey: KEY9, sessionId: SID9, consume: false }).open, '⑨ the page continues — the next verb runs (its url), nothing open', JSON.stringify(r));
       const watchCalls = kcalls.filter((c) => watchSess.has(c.session)).map((c) => c.method);
       ok(watchSess.size >= 1 && !watchCalls.includes('Fetch.enable') && !watchCalls.includes('Page.setInterceptFileChooserDialog') && watchCalls.indexOf('VibeSpace.enable') < watchCalls.indexOf('Page.enable') && (dw9.stats()[0] || {}).nativeIgnored === 0, '⑨ ONE SOURCE on the watch\'s session: VibeSpace.enable before Page.enable, no Fetch / chooser hook; the kernel sent it no native dialog event', JSON.stringify({ watchCalls, st: dw9.stats()[0] }));
-      await kk.stop(pk.id, { why: 'user' });
+      const pre9 = recordedIds(kk);   // B-1279: the identities its keeper recorded, read before its end
+      holdWorld(KR); await stopBounded(kk, pk.id, { why: 'user' }, { must: true });
       LD9.shutdown();
       await sleep(600);
-      const left9 = mine().map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
+      const left9 = standingIn(KR, pre9).map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
       ok(left9.length === 0, `⑨ the stop ended the kernel and the CLI's daemon — no process of this leg is left (${left9.join(' | ') || 'none'})`);
     } finally {
       try { dw9 && dw9.shutdown(); } catch { }
       try { kk.shutdown(); } catch { }
       try { srv9 && srv9.close(); } catch { }
       try { LD9.shutdown(); } catch { }
-      endIds(mineIds(), 'SIGKILL');
+      endWorld(KR);   // B-1279: its keeper's records, the driver's own word, the shared end
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1406,7 +1536,7 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
   let verg = null; try { verg = REALg ? execFileSync(REALg, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
   if (!verg) skip(`${DRIVER.skip} ⑨b no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the egress leg needs it`);
   else await (async () => {
-    const KR = scratch('mc9g'); fs.rmSync(KR, { recursive: true, force: true });
+    const KR = scratch('mc9g'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
     const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x'), PROOT = path.join(KR, 'p');
     for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
@@ -1420,8 +1550,6 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
     const KPG = REGG.kernelPath(GID);
     fs.mkdirSync(path.dirname(KPG), { recursive: true });
     fs.writeFileSync(KPG, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
-    const mine = () => mineIds().map((x) => x.pid);
     const KEYG = 'bk-0000f9e1', TOKENG = 'vsst_mc9_egress', SIDG = 'sess-mc9g';
     const tgt = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/plain', Connection: 'close' }); r.end('hello from the target\n'); });
     await new Promise((r) => tgt.listen(0, '127.0.0.1', r));
@@ -1467,10 +1595,11 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
       let eg = []; try { eg = fs.readFileSync(path.join(pk.dir, 'fake-kernel-egress.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { eg = []; }
       ok(gateOf(/egress 403: egress refused: 127\.0\.0\.1 is loopback\/link-local/.test(r3.out)) && eg.length >= 3 && verdictOf(eg.every((x) => x.via === 'proxy')),
         '⑨b LOOPBACK never: <-loopback> sent it through the proxy, which refused it by name; every fetch of the kernel went through the proxy', JSON.stringify({ r3, eg }));
-      await kk.stop(pk.id, { why: 'user' });
+      const preG = recordedIds(kk);   // B-1279: the identities its keeper recorded, read before its end
+      holdWorld(KR); await stopBounded(kk, pk.id, { why: 'user' }, { must: true });
       LDG.shutdown();
       await sleep(600);
-      const leftG = mine().map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
+      const leftG = standingIn(KR, preG).map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
       ok(leftG.length === 0, `⑨b the stop ended the kernel and the CLI's daemon — no process of this leg is left (${leftG.join(' | ') || 'none'})`);
     } finally {
       try { dwG && dwG.shutdown(); } catch { }
@@ -1478,7 +1607,7 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
       try { srvG && srvG.close(); } catch { }
       try { tgt.close(); } catch { }
       try { LDG.shutdown(); } catch { }
-      endIds(mineIds(), 'SIGKILL');
+      endWorld(KR);   // B-1279: its keeper's records, the driver's own word, the shared end
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1499,7 +1628,7 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
   let ver10 = null; try { ver10 = REAL10 ? execFileSync(REAL10, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
   if (!ver10) skip(`${DRIVER.skip} ⑩ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the login leg needs it`);
   else await (async () => {
-    const KR = scratch('mc10'); fs.rmSync(KR, { recursive: true, force: true });
+    const KR = scratch('mc10'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
     const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x'), PROOT = path.join(KR, 'p'), VD = path.join(KR, 'vault');
     for (const d of [path.join(KH, '.agent-browser'), KXD, VD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
@@ -1515,8 +1644,6 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
     // only Chrome-shaped ids (32 hex) — the kernel here answers as a real Chromium kernel does (VS_FAKE_KERNEL_IDS=chrome: the fixture's
     // `hexIds`); before, its short ids were all dropped and the fill was refused «no tab is marked current» (the candidate's row 634)
     fs.writeFileSync(KP10, `#!/bin/sh\nunset NODE_OPTIONS\nexport VS_FAKE_KERNEL_IDS=chrome\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
-    const mine = () => mineIds().map((x) => x.pid);
     const until10 = async (fn, ms = 8000) => { const t0 = Date.now(); for (;;) { let v; try { v = fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(25); } };
     const KEY10 = 'bk-0000f10a', TOKEN10 = 'vsst_mc10_login', SID10 = 'sess-mc10', CID10 = 'conv-mc10';
     const SITE10 = 'https://shop.example.test';
@@ -1584,10 +1711,11 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
       ok(gateOf(logins10.confirmOwn(`web-login:${SITE10}#bob`, { who: 'owner' }).ok)
         && BL10.recordOf(eng10.secretGet(`web-login:${SITE10}#bob`).value.toString('utf8')).current?.password === bobPw,
         '⑩ owner Confirm promotes bob\'s pending password to current («只有人能转正»)');
-      await kk.stop(pk.id, { why: 'user' });
+      const pre10 = recordedIds(kk);   // B-1279: the identities its keeper recorded, read before its end
+      holdWorld(KR); await stopBounded(kk, pk.id, { why: 'user' }, { must: true });
       LD10.shutdown();
       await sleep(600);
-      const left10 = mine().map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
+      const left10 = standingIn(KR, pre10).map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
       ok(left10.length === 0, `⑩ the stop ended the kernel and the CLI's daemon — no process of this leg is left (${left10.join(' | ') || 'none'})`);
     } finally {
       try { dw10 && dw10.shutdown(); } catch { }
@@ -1596,7 +1724,7 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
       try { srv10 && srv10.close(); } catch { }
       try { LD10.shutdown(); } catch { }
       try { eng10.close(); } catch { }
-      endIds(mineIds(), 'SIGKILL');
+      endWorld(KR);   // B-1279: its keeper's records, the driver's own word, the shared end
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1605,6 +1733,13 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
 
 if (med) med.shutdown();
 if (raw) raw.ws.close();
+// B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
+endDone = endAll();
+console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
+// B-737b: a run that started no process names none — its verdict is then said, never counted (a skipped run vouches for nothing);
+// B-1279 (主开发 r8537): unless the real driver ran (this suite runs only with it and a Chrome) — a run that then named nothing is red
+const vj = verdictJudged(endDone.v, { ranDriver: !!AB && !!CHROME });
+if (vj.judged) ok(vj.pass, vj.text, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
 cleanup();
 if (fail) { console.log(`\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(1); }
 if (skipped) { console.error(`\nSKIPPED (${skipped} skipped, ${pass} passed — a skip is never green)`); process.exit(2); }
