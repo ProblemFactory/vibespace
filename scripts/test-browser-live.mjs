@@ -139,7 +139,8 @@ const JPEG = FRAME.data;
 const ROOT = scratch('browser-live');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 // B-1279 (主开发 r8537 F4 / r8677): every environment the suite hands a program leaves the session's seven names (the helper's
-// one scrub, driverEnv) and carries the run's OWN temp folder and runtime folder; a leg that names its own runtime folder sets it after
+// one scrub, driverEnv) and carries the run's OWN temp folder (TMPDIR: RUN_TMP, B-2241) and runtime folder; a leg that names its own
+// runtime folder sets it after
 const RUN_TMP = path.join(ROOT, 'tmp'), RUN_XDG = path.join(ROOT, 'xr');
 for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const procs = new Set();

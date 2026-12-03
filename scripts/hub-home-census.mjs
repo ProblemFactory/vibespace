@@ -129,7 +129,7 @@ export function bootSites(src) {
 }
 const HOME_FROM_PROCESS = /^(?:process\.env\.HOME|process\.env\[['"]HOME['"]\]|os\.homedir\(\))$/;
 const SCRATCH_CALL = /^(?:await\s+)?(?:scratchHome|scratch|scratchDir|endScratchAtExit)\s*\(|^os\.tmpdir\(\)$|^fs\.mkdtempSync\s*\(\s*path\.join\(\s*os\.tmpdir\(\)|^fs\.mkdtempSync\s*\(\s*['"`]\/tmp\/|^['"`]\/tmp\//;
-const ENV_PASS = /^(?:withoutVendorKeys|gitEnvFrom|cleanEnv|envWithout|stripEnv)\s*\(/;   // f(env) ⇒ a copy of env, keys removed
+const ENV_PASS = /^(?:withoutVendorKeys|gitEnvFrom|cleanEnv|envWithout|stripEnv|driverEnv)\s*\(/;   // f(env[, options]) ⇒ a copy of env, keys removed — classed by its FIRST argument (B-1279 r8722: driverEnv, the one scrub, never adds a HOME)
 const NO_HOME_ENV = /^(?:\(?\s*await\s+vncEnv\(\)\s*\)?|vncEnv\(\)|VNC_ENV|runnerFontEnv\(\)|FONT_ENV|NO_BUS|busless|envNoBus)$/;
 const IDENT = /^[A-Za-z_$][\w$]*$/;
 /** every right-hand side the name is given in the text — const/let/var x = …, x = …, `const { …, ...x } = process.env` —
@@ -191,7 +191,7 @@ export function envClass(s, e, at = Infinity, depth = 0) {
   if (depth > 16) return 'unresolved';
   if (e === 'process.env') return 'process';
   if (NO_HOME_ENV.test(e)) return 'no-home';
-  if (ENV_PASS.test(e)) { const i = e.indexOf('('); const inner = e.slice(i + 1, close(e, i) - 1).trim(); return inner ? envClass(s, inner, at, depth + 1) : 'process'; }
+  if (ENV_PASS.test(e)) { const i = e.indexOf('('); const inner = (splitTop(e.slice(i + 1, close(e, i) - 1))[0] || '').trim(); return inner ? envClass(s, inner, at, depth + 1) : 'process'; }
   if (/^Object\.fromEntries\(\s*Object\.entries\(\s*process\.env\s*\)/.test(e) || /^Object\.assign\(\s*\{\s*\}\s*,\s*process\.env\b/.test(e)) return /['"]HOME['"]/.test(e) ? 'unresolved' : 'process';
   if (IDENT.test(e)) {
     const d = defOf(s, e, at);
