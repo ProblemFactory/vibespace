@@ -8,7 +8,8 @@
  * newest pid first, a D-state process never read. It is ENDED at a deadline; a walk that was ended, or that the starter could not
  * answer, is said by the caller and the stop goes on with what was found. It hands back PIDS AND START TIMES ONLY — never an
  * environment's value, in no log and no message (the child prints no more; this side keeps no more).
- * walkMarked({mark, since, pgid, first, deadlineMs, procRoot, runImpl}) → Promise<{rows: [{pid, starttime}], scan, ended}>
+ * walkMarked({mark, since, pgid, first, deadlineMs, procRoot, runImpl}) → Promise<{rows: [{pid, starttime, ppid?}], scan, ended}> (ppid: the
+ *   parent read in the same stat read — 主开发 r8131 (l))
  *   ended: null (it answered) · 'deadline' (ended at its bound) · 'unknown' (the starter could not say) · 'no answer'
  */
 const path = require('path');
@@ -33,7 +34,7 @@ function walkMarked({ mark = '', since = 0, pgid = 0, first = [], deadlineMs = D
     if (r.timedOut) return { rows: [], scan: null, ended: 'deadline' };
     let a = null; try { a = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { }
     if (!a || typeof a !== 'object' || !Array.isArray(a.rows)) return { rows: [], scan: null, ended: 'no answer' };
-    const rows = a.rows.filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] > 1 && Number.isFinite(x[1])).slice(0, ROWS_MAX).map(([pid, starttime]) => ({ pid, starttime }));
+    const rows = a.rows.filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] > 1 && Number.isFinite(x[1])).slice(0, ROWS_MAX).map(([pid, starttime, ppid]) => ({ pid, starttime, ...(Number.isInteger(ppid) && ppid > 1 ? { ppid } : {}) }));   // 主开发 r8131 (l): each row's parent, read with it
     const s = a.scan && typeof a.scan === 'object' ? a.scan : null, num = (v) => (Number.isFinite(v) ? v : 0);
     const scan = s ? { scanned: num(s.scanned), total: num(s.total), unreadable: num(s.unreadable), others: num(s.others), ending: num(s.ending), cut: !!s.cut, ...(typeof s.unread === 'string' ? { unread: s.unread.slice(0, 20) } : {}) } : null;   // numbers and an errno only
     return { rows, scan, ended: null };

@@ -266,7 +266,7 @@ function membersOf({ pgid = 0, since = 0, mark = '', first = [], maxRows = MEMBE
       else if (v.ending) { if (second) ending++; else { endingSeen.add(e); again.push(e); } }   // r4302: still ending at the last look ⇒ counted «still ending», never «could not be read»
       else if (v.unread) { if (v.final || second) unread(e); else again.push(e); }   // an access refusal is final; unread twice is counted
     }
-    if (hit) out.push({ pid: e, starttime: Number(r[19]), bootId });
+    if (hit) out.push({ pid: e, starttime: Number(r[19]), bootId, ppid: Number(r[1]) });   // 主开发 r8131 (l): its parent, from the same stat read
   };
   const cand = new Set(), queue = (Array.isArray(first) ? first : []).map(Number).filter((p) => p > 1 && p !== process.pid);
   while (queue.length && cand.size < 256) {
@@ -291,6 +291,21 @@ function membersOf({ pgid = 0, since = 0, mark = '', first = [], maxRows = MEMBE
   return out;
 }
 
+/** B-e212's SECOND ROAD (主开发 r8131 (l)): ONE POLL of the engine's clear of a service's kept processes — PURE on what it is handed.
+ *  `pids` the poll's listing (the scope's cgroup.procs, or the marked walk's rows); `known` (pid → { id, ppid }) what an earlier read
+ *  of this clear gave — NEVER read again; `readStat(pid)` the ONE read of a NEW pid (statRest: its identity and its parent from the same
+ *  stat line);
+ *  `heard(key)` the SIGTERMs of this clear that LANDED, by identity (and what it spared before). The decision is the shipped twin's
+ *  sparedOf: a row listed under a row that heard is spared, passed down; a row whose parent is no row of the listing is not. Sparing
+ *  changes only who hears the soft signal in the grace: the deadline's kill is the same for all.
+ *  → { ids: [identity] (the listing, read), spare: Set of pids spared, reads: how many stat reads this poll made } */
+function clearPoll(pids, { known, readStat = (p) => statRest(p), bootId = '', heard = () => false } = {}) {
+  let reads = 0;
+  for (const p of pids || []) if (!known.has(p)) { reads++; const r = readStat(p); if (r && r[0] !== 'Z') known.set(p, { id: { pid: p, starttime: Number(r[19]), bootId }, ppid: Number(r[1]) }); }
+  const listed = (pids || []).filter((p) => known.has(p)), rows = listed.map((p) => [p, known.get(p).id.starttime]);
+  const spared = sparedOf(rows, { parentOf: new Map(listed.map((p) => [p, known.get(p).ppid])), heard });
+  return { ids: listed.map((p) => known.get(p).id), spare: new Set(listed.filter((p) => spared.has(`${p}:${known.get(p).id.starttime}`))), reads };
+}
 // ── SHIPPED TWIN (B-c134) BEGIN — data/bin/job-wrapper.js carries these lines byte-for-byte (a wrapper copied into a scratch data
 // folder cannot require src/); scripts/test-stop-tree.mjs pins the copy to this source ──
 /** THE TREE A STOP STARTED (B-c134, lane bl-jobs 2026-11-18): every process under `root` by the PARENT CHAIN — each one's main-thread
@@ -427,6 +442,30 @@ function walkWords(s) {
     othersUnread: others ? `${others} of other users` : '',
     stillEnding: ending ? `${ending} process${es(ending)} of ours still ending at its last look (the kernel is ending ${ending === 1 ? 'it' : 'them'})` : '',
   };
+}
+/** B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD THE STOP STARTS IS ITS OWN WORK IN THE GRACE — judged from the drain's own
+ *  listing, never by a time. A row whose listed parent (`parentOf`: read in the same stat read that listed the row) is a row of this
+ *  listing whose identity (pid AND start) the stop's table holds as LANDED (`heard`) is SPARED: it is not signalled before the
+ *  grace's close. A row whose listed parent is itself spared is spared too (a cleanup script's own commands). A row that heard the
+ *  stop itself is never «spared»; a row whose parent is not in the listing (its starter gone: re-parented) keeps the release's rule
+ *  (its first SIGTERM when it is found). Everything spared meets the hard end at the grace's close, as everything left.
+ *  → Set of the spared rows' identities (`pid:start`). THE SHIPPED TWIN (主开发 r8131 (l)): the engine's clearing of a service's kept
+ *  processes reads the same text (src/proc-identity.js clearPoll), its own listing and the SIGTERMs of its clear that landed */
+function sparedOf(rows, { parentOf, heard }) {
+  const byPid = new Map(), spared = new Set();
+  for (const r of rows || []) byPid.set(Number(r[0]), r);
+  for (let grew = true, pass = 0; grew && pass <= byPid.size; pass++) {
+    grew = false;
+    for (const r of byPid.values()) {
+      const k = `${r[0]}:${r[1]}`;
+      if (spared.has(k) || heard(k)) continue;
+      const pr = byPid.get(Number(parentOf.get(Number(r[0]))));
+      if (!pr) continue;
+      const pk = `${pr[0]}:${pr[1]}`;
+      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }
+    }
+  }
+  return spared;
 }
 // ── SHIPPED TWIN (B-c134) END ──
 /** WHAT NO STOP OWNS (B-c134 cure, MUST A — the kill law: a stop never reaches the hub's own subtree). Each road that HOLDS a
@@ -751,7 +790,7 @@ function birthReading(pid, { start = '', boot = '' } = {}, opts) {
 module.exports = {
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
-  hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, reportOnce, startToken,
+  hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },

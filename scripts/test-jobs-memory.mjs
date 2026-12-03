@@ -336,6 +336,36 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       ok(typeof red === 'function' && !red(passes, { heard: (k) => heardM.has(k) }).has(`${C2}:900`), 'RED (each round of the close judged alone): C is not spared — «got less than the full grace» of a cleanup that had it (the law above bites)');
     } finally { try { fs.rmSync(dirC, { recursive: true, force: true }); } catch { } }
   }
+  // 主开发 r8131 (l), B-e212's SECOND ROAD: THE ENGINE's CLEAR, one poll (PI.clearPoll, PURE on what it is handed) — each NEW pid read
+  // ONCE (its identity and its parent from the same stat read), a known one never read again; the shipped twin's sparedOf decides from
+  // the poll's OWN listing and the SIGTERMs of the clear that landed. RED copies of src/proc-identity.js: a poll that reads every pid
+  // again; the release's decision (nothing spared)
+  {
+    const PIx = require('../src/proc-identity.js'), NP3 = 2 ** 22, [K3, C3, Q3, Z3] = [31, 32, 33, 34].map((k) => NP3 + 5000 + k);
+    const stat = { [K3]: [K3, 'S', 1, 700], [C3]: [C3, 'S', K3, 701], [Q3]: [Q3, 'S', NP3 + 5099, 702], [Z3]: [Z3, 'S', K3, 703] };
+    const row = (pid) => { const r = Array(22).fill('0'); const x = stat[pid]; if (!x) return null; r[0] = x[1]; r[1] = String(x[2]); r[19] = String(x[3]); return r; };
+    const run5 = (PM) => {
+      if (!PM || typeof PM.clearPoll !== 'function') return null;
+      let reads = 0; const known = new Map(), landed = new Set(), readStat = (pid) => { reads++; return row(pid); };
+      const p1 = PM.clearPoll([K3], { known, readStat, heard: (k) => landed.has(k) });   // the first poll: nothing has heard yet
+      landed.add(`${K3}:700`);                                                          // K hears the clear's SIGTERM
+      const r1 = reads;
+      const p2 = PM.clearPoll([K3, C3, Q3], { known, readStat, heard: (k) => landed.has(k) });   // C under K; Q under a parent no row of the listing
+      const p3 = PM.clearPoll([C3, Z3], { known: new Map([[C3, { id: { pid: C3, starttime: 701 }, ppid: K3 }]]), readStat: (pid) => row(pid), heard: (k) => landed.has(k) });   // K gone from the listing
+      return { first: p1.spare.size, r1, reads2: reads - r1, c: p2.spare.has(C3), q: p2.spare.has(Q3), k: p2.spare.has(K3), orphanZ: p3.spare.has(Z3) };
+    };
+    const v = run5(PIx);
+    ok(!!v && v.first === 0 && v.r1 === 1 && v.reads2 === 2 && v.c && !v.q && !v.k && !v.orphanZ, 'r8131 (l): the engine\'s clear spares C, listed under K whose SIGTERM landed; never K (it heard), never Q (its parent no row of the listing: (ii)), never Z once K is no row of the poll; each NEW pid read ONCE, a known one never again ((iii): 1 read, then 2 for two new pids)', v);
+    const dirP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-e212l-'));
+    try {
+      const SRC = fs.readFileSync(path.join(REPO, 'src/proc-identity.js'), 'utf8');
+      const load = (src, tag) => { const f = path.join(dirP, tag, 'proc-identity.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, src); return require(f); };
+      const reRead = run5(load(anchored(SRC, '  for (const p of pids || []) if (!known.has(p)) { reads++;', '  for (const p of pids || []) if (true) { reads++;', 'r8131 (l) red: a poll that reads every pid again'), 'reread'));
+      const release = run5(load(anchored(SRC, '  const spared = sparedOf(rows, { parentOf: new Map(listed.map((p) => [p, known.get(p).ppid])), heard });\n', '  const spared = new Set();   /* RED: the release\'s clear spares nothing */\n', 'r8131 (l) red: the release\'s decision'), 'release'));
+      ok(!!reRead && reRead.reads2 === 3, 'RED (a poll that reads every pid again): K is read a second time — (iii) bites', reRead);
+      ok(!!release && !release.c, 'RED (the release\'s decision): C, born of what heard the clear, is not spared — told to end at once (the law above bites)', release);
+    } finally { try { fs.rmSync(dirP, { recursive: true, force: true }); } catch { } }
+  }
   for (const lang of ['zh', 'ja']) { const src = read(`src/lib/i18n-${lang}.js`), miss = ['{n} left to finish within the grace', '{n} ended at the grace\'s close', 'its stop left alone 1 process it could not judge — it may still be running', 'its stop left alone {n} processes it could not judge — they may still be running'].filter((k) => !src.includes(JSON.stringify(k) + ':')); ok(!miss.length, `B-e212: the card's new words have their ${lang} rows`, miss); }
 }
 

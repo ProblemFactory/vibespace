@@ -2638,7 +2638,7 @@ class JobManager {
    *  this machine's boot id added; `.scan` and `.ended` ride the array as membersOf's `.scan` did. `this.d.markWalk` is a suite's seam */
   _walkMarked(opts) {
     const seam = (this.d && this.d.markWalk) || {}, boot = PI.bootIdOf();
-    return require('./server/marked-walk.js').walkMarked({ ...opts, ...seam }).then((w) => { const rows = w.rows.map((r) => ({ pid: r.pid, starttime: r.starttime, bootId: boot })); rows.scan = w.scan; rows.ended = w.ended; return rows; });
+    return require('./server/marked-walk.js').walkMarked({ ...opts, ...seam }).then((w) => { const rows = w.rows.map((r) => ({ pid: r.pid, starttime: r.starttime, bootId: boot, ...(r.ppid ? { ppid: r.ppid } : {}) })); rows.scan = w.scan; rows.ended = w.ended; return rows; });
   }
   /** a suite's wait: every forced end's mark walk answered and acted on */
   markWalksSettled() { return Promise.all([...(this._markWalks || [])]).then(() => { }); }
@@ -3022,21 +3022,32 @@ class JobManager {
     const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk
     const recorded = (l.pids || []).map(([pid, starttime]) => ({ pid, starttime, bootId: l.boot || '' }));
     const sent = new Map(); // pid → identity: every process its SIGTERM reached (a pid is never an identity — B-1cc6: read and proven by the one module)
-    const term = (ids) => { const hubs = this._hubTest(ownW); for (const id of ids) if (id && !sent.has(id.pid) && !hubs(id.pid) && PI.aliveIdentity(id) === true) { sent.set(id.pid, id); PI.signalIdentity(id, 'SIGTERM'); } };   // B-2c5c: never the hub's
+    // B-e212's SECOND ROAD (主开发 r8131 (l)): what a process that HEARD this clear's SIGTERM starts is its own work in the grace — never
+    // signalled before the deadline, where the kill meets it with the rest. Judged by the shipped twin's sparedOf over this clear's OWN
+    // listing (PI.clearPoll: each new pid read ONCE, its parent from the same stat read) and the SIGTERMs of this clear that LANDED
+    const landedK = new Set(), sparedK = new Set(), spared = new Map(), known = new Map(), keyOf = (id) => `${id.pid}:${id.starttime}`;
+    const heard = (k) => landedK.has(k) || sparedK.has(k);
+    const term = (ids) => { const hubs = this._hubTest(ownW); for (const id of ids) if (id && !sent.has(id.pid) && !hubs(id.pid) && PI.aliveIdentity(id) === true && !sparedK.has(keyOf(id))) { sent.set(id.pid, id); const r = PI.signalIdentity(id, 'SIGTERM'); if (r && r.ok) landedK.add(keyOf(id)); } };   // B-2c5c: never the hub's
+    const spare = (ids, lst) => { for (const id of ids) if (lst.spare.has(id.pid) && !sent.has(id.pid)) { sparedK.add(keyOf(id)); spared.set(id.pid, id); } };
+    // the group road's walk: ITS rows are the listing (each row's start and parent read once, in the walk); a parent no row of it is no parent
+    const walkPoll = (rows) => PI.clearPoll(rows.map((id) => id.pid), { known: new Map(rows.map((id) => [id.pid, { id, ppid: Number(id.ppid) || 0 }])), readStat: () => null, bootId: PI.bootIdOf(), heard });
+    const poll = (ps) => { const lst = PI.clearPoll(ps, { known, bootId: PI.bootIdOf(), heard }); spare(lst.ids, lst); term(lst.ids); };   // one poll: spared first, the rest hear SIGTERM
     let n = 0, force = false, blind = false, seen = null;
+    const sparedEnd = new Set();   // B-e212's second road: of the spared, what the deadline's kill met
     if (scope && scope.dir) {
       // round 6: a read past its bound is no reason to skip the grace — SIGTERM BLIND to what the run recorded (the wrapper names
       // a kept scope's processes too), the read retried through the grace, what it then lists SIGTERMed as it appears
       const ownOf = (ps) => { const hubs = this._hubTest(ownW); return ps && ps.filter((x) => !hubs(x)); };   // B-2c5c: what the hub runs inside the scope is not the run's (small 4: one memo a pass)
       let pids = ownOf(await this._scopeProcs(scope));
-      if (pids) term(pids.map((p) => PI.identityOf(p))); else { blind = true; term(recorded); }
-      n = Math.max(pids ? pids.length : 0, sent.size);
+      if (pids) poll(pids); else { blind = true; term(recorded); }
+      n = Math.max(pids ? pids.length : 0, sent.size + spared.size);
       while ((pids === null || pids.length) && now() < until) {
         await pause(50);
         const p = ownOf(await this._scopeProcs(scope));
-        if (p) { term(p.map((x) => PI.identityOf(x))); pids = p; n = Math.max(n, sent.size); }
+        if (p) { poll(p); pids = p; n = Math.max(n, sent.size + spared.size); }
       }
       if (pids === null || pids.length) {
+        for (const id of spared.values()) if (PI.aliveIdentity(id) === true) sparedEnd.add(keyOf(id));   // met by the deadline's kill
         force = true;
         await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);
         await this._scopeEmpty(scope, 1000);
@@ -3056,7 +3067,8 @@ class JobManager {
         if (found.ended) seen = { scanned: 0, total: 0, ...(seen || {}), cut: true, ended: found.ended };   // B-d8f4 (9): an ended walk proves nothing — said as a cut
         return found;
       };
-      term(recorded); term(await scan());
+      term(recorded);
+      { const found = await scan(); spare(found, walkPoll(found)); term(found); }   // B-e212's second road: judged by the walk's OWN rows (each its start and parent, read once)
       // round 10: the first walk's answer is known NOW — a cut one stamped at once (the start that asked answers its refusal in
       // its own tick, never «ok»), a finished one lifts an older stamp; the clear's end keeps it (said with what it then knew)
       if (seen && seen.cut && seen.ended) l.cut = { at: now(), why: `${require('./server/marked-walk.js').endedWords(seen.ended)}${sent.size ? `; ${sent.size} found and stopped` : ''}` };   // B-d8f4 (9)
@@ -3066,10 +3078,15 @@ class JobManager {
       while (live.length && now() < until) { await pause(50); live = live.filter((id) => PI.aliveIdentity(id) === true); }
       // round 9: the second walk only after a grace something lived through — nothing signalled, nothing could fork since: the
       // first walk's answer stands (never two walks back to back on the event loop)
-      const hubsL = this._hubTest(ownW), late = sent.size ? (await scan()).filter((id) => !sent.has(id.pid) && !hubsL(id.pid)) : []; // forked during the grace: by force with the rest — B-2c5c r1 (S2): never the hub's
-      for (const id of late) sent.set(id.pid, id);
-      live.push(...late.filter((id) => PI.aliveIdentity(id) === true));
-      n = sent.size;
+      const hubsL = this._hubTest(ownW), all2 = sent.size ? await scan() : [], late = all2.filter((id) => !sent.has(id.pid) && !spared.has(id.pid) && !hubsL(id.pid)); // forked during the grace: by force with the rest — B-2c5c r1 (S2): never the hub's
+      // B-e212's second road: a late row listed (in THIS walk) under what heard or was spared is spared too — it waits for the deadline,
+      // then the kill with the rest
+      if (late.length) spare(late, walkPoll(all2));
+      const lateOther = late.filter((id) => !spared.has(id.pid));
+      for (const id of lateOther) sent.set(id.pid, id);
+      { let sp = [...spared.values()].filter((id) => PI.aliveIdentity(id) === true); while (sp.length && now() < until) { await pause(50); sp = sp.filter((id) => PI.aliveIdentity(id) === true); } for (const id of sp) sparedEnd.add(keyOf(id)); live.push(...sp); }
+      live.push(...lateOther.filter((id) => PI.aliveIdentity(id) === true));
+      n = sent.size + spared.size;
       if (live.length) { force = true; for (const id of live) PI.signalIdentity(id, 'SIGKILL'); }
     }
     // round 7: `cleared` only when something was stopped — what had already ended on its own is said so, never «stopped at».
@@ -3096,8 +3113,10 @@ class JobManager {
       return;
     }
     l.cleared = now();
+    if (spared.size) { l.spared = spared.size; if (sparedEnd.size) l.sparedEnded = sparedEnd.size; else delete l.sparedEnded; }   // B-e212's second road: said as the wrapper's drain says it
     const how = !force ? '' : blind && !sent.size ? ` — by force: its scope ${this._listWords(scope, `${grace / 1000} s`)}, so no SIGTERM could reach it` : blind ? ` — by force, ${grace / 1000} s after its SIGTERM (sent to what it recorded: its scope did not answer a read)` : ` — by force, ${grace / 1000} s after its SIGTERM`;
-    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${scanned}`;
+    const sparedWords = spared.size ? ` (${spared.size} left to finish within the grace${sparedEnd.size ? `; ${sparedEnd.size} ended at the grace's close` : ''})` : '';
+    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`;
     this.d.log(`[jobs] ${job.id} ${what}`);
     this._touch(job, { what });
   }

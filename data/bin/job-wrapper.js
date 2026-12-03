@@ -872,6 +872,30 @@ function walkWords(s) {
     stillEnding: ending ? `${ending} process${es(ending)} of ours still ending at its last look (the kernel is ending ${ending === 1 ? 'it' : 'them'})` : '',
   };
 }
+/** B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD THE STOP STARTS IS ITS OWN WORK IN THE GRACE — judged from the drain's own
+ *  listing, never by a time. A row whose listed parent (`parentOf`: read in the same stat read that listed the row) is a row of this
+ *  listing whose identity (pid AND start) the stop's table holds as LANDED (`heard`) is SPARED: it is not signalled before the
+ *  grace's close. A row whose listed parent is itself spared is spared too (a cleanup script's own commands). A row that heard the
+ *  stop itself is never «spared»; a row whose parent is not in the listing (its starter gone: re-parented) keeps the release's rule
+ *  (its first SIGTERM when it is found). Everything spared meets the hard end at the grace's close, as everything left.
+ *  → Set of the spared rows' identities (`pid:start`). THE SHIPPED TWIN (主开发 r8131 (l)): the engine's clearing of a service's kept
+ *  processes reads the same text (src/proc-identity.js clearPoll), its own listing and the SIGTERMs of its clear that landed */
+function sparedOf(rows, { parentOf, heard }) {
+  const byPid = new Map(), spared = new Set();
+  for (const r of rows || []) byPid.set(Number(r[0]), r);
+  for (let grew = true, pass = 0; grew && pass <= byPid.size; pass++) {
+    grew = false;
+    for (const r of byPid.values()) {
+      const k = `${r[0]}:${r[1]}`;
+      if (spared.has(k) || heard(k)) continue;
+      const pr = byPid.get(Number(parentOf.get(Number(r[0]))));
+      if (!pr) continue;
+      const pk = `${pr[0]}:${pr[1]}`;
+      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }
+    }
+  }
+  return spared;
+}
 // ── SHIPPED TWIN (B-c134) END ──
 // B-c134 A STOP ENDS THE WHOLE TREE IT STARTED: the tree under this wrapper, read at the stop BEFORE its first signal — the members
 // outside our group (setsid, the timeout program, a `systemd-run --scope … env -i`) hear the stop from us through the ONE table,
@@ -1244,13 +1268,6 @@ function recordWalk() {
  *  the signals' own second read compares the start handed here) — each with its group as it is now */
 function recordNow() { const out = []; for (const r of RECORD.rows.values()) { const now = rowOf(r[0]); if (now && now[1] === r[1]) out.push([now[0], now[1], now[2], r[3]]); } return out; }
 { const t = setInterval(recordWalk, RECORD.paceMs); t.unref?.(); }
-/** B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD THE STOP STARTS IS ITS OWN WORK IN THE GRACE — judged from the drain's own
- *  listing, never by a time. A row whose listed parent (`parentOf`: read in the same stat read that listed the row) is a row of this
- *  listing whose identity (pid AND start) the stop's table holds as LANDED (`heard`) is SPARED: it is not signalled before the
- *  grace's close. A row whose listed parent is itself spared is spared too (a cleanup script's own commands). A row that heard the
- *  stop itself is never «spared»; a row whose parent is not in the listing (its starter gone: re-parented) keeps the release's rule
- *  (its first SIGTERM when it is found). Everything spared meets the hard end at the grace's close, as everything left.
- *  → Set of the spared rows' identities (`pid:start`) */
 /** r8125 (h): the close's own spare, ACROSS its rounds — `passes` [{ rows, parents }] in their order: a row a spared (or heard) parent
  *  forked between two rounds of the kill pass is spared too, its parent read from the round that listed it (killed since, it is no
  *  row of the next) */
@@ -1258,22 +1275,6 @@ function closeSpared(passes, { heard }) {
   const rows = new Map(), parents = new Map();
   for (const p of passes || []) { for (const r of p.rows || []) rows.set(Number(r[0]), r); for (const [c, pp] of p.parents || []) parents.set(Number(c), Number(pp)); }
   return sparedOf([...rows.values()], { parentOf: parents, heard });
-}
-function sparedOf(rows, { parentOf, heard }) {
-  const byPid = new Map(), spared = new Set();
-  for (const r of rows || []) byPid.set(Number(r[0]), r);
-  for (let grew = true, pass = 0; grew && pass <= byPid.size; pass++) {
-    grew = false;
-    for (const r of byPid.values()) {
-      const k = `${r[0]}:${r[1]}`;
-      if (spared.has(k) || heard(k)) continue;
-      const pr = byPid.get(Number(parentOf.get(Number(r[0]))));
-      if (!pr) continue;
-      const pk = `${pr[0]}:${pr[1]}`;
-      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }
-    }
-  }
-  return spared;
 }
 /** B-7ca1 (its read r2, S1): the PARENT CHAIN above each kept-out root — a hub's launcher (a task that restarted the hub with
  *  `(setsid ./run.sh &)`: run.sh carries the run's mark, re-parented, not under the hub) is never an escapee; as the engine's

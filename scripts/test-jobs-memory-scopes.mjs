@@ -1247,6 +1247,38 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
   ok(Dr.formed && Dr.wTerms >= 1 && !Dr.wDone, '(D) RED (no passing down): the script\'s own command hears a SIGTERM at the drain and its work is cut', Dr);
 });
 
+leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l)): THE ENGINE\'s CLEAR of a service\'s kept processes spares what a process that HEARD its SIGTERM starts — a service leaves K behind; at its stop the clear SIGTERMs K, K\'s end handler starts a cleanup C: C is not told to end in the grace, finishes its work (its mark) and the clear says «left to finish within the grace» — on the group road (the rlimit rung: the walk\'s rows and parents) and on the scope road (the cgroup rung, where a manager answers: on a machine without one it is OWED TO THE BOX)', async (ok) => {
+  if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the clear-spare leg: no prlimit here'); return; }
+  const J = JSON.stringify, pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
+  const sparedSeen = new Set(), orig = PI.clearPoll;
+  PI.clearPoll = (...a) => { const r = orig(...a); for (const p of r.spare) sparedSeen.add(p); return r; };   // the leg's witness of the engine's own decision
+  try {
+    const one = async (road) => {
+      const dir = scratch(), f = (n) => path.join(dir, n), go = f('go');
+      const K = f('k.sh');
+      fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap '( while [ ! -e ${go} ]; do sleep 0.05; done ) & c=$!; echo $c > ${f('c.pid')}; wait $c && date +%s%N > ${f('mark')}; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
+      const E = engineIn(dir)({ ...(road === 'group' ? { memoryRungs: ['rlimit-data'] } : {}), memorySample: { stopMs: 3000 } });
+      const j = E.jobs.get(E.create({ kind: 'service', name: `clear-spare-${road}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
+      await settle(E, j);
+      const kp = pidIn(f('k.pid')), kept = !!(readJson(exitOf(j)) || {}).left;
+      E.stop(j);
+      const clearing = E._clearing && E._clearing.get(lastRun(j));
+      const cp = await (async () => { await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${road}: the cleanup started by K\'s end handler`); return pidIn(f('c.pid')); })();
+      const spareSeen = await fact(() => sparedSeen.has(cp), `㊿L ${road}: the engine\'s poll spared the cleanup`);
+      fs.writeFileSync(go, '');   // the cleanup's work is done on the leg's word, given once the engine's own decision is seen
+      await clearing;
+      const mark = fs.existsSync(f('mark'));
+      for (const p of [kp, cp]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }
+      stopEngine(E);
+      return { road, kept, cp: cp > 1, spareSeen, mark, said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/) };
+    };
+    const G = await one('group');
+    ok(G.kept && G.cp && G.spareSeen && G.mark && G.said, `the group road (the rlimit rung): the clear\'s walk listed C under K whose SIGTERM landed — C spared, its work done (its mark), the clear\'s line says «N left to finish within the grace» (C and what C and K\'s loop started: the listing\'s own rule)`, G);
+    if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its PURE leg is test-jobs-memory §1c (r8131 (l))');
+    else { const S = await one('scope'); ok(S.kept && S.cp && S.spareSeen && S.mark && S.said, 'the scope road (the cgroup rung): the clear\'s poll of the scope listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
+  } finally { PI.clearPoll = orig; }
+});
+
 leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly on SIGTERM: its WRAPPER signalled alone (an agent\'s `kill <wrapper pid>`) sends the SIGTERM on to its group; the engine\'s intent with no signal after it (a stop nobody delivered) is delivered by the wrapper; exit.json and the job\'s log say who (e7147b71: the members marked «sent SIGTERM», nothing sent — killed at the grace under words claiming a SIGTERM)', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the who-signalled leg: no prlimit here'); return; }
   // r5663 THE PLACED UNREAD (the first-try red of the 2.369.423 hosted proof, placed): the drain's scan for what left the job's group reads
