@@ -167,33 +167,37 @@ function askLedger(WSClass, tabTargetId = '', { now = Date.now, max = 48 } = {})
   // method), the attach's target from the first bytes, the session from the tail; an attach's answer names its session in its first bytes
   const headOf = (d, n) => (typeof d === 'string' ? d.slice(0, n) : Buffer.isBuffer(d) ? d.toString('latin1', 0, n) : '');
   const ANSWER = /^\{"id":(\d+),"(result|error)"/, ASK = /^\{"id":(\d+),"method":"([A-Za-z]+\.[A-Za-z]+)"/;
+  // r8552: the ledger's state lives OFF the socket object (a map of its own by the socket), never as fields written on it
+  const stateOf = new WeakMap();
   class LedgerWS extends WSClass {
     constructor(...args) {
       super(...args);
-      this._vsN = ++sockets; this._vsOpen = new Map(); this._vsSids = new Map();
+      const st = { n: ++sockets, open: new Map(), sids: new Map() };
+      stateOf.set(this, st);
       this.on('message', (data) => {
-        if (!this._vsOpen.size) return;
+        if (!st.open.size) return;
         const head = headOf(data, 96);
         if (head.startsWith('{"method"')) return; // an event
         const m = ANSWER.exec(head);
         if (!m) { unread++; return; } // not in the protocol's own head: not read (said in the ledger's text)
-        const a = this._vsOpen.get(Number(m[1]));
+        const a = st.open.get(Number(m[1]));
         if (!a) return;
-        this._vsOpen.delete(Number(m[1]));
+        st.open.delete(Number(m[1]));
         a.ms = Math.max(0, now() - a.at); a.err = m[2] === 'error';
         const sid = a.method === 'Target.attachToTarget' && !a.err ? /^\{"id":\d+,"result":\{"sessionId":"([^"\\]+)"/.exec(head) : null;
-        if (sid) this._vsSids.set(sid[1], a.to || 'session');
+        if (sid) st.sids.set(sid[1], a.to || 'session');
       });
     }
     send(data, ...rest) {
       const s0 = typeof data === 'string' ? data : '';
       const m = ASK.exec(s0.slice(0, 96));
-      if (m && asks.length < max) {
+      const st = stateOf.get(this);
+      if (m && st && asks.length < max) {
         const sid = /,"sessionId":"([^"\\]+)"\}$/.exec(s0.slice(-96));
         const tgt = m[2] === 'Target.attachToTarget' ? /"targetId":"([^"\\]+)"/.exec(s0.slice(0, 240)) : null;
         const to = m[2] === 'Target.attachToTarget' ? (tgt && tgt[1] === tab ? 'tab' : 'frame') : null;
-        const a = { socket: this._vsN, method: m[2], on: sid ? (this._vsSids.get(sid[1]) || 'session') : 'browser', to, at: now(), ms: null, err: false };
-        this._vsOpen.set(Number(m[1]), a); asks.push(a);
+        const a = { socket: st.n, method: m[2], on: sid ? (st.sids.get(sid[1]) || 'session') : 'browser', to, at: now(), ms: null, err: false };
+        st.open.set(Number(m[1]), a); asks.push(a);
       }
       return super.send(data, ...rest);
     }
