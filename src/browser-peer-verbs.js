@@ -46,7 +46,7 @@ const ROWS = Object.freeze({
   tab: { sub: { new: { args: [URL_] }, list: { args: [] } } },
   snapshot: { args: [], flags: { '-i': 0, '--interactive': 0, '-c': 0, '--compact': 0, '-d': 1, '--depth': 1, '-s': 1, '--selector': 1 } },   // row B-98ea unit (3): back — its reply crosses only through peerReply's «tree» rule
   read: { args: [] },
-  get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] }, title: { args: [] }, url: { args: [] }, count: { args: [SEL] } } },
+  get: { sub: { text: { args: [SEL] }, attr: { args: [SEL, TEXT] }, title: { args: [] }, url: { args: [] }, count: { args: [SEL] } } },   // «get html» left (主开发 r8518 R2)
   is: { sub: { visible: { args: [SEL] }, enabled: { args: [SEL] }, checked: { args: [SEL] } } },
   click: { args: [SEL] }, dblclick: { args: [SEL] }, hover: { args: [SEL] }, focus: { args: [SEL] },
   check: { args: [SEL] }, uncheck: { args: [SEL] }, scrollintoview: { args: [SEL] },
@@ -80,7 +80,10 @@ const NOT_OFFERED = 'not offered through a linked VibeSpace';
  *  box row 2329 found «snapshot», which left the table by r8087 and came back with row B-98ea unit (3): its reply crosses only
  *  through peerReply's «tree» rule, its fields' values taken out.) */
 const FIELD_WHY = 'a form field\'s value is never read through a linked VibeSpace — the browser may have filled a saved sign-in into it';
-const GET_NEVER = Object.freeze({ value: FIELD_WHY });
+/** 主开发 r8518 R2: «get html» carries what a page mirrors of its fields into their attributes (a masked box's too) and every rich
+ *  editor's text (box row 2374, section six) — it LEFT the table, refused by name; no strip-by-pattern of markup is built. */
+const HTML_WHY = 'a page\'s markup is never read through a linked VibeSpace — it carries what a page copies of its form fields (a masked box\'s too) and every rich editor\'s text';
+const GET_NEVER = Object.freeze({ value: FIELD_WHY, html: HTML_WHY });
 /** 主开发 r7818 (2) — THE ACCIDENT GUARD (whatever the owner rules on the fence): an address whose host, AS WRITTEN, is the holder
  *  machine's own network is refused BY NAME — localhost and its forms, a loopback, link-local or private literal. The WHATWG
  *  parser (Chrome's own) writes every IPv4 form (a single number, hex, octal, short, a trailing dot) as dotted and lowercases;
@@ -194,19 +197,25 @@ function peerVerdict(argv) {
   }
   if (k < pos.length) return no(`\`${verb}${sub ? ' ' + sub : ''}\` takes ${spec.args.length} word(s), not ${pos.length}`);
   if (verb === 'wait' && pos.length && !DURATION.test(pos[0]) && PATHISH.test(pos[0])) return no('a wait names a duration or a selector');
+  // 主开发 r8474 / r8518 R1: «get attr … value» carries a field's typed value wherever the page mirrors it (a masked box's too, box row
+  // 2374) — refused BY NAME, as «get value» is; «get attr» of every other name stays
+  if (verb === 'get' && sub === 'attr' && /^value$/i.test(String(pos[1] || '').trim())) return no(FIELD_WHY);
   return { ok: true, verb, ...(sub ? { sub } : {}) };
 }
 
 /** Every verb the table offers (the asking side states it; the profile's side answers it at the pair). */
 const offeredVerbs = () => Object.keys(ROWS);
 
-// ── ROW B-98ea UNIT (3) (主开发 r8087 (3) / r8192 / r8239 / r8453; lane lg-vault-file): THE REPLY THAT MAY CROSS ──────────────────────
+// ── ROW B-98ea UNIT (3) (主开发 r8087 (3) / r8192 / r8239 / r8453 / r8474 / r8518; lane lg-vault-file): THE REPLY THAT MAY CROSS ─────
 // The owning side runs a linked asker's command and hands its driver's reply HERE before it leaves (src/server/browser-peer-door.js,
 // one call after the output scrub and the last read of the lease and the link, before the cut): EVERY row of the table names the
-// rule its reply crosses by; a row with no rule crosses nothing. The page's TREE crosses with what stands typed or chosen in its
-// fields taken out — built on the measure (scripts/test-browser-peer-driver.mjs ⑤, box row 2367 at bbdb5c468, agent-browser 0.38.2).
-// A reply the rule cannot read does NOT cross: refused by name, never passed on as it came, never half-cleaned. PURE, synchronous.
-// THE PROMISE is «what stands typed in a field»: a page that repeats it as its own text (a live preview, «results for …») shows it.
+// rule its reply crosses by; a row with no rule crosses nothing. The page's TREE crosses with what stands typed in a form field or
+// chosen in a list taken out — built on the measure (scripts/test-browser-peer-driver.mjs ⑤ / ⑥, box rows 2367 and 2374,
+// agent-browser 0.38.2). A reply the rule cannot read does NOT cross: refused by name, never passed on as it came, never half-cleaned.
+// PURE and synchronous, and bounded: a tree past the scrub's own on-loop figure (64 KiB) is refused by name, never parsed on the loop.
+// THE PROMISE (r8518 R3): what stands typed in a FORM FIELD (a text box, a masked box, a text area, a list's choice) never crosses by
+// any row; the text in a rich editor is page text to «read» and «get text», and the tree leaves it out; whether a box or a radio is
+// ticked crosses (r8464); a page that repeats typed text as its own text (a live preview, «results for …») shows it.
 /** r8192 (d): the ONE closed word a linked asker reads in place of a value — the same in every language of the hub, never its
  *  length, a hash or a first letter (a masked box prints one dot a character: its dots go too). */
 const VALUE_MARK = '‹typed value hidden›';
@@ -214,25 +223,33 @@ const VALUE_MARK = '‹typed value hidden›';
  *  box (an input with a list, and a select), a spin button, a slider, a date field, a colour field — and EVERY node the driver marks
  *  «editable» (an editable region with no role prints «generic … editable [contenteditable]»), in a frame or a shadow tree alike. */
 const VALUE_ROLES = Object.freeze(['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider', 'Date', 'DateTime', 'InputTime', 'ColorWell']);
-/** Under a value node, the page's OWN words that stay (a select's options, without their «selected» mark); every other line under it
- *  is the value's own text (an input's inner text, an editable region's content) and goes. */
+/** Under a value node, the page's OWN words that stay (a select's options); every other line under it is the value's own and goes. */
 const VALUE_KEEPS = Object.freeze(['MenuListPopup', 'listbox', 'option', 'group']);
-/** EVERY ROW's RULE: «read» — measured, its reply carries no field's live value (box rows 2329, 2334, 2367); «act» — the act's own
- *  answer; «tree» — the page's tree, through takeValues. The fast suite is red on a row of ROWS with no rule, and on a rule no row has. */
+/** EVERY ROW's RULE: «read» — measured (box row 2374, section six): it carries no FORM FIELD's value, mirrored or not (a rich editor's
+ *  text is page text to it, r8518 R3); «act» — the act's own answer (section one prints each); «tree» — the page's tree, through
+ *  takeValues. The fast suite is red on a row of ROWS with no rule, and on a rule no row has. */
 const REPLY_RULES = Object.freeze({
   open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'tree', read: 'read',
-  'get text': 'read', 'get html': 'read', 'get attr': 'read', 'get title': 'read', 'get url': 'read', 'get count': 'read',
+  'get text': 'read', 'get attr': 'read', 'get title': 'read', 'get url': 'read', 'get count': 'read',
   'is visible': 'read', 'is enabled': 'read', 'is checked': 'read',
   click: 'act', dblclick: 'act', hover: 'act', focus: 'act', check: 'act', uncheck: 'act', scrollintoview: 'act', select: 'act', scroll: 'act',
   type: 'act', fill: 'act', press: 'act', 'keyboard type': 'act', back: 'act', forward: 'act', reload: 'act',
   'dialog accept': 'act', 'dialog dismiss': 'act', wait: 'act',
 });
-/** The tree reply's fields, as measured (box row 2367): `data` holds these and nothing else; a refs entry holds a name and a role. */
+/** The tree reply's closed shape, as measured (box rows 2367 / 2374): its top-level keys, its `data` keys, a refs entry's keys. */
+const TREE_TOP_KEYS = Object.freeze(['success', 'data', 'error']);
 const TREE_DATA_KEYS = Object.freeze(['lifecycle', 'origin', 'refs', 'removedRefs', 'snapshot']);
 const TREE_REF_KEYS = Object.freeze(['name', 'role']);
-const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim() !== '' && a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+/** r8474 (b): the scrub's own on-loop figure (src/server/browser-dialogs.js SCRUB_FIG.onLoopMax) — a tree reply past it is refused by
+ *  name (`tree_too_large`: the asker asks the interactive part or a scoped one), never parsed on the hub's loop. */
+const TREE_ON_LOOP_MAX = 64 * 1024;
+const fold = (x) => String(x).replace(/\s+/g, ' ').trim();
+const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && fold(a) !== '' && fold(a) === fold(b);
+/** r8518 (v): the driver CUTS a long computed name (100 characters, box row 2374): a name that is the value's BEGINNING (a trailing
+ *  ellipsis read away) is the value too — judged on a node the driver marks editable, whose name it computes from its content. */
+const beginsText = (name, value) => { const n = fold(String(name).replace(/…$/, '')); return n !== '' && fold(value).startsWith(n); };
 /** One listing line → { indent, role, name, parts: [{ bracket } | { word }], tail } — `null` when it is no node line (a value's or a text's
- *  next line), `false` when it is a node line this reader cannot read (then the whole reply is refused). */
+ *  next line), `false` when it is a node line this reader cannot read. */
 function nodeLine(line) {
   const m = /^( *)- (.*)$/.exec(line);
   if (!m) return null;
@@ -258,56 +275,90 @@ function nodeLine(line) {
   return { indent: m[1].length, role: rm[0], name, parts, tail };
 }
 const renderNode = (n) => `${' '.repeat(n.indent)}- ${n.role}${n.name !== null ? ` "${n.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : ''}${n.parts.map((p) => (p.bracket !== undefined ? ` [${p.bracket}]` : ` ${p.word}`)).join('')}${n.tail === null ? '' : n.tail === '' ? ':' : `: ${n.tail}`}`;
-const isValueNode = (n) => VALUE_ROLES.includes(n.role) || n.parts.some((p) => p.word === 'editable');
+const isEditable = (n) => n.parts.some((p) => p.word === 'editable');
+const isValueNode = (n) => VALUE_ROLES.includes(n.role) || isEditable(n);
 const refOf = (n) => { for (const p of n.parts) { const m = p.bracket !== undefined && /(?:^|[\s,])ref=(e\d+)(?:$|[\s,])/.exec(p.bracket); if (m) return m[1]; } return null; };
-/** The listing with every value node's value taken out → { listing, taken: [{ ref, values }] } — or null when a line cannot be read. */
-function takeValues(listing) {
-  const out = [], taken = [];
-  let inValue = null, last = null;   // inValue: the value node whose subtree we are in; last: whether the line before belongs to a value
+/** r8518 (iii)/(iv): a list's choice is a value — an option's «selected» mark goes WHEREVER the option stands (a select's, a list box's,
+ *  a line the driver prints twice in a scoped form); the option's own words stay. */
+const unselect = (n) => { n.parts = n.parts.map((p) => (p.bracket === undefined ? p : { bracket: p.bracket.split(',').map((x) => x.trim()).filter((x) => x && !/^selected(?:=\w+)?$/.test(x)).join(', ') })).filter((p) => p.bracket === undefined || p.bracket !== ''); return n; };
+/** The kinds whose value may hold a line break, so may run on below its line: a text box (a text area prints as one) and a node the
+ *  driver marks editable. A search box, a combo box, a spin button, a slider, a date and a colour hold one line. */
+const mayRun = (n) => n.role === 'textbox' || isEditable(n);
+/** The roles the driver prints as a value node's FIRST child, one level deeper (measured: a text box's StaticText, a text area's
+ *  generic, a select's MenuListPopup, a list's options, an editable region's text and paragraphs). A deeper line of another role
+ *  inside a value's run is the value's own (a typed «  - milk»), never its child. */
+const VALUE_CHILD_ROLES = Object.freeze(['StaticText', 'generic', 'LineBreak', 'MenuListPopup', 'option', 'listbox', 'group', 'paragraph']);
+/**
+ * The listing with every value taken out → { listing, taken: Map(ref → { values, editable }), hidden: Set(ref) } — or { bad } when a line
+ * cannot be read or placed. r8474 MUST 1, BUILT ON THE MEASURE (box row 2374 ⑥): a value's next lines stand at COLUMN NOUGHT,
+ * untrimmed, whatever they hold — a typed «- eggs» looks like a node of the top level, a typed «  - milk» like one at indent 2. So
+ * INSIDE A VALUE's RUN NOTHING CLOSES THE VALUE ON ITS SHAPE. The run ends only at a line the REFS TABLE NAMES (its ref and its role
+ * there: a line the driver made) — placed by its indent — or at this node's FIRST CHILD as the driver prints it (one level deeper, of
+ * a role in VALUE_CHILD_ROLES; under the value it is hidden). RESIDUAL, said: a person who types a driver line WHOLE — its ref and
+ * role, or a first child's exact indent and role — can end the run early; an ordinary typed list cannot. A copy of the value the driver prints as StaticText goes wherever it stands.
+ * Any other line in the run — unnamed, not deeper — cannot be placed: in the INTERACTIVE form, where every line the driver prints
+ * names its ref (measured), it is the typed text and is hidden; in every other form the WHOLE TREE is refused by name.
+ */
+function takeValues(listing, refs, { interactive = false } = {}) {
+  const out = [], taken = new Map(), hidden = new Set();
+  const named = (n) => { const r = refOf(n); return !!(r && refs && Object.prototype.hasOwnProperty.call(refs, r) && refs[r] && refs[r].role === n.role); };
+  let val = null, lastHidden = false, started = false;
   const close = () => {
-    if (!inValue) return;
-    const n = inValue.node, head = [inValue.tail, ...inValue.next].join('\n'), under = inValue.under.join('\n');
-    const values = [inValue.tail, head, under].filter((x) => x.trim() !== '');   // its tail, the tail with its next lines, its own text under it
+    if (!val) return;
+    const n = val.node, head = [val.tail, ...val.next].join('\n'), under = val.under.join('\n');
+    const values = [val.tail, head, under].filter((x) => fold(x) !== '');
     let changed = false;
-    if (n.name !== null && values.some((v) => sameText(n.name, v))) { n.name = VALUE_MARK; changed = true; }   // a name EQUAL to the value goes with it
+    if (n.name !== null && values.some((v) => sameText(n.name, v) || (isEditable(n) && beginsText(n.name, v)))) { n.name = VALUE_MARK; changed = true; }   // a name that IS the value, or its beginning on an editable node, goes with it
     if (values.length && (n.tail === null || n.tail === '')) { n.tail = VALUE_MARK; changed = true; }   // a value only under it: the mark says one is there
-    if (changed) out[inValue.at] = renderNode(n);
-    taken.push({ ref: inValue.ref, values });
-    inValue = null;
+    if (changed) out[val.at] = renderNode(n);
+    if (val.ref) taken.set(val.ref, { values, editable: isEditable(n) });
+    val = null;
   };
+  const copyOf = (n) => !!(val && n.role === 'StaticText' && n.name !== null && [val.tail, ...val.next].some((v) => fold(v) !== '' && fold(v) === fold(n.name)));
   for (const line of String(listing).split('\n')) {
     const n = nodeLine(line);
-    if (n === false) return null;
-    if (n === null) {   // no node line: the next line of the line before — a value's own (never crosses) or the page's text going on
-      if (last === null) { if (line.trim() === '') { out.push(line); continue; } return null; }
-      if (last === 'value') { if (inValue) (inValue.under.length ? inValue.under : inValue.next).push(line); continue; }
+    if (val && val.run) {
+      if (!n) { val.next.push(line); continue; }   // a raw line (or one no reader can read): the value's own next line
+      if (named(n) || (n.indent === val.indent + 2 && VALUE_CHILD_ROLES.includes(n.role))) val.run = false;   // the driver's own: a node the refs table names, or this node's first child
+      else if (copyOf(n)) { continue; }   // the driver's StaticText copy of the value, wherever it stands
+      else if (interactive) { val.next.push(line); const r = refOf(n); if (r) hidden.add(r); continue; }   // -i: every real line names its ref — this is typed
+      else return { bad: 'a line right after a typed value that this reader cannot place (a typed list in a text area reads like the tree) — ask its interactive part (-i)' };
+    }
+    if (n === false) return { bad: 'a listing line this reader cannot read' };
+    if (n === null) {   // no node line: the next line of the line before — the page's text going on, or a hidden child's own
+      if (!started) { if (line.trim() === '') { out.push(line); continue; } return { bad: 'a listing that does not begin with a node' }; }
+      if (lastHidden) continue;
       out.push(line); continue;
     }
-    if (inValue && n.indent <= inValue.indent) close();
-    if (inValue) {
-      if (VALUE_KEEPS.includes(n.role)) {   // a select's own words stay; the «selected» mark is the choice, and goes
-        n.parts = n.parts.map((p) => (p.bracket === undefined ? p : { bracket: p.bracket.split(',').map((x) => x.trim()).filter((x) => x && !/^selected(?:=\w+)?$/.test(x)).join(', ') })).filter((p) => p.bracket === undefined || p.bracket !== '');
-        out.push(renderNode(n)); last = 'page'; continue;
-      }
-      if (n.name) inValue.under.push(n.name);
-      if (n.tail) inValue.under.push(n.tail);
-      last = 'value'; continue;   // the value's own text under it: an input's inner text, an editable region's content
+    started = true;
+    if (val && copyOf(n) && n.indent <= val.indent) continue;   // a copy of a one-line value printed beside it (a masked box's dots)
+    if (val && n.indent <= val.indent) close();
+    if (val) {   // under the value node, placed there by the driver's indent
+      if (VALUE_KEEPS.includes(n.role)) { out.push(renderNode(unselect(n))); lastHidden = false; continue; }   // a select's own words stay, its choice goes
+      if (n.name) val.under.push(n.name);
+      if (n.tail) val.under.push(n.tail);
+      const r = refOf(n); if (r) hidden.add(r);   // r8474 MUST 2: a node hidden under a value keeps its ref and role, never its name
+      lastHidden = true; continue;
     }
+    lastHidden = false;
     if (isValueNode(n)) {
-      inValue = { indent: n.indent, node: n, at: out.length, tail: '', next: [], under: [], ref: refOf(n) };
-      if (n.tail !== null && n.tail !== '') { inValue.tail = n.tail; n.tail = VALUE_MARK; }
-      out.push(renderNode(n)); last = 'value'; continue;
+      val = { node: n, at: out.length, indent: n.indent, tail: '', next: [], under: [], ref: refOf(n), run: false };
+      if (n.tail !== null && n.tail !== '') { val.tail = n.tail; n.tail = VALUE_MARK; val.run = mayRun(n) && !/^•+$/.test(val.tail); }   // a masked box's dots hold one line
+      out.push(renderNode(n)); continue;
     }
-    out.push(line); last = 'page';
+    out.push(n.role === 'option' ? renderNode(unselect(n)) : line);
   }
   close();
-  return { listing: out.join('\n'), taken };
+  return { listing: out.join('\n'), taken, hidden };
 }
 const unreadable = (why) => ({ ok: false, code: 'tree_unreadable', why });
+const plainLeaf = (v) => v === null || typeof v === 'boolean' || typeof v === 'number' || (typeof v === 'string' && v.length <= 64);
+/** The driver's own state about its launch (measured: booleans, a hash, an engine's name, short states) — never page text. */
+const lifecycleReads = (x) => x === undefined || (!!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every((v) => plainLeaf(v) || (!!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(plainLeaf))));
 /**
  * THE ONE FUNCTION a linked asker's reply crosses by: the command's words (as judged by peerVerdict) and the driver's reply (its
  * stdout, after the owning side's output scrub) → `{ ok: true, out }` | `{ ok: false, code, why }` (`peer_verb_refused` for a command
- * the table refuses or a row with no rule; `tree_unreadable` for a tree reply it cannot read whole). PURE and synchronous.
+ * the table refuses or a row with no rule; `tree_too_large` past the on-loop figure; `tree_unreadable` for a tree it cannot read whole).
  */
 function peerReply(argv, out) {
   const v = peerVerdict(argv);
@@ -317,20 +368,31 @@ function peerReply(argv, out) {
   if (!rule) return { ok: false, code: 'peer_verb_refused', why: `\`${name}\` has no reply rule — nothing of its reply crosses` };
   if (rule !== 'tree') return { ok: true, out: String(out == null ? '' : out) };
   const text = String(out == null ? '' : out).trim();
+  if (Buffer.byteLength(text, 'utf8') > TREE_ON_LOOP_MAX) return { ok: false, code: 'tree_too_large', why: `the tree is larger than ${TREE_ON_LOOP_MAX / 1024} KiB — ask its interactive part (-i) or a part of it (-s with a selector)` };
   let j = null;
   try { j = JSON.parse(text); } catch { return unreadable('the reply is not the driver\'s JSON'); }
   if (!j || typeof j !== 'object' || Array.isArray(j)) return unreadable('the reply is not one JSON object');
+  const top = Object.keys(j).filter((k) => !TREE_TOP_KEYS.includes(k));
+  if (top.length) return unreadable(`a top-level field this reader does not know (${top.join(', ').slice(0, 80)})`);
   if (j.success !== true) return j.data == null ? { ok: true, out: text } : unreadable('a failed reply that carries data');   // a failure's own words: no tree
+  if (j.error != null) return unreadable('a successful reply that carries an error');
   const d = j.data;
   if (!d || typeof d !== 'object' || Array.isArray(d)) return unreadable('a reply with no data');
   const extra = Object.keys(d).filter((k) => !TREE_DATA_KEYS.includes(k));
   if (extra.length) return unreadable(`a field this reader does not know (${extra.join(', ').slice(0, 80)})`);
   if (typeof d.snapshot !== 'string') return unreadable('a reply with no listing');
   if (d.refs != null && (typeof d.refs !== 'object' || Array.isArray(d.refs) || Object.values(d.refs).some((r) => !r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !TREE_REF_KEYS.includes(k)) || Object.values(r).some((x) => typeof x !== 'string')))) return unreadable('a refs entry of a shape this reader does not know');
-  const t = takeValues(d.snapshot);
-  if (!t) return unreadable('a listing line this reader cannot read');
-  const refs = d.refs == null ? d.refs : Object.fromEntries(Object.entries(d.refs).map(([k, r]) => [k, t.taken.some((x) => x.ref === k && x.values.some((v) => sameText(r.name, v))) ? { ...r, name: VALUE_MARK } : r]));
+  if (d.removedRefs !== undefined && !(Array.isArray(d.removedRefs) && d.removedRefs.every((x) => typeof x === 'string' && /^e\d+$/.test(x)))) return unreadable('a removed-refs field of a shape this reader does not know');
+  if (d.origin !== undefined && typeof d.origin !== 'string') return unreadable('an origin that is not an address');
+  if (!lifecycleReads(d.lifecycle)) return unreadable('a lifecycle field of a shape this reader does not know');
+  const t = takeValues(d.snapshot, d.refs, { interactive: argv.some((w) => w === '-i' || w === '--interactive') });
+  if (t.bad) return unreadable(t.bad);
+  const refs = d.refs == null ? d.refs : Object.fromEntries(Object.entries(d.refs).map(([k, r]) => {
+    const tk = t.taken.get(k);   // r8474 (b): by ref, one look each — never refs times values
+    const goes = t.hidden.has(k) || (tk && tk.values.some((x) => sameText(r.name, x) || (tk.editable && beginsText(r.name, x))));
+    return [k, goes ? { ...r, name: VALUE_MARK } : r];
+  }));
   return { ok: true, out: JSON.stringify({ ...j, data: { ...d, snapshot: t.listing, ...(d.refs == null ? {} : { refs }) } }) };
 }
 
-module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, peerReply, takeValues, VALUE_MARK, VALUE_ROLES, REPLY_RULES, offeredVerbs, isFlag };
+module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, peerReply, takeValues, VALUE_MARK, VALUE_ROLES, REPLY_RULES, TREE_ON_LOOP_MAX, HTML_WHY, offeredVerbs, isFlag };

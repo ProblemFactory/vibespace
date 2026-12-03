@@ -99,7 +99,7 @@ try {
   const runNames = new Set(ROWS4.map(([, argv]) => { const v = PV.peerVerdict(argv); return v.ok ? (v.sub ? `${v.verb} ${v.sub}` : v.verb) : ''; }));
   const byName = { 'dialog accept': "ab(['dialog', 'accept'])", 'dialog dismiss': "ab(['dialog', 'dismiss'])" };
   const unmeasured = tableRows.filter((r) => !runNames.has(r) && !(byName[r] && heavy.includes(byName[r])));
-  ok(tableRows.length >= 33 && unmeasured.length === 0, `every verb and sub the table admits (${tableRows.length}) has its case on the real driver (RUN_ROWS, or the dialog cases by name)`, unmeasured);
+  ok(tableRows.length >= 32 && unmeasured.length === 0, `every verb and sub the table admits (${tableRows.length}) has its case on the real driver (RUN_ROWS, or the dialog cases by name)`, unmeasured);
   const tableFlags = Object.entries(PV.ROWS).flatMap(([verb, row]) => [row, ...Object.values(row.sub || {})].flatMap((r) => Object.keys(r.flags || {}).map((f) => `${verb} ${f}`)));
   const flagNames = new Set(FLAG_ROWS.map(([, argv]) => `${argv[0]} ${argv[1]}`));
   const undriven = tableFlags.filter((f) => !flagNames.has(f));
@@ -112,7 +112,7 @@ try {
   const unread = tableRows.filter((r) => !measured.has(r) && !Object.prototype.hasOwnProperty.call(NOT_READING, r));
   const deadNames = Object.keys(NOT_READING).filter((n) => !tableRows.includes(n));
   const refusedReads = READ_ROWS.filter(([, argv]) => !PV.peerVerdict(argv).ok).map(([n]) => n);
-  ok(unread.length === 0 && deadNames.length === 0 && refusedReads.length === 0 && RR.unbuilt.length === 0 && JSON.stringify(RR.rows) === JSON.stringify(READ_ROWS) && measured.size >= 8 && heavy.includes('for (const [name, argv] of READ_ROWS)'),
+  ok(unread.length === 0 && deadNames.length === 0 && refusedReads.length === 0 && RR.unbuilt.length === 0 && JSON.stringify(RR.rows) === JSON.stringify(READ_ROWS) && measured.size >= 7 && heavy.includes('for (const [name, argv] of READ_ROWS)'),
     `every row the table admits (${tableRows.length}) is MEASURED on a filled field — ${measured.size} reading rows in ${READ_ROWS.length} forms (${[...measured].join(', ')}) — or named with why it reads no text of the page (${Object.keys(NOT_READING).length}); no name there the table lacks; every measured form admitted as written`, { unread, deadNames, refusedReads, unbuilt: RR.unbuilt });
   // RED: a reading row the table gains later under a name no prefix knew («find») — the release's census stayed green with it
   // unmeasured (its rows by the prefix get / read / snapshot, its typed list); the derived set measures it on every field

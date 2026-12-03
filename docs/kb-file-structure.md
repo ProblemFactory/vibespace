@@ -19200,8 +19200,8 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   outside a table's reach.
 - **The page's tree crosses with its fields' values taken out (row B-98ea unit (3), 主开发 r8087 → r8192 / r8239 / r8453).** «snapshot»
   left the table when the measure found it carrying a filled field's live value (box row 2329) and came back with ONE PURE function,
-  `peerReply(argv, out)`: every row of ROWS names its reply rule in REPLY_RULES (`read` — measured, it carries no field's value; `act`;
-  `tree` — snapshot only), a row with no rule crosses nothing. The tree rule reads the driver's JSON reply whole (its data fields and
+  `peerReply(argv, out)`: every row of ROWS names its reply rule in REPLY_RULES (`read` — measured at box row 2374, it carries no FORM FIELD's
+  value, mirrored or not, and a rich editor's text is page text to it (r8518 R3); `act`; `tree` — snapshot only), a row with no rule crosses nothing. The tree rule reads the driver's JSON reply whole (its data fields and
   refs entries as measured at box row 2367) and takes out of the listing every value of a node of VALUE_ROLES (textbox — a masked box
   too, whose dots are its length —, searchbox, combobox, spinbutton, slider, Date, ColorWell) or any node the driver itself marks
   `editable` (an editable region with no role, in a frame or a shadow tree alike — so no question of the page is needed to find one):
@@ -19211,8 +19211,19 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   the asking side's own words in src/peer-link.js CODE_WORDS). It is called at ONE place, src/server/browser-peer-door.js (lane A's
   file, a named exception), right after the output scrub and the last read of the lease and the link, before the cut — synchronous,
   no wait added. THE PROMISE is «what stands typed in a field»: a page that repeats it as its own text (a live preview, «results for
-  …») shows it, and no function can tell that apart. What stands TYPED in a field, or CHOSEN in a list, does not cross; whether a box
-  or a radio is ticked DOES (主开发 r8464: the table's «is checked» row already answers it, and an asker sets either state without reading it).
+  …») shows it, and no function can tell that apart. What stands typed in a FORM FIELD (a text box, a masked box, a text area) or chosen
+  in a list never crosses by ANY row: «get html» and «get attr … value» left the table (box row 2374, 主开发 r8518 R1 / R2: both carry what
+  a page mirrors of its fields, a masked box's too); a rich editor's text is page text to «read» and «get text» (R3), and the tree leaves
+  it out; whether a box or a radio is ticked DOES cross (r8464: «is checked» already answers it).
+  THE RUN RULE (r8474 MUST 1, on box row 2374's untrimmed lines): a value's next lines stand at COLUMN NOUGHT, whatever was typed — so
+  inside a value's run nothing closes it on its shape; the run ends only at a line the refs table names (ref and role) or at the node's
+  first child as the driver prints it (one level deeper, of VALUE_CHILD_ROLES); any other line refuses the WHOLE tree by name, except in
+  the interactive form, where every real line names its ref and such a line is the typed text (hidden). A StaticText copy of a value goes
+  wherever it stands (a masked box's dots beside it). The refs of nodes hidden under a value take the mark as their name (MUST 2); an
+  option's «selected» goes wherever the option stands (a list box, a scoped form's second print); a name that is the value's beginning on
+  an editable node goes (the driver cuts at 100 characters); the reply's top-level keys, removed refs and lifecycle are a closed shape;
+  a tree past 64 KiB (the scrub's own on-loop figure) is refused by name, tree_too_large, never parsed on the loop. RESIDUAL: a person who
+  types a driver line WHOLE (ref and role, or a first child's exact indent and role) can end a run early.
   The measure (scripts/test-browser-peer-driver.mjs ④ and ⑤) judges what crosses of every reading row and every tree form on a page
   holding seventeen kinds of node, each with its own mark.
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits

@@ -184,7 +184,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       // the page's tree with its fields' values taken out (src/browser-peer-verbs.js peerReply: PURE and synchronous, so this stretch
       // stays free of waits); a reply the rule cannot read does not cross, refused by name
       const crosses = PV.peerReply(argv, out);
-      if (!crosses.ok) return no(crosses.code === 'tree_unreadable' ? 'tree_unreadable' : 'peer_verb_refused');
+      if (!crosses.ok) return no(crosses.code === 'tree_unreadable' || crosses.code === 'tree_too_large' ? crosses.code : 'peer_verb_refused');
       out = crosses.out;
       const total = Buffer.byteLength(out, 'utf8'), cut = total > OUT_MAX;
       if (cut) out = cutAt(out, OUT_MAX);

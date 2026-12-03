@@ -27,7 +27,7 @@ export async function keeperLaunch({ kk, profileId, browserKey }) {
 export const RUN_ROWS = (origin) => [
     ['open', ['open', `${origin}/page`], null], ['tab new', ['tab', 'new', `${origin}/next`], null], ['tab list', ['tab', 'list'], null],
     ['open (back on the page)', ['open', `${origin}/page`], null], ['snapshot', ['snapshot', '-i'], null], ['read', ['read'], null],   // «snapshot» back with row B-98ea unit (3)
-    ['get text', ['get', 'text', '#a'], null], ['get html', ['get', 'html', '#a'], null],
+    ['get text', ['get', 'text', '#a'], null],   // «get html» left the table (主开发 r8518 R2)
     ['get attr', ['get', 'attr', '#f', 'id'], null], ['get title', ['get', 'title'], null], ['get url', ['get', 'url'], null], ['get count', ['get', 'count', 'div'], null],
     ['is visible', ['is', 'visible', '#a'], null], ['is enabled', ['is', 'enabled', '#f'], null], ['is checked', ['is', 'checked', '#chk'], null],
     ['click', ['click', '#b'], ['click', 'b']], ['dblclick', ['dblclick', '#b'], ['dblclick', 'b']], ['hover', ['hover', '#a'], ['mouseover', 'a']], ['focus', ['focus', '#f'], ['focusin', 'f']],
@@ -62,7 +62,7 @@ export const NOT_READING = Object.freeze({
 /** What the measure reads with: the suite's own page's filled text field, its filled password field, and the whole body. */
 export const READ_FIELDS = Object.freeze(['#f', '#pw', 'body']);
 /** The rows of a table (`rows` = its ROWS) not named in `notReading` → { rows: [[name, argv]], unbuilt: [name] }: each positional
- *  word built by its kind (a selector → each field; a text → «value»; an optional word left out; any other kind: unbuilt), then
+ *  word built by its kind (a selector → each field; a text → «id», an attribute the table still reads; an optional word left out; any other kind: unbuilt), then
  *  the first form again with each word flag of the row (a flag with a value narrows the same reading: its depth, its scope). */
 export function readRowsOf(rows, notReading) {
   const out = [], unbuilt = [];
@@ -75,7 +75,7 @@ export function readRowsOf(rows, notReading) {
         if (k.endsWith('?')) continue;
         const kind = k.replace(/\+$/, '');
         if (kind === 'sel') forms = forms.flatMap((f) => READ_FIELDS.map((x) => [...f, x]));
-        else if (kind === 'text') forms = forms.map((f) => [...f, 'value']);
+        else if (kind === 'text') forms = forms.map((f) => [...f, 'id']);   // r8518 R1: «get attr … value» is refused by name; another attribute's name is measured
         else { forms = null; break; }
       }
       if (!forms) { unbuilt.push(name); continue; }

@@ -86,7 +86,7 @@ vibespace-browser detach                    # drop your tab when done
 - A named profile keeps its cookie jar across browser lifetimes — log in once, reuse it.
 - With two or more attachments every command names a handle (`--profile <handle>` or `export VIBESPACE_BROWSER=<handle>`); a bare one is refused `profile_required`.
 - Record which profile a project uses in the project's memory so a later session can `use` it again.
-- A **linked VibeSpace's** profile (its handle starts `peer:`) runs in another person's browser: its `snapshot` shows `‹typed value hidden›` where a field holds typed text or a list holds a choice — what stands typed in a field, or chosen in a list, never crosses; whether a box or a radio is ticked does. A page that repeats typed text as its own text (a live preview, a «results for …» line) still shows it.
+- A **linked VibeSpace's** profile (its handle starts `peer:`) runs in another person's browser: its `snapshot` shows `‹typed value hidden›` where a form field holds typed text or a list holds a choice — what stands typed in a form field, or chosen in a list, never crosses by any command (`get html` and `get attr … value` are refused); whether a box or a radio is ticked does; a rich editor's text is page text to `read` and `get text`. A page that repeats typed text as its own text (a live preview, a «results for …» line) still shows it. A tree that is too large, or a plain one holding a typed list, is refused: ask `snapshot -i` (or `-s <selector>`).
 
 ### Login handling
 
