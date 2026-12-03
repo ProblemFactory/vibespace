@@ -646,6 +646,216 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   ok(!clears(opSrc.replace(CLEAR, "if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }")), 'RED: the release\'s settle (only a recycled pid cleared) fails the read');   // stale-pins: kept (a red plants the release's text back)
 }
 
+// B-1279 (主开发 r8061 / r8213 / r8222 / r8285): THE RUN's OWN RECORDS (scripts/lib/keeper-record-ends.mjs) — EACH LAW on a STAND-IN
+// process table (the helper's table seam, its law 11), IN-PROCESS: no process of this suite is started or signalled here, every
+// number is at or above 2^22 (no kernel hands one out), the act of a signal is the leg's own stand-in. Each law with its red; the
+// readers pinned to their writers both ways. The same laws over REAL processes are the heavy test-pid-identity-procs' (r8285 (a)).
+{
+  const K = await import('./lib/keeper-record-ends.mjs');
+  const { scratch, anchored } = await import('./scratch.mjs');
+  const KR = scratch('keeper-tab'), NEVER = 2 ** 22, R = K.KEEPER_RECORD, DR = K.DESKTOP_RECORD, VR = K.VNC_RECORD, MR = K.META_RECORD;
+  const DATA = path.join(KR, 'data'), SOCK = path.join(KR, 'sock');
+  for (const d of [DATA, path.join(KR, 'nomap'), path.join(KR, 'unread'), path.join(KR, 'ln-store'), path.join(KR, 'desk', DR.logDir, 'da-0000000a01'), path.join(KR, 'vnc'), path.join(KR, 'meta', MR.dir), path.join(KR, 'meta-real', MR.dir), path.join(KR, 'ln-meta'), path.join(KR, 'deep', 'b'), path.join(KR, 'real'), ...['a', 'b', 'c', 'd', 'g'].map((x) => path.join(SOCK, x))]) fs.mkdirSync(d, { recursive: true });
+  fs.symlinkSync(SOCK, path.join(KR, 'lnk'));
+  // THE TABLE: pid → { start, state, ppid, kids, dies (the signal it ends on), next (the start its number is handed to at the soft signal) }
+  const T = new Map(), RUN0 = 5000, SELF = NEVER + 999;
+  const put = (pid, start, more = {}) => { T.set(pid, { start: String(start), state: 'S', ppid: 1, kids: [], dies: 'SIGTERM', ...more }); return { pid, starttime: String(start) }; };
+  const tab = { idOf: (pid) => (T.has(Number(pid)) ? { pid: Number(pid), starttime: T.get(Number(pid)).start } : null), state: (pid) => (T.has(Number(pid)) ? T.get(Number(pid)).state : null), ppid: (pid) => (T.get(Number(pid)) || {}).ppid || 0, children: (pid) => (T.get(Number(pid)) || {}).kids || [], runStart: () => RUN0, bootId: () => 'boot-this', self: () => SELF };
+  const acts = [];
+  const signal = (id, sig) => {   // the leg's own act: it reaches the row only while the row is still that identity
+    acts.push(`${sig}:${id.pid}`); const r = T.get(id.pid);
+    if (!r || r.start !== String(id.starttime)) return { ok: false };
+    if (r.next && sig === 'SIGTERM') { r.start = String(r.next); return { ok: true }; }   // the number handed to another process right after
+    if (sig === r.dies || sig === 'SIGKILL') r.state = 'Z';
+    return { ok: true };
+  };
+  const said = [], q = { say: (m) => said.push(m), proc: tab, graceMs: 60, signal };
+  const held = () => K.createHeld(q);
+  const rec = (pid, starttime, socketDir, more = {}) => ({ [R.pid]: pid, [R.start]: starttime, [R.socket]: socketDir, ...more });
+  const reg = (browsers, dir = DATA) => fs.writeFileSync(path.join(dir, R.file), JSON.stringify({ profiles: [], [R.key]: browsers }));
+  const whyOf = (h, pid) => h.left.filter((x) => x.pid === pid).map((x) => x.why).join(' | ');
+  const n = (k) => NEVER + k;
+  const lnkRoot = scratch('keeper-tab-lnk');
+  try {
+    // ── LAW 2: THE ROOT, looked at — this run's own name, and no folder from <tmp> down to it a link (EVERY segment, r8285 (b))
+    fs.symlinkSync(path.join(KR, 'real'), path.join(KR, 'mid'));
+    fs.mkdirSync(path.join(KR, 'real', 'b'), { recursive: true });
+    const refusedBy = (roots) => { try { K.runRoots(roots); return null; } catch (e) { return e && e.code; } };
+    try { fs.rmSync(lnkRoot, { recursive: true, force: true }); } catch { }
+    fs.symlinkSync(KR, lnkRoot);
+    ok(refusedBy(os.tmpdir()) === 'not-own-root' && refusedBy([KR, os.homedir()]) === 'not-own-root' && refusedBy(lnkRoot) === 'not-own-root' && refusedBy(path.join(KR, 'mid', 'b')) === 'not-own-root' && refusedBy(path.join(KR, 'deep', 'b')) === null && K.ownScratchRoot(KR) && !K.ownScratchRoot(path.join(os.tmpdir(), 'vs-keeper-tab-1')),
+      'law 2 (r8285 (b)): a root not this run\'s own is REFUSED by name — a mixed list, the root itself a link, and a link at a MIDDLE folder of the way down from <tmp>; a real folder below the root is taken');
+    const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'keeper-record-ends.mjs'), 'utf8');
+    const EBI = pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href, FG = path.join(REPO, 'src', 'fixture-guard.js');
+    const plant = (name, ...pairs) => {   // each edit through anchored(): an anchor gone or doubled FAILS BY NAME (ANCHOR GONE «the planted … copy»)
+      let t = SRC;
+      for (let i = 0; i < pairs.length; i += 2) t = anchored(t, pairs[i], pairs[i + 1], `the planted ${name} copy`);
+      const f = path.join(KR, `planted-${name}.mjs`);
+      fs.writeFileSync(f, t.split("from './ends-by-identity.mjs'").join(`from ${JSON.stringify(EBI)}`).split("require('../../src/fixture-guard.js')").join(`require(${JSON.stringify(FG)})`));
+      return f;
+    };
+    const pRoot = plant('root', "    for (const seg of path.relative(p, r).split(path.sep)) {   // EVERY segment from <tmp> down to the root (r8285 (b))", "    for (const seg of [path.relative(p, r).split(path.sep)[0]]) {   // PLANTED: the first folder only");
+    const pMeta = plant('meta', "    const seen = throughNoLink(held, mdir, rs, o, 'the meta folder');\n    if (seen !== true) continue;", "    const seen = true;   // PLANTED: the meta folder read through whatever it is",
+      "      if (throughNoLink(held, path.join(mdir, f), rs, o, 'the meta file') !== true) continue;\n", "");
+    const pKeep = plant('keeper', "          if (bornIn(o.proc, keeper)) {", "          if (true) {");   // PLANTED: any parent of the wrapper
+    const pNo = plant('nostart', 'st = rec[R.start];\n      if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded', 'st = rec[R.start] == null ? (o.proc.idOf(Number(rec[R.pid])) || {}).starttime : rec[R.start];   // PLANTED: a missing start filled from the process seen now\n      if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded');
+    const pUn = plant('unread', "  if (!j.ok) { held.leave(`${file} in ${dir} was not read (${j.code}): nothing it names is ended`); return null; }", '  if (!j.ok) return {};   // PLANTED: an unread store taken for empty');
+    if (ok(!!pRoot && !!pMeta && !!pKeep && !!pNo && !!pUn, 'the planted copies: each guard\'s line found exactly once in the helper')) {
+      const KP = await import(pathToFileURL(pRoot).href);
+      let planted = null; try { KP.runRoots(path.join(KR, 'mid', 'b')); planted = 'taken'; } catch (e) { planted = e && e.code; }
+      ok(planted === 'taken', 'RED (planted copy, the first folder only): the root reached through a link at a middle folder is TAKEN — the every-segment look is what refuses it');
+    }
+
+    // ── LAWS 3 + 4: THE BROWSER KEEPER's records — the tie in the record, identity at every signal, every refusal said
+    const ended = put(n(1), 100100), handed = put(n(2), 100200, { next: 9 }), nostart = put(n(3), 100300), outside = put(n(4), 100400);
+    const paired = put(n(7), 100700), deaf = put(n(8), 100800, { dies: 'SIGKILL' }), late = put(n(9), 100900, { dies: 'none' });
+    const br = put(n(10), 101000), brKid = put(n(11), 101100);   // a recorded browser and its own child (the crash handler's shape)
+    T.get(br.pid).kids = [brKid.pid];
+    const bnost = put(n(12), 101200);
+    reg({
+      ended: rec(ended.pid, ended.starttime, path.join(SOCK, 'a'), { [R.browser]: { pid: br.pid, starttime: br.starttime } }),
+      handedAt: rec(handed.pid, '99', path.join(SOCK, 'b')),                       // its start not the record's
+      nostart: rec(nostart.pid, null, path.join(SOCK, 'c')),                       // no start
+      outside: rec(outside.pid, outside.starttime, os.tmpdir()),                   // its socket folder outside the root
+      linked: rec(outside.pid, outside.starttime, path.join(KR, 'lnk', 'd')),      // under the root only through a link
+      madeup: rec(n(1001), '123456', path.join(SOCK, 'd')),                        // a number nobody holds
+      paired: rec(paired.pid, paired.starttime, path.join(SOCK, 'g'), { [R.host]: 'dev-a' }),
+      deaf: rec(deaf.pid, deaf.starttime, path.join(SOCK, 'a')),                   // ends only on the hard signal
+      bnost: rec(bnost.pid, bnost.starttime, path.join(SOCK, 'a'), { [R.browser]: { pid: n(13), starttime: null } }),   // its browser has no start
+    });
+    const h1 = held(); K.holdBrowserRecords(h1, KR, [DATA], q);
+    const r1 = K.endHeld(h1, q), v1 = K.verdict(h1);
+    ok(h1.ids.has(ended.pid) && h1.ids.has(br.pid) && h1.ids.has(brKid.pid) && h1.ids.has(deaf.pid) && !h1.ids.has(handed.pid) && !h1.ids.has(nostart.pid) && !h1.ids.has(outside.pid) && !h1.ids.has(paired.pid) && !h1.ids.has(n(1001)) && !h1.ids.has(n(13)),
+      'laws 3 + 4: the browser keeper\'s records — a daemon tied by its socket folder under the root, the browser it recorded and that browser\'s own child are HELD; another start, no start, a folder outside or through a link, another machine, a number nobody holds, a browser with no start: NOT held');
+    ok(/no longer the recorded process/.test(whyOf(h1, handed.pid)) && /no start: never signalled/.test(whyOf(h1, nostart.pid)) && (whyOf(h1, outside.pid).match(/is not under/g) || []).length === 2 && /another machine's \(dev-a\): not judged/.test(whyOf(h1, paired.pid)) && /no longer the recorded process/.test(whyOf(h1, n(1001))) && /its browser has no start: never signalled/.test(whyOf(h1, n(13))),
+      'law 3 (r8285 (c)): EVERY refusal of the browser reader is said through the same «left» line — the browser with no start among them');
+    ok(acts.includes(`SIGTERM:${ended.pid}`) && !acts.includes(`SIGKILL:${ended.pid}`) && acts.includes(`SIGKILL:${deaf.pid}`) && r1.hard.some((x) => x.pid === deaf.pid) && v1.standing.length === 0 && /^the run named \d+; standing after its end: 0$/.test(v1.line),
+      `law 3: the soft signal first, the hard one only to what is still the process held after the grace; the verdict line reads «${v1.line}»`);
+    // its identity no longer the one held at the hard signal's moment (the seam reads that moment): never given it, said
+    reg({ late: rec(late.pid, late.starttime, path.join(SOCK, 'a')) });
+    const hl = held(); K.holdBrowserRecords(hl, KR, [DATA], q);
+    const rl = K.endHeld(hl, { ...q, same: (id, phase) => (phase === 'hard' ? false : K.sameProcess(id, tab)) });
+    ok(hl.ids.has(late.pid) && !rl.hard.some((x) => x.pid === late.pid) && !acts.includes(`SIGKILL:${late.pid}`) && hl.left.some((x) => x.pid === late.pid && /no longer the process held at that moment/.test(x.why)), 'law 3: a process no longer the one held at the HARD signal\'s moment is NOT given it — left and said');
+    // the verdict's red: a process still standing is counted, and the line names it
+    const imm = put(n(14), 101400, { dies: 'never' });
+    const himm = held(); himm.add(imm, 'a stand-in that does not end', 'the leg');
+    const vimm = K.verdict(himm);
+    ok(vimm.standing.length === 1 && /standing after its end: 1 — \d+ \(a stand-in that does not end\)$/.test(vimm.line), `law 7 CONTROL: a process the end could not end STANDS, and the verdict line names it — «${vimm.line}»`);
+    // stores: not read, no map — said, never taken for empty; the planted copies RED
+    const r2 = K.endKeeperRecords(KR, [path.join(KR, 'unread')], q);
+    fs.writeFileSync(path.join(KR, 'nomap', R.file), JSON.stringify({ profiles: [] }));
+    const r2b = K.endKeeperRecords(KR, [path.join(KR, 'nomap')], q);
+    const r3 = K.endKeeperRecords(KR, [os.tmpdir()], q);
+    ok(r2.left.some((x) => /was not read/.test(x.why)) && r2b.left.some((x) => /has no browsers map \(not taken for empty\)/.test(x.why)) && r3.left.some((x) => /refused by name/.test(x.why)), 'law 3: a store NOT READ, a store with NO map, a data folder not under the root — each said, nothing of it ended');
+    // a store FILE reached through a link (r8285 (b)): refused and said, its record never held
+    const lnTarget = path.join(KR, 'real', R.file); const lnd = put(n(15), 101500);
+    fs.writeFileSync(lnTarget, JSON.stringify({ profiles: [], [R.key]: { x: rec(lnd.pid, lnd.starttime, path.join(SOCK, 'a')) } }));
+    fs.symlinkSync(lnTarget, path.join(KR, 'ln-store', R.file));
+    const hls = held(); K.holdBrowserRecords(hls, KR, [path.join(KR, 'ln-store')], q);
+    ok(!hls.ids.has(lnd.pid) && hls.left.some((x) => /the browser store .* is a link or reached through one/.test(x.why)), 'law 2 (r8285 (b)): a browser store FILE that is a link is refused by name and said — its record never held');
+    if (pNo && pUn) {
+      const KN = await import(pathToFileURL(pNo).href), KU = await import(pathToFileURL(pUn).href);
+      const ns2 = put(n(16), 101600);
+      reg({ nostart2: rec(ns2.pid, null, path.join(SOCK, 'c')) });
+      const hn = KN.createHeld(q); KN.holdBrowserRecords(hn, KR, [DATA], q);
+      ok(hn.ids.has(ns2.pid), 'RED (planted copy, the no-start guard filled from the process seen now): the same no-start record IS held — the guard, not a message, is what keeps it');
+      const ru = KU.endKeeperRecords(KR, [path.join(KR, 'unread')], q);
+      ok(!ru.left.some((x) => /was not read/.test(x.why)), 'RED (planted copy, an unread store taken for empty): the store goes UNSAID — the real reader\'s «not read» is its guard');
+    }
+
+    // ── LAW 6 + THE RAW DOORS (r8285 (e)): children read while the parent lives; this process never held
+    const par = put(n(20), 102000), kid = put(n(21), 102100), gone = put(n(22), 102200, { state: 'Z' });
+    T.get(par.pid).kids = [kid.pid]; T.get(gone.pid).kids = [kid.pid];
+    const hc = held();
+    const nPar = hc.addTree(par, 'a parent', 'the leg'), nGone = hc.addTree(gone, 'a parent gone', 'the leg');
+    ok(nPar === 1 && hc.ids.has(kid.pid) && nGone === 0 && !hc.add({ pid: SELF, starttime: '1' }, 'this process', 'the leg') && !hc.add({ pid: n(23), starttime: null }, 'no start', 'the leg') && hc.addTree({ pid: SELF, starttime: '1' }, 'this process', 'the leg') === 0,
+      'law 6 + r8285 (e): a parent\'s own children are held while it lives; a parent gone holds nothing; the raw doors never take this process (nor its tree) nor an identity with no start');
+
+    // ── THE THREE NEW READERS: the desktop keeper's, the VNC keeper's, a conversation's meta (K7) and THE SESSION's KEEPER (K7b, r8285 (d))
+    const dx = put(n(30), 103000), vx = put(n(31), 103100), wr = put(n(32), 103200), ch = put(n(33), 103300), keep = put(n(34), 103400), oldKeep = put(n(35), 1), wr2 = put(n(36), 103600);
+    T.get(wr.pid).ppid = keep.pid; T.get(wr2.pid).ppid = oldKeep.pid;
+    fs.writeFileSync(path.join(KR, 'desk', DR.file), JSON.stringify({ [DR.key]: {
+      'da-0000000a01': { [DR.pids]: { x: dx.pid, app: null }, [DR.starts]: { x: dx.starttime, app: null }, [DR.host]: DR.local },
+      'da-0000000a02': { [DR.pids]: { x: dx.pid }, [DR.starts]: { x: dx.starttime }, [DR.host]: DR.local },   // its own app folder absent
+      'da-0000000a03': { [DR.pids]: { x: dx.pid }, [DR.starts]: { x: dx.starttime }, [DR.host]: 'dev-a' },    // another machine's
+      'da-0000000a04': { [DR.pids]: { x: dx.pid }, [DR.starts]: { x: null }, [DR.host]: DR.local },           // no start
+    } }));
+    fs.mkdirSync(path.join(KR, 'desk', DR.logDir, 'da-0000000a04'), { recursive: true });
+    fs.writeFileSync(path.join(KR, 'vnc', VR.file), JSON.stringify({ [VR.display]: ':4999', [VR.port]: 45999, [VR.pid]: vx.pid, [VR.start]: vx.starttime }));
+    const meta = (dir, name, m) => fs.writeFileSync(path.join(KR, dir, MR.dir, name), JSON.stringify(m));
+    meta('meta', 'cw-0000000a01.json', { [MR.pid]: wr.pid, [MR.start]: 'l' + wr.starttime, [MR.child]: ch.pid, [MR.childStart]: 'l' + ch.starttime, [MR.boot]: 'boot-this' });
+    meta('meta', 'cw-0000000a02.json', { [MR.pid]: wr2.pid, [MR.start]: 'l' + wr2.starttime });                                   // its parent older than the run
+    meta('meta', 'cw-0000000a03.json', { [MR.pid]: n(37), [MR.start]: 'p12345' });                                               // an older form of start
+    meta('meta', 'cw-0000000a04.json', { [MR.pid]: n(38), [MR.start]: '', pidBirth: 'unread' });                                  // unread
+    meta('meta', 'cw-0000000a05.json', { [MR.pid]: wr.pid, [MR.start]: 'l' + wr.starttime, [MR.boot]: 'boot-other' });           // another boot
+    const hd = held();
+    K.holdDesktopRecords(hd, KR, [path.join(KR, 'desk')], q);
+    K.holdVncRecord(hd, KR, [path.join(KR, 'vnc')], { display: ':4999', port: '45999', ...q });
+    K.holdVncRecord(hd, KR, [path.join(KR, 'vnc')], { display: ':4998', port: '45998', ...q });
+    K.holdSessionMetas(hd, KR, [path.join(KR, 'meta')], q);
+    const kindOf = (pid) => (hd.ids.get(pid) || {}).kind;
+    ok(kindOf(dx.pid) === 'desktop x' && kindOf(vx.pid) === 'Xvnc' && kindOf(wr.pid) === 'session wrapper' && kindOf(ch.pid) === 'session child' && kindOf(keep.pid) === 'session keeper' && !hd.ids.has(oldKeep.pid) && !hd.ids.has(n(37)) && !hd.ids.has(n(38)),
+      'r8222 (1) + r8285 (d): the desktop keeper\'s record, the VNC keeper\'s (its display and port the run\'s own) and a conversation\'s meta are HELD — and THE SESSION\'s KEEPER as a kind of its own: the parent read from the wrapper\'s own stat while it stands, born since the run');
+    const L = hd.left.map((x) => x.why).join(' | ');
+    ok(/own app folder .* is not under/.test(L) && /another machine's \(dev-a\)/.test(L) && /its x has no start/.test(L) && /not this run's own \(:4998, 45998\)/.test(L) && /older than this run/.test(L) && /cw-0000000a03\.json: its wrapper's start "p12345" is of an older form or unread/.test(L) && /cw-0000000a04\.json: its wrapper's start "" is of an older form or unread/.test(L) && /cw-0000000a05\.json: written on another boot/.test(L),
+      'r8285 (c): EVERY refusal of the three readers is said — no app folder of its own, another machine, a part with no start, another display, a parent older than the run, a start of an older form, an unread start, another boot');
+    if (pKeep) {
+      const KK = await import(pathToFileURL(pKeep).href);
+      const hk = KK.createHeld(q); KK.holdSessionMetas(hk, KR, [path.join(KR, 'meta')], q);
+      ok(hk.ids.has(oldKeep.pid), 'RED (planted copy, any parent of the wrapper): the parent OLDER than the run IS held — the born-since-run judgment is what leaves it');
+    }
+    // the meta folder and a meta file reached through a link: refused and said (r8285 (b)) — the planted copy RED
+    const lw = put(n(40), 104000);
+    meta('meta-real', 'cw-0000000a09.json', { [MR.pid]: lw.pid, [MR.start]: 'l' + lw.starttime });
+    fs.symlinkSync(path.join(KR, 'meta-real', MR.dir), path.join(KR, 'ln-meta', MR.dir));
+    fs.symlinkSync(path.join(KR, 'meta-real', MR.dir, 'cw-0000000a09.json'), path.join(KR, 'meta', MR.dir, 'cw-0000000a10.json'));
+    const hm = held(); K.holdSessionMetas(hm, KR, [path.join(KR, 'ln-meta'), path.join(KR, 'meta')], q);
+    ok(!hm.ids.has(lw.pid) && hm.left.some((x) => /the meta folder .* is a link or reached through one/.test(x.why)) && hm.left.some((x) => /the meta file .*cw-0000000a10\.json is a link or reached through one/.test(x.why)),
+      'law 2 (r8285 (b)): a meta FOLDER that is a link, and a meta FILE that is a link, are refused by name and said — the conversation they name is never held');
+    if (pMeta) {
+      const KM = await import(pathToFileURL(pMeta).href);
+      const hpm = KM.createHeld(q); KM.holdSessionMetas(hpm, KR, [path.join(KR, 'ln-meta')], q);
+      ok(hpm.ids.has(lw.pid), 'RED (planted copy, the meta folder read through whatever it is): the conversation behind the link IS held — the look at the folder is what refuses it');
+    }
+    // a meta folder that cannot be listed for another reason than «not there»: said
+    const hu = held(); K.holdSessionMetas(hu, KR, [path.join(KR, 'meta')], { ...q, readdir: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } });
+    ok(hu.left.some((x) => /session-meta in .* could not be listed \(EACCES\)/.test(x.why)), 'r8285 (c): a meta folder that cannot be listed (not «not there») is said');
+
+    // ── LAW 8: THE DRIVER ASKED, on the leg's stand-in answer (never a process here)
+    const da = put(n(50), 105000), dOld = put(n(51), 10);
+    const answer = (d) => () => ({ stdout: JSON.stringify({ success: true, data: d }), status: 0 });
+    const ha = held();
+    const ida = K.askDriverDaemon(ha, { bin: '/stand-in', roots: KR, what: 'session s-a', ...q, run: answer({ active: true, pid: da.pid, socketDir: path.join(SOCK, 'a') }) });
+    const idd = K.askDriverDaemon(ha, { bin: '/stand-in', roots: KR, what: 'session s-deaf', ...q, run: () => ({ error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) }) });
+    const idn = K.askDriverDaemon(ha, { bin: '/stand-in', roots: KR, what: 'session s-none', ...q, run: answer({ active: false }) });
+    const ido = K.askDriverDaemon(ha, { bin: '/stand-in', roots: KR, what: 'session s-old', ...q, run: answer({ active: true, pid: dOld.pid, socketDir: path.join(SOCK, 'a') }) });
+    const idx = K.askDriverDaemon(ha, { bin: '/stand-in', roots: KR, what: 'session s-out', ...q, run: answer({ active: true, pid: da.pid, socketDir: os.tmpdir() }) });
+    ok(!!ida && ida.pid === da.pid && ha.ids.has(da.pid) && idd === null && idn === null && ido === null && idx === null && ha.left.some((x) => /session s-deaf: the driver did not answer \(ETIMEDOUT\)/.test(x.why)) && ha.left.some((x) => /session s-old: the pid the driver named was not born since this run/.test(x.why)) && ha.left.some((x) => /session s-out: its daemon's socket folder .* is not under/.test(x.why)),
+      'law 8: the driver ASKED — its answer naming a daemon (socket folder under the root, born since the run) is held; a driver that does not answer, a daemon older than the run, a socket folder outside: left and said; no daemon: nothing');
+    // THE PINS, both ways: every name a reader reads is its own writer's — a field the writer drops or renames is red
+    const KW = fs.readFileSync(path.join(REPO, 'src', 'server', 'browser-keeper.js'), 'utf8');
+    const pinOf = (w) => {
+      const lit = (w.match(/const rec = \{ profileId, ns, ([^}]*)\}/) || [])[1] || '';
+      const keys = new Set([...lit.matchAll(/(\w+):/g)].map((m) => m[1]));
+      return { file: w.includes(`const STORE_FILE = '${R.file}';`), key: w.includes(`reg.${R.key}[`), browser: w.includes(`rec.${R.browser} = b ? { pid: b.pid, starttime: b.starttime`), missing: [R.pid, R.start, R.socket].filter((f) => !keys.has(f) || !w.includes(`rec.${f} = `)).concat(keys.has(R.host) ? [] : [R.host]) };
+    };
+    const pin = pinOf(KW), planted = pinOf(KW.replace(/\bstarttime\b/g, 'startTime'));
+    ok(pin.file && pin.key && pin.browser && pin.missing.length === 0, `the browser keeper's reader's names are its writer's — ${R.file}, reg.${R.key}[…], rec.${R.pid} / rec.${R.start} / rec.${R.socket} created and assigned, rec.${R.host} in the record it creates, rec.${R.browser} = { pid, starttime }`, pin);
+    ok(planted.missing.includes(R.start) && !planted.browser, 'CONTROL: the browser keeper\'s writer with its start field renamed — RED (the reader would go silently blind)', planted);
+    const DS = fs.readFileSync(path.join(REPO, 'src', 'desktop-serve.js'), 'utf8'), DA = fs.readFileSync(path.join(REPO, 'src', 'desktop-apps.js'), 'utf8');
+    const dPin = (ds, da) => ds.includes(`const STORE_FILE = '${DR.file}';`) && ds.includes(`const LOG_DIR = '${DR.logDir}';`) && ds.includes(`!!j.${DR.key} &&`) && ds.includes(`rec.${DR.pids}[part] = child.pid; rec.${DR.starts}[part] = display.procStart(child.pid);`) && da.includes(`${DR.pids}: { x: null, app: null, server: null, wm: null }, ${DR.starts}: { x: null, app: null, server: null, wm: null }`) && da.includes(`${DR.host}: typeof hostId === 'string' && hostId ? hostId : '${DR.local}'`);
+    ok(dPin(DS, DA) && !dPin(DS.replace(/rec\.starts\[part\]/g, 'rec.births[part]'), DA), 'the desktop keeper\'s reader\'s names are its writer\'s (src/desktop-serve.js: its store, its per-app folder, its apps map, each part\'s pid and start assigned; src/desktop-apps.js: pids / starts / hostId in the record it creates) — CONTROL: its starts renamed in the writer is RED');
+    const VN = fs.readFileSync(path.join(REPO, 'src', 'vnc.js'), 'utf8');
+    const vPin = (v) => v.includes(`const STATE_FILE = '${VR.file}';`) && v.includes(`JSON.stringify({ ${VR.display}: rec.display, ${VR.port}: rec.port, ${VR.pid}: rec.pid, ${VR.start}: rec.start`);
+    ok(vPin(VN) && !vPin(VN.replace('start: rec.start', 'born: rec.start')), 'the VNC keeper\'s reader\'s names are its writer\'s (src/vnc.js: its state file and the display, port, pid and start it writes) — CONTROL: its start renamed in the writer is RED');
+    const PW = fs.readFileSync(path.join(REPO, 'data', 'bin', 'pty-wrapper.js'), 'utf8'), CW = fs.readFileSync(path.join(REPO, 'data', 'bin', 'chat-wrapper.js'), 'utf8'), SV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+    const mPin = (w) => [`{ ${MR.pid}: process.pid`, `meta.${MR.start} = `, `meta.${MR.child} = `, `meta.${MR.childStart} = `, `meta.${MR.boot} = `].every((x) => w.includes(x));
+    ok(mPin(PW) && mPin(CW) && SV.includes(`'${MR.dir}');`) && !mPin(CW.replace(/meta\.childStart = /g, 'meta.childBirth = ')), 'a conversation\'s meta reader\'s names are its writers\' (data/bin/pty-wrapper.js and chat-wrapper.js: the wrapper\'s pid and start token, its child\'s, its boot; server.js: the meta folder) — CONTROL: the child\'s start renamed in a writer is RED');
+  } finally {
+    try { fs.rmSync(lnkRoot, { force: true }); } catch { }
+  }
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
