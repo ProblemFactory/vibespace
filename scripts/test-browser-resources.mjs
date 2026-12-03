@@ -41,26 +41,33 @@
 // constant so the only variable is the two names.
 //
 // CHILD LIFETIME IS OWNED — BY THE RUN'S OWN FACTS, NEVER BY A WALK (§9's suite-hygiene rule; 主开发 r8251 (B) /
-// r8271). A browser suite is the easiest way to make the 2,089-leaked-fixture-process sweep worse, and this one runs on
+// r8271 / r8629). A browser suite is the easiest way to make the 2,089-leaked-fixture-process sweep worse, and this one runs on
 // the owner's own machine, beside the owner's hub, under the same uid. So it walks NO process table and opens nothing
 // of a process it did not make. A process is the run's when a record the run itself holds names it: its own spawn's
 // handle; the daemon the DRIVER names for a session the run built (`session info --json`, its socket folder under the
-// run's own folders); the browser a SingletonLock names in a user-data-dir under those folders; the pty wrapper's own
-// record under the run's data folder. Each is kept with its start — read once off that one process's stat when the
-// record carries none; a start earlier than the run's own is not ours — and judged again at every look. Each is ended
-// by that identity on exit AND on the watchdog, and the closing line says how many the run named and how many still
-// stand after its end (any is the suite's own red).
+// run's own folders); the browser a SingletonLock names in a user-data-dir under those folders, and the processes that
+// browser lists of itself; ⓒ's pty wrapper's own record (the wrapper, its child, and its parent: the session's dtach
+// master); the device daemon's own birth record. Each is kept with its start — read once off that one process's stat when
+// the record carries none; a start earlier than the run's own is not ours — and judged again at every look. A NAMED
+// process's own files (its stat, status, memory roll-up, open files and their kinds, cmdline) are read between two checks
+// of its identity — no walk, and never its environment (主开发 r8629). THE END: on the green road the driver's own close of
+// each session first (its result read; a failure said), then each named process still standing by its identity; ⓒ's
+// conversations by the product's own end (the WebSocket's kill) before its hub's own stop. Every other road (the exit, the
+// watchdog, a signal) is the hub door's (scripts/hub-boot.mjs, minted FIRST: its signal road holds for the whole run, and
+// this suite has no signal line of its own), with this suite's synchronous end registered before the mint. The closing line
+// says how many the run named and how many still stand after its end (any is the suite's own red).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, vncEnv, driverArgs } from './scratch.mjs';
-import { idOf, endId, endChild, PI } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { scratch, vncEnv, driverArgs, DRIVER_NAMES } from './scratch.mjs';
+import { idOf, endId, endChild, PI, graceOnRoad } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import * as HB_ from './hub-boot.mjs';   // the suites' ONE hub door (主开发 r8525): its mint (below) arms the end on every road, its startHub boots ⓒ's hub
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const BE = require('../src/server/browser-env.js');
@@ -69,8 +76,6 @@ const B = require('../src/browser-profiles.js');
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } return !!c; };
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
-/** A proof this run cannot keep by a fact of its own is given up BY NAME (主开发 r8251 (B)): one printed line, counted with the skips. */
-const givenUp = (n) => { skipped++; console.log('  ⊘ GIVEN UP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const done = () => {
   console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed' + (skipped ? ', ' + skipped + ' skipped' : '') + ')' : 'ALL PASS (' + pass + (skipped ? ', ' + skipped + ' skipped' : '') + ')'}`);
@@ -96,6 +101,16 @@ if (v.error || v.status !== 0) {
   done();
 }
 const INSTALLED = String(v.stdout || '').trim();
+
+// ── THE END ON EVERY ROAD, REGISTERED BEFORE THE MINT (scripts/hub-boot.mjs rules 1 and 3; the review of wce2cf85a, its should
+// on law 5). This suite carries NO signal line of its own: the hub door's mint just below arms the exit AND SIGTERM / SIGINT /
+// SIGHUP for the whole run — each runs every 'exit' listener (this one first: it is registered before the mint), then the door's
+// own end (ⓒ's hub and what it started), then RAISES the same signal, so the gate reads a death by that signal inside its ten
+// seconds. scratch.mjs removes ROOT and HB last (its closer is armed by the first scratch() below, after the mint, so it stays
+// behind this end). Every command of the run is an async spawn (drive, below): the loop is free when a signal lands.
+let END_SAID = false, C_HUB = null;   // the run said its own closing line · ⓒ's hub (hub-boot's handle), once it boots
+process.on('exit', (code) => { try { endAtExit(code); } catch (e) { try { console.error(`  · the end at exit threw: ${(e && e.message) || e}`); } catch { } } });
+const HROOT = HB_.mintRoot('bres-c');   // ONE root, minted before anything of the suite exists (rule 1): ⓒ's hub, its worktree, its data folder
 
 // ── ownership: what the run itself holds, and nothing else (主开发 r8251 (B); the law is written out below) ──
 // THE TAG IS SHORT ON PURPOSE (r3). The CLI's daemon socket lives at
@@ -130,7 +145,7 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(path.join(ROOT, 'data', 'session-meta'), { recursive: true });
 const DATA = path.join(ROOT, 'data');
 
-// OWNERSHIP IS DECIDED BY A FACT THE RUN HOLDS (主开发 r8251 (B) / r8271; r2's history kept). An agent-browser
+// OWNERSHIP IS DECIDED BY A FACT THE RUN HOLDS (主开发 r8251 (B) / r8271 / r8629; r2's history kept). An agent-browser
 // DAEMON's cmdline is the bare binary path with NO arguments — measured, `/…/agent-browser/bin/agent-browser-linux-x64`
 // and nothing else — so a cmdline-only rule leaked one daemon per run: round 1 left 13 of them behind on a clean pass
 // while printing "reaped 168 process(es) this suite started", and the leg-ⓐ control daemon (whose env carried no idle
@@ -145,10 +160,14 @@ const DATA = path.join(ROOT, 'data');
 //     the fixture HOME's own config profile, a host's per-key folder under that HOME, the CLI's ephemeral dirs under the
 //     TMPDIR the run handed it — shared, so one is the session's only when its browser is first named by that session's
 //     look; a dir counts once its lock names a pid whose start is not earlier than the run's (and not later than the lock);
-//   · ⓑ's per-process envelope is each browser's OWN list of its processes (CDP SystemInfo.getProcessInfo);
-//   · ⓒ's sessions are named by their pty wrapper's own record under the run's data folder (data/bin/pty-wrapper.js:
-//     pid + pidStart, childPid + childStart), and its server boots through scripts/hub-boot.mjs startHub and ends with the
-//     hub's own stop (主开发 r8525: the shared helper's end; the hub counted here by its recorded pid and start).
+//   · a browser's PROCESSES are its OWN list of them (CDP SystemInfo.getProcessInfo over its DevTools port), asked in ⓑ and
+//     before every close and end of a live browser — a live browser that does not answer is NOT FORMED, the end line's red;
+//   · ⓒ's sessions are named by their pty wrapper's own record under the hub's data folder (data/bin/pty-wrapper.js:
+//     pid + pidStart, childPid + childStart — the folder lies in the hub door's minted root, a root of the run's), each
+//     session's dtach master as its wrapper's PARENT (the product's own rule, src/server/boot-restore.js), the device daemon
+//     by its own birth record (agentd.birth); its server boots through scripts/hub-boot.mjs startHub and ends with the
+//     hub's own stop (主开发 r8525: the shared helper's end; the hub counted here by its recorded pid and start);
+//   · the run's OWN SPAWNS (every driver command, every host line) by their handles.
 // A record with no start (a lock, the driver's answer, a browser's list) has its start read ONCE off that one process's
 // stat (idOf) at the first look and compared at every look after; a start EARLIER than the run's own is left out.
 const RUN_START = (() => { const me = idOf(process.pid); return me ? Number(me.starttime) : NaN; })();
@@ -164,7 +183,9 @@ function inside(p, root) {
   const rel = path.relative(r, a);
   return rel !== '' && !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..';
 }
-const underRun = (p) => inside(p, ROOT) || inside(p, HB);
+// THE RUN's OWN FOLDERS: its two scratch roots AND the hub door's minted root — ⓒ's hub, its worktree and its data folder, where
+// the pty wrappers write their records (the review's first must: a reader confined to ROOT and HB named no session of ⓒ)
+const underRun = (p) => inside(p, ROOT) || inside(p, HB) || inside(p, HROOT);
 /** A pid a record of the run names → its kept identity, or null. `start`: the record's own identity (a wrapper's token,
  *  a lock's reading); none ⇒ read ONCE now, at the first look. A later look compares (the same start = the same process).
  *  A start earlier than the run's own: not ours. */
@@ -190,6 +211,8 @@ function nameSpawn(child, by, extra = {}) {
 /** still answering with its kept start (an unproven verdict counts as standing) — a spawn: its handle has no exit yet */
 const standing = (r) => (r.handle ? r.handle.exitCode === null && r.handle.signalCode === null : PI.aliveIdentity(r.id) !== false);
 const alive = (r) => !!r && PI.aliveIdentity(r.id) === true;
+/** standing, judged by the kept identity alone — the exit road's: an exit hook turns no loop, so a spawn's handle never hears its exit there */
+const standingNow = (r) => PI.aliveIdentity(r.id) !== false;
 const SESSIONS = new Map();                // the names that place a session → { env, envs, dirs, daemon, label }
 const PLACE = ['HOME', 'XDG_RUNTIME_DIR', 'AGENT_BROWSER_SOCKET_DIR', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_SESSION'];
 /** Every environment the run hands the driver is registered (the names that place its daemon), before the command runs. */
@@ -250,43 +273,110 @@ function nameLock(dir, s, mine) {
   return { pid: L.pid, dir, id };
 }
 /** The daemon the DRIVER names for a session (`session info --json` asks the daemon on the session's own socket) — kept
- *  only when the socket folder it answers lies under the run's own folders. → its identity, or null */
-function daemonOf(s, ms = 30000) {
-  const r = spawnSync('agent-browser', ['session', 'info', '--json'], { env: s.env, encoding: 'utf8', timeout: ms });
-  const out = String(r.stdout || '').trim();
+ *  only when the socket folder it answers lies under the run's own folders, with the idle bound the session's env hands it
+ *  (ⓓ reads it). `r` = that command's result. → its identity, or null */
+function daemonFrom(s, r) {
+  const out = String((r && r.stdout) || '').trim();
   let d = null;
   for (const t of [out, out.split('\n').pop()]) { try { d = JSON.parse(t).data; break; } catch { } }
   if (!d || typeof d !== 'object' || d.active !== true || !Number.isInteger(d.pid) || !underRun(String(d.socketDir || ''))) return null;
   const tagged = [s.env.AGENT_BROWSER_SESSION, s.env.AGENT_BROWSER_NAMESPACE].some((x) => String(x || '').includes(TAG));
-  const id = nameOf(d.pid, 'daemon', `the driver's own answer (session info) for ${s.label}`, null, { tagged });
+  const idle = s.env.AGENT_BROWSER_IDLE_TIMEOUT_MS == null ? null : String(s.env.AGENT_BROWSER_IDLE_TIMEOUT_MS);
+  const id = nameOf(d.pid, 'daemon', `the driver's own answer (session info) for ${s.label}`, null, { tagged, idle });
   if (id) s.daemon = id;
   return id;
 }
-/** One look at a session: the daemon its driver names (`ask`), and every lock in the dirs its browser may run on. */
-function look(env, { ask = true, ms = 30000 } = {}) {
-  const s = register(env);
-  if (ask) daemonOf(s, ms);
+/** the driver asked through the run's own async spawn (the loop stays free: a signal is answered while it runs) */
+async function daemonOf(s, ms = 30000) { return daemonFrom(s, await ab(s.env, ['session', 'info', '--json'], ms)); }
+/** the same ask, SYNCHRONOUS — only the watchdog's end asks it (a timer's road, under its own bound) */
+function daemonOfSync(s, ms) { return daemonFrom(s, spawnSync('agent-browser', ['session', 'info', '--json'], { env: s.env, encoding: 'utf8', timeout: ms })); }
+/** every lock in the dirs a session's browser may run on (nothing reaches the driver) → the session */
+function lookLocks(s) {
   const { own, shared } = dirsOf(s);
   for (const d of own) nameLock(d, s, true);
   for (const d of shared) nameLock(d, s, false);
   return s;
 }
-function lookAll({ ask = true, ms = 30000, untilMs = 60000 } = {}) {
+/** One look at a session: the daemon its driver names (`ask`), and every lock in the dirs its browser may run on. */
+async function look(env, { ask = true, ms = 30000 } = {}) {
+  const s = register(env);
+  if (ask) await daemonOf(s, ms);
+  return lookLocks(s);
+}
+/** a session whose named daemon has ENDED is not asked again — any call may start the daemon (src/browser-facts.js, B-fbbe), and a
+ *  daemon an ask started with no browser answers active:false: named by nothing */
+const askable = (s) => !(s.daemon && PI.aliveIdentity(s.daemon) === false);
+async function lookAll({ ask = true, ms = 30000, untilMs = 60000 } = {}) {
   const until = Date.now() + untilMs;
-  for (const s of [...SESSIONS.values()]) look(s.env, { ask: ask && Date.now() < until, ms });
+  for (const s of [...SESSIONS.values()]) { if (ask && askable(s) && Date.now() < until) await daemonOf(s, ms); lookLocks(s); }
+}
+function lookAllSync({ ask = false, ms = 5000, untilMs = 20000 } = {}) {
+  const until = Date.now() + untilMs;
+  for (const s of [...SESSIONS.values()]) { if (ask && askable(s) && Date.now() < until) daemonOfSync(s, Math.max(500, Math.min(ms, until - Date.now()))); lookLocks(s); }
 }
 /** The live browser of a session — the newest one a lock in its dirs names that still answers with its kept start. Locks
- *  only: nothing reaches the driver (ⓗ reads it between a pin and the next command). → { pid, dir } or null */
+ *  only: nothing reaches the driver (ⓗ reads it between a pin and the next command). → { pid, dir, key } or null */
 function chromeOf(env) {
-  const s = look(env, { ask: false });
+  const s = lookLocks(register(env));
   let best = null;
   for (const dir of s.dirs) {
     const L = lockOf(dir); if (!L) continue;
-    const r = NAMED.get(LATEST.get(L.pid));
+    const key = LATEST.get(L.pid), r = NAMED.get(key);
     if (!r || r.as !== 'chromium' || !alive(r)) continue;
-    if (!best || Number(r.id.starttime) > Number(best.id.starttime)) best = { pid: L.pid, dir, id: r.id };
+    if (!best || Number(r.id.starttime) > Number(best.id.starttime)) best = { pid: L.pid, dir, id: r.id, key };
   }
-  return best ? { pid: best.pid, dir: best.dir } : null;
+  return best ? { pid: best.pid, dir: best.dir, key: best.key } : null;
+}
+// A BROWSER's OWN LIST OF ITS PROCESSES (主开发 r8251 (B) 2): over its DevTools port — the one its profile's DevToolsActivePort names
+// (line 1 the port, line 2 the browser's own path), else the driver's `get cdp-url` — the browser-level socket answers CDP
+// SystemInfo.getProcessInfo ({type, id: the pid, cpuTime} each); an answer counts only when it lists the very browser whose
+// SingletonLock named it. Asked in ⓑ (the envelope) and before every close and end of a live browser (closeSession, endRun), so
+// what a browser started is named before it goes; a live browser that does not answer is kept in UNLISTED: the end's NOT FORMED.
+const { WebSocket } = await import('ws');
+const cdpAsk = (url, method) => new Promise((res) => {
+  let settled = false, t = null, w = null;
+  try { w = new WebSocket(url, { perMessageDeflate: false }); } catch (e) { res({ ok: false, why: `its socket could not be opened: ${(e && e.message) || 'error'}` }); return; }
+  const fin = (v) => { if (settled) return; settled = true; clearTimeout(t); try { w.terminate(); } catch { } res(v); };
+  t = setTimeout(() => fin({ ok: false, why: 'no answer in 10 s' }), 10000);
+  w.on('open', () => w.send(JSON.stringify({ id: 1, method })));
+  w.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (!m || m.id !== 1) return; fin(m.error ? { ok: false, why: `${method} answered ${JSON.stringify(m.error).slice(0, 160)}` } : { ok: true, result: m.result }); });
+  w.on('error', (e) => fin({ ok: false, why: `its socket: ${(e && (e.code || e.message)) || 'error'}` }));
+  w.on('close', () => fin({ ok: false, why: 'its socket closed with no answer' }));
+});
+const UNLISTED = new Map();                // a live named browser's key → why its own list could not be read (the end line's NOT FORMED)
+/** → { ok: true, list, via, url, pid, dir, key } | { ok: false, why, pid, dir, key } | { ok: false, none: true, why } (no live browser) */
+const listOf = async (env) => {
+  const c = chromeOf(env);
+  if (!c) return { ok: false, none: true, why: `no SingletonLock under the run's folders names a live browser of ${register(env).label}` };
+  const no = (why) => ({ ok: false, why, pid: c.pid, dir: c.dir, key: c.key });
+  let url = null, via = '';
+  try {
+    const [port, at] = fs.readFileSync(path.join(c.dir, 'DevToolsActivePort'), 'utf8').split('\n').map((x) => x.trim());
+    if (/^\d+$/.test(port) && /^\/devtools\/browser\//.test(at || '')) { url = `ws://127.0.0.1:${port}${at}`; via = 'its DevToolsActivePort'; }
+  } catch { }
+  if (!url) {
+    const r = await ab(env, ['get', 'cdp-url'], 30000), said = (String(r.stdout || '') + String(r.stderr || '')).trim();
+    const m = /ws:\/\/[^\s"'\/]+\/devtools\/browser\/[^\s"']+/.exec(said);
+    if (!m) return no(`no DevToolsActivePort in its profile, and \`get cdp-url\` answered «${said.slice(0, 160)}»`);
+    url = m[0]; via = '`get cdp-url`';
+  }
+  const ans = await cdpAsk(url, 'SystemInfo.getProcessInfo');
+  if (!ans.ok) return no(`${via} → ${url}: ${ans.why}`);
+  const list = Array.isArray(ans.result && ans.result.processInfo) ? ans.result.processInfo.filter((p) => p && Number.isInteger(p.id) && p.id > 1) : [];
+  if (!list.length) return no(`${via} → ${url} answered no processInfo (${JSON.stringify(ans.result || null).slice(0, 160)})`);
+  if (!list.some((p) => p.id === c.pid)) return no(`${via} → ${url} listed ${list.length} process(es), none of them the browser its lock names (pid ${c.pid}) — another browser answered`);
+  return { ok: true, list, via, url, pid: c.pid, dir: c.dir, key: c.key };
+};
+/** a live browser's own list, each process it names NAMED (its start read once) → that answer + `ids` (the identities named); a live
+ *  browser that did not answer is kept in UNLISTED by its key until a later list of it is read */
+async function nameListOf(env) {
+  const L = await listOf(env);
+  if (L.none) return { ...L, ids: [] };
+  if (!L.ok) { UNLISTED.set(L.key, `${register(env).label} (pid ${L.pid}): ${L.why}`); return { ...L, ids: [] }; }
+  UNLISTED.delete(L.key);
+  const ids = [];
+  for (const p of L.list) { const id = nameOf(p.id, 'listed', `the browser's own list (SystemInfo.getProcessInfo) of ${L.dir}`); if (id) ids.push(id); }
+  return { ...L, ids };
 }
 /** The RETIRED rule, kept as a PURE string check: leg ⓓ's negative control runs it on ONE named daemon's command line. */
 const cmdlineOurs = (s) => s.includes(TAG) || [...DIRS].some((u) => u && s.includes('--user-data-dir=' + u));
@@ -331,29 +421,64 @@ function strayNamespaceDirs() {
   }
   return out;
 }
-/** THE REAP (主开发 r8251 (B) 5): each process a record of the run named, by its identity (endId over its pid and its kept
- *  start). A daemon's process group is signalled ONLY while its leader still answers with its kept start — signalIdentity
- *  reads it AT that signal; once a leader is gone, each remaining named process goes one by one by its own identity; the
- *  run's own spawn by its handle. Nothing by a walk, nothing by a root folder. `ask`: each session's daemon is asked of the
- *  driver first (bounded); the locks are always read again; `folders`: the run's own folders go too (the exit). */
-function reap({ ask = false, folders = false } = {}) {
-  try { lookAll({ ask, ms: 5000, untilMs: 20000 }); } catch { }
+/** THE SIGNALS (主开发 r8251 (B) 5): each process a record of the run named that still stands, by its identity (endId over its pid and
+ *  its kept start). A daemon's process group is signalled ONLY while its leader still answers with its kept start — signalIdentity
+ *  reads it AT that signal; once a leader is gone, each remaining named process goes one by one by its own identity; the run's own
+ *  spawn by its handle. Nothing by a walk, nothing by a root folder. NEVER the ⓒ hub, and nothing of ⓒ while its hub has not been
+ *  stopped (the review's should on law 3, the red roads): those are the hub's own stop's and the hub door's exit end's, which runs
+ *  right after this one. `ask`: each session's daemon asked of the driver first (synchronous, bounded by `askMs` — the watchdog's
+ *  road); the locks are always read again. `close` (ms): the driver's OWN close of each session whose daemon still answers, FIRST,
+ *  its result read and said (synchronous, bounded as a whole — the exit and watchdog roads; the green road's end is endRun, below).
+ *  → how many signals landed */
+function reap({ ask = false, askMs = 20000, close = 0 } = {}) {
+  try { lookAllSync({ ask, ms: 5000, untilMs: askMs }); } catch { }
+  if (close > 0) { try { closeAllSync(close); } catch { } }
   let n = 0;
-  const recs = [...NAMED.values()];
+  const recs = [...NAMED.values()].filter(oursToSignal);
   for (const r of recs) if (r.as === 'daemon' && endId(r.id, 'SIGKILL', { group: true }).ok) n++;
   for (const r of recs) if (r.as !== 'daemon' && (r.handle ? endChild(r.handle, 'SIGKILL') : endId(r.id, 'SIGKILL')).ok) n++;
   for (const f of strayNamespaceDirs()) { try { fs.rmSync(f, { recursive: true, force: true }); } catch { } }
-  if (folders) {
-    try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
-    try { fs.rmSync(HB, { recursive: true, force: true }); } catch { }
-  }
   return n;
 }
-process.on('exit', () => reap({ folders: true }));
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { reap({ folders: true }); process.exit(1); });
-// the suite's own clock (scripts/suite-watchdog.mjs, the two-clock rule): it fires before the gate's budget, names the leg,
-// and reaps — this suite owns its children. (It was a 25-min timer: the row's 600 s gate budget always came first.)
-const WATCHDOG = armWatchdog({ exit: (code) => { reap({ ask: true, folders: true }); process.exit(code); } });
+/** ⓒ's hub runs: booted, and not yet ended by its own stop */
+const hubRuns = () => !!C_HUB && !C_HUB.stopped;
+/** the suite's own to signal: never the ⓒ hub, and nothing of ⓒ while its hub runs (those are the hub door's) */
+const oursToSignal = (r) => !r.isHub && !(r.ofC && hubRuns());
+/** a failed close's words (its exit, its signal or its error, and its last line) — null when it closed */
+const closeWords = (r) => (r.status === 0 ? null : `${r.error ? 'failed: ' + (r.error.code || r.error.message) : r.signal ? 'ended by ' + r.signal : 'exit ' + r.status} — «${(String(r.stdout || '') + String(r.stderr || '')).trim().split('\n').pop().slice(0, 160)}»`);
+/** the driver's OWN close of every session whose daemon still answers — synchronous, bounded as a whole (the exit and watchdog roads) */
+function closeAllSync(budgetMs) {
+  const until = Date.now() + budgetMs;
+  for (const s of [...SESSIONS.values()]) {
+    if (!s.daemon || PI.aliveIdentity(s.daemon) !== true) continue;
+    if (Date.now() >= until) { console.log(`  · the driver's own close: its ${Math.round(budgetMs / 1000)} s are spent — what still stands goes by its identity`); break; }
+    const r = spawnSync('agent-browser', ['close', '--all'], { env: s.env, encoding: 'utf8', timeout: Math.max(500, Math.min(5000, until - Date.now())) });
+    const w = closeWords(r); if (w) console.log(`  · the driver's own close of ${s.label}: ${w}`);
+  }
+}
+/** THE END AT EXIT — every road out (the loop's end, process.exit, a throw, the watchdog, and through the hub door a signal): the
+ *  driver's own close first unless a signal's five seconds run (a code above 128 — the door's road gives them to the signals), the
+ *  signals, a bounded synchronous wait on their effect, the closing line when the run did not reach its own, the run's folders.
+ *  Synchronous throughout (an exit hook). */
+function endAtExit(code) {
+  const bySignal = Number(code) > 128;
+  reap({ close: bySignal ? 0 : 10000 });
+  const mine = () => [...NAMED.values()].filter((r) => oursToSignal(r) && standingNow(r));
+  const until = Date.now() + graceOnRoad(bySignal ? 1500 : 3000);
+  while (mine().length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } }
+  if (!END_SAID) {
+    END_SAID = true;
+    const left = mine(), door = [...NAMED.values()].filter((r) => !oursToSignal(r) && standingNow(r)).length;
+    console.log(`\n  · the run named ${NAMED.size}; standing after its end: ${left.length}${door ? ` (and ${door} of ⓒ left to the hub door's own end, which runs next)` : ''} — said at its exit, code ${code}`);
+    if (left.length) console.error(`  ✗ nothing the run named stands after its end — ${left.map((r) => `pid ${r.id.pid} (${r.as}, named by ${r.by})`).join('; ')}`);
+  }
+  try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
+  try { fs.rmSync(HB, { recursive: true, force: true }); } catch { }
+}
+// the suite's own clock (scripts/suite-watchdog.mjs, the two-clock rule): it fires before the gate's budget, names the leg, and
+// ends — this suite owns its children: the driver asked (≤ 10 s) and its own close (≤ 8 s) inside the clock's 30 s margin, then
+// the signals; its process.exit then runs the end at exit (the closing line, the folders) and the hub door's.
+const WATCHDOG = armWatchdog({ exit: (code) => { try { reap({ ask: true, askMs: 10000, close: 8000 }); } catch { } process.exit(code); } });
 
 // ── the environment under test comes from the REAL resolver ────────────────
 // HEADLESS THROUGH THE PRODUCT'S OWN KNOB, not through a flag. The fixture user's (this machine's owner's shape)
@@ -372,26 +497,71 @@ const resolver = BE.create({
   socketDirBase: path.join(HB, 'sb'),
   log: { warn() { }, log() { } },
 });
-function envFor(key, extra = {}) {
+// LAW 6 (the review of wce2cf85a, its must): the browsers' environment is a NAMED set — PATH (the driver's folder first), the
+// fixture user's HOME, the run's own runtime and temp folders, LANG, and the AGENT_BROWSER_* names the resolver hands — never a
+// spread of this process's own: no session bus, no display, no X authority, nothing of the invoking shell rides into a daemon or a
+// Chrome (the sibling real-driver suites drop the same names). Headless stays the PRODUCT's knob (the generated config's
+// headed:false over the fixture user's headed:true, the paragraph above); with no display handed, a session that fell back to the
+// user's own config could open no window on anybody's screen.
+const LANG_SET = process.env.LANG ? { LANG: process.env.LANG } : {};
+function envFor(key) {
   const r = resolver.envFor({ browserKey: key, integrationOn: true });
-  const e = { ...process.env, HOME: USER_HOME, XDG_RUNTIME_DIR: XDG_OWN, TMPDIR: TMP_OWN, ...extra }; // the fixture user's HOME (its config.json), never the invoking user's; the run's own runtime and temp folders (r8251 (B) 7)
-  // Strip anything ambient so the only names in play are the ones under test (an ambient socket folder too: the daemon's lies under the run's own).
-  for (const k of ['AGENT_BROWSER_SESSION', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_PROFILE', 'AGENT_BROWSER_IDLE_TIMEOUT_MS', 'AGENT_BROWSER_SOCKET_DIR']) delete e[k];
+  const e = { PATH: process.env.PATH, HOME: USER_HOME, XDG_RUNTIME_DIR: XDG_OWN, TMPDIR: TMP_OWN, ...LANG_SET }; // the fixture user's HOME (its config.json), never the invoking user's; the run's own runtime and temp folders (r8251 (B) 7)
   for (const p of r.pairs) { const i = p.indexOf('='); e[p.slice(0, i)] = p.slice(i + 1); }
   // The tag keeps this run's session and namespace names its own (the socket-dir sweep reads it; the TAG paragraph says why it is short).
   e.AGENT_BROWSER_SESSION = `${e.AGENT_BROWSER_SESSION}-${TAG}`;
   e.AGENT_BROWSER_NAMESPACE = `${e.AGENT_BROWSER_NAMESPACE}-${TAG}`;
   return { env: e, variant: r.variant };
 }
-const ab = (env, args, ms = 120000) => spawnSync('agent-browser', args, { env, encoding: 'utf8', timeout: ms });
-function open(env, url) {
+/** THE RUN's OWN SPAWN of a program (the driver, or a host line under sh) — ASYNC: this process's loop stays free while it runs, so a
+ *  signal is answered at once on the hub door's road, inside the gate's TERM → KILL window (the review's should on law 5: a spawnSync
+ *  of up to 120 s ran no end at all); named by its handle the moment it exists (an end ends a client still running by that handle);
+ *  bounded by `ms` (node's own timeout: SIGTERM to the child by its handle). → spawnSync's shape: { status, signal, stdout, stderr, error } */
+function drive(file, args, { env, ms = 120000, cwd } = {}) {
+  return new Promise((res) => {
+    let child = null;
+    const fin = (err, so, se) => res({
+      status: err ? (Number.isInteger(err.code) ? err.code : null) : 0, signal: (err && err.signal) || null,
+      stdout: String(so || ''), stderr: String(se || ''), error: err && !Number.isInteger(err.code) ? (err.killed ? { code: 'ETIMEDOUT' } : err) : null,
+    });
+    try { child = execFile(file, args, { env, cwd, encoding: 'utf8', timeout: ms }, fin); } catch (e) { res({ status: null, signal: null, stdout: '', stderr: '', error: e }); return; }
+    nameSpawn(child, `the run's own spawn: ${file} ${args.slice(0, 2).join(' ').slice(0, 60)}`);
+  });
+}
+const ab = (env, args, ms = 120000) => drive('agent-browser', args, { env, ms });
+async function open(env, url) {
   // OWNERSHIP IS A RECORD OF THE RUN's, NEVER "IT IS NEW" (r5, heavy RED on e0108c05: a chromium another suite started
   // between a before-snapshot and a scan was claimed as ours — the dirs leg counted three and k=1 read 41). The session is
   // registered before the command; after it, the driver names its daemon and the locks name its browser (look).
   register(env);
-  const r = ab(env, ['open', url]);
-  look(env);
+  const r = await ab(env, ['open', url]);
+  await look(env);
   return r;
+}
+/** THE DRIVER's OWN CLOSE of a session (`close --all` with that session's own env) — the review's should on law 3: its live browser's
+ *  own list asked FIRST (what it started is named before it goes), the close bounded, its RESULT READ: a failed close is SAID. */
+async function closeSession(env, where, ms = 60000) {
+  await nameListOf(env);
+  const r = await ab(env, ['close', '--all'], ms);
+  const w = closeWords(r); if (w) console.log(`  · the driver's own close of ${where}: ${w}`);
+  return r;
+}
+/** THE GREEN ROAD's END (ⓑ's start, ⓓ, the end): each session's daemon asked again (askable: unless it ended) and every lock read; then, per session, the
+ *  driver's OWN close first (closeSession: the live browser's list, the close, its result said) while its daemon still answers — a
+ *  live browser with no answering daemon has its list asked too; a bounded poll on the closes' effect; THEN each named process still
+ *  standing goes by its identity (reap). → { n: standing at its start, closed, signalled } */
+async function endRun() {
+  await lookAll({ ask: true, ms: 10000, untilMs: 60000 });
+  const n = [...NAMED.values()].filter((r) => oursToSignal(r) && standing(r)).length;
+  let closed = 0;
+  const until = Date.now() + 150000;
+  for (const s of [...SESSIONS.values()]) {
+    if (s.daemon && PI.aliveIdentity(s.daemon) === true && Date.now() < until) { if ((await closeSession(s.env, s.label, 30000)).status === 0) closed++; }
+    else if (chromeOf(s.env)) await nameListOf(s.env);
+  }
+  for (let i = 0; i < 20 && [...NAMED.values()].some((r) => oursToSignal(r) && standing(r)); i++) await sleep(250);
+  const signalled = reap();
+  return { n, closed, signalled };
 }
 
 console.log(`\nagent-browser ${INSTALLED} — floor ${B.FLOOR_VERSION} (${B.floorVerdict(INSTALLED).state})`);
@@ -405,7 +575,7 @@ console.log('\nⓐ two sessions, one machine (I1 + I2)');
   ok(A.env.AGENT_BROWSER_NAMESPACE !== Bv.env.AGENT_BROWSER_NAMESPACE, 'setup: two namespaces');
 
   const tA = `VSA${TAG}`, tB = `VSB${TAG}`;
-  const oA = open(A.env, page(tA)), oB = open(Bv.env, page(tB));
+  const oA = await open(A.env, page(tA)), oB = await open(Bv.env, page(tB));
   if (!ok(oA.status === 0 && oB.status === 0, `both browsers opened (A ${oA.status}, B ${oB.status})`)) {
     console.error('      A stderr: ' + String(oA.stderr || '').slice(0, 300));
     console.error('      B stderr: ' + String(oB.stderr || '').slice(0, 300));
@@ -416,13 +586,13 @@ console.log('\nⓐ two sessions, one machine (I1 + I2)');
     ok(dirs.length === 2, `two sessions resolved TWO user-data-dirs (${dirs.length}): ${dirs.map((d) => path.basename(d)).join(' , ')}`);
     ok(!dirs.some((d) => d.includes('default-profile')), 'and neither is the machine\'s shared default-profile (variant B is what that would be)');
 
-    const listA = String(ab(A.env, ['tab', 'list']).stdout || '');
-    const listB = String(ab(Bv.env, ['tab', 'list']).stdout || '');
+    const listA = String((await ab(A.env, ['tab', 'list'])).stdout || '');
+    const listB = String((await ab(Bv.env, ['tab', 'list'])).stdout || '');
     ok(!listB.includes(tA), 'B does not see A\'s tab (I2: a tab has exactly one owner)');
     ok(!listA.includes(tB), 'A does not see B\'s tab');
 
-    ab(Bv.env, ['close', '--all']);
-    const after = String(ab(A.env, ['get', 'title']).stdout || '').trim();
+    await closeSession(Bv.env, 'session B of ⓐ');
+    const after = String((await ab(A.env, ['get', 'title'])).stdout || '').trim();
     ok(verdictOf(after.includes(tA)), `A survives B's \`close --all\` (the command a tidying agent reaches for first) — A still on "${after}"`);
   }
 
@@ -430,11 +600,16 @@ console.log('\nⓐ two sessions, one machine (I1 + I2)');
   // can never reach the machine's real default daemon.
   const ctlNs = `vs-ctl-${TAG}`;
   const ctlConfig = path.join(path.dirname(A.env.AGENT_BROWSER_CONFIG), `ctl-${TAG}.json`);
-  { const c = JSON.parse(fs.readFileSync(A.env.AGENT_BROWSER_CONFIG, 'utf8')); delete c.profile; fs.writeFileSync(ctlConfig, JSON.stringify(c), { mode: 0o600 }); }
+  // HEADLESS BY THE PRODUCT's OWN KNOB (law 6, the review's must): the generated configs say headed:false over the fixture user's
+  // headed:true (browser.headed — the paragraph above the resolver), and the control's config, A's generated one without A's kept
+  // directory, says it too — written out, so the control's browser asks no window whatever the copy held
+  { const c = JSON.parse(fs.readFileSync(A.env.AGENT_BROWSER_CONFIG, 'utf8')); delete c.profile; c.headed = false; fs.writeFileSync(ctlConfig, JSON.stringify(c), { mode: 0o600 }); }
+  const genA = readJson(A.env.AGENT_BROWSER_CONFIG), genB = readJson(Bv.env.AGENT_BROWSER_CONFIG), genCtl = readJson(ctlConfig);
+  ok(!!genA && genA.headed === false && !!genB && genB.headed === false && !!genCtl && genCtl.headed === false,
+    `setup: every browser of ⓐ asks a HEADLESS one — both generated configs and the control's say headed:false over the fixture user's headed:true (the product's own knob; got ${genA && genA.headed} / ${genB && genB.headed} / ${genCtl && genCtl.headed})`);
   const ctlEnv = () => {
-    const e = { ...process.env, HOME: USER_HOME, XDG_RUNTIME_DIR: XDG_OWN, TMPDIR: TMP_OWN };   // the run's own runtime and temp folders (r8251 (B) 7)
-    delete e.AGENT_BROWSER_SESSION;            // ← THE MISSING NAME, the whole point
-    delete e.AGENT_BROWSER_SOCKET_DIR;         // (an ambient socket folder would put this daemon outside the run's own)
+    // the same NAMED set as envFor (law 6) — and NO AGENT_BROWSER_SESSION: ← THE MISSING NAME, the whole point
+    const e = { PATH: process.env.PATH, HOME: USER_HOME, XDG_RUNTIME_DIR: XDG_OWN, TMPDIR: TMP_OWN, ...LANG_SET };   // the run's own runtime and temp folders (r8251 (B) 7)
     e.AGENT_BROWSER_NAMESPACE = ctlNs;         // ← shared, as today: one daemon
     e.AGENT_BROWSER_CONFIG = ctlConfig;        // user-data-dir held constant (A's config WITHOUT A's kept directory — lane browser-resume §3.9: A's own browser still runs on it)
     // …but the MISSING NAME is the only variable under test. Round 1 copied
@@ -448,12 +623,12 @@ console.log('\nⓐ two sessions, one machine (I1 + I2)');
   };
   const cA = ctlEnv(), cB = ctlEnv();
   const uA = `VSCA${TAG}`, uB = `VSCB${TAG}`;
-  open(cA, page(uA)); open(cB, page(uB));
-  const cListA = String(ab(cA, ['tab', 'list']).stdout || '');
+  await open(cA, page(uA)); await open(cB, page(uB));
+  const cListA = String((await ab(cA, ['tab', 'list'])).stdout || '');
   ok(gateOf(cListA.includes(uB)) && !cListA.includes(uA),
     'PRE-FIX CONTROL: with no session name, the second agent TOOK OVER the first\'s tab (the reported symptom)');
-  ab(cB, ['close', '--all']);
-  const cAfter = String(ab(cA, ['get', 'title']).stdout || '').trim();
+  await closeSession(cB, `the pre-fix control's second agent (ⓐ)`);
+  const cAfter = String((await ab(cA, ['get', 'title'])).stdout || '').trim();
   ok(!cAfter.includes(uA), `PRE-FIX CONTROL: and its \`close --all\` killed the other agent's browser too (A now "${cAfter || '<gone>'}")`);
 }
 
@@ -463,54 +638,33 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
   // LEG ⓐ'S BROWSERS ARE NOT PART OF THIS MEASUREMENT. Round 1 left them
   // running and k=1 read 41 processes / 4.3 GB — four browsers wearing one
   // browser's label, which makes every per-k delta below a fiction.
-  const carried = reap({ ask: true });
+  const carried = await endRun();
   let carriedLeft = [];
-  for (let i = 0; i < 12; i++) { carriedLeft = [...NAMED.values()].filter(standing); if (!carriedLeft.length) break; await sleep(250); }
-  ok(carried > 0 && carriedLeft.length === 0,
-    `leg ⓐ's ${carried} processes are reaped before k is measured (a polluted k=1 makes every row below a fiction)${carriedLeft.length ? ' — still standing: ' + carriedLeft.map((r) => `${r.id.pid} (${r.as})`).join(', ') : ''}`);
-  // THE ENVELOPE IS EACH BROWSER's OWN LIST OF ITS PROCESSES (主开发 r8251 (B) 2): over its DevTools port — the one its
-  // profile's DevToolsActivePort names (line 1 the port, line 2 the browser's own path), else the driver's `get cdp-url` —
-  // the browser-level socket answers CDP SystemInfo.getProcessInfo ({type, id: the pid, cpuTime} each). That is a fact NOT
-  // YET MEASURED on the driver's build: this leg's first box row is the measure. An answer counts only when it lists the very
-  // browser whose SingletonLock named it. A size is the VmRSS a NAMED pid's own status states (never a memory map); a count
-  // of open files is not read at all (status states none).
-  const { WebSocket } = await import('ws');
-  const cdpAsk = (url, method) => new Promise((res) => {
-    let settled = false, t = null, w = null;
-    try { w = new WebSocket(url, { perMessageDeflate: false }); } catch (e) { res({ ok: false, why: `its socket could not be opened: ${(e && e.message) || 'error'}` }); return; }
-    const fin = (v) => { if (settled) return; settled = true; clearTimeout(t); try { w.terminate(); } catch { } res(v); };
-    t = setTimeout(() => fin({ ok: false, why: 'no answer in 10 s' }), 10000);
-    w.on('open', () => w.send(JSON.stringify({ id: 1, method })));
-    w.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (!m || m.id !== 1) return; fin(m.error ? { ok: false, why: `${method} answered ${JSON.stringify(m.error).slice(0, 160)}` } : { ok: true, result: m.result }); });
-    w.on('error', (e) => fin({ ok: false, why: `its socket: ${(e && (e.code || e.message)) || 'error'}` }));
-    w.on('close', () => fin({ ok: false, why: 'its socket closed with no answer' }));
-  });
-  const listOf = async (env) => {
-    const c = chromeOf(env);
-    if (!c) return { ok: false, why: `no SingletonLock under the run's folders names a live browser of ${register(env).label}` };
-    let url = null, via = '';
-    try {
-      const [port, at] = fs.readFileSync(path.join(c.dir, 'DevToolsActivePort'), 'utf8').split('\n').map((x) => x.trim());
-      if (/^\d+$/.test(port) && /^\/devtools\/browser\//.test(at || '')) { url = `ws://127.0.0.1:${port}${at}`; via = 'its DevToolsActivePort'; }
-    } catch { }
-    if (!url) {
-      const r = ab(env, ['get', 'cdp-url'], 30000), said = (String(r.stdout || '') + String(r.stderr || '')).trim();
-      const m = /ws:\/\/[^\s"'\/]+\/devtools\/browser\/[^\s"']+/.exec(said);
-      if (!m) return { ok: false, why: `no DevToolsActivePort in its profile, and \`get cdp-url\` answered «${said.slice(0, 160)}»` };
-      url = m[0]; via = '`get cdp-url`';
+  for (let i = 0; i < 12; i++) { carriedLeft = [...NAMED.values()].filter((r) => oursToSignal(r) && standing(r)); if (!carriedLeft.length) break; await sleep(250); }
+  ok(carried.n > 0 && carriedLeft.length === 0,
+    `leg ⓐ's ${carried.n} processes are reaped before k is measured — ${carried.closed} session(s) by the driver's own close, ${carried.signalled} signal(s) after it (a polluted k=1 makes every row below a fiction)${carriedLeft.length ? ' — still standing: ' + carriedLeft.map((r) => `${r.id.pid} (${r.as})`).join(', ') : ''}`);
+  // THE ENVELOPE IS EACH BROWSER's OWN LIST OF ITS PROCESSES (主开发 r8251 (B) 2 — nameListOf, above) and the daemon the driver named
+  // for it: a fact NOT YET MEASURED on the driver's build, so a browser that does not list them is NOT FORMED, a RED (主开发 r8629:
+  // never a skip). Each NAMED process's own figures — its own files, no walk (r8629) — read between two checks of its identity: Rss
+  // and Pss off its memory roll-up (smaps_rollup; VmRSS off its status where the roll-up cannot be read), its open files (its fd
+  // folder), and which of them are inotify instances (each link's kind, read with readlink) with their watches (that fd's fdinfo).
+  const figuresOf = (id) => {
+    const zero = { rss: 0, pss: 0, fds: 0, ino: 0, wd: 0 };
+    if (PI.aliveIdentity(id) !== true) return zero;
+    const f = { ...zero }, at = `/proc/${id.pid}`;
+    let rolled = false;
+    try { for (const line of fs.readFileSync(`${at}/smaps_rollup`, 'utf8').split('\n')) { const m = /^(Rss|Pss):\s+(\d+) kB/.exec(line); if (m) { rolled = true; if (m[1] === 'Rss') f.rss = Number(m[2]); else f.pss = Number(m[2]); } } } catch { }
+    if (!rolled) { try { const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(fs.readFileSync(`${at}/status`, 'utf8')); f.rss = m ? Number(m[1]) : 0; } catch { } }
+    let fds = []; try { fds = fs.readdirSync(`${at}/fd`); } catch { }
+    f.fds = fds.length;
+    for (const n of fds) {
+      let kind = ''; try { kind = fs.readlinkSync(`${at}/fd/${n}`); } catch { continue; }
+      if (kind !== 'anon_inode:inotify') continue;
+      f.ino++;
+      let fi = ''; try { fi = fs.readFileSync(`${at}/fdinfo/${n}`, 'utf8'); } catch { }
+      f.wd += (fi.match(/^inotify wd:/gm) || []).length;
     }
-    const ans = await cdpAsk(url, 'SystemInfo.getProcessInfo');
-    if (!ans.ok) return { ok: false, why: `${via} → ${url}: ${ans.why}` };
-    const list = Array.isArray(ans.result && ans.result.processInfo) ? ans.result.processInfo.filter((p) => p && Number.isInteger(p.id) && p.id > 1) : [];
-    if (!list.length) return { ok: false, why: `${via} → ${url} answered no processInfo (${JSON.stringify(ans.result || null).slice(0, 160)})` };
-    if (!list.some((p) => p.id === c.pid)) return { ok: false, why: `${via} → ${url} listed ${list.length} process(es), none of them the browser its lock names (pid ${c.pid}) — another browser answered` };
-    return { ok: true, list, via, url, pid: c.pid, dir: c.dir };
-  };
-  /** a NAMED process's resident size: VmRSS off its own status, read between two checks of its identity (kB; 0 when not that process) */
-  const rssOf = (id) => {
-    if (PI.aliveIdentity(id) !== true) return 0;
-    let kb = 0; try { const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(fs.readFileSync(`/proc/${id.pid}/status`, 'utf8')); kb = m ? Number(m[1]) : 0; } catch { kb = 0; }
-    return PI.aliveIdentity(id) === true ? kb : 0;
+    return PI.aliveIdentity(id) === true ? f : zero;
   };
 
   const KS = [1, 4, 12];
@@ -519,22 +673,24 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
   const opened = [];
   let notFormed = null, measure = null;
   const sample = async () => {
-    let procs = 0, daemons = 0, rss = 0;
+    let procs = 0, daemons = 0;
+    const sum = { rss: 0, pss: 0, fds: 0, ino: 0, wd: 0 };
+    const add = (id) => { const f = figuresOf(id); procs++; for (const k of Object.keys(sum)) sum[k] += f[k]; };
     for (const env of opened) {
       const s = register(env);
-      if (s.daemon && PI.aliveIdentity(s.daemon) === true) { daemons++; procs++; rss += rssOf(s.daemon); }
+      if (s.daemon && PI.aliveIdentity(s.daemon) === true) { daemons++; add(s.daemon); }
       if (notFormed) continue;
-      const L = await listOf(env);
+      const L = await nameListOf(env);
       if (!L.ok) { notFormed = L.why; continue; }
       if (!measure) measure = L;
-      for (const p of L.list) { const id = nameOf(p.id, 'listed', `the browser's own list (SystemInfo.getProcessInfo) of ${L.dir}`); if (!id) continue; procs++; rss += rssOf(id); }
+      for (const id of L.ids) add(id);
     }
-    return { procs, daemons, rssMB: +(rss / 1024).toFixed(1) };
+    return { procs, daemons, rssMB: +(sum.rss / 1024).toFixed(1), pssMB: +(sum.pss / 1024).toFixed(1), fds: sum.fds, inotify: sum.ino, watches: sum.wd };
   };
   const t0 = Date.now();
   for (let i = 0; i < Math.max(...KS); i++) {
     const { env } = envFor(`bk-2222${String(i).padStart(4, '0')}`);
-    const r = open(env, 'https://example.com');
+    const r = await open(env, 'https://example.com');
     if (r.status !== 0) fails.push({ i, status: r.status, err: String(r.stderr || '').slice(0, 160) });
     else opened.push(env);
     const k = i + 1;
@@ -548,6 +704,22 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
   // carries (variant D's dir is a random /tmp uuid), found 0 processes and
   // reported a clean sheet.
   ok(fails.length === 0, `all 12 browsers opened (${fails.length} failed${fails.length ? ': ' + JSON.stringify(fails[0]) : ''})`);
+  // LAW 6, THE NETWORK (the review's should): ⓑ opens a real host name twelve times, and each browser stays on the box only while its
+  // OWN command line carries the driver's names rule (scripts/scratch.mjs DRIVER_NAMES: every name to the loopback) as its LAST
+  // resolver switch (Chrome keeps the last copy of a switch) — read off each NAMED browser's own cmdline, between two checks of its
+  // identity (the switch's name is taken from the one rule, never spelled in this file: chrome-store-census's names census)
+  const namesKey = DRIVER_NAMES.slice(0, DRIVER_NAMES.indexOf('=') + 1);
+  const cut = [], uncut = [];
+  for (const env of opened) {
+    const c = chromeOf(env), rec = c ? NAMED.get(c.key) : null;
+    let argv = null;
+    if (rec && alive(rec)) { try { argv = fs.readFileSync(`/proc/${c.pid}/cmdline`, 'utf8').split('\0'); } catch { argv = null; } if (!alive(rec)) argv = null; }
+    const rules = (argv || []).filter((a) => a.startsWith(namesKey));
+    if (argv && rules.length && rules[rules.length - 1] === DRIVER_NAMES) cut.push(c.pid);
+    else uncut.push(`${register(env).label}: ${!c ? 'NOT FORMED — no live browser named' : !argv ? `NOT FORMED — pid ${c.pid}'s cmdline not read` : `its last resolver switch is ${rules.length ? '«' + rules[rules.length - 1] + '»' : 'absent'}`}`);
+  }
+  ok(opened.length > 0 && uncut.length === 0,
+    `every ⓑ browser (${cut.length} of ${opened.length}) runs with the driver's names rule as its LAST resolver switch («${DRIVER_NAMES}»): https://example.com resolves to the loopback, nothing leaves the box${uncut.length ? ' — ' + uncut.slice(0, 3).join('; ') : ''}`);
   const box = {
     cpus: os.cpus().length, model: (os.cpus()[0] || {}).model,
     totalMemGB: +(os.totalmem() / 1024 ** 3).toFixed(1), kernel: os.release(),
@@ -560,24 +732,19 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
     console.log(`  · THE MEASURE (r8251 (B)): the browser lists its own processes over its DevTools port (${measure.via}) — ${measure.list.length} at k=1: ${Object.entries(kinds).map(([t, n]) => `${t} ×${n}`).join(', ')}`);
   }
   if (notFormed || !measure) {
-    console.log(`  · NOT FORMED: the browser did not list its processes (${notFormed || 'no browser was asked: none opened'})`);
-    givenUp('ⓑ — the POSITIVE CONTROL «k=1 found processes», «each extra browser really costs a browser» and the RSS per k: each counts the processes a browser lists of itself over its DevTools port, and the browser did not list them (the line above); «all 12 browsers opened» and the inotify limit stand');
+    ok(false, `NOT FORMED: ⓑ's envelope — the browser did not list its processes over its DevTools port (${notFormed || 'no browser was asked: none opened'}); the POSITIVE CONTROL «k=1 found processes», «each extra browser really costs a browser», RSS / PSS / open files / inotify instances per k and the inotify bound are NOT judged (主开发 r8629: a measure the run cannot form is a red, never a skip)`);
     for (const r of rows) console.log(`  · k=${r.k}: ${r.k} browser(s), their processes not listed · +${r.elapsedS}s`);
-  } else {
-    if (ok(!!k1 && k1.procs > 0, `POSITIVE CONTROL: k=1 found ${k1 ? k1.procs : 0} OS processes — the browser's own list and ${k1 ? k1.daemons : 0} daemon (a zero here would make every number below meaningless)`)) {
-      for (const r of rows) console.log(`  · k=${r.k}: procs ${r.procs} (the browsers' own lists + ${r.daemons} daemon(s)) · RSS ${r.rssMB} MB (VmRSS of each named pid) · +${r.elapsedS}s`);
-      const perBrowser = (k12.procs - k1.procs) / 11;
-      ok(perBrowser >= k1.procs * 0.5,
-        `each extra browser really costs a browser (${perBrowser.toFixed(1)} processes each between k=1 and k=12, against ${k1.procs} for the first)`);
-    }
+  } else if (ok(!!k1 && k1.procs > 0, `POSITIVE CONTROL: k=1 found ${k1 ? k1.procs : 0} OS processes — the browser's own list and ${k1 ? k1.daemons : 0} daemon (a zero here would make every number below meaningless)`)) {
+    for (const r of rows) console.log(`  · k=${r.k}: procs ${r.procs} (the browsers' own lists + ${r.daemons} daemon(s)) · RSS ${r.rssMB} MB · PSS ${r.pssMB} MB · fds ${r.fds} · inotify instances ${r.inotify} (${r.watches} watches) · +${r.elapsedS}s`);
+    const perBrowser = (k12.procs - k1.procs) / 11;
+    ok(perBrowser >= k1.procs * 0.5,
+      `each extra browser really costs a browser (${perBrowser.toFixed(1)} processes each between k=1 and k=12, against ${k1.procs} for the first)`);
+    // THE CEILING D13 ASKS ABOUT is inotify INSTANCES against a per-uid limit
+    // this box has already hit (122/128 reddened suites once). What it is HERE is
+    // the measurement P0 owes: the instances the named processes hold (each fd's own kind).
+    ok(box.inotifyMaxUserInstances === null || k12.inotify <= box.inotifyMaxUserInstances,
+      `k=12 holds ${k12.inotify} inotify instance(s) (${k12.watches} watches) against this uid's limit of ${box.inotifyMaxUserInstances}`);
   }
-  givenUp('ⓑ — PSS, open files and inotify instances per k: the run reads no process\'s memory map and no file table — a size is the VmRSS a named pid\'s own status states, and status counts no open file (its FDSize is the table\'s size, not a count)');
-  // THE CEILING D13 ASKS ABOUT is inotify INSTANCES against a per-uid limit
-  // this box has already hit (122/128 reddened suites once). Reported, not
-  // asserted as a bound: what it is HERE is the measurement P0 owes. The
-  // instances themselves are not counted (open files are not read: above).
-  ok(box.inotifyMaxUserInstances === null || (!!k12 && fails.length === 0),
-    `k=12 stands under this uid's inotify instance limit of ${box.inotifyMaxUserInstances}: all 12 browsers opened (an exhausted limit refuses a launch)`);
 }
 
 // ═══ ⓒ END TO END: does the environment reach a REAL spawned session? ══════
@@ -594,40 +761,84 @@ console.log('\nⓒ two real sessions on a real server (the exit criterion)');
   const { WebSocket } = await import('ws');
   const { execFileSync } = await import('node:child_process');
   const net = await import('node:net');
-  // 主开发 r8525: the ⓒ server boots through the suites' ONE hub door (scripts/hub-boot.mjs startHub, in a root it minted) and
-  // ends with the hub's own stop — this suite walks nothing and signals nothing of the hub itself; the hub's end (the hub by its
-  // recorded pid and start, then what it started under the root's HOME) is the shared helper's, unchanged
-  const HB_ = await import('./hub-boot.mjs');
+  // 主开发 r8525: the ⓒ server boots through the suites' ONE hub door (scripts/hub-boot.mjs startHub, in the root the door minted at
+  // the top — HROOT) and ends with the hub's own stop; the hub's end (the hub by its recorded pid and start, then what it started
+  // under the root's HOME) is the shared helper's, unchanged — this suite signals nothing of the hub itself, on any road
   const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-  const hroot = HB_.mintRoot('bres-c');
+  const hroot = HROOT;
   const wt = path.join(hroot, 'wt'), hhome = path.join(hroot, 'home');
   // the hub's HOME holds the driver's line from its first launch (test-architecture §47g, scripts/chrome-store-census.mjs): the
   // no-sandbox arg a user here needs, no profile (so the sessions land on the generated config's own rung, as before)
   fs.mkdirSync(path.join(hhome, '.agent-browser'), { recursive: true });
   fs.writeFileSync(path.join(hhome, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox') }));
+  // LAW 6 (the review's must): the hub — and through it its two sessions — runs on the run's OWN runtime and temp folders, under its
+  // root; no session bus and no display of the invoking shell rides in (at its env, below)
+  const hxdg = path.join(hroot, 'x'), htmp = path.join(hroot, 't');
+  for (const d of [hxdg, htmp]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const freePort = () => new Promise((res, rej) => { const sv = net.createServer(); sv.once('error', rej); sv.listen(0, '127.0.0.1', () => { const pp = sv.address().port; sv.close(() => res(pp)); }); });
   const PORT = await freePort();
-  let hub = null;
+  let hub = null, ws = null, sids = [];
+  const msgs = [], outs = new Map();   // every message; each session's terminal output, as it came
   // THE SUITE OWNS WHAT ITS SERVER STARTED (2026-09-25): the two shell sessions run under dtach, DETACHED by
-  // design, with the real HOME and cwd /tmp — killing the server ended none of them (140 dtach + pty-wrapper + zsh
-  // from 20 runs were alive). 主开发 r8251 (B) 6: each is named by its pty wrapper's OWN record under the run's data
-  // folder (data/session-buffers/<id>.json — data/bin/pty-wrapper.js writes pid + pidStart, then childPid + childStart)
-  // and ended by that identity BEFORE the hub's own stop; the hub itself by hub-boot's stop (r8525).
+  // design, with cwd /tmp — killing the server ended none of them (140 dtach + pty-wrapper + zsh from 20 runs were alive).
+  // 主开发 r8251 (B) 6 / r8629: each is named by its pty wrapper's OWN record under the hub's data folder (data/session-buffers/<id>.json
+  // — data/bin/pty-wrapper.js writes pid + pidStart, then childPid + childStart), its dtach master as that wrapper's parent, the device
+  // daemon (when the hub started one) by its own birth record; each session is ended by the PRODUCT's own road (the WebSocket's
+  // kill) BEFORE the hub's own stop.
   const BUFS = path.join(wt, 'data', 'session-buffers');
+  const AGENTD_STATE = path.join(hhome, '.vibespace', 'agentd', 'state');   // src/agentd/client.js: <HOME>/.vibespace/agentd/state (strippedEnv hands no daemon root)
+  const C_SESS = new Map();                // session id → { wrapper, child, master }: the identities its records named
+  const C_DEV = { daemon: null, pidOnly: false };
   const tokenId = (pid, t, boot) => (/^l\d+$/.test(String(t || '')) ? PI.identityFromToken(Number(pid), String(t), String(boot || '')) : null);
   const nameWrappers = () => {
     let fsn = []; try { fsn = fs.readdirSync(BUFS).filter((f) => f.endsWith('.json')); } catch { }
     for (const f of fsn) {
       const rec = readJson(path.join(BUFS, f)); if (!rec || typeof rec !== 'object') continue;
-      const by = `the pty wrapper's own record ${f}`;
-      if (Number(rec.pid) > 1) nameOf(rec.pid, 'pty wrapper', by, tokenId(rec.pid, rec.pidStart, rec.pidBoot), { ofC: true });
-      if (Number(rec.childPid) > 1) nameOf(rec.childPid, 'its child', by, tokenId(rec.childPid, rec.childStart, rec.childBoot), { ofC: true });
+      const sid = f.slice(0, -'.json'.length), by = `the pty wrapper's own record ${f}`, got = C_SESS.get(sid) || {};
+      if (Number(rec.pid) > 1) {
+        const w = nameOf(rec.pid, 'pty wrapper', by, tokenId(rec.pid, rec.pidStart, rec.pidBoot), { ofC: true });
+        if (w) got.wrapper = w;
+        // ITS DTACH MASTER — the product's own rule (src/server/boot-restore.js, 主开发 r5523): a dtach master forks its program, so a
+        // session's master is its wrapper's PARENT, read off the wrapper's own stat while the wrapper answers with its recorded birth
+        // (judged before AND after the read: the parent read is that very process's); the master's start read once, then kept
+        if (w && !got.master && PI.aliveIdentity(w) === true) {
+          const pp = PI.ppidOf(Number(rec.pid));
+          if (pp > 1 && pp !== Number(hub && hub.pid) && PI.aliveIdentity(w) === true) {
+            const m = nameOf(pp, 'dtach master', `the parent of the pty wrapper of ${f} (read off its own stat while it answered with its recorded birth)`, null, { ofC: true });
+            if (m) got.master = m;
+          }
+        }
+      }
+      if (Number(rec.childPid) > 1) { const c = nameOf(rec.childPid, 'its child', by, tokenId(rec.childPid, rec.childStart, rec.childBoot), { ofC: true }); if (c) got.child = c; }
+      C_SESS.set(sid, got);
     }
+    // THE DEVICE DAEMON, when the hub started one: its OWN birth record (src/agentd/agentd.js writes <state>/agentd.birth at its start —
+    // pid, start, boot); a pid file with no birth record names nothing, and is said (the teardown's NOT FORMED below)
+    const b = readJson(path.join(AGENTD_STATE, 'agentd.birth'));
+    if (b && Number(b.pid) > 1) { const d = nameOf(b.pid, 'device daemon', 'its own birth record agentd.birth', tokenId(b.pid, b.start, b.boot), { ofC: true }); if (d) C_DEV.daemon = d; }
+    else if (fs.existsSync(path.join(AGENTD_STATE, 'agentd.pid'))) C_DEV.pidOnly = true;
   };
-  const killSrv = () => {
+  const endC = async () => {
     try { nameWrappers(); } catch { }
-    for (const r of [...NAMED.values()]) if (r.ofC && !r.isHub) endId(r.id, 'SIGKILL');   // each session's child and its wrapper, by the record's identity
-    try { if (hub && !hub.stopped) hub.stop(); } catch { }   // the hub's own stop (the shared helper's end); the worktree goes with the root at exit, through git
+    // THE PRODUCT's OWN END FIRST (the review's should on law 3): each session ended by the WebSocket's kill — the page's own
+    // Terminate — its «killed» answer READ (a refusal or no answer is SAID), then its processes awaited by their kept identities
+    if (ws && ws.readyState === 1 && sids.length) {
+      for (const sid of sids) { try { ws.send(JSON.stringify({ type: 'kill', sessionId: sid })); } catch { } }
+      const answer = (sid) => msgs.find((m) => m && m.type === 'killed' && m.sessionId === sid) || null;
+      for (let i = 0; i < 75 && sids.some((sid) => !answer(sid)); i++) await sleep(200);   // at most 15 s
+      for (const sid of sids) {
+        const m = answer(sid);
+        if (!m || m.ok !== true) console.log(`  · the product's own end of session ${sid}: ${m ? `answered ok:false (${m.reason || 'no reason given'})` : 'no «killed» answer within 15 s'} — what it ran ends with the hub's own stop`);
+      }
+      const theirs = [...NAMED.values()].filter((r) => r.ofC && !r.isHub && r.as !== 'device daemon');
+      for (let i = 0; i < 40 && theirs.some(standing); i++) await sleep(250);   // at most 10 s
+    }
+    try { if (ws) ws.close(); } catch { }
+    // the hub's own stop (the shared helper's end: the hub graced, then what it started under the root's HOME) — its answer read
+    if (hub && !hub.stopped) {
+      let r = null; try { r = hub.stop(); } catch (e) { console.log(`  · the hub's own stop threw: ${(e && e.message) || e}`); }
+      if (r && Array.isArray(r.left) && r.left.length) console.log(`  · the hub's own stop left ${r.left.length}: ${r.left.map((x) => `pid ${x.pid} (${x.why})`).join('; ').slice(0, 300)}`);
+    }
   };
   try {
     execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' });
@@ -639,21 +850,22 @@ console.log('\nⓒ two real sessions on a real server (the exit criterion)');
       execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]);
     }
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
-    const env = { ...HB_.strippedEnv(process.env), ...VNC_ENV, HOME: hhome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
+    const env = { ...HB_.strippedEnv(process.env), ...VNC_ENV, HOME: hhome, XDG_RUNTIME_DIR: hxdg, TMPDIR: htmp, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
       AGENT_BROWSER_PROFILE: '/tmp/ambient-should-never-appear' };
+    for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY']) delete env[k];   // law 6: no session bus, no display (the four the sibling real-driver suites drop)
     hub = HB_.startHub({ root: hroot, tree: wt, port: PORT, env, log: 'hub-c' });
+    C_HUB = hub;
     if (Number(hub.pid) > 1) nameOf(hub.pid, 'the ⓒ hub', 'hub-boot\'s own record of its start', tokenId(hub.pid, 'l' + hub.starttime, PI.bootToken()), { ofC: true, isHub: true });
     if (!(await hub.ready({ ms: 40000 }))) throw new Error('boot timeout\n' + String(hub.log() || '').slice(-800));
-    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+    ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
     await new Promise((r) => ws.on('open', r));
-    const msgs = [], outs = new Map();   // every message; each session's terminal output, as it came
     ws.on('message', (d) => { try { const m = JSON.parse(d); msgs.push(m); if (m && m.type === 'output' && m.sessionId) outs.set(m.sessionId, (outs.get(m.sessionId) || '') + String(m.data || '')); } catch { } });
     for (const r of ['e1', 'e2']) ws.send(JSON.stringify({ type: 'create', backend: 'shell', mode: 'terminal', cwd: '/tmp', cols: 80, rows: 24, reqId: r }));
     await new Promise((res, rej) => {
       const t = setInterval(() => { if (msgs.filter((m) => m.type === 'created').length >= 2) { clearInterval(t); res(); } }, 200);
       setTimeout(() => { clearInterval(t); rej(new Error('no created replies: ' + JSON.stringify(msgs.map((m) => m.type)))); }, 25000);
     });
-    const sids = msgs.filter((m) => m.type === 'created').map((m) => m.sessionId);
+    sids = msgs.filter((m) => m.type === 'created').map((m) => m.sessionId);
     ok(sids.length === 2, `two real sessions created (${sids.join(', ')})`);
     // 主开发 r8251 (B) 6: THE SESSION PRINTS ITS OWN ENVIRONMENT — the run types into its own terminal through the server's
     // WebSocket and reads the answer off that terminal's output; no process's environment file is opened. Each answer line's
@@ -701,18 +913,23 @@ console.log('\nⓒ two real sessions on a real server (the exit criterion)');
       ok(verdictOf(keys.every((k) => `vs-${k}` === e1.AGENT_BROWSER_SESSION || `vs-${k}` === e2.AGENT_BROWSER_SESSION)),
         'and the recorded keys are the ones the processes actually got');
     }
-    try { ws.close(); } catch { }
   } catch (e) {
     ok(false, 'end-to-end server leg: ' + (e && e.message));
-  } finally { killSrv(); }
-  // the teardown really ended what the ⓒ run named — the hub by its own stop, each session's pty wrapper and its child
-  // by the wrapper's own record; a survivor would be the 2026-09-25 leak. Each is judged by its kept start, never a listing.
+  } finally { await endC(); }
+  // THE TEARDOWN (the parent's measure, over the NAMED processes — 主开发 r8629): every process ⓒ's sessions run as is named — each
+  // session's pty wrapper, its child and its dtach master (and the device daemon by its own birth record, when the hub started one) —
+  // and none of them, nor the hub, still stands after the product's own end and the hub's own stop: a survivor would be the
+  // 2026-09-25 leak. Each is judged by its kept start, never a listing.
+  const unnamed = sids.flatMap((sid) => [['wrapper', 'pty wrapper'], ['child', 'child'], ['master', 'dtach master']].filter(([k]) => !(C_SESS.get(sid) || {})[k]).map(([, w]) => `${sid}'s ${w}`));
+  const formedC = sids.length === 2 && unnamed.length === 0 && !C_DEV.pidOnly;
+  ok(formedC, formedC
+    ? `ⓒ names every process its two sessions run as — each one's pty wrapper and child (the wrapper's own record) and its dtach master (the wrapper's parent)${C_DEV.daemon ? ', and the device daemon (its own birth record)' : ''}`
+    : `NOT FORMED: ⓒ's teardown cannot be judged whole — ${[sids.length !== 2 ? `${sids.length} session(s) created` : '', unnamed.length ? `not named: ${unnamed.join(', ')}` : '', C_DEV.pidOnly ? 'a device daemon\'s pid file stands with no birth record (agentd.birth): it is named by nothing' : ''].filter(Boolean).join(' · ')}`);
   const namedC = [...NAMED.values()].filter((r) => r.ofC);
   let leftC = [];
   for (let i = 0; i < 12; i++) { await sleep(250); leftC = namedC.filter(standing); if (!leftC.length) break; }
-  ok(namedC.some((r) => r.as === 'pty wrapper') && leftC.length === 0,
+  ok(namedC.length > 0 && leftC.length === 0,
     `the teardown ends every process the ⓒ run named — ${namedC.length}: ${namedC.map((r) => r.as).join(', ') || 'none'} (${leftC.length ? 'standing: ' + leftC.map((r) => `${r.id.pid} (${r.as}, ${r.by})`).join('; ') : 'none standing'})`);
-  givenUp('ⓒ — the dtach master of each session: no record of the run names it (the wrapper\'s record names the wrapper and its child), so its end is not counted; dtach ends with the child it holds');
 }
 
 // ═══ ⓔ THE PROJECT-LEVEL FENCE REACHES THE GENERATED CONFIG (r3) ══════════
@@ -737,15 +954,15 @@ console.log('\nⓔ a project-level agent-browser.json fence survives the generat
   const url = `http://127.0.0.1:${srv.address().port}/`;
   const REFUSED = /not in the allowed domains list/;
   const baseEnv = (ns) => ({ PATH: process.env.PATH, HOME: HOME_E, TMPDIR: TMP_OWN, AGENT_BROWSER_SESSION: `${ns}-${TAG}`, AGENT_BROWSER_NAMESPACE: `${ns}-${TAG}`, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) });
-  // ASYNC, unlike every other spawn in this file: the probe page is served by
-  // THIS process, and a spawnSync would block the loop the server needs to
-  // answer — the refused arms never reach the network, so only the control
-  // (which does) would time out on Page.navigate and look like a pass-by-error.
-  const { execFile } = await import('node:child_process');
-  const openAt = (env) => new Promise((res) => {
+  // ASYNC (as every spawn of this file is now — drive): the probe page is served by THIS process, and a spawnSync would block the
+  // loop the server needs to answer — the refused arms never reach the network, so only the control (which does) would time out
+  // on Page.navigate and look like a pass-by-error.
+  const openAt = async (env) => {
     register(env);   // the run's own session, before the command (r8251 (B)); looked at after it
-    execFile('agent-browser', ['open', url], { env, encoding: 'utf8', timeout: 120000, cwd: PROJ_E }, (err, so, se) => { look(env); res(String(so || '') + String(se || '')); });
-  });
+    const r = await drive('agent-browser', ['open', url], { env, ms: 120000, cwd: PROJ_E });
+    await look(env);
+    return r.stdout + r.stderr;
+  };
   // ARM A — today
   const a = await openAt(baseEnv('vs-arm-a'));
   ok(verdictOf(REFUSED.test(a)), `ARM A (today, no VibeSpace env, cwd = the project): the project fence REFUSES the navigation — "${a.trim().split('\n').pop().slice(0, 90)}"`);
@@ -767,7 +984,7 @@ console.log('\nⓔ a project-level agent-browser.json fence survives the generat
     const c = await openAt(withPairs(baseEnv('vs-arm-pre'), rp.pairs));
     ok(gateOf(/FENCE PROBE PAGE/.test(c)) && !REFUSED.test(c), `PRE-FIX CONTROL (round 2's user-only layering, same cwd): the navigation SUCCEEDS — the project fence was silently gone — "${c.trim().split('\n').pop().slice(0, 60)}"`);
     ok((rp.dropped || []).length === 0, '…and round 2 reported `dropped: []`, so nothing reached the journal about it');
-    spawnSync('agent-browser', ['close', '--all'], { env: withPairs(baseEnv('vs-arm-pre'), rp.pairs), encoding: 'utf8', timeout: 60000 });
+    await closeSession(withPairs(baseEnv('vs-arm-pre'), rp.pairs), `ⓔ's pre-fix arm`);
   }
   srv.close();
 }
@@ -781,7 +998,6 @@ console.log('\nⓔ a project-level agent-browser.json fence survives the generat
 console.log('\nⓖ a fenced session whose generated config cannot be written (r4)');
 {
   const http = await import('node:http');
-  const { execFile } = await import('node:child_process');
   const HOME_G = path.join(HB, 'g');
   fs.mkdirSync(path.join(HOME_G, '.agent-browser'), { recursive: true });
   fs.writeFileSync(path.join(HOME_G, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox'), headed: false, allowedDomains: ['127.0.0.1'] }));
@@ -798,14 +1014,13 @@ console.log('\nⓖ a fenced session whose generated config cannot be written (r4
     return env;
   };
   // async like §ⓔ: the probe page is served by THIS process
-  const openWith = (env) => new Promise((res) => {
+  const openWith = async (env) => {
     register(env);   // the run's own session, before the command (r8251 (B)); looked at after it
-    execFile('agent-browser', ['open', url], { env, encoding: 'utf8', timeout: 120000 }, (err, so, se) => {
-      look(env);
-      spawnSync('agent-browser', ['close', '--all'], { env, encoding: 'utf8', timeout: 60000 });
-      res(String(so || '') + String(se || ''));
-    });
-  });
+    const r = await ab(env, ['open', url]);
+    await look(env);
+    await closeSession(env, `ⓖ's ${register(env).label}`);
+    return r.stdout + r.stderr;
+  };
   const mkG = (mod, name) => mod.create({ dataDir: path.join(ROOT, name), homeDir: HOME_G, env: {}, socketDirBase: path.join(HB, 'sb'), writeJson: injected, log: { warn() { }, log() { } } });
   const rg = mkG(BE, 'data-g').envFor({ browserKey: 'bk-e0e0e0f1', integrationOn: true });
   ok(rg.variant === 'N' && !rg.pairs.some((p) => p.startsWith('AGENT_BROWSER_PROFILE=')), `THE FIX: generated config unwritable + a FENCED config ⇒ variant N, no PROFILE pair (got ${rg.variant})`);
@@ -837,28 +1052,28 @@ console.log('\nⓗ a mid-task pin: the next command relaunches the browser (r4)'
   fs.mkdirSync(path.join(HOME_H, '.agent-browser'), { recursive: true });
   fs.writeFileSync(path.join(HOME_H, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox'), headed: false }));
   const resH = BE.create({ dataDir: path.join(ROOT, 'data-h'), homeDir: HOME_H, env: {}, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });
-  const arm = (key, pinTo) => {
+  const arm = async (key, pinTo) => {
     const r = resH.envFor({ browserKey: key, integrationOn: true });
     const env = { PATH: process.env.PATH, HOME: HOME_H, TMPDIR: TMP_OWN };
     for (const p of r.pairs) { const i = p.indexOf('='); env[p.slice(0, i)] = p.slice(i + 1); }
     env.AGENT_BROWSER_SESSION += '-' + TAG; env.AGENT_BROWSER_NAMESPACE += '-' + TAG;
-    const opened = open(env, 'data:text/html,<title>PIN PROBE PAGE</title><h1>PIN PROBE PAGE</h1>');
+    const opened = await open(env, 'data:text/html,<title>PIN PROBE PAGE</title><h1>PIN PROBE PAGE</h1>');
     // the chromium MAIN process and its dir: the browser the session's SingletonLock names (r8251 (B)) — read off locks
     // only, so nothing reaches the driver between the pin and the next command
     const chromeBefore = chromeOf(env);
     let pr = null, chromeMid = null;
     if (pinTo) { pr = resH.repointPin(key, pinTo); chromeMid = chromeOf(env); }
-    const url = String(ab(env, ['get', 'url']).stdout || '').trim();
-    const title = String(ab(env, ['get', 'title']).stdout || '').trim();
-    look(env);
+    const url = String((await ab(env, ['get', 'url'])).stdout || '').trim();
+    const title = String((await ab(env, ['get', 'title'])).stdout || '').trim();
+    await look(env);
     const chromeAfter = chromeOf(env);
-    ab(env, ['close', '--all']);
+    await closeSession(env, `ⓗ's ${pinTo ? 'pinned' : 'control'} arm`);
     return { variant: r.variant, opened: String(opened.stdout || ''), chromeBefore, pr, chromeMid, url, title, chromeAfter };
   };
-  const ctl = arm('bk-e0e0e0a1', null);
+  const ctl = await arm('bk-e0e0e0a1', null);
   ok(ctl.variant === 'D' && gateOf(ctl.chromeBefore) && gateOf(ctl.chromeAfter) && ctl.chromeBefore.pid === ctl.chromeAfter.pid && verdictOf(/PIN PROBE PAGE/.test(ctl.title)),
     `CONTROL (no pin): the next command answers the open page on the SAME chromium (pid ${ctl.chromeBefore && ctl.chromeBefore.pid}, title "${ctl.title}")`);
-  const pin = arm('bk-e0e0e0a2', path.join(HOME_H, '.agent-browser', 'vs-bp-pinned'));
+  const pin = await arm('bk-e0e0e0a2', path.join(HOME_H, '.agent-browser', 'vs-bp-pinned'));
   ok(gateOf(pin.pr) && gateOf(pin.pr.ok) && pin.pr.appliesFrom === B.PIN_APPLIES_FROM, 'the pin applied, and its answer names the measured moment');
   ok(gateOf(pin.chromeMid) && gateOf(pin.chromeBefore) && pin.chromeMid.pid === pin.chromeBefore.pid && pin.chromeMid.dir === pin.chromeBefore.dir,
     `right after the pin, with no command sent, the running chromium is UNTOUCHED (pid ${pin.chromeBefore && pin.chromeBefore.pid}, ephemeral dir)`);
@@ -894,28 +1109,41 @@ console.log('\nⓘ HOME 38 vs 39: the fifth variable launches where round 3 was 
     for (const k of drop) delete env[k];
     return env;
   };
-  const tabList = (env) => { register(env); const r = spawnSync('agent-browser', ['tab', 'list'], { env, encoding: 'utf8', timeout: 90000 }); look(env); return { status: r.status, out: (String(r.stdout || '') + String(r.stderr || '')).trim() }; };
-  const closeAll = (env) => spawnSync('agent-browser', ['close', '--all'], { env, encoding: 'utf8', timeout: 60000 });
+  // LAW 6 / LAW 4 (the review's must): every arm runs on a temp folder of ⓘ's OWN under HB — the bare arm's config names no
+  // profile, so its browser's user-data-dir is the CLI's ephemeral one, made in that folder: under the run's roots, where its
+  // SingletonLock names it. TMPDIR is no part of the socket path under test (SOCKET_DIR > $XDG_RUNTIME_DIR/agent-browser >
+  // $HOME/.agent-browser): the HOME lengths and the byte counts stay exactly as they were, and still no XDG_RUNTIME_DIR
+  const TMP_I = path.join(HB, 'ti'); fs.mkdirSync(TMP_I, { recursive: true, mode: 0o700 });
+  const tabList = async (env0) => { const env = { ...env0, TMPDIR: TMP_I }; register(env); const r = await drive('agent-browser', ['tab', 'list'], { env, ms: 90000 }); await look(env); return { status: r.status, out: (r.stdout + r.stderr).trim(), env }; };
+  // the driver's own close of an arm's session, with that session's own env — its idle bound too (a client whose bound differs
+  // restarts the daemon: src/browser-profiles.js, lane P verify r2 F2)
+  const closeAll = (env) => closeSession({ AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS), ...env, TMPDIR: TMP_I }, `ⓘ's session on the ${String(env.HOME || '').length}-byte HOME`);
   const r38 = mkR(H38).envFor({ browserKey: 'bk-e0e0e0b1', integrationOn: true });
   ok(r38.variant === 'D' && !r38.pairs.some((p) => p.startsWith('AGENT_BROWSER_SOCKET_DIR=')), 'a 38-char HOME gets four pairs — the CLI\'s own root fits at exactly 103 bytes');
   const e38 = envOf(H38, r38.pairs);
-  const t38 = tabList(e38);
+  const t38 = await tabList(e38);
   ok(t38.status === 0 && verdictOf(/\[t1\]/.test(t38.out)), `HOME 38: \`tab list\` launches and answers (${t38.out.split('\n').pop().slice(0, 50)})`);
-  closeAll(e38);
+  await closeAll(e38);
   const r39 = mkR(H39).envFor({ browserKey: 'bk-e0e0e0b2', integrationOn: true });
   const p39 = Object.fromEntries(r39.pairs.map((p) => [p.slice(0, p.indexOf('=')), p.slice(p.indexOf('=') + 1)]));
   ok(p39.AGENT_BROWSER_SOCKET_DIR === sdir && gateOf(r39.socket) && r39.socket.bytes === 104, `a 39-char HOME gets the FIFTH pair (the CLI's own root would be ${r39.socket && r39.socket.bytes} bytes)`);
   const e39 = envOf(H39, r39.pairs);
-  const t39 = tabList(e39);
+  const t39 = await tabList(e39);
   ok(t39.status === 0 && verdictOf(/\[t1\]/.test(t39.out)), `THE FIX: HOME 39 + AGENT_BROWSER_SOCKET_DIR — \`tab list\` launches and answers (${t39.out.split('\n').pop().slice(0, 50)})`);
-  let info = null; try { info = JSON.parse(String(spawnSync('agent-browser', ['session', 'info', '--json'], { env: e39, encoding: 'utf8', timeout: 30000 }).stdout || '')).data; } catch { }
+  let info = null; try { info = JSON.parse(String((await ab(t39.env, ['session', 'info', '--json'], 30000)).stdout || '')).data; } catch { }
   ok(!!info && info.active === true && verdictOf(String(info.socketDir).startsWith(sdir + '/')), `…and its live daemon's socket really sits under our directory (${info && info.socketDir})`);
-  closeAll(e39);
-  const pre = tabList(envOf(H39, r39.pairs, ['AGENT_BROWSER_SOCKET_DIR']));
+  await closeAll(e39);
+  const pre = await tabList(envOf(H39, r39.pairs, ['AGENT_BROWSER_SOCKET_DIR']));
   ok(gateOf(/is too long/.test(pre.out)) && verdictOf(/104 bytes \(max 103\)/.test(pre.out)), `PRE-FIX CONTROL: the same session WITHOUT the fifth variable is refused at its first command — "${pre.out.split('\n')[0].slice(0, 90)}" (round 3's regression)`);
-  const bare = tabList({ PATH: process.env.PATH, HOME: H39, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) });
+  const bare = await tabList({ PATH: process.env.PATH, HOME: H39, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) });
   ok(bare.status === 0 && verdictOf(/\[t1\]/.test(bare.out)), `BOUND: the bare CLI's \`default\` name still works at 39 (${bare.out.split('\n').pop().slice(0, 50)}) — the shape round 3 regressed from`);
-  closeAll({ PATH: process.env.PATH, HOME: H39 });
+  // …and its browser is NAMED (law 4): the SingletonLock of the CLI's ephemeral dir under ⓘ's own TMPDIR names it — a browser on a
+  // folder outside the run's roots would be named by nothing: NOT FORMED, a red
+  const bareDirs = [...register(bare.env).dirs].filter((d) => inside(d, TMP_I));
+  ok(bareDirs.length > 0, bareDirs.length
+    ? `…and the bare arm's browser is NAMED by the SingletonLock of its ephemeral dir under ⓘ's own TMPDIR (${bareDirs.map((d) => path.basename(d)).join(', ')})`
+    : `NOT FORMED: the bare arm's browser — no SingletonLock under ⓘ's own TMPDIR (${TMP_I} holds ${subdirs(TMP_I).map((d) => path.basename(d)).join(', ') || 'no folder'}) names it, and a folder outside the run's own is not looked at`);
+  await closeAll(bare.env);
 }
 
 // ═══ ⓕ THE REMOTE RUNG, DRIVEN THROUGH THE REAL COMPOSITION (r3) ═════════
@@ -948,13 +1176,14 @@ console.log('\nⓕ two remote-shaped sessions on a host whose config names a pro
   // each line's session = the env its agent-browser runs with (the pairs the line exports, over the line's own env):
   // registered before the line runs, looked at after it (the driver's answer for its daemon, the locks for its browser)
   const lineEnv = (pairs) => { const e = { PATH: process.env.PATH, HOME: HOME_F, TMPDIR: TMP_F }; for (const p of pairs) { const i = p.indexOf('='); e[p.slice(0, i)] = p.slice(i + 1); } return e; };
-  const runLine = (line, pairs) => { const own = lineEnv(pairs); register(own); const r = spawnSync('sh', ['-c', line], { env: { PATH: process.env.PATH, HOME: HOME_F, TMPDIR: TMP_F }, encoding: 'utf8', timeout: 120000 }); look(own); return { out: (String(r.stdout || '') + String(r.stderr || '')).trim(), status: r.status }; };
-  const closeAll = (pairs) => { const env = { PATH: process.env.PATH, HOME: HOME_F }; for (const p of pairs) { const i = p.indexOf('='); env[p.slice(0, i)] = p.slice(i + 1); } spawnSync('agent-browser', ['close', '--all'], { env, encoding: 'utf8', timeout: 60000 }); };
+  const runLine = async (line, pairs) => { const own = lineEnv(pairs); register(own); const r = await drive('sh', ['-c', line], { env: { PATH: process.env.PATH, HOME: HOME_F, TMPDIR: TMP_F }, ms: 120000 }); await look(own); return { out: (r.stdout + r.stderr).trim(), status: r.status }; };
+  // the driver's own close of a line's session, with the env its agent-browser ran with (the pairs the line exports, over its own env)
+  const closeAll = (pairs) => { const env = lineEnv(pairs); return closeSession(env, `ⓕ's session ${env.AGENT_BROWSER_SESSION || env.AGENT_BROWSER_NAMESPACE || '(default)'}`); };
   const KA = 'bk-f0f0f0a1', KB = 'bk-f0f0f0b2';
   const A = lineFor(KA, page('REMOTE-A')), Bl = lineFor(KB, page('REMOTE-B'));
   ok(A.variant === 'H' && gateOf(A.prelude.includes('AGENT_BROWSER_PROFILE=')) && verdictOf(/-name 'vs-bk-\*'/.test(A.line)), 'setup: the resolver answered H and the real composition carries the host-decision fragment');
   const OWNEDbefore = new Set(DIRS);
-  const ra = runLine(A.line, A.pairs), rbb = runLine(Bl.line, Bl.pairs);
+  const ra = await runLine(A.line, A.pairs), rbb = await runLine(Bl.line, Bl.pairs);
   ok(ra.status === 0 && verdictOf(/REMOTE-A/.test(ra.out)), `THE FIX: session A launches (${ra.out.split('\n').pop().slice(0, 80)})`);
   ok(rbb.status === 0 && gateOf(/REMOTE-B/.test(rbb.out)) && !/SingletonLock/.test(rbb.out), `THE FIX: session B launches TOO on the same profile-naming host (${rbb.out.split('\n').pop().slice(0, 80)})`);
   const newDirs = [...DIRS].filter((d) => !OWNEDbefore.has(d));   // the dirs whose SingletonLock first named a browser of these two lines
@@ -964,38 +1193,36 @@ console.log('\nⓕ two remote-shaped sessions on a host whose config names a pro
   ok(gateOf(fs.existsSync(path.join(scratch, 'vs-' + KA))) && verdictOf(fs.existsSync(path.join(scratch, 'vs-' + KB))), 'and the CLI created those directories itself (nothing of ours pre-created them)');
   const lockA = path.join(scratch, 'vs-' + KA, 'SingletonLock');
   ok(gateOf(fs.lstatSync(lockA).isSymbolicLink()) && !fs.existsSync(lockA), 'while a browser runs its SingletonLock is a DANGLING symlink — the shape the sweep tests with -L');
-  closeAll(A.pairs); closeAll(Bl.pairs);
+  await closeAll(A.pairs); await closeAll(Bl.pairs);
   // PRE-FIX CONTROL — round 2's line: the same composition with no fragment
   const A0 = lineFor('bk-f0f0f0c3', page('R2-A'), { fragment: false }), B0 = lineFor('bk-f0f0f0d4', page('R2-B'), { fragment: false });
   ok(!A0.line.includes('AGENT_BROWSER_PROFILE') && verdictOf(A0.line.includes('AGENT_BROWSER_NAMESPACE=')), 'PRE-FIX CONTROL: round 2\'s line — the three names, no host decision');
-  const c1 = runLine(A0.line, A0.pairs), c2 = runLine(B0.line, B0.pairs);
+  const c1 = await runLine(A0.line, A0.pairs), c2 = await runLine(B0.line, B0.pairs);
   ok(c1.status === 0 && verdictOf(/R2-A/.test(c1.out)), `PRE-FIX CONTROL: the first session launches (${c1.out.split('\n').pop().slice(0, 60)})`);
   ok(c2.status !== 0 && verdictOf(/SingletonLock|ProcessSingleton|exited early/.test(c2.out)),
     `PRE-FIX CONTROL: the SECOND fails to launch — ${(c2.out.match(/SingletonLock[^\n]{0,60}|ProcessSingleton[^\n]{0,40}/) || ['<no singleton error>'])[0]}`);
-  closeAll(A0.pairs); closeAll(B0.pairs);
+  await closeAll(A0.pairs); await closeAll(B0.pairs);
   // TODAY'S SHAPE — no VibeSpace env at all: both launch in one shared daemon
   const today = (t) => runLine(`cd ${shq(PROJ_F)}; exec env ${shq('AGENT_BROWSER_NAMESPACE=vs-ctl2-' + TAG)} ${shq('AGENT_BROWSER_IDLE_TIMEOUT_MS=' + B.DEFAULT_IDLE_TIMEOUT_MS)} agent-browser open ${shq(page(t))}`,
     ['AGENT_BROWSER_NAMESPACE=vs-ctl2-' + TAG, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=' + B.DEFAULT_IDLE_TIMEOUT_MS]);
-  const t1 = today('TODAY-1'), t2 = today('TODAY-2');
+  const t1 = await today('TODAY-1'), t2 = await today('TODAY-2');
   ok(t1.status === 0 && t2.status === 0, 'BOUND (today): with no per-session names both invocations succeed — the shared daemon, the shape round 2 regressed from');
-  closeAll(['AGENT_BROWSER_NAMESPACE=vs-ctl2-' + TAG]);
+  await closeAll(['AGENT_BROWSER_NAMESPACE=vs-ctl2-' + TAG, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=' + B.DEFAULT_IDLE_TIMEOUT_MS]);   // the session's own env, its idle bound too (a client whose bound differs restarts the daemon)
   // BOUND — a host that names NO profile: the fragment exports nothing, both launch ephemeral
   hostCfg({ args: '--no-sandbox', headed: false });
   const N1 = lineFor('bk-f0f0f0e5', page('NOPROF-1')), N2 = lineFor('bk-f0f0f0e6', page('NOPROF-2'));
   const ownedN = new Set(DIRS);
-  const n1 = runLine(N1.line, N1.pairs), n2 = runLine(N2.line, N2.pairs);
+  const n1 = await runLine(N1.line, N1.pairs), n2 = await runLine(N2.line, N2.pairs);
   const ephemeral = [...DIRS].filter((d) => !ownedN.has(d));
   ok(n1.status === 0 && n2.status === 0, `BOUND (no profile named): both browsers launch (${n1.out.split('\n').pop().slice(0, 40)} · ${n2.out.split('\n').pop().slice(0, 40)})`);
-  // the dirs are seen only where the run may look: under the TMPDIR it handed the CLI (measured), or a per-key folder under the
-  // fixture HOME (the regression this bound guards) — neither ⇒ the driver did not honour TMPDIR, and the dirs are given up by name
-  const inTmp = ephemeral.filter((d) => inside(d, TMP_F)), perKey = ephemeral.filter((d) => d.startsWith(scratch));
-  if (inTmp.length || perKey.length) {
-    ok(ephemeral.length === 2 && verdictOf(ephemeral.every((d) => !d.startsWith(scratch))),
-      `BOUND (no profile named): the fragment exports nothing and both browsers launch on the CLI's own ephemeral dirs, made under the TMPDIR the run handed it (${ephemeral.map((d) => path.relative(HB, d).slice(0, 32)).join(', ')})`);
-  } else {
-    givenUp(`ⓕ BOUND (no profile named) — «two ephemeral dirs» and «neither under ~/.vibespace/browser-profiles»: the driver did not make its ephemeral dirs under the TMPDIR the run handed it (${TMP_F} holds ${subdirs(TMP_F).map((d) => path.basename(d)).join(', ') || 'no folder'}), and a folder outside the run's own is not looked at`);
-  }
-  closeAll(N1.pairs); closeAll(N2.pairs);
+  // the dirs are seen only where the run may look: under the TMPDIR it handed the CLI, or a per-key folder under the fixture HOME
+  // (the regression this bound guards) — the parent's ONE assert, unconditional (主开发 r8629): dirs the run cannot see are NOT
+  // FORMED, a red, never a skip
+  const inTmp = ephemeral.filter((d) => inside(d, TMP_F));
+  ok(ephemeral.length === 2 && verdictOf(ephemeral.every((d) => !d.startsWith(scratch))), ephemeral.length
+    ? `BOUND (no profile named): the fragment exports nothing and both browsers launch on the CLI's own ephemeral dirs (${ephemeral.length}, ${inTmp.length} of them under the TMPDIR the run handed it: ${ephemeral.map((d) => path.relative(HB, d).slice(0, 32)).join(', ')})`
+    : `NOT FORMED: BOUND (no profile named) — «two ephemeral dirs» and «neither under ~/.vibespace/browser-profiles»: no SingletonLock under the TMPDIR the run handed the driver (${TMP_F} holds ${subdirs(TMP_F).map((d) => path.basename(d)).join(', ') || 'no folder'}) or a per-key folder names a browser of these two lines — a folder outside the run's own is not looked at`);
+  await closeAll(N1.pairs); await closeAll(N2.pairs);
 }
 
 // ═══ ⓓ THE SUITE REAPS WHAT IT STARTED (r2) ════════════════════════════════
@@ -1004,22 +1231,52 @@ console.log('\nⓕ two remote-shaped sessions on a host whose config names a pro
 // the CONSEQUENCE, with the retired rule beside it as a live control — so the
 // day the cmdline test alone would suffice, the positive control goes red and
 // says so rather than quietly passing. (r8251 (B): the processes are the ones the
-// run's own records name — never a walk; the control reads ONE named daemon's cmdline.)
+// run's own records name — never a walk; the control reads each named daemon's own cmdline; the idle bound is seen on a
+// daemon's own end — r8629.)
 console.log('\nⓓ ownership: this suite reaps every process it started');
 {
-  lookAll();   // every session the run handed the driver: the daemon the driver names now, every lock under the run's folders
+  // THE IDLE BOUND, SEEN ON A DAEMON's OWN END (the review's flag on ⓓ; 主开发 r8629 — the environment of no process is read, a named
+  // one's neither): a daemon the driver names for a session the run hands a SHORT bound, then left alone — no command, no signal —
+  // ENDS BY ITSELF, seen by its identity alone. With the assert below it (every daemon the driver named was named for an environment
+  // handing it a positive bound: the variable this one honoured), a missed reap expires instead of living for ever.
+  const HOME_Q = path.join(HB, 'q');
+  fs.mkdirSync(path.join(HOME_Q, '.agent-browser'), { recursive: true });
+  fs.writeFileSync(path.join(HOME_Q, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox'), headed: false }));
+  const IDLE_Q = 5000;
+  const envQ = { PATH: process.env.PATH, HOME: HOME_Q, TMPDIR: TMP_OWN, ...LANG_SET, AGENT_BROWSER_SESSION: `vs-idle-${TAG}`, AGENT_BROWSER_NAMESPACE: `vs-idle-${TAG}`, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(IDLE_Q) };
+  const oq = await open(envQ, page(`IDLE${TAG}`));
+  const dq = register(envQ).daemon, t0 = Date.now();
+  const stood = !!dq && PI.aliveIdentity(dq) === true;
+  let endedMs = null;
+  while (stood && Date.now() - t0 < IDLE_Q + 30000) { await sleep(250); if (PI.aliveIdentity(dq) === false) { endedMs = Date.now() - t0; break; } }
+  if (ok(oq.status === 0 && stood, oq.status === 0 && stood
+    ? `setup: the idle probe's daemon is named by the driver's own answer (pid ${dq.pid}) and stands after its last command`
+    : `NOT FORMED: the idle probe — ${oq.status !== 0 ? `its open exited ${oq.status} (${String(oq.stderr || '').trim().split('\n').pop().slice(0, 120)})` : 'the driver named no standing daemon for it'}: the bound cannot be seen`)) {
+    ok(endedMs !== null && endedMs >= IDLE_Q / 2,
+      `THE BOUND IS THE DAEMON's OWN: handed AGENT_BROWSER_IDLE_TIMEOUT_MS=${IDLE_Q} and left alone, the daemon ENDED BY ITSELF ${endedMs === null ? `— NOT within ${(IDLE_Q + 30000) / 1000} s` : `${(endedMs / 1000).toFixed(1)} s after its last command`} (its identity read; nothing signalled, nothing asked)`);
+  }
+
+  await lookAll();   // every session the run handed the driver: the daemon the driver names now, every lock under the run's folders
   const before = [...NAMED.values()].filter(alive);
   ok(before.length > 0, `POSITIVE CONTROL: ${before.length} process(es) the run's records name are alive to reap (a zero here would make the assert below vacuous)`);
-  // NEGATIVE CONTROL (r8251 (B) 3): a daemon the DRIVER itself names (`session info --json` pid) whose command line is the
-  // bare binary — ONE read of that named pid's cmdline, between two checks of its identity
-  const dm = before.find((r) => r.as === 'daemon' && r.tagged) || before.find((r) => r.as === 'daemon');
-  let cl = null;
-  if (dm && alive(dm)) { try { cl = fs.readFileSync(`/proc/${dm.id.pid}/cmdline`, 'utf8').split('\0').join(' ').trim(); } catch { cl = null; } if (!alive(dm)) cl = null; }
-  ok(cl !== null && !cmdlineOurs(cl),
-    `NEGATIVE CONTROL: a daemon the driver itself names (${dm ? `pid ${dm.id.pid}, ${dm.by}` : 'none named'}) is INVISIBLE to round 1's cmdline-only rule — `
-    + `its cmdline is "${(cl || '').slice(-46)}" and its names live only in the environment the run handed it`);
-  // Every daemon we start carries a bound, so even a reap we never reach expires — read off the env objects the run handed
-  // the driver (r8251 (B) 3: no process's environment is read)
+  // NEGATIVE CONTROL (r8251 (B) 3; the parent's «of ours, the ones INVISIBLE to the cmdline rule», over the NAMED daemons — r8629):
+  // every daemon the driver names that still stands has its own cmdline read, between two checks of its identity; round 1's rule is
+  // blind to each whose line is the bare binary
+  const daemonsUp = before.filter((r) => r.as === 'daemon');
+  const blind = [];
+  for (const r of daemonsUp) {
+    let cl = null; try { cl = fs.readFileSync(`/proc/${r.id.pid}/cmdline`, 'utf8').split('\0').join(' ').trim(); } catch { cl = null; }
+    if (cl !== null && alive(r) && !cmdlineOurs(cl)) blind.push({ r, cl });
+  }
+  ok(blind.length > 0,
+    `NEGATIVE CONTROL: ${blind.length} of the ${daemonsUp.length} standing daemon(s) the driver itself names are INVISIBLE to round 1's cmdline-only rule — `
+    + `${blind.length ? `e.g. pid ${blind[0].r.id.pid} (${blind[0].r.by}), whose cmdline is "${blind[0].cl.slice(-46)}"` : 'none'}: their names live only in the environment the run handed them`);
+  // Every daemon we start carries a bound — read off the environment each daemon was NAMED for, and every environment the run handed
+  // the driver (r8251 (B) 3: no process's environment is read); the probe above shows the bound is the daemon's own
+  const daemonsNamed = [...NAMED.values()].filter((r) => r.as === 'daemon');
+  const unbound = daemonsNamed.filter((r) => !(Number(r.idle) > 0));
+  ok(daemonsNamed.length > 0 && unbound.length === 0,
+    `every daemon the driver named (${daemonsNamed.length}) was named for an environment handing it a POSITIVE AGENT_BROWSER_IDLE_TIMEOUT_MS (${unbound.length} without one${unbound.length ? ': ' + unbound.map((r) => `pid ${r.id.pid} (${r.by})`).join(', ') : ''})`);
   const handed = [...SESSIONS.values()].flatMap((s) => s.envs.map((e) => ({ s, e })));
   const noBound = handed.filter(({ e }) => !(Number(e.AGENT_BROWSER_IDLE_TIMEOUT_MS) > 0));
   ok(handed.length > 0 && noBound.length === 0,
@@ -1029,11 +1286,11 @@ console.log('\nⓓ ownership: this suite reaps every process it started');
   const nsBefore = strayNamespaceDirs();
   ok(nsBefore.length > 0, `POSITIVE CONTROL: ${nsBefore.length} socket-dir entr(ies) of ours exist to sweep, ${nsBefore.filter((f) => f.includes('/namespaces/')).length} of them under namespaces/ (round 1 read only the top level)`);
 
-  const killed = reap();
+  const end = await endRun();
   let left = [];
   for (let i = 0; i < 6; i++) { await sleep(500); left = [...NAMED.values()].filter(standing); if (!left.length) break; }
   ok(left.length === 0,
-    `after the reap, NO process a record of the run named survives — the daemons the driver named, the browsers their locks named, the processes a browser listed, ⓒ's wrappers (killed ${killed}${left.length ? '; survivors ' + left.map((r) => `${r.id.pid} (${r.as}, named by ${r.by})`).join(', ') : ''})`);
+    `after the end, NO process a record of the run named survives — the daemons the driver named, the browsers their locks named, the processes a browser listed, ⓒ's wrappers, their children and dtach masters, the run's own spawns (${end.n} standing at the end's start: ${end.closed} session(s) closed by the driver's own close, ${end.signalled} signal(s) after it${left.length ? '; survivors ' + left.map((r) => `${r.id.pid} (${r.as}, named by ${r.by})`).join(', ') : ''})`);
   const nsLeft = strayNamespaceDirs();
   ok(nsLeft.length === 0, `and no socket-dir entry of ours survives either (${nsLeft.length ? nsLeft.join(', ') : 'none'})`);
 }
@@ -1050,14 +1307,21 @@ WATCHDOG.clear();
 console.log('\nⓙ the patched copies never touch the tree');
 for (const r of copiesCensus(MUTBR.files, MUTBR.dir, REPO_DIR, { minCopies: 2 })) ok(verdictOf(r.pass), 'ⓙ ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 
-// ── THE END LINE (主开发 r8251 (B) 8): how many processes a record of the run named — the daemons the driver named, the
-// browsers their SingletonLocks named, the processes a browser listed of itself, ⓒ's wrappers and their children, the run's
-// own spawns — and how many still answer with the same start after the final reap: any is the suite's own red, each listed
-// with the record that named it.
-const finalN = reap();
+// ── THE END LINE (主开发 r8251 (B) 8; the review's should on law 4): how many processes a record of the run named — the daemons the
+// driver named, the browsers their SingletonLocks named, the processes a browser listed of itself, ⓒ's wrappers, their children and
+// their dtach masters, the run's own spawns — and how many still answer with the same start after the end (the driver's own close
+// first, then the signals): any is the suite's own red, each listed with the record that named it. N above nought is the line's own
+// positive control; a live browser whose own list could not be read is NOT FORMED (what it started is named by nothing). On every
+// other road (the exit, the watchdog, a signal) the end at exit says the same line.
+const fin = await endRun();
 let standingAfter = [];
 for (let i = 0; i < 12; i++) { standingAfter = [...NAMED.values()].filter(standing); if (!standingAfter.length) break; await sleep(250); }
-console.log(`\n  · reaped ${finalN} further process(es) this suite named`);
+console.log(`\n  · reaped ${fin.n} further process(es) this suite named (${fin.closed} session(s) by the driver's own close, ${fin.signalled} signal(s) after it)`);
 console.log(`  · the run named ${NAMED.size}; standing after its end: ${standingAfter.length}`);
+END_SAID = true;
+ok(NAMED.size > 0, `POSITIVE CONTROL of the end line: the run named ${NAMED.size} process(es) — a nought would make «standing after its end: 0» say nothing`);
+ok(UNLISTED.size === 0, UNLISTED.size
+  ? `NOT FORMED: ${UNLISTED.size} live browser(s) did not list their own processes when asked, so what each started is named by nothing — ${[...UNLISTED.values()].slice(0, 4).join(' · ').slice(0, 600)}`
+  : 'every live browser the run named listed its own processes before it went (what each started was named)');
 ok(standingAfter.length === 0, `nothing the run named stands after its end${standingAfter.length ? ' — ' + standingAfter.map((r) => `pid ${r.id.pid} (${r.as}, named by ${r.by})`).join('; ') : ''}`);
 done();

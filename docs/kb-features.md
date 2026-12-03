@@ -1725,10 +1725,14 @@ control that deletes a live profile, and §⑯ the modes) and
 WITH a pre-fix control that reproduces the takeover, the k=1/4/12 envelope, an
 end-to-end leg that boots an isolated worktree server, creates two real sessions
 and has each session print the four variables in its own terminal (B-1279, 主开发
-r8271: the suite walks no process table and opens nothing of a process it did not
-make — its own spawns by their handles, the driver's own answer and Chromium's
-lock under the run's root, each with its start read once and compared at every
-look; it ends with «the run named N; standing after its end: M»), §ⓔ the project fence
+r8271 / r8629: the suite walks no process table and opens nothing of a process it did
+not make — its own spawns by their handles, the driver's own answer, Chromium's lock
+under the run's root and each browser's own list of its processes, ⓒ's wrapper
+records and each session's dtach master as its wrapper's parent, each with its start
+read once and compared at every look; the k envelope's RSS, PSS, open files and
+inotify instances come from those named processes' own files, and a measure it cannot
+form is NOT FORMED, a red; it ends with the driver's own close first and says «the run
+named N; standing after its end: M»), §ⓔ the project fence
 end to end — today's arm refused, the product's arm refused, round 2's resolver
 `✓` — and §ⓕ the remote composition on a profile-naming host: two sessions both
 launch on host-chosen per-key dirs, round 2's line reproduces the SingletonLock

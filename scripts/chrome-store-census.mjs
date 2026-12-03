@@ -298,8 +298,7 @@ export const HOME_ROWS = Object.freeze({
   'scripts/test-browser-resources.mjs': { sites: [
     "const mkR = (home) => BE.create({ dataDir: path.join(ROOT, 'data-i-' + home.length), homeDir: home, env: {}, socketDirBase: base, log: { warn() { }, log() { } }",
     "const env = { PATH: process.env.PATH, HOME: home, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) };",
-    "const bare = tabList({ PATH: process.env.PATH, HOME: H39, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) });",
-    "closeAll({ PATH: process.env.PATH, HOME: H39 });",
+    "const bare = await tabList({ PATH: process.env.PATH, HOME: H39, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) });",
   ], why: 'ⓘ\'s two homes of 38 and 39 bytes: their config.json is written through driverArgs in ONE loop over both (a loop name the census does not tie to them: the pin)', pin: /for \(const h of \[H38, H39\]\) \{ fs\.mkdirSync\(path\.join\(h, '\.agent-browser'\), \{ recursive: true \}\); fs\.writeFileSync\(path\.join\(h, '\.agent-browser', 'config\.json'\), JSON\.stringify\(\{ args: driverArgs\(/ },
   'scripts/test-browser-stderr-pipe-real.mjs': { sites: [
     "const e = { __bin: extra.__bin || AB, PATH: process.env.PATH, HOME, TMPDIR: path.join(S, 'tmp'), XDG_RUNTIME_DIR: XDG, LANG: 'C.UTF-8', AGENT_BROWSER_SESSION: n",
