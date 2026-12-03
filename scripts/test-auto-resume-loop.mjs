@@ -158,7 +158,10 @@ function mkWorld({ dir = null, healthy = true, ignoreWorkedFlag = false, arModul
   const SID = 'sess-4-1788764794641', CID = 'cid-4';
   const session = { backend: 'claude', mode: 'chat', host: null, _webuiId: SID, claudeSessionId: CID, _accountId: P, _autoResume: true, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), pty: { write() { } }, name: 'work' };
   sessions.set(SID, session);
-  am.ensureSessionPoolLink(P, SID, LINK);
+  // the hub SPAWNED this conversation, as its own start records it (src/accounts.js, why 'spawn'): its whole past is seen here, so the five-hour
+  // law (主开发 r8681) places what it states — without the row it is a conversation adopted after a restart, whose windows the law holds
+  // («nothing known after a start of the hub», 主开发 r8813: §4g's forty readings bought nought in either world)
+  am.ensureSessionPoolLink(P, SID, LINK, { why: 'spawn' });
   obs.set(CID, { orgUuid: 'org-fish', acct: FISH, known: true, ts: Date.now() });
 
   const w = {
