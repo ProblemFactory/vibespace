@@ -401,14 +401,31 @@ try {
   // (i) every reading row against every kind — what the driver RETURNS, printed whole (the marks shown as ‹mark›)
   const ROWS6 = [['read'], ['get', 'text', 'body'], ['get', 'html', 'body'], ...R6.flatMap((nd) => [['get', 'text', nd.sel], ['get', 'html', nd.sel], ['get', 'attr', nd.sel, 'value']]),
     ['get', 'text', '#rs'], ['get', 'html', '#rs'], ['get', 'attr', '#rs', 'value'], ['get', 'text', '#rl'], ['get', 'html', '#rl']];
+  // r8518 — JUDGED: «get attr … value» and «get html» are refused by the table (R1, R2); what crosses of «read» and «get text» carries no
+  // FORM FIELD's value — a text box, a masked box, a text area, mirrored or not (R3: a rich editor's text is page text to them)
+  const FORM6 = R6.filter((nd) => !/^#re/.test(nd.sel)), judged6 = [];
   for (const argv of ROWS6) {
     const r = await ab(argv), out = String(r.out || r.err || '').trim();
     const carried = R6.filter((nd) => nd.mark.split('\n').some((m) => out.includes(m))).map((nd) => nd.kind);
-    console.log(`  · ⑥ MEASURE \`${argv.join(' ')}\`: ${carried.length ? `CARRIES ${carried.join('; ')}` : 'carries no mark'}${/\bselected\b/.test(out) ? ' · says «selected»' : ''} — WHOLE «${show6(out).slice(0, 1600)}»`);
+    const v = PV.peerVerdict(argv), pr = v.ok ? PV.peerReply(argv, r.out) : null, crossing = pr && pr.ok ? String(pr.out) : '';
+    const formCrossed = FORM6.filter((nd) => nd.mark.split('\n').some((m) => crossing.includes(m))).map((nd) => nd.kind);
+    const want = (argv[1] === 'html') ? !v.ok && v.why === PV.HTML_WHY : (argv[1] === 'attr' && /^value$/i.test(argv[3] || '')) ? !v.ok && v.why === PV.FIELD_WHY : v.ok && pr && pr.ok && !formCrossed.length;
+    if (!want) judged6.push(`${argv.join(' ')}: ${!v.ok ? `refused (${v.why})` : pr && !pr.ok ? `crosses nothing (${pr.code})` : `crosses ${formCrossed.join(', ') || 'what it should not'}`}`);
+    console.log(`  · ⑥ MEASURE \`${argv.join(' ')}\`: the driver's reply ${carried.length ? `CARRIES ${carried.join('; ')}` : 'carries no mark'}${/\bselected\b/.test(out) ? ' · says «selected»' : ''}; the table ${v.ok ? `admits it; what crosses carries ${formCrossed.length ? `a FORM FIELD's value: ${formCrossed.join(', ')}` : 'no form field\'s value'}` : `refuses it (${v.why.slice(0, 60)}…)`} — WHOLE «${show6(out).slice(0, 1600)}»`);
   }
+  ok(judged6.length === 0, `⑥ JUDGED (主开发 r8518): «get attr … value» and «get html» are refused by name; what crosses of «read» and «get text» carries no form field's value, mirrored or not (a rich editor's text is page text to them) — ${ROWS6.length} rows`, judged6);
   // (ii) the typed list in the text area, (iii) the list box, (iv) the long text — their tree lines printed UNTRIMMED (each line as JSON)
+  const tree6 = [];
   for (const f of [['snapshot'], ['snapshot', '-i']]) {
     const r = await ab(f), listing = String((r.json && r.json.data && r.json.data.snapshot) || '');
+    // r8518 — JUDGED: what crosses of the tree carries no mark of any node (the typed list, the long text, both editable regions, the
+    // mirrored boxes), no list's «selected» and no cut name — or the tree is refused BY NAME (a line it cannot place: the plain form)
+    const pr6 = PV.peerReply(f, r.out), cross6 = pr6.ok ? String(pr6.out) : '';
+    const leak6 = R6.filter((nd) => nd.mark.split('\n').some((m) => cross6.includes(m)) || (nd.sel === '#re3' && cross6.includes(`lmark${T6}`))).map((nd) => nd.kind);
+    if (pr6.ok && (leak6.length || /\bselected\b/.test(cross6))) tree6.push(`${f.join(' ')}: ${[...leak6, ...(/\bselected\b/.test(cross6) ? ['a list\'s choice'] : [])].join(', ')}`);
+    if (!pr6.ok && pr6.code !== 'tree_unreadable') tree6.push(`${f.join(' ')}: refused as ${pr6.code}`);
+    if (!pr6.ok && f.includes('-i')) tree6.push(`${f.join(' ')}: the interactive form crosses nothing (${pr6.why})`);
+    console.log(`  · ⑥ CROSSES \`${f.join(' ')}\` (peerReply): ${pr6.ok ? `${leak6.length ? `LEAKS ${leak6.join('; ')}` : 'no mark of any node'}${/\bselected\b/.test(cross6) ? ' · a list\'s «selected»' : ''}` : `NOTHING — refused by name (${pr6.code}: ${pr6.why})`}`);
     const ls = listing.split('\n'), at = ls.findIndex((l) => l.includes('"Notes"'));
     const near = at < 0 ? [] : ls.slice(at, at + 8);
     console.log(`  · ⑥ MEASURE \`${f.join(' ')}\` — the text area holding a typed list, its lines UNTRIMMED: ${near.map((l) => JSON.stringify(show6(l))).join(' | ') || 'its line is not in the listing'}`);
@@ -421,6 +438,7 @@ try {
     const longRefs = Object.entries(refs).filter(([, x]) => x && typeof x.name === 'string' && x.name.includes(`lmark${T6}`)).map(([k, x]) => `${k} ${x.role} ${x.name.length} characters`);
     console.log(`  · ⑥ MEASURE \`${f.join(' ')}\` — the long text in the refs table: ${longRefs.join('; ') || 'in no refs name'}`);
   }
+  ok(tree6.length === 0, '⑥ JUDGED: what crosses of the reads page\'s tree carries no mark of any node — a typed list, a long text\'s cut name, both editable regions, the mirrored boxes — and no list\'s choice; the plain form, where a typed list\'s line cannot be placed, is refused by name (tree_unreadable), the interactive form crosses', tree6);
 
   // ── ② CHROME's OWN SAVED-LOGIN AUTOFILL (r6919 (b): the scratch profile's OWN «Login Data» only) ──
   console.log('② Chrome\'s own saved-login autofill on the keeper\'s launch');
