@@ -30,8 +30,11 @@
 //      a catch that swallows: the mark stands for good): (a) the socket file
 //      gone at the timer; (b) the local road's spawn THROWS (a placed fault at the attach's start, agentEnv); (c) the device road's OWN
 //      local fallback fails to start (the device refuses the open, its fallback's start throws — attachToDtach's onNotStarted). Each
-//      run is WALKED for real from its first try to its stop by name (the ladder's own 1–5 s steps run ×50 for the leg, restored
-//      after — the clock-scale fixture's way), never reaching «gone»: no rung is asked for a start that never began.
+//      run is WALKED for real from its first try to its stop by name, never reaching «gone»: no rung is asked for a start that never
+//      began. 主开发 r8251: the ladder's own re-attach steps are HELD (never armed) and the leg fires each one itself, only after its
+//      way's fault is planted, waiting on the fault's own fact; the red is read after EXACTLY ONE fired step (not counted, no next step
+//      scheduled). A CONTROL places the old race by a hold between the count and the plant (a step fired first): the red copy then
+//      reads tries 2 — what the divided clock (×1/50, a 20 ms first step) let a loaded box do at b9537e8a9.
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,11 +77,26 @@ const noSignal = require(MUT.write(SSF, editAnchor(SSX, ' && c !== -1 && !(ev &&
 const noCountTimer = require(MUT.write(SSF, editAnchor(SSX, '{ try { attachToDtach(id, session.socketPath, session, { repaint: true, onNotStarted: notStarted }); began = true; } catch { } }', '{ try { attachToDtach(id, session.socketPath, session, { repaint: true, onNotStarted: notStarted }); began = true; } catch { began = true; } }', SSF), 'catch-not-counted'));
 const noCountGone = require(MUT.write(SSF, editAnchor(SSX, '        if (!began) notStarted();\n', '        if (!began) return;   // the release\'s silent return\n', SSF), 'gone-not-counted'));
 const noCountFallback = require(MUT.write(SSF, editAnchor(SSX, "try { localAttach(); } catch (e2) { if (typeof onNotStarted !== 'function') throw e2; console.warn(`[device] ${id}: the local pty fallback could not start (${e2.message})`); onNotStarted(e2); }", 'try { localAttach(); } catch (e2) { }', SSF), 'fallback-not-counted'));
-/** the ladder's OWN steps (1–5 s, whole seconds) ×50 for a leg — the clock-scale fixture's way, in process; restored after */
-const ladderClock = async (fn) => {
-  const real = globalThis.setTimeout;
-  globalThis.setTimeout = (f, ms, ...a) => real(f, Number.isInteger(ms) && ms >= 1000 && ms <= 5000 && ms % 1000 === 0 ? ms / 50 : ms, ...a);
-  try { return await fn(); } finally { globalThis.setTimeout = real; }
+/** 主开发 r8251: the ladder's OWN re-attach steps HELD, never armed — the leg fires each one itself (steps.fire()), so NO STEP CAN
+ *  FIRE BEFORE THE LEG HAS PLANTED ITS FAULT. A step is known by its own callback (the re-attach that hands onNotStarted); every
+ *  other whole-second timer of 1–5 s keeps the clock-scale fixture's way (×1/50), as before. Restored after. (Divided, the first
+ *  step ran 20 ms after the run's first try by the wall clock, and a loaded box let it fire before the plant: a road with no fault
+ *  ran and its end was counted — tries 2 where the red wants 1, 7 where the cure wants 6; tree:test-reattach-ladder at b9537e8a9.) */
+const LADDER_STEP = 'onNotStarted: notStarted';
+const heldLadder = async (fn) => {
+  const real = globalThis.setTimeout, held = [];
+  globalThis.setTimeout = (f, ms, ...a) => {
+    const whole = Number.isInteger(ms) && ms >= 1000 && ms <= 5000 && ms % 1000 === 0;
+    if (whole && typeof f === 'function' && String(f).includes(LADDER_STEP)) { held.push({ f, a, ms, fired: false }); return { ref() { return this; }, unref() { return this; }, hasRef: () => false }; }
+    return real(f, whole ? ms / 50 : ms, ...a);
+  };
+  const steps = {
+    pending: () => held.filter((h) => !h.fired).length,
+    fired: () => held.filter((h) => h.fired).length,
+    /** fire the oldest held step NOW (its callback runs in this call), then six turns; false when none is held */
+    fire: async () => { const h = held.find((x) => !x.fired); if (!h) return false; h.fired = true; h.f(...h.a); await turns(6); return true; },
+  };
+  try { return await fn(steps); } finally { globalThis.setTimeout = real; }
 };
 const PD = require(path.join(REPO, 'src/pty-duck.js'));
 /** an attach-shaped duck the leg drives itself (no device, no process): its own bytes, then its own end */
@@ -275,6 +293,9 @@ for (const [label, extra, endEv, redMod, redLabel] of [
 }
 
 console.log('§8 (r6587 (2) / r6660) A RE-ATTACH THAT COULD NOT START — its three ways, each counted once, each run walked for real to its stop by name');
+// 主开发 r8251: each step of the ladder is HELD and fired by the leg, only after the way's fault is planted; the fault's own fact
+// (the placed start thrown, or the step's callback itself for the missing socket file) is what each step waits on
+const FAULT_SEEN = (W, k) => (W.ctl.failStart ? W.ctl.failedStarts >= k : true);
 for (const [way, setup, redMod] of [
   ['(a) its socket file GONE when the timer fires', (W) => { W.ctl.useDevice = false; fs.rmSync(W.sock, { force: true }); }, noCountGone],
   ['(b) the local road\'s spawn THROWS (a placed fault at the attach\'s start)', (W) => { W.ctl.useDevice = false; W.ctl.failStart = true; }, noCountTimer],
@@ -282,23 +303,48 @@ for (const [way, setup, redMod] of [
 ]) {
   for (const [mod, want] of [[realSS, true], [redMod, false]]) {
     const W = await world(mod, { script: ['error'], verdict: true });
-    await ladderClock(async () => {
+    let held = null;
+    await heldLadder(async (steps) => {
       const d = duckOf();
       W.eng.setupSessionPty(W.session, W.id, d);
       d.say(REFUSAL); d.end({ exitCode: 1 });   // the run's FIRST try: an attach refused (its master owned: never gone)
-      await settled(W, () => W.judged.length === 1 && W.session._reattachAttempts === 1);
-      setup(W);
-      if (want) await until(() => !!(W.session._ladder && W.session._ladder.stopped), 3000);
-      else await sleep(400);   // the cure's whole walk takes ~300 ms on this clock: an absence (the red's stuck mark) is read after it
+      await settled(W, () => W.judged.length === 1 && W.session._reattachAttempts === 1 && steps.pending() === 1);   // counted, its next step HELD
+      held = steps.pending();
+      setup(W);   // the fault, planted while the step is held: no step has fired yet
+      if (want) {   // the cure: fire each step and wait on its fault's fact, until the stop — bounded at six steps
+        for (let k = 1; k <= 6 && !(W.session._ladder && W.session._ladder.stopped); k++) { if (!(await steps.fire())) break; await settled(W, () => FAULT_SEEN(W, k)); }
+      } else {   // the red: EXACTLY ONE step fired, read once its fault's fact is in (never after a sleep)
+        await steps.fire(); await settled(W, () => FAULT_SEEN(W, 1));
+      }
+      W.pendingAfter = steps.pending(); W.firedSteps = steps.fired();
     });
     const L = W.session._ladder, r = W.send(W.id, 'anyone there');
     const starts = W.ctl.failStart ? W.ctl.failedStarts : null;
-    if (want) ok(`${way}: each failed start is ONE failed attach of the run (${starts === null ? 'its socket file absent at every step' : starts + ' starts thrown'}; tries ${W.session._reattachAttempts}), the run walked to its STOP by name («${L && L.stopped}»), NEVER «gone» (no rung asked for a start that never began: ${W.judged.length} asked, ${W.exited().length} exited), and a send says why`,
-      !!L && /could not start/.test(L.stopped || '') && W.session._reattachAttempts === 6 && (starts === null || starts === 5) && W.judged.length === 1 && W.exited().length === 0 && W.kept.length === 0 && r.code === 'attach_failed', { tries: W.session._reattachAttempts, starts, ladder: L, r });
-    else ok(`RED CONTROL (${mod === noCountGone ? 'the release\'s silent return at a missing socket file' : mod === noCountTimer ? 'the timer\'s catch that does not count' : 'the device fallback\'s catch that does not count'}) — ${way}: the failed start is NOT counted (tries ${W.session._reattachAttempts}) and the mark STANDS for good: no stop, a send is answered «${r.code}»`,
-      !!L && !L.stopped && W.session._reattachAttempts === 1 && r.code === 'reconnecting', { tries: W.session._reattachAttempts, ladder: L, r });
+    if (want) ok(`${way}: each failed start is ONE failed attach of the run (${starts === null ? 'its socket file absent at every step' : starts + ' starts thrown'}; tries ${W.session._reattachAttempts}; ${W.firedSteps} steps fired by the leg, the first held at the plant ${held}), the run walked to its STOP by name («${L && L.stopped}»), NEVER «gone» (no rung asked for a start that never began: ${W.judged.length} asked, ${W.exited().length} exited), and a send says why`,
+      !!L && /could not start/.test(L.stopped || '') && W.session._reattachAttempts === 6 && W.firedSteps === 5 && held === 1 && (starts === null || starts === 5) && W.judged.length === 1 && W.exited().length === 0 && W.kept.length === 0 && r.code === 'attach_failed', { tries: W.session._reattachAttempts, fired: W.firedSteps, starts, ladder: L, r });
+    else ok(`RED CONTROL (${mod === noCountGone ? 'the release\'s silent return at a missing socket file' : mod === noCountTimer ? 'the timer\'s catch that does not count' : 'the device fallback\'s catch that does not count'}) — ${way}: after ONE fired step the failed start is NOT counted (tries ${W.session._reattachAttempts}), no next step is scheduled (${W.pendingAfter}) and the mark STANDS for good: no stop, a send is answered «${r.code}»`,
+      !!L && !L.stopped && W.session._reattachAttempts === 1 && W.firedSteps === 1 && W.pendingAfter === 0 && r.code === 'reconnecting', { tries: W.session._reattachAttempts, pending: W.pendingAfter, ladder: L, r });
     W.end();
   }
+}
+// THE OLD RACE, PLACED (r8251: never by load): a hold put BETWEEN the count and the plant — the leg fires the first step before it
+// plants the fault. That step runs a road with no fault (the device's own refused attach) and its end is COUNTED: the red copy then
+// reads tries 2 after its one faulted step, the misreading the divided clock produced on a loaded box. Held steps make it impossible.
+{
+  const W = await world(noCountFallback, { script: ['refuse', 'error'], verdict: true });
+  await heldLadder(async (steps) => {
+    const d = duckOf();
+    W.eng.setupSessionPty(W.session, W.id, d);
+    d.say(REFUSAL); d.end({ exitCode: 1 });
+    await settled(W, () => W.judged.length === 1 && W.session._reattachAttempts === 1 && steps.pending() === 1);
+    await steps.fire();   // THE PLACED HOLD: a step fired before the plant
+    W.early = await settled(W, () => W.session._reattachAttempts === 2 && steps.pending() === 1);   // the early step's end, counted; its next step held
+    W.ctl.useDevice = true; W.ctl.failStart = true;   // the plant, late
+    await steps.fire(); await settled(W, () => FAULT_SEEN(W, 1));
+  });
+  ok(`CONTROL (the old race, by a hold PLACED between the count and the plant): a step fired before the fault runs a road with no fault, its end COUNTED (${W.early}), and the red copy reads tries ${W.session._reattachAttempts} after its one faulted step — never 1: the misreading a step before the plant makes, which the held steps above rule out`,
+    W.early === true && W.session._reattachAttempts === 2 && W.ctl.failedStarts === 1, { tries: W.session._reattachAttempts, starts: W.ctl.failedStarts, opens: W.D.dev.opens });
+  W.end();
 }
 
 OPS.provide({ socketOwnedNow: undefined, keepGoneStopped: undefined });
