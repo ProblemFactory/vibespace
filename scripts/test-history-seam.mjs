@@ -481,21 +481,29 @@ console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader wit
       if (e.spanStart > 0 && SEAM.runKeyOf(m0) === (answered ? 'm:msg_asked' : 'm:msg_ask') && !(m0.message.content[0].type === 'tool_use')) return fp;   // the tail begins inside the ask's run, the call still ahead
       append(fp, [{ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'x'.repeat(37) }]); }
     return null; };
-  // what a card DRAWS: its role and its blocks' own words (never a pairing state, which is E4's)
-  const drawn = (m) => JSON.stringify({ role: m.role, content: (m.content || []).map((b) => ({ type: b && b.type, text: b && b.text, name: b && b.name, input: b && b.input })) });
+  // what a card DRAWS: its role and its blocks' own words (never a pairing state, which is E4's): a call's card whose result arrived
+  // holds a «tool_result» block in place of its «tool_call» (message-manager.js, the result's merge) — read as the call it was, so a
+  // slab whose edge parts a call from its result draws the same call
+  const drawn = (m) => JSON.stringify({ role: m.role, content: (m.content || []).map((b) => (b && (b.type === 'tool_call' || b.type === 'tool_result') ? { type: 'call', name: b.toolName, input: b.input } : { type: b && b.type, text: b && b.text, name: b && b.name, input: b && b.input })) });
+  // a record-shape drift card is minted ONCE A CONVERSION (message-manager.js `_shapeDrift`, a shape at a time): the whole draws one,
+  // and every slab holding that shape draws its own — per-conversion state, which is E4's (the plan check's finds 3 / 22, closed by its
+  // pass); E1's law is the records', so neither side counts one
+  const notDrift = (m) => m.noticeKind !== 'unknown-fields';
+  // where a walk first parts from the whole (said on a red: the index, then two cards of each)
+  const partAt = (got, want) => { let i = 0; while (i < got.length && i < want.length && got[i] === want[i]) i++; return i === got.length && i === want.length ? null : { i, got: got.slice(i, i + 2).map((x) => String(x).slice(0, 240)), whole: want.slice(i, i + 2).map((x) => String(x).slice(0, 240)) }; };
   const NOSNAP = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), "  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file\n", '', 'd1c14f8f1: no snap'), 'no-file-snap'));
   const shapes = [['A uniform runs', midRunFile(90)], ['B mixed runs, sub-agent and broken lines', shapeB()], ['C an open ask at the tail\'s top', shapeC(false)]];
   for (const [name, fp] of shapes) {
     if (!fp) { ok(false, `PLANT ${name}: the tail could not be made to begin inside a run`); continue; }
     const id = `seam-12-${name[0]}`, R = residentOf(fp, id);
-    const whole = convert('S', readable(fp)), wholeIds = idsOf(whole), wholeDrawn = whole.map(drawn);
+    const whole = convert('S', readable(fp)).filter(notDrift), wholeIds = idsOf(whole), wholeDrawn = whole.map(drawn);
     const gS = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte }), gU = SMALL.jsonlGapInfo(fp), gN = NOSNAP.jsonlGapInfo(fp);
-    const walk = async (g) => { const slabs = await slabsDown(svc, fp, g.tailStartLine, 50, g.runCut || R.stamp.runCut ? { cutKey: g.runCut || R.stamp.runCut } : {}); const cards = [...slabs.flatMap((x) => x.messages), ...convert('S', R.records)]; return { cards, ids: idsOf(cards), drawn: cards.map(drawn), first: slabs.length ? slabs[0].fromLine : 0 }; };
+    const walk = async (g) => { const slabs = await slabsDown(svc, fp, g.tailStartLine, 50, g.runCut || R.stamp.runCut ? { cutKey: g.runCut || R.stamp.runCut } : {}); const cards = [...slabs.flatMap((x) => x.messages), ...convert('S', R.records)].filter(notDrift); return { cards, ids: idsOf(cards), drawn: cards.map(drawn), first: slabs.length ? slabs[0].fromLine : 0 }; };
     const S = await walk(gS), U = await walk(gU), N = await walk(gN);
     const exitIds = !!R.stamp.runCut;   // the held exit mints its run's slab cards apart (@L) — by what they draw it is the whole
     ok(gU.tailStartLine === gS.tailStartLine && gU.ceiling === 'current' && (gU.runCut || null) === (R.stamp.runCut || null), `§12 ${name}: with NO stamp the ceiling is the resident's own first line (${gU.tailStartLine} = the stamp's ${gS.tailStartLine}; ${R.stamp.skipped} records handed on${R.stamp.held ? ', the ask HELD' : ''})`, JSON.stringify({ gU, stamp: R.stamp }));
     ok((exitIds || JSON.stringify(S.ids) === JSON.stringify(wholeIds)) && JSON.stringify(S.drawn) === JSON.stringify(wholeDrawn) && (exitIds || JSON.stringify(U.ids) === JSON.stringify(wholeIds)) && JSON.stringify(U.drawn) === JSON.stringify(wholeDrawn) && S.first === 0 && U.first === 0,
-      `§12 ${name}: resident + slabs to line 0 = the whole conversion (${wholeIds.length} cards) — with the stamp AND with none, ${exitIds ? 'by what each card draws (the held run\'s slab cards minted apart)' : 'by id and by what each card draws'}`, JSON.stringify({ S: S.drawn.length, U: U.drawn.length, whole: wholeDrawn.length }));
+      `§12 ${name}: resident + slabs to line 0 = the whole conversion (${wholeIds.length} cards) — with the stamp AND with none, ${exitIds ? 'by what each card draws (the held run\'s slab cards minted apart)' : 'by id and by what each card draws'}`, JSON.stringify({ S: S.drawn.length, U: U.drawn.length, whole: wholeDrawn.length, sDrawn: partAt(S.drawn, wholeDrawn), sIds: exitIds ? null : partAt(S.ids, wholeIds), uDrawn: partAt(U.drawn, wholeDrawn), first: [S.first, U.first] }));
     if (R.stamp.skipped) ok(gN.tailStartLine < gU.tailStartLine && N.drawn.length === wholeDrawn.length - R.stamp.skipped, `§12 ${name}: RED (d1c14f8f1's unstamped ceiling, line ${gN.tailStartLine}): the ${R.stamp.skipped} records the resident handed on are in NO slab — ${N.drawn.length} of ${wholeDrawn.length} cards`);
   }
   // HOLD (d), FOR REAL: an OPEN ask at the tail's top is never moved out of the resident; the same run ANSWERED is cut as any run
