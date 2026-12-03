@@ -943,7 +943,7 @@ const resumeJudge = (req) => async (rec) => {
     let viaLink = false; try { viaLink = R.fs.hosts?.get?.(R.host)?.transport === 'dial'; } catch { viaLink = false; }
     // r8402 (3): that look is BOUNDED (RESUME_WIN_LOOK_MS) — a machine that does not reply never holds the start; then the 512 MiB bound
     // stands and the finish refuses as today
-    if (!viaLink && typeof R.fs._win === 'function') { const ms = Number(req.app.locals.resumeWinLookMs) || RESUME_WIN_LOOK_MS; let tm = null; try { viaLink = !!(await Promise.race([R.fs._win(R.host), new Promise((r) => { tm = setTimeout(() => r(null), ms); if (tm.unref) tm.unref(); })])); } catch { viaLink = false; } finally { clearTimeout(tm); } }
+    if (!viaLink && typeof R.fs._win === 'function') { const ms = Number(req.app.locals.resumeWinLookMs) || RESUME_WIN_LOOK_MS; let tm = null; try { viaLink = !!(await Promise.race([R.fs._win(R.host), new Promise((r) => { tm = setTimeout(() => r(null), ms); })])); } catch { viaLink = false; } finally { clearTimeout(tm); } }
     if (viaLink) {
       const most = UR.linkCarryMost(`${rec.destDir}/${rec.name}`, resumeWho(req), AC.LINE_MAX, RESUME_PATH_SLACK);   // r8391 (6): the sender's own arithmetic, one helper
       if (rec.size > most) throw Object.assign(new Error(`a write of ${AC.sizeOf(rec.size)} is over the ${AC.sizeOf(most)} one request to that machine may carry — not sent (control-line-too-large)`), { status: 400, code: 'control-line-too-large', params: { size: AC.sizeOf(rec.size), cap: AC.sizeOf(most) } });
