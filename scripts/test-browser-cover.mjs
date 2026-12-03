@@ -81,10 +81,11 @@ console.log('— ② the place of a frame\'s target in the top page (probe ⑪, 
     '② r8201 (3): a target WHOLLY in view gives its centre; one half below the fold (its centre still in view), below it, empty, or half out of its frame\'s view gives none (the driver may scroll it before it presses: not judged)');
   const slot = { unknown: null, tid: 'T1', seq: 4 }, refs = { seq: 4, navSeq: 2 };
   const fresh = CV.refsFresh({ slot, tabId: 'T1', refs, navSeq: 2 }), navd = CV.refsFresh({ slot, tabId: 'T1', refs, navSeq: 3 }), other = CV.refsFresh({ slot, tabId: 'T2', refs, navSeq: 2 }), older = CV.refsFresh({ slot: { ...slot, seq: 5 }, tabId: 'T1', refs, navSeq: 2 }), moved = CV.refsFresh({ slot: { ...slot, unknown: 'moved' }, tabId: 'T1', refs, navSeq: 2 });
+  const pending = CV.refsFresh({ slot: { unknown: false, tid: null, seq: 4 }, tabId: 'T1', refs, navSeq: 2 }); // r8472: the real road's slot (no tab named by the audit) — read only after the fill's road adopts it
   const srcF = fs.readFileSync(path.join(REPO, 'src/browser-cover.js'), 'utf8');
   const Rf = mutantCopies('browser-cover-fresh', REPO).load('src/browser-cover.js', anchored(srcF, " && (refs.navSeq ?? 0) === (navSeq || 0));", ');', 'the guard without the navigation'), 'refs-no-nav');
-  ok(fresh && !navd && !other && !older && !moved && Rf.refsFresh({ slot, tabId: 'T1', refs, navSeq: 3 }) === true,
-    '② r8201 (7): THE REF ROAD\'s GUARD — a ref is read only from the newest snapshot of THIS tab, not navigated since (another tab, an older snapshot, a tab mover, a navigation: never read). RED: the guard without its navigation check reads a navigated page\'s ref', { fresh, navd, other, older, moved });
+  ok(fresh && !navd && !other && !older && !moved && !pending && Rf.refsFresh({ slot, tabId: 'T1', refs, navSeq: 3 }) === true,
+    '② r8201 (7): THE REF ROAD\'s GUARD — a ref is read only from the newest snapshot of THIS tab, not navigated since (another tab, an older snapshot, a tab mover, a navigation: never read). RED: the guard without its navigation check reads a navigated page\'s ref', { fresh, navd, other, older, moved, pending });
   const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
   ok(dsrc.includes("if (!CV.refsFresh({ slot: s, tabId: e.targetId, refs, navSeq: e.navSeq })) return out({});"), '② …and coverAt stands on that one guard (pinned)');
 }

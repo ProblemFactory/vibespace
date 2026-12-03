@@ -1349,6 +1349,7 @@ let userDrives = false;
 const effProfile = { id: EPH, ephemeral: true, owner: { kind: 'conversation', id: KEY }, provider: 'chromium', sharing: 'owner', label: '(ephemeral) Chat', dir: null };
 const stubKeeper = {
   resolveFor: () => (userDrives ? { ok: false, code: 'browser_paused', error: 'the user drives this browser' } : { ok: true, kind: 'none', handles: [] }),
+  currentTabOf: async () => ({ ok: true, targetId: 'T1' }), // row B-8b15 (r8472): the session's own `tab list` row marked active, as the real keeper reads it
   ensureEphemeral: async () => ({ profile: { id: EPH, label: effProfile.label }, browser: { state: 'ready' }, lease: {}, created: false }),
   socketRootOf: () => ({ socketDir: path.join(ROOT, 'sock'), runtimeDir: null }), configFileFor: () => CFG, clock: () => Date.now(),
   profile: (id) => (id === EPH ? effProfile : null), profileByRef: () => null, setFor: () => ({ attachments: [], handles: [] }), audit() { }, noteLeaseUrl() { },
@@ -1782,6 +1783,10 @@ try {
         case 'DOM.resolveNode': return { result: { object: { objectId: 'o-' + p.backendNodeId } } };
         case 'Runtime.callFunctionOn': return p.functionDeclaration === CRv.RECT_FN ? { result: { result: { value: { x: 100, y: 100, w: 120, h: 50, vw: 1280, vh: 800 } } } } : p.functionDeclaration === CVv.COVER_WALK_FN ? { result: { result: { value: sc.walk } } } : null;
         case 'DOM.getNodeForLocation': return { result: { backendNodeId: sc.hitBid, frameId: 'T1' } };
+        // r8472: the snapshot ref's resolution road (the fill's resolveSnapshotRef: the frame tree, the document's element, the AX query by role and name)
+        case 'Page.getFrameTree': return sc.ax ? { result: { frameTree: { frame: { id: 'T1', url: 'https://example.test/T1' }, childFrames: [] } } } : null;
+        case 'Runtime.evaluate': return sc.ax && p.contextId ? { result: { result: { type: 'object', objectId: 'doc-1' } } } : null;
+        case 'Accessibility.queryAXTree': return sc.ax ? { result: { nodes: [{ backendDOMNodeId: 50, role: { value: 'button' }, name: { value: 'Target' } }] } } : null;
         default: return null;
       }
     };
@@ -1818,6 +1823,22 @@ try {
     const closed2 = await closedAgain();
     ok(f1.code === 0 && !/target_covered/.test(f1.out + f1.err) && clicks() === c0 + 3 && f2.code === 1 && /\[target_covered\]/.test(f2.err) && r.code === 1 && f3.code === 1 && /\[target_covered\]/.test(f3.err) && clicks() === c0 + 3 && !!closed2,
       '③v r8201 (5): the driver put in a frame by a `frame` verb that SUCCEEDED ⇒ a press is not judged and runs; `frame main` ends it ⇒ refused again; a FAILED `frame` verb marks nothing ⇒ refused; every read\'s session closed', { f1: f1.code, f2: f2.code, f3: f3.code, frameMissing: r.code, clicks: clicks() - c0, closed2 });
+    // r8472 (row 2369): A PRESS BY A SNAPSHOT REF, THE REAL ROAD — `snapshot -i` through the driver: its audit files the refs PENDING (no tab
+    // named, as on the real driver); the hub reads the driver's own current tab (the keeper's currentTabOf), adopts the snapshot there and
+    // resolves the ref by the AX query (the CDP stand-in answers it in the real shape) ⇒ refused by name. Row 2369's premise, witnessed: the
+    // slot is PENDING at the press (the read of 11786b01b waited for an adopted one: «not_judged (unresolved) — read in 0 ms», every press)
+    {
+      setPlan({ click: { out: '✓ Done' }, snapshot: { out: '- button "Target" [ref=e1]' } });
+      ch.cover = coverAns({ ax: true, hitBid: 70, walk: { inside: false, label: false, dialog: true, pseudoOwnerInside: false, owner: true } });
+      const sn = await runCli(['snapshot', '-i']);
+      const slot = dialogs.snapshotSlotOf({ profileId: EPH, browserKey: KEY, ephemeral: true });
+      const cR = clicks();
+      const pr = await runCli(['click', '@e1']);
+      ok(sn.code === 0 && !!slot && slot.tid === null && Array.isArray(slot.specs) && slot.specs.length === 1 && pr.code === 1 && /\[target_covered\]/.test(pr.err) && clicks() === cR && ch.coverCalls.includes('Accessibility.queryAXTree'),
+        '③v r8472: a press by a SNAPSHOT REF on the real road — the slot PENDING at the press (no tab named by the audit: row 2369\'s premise), the hub reads the driver\'s own current tab, adopts the snapshot there, resolves the ref by the AX query and refuses the covered press BY NAME', { snap: sn.code, slot: slot && { tid: slot.tid, specs: (slot.specs || []).length }, press: pr.code, err: pr.err.slice(-200), clicks: clicks() - cR });
+      setPlan({ click: { out: '✓ Done' } });
+      ch.cover = covered;
+    }
     // r8212: the frame scope ENDS at a NAVIGATION of the tab (the watch's own navigation count) — waited for as a fact (the tab's own address)
     setPlan({ click: { out: '✓ Done' }, frame: { out: '✓ Done' } });
     r = await runCli(['frame', '#f']);

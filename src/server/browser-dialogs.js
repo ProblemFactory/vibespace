@@ -2010,9 +2010,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const pid = String((t && t.profileId) || '');
     const w = watches.get(pid);
     if (!w || w.state !== 'open') return out({ notWatched: true });
+    // r8472 (row 2369): the read takes the FILL's own road — the driver's OWN current tab (the session's `tab list`, the row marked
+    // active), read between two looks at the tab epoch; the newest snapshot is then adopted onto THAT tab (snapshotForFill). On the real
+    // road a snapshot's audit files its refs PENDING (no tab named), so a read that waited for an adopted slot was unresolved on every press
     const ep0 = tabEpochOf(pid, t.browserKey).seq;
-    const tid = rememberedTabOf(t);
-    const e = tid ? w.targets.get(tid) : null;
+    const cur = await currentTabFor(w, t).catch(() => null);
+    const ep1 = tabEpochOf(pid, t.browserKey).seq;
+    const e = cur && cur.ok && cur.targetId ? w.targets.get(String(cur.targetId)) || null : null;
     const fm = frameScoped.get(parentKey(t.browserKey));
     if (fm && (!fm.tid || !e || (fm.tid === e.targetId && fm.navSeq === (e.navSeq || 0)))) return out({ frameContext: true });
     if (fm) frameScoped.delete(parentKey(t.browserKey)); // the tab navigated (or another is the conversation's): the frame scope ended
@@ -2020,8 +2024,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     let entry = null, selector = null;
     if (/^@?e\d+$/.test(word)) {
       const key = word.startsWith('@') ? word : '@' + word;
+      const sv = ep0 === ep1 ? snapshotForFill(w, t, e, { ep0, ep1 }) : { ok: false };
       const s = snapSlots.get(slotKeyOf(pid, t.browserKey));
-      const refs = e.snapshotRefs;
+      const refs = sv && sv.ok ? (sv.refs || e.snapshotRefs) : null;
       if (!CV.refsFresh({ slot: s, tabId: e.targetId, refs, navSeq: e.navSeq })) return out({}); // the newest snapshot of THIS tab, not navigated since
       entry = (refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null;
       if (!entry && refs.specs && refs.specs.has(key)) {
