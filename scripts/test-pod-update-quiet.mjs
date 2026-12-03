@@ -256,15 +256,17 @@ for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchore
 }
 for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, "      brokenAt = now(); brokenWhy = 'watch';\n", '', 'r8207 (2) the first look is a break'), 'puq-no-seed')]]) {
   const svc = await serviceOf({ state: 'held' });
-  // the road already open at the start (the notice first shown three days ago), every fact held, the hub up three hours
-  const s = await serve({ road: svc.road, mod, flag: { v: 1, targetId: T.id, firstShownAt: NOW0 - 72 * H, wish: null } });
+  // the road already OPEN at the start (the notice first shown three days ago, the clock past the deadline), every fact held, the hub
+  // up for a day: the look's first moment is its start
+  const S0 = NOW0 + 25 * H;
+  const s = await serve({ road: svc.road, mod, clock: { t: S0 }, flag: { v: 1, targetId: T.id, firstShownAt: NOW0 - 72 * H, wish: null } });
   await sleep(60);
   const v0 = s.view();
   if (label === 'RED') { ok(v0.state === 'announced' || v0.quietRoad.quiet === true, 'RED CONTROL: a first look with no history reads QUIET at once', v0); await s.close(); continue; }
-  ok(v0.state === 'overdue' && v0.quietRoad.quiet === false && v0.quietRoad.why === 'watch' && v0.quietRoad.since === NOW0, 'r8207 (2): every fact held at the FIRST look — not quiet: two hours of LOOKS are owed (its word: watch, since the look began)', v0.quietRoad);
-  s.clock.t = NOW0 + 2 * H - 60000; const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  ok(v0.state === 'overdue' && v0.quietRoad.quiet === false && v0.quietRoad.why === 'watch' && v0.quietRoad.since === S0, 'r8207 (2): every fact held at the FIRST look — not quiet: two hours of LOOKS are owed (its word: watch, since the look began)', v0.quietRoad);
+  s.clock.t = S0 + 2 * H - 60000; const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
   ok(s.view().state === 'overdue' && s.view().quietRoad.why === 'watch', 'still not quiet a minute before the two hours of looks', s.view().quietRoad);
-  s.clock.t = NOW0 + 2 * H + 1000;
+  s.clock.t = S0 + 2 * H + 1000;
   ok(await until(() => s.view().state === 'announced', 3000), 'two hours of looks later: announced', s.view());
   await s.close();
 }

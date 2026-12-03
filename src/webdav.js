@@ -302,9 +302,12 @@ function registerWebdav(app, { tokens }) {
     }
     if (tok.mode === 'ro' && WRITE_METHODS.has(req.method)) return res.status(403).end();
     if (DAV_CARRIES.has(req.method)) {   // U7 (r8259 (B)): a request that carries or changes a file, while it runs and when it ends
-      davInFlight++; davActAt = Date.now();
-      let ended = false; const end = () => { if (!ended) { ended = true; davInFlight--; davActAt = Date.now(); } };
-      res.once('close', end); res.once('finish', end);
+      davActAt = Date.now();
+      if (res && typeof res.once === 'function') {   // in flight only where the answer can tell its end (a caller's stand-in answer object cannot)
+        davInFlight++;
+        let ended = false; const end = () => { if (!ended) { ended = true; davInFlight--; davActAt = Date.now(); } };
+        res.once('close', end); res.once('finish', end);
+      }
     }
 
     // ── path resolution under the token's root (chroot) ──

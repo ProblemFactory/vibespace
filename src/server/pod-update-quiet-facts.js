@@ -48,8 +48,15 @@ function register(fn) { source = typeof fn === 'function' ? fn : null; }
 /** the facts now, or null (no source, or it threw: every fact unknown) */
 function current() { if (!source) return null; try { return source(); } catch { return null; } }
 
-/** a SHELL terminal of this pod (not a paired machine's, not a tmux view): its program is judged by its children */
-const isShellTerminal = (s) => !!s && !s.isTmuxView && !s.host && (s.mode || 'terminal') !== 'chat' && (s.backend || 'claude') === 'shell';
+/** the harness's own declared fact (src/harnesses: spawn.loginShell — the spawn IS the user's login shell), read once per kind */
+const loginShellKinds = new Map();
+function declaresLoginShell(backend) {
+  const k = String(backend || 'claude');
+  if (!loginShellKinds.has(k)) { let v = null; try { const h = require('../harnesses').harnessOf(k); v = !!(h && h.spawn && h.spawn.loginShell === true); } catch { v = null; } loginShellKinds.set(k, v); }
+  return loginShellKinds.get(k);
+}
+/** a SHELL terminal of this pod (its harness declares a login shell; not a paired machine's, not a tmux view): judged by its children */
+const isShellTerminal = (s) => !!s && !s.isTmuxView && !s.host && (s.mode || 'terminal') !== 'chat' && declaresLoginShell(s.backend) === true;
 /** a pid's direct children by procfs, off the loop → [pids] | null (unreadable) */
 async function childrenOf(pid) {
   try { return (await fs.promises.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')).split(/\s+/).filter(Boolean).map(Number); } catch { return null; }

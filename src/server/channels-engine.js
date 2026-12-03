@@ -12235,6 +12235,7 @@ function create(deps = {}) {
     agentThreadRefresh: ['refused', 'async', 'the agents thread walk = threadRefresh {by:agent} channels-engine.js:6195'],
     withView: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (render helper over caller records: side log + index.live walked stamps chann'],
     reactionsFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (side-log fold + namesOf index authors; empty Map on no account channels-engi'],
+    fetchesInFlight: ['allow', 'sync', 'U7 (主开发 r8207 (10) / r8259): how many attachment fetches and walks of earlier messages are in flight — three map sizes in memory, reads no family (the pod update\'s quiet rule)'],
     rxStateOf: ['refused', 'sync', 'refused while paused (no allow row): the live entrys reaction-minute counters channels-engine.js:9694'],
     appendSides: ['refused', 'sync', 'writes the conversation side log the store’s appendSide + notifySide channels-engine.js:6474; suite-only door lambda :9695'],
   };
