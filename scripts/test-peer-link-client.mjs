@@ -140,14 +140,14 @@ console.log('③ THE ASK — judged here first; one request; the record belted')
   R.locked = false;
   ok(lk.code === 'vault_locked' && /already been told/.test(lk.error) && /Unlock/.test(lk.error) && /nothing was sent/.test(lk.error) && R.sent.length === 0, 'this side\'s vault locked: refused by name — the owner told, where to unlock, nothing sent', lk);
   // 主开发 r8223 → row B-98ea unit (3): THE LAW AS IT STANDS NOW — «snapshot» is a verb of the table again (r8087 had refused it); through a
-  // link it is ASKED when the other side states it, and what comes back is what the owning side let cross: the page's tree with its
-  // fields' values taken out (src/browser-peer-verbs.js peerReply, at the owning door). A side that does not state it is never asked.
+  // link it is ASKED when the other side states it, and what comes back is what the owning side let cross: the interactive tree, BUILT
+  // from the refs table (src/browser-peer-verbs.js peerReply, at the owning door; r8543). A side that does not state it is never asked.
   const O = await linked({ answer: PAIRED({ verbs: ['snapshot', 'read', 'click', 'open'] }) });
-  const TREE = J({ success: true, data: { snapshot: `- textbox "Text" [ref=e9]: ${PV.VALUE_MARK}` }, error: null });
+  const TREE = J({ success: true, data: { snapshot: `- generic "${PV.VALUE_MARK}" [ref=e9] editable`, refs: { e9: { name: PV.VALUE_MARK, role: 'generic' } } }, error: null });
   O.answer = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out: TREE }) }); O.sent.length = 0;
   const sn = await run(O, ['snapshot', '-i']), sb = JSON.parse((O.sent[0] || {}).body || '{}');
   const N = await linked(); N.sent.length = 0;
-  const ns = await run(N, ['snapshot']);
+  const ns = await run(N, ['snapshot', '-i']);   // r8543: the interactive form (the plain one is refused by the table itself)
   ok(sn.ok === true && O.sent.length === 1 && J(sb.argv) === J(['snapshot', '-i']) && typeof sn.out === 'string' && sn.out.includes('typed value hidden') && ns.code === 'peer_verb_refused' && /did not state/.test(ns.error) && N.sent.length === 0,
     '«snapshot» through a link is ASKED when the other side states it (one request, its words as written) and its record is what the owning side let cross (the values\' mark); a side that does not state it is never asked', { sn, ns });
 }

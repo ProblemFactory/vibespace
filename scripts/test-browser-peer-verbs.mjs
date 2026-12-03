@@ -30,7 +30,7 @@ const takes = (argv) => PV.peerVerdict(argv).ok === true;
 
 console.log('① every allowed row of the first unit is TAKEN');
 {
-  const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list', 'snapshot', 'snapshot -i', 'snapshot -i -c -d 3', 'snapshot --selector main',
+  const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list', 'snapshot -i', 'snapshot --interactive',
     'read', 'get text @e3', 'get attr @e3 href', 'get title', 'get url', 'get count li', 'is visible @e2', 'is checked #agree', 'click @e7', 'dblclick @e7', 'hover @e7', 'focus @e7', 'check @e7', 'uncheck @e7',
     'scrollintoview @e7', 'select #size M', 'scroll down 400', 'scroll', 'type @e4 hello', 'fill @e4 a.person@example.test', 'press Enter', 'press a', 'keyboard type hello', 'back', 'forward', 'reload',
     'dialog accept', 'dialog accept yes', 'dialog dismiss', 'wait 1500', 'wait #done', 'wait --text Ready', 'wait --url https://shop.example.test/done', 'wait --load networkidle', 'wait --load load'];
@@ -115,12 +115,14 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
   const gv = PV.peerVerdict(W('get value #f')), gvRef = PV.peerVerdict(W('get value @e4'));
   ok(!gv.ok && gv.why === PV.FIELD_WHY && !gvRef.ok && gvRef.why === PV.FIELD_WHY && !Object.prototype.hasOwnProperty.call(PV.ROWS.get.sub, 'value'),
     `(1) «get value» left the table and is refused BY NAME — «${PV.FIELD_WHY}»`, [gv, gvRef]);
-  // 主开发 r8087 (1) → row B-98ea unit (3): «snapshot» left the table (box row 2329: the page's tree carried a filled field's live value)
-  // and came BACK with the function its reply crosses by (peerReply's «tree» rule, ⑧): every form is admitted again
-  const SNAP = ['snapshot', 'snapshot -i', 'snapshot --interactive', 'snapshot -c', 'snapshot --compact', 'snapshot -d 1', 'snapshot --depth 1', 'snapshot -s #a', 'snapshot --selector #a', 'snapshot -i -c -d 3'];
-  const snapRefused = SNAP.filter((c) => !takes(W(c)));
-  ok(snapRefused.length === 0 && !Object.prototype.hasOwnProperty.call(PV.NEVER, 'snapshot') && PV.REPLY_RULES.snapshot === 'tree' && !takes(W('snapshot --selector=#a')),
-    `(1) «snapshot» is back (${SNAP.length} forms admitted; the equals form still «as two words»), its reply crossing only by the «tree» rule (⑧)`, snapRefused);
+  // 主开发 r8087 (1) → row B-98ea unit (3) → r8543: «snapshot» left the table (box row 2329: the page's tree carried a filled field's live
+  // value) and came BACK in its INTERACTIVE form only, its reply BUILT from the refs table (⑧); the plain, compact, scoped and depth
+  // forms are refused BY NAME, with the road
+  const SNAP = ['snapshot -i', 'snapshot --interactive'];
+  const SNAP_NO = ['snapshot', 'snapshot -c', 'snapshot --compact', 'snapshot -d 1', 'snapshot --depth 1', 'snapshot -s #a', 'snapshot --selector #a', 'snapshot -i -c -d 3', 'snapshot -i -s #a', 'snapshot --interactive --depth 2', 'snapshot --selector=#a', 'snapshot -c -i'];
+  const snapRefused = SNAP.filter((c) => !takes(W(c))), snapTaken = SNAP_NO.filter((c) => { const v = PV.peerVerdict(W(c)); return v.ok || v.why !== PV.TREE_FORM_WHY; });
+  ok(snapRefused.length === 0 && snapTaken.length === 0 && !Object.prototype.hasOwnProperty.call(PV.NEVER, 'snapshot') && PV.REPLY_RULES.snapshot === 'tree',
+    `(1) «snapshot» is back in its interactive form (${SNAP.length} forms admitted), its reply crossing only by the «tree» rule (⑧); ${SNAP_NO.length} other forms are refused BY NAME — «${PV.TREE_FORM_WHY}»`, { snapRefused, snapTaken });
   const LOCAL = ['http://localhost/', 'http://LOCALHOST/json', 'http://localhost./', 'https://a.localhost/x', 'http://127.0.0.1/', 'http://127.1/', 'http://2130706433/',
     'http://0x7f.1/', 'http://0x7f000001/', 'http://0177.0.0.1/', 'http://127.0.0.1./', 'http://0/', 'http://0.0.0.0/', 'http://[::1]/', 'http://[0:0:0:0:0:0:0:1]/', 'http://[::ffff:127.0.0.1]/',
     'http://[::ffff:7f00:1]/', 'http://[::127.0.0.1]/', 'http://169.254.169.254/latest/', 'http://[fe80::1]/', 'http://10.0.0.1/', 'http://172.16.5.4/', 'http://192.168.1.1/', 'http://[fd00::1]/', 'http://100.64.0.1/'];
@@ -179,83 +181,109 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
   } finally { try { fs.rmSync(M3.dir, { recursive: true, force: true }); } catch { } }
 }
 
-console.log('⑧ row B-98ea unit (3) — the reply that may cross: every row by its rule; the page\'s tree with its fields\' values taken out (built on box rows 2367 and 2374)');
+console.log('⑧ row B-98ea unit (3) — the reply that may cross: every row by its rule; the page\'s INTERACTIVE tree, BUILT from the refs table (主开发 r8543)');
 {
-  // THE LISTING AS THE DRIVER PRINTS IT (agent-browser 0.38.2) — each line's shape as measured (box row 2367 ⑤, box row 2374 ⑥: a text
-  // area's next lines at COLUMN NOUGHT, a list box's «selected», a scoped form printing a chosen option twice, a long name CUT at 100)
-  const M = { t: 'tmark0a1b2c3d', s: 'smark0a1b2c3d', c: 'cmark0a1b2c3d', n: '71234', a: 'amark0a1b2c3d', b: 'bmark0a1b2c3d', e: 'emark0a1b2c3d', u: 'umark0a1b2c3d',
-    nm: 'nmark0a1b2c3d', z: 'zmark0a1b2c3d', sl: '7319', dt: '2031-04-05', co: '#3c6e91', h: 'hmark0a1b2c3d', f: 'fmark0a1b2c3d', link: 'linkmark0a1b2c3d' };
-  const DOTS = '•••••••••••••', LIST = ['Shopping0a1b2c3d', '- eggs0a1b2c3d', '  - milk0a1b2c3d', '- button "Pay" [ref=e5]'], LONG = 'lmark0a1b2c3d' + ' word'.repeat(40);
-  const CUT = LONG.slice(0, 100);
-  const LISTING = [
-    '- form', '  - LabelText', '    - StaticText "Text "', `    - textbox "Text" [ref=e9]: ${M.t}`, `      - StaticText "${M.t}"`,
-    '  - LabelText', '    - StaticText "Secret "', `    - textbox "Secret" [ref=e10]: ${DOTS}`, `    - StaticText "${DOTS}"`,   // the dots' copy BESIDE the box (the plain form on a page with no label)
-    `  - searchbox "Search" [ref=e11]: ${M.s}`, `    - StaticText "${M.s}"`, `  - combobox "Pick" [ref=e12]: ${M.c}`,
-    '  - combobox "Choose" [expanded=false, ref=e13]: two', '    - MenuListPopup', '      - option "one" [ref=e19]', '      - option "two" [selected, ref=e20]',
-    '  - listbox "Colours" [ref=e40]', '    - option "red" [ref=e41]', '    - option "green" [selected, ref=e42]',
-    `  - spinbutton "Count" [ref=e14]: ${M.n}`,
-    '  - LabelText', `    - textbox "Notes" [ref=e15]: ${M.a}`, M.b, '      - generic', `        - StaticText "${M.a}"`, '        - LineBreak "\\n"', `        - StaticText "${M.b}"`,
-    `  - textbox "Marked region" [ref=e1]: ${M.e}`, `  - generic "${M.u}" [ref=e2] editable [contenteditable]: ${M.u}`, `    - StaticText "${M.u}"`,
-    `    - link "${M.link}" [ref=e33]`,
-    `  - generic "${CUT}" [ref=e34] editable [contenteditable]: ${LONG}`,
-    `  - textbox "Name ${M.nm}" [ref=e3]: ${M.nm}`, `  - textbox [ref=e4]: ${M.z}`, '  - checkbox "Agree" [checked=true, ref=e5]',
-    `  - slider "Level" [ref=e16]: ${M.sl}`, `  - Date "When": ${M.dt}`, `  - ColorWell "Colour": ${M.co}`, `  - textbox "Shadow" [ref=e18]: ${M.h}`,
-    '  - Iframe "Framed form" [ref=e8]', `    - textbox "Framed" [ref=e24]: ${M.f}`, '  - link "Next" [ref=e31]:', '    - /url: /next',
-    '- option "two" [selected, ref=e20]', '- textbox "Empty" [ref=e30]',
-  ].join('\n');
-  const REFS = { e9: { name: 'Text', role: 'textbox' }, e10: { name: 'Secret', role: 'textbox' }, e11: { name: 'Search', role: 'searchbox' }, e12: { name: 'Pick', role: 'combobox' },
-    e13: { name: 'Choose', role: 'combobox' }, e19: { name: 'one', role: 'option' }, e20: { name: 'two', role: 'option' }, e40: { name: 'Colours', role: 'listbox' }, e41: { name: 'red', role: 'option' },
-    e42: { name: 'green', role: 'option' }, e14: { name: 'Count', role: 'spinbutton' }, e15: { name: 'Notes', role: 'textbox' }, e1: { name: 'Marked region', role: 'textbox' },
-    e2: { name: M.u, role: 'generic' }, e33: { name: M.link, role: 'link' }, e34: { name: CUT, role: 'generic' }, e3: { name: `Name ${M.nm}`, role: 'textbox' }, e4: { name: '', role: 'textbox' },
-    e5: { name: 'Agree', role: 'checkbox' }, e16: { name: 'Level', role: 'slider' }, e18: { name: 'Shadow', role: 'textbox' }, e8: { name: 'Framed form', role: 'Iframe' },
-    e24: { name: 'Framed', role: 'textbox' }, e31: { name: 'Next', role: 'link' }, e30: { name: 'Empty', role: 'textbox' } };
+  const T = 'q7typed0a1b2c3d';   // THE TYPED TOKEN: every typed line carries it; no cell may let it cross
   const LIFE = { effectiveLaunch: { browserLaunched: true, engine: 'chrome', launchHash: 6515030230003494878 }, launched: false, reused: true, saveStatus: 'not_attempted' };
-  const REPLY = (over = {}, top = {}) => JSON.stringify({ success: true, data: { lifecycle: LIFE, origin: 'http://shop.example.test/fields', refs: REFS, removedRefs: ['e7'], snapshot: LISTING, ...over }, error: null, ...top });
-  const r0 = PV.peerReply(['snapshot'], REPLY());
-  const j0 = r0.ok ? JSON.parse(r0.out) : null, L0 = j0 ? j0.data.snapshot : '', lines0 = L0.split('\n'), refs0 = j0 ? j0.data.refs : {};
-  const HIDDEN = [M.t, M.s, M.c, M.n, M.a, M.b, M.e, M.u, M.z, M.sl, M.dt, M.co, M.h, M.f, M.link, 'lmark0a1b2c3d'];
-  const crossed = HIDDEN.filter((m) => L0.includes(m) || JSON.stringify(refs0).includes(m));
-  ok(r0.ok && crossed.length === 0 && !L0.includes('•') && !/: two$/m.test(L0) && !L0.includes('selected') && !L0.includes('"Pay"'),
-    `(a) every value the measure found is taken out of the tree and its refs — a text box, a search box, a combo box with a list and a select's choice, a list box's choice (wherever the option stands — the scoped form prints it twice), a spin button, a text area's two lines (its next line at column nought), both editable regions (a link inside one: MUST 2), a long text whose name the driver cut (r8518 (v)), a field with no label, a slider, a date, a colour, a shadow tree's field and a frame's — and a masked box's dots`, { crossed, out: String(r0.out || r0.why).slice(0, 600) });
-  ok(r0.ok && lines0.includes(`    - textbox "Notes" [ref=e15]: ${PV.VALUE_MARK}`) && lines0.includes(`  - generic "${PV.VALUE_MARK}" [ref=e2] editable [contenteditable]: ${PV.VALUE_MARK}`)
-    && lines0.includes(`  - generic "${PV.VALUE_MARK}" [ref=e34] editable [contenteditable]: ${PV.VALUE_MARK}`) && lines0.includes(`    - textbox "Secret" [ref=e10]: ${PV.VALUE_MARK}`) && lines0.includes('- textbox "Empty" [ref=e30]'),
-    `(b) ONE closed word «${PV.VALUE_MARK}» stands where a value stood — never a length, the same for every field; a name that IS the value, or its beginning on an editable node, goes with it; an empty field gets no mark`, lines0.filter((l) => l.includes(PV.VALUE_MARK)));
-  ok(r0.ok && lines0.includes('      - option "two" [ref=e20]') && lines0.includes('    - option "green" [ref=e42]') && lines0.includes('- option "two" [ref=e20]') && lines0.includes('  - checkbox "Agree" [checked=true, ref=e5]')
-    && lines0.includes(`  - textbox "Name ${M.nm}" [ref=e3]: ${PV.VALUE_MARK}`) && lines0.includes('    - /url: /next') && lines0.includes('  - Iframe "Framed form" [ref=e8]') && lines0.includes(`  - spinbutton "Count" [ref=e14]: ${PV.VALUE_MARK}`),
-    '(c) the page\'s own words stay: the options of a select and a list box (their «selected» mark goes wherever they stand), a box\'s ticked state (r8464), a label the page wrote from what was typed (page text, as ruled), the page\'s links and frames', lines0.slice(0, 60));
-  ok(r0.ok && JSON.stringify(Object.keys(refs0)) === JSON.stringify(Object.keys(REFS)) && refs0.e2.name === PV.VALUE_MARK && refs0.e33.name === PV.VALUE_MARK && refs0.e33.role === 'link' && refs0.e34.name === PV.VALUE_MARK
-    && refs0.e3.name === `Name ${M.nm}` && refs0.e20.name === 'two' && refs0.e9.name === 'Text' && j0.data.origin === 'http://shop.example.test/fields' && JSON.stringify(j0.data.removedRefs) === '["e7"]',
-    '(d) the refs table keeps every ref and every role (an agent still fills and clicks by them); a name that IS a taken value goes there too, and so does the name of every node hidden under a value node (MUST 2)', refs0);
-  // r8474 MUST 1, on the measured shape (box row 2374 ⑥: a text area's next lines at COLUMN NOUGHT, untrimmed): a TYPED LIST — one line
-  // looking like a node of the top level, one indented like a child, one copying a real line with a ref the table gives another role
-  const TYPED = ['Shopping0a1b2c3d', '- eggs0a1b2c3d', '  - milk0a1b2c3d', '- button "Pay" [ref=e5]'];
-  const PLAIN_LIST = ['- form', '  - LabelText', `    - textbox "Notes" [ref=e15]: ${TYPED[0]}`, ...TYPED.slice(1), '      - generic', `        - StaticText "${TYPED[0]}"`, '  - textbox "After" [ref=e50]: aftermark0a1b2c3d'].join('\n');
-  const I_LIST = [`- textbox "Notes" [ref=e15]: ${TYPED[0]}`, ...TYPED.slice(1), '- combobox "Choose" [expanded=false, ref=e13]: two', '  - option "two" [selected, ref=e20]', '- checkbox "Agree" [checked=true, ref=e5]'].join('\n');
-  const LREFS = { e15: { name: 'Notes', role: 'textbox' }, e50: { name: 'After', role: 'textbox' }, e13: { name: 'Choose', role: 'combobox' }, e20: { name: 'two', role: 'option' }, e5: { name: 'Agree', role: 'checkbox' } };
-  const rpl = PV.peerReply(['snapshot'], REPLY({ snapshot: PLAIN_LIST, refs: LREFS })), ril = PV.peerReply(['snapshot', '-i'], REPLY({ snapshot: I_LIST, refs: LREFS }));
-  const il = ril.ok ? JSON.parse(ril.out).data.snapshot : '';
-  ok(!rpl.ok && rpl.code === 'tree_unreadable' && /cannot place/.test(rpl.why) && ril.ok && !/eggs|milk|Shopping|"Pay"|selected/.test(il) && il.split('\n')[0] === `- textbox "Notes" [ref=e15]: ${PV.VALUE_MARK}` && il.includes('- combobox "Choose" [expanded=false, ref=e13]: ' + PV.VALUE_MARK) && il.includes('- checkbox "Agree" [checked=true, ref=e5]'),
-    '(a2) MUST 1 — a text area\'s typed list never closes its value on its shape: in the interactive form (every real line names its ref) its lines are hidden and the next named node stands; in a form with unnamed lines a line it cannot place refuses the WHOLE tree by name', { plain: rpl, il });
-  // A REPLY IT CANNOT READ, OR PAST THE LOOP's FIGURE, DOES NOT CROSS — refused BY NAME, never passed on as it came
+  const REPLY = (over = {}, top = {}) => JSON.stringify({ success: true, data: { lifecycle: LIFE, origin: 'http://shop.example.test/fields', refs: {}, removedRefs: ['e7'], snapshot: '', ...over }, error: null, ...top });
+  const I = ['snapshot', '-i'];
+  // THE PAGE AROUND EVERY CELL, as the driver prints it in the interactive form (box rows 2367 / 2374 / 2381): a real check box, a real
+  // link, a list box with a choice, and an editable region holding a link whose name is TYPED (MUST 2) — each a ref of the table
+  const AFTER = ['- checkbox "Agree" [checked=true, ref=e5]', '- link "Next" [ref=e31]', '- listbox "Colours" [ref=e40]', '  - option "red" [ref=e41]', '  - option "green" [selected, ref=e42]',
+    `- generic "Rich ${T}" [ref=e50] editable [contenteditable]: Rich ${T}`, `  - link "link ${T}" [ref=e51]`];
+  const AREFS = { e5: { name: 'Agree', role: 'checkbox' }, e31: { name: 'Next', role: 'link' }, e40: { name: 'Colours', role: 'listbox' }, e41: { name: 'red', role: 'option' },
+    e42: { name: 'green', role: 'option' }, e50: { name: '', role: 'generic' }, e51: { name: `link ${T}`, role: 'link' } };
+  // THE KINDS OF FIELD — each its own line as the driver prints it, the typed value after the colon and its NEXT LINES AT COLUMN NOUGHT
+  // (box row 2374 ⑥), then what the driver prints under it. Every kind gets every shape, as a text area would print it.
+  const KINDS = {
+    'text box': { head: (v) => `- textbox "Text" [ref=e9]: ${v}`, refs: { e9: { name: 'Text', role: 'textbox' } } },
+    'masked box': { head: () => '- textbox "Secret" [ref=e10]: •••••••••••••', refs: { e10: { name: 'Secret', role: 'textbox' } } },
+    'search box': { head: (v) => `- searchbox "Search" [ref=e11]: ${v}`, refs: { e11: { name: 'Search', role: 'searchbox' } } },
+    'combo box with a list': { head: (v) => `- combobox "Pick" [ref=e12]: ${v}`, refs: { e12: { name: 'Pick', role: 'combobox' } } },
+    'combo box offering what is typed': { head: (v) => `- combobox "Find" [expanded=true, ref=e13]: ${v}`, under: [`  - option "${T} in Shop" [ref=e19]`], refs: { e13: { name: 'Find', role: 'combobox' }, e19: { name: `${T} in Shop`, role: 'option' } } },
+    'a select': { head: () => '- combobox "Choose" [expanded=false, ref=e14]: two', under: ['  - option "one" [ref=e20]', '  - option "two" [selected, ref=e21]'], refs: { e14: { name: 'Choose', role: 'combobox' }, e20: { name: 'one', role: 'option' }, e21: { name: 'two', role: 'option' } } },
+    'spin button': { head: (v) => `- spinbutton "Count" [ref=e17]: ${v}`, refs: { e17: { name: 'Count', role: 'spinbutton' } } },
+    'slider': { head: (v) => `- slider "Level" [ref=e18]: ${v}`, refs: { e18: { name: 'Level', role: 'slider' } } },
+    'text area': { head: (v) => `- textbox "Notes" [ref=e15]: ${v}`, refs: { e15: { name: 'Notes', role: 'textbox' } } },
+    'a field with no label': { head: (v) => `- textbox [ref=e16]: ${v}`, refs: { e16: { name: '', role: 'textbox' } } },
+    'editable region with the role textbox': { head: (v) => `- textbox "Marked region" [ref=e1]: ${v}`, refs: { e1: { name: 'Marked region', role: 'textbox' } } },
+    'editable region with no role (its name a cut of the text)': { head: (v) => `- generic "${v.slice(0, 100)}" [ref=e2] editable [contenteditable]: ${v}`, refs: { e2: { name: '', role: 'generic' } } },
+    'editable region with the role combobox': { head: (v) => `- combobox [ref=e3]: ${v}`, refs: { e3: { name: '', role: 'combobox' } } },
+    'a field in a frame': { before: ['- Iframe "Framed form" [ref=e8]'], head: (v) => `  - textbox "Framed" [ref=e24]: ${v}`, refs: { e8: { name: 'Framed form', role: 'Iframe' }, e24: { name: 'Framed', role: 'textbox' } } },
+  };
+  // THE TYPED SHAPES (r8543): a dash list; a sublist line beginning with each role word the driver prints (and others); a line copying a
+  // real ref's line WHOLE (the check box, the typed link under the editable region, the field's own line); a ref the table does not hold;
+  // brackets and colons
+  const ROLE_WORDS = ['StaticText', 'generic', 'LineBreak', 'MenuListPopup', 'option', 'listbox', 'group', 'paragraph', 'link', 'button', 'textbox', 'checkbox', 'combobox', 'heading', 'Iframe', 'editable'];
+  const SHAPES = {
+    'one line': () => [T],
+    'a dash list': () => [`Plan ${T}`, `- pay ${T}`, `- call ${T}`],
+    ...Object.fromEntries(ROLE_WORDS.map((w) => [`a sublist line beginning «${w}»`, () => [`x ${T}`, `  - ${w} B: ${T}`, `  - ${w} "${T}"`, `- ${w} ${T}`]])),
+    'a copy of a real line, whole (the check box)': () => [T, '- checkbox "Agree" [checked=true, ref=e5]', `- ${T}`, `  - ${T}`],
+    'a copy of the typed link under the editable region': () => [T, `- link "link ${T}" [ref=e51]`, `${T} after`],
+    'a copy of the field\'s own line': (k) => [T, k.head(T).trimStart(), `- ${T}`],
+    'a ref the table does not hold': () => [T, `- link "${T}" [ref=e9998]`, `  - button "${T}" [ref=e9997]: ${T}`],
+    'brackets and colons': () => [`${T} [ref=e5]: ${T}`, `[checked=true, ref=e5] ${T}`, `- button "${T}" [ref=e5]: ${T}`, `- checkbox "${T}" [checked=true, ref=e5]`, `: ${T} [`, `"${T}" ] [ref=e31]`, `- link "${T}" [ref=e31]: ${T} [selected, ref=e41]`],
+  };
+  const cell = (k, shape) => { const v = shape(k); return { listing: [...(k.before || []), k.head(v[0]), ...v.slice(1), ...(k.under || []), ...AFTER].join('\n'), refs: { ...k.refs, ...AREFS } }; };
+  const judge = (fn) => {
+    const bad = [];
+    for (const [kn, k] of Object.entries(KINDS)) for (const [sn, shape] of Object.entries(SHAPES)) {
+      const c = cell(k, shape), r = fn(I, REPLY({ snapshot: c.listing, refs: c.refs }));
+      const crossed = r.ok ? r.out : '';
+      if (!r.ok || crossed.includes(T) || crossed.includes('•') || /\bselected\b/.test(crossed) || crossed.includes('"two"')) bad.push(`${kn} × ${sn}: ${r.ok ? (crossed.includes(T) ? 'typed text' : crossed.includes('•') ? 'dots' : 'a choice') : r.code}`);
+    }
+    return bad;
+  };
+  const cells = Object.keys(KINDS).length * Object.keys(SHAPES).length, bad0 = judge(PV.peerReply);
+  ok(bad0.length === 0, `(a) THE TABLE (r8543): ${Object.keys(SHAPES).length} typed shapes × ${Object.keys(KINDS).length} kinds of field = ${cells} cells — what crosses of each holds NO typed character, no masked box's dots and no list's choice`, bad0.slice(0, 12));
+  // AN ORDINARY PAGE STILL GETS ITS TREE: the fields page as box row 2381 printed it in the interactive form — each control from the table,
+  // its label kept, a ticked state kept (r8464), an editable region's name, and the options under a select, as the closed mark
+  const ORD = ['- textbox "Text" [ref=e45]: tmark', '- textbox "Secret" [ref=e46]: •••••••••••••', '- searchbox "Search" [ref=e47]: smark', '- combobox "Pick" [ref=e48]: cmark',
+    '- combobox "Choose" [expanded=false, ref=e49]: two', '  - option "one" [ref=e55]', '  - option "two" [selected, ref=e56]', '- spinbutton "Count" [ref=e50]: 71234',
+    '- textbox "Notes" [ref=e51]: amark', 'bmark', '- textbox "Marked region" [ref=e37]: emark', '- generic "umark" [ref=e38] editable [contenteditable]: umark',
+    '- textbox "Name nmark" [ref=e39]: nmark', '- textbox [ref=e40]: zmark', '- checkbox "Agree" [checked=true, ref=e41]', '- radio "Plan A" [ref=e42]', '- radio "Plan B" [checked=true, ref=e43]',
+    '- slider "Level" [ref=e52]: 731', '- Iframe "Framed form" [ref=e44]', '  - textbox "Framed" [ref=e60]: fmark', '- textbox "Shadow" [ref=e54]: hmark'].join('\n');
+  const OREFS = { e45: ['Text', 'textbox'], e46: ['Secret', 'textbox'], e47: ['Search', 'searchbox'], e48: ['Pick', 'combobox'], e49: ['Choose', 'combobox'], e55: ['one', 'option'], e56: ['two', 'option'],
+    e50: ['Count', 'spinbutton'], e51: ['Notes', 'textbox'], e37: ['Marked region', 'textbox'], e38: ['', 'generic'], e39: ['Name nmark', 'textbox'], e40: ['', 'textbox'], e41: ['Agree', 'checkbox'],
+    e42: ['Plan A', 'radio'], e43: ['Plan B', 'radio'], e52: ['Level', 'slider'], e44: ['Framed form', 'Iframe'], e60: ['Framed', 'textbox'], e54: ['Shadow', 'textbox'], e99: ['Unprinted', 'button'] };
+  const oRefs = Object.fromEntries(Object.entries(OREFS).map(([k, [name, role]]) => [k, { name, role }]));
+  const ro = PV.peerReply(I, REPLY({ snapshot: ORD, refs: oRefs })), jo = ro.ok ? JSON.parse(ro.out).data : null, X = PV.VALUE_MARK;
+  const WANT = ['- textbox "Text" [ref=e45]', '- textbox "Secret" [ref=e46]', '- searchbox "Search" [ref=e47]', '- combobox "Pick" [ref=e48]', '- combobox "Choose" [expanded=false, ref=e49]',
+    `  - option "${X}" [ref=e55]`, `  - option "${X}" [ref=e56]`, '- spinbutton "Count" [ref=e50]', '- textbox "Notes" [ref=e51]', '- textbox "Marked region" [ref=e37]', `- generic "${X}" [ref=e38] editable`,
+    '- textbox "Name nmark" [ref=e39]', '- textbox [ref=e40]', '- checkbox "Agree" [checked=true, ref=e41]', '- radio "Plan A" [ref=e42]', '- radio "Plan B" [checked=true, ref=e43]', '- slider "Level" [ref=e52]',
+    '- Iframe "Framed form" [ref=e44]', '  - textbox "Framed" [ref=e60]', '- textbox "Shadow" [ref=e54]'].join('\n');
+  ok(!!jo && jo.snapshot === WANT, '(b) AN ORDINARY PAGE KEEPS ITS TREE: every control of the fields page (box row 2381, interactive form) stands from the table — its role, its label, a ticked state (r8464), «editable»; no value, no dots, no choice; an editable region\'s name and the options under a select read the closed mark (their words: «get text», R3); a label the page wrote from what was typed is page text, as ruled', jo && jo.snapshot);
+  ok(!!jo && JSON.stringify(Object.keys(jo.refs)) === JSON.stringify(['e45', 'e46', 'e47', 'e48', 'e49', 'e55', 'e56', 'e50', 'e51', 'e37', 'e38', 'e39', 'e40', 'e41', 'e42', 'e43', 'e52', 'e44', 'e60', 'e54'])
+    && jo.refs.e38.name === X && jo.refs.e55.name === X && jo.refs.e45.name === 'Text' && jo.refs.e41.role === 'checkbox' && jo.origin === 'http://shop.example.test/fields' && JSON.stringify(jo.removedRefs) === '["e7"]',
+    '(c) the refs that cross are exactly the refs the listing names, in its order (a ref the table holds and no line names — e99 — does not cross), each with its role and the name the tree shows', jo && jo.refs);
+  // A REPLY OF ANOTHER SHAPE, OR PAST THE LOOP's FIGURE, DOES NOT CROSS — refused BY NAME, never passed on as it came
   const BAD = {
     'not JSON': 'textbox "Text": x', 'two JSON lines': `${REPLY()}\n${REPLY()}`, 'a field it does not know': REPLY({ values: { e9: 'x' } }),
-    'a top-level field it does not know (r8474 (a))': REPLY({}, { extra: { e9: M.t } }), 'a successful reply carrying an error': REPLY({}, { error: 'x' }),
-    'a removed-refs field of another shape (r8474 (a))': REPLY({ removedRefs: [M.t] }), 'a lifecycle carrying text': REPLY({ lifecycle: { note: 'x'.repeat(200) } }),
-    'a refs entry of another shape': REPLY({ refs: { e9: { name: 'Text', role: 'textbox', value: M.t } } }), 'no listing': REPLY({ snapshot: undefined }),
-    'a name left open': REPLY({ snapshot: '- textbox "Text [ref=e9]: x' }), 'a bracket left open': REPLY({ snapshot: '- textbox "Text" [ref=e9: x' }),
-    'a first line that is no node': REPLY({ snapshot: 'x\n- textbox "Text" [ref=e9]: y' }), 'a failure carrying data': JSON.stringify({ success: false, data: { snapshot: LISTING }, error: 'x' }),
+    'a top-level field it does not know (r8474 (a))': REPLY({}, { extra: { e9: T } }), 'a successful reply carrying an error': REPLY({}, { error: 'x' }),
+    'a removed-refs field of another shape (r8474 (a))': REPLY({ removedRefs: [T] }), 'a lifecycle carrying text': REPLY({ lifecycle: { note: 'x'.repeat(200) } }),
+    'a refs entry of another shape': REPLY({ refs: { e9: { name: 'Text', role: 'textbox', value: T } } }), 'a refs key of another shape': REPLY({ refs: { x9: { name: 'Text', role: 'textbox' } } }),
+    'no listing': REPLY({ snapshot: undefined }), 'a failure carrying data': JSON.stringify({ success: false, data: { snapshot: ORD }, error: 'x' }),
   };
-  const passed = Object.entries(BAD).filter(([, out]) => { const r = PV.peerReply(['snapshot'], out); return r.ok || r.code !== 'tree_unreadable'; }).map(([k]) => k);
-  const fail = PV.peerReply(['snapshot'], JSON.stringify({ success: false, data: null, error: 'Element not found' }));
-  ok(passed.length === 0 && fail.ok, `(e) a reply it cannot read whole does NOT cross — ${Object.keys(BAD).length} shapes refused by name (tree_unreadable); a failure with no data crosses as the driver's own words`, passed);
+  const passed = Object.entries(BAD).filter(([, out]) => { const r = PV.peerReply(I, out); return r.ok || r.code !== 'tree_unreadable'; }).map(([k]) => k);
+  const fail = PV.peerReply(I, JSON.stringify({ success: false, data: null, error: 'Element not found' }));
+  ok(passed.length === 0 && fail.ok, `(d) a reply of a shape it does not know does NOT cross — ${Object.keys(BAD).length} shapes refused by name (tree_unreadable); a failure with no data crosses as the driver's own words`, passed);
+  // r8543 THE FORMS: only the interactive tree crosses — the plain, compact, scoped and depth forms are refused by name with the road
+  const FORMS_NO = [['snapshot'], ['snapshot', '-c'], ['snapshot', '-s', '#a'], ['snapshot', '-d', '3'], ['snapshot', '-i', '-c'], ['snapshot', '--interactive', '--depth', '2']];
+  const formsTaken = FORMS_NO.filter((f) => { const r = PV.peerReply(f, REPLY({ snapshot: ORD, refs: oRefs })); return r.ok || r.why !== PV.TREE_FORM_WHY; }).map((f) => f.join(' '));
+  const inter = PV.peerReply(['snapshot', '--interactive'], REPLY({ snapshot: ORD, refs: oRefs }));
+  ok(formsTaken.length === 0 && inter.ok && JSON.parse(inter.out).data.snapshot === WANT, `(e) only the interactive tree crosses (-i, --interactive); ${FORMS_NO.length} other forms are refused by name — «${PV.TREE_FORM_WHY}»`, formsTaken);
   // r8474 (b): THE LOOP — a tree past the scrub's own on-loop figure is refused by name, never parsed; the function's time measured
-  const pad = (bytes) => { const rows = []; let k = 0; while (rows.join('\n').length < bytes) { rows.push(`  - textbox "Field ${k}" [ref=e${1000 + k}]: v${k}`); k++; if (rows.length % 512 === 0 && rows.join('\n').length >= bytes) break; } return rows.join('\n'); };
-  const big = REPLY({ snapshot: pad(PV.TREE_ON_LOOP_MAX + 1024) }), justUnder = REPLY({ snapshot: pad(PV.TREE_ON_LOOP_MAX - 2048).slice(0, PV.TREE_ON_LOOP_MAX - 4096) });
-  const rb = PV.peerReply(['snapshot'], big);
-  const t0 = process.hrtime.bigint(); const ru = PV.peerReply(['snapshot'], justUnder); const msUnder = Number(process.hrtime.bigint() - t0) / 1e6;
-  const four = pad(4 * 1024 * 1024); const t1 = process.hrtime.bigint(); PV.takeValues(four, {}); const msFour = Number(process.hrtime.bigint() - t1) / 1e6;
-  ok(!rb.ok && rb.code === 'tree_too_large' && ru.ok && msUnder < 250,
-    `(b) the hub's loop: a tree past ${PV.TREE_ON_LOOP_MAX / 1024} KiB (the scrub's own on-loop figure) is refused by name, never parsed; just under it the function takes ${msUnder.toFixed(1)} ms; the same walk over a 4 MiB tree took ${msFour.toFixed(0)} ms (measured here, the reason it never runs on the loop)`, { code: rb.code, msUnder, msFour });
+  const pad = (bytes) => { const rows = []; let n = 0, k = 0; while (n < bytes) { const l = `- textbox "Field ${k}" [ref=e${1000 + k}]: v${k}`; rows.push(l); n += l.length + 1; k++; } return rows; };
+  const padRefs = (rows) => Object.fromEntries(rows.map((l, k) => [`e${1000 + k}`, { name: `Field ${k}`, role: 'textbox' }]));
+  const bigRows = pad(PV.TREE_ON_LOOP_MAX + 1024);
+  let underRows = pad(PV.TREE_ON_LOOP_MAX / 2), under = REPLY({ snapshot: underRows.join('\n'), refs: padRefs(underRows) });
+  while (Buffer.byteLength(under) > PV.TREE_ON_LOOP_MAX - 512) { underRows = underRows.slice(0, Math.floor(underRows.length * 0.95)); under = REPLY({ snapshot: underRows.join('\n'), refs: padRefs(underRows) }); }   // the whole reply just under the figure
+  const rb = PV.peerReply(I, REPLY({ snapshot: bigRows.join('\n'), refs: padRefs(bigRows) }));
+  const t0 = process.hrtime.bigint(); const ru = PV.peerReply(I, under); const msUnder = Number(process.hrtime.bigint() - t0) / 1e6;
+  const four = pad(4 * 1024 * 1024), fourRefs = padRefs(four); const t1 = process.hrtime.bigint(); PV.treeOf(four.join('\n'), fourRefs); const msFour = Number(process.hrtime.bigint() - t1) / 1e6;
+  ok(!rb.ok && rb.code === 'tree_too_large' && ru.ok && Buffer.byteLength(under) <= PV.TREE_ON_LOOP_MAX && msUnder < 250,
+    `(b2) the hub's loop: a tree past ${PV.TREE_ON_LOOP_MAX / 1024} KiB (the scrub's own on-loop figure) is refused by name, never parsed; just under it (${underRows.length} refs) the function takes ${msUnder.toFixed(1)} ms; the same walk over a 4 MiB tree (${four.length} refs) took ${msFour.toFixed(0)} ms (measured here, the reason it never runs on the loop)`, { code: rb.code, msUnder, msFour });
   // EVERY ROW BY ITS RULE — a row with no rule crosses nothing
   const tableRows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((x) => `${verb} ${x}`) : [verb]));
   const noRule = tableRows.filter((r) => !Object.prototype.hasOwnProperty.call(PV.REPLY_RULES, r)), dead = Object.keys(PV.REPLY_RULES).filter((r) => !tableRows.includes(r));
@@ -274,32 +302,38 @@ console.log('⑧ row B-98ea unit (3) — the reply that may cross: every row by 
     && !door.slice(call, cutAt).includes('await'),
     '(h) THE ONE CALL in lane A\'s door (src/server/browser-peer-door.js, a named exception): once, right after the scrub\'s output and the last read of the lease and the link, before the cut — no wait between; its refusals are the door\'s own codes');
   const PL = require(path.join(REPO, 'src/peer-link.js'));
-  ok(['tree_unreadable', 'tree_too_large'].every((c) => Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c)), `(i) the asking side says the two codes in its own words — «${PL.CODE_WORDS.tree_unreadable}» · «${PL.CODE_WORDS.tree_too_large}»`);
-  // THE REDS
+  ok(['tree_unreadable', 'tree_too_large'].every((c) => Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c)) && !/-s with/.test(PL.CODE_WORDS.tree_too_large), `(i) the asking side says the two codes in its own words — «${PL.CODE_WORDS.tree_unreadable}» · «${PL.CODE_WORDS.tree_too_large}»`);
+  // THE REDS — each one line of the function put back as a reader might write it; the table above reads each
   const M8 = mutantCopies('peer-verbs-u3', REPO);
   try {
     const s8 = src('src/browser-peer-verbs.js');
-    const load = (from, to, tag) => M8.load('src/browser-peer-verbs.js', anchored(s8, from, to, tag), tag);
-    const ra = load("open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'tree', read: 'read',", "open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'read', read: 'read',", 'u3-tree-as-read').peerReply(['snapshot'], REPLY());
-    ok(ra.ok && HIDDEN.every((m) => ra.out.includes(m)), 'RED (the tree crossing as a plain reading): every value crosses as it came — (a) reads each', HIDDEN.filter((m) => !ra.out.includes(m)));
-    const rs = load('      if (named(n) || (n.indent === val.indent + 2 && VALUE_CHILD_ROLES.includes(n.role))) val.run = false;', '      if (true) val.run = false;', 'u3-run-ends-on-shape').peerReply(['snapshot', '-i'], REPLY({ snapshot: I_LIST, refs: LREFS }));
-    ok(rs.ok && rs.out.includes('eggs0a1b2c3d'), 'RED (MUST 1 — the run closed on a line\'s shape, the bb233e84b form): the typed list\'s dash line crosses — (a2) reads it');
-    const rd2 = load('      if (named(n) || (n.indent === val.indent + 2 && VALUE_CHILD_ROLES.includes(n.role))) val.run = false;', '      if (named(n) || n.indent > val.indent) val.run = false;', 'u3-any-deeper-child').peerReply(['snapshot', '-i'], REPLY({ snapshot: I_LIST, refs: LREFS }));
-    ok(rd2.ok && rd2.out.includes('"Pay"'), 'RED (MUST 1 — any deeper line taken for a child): the typed «  - milk» ends the run and the typed «- button …» after it crosses — (a2) reads it');
-    const rh = load('      const r = refOf(n); if (r) hidden.add(r);   // r8474 MUST 2', '      const r = null; if (r) hidden.add(r);   // r8474 MUST 2', 'u3-hidden-refs-kept').peerReply(['snapshot'], REPLY());
-    ok(rh.ok && JSON.parse(rh.out).data.refs.e33.name === M.link, 'RED (MUST 2 — a hidden node\'s ref keeps its name): the link inside the editable region crosses its typed name in the refs table — (d) reads it');
-    const ru2 = load("    out.push(n.role === 'option' ? renderNode(unselect(n)) : line);", '    out.push(line);', 'u3-selected-outside').peerReply(['snapshot'], REPLY());
-    ok(ru2.ok && JSON.parse(ru2.out).data.snapshot.includes('- option "two" [selected, ref=e20]'), 'RED (r8518 (ii) — «selected» stripped only under a value node): the scoped form\'s second option line crosses the choice — (a) reads it');
-    const rc = load("    if (n.name !== null && values.some((v) => sameText(n.name, v) || (isEditable(n) && beginsText(n.name, v)))) { n.name = VALUE_MARK; changed = true; }", '    if (n.name !== null && values.some((v) => sameText(n.name, v))) { n.name = VALUE_MARK; changed = true; }', 'u3-cut-name').peerReply(['snapshot'], REPLY());
-    ok(rc.ok && JSON.parse(rc.out).data.snapshot.includes('lmark0a1b2c3d'), 'RED (r8518 (v) — a CUT name not read as the value): the long text\'s first hundred characters cross as its name — (a) reads it');
-    const rt = load("  if (top.length) return unreadable(`a top-level field this reader does not know (${top.join(', ').slice(0, 80)})`);", '  if (false) return null;', 'u3-top-keys').peerReply(['snapshot'], BAD['a top-level field it does not know (r8474 (a))']);
-    ok(rt.ok && rt.out.includes(M.t), 'RED (r8474 (a) — the top-level keys unchecked): a field the reader does not know crosses with a value in it — (e) reads it');
-    const rbig = load("  if (Buffer.byteLength(text, 'utf8') > TREE_ON_LOOP_MAX) return", "  if (false) return", 'u3-no-bound').peerReply(['snapshot'], big);
-    ok(rbig.ok, 'RED (r8474 (b) — no on-loop bound): a tree past the figure is parsed on the loop and crosses — (b) reads it');
-    const re = load("const isValueNode = (n) => VALUE_ROLES.includes(n.role) || isEditable(n);", 'const isValueNode = (n) => VALUE_ROLES.includes(n.role);', 'u3-no-editable').peerReply(['snapshot', '-i'], REPLY());
-    ok(re.ok && re.out.includes(M.u), 'RED (the driver\'s «editable» mark not read): the region with no role crosses its typed text — (a) reads it');
-    const rh2 = load("  get: { sub: { text: { args: [SEL] }, attr: { args: [SEL, TEXT] },", "  get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] },", 'u3-html-back').peerVerdict(W('get html #f'));
-    const rav = load("  if (verb === 'get' && sub === 'attr' && /^value$/i.test(String(pos[1] || '').trim())) return no(FIELD_WHY);\n", '', 'u3-attr-value-back').peerVerdict(W('get attr #f value'));
+    const load = (pairs, tag) => M8.load('src/browser-peer-verbs.js', pairs.reduce((x, [from, to]) => anchored(x, from, to, tag), s8), tag);
+    const red = (pairs, tag) => judge(load(pairs, tag).peerReply);
+    const LINES = "  const lines = String(listing).split('\\n').map((l) => refLine(l, refs)).filter(Boolean);";
+    const NAME = '      const name = !sure || under || l.editable ? VALUE_MARK : refs[ref].name;';
+    const PUSH = "      out.push(`${' '.repeat(l.indent)}- ${refs[ref].role}${name ? ` ${JSON.stringify(name)}` : ''} [${[...(sure ? states : []), `ref=${ref}`].join(', ')}]${sure && l.editable ? ' editable' : ''}`);";
+    const ra = load([["open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'tree', read: 'read',", "open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'read', read: 'read',"]], 'u3-tree-as-read').peerReply(I, REPLY({ snapshot: cell(KINDS['text area'], SHAPES['a dash list']).listing }));
+    ok(ra.ok && ra.out.includes(T), 'RED (the tree crossing as a plain reading): the typed list crosses as it came — (a) reads it');
+    const rName = red([[LINES, "  const lines = String(listing).split('\\n').map((l) => { const x = refLine(l, refs); if (x) x.said = (/^ *- [A-Za-z][\\w-]* \"([^\"]*)\"/.exec(l) || [])[1]; return x; }).filter(Boolean);"], [NAME, '      const name = l.said !== undefined ? l.said : !sure || under || l.editable ? VALUE_MARK : refs[ref].name;']], 'u3-name-from-line');
+    ok(rName.length > 0, `RED (r8543 — a NAME taken from the listing line, not the table): ${rName.length} of ${cells} cells cross typed text (an editable region's name is a cut of its text) — (a) reads each`, rName.slice(0, 3));
+    const rTail = red([[LINES, "  const lines = String(listing).split('\\n').map((l) => { const x = refLine(l, refs); if (x) x.tail = l.includes(']: ') ? l.slice(l.indexOf(']: ') + 3) : ''; return x; }).filter(Boolean);"], [PUSH, PUSH.replace("${sure && l.editable ? ' editable' : ''}`);", "${sure && l.editable ? ' editable' : ''}${l.tail ? `: ${l.tail}` : ''}`);")]], 'u3-tail-from-line');
+    ok(rTail.length > 0, `RED (r8543 — the text after a line's colon taken): ${rTail.length} of ${cells} cells cross typed text — (a) reads each`, rTail.slice(0, 3));
+    const rSure = red([['    const sure = l.named.length === 1 && count.get(l.named[0].ref) === 1;', '    const sure = l.named.length === 1;']], 'u3-twice-as-sure');
+    ok(rSure.some((x) => /copy of the typed link/.test(x)), `RED (a ref named twice read as sure, at its first line): a typed copy of the link's line lifts it out from under the editable region and its typed name crosses — ${rSure.length} cells, (a) reads each`, rSure.slice(0, 3));
+    const rCover = red([['    stack.push({ indent: l.indent, covers: !sure || under || l.editable || FIELD_ROLES.includes(l.role) });', '    stack.push({ indent: l.indent, covers: !sure || under || l.editable });']], 'u3-field-uncovered');
+    ok(rCover.some((x) => /offering what is typed/.test(x)), `RED (a field's subtree not covered): a combo box's offered option repeating what is typed crosses — ${rCover.length} cells, (a) reads each`, rCover.slice(0, 3));
+    const rEd = red([["    if (!named.length) editable = line.startsWith(' editable', m[0].length + b.index + b[0].length);", '    if (!named.length) editable = false;']], 'u3-no-editable');
+    ok(rEd.length > 0, `RED (the driver's «editable» not read): the typed link inside the editable region crosses its name — ${rEd.length} of ${cells} cells, (a) reads each`, rEd.slice(0, 3));
+    const rSel = red([["  'pressed=mixed', 'disabled',", "  'pressed=mixed', 'selected', 'disabled',"]], 'u3-selected-taken');
+    ok(rSel.length === cells, `RED («selected» among the state words): the list box's choice crosses in every cell (${rSel.length} of ${cells}) — (a) reads each`);
+    const rt = load([["  if (top.length) return unreadable(`a top-level field this reader does not know (${top.join(', ').slice(0, 80)})`);", '  if (false) return null;']], 'u3-top-keys').peerReply(I, BAD['a top-level field it does not know (r8474 (a))']);
+    ok(rt.ok && rt.out.includes(T), 'RED (r8474 (a) — the top-level keys unchecked): a field the reader does not know crosses with a typed value in it — (d) reads it');
+    const rbig = load([["  if (Buffer.byteLength(text, 'utf8') > TREE_ON_LOOP_MAX) return", '  if (false) return']], 'u3-no-bound').peerReply(I, REPLY({ snapshot: bigRows.join('\n'), refs: padRefs(bigRows) }));
+    ok(rbig.ok, 'RED (r8474 (b) — no on-loop bound): a tree past the figure is parsed on the loop and crosses — (b2) reads it');
+    const rplain = load([['  if (spec.needs && !argv.slice(1).some((w) => spec.needs.includes(w))) return no(TREE_FORM_WHY);   // r8543: a plain «snapshot» too\n', '']], 'u3-plain-back').peerVerdict(['snapshot']);
+    ok(rplain.ok, 'RED (r8543 — the plain tree back in the table): a bare «snapshot» is admitted again — (e) reads it');
+    const rh2 = load([["  get: { sub: { text: { args: [SEL] }, attr: { args: [SEL, TEXT] },", "  get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] },"]], 'u3-html-back').peerVerdict(W('get html #f'));
+    const rav = load([["  if (verb === 'get' && sub === 'attr' && /^value$/i.test(String(pos[1] || '').trim())) return no(FIELD_WHY);\n", '']], 'u3-attr-value-back').peerVerdict(W('get attr #f value'));
     ok(rh2.ok && rav.ok, 'RED (the release\'s two rows): «get html» back in the table and «get attr … value» unrefused are admitted again — (g) reads each', [rh2, rav]);
   } finally { try { fs.rmSync(M8.dir, { recursive: true, force: true }); } catch { } }
 }

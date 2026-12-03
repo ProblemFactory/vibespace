@@ -103,7 +103,7 @@ try {
   const tableFlags = Object.entries(PV.ROWS).flatMap(([verb, row]) => [row, ...Object.values(row.sub || {})].flatMap((r) => Object.keys(r.flags || {}).map((f) => `${verb} ${f}`)));
   const flagNames = new Set(FLAG_ROWS.map(([, argv]) => `${argv[0]} ${argv[1]}`));
   const undriven = tableFlags.filter((f) => !flagNames.has(f));
-  ok(tableFlags.length === 11 && undriven.length === 0 && FLAG_ROWS.every(([, argv]) => PV.peerVerdict(argv).ok) && heavy.includes('for (const [name, argv, kind] of FLAG_ROWS)'), `every flag the table carries (${tableFlags.length}) is driven by its own fact in the heavy suite (FLAG_ROWS), each admitted as written`, undriven);
+  ok(tableFlags.length === 5 && undriven.length === 0 && FLAG_ROWS.every(([, argv]) => PV.peerVerdict(argv).ok) && heavy.includes('for (const [name, argv, kind] of FLAG_ROWS)'), `every flag the table carries (${tableFlags.length}) is driven by its own fact in the heavy suite (FLAG_ROWS), each admitted as written`, undriven);
   // 主开发 r8057 (5): THE READING ROWS ARE DERIVED from the table (readRowsOf) — every row is measured on the filled fields or named in
   // NOT_READING with why it reads no text of the page; a name there the table lacks, a measured form the table refuses, or a row
   // whose words cannot be built is red here

@@ -19198,34 +19198,35 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   (`LOCAL_WHY`). A word with the web shape that the parser cannot read is refused by name too (`UNPARSED_WHY`, «not an address a
   browser can open»). It is an accident guard, no wall: a name that resolves there, a redirect and a page's own request are
   outside a table's reach.
-- **The page's tree crosses with its fields' values taken out (row B-98ea unit (3), 主开发 r8087 → r8192 / r8239 / r8453).** «snapshot»
-  left the table when the measure found it carrying a filled field's live value (box row 2329) and came back with ONE PURE function,
-  `peerReply(argv, out)`: every row of ROWS names its reply rule in REPLY_RULES (`read` — measured at box row 2374, it carries no FORM FIELD's
-  value, mirrored or not, and a rich editor's text is page text to it (r8518 R3); `act`; `tree` — snapshot only), a row with no rule crosses nothing. The tree rule reads the driver's JSON reply whole (its data fields and
-  refs entries as measured at box row 2367) and takes out of the listing every value of a node of VALUE_ROLES (textbox — a masked box
-  too, whose dots are its length —, searchbox, combobox, spinbutton, slider, Date, ColorWell) or any node the driver itself marks
-  `editable` (an editable region with no role, in a frame or a shadow tree alike — so no question of the page is needed to find one):
-  the text after its colon, its next lines and the text under it; a select keeps its options without their `selected` mark; a name
-  EQUAL to the value goes with it, in the listing and in the refs table. In each value's place: ONE closed word, VALUE_MARK
-  «‹typed value hidden›», the same in every language, never a length. A reply it cannot read whole does not cross (`tree_unreadable`,
-  the asking side's own words in src/peer-link.js CODE_WORDS). It is called at ONE place, src/server/browser-peer-door.js (lane A's
-  file, a named exception), right after the output scrub and the last read of the lease and the link, before the cut — synchronous,
-  no wait added. THE PROMISE is «what stands typed in a field»: a page that repeats it as its own text (a live preview, «results for
-  …») shows it, and no function can tell that apart. What stands typed in a FORM FIELD (a text box, a masked box, a text area) or chosen
-  in a list never crosses by ANY row: «get html» and «get attr … value» left the table (box row 2374, 主开发 r8518 R1 / R2: both carry what
-  a page mirrors of its fields, a masked box's too); a rich editor's text is page text to «read» and «get text» (R3), and the tree leaves
-  it out; whether a box or a radio is ticked DOES cross (r8464: «is checked» already answers it).
-  THE RUN RULE (r8474 MUST 1, on box row 2374's untrimmed lines): a value's next lines stand at COLUMN NOUGHT, whatever was typed — so
-  inside a value's run nothing closes it on its shape; the run ends only at a line the refs table names (ref and role) or at the node's
-  first child as the driver prints it (one level deeper, of VALUE_CHILD_ROLES); any other line refuses the WHOLE tree by name, except in
-  the interactive form, where every real line names its ref and such a line is the typed text (hidden). A StaticText copy of a value goes
-  wherever it stands (a masked box's dots beside it). The refs of nodes hidden under a value take the mark as their name (MUST 2); an
-  option's «selected» goes wherever the option stands (a list box, a scoped form's second print); a name that is the value's beginning on
-  an editable node goes (the driver cuts at 100 characters); the reply's top-level keys, removed refs and lifecycle are a closed shape;
-  a tree past 64 KiB (the scrub's own on-loop figure) is refused by name, tree_too_large, never parsed on the loop. RESIDUAL: a person who
-  types a driver line WHOLE (ref and role, or a first child's exact indent and role) can end a run early.
-  The measure (scripts/test-browser-peer-driver.mjs ④ and ⑤) judges what crosses of every reading row and every tree form on a page
-  holding seventeen kinds of node, each with its own mark.
+- **The page's INTERACTIVE tree crosses, BUILT from the refs table (row B-98ea unit (3), 主开发 r8087 → r8192 / r8474 / r8518 / r8543).**
+  «snapshot» left the table when the measure found it carrying a filled field's live value (box row 2329) and came back with ONE PURE
+  function, `peerReply(argv, out)`: every row of ROWS names its reply rule in REPLY_RULES (`read` — measured at box row 2374, it carries
+  no FORM FIELD's value, mirrored or not, and a rich editor's text is page text to it (r8518 R3); `act`; `tree` — snapshot only), a row
+  with no rule crosses nothing. THE TREE's LAW (r8543, after three finds of ONE family — where a typed value ends, judged by the shape
+  of a line of text: a text area's next lines stand at COLUMN NOUGHT, box row 2374): NOTHING OF THE LISTING's FREE TEXT CROSSES. The
+  driver's listing mixes typed text and structure in one band; its refs table (`refs: {eN: {name, role}}`) does not. `treeOf` writes
+  one line per ref the listing names, in its order and at its indent, FROM THE TABLE — `- <role> "<name>" [<state words>, ref=eN]`
+  (+ « editable»); a listing line gives only closed words, and only when it names a ref the table holds with the same role
+  (`refLine`): its indent, the state words of TREE_STATES (a closed list; «selected» never) and «editable» right after its bracket. A
+  line that names no such ref contributes nothing, whatever it looks like — so no typed line ends anything, and no tail (a value, a
+  masked box's dots, a select's choice) is ever read. A field (FIELD_ROLES) keeps its label; every ref under a field or an «editable»
+  node, and that node's own name, read VALUE_MARK «‹typed value hidden›» (MUST 2; a select's options too — «get text» reads them).
+  A ref named by MORE than one line (a typed copy of a real line names it too) is DOUBTFUL: it stands at its first line with the mark
+  and no state word, and everything under that line reads the mark — a typed copy never lifts a real node out from under a field.
+  The refs that cross are exactly the refs the listing names. ONLY THE INTERACTIVE FORM crosses (`snapshot -i` / `--interactive`):
+  the plain, compact, scoped and depth forms are refused by name in the table itself (TREE_FORM_WHY, with the road: the interactive tree
+  to act, «read» or «get text» for the page's text). The reply's top-level keys, its data keys, a refs entry's keys and ids, removed
+  refs and lifecycle are a closed shape (else `tree_unreadable`); a tree past 64 KiB (the scrub's own on-loop figure) is refused by
+  name, `tree_too_large`, never parsed on the loop. It is called at ONE place, src/server/browser-peer-door.js (lane A's file, a named
+  exception), right after the output scrub and the last read of the lease and the link, before the cut — synchronous, no wait added.
+  THE PROMISE: what stands typed in a FORM FIELD (a text box, a masked box, a text area) or chosen in a list never crosses by ANY row —
+  «get html» and «get attr … value» left the table (box row 2374, r8518 R1 / R2: both carry what a page mirrors of its fields, a masked
+  box's too); a rich editor's text is page text to «read» and «get text» (R3), and the tree leaves it out; whether a box or a radio is
+  ticked DOES cross (r8464); a page that repeats typed text as its own text (a live preview, a label it writes) shows it. THE PREMISES,
+  measured on the real driver (scripts/test-browser-peer-driver.mjs ⑦): every real line of the interactive listing names a ref, the
+  table holds exactly those refs; ⑦ also prints the name the table holds for each kind and what an asker loses by the refused forms.
+  The fast suite (scripts/test-browser-peer-verbs.mjs ⑧) judges a generated TABLE — typed shapes × kinds of field — no typed character
+  in any cell, each red one line of the function put back.
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:

@@ -38,13 +38,10 @@ export const RUN_ROWS = (origin) => [
     ['back', ['back'], null], ['forward', ['forward'], null], ['reload', ['reload'], null],
 ];
 /** 主开发 r7818 (3): EVERY flag the table carries, driven on the real driver and judged by its OWN fact (the heavy suite's ① (c));
- *  the fast twin pins that this set is the table's whole flag set. [name, argv, the fact's kind] — «snapshot»'s eight flag rows back
- *  with row B-98ea unit (3) (its depth fact placed on the listing's own levels, box row 2329's two reds). */
+ *  the fast twin pins that this set is the table's whole flag set. [name, argv, the fact's kind] — «snapshot» back with row B-98ea
+ *  unit (3) in its INTERACTIVE form only (主开发 r8543: the compact, depth and scoped forms are refused by name). */
 export const FLAG_ROWS = [
     ['snapshot -i', ['snapshot', '-i'], 'interactive'], ['snapshot --interactive', ['snapshot', '--interactive'], 'interactive'],
-    ['snapshot -c', ['snapshot', '-c'], 'compact'], ['snapshot --compact', ['snapshot', '--compact'], 'compact'],
-    ['snapshot -d 1', ['snapshot', '-d', '1'], 'depth'], ['snapshot --depth 1', ['snapshot', '--depth', '1'], 'depth'],
-    ['snapshot -s #a', ['snapshot', '-s', '#a'], 'scoped'], ['snapshot --selector #a', ['snapshot', '--selector', '#a'], 'scoped'],
     ['wait --text Ready', ['wait', '--text', 'Ready'], 'text'], ['wait --url **/page', ['wait', '--url', '**/page'], 'url'], ['wait --load load', ['wait', '--load', 'load'], 'load'],
 ];
 /** 主开发 r7818 (1) + r8057 (5): THE READING ROWS ARE THE TABLE's, never typed — every verb and sub src/browser-peer-verbs.js ROWS
@@ -63,7 +60,7 @@ export const NOT_READING = Object.freeze({
 export const READ_FIELDS = Object.freeze(['#f', '#pw', 'body']);
 /** The rows of a table (`rows` = its ROWS) not named in `notReading` → { rows: [[name, argv]], unbuilt: [name] }: each positional
  *  word built by its kind (a selector → each field; a text → «id», an attribute the table still reads; an optional word left out; any other kind: unbuilt), then
- *  the first form again with each word flag of the row (a flag with a value narrows the same reading: its depth, its scope). */
+ *  the first form again with each word flag of the row (a row that NEEDS one of its flags is read only with each of them). */
 export function readRowsOf(rows, notReading) {
   const out = [], unbuilt = [];
   for (const [verb, row] of Object.entries(rows)) {
@@ -79,7 +76,7 @@ export function readRowsOf(rows, notReading) {
         else { forms = null; break; }
       }
       if (!forms) { unbuilt.push(name); continue; }
-      for (const f of forms) out.push([f.join(' '), f]);
+      if (!r.needs) for (const f of forms) out.push([f.join(' '), f]);   // r8543: a row that needs one of its flags («snapshot -i») is read only with it
       for (const [flag, n] of Object.entries(r.flags || {})) if (n === 0) out.push([[...forms[0], flag].join(' '), [...forms[0], flag]]);
     }
   }
