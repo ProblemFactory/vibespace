@@ -12,7 +12,7 @@
 //      copy lands nothing), the copy watch on a real page (a paragraph, an input after Ctrl+A, a cut, a password field
 //      that gives nothing, a navigation, a same-origin frame);
 //   ② THE WORLD: a scratch server (its own data/, HOME, XDG root) + a fake claude + the REAL agent-browser 0.38.1 and
-//      its chromium, the viewer = headless Chrome on the machine's NON-loopback address (isSecureContext false,
+//      its chromium, the viewer = headless Chrome on a MADE-UP host name its own resolver maps to the loopback (isSecureContext false,
 //      navigator.clipboard absent — the owner's shape), per kind of browser — the conversation's OWN (ephemeral), a
 //      NAMED profile (a direct lease, the owner's), a MEDIATED named profile (every input through the credit fence):
 //      a real click into the picture keeps the keyboard sink focused; Ctrl+V and ⌘V (the Mac form: the `paste`
@@ -157,7 +157,7 @@ function endAll() {
   for (const p of [...procs].reverse()) { try { p.kill('SIGKILL'); } catch { } }   // the suite's Chromes and the hubs by their handles, after their trees were read
   try { holdHub(); } catch { /* best effort */ }   // what a hub recorded in its last moment, read once more
   let ended = { signalled: [], hard: [] };
-  try { holdSocketDaemons(held, { bin: REAL_AB, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')))), roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
   return { ended, v: endVerdict(held) };
@@ -208,14 +208,18 @@ const BROWSERS = path.join(os.homedir(), '.agent-browser', 'browsers');
 const INNER_CHROME = (() => { try { const d = fs.readdirSync(BROWSERS).filter((x) => /^chrome-\d/.test(x)).sort((a, b) => Number(b.split('-')[1].split('.')[0]) - Number(a.split('-')[1].split('.')[0])); for (const x of d) { const p = path.join(BROWSERS, x, 'chrome'); if (fs.existsSync(p)) return p; } } catch { } return null; })();
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p)) || null;
 const dtachOk = (() => { try { execFileSync('dtach', ['--help'], { stdio: 'ignore' }); return true; } catch (e) { return e && e.status !== undefined && e.code !== 'ENOENT'; } })();
-const LAN_IP = (() => { for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) if (a && a.family === 'IPv4' && !a.internal && !/^169\.254\./.test(a.address)) return a.address; return null; })();
+// B-5139 / 主开发 r8705: every hub listens on the loopback only. The viewer reaches the hub by a MADE-UP host name that the suite's OWN
+// Chrome maps to the loopback (its resolver rule on its command line, chromeNames' map), never by an address of the machine (its
+// interfaces are never read). Under that name the page is plain http on no loopback name, so the browser's own rule decides its
+// context: the viewer leg reads it (no secure context, no clipboard API) and prints what it read when it is otherwise
+const VIEW_HOST = 'live-input-viewer.test';
 if (!INNER_CHROME) { skip(`no installed browser under ${BROWSERS} (the suite never downloads one)`); await done(); }
 
 /** A throwaway Chrome (headless) with its own profile under ROOT; → { port, close }. */
 async function launchChrome(bin, { name, args = [], url = 'about:blank' } = {}) {
   const ud = path.join(ROOT, 'ud-' + name);
   // B-9dd0 (主开发 r3968): CHROME_QUIET's names rule refuses every name AND address but the loopback's — this machine's LAN address (the viewer's plain-http page), stated as its own
-  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, ...(LAN_IP ? [chromeNames({ own: [LAN_IP] })] : []), '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
+  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, chromeNames({ map: { [VIEW_HOST]: '127.0.0.1' } }), '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
   procs.add(ch);
   let port = null, buf = '';
   ch.stderr.on('data', (d) => { buf += d; const m = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(buf); if (m) port = Number(m[1]); }); await waitPortFile(ud, { child: ch, polls: 60 });
@@ -299,7 +303,6 @@ const M = mutantCopies('bli', REPO);
 if (!CHROME) { skip('② – ⑤: no viewer chrome (google-chrome / chromium)'); await done(); }
 if (!dtachOk) { skip('② – ⑤: dtach is not installed — a local session cannot be created'); await done(); }
 if (!REAL_AB || !abVer || !abAtLeast(abVer, AB_ROW.floor)) { skip(`${DRIVER.skip} ② – ⑤: the real agent-browser is not resolvable at the tree's floor ${AB_ROW.floor} or newer (${REAL_AB || 'none'} ${abVer || ''})`); await done(); }
-if (!LAN_IP) console.log('  (no non-loopback IPv4 on this machine — the viewer uses 127.0.0.1, a SECURE context; the plain-http leg is then the API path)');
 
 // ═══ THE WORLD ═══════════════════════════════════════════════════════════════
 const VNC = await vncEnv();
@@ -382,11 +385,11 @@ async function makeWorld(name, { patches = [] } = {}) {
     // lane takeover-keyboard: what the fake claude READ on its stdin (the chat message Enter sent lands here)
     return { sessionId: created.sessionId, vb, stdinFile: path.join(ENVS, envFile.replace(/\.env$/, '.stdin')), cwd: CWD };
   };
-  // the VIEWER: headless Chrome on the machine's own NON-loopback address (a non-secure context), a clipboard tab on
+  // the VIEWER: headless Chrome on the made-up host name its own resolver maps to the loopback (a non-secure context), a clipboard tab on
   // 127.0.0.1 (a secure one — it fills and reads the clipboard the viewer shares, the way another app would)
   const outer = await launchChrome(CHROME, { name: 'outer-' + name, args: ['--window-size=1920,1080', '--lang=en-US'] });
   W.outer = outer;
-  W.APP = `http://${LAN_IP || '127.0.0.1'}:${PORT}/`;
+  W.APP = `http://${VIEW_HOST}:${PORT}/`;
   W.APP_SECURE = `http://127.0.0.1:${PORT}/`; // verify: a viewer on the loopback IS a secure context (navigator.clipboard present — the API rung)
   const bver = await (await fetch(`http://127.0.0.1:${outer.port}/json/version`)).json();
   const bws = new WebSocket(bver.webSocketDebuggerUrl); await new Promise((r, e) => { bws.on('open', r); bws.on('error', e); });
@@ -586,7 +589,7 @@ const kinds = [];
 const wd = await makeWorld('w');
 if (!ok(verdictOf(wd.booted), 'the scratch server booted (its own data/, HOME, XDG root; the real agent-browser on its PATH)', wd.journal().slice(-800))) await done();
 const E = await wd.page({ lang: 'en' });
-ok(gateOf(E.ready) && gateOf(E.facts) && (LAN_IP ? E.facts.secure === false && E.facts.clipboard === false : true), `the viewer page: ${JSON.stringify(E.facts)} (the owner's shape: a hostname over plain http — no secure context, no navigator.clipboard)`);
+ok(gateOf(E.ready) && gateOf(E.facts) && E.facts.secure === false && E.facts.clipboard === false, `the viewer page at ${VIEW_HOST} (a made-up name the viewer's own resolver maps to the loopback, B-5139): ${JSON.stringify(E.facts)} (the owner's shape: a hostname over plain http — no secure context, no navigator.clipboard)`);
 
 // ── ② per kind ──
 console.log('— ② every kind of browser: a real click, the real paste chord (Ctrl and ⌘), a real composition, the mouse selecting, copy out');

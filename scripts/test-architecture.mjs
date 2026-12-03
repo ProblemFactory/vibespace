@@ -2246,15 +2246,15 @@ await section(async () => {
     const wordOf = (x) => { try { NB(x); return null; } catch (e) { return / would (split|open) /.exec(String(e && e.message))?.[1] || '?'; } };
     ok(!!NB && wordOf({ own: [''] }) === 'open' && wordOf({ own: ['box?'] }) === 'open' && wordOf({ own: ['*'] }) === 'open' && wordOf({ own: ['a b'] }) === 'split' && wordOf({ map: { 'a,b.test': '127.0.0.1' } }) === 'split',
       '§47d r4009 THE REFUSAL SAYS WHICH: an empty name, a star or a question mark would OPEN the rule; a space or a comma would SPLIT it', JSON.stringify({ empty: wordOf({ own: [''] }), q: wordOf({ own: ['box?'] }), star: wordOf({ own: ['*'] }), space: wordOf({ own: ['a b'] }), comma: wordOf({ map: { 'a,b.test': '127.0.0.1' } }) }));
-    // r4009 (4a): A MACHINE WITH ONLY THE LOOPBACK never throws at a launch — the four launches hand the builder their address only
+    // r4009 (4a): A MACHINE WITH ONLY THE LOOPBACK never throws at a launch — the three launches hand the builder their address only
     // when there is one (the guarded form, read from each file's text), and the belt handed nothing builds its rule
-    const OWN4 = [['scripts/test-desktop-v2-latency-chrome.mjs', 'IP'], ['scripts/test-mac-ard-signin-chrome.mjs', 'IP'], ['scripts/test-browser-live-input.mjs', 'LAN_IP'], ['scripts/xpra-window-boot.mjs', 'HOSTNAME']];
+    const OWN4 = [['scripts/test-desktop-v2-latency-chrome.mjs', 'IP'], ['scripts/test-mac-ard-signin-chrome.mjs', 'IP'], ['scripts/xpra-window-boot.mjs', 'HOSTNAME']];
     const guardedIn = (src, v) => src.includes(`...(${v} ? [chromeNames({ own: [${v}] })] : [])`);
     const beltAt = scr.indexOf('export const chromeBelt = '), beltEnd = scr.indexOf('\n};\n', beltAt);
     const beltOf = (nb) => { try { return new Function('chromeNames', `return (${scr.slice(beltAt + 'export const chromeBelt = '.length, beltEnd + 2)});`)(nb); } catch { return null; } };
     const BELT = NB ? beltOf(NB) : null, guardedNone = (v) => [...(v ? [NB({ own: [v] })] : [])];
     ok(gateOf(OWN4.every(([f, v]) => guardedIn(fs.readFileSync(f, 'utf8'), v))) && !!BELT && !throwsOf(BELT, undefined) && !throwsOf(BELT, []) && !throwsOf(BELT, [null, '']) && verdictOf([null, undefined, ''].every((v) => guardedNone(v).length === 0)),
-      '§47d r4009 A MACHINE WITH ONLY THE LOOPBACK: each of the four launches hands its address to the builder only when it has one (no address ⇒ nothing handed, nothing thrown), and the belt handed no own name (none, [], an empty one) builds its rule', JSON.stringify(OWN4.map(([f, v]) => [f, guardedIn(fs.readFileSync(f, 'utf8'), v)])));
+      '§47d r4009 A MACHINE WITH ONLY THE LOOPBACK: each of the three launches hands its address to the builder only when it has one (no address ⇒ nothing handed, nothing thrown), and the belt handed no own name (none, [], an empty one) builds its rule', JSON.stringify(OWN4.map(([f, v]) => [f, guardedIn(fs.readFileSync(f, 'utf8'), v)])));
     // r4009 (4b): THE VALUE HANDED TO THE BUILDER IS THE VALUE THE PAGE IS OPENED AT — by text: each file hands `own: [X]` and opens
     // `http://${X}` (the xpra boot's X is opened by the suites that import it from the boot)
     const opensAt = (src, v) => src.includes('http://${' + v);
@@ -2262,7 +2262,7 @@ await section(async () => {
     const sameValue = (f, v, src, users = []) => src.includes(`chromeNames({ own: [${v}] })`) && (opensAt(src, v) || users.length > 0);
     const planted = "chrome = spawn(CHROME, [...CHROME_QUIET, ...(IP ? [chromeNames({ own: [IP] })] : [])]);\nawait page(`http://${OTHER}:${PORT}`);\n";
     ok(gateOf(OWN4.every(([f, v]) => sameValue(f, v, fs.readFileSync(f, 'utf8'), f.endsWith('xpra-window-boot.mjs') ? xpraUsers : []))) && xpraUsers.length >= 2 && !sameValue('planted', 'IP', planted),
-      `§47d r4009 THE VALUE THE BUILDER GETS IS THE VALUE THE PAGE IS OPENED AT (by text): each of the four hands own: [X] and opens http://\${X}; the xpra boot's HOSTNAME is opened by ${xpraUsers.length} suites that import it; RED: a planted launch that opens another value reads false`, JSON.stringify({ xpraUsers }));
+      `§47d r4009 THE VALUE THE BUILDER GETS IS THE VALUE THE PAGE IS OPENED AT (by text): each of the three hands own: [X] and opens http://\${X}; the xpra boot's HOSTNAME is opened by ${xpraUsers.length} suites that import it; RED: a planted launch that opens another value reads false`, JSON.stringify({ xpraUsers }));
     const Ln = (src) => CS.launchesOf(src, { acorn }).launches[0] || {};
     const litOnly = Ln("const c = spawn(CHROME, ['--disable-background-networking', '--password-store=basic', '--headless=new', '--remote-debugging-port=0']);\n");
     const own = Ln("const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--host-resolver-rules=MAP * 127.0.0.1', '--headless=new', '--remote-debugging-port=0']);\n");
