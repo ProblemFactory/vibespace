@@ -498,16 +498,18 @@ console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the r
   // ⑯ the store's synchronous tail counts its reads: strict (the write side's dedup) throws «log changed», a reader reads empty
   const tailShort = (Smod, strict) => {
     const o = open({}, Smod); fill(o, 6200, T);
-    const oo = fs.openSync, rr = fs.readSync, lp = path.resolve(logOf(o)); const fds = new Set(); let fired = false;
+    // r7700 (the hand loops unit): the reader is COUNTED (a short count is asked again from it), so «a short read of the tail» is a
+    // short answer whose next read at or past the cut answers 0 — the log cut short under the handle, as a real cut does
+    const oo = fs.openSync, rr = fs.readSync, lp = path.resolve(logOf(o)); const fds = new Set(); let fired = false, cutAt = Infinity;
     fs.openSync = function (pth, ...x) { const fd = oo.call(this, pth, ...x); if (path.resolve(String(pth)) === lp) fds.add(fd); return fd; };
-    fs.readSync = function (fd, buf, off, len, pos) { if (fds.has(fd) && !fired && len > 1024) { fired = true; return rr.call(this, fd, buf, off, Math.floor(len / 2), pos); } return rr.call(this, fd, buf, off, len, pos); };
+    fs.readSync = function (fd, buf, off, len, pos) { if (fds.has(fd) && pos >= cutAt) return 0; if (fds.has(fd) && !fired && len > 1024) { fired = true; cutAt = pos + Math.floor(len / 2); return rr.call(this, fd, buf, off, Math.floor(len / 2), pos); } return rr.call(this, fd, buf, off, len, pos); };
     let out; try { out = { recs: o.st.readTail(A, C, { limit: 8000, strict }).length }; } catch (e) { out = { threw: e.code || e.message }; } finally { fs.openSync = oo; fs.readSync = rr; }
     shut(o);
     return { fired, ...out };
   };
   const ts1 = tailShort(S, true), ts2 = tailShort(S, false);
   ok(ts1.fired && ts1.threw === 'ECHANGED' && ts2.fired && ts2.recs === 0, `⑯ a short read of the tail: strict throws «log changed» (${ts1.threw}), a reader reads empty (${ts2.recs}) — never the unread half of a buffer parsed as lines`, { ts1, ts2 });
-  const TCOUNT = "        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) { if (strict) throw logChanged(); return []; }\n";
+  const TCOUNT = "        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) { if (strict) throw logChanged(); return []; }\n";   // r7700: the counted reader
   const tr = tailShort(MB.load('src/channel-store.js', anchored(SRC, TCOUNT, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted tail read'), 'tail-uncounted'), true);
   ok(tr.fired && !tr.threw, `RED CONTROL (the release): the strict reader answered ${tr.recs} records off a half-read window — no «log changed»`, tr);
 }
@@ -550,9 +552,9 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
   const ra = readers(S);
   ok(ra.planted && ra.find.threw === 'ECHANGED' && ra.oldest.threw === 'ECHANGED' && ra.shards.length === 0 && ra.auditSaid,
     `⑰ (a) a SHORT read is «not read» BY NAME on the three readers that only read: findRecord (${ra.find.threw}), oldestRecord (${ra.oldest.threw}), the audit's day (said in the journal; no roll this time — ${ra.shards.length} shards) — never an answer from an unread buffer`, ra);
-  const FREAD = "        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a record from an unread buffer\n";
-  const OREAD = "      if (fs.readSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer\n";
-  const AREAD = "        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a day from an unread buffer\n";
+  const FREAD = "        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a record from an unread buffer\n";
+  const OREAD = "      if (readExactSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer\n";
+  const AREAD = "        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a day from an unread buffer\n";
   const rr = readers(MB.load('src/channel-store.js', anchored(anchored(anchored(SRC, FREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted find'), OREAD, "      fs.readSync(fd, buf, 0, buf.length, 0);\n", 'the release\'s uncounted oldest'), AREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted audit day'), 'readers-uncounted'));
   ok(rr.planted && rr.find.got === STALE_REC.vendorId && rr.oldest.got === STALE_REC.vendorId && rr.shards.some((x) => x.includes(new Date(T - 5 * DAY).toISOString().slice(0, 10))),
     `RED CONTROL (the release's three readers): a record the log never held FOUND (${rr.find.got}), taken for THE OLDEST (${rr.oldest.got}), and the audit rolled into a day read from nowhere (${rr.shards.join(', ')})`, rr);
