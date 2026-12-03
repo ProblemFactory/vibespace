@@ -69,10 +69,11 @@ const CASES = {
 const keeperTable = async (file) => Object.fromEntries(await Promise.all(Object.entries(CASES).map(async ([k, f]) => [k, await stopCase(file, f, k + '-' + path.basename(file))])));
 // mutants on the same table: a copy that compares nothing, and a copy with the release's command-line rung planted back
 const mutKeeper = (name, from, to) => { const t = keeperSrc.replace(from, to); if (t === keeperSrc) throw new Error(`ANCHOR GONE ${JSON.stringify(String(from).slice(0, 80))} — the control's anchor is not in the source — move it with the product line (B-0d3e)`); const f = path.join(tmp, name); fs.writeFileSync(f, t); return f; };
-// (主开发 r7941 (1): the stop reads the child through childVerdict, so the copy that compares nothing compares nothing THERE too)
+// (主开发 r7941 (1): the stop reads the child through childVerdict — r8261: childLife's one read — so the copy that compares nothing
+// compares nothing THERE too)
 const mNoCompare = (() => {
   const f = mutKeeper('keeper-no-compare', "  if (v === 'same') return true;", '  return true;');
-  const t = fs.readFileSync(f, 'utf8'), u = t.replace("  const v = tokenVerdict(pid, m.childStart, m.bootId);\n  if (v === 'same') return 'ours';", "  return 'ours';");
+  const t = fs.readFileSync(f, 'utf8'), u = t.replace("  const v = tokenVerdict(pid, m.childStart, m.bootId);\n  return { life: v === 'same' ? 'same' :", "  const v = 'same';\n  return { life: v === 'same' ? 'same' :");
   if (u === t) throw new Error('ANCHOR GONE: childVerdict\'s compare — move the control\'s anchor with the product line (B-0d3e)');
   fs.writeFileSync(f, u); return f;
 })();
@@ -96,6 +97,24 @@ ok(KT.birthlessStranger.lived && /^not stopped$/m.test(KT.birthlessStranger.out)
 ok(!!MT1 && !MT1.wrongBirth.lived, 'CONTROL: a keeper copy that compares nothing SIGTERMs the wrong-birth child — the wrong-birth leg above is RED on it');
 ok(!!MT2 && !MT2.birthlessOurs.lived && /^stopped$/m.test(MT2.birthlessOurs.out) && MT2.birthlessStranger.lived, 'RED: the release\'s command-line rung planted back signals the birth-less record whose argv0 matches and writes it «stopped» — the birth-less leg above is RED on it');
 
+
+// ── 主开发 r8258 / r8261: THE NEAR-TWINS MADE ONE (childLife, the boot's proof FIRST, read by the stop and the sweep). A birth-less
+//    record from ANOTHER BOOT of this machine whose pid answers now (this suite's own sleep: a stranger of this boot): the stop
+//    signals NOTHING (the sleep lives) and writes the end — never «not stopped» for good. RED: the boot's proof taken out of
+//    childLife (the stop as U2 stood: a birth-less record read «may», «not stopped» at every stop).
+{
+  const OTHER_BOOT = '00000000-0000-0000-0000-000000000100';   // the kernel's boot id shape, never this boot's
+  const otherBootBirthless = (pid) => ({ childPid: pid, bootId: OTHER_BOOT, cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() });
+  const mNoBoot = mutKeeper('keeper-no-boot-proof', "  if (!(Number(pid) > 1) || otherBoot(m) || !pidAlive(pid)) return { life: 'not', why: null };", "  if (!(Number(pid) > 1) || !pidAlive(pid)) return { life: 'not', why: null };");   // stale-pins: kept (the stop as U2 stood)
+  const [OB, OBR] = await Promise.all([stopCase(KEEPER, otherBootBirthless, 'other-boot'), stopCase(mNoBoot, otherBootBirthless, 'other-boot-red')]);
+  if (!PI.bootToken()) ok('NOT FORMED (r8261): this host gives no boot id — the other-boot stop is not judged', false);
+  else {
+    ok(OB.lived && /^stopped$/m.test(OB.out) && !/^not stopped$/m.test(OB.out) && !/^UNPROVEN:/m.test(OB.out) && !!OB.after && OB.after.exited !== undefined,
+      `keeper stop, a BIRTH-LESS record from ANOTHER BOOT whose pid answers now (a stranger of this boot): NOT signalled (it lives), the end WRITTEN, «stopped», no UNPROVEN line (${JSON.stringify(OB.out.trim())})`);
+    ok(OBR.lived && /^not stopped$/m.test(OBR.out) && !!OBR.after && OBR.after.exited === undefined,
+      `RED (the boot's proof taken out of childLife, the stop as U2 stood): the same record reads «may» — «not stopped», nothing written as ended, at every stop (${JSON.stringify(OBR.out.trim())})`);
+  }
+}
 // ── A BIRTH-LESS META STAYS BIRTH-LESS (B-0bd4 U2: nothing re-records a birth; the release wrote both back here): a real keeper daemon,
 //    its meta stripped of the births (an older keeper's shape). A `run` ATTACHES to the live daemon — its liveness by its command line
 //    (alive()), never a second daemon — writes no birth and says so once; `stop` then signals NEITHER (UNPROVEN for both, «not stopped»,

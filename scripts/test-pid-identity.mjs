@@ -608,6 +608,20 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const tipSrc = TIP.reduce((t, [a, b], i) => anchored(t, a, b, `the lined tip's sweep, plant ${i + 1}`), keeperSrc);   // stale-pins: kept (the tip's sweep planted back)
   const FT = followOf(tipSrc);
   ok(!FT.own && !FT.shape && !FT.boot && !FT.ageFirst, `RED (r8190): the lined tip's sweep holds none of the four (${JSON.stringify(FT)})`);
+  // 主开发 r8261: THE NEAR-TWINS MADE ONE — the stop's verdict and the sweep's read the ONE pure childLife, whose first line takes
+  // the boot's proof before any liveness or birth read. RED: the two as they stood (U2's childVerdict with its own first line, the
+  // sweep's childMayRun with its own reads)
+  const fnOf = (src, name) => { const b = src.indexOf('function ' + name + '('); const e = b < 0 ? -1 : src.indexOf('\n}\n', b); return b < 0 ? '' : src.slice(b, e < 0 ? b + 2000 : e); };
+  const oneLife = (src) => { const L = fnOf(src, 'childLife'), V = fnOf(src, 'childVerdict'), R = src.slice(src.indexOf('function childMayRun('), src.indexOf('function childMayRun(') + 200);
+    return { life: /^function childLife\(m\) \{\n  const pid = m && m\.childPid;\n  if \(!\(Number\(pid\) > 1\) \|\| otherBoot\(m\) \|\| !pidAlive\(pid\)\)/.test(L), verdict: /const \{ life, why \} = childLife\(m\)/.test(V) && !V.includes('tokenVerdict('), sweep: /function childMayRun\(m\) \{ return !!m && childLife\(m\)\.life !== 'not'; \}/.test(R) }; };
+  const O = oneLife(keeperSrc);
+  ok(O.life && O.verdict && O.sweep, `FAST TWIN (r8261): the stop's verdict and the sweep's read the ONE childLife, the boot's proof its first read (${JSON.stringify(O)})`);
+  const TWINS = [   // the two as they stood at the train's tip ce9f1a795, planted back
+    ["  const { life, why } = childLife(m), pid = m && m.childPid;\n  if (life === 'same') return 'ours';", "  const pid = m && m.childPid;\n  if (!pid || !pidAlive(pid)) return 'not';\n  const v = tokenVerdict(pid, m.childStart, m.bootId);\n  if (v === 'same') return 'ours';\n  const life = 'not', why = v;"],   // stale-pins: kept (U2's verdict planted back)
+    ["function childMayRun(m) { return !!m && childLife(m).life !== 'not'; }", "function childMayRun(m) {\n  if (!m || !m.childPid || otherBoot(m) || !pidAlive(m.childPid)) return false;\n  return true;\n}"],   // stale-pins: kept (the sweep's own reads planted back)
+  ];
+  const OT = oneLife(TWINS.reduce((t, [x, y], i) => anchored(t, x, y, `the near-twins as they stood, plant ${i + 1}`), keeperSrc));
+  ok(!OT.verdict && !OT.sweep, `RED (r8261): the near-twins as they stood read the child each its own way (${JSON.stringify(OT)})`);
   const RELEASE = "function sweepOld() { // best-effort hygiene: dead sessions' files, 7d+\n  try {\n    const cutoff = Date.now() - 7 * 864e5;\n    for (const f of fs.readdirSync(RUN_DIR)) {\n      const fp = path.join(RUN_DIR, f);\n      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch { }\n    }\n  } catch { }\n}\n";   // stale-pins: kept (the red plants the release's sweep back)
   ok(!lawOf(RELEASE), 'RED: the release\'s sweep (every file older than seven days, by its time alone) holds none of the gates');
 }

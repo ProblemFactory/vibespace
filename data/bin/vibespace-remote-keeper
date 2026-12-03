@@ -195,26 +195,36 @@ function rerecord(m) {
   return m;
 }
 
-/** B-0bd4 U2 (主开发 r6855 (a)/(b), r7941 (1)): THE RECORDED CHILD's VERDICT, ONE READ PER ACT. 'ours': its recorded birth names it
- *  now. 'may': it answers and its birth is absent or cannot be compared now — never signalled, never written as ended. 'not': gone,
- *  another's ('pid-recycled'), a zombie, or no pid. Its refusal line (UNPROVEN:<pid> / REFUSED:<pid>:<why>) is collected from that
- *  same read; a branch taken on the value NEVER reads the birth again within the act (a second read that answered 'same' once
- *  let a held stop write the end, and a run write the crash, over a child that was never signalled). */
-function childVerdict(m) {
+/** 主开发 r8258 / r8261: THE RECORDED CHILD's LIFE — ONE PURE READ (no line said, nothing collected), the ONE function behind the
+ *  stop's and the run's verdict (childVerdict, below) and the age sweep's (childMayRun). 'same': its recorded birth names it now.
+ *  'may': it answers and its birth is absent or cannot be compared now. 'not': no pid that can be a child (none, or not a process
+ *  number above 1); a record from ANOTHER BOOT of this machine — the boot's proof FIRST: a reboot ended every process the record
+ *  names, so a pid answering now is a stranger of this boot (birth or none); gone; another's (pid-recycled); a zombie. `why` names
+ *  the read: 'no-birth', or tokenVerdict's own answer. (Two near-twins stood here: the stop read a birth-less record from another
+ *  boot whose pid answered as «may» — «not stopped» at every stop, for good — where the sweep, rightly, read it ended.) */
+function childLife(m) {
   const pid = m && m.childPid;
-  if (!pid || !pidAlive(pid)) return 'not';
-  if (!m.childStart) {
+  if (!(Number(pid) > 1) || otherBoot(m) || !pidAlive(pid)) return { life: 'not', why: null };
+  if (!m.childStart) return { life: 'may', why: 'no-birth' };
+  const v = tokenVerdict(pid, m.childStart, m.bootId);
+  return { life: v === 'same' ? 'same' : (v === 'unknown' || v === 'unknown-identity') ? 'may' : 'not', why: v };
+}
+/** B-0bd4 U2 (主开发 r6855 (a)/(b), r7941 (1)): THE RECORDED CHILD's VERDICT, ONE READ PER ACT — childLife's, with its refusal
+ *  line on top. 'ours': its recorded birth names it now. 'may': it answers and its birth is absent or cannot be compared now — never
+ *  signalled, never written as ended. 'not': see childLife. Its refusal line (UNPROVEN:<pid> / REFUSED:<pid>:<why>) is collected
+ *  from that same read; a branch taken on the value NEVER reads the birth again within the act (a second read that answered 'same'
+ *  once let a held stop write the end, and a run write the crash, over a child that was never signalled). */
+function childVerdict(m) {
+  const { life, why } = childLife(m), pid = m && m.childPid;
+  if (life === 'same') return 'ours';
+  if (why === 'no-birth') {
     if (!UNPROVEN.includes(pid)) UNPROVEN.push(pid);
     sayOnce('nobirthchild' + pid, 'pid ' + pid + ' (the child this meta recorded): its record holds no birth — not signalled');
-    return 'may';
+  } else if (why === 'pid-recycled' || why === 'unknown') {
+    if (!REFUSED.includes(pid + ':' + why)) REFUSED.push(pid + ':' + why);
+    sayOnce('child' + pid, 'pid ' + pid + ' (the child this meta recorded) now belongs to another process — ' + why + ', not signalled');
   }
-  const v = tokenVerdict(pid, m.childStart, m.bootId);
-  if (v === 'same') return 'ours';
-  if (v === 'pid-recycled' || v === 'unknown') {
-    if (!REFUSED.includes(pid + ':' + v)) REFUSED.push(pid + ':' + v);
-    sayOnce('child' + pid, 'pid ' + pid + ' (the child this meta recorded) now belongs to another process — ' + v + ', not signalled');
-  }
-  return v === 'unknown' ? 'may' : 'not';
+  return life;
 }
 
 // ── B-a2b0 (主开发 r7811 / r7820; the device agent's own sweep is its precedent, src/agentd/agentd.js sweep()): THE AGE SWEEP's LAW.
@@ -234,13 +244,8 @@ const SID_FILE = /^([\w-]+)\.(sock|out|in|json|err|attach)$/;
 /** r8190 (3): a record that names ANOTHER boot of this machine — proven ended, every process it names gone with that boot (the proof
  *  tokenVerdict uses); with no boot id here (no /proc) nothing is proven */
 function otherBoot(m) { const b = m && m.bootId ? bootToken() : ''; return !!(b && b !== m.bootId); }
-/** a recorded child that may still run: its pid answers and is not proven another's (its birth names it, or none to compare) */
-function childMayRun(m) {
-  if (!m || !m.childPid || otherBoot(m) || !pidAlive(m.childPid)) return false;
-  if (!m.childStart) return true;
-  const v = tokenVerdict(m.childPid, m.childStart, m.bootId);
-  return v === 'same' || v === 'unknown' || v === 'unknown-identity';
-}
+/** a recorded child that may still run (主开发 r8261: childLife's, the stop's one read): its pid answers and is not proven another's */
+function childMayRun(m) { return !!m && childLife(m).life !== 'not'; }
 /** the files of the run folder a LIVING process holds: the open files of every process of this user (/proc/<pid>/fd; another user's
  *  cannot be read, and cannot open this 0700 folder) and the bound sockets (/proc/net/unix), by the folder's given and real paths;
  *  null where they cannot be read (no /proc: nothing stray is removed there) */
