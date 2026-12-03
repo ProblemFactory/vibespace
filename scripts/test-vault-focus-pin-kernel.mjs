@@ -92,10 +92,15 @@ child = launchChrome(KERNEL, ['--headless=new', '--no-sandbox', ...CHROME_QUIET,
   { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...process.env, HOME: ROOT, XDG_RUNTIME_DIR: ROOT, DISPLAY: '', DBUS_SESSION_BUS_ADDRESS: '' } });
 let version = null;
 const ended = () => child.exitCode !== null || child.signalCode !== null;
-for (let i = 0; i < 150 && !version && !ended(); i++) { try { version = await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json(); } catch { await sleep(100); } }
+// r8455 (B-33da row two, box row 2366): the port is waited for BY THE FACT up to 60 s — a 15 s bound on a 500 MB program read cold is the
+// machine's speed in disguise (the kernel's own word: 8 to 20 s cold, 0.4 s warm); each ask bounded at 2 s; the time to the port said
+const PORT_WAIT_MS = 60000, t0 = typeof child.spawnedAt === 'number' ? child.spawnedAt : Date.now();
+while (!version && !ended() && Date.now() - t0 < PORT_WAIT_MS) { try { version = await (await fetch(`http://127.0.0.1:${CDP}/json/version`, { signal: AbortSignal.timeout(2000) })).json(); } catch { await sleep(100); } }
+if (version && version.webSocketDebuggerUrl) console.log(`  · the kernel's port after ${Date.now() - t0} ms`);
 if (!version || !version.webSocketDebuggerUrl) {   // r7152: a start that fails places itself — the browser's own last error lines, kept by the launcher
   if (ended() && child.stderr && !child.stderr.destroyed) await new Promise((r) => { const t = setTimeout(r, 500); child.stderr.once('close', () => { clearTimeout(t); r(); }); });
-  const how = child.exitCode !== null ? `it ended with code ${child.exitCode}` : child.signalCode !== null ? `it ended by ${child.signalCode}` : version ? 'its port answered with no browser session address' : 'it still runs after 15 s';
+  const how = child.exitCode !== null ? `it ended with code ${child.exitCode}` : child.signalCode !== null ? `it ended by ${child.signalCode}` : version ? 'its port answered with no browser session address' : `it still runs after ${PORT_WAIT_MS / 1000} s`;
+  if (!version && !ended()) console.log(`  NOT FORMED: the kernel did not open its port in ${PORT_WAIT_MS / 1000} s`);   // r8455: its own line
   const last = child.lastLines(8);
   for (const l of last) console.log(`  · the browser's last error line: ${l}`);
   skip(`the kernel did not open its debugging port (${how}; ${last.length ? `its last ${last.length} error line(s) above` : 'it wrote no error line'})`);
