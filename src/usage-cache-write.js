@@ -657,7 +657,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 /** r3136: { code, at } while the account's reading file did not answer (a reader asks it: unknown, never «no reading»), else null */
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
-function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
+function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
   if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key' };
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
@@ -791,15 +791,21 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   // this write is its measurement (`ownAfter`: the instant its request left, a stream reading's own; else `at`); a replace road (the
   // identity repair and its scoped strip, a migration) is no newer word at all — only the take-back of a wall lowers one (its own windows).
   // r8387 MUST 1: judged against the STORED record on every road — a replace merges over nothing (`prevSet` is empty there), so its
-  // stored refusals are lifted here. A lane the write drops altogether is that road's own judgment (the strip of a cap proven another
-  // account's); the repair's raw fallback (reading-repair: only when this writer refuses — a stored file it cannot read, or the repair's
-  // object malformed) writes the legacy shape and is NOT bound
+  // stored refusals are lifted here. 主开发 r8421, THE LAW: A REFUSAL IS KEPT FOR AS LONG AS IT IS THE MEMBER's OWN — on a replace a stored
+  // refused window is kept when the replacing window of its lane is in the member's phase, CARRIED when the replace states none for
+  // it, and yields when the member's own phase (`phaseOf`, the identity repair's proven window; else the replacing window) is another
+  // (quotaModel.keepRefusals). The repair's raw fallback (reading-repair: only when this writer refuses — a stored file it cannot read
+  // or keep aside torn, a malformed object, no cache folder, or its own write failing) writes the legacy shape and is NOT bound
   if (storedObj) {
     const after = replace ? (source === 'wall-take-back' ? Infinity : 0) : (Number(ownAfter) > 0 ? Number(ownAfter) : Number(at) || 0);
     let keepFrom = prevSet;
     if (replace && after !== Infinity) { try { keepFrom = liftCacheObject(storedObj, { identity: key, backend, familyOf }); if (!quotaModel.validateLimitSet(keepFrom).ok) keepFrom = null; } catch { keepFrom = null; } }
-    const kr = keepFrom ? quotaModel.keepRefusals(keepFrom, merged, { nowSec: Math.floor(Date.now() / 1000), after }) : { set: merged, kept: [] };
-    if (kr.kept.length) { merged = kr.set; try { console.log(`[usage-write] ${key}: a stated refusal stands (${kr.kept.join(', ')}) — ${replace ? 'a replace' : 'a word older than the refusal'} does not lower it`); } catch { } }
+    const kr = keepFrom ? quotaModel.keepRefusals(keepFrom, merged, { nowSec: Math.floor(Date.now() / 1000), after, replace: !!replace, phaseOf: replace ? phaseOf : null }) : { set: merged, kept: [] };
+    const carried = kr.carried || [], yielded = kr.yielded || [];
+    if (kr.kept.length || carried.length) merged = kr.set;
+    if (kr.kept.length) { try { console.log(`[usage-write] ${key}: a stated refusal stands (${kr.kept.join(', ')}) — ${replace ? 'a replace' : 'a word older than the refusal'} does not lower it`); } catch { } }
+    if (carried.length) { try { console.log(`[usage-write] ${key}: a stated refusal stands (${carried.join(', ')}) — a replace that states none for it carries it (the member's own, in its phase)`); } catch { } }
+    if (yielded.length) { try { console.log(`[usage-write] ${key}: a stated refusal yields (${yielded.join(', ')}) — the replace proves it is not this account's (another phase than its own)`); } catch { } }
   }
   // B-37bc (a): a claude file's buckets carry each window's own instant (`stamps`), so a direct writer that spreads an
   // unrendered bucket forward (the shipped statusline) keeps when it was read — the one order reads it back on both sides

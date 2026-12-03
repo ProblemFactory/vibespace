@@ -911,14 +911,18 @@ function paceContinue(id, member, kind, why, cause) {
   const ar = getAutoResume();
   let stamp = null; try { stamp = ar && typeof ar.armStamp === 'function' ? ar.armStamp(id) : null; } catch { stamp = null; }
   if (stamp == null) return false;
-  // r8387 (d): A STOP BOOKED ON NO ACCOUNT HAS ONE TRY, AT THE TIME ITS REFUSAL STATED (else a person's Continue) — no move and no wake of
-  // the pool queues a continue for it while its row is open (_unknownWalls: a turn that completes or a wall placed on an account ends it)
-  { const uw = _unknownWalls.get(id); if (uw) { if (!uw.said) { uw.said = true; console.log(`[auto-resume] ${id}: no continue queued on the pool's ${kind} — its stop was a refusal booked on no account (its one try is at the time the refusal stated, else a person's Continue)`); } return false; } }
+  // 主开发 r8421 (d): A STOP BOOKED ON NO ACCOUNT HAS ONE TRY — the POOL's OWN MOVE, once, at its first refusal (in the place of the timed
+  // try: its continue spends that wait), through the guard and the breaker; else the time its refusal stated, else a person's Continue.
+  // Any other ask of this queue (a wake, a second move) is held while its row is open (_unknownWalls: a turn that completes or a wall
+  // placed on an account ends it); a second refusal in a row stops it for a person. A person's own press or message never asks here
+  const uwRow = _unknownWalls.get(id), oneTry = !!(uwRow && kind === 'move' && uwRow.n === 1 && !uwRow.moved);
+  if (uwRow && !oneTry) { if (!uwRow.said) { uwRow.said = true; console.log(`[auto-resume] ${id}: no continue queued on the pool's ${kind} — its stop was a refusal booked on no account (${uwRow.n >= 2 ? 'two in a row: stopped for a person' : uwRow.moved ? 'its one try was the pool\'s own move' : 'its one try is the pool\'s own move or the time it stated'})`); } return false; }
   { const s0 = activeSessions.get(id); if (s0 && s0._arFiring) return false; }   // its continue is in flight now: nothing to queue (attemptFire's own interlock)
   // the breaker refuses it now: the release's fire was refused at once — and SAID (r6432 (1)) through the fire road's own naming (the
   // journal line; once a window the conversation's own line), by THIS one judgement (r6465): sayRefusal hands the road this verdict, so
   // it can only say it — never fireNow, which would ask the breaker again and could start a continue around the queue
   { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) { try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause }); } catch { } return false; } }
+  if (oneTry) { uwRow.moved = true; console.log(`[auto-resume] ${id}: the pool's own move is this stop's ONE try (its refusal was booked on no account) — in the place of the timed try, through the guard and the breaker`); }
   const q = _offerQueue.find((x) => x.id === id);
   if (q) { Object.assign(q, { kind, member: String(member), why, cause, stamp, rows: null }); return true; }   // already queued: the newest occasion, never twice
   _offerQueue.push({ id, kind, member: String(member), why, cause, stamp });
@@ -2711,19 +2715,42 @@ function noteWallBefore(session, key) {
     const p = _wallBefore.get(sid);
     if (p && p.reqAt === ra && p.key === key) return;   // the same wall's next record: the copy before the FIRST one stands
     let cache = null; try { cache = readRawUsageCache(key); } catch { }
-    _wallBefore.set(sid, { key, reqAt: ra, bookedAt: Date.now(), cache, marks: [] });
+    _wallBefore.set(sid, { key, reqAt: ra, bookedAt: Date.now(), cache, marks: [], left: wallLaneStateOf(cache), tainted: new Set() });
     if (_wallBefore.size > 512) _wallBefore.delete(_wallBefore.keys().next().value);
   } catch { }
 }
-/** r8387 (a): THE INSTANTS THIS WALL's OWN WRITES STAMPED — a refusal's `refusedAt` is its write's own instant: the booking, its lane's
- *  settle, its banner and its demotion, each for the same request — so the take-back puts back those windows and no other */
-function noteWallWrite(session, key, at) {
+/** r8421 (i): A LANE's STATE AS A WRITE LEFT IT — its number, reset, both stamps and its own instant — so a write by ANYONE ELSE on that
+ *  lane between this wall's own writes is seen (the stamps alone cannot: a refusal keeps the later instant, a 100 % reading carries them) */
+function wallLaneStateOf(obj) {
+  const m = new Map();
+  try { if (obj) for (const x of quotaModel.lanesOfReading(obj)) if (x && x.lane) m.set(x.lane, [x.usedPct, x.resetsAt, x.refusedAt || 0, x.statedAt || 0, x.at || 0].join('|')); } catch { }
+  return m;
+}
+function wallTaint(wb, state) {
+  for (const k of new Set([...wb.left.keys(), ...state.keys()])) if (wb.left.get(k) !== state.get(k)) wb.tainted.add(k);
+}
+/** r8421 (i): BEFORE one of this wall's own writes — what its member's lanes hold now (judged against what this wall's last write left) */
+function wallWriteOpen(session, key) {
   try {
-    const sid = session && session._webuiId, wb = sid ? _wallBefore.get(sid) : null, t = Number(at) || 0;
-    if (!wb || !key || wb.key !== key || !(t > 0) || wb.reqAt !== (Number(session._lastRequestOutAt) || 0)) return;
+    const sid = session && session._webuiId, wb = sid ? _wallBefore.get(sid) : null;
+    if (!wb || !key || wb.key !== key || wb.reqAt !== (Number(session._lastRequestOutAt) || 0)) return null;
+    let cur = null; try { cur = readRawUsageCache(key); } catch { cur = null; }
+    return { wb, before: wallLaneStateOf(cur) };
+  } catch { return null; }
+}
+/** r8387 (a): THE INSTANTS THIS WALL's OWN WRITES STAMPED — a refusal's `refusedAt` is its write's own instant: the booking, its lane's
+ *  settle, its banner and its demotion, each for the same request — so the take-back puts back those windows and no other (r8421 (i):
+ *  and never a lane somebody else wrote between them) */
+function noteWallWrite(session, key, at, open) {
+  try {
+    const wb = open && open.wb, t = Number(at) || 0;
+    if (!wb || !key || wb.key !== key || !(t > 0) || _wallBefore.get(session && session._webuiId) !== wb) return;
+    if (wb.left && wb.tainted) wallTaint(wb, open.before);   // somebody else wrote a lane since this wall's last write: that lane is never put back
     const m = (wb.marks = wb.marks || []);
     if (!m.includes(t)) m.push(t);
     if (m.length > 16) m.shift();
+    let cur = null; try { cur = readRawUsageCache(key); } catch { cur = null; }
+    wb.left = wallLaneStateOf(cur);
   } catch { }
 }
 /** L1 (主开发 r8287 line 4, r8298 (A)): THE TAKE-BACK. A wall booked on `key` and a reading of the SAME request (its `reqAt`) whose window
@@ -2767,6 +2794,7 @@ function putBackWallWindows(key, wb) {
   if (!cur) return [];
   let lanes = [];
   try { lanes = [...new Set(quotaModel.lanesOfReading(cur).filter((x) => x && x.refusedAt != null && marks.has(Number(x.refusedAt))).map((x) => x.lane))]; } catch { lanes = []; }
+  if (wb.left && wb.tainted) { wallTaint(wb, wallLaneStateOf(cur)); lanes = lanes.filter((k) => !wb.tainted.has(k)); }   // r8421 (i): a lane anyone else wrote since this wall's own writes is never put back
   if (!lanes.length) return [];
   try {
     const lift = (o) => usageWrite.liftCacheObject(o, { identity: key, familyOf: familyOfScopedBucket });
@@ -3653,8 +3681,8 @@ function resolveTurnLane(session, verdict, why) {
       ...(scoped && v.guessed ? { guess: v.guessed === 'unnamed' ? 'unnamed' : 'cap' } : {}),   // r8321 (3): the mark says it is a guess
     };
     try {
-      const tL = Date.now(), r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: d.key, identityIds: usageIdentityAccountIds(d.key), ownIds: rowOwnAccountIds(d.key), ev, now: tL });   // r5302: the row's own account (identity is never copied from another)
-      if (!r.ok) console.warn(`[wall] lane write failed for ${nameOf(d.key)}: ${r.error || 'unknown'}`); else noteWallWrite(session, d.key, tL);   // r8387 (a): the settled lane's mark is this wall's own
+      const tL = Date.now(), wo = wallWriteOpen(session, d.key), r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: d.key, identityIds: usageIdentityAccountIds(d.key), ownIds: rowOwnAccountIds(d.key), ev, now: tL });   // r5302: the row's own account (identity is never copied from another)
+      if (!r.ok) console.warn(`[wall] lane write failed for ${nameOf(d.key)}: ${r.error || 'unknown'}`); else noteWallWrite(session, d.key, tL, wo);   // r8387 (a): the settled lane's mark is this wall's own
     } catch (e) { console.warn('[wall] lane write failed:', e.message); }
     if (!given) noteUnscopedRefusal(session, d.key, fam, v, d.resetsAt);
     console.log(`[wall] ${session._webuiId}: unscoped weekly rejection on ${nameOf(d.key)} → ${scoped ? 'the ' + v.name + ' model cap' : 'the plan weekly lane'} (${w})`);
@@ -4376,9 +4404,10 @@ function demoteWalledAccount(session, sigs0) {
   for (const b of buckets.values()) {
     const dest = b.dest;
     const ev = { kind: b.kind, scopedName: b.scopedName, status: 'rejected', utilization: null, resetsAt: b.resetsAtMs > now ? Math.floor(b.resetsAtMs / 1000) : null, overage: {}, ...(b.guessed ? { guessed: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) };
+    const wo = wallWriteOpen(session, dest.id);   // r8421 (i)
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: dest.id, identityIds: usageIdentityAccountIds(dest.id), ownIds: rowOwnAccountIds(dest.id), ev, now, source: 'wall' });
     if (!r.ok) { console.warn(`[wall] demotion write failed for ${dest.name}: ${r.error || 'unknown'}`); continue; }
-    noteWallWrite(session, dest.id, now);   // r8387 (a): the demotion's mark is this wall's own
+    noteWallWrite(session, dest.id, now, wo);   // r8387 (a): the demotion's mark is this wall's own
     // THE DEMOTION FOLLOWS THE WRITE. The incident's money half was this: the
     // pinned member was held out of the pool for three hours on somebody
     // else's wall, so re-filing the numbers while leaving the demotion behind
@@ -4465,8 +4494,8 @@ function onWalledTurn(session, sigs, said = null) {
       if (_unknownWalls.size > 512) _unknownWalls.delete(_unknownWalls.keys().next().value);
       const stated = Math.max(0, ...(sigs || []).map((s2) => (s2 && s2.resetsAtMs) || 0));
       if (n === 1 && stated > Date.now()) {
-        ar.armIfEnabled(id, session, stated, 'one try at the time the refusal stated — it was booked on no account', { lane: null, bucket: null, scopedName: null });
-        console.log(`[wall] ${id}: a refusal booked on no account — ONE try at the time it stated (${new Date(stated).toISOString()}); a second such refusal in a row stops it for a person`);
+        ar.armIfEnabled(id, session, stated, 'one try at the time the refusal stated, or the pool\'s own move if it moves this conversation first — it was booked on no account', { lane: null, bucket: null, scopedName: null });
+        console.log(`[wall] ${id}: a refusal booked on no account — ONE try: the pool's own move if it moves this conversation first, else at the time it stated (${new Date(stated).toISOString()}); a second such refusal in a row stops it for a person`);
       } else console.log(`[wall] ${id}: stopped for a person — ${n >= 2 ? 'two refusals in a row the hub could not place on an account' : 'a refusal booked on no account states no time; its next try is a person\'s Continue'}`);
       return;
     }
@@ -6313,11 +6342,11 @@ function recordRateLimitEventNow(session, msg) {
     // L3: a reading stamped on its request's member speaks as of the instant that request left (never older than it claims). r8387 MUST 3:
     // a reading (B) wrote to the member the link MOVED to speaks as of the move — its request ran there, so it left after it — never as the newest word
     const ownAfter = ev.status !== 'rejected' && slot && slot.slotReason === 'request-stamped' && Number(slot.reqAt) > 0 ? (redirected ? (Number(slot.movedAt) > 0 ? Number(slot.movedAt) : null) : Number(slot.reqAt)) : null;
-    const tW = Date.now();   // r8387 (a): the write's own instant — a refusal it books is this wall's own (noteWallWrite)
+    const tW = Date.now(), wo = ev.status === 'rejected' ? wallWriteOpen(session, writeKey) : null;   // r8387 (a) / r8421 (i): the write's own instant, and what its lanes held before it
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, now: tW, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }
     if (own5h && r.ok && _heldFiveHour.has(writeKey)) _heldFiveHour.delete(writeKey);
-    if (ev.status === 'rejected' && r.ok) noteWallWrite(session, writeKey, tW);   // r8387 (a)
+    if (wo && r.ok) noteWallWrite(session, writeKey, tW, wo);   // r8387 (a)
     if (ev.status !== 'rejected' && r.ok && r.wroteReading) { try { accounts.confirmLink && accounts.confirmLink(session._accountId, session._webuiId, writeKey); } catch { } }   // L2: the program reached that member
     // THE LANE DECISION IS SAID, like resolveTurnLane says its own: a model-cap
     // rejection names the cap it marked (or the placeholder) and which rung
@@ -8745,8 +8774,9 @@ function markLimitBannerNow(session, text) {
     const bannerMarks = hit.kind === 'fiveHour' && hit.guessed ? ['plan:5h'] : [];
     // r8321 (3): a «weekly» banner the one decision narrowed to the family's cap books it BY A GUESS — its window says so
     const bannerGuess = hit.kind === 'scoped' && hit.narrowed && bannerLanes.length ? { lanes: bannerLanes, guess: hit.narrowed === 'unnamed' ? 'unnamed' : 'cap' } : null;
+    const woB = wallWriteOpen(session, key);   // r8421 (i)
     usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: cache, measuredAt: cache.fetchedAt, source: 'limit-banner', familyOf: familyOfScopedBucket, backend: 'claude', stated: bannerLanes, refused: bannerLanes, refusalMarks: bannerMarks, guessMarks: bannerGuess });
-    noteWallWrite(session, key, cache.fetchedAt);   // r8387 (a): the banner's mark is this wall's own
+    noteWallWrite(session, key, cache.fetchedAt, woB);   // r8387 (a): the banner's mark is this wall's own
     for (const id of ids) {
       if (id === key) continue;
       try {

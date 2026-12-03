@@ -472,10 +472,16 @@ const guessKind = (g) => (g === 'unnamed' ? 'unnamed' : 'cap');
 /** L3 (主开发 r8287 line 8, lane bl-accounts): A STATED REFUSAL WITH ITS RESET AHEAD IS NEVER WRITTEN OVER BY ANYTHING OLDER. Each window
  *  of `prevSet` the vendor REFUSED (`refusedAt`, no later statement of its own) whose reset is still ahead STANDS in `set` when this
  *  write would lower it and its word is not newer than the refusal (`after` ≤ refusedAt: a reading of a request that left before
- *  the refusal, a re-admitted older reading, a replace road — the identity repair's). A newer word lowers it as before. PURE.
- *  → { set, kept: [lane] } */
-function keepRefusals(prevSet, set, { nowSec = Math.floor(Date.now() / 1000), after = 0 } = {}) {
-  if (!prevSet || !set || !Array.isArray(set.limits) || !Array.isArray(prevSet.limits)) return { set, kept: [] };
+ *  the refusal, a re-admitted older reading, a replace road — the identity repair's). A newer word lowers it as before.
+ *  主开发 r8421, THE LAW: A REFUSAL IS KEPT FOR AS LONG AS IT IS THE MEMBER's OWN — the one thing that removes it before its reset is a proof
+ *  that it is not (its reset is not the member's phase: `weeklyPhaseNear`, the repair's own tolerance). On a REPLACE (`replace`) the
+ *  member's phase is the caller's proven window (`phaseOf` {sevenDay, scoped: {name: reset}, scopedAll}: the identity repair's), else
+ *  the replacing write's own window of that lane: a weekly refusal at another phase YIELDS; one in the member's phase is kept, and
+ *  CARRIED when the replace states none for its lane. A 5-hour window has no phase: a replace never proves one foreign. PURE.
+ *  → { set, kept: [lane], carried: [lane], yielded: [lane] } */
+function keepRefusals(prevSet, set, { nowSec = Math.floor(Date.now() / 1000), after = 0, replace = false, phaseOf = null } = {}) {
+  const none = { set, kept: [], carried: [], yielded: [] };
+  if (!prevSet || !set || !Array.isArray(set.limits) || !Array.isArray(prevSet.limits)) return none;
   const laneOfW = (namer, l, w) => (l.scope === 'model' ? (isBudgetKind(w.kind) ? namer(String(l.limitId), l.name, laneResetSec(w)) : null) : laneOfLimit(l.limitId, w.kind));
   const stood = new Map();
   const { cap: capP } = laneNamer(prevSet);
@@ -484,26 +490,55 @@ function keepRefusals(prevSet, set, { nowSec = Math.floor(Date.now() / 1000), af
     const k = laneOfW(capP, l, w), ra = posNum(w.refusedAt), st = posNum(w.statedAt), r = laneResetSec(w);
     if (!k || !ra || (st != null && st > ra) || !r || r <= nowSec) continue;
     if (Number(after) > ra) continue;   // a newer word than the refusal: it may lower it
-    stood.set(k, w);
+    if (!stood.has(k)) stood.set(k, { w, l });
   }
-  if (!stood.size) return { set, kept: [] };
+  if (!stood.size) return none;
+  // r8421: THE MEMBER's OWN PHASE of a lane — the caller's proven window, by the lane's own name (a cap by its name, else every cap's)
+  const ownPhaseOf = (k, l) => {
+    if (!replace || !phaseOf || typeof phaseOf !== 'object') return null;
+    if (k === 'plan:7d') return posNum(phaseOf.sevenDay);
+    if (l && l.scope === 'model') {
+      const sc = phaseOf.scoped && typeof phaseOf.scoped === 'object' ? phaseOf.scoped : {};
+      const nm = String(l.name || String(l.limitId || '').replace(/^model:/, '')).toLowerCase();
+      return posNum(sc[nm]) ?? posNum(phaseOf.scopedAll);
+    }
+    return null;
+  };
+  const weekly = (w) => !!w && w.kind === '7d';
   const { cap } = laneNamer(set);
-  const kept = [];
-  const out = { ...set, limits: set.limits.map((l) => {
+  const kept = [], yielded = [], seen = new Set();
+  let limits = set.limits.map((l) => {
     if (!l || !Array.isArray(l.windows)) return l;
     let moved = false;
     const windows = l.windows.map((w) => {
       if (!w) return w;
-      const k = laneOfW(cap, l, w), p = k ? stood.get(k) : null;
-      if (!p) return w;
+      const k = laneOfW(cap, l, w), s = k ? stood.get(k) : null;
+      if (!s) return w;
+      seen.add(k);
+      const p = s.w;
+      if (replace && weekly(p)) {
+        const own = ownPhaseOf(k, s.l) ?? laneResetSec(w);   // the proven phase, else the replacing window's own
+        if (own != null && !weeklyPhaseNear(laneResetSec(p), own)) { yielded.push(k); return w; }
+      }
       const u = laneUsedPct(w), pu = laneUsedPct(p);
       if (u == null || pu == null || u >= pu) return w;
       moved = true; kept.push(k);
       return { ...p };
     });
     return moved ? { ...l, windows } : l;
-  }) };
-  return { set: kept.length ? out : set, kept };
+  });
+  // r8421: A REPLACE THAT STATES NONE FOR A LANE CARRIES THE MEMBER's OWN REFUSAL (a record the repair empties, a lane it leaves out) —
+  // never one the proven phase says is not the member's
+  const carried = [];
+  if (replace) for (const [k, s] of stood) {
+    if (seen.has(k)) continue;
+    const own = weekly(s.w) ? ownPhaseOf(k, s.l) : null;
+    if (own != null && !weeklyPhaseNear(laneResetSec(s.w), own)) { yielded.push(k); continue; }
+    const i = limits.findIndex((x) => x && x.limitId === s.l.limitId);
+    limits = i >= 0 ? limits.map((x, j) => (j === i ? { ...x, windows: [...(Array.isArray(x.windows) ? x.windows : []), { ...s.w }] } : x)) : [...limits, { ...s.l, windows: [{ ...s.w }] }];
+    carried.push(k);
+  }
+  return { set: kept.length || carried.length ? { ...set, limits } : set, kept, carried, yielded };
 }
 /** r8387 (a), lane bl-accounts: A TAKE-BACK PUTS BACK ONLY ITS OWN WALL's WINDOWS — each lane in `lanes` takes its window from `before`
  *  (the reading before the wall), or leaves the set when `before` had none; every other window stays exactly as `set` holds it. PURE. */

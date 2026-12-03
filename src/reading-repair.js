@@ -85,11 +85,12 @@ function _keepOwnAbsence(cacheDir, key, obj, ownTomb = null) {
   if (!obj.fiveHour) obj.fiveHourAbsent = since;
   return obj;
 }
-function _writeCacheAtomic(cacheDir, key, obj, ownTomb = null) {
+function _writeCacheAtomic(cacheDir, key, obj, ownTomb = null, phaseOf = null) {   // r8421: `phaseOf` = the member's own proven window
   delete obj.limits; // the repaired object states the whole truth about this file
   _keepOwnAbsence(cacheDir, key, obj, ownTomb);
-  const r = _usageWrite.writeCacheObject({ cacheDir, key, obj, replace: true, familyOf: _familyOf, source: obj.source || null });
-  // L3 (主开发 r8387 MUST 1): this raw fallback runs only when the writer refuses (a stored file it cannot read, or this object malformed) —
+  const r = _usageWrite.writeCacheObject({ cacheDir, key, obj, replace: true, familyOf: _familyOf, source: obj.source || null, phaseOf });
+  // L3 (主开发 r8387 MUST 1 / r8421): this raw fallback runs only when the writer refuses (a stored file it cannot read or keep aside torn,
+  // this object malformed, no cache folder, or its own write failing) —
   // it writes the legacy shape and is NOT bound by the keep rule (a stated refusal is not carried here; said in the turn-wall line)
   if (!r.ok) { const f = _usageWrite.cacheFileFor(cacheDir, key), text = JSON.stringify(obj); _writeAtomic(f, text); _usageWrite.noteWritten(f, text, { replace: true }); } // a repair that cannot write is worse than one that writes a legacy shape (B-360d U3: the folder's kept reply takes it at once)
   return r.ok;
@@ -1123,7 +1124,7 @@ function repairCachesByWindow({ cacheDir, archiveDir, windows, accounts = null, 
     // the window was derived from the account's own panel readings, which never said login or token: nobody can tell (null)
     windowStamp.writeWindowStamp(cacheDir, acct, { ...w.window, at: now, source: 'on-demand', seededBy: id }, null);
     res.seeded++;
-    _writeCacheAtomic(cacheDir, acct, next, ownTomb);
+    _writeCacheAtomic(cacheDir, acct, next, ownTomb, { sevenDay: w.window.sevenDay, scoped: w.window.scoped });   // r8421: the member's own phase — a refused window in another is not its own
   }
   return res;
 }
@@ -1483,7 +1484,7 @@ function repairSidecarsByApiPhase({ dataDir, roster = null, accounts = null, id 
         next.repairedBy = id; next.repairedAt = now; row.cache = 'stripped'; report.counts.stripped += bad.length;   // r3016: its instant (above)
       }
     }
-    if (next) { delete next.ownWindow; _writeCacheAtomic(cacheDir, key, next, ownTomb); }
+    if (next) { delete next.ownWindow; _writeCacheAtomic(cacheDir, key, next, ownTomb, { sevenDay: api, scopedAll: api }); }   // r8421: the API-derived phase (its strip judges every cap by it)
     // ③ RE-ADMIT the own readings the polluted sidecar refused — only those
     // newer than what the file now holds, in time order, through the SAME
     // producer that would have written them (idempotent: the file's fetchedAt
@@ -1514,4 +1515,4 @@ function repairSidecarsByApiPhase({ dataDir, roster = null, accounts = null, id 
   return report;
 }
 
-module.exports = { prefetchAnchorRows, repairReadings, deathMarkers, isForeign, backfillFromJournal, findJournal, repairUsageCaches, repairAnchors, repairAttribution, sessionKeysFor, _sessionKeyMap, repairByWindow, establishedWindows, identityCacheKeys, repairAnchorsByWindow, repairCachesByWindow, repairGlobalFile, _cacheFromAnchor, _recordAgreesWholly, _primaryDrops, MIN_OWN_READINGS, OWN_DOMINANCE, repairSidecarsByApiPhase, apiPhaseFor, namedOthers, API_PHASE_MIN_ROWS, API_PHASE_DOMINANCE, API_PHASE_HORIZON_MS, READMIT_HORIZON_MS, ORG_FIELDS };
+module.exports = { prefetchAnchorRows, repairReadings, deathMarkers, isForeign, backfillFromJournal, findJournal, repairUsageCaches, repairAnchors, repairAttribution, sessionKeysFor, _sessionKeyMap, repairByWindow, establishedWindows, _writeCacheAtomic, identityCacheKeys, repairAnchorsByWindow, repairCachesByWindow, repairGlobalFile, _cacheFromAnchor, _recordAgreesWholly, _primaryDrops, MIN_OWN_READINGS, OWN_DOMINANCE, repairSidecarsByApiPhase, apiPhaseFor, namedOthers, API_PHASE_MIN_ROWS, API_PHASE_DOMINANCE, API_PHASE_HORIZON_MS, READMIT_HORIZON_MS, ORG_FIELDS };

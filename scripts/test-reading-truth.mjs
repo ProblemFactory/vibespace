@@ -1868,10 +1868,12 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
     const l1 = said(() => { W.eng.recordRateLimitEvent(W.session, rej5(W)); W.eng.noteTurnEnd(W.session, { type: 'result' }); });
     const n1 = arms.length;
     const stop1 = W.session._stoppedBy ? { ...W.session._stoppedBy } : null;   // r8387 (e): the person's stop line
-    let paced = null; const lp = said(() => { paced = W.eng._paceContinue ? W.eng._paceContinue(W.session._webuiId, W.MC, 'move', 'the pool switched', null) : 'no door'; });   // r8387 (d): a move's continue asked while the one try waits
+    // r8421 (d): the pool's own move is the stop's ONE try, once — a wake first (held), then the move (through), then a second move (held)
+    let pacedW = null, paced = null, paced2 = null;
+    const lp = said(() => { const pc = W.eng._paceContinue; if (!pc) { paced = 'no door'; return; } pacedW = pc(W.session._webuiId, W.MC, 'wake', 'a member is usable', 'member-usable'); paced = pc(W.session._webuiId, W.MC, 'move', 'the pool switched', null); paced2 = pc(W.session._webuiId, W.MC, 'move', 'the pool switched again', null); });
     await sleep(3); W.out(); await sleep(3); W.move(W.MC); await sleep(3);
     const l2 = said(() => { W.eng.recordRateLimitEvent(W.session, rej5(W)); W.eng.noteTurnEnd(W.session, { type: 'result' }); });
-    return { W, arms, n1, l1, l2, stop1, paced, lp };
+    return { W, arms, n1, l1, l2, stop1, pacedW, paced, paced2, lp };
   };
   const g = await legG(realEng);
   ok('TURN-WALL (g) a refusal booked on no account: ONE try, at the time the refusal stated — never a near continue',
@@ -1880,13 +1882,16 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   const mG = mutTW('    if (!unk) _unknownWalls.delete(id);\n    else {\n', '    if (true) _unknownWalls.delete(id);   // RED (g): no rule after a refusal booked on no account\n    else if (false) {\n', 'tw-loop');
   ok('TURN-WALL (g) RED CONTROL: the patch hit the engine', !!mG);
   if (mG) { const r = await legG(mG); ok('TURN-WALL (g) RED CONTROL: without the rule the conversation is armed again after each refusal the hub could not place (the loop)', r.arms.length >= 2 || (r.arms[0] && r.arms[0].until !== nowRT5(r.W) * 1000), J(r.arms)); }
-  ok('TURN-WALL r8387 (d) …while that one try waits, a move of the pool queues NO continue for it (its stop was booked on no account), said once',
-    g.paced === false && g.lp.some((l) => /no continue queued on the pool's move — its stop was a refusal booked on no account/.test(l)), J({ paced: g.paced, lp: g.lp }));
+  ok('TURN-WALL r8421 (d) the pool\'s own move is the stop\'s ONE try: let through once (in the place of the timed try), said; a wake before it and a second move after it are held, said once',
+    g.pacedW === false && g.paced === true && g.paced2 === false && g.lp.some((l) => /the pool's own move is this stop's ONE try/.test(l)) && g.lp.some((l) => /no continue queued on the pool's wake — its stop was a refusal booked on no account/.test(l)), J({ pacedW: g.pacedW, paced: g.paced, paced2: g.paced2, lp: g.lp }));
   ok('TURN-WALL r8387 (e) …and the person\'s stop line names NO account (the refusal was booked on none — never the link\'s member)',
     !!g.stop1 && g.stop1.kind === 'quota' && g.stop1.memberId === null, J(g.stop1));
-  const mGd = mutTW('  { const uw = _unknownWalls.get(id); if (uw) {', '  { const uw = null; if (uw) {   /* RED r8387 (d) */', 'tw-move-continue');
-  ok('TURN-WALL r8387 (d) RED CONTROL: the patch hit the engine', !!mGd);
-  if (mGd) { const r = await legG(mGd); ok('TURN-WALL r8387 (d) RED CONTROL: without the rule the move queues a continue at once — a near try around the stated time', r.paced === true, J({ paced: r.paced })); }
+  const mGd = mutTW('  if (uwRow && !oneTry) {', '  if (false) {   /* RED r8421 (d): no hold */', 'tw-move-continue');
+  ok('TURN-WALL r8421 (d) RED CONTROL: the patch hit the engine', !!mGd);
+  if (mGd) { const r = await legG(mGd); ok('TURN-WALL r8421 (d) RED CONTROL: without the hold a wake and every move queue a continue (tries around the stated time)', r.pacedW === true && r.paced2 === true, J({ pacedW: r.pacedW, paced2: r.paced2 })); }
+  const mGo = mutTW(' && uwRow.n === 1 && !uwRow.moved);', ' && uwRow.n === 1);   /* RED r8421 (d): not once */', 'tw-move-once');
+  ok('TURN-WALL r8421 (d) RED CONTROL (once): the patch hit the engine', !!mGo);
+  if (mGo) { const r = await legG(mGo); ok('TURN-WALL r8421 (d) RED CONTROL (once): without «once» a second move queues a second try', r.paced === true && r.paced2 === true, J({ paced: r.paced, paced2: r.paced2 })); }
   const mGe = mutTW('const memberId = session._turnLedgerHeld && session._turnLedgerHeld.unknown ? null : ', 'const memberId = ', 'tw-stop-names');
   ok('TURN-WALL r8387 (e) RED CONTROL: the patch hit the engine', !!mGe);
   if (mGe) { const r = await legG(mGe); ok('TURN-WALL r8387 (e) RED CONTROL: without the rule the stop line names the link\'s member, Member B, on which nothing was booked', !!r.stop1 && r.stop1.memberId === r.W.MB, J(r.stop1)); }
@@ -2028,6 +2033,26 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   const mBC = mutTW(' if (session && session._turnWallRefuted) session._turnWallRefuted = null; }', ' }   /* RED r8387 (c): the mark kept */', 'tw-mark-kept');
   ok('TURN-WALL r8387 (c) RED CONTROL: the patch hit the engine', !!mBC);
   if (mBC) { const r = await legBC(mBC); ok('TURN-WALL r8387 (c) RED CONTROL: without the rule the take-back\'s mark outlives its turn into the next', !!r.after && r.after.from === r.W.MA, J({ after: r.after })); }
+  // r8421 (i): A PUT-BACK NEVER ERASES ANOTHER CONVERSATION's REFUSAL that landed BETWEEN this wall's own two writes (the booking, then
+  // the turn end's demotion, whose later instant the stored stamp keeps): the lane stays used up
+  const legBI = async (engMod) => {
+    const W = mkWorld(engMod); W.out(); await sleep(3);
+    said(() => W.eng.recordRateLimitEvent(W.session, rej5(W)));
+    await sleep(3);
+    W.s2._isStreaming = true; W.s2._turnState = 'running'; TS.noteRequestSent(W.s2, Date.now()); await sleep(3);
+    said(() => W.eng.recordRateLimitEvent(W.s2, rej5(W)));   // the second conversation's TRUE refusal of Member A's 5 hours
+    await sleep(3);
+    const end = said(() => W.eng.noteTurnEnd(W.session, { type: 'result' }));   // this wall's own second write (the demotion)
+    await sleep(3);
+    const ls = readMC(W, 0.4);
+    return { W, end, ls, MA: five(W, W.MA) };
+  };
+  const bi = await legBI(realEng);
+  ok('TURN-WALL r8421 (i) a refusal another conversation wrote BETWEEN this wall\'s own two writes is never put back: Member A stays used up after the take-back, said',
+    bi.MA && bi.ls.some((l) => /the wall on Member A taken back — .*none of its windows put back/.test(l)), J({ MA: bi.MA, end: bi.end.filter((l) => /\[wall\]/.test(l)), ls: bi.ls.filter((l) => /\[wall\]/.test(l)) }));
+  const mBI = mutTW('    if (wb.left && wb.tainted) wallTaint(wb, open.before);', '    /* RED r8421 (i): no look between */', 'tw-between');
+  ok('TURN-WALL r8421 (i) RED CONTROL: the patch hit the engine', !!mBI);
+  if (mBI) { const r = await legBI(mBI); ok('TURN-WALL r8421 (i) RED CONTROL: matched by the later instant alone, the put-back erases the other conversation\'s TRUE refusal', !r.MA, J({ MA: r.MA })); }
 }
 console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never written over by anything older');
 {
@@ -2046,7 +2071,7 @@ console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never wri
     const pre = { fetchedAt: Date.now() - 3600e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: nowRT5(W) }, sevenDay: { utilization: 0.4, resetsAt: W.R7 } };
     const l1 = said(() => writer.writeCacheObject({ cacheDir, key: W.MA, obj: { ...pre }, replace: true, source: 'repair' }));   // the identity repair's road
     const afterReplace = five(W, W.MA);
-    const l2 = said(() => writer.writeCacheObject({ cacheDir, key: W.MA, obj: { ...pre, fiveHour: { utilization: 0.2, resetsAt: nowRT5(W) } }, measuredAt: Date.now() - 600000, source: 'rate-limit-event', backend: 'claude' }));   // a re-admitted OLDER reading
+    const l2 = said(() => writer.writeCacheObject({ cacheDir, key: W.MA, obj: { ...pre, fiveHour: { utilization: 0.2, resetsAt: nowRT5(W) } }, measuredAt: Date.now(), ownAfter: Date.now() - 600000, source: 'rate-limit-event', backend: 'claude' }));   // a reading of an OLDER request (its word is its request's instant), arriving now — r8421: a window measured earlier never wins the merge at all
     const afterOlder = five(W, W.MA);
     W.result(); await sleep(3); W.out(); await sleep(3);
     said(() => W.eng.recordRateLimitEvent(W.session, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.3, resetsAt: nowRT5(W) } }));   // a NEWER reading on Member A's own request
@@ -2055,7 +2080,7 @@ console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never wri
   const e = await legE(realW);
   ok('TURN-WALL L3 (e) a refusal written, then the identity repair\'s REPLACE with the pre-wall numbers: the 5-hour window stays used up until its reset, said',
     e.walled && e.afterReplace && e.l1.some((l) => /a stated refusal stands \(plan:5h\) — a replace does not lower it/.test(l)), J({ walled: e.walled, afterReplace: e.afterReplace, l1: e.l1 }));
-  ok('TURN-WALL L3 (e) …and a re-admitted OLDER reading (measured before the refusal) does not lower it either', e.afterOlder && e.l2.some((l) => /a word older than the refusal does not lower it/.test(l)), J({ afterOlder: e.afterOlder, l2: e.l2 }));
+  ok('TURN-WALL L3 (e) …and a reading of an OLDER request (it left before the refusal), arriving now, does not lower it either', e.afterOlder && e.l2.some((l) => /a word older than the refusal does not lower it/.test(l)), J({ afterOlder: e.afterOlder, l2: e.l2 }));
   ok('TURN-WALL L3 (e) …while a NEWER reading on Member A\'s own request lowers it, as before', !!e.fiveNow && Math.abs(Number(e.fiveNow.utilization) - 0.3) < 1e-9, J(e.fiveNow));
   ok('TURN-WALL L3 (e) RED CONTROL: the patch hit the writer', !!redW);
   if (redW) { const r = await legE(redW); ok('TURN-WALL L3 (e) RED CONTROL: a replace judged against nothing (as before r8387: a replace merges over an empty set), the repair\'s replace lowers a TRUE wall at once', r.walled && !r.afterReplace, J({ afterReplace: r.afterReplace })); }
@@ -2081,6 +2106,88 @@ console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never wri
     !!sb.two && sb.two.utilization === 1 && !!sb.one && Math.abs(Number(sb.one.utilization) - 0.3) < 1e-9 && sb.ls.some((l) => /a stated refusal stands \(plan:5h\) — a word older than the refusal does not lower it/.test(l)), J({ one: sb.one, two: sb.two, ls: sb.ls }));
   ok('TURN-WALL r8387 (b) RED CONTROL: the patch hit the capture', !!redC);
   if (redC) { const r = await legSib(redC); ok('TURN-WALL r8387 (b) RED CONTROL: the twin judged at arrival, the older request\'s reading lowers its TRUE refusal', !!r.two && Math.abs(Number(r.two.utilization) - 0.3) < 1e-9, J({ two: r.two })); }
+  // ═══ THE TABLE (主开发 r8421) — EVERY ROAD INTO THE ONE WRITER × EVERY KIND OF STORED WINDOW, beside the law. THE LAW: A REFUSAL IS KEPT
+  // FOR AS LONG AS IT IS THE MEMBER's OWN — nothing older lowers it; the one thing that removes it before its reset is a proof that it is
+  // not the member's (its reset is not the member's phase). Kinds: A refused in the member's phase, reset ahead · B refused at another
+  // account's phase, reset ahead · C refused, its reset past · D not refused. The lane read is the plan week (the strip: Fable's cap).
+  const RR = require(path.join(REPO, 'src/reading-repair.js')), QMr = require(path.join(REPO, 'src/quota-model.js'));
+  const { familyOfScopedBucket } = require(path.join(REPO, 'src/model-family.js'));
+  const KINDS = ['A', 'B', 'C', 'D'];
+  const tableOf = async (writer) => {
+    const dir = endScratchAtExit(fs.mkdtempSync(path.join(TMP_ROOTS[0], FIXTURE_CWD_PREFIX + 'rtruth-table-')));
+    const nowS = Math.floor(Date.now() / 1000), WEEK = 7 * 86400, R5 = nowS + 2 * 3600;
+    const RM = nowS + 3 * 86400 + 5 * 3600, RX = nowS + 5 * 86400 + 11 * 3600 + 17 * 60;   // the member's phase; another account's
+    const KIND = { A: { u: 1, r: RM, refused: true }, B: { u: 1, r: RX, refused: true }, C: { u: 1, r: RM - WEEK, refused: true }, D: { u: 0.4, r: RM, refused: false } };
+    const CAP = QMr.scopedLimitId('Fable'), OWN = { sevenDay: RM, scoped: { fable: RM } };
+    const fileOf = (key) => realW.cacheFileFor(dir, key);
+    const laneOf = (key, lane) => {
+      let o = null; try { o = JSON.parse(fs.readFileSync(fileOf(key), 'utf8')); } catch { return null; }
+      const x = QMr.lanesOfReading(o).find((e) => e && (lane === 'model:*' ? /^model:/.test(e.lane) : e.lane === lane));
+      return x ? { u: x.usedPct, r: x.resetsAt } : null;
+    };
+    const plant = (key, k) => {
+      const tR = Date.now() - 60e3, s = KIND[k];
+      fs.writeFileSync(fileOf(key), J({ fetchedAt: tR - 600e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: R5 }, sevenDay: { utilization: 0.3, resetsAt: RM } }));
+      quiet(() => realW.writeCacheObject({ cacheDir: dir, key, obj: { fetchedAt: tR, source: 'rate-limit-event', fiveHour: { utilization: 0.1, resetsAt: R5 }, sevenDay: { utilization: s.u, resetsAt: s.r }, scopedWeekly: [{ name: 'Fable', utilization: s.u, resetsAt: s.r }] }, measuredAt: tR, source: 'rate-limit-event', backend: 'claude', familyOf: familyOfScopedBucket, stated: ['plan:7d', CAP], ...(s.refused ? { refused: ['plan:7d', CAP] } : {}) }));
+      return tR;
+    };
+    const low = (r7) => ({ fetchedAt: Date.now() - 1800e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: R5 }, ...(r7 ? { sevenDay: { utilization: 0.3, resetsAt: r7 }, scopedWeekly: [{ name: 'Fable', utilization: 0.3, resetsAt: r7 }] } : {}) });
+    const repairWrite = (key, obj, phaseOf) => { const o = { ...obj }; delete o.limits; return writer.writeCacheObject({ cacheDir: dir, key, obj: o, replace: true, familyOf: familyOfScopedBucket, source: o.source || null, phaseOf }); };   // reading-repair _writeCacheAtomic's own call
+    const merge = (key, ownAfter) => writer.writeCacheObject({ cacheDir: dir, key, obj: { ...low(RM), fetchedAt: Date.now() }, measuredAt: Date.now(), ownAfter, source: 'rate-limit-event', backend: 'claude', familyOf: familyOfScopedBucket });
+    const ROADS = [
+      ['a merge of an OLDER word (its request left before the refusal)', 'plan:7d', (key, k, tR) => merge(key, tR - 600e3), { A: 'kept', B: 'kept', C: 'lowered', D: 'lowered' }],
+      ['a merge of a NEWER word', 'plan:7d', (key) => merge(key, Date.now()), { A: 'lowered', B: 'lowered', C: 'lowered', D: 'lowered' }],
+      ['the repair\'s replace, the lane at the member\'s phase', 'plan:7d', (key) => repairWrite(key, low(RM), OWN), { A: 'kept', B: 'lowered', C: 'lowered', D: 'lowered' }],
+      ['a replace moving the lane to another phase (no phase given)', 'plan:7d', (key, k) => repairWrite(key, low(k === 'B' ? RM : RX), null), { A: 'lowered', B: 'lowered', C: 'lowered', D: 'lowered' }],
+      ['the repair\'s replace with the lane absent', 'plan:7d', (key) => repairWrite(key, low(null), OWN), { A: 'kept', B: 'dropped', C: 'dropped', D: 'dropped' }],
+      ['the repair\'s replace with the record emptied', 'plan:7d', (key) => repairWrite(key, { repairedBy: 'r8421-table' }, OWN), { A: 'kept', B: 'dropped', C: 'dropped', D: 'dropped' }],
+      ['the scoped strip (Fable\'s cap)', 'model:*', (key) => { const cur = JSON.parse(fs.readFileSync(fileOf(key), 'utf8')); return repairWrite(key, { ...cur, scopedWeekly: (cur.scopedWeekly || []).filter((x) => !(Number(x.resetsAt) > 0 && readingLag.weeklyNear(x.resetsAt, RM) === false)) }, OWN); }, { A: 'kept', B: 'dropped', C: 'kept', D: 'kept' }],
+      ['the fan-out to a sibling (an older request\'s reading)', 'plan:7d', (key, k, tR) => {
+        fs.writeFileSync(fileOf(key + '-twin'), J({ fetchedAt: Date.now() - 1800e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: R5 }, sevenDay: { utilization: 0.2, resetsAt: RM } }));
+        const ev = realC.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resetsAt: RM } });
+        return realC.captureRateLimitEvent({ cacheDir: dir, key: key + '-twin', identityIds: [key + '-twin', key], ev, ownAfter: tR - 600e3, familyOf: familyOfScopedBucket });
+      }, { A: 'kept', B: 'kept', C: 'lowered', D: 'lowered' }],
+      ['the take-back (its own wall\'s window)', 'plan:7d', (key, k) => {
+        if (!KIND[k].refused) return { untouched: true };   // no refusal of this wall on that lane: nothing is put back
+        const cur = JSON.parse(fs.readFileSync(fileOf(key), 'utf8')), lift = (o) => writer.liftCacheObject(o, { identity: key, familyOf: familyOfScopedBucket });
+        return writer.writeCacheObject({ cacheDir: dir, key, obj: { ...cur }, set: QMr.putBackLanes(lift(cur), lift(low(RM)), ['plan:7d']), replace: true, source: 'wall-take-back', familyOf: familyOfScopedBucket });
+      }, { A: 'lowered', B: 'lowered', C: 'lowered', D: 'kept' }],
+      ['the repair\'s own door (reading-repair, the phase handed on)', 'plan:7d', (key) => RR._writeCacheAtomic(dir, key, low(RM), null, OWN), { A: 'kept', B: 'lowered', C: 'lowered', D: 'lowered' }],
+      ['the repair\'s raw fallback (the writer refused)', 'plan:7d', (key) => {
+        const f = fileOf(key), realRead = fs.readFileSync;
+        fs.readFileSync = function (p0, ...a) { if (typeof p0 === 'string' && path.resolve(p0) === path.resolve(f)) throw Object.assign(new Error('a planted unreadable file'), { code: 'EIO' }); return realRead.call(this, p0, ...a); };
+        let ok0 = null; try { ok0 = RR._writeCacheAtomic(dir, key, low(RM), null, OWN); } catch (e) { ok0 = 'threw: ' + e.message; } finally { fs.readFileSync = realRead; }
+        return ok0 === false ? { rawFallback: true } : { threw: String(ok0) };
+      }, { A: 'not bound', B: 'not bound', C: 'not bound', D: 'not bound' }],
+    ];
+    const rows = [];
+    let seq = 0;
+    for (const [name, lane, road, law] of ROADS) {
+      const cells = {};
+      for (const k of KINDS) {
+        const key = 'sub-table-' + (++seq), tR = plant(key, k), before = laneOf(key, lane);
+        await sleep(2);
+        let res = null; quiet(() => { try { res = road(key, k, tR); } catch (e) { res = { threw: e.message }; } });
+        const got = laneOf(key, lane);
+        cells[k] = res && res.rawFallback ? 'not bound' : res && res.threw ? 'threw: ' + res.threw : !got ? 'dropped' : before && Math.abs(got.u - before.u) < 1e-6 && Math.abs(got.r - before.r) <= 60 ? 'kept' : 'lowered';
+      }
+      rows.push({ name, cells, law });
+    }
+    return rows;
+  };
+  const tableDiffs = (rows) => rows.flatMap((r) => KINDS.filter((k) => r.cells[k] !== r.law[k]).map((k) => `${r.name} / ${k}: ${r.cells[k]} (the law: ${r.law[k]})`));
+  const cellOf = (rows, name, k) => ((rows.find((r) => r.name === name) || {}).cells || {})[k];
+  const tab = await tableOf(realW);
+  console.log('  THE TABLE (主开发 r8421) — A refused in the member\'s phase, reset ahead · B refused at another account\'s phase · C refused, its reset past · D not refused; each cell as written, «≠» the law where it differs:\n'
+    + tab.map((r) => `    ${r.name.padEnd(64)} ${KINDS.map((k) => `${k} ${r.cells[k]}${r.cells[k] === r.law[k] ? '' : ' ≠ ' + r.law[k]}`).join(' · ')}`).join('\n'));
+  const td = tableDiffs(tab);
+  ok('TURN-WALL r8421 THE TABLE: every road into the one writer × every kind of stored window equals the law, cell by cell (a refusal is kept for as long as it is the member\'s own)', td.length === 0, J(td));
+  const KRL = '    const kr = keepFrom ? quotaModel.keepRefusals(keepFrom, merged, { nowSec: Math.floor(Date.now() / 1000), after, replace: !!replace, phaseOf: replace ? phaseOf : null })';
+  const redB05 = UCW_SRC.split(KRL).length === 2 ? require(MUT.write(UCW, UCW_SRC.split(KRL).join('    const kr = keepFrom ? quotaModel.keepRefusals(keepFrom, merged, { nowSec: Math.floor(Date.now() / 1000), after })   /* RED r8421: b05b3395d — matched by the lane alone */'), 'tw-table-b05')) : null;
+  ok('TURN-WALL r8421 THE TABLE RED CONTROL (b05b3395d): the patch hit the writer', !!redB05);
+  if (redB05) { const r = await tableOf(redB05); ok('TURN-WALL r8421 THE TABLE RED CONTROL (b05b3395d): the keep matched by the lane alone puts another account\'s refusal back over the repair, and drops the member\'s own where the repair states none', cellOf(r, 'the repair\'s replace, the lane at the member\'s phase', 'B') === 'kept' && cellOf(r, 'the repair\'s replace with the record emptied', 'A') === 'dropped', J(tableDiffs(r))); }
+  ok('TURN-WALL r8421 THE TABLE RED CONTROL (203bfd843): the patch hit the writer', !!redW);
+  if (redW) { const r = await tableOf(redW); ok('TURN-WALL r8421 THE TABLE RED CONTROL (203bfd843): a replace judged against nothing lowers the member\'s own refusal at its own phase', cellOf(r, 'the repair\'s replace, the lane at the member\'s phase', 'A') === 'lowered', J(tableDiffs(r))); }
 }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${typeof globalThis.__rtSkipped === 'number' && globalThis.__rtSkipped ? `, ${globalThis.__rtSkipped} skipped — the release's history is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);
