@@ -36,9 +36,10 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs } from './scratch.mjs';
+import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { createHeld, endHeld, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -59,9 +60,26 @@ fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursiv
 const SHOTS = process.env.VS_SHOT_DIR || path.join(ROOT, 'shots'); fs.mkdirSync(SHOTS, { recursive: true });
 const servers = new Set(), kids = new Set();
 let sampler = null;
-const cleanup = () => { if (sampler) clearInterval(sampler); for (const c of kids) endChild(c, 'SIGKILL'); for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// Its own children by their handles (its Chromes, each with its own children read while it lives: the helpers —
+// a headless Chrome of the suite's own starts no crash handler: row 2370, 主开发 r8480; the controls' two children); the driver leg's daemon by the driver's own launch-free answer under the
+// leg's own socket folder, with its tree (its Chrome and that Chrome's children) read while it lives. What is held is ended by
+// identity, then the shared narrowed end over ROOT and the leg's socket folder; the suite's own verdict line counts what stands.
+const runHeld = createHeld();
+const holdKid = (c, kind) => { const id = c && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { runHeld.add(id, kind, 'its handle'); runHeld.addTree(id, kind, 'its handle'); } };
+let legSock = null, endDone = null;
+const endAll = () => {
+  for (const c of kids) holdKid(c, 'the suite\'s own child');
+  let ended = { signalled: [], hard: [] };
+  try { ended = endHeld(runHeld); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  for (const c of kids) endChild(c, 'SIGKILL');
+  for (const r of [ROOT, legSock]) { if (r && fs.existsSync(r)) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } } }
+  return { ended, v: verdict(runHeld) };
+};
+const cleanup = () => { if (sampler) clearInterval(sampler); if (!endDone) endDone = endAll(); for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } if (legSock) { try { fs.rmSync(legSock, { recursive: true, force: true }); } catch { } } };
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537): SIGINT, SIGTERM and SIGHUP run the same end under the shared road and print its verdict
+let ranDriver = false;   // B-1279 (主开发 r8537): the driver leg ran the real driver — a run that then named nothing is red
 const listen = (srv) => new Promise((r) => { servers.add(srv); srv.listen(0, '127.0.0.1', () => r(srv.address().port)); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SUITE_MS = 180 * 1000; // ~5 s here: a run past this is a hang, said by name
@@ -148,9 +166,10 @@ const QUIET = ['--disable-background-networking', '--disable-component-update', 
 // ── a headless Chrome over raw CDP ──
 async function chrome(argv, tag) {
   const ud = argv.find((a) => a.startsWith('--user-data-dir=')).slice('--user-data-dir='.length);
-  const c = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false });
+  const c = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false, env: withoutSession(process.env) });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
   kids.add(c); roots.add(c.pid);
   let err = ''; c.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); }); await waitPortFile(ud, { child: c, polls: 60 });
+  holdKid(c, 'the suite\'s own Chrome');   // B-1279: held the moment it answers, its children read then
   const pf = path.join(ud, 'DevToolsActivePort');
   for (let i = 0; i < 150 && !fs.existsSync(pf); i++) await sleep(100);
   const p = AT.parsePortFile(fs.existsSync(pf) ? fs.readFileSync(pf, 'utf8') : '');
@@ -203,7 +222,7 @@ async function chrome(argv, tag) {
     },
     async shot(file) { const r = await call('Page.captureScreenshot', { format: 'png' }); if (r.result && r.result.data) fs.writeFileSync(file, Buffer.from(r.result.data, 'base64')); return fs.existsSync(file) ? fs.statSync(file).size : 0; },
     // r5: Browser.close bounded (2 s), then 3 s for the exit, then the pid we hold is killed
-    async close() { try { await call('Browser.close', {}, 2000); } catch { } try { ws.close(); } catch { } for (let i = 0; i < 30 && c.exitCode === null; i++) await sleep(100); if (c.exitCode === null) endChild(c, 'SIGKILL'); kids.delete(c); },
+    async close() { holdKid(c, 'the suite\'s own Chrome'); try { await call('Browser.close', {}, 2000); } catch { } try { ws.close(); } catch { } for (let i = 0; i < 30 && c.exitCode === null; i++) await sleep(100); if (c.exitCode === null) endChild(c, 'SIGKILL'); kids.delete(c); },
   };
 }
 /** a Chrome the way the ATTACH road spawns a profile's: the builder's argv with the keeper's stamped switch IN it */
@@ -280,6 +299,7 @@ console.log('③ THE DRIVER\'S ROAD — the real agent-browser launches Chrome w
   try { ab = require('../src/browser-facts.js').binaryResolver('agent-browser', process.env)() || null; } catch { ab = null; } // the REAL binary (data/bin's is VibeSpace's refusing shim)
   if (!ab) skip(`${DRIVER.skip} no real agent-browser installed (the driver's road)`);
   else {
+    ranDriver = true;
     reach = { ...UP, mode: 'userspace' };
     const door = DOOR.create({ dataDir: null, reach: () => reach, cacheMs: 0, log: quietLog });
     const v = await door.launch({ label: 'driver' });
@@ -287,16 +307,26 @@ console.log('③ THE DRIVER\'S ROAD — the real agent-browser launches Chrome w
     // switch whole, DRIVER_NAMES — every name to the loopback — last); a --config file is the driver's line too (§47e)
     let line; try { line = { ok: true, args: driverArgs('--no-sandbox', ...QUIET, v.arg) }; } catch (e) { line = { ok: false, args: '', error: String((e && e.message) || e) }; } const cfgFile = path.join(ROOT, 'driver.json'); fs.writeFileSync(cfgFile, JSON.stringify({ args: line.args }));   // r4685: a refused line reads red by name below
     const sock = fs.mkdtempSync('/tmp/vs-tn-' + process.pid + '-'); // short: a unix socket path — /tmp itself, never TMPDIR; per pid (test-ci-gate-tiers §6)
+    legSock = sock;   // B-1279: the shared end reads it too, and the end removes it on any road out
     const home = path.join(ROOT, 'abhome'); fs.mkdirSync(home, { recursive: true });
     const env = { PATH: process.env.PATH, HOME: home, TMPDIR: ROOT, AGENT_BROWSER_SOCKET_DIR: sock, AGENT_BROWSER_SESSION: 'tn-driver', AGENT_BROWSER_CONFIG: cfgFile, AGENT_BROWSER_EXECUTABLE_PATH: CHROME, AGENT_BROWSER_IDLE_TIMEOUT_MS: '60000', AGENT_BROWSER_JSON: '1' };
     // ASYNC: the door and the SOCKS5 stub live in THIS process — a sync exec would block them while Chrome fetches its PAC
     const run = (args) => new Promise((res) => execFile(ab, args, { env, encoding: 'utf8', timeout: 60000 }, (e, so, se) => res({ ok: !e, out: String(so || '') + (e ? String(se || e.message) : '') })));
-    // THIS leg's driver processes (the daemon and its Chrome): their environment names this leg's own socket dir (a mkdtemp) —
-    // never a pid by pattern alone
-    // r4685: ASYNC reads (the same kind of loop hold as the sampler's, named by the round): the door and the SOCKS5 stub answer on this loop
-    const isDaemon = async (x) => { try { return (await fs.promises.readFile(`/proc/${x}/cmdline`, 'utf8')).includes(sock) || (await fs.promises.readFile(`/proc/${x}/environ`, 'utf8')).split('\0').includes(`AGENT_BROWSER_SOCKET_DIR=${sock}`); } catch { return false; } };
-    // its identities (主开发 r5980): the start read before the judgment and after it — what the leg's end signals, read again there
-    const daemonIds = async () => { const out = []; for (const x of await fs.promises.readdir('/proc')) { if (!/^\d+$/.test(x) || Number(x) === process.pid) continue; const id = idOf(x); if (!id || !(await isDaemon(x))) continue; const again = idOf(x); if (again && String(again.starttime) === String(id.starttime)) out.push(id); } return out; };
+    // THIS leg's driver daemon (B-1279, 主开发 r8061 / r8222): named by the DRIVER's own word — `session info --json` under this leg's
+    // session and socket folder (launch-free: the one call that never starts or restarts a daemon, src/browser-verbs.js; ASYNC — the
+    // door and the SOCKS5 stub answer on this loop), taken only when the socket folder it answers IS this leg's own mkdtemp or lies
+    // under it (path segments, no link) and the pid's start is no earlier than this run's own; never a listing that opens every
+    // process's environment. Each answer is held with its tree (its Chrome and that Chrome's children) while it lives
+    const me0 = idOf(process.pid);
+    const ownSock = (p) => { try { return typeof p === 'string' && !!p && ((path.resolve(p) === path.resolve(sock) && fs.lstatSync(sock).isDirectory()) || tiedUnder(p, sock, { lstat: fs.lstatSync })); } catch { return false; } };
+    const daemonIds = async () => {
+      const r = await run(['session', 'info', '--json']);
+      let d = null; try { const j = JSON.parse(r.out.trim().split('\n').pop()); d = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
+      if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !ownSock(d.socketDir)) return [];
+      const id = idOf(d.pid); if (!(id && me0 && Number(id.starttime) >= Number(me0.starttime))) return [];
+      runHeld.add(id, 'driver daemon (asked)', 'the driver leg', { group: true }); runHeld.addTree(id, 'driver daemon (asked)', 'the driver leg');
+      return [id];
+    };
     const daemons = async () => (await daemonIds()).map((id) => id.pid);
     const r0 = roots.size;
     const s0 = socksSeen.length;
@@ -311,13 +341,15 @@ console.log('③ THE DRIVER\'S ROAD — the real agent-browser launches Chrome w
     const o2 = await run(['open', `http://public.example:${PUB_PORT}/`]);
     const t2 = await run(['get', 'text', 'body']);
     await finalSample("of the driver's Chrome, after its last act and before its close");   // B-8695 / r4704: never skipped, and its listing must READ
-    await run(['close', '--all']);
-    // the daemon this leg started: only a process whose cmdline names THIS leg's socket dir (never a pid by pattern alone)
-    for (const id of await daemonIds()) endId(id, 'SIGKILL');
+    const before = await daemonIds();   // B-1279: its tree held once more while it lives, before its own close
+    const cl = await run(['close', '--all']); if (!cl.ok) console.log(`  · the driver's close --all did not end clean: ${cl.out.replace(/\s+/g, ' ').slice(0, 160)} — the identity end follows`);   // B-1279 (主开发 r8537): said when it fails
+    // the daemon this leg started, as the driver named it under this leg's own socket folder, and its group (its Chrome): by identity
+    for (const id of [...before, ...(await daemonIds())]) endId(id, 'SIGKILL', { group: true });
     ok('the driver reads its ONE args line back with the switch whole (comma-free)', gateOf(line.ok) && verdictOf(V.driverArgsList(line.args).includes(v.arg)), line);
     ok('the real agent-browser\'s Chrome LOADS `http://peer-alpha:<port>/` — through the plugin\'s SOCKS5 (it saw the name)', gateOf(o.ok) && gateOf(t.ok) && gateOf(/PEER-OK peer-alpha/.test(t.out)) && verdictOf(socksSeen.slice(s0, s1).includes(`peer-alpha:${PEER_PORT}`)), { o: o.out.slice(0, 300), t: t.out.slice(0, 300), seen: socksSeen.slice(s0) });
     ok('…and the public URL DIRECT (the SOCKS5 stub saw nothing more)', gateOf(o2.ok) && gateOf(/PUBLIC-OK/.test(t2.out)) && socksSeen.length === s1, { o2: o2.out.slice(0, 300), t2: t2.out.slice(0, 300) });
-    ok('⑤ the sampler watched the driver\'s daemon + its Chrome (found by this leg\'s socket dir in their environment)', roots.size > r0, { roots: roots.size, r0 });
+    ok('⑤ the sampler watched the driver\'s daemon + its Chrome (the daemon named by the driver\'s own session info under this leg\'s socket folder; its Chrome in its tree)', roots.size > r0, { roots: roots.size, r0 });
+    for (const id of runHeld.standing()) if (id.from === 'the driver leg') endId(id, 'SIGKILL', { group: id.group });   // B-1279: what the leg named, before its folder goes
     try { fs.rmSync(sock, { recursive: true, force: true }); } catch { }
     await door.close();
   }
@@ -393,13 +425,12 @@ console.log('⑤ nothing left loopback');
 
 console.log('⑥ CONTROL: the sampler with its sample HELD (a stand-in `ss` that sleeps a set time: placed, never load) — the release\'s against this one');
 {
-  // THE RELEASE's SAMPLER, verbatim but for the program's path (kept for this control only): a sync walk of EVERY process, a sync `ss`
+  // THE RELEASE's SAMPLER, its SYNC form (kept for this control only): a sync read of its roots' lineage and a sync `ss`. B-1279
+  // (主开发 r8537 F2): its walk of every process moved onto the ONE read-only reader (stat and children lists from its own roots, no
+  // environment, no signal); what the control measures — the loop held by the sync `ss` stand-in — is the release's as before
   const releaseSample = (rs, into, ssBin) => {
     if (!rs.size) return;
-    const kidsOf = new Map(), all = new Set();
-    for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; try { const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8'); const pp = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); if (!kidsOf.has(pp)) kidsOf.set(pp, []); kidsOf.get(pp).push(Number(d)); } catch { } }
-    const walk = (pid) => { if (all.has(pid)) return; all.add(pid); for (const k of kidsOf.get(pid) || []) walk(k); };
-    for (const r of rs) walk(r);
+    const all = new Set(ownProcesses({ roots: [ROOT], under: [...rs] }).map((x) => x.pid));
     let out = ''; try { out = execFileSync(ssBin, ['-tunpH'], { encoding: 'utf8', timeout: 2000 }); } catch { return; }
     parseSs(out, all, into);
   };
@@ -442,4 +473,9 @@ console.log('⑥ CONTROL: the sampler with its sample HELD (a stand-in `ss` that
   const ownText = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8'), finalsTaken = ownText.split('.fin' + 'al()').length - 1, unjudged = ownText.split('judge: ' + 'false').length - 1;
   ok(`every final sample goes through finalSample: the file's one call that takes a final sample is the door's (${finalsTaken}), and the judgement is turned off once, in the placed red (${unjudged})`, finalsTaken === 1 && unjudged === 1, { finalsTaken, unjudged });
 }
+// B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
+endDone = endAll();
+console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
+const vj = verdictJudged(endDone.v, { ranDriver });   // B-1279 (主开发 r8537): nothing named while the real driver ran is red; a run that named nothing else is said
+if (vj.judged) ok(vj.text, vj.pass, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
 done();
