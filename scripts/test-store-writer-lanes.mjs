@@ -678,6 +678,9 @@ parentPort.on('message', (m) => {
         w.forget(o.hung);   // the owner removes the store (its file was never there yet)
         fs.writeFileSync(path.join(dir, 'release'), '1');
         await until(() => !w.pending(o.hung) && evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json'), 'the sidelined write answered');
+        // the unlink follows the write's answer ON THAT THREAD (a job of its own): its end is the fact judged — waited for, SOFT (the red
+        // never unlinks); gate 11 at 71298bca2 read the file right after the write's end, before the unlink's (the UTC zone)
+        await until(() => evs(dir).some((e) => e.ev === 'end' && e.kind === 'unlink'), 'the forgotten file\'s unlink', 3000).catch(() => { });
         return { sidelined: o.sidelined, there: fs.existsSync(o.hung), unlinked: evs(dir).some((e) => e.ev === 'end' && e.kind === 'unlink') };
       } finally { try { w.stop(); } catch { } }
     };
