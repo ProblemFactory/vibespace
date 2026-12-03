@@ -147,7 +147,7 @@ const facts = (olderWord) => evaljs(FACTS.replace('OLDER', () => JSON.stringify(
 const openCard = (olderWord) => evaljs(`(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const p = document.querySelector('.rail-panel-channels');
   const part = p && p.querySelector('.chan-part[data-part="accounts"]'); if (!part) return { part: false };
   if (part.classList.contains('chan-part-collapsed')) part.querySelector('.chan-part-head').click();
-  const card = () => p.querySelector('.chan-sec.chan-account[data-adapter="fake-poll"]');
+  const card = () => p.querySelector('.chan-sec[data-adapter="fake-poll"]');   // a card of an account that is not connectable has no .chan-account
   for (let i = 0; i < 40 && !card(); i++) await sleep(100);
   if (!card()) return { part: true, card: false };
   if (card().classList.contains('chan-collapsed')) card().querySelector('.chan-sec-head').click();
