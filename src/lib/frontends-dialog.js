@@ -69,6 +69,7 @@ export function openFrontendsDialog() {
   const ss = getStateSync();
   let live = true;
   const onAny = () => { refresh(); };
+  // one subject: the person's one list of paired frontends — whichever door opens it, it is the same list
   const shell = createModalShell({ id: 'frontends-dialog', opener: 'person', title: t('Paired frontends'), dialogClass: 'bwho-dialog frontends-dialog', kind: 'form',
     onClose: () => { live = false; try { ss?.off?.('frontends', '*', onAny); } catch { } } });
   if (shell.raised) return shell;

@@ -15,33 +15,32 @@
 //   ⑥ «COULD NOT BE READ»: the list's answer PLANTED as the held store answers (the hold's own words), the dialog says so, no act
 // PICTURES ($VS_UI_SHOTS_DIR, else none): frontends-list-{en,zh}.png, frontends-at-limit-{en,zh}.png, frontends-revoked-{en,zh}.png,
 // frontends-add-{en,zh}.png, frontends-unread-{en,zh}.png
-import { spawn, execSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { freePorts, scratch, scratchHome, vncEnv, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
-import { gateOf } from './lib/check.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET } from './scratch.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { startChrome } from './cdp-page-target.mjs';
+import { checker, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
-if (!CHROME) { console.log('SKIP: no chrome for the client'); process.exit(0); }
-let failed = 0, passed = 0;
-const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.log(`  ✗ ${n}${e === undefined ? '' : ' — ' + JSON.stringify(e).slice(0, 600)}`); } };
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const VNC_ENV = await vncEnv();
+const [PORT, CDP_PORT] = await freePorts(2);
+const root = mintRoot('frontends-chrome'), wt = path.join(root, 't'), HOME = path.join(root, 'home'), PROFILE = path.join(root, 'chrome'), chromeHome = path.join(root, 'chrome-home');
+for (const d of [HOME, PROFILE, chromeHome]) fs.mkdirSync(d, { recursive: true });
+const { ok, report } = checker();
+const check = (n, c, e) => ok(c, n, e);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (fn, ms = 30000, step = 200) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch { } if (v) return v; await sleep(step); } return null; };
 const J = JSON.stringify;
 const PNG_DIR = process.env.VS_UI_SHOTS_DIR || null;
-const [PORT, CDP_PORT] = await freePorts(2);
-const VNC_ENV = await vncEnv();
-const ROOT = scratch('frontends-chrome');
-fs.rmSync(ROOT, { recursive: true, force: true });
-const home = scratchHome('frontends-chrome-home', fs);
 
-// ── THE TREE: a plain copy of this checkout, its bundle built here; its data folder planted with three frontends ──
-const wt = path.join(ROOT, 'tree');
-for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true });
+// ── THE TREE: a worktree of this checkout, its bundle built here; its data folder planted with three frontends ──
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(repo, 'package.json')).version)};\n`);
 execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css --log-level=error', { cwd: wt, stdio: 'ignore' });
@@ -54,49 +53,35 @@ const ROWS = [
 ];
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data/frontends.json'), J({ v: 1, frontends: ROWS }), { mode: 0o600 });
-
-const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, PATH: [path.join(wt, 'data/bin'), path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
-for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete srvEnv[k];
-const srvLog = [];
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d)));
-const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${path.join(ROOT, 'client')}`, 'about:blank'], { stdio: 'ignore', detached: true });
-let cleaned = false;
-const cleanup = () => {
-  if (cleaned) return; cleaned = true;
-  try { process.kill(-client.pid, 'SIGKILL'); } catch { }
-  try { process.kill(-srv.pid, 'SIGKILL'); } catch { }
-  for (const root of [ROOT, home]) { try { endRootedProcesses(root); } catch { } }
-  try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
-  try { fs.rmSync(home, { recursive: true, force: true }); } catch { }
-};
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+  '--window-size=1100,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-frontends-chrome' });
+process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
+if (!target) { ok(false, 'boot: a chrome page target'); report(); }
+const WebSocket = require('ws');
+const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+await new Promise((r) => ws.on('open', r));
+let seq = 0; const pend = new Map();
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+const cdp = (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, (m) => res(m)); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
+const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
+const shot = async (name) => { if (!PNG_DIR) return; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); } catch { } };
+const hubList = async () => (await fetch(hub.url('/api/frontends'), { headers: { 'sec-fetch-site': 'same-origin' } })).text();
+let langScript = null;
+async function openPage(lang) {
+  if (langScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript });
+  const r = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${J(lang)}); } catch {}` });
+  langScript = r.result && r.result.identifier;
+  await cdp('Page.navigate', { url: hub.url('/') });
+  return until(() => ev("!!(window.app && app.wm && typeof app._openFrontends === 'function') && !document.getElementById('loading-screen')"), 60000, 300);
+}
 
 try {
-  const up = await until(async () => { if (srv.exitCode !== null) return 'dead'; await fetch(`http://127.0.0.1:${PORT}/api/home`); return 'up'; }, 120000, 250);
-  check('the scratch hub answers (no sign-in; its data folder planted with three frontends)', up === 'up', srvLog.join('').slice(-600));
-  if (up !== 'up') throw new Error('no server');
-  const ver = await until(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(), 30000);
-  const cdp = new WebSocket(ver.webSocketDebuggerUrl);
-  await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
-  let seq = 0; const pend = new Map();
-  cdp.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
-  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++seq; pend.set(id, r); cdp.send(J({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
-  async function newPage(lang) {
-    const tg = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
-    const a = await send('Target.attachToTarget', { targetId: tg.result.targetId, flatten: true });
-    const s = a.result.sessionId; const S = (m, p) => send(m, p, s);
-    await S('Page.enable'); await S('Runtime.enable');
-    await S('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${J(lang)}); } catch {}` });
-    await S('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
-    const ev = async (expr) => { const r = await S('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
-    const ready = await until(() => ev("!!(window.app && app.wm && typeof app._openFrontends === 'function') && !document.getElementById('loading-screen')"), 60000, 300);
-    const shot = async (name) => { if (!PNG_DIR) return; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await S('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); } catch { } };
-    return { ev, ready, shot, close: () => send('Target.closeTarget', { targetId: tg.result.targetId }) };
-  }
+  await cdp('Page.enable'); await cdp('Runtime.enable');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  check('the scratch hub answers (no sign-in; its data folder planted with three frontends)', await hub.ready() === true, hub.log().slice(-600));
   const DIALOG = `(() => { const d = document.getElementById('frontends-dialog'); if (!d) return null;
     const rows = [...d.querySelectorAll('.frontend-row')].map((r) => ({ id: r.dataset.id, revoked: r.classList.contains('revoked'), name: r.querySelector('.frontend-name')?.textContent || '', origin: r.querySelector('.frontend-origin')?.textContent || '', words: r.querySelector('.frontend-keywords')?.textContent || '', state: r.querySelector('.frontend-state')?.textContent || '', requests: r.querySelector('.frontend-requests')?.textContent || '', atLimit: !!r.querySelector('.frontend-requests.at-limit'), acts: [...r.querySelectorAll('.frontend-acts button')].map((b) => b.textContent) }));
     return { title: d.querySelector('.dialog-header h3')?.textContent || '', rows, unread: d.querySelector('.frontends-unread')?.textContent || '', off: d.querySelector('.frontends-off')?.textContent || '', addHidden: !!d.querySelector('.frontends-add')?.hidden, word: d.querySelector('.frontend-word')?.textContent || '', ends: d.querySelector('.frontend-word-ends')?.textContent || '', address: d.querySelector('.frontend-word-address')?.textContent || '', html: d.innerHTML }; })()`;
@@ -118,7 +103,7 @@ try {
   for (const lang of ['en', 'zh']) {
     const w = W[lang];
     console.log(`— ${lang}`);
-    const pg = await newPage(lang);
+    const pg = { ev, shot, ready: await openPage(lang) };
     check(`${lang}: the page is up with the app's opener`, !!pg.ready);
     await pg.ev('app._openFrontends(), true');   // the door «Paired frontends…» of the Settings row runs this opener (its census: test-needs-doors)
     const d1 = await until(() => pg.ev(`(() => { const d = ${DIALOG}; return d && d.rows.length === 3 ? d : null; })()`), 15000);
@@ -139,8 +124,8 @@ try {
       await pg.ev(`(() => { const r = document.querySelector('#frontends-dialog .frontend-row[data-id="fe-1a2b3c4d5e6f"]'); const b = [...r.querySelectorAll('.frontend-acts button')].find((x) => x.textContent === ${J(w.revoke)}); b.click(); return true; })()`);
     }
     const d4 = await until(() => pg.ev(`(() => { const d = ${DIALOG}; const p = d && d.rows.find((r) => r.id === 'fe-1a2b3c4d5e6f'); return p && p.revoked ? p : null; })()`), 15000);
-    const hub = await (await fetch(`http://127.0.0.1:${PORT}/api/frontends`, { headers: { 'sec-fetch-site': 'same-origin' } })).json();
-    const hubPhone = hub && Array.isArray(hub.frontends) ? hub.frontends.find((r) => r.id === 'fe-1a2b3c4d5e6f') : null;
+    const hubNow = JSON.parse(await hubList());
+    const hubPhone = hubNow && Array.isArray(hubNow.frontends) ? hubNow.frontends.find((r) => r.id === 'fe-1a2b3c4d5e6f') : null;
     check(`${lang}: ④ «Phone» REVOKED by the real press: the row reads «${d4 && d4.state}» and the hub's own list says revoked`, !!d4 && w.revoked.test(d4.state) && gateOf(!!hubPhone && hubPhone.state === 'revoked'), { d4, hubPhone });
     await pg.shot(`frontends-revoked-${lang}.png`);
     // ⑤ the add dialog: the switch on, the REAL word
@@ -149,7 +134,7 @@ try {
     await until(() => pg.ev(`(() => { const d = ${DIALOG}; return d && !d.off && d.rows.length === 3 ? true : null; })()`), 15000);
     await pg.ev("document.querySelector('#frontends-dialog .frontends-add').click(), true");
     const d5 = await until(() => pg.ev(`(() => { const d = ${DIALOG}; return d && d.word ? d : null; })()`), 15000);
-    const listNow = await (await fetch(`http://127.0.0.1:${PORT}/api/frontends`, { headers: { 'sec-fetch-site': 'same-origin' } })).text();
+    const listNow = await hubList();
     check(`${lang}: ⑤ THE ADD DIALOG: the real word «${d5 && d5.word}» (two groups of five), when it ends, no public address set — and the hub's list carries no word`, !!d5 && /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/.test(d5.word) && w.ends.test(d5.ends) && d5.address === w.noAddr && !listNow.includes(d5.word), d5 && { word: d5.word, ends: d5.ends, address: d5.address });
     await pg.shot(`frontends-add-${lang}.png`);
     // ⑥ «could not be read» (the held answer planted — the store's own words)
@@ -158,14 +143,10 @@ try {
     check(`${lang}: ⑥ «COULD NOT BE READ» (the held answer planted): the dialog says so in the store's own words, no row and no «Add»`, !!d6 && w.unread.test(d6.unread) && d6.rows.length === 0 && d6.addHidden, d6 && { unread: d6.unread, add: d6.addHidden });
     await pg.shot(`frontends-unread-${lang}.png`);
     await pg.ev(unplant);
-    await pg.close();
   }
-  const words = srvLog.join('').match(/[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}/g) || [];
+  const words = hub.log().match(/[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}/g) || [];
   check('the journal names no one-time word', words.length === 0, words.slice(0, 2));
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
-} finally {
-  console.log(`\n${failed ? failed + ' FAILED (' + passed + ' passed)' : 'ALL PASS (' + passed + ')'}`);
-  cleanup();
-  process.exit(failed ? 1 : 0);
 }
+report();
