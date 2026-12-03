@@ -822,7 +822,7 @@ class CodexSessionMessages {
     // alone (rawAsync, once the index has MOVED: rolloutIndexEpoch), never a tail of a file and a merge on the hub's loop; a caller
     // asking in a loop meanwhile does no work and asks no walk
     if (this._all) return;
-    const threadId0 = getCodexHistorySessionId(this._session), partial = { unknown: false, absent: false };
+    const threadId0 = getCodexHistorySessionId(this._session), partial = { unknown: false, absent: false, notRead: null };
     const fpOf = (id) => { const got = codexRolloutLookup(id); if (!got.known) partial.unknown = true; else if (id === threadId && !got.fp) partial.absent = true; return got.fp; };
     const threadId = threadId0;
     // Fork ancestry first (oldest → newest; the wrapper chain whole, codex's
@@ -837,10 +837,14 @@ class CodexSessionMessages {
     // file, exactly as the walker does; the reader's id is only the default
     // for provenance-less records (the live buffer below).
     for (const { id: forkId, untilOrdinal } of ancestry) {
-      const forkHistory = tagRecordThread(cutRecordsAtOrdinal(parseCodexSessionJsonl(forkId, { why: SYNC_ROAD, fp: fpOf(forkId) }), untilOrdinal), forkId);
+      const forkRead = parseCodexSessionJsonl(forkId, { why: SYNC_ROAD, fp: fpOf(forkId) });
+      if (forkRead && forkRead.notLoaded) partial.notRead = forkRead.why || 'not read';   // r8661 (1): a file not read whole is «not loaded», never an empty part
+      const forkHistory = tagRecordThread(cutRecordsAtOrdinal(forkRead, untilOrdinal), forkId);
       if (forkHistory.length) history = mergeCodexRecords(history, forkHistory);
     }
-    const currentHistory = threadId ? tagRecordThread(parseCodexSessionJsonl(threadId, { why: SYNC_ROAD, fp: fpOf(threadId) }), threadId) : [];
+    const currentRead = threadId ? parseCodexSessionJsonl(threadId, { why: SYNC_ROAD, fp: fpOf(threadId) }) : [];
+    if (currentRead && currentRead.notLoaded) partial.notRead = currentRead.why || 'not read';
+    const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
     if (currentHistory.length) history = mergeCodexRecords(history, currentHistory);
     const live = parseBufferRecords(this._session?.buffer || '');
     this._all = mergeCodexRecords(history, live);
@@ -855,6 +859,7 @@ class CodexSessionMessages {
   _markRead(partial, threadId) {
     this._partial = !!partial.unknown; this._partialEpoch = rolloutIndexEpoch();
     this.notFound = !partial.unknown && !!partial.absent;
+    if (partial.notRead) { if (!this.notLoaded) this.notLoaded = NOT_LOADED; this.notLoadedWhy = partial.notRead; }   // r8661 (1): a file not read whole — «not loaded», its cause
     if (partial.unknown) { if (!this.notLoaded) this.notLoaded = NOT_LOADED; this.notLoadedNotKnown = rolloutIndexUnreadable() ? 'folder' : true; }   // r2873 (d): 'folder' — the index's walks keep failing: a folder of its history cannot be read   // r2743 (2): a re-read began from nothing (_resetNotLoaded): what it marks is this read's alone
     noteHistoryMark(this.notLoaded ? 'noteAwaiting' : 'noteReadable', threadId);   // any cause (line 411's own or this one) waits; none ⇒ readable
   }

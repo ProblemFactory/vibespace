@@ -231,6 +231,7 @@ export function useExtras(row, { app = null, refresh = () => {} } = {}) {
       else if (paused) host.append(el('div', 'vw-use-paused-note', t('Paused while the entry is off — turn «Usable by agent runs» on to restore these.')));
     }
     if (u.used && u.used.uses) host.append(el('div', 'vw-ak-used vw-use-count', t('used {n}× by {m} conversations', { n: u.used.uses, m: u.used.convs })));
+    else if (u.used && u.used.unread) host.append(el('div', 'vw-ak-used vw-use-count', t('The use count could not be read just now — it is read again next time.')));   // r8661 (3): never a silent nought
     if (u.policy) host.append(el('div', 'vw-ak-used vw-use-policy', u.judge === 'on' ? t('Policy for the judge: «{text}»', { text: u.policy.text }) : t('Policy for the judge: «{text}» — the judge is off', { text: u.policy.text })));
     if (u.approved && u.approved.n) {
       const line = el('div', 'vw-ak-used vw-use-approved');

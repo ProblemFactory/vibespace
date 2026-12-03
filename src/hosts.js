@@ -3134,11 +3134,11 @@ class HostManager {
       try {
         fd = fs.openSync(cachePath, 'r');
         const b = Buffer.alloc(len);
-        const n = readWholeSync(fd, b, 0, len, pos);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
-        return b.subarray(0, Math.max(0, n));
-      } catch { return Buffer.alloc(0); } finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { } } }
+        readWholeSync(fd, b, 0, len, pos);   // r7700 / r7717: the whole window or «not read»
+        return b;
+      } catch { return null; } finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { } } }   // 主开发 r8661 (2): NOT READ is null — «cannot verify», never an empty buffer judged OK
     };
-    const cacheIsCompressed = () => isZstBuffer(readCacheAt(0, 4));
+    const cacheIsCompressed = () => { const b = readCacheAt(0, 4); return !!b && isZstBuffer(b); };   // a cache shorter than the magic (or unread) is no frame
     const spliceMarkers = (buf) => buf.includes(0x00) || buf.indexOf(ZSTD_MAGIC) >= 0;
     // The splice markers are looked for in the TAIL, because an append lands
     // its foreign bytes there. ONE decision outlives that window: the over-cap
@@ -3205,6 +3205,7 @@ class HostManager {
       try { stt = fs.statSync(cachePath); } catch { return false; }
       const csize = stt.size;
       const head = readCacheAt(0, Math.min(4, csize));   // r7700: the head the file HAS (at most the magic's four bytes) — whole, never a short read taken for none
+      if (!head) return false;   // r8661 (2): the head not read: cannot verify — refetch
       const zstRemote = isZstPath(remotePath);
       if (head.length >= 4) {
         if (isZstBuffer(head) !== zstRemote) return false;                // the other twin's bytes are in the slot
@@ -3220,6 +3221,7 @@ class HostManager {
       if (head.length && /\.jsonl$/i.test(cachePath) && head[0] !== 0x7b && head[0] !== 0x5b) return false; // a JSONL cache starts with a record
       if (deep) return deepCacheOk(stt);
       const tail = readCacheAt(Math.max(0, csize - 4096), Math.min(4096, csize));
+      if (!tail) return false;   // r8661 (2): the tail not read whole (the cache moved under the read): cannot verify, never OK on bytes not read
       return !spliceMarkers(tail);
     };
     // A pre-provenance meta heals by ONE whole refetch. The single exception:
@@ -3375,7 +3377,7 @@ class HostManager {
       // verdict for ten minutes about a file that no longer exists. A slot
       // that shifted under the probe is the MOVED class: terminal for this
       // poll (nothing is adopted), remembered by nobody, re-judged next poll.
-      const localGap = readCacheAt(stamped, gap);
+      const localGap = readCacheAt(stamped, gap) || Buffer.alloc(0);   // r8661 (2): a region NOT READ carries no bytes — the guard below says «shifted», nothing is compared
       if (!this._healGapIsStillOurs(cachePath, localSize, localGap, gap)) return (healVerdict = 'shifted');
       if (!remoteGap.subarray(0, gap).equals(localGap)) return refuse('foreign');
       try {

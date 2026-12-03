@@ -1139,7 +1139,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const r = ref && VR.refFor(ref.store, ref.entry, ref.field), counts = typeof vault.useCounts === 'function' ? vault.useCounts() : {};
       const p = useGrants.publicFor(row.id, r ? counts[r.ref] : null);
       if (!p) return null;
-      return { ...p, own: true, entryHosts: [], used: r && counts[r.ref] ? { uses: counts[r.ref].uses, convs: counts[r.ref].convs } : { uses: 0, convs: 0 }, ref: r ? r.ref : null, policy: null, judge: 'off', approved: null };
+      return { ...p, own: true, entryHosts: [], used: counts.unread ? { unread: true } : r && counts[r.ref] ? { uses: counts[r.ref].uses, convs: counts[r.ref].convs } : { uses: 0, convs: 0 }, ref: r ? r.ref : null, policy: null, judge: 'off', approved: null };
     } catch { return null; }
   }
   /** The Vault window's fact for a row: may it be opened for runs, is it open. */
@@ -1152,7 +1152,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // own entry (only its conversation uses it: the door's `granted` rule)
     const grantable = !!(useGrants && c.runnable && c.cls !== 'agent-entry');
     let use = null;
-    if (grantable) { try { const r = ref && VR.refFor(ref.store, ref.entry, ref.field); const counts = typeof vault.useCounts === 'function' ? vault.useCounts() : {}; use = { ...useGrants.publicFor(row.id, r ? counts[r.ref] : null), entryHosts: Array.isArray(row.hosts) ? row.hosts : [], used: r && counts[r.ref] ? { uses: counts[r.ref].uses, convs: counts[r.ref].convs } : { uses: 0, convs: 0 }, ref: r ? r.ref : null }; } catch { use = { unknown: true, to: [], except: [] }; } }   // lane vault-standing-request: `ref` — the row's «let the agent ask» hint names the reference
+    if (grantable) { try { const r = ref && VR.refFor(ref.store, ref.entry, ref.field); const counts = typeof vault.useCounts === 'function' ? vault.useCounts() : {}; use = { ...useGrants.publicFor(row.id, r ? counts[r.ref] : null), entryHosts: Array.isArray(row.hosts) ? row.hosts : [], used: counts.unread ? { unread: true } : r && counts[r.ref] ? { uses: counts[r.ref].uses, convs: counts[r.ref].convs } : { uses: 0, convs: 0 }, ref: r ? r.ref : null }; } catch { use = { unknown: true, to: [], except: [] }; } }   // lane vault-standing-request: `ref` — the row's «let the agent ask» hint names the reference
     // lane vault-use-grants round 7 (MAJOR item 2): when a PRESS opened the entry (`opened[id]`), every member it did NOT
     // resume carries `paused: <when the press opened it>` — the window greys that chip and offers an un-pause (↻). An OFF entry
     // is greyed whole (the entry-level `paused` below, no per-member ↻ — the fix there is the switch); an owner-opened entry
@@ -2341,7 +2341,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // approval as a bug: how it ended, when, and the request that asks again
       ended: [...endedGrants.values()].filter((e) => e.conv === scope && t - e.endedAt <= ENDED_MS && !mine.some((g) => g.entries.includes(e.id)) && !usableHere(e.id) && !(dOn && dOn.suspended && dOn.suspended.has(e.id) && offSinceOf(dOn, e.id) >= e.grantAt)).sort((a, b) => b.endedAt - a.endedAt)   // (an entry THIS conversation can use now — ON, and its member resumed where a press opened it — is never «ask again»; B-a14b)
         .map((e) => ({ entry: refOfId(e.id), ...wordsOfId(e.id), endedBy: e.endedBy, endedAt: new Date(e.endedAt).toISOString(), once: e.once, purpose: e.purpose })),
-      uses: typeof vault.usesOf === 'function' ? vault.usesOf(scope) : [],
+      ...(() => { const u = typeof vault.usesOf === 'function' ? vault.usesOf(scope) : []; return u && u.unread ? { uses: u, usesUnread: u.unread } : { uses: u }; })(),   // r8661 (3): «not read» said, never «no uses»
       // r3104 (a): a lookup of the ended list while the ends are HELD says so (never a list read as whole); a TORN lift says what was lost and where
       ...(endsHold.held() ? { endedUnread: `${endsHold.words()} — until then the list of approvals that ended may miss one that ended before this start` } : {}),
       ...(endsLost && t - endsLost.at <= ENDED_MS ? { endedLost: `the list of approvals that ended (data/vault-grant-ends.json) was damaged and started empty — its damaged bytes are kept beside it as ${endsLost.name} (not a copy to restore); an approval that ended before then is not listed: ask again (vibespace-vault request <entry>) if you still need one` } : {}),

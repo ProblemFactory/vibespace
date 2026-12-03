@@ -14245,6 +14245,7 @@ export default {
   "Take this back": "取り消す", // lane vault-use-grants
   "except {name}": "{name} を除く", // lane vault-use-grants
   "used {n}× by {m} conversations": "{m} 件の会話で {n} 回使用", // lane vault-use-grants
+  "The use count could not be read just now — it is read again next time.": "使用回数をいま読み取れませんでした — 次回あらためて読み取ります。",   // r8661 (3) (lane card-door-in-chat): the vault's use count «not read», never «0×»
   "Who may use «{name}»": "「{name}」を誰が使えるか", // lane vault-use-grants
   "Share it: let another conversation or a Task Group run commands with it for the hosts you name. Another host is refused — an agent's own value goes only where you say.": "共有する：別の会話またはタスクグループが、指定したホストに対してこれを使ってコマンドを実行できるようにします。ほかのホストは拒否されます——エージェントが保存した値は、あなたが指定した先にだけ送られます。",
   "Its agents use it for the hosts below without asking you each time, and never see the secret itself. Another host, or a command that could go anywhere, is refused: an agent's own value goes only where you say.": "その agent は下のホストでは毎回確認せずに使え、シークレットそのものは決して見ません。ほかのホストや、行き先がわからないコマンドは拒否されます：エージェントが保存した値は、あなたが指定した先にだけ送られます。",

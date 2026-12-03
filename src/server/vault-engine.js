@@ -912,8 +912,12 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
   /** lane vault-manual-and-lock (design D4 — `vibespace-vault uses`): ONE conversation's own `vault-use` lines, newest first —
    *  the audit file's tail read BOUNDED (its last USES_TAIL bytes: a long file is never read whole; a FIFO never stalls), each
    *  line's closed fields re-checked (VU.usesOf) — never a value (a line holds none), never another conversation's. */
+  // 主开发 r8661 (3): the audit tail NOT READ (short, or an open or read that failed — a file not there yet is «no uses») is said as
+  // not read: a list or a count object carrying `unread` (its words), never «no uses» / «0×»
+  const UNREAD_USES = 'the vault audit could not be read whole just now — it is read again at the next ask';
+  const unreadAs = (v) => Object.defineProperty(v, 'unread', { value: UNREAD_USES, enumerable: false });
   function usesOf(conv, { limit = VU.USES_MAX } = {}) {
-    let text = '';
+    let text = '', unread = false;
     let fd = null;
     try {
       fd = fs.openSync(path.join(dataDir, AUDIT_FILE), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
@@ -924,8 +928,8 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
         text = buf.toString('utf8');
         if (st.size > n) text = text.slice(text.indexOf('\n') + 1);   // the first line was cut — it is skipped whole
       }
-    } catch { text = ''; } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
-    return VU.usesOf(text, conv, limit);
+    } catch (e) { text = ''; unread = !(e && e.code === 'ENOENT'); } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
+    return unread ? unreadAs([]) : VU.usesOf(text, conv, limit);
   }
   /** lane vault-use-grants: THE COUNTS of every entry's uses over the same bounded tail (VU.countsOf — the Vault window's «used
    *  12× by 3 conversations», per entry and per vault-use grant), read again only when the file moved (size / mtime). */
@@ -944,7 +948,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
       if (st.size > n) text = text.slice(text.indexOf('\n') + 1);
       counted = { sig, counts: VU.countsOf(text) };
       return counted.counts;
-    } catch { return {}; } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
+    } catch (e) { return e && e.code === 'ENOENT' ? {} : unreadAs({}); } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
   }
   const wrongPassword = (door, ip) => noteUse(VU.VAULT_ENTRY, { by: 'human', door }, { outcome: 'wrong_password', actor: ip ? `someone at ${ip}` : 'someone on this instance', key: ip || '-', ip });
 

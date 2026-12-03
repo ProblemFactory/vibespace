@@ -402,7 +402,7 @@ function readIndexPieces(file, opts = {}) {   // `opts`: the splitter's bounds â
   let fd;
   try { fd = fs.openSync(file, 'r'); } catch (error) { return { error }; }
   try {
-    const r = PC.splitAll((b) => fs.readSync(fd, b, 0, b.length, null), opts);
+    const r = PC.splitAll((b) => readExactSync(fd, b, 0, b.length, null), opts);   // r7700 / r8661: the counted reader, sequential (the piece or the file's end)
     if (r.ok) return { parsed: true, value: r.doc, print: r.sha1, rows: r.rows };
     const code = r.why === 'row' ? 'a row past its bound' : r.why === 'top' ? 'a table past its bound' : r.why === 'shape' ? 'not the expected shape' : 'did not parse';
     return { refused: { code, why: r.words } };

@@ -557,7 +557,7 @@ function readJsonlBounded(fp, opts = {}) {
   const fd = fs.openSync(fp, 'r');
   try {
     const tailBuf = Buffer.alloc(JSONL_TAIL_BYTES);
-    const tn = readWholeSync(fd, tailBuf, 0, JSONL_TAIL_BYTES, stat.size - JSONL_TAIL_BYTES);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
+    const tn = readWholeSync(fd, tailBuf, 0, JSONL_TAIL_BYTES, stat.size - JSONL_TAIL_BYTES);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD up to the caller: the transcript worker's op, or parseCodexSessionJsonl's «not loaded»)
     let tail = tailBuf.toString('utf-8', 0, tn);
     tail = tail.slice(tail.indexOf('\n') + 1); // drop the cut-off first line
     // Tail-only display window. The elided head+middle is NOT stitched in with a
@@ -570,7 +570,7 @@ function readJsonlBounded(fp, opts = {}) {
     // Legacy head+tail path (no callers pass tailOnly=false today, but keep the
     // head stitch for safety — WITHOUT the old seam-marker injection).
     const headBuf = Buffer.alloc(JSONL_HEAD_BYTES);
-    const hn = readWholeSync(fd, headBuf, 0, JSONL_HEAD_BYTES, 0);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
+    const hn = readWholeSync(fd, headBuf, 0, JSONL_HEAD_BYTES, 0);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD up to the caller: the transcript worker's op, or parseCodexSessionJsonl's «not loaded»)
     let head = headBuf.toString('utf-8', 0, hn);
     head = head.slice(0, head.lastIndexOf('\n') + 1);
     return head + tail;
@@ -1673,7 +1673,13 @@ function parseCodexSessionJsonl(threadId, { why = null, fp: known } = {}) {
   const messages = [];
   try {
     // Tail-only: earlier history is seek-loaded on scroll (no seam marker).
-    const content = readJsonlBounded(fp, { tailOnly: true });
+    let content;
+    // 主开发 r8661 (1): a file that could not be read whole (ESHORTREAD) or at all is «NOT LOADED» with its cause — never an EMPTY
+    // history; a file gone meanwhile stays the release's answer (no rollout: nothing to show)
+    try { content = readJsonlBounded(fp, { tailOnly: true }); } catch (e) {
+      if (e && e.code === 'ENOENT') return messages;
+      return Object.assign([], { notLoaded: 'transcript_reader_restarting', why: `the conversation file could not be read whole (${(e && e.message) || e}) — it is read again` });
+    }
     for (const line of content.split('\n')) {
       const trimmed = line.trim();
       if (!trimmed) continue;

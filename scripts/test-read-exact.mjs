@@ -5,7 +5,8 @@
 //      is thrown as it is; a zero count ends the loop
 //   ② readExact: the same over a FileHandle
 //   ③ readWholeSync / readWhole: the whole window, or ESHORTREAD whose words say both counts
-//   ④ RED CONTROLS (mutant copies of the reader): a reader that reads once, a reader that pads its count, a «whole» that does not throw
+//   ④ RED CONTROLS (mutant copies of the reader): a reader that reads once, a reader that pads its count, a «whole» that does not throw —
+//      for the synchronous reader AND the asynchronous one (主开发 r8661 (4))
 // In-process, a scratch file; no millisecond bound (the suite prints its own time).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -89,7 +90,19 @@ console.log('④ red controls (mutant copies of the reader)');
   let threw = false, got = null; try { got = withFd(SMALL, (fd) => quiet.readWholeSync(fd, Buffer.alloc(300), 0, 300, 0)); } catch { threw = true; }
   ok(!threw && got === 100, 'RED CONTROL: a «whole» that does not throw answers 100 quietly — the «not read» leg goes red on it', { threw, got });
 }
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3 })) ok(r.pass === true, 'mutant-copy census: ' + r.name, r.pass ? undefined : r.detail);
+{ // 主开发 r8661 (4): THE ASYNCHRONOUS READER's own mutants — a readExact that reads once, one that pads its count, a readWhole that does not throw
+  const TAILA = '    got += bytesRead;\n  }\n  return got;\n}\n\n/** r7717';
+  const onceA = M.load(REL, anchored(SRC, TAILA, '    got += bytesRead;\n    break;\n  }\n  return got;\n}\n\n/** r7717', 'the async reader asks again'), 'read-once-async');
+  const n1 = await onceA.readExact(fhOf(BYTES, 5), Buffer.alloc(1000), 0, 1000, 0);
+  ok(n1 === 5, 'RED CONTROL: an async reader that reads once answers 5 of 1000 — the pieces leg of ② goes red on it', { n1 });
+  const padA = M.load(REL, anchored(SRC, TAILA, '    got += bytesRead;\n  }\n  return len;\n}\n\n/** r7717', 'the async count, never padded'), 'padded-async');
+  const n2 = await padA.readExact(fhOf(BYTES.subarray(0, 100)), Buffer.alloc(300), 0, 300, 0);
+  ok(n2 === 300, 'RED CONTROL: an async reader that pads its count answers 300 for a 100-byte file — the end leg of ② goes red on it', { n2 });
+  const quietA = M.load(REL, anchored(SRC, "async function readWhole(fh, buf, off, len, pos, what = '') {\n  const got = await readExact(fh, buf, off, len, pos);\n  if (got < len) throw notRead(got, len, what);\n", "async function readWhole(fh, buf, off, len, pos, what = '') {\n  const got = await readExact(fh, buf, off, len, pos);\n", 'the async whole or «not read»'), 'whole-quiet-async');
+  let threw = false, got = null; try { got = await quietA.readWhole(fhOf(BYTES.subarray(0, 100)), Buffer.alloc(300), 0, 300, 0); } catch { threw = true; }
+  ok(!threw && got === 100, 'RED CONTROL: an async «whole» that does not throw answers 100 quietly — the «not read» leg of ③ goes red on it', { threw, got });
+}
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 6 })) ok(r.pass === true, 'mutant-copy census: ' + r.name, r.pass ? undefined : r.detail);
 console.log(`(the suite's own time: ${Math.round(Number(process.hrtime.bigint() - t0) / 1e6)} ms)`);
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -1113,5 +1113,39 @@ console.log('⑬ lane engine-distribution: the plugin-git credential through the
   eng.close(); fs.rmSync(ROOT13, { recursive: true, force: true });
 }
 
+console.log('⑭ 主开发 r8661 (3): the vault audit tail NOT READ is said as not read — never «no uses» / «0×» (the Vault window, the agent\'s uses)');
+{
+  const quiet14 = { log() {}, warn() {}, error() {} };
+  const VE14 = require(path.join(REPO, 'src/server/vault-engine.js'));
+  const base14 = scratch('vault-law-r8661'); fs.mkdirSync(base14, { recursive: true });
+  const D14 = fs.mkdtempSync(path.join(base14, 'd-')), AUD = path.join(D14, VE14.AUDIT_FILE);
+  const line = (conv) => JSON.stringify({ event: 'vault-use', at: Date.now(), conv, entry: 'x.y', by: 'agent', door: 'run', outcome: 'ok' }) + '\n';
+  const oS = fs.openSync, rS = fs.readSync, fds = new Set();
+  const shortOn = () => { fs.openSync = function (p, ...a) { const fd = oS.call(this, p, ...a); if (path.resolve(String(p)) === path.resolve(AUD)) fds.add(fd); return fd; }; fs.readSync = function (fd, b, o, l, q) { return fds.has(fd) ? 0 : rS.call(this, fd, b, o, l, q); }; };
+  const shortOff = () => { fs.openSync = oS; fs.readSync = rS; fds.clear(); };
+  const run = (E14) => {
+    fs.rmSync(AUD, { force: true });
+    const e = E14.create({ dataDir: D14, kdf: { N: 1024, r: 8, p: 1 }, log: quiet14, idleTimer: false });
+    const absent = { uses: e.usesOf('c-r8661'), counts: e.useCounts() };
+    fs.writeFileSync(AUD, line('c-r8661'));
+    const whole = { uses: e.usesOf('c-r8661'), counts: e.useCounts() };
+    fs.appendFileSync(AUD, line('c-r8661'));   // the file moved: the counts are read again
+    let short;
+    shortOn(); try { short = { uses: e.usesOf('c-r8661'), counts: e.useCounts() }; } finally { shortOff(); }
+    try { e.close(); } catch { }
+    return { absent, whole, short };
+  };
+  const r = run(VE14);
+  ok(Array.isArray(r.absent.uses) && !r.absent.uses.unread && !r.absent.counts.unread && !r.whole.uses.unread && !r.whole.counts.unread,
+    'no audit file yet: «no uses» (the release\'s answer); a tail read whole: its answer, no «not read» mark', { absent: r.absent, whole: r.whole });
+  ok(Array.isArray(r.short.uses) && r.short.uses.length === 0 && /could not be read whole/.test(String(r.short.uses.unread || '')) && /could not be read whole/.test(String(r.short.counts.unread || '')) && Object.keys(r.short.counts).length === 0,
+    'r8661 (3): a SHORT read of the audit tail answers «not read» by name — the uses list and the counts each carry it (the run door says `usesUnread`, the window «could not be read just now»), never «no uses» or «0×»', { uses: r.short.uses.unread, counts: r.short.counts.unread });
+  const VSRC = fs.readFileSync(path.join(REPO, 'src/server/vault-engine.js'), 'utf8');
+  const MU14 = mutantCopies('vault-law-r8661', REPO);
+  const REL14 = MU14.load('src/server/vault-engine.js', anchored(anchored(VSRC, "    } catch (e) { text = ''; unread = !(e && e.code === 'ENOENT'); }", "    } catch { text = ''; }", 'r8661 (3) the uses\' not-read'), "    } catch (e) { return e && e.code === 'ENOENT' ? {} : unreadAs({}); }", '    } catch { return {}; }', 'r8661 (3) the counts\' not-read'), 'release-silent-nought');
+  const rr = run(REL14);
+  ok(!rr.short.uses.unread && !rr.short.counts.unread, 'RED CONTROL (the release\'s catches): the same short read is answered as «no uses» and empty counts — no «not read» anywhere', { uses: rr.short.uses, counts: rr.short.counts });
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

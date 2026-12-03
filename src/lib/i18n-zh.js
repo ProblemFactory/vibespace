@@ -14246,6 +14246,7 @@ export default {
   "Take this back": "收回", // lane vault-use-grants
   "except {name}": "除了 {name}", // lane vault-use-grants
   "used {n}× by {m} conversations": "已被 {m} 个对话使用 {n} 次", // lane vault-use-grants
+  "The use count could not be read just now — it is read again next time.": "暂时无法读取使用次数 — 下次会再读取。",   // r8661 (3) (lane card-door-in-chat): the vault's use count «not read», never «0×»
   "Who may use «{name}»": "谁可以用「{name}」", // lane vault-use-grants
   "Share it: let another conversation or a Task Group run commands with it for the hosts you name. Another host is refused — an agent's own value goes only where you say.": "共享它：让另一个会话或任务组，在你指定的主机上用它运行命令。其他主机会被拒绝——代理自己存放的值只去你说的地方。",
   "Its agents use it for the hosts below without asking you each time, and never see the secret itself. Another host, or a command that could go anywhere, is refused: an agent's own value goes only where you say.": "它的 agent 可以在下面这些主机上使用它，不必每次问你，而且永远看不到密钥本身。其他主机，或者去向说不清的命令，会被拒绝：代理自己存放的值只去你说的地方。",

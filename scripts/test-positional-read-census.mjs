@@ -26,25 +26,34 @@ const RED_WORDS = 'a positional read not through the counted reader — move it 
 
 // THE READERS (their own reads are the reader's, not a site)
 const READERS = new Set(['src/read-exact.js readExactSync', 'src/read-exact.js readExact', 'src/agentd/attach-roads.js readAt']);   // the agent's reader lives in attach-roads.js (agentd.js binds it)
-// STREAMS KEPT by name: `file function` → why (each chunk used as it comes; no length is asked)
+// STREAMS KEPT by name: `file function` → [the number of sites, why] (each chunk used as it comes; no length is asked). 主开发 r8661 (4):
+// a kept row COUNTS its sites as a debt row does — a second read inside a kept function goes red by name
 const KEPT = {
-  'src/transcript-folds.js scan': 'a stream: each chunk used as it comes, no length asked — a session transcript\'s line index, the cursor moved by the count (a nought read below the size: «not read»; on the train since the base)',
-  'src/cli-level-scan.js scanLevel': 'a stream: each chunk used as it comes, no length asked — a Claude Code CLI binary',
-  'src/codex-fork-ledger-purge.js _forkInstant': 'a stream: each chunk used as it comes, no length asked — a Codex rollout\'s first line (session_meta)',
-  'src/harnesses/claude-home.js firstCwdOf': 'a stream: each chunk used as it comes, no length asked — a Claude Code transcript, first cwd record',
-  'src/incident.js sha256Head': 'a stream: each chunk used as it comes, no length asked — a session transcript hashed for an incident bundle',
-  'src/ndjson-lines.js eachLine': 'a stream: each chunk used as it comes, no length asked — the OTel usage stash or ledger ndjson',
-  'src/ndjson-lines.js eachLineSync': 'a stream: each chunk used as it comes, no length asked — the OTel usage stash or ledger ndjson',
-  'src/server/auto-resume-workflow.js journalHeads': 'a stream: each chunk used as it comes, no length asked — a workflow run\'s journal.jsonl, line heads',
-  'src/transcript-picture.js extend': 'a stream: each chunk used as it comes, no length asked — a session transcript, picture index',
-  'src/usage-cold-walk.js readLineAt': 'a stream: each chunk used as it comes, no length asked — a usage ledger shard line',
-  'src/usage-cold-walk.js readLineAtSync': 'a stream: each chunk used as it comes, no length asked — a usage ledger shard line',
-  'src/usage-cold-walk.js readLinesAt': 'a stream: each chunk used as it comes, no length asked — a usage ledger shard, rows at places',
-  'src/usage-history.js _nextNewline': 'a stream: each chunk used as it comes, no length asked — a usage ledger shard',
-  'src/usage-ledger-dedup.js eachLineAsync': 'a stream: each chunk used as it comes, no length asked — a usage ledger file',
+  'src/app-serve.js readHashed': [1, 'a stream: an app image hashed piece by piece (sequential), each piece used as it comes — seen since r8661 (4)'],
+  'src/node-runtime.js hashFileSync': [1, 'a stream: the node runtime file hashed piece by piece (sequential), each piece used as it comes — seen since r8661 (4)'],
+  'src/server/hub-port.js readStartSync': [1, 'a stream: the start pipe read as it comes (sequential), a read fault said with its code — seen since r8661 (4)'],
+  'src/server/published-pages.js landNow': [1, 'a stream: a published file copied piece by piece (sequential), its size bounded as it comes — seen since r8661 (4)'],
+  'src/usage-origin-backfill.js _eachLine': [1, 'a stream: the lines of a usage ledger (sequential), each piece used as it comes — seen since r8661 (4)'],
+  'src/transcript-folds.js scan': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript\'s line index, the cursor moved by the count (a nought read below the size: «not read»; on the train since the base)'],
+  'src/cli-level-scan.js scanLevel': [1, 'a stream: each chunk used as it comes, no length asked — a Claude Code CLI binary'],
+  'src/codex-fork-ledger-purge.js _forkInstant': [1, 'a stream: each chunk used as it comes, no length asked — a Codex rollout\'s first line (session_meta)'],
+  'src/harnesses/claude-home.js firstCwdOf': [1, 'a stream: each chunk used as it comes, no length asked — a Claude Code transcript, first cwd record'],
+  'src/incident.js sha256Head': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript hashed for an incident bundle'],
+  'src/ndjson-lines.js eachLine': [1, 'a stream: each chunk used as it comes, no length asked — the OTel usage stash or ledger ndjson'],
+  'src/ndjson-lines.js eachLineSync': [1, 'a stream: each chunk used as it comes, no length asked — the OTel usage stash or ledger ndjson'],
+  'src/server/auto-resume-workflow.js journalHeads': [1, 'a stream: each chunk used as it comes, no length asked — a workflow run\'s journal.jsonl, line heads'],
+  'src/transcript-picture.js extend': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript, picture index'],
+  'src/usage-cold-walk.js readLineAt': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard line'],
+  'src/usage-cold-walk.js readLineAtSync': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard line'],
+  'src/usage-cold-walk.js readLinesAt': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard, rows at places'],
+  'src/usage-history.js _nextNewline': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger shard'],
+  'src/usage-ledger-dedup.js eachLineAsync': [1, 'a stream: each chunk used as it comes, no length asked — a usage ledger file'],
 };
 // THE NAMED DEBT: `file function` → [the number of sites, 'single' | 'loop', checks the count before its bytes are used?]
 const DEBT = {
+  // THE MONEY LEDGERS FIRST (主开发 r8661): the debt's nearest sites to the law on the spend of a person — the first a lane moves when it touches them
+  'src/usage-history.js _consumeRange': [1, 'single', 'no'],   // a usage ledger shard's new bytes
+  'src/usage-estimator.js at': [1, 'loop', 'subarray'],   // the usage anchor file's windows and tail
   // THE THREE AUDIT TAILS, at the top (r7717): a whole backward window taken as read, its count never asked
   'src/device-audit.js tail': [1, 'loop', 'window'],   // the device audit log, backward windows (whole window)
   'src/exit-proxy.js auditTail': [1, 'loop', 'window'],   // the exit proxy's audit log, backward windows (whole window)
@@ -59,7 +68,6 @@ const DEBT = {
   'src/server/browser-installs.js installProgress': [1, 'single', 'no'],   // a browser install's log tail
   'src/server/browser-keeper.js ledgerTailOf': [1, 'single', 'no'],   // the browser lineage ledger's last byte
   'src/server/ops-routes.js create': [2, 'single', 'no'],   // the self-update log tail
-  'src/usage-history.js _consumeRange': [1, 'single', 'no'],   // a usage ledger shard's new bytes
   'src/usage-history.js readBytesSync': [1, 'single', 'no'],   // a usage ledger shard's proof span
   // SUBARRAY (r7717: not checking — only what came is used, a short read taken for the whole); none holds a person's data
   'src/x-display-leftovers.js readLock': [1, 'single', 'subarray'],   // an X display\'s lock file, its 64-byte head (on the train since the base)
@@ -75,9 +83,9 @@ const DEBT = {
   'src/server/cli-model-catalog.js readBinary': [2, 'loop', 'subarray'],   // the Claude Code CLI binary
   'src/store-exit-keeper.js speak': [1, 'single', 'subarray'],   // its own /proc/self/mem
   'src/sysinfo.js cmdlineHead': [1, 'single', 'subarray'],   // a process's /proc cmdline
-  'src/usage-estimator.js at': [1, 'loop', 'subarray'],   // the usage anchor file's windows and tail
   'src/usage-ledger-dedup.js shapeOf': [1, 'loop', 'subarray'],   // a usage ledger file's sample windows
   // YES: the count is checked before the bytes are used (the form only: these read through no counted reader yet)
+  'src/routes/files.js zeroHasBytes': [1, 'single', 'yes'],   // one byte of a file that states its size 0 (sequential), its count checked — seen since r8661 (4)
   'src/channel-cold-worker.js readRange': [1, 'loop', 'yes'],   // a channel\'s cold archive, a byte range, short ⇒ ESHORT (a person\'s data; on the train since the base)
   'src/transcript-folds.js readFully': [1, 'loop', 'yes'],   // a session transcript\'s head, a hand reader answering its count (a person\'s data; on the train since the base)
   'src/app-squashfs.js rd': [1, 'single', 'yes'],   // an AppImage's SquashFS image
@@ -109,18 +117,27 @@ const lit = (n) => n && n.type === 'Literal';
 const isNullish = (n) => !n || (lit(n) && n.value == null) || (n.type === 'Identifier' && n.name === 'undefined') || (n.type === 'UnaryExpression' && n.operator === '-' && lit(n.argument));
 const hasPosition = (o) => o && o.type === 'ObjectExpression' && o.properties.some((p) => p.key && (p.key.name === 'position' || p.key.value === 'position'));
 function positional(call) {
-  const c = call.callee;
+  const c = call.callee, a = call.arguments;
+  // 主开发 r8661 (4): a DESTRUCTURED bare readSync(...) (const { readSync } = require('fs')) is a read like any other
+  if (c && c.type === 'Identifier' && c.name === 'readSync') return (a.length >= 5 && !isNullish(a[4])) || (a.length >= 3 && hasPosition(a[2])) ? 'readSync' : a.length >= 2 ? 'readSync(seq)' : null;
   if (!c || c.type !== 'MemberExpression' || c.computed || !c.property) return null;
-  const name = c.property.name, a = call.arguments;
+  const name = c.property.name;
   const objName = c.object && c.object.type === 'Identifier' ? c.object.name : (c.object && c.object.type === 'MemberExpression' && c.object.property ? c.object.property.name : '');
   if (name === 'readSync') {
     if (a.length >= 5 && !isNullish(a[4])) return 'readSync';
     if (a.length >= 3 && hasPosition(a[2])) return 'readSync';
+    if (a.length >= 2) return 'readSync(seq)';   // r8661 (4): the SEQUENTIAL form (the descriptor's own position) — a short count is as silent there
     return null;
   }
   if (name === 'read') {
-    if (/^(fs|fsSync|nodeFs|FS)$/.test(objName)) return a.length >= 5 && !isNullish(a[4]) ? 'fs.read' : null;
+    if (/^(fs|fsSync|nodeFs|FS)$/.test(objName)) {
+      if (a.length >= 5 && !isNullish(a[4])) return 'fs.read';
+      if (a.length >= 2 && hasPosition(a[1])) return 'fs.read';   // r8661 (4): the options form, fs.read(fd, {buffer, position}, cb)
+      if (a.length >= 3) return 'fs.read(seq)';   // the sequential form
+      return null;
+    }
     if (a.length >= 4 && !isNullish(a[3])) return 'FileHandle.read';
+    if (a.length >= 4 && a[3] && a[3].type === 'Literal' && a[3].value === null) return 'FileHandle.read(seq)';   // fh.read(buf, off, len, null)
     if (a.length === 1 && hasPosition(a[0])) return 'FileHandle.read';
     if (a.length === 2 && hasPosition(a[1])) return 'FileHandle.read';
   }
@@ -170,8 +187,15 @@ export function census(files, { kept = KEPT, debt = DEBT, readers = READERS } = 
     }
   }
   const dead = [];
-  for (const k of Object.keys(kept)) if (!seen.has(k)) dead.push(`KEPT ${k}`);
-  for (const [k, [n]] of Object.entries(debt)) { const got = seen.get(k) || 0; if (got === 0) dead.push(`DEBT ${k}`); else if (got > n) red.push({ key: k, verdict: 'RED', line: 0, kind: 'debt', how: `${got} sites, the row says ${n}` }); else if (got < n) dead.push(`DEBT ${k} (${got} of ${n}: the row falls)`); }
+  // r8661 (4): a KEPT row counts its sites as a DEBT row does — over its count is red by name, under it the row falls
+  for (const [label, table] of [['KEPT', kept], ['DEBT', debt]]) {
+    for (const [k, v] of Object.entries(table)) {
+      const n = Array.isArray(v) ? v[0] : 1, got = seen.get(k) || 0;
+      if (got === 0) dead.push(`${label} ${k}`);
+      else if (got > n) red.push({ key: k, verdict: 'RED', line: 0, kind: label.toLowerCase(), how: `${got} sites, the row says ${n}` });
+      else if (got < n) dead.push(`${label} ${k} (${got} of ${n}: the row falls)`);
+    }
+  }
   const debtCount = rows.filter((r) => r.verdict === 'DEBT').length;
   return { rows, red, dead, debtCount };
 }
@@ -180,7 +204,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const t0 = process.hrtime.bigint();
   const list = execFileSync('git', ['-C', REPO, 'ls-files', 'src', 'server.js'], { encoding: 'utf8' }).split('\n').filter((f) => /\.(c?m?js)$/.test(f));
   // only a file whose text holds a read call is parsed (a parse of every file of src/ took 4.6 s alone; the text test is linear)
-  const files = list.map((name) => ({ name, src: fs.readFileSync(path.join(REPO, name), 'utf8') })).filter((f) => /\.(readSync|read)\s*\(/.test(f.src));
+  const files = list.map((name) => ({ name, src: fs.readFileSync(path.join(REPO, name), 'utf8') })).filter((f) => /\.(readSync|read)\s*\(|\breadSync\s*\(/.test(f.src));   // r8661 (4): a bare readSync( too
   const r = census(files);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   console.log(`① the census over today's tree: ${list.length} files (${files.length} hold a read call, parsed), ${r.rows.length} positional reads (${r.rows.filter((x) => x.verdict === 'READER').length} the readers', ${r.rows.filter((x) => x.verdict === 'KEPT').length} KEPT, ${r.debtCount} DEBT, ${r.red.length} red) — ${ms.toFixed(0)} ms alone`);
@@ -190,7 +214,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   ok(r.debtCount <= DEBT_MAX, `the debt within its bound (${r.debtCount} of ${DEBT_MAX})`);
 
   console.log('② red controls (planted sources, the same classifier)');
-  const PL = (src) => census([{ name: 'src/planted.js', src }], { kept: { 'src/planted.js keptStream': 'a planted stream' }, debt: {} });
+  const PL = (src, tables = {}) => census([{ name: 'src/planted.js', src }], { kept: { 'src/planted.js keptStream': [1, 'a planted stream'] }, debt: {}, ...tables });
   const loopR = PL("function tailOf(fd, buf, len) { let got = 0; while (got < len) { const n = fs.readSync(fd, buf, got, len - got, got); if (!n) break; got += n; } return got; }");
   ok(loopR.red.length === 1 && loopR.red[0].kind === 'loop' && loopR.red[0].key === 'src/planted.js tailOf', 'RED CONTROL: a planted hand loop is red by name (src/planted.js tailOf)', loopR.red);
   const oneR = PL("async function headOf(fh) { const b = Buffer.alloc(64); await fh.read(b, 0, 64, 0); return b; }");
@@ -199,6 +223,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   ok(viaR.rows.length === 0 && viaR.red.length === 0, 'the same read through the reader is no site at all', viaR.rows);
   const goneR = PL("function other(fd, buf) { return 0; }");
   ok(goneR.dead.length === 1 && /KEPT src\/planted\.js keptStream/.test(goneR.dead[0]), 'RED CONTROL: a KEPT row whose function went is a dead row by name', goneR.dead);
+  // r8661 (4): the forms the first census could not see, and the counts of the kept and the debt rows
+  const seqR = PL("function seqOf(fd, buf) { return fs.readSync(fd, buf, 0, buf.length, null); }");
+  ok(seqR.red.length === 1 && seqR.red[0].how === 'readSync(seq)' && seqR.red[0].key === 'src/planted.js seqOf', 'RED CONTROL: a planted SEQUENTIAL read (no position) is red by name', seqR.red);
+  const bareR = PL("const { readSync } = require('fs'); function bareOf(fd, b) { return readSync(fd, b, 0, b.length, 0); }");
+  ok(bareR.red.length === 1 && bareR.red[0].key === 'src/planted.js bareOf', 'RED CONTROL: a planted DESTRUCTURED bare readSync is red by name', bareR.red);
+  const optR = PL("function optOf(fd, b, cb) { fs.read(fd, { buffer: b, position: 0 }, cb); }");
+  ok(optR.red.length === 1 && optR.red[0].how === 'fs.read' && optR.red[0].key === 'src/planted.js optOf', 'RED CONTROL: a planted fs.read in its options form is red by name', optR.red);
+  const fhSeqR = PL("async function fhSeqOf(fh, b) { return fh.read(b, 0, b.length, null); }");
+  ok(fhSeqR.red.length === 1 && fhSeqR.red[0].how === 'FileHandle.read(seq)', 'RED CONTROL: a planted sequential FileHandle read is red by name', fhSeqR.red);
+  const keptOver = PL("function keptStream(fd, b) { fs.readSync(fd, b, 0, 1, 0); fs.readSync(fd, b, 0, 1, 1); }");
+  ok(keptOver.red.length === 1 && keptOver.red[0].kind === 'kept' && /2 sites, the row says 1/.test(keptOver.red[0].how), 'RED CONTROL: a second read inside a KEPT function is red by name (the row says one)', keptOver.red);
+  const debtOver = PL("function debtOf(fd, b) { fs.readSync(fd, b, 0, 1, 0); fs.readSync(fd, b, 0, 1, 1); }", { kept: {}, debt: { 'src/planted.js debtOf': [1, 'single', 'no'] } });
+  ok(debtOver.red.length === 1 && debtOver.red[0].kind === 'debt' && /2 sites, the row says 1/.test(debtOver.red[0].how), 'RED CONTROL: a DEBT row over its count is red by name (got > n)', debtOver.red);
   console.log(fail ? `\nFAIL (${fail} failed, ${pass} passed)` : `\nALL PASS (${pass})`);
   process.exit(fail ? 1 : 0);
 }
