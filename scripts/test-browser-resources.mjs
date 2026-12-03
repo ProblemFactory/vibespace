@@ -92,7 +92,8 @@ const done = () => {
   const real = (() => { try { return F.binaryResolver('agent-browser', process.env)(); } catch { return null; } })();
   if (real) { process.env.PATH = `${path.dirname(real)}:${process.env.PATH || ''}`; console.log(`agent-browser: ${real} (its directory first on this suite's PATH)`); }
 }
-const v = spawnSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 15000 });
+// a NAMED set (the second fence read's should on line 95): PATH, HOME and LANG only — no display, bus or runtime folder of the row's
+const v = spawnSync('agent-browser', ['--version'], { env: { PATH: process.env.PATH, HOME: process.env.HOME, ...(process.env.LANG ? { LANG: process.env.LANG } : {}) }, encoding: 'utf8', timeout: 15000 });
 if (v.error || v.status !== 0) {
   console.log('\nagent-browser (real binary)');
   skip(`${DRIVER.skip} agent-browser is not runnable here — \`agent-browser --version\` ${v.error ? 'failed: ' + (v.error.code || v.error.message) : 'exited ' + v.status}. `
@@ -106,10 +107,13 @@ const INSTALLED = String(v.stdout || '').trim();
 // on law 5). This suite carries NO signal line of its own: the hub door's mint just below arms the exit AND SIGTERM / SIGINT /
 // SIGHUP for the whole run — each runs every 'exit' listener (this one first: it is registered before the mint), then the door's
 // own end (ⓒ's hub and what it started), then RAISES the same signal, so the gate reads a death by that signal inside its ten
-// seconds. scratch.mjs removes ROOT and HB last (its closer is armed by the first scratch() below, after the mint, so it stays
-// behind this end). Every command of the run is an async spawn (drive, below): the loop is free when a signal lands.
+// seconds. scratch.mjs removes ROOT and HB after this end (its closer, wherever it was armed, runs behind a prepended listener). Every command of the run is an async spawn (drive, below): the loop is free when a signal lands.
 let END_SAID = false, C_HUB = null;   // the run said its own closing line · ⓒ's hub (hub-boot's handle), once it boots
-process.on('exit', (code) => { try { endAtExit(code); } catch (e) { try { console.error(`  · the end at exit threw: ${(e && e.message) || e}`); } catch { } } });
+// FIRST of every 'exit' listener (the second fence read's should on line 109): scratch.mjs arms its closer at IMPORT when a runner
+// hands the driver, and the mint below wraps every earlier listener in place, so the closer's own move-to-last no longer finds it:
+// registered after it, this end would run after the driver's folder, ROOT and HB were removed (no binary for the driver's own
+// close, no lock left to name a browser). Prepended, it runs before them on every road through exit.
+process.prependListener('exit', (code) => { try { endAtExit(code); } catch (e) { try { console.error(`  · the end at exit threw: ${(e && e.message) || e}`); } catch { } } });
 const HROOT = HB_.mintRoot('bres-c');   // ONE root, minted before anything of the suite exists (rule 1): ⓒ's hub, its worktree, its data folder
 
 // ── ownership: what the run itself holds, and nothing else (主开发 r8251 (B); the law is written out below) ──
@@ -220,7 +224,7 @@ function register(env) {
   const key = JSON.stringify(PLACE.map((k) => (env[k] == null ? null : String(env[k]))));
   let s = SESSIONS.get(key);
   if (!s) {
-    s = { key, env, envs: [], dirs: new Set(), daemon: null, label: String(env.AGENT_BROWSER_SESSION || env.AGENT_BROWSER_NAMESPACE || `the default session of the fixture HOME ${path.basename(String(env.HOME || ''))}`) };
+    s = { key, env, envs: [], dirs: new Set(), daemon: null, dirty: true, label: String(env.AGENT_BROWSER_SESSION || env.AGENT_BROWSER_NAMESPACE || `the default session of the fixture HOME ${path.basename(String(env.HOME || ''))}`) };
     SESSIONS.set(key, s);
   }
   if (!s.envs.includes(env)) s.envs.push(env);
@@ -287,9 +291,9 @@ function daemonFrom(s, r) {
   return id;
 }
 /** the driver asked through the run's own async spawn (the loop stays free: a signal is answered while it runs) */
-async function daemonOf(s, ms = 30000) { return daemonFrom(s, await ab(s.env, ['session', 'info', '--json'], ms)); }
+async function daemonOf(s, ms = 30000) { s.dirty = false; return daemonFrom(s, await ab(s.env, ['session', 'info', '--json'], ms)); }
 /** the same ask, SYNCHRONOUS — only the watchdog's end asks it (a timer's road, under its own bound) */
-function daemonOfSync(s, ms) { return daemonFrom(s, spawnSync('agent-browser', ['session', 'info', '--json'], { env: s.env, encoding: 'utf8', timeout: ms })); }
+function daemonOfSync(s, ms) { s.dirty = false; return daemonFrom(s, spawnSync('agent-browser', ['session', 'info', '--json'], { env: s.env, encoding: 'utf8', timeout: ms })); }
 /** every lock in the dirs a session's browser may run on (nothing reaches the driver) → the session */
 function lookLocks(s) {
   const { own, shared } = dirsOf(s);
@@ -305,7 +309,10 @@ async function look(env, { ask = true, ms = 30000 } = {}) {
 }
 /** a session whose named daemon has ENDED is not asked again — any call may start the daemon (src/browser-facts.js, B-fbbe), and a
  *  daemon an ask started with no browser answers active:false: named by nothing */
-const askable = (s) => !(s.daemon && PI.aliveIdentity(s.daemon) === false);
+// the second fence read's should on line 311: a look-all asks a session only while it ran a driver command since its last ask
+// (`dirty`: set by drive, cleared by an ask and by the session's own close) — an ask after the last command, or after a close, may
+// start a daemon that answers active:false, named by nothing
+const askable = (s) => s.dirty && !(s.daemon && PI.aliveIdentity(s.daemon) === false);
 async function lookAll({ ask = true, ms = 30000, untilMs = 60000 } = {}) {
   const until = Date.now() + untilMs;
   for (const s of [...SESSIONS.values()]) { if (ask && askable(s) && Date.now() < until) await daemonOf(s, ms); lookLocks(s); }
@@ -458,7 +465,8 @@ function closeAllSync(budgetMs) {
 }
 /** THE END AT EXIT — every road out (the loop's end, process.exit, a throw, the watchdog, and through the hub door a signal): the
  *  driver's own close first unless a signal's five seconds run (a code above 128 — the door's road gives them to the signals), the
- *  signals, a bounded synchronous wait on their effect, the closing line when the run did not reach its own, the run's folders.
+ *  signals, a bounded synchronous wait on their effect, the closing line when the run did not reach its own (scratch's closer
+ *  removes the run's folders right after it).
  *  Synchronous throughout (an exit hook). */
 function endAtExit(code) {
   const bySignal = Number(code) > 128;
@@ -472,8 +480,8 @@ function endAtExit(code) {
     console.log(`\n  · the run named ${NAMED.size}; standing after its end: ${left.length}${door ? ` (and ${door} of ⓒ left to the hub door's own end, which runs next)` : ''} — said at its exit, code ${code}`);
     if (left.length) console.error(`  ✗ nothing the run named stands after its end — ${left.map((r) => `pid ${r.id.pid} (${r.as}, named by ${r.by})`).join('; ')}`);
   }
-  try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
-  try { fs.rmSync(HB, { recursive: true, force: true }); } catch { }
+  // ROOT and HB are removed by scratch's closer right after this end (the second fence read's note on line 475: on a signal's road
+  // the door's five seconds go to the hub's end, not to two folder trees)
 }
 // the suite's own clock (scripts/suite-watchdog.mjs, the two-clock rule): it fires before the gate's budget, names the leg, and
 // ends — this suite owns its children: the driver asked (≤ 10 s) and its own close (≤ 8 s) inside the clock's 30 s margin, then
@@ -524,6 +532,7 @@ function drive(file, args, { env, ms = 120000, cwd } = {}) {
       status: err ? (Number.isInteger(err.code) ? err.code : null) : 0, signal: (err && err.signal) || null,
       stdout: String(so || ''), stderr: String(se || ''), error: err && !Number.isInteger(err.code) ? (err.killed ? { code: 'ETIMEDOUT' } : err) : null,
     });
+    if (file === 'agent-browser' && env) { const s = register(env); if (args[0] === 'close') s.dirty = false; else if (!(args[0] === 'session' && args[1] === 'info')) s.dirty = true; }   // askable, above
     try { child = execFile(file, args, { env, cwd, encoding: 'utf8', timeout: ms }, fin); } catch (e) { res({ status: null, signal: null, stdout: '', stderr: '', error: e }); return; }
     nameSpawn(child, `the run's own spawn: ${file} ${args.slice(0, 2).join(' ').slice(0, 60)}`);
   });
@@ -850,8 +859,8 @@ console.log('\nⓒ two real sessions on a real server (the exit criterion)');
       execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]);
     }
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
-    const env = { ...HB_.strippedEnv(process.env), ...VNC_ENV, HOME: hhome, XDG_RUNTIME_DIR: hxdg, TMPDIR: htmp, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
-      AGENT_BROWSER_PROFILE: '/tmp/ambient-should-never-appear' };
+    const env = { ...HB_.strippedEnv(process.env), ...VNC_ENV, HOME: hhome, XDG_RUNTIME_DIR: hxdg, TMPDIR: htmp, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', HOST: '127.0.0.1',   // the loopback only: a hub with no sign-in (the second fence read's should on line 853)
+      AGENT_BROWSER_PROFILE: path.join(hroot, 'ambient-should-never-appear') };   // under the run's root (its should on line 95)
     for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY']) delete env[k];   // law 6: no session bus, no display (the four the sibling real-driver suites drop)
     hub = HB_.startHub({ root: hroot, tree: wt, port: PORT, env, log: 'hub-c' });
     C_HUB = hub;
@@ -1295,7 +1304,6 @@ console.log('\nⓓ ownership: this suite reaps every process it started');
   ok(nsLeft.length === 0, `and no socket-dir entry of ours survives either (${nsLeft.length ? nsLeft.join(', ') : 'none'})`);
 }
 
-WATCHDOG.clear();
 
 // ── ⓙ THE TREE IS NEVER WRITTEN (B-0220 generalized, batch r1) ──
 // Measured HERE, while every patched copy this run made still exists (the exit
@@ -1319,9 +1327,11 @@ for (let i = 0; i < 12; i++) { standingAfter = [...NAMED.values()].filter(standi
 console.log(`\n  · reaped ${fin.n} further process(es) this suite named (${fin.closed} session(s) by the driver's own close, ${fin.signalled} signal(s) after it)`);
 console.log(`  · the run named ${NAMED.size}; standing after its end: ${standingAfter.length}`);
 END_SAID = true;
-ok(NAMED.size > 0, `POSITIVE CONTROL of the end line: the run named ${NAMED.size} process(es) — a nought would make «standing after its end: 0» say nothing`);
+const byRecord = [...NAMED.values()].filter((r) => r.as !== 'spawn');   // the second fence read's should on line 1322: the run's own client spawns prove nothing here
+ok(byRecord.length > 0, `POSITIVE CONTROL of the end line: ${byRecord.length} of the ${NAMED.size} process(es) the run named were named by a RECORD (daemons, browsers, listed processes, ⓒ's), not by a spawn's handle — a nought would make «standing after its end: 0» say nothing`);
 ok(UNLISTED.size === 0, UNLISTED.size
   ? `NOT FORMED: ${UNLISTED.size} live browser(s) did not list their own processes when asked, so what each started is named by nothing — ${[...UNLISTED.values()].slice(0, 4).join(' · ').slice(0, 600)}`
   : 'every live browser the run named listed its own processes before it went (what each started was named)');
 ok(standingAfter.length === 0, `nothing the run named stands after its end${standingAfter.length ? ' — ' + standingAfter.map((r) => `pid ${r.id.pid} (${r.as}, named by ${r.by})`).join('; ') : ''}`);
+WATCHDOG.clear();   // the second fence read's should on line 1298: the suite's own clock stays armed over the final end
 done();
