@@ -18,6 +18,7 @@ module.exports = function fake(prog, argv) {
   // names), read by the suite from the chart and the manifests and planted here — the stand-in never takes a shape from the module
   // it tests, so a runner that names another object than the tree does meets «not found», never its own echo
   const N = state.names || {}, userOfDep = (d) => (String(d).startsWith(N.prefix) ? String(d).slice(N.prefix.length) : null);
+  const USERS = state.usersNs || 'fleet-users';   // 主开发 r8642 (4): the users' namespace of THIS world (the kit's runs in a TEST namespace of its own)
   fs.appendFileSync(path.join(root, 'acts.jsonl'), JSON.stringify({ prog, argv, env: Object.keys(process.env).sort() }) + '\n');
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 1));
   const say = (t) => process.stdout.write(t);
@@ -45,7 +46,7 @@ module.exports = function fake(prog, argv) {
       const shown = all ? ALL3 : asked.length ? asked : state.helm4 ? null : ['deployed', 'failed'];
       const max = flag('--max') !== undefined ? Number(flag('--max')) : (state.listCap || 256), off = Number(flag('--offset') || 0);
       const rows = Object.entries(state.releases).sort(([a], [b]) => a.localeCompare(b)).filter(([, r]) => !shown || shown.includes(r.status));
-      return say(JSON.stringify(rows.slice(off, max > 0 ? off + max : undefined).map(([name, r]) => ({ name, namespace: 'fleet-users', status: r.status, chart: 'vibespace-user-0.2.0' }))));
+      return say(JSON.stringify(rows.slice(off, max > 0 ? off + max : undefined).map(([name, r]) => ({ name, namespace: USERS, status: r.status, chart: 'vibespace-user-0.2.0' }))));
     }
     if (argv[0] === 'get' && argv[1] === 'values') {
       if ([].concat(state.failValues || []).includes(argv[2])) fail('Error: Kubernetes cluster unreachable: the server did not answer');   // a read that FAILED (not «no values»)
@@ -148,7 +149,7 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])] && flag('-o') === 'name') return say(`secret/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
     // ── K7, THE ACCEPTANCE KIT's READS (made-up answers in the tools' shapes) ──
-    if (argv[0] === 'get' && argv[1] === 'namespace') { if (argv[2] !== 'fleet-users') fail(`Error from server (NotFound): namespaces "${argv[2]}" not found`); return say(`namespace/${argv[2]}\n`); }
+    if (argv[0] === 'get' && argv[1] === 'namespace') { if (argv[2] !== USERS) fail(`Error from server (NotFound): namespaces "${argv[2]}" not found`); return say(`namespace/${argv[2]}\n`); }
     if (argv[0] === 'logs' && argv[1] === '--help') return say(['Print the logs for a container in a pod or specified resource.', '  -c, --container=\'\': Print the logs of this container', ...(state.helpLacks === '--limit-bytes' ? [] : ['      --limit-bytes=0: Maximum bytes of logs to return.']), '      --tail=-1: Lines of recent log file to display.'].join('\n') + '\n');
     if (argv[0] === 'config' && argv[1] === 'view') return say(JSON.stringify({ apiVersion: 'v1', kind: 'Config', clusters: [{ name: 'made-up', cluster: { server: 'https://made-up.example:6443', 'certificate-authority-data': Buffer.from('a made-up authority').toString('base64') } }], users: [{ name: 'made-up-owner', user: { token: state.ownerToken || 'none' } }], contexts: [{ name: 'made-up', context: { cluster: 'made-up', user: 'made-up-owner' } }], 'current-context': 'made-up' }));
     if (argv[0] === 'create' && argv[1] === 'token') {   // a TokenRequest: nothing stays but the fake's memory of whom it named (built at run time: no token-shaped literal)
@@ -177,7 +178,8 @@ module.exports = function fake(prog, argv) {
       x.prev = x.data; x.at = Date.now(); x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
     }
     if (argv[0] === 'exec' && argv[argv.length - 1] === `${N.presetsMount}/fleet.json`) {   // K7: the POD's view of the cluster presets — the chart's projected key, a moment late
-      const x = sd.secrets[`fleet-users/${N.presetsSecret}`], late = !!(x && x.at && Date.now() - x.at < (state.propagateMs || 0)), data = x ? (late ? x.prev : x.data) || {} : {};
+      if (state.podReadRefused) fail(`Error from server (Forbidden): pods "${argv[1]}" is forbidden: User cannot create resource "pods/exec" in the namespace`);   // 主开发 r8642 (3): a pod read that never succeeds
+      const x = sd.secrets[`${USERS}/${N.presetsSecret}`], late = !!(x && x.at && Date.now() - x.at < (state.propagateMs || 0)), data = x ? (late ? x.prev : x.data) || {} : {};
       if (data[N.fleetKey] === undefined) fail(`head: cannot open '${argv[argv.length - 1]}' for reading: No such file or directory`);
       return say(Buffer.from(String(data[N.fleetKey]), 'base64').toString('utf8').slice(0, Number(argv[argv.indexOf('head') + 2])));
     }
@@ -201,7 +203,7 @@ module.exports = function fake(prog, argv) {
     }
     if (argv[0] === 'get' && argv[1] === 'deployment') {
       const r = relOfUser(userOfDep(argv[2]));
-      if (!r || ns !== 'fleet-users') fail('Error from server (NotFound): deployments.apps "' + argv[2] + '" not found');
+      if (!r || ns !== USERS) fail('Error from server (NotFound): deployments.apps "' + argv[2] + '" not found');
       return say(JSON.stringify(r.deployment));
     }
     if (argv[0] === 'get' && argv[1] === 'pods') { const sel = String(flag('-l')), user = sel.startsWith(`${N.label}=`) ? sel.slice(N.label.length + 1) : null; return say(JSON.stringify({ items: state.pods[user] || [] })); }

@@ -17,6 +17,11 @@ const KIT_VERSION = 'k7-1';
 /** the steps, in the owner's order: one command each */
 const STEPS = Object.freeze(['read', 'stage', 'open', 'proofs', 'token-proofs', 'watch', 'close', 'report']);
 const AS_EXPECTED = 'as expected', AS_TREE = 'as the tree says', DIFFERS = 'differs';
+// 主开发 r8642 (1), A SKIP IS NOT A PASS: the verdicts that PASS. Every other one («not given», «not seen», «not answered», «not read»,
+// «differs») is named in the summary, and its step ends non-zero
+const READ_BY_PROOFS = 'read by the open\'s proofs', NOT_READ = 'not read';
+const PASSING = Object.freeze([AS_EXPECTED, AS_TREE, 'equal', 'measured', READ_BY_PROOFS]);
+const passed = (verdict) => PASSING.includes(verdict) || /^informing \(/.test(String(verdict || ''));
 const WORDS_MAX = 400;
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g;
 const TOKEN_RE = /eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g;   // a signed token's shape: never in a word kept
@@ -50,7 +55,25 @@ function staleCopy(secret) {
   if (!secret || secret.kind !== 'Secret' || !m || typeof m.resourceVersion !== 'string' || !/^[0-9]{1,20}$/.test(m.resourceVersion)) return null;
   const rv = BigInt(m.resourceVersion), stale = rv > 1n ? String(rv - 1n) : String(rv + 1n);
   const meta = { name: m.name, namespace: m.namespace, resourceVersion: stale };
-  return { apiVersion: 'v1', kind: 'Secret', metadata: meta, ...(secret.type ? { type: secret.type } : {}), data: secret.data || {} };
+  return { apiVersion: 'v1', kind: 'Secret', metadata: meta, ...(secret.type ? { type: secret.type } : {}), data: {} };   // r8642 (a should): no value of the Secret rides the probe — the stale resourceVersion alone draws the conflict
+}
+/** 主开发 r8642 (4), THE TEST NAMESPACE IS ONE: the kit runs only where there are EXACTLY its two test workspaces (both with the override
+ *  file), and never in the chart's own namespace for people's workspaces — a mistyped --namespace must never stage and open every real
+ *  workspace in it → the reason in words, or null */
+function notTestWhy(releases, ns) {
+  const all = releases || [], withFile = all.filter((f) => f && f.overrideFile === true);
+  if (ns === O.USERS_NS) return `${ns}: the chart's own namespace for people's workspaces — the kit runs only in a TEST namespace`;
+  if (all.length > 2) return `${ns}: ${all.length} release(s) — the kit runs only where there are exactly its TWO test workspaces`;
+  if (all.length < 2 || withFile.length !== 2) return `${ns}: ${all.length} release(s), ${withFile.length} with the override file — the test needs TWO (one proves, one waits for the press)`;
+  return null;
+}
+/** the test pair, in name order: the first proves, the second waits for the press → { prover, held } | { why } */
+function pairOf(releases, ns) {
+  const why = notTestWhy(releases, ns);
+  if (why) return { why };
+  const two = releases.filter((f) => f.overrideFile === true).sort((a, b) => (a.release < b.release ? -1 : 1));
+  if (!two.every((f) => typeof f.who === 'string')) return { why: `${ns}: a test workspace whose user was not read` };
+  return { prover: two[0], held: two[1] };
 }
 /** the read-first rows, in KIT_READS_FIRST's order, from the answers ({ ok, stdout, stderr } each; a missing one = not read) and the
  *  facts the kit read → [{ name, assumed, verdict, words, stop? }] — `stop` names a row the kit cannot go past */
@@ -60,9 +83,9 @@ function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
   for (const k of O.KIT_READS_FIRST) {
     const base = { assumed: k.assumed, when: k.when };
     if (k.name === 'the users\' namespace') {
-      const r = ans('namespace'), withFile = releases.filter((f) => f.overrideFile === true);
-      const ok = r && r.ok && withFile.length >= 2;
-      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, ok ? `${ns}: ${releases.length} release(s), ${withFile.length} with the override file` : !r || !r.ok ? `${ns}: ${err(r)}` : `${ns}: ${releases.length} release(s), ${withFile.length} with the override file — the test needs TWO (one proves, one waits for the press)`), ...base, ...(ok ? {} : { stop: 'the test namespace and its two test workspaces' }) });
+      const r = ans('namespace'), withFile = releases.filter((f) => f.overrideFile === true), why = notTestWhy(releases, ns), users = ns === O.USERS_NS;   // 主开发 r8642 (4)
+      const ok = r && r.ok && !why;
+      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, ok ? `${ns}: ${releases.length} release(s), ${withFile.length} with the override file` : users ? why : !r || !r.ok ? `${ns}: ${err(r)}` : why), ...base, ...(ok ? {} : { stop: 'the test namespace and its two test workspaces' }) });
     } else if (k.name === 'the access rule\'s refusal') {
       const r = ans('rule'), kind = r ? O.answerOf(r, serviceNs) : 'not read';
       out.push({ ...row(k.name, kind === 'rule' ? AS_TREE : DIFFERS, err(r)), ...base, ...(kind === 'impersonation' ? { stop: 'your rights may not act as the service' } : {}) });
@@ -164,9 +187,11 @@ function podTimesOf(pods, { id }) {
 }
 const minutes = (ms) => Math.round(ms / 6000) / 10, seconds = (ms) => Math.round(ms / 100) / 10;
 /** the three measures → rows («measured» or «not seen», each with its own clocks named) */
-function measureRows({ targetSetAt = null, targetSeenAt = null, pollMs = 10000, pressAt = null, releasedAt = null, stopAt = null, backAt = null, pageSaid = null }) {
+function measureRows({ targetSetAt = null, targetSeenAt = null, pollMs = 10000, pressAt = null, releasedAt = null, stopAt = null, backAt = null, pageSaid = null, targetRead = null, targetReadWords = '' }) {
   const out = [];
-  out.push(row('(a) a changed target reaching the pod', targetSetAt !== null && targetSeenAt !== null ? 'measured' : 'not seen', targetSetAt !== null && targetSeenAt !== null ? `${minutes(Math.max(0, targetSeenAt - targetSetAt))} min (from the open's end — it writes the target last — to the first read in the pod that showed the id, both by the kit's clock; one read every ${pollMs / 1000} s)` : `${targetSetAt === null ? 'the open did not end' : 'the pod never showed the id within the watch'}`));
+  // 主开发 r8642 (3): a pod read that NEVER SUCCEEDED is «not read», with its own words — never «the pod never showed the id»
+  if (targetSetAt !== null && targetSeenAt === null && targetRead === false) out.push(row('(a) a changed target reaching the pod', NOT_READ, `the pod's fleet file was never read — ${targetReadWords || 'no answer'}`));
+  else out.push(row('(a) a changed target reaching the pod', targetSetAt !== null && targetSeenAt !== null ? 'measured' : 'not seen', targetSetAt !== null && targetSeenAt !== null ? `${minutes(Math.max(0, targetSeenAt - targetSetAt))} min (from the open's end — it writes the target last — to the first read in the pod that showed the id, both by the kit's clock; one read every ${pollMs / 1000} s)` : `${targetSetAt === null ? 'the open did not end' : 'the pod never showed the id within the watch'}`));
   out.push(row('(b) a press to the stop', pressAt !== null && stopAt !== null ? 'measured' : 'not seen', pressAt !== null && stopAt !== null ? `${seconds(stopAt - pressAt)} s (the press: the pod's flag, the pod's clock; the stop: the old pod's delete asked — its deletionTimestamp less its grace — the server's clock)${releasedAt !== null ? `; the service's «released» line ${seconds(releasedAt - pressAt)} s after the press` : ''}` : `${pressAt === null ? 'no press of a person was read from the flag' : 'the old pod was never seen stopping'}`));
   out.push(row('(c) a rebuild', stopAt !== null && backAt !== null ? 'measured' : 'not seen', stopAt !== null && backAt !== null ? `${minutes(backAt - stopAt)} min (the old pod's delete to the new pod Ready, built for the target; the server's clock)` : 'the new pod was never seen Ready within the watch'));
   out.push(row('the page said it was restarting BEFORE it stopped (a person\'s eyes)', pageSaid === 'yes' ? AS_EXPECTED : pageSaid === 'no' ? DIFFERS : 'not answered', pageSaid === null ? 'no answer' : `the owner answered «${pageSaid}»`));
@@ -198,6 +223,8 @@ const reportHead = ({ ns, serviceNs, at }) => [REPORT_HEAD, '', `Kit ${KIT_VERSI
 function sectionLines(step, rows, counts, at) {
   const out = [`## ${step} — ${new Date(at).toISOString()}`, '', '| row | verdict | words |', '|---|---|---|'];
   for (const r of rows) out.push(`| ${wordsOf(r.name, 120)} | ${wordsOf(r.verdict, 60)} | ${wordsOf(r.words)} |`);
+  const stops = rows.filter((r) => r.stop).map((r) => wordsOf(r.stop, 120));
+  if (stops.length) out.push('', `<!-- stops ${JSON.stringify({ step, stops })} -->`);   // 主开发 r8642 (2): read by every write step after it
   out.push('', `<!-- attention ${JSON.stringify({ step, commands: counts.commands | 0, secondWords: counts.secondWords | 0, lines: counts.lines | 0, questions: counts.questions | 0, presses: counts.presses | 0 })} -->`, '');
   return out;
 }
@@ -207,16 +234,29 @@ function countsIn(text) {
   for (const m of String(text || '').matchAll(ATT_RE)) { try { const o = JSON.parse(m[1]); if (STEPS.includes(o.step)) out.push(o); } catch { /* not the kit's */ } }
   return out;
 }
-/** the summary the «report» step prints and appends: every row's verdict counted, the measures, the attention */
+/** 主开发 r8642 (2), A STOP FROM THE READ STOPS WHAT FOLLOWS: a write step goes only when the report holds the read's section and that
+ *  read named no STOP → { ok } | { ok: false, why } */
+const STOPS_RE = /^<!-- stops (\{[^\n]{2,2000}\}) -->$/gm;
+function readGateOf(text) {
+  if (!countsIn(text).some((c) => c.step === 'read')) return { ok: false, why: 'the report holds no «read» section (the read was interrupted, or never judged) — begin a new report with «read»' };
+  const stops = [];
+  for (const m of String(text || '').matchAll(STOPS_RE)) { try { const x = JSON.parse(m[1]); if (x.step === 'read' && Array.isArray(x.stops)) stops.push(...x.stops); } catch { /* not the kit's */ } }
+  return stops.length ? { ok: false, why: `the read named STOP: ${stops.join('; ')} — settle it and begin a new report` } : { ok: true };
+}
+/** the summary the «report» step prints and appends: FIRST whether the run is complete (r8642 (1): every step with no section and every
+ *  row that did not pass, by name), then every row's verdict counted, the measures, the attention */
 function summaryLines(text, own = null) {
   const rows = String(text || '').split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, '')));
   const by = (v) => rows.filter((r) => r[1] === v).length, att = attentionOf([...countsIn(text), ...(own ? [{ commands: 1 }] : [])]);   // the «report» command itself
-  const differ = rows.filter((r) => r[1] === DIFFERS).map((r) => `  DIFFERS · ${r[0]}: ${r[2]}`);
-  return [`rows: ${rows.length} — ${by(AS_EXPECTED) + by(AS_TREE) + by('equal')} as expected or as the tree says · ${by(DIFFERS)} differ · ${by('measured')} measured`, ...differ,
+  const present = new Set(countsIn(text).map((c) => c.step)), missing = STEPS.filter((st) => st !== 'report' && !present.has(st));
+  const notPassed = rows.filter((r) => !passed(r[1]));
+  const head = missing.length || notPassed.some((r) => r[1] !== DIFFERS) ? `INCOMPLETE — ${missing.length} step(s) with no section${missing.length ? ` (${missing.join(', ')})` : ''} · ${notPassed.length} row(s) that did not pass` : notPassed.length ? `NOT ACCEPTED — ${notPassed.length} row(s) differ` : 'every step has its section and every row passed';
+  const named = [...missing.map((st) => `  NO SECTION · ${st}: never run, or interrupted before its section`), ...notPassed.map((r) => `  ${String(r[1]).toUpperCase()} · ${r[0]}: ${r[2]}`)];
+  return [head, ...named, `rows: ${rows.length} — ${by(AS_EXPECTED) + by(AS_TREE) + by('equal')} as expected or as the tree says · ${by(DIFFERS)} differ · ${by('measured')} measured`,
     `the owner's ATTENTION: ${att.commands} command(s), ${att.secondWords} second word(s), ${att.lines} line(s) to read, ${att.questions} question(s), ${att.presses} press(es) — ${att.minutes} min at the stated rates (a command ${RATES.commandMin} min, ${RATES.linesPerMin} lines a minute, a second word ${RATES.secondWordMin} min, a question ${RATES.questionMin} min, the press and the page ${RATES.pressMin} min)`,
     `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
-module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

@@ -658,6 +658,12 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   - `read` checks, before anything is written, what only your cluster can settle: the refusal words, the rights table, the
     tools' flags.
   - Every write step shows its plan and waits for you to type `yes`; it then runs exactly that plan.
+  - The namespace must be a TEST one: exactly its two test workspaces, and never the chart's own namespace for people's
+    workspaces (`fleet-users`). Anything else is a STOP at `read`.
+  - A write step goes only after a `read` that was judged and named no STOP. After a STOP, settle it and begin a new report.
+  - A skip is not a pass. A `yes` not typed, a measure not seen, a pod file never read and a question not answered each end their
+    step with a non-zero code. The `report` names each of them and every step with no section, and its first line then says
+    INCOMPLETE.
   - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
     and the minutes of the rebuild, and asks you once what the page said.
   - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.
