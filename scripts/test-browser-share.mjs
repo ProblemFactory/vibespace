@@ -39,9 +39,10 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, driverArgs } from './scratch.mjs';
+import { scratch, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
@@ -62,28 +63,69 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = (x) => JSON.stringify(x);
 const CMDLINE_RE = /`?vibespace-browser (new|use|pin|detach)\b/;
 // a VibeSpace session shell exports its own spawn pairs (AGENT_BROWSER_CONFIG replaces the binary's config search) — never inherited
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')));
+const BASE_ENV = withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))));   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
 const ROOT = scratch('browser-share');
 const KXD = scratch('bsx'); // a SHORT socket root (the 103-byte socket path limit)
 fs.rmSync(ROOT, { recursive: true, force: true });
 const KH = path.join(ROOT, 'h'), DATA = path.join(ROOT, 'data'), CWD = path.join(ROOT, 'cwd');
 for (const d of [path.join(KH, '.agent-browser'), DATA, CWD, KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+BASE_ENV.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(BASE_ENV.TMPDIR, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's
 fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs() }), { mode: 0o600 });   // B-8695: the driver's own Chrome resolves no name off the box (scratch.mjs DRIVER_NAMES; the product carries a person's config `args`)
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 const quiet = { log() { }, warn() { }, error() { } };
-/** The processes THIS run started, found by what they name (our scratch roots) — never anybody else's. */
-const mineIds = () => procIds((pid) => { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); return e.includes(ROOT) || e.includes(KXD) || c.includes(ROOT) || c.includes(KXD); }); // identities (主开发 r5980): the start read before and after the judgment
-const mine = () => mineIds().map((x) => x.pid);
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// - each keeper's record (data/browser-profiles.json in DATA and in ⑥'s second instance, tied by its socket folder under ROOT or
+//   KXD): the driver's daemon with its process group, the browser it recorded, and their own children read while they live (the product's own stop leaves no crash handler
+//    — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net));
+// - each conversation's own daemon on a shared profile (its lease): the live keeper's record of that profile's browser names its
+//   namespace and socket root, the lease names the conversation (the product's session name for its key) — the driver is asked
+//   for that session (launch-free), its answer tied under the roots;
+// - held right after every command, route call and attach of the legs (while what they started lives) and again at the end; what
+//   is held is ended by identity, then the shared narrowed end over both roots; the suite's own verdict line counts what stands.
+const REAL_AB = (() => { try { return F.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
+const saidOnce = new Set();
+const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const keepers = new Set(), leasesAsked = new Map();
+const holdNow = (force = false) => {
+  const stores = [DATA, path.join(ROOT, 'inst2', 'data')].filter((d) => fs.existsSync(path.join(d, 'browser-profiles.json')));
+  try { holdBrowserRecords(held, [ROOT, KXD], stores); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+  for (const kp of keepers) {
+    let reg = null; try { reg = kp._reg(); } catch { reg = null; }
+    if (!reg || !Array.isArray(reg.leases)) { held.leave('a keeper\'s registry has no leases list: its conversations\' daemons were not asked'); continue; }
+    for (const l of reg.leases) {
+      const rec = reg.browsers && reg.browsers[l.profileId];
+      if (!rec || !(Number(rec.pid) > 1)) continue;   // no browser of the profile runs: no conversation's daemon on it
+      if (!rec.ns || !rec.socketDir) { held.leave(`the record of ${l.profileId} names no namespace or socket root: the lease of ${l.browserKey} was not asked`); continue; }
+      // its daemon is asked again once the one held is gone (a lease's daemon replaced under the same browser), and a lease that
+      // answered «none» a moment ago is not asked again within 3 s unless the leg is about to stop what it holds (force)
+      const key = `${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
+      if (was && (was.id ? sameProcess(was.id) : (!force && Date.now() - was.at < 3000))) continue;
+      try {
+        const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: B.sessionNameFor(l.browserKey) }, roots: [ROOT, KXD], what: `the lease of ${l.browserKey} on ${l.profileId}` });
+        leasesAsked.set(key, { id, at: Date.now() });
+      } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    }
+  }
+};
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* none */ } };
+let endDone = null;
+/** the end: hold what lives now, end what is held by identity, then the shared narrowed end over both roots → the verdict */
+function endAll() {
+  try { holdNow(); } catch { /* best effort */ }
+  let ended = { signalled: [], hard: [] };
+  try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  for (const r of [ROOT, KXD]) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }
+  return { ended, v: verdict(held) };
+}
 function cleanup() {
-  endIds(mineIds(), 'SIGKILL');
+  if (!endDone) endDone = endAll();
   for (let i = 0; i < 5; i++) { sleepSync(i ? 250 : 400); try { fs.rmSync(ROOT, { recursive: true, force: true }); fs.rmSync(KXD, { recursive: true, force: true }); } catch { /* retry */ } if (!fs.existsSync(ROOT) && !fs.existsSync(KXD)) break; }
   if (fs.existsSync(ROOT) || fs.existsSync(KXD)) console.error(`  ! scratch ${ROOT} / ${KXD} could not be removed`);
 }
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537): the signals run the same end under the shared road and print its verdict
 /** Chrome rewrites its process title — /proc/<pid>/cmdline is then ONE space-joined string; the MAIN browser process has no --type= */
-const chromesOn = (dir) => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((pid) => { try { const c = ' ' + fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ') + ' '; return c.includes(` --user-data-dir=${dir} `) && !c.includes(' --type='); } catch { return false; } }).length;
+const chromesOn = (dir) => ownProcesses({ roots: [ROOT, KXD], needle: ` --user-data-dir=${dir} `, without: ' --type=' }).length;   // B-1279 (主开发 r8537 F2): the one read-only reader — the run's own folder in a command line, never an environment, no signal
 
 console.log('— owner ruling A on the real binary: one Chrome per profile, a second conversation joins it');
 const facts = F.createBrowserFacts({ env: kenv });
@@ -101,6 +143,7 @@ else await (async () => {
   const groupsOf = new Map(), unreadable = new Set();
   const taskDeps = { taskIdsForKey: (bk) => { if (unreadable.has(bk)) throw new Error('fake: the task store is unreadable'); return { ids: groupsOf.get(bk) || [], unreadable: false }; }, taskInfo: (id) => (id === 'T-G' ? { title: 'Ops', archived: false } : null) };
   const k = K.create({ ...taskDeps, dataDir: DATA, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live, runtime: F.createBrowserRuntime({ env: kenv }), facts, log: quiet, install: false, conversationFacts: (bk) => conv[bk] || { turn: null, name: null } });
+  keepers.add(k);   // B-1279: its registry names the conversations' leases (holdNow)
   const be = BE.create({ dataDir: DATA, homeDir: KH, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: KXD } });
   const mkSession = (bk, name, n) => { const e = be.envFor({ browserKey: bk, integrationOn: true, remote: false, cwd: CWD }); return { agentToken: 'vsst_' + String(n).repeat(24), _browserKey: bk, _browserVariant: e.variant, _browserEnv: e.pairs.slice(), name, webuiName: name, mode: 'chat', createdAt: Date.now() }; };
   const s1 = mkSession(KA, 'First chat', 1), s2 = mkSession(KB, 'Second chat', 2), s3 = mkSession(KC, 'Third chat', 3);
@@ -124,14 +167,14 @@ else await (async () => {
   srv.on('upgrade', (req, socket, head) => { if (String(req.url || '').startsWith(S.STREAM_PATH)) bridge.handleUpgrade(req, socket, head); else socket.destroy(); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const PORT = srv.address().port, API = `http://127.0.0.1:${PORT}`, PAGE = (n) => `${API}/page/${n}`;
-  const j = async (method, p, body) => { const res = await fetch(API + p, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; };
+  const j = async (method, p, body) => { const res = await fetch(API + p, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined }); let json = null; try { json = await res.json(); } catch { } holdNow(); return { status: res.status, json }; };   // B-1279: held after every route call
   // the shipped CLI reads the ACCOUNT's home off its passwd entry — the scratch HOME stands in for it through a preload
   const pw = path.join(ROOT, 'passwd.cjs'); fs.writeFileSync(pw, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const cli = (s, args) => new Promise((resolve) => execFile(process.execPath, ['--require', pw, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: { ...kenv, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: s.agentToken, VIBESPACE_SESSION_CWD: CWD, ...S.pairsToEnv(s._browserEnv) }, cwd: CWD, encoding: 'utf8', timeout: 90000 }, (err, so, se) => resolve({ ok: !err, code: err ? err.code : 0, out: String(so || ''), err: String(se || '') })));
   const lastLine = (r) => (r.out.trim().split('\n').filter(Boolean).pop() || '');
   const titleOf = (r) => { const t = lastLine(r); try { const o = JSON.parse(t); return (o && o.data && (o.data.title || o.data.result)) || t; } catch { return t; } };
   const allOut = [];
-  const run = async (s, args) => { const r = await cli(s, args); allOut.push(r.out + r.err); return r; };
+  const run = async (s, args) => { const r = await cli(s, args); holdNow(); allOut.push(r.out + r.err); return r; };   // B-1279: held while what the command started lives
   try {
     // ── ① path A + path B on the real binary ──
     let c = await run(s1, ['new', 'work']);
@@ -424,7 +467,9 @@ else await (async () => {
     const bankDir = path.join(KH, '.agent-browser', 'vs-bp-0000d0b1'); fs.mkdirSync(bankDir, { recursive: true, mode: 0o700 });
     (landedU5b(), fs).writeFileSync(path.join(D2, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: 'bp-0000d0b1', label: 'bank', dir: bankDir, provider: 'chromium', owner: { kind: 'session', id: KA }, sharing: 'owner', createdAt: 1, lastUsedAt: 0, record: false, legacy: false, scopeAt: 100 }], leases: [], browsers: {}, pins: { [KB]: { profileId: 'bp-0000d0b1', origin: 'chosen', at: 200, by: 'user' } } }), { mode: 0o600 });
     const k0 = K.create({ dataDir: D2, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live, runtime: F.createBrowserRuntime({ env: kenv }), facts, log: quiet, install: false });
+    keepers.add(k0);
     let e0 = null; try { await k0.attach({ profileId: 'bp-0000d0b1', browserKey: KB, sessionId: 'sess-2', by: 'pin' }); } catch (e) { e0 = e; }
+    holdNow();   // B-1279: whatever the refused attach might have started, held while it lives
     k0.shutdown();
     ok(gateOf(e0) && e0.code === 'not_owner' && chromesOn(bankDir) === 0, '⑥ CONTROL: before the fold, conversation 2\'s pin on the pre-list "bank" (yesterday\'s authorization) opens nothing — a pin never authorizes now (not_owner), nothing starts', e0 && e0.message);
     const { runMigrations } = require('../src/migration-runner.js');
@@ -434,11 +479,13 @@ else await (async () => {
     const ran = runMigrations({ ledgerPath: path.join(D2, 'migrations.json'), migrations: mm.MIGRATIONS.filter((x) => x.id === '2026-09-browser-profiles-who-list' || x.id === '2026-10-grants-unify'), log: () => { }, warn: () => { } });
     const res = ran[0];
     const k2 = K.create({ dataDir: D2, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live, runtime: F.createBrowserRuntime({ env: kenv }), facts, log: quiet, install: false });
+    keepers.add(k2);
     let a2 = null, e2 = null; try { a2 = await k2.attach({ profileId: 'bp-0000d0b1', browserKey: KB, sessionId: 'sess-2', by: 'pin' }); } catch (e) { e2 = e; }
+    holdNow();   // B-1279: bank's daemon and Chrome, held while they live (k2.stop below ends them by the keeper's own road)
     ok(gateOf(res) && res.status === 'ran' && res.report.migrated.length === 1 && res.report.migrated[0].folded.join() === KB && !e2 && gateOf(a2) && B.whoMayUse(k2.profile('bp-0000d0b1')).who.map((w) => w.id).join() === [KA, KB].join() && chromesOn(bankDir) === 1, '⑥ the migration folds conversation 2\'s pin into bank\'s LIST: it opens it — ONE real Chrome on its directory', e2 ? e2.message : res && res.report);
     const gRows = require('../src/server/grants-store.js').forDir(D2).rowsFor('browser-profile', 'bp-0000d0b1');
     ok(ran.length === 2 && gateOf(ran[1]) && ran[1].status === 'ran' && gRows.length === 1 && gRows[0].to.map((e) => e.key).join() === [KA, KB].join(), '⑥ …the fold reached the reader: the 2026-10-grants-unify carry wrote ONE browser-profile row in the grants store naming both conversations (a key no binding names stands for its conversation)', { ran: ran.map((x) => x && x.status), gRows });
-    await k2.stop('bp-0000d0b1').catch(() => { });
+    await boundedStop(k2.stop('bp-0000d0b1'), 'the second keeper\'s stop of bank');   // B-1279 (主开发 r8537 F3): the suite's own bound, said
     k2.shutdown();
 
     // ── ⑦ B-f7ab THE LATE KEY on the real binary: a session created WITHOUT a key (the pre-feature spawn, simulated by
@@ -464,8 +511,10 @@ else await (async () => {
       // the shell of a pre-feature session: no AGENT_BROWSER_* pair at all (never the spawn pairs `cli()` would add)
       const bare = (args) => new Promise((resolve) => execFile(process.execPath, ['--require', pw, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: { ...kenv, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: s4.agentToken, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, encoding: 'utf8', timeout: 90000 }, (err, so, se) => resolve({ ok: !err, code: err ? err.code : 0, out: String(so || ''), err: String(se || '') })));
       const o1 = await bare(['open', PAGE('LATE')]);
+      holdNow();
       const late = s4._browserKey;
       const t1 = await bare(['get', 'title']);
+      holdNow();
       ok(gateOf(o1.ok) && gateOf(B.isBrowserKey(late)) && late !== K4 && gateOf(/\[browser_key_minted\]/.test(o1.err)) && gateOf(/nothing needs restarting/.test(o1.err)) && gateOf(t1.ok) && gateOf(/LATE/.test(titleOf(t1))) && !/\[browser_key_minted\]/.test(t1.err),
         `⑦ \`vibespace-browser open <local url>\` from the pre-feature shell SUCCEEDS: the first command minted ${late} (said once: [browser_key_minted]), the page is "${titleOf(t1)}"; the second command minted nothing`, { o1, t1 });
       ok(BB.create({ dataDir: DATA }).lookup(CONV4) === late && metas.get('cw-late').browserKeyFor === CONV4 && s4._browserVariant === 'D' && gateOf(fs.existsSync(be.configPathFor(late))) && verdictOf(k.ephemeralFor(late)),
@@ -498,7 +547,7 @@ else await (async () => {
         const e0 = k.ephemeralFor(bk);
         const dir0 = e0 && e0.dir;
         const pid0 = e0 && e0.pid;
-        if (e0) await k.stop(e0.profileId, { why: 'turn-idle' });
+        if (e0) await boundedStop(k.stop(e0.profileId, { why: 'turn-idle' }), `the keeper's turn-idle stop of ${e0.profileId}`);
         const stopped = !(k.ephemeralFor(bk) || {}).live && (!dir0 || chromesOn(dir0) === 0);
         const sizeOf = (d) => { let n = 0; const walk = (x) => { let st; try { st = fs.lstatSync(x); } catch { return; } if (st.isDirectory()) { for (const c of fs.readdirSync(x)) walk(path.join(x, c)); } else n += st.size; }; if (d) walk(d); return n; };
         const bytes0 = sizeOf(dir0);
@@ -506,7 +555,7 @@ else await (async () => {
         const t1 = await run(sx, ['get', 'title']);
         const e1 = k.ephemeralFor(bk);
         const out = { bytes0, set: set.ok, before: before.ok, t0: titleOf(t0), stopped, pid0, pid1: e1 && e1.pid, dir0, dir1: e1 && e1.dir, after: after.ok, t1: titleOf(t1), config: (() => { try { return JSON.parse(fs.readFileSync(beX.configPathFor(bk), 'utf8')).profile || null; } catch { return null; } })() };
-        if (e1) await k.stop(e1.profileId, { why: 'user' });
+        if (e1) await boundedStop(k.stop(e1.profileId, { why: 'user' }), `the keeper's stop of ${e1.profileId}`);
         active.delete('sess-' + n); live.delete(bk);
         return out;
       };
@@ -531,7 +580,15 @@ else await (async () => {
       const singletons = (dir) => ['SingletonLock', 'SingletonSocket', 'SingletonCookie'].filter((n) => { try { fs.lstatSync(path.join(dir, n)); return true; } catch { return false; } });
       const readLock = (dir) => { try { return fs.readlinkSync(path.join(dir, 'SingletonLock')); } catch { return null; } };
       /** The pod died: the daemon AND every Chrome process on the directory, SIGKILLed (no stop() ran) — then waited out. */
-      const killBrowser = async (prof) => { const rec = k._reg().browsers[prof.id]; const ids = [...(rec && rec.pid ? [{ pid: rec.pid, starttime: rec.starttime }] : []), ...procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').includes(`--user-data-dir=${prof.dir} `))]; const pids = new Set(ids.map((x) => x.pid)); endIds(ids, 'SIGKILL'); /* the keeper's record (pid + start) and its Chromes found by identity (主开发 r5980) */ for (let i = 0; i < 50 && [...pids].some((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } }); i++) await sleep(100); return [...pids]; };
+      /** The pod died: what the keeper's OWN record names for the profile — its daemon, its browser — and their children read now, each
+       *  SIGKILLed by its identity (no stop() ran) — then waited out. B-1279 (主开发 r8537 F1): never a choice by a walk over the table */
+      const killBrowser = async (prof) => {
+        holdNow(); const rec = k._reg().browsers[prof.id], h = createHeld({ say: () => { } }), from = `the keeper's record of ${prof.id}`;
+        for (const x of [rec, rec && rec.browser]) { if (!x || !(Number(x.pid) > 1) || x.starttime == null) continue; const id = { pid: Number(x.pid), starttime: String(x.starttime) }; if (sameProcess(id)) { h.add(id, 'the pod', from); h.addTree(id, 'the pod', from); } }
+        const ids = [...h.ids.values()]; for (const id of ids) endId(id, 'SIGKILL');
+        for (let i = 0; i < 50 && ids.some((id) => sameProcess(id)); i++) await sleep(100);
+        return ids.map((x) => x.pid);
+      };
       /** The lock Chrome left (`<host>-<pid>`), re-spelled under another hostname with the same pid. */
       const relock = (dir, host) => { const l = readLock(dir); if (!l) throw new Error('no SingletonLock left on ' + dir); const pid = l.slice(l.lastIndexOf('-') + 1); fs.unlinkSync(path.join(dir, 'SingletonLock')); fs.symlinkSync(`${host}-${pid}`, path.join(dir, 'SingletonLock')); return { was: l, now: `${host}-${pid}` }; };
       let c = await run(sR, ['new', 'roll']);
@@ -562,18 +619,26 @@ else await (async () => {
       ok(!t4.ok && gateOf(/profile_locked/.test(t4.err)) && gateOf(t4.err.includes(STRANGER)) && gateOf(t4.err.includes(HOST)) && gateOf(/rm -f '/.test(t4.err)) && !/held by another browser process/.test(t4.err) && chromesOn(roll.dir) === 0 && lockStill === rs.now,
         `⑩ THE STRANGER on the real binary: a lock naming a hostname this keeper never launched on (${rs.now}) is refused by name — both hostnames and the one command; no Chrome, the lock untouched`, { err: t4.err.slice(-700), lockStill, chromes: chromesOn(roll.dir) });
       try { fs.unlinkSync(path.join(roll.dir, 'SingletonLock')); } catch { /* none */ }
-      await k.stop(roll.id, { why: 'user' }).catch(() => { });
+      await boundedStop(k.stop(roll.id, { why: 'user' }), 'the keeper\'s stop of roll');
       active.delete('sess-8'); live.delete(KR);
     }
   } catch (e) { ok(false, 'the legs threw', e && (e.stack || e.message)); }
   finally {
-    try { for (const p of k.list().profiles) await k.stop(p.id).catch(() => { }); } catch { /* none */ }
-    try { for (const e of k.ephemerals()) await k.stop(e.profileId).catch(() => { }); } catch { /* none */ }
+    holdNow(true);   // B-1279: what the keeper's browsers and leases run, held while they live, before the stops
+    // B-1279 (主开发 r8537 F3): each product stop with the suite's own bound (30 s), said when it runs out or fails; the identity end follows
+    try { for (const p of k.list().profiles) await boundedStop(k.stop(p.id), `the keeper's stop of ${p.id}`); } catch { /* none */ }
+    try { for (const e of k.ephemerals()) await boundedStop(k.stop(e.profileId), `the keeper's stop of ${e.profileId}`); } catch { /* none */ }
     try { k.shutdown(); bridge.shutdown(); } catch { /* none */ }
-    await new Promise((r) => srv.close(r));
+    await boundedStop(new Promise((r) => srv.close(r)), 'the suite\'s own server\'s close', { ms: 10000 });
   }
 })();
 
+// B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
+endDone = endAll();
+console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
+// B-737b: a run that started no process names none — its verdict is then said, never counted (a skipped run vouches for nothing)
+const vj = verdictJudged(endDone.v, { ranDriver: !!version && !!CHROME });   // B-1279 (主开发 r8537): nothing named while a real driver ran is red
+if (vj.judged) ok(vj.pass, vj.text, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
 cleanup();
 console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`);
 process.exit(fail ? 1 : 0);

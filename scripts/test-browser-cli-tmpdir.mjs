@@ -50,7 +50,6 @@ export const TABLE = Object.freeze({
   'scripts/test-browser-passkey-chrome.mjs': ['inherits', 'env ← BASE_ENV, a copy of process.env'],
   'scripts/test-browser-propose-chrome.mjs': ['inherits', 'the stub claude runs the CLI with env: process.env'],
   'scripts/test-browser-resume-ui.mjs': ['inherits', 'agentEnv, the fake claude\'s env dump'],
-  'scripts/test-browser-share.mjs': ['inherits', 'kenv ← BASE_ENV, a copy of process.env'],
   'scripts/test-browser-site-reset-chrome.mjs': ['inherits', 'env ← BASE_ENV, a copy of process.env'],
   'scripts/test-browser-takeover-queue-ui.mjs': ['inherits', 'the agent session\'s real env (sessionEnvOf, /proc environ)'],
   'scripts/test-browser-x-picture.mjs': ['inherits', 'env is a copy of process.env'],
