@@ -361,6 +361,49 @@ try {
     } else check('C2: the System column opens (English)', false);
     if (enId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: enId });
   }
+  // r8648 THE MEASURE OF «WOULD FIT ON ONE LINE» COUNTS THE CONTROL's OWN BORDER (scripts/lib/fit-ladder.mjs oneLine): two planted doors
+  // in the page — the BORDER plant (its line one px wider than its content and padding: its own 8 px of border make it miss the line —
+  // a door wider than its line, it may wrap inside itself) and the SQUEEZE plant (a line with room for the whole door, a sibling squeezing
+  // it — a real fault). RED: the release's measure (the scroll width alone) calls the border plant «would fit» as well
+  {
+    const PLANT = `(() => {
+      document.getElementById('zz-fit-plant')?.remove();
+      const host = document.createElement('div'); host.id = 'zz-fit-plant'; host.style.cssText = 'position:fixed;left:420px;top:140px;z-index:99999;';
+      const mk = (text, border) => { const line = document.createElement('div'); line.style.cssText = 'display:flex;flex-wrap:wrap;'; const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.style.cssText = 'white-space:normal;max-width:100%;flex:0 0 auto;font-size:11px;padding:3px 10px;border:' + border + 'px solid currentColor;box-sizing:border-box;'; line.appendChild(b); host.appendChild(line); return { line, b }; };
+      const a = mk('Border plant door', 4), c = mk('Squeeze plant door', 1);
+      document.body.appendChild(host);
+      a.b.style.whiteSpace = 'nowrap'; const needA = a.b.scrollWidth; a.b.style.whiteSpace = 'normal'; a.line.style.width = (needA + 1) + 'px';
+      c.b.style.whiteSpace = 'nowrap'; const needC = c.b.scrollWidth + 2; c.b.style.whiteSpace = 'normal'; c.line.style.width = (needC + 40) + 'px'; c.line.style.flexWrap = 'nowrap'; c.b.style.flex = '0 1 auto';
+      const sib = document.createElement('span'); sib.textContent = '·'; sib.style.cssText = 'display:inline-block;flex:0 0 auto;width:' + (needC - 10) + 'px;'; c.line.appendChild(sib);
+      return { needA, needC };
+    })()`;
+    const OLD_ONE = "const oneLine = (b) => { const ws = b.style.whiteSpace; b.style.whiteSpace = 'nowrap'; const need = b.scrollWidth; b.style.whiteSpace = ws; return need; };";
+    const NEW_ONE = "const oneLine = (b) => { const ws = b.style.whiteSpace; b.style.whiteSpace = 'nowrap'; const need = b.scrollWidth; b.style.whiteSpace = ws; const k = cs(b); return need + (parseFloat(k.borderLeftWidth) || 0) + (parseFloat(k.borderRightWidth) || 0) + (parseFloat(k.marginLeft) || 0) + (parseFloat(k.marginRight) || 0); };";
+    const planted = await evalJs(PLANT);
+    const now = await evalJs(FIT_FACTS('#zz-fit-plant'));
+    const oldSrc = FIT_FACTS('#zz-fit-plant'), red = oldSrc.includes(NEW_ONE) ? await evalJs(oldSrc.replace(NEW_ONE, OLD_ONE)) : null;
+    await evalJs(`document.getElementById('zz-fit-plant')?.remove(); true`);
+    check(`① r8648 THE MEASURE: a door that misses its line by its OWN border alone is not «would fit» (it may wrap inside itself); a door a sibling squeezes on a line with room is (${JSON.stringify(now && now.wrapped)})`,
+      !!now && JSON.stringify(now.wrapped) === JSON.stringify(['Squeeze plant door']), { planted, now });
+    check(`① r8648 RED CONTROL (the release's measure, the scroll width alone): the border plant read as «would fit» too (${JSON.stringify(red && red.wrapped)})`,
+      !!red && red.wrapped.includes('Border plant door') && red.wrapped.includes('Squeeze plant door'), red);
+  }
+  // r8648 THE PLUGINS COLUMN AT A 200 px SIDEBAR IN en AND ja (the walk above reads it in zh): it reads, the Voice row's door with it — the
+  // pictures beside the walk's zh one (rail-plugins.200.png)
+  for (const lang of ['en', 'ja']) {
+    const langId = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', '${lang}'); } catch {}` }))?.identifier;
+    try {
+      await desk(); await evalJs(`localStorage.setItem('sidebarWidth', '200'); true`); await load();
+      if (await openRail('plugins')) {
+        await sleep(2200);
+        await evalJs(`document.querySelectorAll('.context-menu, #global-toasts > .global-toast').forEach((e) => e.remove()); true`);
+        const f = await evalJs(FIT_FACTS('#all-sessions-list'));
+        const door = await evalJs(`(() => { const b = document.querySelector('#all-sessions-list button.plugin-chip-primary'); return b ? b.textContent.trim() : null; })()`);
+        await shot(`rail-plugins.200.${lang}.png`);
+        check(`① r8648 «plugins» at a 200 px sidebar in ${lang}: it reads (the Voice row's door «${door}») — ${f ? f.controls + ' controls' : 'no column'}`, reads(f) && !!door, { f, door });
+      } else check(`① r8648 the Plugins column opens (${lang})`, false);
+    } finally { if (langId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langId }); }
+  }
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 5));
 } catch (e) {
   check('the suite ran to its end', false, String(e && e.stack || e));

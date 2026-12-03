@@ -73,8 +73,10 @@ export const columnFactsSource = (sel) => `(() => {
   const rangeRects = (node) => { const r = document.createRange(); r.selectNodeContents(node); return [...r.getClientRects()].filter((q) => q.width > 0.5); };
   const textLines = (e) => { const tops = new Set(); const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim()) for (const q of rangeRects(n)) tops.add(Math.round(q.top + q.height / 2)); return tops.size; };
   // the width a control needs on ONE line, and the line it has (its parent's content box): a control alone wider than its line
-  // may wrap inside itself (a full-width door in a 128 px column) — one that would fit never
-  const oneLine = (b) => { const ws = b.style.whiteSpace; b.style.whiteSpace = 'nowrap'; const need = b.scrollWidth; b.style.whiteSpace = ws; return need; };
+  // may wrap inside itself (a full-width door in a 128 px column) — one that would fit never. The need counts the control's OWN
+  // border and margins (主开发 r8648: the Voice row's door, 1 px of border under border-box, missed its line by its border alone and
+  // was called «would fit» — the release's red at a 200 px sidebar; scrollWidth is its content and padding only)
+  const oneLine = (b) => { const ws = b.style.whiteSpace; b.style.whiteSpace = 'nowrap'; const need = b.scrollWidth; b.style.whiteSpace = ws; const k = cs(b); return need + (parseFloat(k.borderLeftWidth) || 0) + (parseFloat(k.borderRightWidth) || 0) + (parseFloat(k.marginLeft) || 0) + (parseFloat(k.marginRight) || 0); };
   const lineOf = (b) => { const q = b.parentElement, c = cs(q); return q.clientWidth - (parseFloat(c.paddingLeft) || 0) - (parseFloat(c.paddingRight) || 0); };
   const say = (e) => e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 32);
   const wrapped = controls.filter((b) => textLines(b) > 1 && oneLine(b) <= lineOf(b) + 0.5).map(say);
