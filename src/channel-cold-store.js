@@ -39,6 +39,7 @@ const segName = (n) => `seg-${String(n).padStart(6, '0')}.vsc`;
 const sum = (b) => crypto.createHash('sha1').update(b).digest('hex');
 const DEADLINE_MS = 30000;           // a reader STEP's bound (r8142 (2)): a keyed read whole, or ONE segment of a walk, from when that work STARTS —
                                      // never the wait in the reader's queue; past it 503, the thread ended through its handle, made again at the next need
+const BOOT_MS = 30000;               // r8359 (2): a reader thread's own start — not a step: its calls' bounds start when it says it is up
 const KEYED = new Set(['manifest', 'rows', 'forget']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
 const OWED_MERGE_MAX = 4;            // r8142 (4): landed segments waiting for their merge (each up to 2 048 rows on the heap, in the tail) — past it a landing waits by name
 // the widest segment the format can build (an upper bound): a manifest naming a larger one has another shape — nothing is allocated for it
@@ -89,8 +90,13 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const w = new Worker(workerPath, { workerData: { holdMs } });
     require('./worker-memory.js').trackWorker('channel-cold-reader', w);   // the memory census (src/worker-memory.js)
     w.unref();   // a hub that stops while a merge runs never waits on this thread
+    // r8359 (2): THE THREAD's OWN START IS NOT A STEP — its keyed calls are bound from its «up», the start itself by BOOT_MS
+    w.coldUp = false;
+    w.bootTimer = setTimeout(() => { if (!w.coldUp) endReader(w, `it did not start in ${Math.round(BOOT_MS / 1000)} s`); }, BOOT_MS);
+    if (w.bootTimer.unref) w.bootTimer.unref();
     w.on('message', (msg) => {
       if (msg && msg.ev === 'memory') return;
+      if (msg && msg.ev === 'up') { w.coldUp = true; clearTimeout(w.bootTimer); for (const c of calls.values()) if (c.w === w && KEYED.has(c.op)) c.arm(); return; }
       const c = msg && calls.get(msg.id);
       if (!c) return;
       if (msg.progress) { c.arm(); return; }   // r8142 (2): a walk STARTED or read one more segment — its bound starts again
@@ -101,6 +107,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     w.on('error', (e) => warn(`[channels] the cold archive's reader failed: ${(e && e.message) || e}`));
     w.on('exit', () => {
       if (worker === w) worker = null;
+      clearTimeout(w.bootTimer);
       // r8142 (3): A CALL BELONGS TO ITS THREAD — this thread's exit answers ITS calls only; a call posted to the thread made after it stands
       for (const [id, c] of calls) { if (c.w !== w) continue; calls.delete(id); clearTimeout(c.timer); c.reject(named('cold-reader-ended', `the cold archive's reader ended during a ${c.op} — nothing of it was answered`, 503)); }
     });
@@ -122,7 +129,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         c.timer = setTimeout(() => { if (!calls.delete(id)) return; reject(named('archive-unreadable', `the cold archive's reader made no progress in a ${op} for ${Math.round(deadlineMs / 1000)} s`, 503)); endReader(w, `a ${op} with no progress in ${Math.round(deadlineMs / 1000)} s`); }, deadlineMs);
         if (c.timer.unref) c.timer.unref();
       };
-      if (KEYED.has(op)) c.arm();   // a keyed read and a forget start at once: bound from the post
+      if (KEYED.has(op) && w.coldUp) c.arm();   // a keyed read and a forget start at once: bound from the post — or from the thread's «up» (r8359 (2))
       calls.set(id, c);
       w.postMessage({ id, op, ...payload });
     });
@@ -132,7 +139,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     let A = accts.get(acct);
     if (!A) {
       A = { acct, folder: folderOf(acct), gen: null, tail: [], hot: new Set(), sinceMerge: null, verdict: null, listingOwed: false, manifest: null, want: null, onDisk: false,
-        owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0 };
+        owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0, pending: 0 };
       accts.set(acct, A);
     }
     return A;
@@ -171,8 +178,12 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (!started || stopped) return Promise.reject(named('cold-not-started', 'the cold archive is not started', 503));
     const A = stateOf(acct);
     if (A.gone) return Promise.reject(goneErr());
-    // r8142 (7): an answer made while the owner was not known, with nothing on disk, is read again once a need names the owner
-    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.onDisk) { A.ready = null; A.readyDone = false; A.verdict = null; A.gen = null; }
+    // r8142 (7) / r8359 (1): AN ANSWER JUDGED WHILE THE OWNER WAS NOT KNOWN is read again once a need names the owner — whatever stands on
+    // disk (a manifest naming its owner was HELD «not known», and that answer was kept until a restart); never while a landing, a merge
+    // or an owed manifest write of the account is pending (the next need after it reads again)
+    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.pending && !A.merging && !A.owed) {
+      A.ready = null; A.readyDone = false; A.verdict = null; A.gen = null; A.manifest = null; A.want = null; A.onDisk = false; A.tail = []; A.owedMerge = []; A.full = false; A.listingOwed = false;
+    }
     if (A.ready) return A.ready;
     A.owner = owner == null ? null : String(owner); A.linkedAt = Number(linkedAt) || 0; A.overCeiling = false;
     const checkNext = check && Number.isSafeInteger(check.next) && check.next >= 0 ? check.next : 0;
@@ -216,13 +227,14 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         throw named('archive-over-ceiling', `the cold archive's arrays would pass their ceiling (${ceilingMb()} MB): this account's archive is not read now`, 507);
       }
       A.building = need;
-      let b;
-      try { b = await call('build', { dir: A.folder, acct, owner: m.owner, segs: listed(A) }); } finally { A.building = 0; }
-      if (A.gone || b.forgotten) throw goneErr();
-      A.read = Number(b.read) || 0;   // the bytes the build read (r8142 (6): a segment not at its listed size is never read)
-      await markTorn(A, b.torn);
-      if (A.gone) throw goneErr();
-      A.gen = b.gen;
+      try {
+        const b = await call('build', { dir: A.folder, acct, owner: m.owner, segs: listed(A) });
+        if (A.gone || b.forgotten) throw goneErr();
+        A.read = Number(b.read) || 0;   // the bytes the build read (r8142 (6): a segment not at its listed size is never read)
+        await markTorn(A, b.torn);
+        if (A.gone) throw goneErr();
+        A.gen = b.gen;
+      } finally { A.building = 0; }   // the build's reservation released only once its generation counts (the round's should: no window counted nowhere)
       for (const pr of A.hot) X.shadow(A.gen, pr);   // the first generation: every hot print it holds, shadowed
       A.readyDone = true;
       return answerOf(A);
@@ -251,8 +263,11 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (A && A.overCeiling) return Promise.reject(named('cold-ceiling', `the cold archive's arrays are at their ceiling (${ceilingMb()} MB): this account's archive is not read now — nothing landed`, 507));
     if (!A || !A.readyDone) return Promise.reject(named('cold-not-ready', 'this account\'s archive was not read yet — nothing landed', 503));
     if (A.gone) return Promise.reject(goneErr());
+    A.pending++;   // r8359 (1): a landing pending — an owner-less answer is not read again under it
     const p = A.landing.then(() => landOne(A, threads));
     A.landing = p.catch(() => { });
+    const done = () => { A.pending--; };
+    p.then(done, done);
     return p;
   }
   async function landOne(A, threads) {

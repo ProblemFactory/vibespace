@@ -16,6 +16,8 @@
 //   merge and the build roads, a landing past it refused by name; «gone» read again after every await; a segment read at the
 //   manifest's size; no stuck state (a burn run goes on, no manifest made with no owner, the torn mark from the queued manifest);
 //   the refusals with no leg before (the account id, the full archive, the owed manifest, the unwritable lost one, the owed merges).
+//   ITS FOLLOW (主开发 r8359): an account held for «owner not known» is read again once the owner is named; a thread's own start is
+//   not a step (its keyed calls bound from its «up»).
 // Each law with its RED in a copy. Run: node scripts/test-channel-cold-store.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -399,7 +401,7 @@ try {
         const [ra, rb] = await Promise.all([a, b]);
         return { ra, rb, ms: Date.now() - t0, c: s.counts('acct-qa'), d: s.counts('acct-qb') };
       };
-      const [g, r] = await Promise.all([both(), both(storeCopy(anchored(STORE_SRC, '      if (KEYED.has(op)) c.arm();', '      c.arm();', 'the bound from the post'), 'whole-call'))]);
+      const [g, r] = await Promise.all([both(), both(storeCopy(anchored(STORE_SRC, '      if (KEYED.has(op) && w.coldUp) c.arm();', '      c.arm();', 'the bound from the post'), 'whole-call'))]);
       ok(g.ra === 'answered' && g.rb === 'answered' && g.c.live === 9 && g.d.live === 3 && g.ms > 600,
         `THE BOUND IS PROGRESS: three slow segments (250 ms each, a step's bound 600 ms) read whole, and the account asked behind it is not charged its wait — both ready in ${g.ms} ms`);
       ok(r.ra !== 'answered' && r.rb !== 'answered', `RED (one bound over the whole call from its post, in a copy): the slow archive never becomes ready («${r.ra}») and the account behind it is cut with it («${r.rb}»)`);
@@ -541,7 +543,29 @@ try {
       ok(r.k3.rows === 4 && r.row.bytes > r.row.ceiling && r.b[2] === 'answered' && r.frow.bytes > r.frow.ceiling,
         `RED (the ceiling per account and not on the build road, in a copy): the sum passes it on both roads (${r.row.bytes} and ${r.frow.bytes} bytes over ${r.row.ceiling})`);
     };
-    await Promise.all([progress(), bound(), gone(), size(), stuck(), refusals(), ceiling()]);
+    const follow = async () => {
+      // r8359 (1) AN ACCOUNT HELD FOR «OWNER NOT KNOWN» IS READ AGAIN once a need names the owner (its manifest names one already)
+      const sv = storeAt('v').start(); await sv.ready(ACCT, KNOWN); await sv.land(ACCT, range(0, 3)); await sv.settled(ACCT);
+      const again = async (leg, mod = CS) => {
+        if (leg !== 'v') fs.cpSync(path.join(ROOT, 'v'), path.join(ROOT, leg), { recursive: true });
+        const s = storeAt(leg, {}, mod).start(); const v1 = await s.ready(ACCT); const v2 = await s.ready(ACCT, KNOWN);
+        return { v1, v2, c: s.counts(ACCT) };
+      };
+      const OLD = anchored(STORE_SRC, '    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.pending && !A.merging && !A.owed) {\n', '    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.onDisk) {\n', 'the re-read only with nothing on disk');
+      const [g, r] = await Promise.all([again('v'), again('v-red', storeCopy(OLD, 'owner-kept'))]);
+      ok(g.v1.verdict && g.v1.verdict.kind === 'held' && g.v2.verdict === null && g.c && g.c.live === 3,
+        `a ready before the owner is known: HELD («${g.v1.verdict && g.v1.verdict.why}»); the owner named, the archive is read again and counted (${g.c && g.c.live})`);
+      ok(r.v2.verdict && r.v2.verdict.kind === 'held' && r.c === null, 'RED (the re-read only with nothing on disk, in a copy): the kept «not known» answer stands for every later ready — held until a restart');
+      // r8359 (2) THE THREAD's OWN START IS NOT A STEP: a reader copy that starts slowly (600 ms) under a step's bound of 400 ms
+      const slowUp = workerCopy(anchored(anchored(WORKER_SRC, "parentPort.on('message', (msg) => {\n  if (answerMemory(msg, parentPort)) return;",
+        "const booted = new Promise((z) => setTimeout(z, 600));   // a slow start (a loaded machine)\nparentPort.on('message', async (msg) => {\n  await booted;\n  if (answerMemory(msg, parentPort)) return;", 'a slow start'),
+        "parentPort.postMessage({ ev: 'up' });", "booted.then(() => parentPort.postMessage({ ev: 'up' }));", 'up after the slow start'), 'slow-up');
+      const up = async (mod = CS) => codeOf(storeAt('v', { workerPath: slowUp, deadlineMs: 400 }, mod).start().ready(ACCT, KNOWN));
+      const [u, ur] = await Promise.all([up(), up(storeCopy(anchored(STORE_SRC, '      if (KEYED.has(op) && w.coldUp) c.arm();', '      if (KEYED.has(op)) c.arm();', 'bound from the post, the start included'), 'start-charged'))]);
+      ok(u === 'answered', `a fresh thread that takes 600 ms to start, a step's bound of 400 ms: its first keyed read is bound from the thread's «up» and answered («${u}»)`);
+      ok(ur === 'archive-unreadable', `RED (the start charged to the step, in a copy): the slow start alone cuts the first read («${ur}») — a loaded machine turns it red`);
+    };
+    await Promise.all([progress(), bound(), gone(), size(), stuck(), refusals(), ceiling(), follow()]);
   }
   await killLegs;   // the kill legs' children ran beside the blocks above: judged by now
 

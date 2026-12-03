@@ -163,3 +163,4 @@ parentPort.on('message', (msg) => {
   if (KEYED.has(m.op)) { run(m).then((r) => answer(m.id, r), (e) => failed(m.id, e)); return; }
   chain = chain.then(() => { beat(m); return run(m).then((r) => answer(m.id, r), (e) => failed(m.id, e)); });   // r8142 (2): its bound starts NOW, not at its post
 });
+parentPort.postMessage({ ev: 'up' });   // r8359 (2): this thread is up — the store's bounds start from here, never from its own start
