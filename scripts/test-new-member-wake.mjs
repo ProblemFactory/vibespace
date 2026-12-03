@@ -215,6 +215,12 @@ function mkWorld({ auto = true, hot = true, host = null, withFireNow = true, new
     wss: { clients: new Set([{ readyState: 1, send: (p2) => wsSent.push(p2) }]) }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => notices.push(t),
     serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null,
     recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
+    // B-7e49 (主开发 r8156, lane bl-ci): THE OFFER's PACE, short in a suite — the engine's own seam (offerTiming, usage-pool-engine.js), as
+    // test-account-reset-door hands it. The real 2500 ms waited out between two continues cost this suite about 19 s (seven legs since
+    // B-9a24 U2b-1). No leg here judges the pace: they count deliveries. The pace's law is judged by test-account-reset-door-controls'
+    // «wake-paced» (each gap at least the pace, each gate its own turn) and the real 2500 ms by test-account-reset-door's «offer-wiring»
+    // (its shapePace pin). The gate's bound and the walk's floor stay the product's.
+    offerTiming: { paceMs: 5, pollMs: 2 },
     getAutoResume: () => arSeenByEngine,     getQuotaProbe: () => async (key) => {
       probes.push(key);
       if (!probeAnswer) return false;
