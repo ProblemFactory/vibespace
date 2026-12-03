@@ -858,7 +858,14 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   const world = async (E, tag, N = 9000) => {
     const eng = E.create({ dataDir: path.join(ROOT, `e-5ab4-win-${tag}`), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [] });
     await eng.pass(A, { force: true });
-    const TW = Date.now() + 120e3;
+    // 主开发 r8767 (lane bl-vault's placement of r8760): the room's own records are dated AHEAD of the clock (src/channels/fake.js worldFor:
+    // a vendor's skew, modelled, at fixed instants of the UTC day) and a page is the records before its boundary BY TIME, so stand-ins
+    // planted from the clock sorted one of them into the page in five spans of 50 s a day (run 3f3eea1d0-20261203134336-both, the UTC
+    // row: fake-poll-ops-m2 at 14:24:00Z inside stand-ins 10..60). They are planted from the conversation's NEWEST STORED instant (the
+    // fixture's own read of the log's bytes after the pass), past every record it holds
+    let storedAts = [];
+    try { storedAts = fs.readFileSync(eng.store.logPath(A, C), 'utf8').split('\n').filter(Boolean).map((l) => { try { return Number(JSON.parse(l).at) || 0; } catch { return 0; } }); } catch { storedAts = []; }
+    const TW = Math.max(Date.now(), ...storedAts) + 120e3;
     const stand = Array.from({ length: N }, (_, i) => ({ vendorId: `w5-${String(i).padStart(5, '0')}`, at: TW + i * 1000, text: `window ${i} ${'w'.repeat(700)}`, author: { id: 'p1', name: 'P' } }));
     for (let i = 0; i < stand.length; i += 1000) eng.store.appendRecords(A, C, stand.slice(i, i + 1000));
     return { eng, stand, file: path.resolve(eng.store.logPath(A, C)) };
@@ -867,6 +874,12 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   const size = fs.statSync(W.file).size, edge = W.stand[60];
   const ids = (recs) => (recs || []).map((r) => r.vendorId).join();
   const want = W.stand.slice(10, 60).map((r) => r.vendorId).join();
+  // 主开发 r8767: THE SCENE FORMED — no record but a stand-in orders between the first stand-in and the last (the fixture's own read of
+  // the log's bytes, after the pages were read: a line that is not a stand-in's is parsed and placed by its instant). A scene that did
+  // not form says NOT FORMED by its own red, and the page legs over it judge nothing: never a «wrong page» charged to the product
+  const intrudersOf = (Wx) => { const lo = Wx.stand[0].at, hi = Wx.stand[Wx.stand.length - 1].at; return fs.readFileSync(Wx.file, 'utf8').split('\n').filter((l) => l && !l.includes('"vendorId":"w5-')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((r) => r && Number(r.at) >= lo && Number(r.at) <= hi); };
+  const intrudersSay = (xs) => xs.map((r) => `${r.vendorId} at ${new Date(Number(r.at)).toISOString()}`).join(', ');
+  const endsOf = (recs) => (Array.isArray(recs) && recs.length ? [recs.length, recs[0].vendorId, recs[recs.length - 1].vendorId] : [Array.isArray(recs) ? 0 : String(recs)]);
   const head = W.eng.store.readTail(A, C, { limit: 100000 })[0];   // the fixture's own look at the log's head (before any meter)
   // the conversation's VIEW warmed first: its thread index reads the newest THREAD_IX_RECORDS (5 000) records once — a COUNT, the
   // release's bound (a log under the bounds held no more), cached for the conversation; judged on its own below
@@ -880,8 +893,11 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   const local = await W.eng.loadOlder(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
   let syncBytes = c.done();
   const relC = countSync(W.file); const rel = W.eng.store.readTail(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 }); const relBytes = relC.done();
-  ok(size > 3 * 2 * 1048576 && ids(page) === want && ids(rel) === want && local.ok && local.source === 'local' && ids(local.records) === want && syncBytes === 0,
-    `§W a page 60 records from the head of a ${(size / 1048576).toFixed(1)} MiB log: the route's messagesAsync and loadOlder's local page answer the release's 50 records, and NOT ONE byte of the log is read synchronously (${syncBytes})`, { size, syncBytes, page: (page || []).length, local: local.source });
+  const inW = intrudersOf(W);
+  ok(inW.length === 0, `§W the scene formed: no record but a stand-in orders between the first stand-in and the last (the fixture's own read of the log's bytes)${inW.length ? ` — NOT FORMED: ${intrudersSay(inW)}; the page leg below judges nothing` : ''}`);
+  if (inW.length) console.log('  · §W a page 60 records from the head of the log: judged nothing — its scene did NOT FORM (the leg above)');
+  else ok(size > 3 * 2 * 1048576 && ids(page) === want && ids(rel) === want && local.ok && local.source === 'local' && ids(local.records) === want && syncBytes === 0,
+    `§W a page 60 records from the head of a ${(size / 1048576).toFixed(1)} MiB log: the route's messagesAsync and loadOlder's local page answer the release's 50 records, and NOT ONE byte of the log is read synchronously (${syncBytes})`, JSON.stringify({ size, syncBytes, want: endsOf(W.stand.slice(10, 60)), page: endsOf(page), rel: endsOf(rel), local: { ok: local.ok, source: local.source, code: local.code || null, records: endsOf(local.records) } }));
   ok(Array.isArray(newest) && newest.length === 50 && warm > 0 && warm <= newest5k + 2 * 1048576 && warm < size - 2 * 1048576,
     `§W the view's one synchronous read is its thread index — the newest 5 000 records, once a conversation (a count, the release's bound): ${warm} bytes of ${size}, never a walk to a boundary`, { warm, newest5k, size });
   // 主开发 r7855: THE NAME FIELD ONCE A BATCH — that view builds the thread index over 5 000 records; the vendor's declared name row (and
@@ -892,6 +908,11 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
     const Wn = await world(NAMEPER, 'name-red', 600);
     try { const nr2 = nameReads(); await Wn.eng.messagesAsync(A, C, { limit: 50 }); const nameRed = nr2.done();
       ok(nameRed >= 600, `RED CONTROL: the release's view (the name field read in each record's view) reads it ${nameRed} times for the same view of a 600-record log — the leg above would go red`, { nameRed });
+      // 主开发 r8767: THE SCENE's JUDGE BITES — a record of another series filed among this world's stand-ins is named by it (NOT FORMED,
+      // never a wrong page): the judge the page legs stand on reads the log's bytes, not the clock
+      Wn.eng.store.appendRecords(A, C, [{ vendorId: 'w6-00300', at: Wn.stand[300].at + 1, text: 'among', author: { id: 'p1', name: 'P' } }]);
+      const amongN = intrudersOf(Wn);
+      ok(amongN.length === 1 && amongN[0].vendorId === 'w6-00300', `RED CONTROL: the scene's judge names a record filed among the stand-ins (${intrudersSay(amongN) || 'none named'}) — a page leg over that scene says NOT FORMED and judges nothing`);
     } finally { try { Wn.eng.stop(); } catch { } } }
   ok(relBytes >= size - 60 * 800 - 2 * 1048576, `RED CONTROL (the release's reader): the synchronous tail reader reads the log back from its end to that boundary on the loop — ${relBytes} of ${size} bytes in one turn`, { relBytes, size });
   c = countSync(W.file);
@@ -906,9 +927,13 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   const SYNCPAGE = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, "    try { const r = await store.readTailSettled(adapterId, convId, opts); if (!r.stale) return { records: r.records }; err = Object.assign(new Error('the log was rewritten under both reads of the page'), { code: 'ECHANGED' }); } catch (e) { err = e; }", '    return { records: store.readTail(adapterId, convId, opts) };   // RED: the synchronous walk', 'src/server/channels-engine.js'), 'sync-page');
   const Wr = await world(SYNCPAGE, 'red');
   const cr = countSync(Wr.file);
-  const rp = await Wr.eng.messagesAsync(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
+  const edgeR = Wr.stand[60];   // its own world's boundary (the same id; its instant never borrowed from the kept world's)
+  const rp = await Wr.eng.messagesAsync(A, C, { before: edgeR.at, beforeId: edgeR.vendorId, limit: 50 });
   const rb = cr.done();
-  ok(ids(rp) === want && rb >= fs.statSync(Wr.file).size - 60 * 800 - 2 * 1048576, `RED CONTROL: an engine whose page reader is the synchronous readTail answers the same page and reads ${rb} bytes of the log on the loop — the legs above are red on it`, { rb });
+  const inR = intrudersOf(Wr);
+  ok(inR.length === 0, `§W the red control's scene formed: no record but a stand-in orders between its first stand-in and its last${inR.length ? ` — NOT FORMED: ${intrudersSay(inR)}; the red control below judges nothing` : ''}`);
+  if (inR.length) console.log('  · RED CONTROL (the synchronous page reader): judged nothing — its scene did NOT FORM (the leg above)');
+  else ok(ids(rp) === want && rb >= fs.statSync(Wr.file).size - 60 * 800 - 2 * 1048576, `RED CONTROL: an engine whose page reader is the synchronous readTail answers the same page and reads ${rb} bytes of the log on the loop — the legs above are red on it`, JSON.stringify({ rb, size: fs.statSync(Wr.file).size, want: endsOf(Wr.stand.slice(10, 60)), page: endsOf(rp) }));
   // the chain's follow (主开发 r6836 (2)): A PAGE THAT COULD NOT BE READ SAYS SO — a named failure, never an empty page that looks like
   // the beginning of the conversation (the window says it once and marks no start)
   const unreadable = async (eng, file) => {
