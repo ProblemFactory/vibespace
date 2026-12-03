@@ -161,7 +161,15 @@ console.log('② the engine (real ladder + real jobs stash + the real hand-over)
 // U3b (主开发 r7856): the list (msg-stash.json) is the STORE WRITER's — each delivery made here gets a writer of its OWN (the REAL thread),
 // never the process's shared one: a scene's leftovers (a folder removed while its writes still retry) never sit in another scene's lane
 const SWM = require(path.join(REPO, 'src/store-writer.js'));
-const CD = (() => { const M = require(path.join(REPO, 'src/server/conversation-deliver.js')); return { ...M, create: (o = {}) => M.create({ writer: SWM.create({ log: { warn() { }, log() { }, error() { } } }), ...o }) }; })();
+// B-574d U3b: each delivery writes through a writer of ITS OWN (one shared writer held every rig's stores — congestion); a writer whose
+// rig is DONE (its folder removed) is STOPPED at the next create, its threads ended — the tail sweeps build a rig per fill (1 200 of them),
+// and a writer never stopped kept its threads until a new worker could not start (heavy read at 7df1e7264, machine 1: SIGABRT at a
+// worker's start, «Allocation failed - JavaScript heap out of memory», both tries)
+const CD = (() => {
+  const M = require(path.join(REPO, 'src/server/conversation-deliver.js')), live = [];
+  const sweep = () => { for (let i = live.length - 1; i >= 0; i--) if (live[i].dir && !fs.existsSync(live[i].dir)) { try { live[i].w.stop(); } catch { } live.splice(i, 1); } };
+  return { ...M, create: (o = {}) => { sweep(); const w = SWM.create({ log: { warn() { }, log() { }, error() { } } }); live.push({ w, dir: o.dataDir || null }); return M.create({ writer: w, ...o }); }, _liveWriters: () => live.length };
+})();
 const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
 // lane owner-press-attended r2: the PRESS the strip's door mints for a person on its own page (src/write-origin.js pressOf)
@@ -1063,7 +1071,9 @@ function tailSweep(routesMod, Ps = [3000, 3600]) {
   return t;
 }
 {
+  const liveBefore = CD._liveWriters();
   const t = tailSweep(AR);
+  ok(CD._liveWriters() <= liveBefore + 1, `the 800 fills' rigs: each finished rig's writer stopped at the next create — ${CD._liveWriters()} writer(s) live after the sweep, ${liveBefore} before it (a writer never stopped kept its threads: the heavy read at 7df1e7264 ended by SIGABRT)`);
   ok(t.n === 800 && t.drained >= 500 && t.trimmed === 0 && t.cut === 0 && t.noticeCut === 0 && t.nudgeCut === 0,
     `a 5 KB diff head + a status-override notice + the backlog nudge + a stash that fills its room, 800 fills: nothing is ever trimmed, every drained entry reaches the agent whole, the CONSUMED notice and the nudge always ride (drained ${t.drained}/800)`, t);
   ok(t.waited === 0, 'take what fits: with the head + the tail counted, the newest block (3.0 / 3.6 KB) alone always fits — no fill is held whole (was: 37 % held where the rows-only budget let the head + hints overshoot)', t);
