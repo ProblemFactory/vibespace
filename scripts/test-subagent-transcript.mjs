@@ -1186,7 +1186,7 @@ console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no s
     ok(rel.max >= size - 1 && rel.n >= 1999 && rel.maxCall >= size, `RED CONTROL: the release's whole read holds the WHOLE file in one step (${rel.max} characters of ${size} bytes; ${rel.maxCall} bytes read in one call) — the legs above would be RED`);
     // (3) the doors: the attach and the route say the record not shown; the cards are the release's for every other record
     const fpRef = path.join(HOME, 'paged-ref.jsonl'); fs.writeFileSync(fpRef, lines.filter((_, i) => i !== 200).join('\n') + '\n');
-    const refA = await releaseCards(fpRef), refR = await releaseCards(fpRef, { attach: false, id: `sub-agent-${W1}` });
+    const refA = await releaseCards(fpRef, { id: `sub-agent-${W1}` }), refR = await releaseCards(fpRef, { attach: false, id: `sub-agent-${W1}` });   // the cards' ids carry their view's id
     const H = hub(require(WSH_PATH)), at = await attachOf(H, W1), rr = await ASK(ROUTE, { claudeSessionId: SID, cwd: CWD, agentId: W1 });
     ok(!!at.frame && J(at.frame.messages) === J(refA.messages) && at.frame.loadPart && at.frame.loadPart.why === null && J(at.frame.loadPart.skipped) === J({ n: 1, mb: 1 }) && !at.frame.loadRefused,
       `the attach answers the release's cards of every other record and says the one not shown (${J(at.frame && at.frame.loadPart)})`);
@@ -1199,7 +1199,7 @@ console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no s
     ok(K > 100 && K < 2000 && J(b.recs) === J(parsed(lines.slice(2000 - K))) && b.part && b.part.why === 'too-large' && b.part.shownBytes >= 65536 && b.part.shownBytes < size && b.part.totalBytes === size && !b.part.skipped,
       `past the reader's bound the NEWEST ${K} records are answered, in file order, and said: ${J(b.part)}`);
     const fpNew = path.join(HOME, 'paged-newest.jsonl'); fs.writeFileSync(fpNew, lines.slice(2000 - K).join('\n') + '\n');
-    const refN = await releaseCards(fpNew);
+    const refN = await releaseCards(fpNew, { id: `sub-agent-${W1}` });
     T._resetForTest();
     const atB = await attachOf(H, W1), rrB = await ASK(ROUTE, { claudeSessionId: SID, cwd: CWD, agentId: W1 });
     ok(!!atB.frame && atB.frame.messages.length > 0 && J(atB.frame.messages) === J(refN.messages) && atB.frame.loadPart && atB.frame.loadPart.why === 'too-large' && atB.frame.loadPart.totalMb >= atB.frame.loadPart.shownMb
@@ -1240,7 +1240,7 @@ console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no s
       await read(MCos, fpW);
       ok(callsR.includes('boundedParsed'), `RED CONTROL: the release's road falls to the one-shot read (${callsR.join(',')}) — the leg above would be RED`);
       // (7) A FILE REPLACED between two pages: its snapshot gone, the read asked again from its end — the new file whole
-      const fpG = path.join(SUB, 'agent-e12e0000000000a2.jsonl'), linesG = lines.slice(0, 300);
+      const fpG = path.join(SUB, 'agent-e12e0000000000a2.jsonl'), linesG = lines.slice(300, 600);   // no long line among them (record 200 is past the long bound: skipped)
       fs.writeFileSync(fpG, lines.join('\n') + '\n');
       let m = 0; CX._setTranscriptPoolForTest({ inPlace: false, call: (op, pl, o) => { if (op === 'boundedParsedPage' && pl.whole && ++m === 2) { const tmp = fpG + '.new'; fs.writeFileSync(tmp, linesG.join('\n') + '\n'); fs.renameSync(tmp, fpG); } return real.call(op, pl, o); } });
       const g = await read(CX, fpG);
