@@ -249,6 +249,10 @@ try {
             if (!q.formed) break;
             asked.push(q.r.text);
             if (k === 0) await shot(`3-bound.${tag}.png`);
+            // the question's press is OFF for its first second (cancelDefault, B-3b03: a tap meant for what the person was doing never
+            // confirms) — the scene presses once it is ON, as a person's deliberate press (its reads before: a click in that second was
+            // ignored, the question stood, the upload waited at 0 %)
+            await poll(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => !x.dataset.vsAnswered && x.querySelector('.dialog-footer .btn-create.danger')); const b = d && d.querySelector('.dialog-footer .btn-create.danger'); return !!b && !b.disabled; })()`, (x) => x === true, { timeout: 4000 });
             await evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => !x.dataset.vsAnswered && x.querySelector('.dialog-footer .btn-create.danger')); d.dataset.vsAnswered = '1'; d.querySelector('.dialog-footer .btn-create.danger').click(); return true; })()`);
           }
           if (!asked.length) { ok(false, `③ ${tag}: NOT FORMED — no question at the bound (${made} unfinished made)`); return; }
