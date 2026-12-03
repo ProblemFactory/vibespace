@@ -4706,11 +4706,13 @@ class ChatView {
     if (this._wheelCarryDir === 'up') this._clearWheelCarry('noEarlier');
     if (!atEdge || this._noEarlierSaid || this._historyInFlight) return;
     this._noEarlierSaid = true;
-    const lineOnly = !!(this._historyNotLoadedEl && this._historyNotLoadedEl.isConnected) && !(this._messages && this._messages.length);
-    this._trace('noEarlier', { st: Math.round(this._messageList?.scrollTop || 0), ws: this._windowStart, total: this._total, probeFailed: this._gapProbeFailed ? 1 : 0, lineOnly: lineOnly ? 1 : 0 });
+    // 主开发 r8396 (E1 meets stage B): the «not loaded» line stands over an EMPTY window, or over the recent messages of the ring that a
+    // window whose history was kept back draws (stage B) — either way it alone speaks, with its one press «Try now»: no row under it
+    const lineStands = !!(this._historyNotLoadedEl && this._historyNotLoadedEl.isConnected);
+    this._trace('noEarlier', { st: Math.round(this._messageList?.scrollTop || 0), ws: this._windowStart, total: this._total, probeFailed: this._gapProbeFailed ? 1 : 0, lineStands: lineStands ? 1 : 0 });
     // 主开发 r8097 (L1): a window whose history is NOT LOADED says so in its line, and nothing else: there is no history above it for
     // «earlier» to mean anything — no retry row (one line, one press: the line's own, and the page's re-ask), no «No earlier messages»
-    if (lineOnly) return;
+    if (lineStands) return;
     // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
     // row with its cause (a code word's own sentence), and Retry probes again
     if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }

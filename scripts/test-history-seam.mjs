@@ -357,8 +357,8 @@ console.log('§10 the window\'s own load of a transcript that cannot be read (�
   // 主开发 r8097 (L1): ONE LINE, ONE PRESS — the line drawn, nothing is probed for it, and the top of an empty window says nothing
   const cv = read('src/lib/chat-view.js'), body = cv.slice(cv.indexOf('  _sayHistoryNotLoaded(code, '), cv.indexOf('  _historyLoadedNow(msg = null) {'));
   const noEarlier = cv.slice(cv.indexOf('  _noEarlier(atEdge) {'), cv.indexOf('  noteHistoryInFlight(on) {'));
-  ok(!/_initGapMinimap/.test(body) && /const lineOnly = !!\(this\._historyNotLoadedEl && this\._historyNotLoadedEl\.isConnected\) && !\(this\._messages && this\._messages\.length\);/.test(noEarlier) && noEarlier.indexOf('if (lineOnly) return;') > 0 && noEarlier.indexOf('if (lineOnly) return;') < noEarlier.indexOf('this._showHistoryStatus('),
-    'r8097 (L1): the «not loaded» line alone speaks — nothing is probed for it, and the top of an empty window draws no retry row and says no «No earlier messages»');
+  ok(!/_initGapMinimap/.test(body) && /const lineStands = !!\(this\._historyNotLoadedEl && this\._historyNotLoadedEl\.isConnected\);/.test(noEarlier) && noEarlier.indexOf('if (lineStands) return;') > 0 && noEarlier.indexOf('if (lineStands) return;') < noEarlier.indexOf('this._showHistoryStatus(') && /this\._historyLineSay\(words, \{ press: true \}\);/.test(body),
+    'r8097 (L1) + r8396: the «not loaded» line alone speaks, with its one press «Try now» (stage B\'s writer) — nothing is probed for it, and while it stands (over an empty window, or over a ring\'s recent messages) the top draws no retry row and says no «No earlier messages»');
   ok(/link\.style\.cssText = 'cursor:pointer;text-decoration:underline;white-space:nowrap;flex:none;';/.test(cv) && /try \{ this\._seatRo\?\.disconnect\(\); \} catch \{ \} this\._seatRo = null;   \/\/ 主开发 r8097 \(5\)/.test(cv),
     'r8097 (L2) the Retry word never wraps; (5) the observer on the line ends with the view');
   const show = cv.slice(cv.indexOf('  _showHistoryStatus(text, '), cv.indexOf('  _hideHistoryStatus() {')), css = read('public/chat.css');
