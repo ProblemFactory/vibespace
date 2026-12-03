@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+// test-channels-older-mail-chrome — B-f37d C4a (lane hub-loop-stalls, 主开发 r8567 / r8585 / r8624): THE LIST REACHES OLDER MAIL, IN A
+// BROWSER. HEAVY: a throwaway worktree's server (the fake accounts, VIBESPACE_CHANNELS_FAKE) and headless chrome; pictures in en and zh.
+// THE ARCHIVE COMES BY THE PRODUCT's OWN ROADS through a SUITE-OWNED preload (written in the suite's root, handed to the hub as node's --require
+// by hub-boot.mjs startHub): it starts the cold store and lands made-up threads by the store's own land() — NO PRODUCT CODE STARTS THE STORE (the
+// units' order, r8393 D3: test-channel-cold-store's order leg holds it). fake-poll: 260 older threads, its read HELD by the suite's
+// mark until the first pictures; fake-push: 3 older threads under one mailbox, then the record names another one — the product HOLDS
+// them («cannot be read now»).
+//   ① the All list while fake-poll's older mail is read: its end row «Older mail is being read…»            picture 1 (en)
+//   ② the mark lifted: ONE whole push, the list reads again — older rows with the pill «older mail», the end row «The older mail of
+//      this account cannot be read now» (fake-push held)                                                   picture 2 (en), 6 (zh)
+//   ③ scrolled into the older mail: the list's end loads itself, page after page — no row twice           picture 3 (en)
+//   ④ a filter: the end row «Older mail is not searched here yet»                                          picture 4 (en), 7 (zh)
+//   ⑤ a stored id (the chat card's door: rows?conv= then openChannel): the archived thread opens as a window, born hot by C3's door
+//                                                                                                          picture 5 (en)
+// Shots: OLDER_MAIL_SHOTS (default: the scratch root's shots), <n>-<leg>-<lang>.png, the run's words beside them (run.log).
+// Requires google-chrome (SKIP without). Run: node scripts/test-channels-older-mail-chrome.mjs
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { freePort, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // the suites' one hub boot (§57c)
+import { frontState, becameFront, frontShot, bringTab } from './cdp-front-shot.mjs';
+import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h)   // a picture is of the page in front (r1354)
+import { checker, verdictOf } from './lib/check.mjs';
+
+const VNC_ENV = await vncEnv();   // per-run singleton-Desktop names for the server this suite boots (test-architecture §57)
+const require = createRequire(import.meta.url);
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+
+const TRANSCRIPT = [];
+const { ok, report } = checker({ log: (l) => { TRANSCRIPT.push(String(l)); console.log(l); } });
+const say = (l) => { TRANSCRIPT.push(String(l)); console.log(l); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = await freePort(), CDP_PORT = await freePort();
+const ROOT = mintRoot('older-mail'), wt = path.join(ROOT, 't');   // the hub, its HOME and the browser's HOME in the helper's root (ended with it)
+const fakeHome = path.join(ROOT, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(fakeHome, d), { recursive: true });
+const chromeHome = path.join(ROOT, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });
+const SHOTS = process.env.OLDER_MAIL_SHOTS ? path.resolve(process.env.OLDER_MAIL_SHOTS) : scratch('older-mail-shots');   // outside the root: the pictures outlive it
+fs.mkdirSync(SHOTS, { recursive: true });
+process.on('exit', () => { try { fs.writeFileSync(path.join(SHOTS, 'run.log'), TRANSCRIPT.join('\n') + '\n'); } catch { } });
+const HOLD = path.join(ROOT, 'hold-fake-poll'), DONE = path.join(ROOT, 'seeded'), PRELOAD = path.join(ROOT, 'older-mail-preload.cjs');
+
+// ── THE SUITE-OWNED PRELOAD: the product's own roads, started by the suite (never by product code) ──
+fs.writeFileSync(PRELOAD, `'use strict';
+// SUITE-OWNED (scripts/test-channels-older-mail-chrome.mjs): the hub's channels engine gets an archive by the PRODUCT's own roads —
+// the cold store started HERE (no product code starts it: the units' order), made-up threads landed by its own land()
+const Module = require('module'), path = require('path'), fs = require('fs');
+const WT = process.cwd(), ENG = path.join(WT, 'src/server/channels-engine.js');
+const HOLD = ${JSON.stringify(HOLD)}, DONE = ${JSON.stringify(DONE)};
+const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
+const orig = Module._load;
+let wrapped = false, seeded = false;
+Module._load = function (request, parent, isMain) {
+  const m = orig.apply(this, arguments);
+  if (!wrapped && m && typeof m.create === 'function') {
+    let f = null; try { f = Module._resolveFilename(request, parent, isMain); } catch { }
+    if (f === ENG) { wrapped = true; const c0 = m.create; m.create = function (...a) { const e = c0.apply(this, a); if (seeded) return e; seeded = true; seed(e).catch((err) => { try { fs.writeFileSync(DONE, 'FAILED ' + ((err && err.stack) || err)); } catch { } }); return e; }; }
+  }
+  return m;
+};
+async function seed(e) {
+  const CD = require(path.join(WT, 'src/server/channels-cold-doors.js'));
+  const recOf = (id) => e.adapterRecords().adapters.find((r) => r.id === id);
+  for (let i = 0; i < 600 && !(recOf('fake-poll') && recOf('fake-push')); i++) await sleep(100);
+  const T = Date.now(), OLD = T - 400 * 86400e3;
+  await e.store.adapters.update(() => { for (const id of ['fake-poll', 'fake-push']) { const r = e.store.adapters.live().adapters.find((x) => x.id === id); r.identity = { email: id + '@example.invalid' }; r.linkedAt = T - 1000; } });
+  e.store.cold.start();
+  const th = (i) => ({ id: 'old' + String(i).padStart(4, '0'), title: 'Older thread ' + i, participants: 'userL, userW', lastAt: OLD - i * 3600e3 });
+  await e.store.cold.ready('fake-poll', { owner: CD.ownerOf(recOf('fake-poll')), linkedAt: recOf('fake-poll').linkedAt });
+  await e.store.cold.land('fake-poll', Array.from({ length: 260 }, (_, i) => th(i)));
+  await e.store.cold.settled('fake-poll');
+  await e.store.cold.ready('fake-push', { owner: CD.ownerOf(recOf('fake-push')), linkedAt: recOf('fake-push').linkedAt });
+  await e.store.cold.land('fake-push', [0, 1, 2].map((i) => ({ ...th(i), id: 'held' + i, title: 'Held thread ' + i })));
+  await e.store.cold.settled('fake-push');
+  await e.store.adapters.update(() => { const all = e.store.adapters.live().adapters; all.find((x) => x.id === 'fake-poll').archive = { next: 1, rows: 260 }; const p = all.find((x) => x.id === 'fake-push'); p.archive = { next: 1, rows: 3 }; p.identity = { email: 'another-mailbox@example.invalid' }; });
+  await e.store.cold.forgetMemory('fake-poll'); await e.store.cold.forgetMemory('fake-push');   // nobody asked yet: the first list KICKS the read
+  const real = e.store.cold.ready;
+  e.store.cold.ready = async (acct, o) => { while (acct === 'fake-poll' && fs.existsSync(HOLD)) await sleep(100); return real(acct, o); };
+  fs.writeFileSync(DONE, 'SEEDED');
+}
+`);
+fs.writeFileSync(HOLD, 'held by the suite until its first pictures\n');
+
+// ── throwaway worktree + WORKING-TREE overlay (a pre-commit run tests what is about to ship) ──
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${JSON.stringify(require(path.join(repo, 'package.json')).version)};\n`);
+execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
+
+const hub = startHub({ root: ROOT, tree: wt, port: PORT, nodeArgs: ['--require', PRELOAD], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1' } });
+const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
+  '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the hub, its children and the worktree: the helper's end (mintRoot armed it)
+
+const api = async (u) => { try { const r = await fetch(`http://127.0.0.1:${PORT}${u}`); return { status: r.status, body: await r.json() }; } catch (e) { return { status: 0, body: null, err: String(e && e.message) }; } };
+const up = await hub.ready({ ms: 60000 });
+ok(verdictOf(up), 'the worktree server booted through hub-boot.mjs (node --require the suite\'s preload)');
+let seeded = '';
+for (let i = 0; i < 240 && !/^SEEDED|^FAILED/.test(seeded); i++) { try { seeded = fs.readFileSync(DONE, 'utf8'); } catch { } if (!/^SEEDED|^FAILED/.test(seeded)) await sleep(250); }
+ok(seeded === 'SEEDED', `the preload landed the archive by the product's own land() (${seeded.slice(0, 300) || 'no answer in 60 s'})`);
+
+// ── CDP: one page, in front; every picture through frontShot ──
+const WebSocket = require('ws');
+const FS = frontState();
+const tgt = await waitPageTarget(CDP_PORT, { child: chrome });   // the door's wait: a browser that never answers is the run's law, said by name
+const ws = new WebSocket(tgt.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+await new Promise((res) => ws.on('open', res));
+let seq = 0; const pend = new Map();
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+const cdp = (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
+const bring = bringTab(CDP_PORT, tgt.id);
+becameFront(FS, tgt.id, bring);
+await cdp('Runtime.enable'); await cdp('Page.enable');
+const evaljs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result && r.result.result ? r.result.result.value : undefined; };
+const shot = async (name) => frontShot(FS, tgt.id, bring, async () => { const { result } = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(result.data, 'base64')); return name; }, { name: `picture ${name}`, say });
+let langScript = null;
+async function load(lang) {
+  if (langScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript });
+  langScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${ONBOARDED_SOURCE}; try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` })).result.identifier;
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+  for (let i = 0; i < 160; i++) { try { if (await evaljs('!!(window.app && window.app.wm && window.app.sidebar)')) return true; } catch { } await sleep(250); }
+  return false;
+}
+/** the Channels rail, its All list, then a wait (≤ 40 s) for a condition over the panel → the panel's facts */
+const FACTS = `(() => { const p = document.querySelector('.rail-panel-channels'); if (!p) return null; const rows = [...p.querySelectorAll('.chan-row')];
+  return { rows: rows.map((r) => r.dataset.conv), older: rows.filter((r) => { const c = r.querySelector('.chan-chip-tx'); return !!c && c.textContent === OLDER; }).map((r) => r.dataset.conv), notes: [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) }; })()`;
+const facts = (olderWord) => evaljs(FACTS.replace('OLDER', JSON.stringify(olderWord)));
+async function openAll() { return evaljs(`(async () => { const sb = window.app.sidebar; if (!sb._railEl) return false; sb._railGo('channels'); for (let i = 0; i < 80; i++) { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 250)); } return false; })()`); }
+async function waitFor(olderWord, cond, ms = 40000) { const t0 = Date.now(); let f = null; for (;;) { f = await facts(olderWord); if (f && cond(f)) return { ok: true, f }; if (Date.now() - t0 > ms) return { ok: false, f }; await sleep(250); } }
+const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', notSearched: 'Older mail is not searched here yet' } };
+const zhRow = (k) => { const line = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8').split('\n').find((x) => x.trim().startsWith(JSON.stringify(k) + ':')); return line ? JSON.parse(line.trim().replace(/^"(?:[^"\\]|\\.)*":\s*/, '').replace(/,\s*(\/\/.*)?$/, '')) : null; };
+W.zh = { older: zhRow('older mail'), cannot: zhRow('The older mail of this account cannot be read now'), notSearched: zhRow('Older mail is not searched here yet') };
+const filter = (words) => evaljs(`(() => { const i = document.querySelector('.rail-panel-channels .chan-find-input'); if (!i) return false; i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+
+try {
+  console.log('① the All list while fake-poll\'s older mail is read: its end row says so');
+  ok(verdictOf(await load('en')), 'the page loaded the app (en)');
+  ok(verdictOf(await openAll()), 'the Channels rail opened on its All list');
+  const r1 = await waitFor(W.en.older, (f) => f.notes.some((n) => n.includes(W.en.reading)));
+  const acc1 = await api('/api/channels?scope=accounts');
+  const fp1 = acc1.body && acc1.body.adapters ? acc1.body.adapters.find((a) => a.id === 'fake-poll') : null;
+  ok(r1.ok && r1.f.older.length === 0 && fp1 && fp1.archive && fp1.archive.state === 'pending', `the end row «${W.en.reading}» while the read is held (the account says ${JSON.stringify(fp1 && fp1.archive)}); no older row yet`, r1.f);
+  await shot('1-being-read-en');
+
+  console.log('② the mark lifted: ONE whole push — the list reads again, older rows with their pill; fake-push held');
+  fs.rmSync(HOLD, { force: true });
+  const r2 = await waitFor(W.en.older, (f) => f.older.length >= 20 && f.notes.some((n) => n.includes(W.en.cannot)));
+  const acc2 = await api('/api/channels?scope=accounts');
+  const fp2 = acc2.body.adapters.find((a) => a.id === 'fake-poll'), fh2 = acc2.body.adapters.find((a) => a.id === 'fake-push');
+  ok(r2.ok && fp2.archive && fp2.archive.state === 'ready' && fp2.archive.archived === 260 && fh2.archive && fh2.archive.state === 'held',
+    `no reload: ${r2.f && r2.f.older.length} older rows drawn with «${W.en.older}», the end row «${W.en.cannot}» (fake-push ${JSON.stringify(fh2.archive)}); fake-poll ${JSON.stringify(fp2.archive)}`, r2.f && { notes: r2.f.notes, older: r2.f.older.length });
+  await shot('2-older-rows-en');
+
+  console.log('③ scrolled into the older mail: the end loads itself, page after page, no row twice');
+  let r3 = null;
+  for (let k = 0; k < 40; k++) {
+    await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const els = [p, ...p.querySelectorAll('*')].filter((x) => x.scrollHeight > x.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(x).overflowY)); for (const x of els) x.scrollTop = x.scrollHeight; return els.length; })()`);
+    await sleep(400);
+    r3 = await facts(W.en.older);
+    if (r3 && r3.older.length >= 200) break;
+  }
+  ok(!!r3 && r3.older.length >= 200 && new Set(r3.rows).size === r3.rows.length && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows read by scrolling (the oldest reached: old0199 ${r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.rows.length} rows, none twice`);
+  await shot('3-scrolled-en');
+
+  console.log('④ a filter: older mail is not searched here yet — said');
+  ok(verdictOf(await filter('thread')), 'the filter took the words');
+  const r4 = await waitFor(W.en.older, (f) => f.notes.some((n) => n.includes(W.en.notSearched)));
+  ok(r4.ok, `the end row «${W.en.notSearched}» under the filter`, r4.f && r4.f.notes);
+  await shot('4-filter-en');
+  await filter('');
+
+  console.log('⑤ a stored id: the chat card\'s door (rows?conv=, then openChannel) opens the archived thread as a window');
+  const opened = await evaljs(`(async () => { const d = await (await fetch('/api/channels/rows?conv=old0123')).json(); const hit = d && d.rows && d.rows[0]; if (!hit) return { hit: null, d }; window.app.openChannel(hit.adapterId, hit.id);
+    for (let i = 0; i < 80; i++) { if ([...document.querySelectorAll('.window')].some((w) => w.textContent.includes('Older thread 123'))) return { hit: { key: hit.key, older: !!hit.older }, open: true }; await new Promise((r) => setTimeout(r, 250)); } return { hit: { key: hit.key }, open: false }; })()`);
+  const now5 = await api('/api/channels/rows?key=fake-poll/old0123');
+  ok(!!(opened && opened.hit && opened.hit.older && opened.open) && now5.body && now5.body.rows && now5.body.rows.length === 1 && !now5.body.rows[0].older,
+    `the stored id found its archived row (older ${opened && opened.hit && opened.hit.older}), its window opened, the thread born hot by the door (now ${now5.body && now5.body.rows ? now5.body.rows.length : 0} hot row)`, opened);
+  await shot('5-stored-id-opens-en');
+
+  console.log('⑥ the same in zh: the pill and the end rows in the page\'s language');
+  ok(verdictOf(await load('zh')), 'the page loaded the app (zh)');
+  ok(verdictOf(await openAll()), 'the Channels rail opened on its All list (zh)');
+  const r6 = await waitFor(W.zh.older, (f) => f.older.length >= 20 && f.notes.some((n) => n.includes(W.zh.cannot)));
+  ok(r6.ok && !!W.zh.older, `zh: ${r6.f && r6.f.older.length} older rows with «${W.zh.older}», the end row «${W.zh.cannot}»`, r6.f && r6.f.notes);
+  await shot('6-older-rows-zh');
+  ok(verdictOf(await filter('thread')), 'the filter took the words (zh)');
+  const r7 = await waitFor(W.zh.older, (f) => f.notes.some((n) => n.includes(W.zh.notSearched)));
+  ok(r7.ok, `zh: the end row «${W.zh.notSearched}» under the filter`, r7.f && r7.f.notes);
+  await shot('7-filter-zh');
+} catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
+finally { try { ws.close(); } catch { } }
+say(`pictures: ${SHOTS}`);
+report();
