@@ -1043,11 +1043,14 @@ async function readJsonlBoundedParsedAsync(fp, { tailOnly = true, dropSubagent =
 }
 // B-12e0 (主开发 r7937): THE VIEWER's WHOLE READ, BOUNDED TWICE. The worker reads the file in byte pages from its end (transcript-worker.js
 // wholePage: no step holds more than a page of text); the records come here a page at a time and are put back in file order. What THIS
-// loop is handed is bounded too — WHOLE_MAX_BYTES of the file, the newest — and the worker's soft heap check runs between pages. Either
+// loop is handed is bounded too — WHOLE_MAX_BYTES of the file, the newest (32 MiB: below) — and the worker's soft heap check runs between pages. Either
 // one ending the read after its first page answers THE NEWEST PART, told by `onPart` (the viewer says the rest is too large to show
 // here: never an empty viewer, never «no messages»); the soft check refusing AT the first page is the refusal by name, as before. A
 // snapshot gone (the file replaced or shortened while it was read) is asked once more from the start; any other failure is said.
-const WHOLE_MAX_BYTES = 256 * 1048576;
+// THE BOUND IS THE LOOP's (主开发 r8284 (1)): the hub turns the answer into ONE frame in ONE synchronous step (ws-handler's
+// JSON.stringify of every converted message; the route's res.json the same) — 32 MiB, the long line's own bound, is what that step turns
+// within the loop's 250 ms (the rate measured on test machine 1 by test-subagent-whole-heavy (3), said in the kb); the older part «in part»
+const WHOLE_MAX_BYTES = 32 * 1048576;
 const _wholeSeam = { page: 0, long: 0, max: 0 };
 /** tests only: the whole read's page, its long line's bound (sent to the worker) and this loop's bound, handed small; zeros restore */
 function _setWholePagesForTest({ page = 0, long = 0, max = 0 } = {}) { _wholeSeam.page = page; _wholeSeam.long = long; _wholeSeam.max = max; }

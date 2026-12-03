@@ -1158,28 +1158,32 @@ console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no s
     ok(!!a.part && a.part.why === null && a.part.skipped && a.part.skipped.n === 1 && a.part.skipped.bytes === longest && a.part.totalBytes === size,
       `the record past the long bound is never decoded and SAID: ${J(a.part)} (its ${longest} bytes)`);
     // (2) THE LAW, counted: the largest text one step decoded (the worker's op run in place here, every decode of a buffer and every whole-file read seen)
-    const decodes = [];
-    const realToString = Buffer.prototype.toString, realRFS = fs.readFileSync;
+    const decodes = [], callBytes = [];
+    const realToString = Buffer.prototype.toString, realRFS = fs.readFileSync, realRS = fs.readSync;
     const watch = (W) => async (fp) => {
-      decodes.length = 0;
+      decodes.length = 0; callBytes.length = 0;
+      fs.readSync = function (...a) { const n = realRS.apply(this, a); if (callBytes.length) callBytes[callBytes.length - 1] += n > 0 ? n : 0; return n; };
       Buffer.prototype.toString = function (enc, ...r) { const out = realToString.call(this, enc, ...r); if (typeof out === 'string' && out.length > 512) decodes.push(out.length); return out; };
       fs.readFileSync = function (f, ...r) { const out = realRFS.call(this, f, ...r); if (typeof out === 'string' && String(f).endsWith('.jsonl')) decodes.push(out.length); return out; };
       const got = []; let token = null, start = 0, total = Infinity;
       try {
         for (let k = 0; k < 10000 && start < total; k++) {
+          callBytes.push(0);
           const r = W.runOp('boundedParsedPage', { fp, whole: true, tailOnly: false, start, count: 8192, maxBytes: 4 * 1048576, slot: 'subagent', wholePage: PAGE, wholeLong: LONG, ...(token ? { token } : {}) }).result;
           if (!r || r.gone) break;
           token = r.token; total = r.total; got.push(r.records); start = r.next > start ? r.next : Infinity;
         }
-      } finally { Buffer.prototype.toString = realToString; fs.readFileSync = realRFS; }
-      return { max: decodes.length ? Math.max(...decodes) : 0, over: decodes.filter((n) => n > PAGE).length, n: got.flat().length };
+      } finally { Buffer.prototype.toString = realToString; fs.readFileSync = realRFS; fs.readSync = realRS; }
+      return { max: decodes.length ? Math.max(...decodes) : 0, over: decodes.filter((n) => n > PAGE).length, n: got.flat().length, maxCall: callBytes.length ? Math.max(...callBytes) : 0, calls: callBytes.length };
     };
     const inPlace = await watch(TW)(fpW);
     ok(inPlace.max <= LONG && inPlace.over === 1 && inPlace.max >= Buffer.byteLength(lines[120]),
       `no step decodes more than a page — but the one long line read alone (the largest text one step held: ${inPlace.max} characters; ${inPlace.over} step over the ${PAGE}-byte page, the long line's own); the file is ${size} bytes`);
+    const callCap = (Math.ceil(LONG / PAGE) + 2) * PAGE + LONG;
+    ok(inPlace.maxCall > 0 && inPlace.maxCall <= callCap, `no call reads more than a page, the long line's search (at most ${Math.ceil(LONG / PAGE) + 1} pages a call, r8284) and one line read alone — the most one call read: ${inPlace.maxCall} bytes of ${callCap} (${inPlace.calls} calls)`);
     const TWrel = MUT.load('src/transcript-worker.js', anchored(fs.readFileSync(TW_PATH, 'utf-8'), '          if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };', "          if (payload.whole) snap = { token, fp: payload.fp, slot, lines: require('fs').readFileSync(payload.fp, 'utf-8').split('\\n'), timer: null };", 'the release one-string read'), 'one-string');
     const rel = await watch(TWrel)(fpW);
-    ok(rel.max >= size - 1 && rel.n >= 1999, `RED CONTROL: the release's whole read holds the WHOLE file in one step (${rel.max} characters of ${size} bytes) — the leg above would be RED`);
+    ok(rel.max >= size - 1 && rel.n >= 1999 && rel.maxCall >= size, `RED CONTROL: the release's whole read holds the WHOLE file in one step (${rel.max} characters of ${size} bytes; ${rel.maxCall} bytes read in one call) — the legs above would be RED`);
     // (3) the doors: the attach and the route say the record not shown; the cards are the release's for every other record
     const fpRef = path.join(HOME, 'paged-ref.jsonl'); fs.writeFileSync(fpRef, lines.filter((_, i) => i !== 200).join('\n') + '\n');
     const refA = await releaseCards(fpRef), refR = await releaseCards(fpRef, { attach: false, id: `sub-agent-${W1}` });
@@ -1187,6 +1191,7 @@ console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no s
     ok(!!at.frame && J(at.frame.messages) === J(refA.messages) && at.frame.loadPart && at.frame.loadPart.why === null && J(at.frame.loadPart.skipped) === J({ n: 1, mb: 1 }) && !at.frame.loadRefused,
       `the attach answers the release's cards of every other record and says the one not shown (${J(at.frame && at.frame.loadPart)})`);
     ok(rr.code === 200 && J(rr.body.messages) === J(refR.messages) && rr.body.part && J(rr.body.part.skipped) === J({ n: 1, mb: 1 }), `the route the same (${rr.code}, ${J(rr.body.part)})`);
+    ok(CX.WHOLE_MAX_BYTES === 32 * 1048576, `the hub's bound on one viewer's read is 32 MiB (主开发 r8284 (1): one frame in one step within the loop's bound; its rate read by test-subagent-whole-heavy (3)): ${CX.WHOLE_MAX_BYTES}`);
     // (4) THE READER's BOUND (a 64 KiB seam): the NEWEST part answered and said — on the reader, the attach and the route
     CX._setWholePagesForTest({ page: PAGE, long: LONG, max: 65536 });
     T._resetForTest();
@@ -1240,6 +1245,29 @@ console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no s
       const g = await read(CX, fpG);
       ok(J(g.recs) === J(parsed(linesG)) && !g.part, `a file replaced between two pages is read again from its end: the new file's ${(g.recs || []).length} records, whole`);
     } finally { CX._setTranscriptPoolForTest(real); }
+    // (9) THE HELPER WATCH's ROAD (主开发 r8284, the round's MUST): a restore-re-armed helper whose disk part is read IN PART (the reader's
+    // bound, a 64 KiB seam) — its view is the newest part joined with the kept records, the part SAID on the frame, and every later attach of
+    // that stored view says it too. RED: the road as bc27d5437 left it (the part not carried — a part stored and served as the whole log)
+    {
+      const TUp = `tu-${W1}`, SUBp = `sub-${TUp}`, WSRC9 = fs.readFileSync(WSH_PATH, 'utf-8');
+      const parentP = () => ({ mode: 'chat', backend: 'claude', cwd: CWD, claudeSessionId: SID, backendSessionId: SID, clients: new Map(), subagentBuffers: new Map([[TUp, [{ type: 'assistant', uuid: 'p-0', message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'a new step after the restore' }] } }]]]), _helperRearm: new Map([[TUp, { agentId: W1, earlier: 2000, partial: false, pending: false, told: 1, trimmed: 0, bytes: 0, sizes: [], notShown: null }]]) });
+      const openP = async (WSH, parent) => {
+        const Hp = hub(WSH, { activeSessions: new Map([['sess-pt', parent]]), broadcastToSession: () => { } }), sock = Hp.connect();
+        sock.send({ type: 'attach', sessionId: SUBp, parentSessionId: 'sess-pt', claudeSessionId: SID, cwd: CWD });
+        for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBp); i++) await sleep(25);
+        return sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBp) || null;
+      };
+      const twice = async (WSH) => { const P = parentP(); T._resetForTest(); const a1 = await openP(WSH, P); const a2 = await openP(WSH, P); return { a1, a2, mark: P._helperRearm.get(TUp) }; };
+      CX._setWholePagesForTest({ page: PAGE, long: LONG, max: 65536 });
+      const hw = await twice(require(WSH_PATH));
+      const lp = (f) => (f && f.loadPart) || {};
+      ok(!!hw.a1 && hw.a1.totalCount > 1 && lp(hw.a1).why === 'too-large' && !hw.a1.earlierNotShown && !!hw.a2 && lp(hw.a2).why === 'too-large' && hw.a2.totalCount === hw.a1.totalCount && hw.mark && hw.mark.part && hw.mark.part.why === 'too-large',
+        `a re-armed helper's view read IN PART from disk: the newest part joined with its kept record (${hw.a1 && hw.a1.totalCount} cards), the part SAID (${J(lp(hw.a1))}); the next attach of the stored view says it too (${J(lp(hw.a2))})`);
+      const blind = MUT.load('src/ws-handler.js', anchored(WSRC9, ", ...(rq && rq.part ? { loadPart: rq.part } : {}) }));", ' }));', 'the helper road blind to the part'), 'helper-part-blind');
+      const hb = await twice(blind);
+      ok(!!hb.a1 && !hb.a1.loadPart && !hb.a1.earlierNotShown && !!hb.a2 && !hb.a2.loadPart, `RED CONTROL (bc27d5437's road): the same part stored and served as the WHOLE log, nothing said at either attach — the leg above would be RED`);
+      CX._setWholePagesForTest({ page: PAGE, long: LONG });
+    }
     // (8) THE PAGE: the two sentences with zh / ja; a part whose newest records show no card is still said, never «no transcript»
     const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
     const dictOf = async (f) => (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default || {};

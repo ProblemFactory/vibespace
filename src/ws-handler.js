@@ -1762,13 +1762,13 @@ function registerWsHandler(wss, ctx) {
                     // only its records since the restart; its log's earlier part is read from disk by the helper's one road (off the loop,
                     // src/server/subagent-transcript.js), joined with the kept records by uuid. A refused or failed read: the kept records,
                     // and the count not shown is said. The kept records COPIED (the bound may drop the oldest while they convert)
-                    let history = rawMsgs.slice(), joined = false, failed = null;
+                    let history = rawMsgs.slice(), joined = false, failed = null, diskPart = null;
                     if (rq) {
                       let disk = null;
                       try {
                         const pdir = path.join(os.homedir(), '.claude', 'projects');
                         const got = await require('./server/subagent-transcript').agentTranscript({ claudeSessionId: sess.backendSessionId || sess.claudeSessionId || '', agentId: rq.agentId, exactDir: path.join(pdir, cwdToProjectDir(sess.cwd || '')), first: [], root: pdir });
-                        if (got && got.fp && !got.refused) disk = (got.records || []).filter((m) => m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result'));
+                        if (got && got.fp && !got.refused) { disk = (got.records || []).filter((m) => m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result')); diskPart = got.part || null; }   // B-12e0 (主开发 r8284): a disk read answered IN PART is joined AS a part — never the whole
                       } catch { disk = null; }
                       if (disk) { const seen = new Set(disk.map((m) => m && m.uuid).filter(Boolean)); history = [...disk, ...history.filter((m) => !(m && m.uuid && seen.has(m.uuid)))]; joined = true; }
                       else failed = { n: (Number(rq.earlier) || 0) + (Number(rq.trimmed) || 0), partial: !!rq.partial || !!rq.pending };
@@ -1783,11 +1783,11 @@ function registerWsHandler(wss, ctx) {
                       if (rq) { const had = new Set(history), ids = new Set(history.map((m) => m && m.uuid).filter(Boolean)); for (const m of (sess.subagentBuffers.get(toolUseId) || [])) if (m && !had.has(m) && !(m.uuid && ids.has(m.uuid))) { fresh.processLive(m); if (m.uuid) ids.add(m.uuid); } fresh._heldIds = ids; }   // r7440: the ids this view holds go WITH it (the watch's feed passes over them)
                       subMM = fresh;
                       sess._subNormalizers.set(toolUseId, subMM);
-                      if (rq) { rq.notShown = joined ? null : failed; notShown = rq.notShown; }
+                      if (rq) { rq.notShown = joined ? null : failed; rq.part = joined ? diskPart : null; notShown = rq.notShown; }   // B-12e0: the part kept on the helper's mark — every attach of this stored view says it
                       seedHelperView(sess, toolUseId, subMM); // lane S1: the helper's unanswered asks, from the parent's cards
                     }
                   }
-                  ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: subMM.messages, totalCount: subMM.total, ...(notShown ? { earlierNotShown: notShown } : {}) }));
+                  ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: subMM.messages, totalCount: subMM.total, ...(notShown ? { earlierNotShown: notShown } : {}), ...(rq && rq.part ? { loadPart: rq.part } : {}) }));   // B-12e0: the newest part, said as the cold road says it
                   found = true;
                   break;
                 }
