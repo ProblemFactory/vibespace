@@ -311,6 +311,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
         async fetchAttachment(id, { attachmentId, streamed: asked = false } = {}) {
           if (W.pace && typeof deps.pace === 'function') await deps.pace(1);   // a declared pace: the fetch is paced as Slack's (the pace, then the meter)
           meter(1); W.calls.push(attachmentId);
+          if (typeof W.onCharge === 'function') W.onCharge(1);   // a leg's log of every unit charged, in its order
           if (typeof W.clockOf === 'function') (W.callsAt = W.callsAt || []).push(W.clockOf());   // a leg's pace clock at the vendor's call
           const f = W.script[attachmentId] || {};
           if (f.say === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 9 } });
@@ -333,7 +334,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const ob = (r) => before === null || Number(r.at) < Number(before) || (Number(r.at) === Number(before) && beforeId !== null && String(r.vendorId || '') < String(beforeId));
     return { records: all.filter(ob).slice(-limit) };
   };
-  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null, real = false, disk = null, budget = null, ss = null, realDisk = false, pace = null, paceClock = null } = {}) {
+  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null, real = false, disk = null, budget = null, ss = null, realDisk = false, pace = null, paceClock = null, sleep = null } = {}) {
     const W = worldOf(files), registry = CH.createChannelRegistry();
     if (budget) W.budget = budget;   // the form's share leg: a small minute (no pace is declared by the stand-in: nothing waits on a per-second bucket)
     if (pace) W.pace = pace;   // the pace leg's own declaration (a per-second bucket), its clock the leg's (`paceClock`)
@@ -348,7 +349,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     let eng = null;
     const sm = pager ? { ...seams, pageOf: pagerOf(W, () => eng, pager) } : seams;
     const logOf = warns ? { ...quiet, warn: (x) => warns.push(String(x)) } : quiet;
-    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? (typeof mb === 'function' ? mb() : mb) : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoKeepPage: pager ? (pager.limit0 || 2) : undefined, ...(real ? { autoReal: true } : {}), ...(realDisk ? {} : { diskRead: () => (typeof disk === 'function' ? disk() : disk) }), ...(paceClock ? { paceClock } : {}) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
+    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? (typeof mb === 'function' ? mb() : mb) : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoKeepPage: pager ? (pager.limit0 || 2) : undefined, ...(real ? { autoReal: true } : {}), ...(realDisk ? {} : { diskRead: () => (typeof disk === 'function' ? disk() : disk) }), ...(paceClock ? { paceClock } : {}), ...(sleep ? { sleep } : {}) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
     if (pass) await eng.pass('pics', { force: true });
     if (start) eng.start();
     const keepOf = () => (JSON.parse(fs.readFileSync(adaptersFile, 'utf8')).adapters.find((x) => x.id === 'pics') || {}).autoKeep;
@@ -1012,6 +1013,64 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     `r8000 (1): a READER STANDING IN THE PACE the whole time (the bucket never full) — the three files queued are fetched by themselves WHILE it stands, each within its turn: 8 refills after the pace was found in use (at most 2 refills late: the leg's steps), never after the reader; no find`, { at: bz.at, gaps, steps: bz.steps });
   const bzR = await busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 70);
   ok(bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 300) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
+  // r8058 (2): THE CASE THAT WAS WRONG — A DRAIN THAT SATURATES THE PACE: a reader through the adapter's own door that spends each unit
+  // the instant it is there (its pace wait sleeps exactly to the unit, on the engine's injected `sleep`: the pace's clock moves by what
+  // it sleeps), its wait always taken before the fetch by itself looks. The fetch by itself goes within its bound of eight refills,
+  // ONCE in that window, and the bucket is never below nought after it — the level folded over every unit charged, in its order, by the
+  // product's own pace arithmetic (src/channel-drain.js paceFresh / paceCharge)
+  const DrainM = require(path.join(REPO, 'src/channel-drain.js'));
+  const satScene = async (E0, tag) => {
+    const vc = { t: 0 }, clock = { get skew() { return vc.t; } };
+    const dfiles = Array.from({ length: 3 }, (_, i) => ({ name: `d${i}.pdf`, stated: 1 * MB, real: 16 }));
+    const log = [];
+    const R = await rig(`form-pace-drain-${tag}`, dfiles, { E0, real: true, clock, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => vc.t, sleep: (ms) => { vc.t += ms; },
+      onWorld: (W) => { W.clockOf = () => vc.t; W.onCharge = (u) => log.push([vc.t, u, 'auto']); } });
+    log.unshift([0, R.eng.budgetOf('pics').spent, 'pass']);   // the live sync's pass, before the drain (the pace's clock at nought)
+    const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
+    while (vc.t < 12000) {   // one turn in the window (a second cannot come before 16 s: eight refills after the first spend)
+      await R.W.deps.pace(1); R.W.deps.meter(1); log.push([vc.t, 1, 'drain']);   // the drain: each unit the instant it is there
+      R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the worker looks right after each of the drain's spends
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    let b = DrainM.paceFresh(8, 8, 0, 8), minAfter = Infinity;
+    for (const [t, n, who] of log) { b = DrainM.paceCharge(b, t, n); if (who === 'auto') minAfter = Math.min(minAfter, b.tokens); }
+    const out = { at: (R.W.callsAt || []).slice(), units: log.filter((x) => x[2] === 'drain').length, minAfter: Number.isFinite(minAfter) ? Math.round(minAfter * 1000) / 1000 : null };
+    stop(R);
+    return out;
+  };
+  const sat = await satScene(ENG, 'own');
+  ok(sat.at.length === 1 && sat.at[0] >= 8 * REFILL && sat.at[0] <= 11 * REFILL && sat.minAfter !== null && sat.minAfter >= -1e-9,
+    `r8058 (2): A DRAIN THAT SATURATES THE PACE (${sat.units} units, each spent the instant it was there, its wait always first) — the fetch by itself goes ONCE in the window, within its bound (at ${sat.at[0]} ms of the pace's clock: 8 refills, at most 3 more for the leg's steps), through the adapter's own pace line; the bucket after it ${sat.minAfter} (never below nought)`, sat);
+  const satR = await satScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) return Drain.paceWaitMs(bucketSeen(d, e), t, 1);']], 'the turn as e37f36f56 read it'), 'red');
+  ok(satR.at.length === 0, `RED (the turn as e37f36f56 read it: «a unit in the bucket now» on its own timer): ${satR.units} units of the drain, and the fetch by itself NEVER goes — the drain takes each unit first`, satR);
+  // r8058 (3): THE TURN's COUNT STARTS AGAIN AT THE SPEND, NEVER AT THE «GO»: at its turn (the pace in use 8 refills) the worker lets the
+  // fetch go, and the disk's FLOOR at the pick holds it — nothing spent: it has NOT had its turn. Once the floor lifts (its own wake past),
+  // the file goes AT ONCE, without eight refills more. (The vendor's own wait and the share refuse at the door before anything is spent,
+  // the same: the count stands.)
+  const pinScene = async (E0, tag) => {
+    const pc = { t: 0 }, clock = { skew: 0 }, D = { v: { free: 600 * GBf, total: 1000 * GBf } };
+    const pfiles = [{ name: 'q0.pdf', stated: 1 * MB, real: 16 }];
+    const R = await rig(`form-pace-pin-${tag}`, pfiles, { E0, real: true, clock, disk: () => D.v, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
+    const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
+    const step = async () => { pc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
+    await R.W.deps.pace(3); R.W.deps.meter(3);   // the bucket well below full first (at most 5 + 2.4 < 9: never idle)
+    while (pc.t < 7800) await step();   // the reader stands in the pace: never idle, no fetch
+    D.v = { free: 3 * GBf, total: 100 * GBf };   // the disk LOW as the turn comes
+    while (pc.t < 8400) await step();   // the turn: the worker lets it go, the floor at the pick holds it
+    const heldAt = R.W.calls.length, paused = (R.eng.autoView('pics').paused || {}).why || null;
+    D.v = { free: 600 * GBf, total: 1000 * GBf }; clock.skew += 3600e3;   // the floor lifts; its wake long past (the engine's clock only)
+    const t0 = pc.t;
+    await step();   // ONE step after the lift (the worker looks); then the pace's clock STANDS while the box's own time passes
+    await settle(() => R.W.calls.length > 0, 2000);
+    const out = { heldAt, paused, at: (R.W.callsAt || []).slice(), after: R.W.calls.length, sinceLift: R.W.callsAt && R.W.callsAt.length ? R.W.callsAt[0] - t0 : null };
+    stop(R);
+    return out;
+  };
+  const pn = await pinScene(ENG, 'own');
+  ok(pn.heldAt === 0 && pn.paused === 'low' && pn.after === 1 && pn.sinceLift !== null && pn.sinceLift <= 300,
+    'r8058 (3): at its TURN the fetch was let go and the disk\'s floor at the pick held it (paused, low): nothing spent — the turn not had; the floor lifted, the file goes AT ONCE (at the first step after the lift, the pace\'s clock then standing), not eight refills later: the count starts again at the SPEND, never at the «go»', pn);
+  const pnR = await pinScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) { e.autoPaceFrom = null; return 0; }']], 'the count started again at the go'), 'red');
+  ok(pnR.after === 0, 'RED (the count started again at the «go»): the floor lifted, and the file waits EIGHT refills more — not fetched at the step after the lift (2 s of the box\'s time, the pace\'s clock standing)', pnR);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor

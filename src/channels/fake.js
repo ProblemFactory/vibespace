@@ -736,6 +736,10 @@ function makeFakeAdapter({ kind, receive, sendAs = ['user'], now = () => Date.no
         return { data: ONE_PX_PNG, mime: 'image/png' };
       },
       fetchAttachment: receive === 'scan' ? undefined : async (convId, { messageId, attachmentId } = {}) => {
+        // A STAND-IN's SHAPE, NO VENDOR's: this fetch is metered UNPACED (no deps.pace before it). Every real adapter paces each ask of
+        // a file before it is sent (Slack's files.info and download, Lark's resource ask, Gmail's attachment get; B-5ab4 unit 2's form,
+        // 主开发 r8058) — so here alone a fetch by itself at its turn can dip the account's bucket by its unit (src/server/channels-engine.js
+        // autoPaceWait)
         meter(1);
         const c = getWorld().get(convId);
         // lane channels-attachment-outside-archive (B-5f20): the vendor knows its WHOLE history — a message of the search

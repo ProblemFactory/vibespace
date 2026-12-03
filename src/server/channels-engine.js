@@ -6546,14 +6546,16 @@ function create(deps = {}) {
    *      longer than the bucket's idle time after its page (Slack's and Lark's defaults at the share's top, 50 %: a one-unit page every
    *      3 s / 2 s, the bucket idle again 3 s / 2 s after it, never sooner). Once the fetch by itself has found
    *      the pace in use for AUTO_TURN_REFILLS refills (a refill = the burst over the rate) since its last spend, ONE fetch goes as a
-   *      read goes: straight to the adapter's own pace, at the fetch's own cost (1 on Slack and Lark, 20 on Gmail), in its ARRIVAL
-   *      ORDER with every read (paceWait's line and reservation, lane R5 — a busy drain's reads take that same line), so the unit is
+   *      read goes: straight to the adapter's own pace, each ask of it at its own cost before it is sent (Slack: files.info, then the
+   *      download, 1 each; Lark: 1 a resource ask; Gmail: 20 an attachment get, and 20 more for a message part's read), in its ARRIVAL
+   *      ORDER with every read (paceWait's line and reservation, lane R5 — a busy drain's reads take that same line), so the units are
    *      in the bucket when it goes, never a debt. It reads no level itself: a check «a unit is there now» loses every time to a
    *      drain that spends each unit the instant it is there (its timer armed first). Only the poll fake meters its fetch unpaced:
    *      there that one fetch can dip the bucket by its unit, once in eight refills. Its count starts again at that spend (`charge`,
-   *      `e.autoPaceFrom`). EIGHT (主开发 r8006): a file waits at most
-   *      eight refills behind a busy pace (24 s Slack, 40 s Lark, 8 s Gmail at their defaults) and the fetches by themselves take at
-   *      most one fetch in eight refills of it (a sixteenth of Slack's and Gmail's pace, a fortieth of Lark's).
+   *      `e.autoPaceFrom`) — at the SPEND, never at the «go»: a fetch let go and refused before it spent (the disk's floor at the
+   *      pick, the vendor's own wait, the share) has not had its turn. EIGHT (主开发 r8006): a file waits at most eight refills behind a
+   *      busy pace (24 s Slack, 40 s Lark, 8 s Gmail at their defaults), and the fetches by themselves take at most one fetch in eight
+   *      refills of it (Slack 2 of 16 units, an eighth; Lark 1 of 40; Gmail 20 of 320, a sixteenth, or 40 for a part, an eighth).
    *      The turn is never outside the ONE background share (the gate reads `walkShareRefusal` first; its fetch is charged `auto`), and
    *      never through the vendor's own wait (the door refuses `backoff` before it asks the gate: nothing spent, the count stands).
    *  0 = go (or no pace declared, or a bucket never charged: full), else the milliseconds to wait (at most a minute; asked again then).
