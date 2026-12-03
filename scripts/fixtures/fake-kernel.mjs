@@ -420,7 +420,7 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
       const bid = Number(raw.backendNodeId) || (++bseq);
       const tag = String(raw.tag || 'input').toLowerCase();
       const type = String(raw.type || 'text').toLowerCase();
-      const attrs = new Map([['type', type], ...(raw.id ? [['id', String(raw.id)]] : [])]);
+      const attrs = new Map([['type', type], ...(raw.id ? [['id', String(raw.id)]] : []), ...(raw.autocomplete ? [['autocomplete', String(raw.autocomplete)]] : [])]);   // B-33da (r8470): a box's one-time-code hint
       let curType = type;
       const nodeListeners = new Map();
       const node = {
@@ -449,6 +449,8 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
         hidden: !!raw.hidden,
         inert: false,
         isConnected: raw.connected !== false,
+        maxLength: raw.maxLength != null ? Number(raw.maxLength) : -1,   // B-33da (r8470): a box of one character (a browser's default: -1)
+        form: raw.form ? f.parentBox : null,   // B-33da (r8470): its form owner (the frame's own box)
         isContentEditable: false,
         ownerDocument: f.doc,
         parentNode: f.parentBox,
@@ -892,11 +894,19 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
         // default and writes its own box with it) — the kernel then answers focus_moved: the insert did not land in the pinned node, the
         // page holds the value. The event reaches the window's listeners of every world as a TRUSTED one (the browser's own, as Chrome's is)
         if (mode.insertTakenThenMoved && t) {
+          // r8470: `true` — the page writes what it took into the pinned field; { spread: true } — the six-box widget writes one character a
+          // box from the pinned box on (the boxes of one character, in the document's order); { focusTo: id } — then moves the focus there
+          const how = typeof mode.insertTakenThenMoved === 'object' ? mode.insertTakenThenMoved : {};
           const topT = t.frames.get(t.targetId), act0 = topT && topT.doc ? topT.doc.activeElement : null;
           const actT = (pinLease && pinNode && topT ? topT.nodes.find((n) => n && Number(n.backendNodeId) === pinNode) : null) || act0;   // the PINNED node (row 2368's shape)
-          const ev = { type: 'beforeinput', isTrusted: true, inputType: 'insertText', data: String(p.text || ''), target: actT, defaultPrevented: true };
+          const text = String(p.text || '');
+          const ev = { type: 'beforeinput', isTrusted: true, inputType: 'insertText', data: text, target: actT, defaultPrevented: true };
           for (const fn of [...((topT && topT.winListeners && topT.winListeners.get('beforeinput')) || [])]) { try { fn(ev); } catch { /* a listener threw */ } }
-          if (actT && typeof actT.value === 'string') actT.value = String(p.text || '');   // the page's own write of what it took
+          if (how.spread && actT && topT) {
+            const boxes = topT.nodes.filter((n) => n && n.isConnected !== false && Number(n.maxLength) === 1), i0 = boxes.indexOf(actT);
+            if (i0 >= 0) [...text].forEach((ch, k) => { if (boxes[i0 + k]) boxes[i0 + k].value = ch; });
+          } else if (actT && typeof actT.value === 'string') actT.value = text;   // the page's own write of what it took
+          if (how.focusTo && topT) { const to = topT.nodes.find((n) => n && n.id === String(how.focusTo)); if (to && typeof to.focus === 'function') to.focus(); }
           return { __error: { code: -32000, message: 'focus_moved' } };
         }
         pinGone();   // r7375 (2): a pin standing on the tab — the insert lands in THAT node or nowhere (the contract)

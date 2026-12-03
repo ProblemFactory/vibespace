@@ -56,12 +56,12 @@ const ELEMENTS = [{ id: 'user', tag: 'input', type: 'text', name: 'Username', ba
 
 /** ONE fill on a fresh stand-in kernel: the seam built as src/server/browser-dialogs.js builds it (the PURE verdicts over the browser-
  *  level session), or none → everything the scene saw */
-async function scene({ mode = {}, seam = true, ref = false, mod = LF, guard = null, now = null, takeMs = 400, afterTake = null, second = null } = {}) {
+async function scene({ mode = {}, seam = true, ref = false, mod = LF, guard = null, now = null, takeMs = 400, afterTake = null, second = null, elements = ELEMENTS, target = null, slot = 'current', value = SECRET } = {}) {
   const fk = await startFakeKernel({ firstUrl: URL0, mode: { ...mode } });
   const said = [], sent = [];
   try {
     const tid = fk.targets()[0].targetId;
-    fk.setDom(tid, { url: URL0, elements: ELEMENTS });
+    fk.setDom(tid, { url: URL0, elements });
     const ws = new WebSocket(fk.wsUrl);
     await new Promise((r) => ws.once('open', r));
     let idSeq = 0, sid = null;
@@ -78,7 +78,7 @@ async function scene({ mode = {}, seam = true, ref = false, mod = LF, guard = nu
     let res = null, threw = null;
     try {
       res = await mod.fillVaultElement({ call: (m, p) => sendCdp(m, p, sid), browserCall: (m, p) => sendCdp(m, p), targetId: tid, trackedUrl: URL0, origin: ORIGIN,
-        target: ref ? '@e2' : '#pw', refEntry: ref ? { backendNodeId: 702 } : null, slot: 'current', value: SECRET, secret: true, focusPin: pin, ...(guard ? { guardBeforeInsert: guard } : {}), ...(now ? { pinNow: now } : {}) });
+        target: target || (ref ? '@e2' : '#pw'), refEntry: ref ? { backendNodeId: 702 } : null, slot, value, secret: true, focusPin: pin, ...(guard ? { guardBeforeInsert: guard } : {}), ...(now ? { pinNow: now } : {}) });
     } catch (e) { threw = String(e && e.message); }
     // r7375 (2): a SECOND fill on the same tab, the same kernel (its standing pin, if any)
     let res2 = null, threw2 = null;
@@ -245,6 +245,32 @@ console.log('§6c the page took the insert\'s data in its beforeinput, then the 
   const red = await run(lfMutant('      try { saw = await evalInWorld(send, ctxId, WITNESS_SAW_EXPR); } catch { saw = null; }', '      saw = false;', 'witness-unread'));
   ok(red.res && red.res.ok === false && /focus moved away from the target element before anything landed — nothing was typed/.test(red.res.error || '') && red.dom.pw === '',
     'RED control: the witness unread on the pin\'s focus_moved — «nothing was typed» while the page held the value, and the value wiped (the leg above bites)', red.res && { error: red.res.error, pw: red.dom.pw });
+}
+
+// ═══ §6d THE MEASURED SHAPE: the page took the data AND MOVED THE FOCUS off the target (B-33da, 主开发 r8470) ═══════
+console.log('§6d the page took the insert\'s data and moved the focus away: a single field ends cautious (never «filled»); the six-box group is judged «filled»');
+{
+  // (1) ONE field: the page writes what it took into the pinned field and moves the focus to another — the witness saw input, so the truth
+  // after the insert: the field is not the focused one, so the verified refusal (wiped, its receipt) or «typed, not confirmed» — never «filled»
+  const one = async (mod) => scene({ mode: { insertTakenThenMoved: { focusTo: 'user' } }, mod });
+  const o1 = await one();
+  ok(o1.res && o1.res.ok === false && (o1.res.code === 'login_fill_unconfirmed' || (o1.res.code === 'login_form_changed' && o1.res.wipedVerified === true)) && !/nothing was typed/.test(o1.res.error || ''),
+    'ONE field, the focus moved off it after the page took the data: the verified refusal with its receipt or «typed, not confirmed» — never «filled», never «nothing was typed»', o1.res && { ok: o1.res.ok, code: o1.res.code, wipedVerified: o1.res.wipedVerified, error: o1.res.error });
+  const r1 = await one(lfMutant('      try { saw = await evalInWorld(send, ctxId, WITNESS_SAW_EXPR); } catch { saw = null; }', '      saw = false;', 'witness-unread-one'));
+  ok(r1.res && r1.res.ok === false && /before anything landed — nothing was typed/.test(r1.res.error || '') && !r1.res.wipedVerified,
+    'RED control: the witness unread — «nothing was typed» and no receipt, while the page held the value (the leg above bites)', r1.res && { code: r1.res.code, error: r1.res.error });
+  // (2) THE SIX-BOX GROUP (row 2368's page): six boxes of one character in one form, the first with the one-time-code hint; the page spreads
+  // the code from the pinned first box and moves the focus to the sixth — the group's judge after the event: «filled», the boxes hold it
+  const CODE6 = '482913';
+  const BOXES = Array.from({ length: 6 }, (_, i) => ({ id: `b${i}`, tag: 'input', type: 'tel', name: `Digit ${i + 1}`, maxLength: 1, form: true, ...(i === 0 ? { autocomplete: 'one-time-code' } : {}), backendNodeId: 801 + i }));
+  const six = async (mod) => scene({ mode: { insertTakenThenMoved: { spread: true, focusTo: 'b5' } }, mod, elements: BOXES, target: '#b0', slot: 'otp', value: CODE6 });
+  const boxesOf = (o) => BOXES.map((b) => o.dom[b.id] || '').join('');
+  const o2 = await six();
+  ok(o2.res && o2.res.ok === true && boxesOf(o2) === CODE6 && insertsOf(o2) === 1 && o2.held === null,
+    'THE SIX-BOX GROUP: the page spread the code from the pinned first box and moved the focus to the sixth — the group judged after the event: «filled», the boxes hold the code, ONE insert, the pin let go', { res: o2.res && { ok: o2.res.ok, code: o2.res.code, why: o2.res.why }, boxes: boxesOf(o2) });
+  const r2 = await six(lfMutant('      try { saw = await evalInWorld(send, ctxId, WITNESS_SAW_EXPR); } catch { saw = null; }', '      saw = false;', 'witness-unread-six'));
+  ok(r2.res && r2.res.ok === false && /nothing was typed/.test(r2.res.error || '') && boxesOf(r2) === '',
+    'RED control: the witness unread — the six boxes wiped and «nothing was typed» while the page had the code (row 2368 as it read) (the leg above bites)', r2.res && { error: r2.res.error, boxes: boxesOf(r2) });
 }
 
 // ═══ §6b A PIN THIS HUB MAY HAVE LEFT STANDING (r7375 (2)) ════════════════
