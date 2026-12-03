@@ -354,8 +354,10 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   const AFTER_AT = 'function startTokenOf(pid, io, own) {';
   const flipAfter = (src) => anchored(src, AFTER_AT, "let __afterReads = 0;   // THE STAND-IN (r8124 (2)): the FIRST birth read of VS_FLIP_PID is the real one, every later one answers «unread»\nfunction startTokenOf(pid, io, own) { if (String(pid) === String(process.env.VS_FLIP_PID || '-') && __afterReads++ >= 1) return { token: '', unread: true }; return __startTokenOfReal(pid, io, own); }\nfunction __startTokenOfReal(pid, io, own) {", 'the stand-in reader (r8124 (2))');
   const TIP_FORM = [   // the keeper as it stood at 6f73678a7: the stop without the withheld child, the run's three-second leg without its stand
-    ["    let withheld = false;\n    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } else if (role === 'child' && pidAlive(m.childPid)) withheld = true; }\n",
-      "    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } }\n"],   // stale-pins: kept (the tip's stop, planted back)
+    // (the stop's first signal line is planted back by its two withheld parts only: the kill law's ratchet counts every spelled signal
+    // call in a suite's text, a planted one too)
+    ["    let withheld = false;\n", ''],
+    [" else if (role === 'child' && pidAlive(m.childPid)) withheld = true; }\n", " }\n"],   // stale-pins: kept (the tip's stop, planted back)
     ["        else if (standing && role === 'child') withheld = true;\n", ''],
     ["      if (withheld) { log('pid ' + m.childPid + ' (the child) still stands and was not signalled — not stopped, nothing written as ended'); console.log('not stopped'); process.exit(0); }\n", ''],
     ["        else if (standing) {\n          // 主开发 r8124 (2)", "        else if (false) {\n          // 主开发 r8124 (2)"],
