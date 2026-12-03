@@ -157,8 +157,15 @@ function refsFresh({ slot = null, tabId = '', refs = null, navSeq = 0 } = {}) {
   return !!(slot && !slot.unknown && slot.tid && slot.tid === tabId && refs && refs.seq === slot.seq && (refs.navSeq ?? 0) === (navSeq || 0));
 }
 
+/** A PENDING snapshot's refs, read AS THEY STAND (r8478 (1): the cover read never writes the fill's record — no adoption): the slot names no
+ *  tab yet, no tab mover came since its note (its epoch, before and after the read's own tab look), and THIS tab was in its scope at the
+ *  note and has not navigated since (`navSeqAtNote`, the slot's own count for this tab) */
+function pendingFresh({ slot = null, epoch0 = null, epoch1 = null, navSeqAtNote = null, navSeq = 0 } = {}) {
+  return !!(slot && !slot.unknown && !slot.tid && Number.isInteger(slot.epoch) && slot.epoch === epoch0 && epoch0 === epoch1 && Number.isInteger(navSeqAtNote) && navSeqAtNote >= 0 && navSeqAtNote === (navSeq || 0));
+}
+
 module.exports = {
   PRESS_GUARDED, PRESS_UNMEASURED, guardOf, NOT_JUDGED_WHYS, STATES,
-  coverVerdict, COVER_WALK_FN, placeInTop, centreInView, refsFresh,
+  coverVerdict, COVER_WALK_FN, placeInTop, centreInView, refsFresh, pendingFresh,
   COVER_WORD, coverText, STEP_WORDS, stepWord, coverRecord,
 };

@@ -86,6 +86,13 @@ console.log('— ② the place of a frame\'s target in the top page (probe ⑪, 
   const Rf = mutantCopies('browser-cover-fresh', REPO).load('src/browser-cover.js', anchored(srcF, " && (refs.navSeq ?? 0) === (navSeq || 0));", ');', 'the guard without the navigation'), 'refs-no-nav');
   ok(fresh && !navd && !other && !older && !moved && !pending && Rf.refsFresh({ slot, tabId: 'T1', refs, navSeq: 3 }) === true,
     '② r8201 (7): THE REF ROAD\'s GUARD — a ref is read only from the newest snapshot of THIS tab, not navigated since (another tab, an older snapshot, a tab mover, a navigation: never read). RED: the guard without its navigation check reads a navigated page\'s ref', { fresh, navd, other, older, moved, pending });
+  // r8478 (1): a PENDING slot's refs are read AS THEY STAND (no adoption) — only when no tab mover came since its note (its epoch, the same
+  // before and after the read's own tab look), and this tab was in its scope at the note and has not navigated since
+  const pend = { unknown: false, tid: null, epoch: 7 };
+  const pf = (o) => CV.pendingFresh({ slot: pend, epoch0: 7, epoch1: 7, navSeqAtNote: 3, navSeq: 3, ...o });
+  const pt = { ok: pf({}), navigated: pf({ navSeq: 4 }), moverBefore: pf({ epoch0: 8, epoch1: 8 }), moverDuring: pf({ epoch1: 8 }), notInScope: pf({ navSeqAtNote: null }), navAtVerb: pf({ navSeqAtNote: -1 }), unknown: pf({ slot: { ...pend, unknown: true } }), adopted: pf({ slot: { ...pend, tid: 'T1' } }) };
+  ok(pt.ok && !pt.navigated && !pt.moverBefore && !pt.moverDuring && !pt.notInScope && !pt.navAtVerb && !pt.unknown && !pt.adopted,
+    '② r8478 (1): a PENDING snapshot is read as it stands only while it is this tab\'s at its present navigation and no tab mover came since its note — never after a navigation, a mover (before or during the read), out of its scope, an unknown slot, or once adopted (then the adopted road reads it)', pt);
   const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
   ok(dsrc.includes("if (!CV.refsFresh({ slot: s, tabId: e.targetId, refs, navSeq: e.navSeq })) return out({});"), '② …and coverAt stands on that one guard (pinned)');
 }

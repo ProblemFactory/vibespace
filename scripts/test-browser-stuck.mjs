@@ -1834,8 +1834,12 @@ try {
       const slot = dialogs.snapshotSlotOf({ profileId: EPH, browserKey: KEY, ephemeral: true });
       const cR = clicks();
       const pr = await runCli(['click', '@e1']);
+      // r8478 (1): THE COVER READ NEVER WRITES THE FILL's RECORD — the slot after the press is EXACTLY the slot before it (still pending:
+      // a fill that comes next adopts it by its own road, as on the release). At 44e7a9101 the read adopted it (the slot then named T1)
+      const slotAfter = dialogs.snapshotSlotOf({ profileId: EPH, browserKey: KEY, ephemeral: true });
+      ok(JSON.stringify(slotAfter) === JSON.stringify(slot) && slotAfter.tid === null, '③v r8478 (1): the cover read leaves the snapshot slot EXACTLY as it was — still pending, its seq, epoch and refs unchanged: the fill that comes next adopts it by its own road, as on the release (the read of 44e7a9101 adopted it, a write to the state the fill aims by)', { before: slot && { seq: slot.seq, tid: slot.tid, epoch: slot.epoch }, after: slotAfter && { seq: slotAfter.seq, tid: slotAfter.tid, epoch: slotAfter.epoch } });
       ok(sn.code === 0 && !!slot && slot.tid === null && Array.isArray(slot.specs) && slot.specs.length === 1 && pr.code === 1 && /\[target_covered\]/.test(pr.err) && clicks() === cR && ch.coverCalls.includes('Accessibility.queryAXTree'),
-        '③v r8472: a press by a SNAPSHOT REF on the real road — the slot PENDING at the press (no tab named by the audit: row 2369\'s premise), the hub reads the driver\'s own current tab, adopts the snapshot there, resolves the ref by the AX query and refuses the covered press BY NAME', { snap: sn.code, slot: slot && { tid: slot.tid, specs: (slot.specs || []).length }, press: pr.code, err: pr.err.slice(-200), clicks: clicks() - cR });
+        '③v r8472: a press by a SNAPSHOT REF on the real road — the slot PENDING at the press (no tab named by the audit: row 2369\'s premise), the hub reads its tab, reads the pending refs AS THEY STAND (r8478), resolves the ref by the AX query and refuses the covered press BY NAME', { snap: sn.code, slot: slot && { tid: slot.tid, specs: (slot.specs || []).length }, press: pr.code, err: pr.err.slice(-200), clicks: clicks() - cR });
       setPlan({ click: { out: '✓ Done' } });
       ch.cover = covered;
     }

@@ -2001,22 +2001,31 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const out = (facts) => {
       const rec = CV.coverRecord(CV.coverVerdict(facts), now() - t0);
       // the journal says the read in CLOSED words only (r7995 (4)): its state, its reason or the cover's role, its time — the cost's measure
-      if (rec) log.log?.(`[browser-cover] ${parentKey(t && t.browserKey) || '-'}: ${rec.state}${rec.role ? ' by ' + rec.role : ''}${rec.why ? ' (' + rec.why + ')' : ''} — read in ${rec.ms} ms`);
+      if (rec) log.log?.(`[browser-cover] ${parentKey(t && t.browserKey) || '-'}: ${rec.state}${rec.role ? ' by ' + rec.role : ''}${rec.why ? ' (' + rec.why + ')' : ''} — read in ${rec.ms} ms${tabBy ? ` (the tab by ${tabBy === 'driver' ? 'the driver\'s own list' : 'the hub\'s own record'})` : ''}`);
       return rec && rec.state === 'covered' ? { ...rec, text: CV.coverText(rec.role) } : rec; // the refusal's own sentence rides the answer (the CLI loads no rules file for it)
     };
     const verb = String((argv && argv[0]) || ''), word = String((argv && argv[1]) || '');
+    let tabBy = null; // r8478 (2): which road named the tab — the journal says it beside the read's time (the cost, both numbers)
     if (CV.guardOf(verb) === 'unmeasured') return CV.coverRecord({ state: 'not_judged', why: 'unmeasured_verb' }, 0); // check / uncheck: said, not judged, until measured
     if (CV.guardOf(verb) !== 'guarded' || !word) return null;
     const pid = String((t && t.profileId) || '');
     const w = watches.get(pid);
     if (!w || w.state !== 'open') return out({ notWatched: true });
-    // r8472 (row 2369): the read takes the FILL's own road — the driver's OWN current tab (the session's `tab list`, the row marked
-    // active), read between two looks at the tab epoch; the newest snapshot is then adopted onto THAT tab (snapshotForFill). On the real
-    // road a snapshot's audit files its refs PENDING (no tab named), so a read that waited for an adopted slot was unresolved on every press
+    // r8472 / r8478 (row 2369): THE TAB — the hub's own record first (the watch's trusted tab: its only tab, or its last ack with no mover
+    // after it); only where it is absent, the driver's OWN current tab (currentTabFor: the session's `tab list`), within the read's bound
+    // (past it: not judged, the press runs as today). Read between two looks at the tab epoch
     const ep0 = tabEpochOf(pid, t.browserKey).seq;
-    const cur = await currentTabFor(w, t).catch(() => null);
+    let tid = rememberedTabOf(t);
+    if (tid) tabBy = 'record';
+    else {
+      const left = boundMs - (now() - t0);
+      const cur = left > 0 ? await Promise.race([currentTabFor(w, t).catch(() => null), new Promise((r) => { const tm = setTimeout(() => r('late'), left); if (tm.unref) tm.unref(); })]) : 'late';
+      tabBy = 'driver';
+      if (cur === 'late') return out({ timedOut: true });
+      tid = cur && cur.ok && cur.targetId ? String(cur.targetId) : null;
+    }
     const ep1 = tabEpochOf(pid, t.browserKey).seq;
-    const e = cur && cur.ok && cur.targetId ? w.targets.get(String(cur.targetId)) || null : null;
+    const e = tid ? w.targets.get(tid) || null : null;
     const fm = frameScoped.get(parentKey(t.browserKey));
     if (fm && (!fm.tid || !e || (fm.tid === e.targetId && fm.navSeq === (e.navSeq || 0)))) return out({ frameContext: true });
     if (fm) frameScoped.delete(parentKey(t.browserKey)); // the tab navigated (or another is the conversation's): the frame scope ended
@@ -2024,13 +2033,19 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     let entry = null, selector = null;
     if (/^@?e\d+$/.test(word)) {
       const key = word.startsWith('@') ? word : '@' + word;
-      const sv = ep0 === ep1 ? snapshotForFill(w, t, e, { ep0, ep1 }) : { ok: false };
+      // r8478 (1): the cover read NEVER writes the fill's record — an ADOPTED snapshot is read from the tab; a PENDING one (the real road:
+      // the audit names no tab) is read AS IT STANDS from the slot, resolved in the read's own scratch; the slot is left exactly as it was
       const s = snapSlots.get(slotKeyOf(pid, t.browserKey));
-      const refs = sv && sv.ok ? (sv.refs || e.snapshotRefs) : null;
-      if (!CV.refsFresh({ slot: s, tabId: e.targetId, refs, navSeq: e.navSeq })) return out({}); // the newest snapshot of THIS tab, not navigated since
-      entry = (refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null;
-      if (!entry && refs.specs && refs.specs.has(key)) {
-        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl, targetId: e.targetId, parsedRef: refs.specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
+      let refs = null, specs = null;
+      if (s && s.tid) {
+        refs = e.snapshotRefs;
+        if (!CV.refsFresh({ slot: s, tabId: e.targetId, refs, navSeq: e.navSeq })) return out({}); // the newest snapshot of THIS tab, not navigated since
+        specs = refs.specs || null;
+      } else if (CV.pendingFresh({ slot: s, epoch0: ep0, epoch1: ep1, navSeqAtNote: s && s.navSeqs && s.navSeqs.has(e.targetId) ? s.navSeqs.get(e.targetId) : null, navSeq: e.navSeq })) specs = s.specs;
+      else return out({});
+      entry = refs ? ((refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null) : null;
+      if (!entry && specs && specs.has(key)) {
+        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
         entry = rr && rr.ok && rr.entry ? rr.entry : null;
       }
       if (!entry) return out({ timedOut: now() - t0 > boundMs });
