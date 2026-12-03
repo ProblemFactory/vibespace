@@ -10,10 +10,11 @@
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
 import { btn, el } from './channel-chrome.js';
+import { stampAt, clockOf } from './page-time.js';   // the ONE formatter of a time a person reads
 
 const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
-const at = (ms) => (Number.isFinite(ms) ? new Date(ms).toLocaleString() : '');
-const clock = (ms) => (Number.isFinite(ms) ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
+const clock = (ms) => (Number.isFinite(ms) ? clockOf(ms) : '');
 
 /** the words of one row's request count (U3 feeds it): «12 of 60 requests this minute» / «at its limit until 14:05» / none */
 function requestWords(r) {
@@ -87,7 +88,7 @@ export function openFrontendsDialog() {
     const rows = r && Array.isArray(r.frontends) ? r.frontends : [];
     for (const f of rows) list.appendChild(drawRow(f, refresh));
     if (!rows.length) list.appendChild(el('div', 'bnew-hint', t('No frontend is paired.')));
-    if (r && r.on === false) list.appendChild(el('div', 'bnew-hint frontends-off', t('Pairing is off: turn on «Paired frontends» in Settings to add one.')));
+    if (r && r.on === false) list.appendChild(el('div', 'bnew-hint frontends-off', t('Pairing is off, so no word can be made.')));
   }
   try { ss?.init?.('frontends').then(() => ss?.on?.('frontends', '*', onAny)).catch(() => {}); } catch { /* the list reads by itself */ }
   refresh();

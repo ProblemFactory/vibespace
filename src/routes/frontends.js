@@ -37,7 +37,7 @@ function register(app, { store, serverSetting = () => undefined } = {}) {
 
   app.get('/api/frontends', (req, res) => { if (!owner(req, res)) return; res.json({ on: on(), ...store.list() }); });
   app.post('/api/frontends/word', act(() => (on() ? { ...store.mintWord(), address: address() } : { ok: false, code: 'frontends_off', error: 'Paired frontends are off — turn on «Paired frontends» in Settings first' })));
-  app.post('/api/frontends/:id/rename', act((req) => store.rename(req.params.id, body(req).name)));
+  app.post('/api/frontends/:id/rename', act((req) => store.setName(req.params.id, body(req).name)));
   app.post('/api/frontends/:id/limit', act((req) => store.setLimit(req.params.id, body(req).perMinute)));
   app.post('/api/frontends/:id/revoke', act((req) => store.revoke(req.params.id)));
   app.post('/api/frontends/:id/forget', act((req) => store.forget(req.params.id)));

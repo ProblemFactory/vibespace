@@ -167,6 +167,7 @@ export const OPENERS = {
   // dialogs — one call, the data the seeded hub holds or plain words
   'dialog:account-models-dialog': { open: `M['account-models'].openAccountModelsDialog({ accountId: FX.A, name: 'Work Max' })`, mods: ['src/lib/account-models.js'] },
   'dialog:peer-link-add': { open: `const h = document.createElement('div'); document.body.appendChild(h); M['browser-peer-links'].mountLinkedVibeSpaces(h); h.querySelector('.peer-links-add').click()`, mods: ['src/lib/browser-peer-links.js'] },   // row B-98ea lane B: the paste dialog, from the «Linked VibeSpaces» rows (no link is needed to open it)
+  'dialog:frontends-dialog': { open: `M['frontends-dialog'].openFrontendsDialog()`, mods: ['src/lib/frontends-dialog.js'] },   // row B-3dc8 P2 U2a: «Paired frontends…», the Settings row frontends.pairing's door (no frontend is needed to open it)
   'dialog:browser-new-profile:openNewProfileDialog': { open: `M['browser-new-profile'].openNewProfileDialog(app, {})`, mods: ['src/lib/browser-new-profile.js'] },
   'dialog:resume-stopped-dialog': { open: `M['bulk-resume'].openResumeStoppedDialog(app, {})`, mods: ['src/lib/bulk-resume.js'] },
   'dialog:chan-group-new-dialog': { open: `M['channel-group-dialogs'].showGroupMembersDialog(app, {})`, mods: ['src/lib/channel-group-dialogs.js'] },

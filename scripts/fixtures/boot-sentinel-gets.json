@@ -231,6 +231,7 @@
   "/api/file/transfer-status",
   "/api/files",
   "/api/fonts",
+  "/api/frontends",
   "/api/home",
   "/api/home-folders",
   "/api/hosts",

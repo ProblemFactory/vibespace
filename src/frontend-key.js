@@ -189,7 +189,7 @@ function rateVerdict(stamps, nowMs, limitPerMinute) {
 /** A FRONTEND's NAME as it calls itself: control and direction characters folded, spaces run together, at most 40 code points;
  *  nothing left → null (the page then says «a frontend with no name») */
 function frontendNameOf(s) {
-  const t = String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
   return t ? Array.from(t).slice(0, NAME_MAX).join('') : null;
 }
 

@@ -64,7 +64,7 @@ console.log('— ② the store-read law: held');
   const D = dirOf('s2'); fs.mkdirSync(path.join(D, 'frontends.json'));
   const W = fakeWriter();
   const st = FS.create({ dataDir: D, wss: fakeWss(), writer: W, now: () => T0, log: quiet });
-  const acts = [st.mintWord(), await st.rename('fe-0123456789ab', 'x'), await st.setLimit('fe-0123456789ab', 5), await st.revoke('fe-0123456789ab'), await st.forget('fe-0123456789ab')];
+  const acts = [st.mintWord(), await st.setName('fe-0123456789ab', 'x'), await st.setLimit('fe-0123456789ab', 5), await st.revoke('fe-0123456789ab'), await st.forget('fe-0123456789ab')];
   ok(st.health().readable === false && typeof st.list().unread === 'string' && acts.every((a) => !a.ok && a.code === 'store_unreadable') && W.calls.length === 0,
     '② a store that cannot be read is HELD: the list says so in the hold\'s own words; a word, a rename, a limit, a revoke and a forget each refused store_unreadable; nothing handed to the writer', acts.map((a) => a.code));
 }
@@ -93,7 +93,7 @@ console.log('— ④ rename, limit, revoke, forget');
   const W = fakeWriter(), wss = fakeWss(), told = [];
   const st = FS.create({ dataDir: D, wss, writer: W, now: () => T0, log: quiet });
   st.onRevoke.push((id, gen) => told.push([id, gen]));
-  const rn = await st.rename('fe-0123456789ab', '  Phone\u0007  app '), rb = await st.rename('fe-0123456789ab', ' ​ '), ln = await st.setLimit('fe-0123456789ab', 120), lb = await st.setLimit('fe-0123456789ab', 0), lb2 = await st.setLimit('fe-0123456789ab', 1.5);
+  const rn = await st.setName('fe-0123456789ab', '  Phone\u0007  app '), rb = await st.setName('fe-0123456789ab', ' ​ '), ln = await st.setLimit('fe-0123456789ab', 120), lb = await st.setLimit('fe-0123456789ab', 0), lb2 = await st.setLimit('fe-0123456789ab', 1.5);
   st.admit('fe-0123456789ab', T0); st.admit('fe-0123456789ab', T0 + 1000);
   const fp = await st.forget('fe-0123456789ab');
   const rv = await st.revoke('fe-0123456789ab');

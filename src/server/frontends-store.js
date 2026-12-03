@@ -120,7 +120,7 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
     },
     /** how many words are live (the pair door's «shut» reads it: no live word ⇒ one fixed answer, nothing read) */
     liveWords: () => { sweepWords(); return words.size; },
-    rename(id, name) {
+    setName(id, name) {
       if (unread()) return Promise.resolve(heldRefusal());
       const row = rows.get(String(id));
       if (!row) return Promise.resolve({ ok: false, code: 'no_such_frontend', error: 'no frontend by that id' });

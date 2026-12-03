@@ -67,7 +67,7 @@ console.log('— ③ the request line');
     ['GET', '/api/frontend/v1/hello', '{"ok":false,"why":"method"}'],
     ['post', '/api/frontend/v1/hello', '{"ok":false,"why":"method"}'],
     ['POST', '/api/frontend/v1/hello?x=1', '{"ok":false,"why":"query"}'],
-    ['POST', '/api/frontend/v1/he%6Clo', '{"ok":false,"why":"escape"}'],
+    ['POST', '/api/frontend/v1/foryou%2Elist', '{"ok":false,"why":"escape"}'],
     ['POST', '/api/frontend//v1/hello', '{"ok":false,"why":"slash"}'],
     ['POST', '/api/frontend/v1/hello/', '{"ok":false,"why":"slash"}'],
     ['POST', '/api/frontend/v1/pair', '{"ok":false,"why":"verb"}'],

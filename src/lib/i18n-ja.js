@@ -1375,10 +1375,11 @@ export default {
   "Add a frontend": "フロントエンドを追加",   // row B-3dc8 P2 U2a: paired frontends
   "The paired frontends could not be read: {why}": "ペアリング済みのフロントエンドを読み込めません：{why}",   // row B-3dc8 P2 U2a: paired frontends
   "No frontend is paired.": "ペアリング済みのフロントエンドはありません。",   // row B-3dc8 P2 U2a: paired frontends
-  "Pairing is off: turn on «Paired frontends» in Settings to add one.": "ペアリングはオフです：追加するには設定で「ペアリング済みのフロントエンド」をオンにしてください。",   // row B-3dc8 P2 U2a: paired frontends
+  "Pairing is off, so no word can be made.": "ペアリングはオフのため、単語を作れません。",   // row B-3dc8 P2 U2a: paired frontends
   "Paired frontends…": "ペアリング済みのフロントエンド…",   // row B-3dc8 P2 U2a: paired frontends
   "Paired frontends (an app or a page of your own on another address)": "ペアリング済みのフロントエンド（別のアドレスにあるあなた自身のアプリやページ）",   // row B-3dc8 P2 U2a: paired frontends
-  "ON: you may add a frontend of your own — an app, a command-line tool or a web page on another address — by a one-time word, and pin its key on the hub's own card page; a pinned frontend reads your For-you list. OFF (the default): no word is made and nothing can pair; a frontend already pinned keeps reading until you revoke it.": "オン：一度きりの単語で、別のアドレスにあるあなた自身のフロントエンド（アプリ、コマンドラインツール、Webページ）を追加し、ハブ自身のカードページでその鍵を固定できます。固定されたフロントエンドは「あなた宛て」リストを読めます。オフ（既定）：単語は作られず、ペアリングもできません。固定済みのフロントエンドは取り消すまで読み続けます。",   // row B-3dc8 P2 U2a: paired frontends
+  "ON: you may pair a frontend of your own (an app, a command-line tool or a web page on another address) by a one-time word. OFF (the default): no word is made; a frontend already pinned keeps reading until you revoke it.": "オン：一度きりの単語で、あなた自身のフロントエンド（別のアドレスにあるアプリ、コマンドラインツール、Webページ）をペアリングできます。オフ（既定）：単語は作られません。固定済みのフロントエンドは取り消すまで読み続けます。",   // row B-3dc8 P2 U2a: paired frontends
+  "You pin each frontend's key on the hub's own card page after comparing its key words; a pinned frontend reads your For-you list.": "ハブ自身のカードページで鍵の単語を照合してから、各フロントエンドの鍵を固定します。固定されたフロントエンドは「あなた宛て」リストを読めます。",   // row B-3dc8 P2 U2a: paired frontends
   "your paired frontends": "ペアリング済みのフロントエンド",   // row B-3dc8 P2 U2a: paired frontends
   "Rename Session": "セッション名を変更",
   "Rename Task Group": "タスクグループ名を変更",
