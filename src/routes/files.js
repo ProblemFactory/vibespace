@@ -748,6 +748,14 @@ function noteChatUploads(req, files) {
 // hub refuses a name that stands (an old tab, the retry road, a direct call) at the first such file — `upload_target_stands`, its
 // name; the files before it LANDED and say so (`landed`, B-422c) — never replaced. A test, then the write on another machine (its
 // window); on this machine the worker's copy takes a FILE's name by link(2) (no window)
+// B-e0c3 (主开发 r8078, its ELEVENTH condition): AFTER AN UNKNOWN OUTCOME NOTHING IS PLACED TWICE ON A CONVERSATION's KEPT FOLDER. The
+// page sends a mark with its first try (`uploadMark`, 128 bits); what the kept road placed under it is remembered here (KEPT_MARKS:
+// at most 500 marks, 24 h); the page's re-send first asks it (POST /api/upload/landed) and says those files «there»; a re-send that
+// did not ask meets the same fact at the place (the belt): the file placed under its mark is answered as placed, never numbered again
+const KEPT_MARKS = new Map(), MARK_RE = /^[0-9a-f-]{16,64}$/i, MARKS_MAX = 500, MARK_AGE_MS = 24 * 3600 * 1000;
+const markOf = (req) => { const m = String((req.body && req.body.uploadMark) || ''); return MARK_RE.test(m) ? m : ''; };
+const keptUnder = (mark, name, size) => { const e = mark ? KEPT_MARKS.get(mark) : null; if (!e || Date.now() - e.at > MARK_AGE_MS) return null; const f = e.files.get(name); return f && f.size === size ? f : null; };
+const noteKept = (mark, name, f) => { if (!mark) return; let e = KEPT_MARKS.get(mark); if (!e) { e = { at: Date.now(), files: new Map() }; KEPT_MARKS.set(mark, e); while (KEPT_MARKS.size > MARKS_MAX) KEPT_MARKS.delete(KEPT_MARKS.keys().next().value); } e.files.set(name, f); };
 const UPLOAD_STANDS = 'upload_target_stands';
 const uploadStands = (name) => Object.assign(new Error(`«${name}» already stands there: not uploaded — upload it again to be asked whether to replace it`), { status: 409, pullBody: { error: `«${name}» already stands there: not uploaded — upload it again to be asked whether to replace it`, code: UPLOAD_STANDS, params: { name } } });
 // every top the upload would place is asked about (its read: a name the check skipped is refused by the guard, and «upload it again» loops)
@@ -816,11 +824,14 @@ const uploadPlace = async (req, res) => {   // B-e0c3: named — the resume's fi
         const file = req.files[i];
         const name = rename(names[i]);
         const dest = dir + name;
+        const was = keptFrom ? keptUnder(markOf(req), names[i], file.size) : null;   // B-e0c3 (11): placed under this upload's mark already
+        if (was) { await fs.promises.unlink(file.path).catch(() => {}); results.push({ ...was }); continue; }
         if (standing[i] || (!keptFrom && !overwrite && placedHere.has(dest))) throw uploadStands(name);   // B-1db4: never replaced without the word (a test, then the writes: that machine's window; one name twice in a batch: the second refused, as this machine's copy refuses it)
         placedHere.add(dest);
         await R.fs.write(R.host, dest, await fs.promises.readFile(file.path));
         await fs.promises.unlink(file.path).catch(() => {});
         results.push({ name, path: dest, size: file.size });
+        if (keptFrom) noteKept(markOf(req), names[i], results[results.length - 1]);
       }
       note(results);
       return res.json({ success: true, files: results, ...(keptFrom ? { keptWithConversation: true, keptFrom, dir: destDir } : {}) });
@@ -870,9 +881,12 @@ const uploadPlace = async (req, res) => {   // B-e0c3: named — the resume's fi
         await sfs(req).call('mkdir', { path: path.dirname(dest) });
       }
       if (keptFrom) {   // road a: into the conversation's own folder as a temp file LINKED to a free name — never overwriting
+        const was = keptUnder(markOf(req), names[i], file.size);   // B-e0c3 (11): placed under this upload's mark already ⇒ that file, never a second
+        if (was && await sfs(req).call('exists', { path: was.path }).catch(() => false)) { await fs.promises.unlink(file.path).catch(() => { }); results.push({ ...was }); continue; }
         const got = await CA.placeFile(file.path, destRoot, name);
         await fs.promises.unlink(file.path).catch(() => { });
         results.push({ name: got, path: path.join(destRoot, got), size: file.size });
+        noteKept(markOf(req), names[i], results[results.length - 1]);
         continue;
       }
       try { await sfs(req).call('copy', { src: file.path, dest, overwrite }); }   // B-1db4: replaced only with the person's word
@@ -890,6 +904,11 @@ const uploadPlace = async (req, res) => {   // B-e0c3: named — the resume's fi
   }
 };
 router.post('/api/upload', countWire, uploadFiles, uploadPlace);
+// B-e0c3 (11): what the kept road placed under this upload's mark (the page's re-send asks before it sends again)
+router.post('/api/upload/landed', (req, res) => {
+  const e = KEPT_MARKS.get(markOf(req));
+  res.json({ landed: e && Date.now() - e.at <= MARK_AGE_MS ? [...e.files.entries()].map(([name, f]) => ({ name, path: f.path, size: f.size })) : [] });
+});
 
 // B-e0c3 (主开发 r8015 / r8019, lane bl-scratch — the owner's ask): AN UPLOAD THAT SURVIVES A BREAK. A file of one piece or more goes
 // up in pieces the hub counts (src/server/upload-resume.js: the store and its laws); the page goes on from what is held after a break,
@@ -928,7 +947,7 @@ router.post('/api/upload/resume/finish', async (req, res) => {
   const r = f.rec, word = r.overwrite || String((req.body || {}).overwrite || '') === '1';   // r8019 (3): the person's word may come now
   // the upload's own road, handed the RECORD's destination and the staged whole as its one file (a request of its own over this one)
   const inner = Object.create(req), own = (k, value) => Object.defineProperty(inner, k, { value, writable: true, enumerable: true, configurable: true });
-  own('body', { destDir: r.destDir, sessionId: r.sessionId, uploadDirSet: r.uploadDirSet ? '1' : '', preservePaths: r.preservePaths ? '1' : '', overwrite: word ? '1' : '', fileNames: JSON.stringify([r.name]) });
+  own('body', { destDir: r.destDir, sessionId: r.sessionId, uploadDirSet: r.uploadDirSet ? '1' : '', preservePaths: r.preservePaths ? '1' : '', overwrite: word ? '1' : '', fileNames: JSON.stringify([r.name]), uploadMark: r.mark || '' });
   own('query', r.host ? { host: r.host } : {});
   own('files', [{ path: f.link, size: f.size, originalname: r.name }]);
   const out = { code: 200, body: null }, fake = { status(c) { out.code = c; return fake; }, json(o) { out.body = o; return fake; } };

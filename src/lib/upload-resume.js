@@ -45,7 +45,7 @@ export async function sendResumable(file, o, deps) {
     for (;;) {
       stop();
       let r;
-      try { r = await deps.call('POST', `/api/upload/resume/start${host ? `?host=${encodeURIComponent(host)}` : ''}`, { json: { destDir, name, size, mtime: Number(file.lastModified) || 0, sessionId, uploadDirSet, preservePaths, overwrite }, signal }); }
+      try { r = await deps.call('POST', `/api/upload/resume/start${host ? `?host=${encodeURIComponent(host)}` : ''}`, { json: { destDir, name, size, mtime: Number(file.lastModified) || 0, sessionId, uploadDirSet, preservePaths, overwrite, mark: o.mark || '' }, signal }); }
       catch (e) { if (noAnswer(e)) { await pausedAt(0); continue; } throw e; }
       const d = await read(r);
       if (r.ok) { st = d; break; }
@@ -149,6 +149,14 @@ export async function askBound(params) {
 /** r8019 (3): a name made while the file went up — asked THEN, in the paste's own words; the reply finishes it */
 export async function askStands(name) {
   return !!(await showConfirmDialog({ title: t('Overwrite?'), message: t('{names} already exist here. Overwrite existing item(s)?', { names: name }), confirmText: t('Overwrite'), danger: true }));
+}
+
+/** B-e0c3 (r8078 (11)): this upload's MARK (128 bits, sent with its first try) and what the hub placed under it → Map(name → {path, size}) */
+export const uploadMark = () => (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function' ? globalThis.crypto.randomUUID() : Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''));
+export async function askLanded(mark, host = '') {
+  const r = await xhrCall('POST', `/api/upload/landed${host ? `?host=${encodeURIComponent(host)}` : ''}`, { json: { uploadMark: mark } });
+  let d = {}; try { d = await r.json(); } catch { d = {}; }
+  return new Map((Array.isArray(d.landed) ? d.landed : []).map((f) => [f.name, f]));
 }
 
 /** the road the callers hand uploadFilesBatched (`resume`): its threshold, the piece (a batch's chunk bound), its sender */

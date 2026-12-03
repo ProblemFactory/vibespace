@@ -1,7 +1,7 @@
 import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, placeToastsSoon, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
 import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, pause as pauseUpload, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
-import { resumeRoad } from './upload-resume.js';   // B-e0c3: a file of one piece or more goes on after a break
+import { resumeRoad, uploadMark, askLanded } from './upload-resume.js';   // B-e0c3: a file of one piece or more goes on after a break; nothing placed twice
 // 主开发 r8078 (A) / r8090: NOTHING IS DRAWN OVER A SENTENCE A PERSON MUST READ. The app's toast stack already stands clear of a composer
 // by the tree's own placement (src/lib/utils.js: toastSpot on the phone tier, above the highest composer; toastDeskSpot on the
 // desktop, only where they meet); the upload's line box above the composer is named in both lists (chromeAvoidEls, _composerTop), and
@@ -661,6 +661,7 @@ export class ChatInput {
         },
         onProgress: (d) => { uploadFilesDone(prog, d); drawLine(); },
         resume: resumeRoad, signal: ctl.signal,   // B-e0c3: the resume road; the line's Cancel
+        mark: uploadMark(), askLanded,   // B-e0c3 (r8078 (11)): after an unknown outcome nothing is placed twice on the kept folder
         onState: (s) => { if (s.kind === 'paused') pauseUpload(prog); drawLine(); },
       });
       stopTick();
@@ -671,7 +672,8 @@ export class ChatInput {
       // B-1db4 (its second read's S): a name standing after an UNKNOWN outcome is `there` (this upload's own earlier placing, most
       // likely: the check found it free) — its path goes in the box like a landed one, and it is said as that, never «not uploaded»
       // (its round's S: a folder upload's `there` rows name its TOP, as a landed folder upload's paths do — never each file's path)
-      const there = [...new Set((res.there || []).map((f) => String(f.name).split('/')[0]))].map((n) => ({ name: n, path: (destDir.endsWith('/') ? destDir : destDir + '/') + n }));
+      const there = [...(res.there || []).filter((f) => f.path).map((f) => ({ name: f.name, path: f.path })),   // B-e0c3 (11): where the hub says it placed them
+        ...[...new Set((res.there || []).filter((f) => !f.path).map((f) => String(f.name).split('/')[0]))].map((n) => ({ name: n, path: (destDir.endsWith('/') ? destDir : destDir + '/') + n }))];
       if (there.length) showToast(t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }), { duration: 8000 });
       if (uploaded.length || there.length) this._insertUploadedPaths(destDir, [...uploaded, ...there], upAt);
       const kept = uploaded.find((f) => f && f.keptDir);   // lane chat-attachments-persist: said, never silent

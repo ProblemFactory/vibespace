@@ -1134,7 +1134,7 @@ export function postWithProgress(url, body, onBytes = null, signal = null) {
     x.send(body);
   });
 }
-export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false, post = null, onBytes = null, resume = null, onState = null, signal = null } = {}) {
+export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false, post = null, onBytes = null, resume = null, onState = null, signal = null, mark = null, askLanded = null } = {}) {
   const list = (files || []).filter(Boolean);
   // B-e0c3 (主开发 r8015 / r8019): with the RESUME road handed in (src/lib/upload-resume.js resumeRoad), a file of one piece or more
   // goes up by it, ONE at a time in the batch's order (its start asked when its turn comes, r8019 (2)), and the other files go in
@@ -1163,6 +1163,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     if (sessionId) fd.append('sessionId', sessionId); // lane artifacts-registries: the composer's chat ⇒ the files are its `upload` rows
     if (uploadDirSet) fd.append('uploadDirSet', '1'); // lane chat-attachments-persist: chat.uploadDir is set ⇒ the server never moves the files
     if (overwrite) fd.append('overwrite', '1'); // B-1db4: the person's word (src/lib/upload-ask.js asked) — else a name that stands is refused, never replaced
+    if (mark) fd.append('uploadMark', mark);   // B-e0c3 (r8078 (11)): this upload's mark — what landed under it is asked before a re-send
     if (preservePaths || names.some((n) => n.includes('/'))) fd.append('preservePaths', '1');
     // Remote sessions: route the upload to the host so destDir resolves on the
     // remote (and its ~ is the remote home) — without ?host= a remote-session
@@ -1198,12 +1199,15 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     if (chunk.big) {   // B-e0c3: a file of one piece or more, by the resume road (its pauses and its going on are its own)
       const f = chunk.big, base = answeredBytes;
       try {
-        const data = await resume.send(f, { destDir, host, sessionId, uploadDirSet, overwrite, preservePaths: !!preservePaths || _uploadName(f).includes('/'), name: _uploadName(f), base, signal,
+        const data = await resume.send(f, { destDir, host, sessionId, uploadDirSet, overwrite, preservePaths: !!preservePaths || _uploadName(f).includes('/'), name: _uploadName(f), base, signal, mark,
           onBytes: (s, how, x) => { if (onBytes) onBytes(s, how, x); }, onState: (s) => { if (onState) onState(s, f); } });
         uploaded.push(...(data.files || []).map((x) => (data.keptWithConversation ? { ...x, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : x)));
       } catch (e) {
         if (e && e.name === 'AbortError') { cancelled = true; break; }
-        if (e && e.there) there.push({ name: _uploadName(f), error: e.message, code: e.code }); else refusedOf(f, e, afterUnknown);
+        if (e && e.there) {   // its finish's answer lost, the upload gone: most likely placed — where, if this upload's mark knows it
+          let was = null; if (mark && askLanded) { try { const m = await askLanded(mark, host); was = m && m.get(_uploadName(f)); } catch { was = null; } }
+          there.push({ name: _uploadName(f), ...(was ? { path: was.path, landed: true } : {}), error: e.message, code: e.code });
+        } else refusedOf(f, e, afterUnknown);
       }
       answeredBytes = base + (f.size || 0);
       done += 1;
@@ -1213,6 +1217,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     }
     const before = answeredBytes;   // B-bf17: the bytes answered for before this chunk
     let resent = false;   // r8047 (1): the per-file fallback sends this chunk's bytes AGAIN — said once, at its first file
+    let landedUnder = null;   // B-e0c3 (r8078 (11)): what the hub placed under this upload's mark, asked ONCE before a re-send after an unknown outcome
     try {
       uploaded.push(...await postChunk(chunk));
     } catch (e) {
@@ -1233,6 +1238,11 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
         const unknown = afterUnknown || !e.answered;   // this chunk's own outcome unknown: its files may have landed
         for (const f of chunk.slice(landed.length + known)) {
           answeredBytes = before + bytesOfFiles(chunk.slice(0, chunk.indexOf(f)));   // B-bf17: the chunk's files before it are answered for
+          if (unknown && mark && askLanded) {   // B-e0c3 (11): a file the hub placed under this upload's mark is «there» — never placed twice
+            if (landedUnder === null) { try { landedUnder = (await askLanded(mark, host)) || new Map(); } catch { landedUnder = new Map(); } }
+            const was = landedUnder.get(_uploadName(f));
+            if (was && (was.size == null || was.size === (f.size || 0))) { there.push({ name: _uploadName(f), path: was.path, landed: true }); continue; }
+          }
           if (onBytes && !resent) { resent = true; onBytes(answeredBytes, true); }   // r8047 (1): a re-send, shown as one (the line goes back to here)
           if (signal && signal.aborted) { cancelled = true; break; }
           try { uploaded.push(...await postChunk([f])); }

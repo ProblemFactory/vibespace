@@ -48,7 +48,7 @@ function startShape(who, b) {
   if (!name || name.split('/').some((seg) => seg === '..' || seg === '.') || name.startsWith('/')) throw refusal(400, 'upload_resume_bad', 'this upload\'s name is not one the hub takes', { name });
   if (!Number.isSafeInteger(size) || size < 1) throw refusal(400, 'upload_resume_bad', 'this upload\'s size is not one the hub takes', { size: b && b.size });
   if (!Number.isFinite(mtime) || mtime < 0) throw refusal(400, 'upload_resume_bad', 'this upload\'s modified time is not one the hub takes');
-  return { v: 1, who: str(who, 512), host: str(b.host, 512), destDir: str(b.destDir), sessionId: str(b.sessionId, 512), uploadDirSet: flag(b.uploadDirSet), preservePaths: flag(b.preservePaths), overwrite: flag(b.overwrite), name, size, mtime };
+  return { v: 1, who: str(who, 512), host: str(b.host, 512), destDir: str(b.destDir), sessionId: str(b.sessionId, 512), uploadDirSet: flag(b.uploadDirSet), preservePaths: flag(b.preservePaths), overwrite: flag(b.overwrite), name, size, mtime, mark: str(b.mark, 64) };   // mark: the page's upload mark (r8078's eleventh condition), never part of «the same file»
 }
 /** PURE: a record read back — its shape, or null (not read) */
 function recordShape(o) {

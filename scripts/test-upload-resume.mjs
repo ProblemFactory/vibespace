@@ -36,6 +36,11 @@
 //   ⑲ the waits: 1, 2, 4, 8, 16, 30 s, then every 30 s; a wait ends at the network's return, at the page shown again or at its
 //      time, and leaves no listener behind; past TRIES the upload stops by name with what is held
 //   ⑳ a Cancel in the middle of a piece: an AbortError, the staging removed at once
+//   ㉒ 主开发 r8078 (11) NOTHING PLACED TWICE ON A CONVERSATION's KEPT FOLDER — the hub: what the kept road placed under an upload's
+//      mark is answered (POST /api/upload/landed), and a re-send that did not ask is answered with the placed file (the belt) —
+//      RED (the belt cut): «ra (1).bin»
+//   ㉓ … the page: after a request whose answer was lost, the fallback asks what landed under its mark FIRST and says those files
+//      «there» at the hub's own path, sending nothing again — RED (no ask, no belt — the release): «ra (1).bin»
 //   ㉑ uploadFilesBatched hands a file of one piece or more to the road, ONE at a time in the batch's order, the others in chunks
 //      of at most one piece (r8019 (6)); a Cancel ends the batch said as cancelled; a lost finish is «there»
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
@@ -397,6 +402,50 @@ try {
     && c21.r.cancelled === true && J(c21.posts) === J([['a.txt', 'b.txt'], ['c.txt']]) && c21.sends.length === 1
     && J(l21.r.there.map((x) => x.name)) === J(['big1.bin', 'big2.bin']),
     `㉑ six files (three of 3 MB, one of a piece and a byte, one small, one of two pieces): chunks ${J(b21.posts)} — never past one piece — and the road for ${J(b21.sends.map((s) => s[0]))} one at a time in order (the first's line from ${b21.sends[0][1]} bytes); a Cancel ends the batch said as cancelled; a lost finish is «there»`);
+
+  console.log('㉒ nothing placed twice on a kept folder — the hub');
+  const keptScene = (tag) => { const att = path.join(ROOT, `attach-${tag}`), conv = `conv-${tag}`, cwd = path.join(ROOT, `tmpcwd-${tag}`); fs.mkdirSync(path.join(att, conv), { recursive: true }); fs.mkdirSync(cwd, { recursive: true }); fs.writeFileSync(path.join(att, conv, 'conversation.json'), J({ v: 1, conv, backend: null, tx: null })); return { att, conv, cwd, locals: { safeFs: pool, getRemoteFs: () => null, chatAttachmentsRoot: att, chatTempRoots: [path.resolve(ROOT)] }, keptFiles: () => { try { return fs.readdirSync(path.join(att, conv, 'files')).sort(); } catch { return []; } } }; };
+  const tempsOf = (files) => files.map(([n, bytes], i) => { const p2 = path.join(TMP, `multer-${++seq}-${i}`); fs.writeFileSync(p2, bytes); return { path: p2, originalname: n, size: bytes.length }; });
+  const keptReq = (K, files, body) => ({ files: tempsOf(files), body: { destDir: K.cwd, sessionId: K.conv, fileNames: J(files.map((f) => f[0])), ...body }, query: {}, headers: {}, socket: {}, get() { return undefined; }, app: { locals: K.locals } });
+  const MARK = 'a1b2c3d4-e5f6-4071-8899-aabbccddeeff';
+  const routerKeptOf = (R) => ({ upload: R.stack.find((l) => l.route && l.route.path === '/api/upload' && l.route.methods.post).route.stack.slice(-1)[0].handle, landed: R.stack.find((l) => l.route && l.route.path === '/api/upload/landed' && l.route.methods.post).route.stack[0].handle });
+  const BELT = "        if (was && await sfs(req).call('exists', { path: was.path }).catch(() => false)) { await fs.promises.unlink(file.path).catch(() => { }); results.push({ ...was }); continue; }\n";
+  const NO_BELT = routerKeptOf(require(MC.write('src/routes/files.js', anchored(src('src/routes/files.js'), BELT, '', 'the belt cut'), 'nobelt')));
+  const LIVE_KEPT = routerKeptOf(RT);
+  const beltRun = async (Rk, tag) => {
+    const K = keptScene(tag), r1 = answer(), r2 = answer(), asked = answer();
+    await Rk.upload(keptReq(K, [['ra.bin', Buffer.from('A\n')], ['rb.bin', Buffer.from('B\n')]], { uploadMark: MARK }), r1);
+    Rk.landed({ body: { uploadMark: MARK }, query: {}, headers: {} }, asked);
+    await Rk.upload(keptReq(K, [['ra.bin', Buffer.from('A\n')]], { uploadMark: MARK }), r2);   // a re-send that did not ask
+    return { r1, r2, asked, files: K.keptFiles() };
+  };
+  const k22 = await beltRun(LIVE_KEPT, 'k22'), k22r = await beltRun(NO_BELT, 'k22r');
+  const landed22 = (k22.asked.body && k22.asked.body.landed) || [];
+  ok(k22.r1.code === 200 && k22.r1.body.keptWithConversation === true && J(landed22.map((f) => f.name)) === J(['ra.bin', 'rb.bin']) && landed22.every((f) => f.path && f.path.includes(`${path.sep}files${path.sep}`))
+    && k22.r2.code === 200 && k22.r2.body.files[0].path === landed22[0].path && J(k22.files) === J(['ra.bin', 'rb.bin']) && k22r.files.includes('ra (1).bin'),
+    `㉒ two files on a conversation's kept folder under one mark: asked, the hub answers both with their kept paths; a re-send that did not ask gets the placed file back (${J(k22.files)}) — RED (the belt cut): ${J(k22r.files)}`);
+
+  console.log('㉓ … the page asks first');
+  const pageKept = async (Rk, tag, ask) => {
+    const K = keptScene(tag), posts = [];
+    const fetchStub = async (url, o) => {
+      const fields = Object.fromEntries([...o.body.entries()].filter(([k]) => k !== 'files').map(([k, v]) => [k, String(v)]));
+      const files = await Promise.all(o.body.getAll('files').map(async (f) => [f.name, Buffer.from(await f.arrayBuffer())]));
+      posts.push(files.map((f) => f[0]));
+      const res = answer(); await Rk.upload({ ...keptReq(K, files, {}), body: { ...fields } }, res);
+      if (posts.length === 1) throw new TypeError('Failed to fetch');   // the hub placed both; the answer lost on the way back
+      return { ok: res.code >= 200 && res.code < 300, status: res.code, json: async () => res.body };
+    };
+    const askLanded = async (mark) => { const a = answer(); Rk.landed({ body: { uploadMark: mark }, query: {}, headers: {} }, a); return new Map(((a.body && a.body.landed) || []).map((f) => [f.name, f])); };
+    const ctx = vm.createContext({ fetch: fetchStub, FormData, performance, metric: () => { }, console });
+    vm.runInContext(BATCHED + '\nglobalThis.__up = uploadFilesBatched;', ctx);
+    const r = await ctx.__up([new File([Buffer.from('A\n')], 'ra.bin'), new File([Buffer.from('B\n')], 'rb.bin')], { destDir: K.cwd, sessionId: K.conv, mark: MARK.replace(/a/g, 'c'), ...(ask ? { askLanded } : {}) });
+    return { r: JSON.parse(J(r)), posts, files: K.keptFiles() };
+  };
+  const p23 = await pageKept(LIVE_KEPT, 'p23', true), p23r = await pageKept(NO_BELT, 'p23r', false);
+  ok(J(p23.posts) === J([['ra.bin', 'rb.bin']]) && J(p23.r.there.map((f) => f.name)) === J(['ra.bin', 'rb.bin']) && p23.r.there.every((f) => f.landed && f.path.includes(`${path.sep}files${path.sep}`)) && J(p23.files) === J(['ra.bin', 'rb.bin'])
+    && p23r.files.includes('ra (1).bin'),
+    `㉓ the answer to a kept upload lost: the page asked what landed under its mark first — «there» at the hub's paths, nothing sent again (${p23.posts.length} request), the folder ${J(p23.files)} — RED (no ask, no belt: the release): ${J(p23r.files)}`);
 
   console.log('⑭ nothing synchronous');
   const URS = src(UR_REL).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
