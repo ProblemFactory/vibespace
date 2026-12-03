@@ -1030,7 +1030,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     const seamOk = (pg) => [1, 2, 3].every((k) => pg.at(k).length === 1) && pg.at(1)[0] < pg.at(2)[0] && pg.at(2)[0] < pg.at(3)[0] && pg.twice.length === 0;
     const wshText = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
     const TOP = ['\n              if (session._rebuildPromise) {\n', '\n              if (false) {   // RED: no join at the top\n'];
-    const LOOP = [['\n                    for (let j = 0; session._rebuildPromise && j < 8; j++)', '\n                    for (let j = 0; false; j++)   /* RED: no join at the rebuild call */'], ['if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(),', 'await rebuildHistory(session, data.sessionId, sm.raw(),']];
+    const LOOP = [['\n                    for (let j = 0; session._rebuildPromise && j < 8; j++)', '\n                    for (let j = 0; false; j++)   /* RED: no join at the rebuild call */'], ['if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(),', 'await rebuildHistory(session, data.sessionId, sm.raw(),'],
+      ["if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the shown load');", "/* RED: as a3f787d25 — no spent-rounds answer */"]];   // (the a3f787d25 form: the rebuild call's own reply taken as the answer)
     const SETTLE = ['              if (session._rebuildPromise && !settleSaid) {\n', '              if (false) {   // RED: no settle before the answer (r8028)\n'];
     const CAUSE = ['if (hidden && !session._historyNotLoaded) {', "if (hidden && session._historyNotLoaded !== 'not_shown') {   // RED: the ring rebuild over another page's cause"];
     const MODEL = ['if (!chatStatus.fromRing) session._transcriptModel =', 'session._transcriptModel =   /* RED: the ring writes the model */'];
