@@ -79,7 +79,7 @@ const VALUE = 'Kfp#' + crypto.randomBytes(6).toString('hex');
 // B-33da (主开发 r8277 line 2): a code split into SIX BOXES of one character (the page spreads what the one insert hands its first box,
 // moves the focus along, and says what it would send) — the measure's own page, served beside the kernel side's fixture
 const SPLIT6 = `<!doctype html><html><head><meta charset="utf-8"><title>six boxes</title></head><body><form onsubmit="return false">${Array.from({ length: 6 }, (_, i) => `<input class="b" id="b${i}" type="tel" inputmode="numeric" maxlength="1"${i === 0 ? ' autocomplete="one-time-code"' : ''}>`).join('')}</form>
-<script>const B = [...document.querySelectorAll('input.b')]; window.__sent = null;
+<script>const B = [...document.querySelectorAll('input.b')]; window.__sent = null; window.__inputs = 0; for (const k of ['beforeinput', 'input']) document.addEventListener(k, () => { window.__inputs++; }, true);
 const after = () => { const n = B.find((x) => !x.value); if (n) { n.focus(); return; } B[5].focus(); if (window.__sent === null) window.__sent = B.map((x) => x.value).join(''); };
 B.forEach((b, i) => { b.addEventListener('beforeinput', (e) => { const d = String((e && e.data) || ''); if (d.length > 1) { e.preventDefault(); [...d].slice(0, 6 - i).forEach((ch, k) => { B[i + k].value = ch; }); after(); } }); b.addEventListener('input', () => { if (b.value.length === 1) after(); }); });
 window.__split6 = true;</script></body></html>`;
@@ -222,8 +222,8 @@ try {
     if (formed6) {
       const said6 = [], CODE6 = '482913';
       const r6 = await LF.fillVaultElement({ ...fillOptions({ send, sid: sid6, targetId: tid6, origin: ORIGIN, value: CODE6, seam: seamOf(said6) }), target: '#b0', slot: 'otp', trackedUrl: ORIGIN + '/split6' });
-      const seen6 = await ev6('({ boxes: [...document.querySelectorAll("input.b")].map((b) => b.value).join(""), active: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null, sent: window.__sent })');
-      console.log(`  · THE MEASURE: the fill answered ${JSON.stringify({ ok: r6 && r6.ok, code: r6 && r6.code, why: r6 && r6.why })}; the boxes hold «${seen6 && seen6.boxes}», the focus on ${seen6 && seen6.active}, the page would send «${seen6 && seen6.sent}»; the pin said ${JSON.stringify(said6)}`);
+      const seen6 = await ev6('({ boxes: [...document.querySelectorAll("input.b")].map((b) => b.value).join(""), active: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null, sent: window.__sent, inputs: window.__inputs })');
+      console.log(`  · THE MEASURE: the fill answered ${JSON.stringify({ ok: r6 && r6.ok, code: r6 && r6.code, why: r6 && r6.why })}; the boxes hold «${seen6 && seen6.boxes}», the focus on ${seen6 && seen6.active}, the page would send «${seen6 && seen6.sent}»; the page counted ${seen6 && seen6.inputs} input event(s) under the pin (the witness, as the page gives it); the pin said ${JSON.stringify(said6)}`);
       ok(!!r6 && (r6.ok === true || r6.code === 'login_fill_unconfirmed') && !/wiped and refused/.test(String((r6 && r6.error) || '')),
         'B-33da under the pin: the ONE insert lands in the first box and the page spreads it — the fill answers «filled» (the group holds the code) or «typed, not confirmed», never «wiped and refused»', { r6: r6 && { ok: r6.ok, code: r6.code, why: r6.why }, seen6 });
     }

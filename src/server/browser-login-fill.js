@@ -1025,6 +1025,9 @@ function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, n
     const el = window.vsFillTarget;
     window.vsFillTarget = null;
     window.vsFillTargetLast = el || null;   // B-33da: kept for the wipe's verify (verifyWipedExpr), nothing else
+    const _vsW = window.vsFillWitness; window.vsFillWitness = null;   // r8322: the witness of input, read ONCE and let go (a count only)
+    const sawInput = !!(_vsW && _vsW.n > 0);
+    try { if (_vsW && typeof _vsW.off === 'function') _vsW.off(); } catch {}
     if (!el || !el.isConnected || el.ownerDocument !== document) {
       // B-33da (the gate at 5f1b32dcb, test-browser-login N5): a GONE field is told by its OWN value — a detached input keeps what
       // landed in it: the value (or, for a split code, its first digit) ⇒ it landed and the page moved on; nothing ⇒ it never landed
@@ -1033,7 +1036,8 @@ function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, n
       if (el) wipeNode(el);
       wipeNode(activeLeaf(document));
       window.vsFillTargetLast = null;
-      return { ok: false, code: 'field_gone', landed };
+      // r8322: a widget that took the code, emptied its box and removed it holds nothing — the WITNESS saw its input: it landed
+      return { ok: false, code: 'field_gone', landed: landed || sawInput };
     }
     ${splitOn ? `// B-33da (r8277 (2)): A CODE FIELD SPLIT INTO BOXES — the page's own spread and advance are the expected result of the ONE insert:
     // the GROUP is judged (the boxes, in order, together hold the value), never the focus
@@ -1150,6 +1154,19 @@ function verifyWipedExpr(split = false) {
     return { verified: true };
   })()`;
 }
+/** B-33da (主开发 r8322): A WITNESS OF INPUT — set after the arm and before the pin's take (beside the group's read: the arm's pinned
+ *  text untouched, the lease's age at the insert unmoved). It COUNTS the input that lands in any control of the document during the typing
+ *  window (beforeinput / input, capture, in the isolated world) — nothing of its content. Only TRUSTED events count (the insert's own, or
+ *  a person's keys): a page dispatching its own input event cannot turn a refusal into «typed». The finalize reads it once and lets it go. */
+const INPUT_WITNESS_EXPR = `(() => {
+  try { if (window.vsFillWitness && typeof window.vsFillWitness.off === 'function') window.vsFillWitness.off(); } catch {}
+  const w = { n: 0 };
+  const on = (ev) => { const t = ev && ev.target; if (ev && ev.isTrusted === true && t && t !== window && t !== document) w.n++; };
+  try { window.addEventListener('beforeinput', on, true); window.addEventListener('input', on, true); } catch { return false; }
+  w.off = () => { try { window.removeEventListener('beforeinput', on, true); window.removeEventListener('input', on, true); } catch {} };
+  window.vsFillWitness = w;
+  return true;
+})()`;
 /** B-33da (the gate at 5f1b32dcb): NOTHING TYPED ANYWHERE — after the failed fill's wipe, no text control of the SAME document holds more
  *  than it held at the arm (the arm's snapshot), and no node the fill touched holds text: a gone field where nothing landed is a true
  *  refusal. Nothing written. */
@@ -2068,6 +2085,7 @@ async function fillVaultElement({
 
     // B-33da (主开发 r8277 (2)): the target's GROUP, read only — a code field split into boxes is known by facts of the form; the arm's
     // own text untouched; read before the pin's take (nothing stands between the take and the insert)
+    try { await evalInWorld(send, ctxId, INPUT_WITNESS_EXPR); } catch { /* no witness: a gone field is then judged by its own value alone */ }   // r8322
     let split = false;
     if (secret && slot === 'otp') {   // r8303 (b): a ONE-TIME CODE only (the row's scope) — a password's field is never judged as a group
       let gf = null;

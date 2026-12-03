@@ -470,6 +470,14 @@ try {
       ok(r6.said === 'login_form_changed' && /wiped and refused/.test(r6.err) && r6.sent && r6.codeOk, 'RED (the group not judged — today\'s finalize): «wiped and refused» while the page signed in with the code — the leg (1) above is red on it', r6);
       const rC = await fillRed('wipe-unverified', RED_NOVERIFY, sceneClears);
       ok(rC.said === 'login_fill_unconfirmed', 'RED (a wipe that is not verified): the clearing field answers «typed, not confirmed» — the leg (3) above is red on it', rC);
+      // r8322: a widget that took the code, emptied its box and removed it — the WITNESS of input saw it: typed, not confirmed, a receipt
+      const sceneTake = async () => { pages.clear(); const r = await fillAt(`${SITE}/take-empty-replace`, '#tc'); const got = await until(() => pages.received().find((x) => x.path === '/done/take-empty'), 6000); return { ...r, sent: !!got, codeOk: !!got && codeOk(got.body.code) }; };
+      const sT = await sceneTake();
+      ok(sT.said === 'login_fill_unconfirmed' && sT.sent && sT.codeOk && sT.uses.includes('filled-unconfirmed') && !/wiped and refused/.test(sT.err),
+        'B-33da (r8322): a widget that TAKES the code, EMPTIES its box and REMOVES it — the witness of input saw it land: typed, not confirmed, with its receipt (never the refusal); the page signed in with the code', sT);
+      const RED_NOWITNESS = redDialogs('b33da-no-witness', editAnchor(lfSrc, "    try { await evalInWorld(send, ctxId, INPUT_WITNESS_EXPR); } catch { /* no witness: a gone field is then judged by its own value alone */ }   // r8322\n", '', LFR));
+      const rT = await fillRed('no-witness', RED_NOWITNESS, sceneTake);
+      ok(rT.said === 'login_form_changed' && rT.sent && !rT.uses.length, 'RED (the witness cut): the widget\'s emptied, removed box reads as «nothing landed» — the release\'s refusal and no use on the record while the page signed in with the code — the leg above is red on it', rT);
       const rL = await fillRed('today-words', RED_TODAY, sceneLone);
       ok(rL.said === 'login_form_changed' && /wiped and refused/.test(rL.err) && rL.sent, 'RED (today\'s words after the insert): the lone box that moved on answers «wiped and refused» while the page signed in — the leg (4) above is red on it', rL);
     }
