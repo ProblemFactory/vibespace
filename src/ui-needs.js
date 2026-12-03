@@ -245,6 +245,8 @@ const NEEDS = Object.freeze([
     match: /^That browser engine plugin is not running on this computer — turn it on in the Plugins list, then try again\.$/, door: { present: { marker: /buildRefusalDoorOf\(r\) === 'plugins'\) \{ const d = pluginsDoor\(app/, surfaces: ['src/lib/browser-build-dialog.js'], shape: 'element' }, via: { 'src/lib/browser-build-model.js': 'src/lib/browser-build-dialog.js' } } },
   { id: 'model-limits-refresh-off', need: 'a meter tooltip: model-scoped limits wait for on-demand refresh, which is off',
     match: /^Model-scoped weekly limits \(e\.g\. Fable\) aren’t in the passive feed — on-demand refresh is off$/, door: { none: 'a tooltip of the usage meter — pressing the row opens the account\'s card, whose usage-refresh chip is the door (pick 5)' } },
+  { id: 'frontends-pairing-off', need: 'the frontends\' pairing switch is off, so the add dialog makes no word (row B-3dc8 P2 U2a)',
+    match: /^Pairing is off, so no word can be made\.$/, door: { none: 'the frontends dialog opens only from the Settings row «Paired frontends» (SETTINGS_DOORS.frontends on the frontends.pairing line): the switch it names stands on the very line that opened it' } },
   { id: 'llm-key', need: 'the LLM plugin is on with no key — its chip is the door to the key\'s card (usage-16)',
     match: /^On — no API key yet$/, door: { present: { marker: /onChip = \(\) => this\.openIntegration\?\.\(p\.integration \|\| 'llm'\)/, surfaces: ['src/lib/plugins-ui.js'], shape: { chip: 'onChip' } } } },
   // ── pick 3: windows, dialogs and machine rows (the way a sentence named became the door on its line) ──

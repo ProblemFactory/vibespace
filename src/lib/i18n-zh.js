@@ -1380,7 +1380,6 @@ export default {
   "Paired frontends…": "已配对的前端…",   // row B-3dc8 P2 U2a: paired frontends
   "Paired frontends (an app or a page of your own on another address)": "已配对的前端（你自己在另一个地址上的应用或网页）",   // row B-3dc8 P2 U2a: paired frontends
   "ON: you may pair a frontend of your own (an app, a command-line tool or a web page on another address) by a one-time word. OFF (the default): no word is made; a frontend already pinned keeps reading until you revoke it.": "开：你可以用一次性配对词配对你自己的前端（另一个地址上的应用、命令行工具或网页）。关（默认）：不生成配对词；已固定的前端在你撤销之前仍可读取。",   // row B-3dc8 P2 U2a: paired frontends
-  "You pin each frontend's key on the hub's own card page after comparing its key words; a pinned frontend reads your For-you list.": "你在中心自己的卡片页上核对密钥词后固定每个前端的密钥；已固定的前端可以读取你的“待你处理”列表。",   // row B-3dc8 P2 U2a: paired frontends
   "your paired frontends": "你已配对的前端",   // row B-3dc8 P2 U2a: paired frontends
   "Rename Session": "重命名会话",
   "Rename Task Group": "重命名任务组",

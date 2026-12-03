@@ -1379,7 +1379,6 @@ export default {
   "Paired frontends…": "ペアリング済みのフロントエンド…",   // row B-3dc8 P2 U2a: paired frontends
   "Paired frontends (an app or a page of your own on another address)": "ペアリング済みのフロントエンド（別のアドレスにあるあなた自身のアプリやページ）",   // row B-3dc8 P2 U2a: paired frontends
   "ON: you may pair a frontend of your own (an app, a command-line tool or a web page on another address) by a one-time word. OFF (the default): no word is made; a frontend already pinned keeps reading until you revoke it.": "オン：一度きりの単語で、あなた自身のフロントエンド（別のアドレスにあるアプリ、コマンドラインツール、Webページ）をペアリングできます。オフ（既定）：単語は作られません。固定済みのフロントエンドは取り消すまで読み続けます。",   // row B-3dc8 P2 U2a: paired frontends
-  "You pin each frontend's key on the hub's own card page after comparing its key words; a pinned frontend reads your For-you list.": "ハブ自身のカードページで鍵の単語を照合してから、各フロントエンドの鍵を固定します。固定されたフロントエンドは「あなた宛て」リストを読めます。",   // row B-3dc8 P2 U2a: paired frontends
   "your paired frontends": "ペアリング済みのフロントエンド",   // row B-3dc8 P2 U2a: paired frontends
   "Rename Session": "セッション名を変更",
   "Rename Task Group": "タスクグループ名を変更",

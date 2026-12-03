@@ -929,7 +929,6 @@ const SETTINGS_SCHEMA = {
     type: 'boolean', default: false,
     label: t('Paired frontends (an app or a page of your own on another address)'),
     description: t('ON: you may pair a frontend of your own (an app, a command-line tool or a web page on another address) by a one-time word. OFF (the default): no word is made; a frontend already pinned keeps reading until you revoke it.'),
-    details: [t('You pin each frontend\'s key on the hub\'s own card page after comparing its key words; a pinned frontend reads your For-you list.')],
     door: 'frontends',   // settings-ui.js SETTINGS_DOORS: «Paired frontends…» on the row's own line
     category: t('Integration'), liveApply: true,
   },
