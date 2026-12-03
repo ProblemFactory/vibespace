@@ -240,6 +240,7 @@ export const ENVIRON_CEILING = Object.freeze({
 export const ENVIRON_LEFT = Object.freeze([
   'test-browser-rejudge.mjs',   // B-1279 (1): ended by its fake's recorded identities
   'test-mount-daemon-start.mjs',   // B-1279 (1): its stand-in's recorded pids
+  'test-browser-resources.mjs',   // B-1279, record 3112 (主开发 r8251 (B) / r8629 / r8720): named by its records and its daemons' own sockets, no environment opened
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
