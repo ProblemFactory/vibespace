@@ -567,7 +567,10 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
 // ── B-a2b0 (主开发 r7811 / r7820), r7403 (2): THE FAST TWIN OF test-remote-keeper's AGE-SWEEP SETUP. That heavy suite runs rarely; the
 //    premises its legs and the law stand on are read HERE at every gate: a pipe's and a bound socket's times can be set back (the legs'
 //    eighth day); this host lists a socket by the path it was bound by (/proc/net/unix) and an open file by its path (/proc/self/fd)
-//    (the stray rule's holder reads); and the keeper's sweep holds the law's two gates. RED: the release's sweep holds neither.
+//    (the stray rule's holder reads); and the keeper's sweep holds the law's gates. RED: the release's sweep holds none.
+//    主开发 r8190 (the follow): the run's own sid is handed to the sweep and skipped in both loops, a stray is only a name of the
+//    keeper's own shapes, a record with no end is judged by another boot, and the AGE is read before the child's liveness. RED: the
+//    lined tip's sweep (0110b5599) planted back holds none of these four.
 {
   const net = await import('node:net');
   const d = fs.mkdtempSync(path.join(tmp, 'age-twin-'));
@@ -583,12 +586,30 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const fdListed = (() => { try { return fs.readdirSync('/proc/self/fd').some((x) => { try { return fs.readlinkSync('/proc/self/fd/' + x) === fs.realpathSync(file); } catch { return false; } }); } catch { return false; } })();
   ok(!hasProc || (unixListed && fdListed), `FAST TWIN (B-a2b0): this host lists a socket by the path it was bound by and an open file by its path — the holder reads the stray rule stands on (${hasProc ? `unix ${unixListed}, fd ${fdListed}` : 'no /proc here: the keeper removes nothing stray'})`);
   fs.closeSync(fd); await new Promise((r) => srv.close(() => r()));
-  const sweepOf = (src) => { const b = src.indexOf('function sweepOld() {'); const e = b < 0 ? -1 : src.indexOf('\n}\n', b); return b < 0 || e < 0 ? '' : src.slice(b, e); };
-  const GATES = ["if (!m || m.exited === undefined || childMayRun(m)) continue;", "if (!held || held.has(f)) continue;"];
+  const sweepOf = (src) => { const b = src.indexOf('function sweepOld('); const e = b < 0 ? -1 : src.indexOf('\n}\n', b); return b < 0 || e < 0 ? '' : src.slice(b, e); };
+  const GATES = ["if (m.exited === undefined && !otherBoot(m)) continue;", "if (childMayRun(m)) continue;", "if (!held || held.has(f)) continue;"];
   const lawOf = (src) => GATES.every((g) => sweepOf(src).includes(g));
-  ok(lawOf(keeperSrc), 'FAST TWIN (B-a2b0): the keeper\'s sweep takes a record\'s files only once it says it ENDED and its child may not run, and a stray file only when the holders were read and none holds it');
+  ok(lawOf(keeperSrc), 'FAST TWIN (B-a2b0): the keeper\'s sweep takes a record\'s files only once it says it ENDED (or names another boot) and its child may not run, and a stray file only when the holders were read and none holds it');
+  // r8190: the follow's four, each read in the sweep's own text (the age line before the child's read; the run hands its own sid)
+  const AGE = "|| 0, mtimeOf(s + '.json') || 0) > cutoff) continue;";
+  const followOf = (src) => { const w = sweepOf(src), a = w.indexOf(AGE), c = w.indexOf('if (childMayRun(m)) continue;');
+    return { own: w.startsWith('function sweepOld(own) {') && w.includes('if (!m || s === own) continue;') && /\n  sweepOld\(sid\);\n/.test(src), shape: w.includes('if (!x || x[1] === own) continue;'), boot: w.includes('!otherBoot(m)') && /function otherBoot\(m\) \{[^\n]*b !== m\.bootId/.test(src), ageFirst: a >= 0 && c > a }; };
+  const F = followOf(keeperSrc);
+  ok(F.own && F.shape && F.boot && F.ageFirst, `FAST TWIN (r8190): the run's own conversation is skipped (its sid handed), a stray is only a name of the keeper's own shapes, another boot proves a record ended, and the age is read before the child's liveness (${JSON.stringify(F)})`);
+  const { anchored } = await import('./scratch.mjs');
+  const TIP = [   // the lined tip's sweep (0110b5599), planted back whole: its record loop, its stray loop's first gate, its call
+    ["function sweepOld(own) {", "function sweepOld() {"],   // stale-pins: kept (the tip's text planted back)
+    ["      if (!m || s === own) continue;", "      if (!m || m.exited === undefined || childMayRun(m)) continue;"],   // stale-pins: kept (the tip's text planted back)
+    ["      if (m.exited === undefined && !otherBoot(m)) continue;", "      //"],
+    ["      if (childMayRun(m)) continue;", "      //"],
+    ["      if (!x || x[1] === own) continue;", "      if (gone.has(f) || (x && recs.has(x[1]))) continue;"],   // stale-pins: kept (the tip's text planted back)
+    ["\n  sweepOld(sid);\n", "\n  sweepOld();\n"],
+  ];
+  const tipSrc = TIP.reduce((t, [a, b], i) => anchored(t, a, b, `the lined tip's sweep, plant ${i + 1}`), keeperSrc);   // stale-pins: kept (the tip's sweep planted back)
+  const FT = followOf(tipSrc);
+  ok(!FT.own && !FT.shape && !FT.boot && !FT.ageFirst, `RED (r8190): the lined tip's sweep holds none of the four (${JSON.stringify(FT)})`);
   const RELEASE = "function sweepOld() { // best-effort hygiene: dead sessions' files, 7d+\n  try {\n    const cutoff = Date.now() - 7 * 864e5;\n    for (const f of fs.readdirSync(RUN_DIR)) {\n      const fp = path.join(RUN_DIR, f);\n      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch { }\n    }\n  } catch { }\n}\n";   // stale-pins: kept (the red plants the release's sweep back)
-  ok(!lawOf(RELEASE), 'RED: the release\'s sweep (every file older than seven days, by its time alone) holds neither gate');
+  ok(!lawOf(RELEASE), 'RED: the release\'s sweep (every file older than seven days, by its time alone) holds none of the gates');
 }
 
 // ── 主开发 r7941 (small): the OpenCode op's settle clears a record whose start reads GONE (another boot, or no such process) or a ZOMBIE,

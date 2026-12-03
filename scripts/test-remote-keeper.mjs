@@ -163,17 +163,30 @@ check('recycled pids not trusted (cmdline mismatch → not alive, not our child)
 //    stays, whatever its age. A file no record owns goes when it is old and no living process holds it; one a living process holds
 //    (a buffer open in a process, a socket bound by one) stays. RED: the release's sweep (every file older than seven days, by its
 //    time alone): the live conversation's socket and record go, its next attach says it MISSING, and the held stray goes too.
+//    主开发 r8190 (the follow): the sweeping run is the run of an ENDED conversation eight days old, which it must never sweep (it drains
+//    its buffer, never «missing»); a file of a shape the keeper never makes stays; a record that says it ended while its child lives
+//    stays, one whose pid a stranger with another birth now holds goes; an unreadable record keeps its conversation's files; the
+//    newest-time rule's other two terms (the start, the record's own time); a record with no end from ANOTHER boot goes (RED: the
+//    lined tip's rule, which kept it); with no /proc (a stand-in copy) a stray stays. A made-up process number is one above every
+//    pid_max: no kernel hands it out.
 console.log('— B-a2b0: the age sweep keeps a conversation that may live —');
 {
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const { anchored } = await import('./scratch.mjs');
   const net = await import('node:net');
   const REPO = path.join(dir, '..');
-  const RELEASE_SWEEP = "function sweepOld() { // best-effort hygiene: dead sessions' files, 7d+\n  try {\n    const cutoff = Date.now() - 7 * 864e5;\n    for (const f of fs.readdirSync(RUN_DIR)) {\n      const fp = path.join(RUN_DIR, f);\n      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch { }\n    }\n  } catch { }\n}\nfunction sweepOldLaw() {";
-  const K_RELEASE = mutantCopies('keeper-age-sweep', REPO).write('data/bin/vibespace-remote-keeper', anchored(fs.readFileSync(KEEPER, 'utf8'), 'function sweepOld() {', RELEASE_SWEEP, 'the release\'s age sweep'), 'release-sweep', { selfPath: true });
+  const RELEASE_SWEEP = "function sweepOld() { // best-effort hygiene: dead sessions' files, 7d+\n  try {\n    const cutoff = Date.now() - 7 * 864e5;\n    for (const f of fs.readdirSync(RUN_DIR)) {\n      const fp = path.join(RUN_DIR, f);\n      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch { }\n    }\n  } catch { }\n}\nfunction sweepOldLaw(own) {";
+  const MM = mutantCopies('keeper-age-sweep', REPO), K_SRC = fs.readFileSync(KEEPER, 'utf8');
+  const K_RELEASE = MM.write('data/bin/vibespace-remote-keeper', anchored(K_SRC, 'function sweepOld(own) {', RELEASE_SWEEP, 'the release\'s age sweep'), 'release-sweep', { selfPath: true });
+  // the lined tip's rule (0110b5599): a record with no end stays, whatever its boot — the red of r8190 (3)
+  const K_TIP = MM.write('data/bin/vibespace-remote-keeper', anchored(K_SRC, "      if (m.exited === undefined && !otherBoot(m)) continue;", "      if (m.exited === undefined) continue;", 'the lined tip\'s no-end rule'), 'tip-no-end', { selfPath: true });   // stale-pins: kept (the tip's rule planted back)
+  // THE STAND-IN for a host with no /proc: the holders cannot be read
+  const K_NOPROC = MM.write('data/bin/vibespace-remote-keeper', anchored(K_SRC, "  if (!fs.existsSync('/proc/self/fd')) return null;\n", "  return null;   // THE STAND-IN: a host with no /proc\n", 'no /proc'), 'no-proc', { selfPath: true });
   const DAY = 864e5;
   const until = async (fact, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fact()) return true; await sleep(100); } return !!fact(); };
-  const deadPid = await new Promise((r) => { const c = spawn(process.execPath, ['-e', '0'], { stdio: 'ignore' }); c.on('exit', () => r(c.pid)); });
+  const NO_PID = 4194304 + 1;   // above every pid_max (2^22 at most): a process number no kernel hands out
+  const BOOT = (() => { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { return ''; } })();
+  const OTHER_BOOT = '00000000-0000-0000-0000-000000000100';   // the kernel's boot id shape, never this boot's
   const ageScene = async (sweeper, tag) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-age-' + tag + '-'));
     const envD = { ...process.env, VIBESPACE_KEEPER_DIR: d };
@@ -188,23 +201,32 @@ console.log('— B-a2b0: the age sweep keeps a conversation that may live —');
     const before = rec('age-live');
     const offset = live.out.length;
     try { live.kill('SIGKILL'); } catch { }   // this suite's own attach, by its handle
-    // (2) ENDED conversations: one seven days past its end, one that ended a day ago (its record's own time old too)
-    const now = Date.now();
-    for (const [sid, m] of [['age-ended-old', { exited: 0, exitedAt: now - 8 * DAY, startedAt: now - 9 * DAY }], ['age-ended-young', { exited: 0, exitedAt: now - DAY, startedAt: now - 9 * DAY }], ['age-crash', { childPid: deadPid, startedAt: now - 9 * DAY }]]) {
-      fs.writeFileSync(path.join(d, sid + '.json'), JSON.stringify({ keeperPid: deadPid, cmd: ['x'], mode: 'fifo', ...m }));
-      fs.writeFileSync(path.join(d, sid + '.out'), 'x\n');
-    }
     // (3) STRAY files no record owns: two nobody holds, a buffer a living process holds open, a socket a living process has bound
     for (const f of ['stray-free.out', 'stray-free.err']) fs.writeFileSync(path.join(d, f), 'x\n');
     const hfd = fs.openSync(path.join(d, 'stray-held.out'), 'a');
     const holder = spawn('sleep', ['60'], { stdio: ['ignore', hfd, 'ignore'] }); fs.closeSync(hfd);   // only the sleep holds it now
+    fs.writeFileSync(path.join(d, 'notes.txt'), 'x\n');   // r8190 (2): a name the keeper never makes
+    // (2) ENDED conversations: one seven days past its end, one that ended a day ago (its record's own time old too); r8190 (5): one
+    // that says it ended while its child (this suite's sleep, no birth recorded) lives; one whose pid a stranger holds now (another
+    // birth); the newest-time rule's start term and its record's own time; the run's OWN conversation (ended eight days ago, its
+    // buffer ending with its end) — the sweeping run below is ITS run
+    const now = Date.now();
+    for (const [sid, m] of [['age-ended-old', { exited: 0, exitedAt: now - 8 * DAY, startedAt: now - 9 * DAY }], ['age-ended-young', { exited: 0, exitedAt: now - DAY, startedAt: now - 9 * DAY }], ['age-crash', { childPid: NO_PID, startedAt: now - 9 * DAY }],
+      ['age-ended-alive', { exited: 130, exitedAt: now - 8 * DAY, startedAt: now - 9 * DAY, childPid: holder.pid }], ['age-recycled', { exited: 0, exitedAt: now - 8 * DAY, startedAt: now - 9 * DAY, childPid: holder.pid, childStart: 'l1' }],
+      ['age-ended-started', { exited: 0, startedAt: now - DAY }], ['age-ended-mtime', { exited: 0 }], ['age-ended-fresh', { exited: 0 }], ['age-own', { exited: 0, exitedAt: now - 8 * DAY, startedAt: now - 9 * DAY }]]) {
+      fs.writeFileSync(path.join(d, sid + '.json'), JSON.stringify({ keeperPid: NO_PID, cmd: ['x'], mode: 'fifo', ...m }));
+      fs.writeFileSync(path.join(d, sid + '.out'), sid === 'age-own' ? JSON.stringify({ type: '_remote_exit', code: 0 }) + '\n' : 'x\n');
+    }
+    fs.writeFileSync(path.join(d, 'age-corrupt.json'), '{"exited": 0, "exitedAt": 1');   // an unreadable record (cut short)
+    fs.writeFileSync(path.join(d, 'age-corrupt.out'), 'x\n');
     const srv = net.createServer(); await new Promise((r) => srv.listen(path.join(d, 'stray-sock.sock'), r));
     // every file set back EIGHT days (the live conversation's socket, record, pipe, buffer and the rest included)
     const back = (now - 8 * DAY) / 1000;
     for (const f of fs.readdirSync(d)) { try { fs.utimesSync(path.join(d, f), back, back); } catch { } }
+    fs.utimesSync(path.join(d, 'age-ended-fresh.json'), now / 1000, now / 1000);   // its record's own time: now
     res.planted = fs.readdirSync(d).sort();
-    // (4) ANOTHER conversation's run (attach-only, nothing there: «missing») — the sweep runs at its start
-    const other = run(sweeper, ['age-other', '0']); await other.ended;
+    // (4) THE ENDED CONVERSATION's OWN RUN (attach-only): the sweep runs at its start — for every other conversation, ANOTHER's run
+    const own = run(sweeper, ['age-own', '0']); res.ownCode = await own.ended; res.ownOut = own.out.toString();
     res.left = fs.readdirSync(d).sort();
     // (5) the live conversation's NEXT attach (a reconnect, attach-only)
     const re = run(KEEPER, ['age-live', String(offset)]);
@@ -229,8 +251,33 @@ console.log('— B-a2b0: the age sweep keeps a conversation that may live —');
     check('an ENDED conversation seven days past its end goes; one that ended a day ago stays (the newest of its end, its start and its record\'s time)', !A.left.some((f) => f.startsWith('age-ended-old.')) && A.left.includes('age-ended-young.json') && A.left.includes('age-ended-young.out'), JSON.stringify(A.left));
     check('a record that says nothing ended stays, whatever its age (its next attach writes the crash, and then the age counts)', A.left.includes('age-crash.json') && A.left.includes('age-crash.out'), JSON.stringify(A.left));
     check('a STRAY file no record owns and no living process holds goes; a buffer a living process holds open and a socket one has bound stay', !A.left.includes('stray-free.out') && !A.left.includes('stray-free.err') && A.left.includes('stray-held.out') && A.left.includes('stray-sock.sock'), JSON.stringify(A.left));
+    const both = (sid) => A.left.includes(sid + '.json') && A.left.includes(sid + '.out'), none = (sid) => !A.left.some((f) => f.startsWith(sid + '.'));
+    check('r8190 (1): the run of an ENDED conversation eight days old never sweeps its own: it drains its buffer to its end (code 0, exit 3), never «missing», its record and buffer kept', A.ownOut.includes('"_remote_exit","code":0') && !A.ownOut.includes('"missing"') && A.ownCode === 3 && both('age-own'), JSON.stringify({ code: A.ownCode, out: A.ownOut.slice(-160), left: A.left }));
+    check('r8190 (2): a file of a shape the keeper never makes stays, whatever its age (notes.txt)', A.left.includes('notes.txt'), JSON.stringify(A.left));
+    check('r8190 (5): a record that says it ENDED while its child lives stays; one whose pid a stranger with another birth holds now goes', both('age-ended-alive') && none('age-recycled'), JSON.stringify(A.left));
+    check('r8190 (5): an UNREADABLE record keeps every file of its conversation (its buffer is no stray)', A.left.includes('age-corrupt.json') && A.left.includes('age-corrupt.out'), JSON.stringify(A.left));
+    check('r8190 (5): the newest-time rule\'s other terms — a start a day ago keeps an ended record; the record\'s own time decides one with neither (old: goes; now: stays)', both('age-ended-started') && none('age-ended-mtime') && both('age-ended-fresh'), JSON.stringify(A.left));
+    check('RED (r8190): the release\'s sweep takes the run\'s own conversation (its run then says it MISSING), the file it never makes, the ended record whose child lives, the record with no end and the one that ended a day ago', R.ownOut.includes('"missing"') && !R.left.includes('notes.txt') && !R.left.includes('age-ended-alive.json') && !R.left.includes('age-crash.json') && !R.left.includes('age-ended-young.json'), JSON.stringify({ out: R.ownOut.slice(-120), left: R.left }));
     check('RED: the release\'s sweep (every file older than seven days, by its time alone) takes the live conversation\'s socket and record and the held stray, and its next attach says it MISSING', !R.left.includes('age-live.sock') && !R.left.includes('age-live.json') && !R.left.includes('stray-held.out') && R.reOut.includes('"missing":true'), JSON.stringify({ left: R.left, out: R.reOut.slice(-160) }));
   }
+  // r8190 (3) and the no-/proc branch, each on its own folder, the sweep run by another conversation's run
+  const miniSweep = async (file, tag, plant) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-age-' + tag + '-')), now = Date.now();
+    plant(d, now);
+    const back = (now - 8 * DAY) / 1000;
+    for (const f of fs.readdirSync(d)) { try { fs.utimesSync(path.join(d, f), back, back); } catch { } }
+    await new Promise((r) => { const p = spawn(process.execPath, [file, 'run', 'mini-other', '0'], { env: { ...process.env, VIBESPACE_KEEPER_DIR: d }, stdio: 'ignore' }); p.on('exit', r); });
+    const left = fs.readdirSync(d).sort(); fs.rmSync(d, { recursive: true, force: true }); return left;
+  };
+  const bootPlant = (d, now) => { for (const [sid, b] of [['boot-other', OTHER_BOOT], ['boot-same', BOOT]]) { fs.writeFileSync(path.join(d, sid + '.json'), JSON.stringify({ keeperPid: NO_PID, childPid: NO_PID, childStart: 'l1', bootId: b, cmd: ['x'], mode: 'fifo', startedAt: now - 9 * DAY })); fs.writeFileSync(path.join(d, sid + '.out'), 'x\n'); } };
+  const strayPlant = (d) => { for (const f of ['np-free.out', 'np-free.err']) fs.writeFileSync(path.join(d, f), 'x\n'); };
+  const [BL, BT, NP] = await Promise.all([miniSweep(KEEPER, 'boot-law', bootPlant), miniSweep(K_TIP, 'boot-tip', bootPlant), miniSweep(K_NOPROC, 'no-proc', strayPlant)]);
+  if (!BOOT) check('NOT FORMED (r8190 (3)): this host gives no boot id (no /proc) — the other-boot leg is not judged', false);
+  else {
+    check('r8190 (3): a record with NO END from another boot of this machine is proven ended and goes by age; one of this boot stays', !BL.some((f) => f.startsWith('boot-other.')) && BL.includes('boot-same.json') && BL.includes('boot-same.out'), JSON.stringify(BL));
+    check('RED (r8190 (3)): the lined tip\'s rule keeps the record with no end from another boot', BT.includes('boot-other.json') && BT.includes('boot-other.out'), JSON.stringify(BT));
+  }
+  check('the no-/proc branch (a stand-in copy whose holders cannot be read): a stray stays, whatever its age (the law\'s own scene above removes it)', NP.includes('np-free.out') && NP.includes('np-free.err'), JSON.stringify(NP));
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

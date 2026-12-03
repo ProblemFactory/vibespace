@@ -220,21 +220,30 @@ function childVerdict(m) {
 // ── B-a2b0 (主开发 r7811 / r7820; the device agent's own sweep is its precedent, src/agentd/agentd.js sweep()): THE AGE SWEEP's LAW.
 // A conversation's files go ONLY once its record says it ENDED, and by age after that: the newest of its end, its start and the
 // record's own time. A recorded child that may still run is never touched, whatever its record says. A file that belongs to no
-// record goes only when it is older than seven days AND the keeper reads every holder there is (/proc) and none holds it. So a
-// socket, a pipe, a record or a buffer of a conversation that may live is NEVER removed for its age. (The release removed every
+// record goes only when it is older than seven days AND the keeper reads the holders, every process of this user (/proc), and none
+// holds it. So a socket, a pipe, a record or a buffer of a conversation that may live is NEVER removed for its age.
+// 主开发 r8190 (B-a2b0's follow): the run's OWN conversation is never swept by its own run; a stray is only a name of the keeper's
+// own shapes (a file somebody else left here stays, whatever its age); a record with no end whose recorded boot is not this
+// machine's present boot is PROVEN ended (a reboot ends every process a record names) and goes by age like an ended one; the age
+// is read FIRST, so a record inside its seven days pays no liveness read. With no /proc (a Mac) there is no boot to compare and no
+// holder to read: a record with no end and a stray file stay until a person removes them (no bound there). (The release removed every
 // file older than seven days by its time alone, at every run: the socket and the record of a conversation that had run eight days
 // went at the next run of ANY conversation on the machine, and its next attach started a second agent beside it, or said it missing.)
 const SWEEP_AGE_MS = 7 * 864e5;
 const SID_FILE = /^([\w-]+)\.(sock|out|in|json|err|attach)$/;
+/** r8190 (3): a record that names ANOTHER boot of this machine — proven ended, every process it names gone with that boot (the proof
+ *  tokenVerdict uses); with no boot id here (no /proc) nothing is proven */
+function otherBoot(m) { const b = m && m.bootId ? bootToken() : ''; return !!(b && b !== m.bootId); }
 /** a recorded child that may still run: its pid answers and is not proven another's (its birth names it, or none to compare) */
 function childMayRun(m) {
-  if (!m || !m.childPid || !pidAlive(m.childPid)) return false;
+  if (!m || !m.childPid || otherBoot(m) || !pidAlive(m.childPid)) return false;
   if (!m.childStart) return true;
   const v = tokenVerdict(m.childPid, m.childStart, m.bootId);
   return v === 'same' || v === 'unknown' || v === 'unknown-identity';
 }
-/** the files of the run folder a LIVING process holds: its open files (/proc/<pid>/fd) and its bound sockets (/proc/net/unix), by
- *  the folder's real path; null where they cannot be read (no /proc: nothing stray is removed there) */
+/** the files of the run folder a LIVING process holds: the open files of every process of this user (/proc/<pid>/fd; another user's
+ *  cannot be read, and cannot open this 0700 folder) and the bound sockets (/proc/net/unix), by the folder's given and real paths;
+ *  null where they cannot be read (no /proc: nothing stray is removed there) */
 function heldInRunDir() {
   if (!fs.existsSync('/proc/self/fd')) return null;
   const given = path.resolve(RUN_DIR); let real = given; try { real = fs.realpathSync(RUN_DIR); } catch { }
@@ -250,7 +259,7 @@ function heldInRunDir() {
   }
   return held;
 }
-function sweepOld() {
+function sweepOld(own) {   // own = the sid this run is for: never swept by its own run (r8190 (1))
   try {
     const cutoff = Date.now() - SWEEP_AGE_MS;
     const names = fs.readdirSync(RUN_DIR);
@@ -264,14 +273,17 @@ function sweepOld() {
     }
     const gone = new Set();
     for (const [s, m] of recs) {   // A RECORD: its files go once it says it ENDED, by age after that, never while its child may run
-      if (!m || m.exited === undefined || childMayRun(m)) continue;
-      if (Math.max(Number(m.exitedAt) || 0, Number(m.startedAt) || 0, mtimeOf(s + '.json') || 0) > cutoff) continue;
+      if (!m || s === own) continue;   // unreadable: kept; the run's own conversation: never by its own run
+      if (m.exited === undefined && !otherBoot(m)) continue;   // no end, and not proven ended by another boot
+      if (Math.max(Number(m.exitedAt) || 0, Number(m.startedAt) || 0, mtimeOf(s + '.json') || 0) > cutoff) continue;   // the AGE first
+      if (childMayRun(m)) continue;   // then the child's read (on a Mac it may start ps), only for a record old enough
       for (const f of names) { const x = SID_FILE.exec(f); if (x && x[1] === s) gone.add(f); }
     }
     let held;   // read once, and only when a stray file is old enough to be judged
-    for (const f of names) {   // NO RECORD: older than seven days, and held by no living process the keeper can read
+    for (const f of names) {   // NO RECORD: a name of the keeper's own shapes, older than seven days, held by no process it can read
       const x = SID_FILE.exec(f);
-      if (gone.has(f) || (x && recs.has(x[1]))) continue;
+      if (!x || x[1] === own) continue;   // somebody else's file stays whatever its age; the run's own conversation's files stay
+      if (gone.has(f) || recs.has(x[1])) continue;
       const mt = mtimeOf(f);
       if (mt === null || mt > cutoff) continue;
       if (held === undefined) held = heldInRunDir();
@@ -379,7 +391,7 @@ if (mode === 'run') {
   const cmd = sep >= 0 ? process.argv.slice(sep + 1) : [];
   try { fs.mkdirSync(RUN_DIR, { recursive: true, mode: 0o700 }); } catch { }
   try { fs.writeFileSync(P.attach, JSON.stringify({ pid: process.pid, pidStart: startToken(process.pid) }), { mode: 0o600 }); } catch { }   // B-69a7: the attach client by record (a reconnect writes its own)
-  sweepOld();
+  sweepOld(sid);
   const m = rerecord(readMeta());
   const bufExists = fs.existsSync(P.out);
   let cv = 'not';   // the child's one verdict, read below only once the daemon is read dead (r7941 (1))
