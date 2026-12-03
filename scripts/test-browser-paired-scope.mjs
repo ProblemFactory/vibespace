@@ -29,8 +29,9 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endDaemonsAndWait, DRIVER, driverHome } from './scratch.mjs';
-import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endDaemonsAndWait, endRootedProcesses, DRIVER, driverHome } from './scratch.mjs';
+import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, verdict, SESSION_NAMES, boundedStop, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { agentdBundle } from './agentd-bundle.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -58,36 +59,41 @@ const AGENTD_ROOT = path.join(ROOT, 'agentd');
 process.env.VIBESPACE_AGENTD_ROOT = AGENTD_ROOT;
 process.env.VIBESPACE_NODE_MODULES = path.join(new URL('..', import.meta.url).pathname, 'node_modules');
 const NS = `vs-pairedscope-${process.pid}-${T0}`;   // the suite's OWN session label, with its run's mark (r2043)
-const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
-const ours = (v) => under(v, ROOT) || under(v, SOCKETS);   // this run's two stamped roots
 const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')
   && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR'].includes(k)));
 const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this machine`); process.exit(0); };
 
-// ── identity: this root's processes are ended by pid + start time (the model: test-browser-bind-stall) ──
-const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); const st = Number(f[19]); return { ppid: Number(f[1]), st: Number.isFinite(st) ? st : null }; } catch { return null; } };
-const MY_START = (statOf(process.pid) || {}).st;
-function endMine() {
-  const skip = new Set(); for (let q = process.pid; q > 1 && !skip.has(q);) { skip.add(q); const s = statOf(q); if (!s) break; q = s.ppid; }
-  const hit = []; let pids = []; try { pids = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number); } catch { return hit; }
-  for (const pid of pids) {
-    if (skip.has(pid)) continue;
-    const s1 = statOf(pid); if (!s1 || s1.st == null || MY_START == null || s1.st < MY_START) continue;
-    let rooted = false;
-    try { rooted = ours(fs.readlinkSync(`/proc/${pid}/cwd`)); } catch { /* not ours to read */ }
-    if (!rooted) try { rooted = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => ours(t) || t.split('=').slice(1).some((v) => ours(v))); } catch { /* gone */ }
-    if (!rooted) try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', 'XDG_RUNTIME_DIR', 'TMPDIR', 'VIBESPACE_AGENTD_ROOT', 'AGENT_BROWSER_SOCKET_DIR'].some((k) => ours((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { /* gone */ }
-    if (!rooted) continue;
-    const s2 = statOf(pid); if (!s2 || s2.st !== s1.st) continue;
-    if (endId({ pid, starttime: s1.st }, 'SIGKILL').ok) hit.push(`${pid}:${s1.st}`); // its start, read again at the signal
-  }
-  return hit;
-}
+// ── B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes ──
+// - the suite's ONE Chrome by its handle, held the moment it answers with its own children read then (its helpers and its crash
+//   handler, r8222 K3 (c));
+// - each world's session daemon (SA, SB, A, B, SC: the suite runs the driver CLI itself) by the driver's own launch-free answer
+//   under that world's own pairs and short socket folder;
+// - the REAL keeper's road (③): its two conversations' lease daemons (the product's session name for each key, the profile's
+//   namespace, under the keeper's home) and the paired agent's daemon of the shared profile (the profile's namespace under the
+//   agent's home — the record's socket folder when it names one), each by the driver's answer, each with its tree (that
+//   machine's Chrome and its children) read while it lives — before the keeper shuts down; the keeper's own local records;
+// - the device agent by its own end (endDaemonsAndWait on its root, unchanged).
+// What is held is ended by identity, then the device agent, then the shared narrowed end over both roots; the suite's own verdict
+// line counts what still stands (r8222 (3)).
+const Bp = require('../src/browser-profiles.js');
+const saidOnce = new Set();
+const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const WORLDS = [];
+let holdChrome = () => { }, holdWorlds = () => { }, holdKeeper = () => { };
+const holdNow = () => { for (const f of [holdChrome, holdWorlds, holdKeeper]) { try { f(); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } } };
 let current = null;   // the DeviceManager the stand-in registry answers (null = the machine is offline)
 let chromeProc = null;   // the suite's ONE Chrome, ended by its held handle (the root's sweep below is the net)
-const endAll = () => { try { if (current) current.stop(); } catch { /* */ } try { endDaemonsAndWait(AGENTD_ROOT); } catch { /* */ } try { if (chromeProc && chromeProc.pid > 1 && chromeProc.exitCode === null) chromeProc.kill('SIGKILL'); } catch { /* */ } return endMine(); };
-process.on('exit', () => { try { endAll(); } catch { /* best effort at exit */ } });
-for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
+let endDone = null;
+const endAll = () => {
+  holdNow();
+  let ended = { signalled: [], hard: [] };
+  try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  try { if (current) current.stop(); } catch { /* */ } try { endDaemonsAndWait(AGENTD_ROOT); } catch { /* */ } try { if (chromeProc && chromeProc.pid > 1 && chromeProc.exitCode === null) chromeProc.kill('SIGKILL'); } catch { /* */ }
+  for (const r of [ROOT, SOCKETS]) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }
+  return { ended, v: verdict(held) };
+};
+process.on('exit', () => { try { if (!endDone) endDone = endAll(); } catch { /* best effort at exit */ } });
+armSignalEnd(() => { if (!endDone) endDone = endAll(); return endDone; });   // B-1279 (主开发 r8537): the signals run the same end under the shared road and print its verdict
 
 // ── the fence: the real driver, a Chrome ──
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
@@ -108,6 +114,8 @@ chromeProc = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', 
 let BROWSER_WS = null;
 for (let i = 0; i < 100 && !BROWSER_WS; i++) { try { BROWSER_WS = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json()).webSocketDebuggerUrl || null; } catch { await sleep(150); } }
 if (!ok(!!BROWSER_WS, 'the suite\'s ONE Chrome answers its DevTools endpoint on the "machine" (headless, CHROME_QUIET + CHROME_STORE, its own profile dir)', String(BROWSER_WS))) report();
+holdChrome = () => { const id = chromeProc && chromeProc.exitCode === null && chromeProc.signalCode === null ? idOf(chromeProc.pid) : null; if (id) { held.add(id, 'the suite\'s own Chrome', 'its handle'); held.addTree(id, 'the suite\'s own Chrome', 'its handle'); } };
+holdChrome();   // B-1279: the moment the run first holds its browser, its children read then (a headless Chrome of the suite's own starts no crash handler: row 2370, 主开发 r8480)
 
 // ── THE SUITE's OWN PAIRING: the device agent as it ships, on loopback; the tree's own access layer over a stand-in registry ──
 const version = require('../package.json').version;
@@ -120,7 +128,11 @@ const { DeviceManager } = require('../src/agentd/client.js');
 // leg never inherits them; a re-dial joins the running daemon, it spawns none)
 const DEVICE_HOME = path.join(ROOT, 'device-home'); fs.mkdirSync(DEVICE_HOME, { recursive: true, mode: 0o700 });
 driverHome(DEVICE_HOME);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (the device's browser-serve starts the driver here)
-const withDeviceEnv = async (fn) => { const keep = { PATH: process.env.PATH, HOME: process.env.HOME }; process.env.PATH = `${path.dirname(REAL_AB)}:${keep.PATH || ''}`; process.env.HOME = DEVICE_HOME; try { return await fn(); } finally { process.env.PATH = keep.PATH; process.env.HOME = keep.HOME; } };
+// B-1279 (主开发 r8537 F4 / F5): at its birth the device agent (src/agentd/client.js daemonEnv(process.env)) is handed none of the
+// session's seven names (its bus, displays, temp folder) and a runtime folder of the run's own, in the short socket root: its driver's
+// sockets lie under the run's roots, where the driver's own answer about them is taken — and they stay within the driver's 103 bytes
+const DEVICE_XDG = path.join(SOCKETS, 'dx'); fs.mkdirSync(DEVICE_XDG, { recursive: true, mode: 0o700 });
+const withDeviceEnv = async (fn) => { const keep = { PATH: process.env.PATH, HOME: process.env.HOME }; process.env.PATH = `${path.dirname(REAL_AB)}:${keep.PATH || ''}`; process.env.HOME = DEVICE_HOME; const keepS = Object.fromEntries(SESSION_NAMES.map((k) => [k, process.env[k]])); for (const k of SESSION_NAMES) delete process.env[k]; process.env.XDG_RUNTIME_DIR = DEVICE_XDG; try { return await fn(); } finally { process.env.PATH = keep.PATH; process.env.HOME = keep.HOME; for (const [k, v] of Object.entries(keepS)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
 const dial = async () => { const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => { } }); dm.installLocal(); await dm.connect(); return dm; };
 current = await withDeviceEnv(dial);
 const HOST_A = 'h-paired-a', HOST_B = 'h-paired-b';   // two names of the same stand-in machine: two forward listeners (the url change)
@@ -146,9 +158,11 @@ const road = M.leaseRoadVerdict({ proxy: true, paired: true, agent: true });
 ok(road.mode === M.SCOPE_MODE && road.paired === true && !!gSA.url && gSA.url !== gSB.url, 'the road a paired machine\'s agent lease takes is the SCOPE road (the tree\'s verdict), and the mediator hands SA and SB a grant each over the forward', { road, sa: !!gSA.url });
 
 // ── the sessions: per road one label of the suite's own (two holders of one shared profile), each session its own world ──
-const world = (name, cdpUrl, { debug = false } = {}) => { const d = path.join(ROOT, name); const w = { name, cdpUrl, debug, home: path.join(d, 'home'), tmp: path.join(d, 'tmp'), xdg: path.join(d, 'xdg'), cwd: path.join(d, 'cwd'), sock: path.join(SOCKETS, name) }; for (const x of [w.home, w.tmp, w.xdg, w.cwd, w.sock]) fs.mkdirSync(x, { recursive: true, mode: 0o700 }); return w; };   // r4773: each world its OWN short socket folder (its files apart, as its runtime folder kept them)
+const world = (name, cdpUrl, { debug = false } = {}) => { const d = path.join(ROOT, name); const w = { name, cdpUrl, debug, home: path.join(d, 'home'), tmp: path.join(d, 'tmp'), xdg: path.join(d, 'xdg'), cwd: path.join(d, 'cwd'), sock: path.join(SOCKETS, name) }; WORLDS.push(w); for (const x of [w.home, w.tmp, w.xdg, w.cwd, w.sock]) fs.mkdirSync(x, { recursive: true, mode: 0o700 }); return w; };   // r4773: each world its OWN short socket folder (its files apart, as its runtime folder kept them)
 const SA = world('SA', gSA.url, { debug: true }), SB = world('SB', gSB.url), A = world('A', FWD_URL, { debug: true }), Bw = world('B', FWD_URL);
 const labelOf = (w) => `${NS}-${w.name === 'A' || w.name === 'B' ? 'bare' : 'scoped'}`, sessionOf = (w) => `vs-${w.name}`;
+// B-1279: each world's own pairs — what its driver ran with — asked of the driver (its one launch-free question)
+holdWorlds = () => { for (const w of WORLDS) askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, HOME: w.home, TMPDIR: w.tmp, XDG_RUNTIME_DIR: w.xdg, AGENT_BROWSER_SOCKET_DIR: w.sock, AGENT_BROWSER_NAMESPACE: labelOf(w), AGENT_BROWSER_SESSION: sessionOf(w) }, roots: [ROOT, SOCKETS], what: `world ${w.name}` }); };
 // the socket path each session will have (the driver's shape, counted in bytes as the kernel's sun_path is) — over 103 is said
 // here by name, before any driver is asked
 const SOCKET_MAX = 103, sockBytes = (w) => Buffer.byteLength(`${w.sock}/namespaces/${labelOf(w)}/run/${sessionOf(w)}.sock`, 'utf8');
@@ -251,6 +265,22 @@ driverHome(KHOME);   // B-8695 follow (r4974 (1)): the driver's line in this hom
 const k = K.create({ dataDir: path.join(ROOT, 'kdata'), homeDir: KHOME, env: () => ({ PATH: `${path.dirname(REAL_AB)}:${BASE_ENV.PATH || ''}`, HOME: KHOME }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
   getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log: { log() { }, warn() { }, error() { } }, tickMs: 3600e3, install: false, access, hostKnown: (h) => access.hostKnown(h), mediator: med });
 const KA = 'bk-0000a7a1', KB = 'bk-0000b7b1';
+// B-1279: the keeper's road, by what it holds: its local records, its leases' daemons (the keeper's home) and the paired agent's
+// daemon of the profile (the agent's home), each by the driver's answer under the namespace the keeper names for the profile
+holdKeeper = () => {
+  try { holdBrowserRecords(held, [ROOT, SOCKETS], [path.join(ROOT, 'kdata')]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+  let reg = null; try { reg = k._reg(); } catch { reg = null; }
+  if (!reg || !Array.isArray(reg.leases)) { held.leave('the keeper\'s registry has no leases list: its conversations\' daemons were not asked'); return; }
+  const PATHX = `${path.dirname(REAL_AB)}:${BASE_ENV.PATH || ''}`;
+  for (const pid of new Set(reg.leases.map((l) => l.profileId))) {
+    const rec = reg.browsers && reg.browsers[pid], ns = Bp.sessionNameFor(pid);
+    const socks = [null, ...(rec && rec.socketDir ? [rec.socketDir] : [])];
+    for (const sd of socks) askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, PATH: PATHX, HOME: DEVICE_HOME, XDG_RUNTIME_DIR: DEVICE_XDG, AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: ns, ...(sd ? { AGENT_BROWSER_SOCKET_DIR: sd } : {}) }, roots: [ROOT, SOCKETS], what: `the paired agent's daemon of ${pid}` });
+    for (const l of reg.leases.filter((x) => x.profileId === pid)) {
+      for (const sd of socks) askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, PATH: PATHX, HOME: KHOME, AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: Bp.sessionNameFor(l.browserKey), ...(sd ? { AGENT_BROWSER_SOCKET_DIR: sd } : {}) }, roots: [ROOT, SOCKETS], what: `the lease of ${l.browserKey} on ${pid}` });
+    }
+  }
+};
 const tabAct = async (browserKey, argv) => { try { return await k.agentTabAct({ browserKey, argv }); } catch (e) { return { ok: false, code: e && e.code, error: String(e && e.message) }; } };
 let kp = null, kErr = null;
 try {
@@ -265,13 +295,21 @@ const bTake = aTid ? await tabAct(KB, ['tab', aTid]) : null;
 const aOwn = aTid ? await tabAct(KA, ['tab', aTid]) : null;
 ok(!kErr && kRoad && kRoad.mode === M.SCOPE_MODE && !!aTid, `③ the REAL keeper starts a shared profile on the paired agent and two conversations lease it on the SCOPE road (${kRoad ? kRoad.mode + '/' + kRoad.why : 'no road'}); A opens a tab of its own through the keeper's tab door (${aTid ? aTid.slice(0, 8) : 'none'})`, { kErr, kRoad, aNew: aNew && (aNew.ok ? { opened: aNew.opened, note: aNew.noteCode } : aNew) });
 ok(!!bTake && bTake.ok === false && bTake.code === 'not_your_tab' && !!aOwn && aOwn.ok === true, `③ THROUGH THE KEEPER's ROAD: B's \`tab <A's target id>\` is REFUSED BY NAME (${bTake ? bTake.code : 'not asked'}), never bound — the same fence as a local shared profile; CONTROL: A's own \`tab <id>\` is admitted (${aOwn ? (aOwn.ok ? 'switched' : aOwn.code) : 'not asked'})`, { bTake, aOwn });
+holdNow();   // B-1279: the keeper's road held while it lives, before the keeper shuts down
+// B-1279 (主开发 r8502): the product's own closing road — each conversation's detach, then the keeper's stop of the shared profile
+if (kp) { for (const bk of [KA, KB]) { try { k.detach({ profileId: kp.id, browserKey: bk, by: 'user' }); } catch { /* not held */ } } await boundedStop(k.stop(kp.id, { why: 'user' }), `the keeper's stop of ${kp.id}`); }   // B-1279 (主开发 r8537 F3): the suite's own bound, said when it runs out or fails
 try { await k.shutdown(); } catch { /* */ }
 
 console.log(`B-19a9 PAIRED summary ${JSON.stringify({ seconds: Math.round((Date.now() - T0) / 1000), scoped: okWays(SCOPED).map((w) => [w.bind.ms, w.nav && w.nav.ms]), bare: okWays(BARE).map((w) => [w.bind.ms, w.bind.code, w.nav && w.nav.code]), prepareFailLines: fails, faults: { dropped: brief(dropped), back: brief(back), repointed: brief(repointed), leftOnOld: brief(left1) } })}`);
 
+// B-1279 (主开发 r8502): each world's session closed by the driver's own verb (its pairs, its grant or the forward), before the held end
+// — and (主开发 r8537) before the mediator and the forward its --cdp urls point at are shut down; a close that did not end clean is said
+for (const w of WORLDS) { const r = await drive(w, ['close'], 20000); if (r.code !== 0) console.log(`  · the driver's close of world ${w.name} did not end clean (${r.code}): ${String(r.err || r.out).replace(/\s+/g, ' ').slice(0, 160)} — the identity end follows`); }
 try { srv.close(); } catch { /* */ }
 try { med.shutdown(); } catch { /* */ }
 try { access.shutdown && access.shutdown(); } catch { /* */ }
-const ended = endAll();
-console.log(`the end: the device agent's daemon(s) ended on its own root; ${ended.length} other process(es) of this root ended by pid + start time`);
+endDone = endAll();
+console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (its Chrome, the worlds' and the keeper's road's daemons with their trees; ${endDone.ended.hard.length} by the hard signal); the device agent's daemon ended on its own root — ${endDone.v.line}`);
+const vj = verdictJudged(endDone.v, { ranDriver: !!REAL_AB && !!ver });   // B-1279 (主开发 r8537): nothing named while the real driver ran is red
+if (vj.judged) ok(vj.pass, vj.text, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
 report();

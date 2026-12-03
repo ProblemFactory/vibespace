@@ -286,7 +286,8 @@ export const HOME_ROWS = Object.freeze({
   'scripts/test-browser-paired-scope.mjs': { sites: [
     "const withDeviceEnv = async (fn) => { const keep = { PATH: process.env.PATH, HOME: process.env.HOME }; process.env.PATH = `${path.dirname(REAL_AB)}:${keep.PATH ",
     "const withDeviceEnv = async (fn) => { const keep = { PATH: process.env.PATH, HOME: process.env.HOME }; process.env.PATH = `${path.dirname(REAL_AB)}:${keep.PATH ",
-  ], why: 'the PATH and HOME saved before the device\'s first dial and put back after it — a copy of the environment and its restore, no run' },
+    "holdWorlds = () => { for (const w of WORLDS) askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, HOME: w.home, TMPDIR: w.tmp, XDG_RUNTIME_DIR: w.xdg, AGEN",
+  ], why: 'the PATH and HOME saved before the device\'s first dial and put back after it — a copy of the environment and its restore, no run; and the driver\'s ONE launch-free question (keeper-record-ends askDriverDaemon: `session info --json`, a session with no daemon answers active:false and none is started) asked at the end for each world\'s own session — no launch (B-1279)' },
   'scripts/test-browser-profiles.mjs': { sites: [
     "const r = spawnSync(argv[0], argv[1], { cwd, env: { PATH: process.env.PATH, HOME: home, ...extraEnv }, encoding: 'utf8', timeout: 20000 });",
     "const k = K.create({ dataDir: D, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } } });",
