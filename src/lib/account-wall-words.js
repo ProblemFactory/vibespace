@@ -216,10 +216,10 @@ const REFRESH_WORDS = Object.freeze({
   'sign-in-unknown': '{name} was not read: its sign-in could not be read yet — nothing was asked.',
   'not-probed': '{name} cannot be read on demand — its usage refreshes when a conversation uses it.',
   'not-probed:folder-token': '{name} cannot be read on demand: its sign-in is a long-lived token, and Claude Code shows no usage for it — its usage refreshes when a conversation uses it.',
-  'not-probed:cli': '{name} cannot be read on demand yet: this machine’s Claude Code is not cleared for its long-lived token — its usage refreshes when a conversation uses it.',
+  'not-probed:cli': '{name} cannot be read on demand yet: this machine’s new Claude Code has not been checked yet for this kind of sign-in — its usage refreshes when a conversation uses it.',   // 主开发 r8280 (b): the check, never «cleared»
   relogin: '{name} needs a new sign-in before its usage can be read.',
-  'refused-window': '{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it',
-  lapsed: '{name} still does not answer — the pool keeps skipping it',
+  'refused-window': '{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it.',   // r8280 (c): closes like the others
+  lapsed: '{name} still does not answer — the pool keeps skipping it.',
   'not-recorded': '{name} answered, but its reading was not kept.',
   'account-removed': '{name} was removed while its usage was being read.',
   'long-lived': '{name} cannot be read on demand: its folder holds a long-lived token, which is never used to read usage — its usage refreshes when a conversation uses it.',
