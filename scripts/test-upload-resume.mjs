@@ -410,9 +410,12 @@ try {
   console.log('⑳ a Cancel in the middle of a piece');
   const ctl20 = new AbortController();
   const net20 = network({ onCall: async (method) => { if (method === 'PUT') ctl20.abort(); return null; } });
+  const names20 = () => fs.readdirSync(resumeDir()).filter((n) => /\.(json|part)$/.test(n)).length, before20 = names20();   // this upload's own names only
   const r20 = await sendOf(PG, fileOfBytes('c20.bin', bytesOf(PG.PIECE + 10, 20)), net20, { signal: ctl20.signal });
-  await new Promise((r) => setTimeout(r, 0));
-  const leftover20 = fs.readdirSync(resumeDir()).filter((n) => /\.(json|part)$/.test(n)).length;
+  // 主开发 r8778: the Cancel's removal is the page's fire-and-forget DELETE — the leg waits on THAT fact (its names gone), bounded by turns
+  // of the loop, never one tick (its read at 3f3eea1d0: «2 names left» in the box zone alone, the removal not yet done)
+  for (let i = 0; i < 5000 && names20() > before20; i++) await new Promise((r) => setImmediate(r));
+  const leftover20 = names20() - before20;
   ok(r20.e && r20.e.name === 'AbortError' && net20.calls.includes('DELETE ') && leftover20 === 0 && !fs.existsSync(path.join(DEST, 'c20.bin')),
     `⑳ the person's Cancel during a piece: an AbortError, the staging removed at once (${leftover20} names left), nothing placed`);
 
