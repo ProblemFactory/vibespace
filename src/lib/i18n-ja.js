@@ -11660,6 +11660,7 @@ export default {
   "It came through the Vault window.": "保管庫ウィンドウ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through VibeSpace’s own read.": "VibeSpace 自身の読み取り経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a passkey in an agent browser.": "エージェントブラウザのパスキー経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through typing a stored value into an app’s window.": "アプリのウィンドウへの保存された値の入力経由です", // 主开发 r8214: the failing card's door line for the train's window-fill door
   "It came through a vault door.": "保管庫の入口のひとつ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "Its last answer was the code “{code}”.": "最後の応答はコード「{code}」でした", // lane lg-vault-file r6891: the daily failing card, flat words
   "Its last answer was:": "最後の応答：", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)

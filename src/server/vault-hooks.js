@@ -117,6 +117,7 @@ const FAIL_DOOR = Object.freeze({
   'vault-window': i18nKey('It came through the Vault window.'),
   store: i18nKey('It came through VibeSpace’s own read.'),
   passkey: i18nKey('It came through a passkey in an agent browser.'),
+  'window-fill': i18nKey('It came through typing a stored value into an app’s window.'),   // 主开发 r8214: the train's door (src/server/window-fill-engine.js — the person's press in an app window's fill panel)
   any: i18nKey('It came through a vault door.'),
 });
 /** THE LAST ANSWER, worded ONLY where the page already words that code — the very keys of src/lib/vault-unlock.js vaultWords (pinned

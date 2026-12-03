@@ -11661,6 +11661,7 @@ export default {
   "It came through the Vault window.": "经由保险库窗口", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through VibeSpace’s own read.": "经由 VibeSpace 自己的读取", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a passkey in an agent browser.": "经由 agent 浏览器里的通行密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through typing a stored value into an app’s window.": "经由向应用窗口里填入一个保存的值", // 主开发 r8214: the failing card's door line for the train's window-fill door
   "It came through a vault door.": "经由保险库的一个入口", // lane lg-vault-file r6891: the daily failing card, flat words
   "Its last answer was the code “{code}”.": "最后一次的回答是代码「{code}」", // lane lg-vault-file r6891: the daily failing card, flat words
   "Its last answer was:": "最后一次的回答是：", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
