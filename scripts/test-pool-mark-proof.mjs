@@ -25,7 +25,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
 // r6547 (standing): a Codex pool's conversation never reaches the per-conversation link for a proof.
 {
   const fs = require('node:fs');
-  const { scratch } = await import('./scratch.mjs');
+  const { scratch, anchored } = await import('./scratch.mjs');
   const { pathToFileURL } = await import('node:url');
   const { ClaudeCodeAdapter } = require(path.resolve('src/adapters/claude-code.js'));
   const { AccountManager } = require(path.resolve('src/accounts.js'));
@@ -445,14 +445,14 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     ck(`mark try (r8808 (9)) THE DIALOG SAYS THE TRY BEFORE THE PRESS, WITHOUT A TITLE: the conversation that has waited longest continues on it now (a cap's model named), and if none waits, the next start or wall tries it (${J(dl)})`,
       dl.every((x) => /waited longest at a limit on Home now/.test(x) && /If none is waiting, the next new conversation of its pool, or the next one stopped at a limit, tries it\./.test(x)) && /one of Opus, for its Opus cap/.test(dl[1]) && !/"/.test(dl[0]));
     const cw = AW.claimConfirmWords({ name: 'Home' }).message;
-    ck(`mark try (r8808 (9)) the press's confirm words carry the try and no longer promise a reading or a test (${J(cw)})`, /waited longest/.test(cw) && !/next reading|as a test|refresh of this account/.test(cw));
+    ck(`mark try (r8808 (9)) the press's confirm words carry the try and no longer promise a reading or a test (${J(cw)})`, /waited longest/.test(cw) && !/next reading|as a test|refresh of this account/.test(cw));   // stale-pins: kept — an absence check (the old promise gone)
     const tw = [AW.claimTestWords({ code: 'moved', title: 'Billing export', payingUnknown: true }), AW.claimTestWords({ code: 'waiting' }), AW.claimTestWords({ code: 'not-sent', why: 'breaker' })];
     ck(`mark try (r8808 (8) (9)): the press's answer names the conversation that went (and says an unknown payer is not known), says none waiting, or says why not sent (${J(tw)})`,
       /^"Billing export" continues on it now — one turn tells\. Whether a turn there could be billed past its quota is not known\.$/.test(tw[0]) && /next new conversation of its pool/.test(tw[1]) && /^Your reset mark was not tried: the conversation was tried on it in the last minutes\.$/.test(tw[2]));
     // RED: a copy of the words whose «not sent» borrows the refusal's sentence — the law above reads it
     const AWS = fs.readFileSync(path.resolve('src/lib/account-wall-words.js'), 'utf8');
     const aRed = "    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: retry() }; }\n";
-    const redFile = AWS.split(aRed).length === 2 ? MPM.write('src/lib/account-wall-words.js', AWS.replace(aRed, "    case 'not-run': return { text: t(W.failed, { name: nm, when: at(), words: String(state.why || '') }), presses: retry() };   // RED: a try that did not go said as failed\n"), 'words-not-run-failed') : null;
+    const redFile = AWS.split(aRed).length === 2 ? MPM.write('src/lib/account-wall-words.js', anchored(AWS, aRed, "    case 'not-run': return { text: t(W.failed, { name: nm, when: at(), words: String(state.why || '') }), presses: retry() };   // RED: a try that did not go said as failed\n", 'words-not-run-failed'), 'words-not-run-failed') : null;
     const AWR = redFile ? await import(pathToFileURL(redFile).href) : null;
     const redText = AWR ? AWR.markTryRowWords({ kind: 'not-run', why: 'hold' }, { name: 'Home', when }).text : '';
     ck(`mark try RED (r8808 (6)): a copy that says a try that did not go as «failed» — the law above reads it (${J(redText)})`, !!AWR && /fail/i.test(redText));
@@ -486,7 +486,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       if (outcome === 'fallback' || outcome === 'moved') return { pick, code: 'moved', row: 'no-answer', confirmed: [] };
       return { pick, code: 'moved', row: 'failed', confirmed: [] };
     };
-    const readFor = (lanes, paying) => reading({ days: 2, u7: lanes === 'cap' ? 0.3 : 1, fable: 1, ...(paying ? { over: { inUse: true, status: 'allowed' } } : {}) });
+    const readFor = (lanes, paying) => reading({ days: 2, u7: lanes === 'cap' ? 0.3 : 1, fable: lanes === 'week' ? 0.1 : 1, ...(paying ? { over: { inUse: true, status: 'allowed' } } : {}) });   // the marked parts are the member's ONLY bars
     const cellRun = async ({ lanes, world: wname, outcome, paying = false }, E = engReal) => {
       const stopped = STOPPED[wname];
       const batch = outcome === 'breaker' ? (o) => ({ ok: true, planned: 0, skipped: [{ id: o.markTry && o.markTry.sid, why: 'quarantined' }] })
@@ -560,8 +560,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
         await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
         v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3600) * 1000, bucket: 'fiveHour', key: v.M, slot: true, lane: 'plan:5h' }); v.eng.noteTurnEnd(s); });
-        const t = v.mk('t', v.X, 'sonnet'); v.wall(t, v.X);
-        extra.otherPart = { row: (v.eng.markTryRowFor(v.M) || {}).kind, retried: v.proofArms('t').length };
+        extra.otherPart = { row: (v.eng.markTryRowFor(v.M) || {}).kind, record: RCS.at(v.dataDir).tryOf(v.M), back: v.on('a') };   // not spent: its record cleared, a person's press tries again
       }
     }
     { // r8810 (b): «all limits» marked, the stored five-hour used up: a served try confirms the five-hour part too, and the pool moves
@@ -600,9 +599,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         extra.undo = { claim: st.get(v.M), row: (v.eng.markTryRowFor(v.M) || {}).kind || null, servedPresses: AW.markTryRowWords({ kind: 'served', title: 'x', at: 1 }, { name: 'Home' }).presses.length };
       }
     }
-    ck(`mark try THE NAMED CELLS (r8808 (11), r8810 (b)): both marked, only the cap refused ⇒ «failed» with the undo (the week stands); a part not marked refused ⇒ said as that, the try not spent (a later wall takes it); «all limits» with the stored five-hour used up ⇒ served confirms the five-hour too and the pool reads M usable; a restart mid-try ⇒ awaited again / «no answer»; an undo mid-try ⇒ no claim, nothing confirmed; no undo once served (${J(extra)})`,
+    ck(`mark try THE NAMED CELLS (r8808 (11), r8810 (b)): both marked, only the cap refused ⇒ «failed» with the undo (the week stands); a part not marked refused ⇒ said as that, the try not spent (its record cleared: a person's press tries again); «all limits» with the stored five-hour used up ⇒ served confirms the five-hour too and the pool reads M usable; a restart mid-try ⇒ awaited again / «no answer»; an undo mid-try ⇒ no claim, nothing confirmed; no undo once served (${J(extra)})`,
       !!extra.capRefused && extra.capRefused.row === 'failed' && extra.capRefused.partsStand === true && J(extra.capRefused.pressed) === J(['undo'])
-      && !!extra.otherPart && extra.otherPart.row === 'refused-other' && extra.otherPart.retried === 1
+      && !!extra.otherPart && extra.otherPart.row === 'refused-other' && extra.otherPart.record === null
       && !!extra.fiveHour && extra.fiveHour.before === false && extra.fiveHour.after === true && J(extra.fiveHour.confirmed) === J(['plan:5h', 'plan:7d'])
       && !!extra.restart && extra.restart.tried && extra.restart.back === 'trying' && extra.restart.gone === 'no-answer'
       && !!extra.undo && extra.undo.claim === null && extra.undo.row === null && extra.undo.servedPresses === 0);

@@ -86,7 +86,11 @@ const ROWS = [
   { name: 'Delta Max', fetched: seedAt - 24 * H, capRead: seedAt - 24 * H - 72 * H, reset: 21 * H + 20 * M, u7: 0.96, uCap: 0.97, badge: '4d', counts: '21h', age: '24h' },
   // 主开发 r8606: the five-hour figure a conversation that came from Alpha Max stated here — held apart, never counted (the row's doubt)
   { name: 'Echo Max', fetched: seedAt - 3 * M, capRead: seedAt - 30 * H - 10 * M, reset: 3 * D + 2 * H, u7: 0.41, uCap: 0.55, badge: '30h', counts: '3d', age: '', held: true },
+  // THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8810): a refused try on Foxtrot Max (its cap still marked: the undo), a served one on Golf Max
+  { name: 'Foxtrot Max', fetched: seedAt - 3 * M, capRead: seedAt - 30 * H - 10 * M, reset: 3 * D + 2 * H, u7: 0.97, uCap: 0.98, badge: '30h', counts: '3d', age: '', markTry: 'failed' },
+  { name: 'Golf Max', fetched: seedAt - 3 * M, capRead: seedAt - 30 * H - 10 * M, reset: 3 * D + 2 * H, u7: 0.97, uCap: 0.55, badge: '30h', counts: '3d', age: '', markTry: 'served' },
 ];
+const VENDOR_WORDS = 'You have reached your weekly limit.';
 const MARK = /^\d+[mhd]$/;
 // THE FIXTURE'S «NOW» IS THE PAGE'S (the .401 cut mirror: the runner's ja pass drew «98m» — a minute had passed between the seed
 // and the read): every document starts its clock at seedAt, so an age the page computes is the fixture's, never the wall clock's
@@ -108,6 +112,10 @@ try {
       scopedWeekly: [{ name: 'Fable', utilization: r.uCap, resetsAt: sec(seedAt + r.reset), state: 'running' }], scopedFetchedAt: r.capRead,
       ...(r.held ? { heldFiveHour: { u: 0.92, resetsAt: sec(seedAt + 3 * H), from: ids[0], at: seedAt - 2 * M, by: 'statusline' } } : {}) }));
   });
+  { const F = ids[ROWS.findIndex((r) => r.markTry === 'failed')], G = ids[ROWS.findIndex((r) => r.markTry === 'served')];
+    fs.writeFileSync(path.join(wt, 'data', 'usage-reset-claims.json'), JSON.stringify({ v: 1,
+      claims: { [F]: { lanes: { 'model:fable': { at: seedAt - 10 * M, by: 'person', before: 98, name: 'Fable' } } }, [G]: { lanes: { 'plan:7d': { at: seedAt - 20 * M, by: 'person', before: 97, servedAt: seedAt - 5 * M } } } },
+      outcomes: { [F]: [{ lane: 'plan:7d', state: 'contradicted', readAt: seedAt - 4 * M, usedPct: 100, claimedAt: seedAt - 10 * M, refused: true, words: VENDOR_WORDS }] }, seen: {} })); }
   srv.kill('SIGKILL'); await sleep(400); bootServer();
   check('the server reboots over the seeded readings', verdictOf(await waitServer()));
 
@@ -151,7 +159,10 @@ try {
       const held = hr || hl ? { ring: hr ? { label: (hr.querySelector('span')?.textContent || '').trim(), tip: hr.title || '', fill: getComputedStyle(hr).backgroundImage, dashed: getComputedStyle(hr).outlineStyle,
           marks: [...hr.closest('.acct-donut-col').querySelectorAll('.acct-donut-eta, .acct-donut-age')].map((e) => e.textContent.trim()).filter(Boolean).join(' ') } : null,
         line: hl ? { text: hl.textContent, inRow: R(hl).left >= rr.left - 0.5 && R(hl).right <= rr.right + 0.5 && R(hl).bottom <= rr.bottom + 0.5 && R(hl).width > 0 } : null } : null;
-      return { i, name: row.querySelector('.acct-key-name')?.textContent || '', badges, counts: [...row.querySelectorAll('.acct-donut-eta')].map((e) => e.textContent.trim()).filter(Boolean),
+      const mt = row.querySelector('.acct-mark-try'), sv = row.querySelector('.acct-donut-served');
+      const markTry = mt ? { text: mt.textContent, kind: [...mt.classList].find((c) => /^acct-mark-try-/.test(c)) || '', presses: [...mt.querySelectorAll('[data-mark-try]')].map((b) => ({ act: b.dataset.markTry, label: b.textContent, tip: b.title })), inRow: R(mt).left >= rr.left - 0.5 && R(mt).right <= rr.right + 0.5 && R(mt).width > 0 } : null;
+      const served = sv ? { tip: sv.title || '', dashed: getComputedStyle(sv).outlineStyle, label: (sv.querySelector('span')?.textContent || '').trim() } : null;
+      return { i, name: row.querySelector('.acct-key-name')?.textContent || '', badges, markTry, served, counts: [...row.querySelectorAll('.acct-donut-eta')].map((e) => e.textContent.trim()).filter(Boolean),
         age: age ? { text: age.textContent, whole: age.scrollWidth <= age.clientWidth + 0.5 && R(age).right <= R(row).right + 0.5 } : null, held };
     }) }; })()`;
   const pages = [];
@@ -196,11 +207,37 @@ try {
             !!ring && ring.label === '5h' && ring.fill === 'none' && ring.dashed === 'dashed' && ring.marks === '' && (lang === 'en' || /[^\x00-\x7f]/.test(ring.tip))
               && !!line && line.inRow && line.text.includes(ROWS[0].name) && (lang === 'en' || /[^\x00-\x7f]/.test(line.text.replace(ROWS[0].name, ''))) && others.length === 0,
             { ring, line, others: others.map((r) => r.name) }); }
+        // ⑥ THE OWNER's RULING OF 2026-12-03 (r8808 (6)): a REFUSED try — «the last use of Foxtrot Max failed», when, the vendor's own words — and,
+        // a part of the mark still standing, ONE press: the undo (in the page's language); no other row draws a mark line
+        { const RF = ROWS.find((r) => r.markTry === 'failed'), f = byName(RF), mtf = f.markTry, othersMt = mm.rows.filter((r) => r.name !== RF.name && r.markTry && r.markTry.text);
+          check(`${P.face} ${lang} ${label}: ⑥ the refused try — ${RF.name}'s line «${mtf ? mtf.text : '-'}», its press ${JSON.stringify(mtf ? mtf.presses.map((p) => p.act + ':' + p.label) : [])}`,
+            !!mtf && mtf.inRow && mtf.kind === 'acct-mark-try-failed' && mtf.text.includes(RF.name) && mtf.text.includes(VENDOR_WORDS) && mtf.presses.length === 1 && mtf.presses[0].act === 'undo'
+              && (lang === 'en' ? /The last use of .* failed/.test(mtf.text) && mtf.presses[0].label === 'Undo the reset mark' : /[^\x00-\x7f]/.test(mtf.text.replace(RF.name, '').replace(VENDOR_WORDS, '')) && /[^\x00-\x7f]/.test(mtf.presses[0].label)) && othersMt.length === 0,
+            { mtf, others: othersMt.map((r) => r.name) }); }
+        // ⑦ (r8808 (10)): a part a SERVED try confirmed — Golf Max's weekly ring reset, SOLID (never the dashed «unconfirmed»), its tooltip saying a
+        // conversation ran on it and no figure
+        { const RG = ROWS.find((r) => r.markTry === 'served'), g = byName(RG), sv = g.served;
+          check(`${P.face} ${lang} ${label}: ⑦ the served part — ${RG.name}'s ring «${sv ? sv.label : '-'}» (outline ${sv ? sv.dashed : '-'}), its tooltip «${sv ? sv.tip : '-'}»`,
+            !!sv && sv.dashed !== 'dashed' && !/%/.test(sv.tip) && (lang === 'en' ? /a conversation ran on it/.test(sv.tip) : /[^\x00-\x7f]/.test(sv.tip)), { sv }); }
         const clip = await P.ev(`(() => { const s = document.querySelector('.agents-machine-sec[data-host=""] .acct-list'); const r = s.getBoundingClientRect(); return { x: Math.max(0, r.right - 300), y: Math.max(0, r.top - 6), width: Math.min(300, r.width), height: Math.min(420, r.height + 12) }; })()`);
         const s = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}.png`), Buffer.from(s.data, 'base64'));
         { const ROW5 = ROWS.find((r) => r.held);   // ⑤'s picture: the held row whole, after the list's own picture
           const rc = await P.ev(`(() => { const row = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-list .acct-key-row')].find((x) => (x.querySelector('.acct-key-name')?.textContent || '') === ${JSON.stringify(ROW5.name)}); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
           if (rc) { const s5 = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...rc, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}-held.png`), Buffer.from(s5.data, 'base64')); } }
+        for (const [kind, tag] of [['failed', 'marktry-failed'], ['served', 'marktry-served']]) {   // ⑥ ⑦'s pictures: each row whole
+          const RX = ROWS.find((r) => r.markTry === kind);
+          const rc = await P.ev(`(() => { const row = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-list .acct-key-row')].find((x) => (x.querySelector('.acct-key-name')?.textContent || '') === ${JSON.stringify(RX.name)}); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
+          if (rc) { const sx = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...rc, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}-${tag}.png`), Buffer.from(sx.data, 'base64')); } }
+        if (label === 'wide') {   // ⑧ (r8808 (9)): THE MARK's DIALOG, by the page's own door, before the press: it says the try, no title, no promise of a reading — then cancelled
+          const AK = ids[ROWS.findIndex((r) => r.name === 'Delta Max')];
+          await P.ev(`(() => { app._resetClaim(${JSON.stringify(AK)}, 'all'); return 1; })()`);
+          const dlg = await until(() => P.ev(`(() => { const f = [...document.querySelectorAll('.dialog-footer')].find((x) => x.getBoundingClientRect().width > 0 && x.querySelector('.btn-cancel')); const o = f && f.parentElement; if (!o) return null; const r = o.getBoundingClientRect(); return { text: o.textContent, clip: { x: Math.max(0, r.left), y: Math.max(0, r.top), width: Math.min(r.width, 1200), height: Math.min(r.height, 800) } }; })()`), 8000, 200);
+          check(`${P.face} ${lang}: ⑧ the mark's dialog says the try before the press — «${dlg ? dlg.text.slice(0, 220) : '-'}»`,
+            !!dlg && (lang === 'en' ? /waited longest at a limit/.test(dlg.text) && /If none is waiting/.test(dlg.text) : /[^\x00-\x7f]{20,}/.test(dlg.text)) && !/next reading|as a test/.test(dlg.text), dlg && dlg.text);
+          if (dlg) { const sd = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...dlg.clip, scale: 1 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-marktry-dialog.png`), Buffer.from(sd.data, 'base64')); }
+          await P.ev(`(() => { const f = [...document.querySelectorAll('.dialog-footer')].find((x) => x.getBoundingClientRect().width > 0 && x.querySelector('.btn-cancel')); const b = f && f.querySelector('.btn-cancel'); if (b) b.click(); return b ? 1 : 0; })()`);
+          await sleep(300);
+        }
       }
     }
     check(`${P.face}: no page exception`, P.errors.length === 0, P.errors.slice(0, 5));

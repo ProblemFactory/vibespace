@@ -4408,7 +4408,7 @@ export function installManageAgents(App, ctx = {}) {
         const nm = ((accts.accounts || []).find((x) => x.id === target) || a)?.name || target;
         if (markTryAnswering.has(target)) return;
         markTryAnswering.add(target);
-        const url = `/api/accounts/${encodeURIComponent(target)}/reset-claim/${act === 'undo' ? 'withdraw' : act === 'dismiss' ? 'dismiss' : 'try'}`;   // 主开发 r8808 (5): the undo is the store's withdraw
+        const url = `/api/accounts/${encodeURIComponent(target)}/reset-claim/${act === 'undo' ? 'undo' : act === 'dismiss' ? 'dismiss' : 'try'}`;   // 主开发 r8808 (5): the undo is the store's withdraw
         fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
           .catch(() => null)
           .then((r) => {

@@ -780,7 +780,7 @@ const LEGS = {
     const rows = ['checking', 'fail', 'cannot-run', null].map((state) => { const w = m.wallWords(st(state), { name: 'acct-x' }); const pool = P.unplaceableText(st(state)); return { state, door: w.door, server: typeof P.wallDoor === 'function' ? P.wallDoor(st(state)) : '?', relogin: /re-login/.test(pool), text: w.text }; });
     const ok1 = rows.every((r) => r.door === (r.relogin ? 'relogin' : null) && r.server === r.door && !/waits until VibeSpace has measured/.test(r.text));
     const cw = typeof m.claimConfirmWords === 'function' ? m.claimConfirmWords({ lane: FABLE }) : { message: '' };
-    const ok2 = !/Nothing is sent to Anthropic/.test(cw.message) && /refresh/.test(cw.message);
+    const ok2 = !/Nothing is sent to Anthropic/.test(cw.message) && /waited longest at a limit/.test(cw.message) && !/refresh of this account|next reading/.test(cw.message);   // 主开发 r8808 (9): the dialog says the try, no reading is promised (stale-pins: kept — an absence check)
     return { ok: ok1 && ok2, detail: rows.map((r) => `${r.state || 'no check'}: door ${r.door} (server ${r.server}; the pool's sentence ${r.relogin ? 'says re-login' : 'names none'})`).join(' · ') + ` · the claim's dialog «${cw.message.slice(0, 120)}»` };
   },
   // B-9a24 U1 (主开发 r4778 / r5330): THE PRESS's ONE TEST SAID — every sentence of the claim's answer `test`, with its zh and ja; the
@@ -867,7 +867,8 @@ const LEGS = {
     const ok = okTried && code(breaker) === 'not-sent' && breaker.t.why === 'breaker' && code(spend) === 'not-sent' && spend.t.why === 'spend' && code(inFlight) === 'not-sent' && inFlight.t.why === 'hold'
       && code(overageIn) === 'overage-in-use' && none(overageIn) && code(overageAllowed) === 'overage-allowed' && none(overageAllowed)
       && code(overageDisabled) === 'moved' && !overageDisabled.t.payingUnknown && code(payUnknown) === 'moved' && payUnknown.t.payingUnknown === true && code(bareNo) === 'moved' && bareNo.t.payingUnknown === true
-      && ['waiting', 'nobody'].includes(code(capOther)) && none(capOther) && ['waiting', 'nobody'].includes(code(noneStopped)) && none(noneStopped);
+      && code(capOther) === 'not-sent' && capOther.t.why === 'other-limit' && capOther.calls.length === 1 && capOther.calls[0].usable === false   // the cap is not the only bar (A's five-hour spent too): its batch's own walled check says no
+      && ['waiting', 'nobody'].includes(code(noneStopped)) && none(noneStopped);
     // RED CONTROL (r5474 (1); law 1: judged on its witness): the base's door — the engine with no paying-state refusal — TRIES an account billing
     // paid overage (a patched copy of the engine: every other file of the tree is the tree's own)
     const ENG = fs.readFileSync(path.join(T, 'src/server/usage-pool-engine.js'), 'utf8'), PLANT_FROM = '  const pay = unread ? null : overageState(raw);';
@@ -1783,7 +1784,7 @@ const LEGS = {
     const ur = fs.readFileSync(path.join(T, 'src/usage-routes.js'), 'utf8'), eng = fs.readFileSync(path.join(T, 'src/server/usage-pool-engine.js'), 'utf8');
     const tooLow = /r\.code === 'too-low' \? 'that limit reads under 5 % used/.test(ur);
     // B-9a24 U1: the claim's continue is the press's ONE test — its journal line says it is CHECKED, THEN TRIED (never «continued» before a delivery; r5474: the gate runs first)
-    const honest = !/the spend authorizer judged it/.test(eng) && /is checked, then tried on it \(one of \$\{open\.length\} waiting\) — its reading confirms or refutes the reset/.test(eng);
+    const honest = !/the spend authorizer judged it/.test(eng) && /the longest waiting of its pool, continues on it now as the mark's one try — one turn tells/.test(eng);   // 主开发 r8808: the press's own journal line
     return { ok: r6.ok && o6 === 'confirmed' && o2.state === 'confirmed' && o2.claimedAt > 0 && /^按你对账号 acct-a 的重置标记（未确认），这个会话作为测试继续；它的回复会确认或更正这个标记。$/.test(card) && !/已切换|已自动继续/.test(card) && tooLow && honest,
       detail: `a claim at 6 % read again at 2 % ⇒ ${o6}; a confirmed claim whose write also shows the reset ⇒ ${o2.state} (claimedAt ${o2.claimedAt ? 'kept' : 'lost'}); the continue card «${card}»; «too low» worded ${tooLow}; the journal says the authorizer decides ${honest}` };
   },
@@ -2141,7 +2142,7 @@ const LEGS = {
       noVendorInStore: rc !== '' && !/require\(['"](https?|node:https?|undici)['"]\)|fetch\(/.test(rc),
       ingestNewestWins: /if \(!_rateLimitCache \|\| \(u\.fetchedAt > \(_rateLimitCache\.fetchedAt \|\| 0\)\)\) \{ _rateLimitCache = u; writeUsageCache\(\); \}/.test(ur) && /usageWrite\.noteDirectWrite\(key, was, u, \{ cacheDir: USAGE_CACHE_DIR \}\)/.test(ur),
       routeOnTheRow: /if \(pressBearer\(req\.headers\)\) return res\.status\(403\)/.test(ur) && /oauthUsageAccount\(acct\)/.test(ur),
-      onTheStoreWriter: /storeWriter\(\)/.test(rc) && /\.durable\(file\)/.test(rc) && !/\b(writeSync|renameSync|fsyncSync|openSync)\(|fs\.promises/.test(rc) && (ur.match(/resetClaims\.persisted\(\)/g) || []).length === 2,   // K2: the claims store writes through the store writer; both acts answer after it
+      onTheStoreWriter: /storeWriter\(\)/.test(rc) && /\.durable\(file\)/.test(rc) && !/\b(writeSync|renameSync|fsyncSync|openSync)\(|fs\.promises/.test(rc) && (ur.match(/resetClaims\.persisted\(\)/g) || []).length === 3,   // + the undo (主开发 r8808 (5)): all three acts answer after it   // K2: the claims store writes through the store writer; both acts answer after it
       producersState: /backend: .claude., stated: cliPanel,/.test(ur) && /stated: u \}\);/.test(ur) && /stated: bannerLanes, refused: bannerLanes/.test(eng) && /stated: \[wallLane\], refused: \[wallLane\]/.test(rd('src/server/stream-wall.js')) && /passiveAnswer: passive, stated, refused,/.test(rd('src/rate-limit-capture.js')),
       statuslineStamps: /fiveHour: \{ \.\.\.five, asOf: now \}/.test(rd('data/bin/vibespace-usage')),
       // B-9a24 U1 (r5330 (3)): THE CLAIM's ONE DOOR — fireNowOnClaim is called from ONE site of src/, the press's (claimPressTest); the member

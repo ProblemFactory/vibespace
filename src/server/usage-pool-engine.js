@@ -5142,7 +5142,7 @@ function markTryRowFor(key) {
   if (out && (!r || r.kind === 'failed' || (r.at || 0) <= (out.readAt || 0))) return { kind: 'failed', at: out.readAt, words: String(out.words).slice(0, 200), partsStand: !!(c && Object.keys(c.lanes || {}).length) };
   if (!r || Date.now() - (r.at || 0) > MARK_TRY_ROW_KEEP_MS) return null;
   if (!c && r.kind !== 'failed' && r.kind !== 'served') return null;   // the mark is gone (withdrawn, settled): nothing to say about its try
-  return r;
+  return r.kind === 'failed' ? { ...r, partsStand: !!(c && Object.keys(c.lanes || {}).length) } : r;
 }
 /** THE PICK: the stopped conversation of a pool listing `key` that has waited longest — local, planC, not pinned, idle, of a marked cap's
  *  family when a cap is marked → { sid, s, poolId, family } | null */

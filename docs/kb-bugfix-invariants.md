@@ -1026,9 +1026,9 @@
 - (2026-11-30) A FOR-YOU PRODUCER's LINE WAS CUT BY THE STORE: English cut mid-word on a Chinese card (B-3dc8 U3's follow, r6703). 不变量 = no line a producer files is past the store's I18N_KEY_MAX; a release's stored words are read as its store kept them (kb-bugfix-invariants)
 - (2026-11-30) A DEAD MASTER's SESSION WAS RE-ATTACHED ONCE A SECOND FOR GOOD (主开发 r6507): a refused attach's own line reset the ladder. 不变量 = only an attach that connected resets it; five refused by a gone master record it STOPPED, nothing started (kb-bugfix-invariants)
 - (2026-12-03) A FIVE-HOUR WINDOW WAS WRITTEN ON A MEMBER IT WAS NOT (the owner's report, 主开发 r8606 → r8681). 不变量 = a five-hour window is known by its reset and belongs to the member it was first stated on as its own; carried elsewhere it is held, never «back» (kb-bugfix-invariants)
-- (2026-12-03) A RESET MARK WAITED FOR A READING THAT COULD NEVER COME (the owner's report and ruling, 主开发 r8773 → r8810). 不变量 = a person's reset mark is tried AT ONCE by one conversation; a cap's mark too (the 2026-11-18 law repealed); its answer is said on the row with one press (kb-features «tried at once»)
+- (2026-12-03) A RESET MARK WAITED FOR A READING THAT COULD NEVER COME (主开发 r8773 → r8810). 不变量 = a person's reset mark is tried AT ONCE by one conversation, a cap's mark too (the 2026-11-18 law repealed); its answer said on the row with one press
 
-## A RESET MARK WAITED FOR A READING THAT COULD NEVER COME (the owner's report and ruling of 2026-12-03, 主开发 r8773 / r8794 / r8808 / r8810, lane bl-accounts, the hotfix after 2.369.431)
+## A RESET MARK WAITED FOR A READING THAT COULD NEVER COME (the owner's report and ruling of 2026-12-03, 主开发 r8773 / r8794 / r8808 / r8810, lane bl-accounts, the hotfix after .431)
 
 **The scene (the coordinator's digest, names removed).** A member's model cap was refused and booked until its weekly reset. The person reset the member on the vendor's site and marked both its week and its cap reset; a reading confirmed the week six seconds later, the cap's mark stood. The member cannot be read on demand. The person pinned a conversation of that model onto it three times: each time «waits — pin-exhausted». Every other member was out of weekly room. Nothing would ever run that model on the member, so its cap was never read, and the pool waited for three days.
 

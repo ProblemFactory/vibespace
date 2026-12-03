@@ -79,7 +79,9 @@ export const ROWS = Object.freeze([
   ['poolMemberOfSession', 'src/server/usage-pool-engine.js', 'poolMemberOfSessionFor', 'pool', 1],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'crossVerdictNow', 'pool', 1],   // B-d578 F2: crossMoveNow's verdict, shared with the fallback queue's re-judgement
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'gatherPlan', 'pool', 1],
-  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofAtWall', 'pool', 1],   // 主开发 r6978: the reset mark's proof at a wall skips the member the conversation is on
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofAtWall', 'pool', 1],
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'claimPressTest', 'pool', 1],   // the owner's ruling of 2026-12-03: the press's try remembers the member its pick's link named, to put it back if the try does not go
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markTryAnswered', 'pool', 1],   // …and its answer asks whether the link still names the marked member at the turn's end (r8810 (a): served on that member)   // 主开发 r6978: the reset mark's proof at a wall skips the member the conversation is on
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 2],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'quotaVerdictFor', 'spend', 1],   // the verdict that authorises a billed continue (its own comment: «authorises money»)
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'projectionBillingIndex', 'pool', 1],
@@ -109,7 +111,7 @@ export const ROWS = Object.freeze([
   ['fireIdentityFor', 'server.js', 'fireIdentity', 'spend', 1],   // auto-resume's dependency row on server.js's wiring line
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'identityOf', 'spend', 1],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 2],
-  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 3],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands; + 主开发 r6978: the reset mark's proof's own gate (markProofGate) asks the same
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 2],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands; + 主开发 r6978: the reset mark's proof's own gate (markProofGate) asks the same
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'noteTurnEnd', 'pool', 1],   // B-87fd (1) r5584 (s5): a standing pool-waits stop is kept while the gate's fact of now holds — asked of the gate's own member
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'offerWalk', 'spend', 1],   // B-9a24 U2: an offered reading goes only to the conversations whose continue lands on its account
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'askQueued', 'spend', 1],   // B-9a24 U2b: a queued wake is dropped at its turn when its continue would land on another account
@@ -626,6 +628,8 @@ export const CONSUMERS = Object.freeze({
   "ensureSessionPoolLink": {"file": "src/accounts.js", "fields": [], "why": "Re-points a session's pool link; poolCurrentFor only feeds the slot ledger's from field, and it returns the link's file path."},
   "evaluateOnHost": {"file": "src/accounts.js", "fields": ["dirEmail"], "why": "Usability verdict for an account on a machine; poolCurrent only checks a pool has a target; dirEmail names a mismatched dir login in a refusal."},
   "noteTurnEnd": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd (1) r5584 (s5): the turn end keeps a standing pool-waits stop while the money gate's fact of now holds (poolWaitsNow, handed fireIdentityFor's member — the gate's own); it returns nothing, and the account it asked is not kept"},
+  "claimPressTest": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "the owner's ruling of 2026-12-03 (主开发 r8808): the press's try reads the billing member its pick's link names only to put the link back there when the try does not go; returns no account."},
+  "markTryAnswered": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "主开发 r8810 (a): the try's answer compares the billing member at the turn's end with the marked member (the link unmoved: served on that member); returns no account."},
   "markProofAtWall": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "主开发 r6978, the reset mark's proof at a wall: the billing member only names the member this walled conversation is on (never its own proof); returns the marked member to place it on, chosen from the pool's healthy members — no resolver answer leaves it."},
   "gatherPlan": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Plans which conversations may move onto a member; the billing member only gates the provider check; returns sids and skip reasons."},
   "pinAllRoadOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-2083 unit B: how the member row's one press would treat one conversation; the billing member only gates the provider check; returns a kind, a why and whether it was pinned elsewhere — no account."},

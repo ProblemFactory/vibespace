@@ -22,7 +22,7 @@ const { execFileSync } = require('child_process');
 // bottom for current callers (tests, the engine) so nothing drifts.
 const harnesses = require('./harnesses');
 const { oauthUsageAccount } = require('./backend-caps.js'); // PURE: caps.oauthUsage — the OAuth usage-poll accounts
-const { pressBearer, pressOf } = require('./write-origin.js'); // a person's door: any Bearer is refused (the reset claim, lane account-reset-door)
+const { pressBearer, pressOf, ownerPageWhy } = require('./write-origin.js'); // a person's door: any Bearer is refused (the reset claim, lane account-reset-door)
 // THE ONE WRITE PATH (src/usage-cache-write.js, design-account-hardening §4.2):
 // every producer in this file reaches data/usage-cache/*.json through it. It
 // merges each reading into the file's typed `limits` PER limitId and rewrites
@@ -1877,9 +1877,9 @@ app.post('/api/accounts/:id/reset-claim/try', (req, res) => {
   try { test = typeof claimPressTest === 'function' ? claimPressTest(key, Object.keys(c.lanes), { pressed: press }) : null; } catch (e) { console.warn(`[reset-claim] the try again threw: ${e && e.message}`); }
   res.json({ ok: !!test, ...(test ? { test } : { code: 'no-try' }) });
 });
-app.post('/api/accounts/:id/reset-claim/withdraw', (req, res) => {
+app.post('/api/accounts/:id/reset-claim/undo', (req, res) => {
   if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
-  if (!pressOf(req, 'POST /api/accounts/:id/reset-claim/withdraw')) return res.status(403).json({ error: 'a person\'s own press on this page only', code: 'not-pressed' });
+  { const why = ownerPageWhy(req); if (why) return res.status(403).json({ error: 'the owner\'s own page only', code: 'not-owner-page', why }); }   // the strict page verdict — no press is minted: the undo starts no turn
   const key = String(req.params.id || '');
   { const w = typeof resetClaims.unreadWords === 'function' ? resetClaims.unreadWords() : null; if (w) return res.status(503).json({ ok: false, code: 'reset_claims_unread', error: w }); }
   const ok = resetClaims.withdraw(key);
