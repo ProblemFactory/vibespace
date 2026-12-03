@@ -4001,16 +4001,18 @@ class ChatView {
   /** C2 OF STAGE C (memo 2): THE PAGE SAYS WHEN A WINDOW STARTS OR STOPS BEING SHOWN — to a hub that reads it (its `attached` said
    *  `shownWord`; an older hub hears nothing). The attach's own word is the first value (`_saidShown`, set where the attach is sent);
    *  each change after it is one `view-shown` frame; a closed window says «not shown» (dispose). A view-only window says nothing. */
-  _sayShown(shown) {
+  _sayShown(shown, { atAnswer = false } = {}) {
     shown = !!shown;
-    if (!this._hubShownWord || this._readOnly || this._disposedSaid || !this.sessionId || this._saidShown === shown) return;
+    if (!this._hubShownWord || this._readOnly || this._disposedSaid || !this.sessionId || (this._saidShown === shown && !atAnswer)) return;
     this._saidShown = shown;
     try { this.ws?.send?.({ type: 'view-shown', sessionId: this.sessionId, shown }); } catch { }
   }
-  /** the answer of an attach: does this hub read `view-shown`? — and what the page shows NOW, if it changed while the attach flew */
+  /** the answer of an attach: does this hub read `view-shown`? — and what the page shows NOW, said ONCE AT EVERY ANSWER whatever it said
+   *  before (主开发 r8512 MUST 2: a «view shown» sent while the same socket's attach still waited is written over by the attach's OLDER
+   *  word at the hub — the page restates its present state; one frame an attach, no storm) */
   _noteShownWord(msg) {
     this._hubShownWord = !!(msg && msg.shownWord === true);
-    if (this._hubShownWord) this._sayShown(!this._suspended);
+    if (this._hubShownWord) this._sayShown(!this._suspended, { atAnswer: true });
   }
   /** STAGE B (r7043): a view whose history the hub kept back (`not_shown`) is ON SCREEN — it asks ONCE (a shown attach) with its line;
    *  the answer with the history removes the line (_historyLoadedNow), a second `not_shown` asks nothing more */
@@ -7497,7 +7499,7 @@ class ChatView {
     this._liveAttachId = attachId;
     const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
     if (this._suspended) this._historyShowAsked = false;   // STAGE B: a hidden ask supersedes a shown one (its late answer is dropped by its id) — the next show asks again
-    this._saidShown = !this._suspended;   // C2: this attach's own word is the hub's first value
+    this._saidShown = !this._suspended; this._hubShownWord = false;   // C2: this attach's own word is the hub's first value — r8512 (b): the hub's word FORGOTTEN at every (re)attach, its answer says it again (a hub rolled back to an older build is never sent a frame it does not know)
     // …unless an op this view was handed FAILED to apply (perf r1): the
     // watermark then no longer means "everything up to here is on screen", so
     // the resume asks for no seq — the server answers the full rung and the

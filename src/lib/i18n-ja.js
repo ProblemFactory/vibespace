@@ -1155,6 +1155,11 @@ export default {
   "Linked folders": "リンク済みフォルダ",
   "Loading history…": "履歴を読み込み中…",
   "Loading its saved history…": "保存された履歴を読み込み中…",   // STAGE B (r7043)
+  "chat histories loaded": "読み込み済みのチャット履歴",   // C2 (r8512 (e)): the System column's two rows
+  "chat histories off screen": "画面外のチャット履歴",   // C2 (r8512 (e)): the System column's two rows
+  "{n} conversations · characters": "{n} 件の会話 · 文字数",   // C2 (r8512 (e)): the System column's two rows
+  "≤ {x} proposed": "≤ {x}（提案値）",   // C2 (r8512 (e)): the System column's two rows
+  "{n} conversations · characters · off screen {m} min or more": "{n} 件の会話 · 文字数 · 画面外 {m} 分以上",   // C2 (r8512 (e)): the System column's two rows
   "Try now": "今すぐ再試行",   // r8031: the «not loaded» line's one press
   "Loading task…": "タスクを読み込み中…",
   "Loading…": "読み込み中…",

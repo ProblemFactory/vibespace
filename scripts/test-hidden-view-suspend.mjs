@@ -1045,25 +1045,55 @@ console.log('— C2: the page\'s view-shown word');
   A.setHidden('minimized', true); A.setHidden('tab', true); A.setHidden('minimized', false); A.setHidden('tab', false); A._clearResumeRetail();
   const afterCycle = words(A);
   A._sayShown(false); A._disposedSaid = true; A._sayShown(true);
-  ok('⑧ C2: a view shown by its attach says nothing at the answer; hidden by two hiders in turn and shown again it says ONE «not shown» and ONE «shown» (the reason set\'s edges, not each hider)',
-    atAnswer === 0 && afterCycle.join() === 'false,true', JSON.stringify(afterCycle));
-  ok('⑧ C2: a closed window says «not shown» once and nothing after it', words(A).join() === 'false,true,false', JSON.stringify(words(A)));
+  ok('⑧ C2: a view says its present state ONCE at the answer (r8512 MUST 2: whatever it said before); hidden by two hiders in turn and shown again it says ONE «not shown» and ONE «shown» (the reason set\'s edges, not each hider)',
+    atAnswer === 1 && afterCycle.join() === 'true,false,true', JSON.stringify(afterCycle));
+  ok('⑧ C2: a closed window says «not shown» once and nothing after it', words(A).join() === 'true,false,true,false', JSON.stringify(words(A)));
   const O = shownView(ChatView.prototype, { word: false }); O.setHidden('minimized', true); O.setHidden('minimized', false); O._clearResumeRetail();
   ok('⑧ C2: to an OLDER hub (no shownWord in its answer) the page says nothing', words(O).length === 0, JSON.stringify(words(O)));
   const Hn = mkView(); const sentH = []; Object.assign(Hn, { sessionId: 'sess-c2h', _readOnly: false, ws: { send: (m) => sentH.push(m) }, _saidShown: true });
   Hn.setHidden('minimized', true);   // hidden while its attach flew: the hub still holds «shown» from the attach's word
   Hn._noteShownWord({ type: 'attached', shownWord: true });
   ok('⑧ C2: a window hidden while its attach flew says «not shown» at the answer (the hub held the attach\'s word)', sentH.filter((m) => m.type === 'view-shown').map((m) => m.shown).join() === 'false', JSON.stringify(sentH));
-  const RO = shownView(ChatView.prototype); RO._readOnly = true; RO.setHidden('minimized', true);
+  // r8512 MUST 2: THE PAGE RESTATES ITS PRESENT STATE AT EVERY ANSWER — a window that said «shown» while its attach still flew (the hub
+  // then wrote the attach's OLDER word, «hidden», over it) says «shown» again at the answer: one frame. RED: the release's rule (only a
+  // change is said — the hub would hold a window in view as hidden, and the next unit would free it)
+  const restate = (proto) => { const v = mkView({ proto }), sent = []; Object.assign(v, { sessionId: 'sess-c2r', _readOnly: false, ws: { send: (m) => sent.push(m) }, _hubShownWord: true, _saidShown: true }); v._noteShownWord({ type: 'attached', shownWord: true }); return sent.filter((m) => m.type === 'view-shown').map((m) => m.shown); };
+  const RS = restate(ChatView.prototype);
+  ok('⑧ C2 (r8512 MUST 2): a window that said «shown» while its attach flew says «shown» AGAIN at the answer — one frame (the hub had written the attach\'s older word over it)', RS.join() === 'true', JSON.stringify(RS));
+  let RCV3 = null, err3 = null;
+  try { ({ ChatView: RCV3 } = await import(mutantCopies('c2-restate', REPO).write('src/lib/chat-view.js', anchored(cvSrc, 'if (this._hubShownWord) this._sayShown(!this._suspended, { atAnswer: true });', 'if (this._hubShownWord) this._sayShown(!this._suspended);   /* C2 RED: only a change is said */', 'c2-restate'), 'c2-restate'))); } catch (e) { err3 = String((e && e.message) || e); }
+  if (!RCV3) ok('⑧ C2 RED control (the restatement): the copy could not be built — the control is not the control it says', false, err3);
+  else { const R3 = restate(RCV3.prototype); ok(`⑧ C2 RED control (only a change said): the window in view says nothing at the answer (${R3.length} frames) — the hub keeps «hidden»`, R3.length === 0, JSON.stringify(R3)); }
+  // r8512 (b): THE HUB's WORD IS FORGOTTEN AT EVERY (RE)ATTACH — before its answer the page sends no view-shown (a hub rolled back to an
+  // older build must never be sent a frame it does not know); an older hub's answer (no shownWord) leaves it silent. RED: a copy that
+  // keeps the word across the re-attach — the hide goes to the older hub
+  const forget = (proto) => {
+    const sent = [], handlers = [];
+    const v = mkView({ proto });
+    Object.assign(v, { sessionId: 'sess-c2f', ws: { send(m) { sent.push(m); }, onGlobal(h) { handlers.push(h); }, offGlobal() { }, attachesInFlight: () => 0 }, app: {}, _readOnly: false, _disconnected: false, _normEpoch: 'e1', _seqEpoch: 'e1', _serverOpSeq: 60, _lastSeq: 60,
+      _chatInput: { setDisconnected() { } }, _hideTyping() { }, _renderers: { appendSystem() { return { isConnected: false }; } }, _messages: [], _trace() { }, _noteRecordKind() { }, _onServerStreamLabel() { }, applyStatus() { }, _applyLiveMeta() { }, _hubShownWord: true, _saidShown: true });
+    v._reattach(true); v._reattachGen++;
+    const view = () => sent.filter((m) => m.type === 'view-shown').length;
+    const n0 = view(); v.setHidden('minimized', true); const inFlight = view() - n0;
+    v._noteShownWord({ type: 'attached' });   // an older hub's answer: no shownWord
+    return { word: v._hubShownWord, inFlight, afterOld: view() - n0 };
+  };
+  const FG = forget(ChatView.prototype);
+  ok('⑧ C2 (r8512 (b)): the hub\'s word is FORGOTTEN at a re-attach — a hide before the answer sends nothing; an older hub\'s answer (no shownWord) leaves the page silent', FG.word === false && FG.inFlight === 0 && FG.afterOld === 0, JSON.stringify(FG));
+  let RCV4 = null, err4 = null;
+  try { ({ ChatView: RCV4 } = await import(mutantCopies('c2-forget', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    this._saidShown = !this._suspended; this._hubShownWord = false;', '    this._saidShown = !this._suspended;   /* C2 RED: the hub\'s word kept across the re-attach */', 'c2-forget'), 'c2-forget'))); } catch (e) { err4 = String((e && e.message) || e); }
+  if (!RCV4) ok('⑧ C2 RED control (the forget): the copy could not be built — the control is not the control it says', false, err4);
+  else { const R4 = forget(RCV4.prototype); ok(`⑧ C2 RED control (the word kept across a re-attach): the hide before the answer went to a hub that may not know it (${R4.inFlight} frame)`, R4.inFlight === 1, JSON.stringify(R4)); }
+  const RO = mkView(), sentRO = []; Object.assign(RO, { sessionId: 'sess-c2', _readOnly: true, ws: { send: (m) => sentRO.push(m) }, _saidShown: true, _sent: sentRO }); RO._noteShownWord({ type: 'attached', shownWord: true }); RO.setHidden('minimized', true);   // view-only from its birth (r8512: the answer's restatement is a live window's)
   ok('⑧ C2: a view-only window says nothing (no live conversation to weigh)', words(RO).length === 0);
   ok('⑧ C2 (wiring): the restore\'s first attach and a re-attach carry the attach\'s own word into _saidShown; a created window counts as shown; dispose says «not shown»',
     slSrc.includes("chatView._saidShown = shown !== false;   // C2: the first attach's own word\n          this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); chatView._noteShownWord?.(msg);") && slSrc.includes('chatView._saidShown = true;   // C2')
-    && cvSrc.includes('    this._saidShown = !this._suspended;   // C2: this attach\'s own word is the hub\'s first value') && cvSrc.includes("try { this._sayShown(false); } catch { } this._disposedSaid = true;")
+    && cvSrc.includes('    this._saidShown = !this._suspended; this._hubShownWord = false;   // C2: this attach\'s own word is the hub\'s first value') && cvSrc.includes("try { this._sayShown(false); } catch { } this._disposedSaid = true;")
     && cvSrc.includes('        this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page\'s state now)'));
   let RCV2 = null, err2 = null;
   try { ({ ChatView: RCV2 } = await import(mutantCopies('c2-say', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    this._sayShown(!on);   // C2 (stage C): a hub that reads it learns the window stopped / started being shown\n', '', 'c2-no-say'), 'c2-no-say', { esm: true }))); } catch (e) { err2 = String(e && e.message || e); }
   if (!RCV2) ok('⑧ C2 RED control: the copy could not be built — the control is not the control it says', false, err2);
-  else { const R2 = shownView(RCV2.prototype); R2.setHidden('minimized', true); ok(`⑧ C2 RED control (a suspend that says nothing): the hub would hold a hidden window as shown (${words(R2).length} words)`, words(R2).length === 0); }
+  else { const R2 = shownView(RCV2.prototype); R2.setHidden('minimized', true); ok(`⑧ C2 RED control (a suspend that says nothing): the hub would hold a hidden window as shown (${words(R2).filter((w) => w === false).length} «not shown» said)`, !words(R2).includes(false)); }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

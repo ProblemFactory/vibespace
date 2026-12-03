@@ -768,9 +768,12 @@ export function installSidebarRail(Sidebar) {
         for (const x of v.caches || []) out.push(`<div class="sys-mem-row sys-mem-worker">${row(x.name, x.bytes, `${x.count} ${x.unit}${x.ceiling ? ' · ≤ ' + fmt(x.ceiling) : ''}${x.kind === 'arraybuffers' ? ' · ArrayBuffers' : ''}${x.over ? ' · OVER' : ''}`)}</div>`);
         // C2 (stage C, r7676): lane lg-rewind's weight of the loaded histories (src/history-weight.js — characters fed, never bytes: never
         // summed above) and the part a release would let go first (src/shown-clock.js offScreenPart: GET /api/sysinfo's historiesOff)
+        // r8512 MUST 3: BOTH ROWS FROM ONE MOMENT — the loaded figure computed at the ask beside the part (historiesOff.loaded*), the
+        // sampler's (up to a minute old) only when an older hub sent no part; its ceiling stays the sampler's. (e): the page's language
         const h = c.histories, off = c.historiesOff || null, mi = (n) => ((Number(n) || 0) / 1048576).toFixed(1) + ' Mi';
-        if (h) out.push(`<div class="sys-mem-row sys-mem-worker">${row('chat histories loaded', null, `${h.loaded} conversations · characters${h.ceiling ? ' · ≤ ' + mi(h.ceiling) + (h.proposed ? ' proposed' : '') : ''}`, mi(h.loadedChars))}</div>`);
-        if (h && off) out.push(`<div class="sys-mem-row sys-mem-worker">${row('chat histories off screen', null, `${off.count} conversations · characters · off screen ${off.floorMin} min or more`, mi(off.chars))}</div>`);
+        const now = off && off.at ? { loaded: off.loaded, loadedChars: off.loadedChars } : h;
+        if (h) out.push(`<div class="sys-mem-row sys-mem-worker" data-mem="histories-loaded">${row(tr('chat histories loaded'), null, tr('{n} conversations · characters', { n: now.loaded }) + (h.ceiling ? ' · ' + (h.proposed ? tr('≤ {x} proposed', { x: mi(h.ceiling) }) : '≤ ' + mi(h.ceiling)) : ''), mi(now.loadedChars))}</div>`);
+        if (h && off) out.push(`<div class="sys-mem-row sys-mem-worker" data-mem="histories-off">${row(tr('chat histories off screen'), null, tr('{n} conversations · characters · off screen {m} min or more', { n: off.count, m: off.floorMin }), mi(off.chars))}</div>`);
         out.push('</details>');
       }
       out.push('</div>', `<div class="empty-hint empty-hint-inline sys-mem-note">${escHtml(tr(v.note.words, { anon: v.note.anon != null ? fmt(v.note.anon) : '' }))}</div>`);

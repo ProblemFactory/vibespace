@@ -19,6 +19,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
+let C2_COST = '';   // r8512 (a): the cost of the off-screen part over a thousand stand-in conversations — carried in the closing line (a green run keeps only that line)
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
 
 const { createMessageManager, feedLive, feedPeerCard, rebuildHistory } = require(path.join(REPO, 'src/normalizers.js'));
@@ -947,6 +948,25 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const noGone = copy('c2-no-gone', [['          SHOWN.noteGone(session, ws, Date.now());   // C2: the socket closing while it showed the conversation ends that showing\n', '          /* C2 RED: the close forgets the clock */\n']]);
       const KR = await clockScene(noGone, 'clock-red');
       ok(KR.closed.shown === true, 'RED CONTROL (a close handler that forgets the clock): the closed page still «shows» the conversation — a release would never see it go off screen', JSON.stringify(KR.closed));
+      // (主开发 r8512 (f)) TWO SOCKETS SHOWING ONE CONVERSATION, through the real attach: one hides — still shown, no end stamped; both
+      // hide — the end stamped ONCE, at the second; a further «not shown» from a page already hidden moves nothing
+      const twoPages = async (WSHx, tag) => {
+        LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+        const R = rigB(WSHx, 1, tag), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect(), B = R.connect();
+        A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS }));
+        B.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS }));
+        const attached = await until(() => R.attached(A, sid).length === 1 && R.attached(B, sid).length === 1, 4000);
+        const both = HWm.shownNow(s), end0 = s._shown ? s._shown.endAt : 0;
+        A.h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: false })); await turns(5);
+        const one = { shown: HWm.shownNow(s), end: s._shown.endAt };
+        const t = Date.now(); B.h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: false })); await turns(5);
+        const none = { shown: HWm.shownNow(s), end: s._shown.endAt };
+        A.h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: false })); await turns(5);
+        return { attached, both, end0, one, none, endAtSecond: none.end >= t, kept: s._shown.endAt === none.end };
+      };
+      const TP = await twoPages(WSH, 'two-pages');
+      ok(TP.attached && TP.both && TP.one.shown && TP.one.end === TP.end0 && !TP.none.shown && TP.endAtSecond && TP.kept,
+        'C2 (r8512 (f)), TWO PAGES on the real attach: both show it; one hides — still shown, no end stamped; the other hides — the end stamped ONCE, at the second; a further «not shown» moves nothing', JSON.stringify(TP));
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }
 
@@ -1704,11 +1724,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     const s = {}; SCx.noteShown(s, 'page-a', true, T0); SCx.noteShown(s, 'page-a', false, T0 + H2);
     const s2 = {}; SCx.noteShown(s2, 'a', true, T0); SCx.noteShown(s2, 'b', true, T0 + 10); SCx.noteShown(s2, 'a', false, T0 + 20);
     const mid = SCx.shownNow(s2); SCx.noteGone(s2, 'b', T0 + 30);
-    return { off: SCx.offScreenFor(s, T0 + H2 + M1), verdict: SCx.heldVerdict(s, T0 + H2 + M1), late: SCx.heldVerdict(s, T0 + H2 + 11 * M1), mid, end2: s2._shown.endAt, never: SCx.offScreenFor({}, T0) };
+    return { off: SCx.offScreenFor(s, T0 + H2 + M1), verdict: SCx.heldVerdict(s, T0 + H2 + M1), late: SCx.heldVerdict(s, T0 + H2 + 11 * M1), mid, end2: s2._shown.endAt, never: SCx.offScreenFor({}, T0), neverVerdict: SCx.heldVerdict({}, T0) };
   };
   const C0 = clock(SC);
-  ok(C0.off === M1 && C0.verdict === 'recent' && C0.late === 'off' && C0.mid === true && C0.end2 === T0 + 30 && C0.never === null,
-    'C2 THE MUST: a window shown for two hours and hidden one minute ago is ONE MINUTE off screen — held («recent»), off only past the ten-minute floor; one of two pages hiding leaves it shown; the end is the last page\'s; a conversation no page has shown is «unknown», never «off for ever»', JSON.stringify(C0));
+  ok(C0.off === M1 && C0.verdict === 'recent' && C0.late === 'off' && C0.mid === true && C0.end2 === T0 + 30 && C0.never === null && C0.neverVerdict === 'off',
+    'C2 THE MUST: a window shown for two hours and hidden one minute ago is ONE MINUTE off screen — held («recent»), off only past the ten-minute floor; one of two pages hiding leaves it shown; the end is the last page\'s; a conversation NO page has shown since the hub started has no end to count from and is «off» — let go first (r8512 (c))', JSON.stringify(C0));
   const scSrc = fs.readFileSync(path.join(REPO, 'src/shown-clock.js'), 'utf8');
   const SCR = require(MC2.write('src/shown-clock.js', anchored(scSrc, '  if (was && !is) c.endAt = Number(now) || 0;', '  if (was && !is) c.endAt = c.startAt;   // C2 RED: the end read off the start', 'c2-end-from-start'), 'c2-end-from-start'));
   const CR = clock(SCR);
@@ -1725,21 +1745,57 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const handed = []; const spy = (ss) => { const list = [...ss]; handed.push(list.length); return HW.historyCensus(list); };
   const part = SC.offScreenPart(map.values(), now, spy), all = HW.historyCensus(map.values());
   const before = [...map.values()].map((x) => [x._historyLoaded, x._normalizer]);
-  ok(part.count === 1 && part.chars === 500 && part.floorMin === 10 && handed.join() === '1' && all.loadedChars === 1500 && SC.offScreenPart(map.values(), now, null) === null
+  ok(part.count === 1 && part.chars === 500 && part.floorMin === 10 && handed.join() === '1,5' && part.loaded === 5 && part.loadedChars === 1500 && part.at === now && all.loadedChars === 1500 && SC.offScreenPart(map.values(), now, null) === null
     && [...map.values()].every((x, i) => x._historyLoaded === before[i][0] && x._normalizer === before[i][1]),
-    `C2 THE OFF-SCREEN PART: lg-rewind's census handed the one «off» conversation only — ${part.chars} characters of ${all.loadedChars} loaded (shown, running, asking, recent held); INERT: nothing is let go; no census handed, no part`, JSON.stringify({ part, handed, all: all.loadedChars }));
-  const PR = require(MC2.write('src/shown-clock.js', anchored(scSrc, "heldVerdict(s, now, factsOf(s)) === 'off'", "heldVerdict(s, now, factsOf(s)) !== 'shown'   /* C2 RED: every conversation not shown counted off */", 'c2-off-not-shown'), 'c2-off-not-shown'));
+    `C2 THE OFF-SCREEN PART: lg-rewind's census handed the one «off» conversation — ${part.chars} characters — and every loaded one AT THE SAME MOMENT (r8512 MUST 3: ${part.loadedChars} of ${all.loadedChars}, the part never above it); shown, running, asking, recent held; INERT: nothing is let go; no census handed, no part`, JSON.stringify({ part, handed, all: all.loadedChars }));
+  const PR = require(MC2.write('src/shown-clock.js', anchored(scSrc, "    if (offNow(s, now, floorMs)) off.push(s);", "    if (!shownNow(s)) off.push(s);   /* C2 RED: every conversation not shown counted off */", 'c2-off-not-shown'), 'c2-off-not-shown'));
   const partR = PR.offScreenPart(map.values(), now, HW.historyCensus);
   ok(partR.count === 4 && partR.chars === 1400, `RED CONTROL (a part that counts every conversation not on screen): a running turn, a waiting question and a window hidden a minute ago weighed as «off» — ${partR.count} conversations, ${partR.chars} characters`, JSON.stringify(partR));
+  // ④ (主开发 r8512 MUST 1) A CREATOR THAT IS NOT A PAGE IS NOT COUNTED: the headless sinks (conversation-ops createHeadless, inbox-reopen's
+  // headlessCreator — their own shape: a send, readyState open, `_headless`) show nothing they open, and emit no close; a page's socket
+  // shows the window it opened. RED: a creator rule without the headless mark — the conversation no person looks at reads shown for ever
+  const creators = (SCx) => {
+    const sink = { readyState: 1, _headless: true, frames: [], send(f) { this.frames.push(f); } }, page = { readyState: 1, send() { } };
+    const a = {}, b = {}; SCx.noteCreator(a, sink, now); SCx.noteCreator(b, page, now);
+    return { headless: SCx.shownNow(a), headlessVerdict: SCx.heldVerdict(a, now + 3600e3), page: SCx.shownNow(b) };
+  };
+  const CRt = creators(SC), wcSrc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+  const opsSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), reopenSrc = fs.readFileSync(path.join(REPO, 'src/server/inbox-reopen.js'), 'utf8');
+  ok(!CRt.headless && CRt.headlessVerdict === 'off' && CRt.page && wcSrc.includes("if (sessionMode === 'chat') require('./shown-clock.js').noteCreator(session, ws, Date.now());") && /_headless: true/.test(opsSrc) && /_headless: true/.test(reopenSrc),
+    'C2 (r8512 MUST 1): a headless creator (an agent\'s or a job\'s open, a For-you reply reopening) shows NOTHING it opened — the conversation is «off» an hour on, let go first; a page\'s socket shows the window it opened; ws-create stamps the creator through the clock\'s one rule, and both real sinks carry the mark', JSON.stringify(CRt));
+  const CRR = creators(require(MC2.write('src/shown-clock.js', anchored(scSrc, "creator._headless === true || ", "/* C2 RED: the headless mark not read */ ", 'c2-headless'), 'c2-headless')));
+  ok(CRR.headless === true && CRR.headlessVerdict === 'shown', `RED CONTROL (a creator rule that does not read the headless mark): the conversation no person looks at reads «${CRR.headlessVerdict}» an hour on — never let go`, JSON.stringify(CRR));
+  // ⑤ (r8512 (a)) THE COST ON THE LOOP: a thousand stand-in conversations — 600 shown, 200 shown within the floor, 150 past it whose cards
+  // never asked, 50 past it whose cards did (half still asking) — the asks are walked for the 50 alone (the clock first; the cheap count
+  // before the walk); the time measured and printed. RED: the release's order (every conversation's facts, then the clock: 1000 walks)
+  const thousand = () => {
+    const m = new Map(); let walks = 0;
+    for (let i = 0; i < 1000; i++) {
+      const asked = i >= 950;
+      const s = { _historyLoaded: true, _isStreaming: false, _normalizer: { fedChars: 1000, _askIds: new Set(asked ? ['card'] : []), pendingAsks: () => { walks++; return asked && i % 2 ? [{ id: 'q' }] : []; } } };
+      if (i < 600) SC.noteShown(s, 'p' + i, true, now - 1000);
+      else if (i < 800) { SC.noteShown(s, 'p', true, now - M1 - 1000); SC.noteShown(s, 'p', false, now - M1); }
+      else { SC.noteShown(s, 'p', true, now - 3600e3); SC.noteShown(s, 'p', false, now - 3600e3 + 1000); }
+      m.set('c' + i, s);
+    }
+    return { m, walks: () => walks };
+  };
+  const cost = (SCx) => { const T = thousand(); const t0 = process.hrtime.bigint(); const p = SCx.offScreenPart(T.m.values(), now, HW.historyCensus); return { ms: Number(process.hrtime.bigint() - t0) / 1e6, walks: T.walks(), count: p.count, loaded: p.loaded }; };
+  const CO = cost(SC);
+  ok(CO.walks === 50 && CO.count === 175 && CO.loaded === 1000,
+    `C2 (r8512 (a)) THE COST: a thousand stand-in conversations — the asks walked for the ${CO.walks} past the floor whose cards ever asked, none for the 600 shown, the 200 recent or the 150 whose cards never asked; ${CO.count} off of ${CO.loaded} loaded; measured ${CO.ms.toFixed(2)} ms on this machine`, JSON.stringify(CO));
+  const COR = cost(require(MC2.write('src/shown-clock.js', anchored(scSrc, "    if (offNow(s, now, floorMs)) off.push(s);", "    if (heldVerdict(s, now, factsOf(s)) === 'off') off.push(s);   /* C2 RED: the release's order — every conversation's facts first */", 'c2-facts-first'), 'c2-facts-first')));
+  C2_COST = `C2's off-screen part over 1000 stand-in conversations ${CO.ms.toFixed(2)} ms, ${CO.walks} walks (the release's order ${COR.ms.toFixed(2)} ms, ${COR.walks} walks)`;
+  ok(COR.walks === 1000 && COR.count === 175, `RED CONTROL (the release's order: every conversation's facts, then the clock): ${COR.walks} walks of the asks for the same answer (${COR.count} off) — measured ${COR.ms.toFixed(2)} ms`, JSON.stringify(COR));
   // ③ NO SECOND WEIGHT, NO SECOND CENSUS, NO BUDGET of C2's own: the shown clock exports none; the sampler's caches list is the release's;
   // the System window reads lg-rewind's histories field and the part beside it on GET /api/sysinfo
   const srvSrc = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), railSrc = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-rail.js'), 'utf8');
   ok(SC.OFF_SCREEN_FLOOR_MS === 10 * 60 * 1000 && !Object.keys(SC).some((k) => /BUDGET|WEIGHT|textWeight|census/i.test(k)) && !/\brequire\(/.test(scSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')),
     'C2: the shown clock is PURE (it requires nothing — their census is handed in) and holds no weight, no census and no budget (the ten-minute floor only)', JSON.stringify(Object.keys(SC)));
   ok(srvSrc.includes("serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/shown-clock.js').offScreenPart(activeSessions.values(), Date.now(), require('./src/history-weight.js').historyCensus)") && !srvSrc.includes('history-census')
-    && railSrc.includes("if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };") && railSrc.includes("const h = c.histories, off = c.historiesOff || null, mi = ") && railSrc.includes("row('chat histories loaded', null,") && railSrc.includes("row('chat histories off screen', null,"),
+    && railSrc.includes("if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };") && railSrc.includes("const h = c.histories, off = c.historiesOff || null, mi = ") && railSrc.includes("row(tr('chat histories loaded'), null,") && railSrc.includes("row(tr('chat histories off screen'), null,") && railSrc.includes("const now = off && off.at ? { loaded: off.loaded, loadedChars: off.loadedChars } : h;"),
     'C2 (wiring): GET /api/sysinfo hands the off-screen part (historiesOff) beside serverMemory, the release\'s field byte for byte; the System window draws both rows as characters (never summed into the caches\' heap bytes)');
 }
 
-console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
+console.log(fail ? `\n${fail} FAILED (${pass} passed${C2_COST ? '; ' + C2_COST : ''})` : `\nALL PASS (${pass}${C2_COST ? '; ' + C2_COST : ''})`);
 process.exit(fail ? 1 : 0);

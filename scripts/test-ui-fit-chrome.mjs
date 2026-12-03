@@ -182,10 +182,10 @@ const openMemFolds = async () => {
     const open = await evalJs(`(() => { const s = document.querySelector('#all-sessions-list ${sel}'); return s ? s.parentElement.open : null; })()`);
     if (open === false) { await press(`#all-sessions-list ${sel}`); await sleep(400); }
   }
-  await evalJs(`(() => { const r = [...document.querySelectorAll('#all-sessions-list .sys-mem-row')].find((x) => ((x.querySelector('.sys-mem-name') || {}).textContent || '').startsWith('chat histories')); if (r) r.scrollIntoView({ block: 'center' }); return !!r; })()`); await sleep(300);   // the picture shows the two rows (the list is longer than the window)
-  return evalJs(`[...document.querySelectorAll('#all-sessions-list .sys-mem-row')].map((r) => ({ name: (r.querySelector('.sys-mem-name') || {}).textContent || '', mb: (r.querySelector('.sys-mem-mb') || {}).textContent || '', sub: (r.querySelector('.sys-mem-sub') || {}).textContent || '', drawn: r.getClientRects().length > 0 })).filter((r) => r.name.startsWith('chat histories'))`);
+  await evalJs(`(() => { const r = [...document.querySelectorAll('#all-sessions-list .sys-mem-row')].find((x) => !!x.dataset.mem); if (r) r.scrollIntoView({ block: 'center' }); return !!r; })()`); await sleep(300);   // the picture shows the two rows (the list is longer than the window)
+  return evalJs(`[...document.querySelectorAll('#all-sessions-list .sys-mem-row')].map((r) => ({ name: (r.querySelector('.sys-mem-name') || {}).textContent || '', mb: (r.querySelector('.sys-mem-mb') || {}).textContent || '', sub: (r.querySelector('.sys-mem-sub') || {}).textContent || '', drawn: r.getClientRects().length > 0, mem: r.dataset.mem || '' })).filter((r) => r.mem === 'histories-loaded' || r.mem === 'histories-off')`);   // r8512 (e): the two rows by their own mark (their words are the page's language)
 };
-const memRowsRead = (mr) => Array.isArray(mr) && mr.length === 2 && mr.every((r) => r.drawn && r.mb.endsWith(' Mi') && r.sub.includes('characters') && r.sub.includes('conversations'));
+const memRowsRead = (mr, lang = 'zh') => Array.isArray(mr) && mr.length === 2 && mr.every((r) => r.drawn && r.mb.endsWith(' Mi') && (lang === 'en' ? r.sub.includes('characters') && r.sub.includes('conversations') && r.name.startsWith('chat histories') : r.sub.includes('按字符计') && r.sub.includes('个对话') && r.name.endsWith('的聊天历史')));   // r8512 (e): the rows in the page's language
 const UNDO_ROW = `.btn-bar, .rail-panel .agent-actions, .rail-row, .rail-row > .rail-row-ctl { flex-wrap: nowrap !important; } .btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button { white-space: normal !important; flex: 0 1 auto !important; }`;
 
 try {
@@ -357,7 +357,7 @@ try {
       await waitFor(`!!document.querySelector('#all-sessions-list .sys-mem-fold')`, 10000); await sleep(800);
       const mr = await openMemFolds(); await shot('rail-system.en.260.png');
       const lang = await evalJs(`(document.querySelector('#all-sessions-list .sys-mem-caches .sys-mem-name') || {}).textContent || ''`);
-      check(`C2: the System column in English («${lang}»): the loaded chat histories' two rows drawn as a weight — ${(mr || []).map((r) => r.name + ' ' + r.mb + ' (' + r.sub + ')').join(' · ')}`, lang === 'Caches in the main heap' && memRowsRead(mr), mr);
+      check(`C2: the System column in English («${lang}»): the loaded chat histories' two rows drawn as a weight — ${(mr || []).map((r) => r.name + ' ' + r.mb + ' (' + r.sub + ')').join(' · ')}`, lang === 'Caches in the main heap' && memRowsRead(mr, 'en'), mr);
     } else check('C2: the System column opens (English)', false);
     if (enId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: enId });
   }

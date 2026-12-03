@@ -1156,6 +1156,11 @@ export default {
   "Linked folders": "已关联的文件夹",
   "Loading history…": "正在加载历史…",
   "Loading its saved history…": "正在加载保存的历史…",   // STAGE B (r7043): a window shown for the first time after a restart
+  "chat histories loaded": "已加载的聊天历史",   // C2 (r8512 (e)): the System column's two rows
+  "chat histories off screen": "屏幕外的聊天历史",   // C2 (r8512 (e)): the System column's two rows
+  "{n} conversations · characters": "{n} 个对话 · 按字符计",   // C2 (r8512 (e)): the System column's two rows
+  "≤ {x} proposed": "≤ {x}（建议值）",   // C2 (r8512 (e)): the System column's two rows
+  "{n} conversations · characters · off screen {m} min or more": "{n} 个对话 · 按字符计 · 离开屏幕 {m} 分钟及以上",   // C2 (r8512 (e)): the System column's two rows
   "Try now": "立即重试",   // r8031: the «not loaded» line's one press
   "Loading task…": "正在加载任务…",
   "Loading…": "加载中…",
