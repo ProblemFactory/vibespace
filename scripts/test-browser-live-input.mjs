@@ -42,8 +42,9 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_QUIET, chromeNames, driverArgs } from './scratch.mjs';
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, verdict as endVerdict, askDriverDaemon, sameProcess, tiedUnder, withoutSession, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -92,26 +93,107 @@ try { fs.rmSync(ROOT, { recursive: true }); } catch { }
 fs.mkdirSync(ROOT, { recursive: true });
 const SHOTS = process.env.LIVE_INPUT_SHOTS || null;
 const procs = new Set();
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// Each WORLD (its own scratch hub: data/, HOME and XDG root under ROOT):
+// - the hub (its handle) and its own tree, read while it lives — the hub's Desktop session on its VNC display (a bare xterm and
+//   its shell: started detached, recorded nowhere, the hub's child while the hub lives — K5);
+// - the hub keeper's records (data/browser-profiles.json, tied by the socket folder under ROOT): each driver daemon with its group,
+//   the browser it recorded, their children (the product's own stop leaves no crash handler — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net));
+// - the desktop keeper's records (data/desktop-apps.json: xpra, its Xvfb and each app — xterm -T … → sh → cat — by their recorded
+//   pids and starts, with their trees: K4/K6), the VNC keeper's (data/vnc.json: the Xvnc of this run's display and port, K4) and
+//   each conversation's session meta (wrapper, child, the session keeper as the wrapper's parent while it lives, K7);
+// - the suite's own Chromes by their handles with their children (K8).
+// Read EVERY SECOND while a hub lives (a browser or an app ended between two reads is held while it lived), after every CLI
+// command and session made, before a world's hub is ended, and at the end: everything read BEFORE the hubs are ended (by their
+// handles), read once more, ended by identity, then the shared narrowed end over ROOT; the suite's own verdict line counts what
+// still stands (r8222 (3)).
+const WORLDS = [], HUBS = new Set();
+let endDone = null;
+const saidOnce = new Set();
+const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const holdKid = (c, kind) => { const id = c && Number(c.pid) > 1 && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
+const holdHub = () => {
+  for (const p of procs) holdKid(p, HUBS.has(p) ? 'the hub' : 'the suite\'s own child');
+  if (!WORLDS.length) return;
+  const data = WORLDS.map((w) => path.join(w.INST, 'data')).filter((d) => fs.existsSync(d)), say = (e) => console.error(`  keeper-record-ends: ${e && e.message}`);
+  if (!data.length) return;
+  try { holdBrowserRecords(held, ROOT, data); } catch (e) { say(e); }
+  try { holdDesktopRecords(held, ROOT, data); } catch (e) { say(e); }
+  try { holdVncRecord(held, ROOT, data, { display: VNC.VIBESPACE_VNC_DISPLAY, port: VNC.VIBESPACE_VNC_PORT }); } catch (e) { say(e); }
+  try { holdSessionMetas(held, ROOT, data); } catch (e) { say(e); }
+};
+// B-1279 (主开发 r8537 F5): each ATTACHED conversation's OWN driver daemon — the product gives an attached session its own daemon (its
+// session name in the profile's namespace, idle 0), started from the suite's CLI child: in no hub tree and in no keeper record. Named
+// by the DRIVER's own launch-free word (askDriverDaemon), for each lease the world's store names on a browser that runs (the store
+// through no link) — after each CLI command, before a world's hub is ended and at the end — as the sibling test-browser-share does.
+// A lease already held is asked again only once its daemon is gone; one that answered «none» not again within 3 s unless forced
+const BPL = require('../src/browser-profiles.js'), leasesAsked = new Map();
+const holdLeases = (force = false) => {
+  if (!REAL_AB) return;
+  for (const w of WORLDS) {
+    const store = path.join(w.INST, 'data', 'browser-profiles.json');
+    if (!fs.existsSync(store)) continue;
+    if (!tiedUnder(store, ROOT)) { held.leave(`the store ${store} is a link or reached through one (refused by name): its leases were not asked`); continue; }
+    let reg = null; try { reg = JSON.parse(fs.readFileSync(store, 'utf8')); } catch { reg = null; }
+    if (!reg || !Array.isArray(reg.leases)) { held.leave(`the store ${store} has no leases list: its conversations' daemons were not asked`); continue; }
+    for (const l of reg.leases) {
+      const rec = l && reg.browsers && reg.browsers[l.profileId];
+      if (!l || !l.browserKey || !rec || !(Number(rec.pid) > 1)) continue;   // no browser of the profile runs: no conversation's daemon on it
+      if (!rec.ns || !rec.socketDir) { held.leave(`the record of ${l.profileId} names no namespace or socket root: the lease of ${l.browserKey} was not asked`); continue; }
+      const key = `${w.PORT}|${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
+      if (was && (was.id ? sameProcess(was.id) : (!force && Date.now() - was.at < 3000))) continue;
+      try {
+        const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...w.env, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: BPL.sessionNameFor(l.browserKey) }, roots: [ROOT], what: `the lease of ${l.browserKey} on ${l.profileId}` });
+        leasesAsked.set(key, { id, at: Date.now() });
+      } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    }
+  }
+};
+const holdTick = setInterval(() => { try { holdHub(); } catch { /* the next tick reads again */ } }, 1000); holdTick.unref();
+function endAll() {
+  clearInterval(holdTick);
+  try { holdHub(); } catch { /* best effort */ }
+  try { holdLeases(true); } catch (e) { console.error(`  the leases' ask: ${e && e.message}`); }   // B-1279 (主开发 r8537 F5)
+  for (const p of [...procs].reverse()) { try { p.kill('SIGKILL'); } catch { } }   // the suite's Chromes and the hubs by their handles, after their trees were read
+  try { holdHub(); } catch { /* best effort */ }   // what a hub recorded in its last moment, read once more
+  let ended = { signalled: [], hard: [] };
+  try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
+  return { ended, v: endVerdict(held) };
+}
 function cleanup() {
-  for (const p of [...procs].reverse()) { try { p.kill('SIGKILL'); } catch { } }
+  if (!endDone) endDone = endAll();
   const spin = (ms) => { const x = Date.now(); while (Date.now() - x < ms) { /* synchronous: this runs inside 'exit' */ } };
-  // everything rooted in ROOT — the server's dtach sessions, the agent-browser daemons and their Chromes (HOME is under it),
-  // and whatever carries ROOT only in its ENVIRONMENT (a GPU / accessibility helper a dying Chrome started wrote its cache /
-  // socket dir back after the removal — seen): killed by EVIDENCE, never a name, until two passes in a row find nothing
-  const sweep = () => {
-    let hit = []; try { hit = endRootedProcesses(ROOT); } catch { }
-    hit.push(...endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/')), 'SIGKILL')); // by identity
-    return hit;
-  };
-  const t0 = Date.now(); let quiet = 0;
-  while (Date.now() - t0 < 6000 && quiet < 2) { const hit = sweep(); quiet = hit.length ? 0 : quiet + 1; spin(hit.length ? 150 : 100); }
-  for (let i = 0; i < 4 && fs.existsSync(ROOT); i++) { try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } spin(250); sweep(); }
+  for (let i = 0; i < 4 && fs.existsSync(ROOT); i++) { try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } spin(250); try { endRootedProcesses(ROOT); } catch { } }
 }
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537): the signals run the same end under the shared road and print its verdict
 /** The end: the verdict, then the scratch root cleaned TWICE with a settle between (a GPU helper a killed Chromium had
  *  re-spawned wrote its shader cache back under the scratch HOME a moment after the first removal — seen), then exit. */
+/** B-1279 (主开发 r8502): THE PRODUCT's OWN CLOSING ROAD, while the hub lives — the hub's stop for every browser its keeper names (each
+ *  profile and each conversation's own browser: its list, then POST …/profiles/<id>/stop — the keeper's stop, why «user»), each
+ *  bounded; what did not stop is said. The held end by identity after it is the net. `call(method, path)` → { status, json }. */
+const hubStopAll = async (call) => {
+  const bounded = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => ({ status: 0, json: null, err: String(e && e.message) })), new Promise((r) => setTimeout(() => r({ status: 0, json: null, late: true }), ms))]);
+  const L = await bounded(call('GET', '/api/browser/profiles'), 10000), j = L && L.json;
+  if (!j) { console.log(`  · the hub's list of its browsers did not answer (${L && L.late ? 'no answer in 10 s' : (L && (L.err || `HTTP ${L.status}`))}): nothing stopped through it`); return 0; }
+  const ids = [...new Set([...(j.profiles || []).map((p) => p && p.id), ...(j.ephemerals || []).map((e) => e && e.profileId)])].filter((x) => /^bp-[0-9a-f]{8}$/.test(String(x || '')));
+  for (const id of ids) { const r = await bounded(call('POST', `/api/browser/profiles/${id}/stop`), 30000); if (!r || r.status !== 200) console.log(`  · the hub's stop of ${id}: ${r && r.late ? 'no answer in 30 s' : (r && (r.err || `HTTP ${r.status}`))}`); }
+  console.log(`  · the hub's own stop asked for ${ids.length} browser(s)`);
+  return ids.length;
+};
 const done = async () => {
+  // B-1279 (主开发 r8502): the product's own closing road first, in each world whose hub lives; then the held end
+  if (!endDone) for (const w of WORLDS) { if (w.api && w.alive !== false) { try { await hubStopAll(w.api); } catch (e) { console.log(`  · the hub's stop could not be asked: ${e && e.message}`); } } }
+  // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
+  if (!endDone) {
+    endDone = endAll();
+    console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
+    // B-737b: a run that started no process names none — its verdict is then said, never counted (a skipped run vouches for nothing);
+    // B-1279 (主开发 r8537): unless a world's hub booted with the real driver — a run that then named nothing is red
+    const vj = verdictJudged(endDone.v, { ranDriver: !!REAL_AB && WORLDS.some((w) => w.booted) });
+    if (vj.judged) ok(vj.pass, vj.text, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+  }
   console.log(`\n(${Math.round((Date.now() - T0) / 1000)} s)`);
   console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`);
   cleanup(); await sleep(1500); cleanup();
@@ -132,7 +214,7 @@ if (!INNER_CHROME) { skip(`no installed browser under ${BROWSERS} (the suite nev
 async function launchChrome(bin, { name, args = [], url = 'about:blank' } = {}) {
   const ud = path.join(ROOT, 'ud-' + name);
   // B-9dd0 (主开发 r3968): CHROME_QUIET's names rule refuses every name AND address but the loopback's — this machine's LAN address (the viewer's plain-http page), stated as its own
-  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, ...(LAN_IP ? [chromeNames({ own: [LAN_IP] })] : []), '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, NO_AT_BRIDGE: '1' } });
+  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, ...(LAN_IP ? [chromeNames({ own: [LAN_IP] })] : []), '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
   procs.add(ch);
   let port = null, buf = '';
   ch.stderr.on('data', (d) => { buf += d; const m = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(buf); if (m) port = Number(m[1]); }); await waitPortFile(ud, { child: ch, polls: 60 });
@@ -269,10 +351,11 @@ async function makeWorld(name, { patches = [] } = {}) {
   Object.assign(env, { PATH: `${BIN}:${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' }); // no accessibility bridge (its socket dir came back under the scratch XDG root after the removal), no session bus, no shader cache written under the scratch roots
   let journal = '';
   const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
-  procs.add(srv);
+  procs.add(srv); HUBS.add(srv);
   srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
   const booted = await until(() => journal.includes('Ready.'), 60000, 100);
   const W = { D, INST, HOME, PORT, CP, journal: () => journal, reports, rebuilt, booted, env };
+  WORLDS.push(W);   // B-1279: its records are read from now on
   if (!booted) return W;
   const wsMain = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
   const msgs = []; wsMain.on('message', (d) => { try { msgs.push(JSON.parse(d)); } catch { } });
@@ -294,7 +377,7 @@ async function makeWorld(name, { patches = [] } = {}) {
     const envFile = await until(() => { for (const f of fs.readdirSync(ENVS)) { if (envBefore.has(f) || !f.endsWith('.env')) continue; let t = ''; try { t = fs.readFileSync(path.join(ENVS, f), 'utf8'); } catch { continue; } if (/^AGENT_BROWSER_SESSION=/m.test(t) && /^VIBESPACE_SESSION_TOKEN=/m.test(t)) return f; } return null; }, 15000, 100);
     const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
     const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
-    const vb = (args, timeout = 120000) => new Promise((resolve) => execFile(process.execPath, [path.join(INST, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') })));
+    const vb = (args, timeout = 120000) => new Promise((resolve) => execFile(process.execPath, [path.join(INST, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => { holdHub(); try { holdLeases(); } catch { /* the next command asks again */ } resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') }); }));   // B-1279: held after every command
     // lane takeover-keyboard: what the fake claude READ on its stdin (the chat message Enter sent lands here)
     return { sessionId: created.sessionId, vb, stdinFile: path.join(ENVS, envFile.replace(/\.env$/, '.stdin')), cwd: CWD };
   };
@@ -438,7 +521,9 @@ async function makeWorld(name, { patches = [] } = {}) {
     };
     return P;
   };
-  W.close = async () => { try { wsMain.close(); } catch { } try { clip.close(); } catch { } try { bws.close(); } catch { } outer.close(); try { srv.kill('SIGKILL'); } catch { } col.close(); };
+  W.close = async () => { holdHub(); try { holdLeases(true); } catch { /* the end asks again */ }   // B-1279: the world's tree, records and its conversations' daemons, read before its hub is ended
+    try { await hubStopAll(W.api); } catch (e) { console.log(`  · the hub's stop could not be asked: ${e && e.message}`); } W.alive = false;   // B-1279 (主开发 r8502): the product's own stop first
+    try { wsMain.close(); } catch { } try { clip.close(); } catch { } try { bws.close(); } catch { } outer.close(); try { srv.kill('SIGKILL'); } catch { } col.close(); };
   return W;
 }
 
