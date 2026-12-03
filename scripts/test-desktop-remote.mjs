@@ -67,7 +67,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
-import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
+import { endAgent, idOf, endId } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -117,9 +117,25 @@ const started = []; // { home } — every daemon root this suite booted (reaped 
 const ids = new Set();
 const orphanPids = new Set(); // producers the F2 leg started (the control's stays paused — reaped on exit)
 function killDaemon(h, sig = 'SIGKILL') { try { const pid = Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')); if (pid > 0) endAgent(path.join(rootOf(h), 'state'), sig); return pid; } catch { return null; } }   // B-0bd4 U1: by its own birth record
-function markerPids(id) { const out = []; for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; if (D.environHas(Number(d), `${DS.SESSION_ENV}=${id}`)) out.push(Number(d)); } return out; }
+// B-1279 (主开发 r8061): a session's processes by FACTS the run holds — the DEVICE's own record of it (<home>/.vibespace/desktop-apps.json:
+// the pids and starts of its x, server, app and wm), each part still that process, with the trees of those parts read from their own
+// /proc entries while they run; never a listing that opens every process's environment (the session marker was read that way)
+const recOf = (id) => { for (const h of [home, home2, home3, home4, home5, home6]) { try { const r = JSON.parse(fs.readFileSync(path.join(h, '.vibespace', 'desktop-apps.json'), 'utf8')).apps[id]; if (r) return r; } catch { } } return null; };
+const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
+const sameStart = (x) => { const n = idOf(x.pid); return !!n && String(n.starttime) === String(x.starttime); };
+const sessionIds = (id) => {
+  const r = recOf(id), out = [];
+  if (!r || !r.pids) return out;
+  for (const part of Object.keys(r.pids)) {
+    const pid = Number(r.pids[part]), st = r.starts && r.starts[part];
+    if (!(pid > 1) || st == null || !sameStart({ pid, starttime: st })) continue;
+    for (const p of [pid, ...treeOf(pid)]) { const i = idOf(p); if (i && !out.some((x) => x.pid === i.pid)) out.push(i); }
+  }
+  return out;
+};
+const standing = (xs) => xs.filter(sameStart);
 const cleanup = () => {
-  for (const id of ids) for (const p of markerPids(id)) { try { process.kill(p, 'SIGKILL'); } catch { } } // evidence: OUR ids' marker only
+  for (const id of ids) for (const x of sessionIds(id)) endId(x, 'SIGKILL'); // B-1279: OUR sessions, by the device's own record and those processes' trees
   for (const p of orphanPids) { try { process.kill(p, 'SIGKILL'); } catch { } } // the F2 control's producer, paused for good by construction
   for (const h of [home, home2, home3, home4, home5, home6]) { try { endAgent(path.join(rootOf(h), 'state'), 'SIGCONT'); } catch { } killDaemon(h); }
   for (const h of [home, home2, home3, home4, home5, home6]) { try { fs.rmSync(lockPathOf(path.join(h, '.vibespace')), { force: true }); } catch { } } // the locks our daemons' installs named (r5 L3)
@@ -234,10 +250,11 @@ else {
     ok(gateOf(adopted) && adopted.state === 'ready' && adopted.adoptedAt > 0, 'a NEW daemon on the same HOME adopted the live record at boot (pid + starttime re-proved — the device-held record outlived its daemon)', adopted && { state: adopted.state, adoptedAt: adopted.adoptedAt, lastError: adopted.lastError });
 
     console.log('§5 stop');
+    const before5 = sessionIds(app.id);   // B-1279: what the device recorded for it, and those processes' trees, read while they run
     const s = await acc2.call('dev-a', 'stop', { id: app.id });
     ok(gateOf(s.app) && s.app.state === 'exited' && s.app.stoppedBy === 'user', 'stop answers exited / user, verified on the device', s.app && { state: s.app.state, lastError: s.app.lastError });
     await sleep(500);
-    ok(markerPids(app.id).length === 0, `nothing carries VIBESPACE_DESKTOP_APP=${app.id} after the stop`, markerPids(app.id));
+    ok(gateOf(before5.length >= 1) && verdictOf(standing(before5).length === 0), `nothing of ${app.id} is left after the stop (the device record's parts and their trees, ${before5.length} read before it)`, standing(before5));
     ok(acc.closeForward(`dev-a:${ready.port}`) === true && acc.forwards().length === 0, 'the forward\'s last reference released ⇒ its listener is closed');
     const bad = await acc2.call('dev-a', 'stop', { id: 'da-nope' }).then(() => null, (e) => e);
     ok(gateOf(bad) && bad.code === 'not-found', 'an op on a record the device does not hold is refused by code (not-found), thrown hub-side as ONE shape', bad && bad.message);
@@ -370,10 +387,11 @@ if (canRunAll()) {
   devUp = true;
   await hub.syncHost('dev-a');
   ok(hub.get(L.id).state === 'ready', 'the device answers again ⇒ ready (re-asked, never re-launched)');
+  const beforeH = sessionIds(L.id);   // B-1279: read while they run
   const sp = await hub.stop(L.id, { why: 'user' });
   ok(gateOf(sp) && sp.state === 'exited' && sp.stoppedBy === 'user' && sp.hostId === 'dev-a', 'stop through the hub keeper ⇒ exited on the device');
   await sleep(400);
-  ok(markerPids(L.id).length === 0, 'nothing carries the session marker after the stop');
+  ok(gateOf(beforeH.length >= 1) && verdictOf(standing(beforeH).length === 0), `nothing of the session is left after the stop (the device record's parts and their trees, ${beforeH.length} read before it)`, standing(beforeH));
   // lane D (b): the app's default scale (the launch dialog's `scaleChoice`) rides the `launch` op INSIDE `body` — the op's
   // shape otherwise unchanged — and the DEVICE's record runs at it with origin 'app', over the hub's explicit Settings
   // value ('1' here: without the field the device would answer 1× · setting — the leg discriminates)
@@ -389,9 +407,10 @@ if (canRunAll()) {
     const devRec = (() => { try { return JSON.parse(fs.readFileSync(path.join(home, '.vibespace', 'desktop-apps.json'), 'utf8')).apps[Ld.id]; } catch { return null; } })();
     const gdk = (() => { try { return (fs.readFileSync(`/proc/${devRec.pids.app}/environ`, 'latin1').split('\0').find((l) => l.startsWith('GDK_SCALE=')) || '').slice(10) || null; } catch { return null; } })();
     ok(!!rd && rd.state === 'ready' && rd.scale === 1.5 && rd.scaleOrigin === 'app' && rd.gdkScale === 2 && rd.pictureScale === 0.75 && !!devRec && devRec.scale === 1.5 && devRec.dpi === 96 && devRec.gdkScale === 2 && devRec.pictureScale === 0.75 && devRec.scaleOrigin === 'app' && gdk === '2', `lane D: the DEVICE's record runs at the app default — ${devRec && devRec.scale}× drawn at GDK_SCALE ${devRec && devRec.gdkScale} (${devRec && devRec.dpi} dpi) shown at ${devRec && devRec.pictureScale} (lane D (a)'s rule), origin ${devRec && devRec.scaleOrigin} (the hub's copy: ${rd && rd.scale}× ${rd && rd.scaleOrigin}, GDK_SCALE ${rd && rd.gdkScale} × ${rd && rd.pictureScale}); GDK_SCALE=${gdk} in the app's environ on the device`, { rd: rd && { state: rd.state, scale: rd.scale, gdk: rd.gdkScale, pic: rd.pictureScale, origin: rd.scaleOrigin }, devRec: devRec && { scale: devRec.scale, dpi: devRec.dpi, gdk: devRec.gdkScale, pic: devRec.pictureScale, origin: devRec.scaleOrigin } });
+    const beforeD = sessionIds(Ld.id);   // B-1279: read while they run
     if (rd) await hub.stop(Ld.id, { why: 'user' });
     await sleep(400);
-    ok(markerPids(Ld.id).length === 0, 'lane D: nothing carries that session\'s marker after its stop');
+    ok(gateOf(beforeD.length >= 1) && verdictOf(standing(beforeD).length === 0), `lane D: nothing of that session is left after its stop (the device record's parts and their trees, ${beforeD.length} read before it)`, standing(beforeD));
   } finally { acc3.call = realCall; }
   hub.shutdown(); acc3.shutdown(); srv.close(); dm3.stop();
 }

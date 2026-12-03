@@ -68,6 +68,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import zhDict from '../src/lib/i18n-zh.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 // P8-2 (2026-09-21): xpra is wired and wins the default ladder when installed; this suite drives the noVNC picture, so the
 // worktree server is PINNED to vnc-display through settings `desktop.backendPrefs` (a reorder — nothing falls, the chip reads
@@ -156,23 +157,32 @@ const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: w
 bootServer();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskapp-chrome')}`, 'about:blank'], { stdio: 'ignore' });
 const recordedPids = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.values(a.pids || {})).filter(Boolean); } catch { return []; } };
-// the singleton's X server THIS run caused, by evidence: an Xvnc-style argv naming our per-run display AND port
+// the singleton's X server THIS run caused — B-1279 (主开发 r8061): by the server's OWN record (src/vnc.js: data/vnc.json — the display,
+// the port, the pid and its start) when that pid is still the recorded process AND its own argv is an Xvnc naming our per-run display
+// and port; never a listing of /proc
 const VNC_DISPLAY = VNC_ENV.VIBESPACE_VNC_DISPLAY, VNC_PORT = VNC_ENV.VIBESPACE_VNC_PORT;
-const ourXvnc = () => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number).filter((pid) => {
-  try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && a[a.indexOf('-rfbport') + 1] === VNC_PORT; } catch { return false; }
-});
-// every process on our display (the Xvnc's session: xterm / xfce4-session …) — DISPLAY in its environ
-const onOurDisplay = () => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number).filter((pid) => {
-  try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`DISPLAY=${VNC_DISPLAY}`); } catch { return false; }
-});
+const sameStart = (pid, start) => { const n = idOf(pid); return !!n && String(n.starttime) === String(start); };
+const ourXvnc = () => {
+  let r = null; try { r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'vnc.json'), 'utf8')); } catch { return []; }
+  const pid = Number(r && r.pid); if (!(pid > 1) || !r.start || !sameStart(pid, r.start)) return [];
+  try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && a[a.indexOf('-rfbport') + 1] === VNC_PORT ? [pid] : []; } catch { return []; }
+};
+// the processes a server started on our display (the Xvnc's session: xterm / xfce4-session …), by LINEAGE — the server's own tree, read
+// from its own /proc entries while it still runs (a detached child is its child until it ends), each one's DISPLAY read from its own
+// environment (a process the run shows as its own); never a listing that opens every process's environment
+const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
+const running = (c) => !!c && Number.isInteger(c.pid) && c.exitCode === null && c.signalCode === null;
+const onDisplayOf = (c) => (running(c) ? treeOf(c.pid) : []).filter((pid) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`DISPLAY=${VNC_DISPLAY}`); } catch { return false; } }).map((pid) => idOf(pid)).filter(Boolean);
+const standing = (ids) => ids.filter((id) => sameStart(id.pid, id.starttime));
 let ctlSrv = null;
 const cleanup = () => {
+  const kin = [...onDisplayOf(srv), ...onDisplayOf(ctlSrv)];   // B-1279: the servers' own trees on our display, read BEFORE they end
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
   try { ctlSrv?.kill('SIGKILL'); } catch {}
   for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} } // a failed leg leaves no X server behind
   if (HAVE_DTACH) { try { execFileSync('pkill', ['-KILL', '-f', LANE_E_STUB], { stdio: 'ignore' }); } catch {} } // §E's stub agent + its dtach master: THIS suite's, by evidence (their argv names this scratch tree)
-  for (const p of [...ourXvnc(), ...onOurDisplay()]) { try { process.kill(p, 'SIGTERM'); } catch {} } // …nor the singleton it caused (a SIGKILLed server runs no shutdown; SIGTERM lets Xvnc remove its own lock + socket after we are gone — the reaper is the net)
+  for (const id of [...ourXvnc().map((p) => idOf(p)).filter(Boolean), ...kin]) endId(id, 'SIGTERM'); // …nor the singleton it caused (a SIGKILLed server runs no shutdown; SIGTERM lets Xvnc remove its own lock + socket after we are gone — the reaper is the net)
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   try { fs.rmSync(scratch('deskapp-chrome'), { recursive: true, force: true }); } catch {}
   try { fs.rmSync(home, { recursive: true, force: true }); } catch {}
@@ -833,13 +843,13 @@ try {
     const mine = ourXvnc();
     const mineCwd = mine.map((pid) => { try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } });
     check(`the Xvnc listening for it is the one THIS run's server started (pid ${mine.join(',')}, cwd the worktree)`, mine.length === 1 && mineCwd[0] === wt, { mine, mineCwd, wt });
-    const session = onOurDisplay().filter((pid) => !mine.includes(pid));
+    const session = onDisplayOf(srv).filter((id) => !mine.includes(id.pid));   // B-1279: the server's own tree on our display, read while it runs
     // a child's exit, bounded — resolves at once for one already gone (a listener added after the exit never fires)
     const exitOf = (c, ms = 8000) => (c.exitCode !== null || c.signalCode !== null) ? Promise.resolve() : new Promise((r) => { const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch {} }, ms); c.once('exit', () => { clearTimeout(t); r(); }); });
     // SIGTERM ⇒ server.js shutdown() ⇒ vnc.shutdown(): a throwaway root stops the Xvnc IT started
     const exited = exitOf(srv); srv.kill('SIGTERM'); await exited;
-    const gone = await until(() => (ourXvnc().length === 0 && onOurDisplay().length === 0 ? true : null), 8000, 100);
-    check(`a SIGTERMed throwaway server stops the Xvnc it started — and its session (${session.length} process(es) on ${VNC_DISPLAY}) dies with the display`, !!gone, { xvnc: ourXvnc(), onDisplay: onOurDisplay() });
+    const gone = await until(() => (ourXvnc().length === 0 && standing(session).length === 0 ? true : null), 8000, 100);
+    check(`a SIGTERMed throwaway server stops the Xvnc it started — and its session (${session.length} process(es) on ${VNC_DISPLAY}) dies with the display`, !!gone, { xvnc: ourXvnc(), onDisplay: standing(session).map((id) => id.pid) });
     // CONTROL: the same server WITHOUT the hook (a patched copy — scripts/mutant-copy.mjs, never the checkout)
     const { mutantCopies } = await import('./mutant-copy.mjs');
     const MC = mutantCopies('deskapp-vnc', wt);
@@ -854,13 +864,14 @@ try {
     ctlSrv.stdout.on('data', (d) => ctlLog.push(String(d))); ctlSrv.stderr.on('data', (d) => ctlLog.push(String(d)));
     const ctlUp = await until(async () => { if (ctlSrv.exitCode !== null || ctlSrv.signalCode !== null) return 'exited'; try { return (await fetch(`http://127.0.0.1:${PORT_CTL}/api/home`)).ok; } catch { return null; } }, 20000, 250);
     const st = ctlUp === true ? await (await fetch(`http://127.0.0.1:${PORT_CTL}/api/vnc/start`, { method: 'POST' })).json() : null;
-    const started = ourXvnc();
+    const started = (await until(() => { const x = ourXvnc(); return x.length ? x : null; }, 3000, 50)) || [];   // the server's record lands through its writer
+    const ctlSession = (await until(() => { const x = onDisplayOf(ctlSrv); return x.length ? x : null; }, 3000, 100)) || [];   // B-1279: the control server's own tree on our display, read while it runs
     const ctlExit = exitOf(ctlSrv); ctlSrv.kill('SIGTERM'); await ctlExit;
     await sleep(1500);
     const survivors = ourXvnc();
     check(`CONTROL: without the hook a SIGTERMed server LEAVES its Xvnc running (started ${started.join(',') || 'none'}, alive after exit: ${survivors.join(',') || 'none'}) — the leak the hook closes`, !!st?.running && started.length === 1 && survivors.length === 1 && survivors[0] === started[0], { ctlUp, st, started, survivors, log: ctlLog.join('').slice(-1500) });
-    for (const p of [...survivors, ...onOurDisplay()]) { try { process.kill(p, 'SIGTERM'); } catch {} }
-    check('…and the suite ends it by evidence (our display + port + cwd), leaving nothing behind', !!(await until(() => (ourXvnc().length === 0 && onOurDisplay().length === 0 ? true : null), 8000, 100)), { xvnc: ourXvnc(), onDisplay: onOurDisplay() });
+    for (const id of [...survivors.map((p) => idOf(p)).filter(Boolean), ...standing(ctlSession)]) endId(id, 'SIGTERM');   // by identity (B-1279)
+    check('…and the suite ends it by evidence (the server\'s own record of its Xvnc on our display + port, the control server\'s own tree), leaving nothing behind', !!(await until(() => (ourXvnc().length === 0 && standing(ctlSession).length === 0 ? true : null), 8000, 100)), { xvnc: ourXvnc(), onDisplay: standing(ctlSession).map((id) => id.pid) });
   }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);

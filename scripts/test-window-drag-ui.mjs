@@ -59,6 +59,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { buildClientBundle, buildClientBundleApi } from './client-bundle.mjs';   // 主开发 r1291: a suite's changed client is built as the product builds its own
 import { loadPage } from './cdp-page-load.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // never the machine-global :7/5901 (test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -84,16 +85,26 @@ const ROOT = scratch('drj');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const MUT = mutantCopies('drj', repo);
 const procs = new Set(); const worktrees = new Set(); let fakeHome = null, wt = null, srv = null;
-const environHas = (pid, needle) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'latin1').includes(needle); } catch { return false; } };
-const appIds = () => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps || {}); } catch { return []; } };
+const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
+const appProcIds = () => {
+  let apps = {}; try { apps = JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps || {}; } catch { return []; }
+  const out = [];
+  for (const r of Object.values(apps)) for (const part of Object.keys((r && r.pids) || {})) {
+    const pid = Number(r.pids[part]), st = r.starts && r.starts[part], now = pid > 1 ? idOf(pid) : null;
+    if (!now || st == null || String(now.starttime) !== String(st)) continue;
+    for (const p of [pid, ...treeOf(pid)]) { const i = idOf(p); if (i && !out.some((x) => x.pid === i.pid)) out.push(i); }
+  }
+  return out;
+};
 function cleanup() {
   // the server first, gently: it stops the Xtigervnc it spawned at SIGTERM
   if (srv) { try { srv.kill('SIGTERM'); } catch { } }
   const t0 = Date.now(); while (srv && srv.exitCode === null && Date.now() - t0 < 1500) { try { execFileSync('sleep', ['0.1']); } catch { } }
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
-  // the xpra app (xpra + its Xvfb + xterm): by evidence — the record's session marker in the environ
-  const ids = wt ? appIds() : [];
-  if (ids.length) for (const d of fs.readdirSync('/proc')) { if (/^\d+$/.test(d) && Number(d) !== process.pid && ids.some((id) => environHas(Number(d), `VIBESPACE_DESKTOP_APP=${id}`))) { try { process.kill(Number(d), 'SIGKILL'); } catch { } } }
+  // the xpra app (xpra + its Xvfb + xterm) — B-1279 (主开发 r8061): by the server's OWN record of it (data/desktop-apps.json: the pids
+  // and starts of its parts), each part still that process, and those processes' trees read from their own /proc entries; never a
+  // listing that opens every process's environment (the record's session marker was read that way)
+  for (const x of wt ? appProcIds() : []) endId(x, 'SIGKILL');
   try { endRootedProcesses(ROOT); } catch { } // the dtach session + wrapper + fake claude, the fake agent-browser's sleep
   if (fakeHome) { try { endRootedProcesses(fakeHome); } catch { } }
   for (const w of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', w], { stdio: 'ignore' }); } catch { } }
@@ -156,7 +167,7 @@ else await (async () => {
   const SID = crypto.randomUUID();
   const hookLine = J({ type: 'system', subtype: 'hook_started', session_id: SID, hook_name: 'SessionStart' });
   const initLine = J({ type: 'system', subtype: 'init', session_id: SID, cwd: ROOT, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\nexec sleep 1800\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\necho "$CLAUDE_WEBUI_SESSION_ID $$" >> '${path.join(ROOT, 'fake-claude.pids')}'\nexec sleep 1800\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
@@ -204,8 +215,11 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     if (c1 && c1.sessionId) {
       S1 = c1.sessionId;
       await sleep(1500);
+      // B-1279 (主开发 r8061): the fake CLI wrote its own session id and pid when it started (its exec keeps the pid) — that
+      // process's environment is read, never every process's
       const sessionEnvOf = (sid) => {
-        for (const pid of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+        let rows = []; try { rows = fs.readFileSync(path.join(ROOT, 'fake-claude.pids'), 'utf8').split('\n').map((l) => l.trim().split(' ')).filter((x) => x[0] === sid && Number(x[1]) > 1); } catch { }
+        for (const [, pid] of rows) {
           let env = ''; try { env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); } catch { continue; }
           if (!env.includes('CLAUDE_WEBUI_SESSION_ID=' + sid) || !env.includes('VIBESPACE_SESSION_TOKEN=')) continue;
           return Object.fromEntries(env.split('\0').filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]));

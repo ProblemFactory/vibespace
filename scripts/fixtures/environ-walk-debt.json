@@ -10,11 +10,8 @@
 "scripts/test-browser-unresponsive.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-dead-bridge.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-desktop-app-keeper.mjs": {"n": 4, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-desktop-app-window.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-desktop-remote.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-device-install-check.mjs": {"n": 1, "box": "yes — 2.369.429's box rows", "why": ""},
 "scripts/test-hub-boot.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "the shared ender's own legs: stand-in process tables (no real stranger), and its own children"},
 "scripts/test-integration-toggle.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-window-drag-ui.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-writer-sweep.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""}
 }

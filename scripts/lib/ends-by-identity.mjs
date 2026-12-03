@@ -260,6 +260,9 @@ export const ENVIRON_LEFT = Object.freeze([
   'measure-dialog-hold.mjs',   // B-1279 (14): the lease's daemon named by the driver's own session info
   'test-window-dialog.mjs',   // B-1279 (14): its private bus's portal by lineage (the bus's session tree)
   'test-exit-forensics.mjs',   // B-1279 (14): the keeper's processes by the keeper's own records
+  'test-desktop-app-window.mjs',   // B-1279 (15): the server's own record of its Xvnc; the servers' trees on our display
+  'test-desktop-remote.mjs',   // B-1279 (15): the device's own session record and those processes' trees
+  'test-window-drag-ui.mjs',   // B-1279 (15): the server's own app record and trees; the fake CLI's own pid record
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
