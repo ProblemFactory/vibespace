@@ -1662,7 +1662,7 @@ if (READING_TRUTH_FIVE_HOUR) {
     let t = T0;
     const win = { A: { r: T0 + 2 * 3600, owner: 'A' }, B: null, C: { r: w.near ? T0 + 2 * 3600 + 600 : T0 + 4 * 3600 + 900, owner: 'C' } };
     let cur = w.start, prog = null, mem = law.mem(true, T0 * 1000), restarted = false;   // `restarted`: the generator's own knowledge (never the law's)
-    const onto = {}, ontoFrom = {}, bad = [], held = [], statedWins = new Set();   // r8710: a window restated after its first statement carries its reset moved by `jit`
+    const onto = {}, ontoFrom = {}, bad = [], held = [], statedWins = new Set(), stated = [];   // `stated`: every statement's reset and TRUE owner — the generator's knowledge, for the cost's name   // r8710: a window restated after its first statement carries its reset moved by `jit`
     let n = 0;
     const say = (key, wd, offAt = 0) => {
       n++;
@@ -1672,7 +1672,11 @@ if (READING_TRUTH_FIVE_HOUR) {
       law.keep(mem, wd.r, key, t * 1000, v);
       const own = wd.owner === key;
       if (!v.held && !own) bad.push(`${key} wrote ${wd.owner}'s window (${v.why})`);
-      if (v.held && own) held.push((v.why === 'near' || v.why === 'carried') && w.near ? COST.near : restarted && /^(unknown|unread|off|carried|near)$/.test(v.why) ? COST.unknown : `UNNAMED (${v.why}${restarted ? ', after a start of the hub' : ''})`);
+      // «two windows within one snap» is named by what WAS stated: another member's window within one snap of this one (a near world's
+      // pair, or a reset moved by `jit` beside another member's fresh window) — never by the world's flag alone
+      const nearOther = stated.some((x) => x.owner !== wd.owner && Math.abs(x.r - wd.r) * 1000 <= FO.FIVE_HOUR_RESET_SNAP_MS);
+      if (v.held && own) held.push((v.why === 'near' || v.why === 'carried') && nearOther ? COST.near : restarted && /^(unknown|unread|off|carried|near)$/.test(v.why) ? COST.unknown : `UNNAMED (${v.why}${restarted ? ', after a start of the hub' : ''})`);
+      stated.push({ r: wd.r, owner: wd.owner });
     };
     const point = (i) => {
       if (w.hubAt === i) { mem = law.mem(false, t * 1000); restarted = true; }

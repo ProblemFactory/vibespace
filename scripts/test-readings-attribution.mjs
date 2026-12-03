@@ -1093,7 +1093,7 @@ if (!probe) {
     fs.symlinkSync(path.join(d, 'subs/sub-old'), link);
     return { d, link, point: (to) => { fs.unlinkSync(link); fs.symlinkSync(path.join(d, 'subs', to), link); } };
   };
-  const P = (p5, p7) => JSON.stringify({ session_id: 'conv-sline', rate_limits: { five_hour: { used_percentage: p5, resets_at: 1788800000 }, seven_day: { used_percentage: p7, resets_at: 1789000000 } } });
+  const P = (p5, p7, r5 = 1788800000) => JSON.stringify({ session_id: 'conv-sline', rate_limits: { five_hour: { used_percentage: p5, resets_at: r5 }, seven_day: { used_percentage: p7, resets_at: 1789000000 } } });
   const render = (w, payload) => execFileSync(process.execPath, [SCRIPT], { input: payload, encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'pool-1', VIBESPACE_ACCOUNT_LINK: w.link } });
   const cacheOf = (w, id) => { try { return JSON.parse(fs.readFileSync(path.join(w.d, 'usage-cache', id + '.json'), 'utf8')); } catch { return null; } };
 
@@ -1103,7 +1103,8 @@ if (!probe) {
     w.point('sub-new');                 // the pool re-points; no request has happened yet
     render(w, P(42, 61));               // the SAME numbers — still sub-old's
     ok('§12d the first render after a re-point does NOT move the previous slot\'s numbers onto the new member', cacheOf(w, 'sub-new') === null && Math.abs(cacheOf(w, 'sub-old').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify({ neu: cacheOf(w, 'sub-new'), old: cacheOf(w, 'sub-old')?.fiveHour }));
-    render(w, P(7, 9));                 // the first response the NEW credentials produced
+    render(w, P(7, 9, 1788803600));     // the first response the NEW credentials produced — its OWN five-hour window (主开发 r8681: two members
+                                        // with the IDENTICAL reset are one window to the five-hour law; the new member's is an hour on)
     ok('§12d …and the first DIFFERING payload — the first one the new credentials produced — lands on the new member', Math.abs(cacheOf(w, 'sub-new').fiveHour.utilization - 0.07) < 1e-9 && Math.abs(cacheOf(w, 'sub-old').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify({ neu: cacheOf(w, 'sub-new').fiveHour, old: cacheOf(w, 'sub-old').fiveHour }));
   }
   {
