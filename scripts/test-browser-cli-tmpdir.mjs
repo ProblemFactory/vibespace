@@ -40,7 +40,6 @@ export const TABLE = Object.freeze({
   'scripts/test-browser-verbs.mjs': ['path-control', 'baseEnv (and every env built from it) hands the CLI the suite\'s own TMPDIR; the lane L r4 leg «a path in the OS temp dir (/tmp) writes» hands it none on purpose (主开发 r5680: it keeps its point)', 1],
   // inherits
   'scripts/measure-shared-profile-freeze.mjs': ['inherits', 'kenv ← BASE_ENV, a copy of process.env (a measure, no tier)'],
-  'scripts/test-browser-dialog-chrome.mjs': ['inherits', 'env ← BASE_ENV, a copy of process.env'],
   'scripts/test-browser-hidden-paint.mjs': ['inherits', 'kenv ← BASE_ENV, a copy of process.env'],
   'scripts/test-browser-human-ui.mjs': ['inherits', 'env is a copy of process.env'],
   'scripts/test-browser-live-fit.mjs': ['inherits', 'baseEnv is a copy of process.env'],

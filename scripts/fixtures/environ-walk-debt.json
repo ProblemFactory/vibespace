@@ -4,7 +4,6 @@
 "scripts/measure-dialog-hold.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-app-display-secrets-chrome.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "", "kept": "a LEAK SCAN — it exists to find the run's planted key in any process of the box; r7707 (3): it opens nothing born before the run (bornSinceRun)"},
 "scripts/test-browser-continuity.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-browser-dialog-chrome.mjs": {"n": 1, "box": "yes — a handed door's suite", "why": ""},
 "scripts/test-browser-environment-measure.mjs": {"n": 1, "box": "yes — a handed door's suite", "why": "already the narrowed form: the command line first (it names the run's own folder), then the environment"},
 "scripts/test-browser-ephemeral.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-human-ui.mjs": {"n": 1, "box": "yes — a handed door's suite · the hotfix's box readers", "why": ""},

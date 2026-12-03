@@ -22,7 +22,8 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
@@ -51,13 +52,57 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 5000, step = 20) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')));
+const BASE_ENV = withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))));   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders (each world hands its own HOME and runtime folder)
 const ROOT = scratch('bstuck-chrome');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+BASE_ENV.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(BASE_ENV.TMPDIR, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// - each world's keeper record (ROOT/<world>/data/browser-profiles.json, tied by its socket folder under ROOT): the driver's daemon
+//   with its process group, the browser it recorded, and their own children read while they live (the product's own stop leaves no crash handler
+//    — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net)); the ephemeral world's own browser is the keeper's record too;
+// - each conversation's daemon on the named profile (its lease, one or two a world): the live keeper's record of that profile's
+//   browser names its namespace and socket root, the lease names the conversation (browser-profiles sessionNameFor) — the
+//   driver is asked for that session, launch-free, its answer tied under ROOT and born since the run;
+// - held after every CLI command of the legs and every attach (while what they started lives) and again at the end; what is
+//   held is ended by identity, then the shared narrowed end over ROOT; the suite's own verdict line counts what still stands.
+const BpTop = require('../src/browser-profiles.js');
+const saidOnce = new Set();
+const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const keepers = [], leasesAsked = new Map();   // each world's keeper with its environment: its registry names the leases
+const worldData = () => { let ds = []; try { ds = fs.readdirSync(ROOT).map((t) => path.join(ROOT, t, 'data')).filter((d) => fs.existsSync(path.join(d, 'browser-profiles.json'))); } catch { } return ds; };
+const holdNow = (force = false) => {
+  try { const ds = worldData(); if (ds.length) holdBrowserRecords(held, ROOT, ds); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+  for (const { kk, kenv } of keepers) {
+    let reg = null; try { reg = kk._reg(); } catch { reg = null; }
+    if (!reg || !Array.isArray(reg.leases)) { held.leave('a world\'s keeper registry has no leases list: its conversations\' daemons were not asked'); continue; }
+    for (const l of reg.leases) {
+      const rec = reg.browsers && reg.browsers[l.profileId];
+      if (!rec || !(Number(rec.pid) > 1)) continue;   // no browser of the profile runs: no conversation's daemon on it
+      if (!rec.ns || !rec.socketDir) { held.leave(`the record of ${l.profileId} names no namespace or socket root: the lease of ${l.browserKey} was not asked`); continue; }
+      // its daemon is asked again once the one held is gone (a lease's daemon replaced under the same browser), and a lease that
+      // answered «none» a moment ago is not asked again within 3 s unless the leg is about to stop what it holds (force)
+      const key = `${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
+      if (was && (was.id ? sameProcess(was.id) : (!force && Date.now() - was.at < 3000))) continue;
+      try {
+        const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: BpTop.sessionNameFor(l.browserKey) }, roots: ROOT, what: `the lease of ${l.browserKey} on ${l.profileId}` });
+        leasesAsked.set(key, { id, at: Date.now() });
+      } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    }
+  }
+};
+let endDone = null;
+/** the end: hold what lives now, end what is held by identity, then the shared narrowed end → the verdict */
+const endAll = () => {
+  try { holdNow(); } catch { /* best effort */ }
+  let ended = { signalled: [], hard: [] };
+  try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
+  return { ended, v: verdict(held) };
+};
 let cleaned = false;
-const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+const cleanup = () => { if (cleaned) return; cleaned = true; if (!endDone) endDone = endAll(); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
-for (const sg of ['SIGINT', 'SIGTERM']) process.on(sg, () => { cleanup(); process.exit(130); });
+armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537): SIGINT, SIGTERM and SIGHUP run the same end under the shared road and print its verdict
 
 // 2.369.198: the probe resolves the name the way the PRODUCT does (browser-facts' resolver, past the VibeSpace shim) —
 // the push shell's PATH has data/bin first, where `agent-browser` is the shim (exit 2), so a bare-name probe skipped this
@@ -75,8 +120,9 @@ const pages = http.createServer((req, res) => { res.setHeader('content-type', 't
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
 
 const MUT = mutantCopies('bstuck-chrome', REPO);
+let worldsMade = 0;   // B-1279 (主开发 r8537): a world ran the real driver — a run that then named nothing is red
 async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {}) {
-  const W = path.join(ROOT, tag);
+  const W = path.join(ROOT, tag); worldsMade++;
   const KH = path.join(W, 'h'), KXD = path.join(W, 'x');
   for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   driverHome(KH);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
@@ -111,12 +157,14 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     R.setup({ keeper: kk, activeSessions: sessions, dialogs, tasksForSession: () => [] });
   };
   armWatch();
+  keepers.push({ kk, kenv });   // B-1279: its registry names this world's leases (holdNow)
   const app = express(); app.use(express.json());
   app.use(R.router);
   const srv = http.createServer(app); const port = await freePort(); await new Promise((r) => srv.listen(port, '127.0.0.1', r));
   // the lease: the conversation attaches the profile (the keeper launches its ONE Chrome); an ephemeral one starts on the first verb
   if (!ephemeral) await kk.attach({ profileId: prof.id, browserKey: KEY, sessionId: 'sess-' + tag, by: 'user' });
   if (second) await kk.attach({ profileId: prof.id, browserKey: KEY_B, sessionId: 'sess-' + tag + '-b', by: 'user' });
+  holdNow();   // B-1279: the profile's daemon and Chrome, held while they live
   const PASSWD = path.join(W, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const env = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: `http://127.0.0.1:${port}`, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: W };
   // (r4456: `holdGo` — a preload of the leg's own HOLDS this one child at its start until that file exists: the dialog control's placed red)
@@ -125,15 +173,30 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     const t0 = Date.now(); const c = spawn(process.execPath, ['--require', PASSWD, ...pre, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: { ...env, VIBESPACE_SESSION_TOKEN: token }, cwd: W });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => c.kill('SIGKILL'), timeoutMs);
-    c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0, exitAt: Date.now() }); });
+    c.on('exit', (code) => { clearTimeout(t); const exitAt = Date.now(); holdNow(); resolve({ code, out, err, ms: exitAt - t0, exitAt }); });   // B-1279: held after every command — its times read before the hold (主开发 r8537)
   });
   const cdpHttp = () => String(kk.browserOf(prof.id).cdpUrl || '').replace(/^ws/, 'http').replace(/\/devtools\/browser\/.*$/, ''); // a named world only
   const jsonList = () => new Promise((resolve) => http.get(cdpHttp() + '/json/list', (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve([]); } }); }).on('error', () => resolve([])));
-  const leaseDaemonIds = () => procIds((pid) => { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); return e.includes(`AGENT_BROWSER_SESSION=vs-${KEY}`) && e.includes(`HOME=${KH}`) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('agent-browser'); }); // identities
-  const leaseDaemons = () => leaseDaemonIds().map((x) => x.pid);
-  const close = async () => { dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r())); };
+  // B-1279 (主开发 r8061): the lease's daemon by the DRIVER's own word — `session info --json` under the lease's namespace, session
+  // and socket root (launch-free: the one call that never starts or restarts a daemon, src/browser-verbs.js), its pid tied to this
+  // world by the socket folder it answers, under the world's own runtime folder by path segments through no link, and by a start no
+  // earlier than this run's own; never a listing that opens every process's environment. null = not shown (the leg's premise says so)
+  const RT = Ff.createBrowserRuntime({ env: kenv });
+  const leaseDaemonId = async () => {
+    const b = prof ? kk.browserOf(prof.id) : null; if (!b || !b.ns) return null;
+    let r = null; try { r = await RT.exec(b.ns, ['session', 'info', '--json'], { session: Bp.sessionNameFor(KEY), extraEnv: b.socketDir ? { AGENT_BROWSER_SOCKET_DIR: b.socketDir } : null, timeout: 15000 }); } catch { return null; }
+    const d = r && r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null;
+    if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !tiedUnder(String(d.socketDir || ''), KXD, { lstat: fs.lstatSync })) return null;
+    const id = idOf(d.pid), me = idOf(process.pid);
+    return id && me && Number(id.starttime) >= Number(me.starttime) ? id : null;
+  };
+  const close = async () => { holdNow(true);   // B-1279 (主开发 r8502): the product's own stop for each browser the world's keeper names, then its shutdown
+    // B-1279 (主开发 r8537 F3): each with the suite's own bound (30 s), said when it runs out or fails; the identity end follows
+    for (const p of kk.list().profiles) await boundedStop(kk.stop(p.id, { why: 'user' }), `the keeper's stop of ${p.id}`); for (const e of kk.ephemerals()) await boundedStop(kk.stop(e.profileId, { why: 'user' }), `the keeper's stop of ${e.profileId}`);
+    dialogs.shutdown(); kk.shutdown();   // B-1279: the world held while it lives, before its keeper shuts down
+ await boundedStop(new Promise((r) => srv.close(() => r())), `the world's own server's close`, { ms: 10000 }); };
   const cliB = (args, o = {}) => cli(args, { ...o, token: TOKEN_B });
-  return { kk, prof, cli, cliB, opens, jsonList, leaseDaemons, leaseDaemonIds, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
+  return { kk, prof, cli, cliB, opens, jsonList, leaseDaemonId, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
 }
 const HEAD = 'A page dialog is open and the page will not move until it is answered — ';
 async function typeDraft(w, text) {
@@ -182,13 +245,14 @@ try {
     ok(r5.code === 0 && !/auto-accepted/.test(r5.err), '⑤ …once');
     // ⑥ userW's shape: the lease's daemon dies under an open dialog
     r = await typeDraft(w, 'second draft');
-    const held = await w.cli(['open', U('/other-3')]);
-    ok(held.code === 1 && verdictOf(held.out.startsWith(HEAD)), '⑥ a dialog holds the page again', held);
-    const ids6 = w.leaseDaemonIds(), pids = ids6.map((x) => x.pid);
-    endIds(ids6, 'SIGKILL'); // by identity (主开发 r5980)
-    await until(() => w.leaseDaemons().length === 0, 3000);
+    // B-1279: the lease's daemon named by the driver itself, read while nothing holds the page (the same daemon holds it next)
+    const id6 = await w.leaseDaemonId();
+    const held6 = await w.cli(['open', U('/other-3')]);
+    ok(held6.code === 1 && verdictOf(held6.out.startsWith(HEAD)), '⑥ a dialog holds the page again', held6);
+    const pids = id6 && endId(id6, 'SIGKILL').ok ? [id6.pid] : []; // by identity (主开发 r5980): only while it is still that process
+    await until(() => { const now = id6 && idOf(id6.pid); return !now || String(now.starttime) !== String(id6.starttime); }, 3000);
     r = await w.cli(['dialog', 'accept']);
-    ok(pids.length >= 1 && r.code === 0 && verdictOf(/accepted/.test(r.out)), `⑥ the lease's daemon (${pids.join(',')}) killed mid-hold — a new daemon could neither see nor answer it (measured), the watch answers it: \`dialog accept\``, r);
+    ok(pids.length >= 1 && r.code === 0 && verdictOf(/accepted/.test(r.out)), `⑥ the lease's daemon (${pids.join(',')}) killed mid-hold — a new daemon could neither see nor answer it (measured), the watch answers it: \`dialog accept\``, { r, lease: id6 || 'NOT SHOWN: the driver named no daemon of this lease under the world\'s runtime folder' });
     const st6 = await w.cli(['dialog', 'status']);
     const next = await w.cli(['get', 'title']);
     ok(st6.code === 0 && st6.out.trim() === ST.NO_DIALOG_TEXT && next.code === 0 && next.ms < 10000 && !/not responding/.test(next.out + next.err), `⑥ …the dialog is gone and the page ANSWERS the next daemon (${next.ms} ms: "${next.out.trim()}") — never the measured 16 s "tab is not responding"`, { st6, next });
@@ -301,6 +365,16 @@ try {
       await c.close();
     }
   }
-} finally { pages.close(); cleanup(); }
+} finally {
+  pages.close();
+  // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
+  endDone = endAll();
+  console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
+  // B-737b: a run that started no process names none — its verdict is then said, never counted (a skipped run vouches for nothing);
+  // B-1279 (主开发 r8537): unless a world ran the real driver — a run that then named nothing is red
+  const vj = verdictJudged(endDone.v, { ranDriver: !!ver && worldsMade > 0 });
+  if (vj.judged) ok(vj.pass, vj.text, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+  cleanup();
+}
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed, ${skipped} skipped)` : `\nALL PASS (${pass}${skipped ? `, ${skipped} skipped` : ''})`);
 process.exit(fail ? 1 : 0);
