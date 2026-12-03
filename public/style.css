@@ -7147,7 +7147,11 @@ button.session-placeholder .session-placeholder-say { color: var(--accent); }
    pushed the sentence ~110px right or left the glyph alone on a line (verifier, a4 r4) */
 .chan-sec-note > span:not(.chan-ic) { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
 .chan-sec-note .chan-ic { font-size: 11px; flex: 0 0 auto; }
-.chan-sec-verb { font-size: 10px; padding: 1px 7px; flex-shrink: 0; }
+/* 主开发 r8183 / r8196 (lane lg-providers): A ROW's VERB NEVER WIDENS THE LIST — ONE rule for the class, every verb of the channel list and
+   its accounts (the walk's switch, Re-authorize, Re-declare, Got it, Cancel, Search again, the health line's verbs): it keeps its words'
+   width while the row has room and SHRINKS to the row when it has not, its words wrapping (the whole word reachable) — never a button
+   wider than the list (flex-shrink 0 made «Fetch all earlier messages» wider than the panel under the hosted runner's DejaVu Sans) */
+.chan-sec-verb { font-size: 10px; padding: 1px 7px; flex: 0 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; }
 /* lane channel-row-notices: the account's ⓘ (beside the health line / a standing state's line) and the fold it opens —
    lines that only inform, a hair dimmer and indented under the row's words */
 .chan-sec-info { width: 18px; height: 18px; padding: 0; flex-shrink: 0; color: var(--text-dim); }

@@ -1022,7 +1022,19 @@ const IM_MEASURE = `(function (rootSel, groups) {
     const c = getComputedStyle(el);
     out.avatars.push({ text: el.textContent, hue: el.dataset.hue || null, self: el.classList.contains('chan-av-self'), color: c.color, background: c.backgroundColor, r: R(el), ariaHidden: el.getAttribute('aria-hidden') });
   }
-  for (const el of root.querySelectorAll('.chanwin-list, .chan-groups, .chan-list')) if (vis(el)) out.hscroll.push({ cls: String(el.className), over: el.scrollWidth > el.clientWidth + 1 });
+  // r8183 (lane lg-providers): a list that scrolls sideways NAMES what passes its edge — the deepest visible element whose right edge
+  // reaches furthest past the list's own width (its class, its words, its width): the next such red says its own cause
+  const pastOf = (list) => {
+    const edge = list.getBoundingClientRect().left + list.clientWidth;
+    const past = [...list.querySelectorAll('*')].filter((e) => vis(e) && e.getBoundingClientRect().right > edge + 1);
+    if (!past.length) return null;
+    const far = Math.max(...past.map((e) => e.getBoundingClientRect().right));
+    const at = past.filter((e) => e.getBoundingClientRect().right >= far - 0.5);
+    const deep = at.find((e) => !at.some((o) => o !== e && e.contains(o))) || at[0];
+    const r = deep.getBoundingClientRect();
+    return { tag: deep.tagName.toLowerCase(), cls: String(deep.className || '').slice(0, 80), text: String(deep.textContent || '').trim().slice(0, 60), w: Math.round(r.width), by: Math.round(r.right - edge), list: list.clientWidth };
+  };
+  for (const el of root.querySelectorAll('.chanwin-list, .chan-groups, .chan-list')) if (vis(el)) { const over = el.scrollWidth > el.clientWidth + 1; out.hscroll.push({ cls: String(el.className), over, ...(over ? { past: pastOf(el) } : {}) }); }
   out.root = R(root); out.viewport = [innerWidth, innerHeight];
   out.face = getComputedStyle(document.body).fontFamily;
   return out;

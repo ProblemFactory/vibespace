@@ -220,7 +220,7 @@ export function imCensus(shot) {
     }
     for (const w of g.whole || []) if (w.cut) out.push({ where, what: 'cut', detail: `${g.name}#${g.idx} ${w.sel} ${JSON.stringify(w.text)}` });
   }
-  for (const h of im.hscroll || []) if (h.over) out.push({ where, what: 'hscroll', detail: h.cls });
+  for (const h of im.hscroll || []) if (h.over) out.push({ where, what: 'hscroll', detail: h.past ? `${h.cls} — passed by «${h.past.text}» (${h.past.tag}.${h.past.cls}, ${h.past.w} px, ${h.past.by} px past the list's ${h.past.list} px)` : h.cls });   // r8183: the element past the list's edge, named
   const phone = Array.isArray(im.viewport) && im.viewport[0] <= 480;
   if (phone) for (const tg of im.targets || []) {
     if (IM_TARGET_EXEMPT.test(tg.cls || '')) continue;
@@ -357,6 +357,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
     const log2 = (r2.stdout || '') + (r2.stderr || '');
     fs.writeFileSync(path.join(imOut, 'driver.log'), log2);
+    // r8183 (lane lg-providers): THE KIT's PICTURES (its --shots hands VS_UI_SHOTS_DIR): the list at 200 / 260 px and the accounts at 260 px,
+    // desktop, every language and theme — PNGs only, copied out of the pass's own scratch folder (which goes at the end)
+    if (process.env.VS_UI_SHOTS_DIR) { try { const keep = path.join(process.env.VS_UI_SHOTS_DIR, 'test-channels-i18n'); fs.mkdirSync(keep, { recursive: true }); for (const f of fs.readdirSync(imOut)) if (/^im-[a-z]{2}-desktop-(?:dark|light)-(?:list-focus-200|list-focus-260|list-all-260|accounts-260)\.png$/.test(f)) fs.copyFileSync(path.join(imOut, f), path.join(keep, f)); } catch (e) { console.log(`  · the kit's pictures were not copied (${(e && e.code) || e})`); } }
     timeOf('④ the IM passes', log2);
     ok(r2.status === 0, `the IM pass exited 0 in ${Math.round((Date.now() - t1) / 1000)}s (log: ${path.join(imOut, 'driver.log')})`, r2.status === 0 ? '' : log2.split('\n').slice(-12).join('\n'));
     let idx2 = null;
