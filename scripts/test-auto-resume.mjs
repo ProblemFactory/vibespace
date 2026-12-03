@@ -354,8 +354,42 @@ const T0 = Date.now();   // the module refuses waits >26h out, so the clock must
   // `worktree`/`worktreePath` between them for exactly the same reason, and a
   // pin that turns "a third field joined the same list" into a red test is
   // pinning formatting instead of behaviour.
-  ok("'created' carries the live style + auto-resume state (always, null = default)", verdictOf(/type: 'created'[\s\S]{0,1800}outputStyle: session\._outputStyle \|\| null[\s\S]{0,2400}autoResume: autoResume\?\.statusFor\?\.\(id\) \|\| null/.test(read('src/ws-create.js'))));
-  ok("…and (B-6b6d) the effort this spawn RESOLVED to plus WHICH FACT it came from — on a resume the client sends none", verdictOf(/type: 'created'[\s\S]{0,2400}effort: session\._effort \|\| null,[\s\S]{0,200}spawnOrigin: \{ model: session\._modelOrigin/.test(read('src/ws-create.js'))));
+  // 主开发 r8388 (train .431's red: record 3062's union grew the frame past the old 1800 / 2400 character distances): the pin
+  // judges WHERE THE FIELDS ARE, not how far: the `created` send's OWN object — from its opening brace to its MATCHING close (braces
+  // inside strings, templates and comments skipped) — must carry each field; a field moved out of that frame, or into another send,
+  // is red (the controls below build both from the tree's own text)
+  const frameOf = (src, head) => {   // → the object literal of the send whose first key is `head`, or null
+    const at = src.indexOf(head); if (at < 0) return null;
+    const open = src.lastIndexOf('{', at); if (open < 0 || src.slice(open + 1, at).trim() !== '') return null;
+    let depth = 0, i = open; const tpl = [];
+    while (i < src.length) {
+      const c = src[i], n = src[i + 1];
+      if (c === '/' && n === '/') { i = src.indexOf('\n', i); if (i < 0) return null; continue; }
+      if (c === '/' && n === '*') { i = src.indexOf('*/', i + 2); if (i < 0) return null; i += 2; continue; }
+      if (c === "'" || c === '"') { const q = c; i++; while (i < src.length && src[i] !== q) i += src[i] === '\\' ? 2 : 1; i++; continue; }
+      if (c === '`') { i++; while (i < src.length && src[i] !== '`') { if (src[i] === '\\') { i += 2; continue; } if (src[i] === '$' && src[i + 1] === '{') { tpl.push(depth); depth++; i += 2; break; } i++; } if (src[i] === '`') i++; continue; }
+      if (c === '{') depth++;
+      else if (c === '}') { depth--; if (tpl.length && depth === tpl[tpl.length - 1]) { tpl.pop(); i++; while (i < src.length && src[i] !== '`') { if (src[i] === '\\') { i += 2; continue; } if (src[i] === '$' && src[i + 1] === '{') { tpl.push(depth); depth++; i += 2; break; } i++; } if (src[i] === '`') i++; continue; } if (depth === 0) return src.slice(open, i + 1); }
+      i++;
+    }
+    return null;
+  };
+  const CREATED = "type: 'created', sessionId: id,";
+  const carries = (src) => {
+    const f = frameOf(src, CREATED);
+    if (!f) return { frame: false };
+    const has = (k) => f.includes(k), e = f.indexOf('effort: session._effort || null,'), o = f.indexOf('spawnOrigin: { model: session._modelOrigin');
+    return { frame: true, chars: f.length, style: has('outputStyle: session._outputStyle || null'), resume: has('autoResume: autoResume?.statusFor?.(id) || null'), effort: e >= 0, origin: o > e && e >= 0 };
+  };
+  const WSC = read('src/ws-create.js'), CF = carries(WSC);
+  ok("'created' carries the live style + auto-resume state (always, null = default) — INSIDE the send's own frame", CF.frame && CF.style && CF.resume, JSON.stringify(CF));
+  ok("…and (B-6b6d) the effort this spawn RESOLVED to plus WHICH FACT it came from — on a resume the client sends none (inside the same frame, the origin after the effort)", CF.frame && CF.effort && CF.origin, JSON.stringify(CF));
+  {   // RED CONTROLS, from the tree's own text: each field moved OUT of the created frame into a following send — the leg must say so
+    const f = frameOf(WSC, CREATED), at = WSC.indexOf(f);
+    const moved = (field) => { const g = f.replace(field, ''); return WSC.slice(0, at) + g + '));\n          ws.send(JSON.stringify({ type: \'created-extra\', ' + field + ' }' + WSC.slice(at + f.length); };
+    const r1 = carries(moved('outputStyle: session._outputStyle || null,')), r2 = carries(moved('autoResume: autoResume?.statusFor?.(id) || null,')), r3 = carries(moved('effort: session._effort || null,'));
+    ok('RED CONTROL: a created field moved out of its frame into another send is read as gone (the style, the resume state, the effort — each alone)', r1.frame && !r1.style && r1.resume && r2.frame && !r2.resume && r2.style && r3.frame && !r3.effort, JSON.stringify({ r1, r2, r3 }));
+  }
   const sl2 = read('src/lib/session-lifecycle.js');
   ok('the created handler APPLIES it (HTTP history load has no meta)', gateOf(/if \(spawnedEffort\) chatView\.applyStatus[\s\S]{0,600}chatView\._applyLiveMeta\?\.\(msg\)/.test(sl2))
     && verdictOf(/const spawnedEffort = \(msg\.effort !== undefined && msg\.effort !== null\) \? msg\.effort : sessionEffort;/.test(sl2)));
