@@ -672,7 +672,7 @@ const poolStop = (m) => !!(m && m.endedBy && typeof m.endedBy === 'object' && m.
 // B-882d (主开发 r7701 (2)): A RECORD OF AN EXIT AFTER THE VENDOR's ERROR stands over ANY restart's record of the same conversation (the
 // boot's dead socket, the pool's restart): its count and its start mark keep the one start at most once — a restart's record in its
 // place reads «restart» and starts it again. An end on purpose stands over it, as over a restart's
-const keepRank = (m) => (m && m.stopReason === STOP_ENDED ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);
+const keepRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);
 const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && poolStop(b) && newerStop(b, a));
 /** r7701 (2): the winner of a meeting of two records of one conversation — a DEAD run's record of the vendor's error (the boot's retire)
  *  carries the other's count, raised, written through the store writer (said when it cannot be) */
