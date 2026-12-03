@@ -611,7 +611,7 @@ console.log('\n⑳ design 008 S6: list — the newest 200 visible + how many mor
   { const Mc1 = patched('  const LIST_FOR_MAX = 200;', '  const LIST_FOR_MAX = 1e9;', 'no-bound'); if (Mc1) { const e1 = await mk(Mc1, 'c1');
   const c1 = await drive(e1); e1.stop();
   ok(c1.rows.length === 205 && c1.more === null, 'CONTROL: an engine copy with no bound lists all 205 and says nothing more — the leg above would be RED', JSON.stringify({ rows: c1.rows.length, more: c1.more })); } }
-  { const Mc2 = patched('    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf };', '    return { ok: true, conversations: out, more: Object.keys(store.index.live()).length - out.length, moreRequestable, max: LIST_FOR_MAX, ...nextOf };', 'count-all'); if (Mc2) { const e2 = await mk(Mc2, 'c2');
+  { const Mc2 = patched('    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...archiveNoteOf(ctx) };', '    return { ok: true, conversations: out, more: Object.keys(store.index.live()).length - out.length, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...archiveNoteOf(ctx) };', 'count-all'); if (Mc2) { const e2 = await mk(Mc2, 'c2');
   const c2 = await drive(e2); e2.stop();
   ok(c2.rows.length === 200 && c2.more !== null && c2.more > 5, `CONTROL: a copy counting the whole index says ${c2.more} more (the hidden conversations leak through the number) — the leg above would be RED`, JSON.stringify({ more: c2.more })); } }
   for (const x of copiesCensus(MUTE.files, MUTE.dir, REPO, { minCopies: 2, label: '⑳ ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));

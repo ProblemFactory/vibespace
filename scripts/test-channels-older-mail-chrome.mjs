@@ -126,7 +126,7 @@ async function load(lang) {
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // the onboarding preset (test-architecture §47), its own script
   langScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` })).result.identifier;
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
-  for (let i = 0; i < 160; i++) { try { if (await evaljs('!!(window.app && window.app.wm && window.app.sidebar)')) return true; } catch { } await sleep(250); }
+  for (let i = 0; i < 160; i++) { try { if (await evaljs("!!(window.app && window.app.wm && window.app.sidebar) && !document.getElementById('loading-screen')")) return true; } catch { } await sleep(250); }   // the splash gone: a picture is of the page
   return false;
 }
 /** the Channels rail, its All list, then a wait (≤ 40 s) for a condition over the panel → the panel's facts */
@@ -162,7 +162,7 @@ try {
   console.log('③ scrolled into the older mail: the end loads itself, page after page, no row twice');
   let r3 = null;
   for (let k = 0; k < 40; k++) {
-    await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const els = [p, ...p.querySelectorAll('*')].filter((x) => x.scrollHeight > x.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(x).overflowY)); for (const x of els) x.scrollTop = x.scrollHeight; return els.length; })()`);
+    await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const end = p && (p.querySelector('.chan-list-end') || [...p.querySelectorAll('.chan-row')].pop()); if (end) end.scrollIntoView({ block: 'end' }); return !!end; })()`);   // the list's end brought into view: its own sentinel reads the next page
     await sleep(400);
     r3 = await facts(W.en.older);
     if (r3 && r3.older.length >= 200) break;

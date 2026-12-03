@@ -4103,7 +4103,9 @@ function create(deps = {}) {
     for (const a of plan.all) {
       for (const o of a.c.ords) if (!tried.has(`${a.rec.id}:${o.ord}`) && o.lastAt > cut) cut = o.lastAt;
       if (!a.c.ords.length) continue;
-      const edge = Math.min(...a.c.ords.map((o) => o.lastAt)), c = cold.candidates(a.rec.id, { lastAt: edge, key: '￿' }, 1);   // the list is tie-complete at its edge
+      let edge = Infinity;   // r8646: a loop, never a spread of a list whose length the data decides
+      for (const o of a.c.ords) if (o.lastAt < edge) edge = o.lastAt;
+      const c = cold.candidates(a.rec.id, { lastAt: edge, key: '￿' }, 1);   // the list is tie-complete at its edge
       if (c) for (const o of c.ords) if (o.lastAt < edge && o.lastAt > cut) cut = o.lastAt;
     }
     const page = FO.mergePage(hot2.rows, views, before, plan.n).filter((r) => Number(r.lastAt) > cut);
@@ -4121,8 +4123,9 @@ function create(deps = {}) {
     } else {
       // an EMPTY page (every line unread, every row read away by a promote that moved it up, or every row cut): the cursor still MOVES —
       // to the oldest time this request tried above every untried one, past its ties (all tried), never past a thread not tried
-      const above = plan.ready.flatMap((a) => a.reach.map((o) => o.lastAt)).filter((t) => t > cut);
-      if (above.length && (cut > -Infinity || hot2.next != null || coldAfter(Math.min(...above)))) next = { lastAt: Math.min(...above), key: '￿' };
+      let low = Infinity;   // r8646: the oldest tried time above every untried one — a loop, never a spread
+      for (const a of plan.ready) for (const o of a.reach) if (o.lastAt > cut && o.lastAt < low) low = o.lastAt;
+      if (low < Infinity && (cut > -Infinity || hot2.next != null || coldAfter(low))) next = { lastAt: low, key: '￿' };
     }
     return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
   }
