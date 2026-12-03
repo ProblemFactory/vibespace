@@ -1773,6 +1773,8 @@ try {
     const coverAns = (sc) => (m) => {
       const p = m.params || {};
       switch (m.method) {
+        // r8201 (1): the read's first question — the top page's own scroll and scale (unscrolled, unzoomed here: judged)
+        case 'Page.getLayoutMetrics': return { result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } };
         case 'DOM.getDocument': return { result: { root: { nodeId: 1 } } };
         case 'DOM.querySelectorAll': return { result: { nodeIds: sc.qsa || [5] } };
         case 'DOM.describeNode': return p.nodeId ? { result: { node: { backendNodeId: 50 } } } : { result: { node: { nodeName: 'DIV' } } };
