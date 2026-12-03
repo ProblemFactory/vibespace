@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // B-12e0 (主开发 r8284 (2) / r8292): THE SUB-AGENT VIEWER SAYS «IN PART» ABOVE THE FIRST RECORD, in a real page. A THROWAWAY hub in a git
 // worktree + headless chrome over raw CDP; a fake HOME holds a claude conversation and, beside it, one finished agent's transcript of
-// 34 MiB — past the hub's 32 MiB bound on one viewer's read. The conversation's history view opens the agent's viewer (the cold road,
+// 48 MiB — past the hub's 32 MiB bound on one viewer's read and the one page (4 MiB) the read may take past it. The conversation's history view opens the agent's viewer (the cold road,
 // `sub-agent-<id>`), and the hub answers its NEWEST part with `loadPart`:
-//   ① en: the view's HEAD LINE «Only the newest part of this agent's log is shown (… MB of 34 MB) — the rest is too large to show here.»
+//   ① en: the view's HEAD LINE «Only the newest part of this agent's log is shown (… MB of 48 MB) — the rest is too large to show here.»
 //      stands ABOVE the first record shown, outside the record list; the cards of the newest records below it
 //   ② zh: the same view after the page's language is set to zh — the head line in the page's zh words
 //   SHOTS (desktop 1280): the viewer's window in en and zh (--shots <dir> or VS_UI_SHOTS_DIR)
@@ -40,7 +40,7 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 
-// the conversation (a few records) and its finished agent's transcript of 34 MiB, written a block at a time
+// the conversation (a few records) and its finished agent's transcript of 48 MiB, written a block at a time
 const SID = '5b5b5b5b-1111-4222-8333-912e00000001', AID = 'b12e0000000000c1', MiB = 1048576;
 const cwd = path.join(root, 'proj'); fs.mkdirSync(cwd, { recursive: true });
 const ts = (i) => new Date(1700000000000 + i * 1000).toISOString();
@@ -55,7 +55,7 @@ const AFP = path.join(projDir, SID, 'subagents', `agent-${AID}.jsonl`);
   const fd = fs.openSync(AFP, 'w');
   try {
     let n = 0, i = 0; const text = 'the helper read one more file of the project and noted what it does. '.repeat(40);
-    while (n < 34 * MiB) {
+    while (n < 48 * MiB) {
       let block = '';
       for (let k = 0; k < 64; k++, i++) block += JSON.stringify(i % 2 === 0
         ? { type: 'assistant', uuid: `pa-${i}`, timestamp: ts(10 + i), sessionId: SID, message: { role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `step ${i}: ${text}` }] } }
