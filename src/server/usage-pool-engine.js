@@ -5268,6 +5268,7 @@ function recordRateLimitEvent(session, msg) {
 // row (heldFiveHourOf → /api/usage), dropped at its reset or when the member's own figure or a refusal on it speaks. Memory only.
 const _heldFiveHour = new Map();   // member key → { u, resetsAt (s), from, sid, at, by: 'stream' }
 const _heldFiveHourSaid = new Set();
+let _fiveHourJudgeFailSaid = false;   // 主开发 r8717: the law's own failure, said once
 const FIVE_HOUR_RESET_SNAP_MS = FO.FIVE_HOUR_RESET_SNAP_MS;   // 主开发 r8635 — THE SNAP: one number, in src/five-hour-owner.js (the corpus's coarsest step)
 const FIVE_HOUR_SINCE = Date.now();   // 主开发 r8681: this hub's start — a conversation spawned after it had its whole past seen here
 /** The five-hour part a record states → { utilization, resetsAt (s) } | null (the representative lane, else unifiedWindows.five_hour) */
@@ -5335,7 +5336,10 @@ function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
     }
     const windows = ev.windows ? { ...ev.windows, fiveHour: null } : ev.windows;
     return { claim, ev: { ...ev, windows, ...(ev.kind === 'fiveHour' ? { repWithheld: true } : {}) } };
-  } catch { return null; }
+  } catch {   // 主开发 r8717: never worse than the release — the record is written as it stands — and SAID, once
+    if (!_fiveHourJudgeFailSaid) { _fiveHourJudgeFailSaid = true; console.log('[usage] five-hour: the law could not judge a record — it is written as it stands, as before the hotfix (said once)'); }
+    return null;
+  }
 }
 /** The held five-hour claim on a member (the row's mark) — null once its reset passed */
 function heldFiveHourFor(key, now = Date.now()) {
