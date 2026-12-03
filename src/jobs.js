@@ -3042,6 +3042,7 @@ class JobManager {
     const poll = (ps) => { const lst = PI.clearPoll(ps, { known, readStat: (p) => PI.statRest(p), bootId: PI.bootIdOf(), heard }); if (firstListed) spare(lst.ids, lst); for (const id of lst.ids) seenK.add(keyOf(id)); firstListed = true; term(lst.ids); };   // one poll: what first appears under one that heard is spared, the rest hear SIGTERM
     let n = 0, force = false, blind = false, seen = null;
     const sparedEnd = new Set();   // B-e212's second road: of the spared, what the deadline's kill met
+    let notStopped = 0;   // 主开发 r8777: of what the group road's hard end met, what still stood after its bounded wait
     // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it
     const endedSaid = (s) => `${require('./server/marked-walk.js').endedWords(s.ended)}${s.again === 'read' ? '; its record\'s own processes read again' : s.again ? `; a second read of its record's own ${s.again === 'deadline' ? 'was ended at its bound too' : 'did not answer either'}` : ''}`;
     if (scope && scope.dir) {
@@ -3124,7 +3125,14 @@ class JobManager {
       const standing = [...sent.values(), ...spared.values()].filter(alive);
       for (const id of standing) if (spared.has(id.pid)) sparedEnd.add(keyOf(id));   // the spared meet the hard end with the rest (r8458 MUST 2)
       n = sent.size + spared.size;
-      if (standing.length) { force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL'); }
+      if (standing.length) {
+        force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL');
+        // 主开发 r8777: the hard end AWAITS the end it sent — the scope road's form (its kill confirmed within reapConfirmMs, 1 s): alive
+        // checks only, 50 ms apart; what still stands after it is «not stopped», never said stopped, and the record is not cleared
+        const t1 = now() + (this.d.reapConfirmMs ?? 1000); let still = standing.filter(alive);
+        while (still.length && now() < t1) { await pause(50); still = still.filter(alive); }
+        notStopped = still.length;
+      }
     }
     // round 7: `cleared` only when something was stopped — what had already ended on its own is said so, never «stopped at».
     // Round 8: A CUT SCAN PROVES NOTHING — «none found» in part of /proc is no «none left»: neither `gone` nor `cleared`, the next
@@ -3134,8 +3142,10 @@ class JobManager {
     // (_runDoubt: said, ONE For-you notice) — round 8 walked /proc twice every 50 ms for the whole grace (38 walks at 10 s, the
     // hub's loop 91 % stalled). A later decision (a start, the person's stop, a boot) walks once more; a finished walk ends it
     run._clearSent = (run._clearSent || 0) + n; n = run._clearSent;
+    const notStoppedWords = notStopped ? `${notStopped} not stopped: still standing ${(this.d.reapConfirmMs ?? 1000) / 1000} s after its SIGKILL` : '';
     if (seen && seen.cut) {
       if (!l.cut) l.cut = { at: now(), why: `${seen.ended ? endedSaid(seen) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`}${n ? `; ${n} found and stopped` : ''}` }; // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)
+      if (notStoppedWords) l.cut.why = `${l.cut.why}; ${notStoppedWords}`;   // r8777: what still stands, said with the cut
       this._dirty = true;
       return;
     }
@@ -3149,7 +3159,8 @@ class JobManager {
       this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
       return;
     }
-    l.cleared = now();
+    if (notStopped) l.cut = { at: now(), why: notStoppedWords };   // r8777: never cleared while something it met still stands — the next start held, as for a cut
+    else l.cleared = now();
     // B-e212's second road, (c) and r8477 (3): ONE number for the card and the journal line, the TRUE one — the run's count grows to what
     // this clear stopped (what it found beyond the record and what it spared are the run's too), so «never more than it left» holds uncut
     const spN = spared.size, spEndN = sparedEnd.size;
@@ -3157,7 +3168,7 @@ class JobManager {
     if (spN) { l.spared = spN; if (spEndN) l.sparedEnded = spEndN; else delete l.sparedEnded; }
     const how = !force ? '' : blind && !sent.size ? ` — by force: its scope ${this._listWords(scope, `${grace / 1000} s`)}, so no SIGTERM could reach it` : blind ? ` — by force, ${grace / 1000} s after its SIGTERM (sent to what it recorded: its scope did not answer a read)` : ` — by force, ${grace / 1000} s after its SIGTERM`;
     const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';
-    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`;
+    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${notStoppedWords ? `; ${notStoppedWords}` : ''}${scanned}`;
     this.d.log(`[jobs] ${job.id} ${what}`);
     this._touch(job, { what });
   }

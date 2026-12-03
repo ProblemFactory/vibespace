@@ -408,6 +408,9 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       // GW, A TREE THAT KEEPS STARTING PROCESSES (主开发 r8524): each, told to end, starts the next and ends — the late walks stop at
       // CLEAR_LATE_WALKS, and the deadline's listing ends what stands (a longer grace: three rounds of 50 ms fit with room)
       GW: { road: 'group', grace: 500, p: { K: { on: 'start', rec: 1, onTerm: ['L1'] }, L1: { parent: 'K', onTerm: ['L2'] }, L2: { parent: 'L1', onTerm: ['L3'] }, L3: { parent: 'L2', onTerm: ['L4'] }, L4: { parent: 'L3', onTerm: ['L5'] }, L5: { parent: 'L4', deaf: 1 } } },
+      // GK, THE HARD END AWAITS ITS END (主开发 r8777): K stands through its SIGTERM AND its SIGKILL (killDeaf: a kill that does not end it
+      // within the bound) — said «not stopped», the record never cleared; the bound shortened to 150 ms (reapConfirmMs, the scope road's knob)
+      GK: { road: 'group', confirmMs: 150, p: { K: { on: 'start', rec: 1, deaf: 1, killDeaf: 1 } } },
     };
     const outcome = (p, t0, grace) => {
       if (!p) return UNBORN;
@@ -428,14 +431,14 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       const inScope = () => [...byPid.values()].filter((p) => p.alive && !spec.p[p.name].out);
       worlds.set(block, {
         alive: (id) => { const p = byPid.get(Number(id.pid)); return !!p && p.alive && Number(id.starttime) === p.start; },
-        signal: (id, sig) => { const p = byPid.get(Number(id.pid)); if (!p || !p.alive || Number(id.starttime) !== p.start) return { ok: false }; p.sigs.push([sig, Date.now(), seq]); if (sig !== 'SIGTERM') end(p); else { for (const c of spec.p[p.name].onTerm || []) born(c, p.pid); if (!spec.p[p.name].deaf) end(p); } return { ok: true }; },
+        signal: (id, sig) => { const p = byPid.get(Number(id.pid)); if (!p || !p.alive || Number(id.starttime) !== p.start) return { ok: false }; p.sigs.push([sig, Date.now(), seq]); if (sig !== 'SIGTERM') { if (!spec.p[p.name].killDeaf) end(p); } else { for (const c of spec.p[p.name].onTerm || []) born(c, p.pid); if (!spec.p[p.name].deaf) end(p); } return { ok: true }; },
         stat: (pid) => { syncReads++; const p = byPid.get(Number(pid)); if (!p || !p.alive) return null; const r = Array(22).fill('0'); r[0] = 'S'; r[1] = String(p.ppid); r[19] = String(p.start); return r; },
         identity: (pid) => { syncReads++; const p = byPid.get(Number(pid)); return p && p.alive ? { pid: p.pid, starttime: p.start, bootId: PIt.bootIdOf() } : null; },
       });
       bornOn('start');
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-e212t-'));
       try {
-        const E = new JM({ dataDir: dir, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { } });
+        const E = new JM({ dataDir: dir, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, ...(spec.confirmMs ? { reapConfirmMs: spec.confirmMs } : {}) });
         const job = { id: `jb-e212t-${wname}-${block}`, kind: 'service', runs: [] }, run = { startedAt: 1, endedAt: 2 };
         job.runs.push(run);
         Object.assign(E, {
@@ -452,7 +455,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         for (const [name, s] of Object.entries(spec.p)) if (s.cell) { hears[name] = outcome(procs.get(name), t0, grace); sigs[name] = procs.has(name) ? procs.get(name).sigs.map(([g, at]) => `${g} +${at - t0} ms`).join(', ') || 'nothing' : 'not born'; }
         const k = procs.get('K'), kT = k.sigs.find(([g]) => g === 'SIGTERM'), kH = k.sigs.find(([g]) => g !== 'SIGTERM');
         const lines = [...procs.values()].filter((p) => p.name !== 'K').map((p) => `${p.name} ${outcome(p, t0, grace)}`);
-        return { world: wname, road, grace, hears, sigs, lines, spared: l.spared || 0, sparedEnded: l.sparedEnded || 0, said: said.join(' | '), kGrace: kT && kH ? kH[1] - kT[1] : null, syncReads, walksBefore: walkAt.filter((t) => t < t0 + grace - 5).length, walksAfter: walkAt.filter((t) => t >= t0 + grace - 5).length, standing: [...byPid.values()].filter((p) => p.alive).map((p) => p.name) };
+        return { world: wname, road, grace, rec: { cleared: !!l.cleared, cut: l.cut ? String(l.cut.why) : null }, hears, sigs, lines, spared: l.spared || 0, sparedEnded: l.sparedEnded || 0, said: said.join(' | '), kGrace: kT && kH ? kH[1] - kT[1] : null, syncReads, walksBefore: walkAt.filter((t) => t < t0 + grace - 5).length, walksAfter: walkAt.filter((t) => t >= t0 + grace - 5).length, standing: [...byPid.values()].filter((p) => p.alive).map((p) => p.name) };
       } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } }
     };
     // the copies: a commit's clear spliced into today's file by its own hunks (each anchored once), the result checked whole against that
@@ -464,10 +467,10 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       const got = require('node:crypto').createHash('sha256').update(methodOf(src)).digest('hex');
       return got === sha ? { tag, JM: MCt.load('src/jobs.js', src).JobManager, got } : { tag, why: `its method's sha-256 is ${got.slice(0, 12)}, not ${sha.slice(0, 12)} — today's clear moved: build the hunks again` };
     };
-    // 主开发 r8607 (4), the ended walk's second read: its own lines in today's clear, undone first — the hunks below then build each
-    // commit's clear from (l)'s, as they were built (the method's sha-256 checks the whole result)
+    // 主开发 r8607 (4), the ended walk's second read, and r8777, the hard end's bounded wait: this unit's own lines in today's clear,
+    // undone first — the hunks below then build each commit's clear from (l)'s, as they were built (the method's sha-256 checks the whole)
     const UNDO_EW = [
-      ["    // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it\n    const endedSaid = (s) => `${require('./server/marked-walk.js').endedWords(s.ended)}${s.again === 'read' ? '; its record\\'s own processes read again' : s.again ? `; a second read of its record's own ${s.again === 'deadline' ? 'was ended at its bound too' : 'did not answer either'}` : ''}`;\n",
+      ["    let notStopped = 0;   // 主开发 r8777: of what the group road's hard end met, what still stood after its bounded wait\n    // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it\n    const endedSaid = (s) => `${require('./server/marked-walk.js').endedWords(s.ended)}${s.again === 'read' ? '; its record\\'s own processes read again' : s.again ? `; a second read of its record's own ${s.again === 'deadline' ? 'was ended at its bound too' : 'did not answer either'}` : ''}`;\n",
         ""],
       ["        const ask = (o) => this._walkMarked({ pgid: anchored ? st.pid : 0, since: Number(st.starttime) || 0, mark: `VIBESPACE_JOB_ID=${job.id}`, first: recorded.map((id) => id.pid), ...o });\n        let found = await ask({});\n        // 主开发 r8607 (4): an ENDED walk read no row at all, not even the record's own children, so a child forked after the record\n        // would outlive the Stop. The clear asks ONCE more, for the record's own candidates alone (its pids and their children: what\n        // membersOf reads first), bounded and off the loop as the walk is, and signals what it finds by identity. That read is still a\n        // cut (the rest unread), stamped, with the next start held as today; if it is ended too, both are said by name\n        // (主开发 r8642 (B): on this road the FIRST walk and its second read come BEFORE any soft signal — the record's own children are read\n        // while their parent stands, never after a SIGTERM that ended it)\n        if (found.ended) { const again = await ask({ firstOnly: true }); again.endedFirst = found.ended; found = again; }\n",
         "        const found = await this._walkMarked({ pgid: anchored ? st.pid : 0, since: Number(st.starttime) || 0, mark: `VIBESPACE_JOB_ID=${job.id}`, first: recorded.map((id) => id.pid) });\n"],
@@ -475,8 +478,16 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         ""],
       ["      if (seen && seen.cut && seen.ended) l.cut = { at: now(), why: `${endedSaid(seen)}${sent.size ? `; ${sent.size} found and stopped` : ''}` };   // B-d8f4 (9)\n",
         "      if (seen && seen.cut && seen.ended) l.cut = { at: now(), why: `${require('./server/marked-walk.js').endedWords(seen.ended)}${sent.size ? `; ${sent.size} found and stopped` : ''}` };   // B-d8f4 (9)\n"],
-      ["      if (!l.cut) l.cut = { at: now(), why: `${seen.ended ? endedSaid(seen) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`}${n ? `; ${n} found and stopped` : ''}` }; // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)\n",
+      ["      if (standing.length) {\n        force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL');\n        // 主开发 r8777: the hard end AWAITS the end it sent — the scope road's form (its kill confirmed within reapConfirmMs, 1 s): alive\n        // checks only, 50 ms apart; what still stands after it is «not stopped», never said stopped, and the record is not cleared\n        const t1 = now() + (this.d.reapConfirmMs ?? 1000); let still = standing.filter(alive);\n        while (still.length && now() < t1) { await pause(50); still = still.filter(alive); }\n        notStopped = still.length;\n      }\n",
+        "      if (standing.length) { force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL'); }\n"],
+      ["    const notStoppedWords = notStopped ? `${notStopped} not stopped: still standing ${(this.d.reapConfirmMs ?? 1000) / 1000} s after its SIGKILL` : '';\n",
+        ""],
+      ["      if (!l.cut) l.cut = { at: now(), why: `${seen.ended ? endedSaid(seen) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`}${n ? `; ${n} found and stopped` : ''}` }; // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)\n      if (notStoppedWords) l.cut.why = `${l.cut.why}; ${notStoppedWords}`;   // r8777: what still stands, said with the cut\n",
         "      if (!l.cut) l.cut = { at: now(), why: `${seen.ended ? require('./server/marked-walk.js').endedWords(seen.ended) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`}${n ? `; ${n} found and stopped` : ''}` }; // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)\n"],
+      ["    if (notStopped) l.cut = { at: now(), why: notStoppedWords };   // r8777: never cleared while something it met still stands — the next start held, as for a cut\n    else l.cleared = now();\n",
+        "    l.cleared = now();\n"],
+      ["    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${notStoppedWords ? `; ${notStoppedWords}` : ''}${scanned}`;\n",
+        "    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`;\n"],
     ];
     // each commit's hunks against today's clear (from, to), applied in order — built from git, checked here by the method's sha-256
     const REL = asItStood("2.369.430 (the release)", [...UNDO_EW,
@@ -542,6 +553,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     const R_BLIND = red('if (firstListed) spare(lst.ids, lst);', 'spare(lst.ids, lst);', 'the first readable poll spares');
     const R_ONE_ROUND = red('        if (now() >= until) { for (const id of told) sent.set(id.pid, id); break; }\n', '        if (now() >= until || walks) { for (const id of told) sent.set(id.pid, id); break; }   /* RED: one late round, then the hard end */\n', 'one late round, then the hard end');
     const R_NO_BOUND = red('const CLEAR_LATE_WALKS = 3;', 'const CLEAR_LATE_WALKS = 1e9;   /* RED: the late walks unbounded */', 'the late walks unbounded');
+    const R_NO_WAIT = red("      if (standing.length) {\n        force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL');\n        // 主开发 r8777: the hard end AWAITS the end it sent — the scope road's form (its kill confirmed within reapConfirmMs, 1 s): alive\n        // checks only, 50 ms apart; what still stands after it is «not stopped», never said stopped, and the record is not cleared\n        const t1 = now() + (this.d.reapConfirmMs ?? 1000); let still = standing.filter(alive);\n        while (still.length && now() < t1) { await pause(50); still = still.filter(alive); }\n        notStopped = still.length;\n      }\n", "      if (standing.length) { force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL'); }   /* RED: the release's hard end — the end it sent never awaited */\n", 'the hard end not awaited');
     const R_CLOCK = red('seenK.add(keyOf(id)); until = now() + grace; term(recorded);', 'seenK.add(keyOf(id)); term(recorded);', 'the grace counted from the clear\'s start');
     const saved = { a: PIt.aliveIdentity, s: PIt.signalIdentity, r: PIt.statRest, i: PIt.identityOf }, W = (pid) => worlds.get(Math.floor((Number(pid) - NPt) / 100));
     PIt.aliveIdentity = (id) => { const w = id && W(id.pid); return !!w && w.alive(id); };
@@ -551,7 +563,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     const ALL = ['SA', 'SB', 'GA', 'GB'], GROUP = ['GA', 'GB'];
     let res;
     try {
-      const plan = [['tip', JobManager, [...ALL, 'GC', 'GW']], ['release', REL.JM, [...ALL, 'GC', 'GW']], ['NO_BOUND', R_NO_BOUND, ['GW']], ['04b431490', C04B.JM, GROUP], ['35ac26fc7', C35AC.JM, [...ALL, 'GC']], ['OLD_FIRST', R_OLD_FIRST, ['GA']], ['NO_SPARE', R_NO_SPARE, ['GA']], ['ESCAPE', R_ESCAPE, ['GA']], ['BLIND', R_BLIND, ['SB']], ['ONE_ROUND', R_ONE_ROUND, ['GB']], ['CLOCK', R_CLOCK, ['GC']]];
+      const plan = [['tip', JobManager, [...ALL, 'GC', 'GW', 'GK']], ['release', REL.JM, [...ALL, 'GC', 'GW', 'GK']], ['NO_WAIT', R_NO_WAIT, ['GK']], ['NO_BOUND', R_NO_BOUND, ['GW']], ['04b431490', C04B.JM, GROUP], ['35ac26fc7', C35AC.JM, [...ALL, 'GC']], ['OLD_FIRST', R_OLD_FIRST, ['GA']], ['NO_SPARE', R_NO_SPARE, ['GA']], ['ESCAPE', R_ESCAPE, ['GA']], ['BLIND', R_BLIND, ['SB']], ['ONE_ROUND', R_ONE_ROUND, ['GB']], ['CLOCK', R_CLOCK, ['GC']]];
       const runs = plan.flatMap(([who, JM, ws]) => (JM ? ws.map((w) => ({ who, w, JM })) : []));
       const out = await Promise.all(runs.map(({ who, w, JM }) => drive(w, JM).then((r) => ({ who, ...r }), (e) => ({ who, world: w, threw: String(e && e.stack || e) }))));
       res = (who, w) => out.find((r) => r.who === who && r.world === w) || null;
@@ -577,6 +589,9 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     ok(!!gw && gw.walksBefore === 4 && gw.walksAfter === 1 && !gw.standing.length && gw.lines.join() === `L1 ${SOFT},L2 ${SOFT},L3 ${SOFT},L4 ${HARD}`, `A TREE THAT KEEPS STARTING PROCESSES (r8524): each told to end starts the next and ends — this tip walked ${gw && gw.walksBefore} times before the deadline (the first + CLEAR_LATE_WALKS 3), then ${gw && gw.walksAfter} at it, and nothing stands after: ${gw && gw.lines.join(' · ')}; the release ${gwR && gwR.lines ? gwR.lines.join(' · ') : '—'} (it walked ${gwR && gwR.walksBefore} times)`, { gw, gwR });
     ok(['GA', 'GB', 'GC', 'GW'].every((w) => { const r = res('tip', w); return !!r && r.syncReads === 0; }), 'THE GROUP ROAD\'s LATE WALKS READ AS ITS FIRST (r8524): every listing is the walk\'s own (off the hub\'s loop); no stat or identity read of a listed number on the loop — the alive checks only, as the release', ['GA', 'GB', 'GC', 'GW'].map((w) => (res('tip', w) || {}).syncReads));
     ok(!!gc && gc.kGrace >= GRACE - 5 && !!gcR && gcR.kGrace >= GRACE - 5, `THE CLOCK (r8477 (2)): on the group road the grace runs from the first soft signal — the first walk took 100 ms and K still had its whole grace (this tip ${gc && gc.kGrace} ms, the release ${gcR && gcR.kGrace} ms; grace ${GRACE} ms)`, { gc, gcR });
+    { const k = res('tip', 'GK'), kR = res('release', 'GK'), kN = res('NO_WAIT', 'GK'), NS = '1 not stopped: still standing 0.15 s after its SIGKILL';
+      ok(!!k && k.standing.includes('K') && !!k.rec && !k.rec.cleared && k.rec.cut === NS && k.said.endsWith(`; ${NS}`), `THE HARD END AWAITS ITS END (主开发 r8777): K stands through its SIGKILL — the clear waits its bound (alive checks only), says «${k && k.said}», and stamps the record instead of clearing it (the next start held); the release said «${kR && kR.said}»`, { k, kR });
+      ok(!!kN && kN.standing.includes('K') && !!kN.rec && kN.rec.cleared && !kN.rec.cut && !/not stopped/.test(kN.said), 'RED (the hard end not awaited — the release\'s form): K still stands, yet the record is cleared and the line says it stopped (the law above bites)', kN); }
     // THE REDS: each a copy the table judges — a cell off the law (or harsher than the release) by name
     const offLaw = (who) => { const d = []; for (const w of Object.keys(WORLDS)) { const r = res(who, w), rr = res('release', w); if (!r || !r.hears) continue; for (const [name, s] of Object.entries(WORLDS[w].p)) if (s.cell) { const law = LAW[r.road][s.cell[0]][s.cell[1]], h = r.hears[name], rel = rr && rr.hears ? rr.hears[name] : UNBORN; const harsher = rel !== UNBORN && RANK[h] > RANK[rel]; if (h !== law || harsher) d.push(`${w} ${name} (${ROADS[r.road]} · ${KINDS[s.cell[0]]} · ${WHENS[s.cell[1]]}): «${h}», the law «${law}»${harsher ? `, HARSHER than the release «${rel}»` : ''}`); } } return d; };
     const bites = (who, w, name) => offLaw(who).some((x) => x.startsWith(`${w} ${name} `));
