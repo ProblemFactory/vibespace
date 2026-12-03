@@ -1112,7 +1112,22 @@ export async function collectDroppedFiles(dt) {
   return out;
 }
 
-export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false } = {}) {
+/** B-bf17 (主开发 r8013 / r8019): a POST that reports the bytes it SENT — an XMLHttpRequest answering in fetch's own shape (`ok`,
+ *  `status`, `json()` that rejects on a body that is no JSON, a network failure rejected as fetch's TypeError), with the page's same
+ *  cookies and headers (a same-origin request: the same-origin verdict reads the same Origin and Sec-Fetch-Site). `onBytes(loaded,
+ *  total)` from the request's own upload progress. */
+export function postWithProgress(url, body, onBytes = null) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', url);
+    if (onBytes) x.upload.onprogress = (e) => { if (e.lengthComputable) { try { onBytes(e.loaded, e.total); } catch { } } };
+    x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, json: async () => JSON.parse(x.responseText) });
+    x.onerror = () => reject(new TypeError('Failed to fetch'));
+    x.onabort = () => reject(Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' }));
+    x.send(body);
+  });
+}
+export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false, post = null, onBytes = null } = {}) {
   const list = (files || []).filter(Boolean);
   const CHUNK_FILES = 40, CHUNK_BYTES = 64 * 1024 * 1024;
   const chunks = [];
@@ -1123,6 +1138,11 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
   }
   if (cur.length) chunks.push(cur);
 
+  // B-bf17 (主开发 r8013 / r8019): THE BYTES SENT, for the page's line — the bytes of every file already answered for, plus the request
+  // in flight's own count (its loaded of its total) times its files' bytes. A caller that hands no `post` sends by today's very fetch
+  // (no bytes reported); one that hands `post` (postWithProgress) gets every outcome below exactly as fetch's answer is read
+  let answeredBytes = 0;
+  const bytesOfFiles = (fl) => fl.reduce((s2, f) => s2 + (f.size || 0), 0);
   const postChunk = async (chunkFiles) => {
     const fd = new FormData();
     const names = [];
@@ -1137,7 +1157,8 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     // remote (and its ~ is the remote home) — without ?host= a remote-session
     // upload silently landed on the LOCAL server (review finding).
     const url = host ? `/api/upload?host=${encodeURIComponent(host)}` : '/api/upload';
-    const res = await fetch(url, { method: 'POST', body: fd });
+    const mine = bytesOfFiles(chunkFiles), base = answeredBytes;
+    const res = await (post ? post(url, fd, (loaded, total) => { if (onBytes && total > 0) onBytes(base + mine * Math.min(1, loaded / total)); }) : fetch(url, { method: 'POST', body: fd }));
     const data = await res.json().catch(() => ({}));
     // row B-422c (r3507): a refusal at file k says what LANDED before it (the server's `landed`, files 1..k−1 in order) — kept as uploaded
     const landedOf = () => (Array.isArray(data.landed) ? data.landed.map((f) => (data.keptWithConversation ? { ...f, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : f)) : []);
@@ -1155,6 +1176,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
   const _totalBytes = list.reduce((s2, f) => s2 + (f.size || 0), 0);
   let done = 0;
   for (const chunk of chunks) {
+    const before = answeredBytes;   // B-bf17: the bytes answered for before this chunk
     try {
       uploaded.push(...await postChunk(chunk));
     } catch (e) {
@@ -1173,12 +1195,15 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
         if (known) refusedOf(chunk[landed.length], e, afterUnknown);
         const unknown = afterUnknown || !e.answered;   // this chunk's own outcome unknown: its files may have landed
         for (const f of chunk.slice(landed.length + known)) {
+          answeredBytes = before + bytesOfFiles(chunk.slice(0, chunk.indexOf(f)));   // B-bf17: the chunk's files before it are answered for
           try { uploaded.push(...await postChunk([f])); }
           catch (e2) { refusedOf(f, e2, unknown); }
         }
       }
     }
+    answeredBytes = before + bytesOfFiles(chunk);   // B-bf17: the whole chunk is answered for, every outcome
     done += chunk.length;
+    if (onBytes) onBytes(answeredBytes);
     onProgress?.(done, list.length);
   }
   const _dt = (performance.now() - _t0) / 1000;

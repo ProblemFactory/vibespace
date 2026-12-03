@@ -1,4 +1,6 @@
-import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
+import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
+import { startProgress, record as recordUploadBytes, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
+import { uploadLineWords } from './upload-line.js';
 import { UI_ICONS, FILE_ICONS } from './icons.js';
 import { composerSendModes, slashCompletionList } from './agent-meta.js';
 import { t } from './i18n.js';
@@ -624,7 +626,14 @@ export class ChatInput {
     if (asked.skipped.length) showToast(skippedWords(asked.skipped), { type: 'error' });
     files = asked.files;
     if (!files.length) return;
-    this._uploadToast(files.length > 1 ? t('Uploading {n} items…', { n: files.length }) : t('Uploading {n} item…', { n: files.length }));
+    // B-bf17 (主开发 r8013 / r8019, the owner's ask): THE LINE — percent, the bytes sent of the WHOLE batch, its speed and its time left
+    // (src/upload-progress.js), the files counted as the hub answers for them; redrawn at each byte report and once a second (a stall's
+    // seconds, the time left) until the hub's answer
+    const clock = () => performance.now();
+    const prog = startProgress({ totalBytes: files.reduce((s, f) => s + (f.size || 0), 0), totalFiles: files.length, at: clock() });
+    const drawLine = () => this._uploadLine(uploadView(prog, clock()));
+    drawLine();
+    const lineTick = setInterval(drawLine, 1000);
     try {
       // Chunked + per-file fallback: a folder with one unreadable file (the
       // usual net::ERR_ACCESS_DENIED cause) no longer fails the whole upload.
@@ -634,8 +643,11 @@ export class ChatInput {
         sessionId: this._sessionId, // lane artifacts-registries: the attachments are this conversation's `upload` rows
         uploadDirSet, // lane chat-attachments-persist: a chosen folder is never moved
         overwrite: asked.overwrite, // B-1db4: the person's word
-        onProgress: (d, total) => this._uploadToast(t('Uploading {d}/{total}…', { d, total })),
+        post: postWithProgress, // B-bf17: a sender that reports the bytes it sent — every outcome read as fetch's
+        onBytes: (sent) => { recordUploadBytes(prog, clock(), sent); drawLine(); },
+        onProgress: (d) => { uploadFilesDone(prog, d); drawLine(); },
       });
+      clearInterval(lineTick);
       const { uploaded, failed } = res;
       // B-1db4 (its second read's S): a name standing after an UNKNOWN outcome is `there` (this upload's own earlier placing, most
       // likely: the check found it free) — its path goes in the box like a landed one, and it is said as that, never «not uploaded»
@@ -650,6 +662,7 @@ export class ChatInput {
       const words = uploadOutcomeWords(uploaded, failed, { t, fsErrorText });
       this._uploadToast(words, !!words);
     } catch (e) {
+      clearInterval(lineTick);
       this._uploadToast(t('Upload failed: {msg}', { msg: e.message }), true);
     }
   }
@@ -728,15 +741,34 @@ export class ChatInput {
     showToast(t('Upload finished while a queued message was open for editing — the paths went to your draft, not into the edit'));
   }
 
-  _uploadToast(msg, isError) {
+  _uploadToastBox() {
     if (!this._uploadToastEl) {
       this._uploadToastEl = document.createElement('div');
       this._uploadToastEl.className = 'chat-upload-toast hidden';
       this._element.appendChild(this._uploadToastEl);
     }
-    const el = this._uploadToastEl;
     if (this._uploadToastTimer) { clearTimeout(this._uploadToastTimer); this._uploadToastTimer = null; }
+    return this._uploadToastEl;
+  }
+
+  /** B-bf17: the upload's progress line — ONE line where it fits, two on a phone (chat.css), never cut; above the box, never over it */
+  _uploadLine(v) {
+    const el = this._uploadToastBox(), w = uploadLineWords(v);
+    if (!w.one) return;
+    const one = document.createElement('span'); one.className = 'chat-upload-one'; one.textContent = w.one;
+    const two = document.createElement('span'); two.className = 'chat-upload-two';
+    const l1 = document.createElement('span'); l1.textContent = w.l1;
+    const l2 = document.createElement('span'); l2.textContent = w.l2;
+    two.append(l1, l2);
+    el.replaceChildren(one, two);
+    el.classList.remove('chat-upload-toast-error', 'hidden');
+    el.classList.add('chat-upload-progress');
+  }
+
+  _uploadToast(msg, isError) {
+    const el = this._uploadToastBox();
     if (!msg) { el.classList.add('hidden'); return; }
+    el.classList.remove('chat-upload-progress');
     el.textContent = msg;
     el.classList.toggle('chat-upload-toast-error', !!isError);
     el.classList.remove('hidden');

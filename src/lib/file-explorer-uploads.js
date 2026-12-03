@@ -1,4 +1,6 @@
-import { escHtml, createPopover, formatSize, uploadFilesBatched, getStateSync, showToast } from './utils.js';
+import { escHtml, createPopover, formatSize, uploadFilesBatched, postWithProgress, getStateSync, showToast } from './utils.js';
+import { startProgress, record as recordUploadBytes, filesDone as uploadFilesDone, filesSentOf, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
+import { uploadLineWords } from './upload-line.js';
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: asked before anything is sent
 import { listNames, retryAfter } from '../upload-plan.js';
 import { fsErrorText, rowEndLook } from './file-explorer-ops.js';   // B-1db4: a refusal by code in the reader's language · r7975: a transfer row's end look
@@ -54,7 +56,11 @@ export function installExplorerUploads(FileExplorer) {
         const sizeLabel = document.createElement('span'); sizeLabel.className = 'upload-active-size';
         sizeLabel.textContent = upload.transfer ? (upload.total ? t('{done} of {total}', { done: formatSize(upload.done), total: formatSize(upload.total) }) : formatSize(upload.done)) : formatSize(totalSize);   // r7340 F3: a transfer's count moves (never «0 B» to its end)
         row2.append(track, sizeLabel);
-        item.append(row1, row2);
+        // B-bf17: an upload's two lines under its bar — percent · speed · time left, then files · sizes (a transfer's row unchanged)
+        const row3 = document.createElement('div'); row3.className = 'upload-active-line';
+        const pl1 = document.createElement('span'), pl2 = document.createElement('span'); row3.append(pl1, pl2);
+        if (upload.prog && !upload.transfer) { upload.popRef = { l1: pl1, l2: pl2 }; pl1.textContent = (upload.lineWords && upload.lineWords.l1) || ''; pl2.textContent = (upload.lineWords && upload.lineWords.l2) || ''; }
+        item.append(row1, row2, row3);
         pop.appendChild(item);
       }
     }
@@ -176,6 +182,11 @@ export function installExplorerUploads(FileExplorer) {
       pct: 0, status: 'uploading', // status: uploading | done | error | cancelled (a paste's transfer the person cancelled, r7516)
       domRefs: new Map(), // displayName → {fill, pctLabel} — populated by _renderItems
     };
+    // B-bf17 (主开发 r8013 / r8019, the owner's ask): THE WHOLE BATCH's LINE — percent, the bytes sent of the whole, its speed and its
+    // time left (src/upload-progress.js); the one multipart knows only what it SENT, so its files are counted «sent», never done
+    upload.sizes = files.map((f) => f.size || 0);
+    upload.prog = startProgress({ totalBytes: upload.sizes.reduce((s, z) => s + z, 0), totalFiles: files.length, at: performance.now(), filesWord: 'sent' });
+    upload.lineTick = setInterval(() => this._paintUploadLine(upload), 1000);
     this._activeUploads.set(uploadId, upload);
 
     // Render upload rows in current view (if we're viewing destDir)
@@ -195,6 +206,9 @@ export function installExplorerUploads(FileExplorer) {
         ref.fill.style.width = upload.pct + '%';
         ref.pctLabel.textContent = upload.pct + '%';
       }
+      recordUploadBytes(upload.prog, performance.now(), (e.loaded / e.total) * upload.prog.total);   // B-bf17: the multipart's own count, its files' bytes
+      uploadFilesDone(upload.prog, filesSentOf(upload.sizes, upload.prog.sent));
+      this._paintUploadLine(upload);
       // Update ring
       const offset = this._ringCircumference * (1 - upload.pct / 100);
       this._uploadRing.setAttribute('stroke-dashoffset', offset);
@@ -210,6 +224,7 @@ export function installExplorerUploads(FileExplorer) {
         upload.retry = retryAfter(files.length, d, names);
         xhr.onerror(); return;
       }
+      this._endUploadLine(upload);   // B-bf17: the line ends at the hub's answer
       let resultFiles = files.map((f, i) => ({ name: names[i], size: f.size, destPath: destDir + '/' + names[i] }));
       try {
         const resp = JSON.parse(xhr.responseText);
@@ -236,15 +251,21 @@ export function installExplorerUploads(FileExplorer) {
       for (const ref of upload.domRefs.values()) ref.pctLabel.textContent = t('Retrying…');
       const plan = upload.retry || retryAfter(files.length, null, names);   // a network error: no answer of the hub's
       const landed = plan.landed, refused = plan.refused ? [plan.refused] : [];   // B-1db4: never sent twice
+      // B-bf17: the salvage reports its bytes too — the files before plan.from are answered for; the line never goes back
+      const before = upload.sizes.slice(0, plan.from).reduce((s, z) => s + z, 0);
+      upload.prog.filesWord = 'answered';
       const salvaged = await uploadFilesBatched(files.slice(plan.from), {
         // host MUST survive the retry — dropping it sent the salvaged files to
         // the LOCAL server at the remote path (silent wrong-machine landing)
         destDir, preservePaths: isFolder, host: host || undefined, overwrite, afterUnknown: !plan.answered,   // B-1db4: the first send's outcome unknown ⇒ a name standing now is `there`
+        post: postWithProgress, onBytes: (sent) => { recordUploadBytes(upload.prog, performance.now(), before + sent); this._paintUploadLine(upload); },
         onProgress: (d, total) => {
           const p = Math.round(d / total * 100);
           for (const ref of upload.domRefs.values()) { ref.fill.style.width = p + '%'; ref.pctLabel.textContent = p + '%'; }
+          uploadFilesDone(upload.prog, plan.from + d); this._paintUploadLine(upload);
         },
       });
+      this._endUploadLine(upload);
       // B-1db4 (its reads' S): after an UNKNOWN outcome (no answer of the hub's) a name standing now is `there` — said as that and counted
       // as placed (the row done, the folder refreshed), never «not uploaded» / «Failed» for a file that is there; nothing was replaced
       const thereNow = salvaged.there || [];
@@ -273,6 +294,7 @@ export function installExplorerUploads(FileExplorer) {
     };
 
     xhr.onabort = () => {
+      this._endUploadLine(upload);
       this._activeUploads.delete(uploadId);
       this._updateUploadRing();
       if (this.currentPath === destDir) this._renderItems();
@@ -313,7 +335,38 @@ export function installExplorerUploads(FileExplorer) {
         // Store DOM refs so onprogress can update directly without re-render
         upload.domRefs.set(displayName, { row, fill: progressFill, pctLabel });
       }
+      // B-bf17 (r8019 (c)): ONE line for the whole upload, the first row of the listing above its files' rows (where the eye already is
+      // while the upload runs; no click), each file's row keeping its percent. A single file too: the name column is a fixed width, so
+      // the line in the file's own row would be squeezed to a few pixels; a folder is one name of many files
+      upload.batchRef = null;
+      if (upload.prog && upload.status === 'uploading' && !upload.lineEnded) {
+        const row = document.createElement('div'); row.className = 'file-item file-uploading file-upload-batch';
+        const one = document.createElement('span'); one.className = 'file-upload-batch-one';
+        const two = document.createElement('span'); two.className = 'file-upload-batch-two';
+        const l1 = document.createElement('span'), l2 = document.createElement('span'); two.append(l1, l2);
+        row.append(one, two);
+        if (this.listEl.firstChild) this.listEl.insertBefore(row, this.listEl.firstChild); else this.listEl.appendChild(row);
+        upload.batchRef = { row, one, l1, l2 };
+        this._paintUploadLine(upload);
+      }
     }
+  },
+
+  /** B-bf17: the line ends at the hub's answer (or a Cancel): its tick stops, its row leaves (the files' rows say the end) */
+  _endUploadLine(upload) {
+    clearInterval(upload.lineTick);
+    upload.lineEnded = true;
+    if (upload.batchRef) { upload.batchRef.row.remove(); upload.batchRef = null; }
+  },
+
+  /** B-bf17: the upload's line painted where it stands — the listing's line row, the Upload popover's entry (both lines) — from the
+   *  one model; a copy's or a move's row is never painted here (r8013: not in this unit) */
+  _paintUploadLine(upload) {
+    if (!upload || !upload.prog || upload.status !== 'uploading' || upload.lineEnded) return;
+    const w = uploadLineWords(uploadView(upload.prog, performance.now()));
+    upload.lineWords = w;
+    if (upload.batchRef) { upload.batchRef.one.textContent = w.one; upload.batchRef.l1.textContent = w.l1; upload.batchRef.l2.textContent = w.l2; }
+    if (upload.popRef && upload.popRef.l2.isConnected) { upload.popRef.l1.textContent = w.l1; upload.popRef.l2.textContent = w.l2; }
   },
 
     _updateUploadRing() {

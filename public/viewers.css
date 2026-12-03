@@ -220,6 +220,20 @@
 /* 主开发 r7815: a Cancel is no failure — its row's bar and word dim (theme variables only), never the error red */
 .file-upload-cancelled .file-upload-fill { background: var(--text-dim); width: 100% !important; }
 .file-upload-cancelled .file-upload-pct { color: var(--text-dim); }
+/* B-bf17 (主开发 r8019 (c)): the upload's ONE line above its files' rows — one line where the listing is wide enough, else two
+   (percent · speed · time left over files · sizes); never cut with dots, never wider than the listing */
+.file-item.file-upload-batch {
+  width: auto; min-width: 0; cursor: default; container-type: inline-size;
+  padding: 3px 8px 3px 24px; font-size: 10px; color: var(--text-dim); line-height: 1.4;
+}
+.file-item.file-upload-batch:hover { background: none; }
+.file-upload-batch-one { display: none; white-space: nowrap; }
+.file-upload-batch-two { display: block; }
+.file-upload-batch-two > span { display: block; overflow-wrap: anywhere; }
+@container (min-width: 460px) {
+  .file-upload-batch-one { display: block; }
+  .file-upload-batch-two { display: none; }
+}
 
 /* Active upload item in popover (multi-line) */
 .upload-active-item { padding: 6px 12px; }
@@ -250,6 +264,10 @@
   width: 0%; transition: width 0.15s ease;
 }
 .upload-active-size { font-size: 10px; color: var(--text-dim); flex-shrink: 0; }
+/* B-bf17: an upload's two lines under its bar — percent · speed · time left, then files · sizes */
+.upload-active-line { font-size: 10px; color: var(--text-dim); padding-left: 20px; margin-top: 2px; }
+.upload-active-line > span { display: block; overflow-wrap: anywhere; }
+.upload-active-line > span:empty { display: none; }
 
 /* Upload button ring progress (Chrome download-button style) */
 .upload-ring {
