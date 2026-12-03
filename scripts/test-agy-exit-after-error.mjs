@@ -654,19 +654,37 @@ console.log('⑪ 主开发 r8294: an OLDER may-run mark and a NEWER exit after t
   const b = await newerMark(BRM, 'mark-newer'), br = await newerMark(WIDE, 'mark-newer-red');
   ok(b.got && b.reason === 'may-run' && !b.start && br.reason === 'exited-after-error',
     `r8294 (b): an OLDER exit after the vendor's error, a NEWER may-run mark — the mark stands (no start) — RED (too wide, a copy: the exit over any mark): «${br.reason}» stands`, { b, br });
-  // (c) THE BOOT's MEETING (two copies on disk, one load — written in either order; the directory hands them as it will): the newer exit
-  // stands over the older mark — the meeting's rule asked in both orders (outranks, and the clause for a newer exit already kept)
+  // (c) THE BOOT's MEETING (two copies on disk, one load) in BOTH READING ORDERS, each SET: the directory's listing handed back in the
+  // order the leg names (a wrapper around fs.promises.readdir for the meta folder only, its own, restored) — the mark read first asks
+  // outranks; the exit read first asks the meeting's own clause (a newer exit already kept stays over an older mark read after it)
   const boot = async (BRx, tag, first) => {
     const d = path.join(DIR, tag), META = path.join(d, 'meta'); fs.mkdirSync(META, { recursive: true });
     const sm = sessionOf(), sx = sessionOf();
-    const files = [[sm.sockName, markRec(sm, 2)], [sx.sockName, exitRec(sx, 5)]];
-    for (const [sock, rec] of (first === 'exit' ? files.reverse() : files)) fs.writeFileSync(path.join(META, sock + '.json.stopped'), JSON.stringify(rec));
-    const h = hub(BRx, d); const r = await quietly(() => h.br.keptRecordOf(KEY));
-    return r && r.meta.stopReason;
+    fs.writeFileSync(path.join(META, sm.sockName + '.json.stopped'), JSON.stringify(markRec(sm, 2)));
+    fs.writeFileSync(path.join(META, sx.sockName + '.json.stopped'), JSON.stringify(exitRec(sx, 5)));
+    const order = (first === 'exit' ? [sx, sm] : [sm, sx]).map((x) => x.sockName + '.json.stopped');
+    const rd0 = fs.promises.readdir, seen = [];
+    fs.promises.readdir = async (p, ...rest) => {
+      const n = await rd0.call(fs.promises, p, ...rest);
+      if (String(p) !== META) return n;
+      const k = (x) => { const at = order.indexOf(String(x)); return at < 0 ? order.length : at; };
+      const sorted = [...n].sort((a, b) => k(a) - k(b)); seen.push(sorted.filter((x) => order.includes(String(x))).map((x) => (String(x).startsWith(sm.sockName) ? 'mark' : 'exit')).join('>'));
+      return sorted;
+    };
+    try { const h = hub(BRx, d); const r = await quietly(() => h.br.keptRecordOf(KEY)); return { reason: r && r.meta.stopReason, read: seen[0] || '' }; }
+    finally { fs.promises.readdir = rd0; }
   };
-  const c1 = await boot(BRM, 'meet-1', 'mark'), c2 = await boot(BRM, 'meet-2', 'exit'), c1r = await boot(UNION, 'meet-1-red', 'mark'), c2r = await boot(UNION, 'meet-2-red', 'exit');
-  ok(c1 === 'exited-after-error' && c2 === 'exited-after-error' && c1r === 'may-run' && c2r === 'may-run',
-    `r8294 (c): the boot's meeting of the two copies — the newer exit stands over the older mark in both orders (${c1} / ${c2}) — RED (the union's rank, a copy): ${c1r} / ${c2r}`, { c1, c2, c1r, c2r });
+  // the meeting without its new clause (a copy): the exit read first, the older mark after it, would replace it
+  const ONECLAUSE = MUT.load(BR_REL, anchored(BR_SRC, ' || mayRunSettled(meta, was.meta) || ', ' || ', 'the meeting\'s clause'), 'one-clause');
+  const c1 = await boot(BRM, 'meet-1', 'mark'), c2 = await boot(BRM, 'meet-2', 'exit');
+  const c1r = await boot(UNION, 'meet-1-red', 'mark'), c2r = await boot(UNION, 'meet-2-red', 'exit'), c2o = await boot(ONECLAUSE, 'meet-2-oneclause', 'exit');
+  ok(c1.read === 'mark>exit' && c2.read === 'exit>mark' && c1.reason === 'exited-after-error' && c2.reason === 'exited-after-error'
+    && c1r.reason === 'may-run' && c2r.reason === 'may-run' && c2o.read === 'exit>mark' && c2o.reason === 'may-run',
+    `r8294 (c): the boot's meeting of the two copies, BOTH reading orders set (${c1.read} / ${c2.read}) — the newer exit stands (${c1.reason} / ${c2.reason}) — RED (the union's rank, a copy): ${c1r.reason} / ${c2r.reason}; RED (the meeting without its new clause, the exit read first): ${c2o.reason}`, { c1, c2, c1r, c2r, c2o });
+  // the journal's words for an earlier record that stands, one per kind (an end, a mark, a newer exit after the error, any other stop)
+  const BRW = fs.readFileSync(path.join(REPO, BR_REL), 'utf8');
+  ok(/'a mark that its program may still run on its machine'/.test(BRW) && /'an end on purpose'/.test(BRW) && /'a newer record of an exit after the vendor\\'s error'/.test(BRW) && BRW.split('(${standsAs(').length - 1 === 2,
+    'r8294: the two journal lines name the earlier record that stands as what it is — an end on purpose, a may-run mark, a newer exit after the error, a newer stop — never «an end on purpose» for what is not one', null);
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

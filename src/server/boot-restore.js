@@ -679,8 +679,10 @@ const keepRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === S
 // exit after the error stands (the mark's own doubt is the later fact); an end on purpose stands over it as before
 const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && newerStop(exit, mark));
 const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && poolStop(b) && newerStop(b, a)) && !mayRunSettled(a, b);
-/** the earlier record that stands over an exit after the vendor's error, named as what it is (the journal's words) */
-const standsAs = (m) => (m && m.stopReason === STOP_MAY_RUN ? 'a mark that its program may still run on its machine' : 'an end on purpose');
+/** the earlier record that stands over an exit after the vendor's error, named as what it is (the journal's words): an end on purpose,
+ *  a may-run mark, a newer record of an exit after the error (the meeting's equal rank), or — any other — a newer record of its stop */
+const standsAs = (m) => (!m ? 'a newer record of its stop' : m.stopReason === STOP_MAY_RUN ? 'a mark that its program may still run on its machine'
+  : m.stopReason === STOP_ENDED ? 'an end on purpose' : m.stopReason === STOP_EXITED_AFTER_ERROR ? 'a newer record of an exit after the vendor\'s error' : 'a newer record of its stop');
 /** r7701 (2): the winner of a meeting of two records of one conversation — a DEAD run's record of the vendor's error (the boot's retire)
  *  carries the other's count, raised, written through the store writer (said when it cannot be) */
 function carryAfterError(winner, otherMeta) {
