@@ -32,7 +32,6 @@ function guardOf(verb) {
   return PRESS_GUARDED.includes(v) ? 'guarded' : PRESS_UNMEASURED.includes(v) ? 'unmeasured' : null;
 }
 
-const COVER_ROLES = Object.freeze(['dialog', 'element']);
 const NOT_JUDGED_WHYS = Object.freeze(['no_read', 'unmeasured_verb', 'frame_context', 'bound', 'unresolved', 'unplaced', 'out_of_view', 'no_hit', 'other_site_frame', 'not_watched', 'scrolled', 'ancestor', 'host_light']);
 const STATES = Object.freeze(['clear', 'covered', 'not_judged']);
 
@@ -159,7 +158,7 @@ function refsFresh({ slot = null, tabId = '', refs = null, navSeq = 0 } = {}) {
 }
 
 module.exports = {
-  PRESS_GUARDED, PRESS_UNMEASURED, guardOf, COVER_ROLES, NOT_JUDGED_WHYS, STATES,
+  PRESS_GUARDED, PRESS_UNMEASURED, guardOf, NOT_JUDGED_WHYS, STATES,
   coverVerdict, COVER_WALK_FN, placeInTop, centreInView, refsFresh,
   COVER_WORD, coverText, STEP_WORDS, stepWord, coverRecord,
 };

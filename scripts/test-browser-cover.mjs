@@ -115,9 +115,16 @@ console.log('— ③ the walk over a stand-in DOM (one function, booleans only)'
   const xtxt = { nodeType: 3, parentNode: xh, assignedSlot: xslot };
   const sl = W(xbtn, xtxt), hostHit = W(xbtn, xh);
   const vSl = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', ...sl } }), vHost = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', ...hostHit } });
-  const OLD = require('node:child_process').execFileSync('git', ['show', '168aba426:src/browser-cover.js'], { cwd: REPO, encoding: 'utf8' });
-  const oldWalk = vm.runInNewContext('(' + mutantCopies('browser-cover-old', REPO).load('src/browser-cover.js', OLD, 'the walk of 168aba426').COVER_WALK_FN + ')', { Array, String });
+  // RED, built from TODAY's own text by anchored edits (r8229: never an old git object — it forms on every machine): the walk and the
+  // rule as they stood at 168aba426 — no slot climbed, no ancestor doubt, no host-light doubt
+  const SRC0 = fs.readFileSync(path.join(REPO, 'src/browser-cover.js'), 'utf8');
+  let OLD = anchored(SRC0, "n.assignedSlot ? n.assignedSlot : n.parentNode ? n.parentNode", "n.parentNode ? n.parentNode", 'the walk of 168aba426: no slot climbed');
+  OLD = anchored(OLD, "  if (h.ancestor === true) return nj('ancestor');\n", '', 'the rule of 168aba426: no ancestor doubt');
+  OLD = anchored(OLD, "  if (h.hostLight === true) return nj('host_light');\n", '', 'the rule of 168aba426: no host-light doubt');
+  const Mold = mutantCopies('browser-cover-old', REPO).load('src/browser-cover.js', OLD, 'the walk and rule of 168aba426');
+  const oldWalk = vm.runInNewContext('(' + Mold.COVER_WALK_FN + ')', { Array, String });
   const oldSl = oldWalk.call(xbtn, xtxt, 5, 5, false);
+  const vOld = Mold.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', ...oldSl } });
   // r8212 (1): an ICON drawn as a pseudo-element on the component's inner button — the document answers the HOST, the target's own
   // root answers the button: clear. (2): a CLOSED root's slotted ELEMENT label — no slot is answered, the label lies in the host's
   // light tree: a doubt, never a cover
@@ -129,8 +136,8 @@ console.log('— ③ the walk over a stand-in DOM (one function, booleans only)'
   const vIcon = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', pseudo: true, ...icon } }), vClosed = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', ...closedLab } });
   ok(icon.pseudoOwnerInside === true && vIcon.state === 'clear' && closedLab.hostLight === true && vClosed.state === 'not_judged' && vClosed.why === 'host_light',
     '③ r8212: an icon pseudo-element on a component\'s inner button is owned INSIDE it (asked of the target\'s own root, not the document that answers the host): clear; a CLOSED root\'s slotted label element (no slot answered) lies in the host\'s light tree: not judged, never covered', { icon, vIcon, closedLab, vClosed });
-  ok(sl.inside === true && vSl.state === 'clear' && hostHit.ancestor === true && vHost.state === 'not_judged' && vHost.why === 'ancestor' && oldSl.inside === false && oldSl.dialog === true,
-    `③ r8201 (2): a component's button whose words are SLOTTED — the walk climbs the flat tree (the text's slot is inside the button): clear; a hit on the host (an ancestor of the button) is a doubt, never a cover. RED: the walk of 168aba426 read the slotted text as outside the button, inside the site's dialog (covered by «a dialog»: an ordinary press refused)`, { sl, vSl, hostHit, vHost, oldSl });
+  ok(sl.inside === true && vSl.state === 'clear' && hostHit.ancestor === true && vHost.state === 'not_judged' && vHost.why === 'ancestor' && oldSl.inside === false && vOld.state === 'covered' && vOld.role === 'dialog',
+    `③ r8201 (2): a component's button whose words are SLOTTED — the walk climbs the flat tree (the text's slot is inside the button): clear; a hit on the host (an ancestor of the button) is a doubt, never a cover. RED: the walk of 168aba426 read the slotted text as outside the button, inside the site's dialog (covered by «a dialog»: an ordinary press refused)`, { sl, vSl, hostHit, vHost, oldSl, vOld });
 }
 
 console.log('— ④ THE READ over a CDP stand-in in the scenes\' shapes (reads only; bounded)');
