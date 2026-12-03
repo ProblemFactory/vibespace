@@ -235,7 +235,9 @@ let lineBufB = Buffer.alloc(0);
 
 function send(payload) {
   if (!child?.stdin?.writable) { log(`drop outbound (${payload.method || 'reply ' + payload.id}) — child stdin not writable`); return false; }
-  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n');
+  // 主开发 r8121: a failed write (the agent's input already gone: EPIPE) is said by its own callback and left to the agent's exit, which
+  // follows — never the wrapper's own end with a stack
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n', (err) => { if (err) log(`child input: ${(err && (err.code || err.message)) || err} — left to the agent's exit`); });
   return true;
 }
 function request(method, params, timeoutMs = 30000) {
@@ -908,6 +910,7 @@ function startChild() {
   try {
     child = spawn(cmd, args, { cwd: baseCwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (err) { log(`failed to spawn ${cmd}: ${err.message}`); notice('error', `Could not start the agent (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
+  child.stdin.on('error', () => { });   // 主开发 r8121: the agent's input has its error listener from the spawn (its write's callback says it)
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
   scheduleMeta();

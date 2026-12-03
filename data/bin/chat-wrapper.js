@@ -618,7 +618,14 @@ let childExit = null;        // {code, signal} of the LAST child exit (the wrapp
 
 function sendChild(line) { // line WITHOUT trailing \n
   if (child && !childDead && child.stdin && child.stdin.writable) {
-    try { child.stdin.write(line + '\n'); return; } catch {}
+    // 主开发 r8121: the write's OWN callback says a failed write (an input already gone: EPIPE) — remote, the line goes back to the queue
+    // the reconnect flushes; local, the child's exit that follows says it as before. Never the wrapper's own end with a stack
+    try { child.stdin.write(line + '\n', (err) => {
+      if (!err) return;
+      const requeue = OFFSET_MODE && !shuttingDown && inputQueue.length < 200;
+      log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? 'the line is queued for the reconnect' : 'left to the child\'s exit'}`);
+      if (requeue) inputQueue.push(line);
+    }); return; } catch {}
   }
   if (OFFSET_MODE) { // queue while the pipe is down — flushed after reconnect
     inputQueue.push(line);
@@ -1753,6 +1760,9 @@ function startChild() {
     process.exit(1);
   }
   childDead = false;
+  // 主开发 r8121: the child's input has its error listener from the spawn — an input stream's error with no listener ended the whole
+  // wrapper with 1 (and a stack), where the child's own end was meant; the write's callback (sendChild) says it
+  child.stdin.on('error', () => { });
   clearPromptHooks();
   log(`Spawned child PID=${child.pid}${REMOTE_SID ? ` offset=${remoteOffset} attempt=${reconnectAttempts}` : ''}`);
   meta.childPid = child.pid;
