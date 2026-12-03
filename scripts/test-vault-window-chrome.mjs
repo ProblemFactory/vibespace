@@ -870,7 +870,9 @@ if (process.env.VS_UI_SHOTS_DIR) {
     let endHeld = null;
     for (const t0 = Date.now(); !endHeld && Date.now() - t0 < 15000;) { const i = paused.findIndex((p) => new globalThis.URL(p.request.url).pathname === '/api/vault/reveal-end'); if (i >= 0) endHeld = paused.splice(i, 1)[0]; else await sleep(100); }
     const endPage = (() => { try { return String(JSON.parse((endHeld && endHeld.request.postData) || '{}').page || ''); } catch { return ''; } })();
-    const winOf = (pg) => evalJs(`fetch('/api/vault/contents', { headers: { 'X-Vault-Page': ${JSON.stringify(JSON.stringify(pg))} } }).then((r) => r.json()).then((j) => (j && j.reveal) || null).catch(() => null)`);
+    // the header carries the page secret AS THE PAGE SENDS IT (src/lib/vault-reveal.js revealHeaders) — one string literal, never a
+    // JSON-quoted one (the first form's «"…"» named no page, so the hub answered «closed» for a window that stood open: row 09c2aaf92's red)
+    const winOf = (pg) => evalJs(`fetch('/api/vault/contents', { headers: { 'X-Vault-Page': ${JSON.stringify(pg)} } }).then((r) => r.json()).then((j) => (j && j.reveal) || null).catch(() => null)`);
     const winHeld = endPage ? await winOf(endPage) : null;
     if (endHeld) await cdp('Fetch.continueRequest', { requestId: endHeld.requestId });
     for (const p of paused.splice(0)) await cdp('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {});
