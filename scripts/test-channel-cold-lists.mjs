@@ -238,7 +238,7 @@ try {
   {
     const R = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-rows.js')).href);
     const sent = [];
-    const w = await world('push', { archive: Array.from({ length: 12 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000), hotT(1, T0 - 2000)], broadcast: (m) => sent.push(m) });
+    const w = await world('push', { archive: Array.from({ length: 50 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000), hotT(1, T0 - 2000)], broadcast: (m) => sent.push(m) });   // more than a head of 30: the card pages
     const cold = w.e.store.cold, real = cold.ready;
     let release = null; const gate = new Promise((z) => { release = z; });
     cold.ready = async (...x) => { await gate; return real(...x); };
@@ -257,13 +257,13 @@ try {
     const l1 = store0.lists.get(R.accountList(A));
     ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'pending' }) && d0.counts.byAdapter[A] === 2 && l0.next === null,
       `while the archive is read: the account says ${JSON.stringify(a0.archive)} (no number), its count ${d0.counts.byAdapter[A]} (hot), its card whole at its hot rows (no cursor)`);
-    ok(whole.length === 1 && JSON.stringify(a1.archive) === JSON.stringify({ state: 'ready', archived: 12 }) && d1.counts.byAdapter[A] === 14 && d1.counts.all === 14 && d1.unreadTotal === d0.unreadTotal && d1.needsMe === d0.needsMe && l1.total === 14 && !!l1.next,
+    ok(whole.length === 1 && JSON.stringify(a1.archive) === JSON.stringify({ state: 'ready', archived: 50 }) && d1.counts.byAdapter[A] === 52 && d1.counts.all === 52 && d1.unreadTotal === d0.unreadTotal && d1.needsMe === d0.needsMe && l1.total === 52 && !!l1.next,
       `once read: ONE whole broadcast (${whole.length}); the account says ${JSON.stringify(a1 && a1.archive)}, its count ${d1 && d1.counts.byAdapter[A]} in ONE sum (unread ${d1 && d1.unreadTotal} and the badge unmoved); the card re-armed by its total — it pages on`);
     // RED: a counts-only push (a partial broadcast carrying the new counts) leaves the card at its hot end under the larger total
     const store1 = R.createRowStore(); R.applyFirst(store1, d0);
     R.applyBroadcast(store1, w.e.digest({ keys: [] }));
     const l2 = store1.lists.get(R.accountList(A));
-    ok(l2.total === 14 && l2.next === null, `RED (a counts-only push): the card's total says ${l2.total} over its 2 hot rows and no cursor — it never pages on until a reconnect`);
+    ok(l2.total === 52 && l2.next === null, `RED (a counts-only push): the card's total says ${l2.total} over its 2 hot rows and no cursor — it never pages on until a reconnect`);
   }
   console.log('⑧ THE FIRST SCREEN\'s HEADS: the newest older threads kept and merged — the heads equal the same threads all hot');
   {
@@ -333,7 +333,7 @@ try {
       await w.e.coldDoors.coldReady(w.rec());
       const seg1 = findSeg(path.join(ROOT, tag), 'seg-000001.vsc');
       fs.rmSync(seg1);   // the file of segment 1 gone after its build (damage made by hand)
-      const m = await walk(await serve(w.e), { adapter: A, limit: '5' });
+      const m = await walk(await serve(w.e), { adapter: A, limit: '4' });   // pages of 4: arch_5, arch_6 and two lost lines — a SHORT page, not an empty one
       const k = w.e.store.cold.counts(A);
       for (let i = 0; i < 40 && !(JSON.parse(fs.readFileSync(path.join(path.dirname(seg1), 'manifest.json'), 'utf8')).torn || []).length; i++) await new Promise((z) => setTimeout(z, 25));
       const torn = JSON.parse(fs.readFileSync(path.join(path.dirname(seg1), 'manifest.json'), 'utf8')).torn || [];
@@ -342,7 +342,7 @@ try {
     const g = await leg('torn-walk');
     const want = [0, 1, 2].map((j) => `${A}/hot_${j}`).concat(ARCH.filter((_, i) => i < 7 || i > 13).map((a) => `${A}/${a.id}`));
     ok(!g.m.failed && !g.m.unended && JSON.stringify([...g.m.keys].sort()) === JSON.stringify([...want].sort()) && g.m.keys.includes(`${A}/arch_29`) && g.k.live === 23 && g.m.totals[g.m.totals.length - 1] === 26 && g.torn.some((t) => t.seg === 1 && t.reason === 'missing'),
-      `walked in pages of 5 to its end: ${g.m.keys.length} of the 26 readable threads (the oldest, arch_29, reached), none twice; the lost segment out of the count (live ${g.k.live}) and the total (${g.m.totals[g.m.totals.length - 1]}), torn in the manifest ${JSON.stringify(g.torn.map((t) => [t.seg, t.reason]))}`, { pages: g.m.pages, keys: g.m.keys.length, totals: g.m.totals });
+      `walked in pages of 4 to its end: ${g.m.keys.length} of the 26 readable threads (the oldest, arch_29, reached), none twice; the lost segment out of the count (live ${g.k.live}) and the total (${g.m.totals[g.m.totals.length - 1]}), torn in the manifest ${JSON.stringify(g.torn.map((t) => [t.seg, t.reason]))}`, { pages: g.m.pages, keys: g.m.keys.length, totals: g.m.totals });
     const GUARD = anchored(ENG_SRC, '    if (last) {\n      const more =', '    if (last && page.length >= plan.n) {\n      const more =', 'the full-page guard');
     const r = await leg('torn-walk-red', MC.load(ENG_REL, GUARD, 'full-page-guard'));
     ok(!r.m.keys.includes(`${A}/arch_29`) && r.m.keys.length < 26, `RED (the guard that asked «a full page», in a copy): the walk ends at the short page — ${r.m.keys.length} of 26 reached, every older thread after it lost to the list`);
