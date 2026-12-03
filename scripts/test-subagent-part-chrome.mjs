@@ -92,8 +92,10 @@ const openViewer = () => evalJs(`(async () => { const before = new Set(app.wm.wi
   return [...app.wm.windows.keys()].find((k) => !mid.has(k)) || null; })()`);
 const headOf = (win) => `(() => { const w = app.wm.windows.get(${JSON.stringify(win)}); const el = w && w.element; if (!el) return null;
   const head = el.querySelector('.chat-head-note'), list = el.querySelector('.chat-message-list'), first = list && list.querySelector('.chat-msg');
-  if (!head || !first) return null; const hb = head.getBoundingClientRect(), fb = first.getBoundingClientRect(), wb = el.getBoundingClientRect();
-  return { text: head.textContent, before: !!(head.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING), outside: !list.contains(head), above: hb.bottom <= fb.top + 1, cards: list.querySelectorAll('.chat-msg').length, box: { x: wb.x, y: wb.y, w: wb.width, h: wb.height } }; })()`;
+  if (!head || !first) return null; const hb = head.getBoundingClientRect(), lb = list.getBoundingClientRect(), wb = el.getBoundingClientRect();
+  // ABOVE the records: the head line's box ends where the record list's box begins (the list is scrolled to its newest end, so its first
+  // record lies above the view — the list's own top is what the person sees the records start under)
+  return { text: head.textContent, before: !!(head.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING), outside: !list.contains(head), above: hb.height > 0 && hb.bottom <= lb.top + 1, cards: list.querySelectorAll('.chat-msg').length, box: { x: wb.x, y: wb.y, w: wb.width, h: wb.height } }; })()`;
 // what the page shows when a leg finds no head line: the viewer's window, its system lines, its cards, the page's answer time, the hub's last lines
 const diagOf = async (win) => {
   const t0 = Date.now(); let page = null;
