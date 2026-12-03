@@ -584,17 +584,20 @@ console.log('⑳ U7 THE QUIET RULE — every state of the quiet road drawn, en /
 {
   const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'pod-update-quiet') : null;
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-  const shot = async (file, sel, vw) => {
+  const shot = async (file, sel, vw, pad = 8) => {
     if (!SHOTS) return;
     const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()`);
     if (!r) return;
-    const pic = await send('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, r[0] - 8), y: Math.max(0, r[1] - 8), width: Math.min(vw, r[2] + 16), height: r[3] + 16, scale: 1 } });
+    const pic = await send('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, r[0] - 8), y: Math.max(0, r[1] - pad), width: Math.min(vw, r[2] + 16), height: r[3] + pad + 8, scale: 1 } });
     if (pic && pic.result && pic.result.data) fs.writeFileSync(path.join(SHOTS, file), Buffer.from(pic.result.data, 'base64'));
   };
-  const open0 = Date.parse(T0.deadline) + 3600000;
+  // r8628 (1): the road opens AT the deadline when the notice showed 48 hours before it (the common case: one time named); the floor's
+  // case (a notice first shown late) is its own scene with the later time
+  const open0 = Date.parse(T0.deadline), openLate = open0 + 36 * 3600000;
   const QR = (o) => ({ openAt: open0, quiet: false, since: null, why: null, laterUntil: null, announceUntil: null, byItself: true, ...o });
   const SCENES = [
-    ['1-asked-promise', drawn('asked', { quietRoad: { openAt: open0, byItself: true } }), /restarts by itself at a quiet time/],
+    ['1-asked-promise', drawn('asked', { quietRoad: { openAt: open0, byItself: true } }), /by [^.]+\. After that it restarts by itself at a quiet time\./],   // one time named
+    ['1c-asked-promise-late-notice', drawn('asked', { quietRoad: { openAt: openLate, byItself: true } }), /After \S.+ it restarts by itself at a quiet time\./],   // the 48-hour floor's later time
     ['2-overdue', drawn('overdue', { quietRoad: QR({ quiet: true }) }), /is due\. It restarts by itself the first time/],
     ['3-overdue-not-quiet', drawn('overdue', { quietRoad: QR({ why: 'waiting', since: open0 + 600000 }) }), /has not been quiet since .+: a conversation is waiting for an answer/],
     ['3b-overdue-not-quiet-now', drawn('overdue', { quietRoad: QR({ why: 'waiting' }) }), /It is not quiet now: a conversation is waiting for an answer/],
@@ -630,7 +633,8 @@ console.log('⑳ U7 THE QUIET RULE — every state of the quiet road drawn, en /
       await until('document.querySelector(".pud-small")');
       const small = await ev(`(() => { const e = document.querySelector('.pud-small'); return e ? e.textContent : null; })()`);
       seen.push({ lang, name: 'dialog-small-line', good: !!small && !/\{[a-z]+\}/.test(small) && (lang === 'en' ? /comes back locked/.test(small) : !/comes back locked/.test(small)), text: small });
-      await shot(`9-dialog-small-line-${lang}.png`, '#pod-update-dialog', vw);
+      await ev(`(() => { const e = document.querySelector('.pud-small'); if (e) e.scrollIntoView({ block: 'center' }); return true; })()`);   // r8628 (2): the line in view
+      await shot(`9-dialog-small-line-${lang}.png`, '.pud-small', vw, 160);
     }
   }
   ok(seen.every((x) => x.good), `U7: every state of the quiet road drawn with ONE button and no greyed one, its words true, no placeholder left, zh and ja from their own rows, the dialog's small line (${seen.length} draws: en, zh, ja, the phone)`, seen.filter((x) => !x.good));

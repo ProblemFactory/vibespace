@@ -74,6 +74,7 @@ const Q = Object.freeze({
   quietWaiting: 'Nobody is using this pod: it restarts for its update now. Using it puts this off.',
   doneQuiet: 'This pod was updated on {date}. Unlock the vault, then resume the conversations.',
   askedRoad: 'After {date} it restarts by itself at a quiet time.',
+  askedRoadAt: 'After that it restarts by itself at a quiet time.',   // 主开发 r8628 (1): the road opens AT the deadline (the common case): ONE time named
   smallLine: 'After {date}, the first time nobody has used this pod for 2 hours, it restarts by itself and comes back locked.',
   notNow: 'Not now',
   ok: 'OK',
@@ -212,7 +213,9 @@ function draw() {
     parts.push(before || '', { own: reasonOf(target) }, after || '');
     const by = dateOf(target && target.deadline); if (by) parts.push(' ' + t(W.askedBy, { date: by }));
     const qr = body.quietRoad, open = qr && Number.isFinite(qr.openAt) ? qr.openAt : null;   // U7 (r7875 (4)): the road, said before it opens — only when it can go by itself
-    if (open !== null && qr.byItself === true) parts.push(' ' + t(Q.askedRoad, { date: stampMs(open) }));
+    // r8628 (1): the road opens at the later of the deadline and «this pod first showed the notice + 48 hours» (memo «THE QUIET RULE»): AT the
+    // deadline the sentence names ONE time; only a notice first shown under 48 hours before it names the later one
+    if (open !== null && qr.byItself === true) parts.push(' ' + (open === Date.parse(target && target.deadline) ? t(Q.askedRoadAt) : t(Q.askedRoad, { date: stampMs(open) })));
     button = [t(W.whatItDoes), () => openCostDialog()];
   } else if (st === 'overdue') {   // U7: memo state 4
     const q = body.quietRoad || {};

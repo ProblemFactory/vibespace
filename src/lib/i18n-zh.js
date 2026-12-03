@@ -17260,6 +17260,7 @@ export default {
   "Nobody is using this pod: it restarts for its update now. Using it puts this off.": "没有人在使用这个 pod：它现在为更新而重启。一使用就会推迟。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "This pod was updated on {date}. Unlock the vault, then resume the conversations.": "这个 pod 已于 {date} 更新。请先解锁保险库，再恢复对话。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "After {date} it restarts by itself at a quiet time.": "{date} 之后，它会在空闲时自行重启。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "After that it restarts by itself at a quiet time.": "之后，它会在安静的时候自行重启。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8628: one time named at the deadline)
   "After {date}, the first time nobody has used this pod for 2 hours, it restarts by itself and comes back locked.": "{date} 之后，在第一次连续 2 小时没有人使用这个 pod 时，它会自行重启，重启后处于锁定状态。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "the hub started less than two hours ago": "hub 启动还不到两小时",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.": "这个 pod 的更新已到期。它会在第一次连续 2 小时没有任何运行、也没有人使用时自行重启。现在不空闲：{why}。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
