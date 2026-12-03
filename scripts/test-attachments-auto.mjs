@@ -990,7 +990,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const bfiles = Array.from({ length: 3 }, (_, i) => ({ name: `w${i}.pdf`, stated: 1 * MB, real: 16 }));
     const R = await rig(`form-pace-busy-${tag}`, bfiles, { E0, real: true, clock, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
     const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
-    const STEP = 200, PER = (8 * STEP) / 1000;   // a fifth of a refill a step: the reader spends what the bucket refilled
+    const STEP = 300, PER = (8 * STEP) / 1000;   // 0.3 of a refill a step: the reader spends what the bucket refilled (at most 6 + 2.4 < 9: never idle)
     let steps = 0;
     for (; steps < maxSteps && R.W.calls.length < 3; steps++) {
       pc.t += STEP; clock.skew += STEP;   // the pace's clock and the engine's move together
@@ -1006,12 +1006,12 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     return out;
   };
   const REFILL = 1000;   // the burst over the rate (8 / 8 a second)
-  const bz = await busyScene(ENG, 'own', 200);
+  const bz = await busyScene(ENG, 'own', 120);
   const gaps = bz.at.map((x, i) => x - (i ? bz.at[i - 1] : 0));
   ok(bz.at.length === 3 && gaps.every((g) => g >= 8 * REFILL && g <= 10 * REFILL) && bz.finds === 0,
     `r8000 (1): a READER STANDING IN THE PACE the whole time (the bucket never full) — the three files queued are fetched by themselves WHILE it stands, each within its turn: 8 refills after the pace was found in use (at most 2 refills late: the leg's steps), never after the reader; no find`, { at: bz.at, gaps, steps: bz.steps });
-  const bzR = await busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 100);
-  ok(bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 200) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
+  const bzR = await busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 70);
+  ok(bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 300) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor

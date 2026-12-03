@@ -6546,8 +6546,12 @@ function create(deps = {}) {
    *      longer than the bucket's idle time after its page (Slack's and Lark's defaults at the share's top, 50 %: a one-unit page every
    *      3 s / 2 s, the bucket idle again 3 s / 2 s after it, never sooner). Once the fetch by itself has found
    *      the pace in use for AUTO_TURN_REFILLS refills (a refill = the burst over the rate) since its last spend, ONE fetch goes as a
-   *      read goes: a unit in the bucket here, then the adapter's own pace at the fetch's own cost (1 on Slack and Lark, 20 on Gmail),
-   *      never a debt; its count starts again at that spend (`charge`, `e.autoPaceFrom`). EIGHT (主开发 r8006): a file waits at most
+   *      read goes: straight to the adapter's own pace, at the fetch's own cost (1 on Slack and Lark, 20 on Gmail), in its ARRIVAL
+   *      ORDER with every read (paceWait's line and reservation, lane R5 — a busy drain's reads take that same line), so the unit is
+   *      in the bucket when it goes, never a debt. It reads no level itself: a check «a unit is there now» loses every time to a
+   *      drain that spends each unit the instant it is there (its timer armed first). Only the poll fake meters its fetch unpaced:
+   *      there that one fetch can dip the bucket by its unit, once in eight refills. Its count starts again at that spend (`charge`,
+   *      `e.autoPaceFrom`). EIGHT (主开发 r8006): a file waits at most
    *      eight refills behind a busy pace (24 s Slack, 40 s Lark, 8 s Gmail at their defaults) and the fetches by themselves take at
    *      most one fetch in eight refills of it (a sixteenth of Slack's and Gmail's pace, a fortieth of Lark's).
    *      The turn is never outside the ONE background share (the gate reads `walkShareRefusal` first; its fetch is charged `auto`), and
@@ -6566,7 +6570,7 @@ function create(deps = {}) {
     if (e.autoPaceFrom === null || e.autoPaceFrom === undefined) e.autoPaceFrom = t;   // the pace found in use: its turn is counted from here
     const turnAt = e.autoPaceFrom + (AUTO_TURN_REFILLS * d.burst * 1000) / d.unitsPerSec;
     const turn = t >= turnAt;
-    if (turn) return Drain.paceWaitMs(bucketSeen(d, e), t, 1);   // (2) its turn: the unit in the bucket, as a read takes it (0 = go)
+    if (turn) return 0;   // (2) its turn: to the adapter's own pace, in its arrival order with the reads
     return Math.max(1, Math.min(60e3, Math.ceil((short * 1000) / d.unitsPerSec), Math.ceil(turnAt - t)));
   }
   /** THE DOOR: queue a stored message's files; answers at once (never awaits a vendor). */
