@@ -51,7 +51,7 @@ import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, driverArgs, chromeNamesProgram } from './scratch.mjs';
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, sameProcess, tiedUnder, SESSION_NAMES, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, sameProcess, tiedUnder, SESSION_NAMES, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -87,6 +87,7 @@ let hubSrv = null, endDone = null, holdTick = null, hubEndedBy = null;   // B-12
 const hubLives = () => !!hubSrv && !hubEndedBy && hubSrv.exitCode === null && hubSrv.signalCode === null;   // B-1279 (主开发 r8677): a hub the suite still holds, alive
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const ROAD = nameRoad(held, "the hub's own stop of every browser its keeper names (hubStopAll): before section (g), and, after leg (g1) ends the hub, through a second hub on the same install");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
 const holdHub = () => {
   for (const p of procs) holdKid(p, p === hubSrv ? 'the hub' : 'the suite\'s own child');
@@ -145,6 +146,7 @@ armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537
  *  profile and each conversation's own browser: its list, then POST …/profiles/<id>/stop — the keeper's stop, why «user»), each
  *  bounded; what did not stop is said. The held end by identity after it is the net. `call(method, path)` → { status, json }. */
 const hubStopAll = async (call) => {
+  ROAD.ran();   // B-1279 (主开发 r8789): the road named at start
   const bounded = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => ({ status: 0, json: null, err: String(e && e.message) })), new Promise((r) => setTimeout(() => r({ status: 0, json: null, late: true }), ms))]);
   const L = await bounded(call('GET', '/api/browser/profiles'), 10000), j = L && L.json;
   if (!j) { console.log(`  · the hub's list of its browsers did not answer (${L && L.late ? 'no answer in 10 s' : (L && (L.err || `HTTP ${L.status}`))}): nothing stopped through it`); return 0; }
@@ -275,7 +277,8 @@ fs.symlinkSync(process.execPath, path.join(BIN, 'node')); // node by itself (nev
 const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin` });
 Object.assign(env, { PATH: NP ? NP.env.PATH : `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
 let journal = '';
-const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
+const bootHub = (port) => spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });   // B-1279 (主开发 r8789): the suite's ONE boot site, the second hub after (g1) boots through it
+const srv = bootHub(PORT);
 procs.add(srv); hubSrv = srv;
 holdTick = setInterval(() => { try { holdHub(); } catch { /* the next tick reads again */ } }, 1000); holdTick.unref();   // B-1279: the hub's records, read while what they name lives
 srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
@@ -588,6 +591,10 @@ for (const lang of ['en', 'zh', 'ja']) {
   await P.h('window.app.wm.closeWindow(w.id); return true;');
   P.close();
 }
+// B-1279 (主开发 r8789): THE PRODUCT's ROAD before any leg can end the hub — the hub's own stop of every browser its keeper names (each
+// profile and each conversation's own browser, each bounded and said): what (a) to (f) started keeps its daemons' sockets in the
+// product's short shared folder, which no identity end of the run may touch; then each named identity read again
+if (hubLives()) { try { await hubStopAll(api); } catch (e) { console.log(`  · the hub's stop could not be asked: ${e && e.message}`); } holdHub(); }
 // ═══ (g) B-b56d — THE OWNER'S RULING B (2026-11-18): THE PERSON BROWSES ALONE, A SITE ASKS FOR A SIGN-IN ⇒ VIBESPACE'S FORM IN THEIR WINDOW ═══
 console.log('— (g) B-b56d: a profile only the person browses; a stand-in site asks for an HTTP sign-in ⇒ the form in their window, Sign in and Cancel');
 if (!require('../src/server/browser-dialogs.js').PERSON_SIGNIN_HOOK) skip("(g) B-b56d, every leg: the person's sign-in hook is OUT of this release (PERSON_SIGNIN_HOOK false, the coordinator's order 2026-11-18 23:56Z) — (g) runs again when the hook is back, and proves it on the box");
@@ -772,6 +779,20 @@ else {
     await hubAsk('POST', `/api/browser/browse/${HM.humanKeyFor(PID2)}/quit`, `the hub's quit of ${HM.humanKeyFor(PID2)}`);
   }
   try { A.close(); } catch { }
+}
+// B-1279 (主开发 r8789): a leg ended the hub, and what (g) started keeps its daemons' sockets in the product's short shared folder,
+// which no identity end of the run may touch. The product's own road ends them: a SECOND hub on the same install (the same records,
+// booted through the suite's one boot site),
+// asked to stop every browser it names (each bounded, said), its records and tree read while it lives, then ended by its handle
+if (hubEndedBy) {
+  const PORT_B = await freePort(); let jB = '';
+  const srvB = bootHub(PORT_B);
+  procs.add(srvB); srvB.stdout.on('data', (d) => { jB += d; }); srvB.stderr.on('data', (d) => { jB += d; });
+  const upB = await until(() => jB.includes('Ready.'), 60000, 100);
+  holdHub();
+  if (upB) { try { await hubStopAll(async (method, p) => { const res = await fetch(`http://127.0.0.1:${PORT_B}${p}`, { method }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; }); } catch (e) { console.log(`  · the second hub's stop could not be asked: ${e && e.message}`); } }
+  else console.log(`  · a second hub on the same install did not boot in 60 s: the product's road could not run for what (g) started (${jB.slice(-160).replace(/\s+/g, ' ')})`);
+  holdHub(); try { srvB.kill('SIGKILL'); } catch { } procs.delete(srvB);
 }
 await hubAsk('POST', `/api/browser/browse/${HK}/close`, `the hub's close of ${HK}`);
 try { wsMain.close(); } catch { } try { bws.close(); } catch { } outer.close(); col.close(); col2.close();

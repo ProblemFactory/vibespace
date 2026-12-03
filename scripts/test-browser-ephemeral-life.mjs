@@ -32,7 +32,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const K = require('../src/server/browser-keeper.js'), BE = require('../src/server/browser-env.js');
@@ -53,6 +53,7 @@ const ROOT = scratch('ephlife');
 // the CLI's own Xvfb the daemon's); the bare driver's daemon by the driver's own launch-free answer for its session. Each world is
 // held right after its launch (while its browser lives) and again at the end; what is held is ended by identity, then the shared end.
 const held = createHeld();
+const ROAD = nameRoad(held, "each world's keeper stop of its profile and the bare world's own driver close --all, before the keepers shut down");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const holdWorld = (w) => {
   try { holdBrowserRecords(held, ROOT, [w.dataDir]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
   if (w.closeEnv) try { askDriverDaemon(held, { bin: REAL_AB, env: w.closeEnv, roots: ROOT, what: `${w.tag}'s own session` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
@@ -315,7 +316,7 @@ ok(lived(Bw), `THE BARE DRIVER (bare): no keeper, the same pairs and window — 
 
 // ── the end: each keeper stops its browser, the bare driver closes its own, then what the run HOLDS by identity, then the shared end ──
 for (const w of [L, C, Bw]) holdWorld(w);   // B-1279: every tree read once more while its parents live, before the stops
-for (const w of [L, C]) { if (w.kk) { try { if (w.profileId) await w.kk.stop(w.profileId); } catch { /* its daemon is gone already */ } try { w.kk.shutdown(); } catch { /* */ } } }
+ROAD.ran(); for (const w of [L, C]) { if (w.kk) { try { if (w.profileId) await w.kk.stop(w.profileId); } catch { /* its daemon is gone already */ } try { w.kk.shutdown(); } catch { /* */ } } }
 if (Bw.closeEnv) await ab(['close', '--all'], Bw.closeEnv, 20000);
 pages.close();
 await sleep(2000); // the stops settle (Chrome's own exit) before the leftovers are counted

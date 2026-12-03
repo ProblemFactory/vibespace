@@ -42,7 +42,7 @@ import { createRequire } from 'node:module';
 import { scratch, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
@@ -85,6 +85,7 @@ const quiet = { log() { }, warn() { }, error() { } };
 const REAL_AB = (() => { try { return F.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const ROAD = nameRoad(held, "the keeper's stop of every profile and every conversation's own browser, before its shutdown");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const keepers = new Set(), leasesAsked = new Map();
 const holdNow = (force = false) => {
   const stores = [DATA, path.join(ROOT, 'inst2', 'data')].filter((d) => fs.existsSync(path.join(d, 'browser-profiles.json')));
@@ -630,6 +631,7 @@ else await (async () => {
   finally {
     holdNow(true);   // B-1279: what the keeper's browsers and leases run, held while they live, before the stops
     // B-1279 (主开发 r8537 F3): each product stop with the suite's own bound (30 s), said when it runs out or fails; the identity end follows
+    ROAD.ran();
     try { for (const p of k.list().profiles) await boundedStop(k.stop(p.id), `the keeper's stop of ${p.id}`); } catch { /* none */ }
     try { for (const e of k.ephemerals()) await boundedStop(k.stop(e.profileId), `the keeper's stop of ${e.profileId}`); } catch { /* none */ }
     try { k.shutdown(); bridge.shutdown(); } catch { /* none */ }

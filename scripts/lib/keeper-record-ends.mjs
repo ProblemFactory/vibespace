@@ -37,6 +37,9 @@
 //      READ-ONLY READER of a leg's measure: command lines and stat only, the run's own paths or lineage, no start in its rows, paced),
 //      armSignalEnd (the signals run the same end under the road's deadline and print the verdict) and verdictJudged (a run that
 //      named nothing while a real driver ran is red, not said).
+//  (13) THE ROAD NAMED AT START (主开发 r8789): nameRoad — a suite names, before the driver's first start, the product's own closing
+//      road for every browser it starts (a daemon whose socket lies in the product's short shared folder is ended by that road alone:
+//      never signalled or removed by its path); a daemon left with its socket outside the run's roots stands while the road never ran.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -468,10 +471,26 @@ export function verdictJudged(v, { ranDriver = false } = {}) {
   return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
 }
 
-/** THE SUITE's OWN VERDICT of its end: what the run named, and what of it still stands */
+/** THE ROAD NAMED AT START (主开发 r8789): a suite names, BEFORE any browser starts, the PRODUCT's own closing road that ends every
+ *  browser it starts — above all one whose daemon keeps its socket OUTSIDE the run's roots (the product's short shared folder under
+ *  the temp folder), which no identity end of the run may signal and nothing may remove by its path. No words: it throws, so the
+ *  suite is red before any browser starts. `ran()` marks the road run (its stops awaited, each under its bound); the verdict then
+ *  counts as standing every daemon left with its socket outside the run's roots while the named road never ran. → { name, ran, runs } */
+export function nameRoad(held, road) {
+  if (!road || typeof road !== 'string' || !road.trim()) { const e = new Error('keeper-record-ends: a suite starts with no product road named to end the browsers it will start'); e.code = 'no-road'; throw e; }
+  held.road = { name: road, runs: 0 };
+  return { name: road, ran() { held.road.runs++; }, get runs() { return held.road.runs; } };
+}
+
+/** THE SUITE's OWN VERDICT of its end: what the run named, and what of it still stands — and (主开发 r8789), when the run named its
+ *  road, each daemon left with its socket folder outside the run's roots while that road never ran */
 export function verdict(held) {
   const st = held.standing();
-  return { named: held.ids.size, standing: st, line: `the run named ${held.ids.size}; standing after its end: ${st.length}${st.length ? ' — ' + st.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}` };
+  const outside = (held.left || []).filter((x) => /socket folder .* is not under /.test(String(x.why || '')));
+  const roadless = held.road && held.road.runs === 0 ? outside.map((x) => ({ pid: x.pid || 0, kind: 'left with its socket outside the run\'s roots, the road named at start never run', from: String(x.why || '').slice(0, 120) })) : [];
+  const all = [...st, ...roadless];
+  const road = held.road ? `; the product road named at start: ${held.road.name} (run ${held.road.runs} time(s))` : '';
+  return { named: held.ids.size, standing: all, outside: outside.length, line: `the run named ${held.ids.size}; standing after its end: ${all.length}${all.length ? ' — ' + all.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}` };
 }
 
 /** the first reader alone, ended: what the suite's own browser keeper recorded under `roots` → { signalled, hard, left } */

@@ -47,7 +47,7 @@ import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME
 import { coverScenes, coverMatrixPage } from './fixtures/cover-matrix.mjs'; // row B-8b15 (主开发 r8212 (b)): the generated cover matrix (after the scratch import: §113)
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
@@ -87,6 +87,7 @@ const procs = new Set();
 let hubSrv = null, endDone = null, holdTick = null;
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const ROAD = nameRoad(held, "the hub's own stop of every browser its keeper names (hubStopAll), before the hub is ended");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
 const holdHub = () => {
   for (const p of procs) holdKid(p, p === hubSrv ? 'the hub' : 'the suite\'s own child');
@@ -119,6 +120,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { clean
  *  profile and each conversation's own browser: its list, then POST …/profiles/<id>/stop — the keeper's stop, why «user»), each
  *  bounded; what did not stop is said. The held end by identity after it is the net. `call(method, path)` → { status, json }. */
 const hubStopAll = async (call) => {
+  ROAD.ran();   // B-1279 (主开发 r8789): the road named at start
   const bounded = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => ({ status: 0, json: null, err: String(e && e.message) })), new Promise((r) => setTimeout(() => r({ status: 0, json: null, late: true }), ms))]);
   const L = await bounded(call('GET', '/api/browser/profiles'), 10000), j = L && L.json;
   if (!j) { console.log(`  · the hub's list of its browsers did not answer (${L && L.late ? 'no answer in 10 s' : (L && (L.err || `HTTP ${L.status}`))}): nothing stopped through it`); return 0; }

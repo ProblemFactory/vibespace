@@ -42,7 +42,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_QUIET, chromeNames, driverArgs } from './scratch.mjs';
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, askDriverDaemon, sameProcess, tiedUnder, withoutSession, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, askDriverDaemon, sameProcess, tiedUnder, withoutSession, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
@@ -112,6 +112,7 @@ const WORLDS = [], HUBS = new Set();
 let endDone = null;
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const ROAD = nameRoad(held, "in each world, the hub's own stop of every browser its keeper names (hubStopAll), before that world's hub is ended");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const holdKid = (c, kind) => { const id = c && Number(c.pid) > 1 && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
 const holdHub = () => {
   for (const p of procs) holdKid(p, HUBS.has(p) ? 'the hub' : 'the suite\'s own child');
@@ -176,6 +177,7 @@ armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537
  *  profile and each conversation's own browser: its list, then POST …/profiles/<id>/stop — the keeper's stop, why «user»), each
  *  bounded; what did not stop is said. The held end by identity after it is the net. `call(method, path)` → { status, json }. */
 const hubStopAll = async (call) => {
+  ROAD.ran();   // B-1279 (主开发 r8789): the road named at start
   const bounded = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => ({ status: 0, json: null, err: String(e && e.message) })), new Promise((r) => setTimeout(() => r({ status: 0, json: null, late: true }), ms))]);
   const L = await bounded(call('GET', '/api/browser/profiles'), 10000), j = L && L.json;
   if (!j) { console.log(`  · the hub's list of its browsers did not answer (${L && L.late ? 'no answer in 10 s' : (L && (L.err || `HTTP ${L.status}`))}): nothing stopped through it`); return 0; }

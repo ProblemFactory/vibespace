@@ -104,7 +104,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
@@ -158,6 +158,7 @@ const sayOnceSet = new Set();
 const sayOnce = (m) => { if (!sayOnceSet.has(m)) { sayOnceSet.add(m); console.error(`  ${m}`); } };
 const sayErr = (e) => sayOnce(`keeper-record-ends: ${e && e.message}`);
 const runHeld = createHeld({ say: sayOnce });
+const ROAD = nameRoad(runHeld, "each leg's own stops (the keepers', the display keeper's, the hub's) and the driver's own closes, before the leg's identity end");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 let ranDriver = false;   // B-1279 (主开发 r8537): set where a leg asks the REAL driver of the sessions it ran — a run that then names nothing is red
 const EXTRA_ROOTS = [];   // this run's other scratch roots (a short socket root, the scratch homes), as each leg makes them
 const rootsNow = () => [ROOT, ...EXTRA_ROOTS].filter((r) => fs.existsSync(r));
@@ -217,6 +218,7 @@ armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537
  *  while it is still that process. `sessions` = the pairs that name a session: AGENT_BROWSER_SESSION, and its NAMESPACE / SOCKET_DIR
  *  where the leg's driver ran with them. → the pids signalled */
 function reapDaemons({ env = {}, sessions = [], data = [], roots = [ROOT] } = {}) {
+  ROAD.ran();   // B-1279 (主开发 r8789): each leg reaps after its own stops
   const h = createHeld({ say: sayOnce });
   const kd = data.filter((d) => fs.existsSync(path.join(d, 'browser-profiles.json')));
   try { if (kd.length) holdBrowserRecords(h, roots, kd); } catch (e) { sayErr(e); }

@@ -1003,6 +1003,22 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const CLI = 'data/bin/' + 'vibespace-browser';
     ok(unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: process.env });")).length === 1 && unscrubbed(plantText(`execFile(process.execPath, [path.join(INST, '${CLI}')], { env: { ...process.env } });`)).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { encoding: 'utf8' });")).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 0,
       'RED (a planted start of the driver with the process\'s own environment, a CLI handed a copy of it, a probe handed none) — each counted; one through driverEnv is not');
+    // r8789: THE ROAD NAMED AT START — no words throws (red before any browser starts); a daemon left with its socket outside the
+    // run's roots stands in the verdict while the named road never ran, and not once it ran
+    let noRoad = null; try { K.nameRoad(held(), '  '); } catch (e) { noRoad = e && e.code; }
+    const OUT = 'its socket folder "/stand-in/shared/bp-0000a0a9" is not under the root by its own path';
+    const hR = held(), RD = K.nameRoad(hR, 'the stand-in road'); hR.leave(OUT, { pid: n(95) });
+    const vBefore = K.verdict(hR); RD.ran(); const vAfter = K.verdict(hR);
+    const hNone = held(); hNone.leave(OUT, { pid: n(96) }); const vUnnamed = K.verdict(hNone);
+    ok(noRoad === 'no-road' && vBefore.standing.length === 1 && vBefore.outside === 1 && vAfter.standing.length === 0 && /the product road named at start: the stand-in road \(run 1 time/.test(vAfter.line) && vUnnamed.standing.length === 0 && RD.runs === 1,
+      'r8789: nameRoad — a road with no words throws; a daemon left outside the run\'s roots stands while the named road never ran, not once it ran; a held set that named no road is judged as before (the census below makes every box suite name one)');
+    // r8789: THE CENSUS of the roads — every box suite names its road (words) BEFORE its first start of the driver, and marks it run
+    const ROAD_CALL = /\bnameRoad\(\s*\w+\s*,\s*(?:'([^']+)'|"([^"]+)")/;
+    const roadless = (txts) => Object.entries(txts).filter(([, s]) => { const m = ROAD_CALL.exec(s); if (!m || !/\bROAD\.ran\(\)/.test(s)) return true; const first = [...s.matchAll(START)].find((x) => isStart(x[1], callText(s, x.index))); return !!first && first.index < m.index; }).map(([f]) => f);
+    const noRoads = roadless(texts);
+    ok(noRoads.length === 0, `THE ROAD NAMED AT START (B-1279, 主开发 r8789): every one of the ${BOX.length} box suites names the product road that ends its browsers before its first start of the driver, and marks it run`, noRoads);
+    ok(roadless({ ...texts, [LV]: texts[LV].split('nameRoad(').join('nameRoadNot(') }).length === 1 && roadless({ ...texts, [LV]: texts[LV].split('ROAD.ran()').join('ROAD.never()') }).length === 1,
+      'RED (a box suite that names no road, and one that never marks its road run) — each counted');
     const HS = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'keeper-record-ends.mjs'), 'utf8'), armAt = HS.indexOf('export function armSignalEnd'), armBody = armAt >= 0 ? HS.slice(armAt, HS.indexOf('\n}\n', armAt)) : '';
     ok(armBody.includes("for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'])") && armBody.includes('signalRoad()') && armBody.includes('process.exit(exitCode)') && armBody.includes('if (ran) return; ran = true;'),
       'r8537: armSignalEnd — the three signals run the SAME end once, under the shared signal road, print its verdict and exit (read in its own body: a signal is no leg in-process)');

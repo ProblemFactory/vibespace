@@ -32,7 +32,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -58,6 +58,7 @@ const ROOT = scratch('ephwired');
 //  — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net)); the bare driver's daemon by the driver's own launch-free answer for its session. Held right after each launch (while the
 // browser lives) and again at the end; ended by identity, then the shared end.
 const held = createHeld();
+const ROAD = nameRoad(held, "each arm's keeper stop of its profile and the bare world's own driver close --all");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const storesOf = () => [path.join(ROOT, 'hub', 'data')].concat(fs.readdirSync(ROOT).map((n) => path.join(ROOT, n, 'data'))).filter((d, i, a) => a.indexOf(d) === i && fs.existsSync(path.join(d, 'browser-profiles.json')));
 const holdWorld = (w) => {
   try { const ds = storesOf(); if (ds.length) holdBrowserRecords(held, ROOT, ds); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
@@ -407,7 +408,7 @@ for (const w of KARMS.filter((x) => x.gone.daemon)) {
 
 // ── the end: the keeper stops each browser, the bare driver closes its own, then what the run HOLDS by identity, then the shared end ──
 for (const w of ARMS) holdWorld(w);   // B-1279: every tree read once more while its parents live, before the stops
-for (const w of KARMS) { try { if (w.profileId) await kk.stop(w.profileId); } catch { /* its daemon is gone already */ } }
+ROAD.ran(); for (const w of KARMS) { try { if (w.profileId) await kk.stop(w.profileId); } catch { /* its daemon is gone already */ } }
 for (const x of [() => trace.shutdown && trace.shutdown(), () => bridge.shutdown && bridge.shutdown(), () => dialogs.shutdown && dialogs.shutdown(), () => kk.shutdown()]) { try { x(); } catch { /* best effort */ } }
 try { srv.close(); } catch { /* closed */ }
 if (W.bare.closeEnv) await ab(['close', '--all'], W.bare.closeEnv, 20000);

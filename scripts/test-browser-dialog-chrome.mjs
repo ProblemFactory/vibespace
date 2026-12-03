@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
@@ -68,6 +68,7 @@ BASE_ENV.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(BASE_ENV.TMPDIR, { recurs
 const BpTop = require('../src/browser-profiles.js');
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const ROAD = nameRoad(held, "each world's close: the keeper's stop of every browser it names, before the keeper shuts down");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const keepers = [], leasesAsked = new Map();   // each world's keeper with its environment: its registry names the leases
 const worldData = () => { let ds = []; try { ds = fs.readdirSync(ROOT).map((t) => path.join(ROOT, t, 'data')).filter((d) => fs.existsSync(path.join(d, 'browser-profiles.json'))); } catch { } return ds; };
 const holdNow = (force = false) => {
@@ -215,7 +216,7 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     }
     return null;
   };
-  const close = async () => { holdNow(true);   // B-1279 (主开发 r8502): the product's own stop for each browser the world's keeper names, then its shutdown
+  const close = async () => { ROAD.ran(); holdNow(true);   // B-1279 (主开发 r8502): the product's own stop for each browser the world's keeper names, then its shutdown
     // B-1279 (主开发 r8537 F3): each with the suite's own bound (30 s), said when it runs out or fails; the identity end follows
     for (const p of kk.list().profiles) await boundedStop(kk.stop(p.id, { why: 'user' }), `the keeper's stop of ${p.id}`); for (const e of kk.ephemerals()) await boundedStop(kk.stop(e.profileId, { why: 'user' }), `the keeper's stop of ${e.profileId}`);
     dialogs.shutdown(); kk.shutdown();   // B-1279: the world held while it lives, before its keeper shuts down

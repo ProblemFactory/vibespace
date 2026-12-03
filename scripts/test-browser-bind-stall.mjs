@@ -49,7 +49,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
-import { createHeld, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const Ff = require('../src/browser-facts.js');
@@ -75,6 +75,7 @@ const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this 
 // each of the four sessions' daemons by the driver's own launch-free answer for that session's own pairs (the suite has no keeper:
 // it runs the driver CLI itself); what is held is ended by identity, then the shared narrowed end over ROOT.
 const held = createHeld();
+const ROAD = nameRoad(held, "its own Chrome by its handle and each session's daemon by the driver's own word, every socket under the run's root");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 let holdChrome = () => { }, holdSessions = () => { };
 process.on('exit', () => { try { holdChrome(); holdSessions(); try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch { /* the end asks what it can */ } endHeld(held); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
@@ -235,7 +236,7 @@ ok(listSB.code === 0 && SB_IDS.length >= 1 && listSA.code === 0 && Array.isArray
 try { bws.close(); } catch { /* */ }
 try { srv.close(); } catch { /* */ }
 try { med.shutdown(); } catch { /* */ }
-holdChrome(); holdSessions();
+ROAD.ran(); holdChrome(); holdSessions();
 try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
 const ended = endHeld(held);
 try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }

@@ -31,7 +31,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endDaemonsAndWait, endRootedProcesses, DRIVER, driverHome } from './scratch.mjs';
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, SESSION_NAMES, boundedStop, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, SESSION_NAMES, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { agentdBundle } from './agentd-bundle.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -78,6 +78,7 @@ const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this 
 const Bp = require('../src/browser-profiles.js');
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const ROAD = nameRoad(held, "each conversation's detach and the keeper's stop of the shared profile; each world's own driver close");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const WORLDS = [];
 let holdChrome = () => { }, holdWorlds = () => { }, holdKeeper = () => { };
 const holdNow = () => { for (const f of [holdChrome, holdWorlds, holdKeeper]) { try { f(); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } } };
@@ -298,7 +299,7 @@ ok(!kErr && kRoad && kRoad.mode === M.SCOPE_MODE && !!aTid, `③ the REAL keeper
 ok(!!bTake && bTake.ok === false && bTake.code === 'not_your_tab' && !!aOwn && aOwn.ok === true, `③ THROUGH THE KEEPER's ROAD: B's \`tab <A's target id>\` is REFUSED BY NAME (${bTake ? bTake.code : 'not asked'}), never bound — the same fence as a local shared profile; CONTROL: A's own \`tab <id>\` is admitted (${aOwn ? (aOwn.ok ? 'switched' : aOwn.code) : 'not asked'})`, { bTake, aOwn });
 holdNow();   // B-1279: the keeper's road held while it lives, before the keeper shuts down
 // B-1279 (主开发 r8502): the product's own closing road — each conversation's detach, then the keeper's stop of the shared profile
-if (kp) { for (const bk of [KA, KB]) { try { k.detach({ profileId: kp.id, browserKey: bk, by: 'user' }); } catch { /* not held */ } } await boundedStop(k.stop(kp.id, { why: 'user' }), `the keeper's stop of ${kp.id}`); }   // B-1279 (主开发 r8537 F3): the suite's own bound, said when it runs out or fails
+ROAD.ran(); if (kp) { for (const bk of [KA, KB]) { try { k.detach({ profileId: kp.id, browserKey: bk, by: 'user' }); } catch { /* not held */ } } await boundedStop(k.stop(kp.id, { why: 'user' }), `the keeper's stop of ${kp.id}`); }   // B-1279 (主开发 r8537 F3): the suite's own bound, said when it runs out or fails
 try { await k.shutdown(); } catch { /* */ }
 
 console.log(`B-19a9 PAIRED summary ${JSON.stringify({ seconds: Math.round((Date.now() - T0) / 1000), scoped: okWays(SCOPED).map((w) => [w.bind.ms, w.nav && w.nav.ms]), bare: okWays(BARE).map((w) => [w.bind.ms, w.bind.code, w.nav && w.nav.code]), prepareFailLines: fails, faults: { dropped: brief(dropped), back: brief(back), repointed: brief(repointed), leftOnOld: brief(left1) } })}`);

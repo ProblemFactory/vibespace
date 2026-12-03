@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, endHeld, holdSocketDaemons, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, endHeld, holdSocketDaemons, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -66,6 +66,7 @@ let sampler = null;
 // leg's own socket folder, with its tree (its Chrome and that Chrome's children) read while it lives. What is held is ended by
 // identity, then the shared narrowed end over ROOT and the leg's socket folder; the suite's own verdict line counts what stands.
 const runHeld = createHeld();
+const ROAD = nameRoad(runHeld, "the driver leg's own close --all; the suite's own Chromes by their handles");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const holdKid = (c, kind) => { const id = c && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { runHeld.add(id, kind, 'its handle'); runHeld.addTree(id, kind, 'its handle'); } };
 let legSock = null, endDone = null;
 const endAll = () => {
@@ -343,7 +344,7 @@ console.log('③ THE DRIVER\'S ROAD — the real agent-browser launches Chrome w
     const t2 = await run(['get', 'text', 'body']);
     await finalSample("of the driver's Chrome, after its last act and before its close");   // B-8695 / r4704: never skipped, and its listing must READ
     const before = await daemonIds();   // B-1279: its tree held once more while it lives, before its own close
-    const cl = await run(['close', '--all']); if (!cl.ok) console.log(`  · the driver's close --all did not end clean: ${cl.out.replace(/\s+/g, ' ').slice(0, 160)} — the identity end follows`);   // B-1279 (主开发 r8537): said when it fails
+    ROAD.ran(); const cl = await run(['close', '--all']); if (!cl.ok) console.log(`  · the driver's close --all did not end clean: ${cl.out.replace(/\s+/g, ' ').slice(0, 160)} — the identity end follows`);   // B-1279 (主开发 r8537): said when it fails
     // the daemon this leg started, as the driver named it under this leg's own socket folder, and its group (its Chrome): by identity
     for (const id of [...before, ...(await daemonIds())]) endId(id, 'SIGKILL', { group: true });
     ok('the driver reads its ONE args line back with the switch whole (comma-free)', gateOf(line.ok) && verdictOf(V.driverArgsList(line.args).includes(v.arg)), line);

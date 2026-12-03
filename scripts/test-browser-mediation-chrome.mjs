@@ -103,7 +103,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_STORE, CHROME_QUIET, driverArgs, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, ownEnvOf, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, ownEnvOf, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -147,6 +147,7 @@ const ROOT = scratch('browser-mediation-chrome');
 /** B-1279 (主开発 r8537 F3): a keeper's stop with the suite's own bound (30 s), said when it runs out or fails; `must` keeps a leg's
  *  own red (a late or failed stop throws into the leg, as an unbounded throwing stop did) */
 async function stopBounded(k, id, opts, { must = false } = {}) {
+  ROAD.ran();
   const sb = await boundedStop(opts ? k.stop(id, opts) : k.stop(id), `the keeper's stop of ${id}`);
   if (must && !sb.ok) throw new Error(`the keeper's stop of ${id} ${sb.late ? 'did not answer within the suite\'s bound' : 'failed: ' + sb.error}`);
   return sb;
@@ -174,6 +175,7 @@ const sayOnceSet = new Set();
 const sayOnce = (m) => { if (!sayOnceSet.has(m)) { sayOnceSet.add(m); console.error(`  ${m}`); } };
 const sayErr = (e) => sayOnce(`keeper-record-ends: ${e && e.message}`);
 const runHeld = createHeld({ say: sayOnce });
+const ROAD = nameRoad(runHeld, "each world's keeper stop of every profile (stopBounded) and the driver's own closes, before the world's end");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const WORLD_ROOTS = [];   // each world's own scratch root, as its leg makes it
 const worldSets = new Map();
 const worldSet = (KR) => { if (!worldSets.has(KR)) worldSets.set(KR, createHeld({ say: sayOnce })); return worldSets.get(KR); };
