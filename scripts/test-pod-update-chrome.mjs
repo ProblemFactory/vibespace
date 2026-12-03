@@ -112,7 +112,7 @@ await bundleOf('red-no-bound', (t) => anchorIn(t, '  try { why = await Promise.r
 // U4's round (主开发 r7114): an unguarded strip press; a refusal lost behind a closed dialog; a state added to the drawn set; the reason through t()
 await bundleOf('red-unguarded', (t) => anchorIn(t, "  if (pressing) return;\n  pressing = true; said = ''; draw();", "  pressing = true; said = ''; draw();", 'red-unguarded'));
 await bundleOf('red-escape-lost', (t) => anchorIn(t, "    if (!saidEl.isConnected) { said = why2; draw(); return; }", '', 'red-escape-lost'));
-await bundleOf('red-drawn-done', (t) => anchorIn(t, "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);", "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed', 'done']);", 'red-drawn-done'));
+await bundleOf('red-drawn-done', (t) => anchorIn(t, "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed', 'overdue', 'announced']);", "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed', 'overdue', 'announced', 'done']);", 'red-drawn-done'));   // U7: the anchor follows the list (+ the quiet road's two states)
 await bundleOf('red-reason-t', (t) => anchorIn(t, "return String(r[lang] || r.en || ''); };", "return t(String(r[lang] || r.en || '')); };", 'red-reason-t'));
 await bundleOf('red-k6-restart', (t) => anchorIn(t, 'return [ask, null]; }', 'return [again, null]; }', 'red-k6-restart'));   // r7325: «Restart now» under a refusal
 await bundleOf('red-k6-raw', (t) => anchorIn(t, '    case \'refused\': { const why = ownWord(RELEASE_CODE_WORDS, rel.code);', '    case \'refused\': { const why = ownWord(RELEASE_CODE_WORDS, rel.code) || rel.code;', 'red-k6-raw'));

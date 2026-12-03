@@ -145,7 +145,7 @@ const stateOf = (b) => (b && b.ok === true && typeof b.state === 'string' ? b.st
 const reasonOf = (target) => { const r = target && target.reason; if (!r || typeof r !== 'object') return ''; const lang = resolveLang(); return String(r[lang] || r.en || ''); };
 // 主开发 r7213 (a): the deadline is an INSTANT («YYYY-MM-DDTHH:MM:SSZ», U1's parseTarget), so it is said with its hour in the page's zone —
 // a day alone read «by Dec 7» for midnight UTC of the 8th, an afternoon of the 7th in the page's zone
-const dateOf = (iso) => { const ms = Date.parse(String(iso || '')); return Number.isFinite(ms) ? pageStamp(ms, { full: true, words: true }) : ''; };
+const dateOf = (iso) => stampMs(Date.parse(String(iso || '')));   // U7: the ONE drawing of a date (stampMs above): the deadline and the quiet road's dates alike
 const minutesOf = (target) => { const m = Number(target && target.minutes); return Number.isInteger(m) && m >= 1 && m <= 120 ? m : null; };
 /** K6: the call's state when the body carries it (a pod with the road), else null */
 const releaseOf = (b) => { const r = b && b.release; return r && typeof r === 'object' && typeof r.state === 'string' ? r : null; };
