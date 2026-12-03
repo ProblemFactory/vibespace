@@ -153,7 +153,7 @@ try {
   // Never an environment, never a pattern. The finally ends them (the keeper's stop first, then each by its identity).
   const SELF = idOf(process.pid), bornHere = (id) => !!(id && SELF && Number(id.starttime) >= Number(SELF.starttime));
   const sinfo = await ab(['session', 'info']), spid = sinfo.json && sinfo.json.data && Number.isInteger(sinfo.json.data.pid) ? sinfo.json.data.pid : null;
-  const leaseId = spid ? idOf(spid) : null, keeperId = rec && rec.launch !== 'attach' && Number.isInteger(rec.pid) && rec.starttime != null ? { pid: rec.pid, starttime: rec.starttime } : null;
+  const leaseId = spid ? idOf(spid) : null, keeperId = rec && rec.launch === 'driver' && Number.isInteger(rec.pid) && rec.starttime != null ? { pid: rec.pid, starttime: rec.starttime } : null;
   for (const [n, id] of [['the lease session', leaseId], ['the keeper', keeperId]]) if (id && bornHere(id)) DAEMONS.push({ n, id });
   console.log(`  · the driver daemons this run holds: ${DAEMONS.map((d) => `${d.n}'s (pid ${d.id.pid})`).join(', ') || 'none recorded'}${spid && !leaseId ? ` — the lease session answered pid ${spid}, gone before its start was read` : ''}`);
   // ── ① (a) EVERY ROW THE TABLE ADMITS LANDS ON THE REAL DRIVER ──
