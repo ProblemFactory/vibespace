@@ -100,10 +100,11 @@ function forHost(req) {
 }
 
 /** B-f37d C3 (主开发 r8393 must 3 / D2): THE PERSON's DOOR of the 27 routes that need the conversation's ROW — a COLD thread of the
- *  account's archive is born first, durable (one rule, by key), ONE router.param hook on :convId. GET touches and GET around pass by path: they need no row (touches
- *  answers any key; around's own law stores nothing). A bearer passes to its handler, which answers it as today; with no engine or
+ *  account's archive is born first, durable (one rule, by key), ONE router.param hook on :convId. GET touches, GET around and POST walk/stop pass by path:
+ *  they need no row (touches answers any key; around's own law stores nothing; no walk runs for a thread with no row, so a stop of a cold
+ *  key changes nothing — record 3003's walk START needs the row: a walk keeps the conversation's messages). A bearer passes to its handler, which answers it as today; with no engine or
  *  no archive the door calls next() in the same turn. */
-const NEEDS_NO_ROW = new Set(['/api/channels/:adapterId/:convId/touches', '/api/channels/:adapterId/:convId/around']);   // the two of the 29 that need no row
+const NEEDS_NO_ROW = new Set(['/api/channels/:adapterId/:convId/touches', '/api/channels/:adapterId/:convId/around', '/api/channels/:adapterId/:convId/walk/stop']);   // the three of the 31 that need no row
 function needsRow(req, res, next) {
   if (NEEDS_NO_ROW.has(req.route && req.route.path)) return next();
   if (isAgentBearer(req) || pressBearer(req.headers)) return next();
@@ -114,7 +115,7 @@ function needsRow(req, res, next) {
   if (!e || !e.coldDoors || typeof e.coldDoors.needsRow !== 'function') return next();
   return e.coldDoors.needsRow(req, res, next);
 }
-// the door stands on EVERY route of this router carrying :convId (express 4 sets req.route before its param hooks): the 29, by one line
+// the door stands on EVERY route of this router carrying :convId (express 4 sets req.route before its param hooks): the 31, by one line
 router.param('convId', (req, res, next) => needsRow(req, res, next));
 
 function engine() {

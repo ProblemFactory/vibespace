@@ -6,7 +6,8 @@
 //   ① DARK: a record with no archive — the open answers as the release does (404 for an unknown key), no await, no read
 //   ② THE OPEN of a cold thread: born durable from its line (readAt the record's linkedAt, no listedAt, app absent, tracked absent),
 //      the open answers 200, the pages are told. RED: the open route without its door — «No such conversation» for a thread on disk
-//   ③ THE 29 ROUTES' CLASSES: 27 carry the door, touches and around none (they need no row); around of a cold key births nothing
+//   ③ THE 31 ROUTES' CLASSES: 28 carry the door, touches, around and walk/stop none (they need no row); around of a cold key births nothing;
+//      record 3003's history walk: its START births a cold thread from its line (a walk keeps its messages), its STOP births nothing
 //   ④ A RESTART (must 1): the account's shadow pass after its ready — the promoted thread counted once. RED: no pass, counted twice
 //   ⑤ THE GATE IS A FACT OF THE KEY (D2): a second door during the first one's durable wait waits too. RED: hot-first passes it
 //   ⑥ A BIRTH THAT DID NOT LAND: refused by the door's own name («nothing was sent or changed»); landed, the next ask passes
@@ -86,7 +87,7 @@ try {
     ok(asked > 0, `RED («an archive» read from the store's state, not the record, in a copy): the dark open asks the archive (${asked} readies)`);
   }
 
-  console.log('② THE OPEN of a cold thread, and ③ the 29 routes\' classes');
+  console.log('② THE OPEN of a cold thread, and ③ the 31 routes\' classes');
   const W = await world('main');
   const call = await serve(W.e);
   {
@@ -103,16 +104,16 @@ try {
     const callR = await serve(W.e, MC.load(ROUTES_REL, NODOOR, 'no-door'));
     const rr = await callR('GET', `/api/channels/${A}/arch_2`);
     ok(rr.status === 404 && /No such conversation/.test((rr.body && rr.body.error) || ''), `RED (the router without the door's hook, in a copy): a thread on disk answers «${rr.body && rr.body.error}»`);
-    // ③ the classes: ONE param hook on :convId covers all 29 routes; the two that need no row pass by path (NEEDS_NO_ROW)
+    // ③ the classes: ONE param hook on :convId covers all 31 routes; the three that need no row pass by path (NEEDS_NO_ROW)
     const routeRe = /^router\.(get|post|put|delete)\('(\/api\/channels\/:adapterId\/:convId[^']*)'/;
     const paths = (src) => src.split('\n').map((l) => routeRe.exec(l)).filter(Boolean).map((m) => m[2]);
     const noRow = ((/const NEEDS_NO_ROW = new Set\(\[([^\]]*)\]\)/.exec(ROUTES_SRC) || [])[1] || '').match(/'[^']+'/g) || [];
     const hook = /^router\.param\('convId', \(req, res, next\) => needsRow\(req, res, next\)\);$/m.test(ROUTES_SRC);
     const p29 = paths(ROUTES_SRC);
-    ok(hook && p29.length === 29 && noRow.join() === "'/api/channels/:adapterId/:convId/touches','/api/channels/:adapterId/:convId/around'" && noRow.every((q) => p29.includes(q.slice(1, -1))),
-      `the 29 routes classed: ONE param hook covers them (${hook}); ${p29.length - noRow.length} need the row, ${noRow.length} pass by path (touches, around)`);
+    ok(hook && p29.length === 31 && noRow.join() === "'/api/channels/:adapterId/:convId/touches','/api/channels/:adapterId/:convId/around','/api/channels/:adapterId/:convId/walk/stop'" && noRow.every((q) => p29.includes(q.slice(1, -1))),
+      `the 31 routes classed: ONE param hook covers them (${hook}); ${p29.length - noRow.length} need the row, ${noRow.length} pass by path (touches, around, walk/stop)`);
     const pl = paths(ROUTES_SRC + "\nrouter.get('/api/channels/:adapterId/:convId/planted', (req, res) => res.end());\n");
-    ok(pl.length === 30, 'CONTROL: a planted 30th route is counted (the census says 29: red until classed)');
+    ok(pl.length === 32, 'CONTROL: a planted 32nd route is counted (the census says 31: red until classed)');
     // r8547: THE DOOR BY THE PARAMETER, IN ACTION — a route added tomorrow gets it with nobody remembering it; touches passes by PATH.
     // A copy of the router with a 30th route planted (no word of the door in it): a cold thread's key is born there before its handler;
     // the touches route of a cold key births nothing. RED: the path list emptied (touches then births a row of a thread it only lists)
@@ -123,13 +124,25 @@ try {
       const rt = await tomorrow('GET', `/api/channels/${A}/arch_15/touches`);
       ok(PLANT !== ROUTES_SRC && rp.status === 200 && W.e.store.index.landed(keyOf('arch_14')) && !W.e.store.index.has(keyOf('arch_15')),
         `a route planted tomorrow with no word of the door: the cold thread is born before its handler (landed: ${W.e.store.index.landed(keyOf('arch_14'))}); touches of a cold key passes by its path — no row`);
-      const NOPATH = anchored(PLANT, "const NEEDS_NO_ROW = new Set(['/api/channels/:adapterId/:convId/touches', '/api/channels/:adapterId/:convId/around']);", 'const NEEDS_NO_ROW = new Set([]);', 'the path list');
+      const NOPATH = anchored(PLANT, "const NEEDS_NO_ROW = new Set(['/api/channels/:adapterId/:convId/touches', '/api/channels/:adapterId/:convId/around', '/api/channels/:adapterId/:convId/walk/stop']);", 'const NEEDS_NO_ROW = new Set([]);', 'the path list');
       const nopath = await serve(W.e, MC.load(ROUTES_REL, NOPATH, 'no-path'));
       await nopath('GET', `/api/channels/${A}/arch_16/touches`);
       ok(W.e.store.index.has(keyOf('arch_16')), 'RED (the path list emptied, in a copy): touches of a cold key births a row of a thread it only lists');
     }
     await call('GET', `/api/channels/${A}/arch_3/around?msg=m1`);
     ok(!W.e.store.index.has(keyOf('arch_3')), 'around of a cold key births nothing (its own law: nothing stored)');
+    // record 3003 (lane lg-providers): THE HISTORY WALK's two routes under the ONE hook — its START needs the row (a walk keeps the
+    // conversation's messages: the thread is born from its line, then walked as any conversation is); its STOP passes by its path (no
+    // walk runs for a thread with no row: a stop of a cold key births nothing and changes nothing)
+    {
+      const ww = await world('walk-routes');
+      const cw = await serve(ww.e);
+      await cw('POST', `/api/channels/${A}/arch_5/walk/stop`);
+      ok(!ww.e.store.index.has(keyOf('arch_5')), 'POST walk/stop of a cold key passes by its path: no row is born (no walk runs for a thread with no row)');
+      await cw('POST', `/api/channels/${A}/arch_6/walk`);
+      ok(ww.e.store.index.landed(keyOf('arch_6')), 'POST walk of a cold key: the thread is born from its line before the walk is asked (a walk keeps its messages), on disk');
+      await serve(W.e);   // the router named for the world the next legs ask
+    }
     // MUST 3 (r8418): a SEND whose birth did not land — the door's own code and sentence, through the REAL router; nothing in the outbox
     {
       const realDurable = W.e.store.index.durable;

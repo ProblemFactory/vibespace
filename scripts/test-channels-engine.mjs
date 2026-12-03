@@ -1817,12 +1817,12 @@ const esrc2 = engineSource(REPO);
     // newborn (a `webui:` placeholder) are refused by the same name; Alpha's own request is the ONLY row recorded
     ok(g2.request[0] === '409:bad-member' && g2.request[1] === '409:bad-member' && gateOf(/a fork that has not announced its own conversation id yet/.test(g2.requestSentence)) && g2.request[2] === '200:ok' && g2.requests.length === 1 && g2.requests[0] === 'agent-A:Alpha', `a reach request from a PENDING fork / a session with NO id ⇒ 409 bad-member by name (${g2.request.join(', ')}); the recorded requests are Alpha's own only (${g2.requests.join(', ')})`, JSON.stringify(g2));
     const asrc = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf-8');
-    const G1 = "  const ownR = ownConversationIdOf(s);\n  if (!ownR.cid) return res.status(409).json({ error: ownR.why, code: 'bad-member' });\n  const cidR = ownR.cid;";
+    const G1 = "  const ownR = ownConversationIdOf(s);\n  if (!ownR.cid) return res.status(409).json({ error: ownR.why, code: 'bad-member' });\n  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;\n  const cidR = ownR.cid;";   // B-f37d C3: the reply's cold gate stands between the guard and its next line
     const G2 = "  const ownC = ownConversationIdOf(s);\n  if (!ownC.cid) return res.status(409).json({ error: ownC.why, code: 'bad-member' });   // verify r2: no `webui:` drafter; r3: no borrowed (pending fork) id";
     const G3 = "  if (who.s && !who.job) { const ownW = ownConversationIdOf(who.s); if (!ownW.cid) return res.status(409).json({ error: ownW.why, code: 'bad-member' }); }";
     const G4 = "  const ownQ = ownConversationIdOf(s);\n  if (!ownQ.cid) return res.status(409).json({ error: ownQ.why, code: 'bad-member' });";
     ok(verdictOf([G1, G2, G3, G4].every((g) => asrc.split(g).length === 2)), 'the four own-conversation-id guards (reply / compose / withdraw / request) are present once each (the control removes exactly them)');
-    const cp = patchPath('src', 'agent-routes'); writeCopy(cp, asrc.replace(G1, "  const cidR = s.claudeSessionId || s.backendSessionId || null;").replace(G2, '').replace(G3, '').replace(G4, ''));
+    const cp = patchPath('src', 'agent-routes'); writeCopy(cp, asrc.replace(G1, "  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;\n  const cidR = s.claudeSessionId || s.backendSessionId || null;").replace(G2, '').replace(G3, '').replace(G4, ''));
     const g2c = await agentRouteLeg(require(cp), 'r4-agentroutes-ctl');
     // lane bl-msg B-da74 (restack-411, the checkpoint's red): the REST route's own guard is a FIFTH row with its own control — the
     // four above keep their count; a session with no conversation id asking a rest is 409 bad-member by name
