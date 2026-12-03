@@ -275,6 +275,13 @@ try {
       `⑩ ${lang} (r8047): «${w('again').l1}» · «${w('empty').one}» · a cut said «${cutSaid}»`);
   }
 
+  // r8127 (3a): the tree's ONE size formatter (src/lib/utils.js formatSize) says a size that rounds to 1024.0 of a unit in the next
+  const fmtOf = (text) => vm.runInNewContext(`${text.replace(/^export function/, 'function')}\nformatSize`);   // (the line ends with a comment)
+  const FMT = (U.match(/^export function formatSize\(b\) \{.*$/m) || [''])[0], FMT_RELEASE = anchored(FMT, "const kb = (b/1024).toFixed(1); if(b<1048576 && Number(kb) < 1024) return kb+' KB';", "if(b<1048576) return (b/1024).toFixed(1)+' KB';", "the release's formatter");   // stale-pins: kept — the release's formatter is this RED copy's replacement, never an anchor
+  const f10 = fmtOf(FMT), f10r = fmtOf(FMT_RELEASE), sizes10 = [1023, 1047000, 1048560, 1048575, 1048576, 2097140];
+  ok(J(sizes10.map(f10)) === J(['1023 B', '1022.5 KB', '1.0 MB', '1.0 MB', '1.0 MB', '2.0 MB']) && f10r(1048560) === '1024.0 KB',
+    `⑩ the size formatter: ${J(sizes10.map(f10))} — RED (the release's): ${f10r(1048560)} for 1 048 560 bytes (the stall's picture)`);
+
   console.log('⑪ the page\'s own cookie and headers');
   const POST = fnText(U, 'export function postWithProgress(');
   ok(!/setRequestHeader|withCredentials/.test(POST) && /x\.open\('POST', url\);/.test(POST),
@@ -371,16 +378,16 @@ try {
     for (const x of timers.splice(0)) x.fn(); out.gone = rows();
     ci._uploadEnd(B, 'B: uploaded, its words', false); out.doneMs = timers.map((x) => x.ms);
     for (const x of timers.splice(0)) x.fn(); out.hidden = box().classList.contains('hidden');
-    ci._uploadToast('no working folder', true); out.msg = rows(); out.msgMs = timers.map((x) => x.ms); for (const x of timers.splice(0)) x.fn(); out.msgGone = box().classList.contains('hidden');
+    ci._uploadToast('no working folder', true); out.msg = rows(); out.msgMs = timers.map((x) => x.ms); out.msgBoxErr = box().classList.contains('chat-upload-toast-error'); for (const x of timers.splice(0)) x.fn(); out.msgGone = box().classList.contains('hidden');
     return out;
   };
   const r14 = rowsRun(ROWS), r14r = rowsRun(anchored(ROWS, '    if (batch.row && batch.row.parentNode === el) return batch.row;\n', '    if (el.firstChild) return el.firstChild;\n', 'one row for every batch'));
   const refusalStands = (o) => o.after.some((r) => r.err && r.text === 'A: not uploaded — no space') && o.after.some((r) => r.line && r.text === 'B 50%');
   const r14t = rowsRun(anchored(ROWS, 'setTimeout(leave, isError ? UPLOAD_ERROR_MS : 3000);', 'setTimeout(leave, 3000);', "the release's 3 s for a failure"));
-  ok(J(r14.two.map((r) => r.text)) === J(['A 10%', 'B 5%']) && refusalStands(r14) && r14.after.length === 2 && r14.boxErr && r14.shown && ERROR_MS === 10000 && J(r14.errMs) === J([ERROR_MS])
+  ok(J(r14.two.map((r) => r.text)) === J(['A 10%', 'B 5%']) && refusalStands(r14) && r14.after.length === 2 && !r14.boxErr && r14.msgBoxErr && r14.shown && ERROR_MS === 10000 && J(r14.errMs) === J([ERROR_MS])
     && J(r14.tapped.map((r) => r.text)) === J(['B 50%']) && J(r14.gone.map((r) => r.text)) === J(['B 50%']) && J(r14.doneMs) === J([3000]) && r14.hidden && r14.msg.length === 1 && r14.msg[0].err && J(r14.msgMs) === J([ERROR_MS]) && r14.msgGone
     && !refusalStands(r14r) && J(r14t.errMs) === J([3000]),
-    `⑭ A and B at once: a row each (${J(r14.two.map((r) => r.text))}); A refused: its words stay in its own row while B's line moves on and A's late tick draws nothing (${J(r14.after.map((r) => r.text))}); a failure's words stand ${r14.errMs} ms or until a tap (after the tap: ${J(r14.tapped.map((r) => r.text))}), done words ${r14.doneMs} ms; B's end empties the box (hidden ${r14.hidden}); a message of its own is a row of its own — REDs: one row for every batch (the release's one box): ${J(r14r.after.map((r) => r.text))}; the release's 3 s for a failure: ${r14t.errMs} ms`);
+    `⑭ A and B at once: a row each (${J(r14.two.map((r) => r.text))}); A refused: its words stay in its own row (the box's error border only when nothing runs: ${!r14.boxErr && r14.msgBoxErr}) while B's line moves on and A's late tick draws nothing (${J(r14.after.map((r) => r.text))}); a failure's words stand ${r14.errMs} ms or until a tap (after the tap: ${J(r14.tapped.map((r) => r.text))}), done words ${r14.doneMs} ms; B's end empties the box (hidden ${r14.hidden}); a message of its own is a row of its own — REDs: one row for every batch (the release's one box): ${J(r14r.after.map((r) => r.text))}; the release's 3 s for a failure: ${r14t.errMs} ms`);
 
   console.log('⑮ a line\'s tick stops at its window\'s close (r8047 (3))');
   const tickRun = async (lt) => {

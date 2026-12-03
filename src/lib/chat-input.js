@@ -791,7 +791,8 @@ export class ChatInput {
     const rows = [...el.children];
     el.classList.toggle('hidden', !rows.length);
     el.classList.toggle('chat-upload-progress', rows.some((r) => r.classList.contains('chat-upload-row-line')));
-    el.classList.toggle('chat-upload-toast-error', rows.some((r) => r.classList.contains('chat-upload-row-error')));
+    // r8127 (3b): the box wears the error colour's border only when nothing in it still runs (a refusal's row has its own colour)
+    el.classList.toggle('chat-upload-toast-error', rows.some((r) => r.classList.contains('chat-upload-row-error')) && !rows.some((r) => r.classList.contains('chat-upload-row-line')));
     placeToastsSoon();   // r8078 (A): the toasts' place asked again — clear of this box while it stands, back when it goes
   }
 

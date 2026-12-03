@@ -11,7 +11,7 @@ import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the 
 import { DIALOG_ROOTS, SHEET_ROOTS, reopenVerdict, undismissableVerdict, escapeVerdict, typedVerdict, ownFloat } from './form-yield.js'; // PURE (lane dialog-yield r2/r3): the ONE dialog predicate set + the shell's verdicts
 import { splitSettingLinks, hasScheme as hasSettingScheme } from '../internal-link.js'; // PURE (CJS): THE scheme's ONE grammar (lane setting-doors pick 1's settings row; a toast — the product's own words — draws only that row)
 
-export function formatSize(b) { if(b<1024) return b+' B'; if(b<1048576) return (b/1024).toFixed(1)+' KB'; return (b/1048576).toFixed(1)+' MB'; }
+export function formatSize(b) { if(b<1024) return b+' B'; const kb = (b/1024).toFixed(1); if(b<1048576 && Number(kb) < 1024) return kb+' KB'; return (b/1048576).toFixed(1)+' MB'; }   // B-e0c3 (主开发 r8127 (3a)): a size that rounds to 1024.0 of a unit is said in the next («1.0 MB», never «1024.0 KB»)
 
 // ── Shared modal shell (dynamic overlay dialogs) ──
 // ONE implementation of the hand-rolled overlay pattern (dialog-overlay +
