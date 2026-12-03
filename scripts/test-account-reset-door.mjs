@@ -1828,7 +1828,7 @@ const LEGS = {
     const um = fs.readFileSync(path.join(T, 'src/lib/usage-meter.js'), 'utf8'), zh = fs.readFileSync(path.join(T, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(T, 'src/lib/i18n-ja.js'), 'utf8');
     const K1 = 'That limit is under 5 % — its next reading could show no reset, so it cannot be marked as reset', K2 = '{name} was not refreshed: {why}';
     const tooLow = /r\?\.code === 'too-low' \? t\('That limit is under 5 % —/.test(um) && zh.includes(JSON.stringify(K1) + ':') && ja.includes(JSON.stringify(K1) + ':');
-    const reason = um.includes(`t('${K2}', { name, why: String(rr.error)`) && zh.includes(JSON.stringify(K2) + ':') && ja.includes(JSON.stringify(K2) + ':');
+    const reason = um.includes('const w = refreshAnswerWords(rr, { t, name, doorWords: usageDoorWords });') && !um.includes(`t('${K2}', { name, why: String(rr.error)`);   // the words unit (主开发 r8244 (3)): the refresh's reason by the ONE wording, never the raw `why`
     let C; try { C = reqOf(T)('./src/usage-reset-claim.js'); } catch { C = null; }
     const lines = [];
     if (C) { const s1 = C.create({ file: null, now: () => NOW, log: (l) => lines.push(String(l)) }); s1.noteResetSeen('sub-r', [{ lane: K(T).five, before: 61, after: 55.00000000000001, resetsAt: S + 3600, readAt: NOW }]); }
@@ -2209,7 +2209,7 @@ const LEGS = {
       noMarkInThePool: !/claimDecided\(/.test(eng) && !/on your reset claim/.test(eng) && /if \(!raw \|\| !_claimDoor \|\| id !== _claimDoor\) return raw;/.test(eng) && /Object\.entries\(c\.lanes\)\.filter\(\(\[, e\]\) => e && Number\(e\.servedAt\) > 0\)/.test(eng) && /const st = resetClaimsStore\(\); st\.viewOf\(id, raw\); const c = st\.get\(id\); const plan = c && c\.lanes \? Object\.fromEntries\(Object\.entries\(c\.lanes\)\.filter\(\(\[l, e\]\) => !String\(l\)\.startsWith\('model:'\) \|\| \(e && Number\(e\.servedAt\) > 0\) \|\| \(_claimDoorLanes && _claimDoorLanes\.has\(String\(l\)\)\)\)\)/.test(eng) && /const claimed = \(settledClaimOf\(key, storedRaw\) \|\| \{\}\)\.lanes \|\| \{\};/.test(eng) && /withClaimDoor\(member, \(\) => quotaVerdictFor\(scope, \{ model, session, now: at, only: member \}\)\)/.test(eng)   // stale-pins: kept (absence checks)
         && /function markTryRowFor\(key\)/.test(eng),   // r8808 (7) (10): the store is also read for the try's record and its one refusal record (the count of reads is gone)
       wallsByLane: /lane && lanes\.has\(lane\) && m\.delete\(id\)/.test(eng),
-      refreshWorded: /r\.wall\) \{ const w = wallWords\(r\.wall/.test(um) && /_wallDoorAction\(w\.door(?:, \w+)?\)/.test(um),   // + the account the toast names (lane oat-add-door: the guided door opens on its row)
+      refreshWorded: /const w = refreshAnswerWords\(r, \{ t, name: this\._usageKeyName\(target\), doorWords: usageDoorWords \}\)/.test(um) && /_wallDoorAction\(w\.door(?:, \w+)?\)/.test(um),   // the words unit (r8244 (3)): every refresh answer, its wall too, by the ONE wording   // + the account the toast names (lane oat-add-door: the guided door opens on its row)
       laneActs: /claimBtn\(quotaModel\.laneOfBucket\(rl, 'scoped', sc\.name\)/.test(um) && /claimBtn\('plan:5h', v5\)/.test(um) && /I reset this account on Anthropic’s site…/.test(ma),
       staleLanesOwnWindow: /quotaModel\.lanesOfReading\(rl\)/.test(um) && /quotaModel\.lanesOfReading\(u\)/.test(ma),
       refreshAllGrouped: /groupWalls\(walled/.test(ma),

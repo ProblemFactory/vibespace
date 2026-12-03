@@ -510,6 +510,7 @@ const I_RECV = {
   'src/lib/manage-agents.js|a': ['account', 'an account'], 'src/lib/manage-agents.js|c.account': ['account', 'an account'], 'src/lib/manage-agents.js|fin.account': ['account', 'an account'],
   'src/lib/manage-agents.js|fin.movedTo': ['account', 'an account'], 'src/lib/manage-agents.js|last.account': ['account', 'an account'], 'src/lib/manage-agents.js|last': ['account', 'an account'],
   'src/lib/manage-agents.js|p': ['account', 'a pool'], 'src/lib/manage-agents.js|r2.account': ['account', 'an account'],
+  'src/lib/manage-agents.js|w': ['quota', 'the words unit (主开发 r8244 (3)): a refresh answer\'s one sentence, worded by PURE refreshAnswerWords (src/lib/account-wall-words.js) — the page\'s own translated words with the member\'s name, never the route\'s English'],
   'src/lib/manage-agents.js|r.account': ['account', 'an account'], 'src/lib/manage-agents.js|r.retargeted': ['account', 'an account'], 'src/lib/manage-agents.js|r': ['account', 'an account'], 'src/lib/manage-agents.js|sa': ['account', 'an account'],
   'src/lib/manage-agents.js|m': ['words', 'r4124 (lane bl-scratch): a toast of the fallback press\'s reply (PURE fallbackPressToasts in the same file): the page\'s own translated sentences with counts («{n} conversations are queued to move back …») — no record\'s words'],
   'src/lib/open-with.js|fv': ['file', 'a viewer verdict\'s app label'], 'src/lib/open-with.js|OFFICE_MODULES[fv.module]': ['file', 'an office module label'],
