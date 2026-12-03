@@ -24,6 +24,8 @@
 //     looks only at a waiting retry; a withdraw while a call is out: its answer moves nothing — RED: an answer left fresh
 //   r6967: a pause keeps a released or refused it showed; a pause or a removed road while a retry waits stops it
 //   «maybe» turns late at ten minutes; K0's caution 2 (the presets listener takes no argument); nothing synchronous
+//   r8667 / r8715 every world ends before the next begins, and NO STRANGER: an ask signed for another world is red at the end, named
+//     (its stand-in, its sender's world, its time since the stand-in was made) — RED: world A's key at world B's address
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -79,19 +81,26 @@ function writerOf(mode = 'ok') {
 }
 const capture = () => { const lines = []; return { lines, log: { log: (...a) => lines.push(a.join(' ')), warn: (...a) => lines.push('W ' + a.join(' ')), error: (...a) => lines.push('E ' + a.join(' ')) } }; };
 
-const services = [], open = [];
+const services = [], open = [], leftOpen = [];   // r8667: a world still open when the next begins, by the line that began the next
 /** THE FAKE SERVICE: opens every request with the wire's own openRequest under the row's public key, then answers as told */
-async function serviceOf(mode = { state: 'released' }) {
+async function serviceOf(mode = { state: 'released' }, { seed: worldSeed, apart } = {}) {   // `worldSeed`: a second address of the SAME world (the redirect leg's)
   // `connected` (主开发 r8326 / r8330): each connection the stand-in ACCEPTS — a fact that forms even when the engine's own limit ends
   // the request before the stand-in has read its body whole (`asked` counts only a body read to its end, on the same loop)
-  const s = { asked: 0, connected: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null, deferred: [], read: 0 };
+  // 主开发 r8667: EACH WORLD ITS OWN MARK — the stand-in's own seed (its road carries it), so an ask signed for ANOTHER world (an engine
+  // of an earlier leg still calling its road) is a STRANGER's: counted apart (`strangers`), never in `asked`
+  const seed = worldSeed || crypto.randomBytes(32).toString('base64'), pub = W.publicOfSeed(seed, crypto);
+  const s = { asked: 0, strangers: 0, connected: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null, deferred: [], read: 0, seed, pub };
+  // r8715: each world by the line that made it, and its stranger asks kept (bytes, time since made) for the end's judge to name
+  s.madeAt = Date.now(); s.made = 'line ' + (((new Error().stack.split('\n')[2] || '').match(/:(\d+):\d+\)?$/) || [])[1] || '?'); s.strangerAsks = [];
   s.server = http.createServer((req, res) => {
     const parts = []; req.on('data', (c) => parts.push(c));
     req.on('end', () => {
-      s.asked++;
       const bytes = Buffer.concat(parts);
+      const opened = W.openRequest(bytes, { pubOf: (who) => (who === 'pod-a' ? pub : null), crypto });
+      if (!(opened && opened.ok === true)) { s.strangers++; s.strangerAsks.push({ bytes, ms: Date.now() - s.madeAt }); res.writeHead(409, { connection: 'close' }); res.end(); return; }   // r8667 / r8715: another world's ask: never in asked, named at the end
+      s.asked++;
       s.raw.push(bytes.toString('latin1'));
-      s.opened.push(W.openRequest(bytes, { pubOf: (who) => (who === 'pod-a' ? PUB : null), crypto }));
+      s.opened.push(opened);
       if (s.onReceipt) s.onReceipt();
       const m = s.mode;
       if (m.hang) return;
@@ -104,16 +113,29 @@ async function serviceOf(mode = { state: 'released' }) {
   s.server.on('connection', (c) => { s.connected++; s.sockets.add(c); c.on('close', () => s.sockets.delete(c)); });
   await new Promise((r) => s.server.listen(0, '127.0.0.1', r));
   s.origin = `http://127.0.0.1:${s.server.address().port}`;
-  s.road = { url: s.origin, key: SEED };
+  s.road = { url: s.origin, key: seed };   // r8667: this world's own key
   // a held reply, written now; `read` counts each one the ENGINE has read: its connection closes only after the engine's end()
   // read the whole answer and handed it on (the engine and the stand-in share this process, so its answer() has run by then)
   s.answer = (m) => { const text = W.buildReply(m); for (const res of s.deferred.splice(0)) { res.socket.once('close', () => { s.read++; }); res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(text); } };
   s.close = () => new Promise((r) => { for (const c of s.sockets) c.destroy(); s.server.close(() => r()); });
-  services.push(s);
+  (apart || services).push(s);   // `apart`: a leg's own worlds (the red control's), outside the end's count
   return s;
 }
 /** one engine on a loopback express app; short call limits (the product's are 10 s, 30 s + 5 s; a red control waits for its fact, never a fixed window) */
+/** r8715: every stranger's ask of `list`, NAMED — its stand-in, its sender's world (the stand-in among `among` whose seed signed
+ *  it; «no world of this run» when none did) and its time since the stand-in was made */
+function strangersOf(list, among = list) {
+  const signedBy = (bytes, w) => { try { const o = W.openRequest(bytes, { pubOf: (who) => (who === 'pod-a' ? w.pub : null), crypto }); return !!(o && o.ok === true); } catch { return false; } };
+  const out = [];
+  for (const s of list) for (const a of s.strangerAsks) {
+    const from = among.find((w) => w !== s && signedBy(a.bytes, w));
+    out.push({ standIn: `${s.made} ${s.origin}`, sender: from ? `${from.made} ${from.origin}` : 'no world of this run', ms: a.ms });
+  }
+  return out;
+}
+
 async function serve(o = {}) {
+  { const live = open.filter((w) => !w.closed); if (live.length) leftOpen.push({ at: (new Error().stack.split('\n')[2] || '').trim(), live: live.length }); }   // r8667: said by the end leg
   const clock = o.clock || { t: NOW0 };
   const writer = o.writer || writerOf();
   const cap = capture();
@@ -136,7 +158,7 @@ async function serve(o = {}) {
   const s = { eng, pushes, writer, clock, cap, dataDir, presets, env,
     get: () => call('GET', '/api/pod-update', undefined, {}), post: (p, body) => call('POST', p, body, PAGE),
     rel: () => eng.view().release, state: () => (eng.view().release || {}).state,
-    close: () => new Promise((r) => { eng.stop(); srv.close(() => r()); }) };
+    close: () => new Promise((r) => { s.closed = true; eng.stop(); srv.close(() => r()); }) };
   open.push(s);
   await eng.ready;
   return s;
@@ -168,6 +190,7 @@ console.log('the call: one signed request after a consent landed, and every clos
     'every change reaches every page: one push for asking, then one for released (the body before the consent has no release field)', states);
   const body = s.eng.view();
   ok(Object.keys(body.release).join() === 'state,at' && !JSON.stringify(body).includes(svc.origin) && !JSON.stringify(body).includes('pod-a'), 'the body\'s release says the state and its time: never the address, the key or the name');
+  await s.close();   // r8667: this world ends before the next begins (it was left open: its engine outlived the leg)
 }
 
 // ═══ «ASKING» BEFORE THE REQUEST LEAVES ═══════════════════════════════════
@@ -207,11 +230,12 @@ console.log('a foreign answer is unreached, and a redirect is never followed');
   }
   const redirect = async (mod) => {
     const second = await serviceOf({ state: 'released' });
-    const svc = await serviceOf({ status: 302, headers: { location: second.origin + W.PATH }, text: JSON.stringify({ v: 1, state: 'released' }) });
+    // the redirect's two addresses are ONE world (one mark): a call that follows it signs for the second as for the first
+    const svc = await serviceOf({ status: 302, headers: { location: second.origin + W.PATH }, text: JSON.stringify({ v: 1, state: 'released' }) }, { seed: second.seed });
     const s = await serve({ presets: presetsOf({ road: svc.road }), mod });
     await s.post(CONSENT, { id: T.id });
     await settled(s);
-    const out = { state: s.state(), second: second.asked };
+    const out = { state: s.state(), second: second.asked, strangers: second.strangers };
     await s.close();
     return out;
   };
@@ -494,7 +518,7 @@ console.log('THE SEED is never logged, stored, broadcast or handed to an agent; 
     await s.post(WITHDRAW, { id: T.id });
     const read = await s.get();
     const places = { journal: s.cap.lines.join('\n'), pushes: JSON.stringify(s.pushes), read: JSON.stringify(read.body), flag: String(s.writer.disk || ''), request: svc.raw.join('\n') };
-    const found = Object.keys(places).filter((k) => places[k].includes(SEED));
+    const found = Object.keys(places).filter((k) => places[k].includes(svc.seed));   // r8667: the world's own seed (its road's key)
     const out = { found, opened: svc.opened[0] };
     await s.close();
     return out;
@@ -522,6 +546,22 @@ console.log('maybe keeps the progress view until ten minutes, then late; the pre
   ok(!/Sync\(/.test(code) && !/\bfetch\(/.test(code) && /agent: false/.test(code), 'nothing synchronous; node\'s own http(s), never fetch; a fresh connection each call (agent: false)');
 }
 
+console.log('r8715: every world ends before the next begins, and a stranger is a red of its own, named');
+{ // RED control: world A's key at world B's address — the engine signs for A and asks B: B's stranger, named by the judge
+  const apart = [];
+  const A = await serviceOf({ state: 'released' }, { apart }), B = await serviceOf({ state: 'released' }, { apart });
+  const s = await serve({ presets: presetsOf({ road: { url: B.origin, key: A.seed } }) });
+  await s.post(CONSENT, { id: T.id });
+  await settled(s);
+  await s.close();
+  const named = strangersOf(apart);
+  ok(named.length >= 1 && named.every((x) => x.standIn === `${B.made} ${B.origin}` && x.sender === `${A.made} ${A.origin}` && x.ms >= 0) && A.asked === 0 && B.asked === 0,
+    'RED control: an ask signed for world A at world B\'s address is a stranger, named with its stand-in, its sender\'s world and its time (the judge below bites)', named);
+  for (const x of apart) await x.close();
+}
+ok(leftOpen.length === 0, 'r8667: every world ENDS its engine before the next begins (none still open when a new one starts)', leftOpen);
+{ const named = strangersOf(services);   // r8715: with every world ended first, a stranger can only be an engine still calling after its world ended
+  ok(named.length === 0, 'r8715: NO STRANGER — no ask signed for another world reached any stand-in (each named: its stand-in, its sender\'s world, ms since the stand-in was made)', named); }
 for (const s of open) { try { await s.close(); } catch { } }
 for (const s of services) { try { await s.close(); } catch { } }
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 11 })) ok(row.pass, row.name, row.detail);
