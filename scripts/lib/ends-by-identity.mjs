@@ -251,6 +251,7 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-browser-paired-scope.mjs',   // B-1279 re-formed (10): every kind by the run's own facts (its Chrome's handle and children, each world's, lease's and the paired agent's daemon by the driver's answer), its verdict line
   'test-browser-x-picture.mjs',   // B-1279 re-formed (11): every kind by the run's own facts (the hub's tree, its keeper's, desktop, VNC records and session metas, the viewers' trees), its verdict line
   'test-browser-human-ui.mjs',   // B-1279 re-formed (12): every kind by the run's own facts (the hub's tree, its keeper's, desktop, VNC records and session metas read every second, the suite's Chromes), its verdict line
+  'test-browser-live.mjs',   // B-1279 re-formed (13): every kind by the run's own facts (every keeper's records read every second, the hubs' and clients' trees, each session's daemon by the driver's answer, the fake daemons' records), its verdict line
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
