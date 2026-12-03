@@ -523,7 +523,7 @@ try {
   const both26r = await Promise.all([tryIt(S26r.s.finishBegin(WHO, a26r.id)), tryIt(S26r.s.finishBegin(WHO, a26r.id))]);
   for (const x of both26r) if (x.ok) await x.ok.end(false);
   // …through the routes on a conversation's kept folder: one file, nothing numbered twice
-  const K26 = keptScene('k26'), kreq = (o) => ({ ...reqOf(o), app: { locals: K26.locals } });
+  const K26 = keptScene('k26'), kreq = (o) => Object.assign(reqOf(o), { app: { locals: K26.locals } });   // the request IS its body stream for a piece: set on it, never spread
   const kcall = async (fn, o) => { const res = answer(); try { await fn(kreq(o), res); } catch (e) { res.threw = e.message; } return res; };
   const b26 = bytesOf(3000, 26), st26 = await kcall(H.start, { b: { destDir: K26.cwd, sessionId: K26.conv, name: 'kept.bin', size: 3000, mtime: 26 } });
   if (st26.body && st26.body.id) { let held = 0; while (held < b26.length) { const n = Math.min(UR.PIECE_MAX, b26.length - held); const r = await kcall(H.piece, { query: { id: st26.body.id, offset: String(held) }, headers: { 'content-length': String(n) }, stream: body(b26.subarray(held, held + n)) }); if (r.code !== 200) break; held = r.body.held; } }
@@ -614,7 +614,10 @@ try {
   rel32(); await tryIt(first32);
   const NO_CUTBACK = urCopy([["if (over) { await F.truncate(partOf(d, id), held).catch(() => { }); throw", "if (over) { throw"]], 'the longer body kept');
   const C32 = store(NO_CUTBACK), c32 = await C32.s.start(WHO, { destDir: '/d', name: 'c.bin', size: 2000, mtime: 32 }); await C32.s.piece(WHO, c32.id, 0, 500, body(bytesOf(500)));
-  await tryIt(C32.s.piece(WHO, c32.id, 500, 300, body(bytesOf(800))));
+  let relC = null; const gateC = new Promise((r) => { relC = r; });
+  const pC = tryIt(C32.s.piece(WHO, c32.id, 500, 300, body(bytesOf(800), { gate: gateC })));   // a piece that says 300 and sends 800: its first 256 land, then the rest
+  for (let i = 0; i < 5000 && (partBytes(C32.d, c32.id) || []).length < 756; i++) await new Promise((r) => setImmediate(r));   // the fact: the first chunk is in the file
+  relC(); await pC;
   const NO_START_FLOOR = urCopy([["    if (free - want.size < floorBytes) throw refusal(507, 'upload_disk_floor', 'not enough room is left on the hub\\'s disk for this file', { free, floor: floorBytes, need: want.size });\n", '']], 'no floor at a start');
   const F32 = store(NO_START_FLOOR, { floor: 1000, free: 1500 }), startUnder = await tryIt(F32.s.start(WHO, { destDir: '/d', name: 'f.bin', size: 600, mtime: 1 }));
   const NO_PIECE_FLOOR = urCopy([["      if (free - length < floorBytes) throw refusal(507, 'upload_disk_floor', 'not enough room is left on the hub\\'s disk for this file', { free, floor: floorBytes, need: length, held });\n", '']], 'no floor at a piece');
@@ -679,7 +682,7 @@ try {
   console.log('㊲ (4) a storage that does not answer at the start\'s check is said as that');
   const deafPool = { call: async (op, x) => { if (op === 'exists') throw Object.assign(new Error('the storage did not answer in 5 s'), { code: 'ETIMEDOUT' }); return W.runOp(op, x).result; } };
   const dreq = (fn, b) => kcallOf({ safeFs: deafPool, getRemoteFs: () => null })(fn, { b });
-  const kcallOf = (locals) => async (fn, o) => { const res = answer(); try { await fn({ ...reqOf(o), app: { locals } }, res); } catch (e) { res.threw = e.message; } return res; };
+  const kcallOf = (locals) => async (fn, o) => { const res = answer(); try { await fn(Object.assign(reqOf(o), { app: { locals } }), res); } catch (e) { res.threw = e.message; } return res; };
   const s37 = await dreq(H.start, { destDir: path.join(ROOT, 'deaf37'), name: 'z.bin', size: 9 * 1024 * 1024, mtime: 37 });
   const RT_DEAF = require(MC.write('src/routes/files.js', anchored(FILES_TEXT, "let stands = false; try { const r = await sfs(req).call('exists', { path: at }); stands = !!(r && r.exists); } catch (e) { throw said(e, at); }", "const stands = await sfs(req).call('exists', { path: at }).then((r) => !!(r && r.exists), () => false);", 'the cure\'s first read: silence as «not there»'), 'deaf'));   // stale-pins: kept — the RED restores the first cure's form
   const s37r = await dreq(handleIn(RT_DEAF, '/api/upload/resume/start', 'post'), { destDir: path.join(ROOT, 'deaf37'), name: 'z2.bin', size: 9 * 1024 * 1024, mtime: 37 });
