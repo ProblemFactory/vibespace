@@ -255,6 +255,8 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-browser-mediation-chrome.mjs',   // B-1279 re-formed (14): every kind by the run's own facts (each world's keeper records read every second into its own set, the driver's answers over the run's socket folders, the Chromes' trees), its verdict line
   'test-browser-live-input.mjs',   // B-1279 re-formed (15): every kind by the run's own facts (each world's hub tree, keeper, desktop, VNC records and session metas read every second, the suite's Chromes), its verdict line
   'test-reset-credit-ui.mjs',   // B-1279 (5): its stub known by the stub's own log lines (pid, start, mode)
+  'test-browser-live-ui.mjs',   // B-1279 (6): the fake CLI's own pid record; the shared end over its roots
+  'test-browser-takeover-queue-ui.mjs',   // B-1279 (6): the same
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {

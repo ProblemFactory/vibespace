@@ -3406,7 +3406,7 @@ await section(async () => {
   // that predate the rule, by name; the list only SHRINKS (an entry that complies now, or is gone, is red until removed).
   const ENDS_DEBT = new Set([
     'test-attach-ack.mjs', 'test-attach-rescue.mjs', 'test-ax-budget.mjs', 'test-browser-continuity.mjs', 'test-browser-identity.mjs',
-    'test-browser-live-ui.mjs', 'test-browser-multiview.mjs', 'test-browser-propose-chrome.mjs', 'test-browser-resume-ui.mjs', 'test-channel-jump.mjs',
+    'test-browser-multiview.mjs', 'test-browser-propose-chrome.mjs', 'test-browser-resume-ui.mjs', 'test-channel-jump.mjs',
     'test-channel-threads-ui.mjs', 'test-channel-window-render.mjs', 'test-channels-aggregate-ui.mjs', 'test-channels-e2e.mjs', 'test-channels-groups-e2e.mjs',
     'test-chat-paging.mjs', 'test-cli-cmd-refresh.mjs', 'test-client-boot.mjs', 'test-collab-live-counter.mjs',
     'test-desktop-app-snap.mjs', 'test-desktop-app-window.mjs', 'test-desktop-resume-paging.mjs',

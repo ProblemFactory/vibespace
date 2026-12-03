@@ -45,7 +45,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, relayBroadcastJs, CHROME_QUIET } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, relayBroadcastJs, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -81,11 +81,10 @@ const worktrees = new Set();
 let fakeHome = null, wtData = null;
 function cleanup() {
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
-  // the dtach session (wrapper + fake CLI) outlives a server kill BY DESIGN — end every process that names this run
-  for (const d of (() => { try { return fs.readdirSync('/proc'); } catch { return []; } })().filter((x) => /^\d+$/.test(x) && Number(x) !== process.pid)) {
-    let s = ''; try { s = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8') + '\0' + fs.readFileSync(`/proc/${d}/environ`, 'utf8'); } catch { continue; }
-    if ((wtData && s.includes(wtData + '/')) || s.includes(ROOT) || (fakeHome && s.includes(fakeHome))) { try { process.kill(Number(d), 'SIGKILL'); } catch { } }
-  }
+  // the dtach session (wrapper + fake CLI) outlives a server kill BY DESIGN — this run's roots are ended by the SHARED narrowed end
+  // (B-1279, 主开发 r8052: scratch.mjs endRootedProcesses — the session keeper by its socket under the root, its children by lineage;
+  // what it cannot show as the run's own is said and left), never by a listing that opens every process's environment
+  for (const r of [ROOT, fakeHome]) { if (r) { try { endRootedProcesses(r); } catch { /* best effort */ } } }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   if (fakeHome) { try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { } }
@@ -222,7 +221,7 @@ else await (async () => {
   const SID = crypto.randomUUID();
   const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: SID, hook_name: 'SessionStart' });
   const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, cwd: ROOT, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\nexec sleep 1800\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\necho "$CLAUDE_WEBUI_SESSION_ID $$" >> '${path.join(ROOT, 'fake-claude.pids')}'\nexec sleep 1800\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
@@ -279,9 +278,12 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
   const S1 = c1.sessionId, S2 = c2.sessionId;
   await sleep(1500);
   // THE OWNER'S PATH: the agent starts its browser with `vibespace-browser open <url>` from inside the session —
-  // the SHIPPED CLI under the session's own environment (read from the fake CLI's /proc environ)
+  // the SHIPPED CLI under the session's own environment (read from the fake CLI's /proc environ, by the pid it recorded)
   const sessionEnvOf = (sid) => {
-    for (const pid of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+    // B-1279 (主开发 r8052): the fake CLI wrote its own session id and pid when it started (its exec keeps the pid) — that process's
+    // environment is read, never every process's
+    let rows = []; try { rows = fs.readFileSync(path.join(ROOT, 'fake-claude.pids'), 'utf8').split('\n').map((l) => l.trim().split(' ')).filter((x) => x[0] === sid && Number(x[1]) > 1); } catch { }
+    for (const [, pid] of rows) {
       let env = ''; try { env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); } catch { continue; }
       if (!env.includes('CLAUDE_WEBUI_SESSION_ID=' + sid) || !env.includes('VIBESPACE_SESSION_TOKEN=')) continue;
       return Object.fromEntries(env.split('\0').filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]));
