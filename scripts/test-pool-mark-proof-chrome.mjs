@@ -16,6 +16,9 @@
 //   ④ L4 THE TYPED CARD — the card above the person's own message: their message IS the try, no continue's time
 //   ⑤ 主开发 r8256 (i) A PIN THAT IS USED UP — twenty conversations armed on Work, each pinned to Spare (used up) and riding it: the press's
 //      toast names the conversation that went to Home («… moved to this account …», nineteen waiting), and that conversation's card
+//   ⑥ 主开发 r8244 (3) A REFRESH THAT READ NOTHING — the toast in the page's words for a sign-in with no reading on demand and for a new
+//      Claude Code being checked: no route word, no code word, NOT the error colour — en and zh, a desk and a phone
+//   ⑦ …and THE MARK's DIALOG for such a member: a turn on it confirms the mark, no «refresh» named — en and zh, a desk and a phone
 //   RED CONTROLS (law 1: each judged on a witness, a plant never in force is a named SKIP): ① the bar without the button's own row AND
 //   chat.css without its whole rules ⇒ at 390 px the button is cut, under a chip or folded; ② the stopped list's mapper as 22/n had it
 //   ⇒ the dialog draws no line. ③ and ④ have their reds in the fast suite (test-pool-mark-proof, r8033 L3 / L4: the 18/n promise, the
@@ -78,8 +81,8 @@ const L = (p) => J(path.join(REPO, p));
 const BAR = path.join(REPO, 'src/lib/chat-status-bar.js'), BAR_SRC = fs.readFileSync(BAR, 'utf8');
 const entry = `import { ChatStatusBar } from ${J(BAR)};
 import { openResumeStoppedDialog } from ${L('src/lib/bulk-resume.js')};
-import { claimAnsweredWords, laneWords } from ${L('src/lib/account-wall-words.js')};
-import { showToast } from ${L('src/lib/utils.js')};
+import { claimAnsweredWords, laneWords, refreshAnswerWords, claimConfirmWords } from ${L('src/lib/account-wall-words.js')};
+import { showToast, showConfirmDialog, usageDoorWords } from ${L('src/lib/utils.js')};
 import { ChatRenderers } from ${L('src/lib/chat-renderers.js')};
 import { SettingsManager } from ${L('src/lib/settings.js')};
 import { t } from ${L('src/lib/i18n.js')};
@@ -151,6 +154,16 @@ window.bootRider = async (card, reply, width) => {
   showToast(said.text, { ...(said.type ? { type: said.type } : {}), duration: 600000 });
   return said.text;
 };
+window.bootRefresh = (answer) => {   // the meter's own call: the route's answer said through refreshAnswerWords, its type for the toast
+  const w = refreshAnswerWords(answer, { t, name: 'Home', doorWords: usageDoorWords });
+  showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 600000 });
+  return w.text;
+};
+window.toastNow = () => { const els = [...document.querySelectorAll('#global-toasts .global-toast')], el = els[els.length - 1] || null, body = el ? el.querySelector('.global-toast-body') : null, r = el ? el.getBoundingClientRect() : null;
+  return { text: body ? body.textContent.replace(/\s+/g, ' ').trim() : '', cls: el ? el.className : '', whole: !!body && body.scrollWidth <= body.clientWidth + 1 && body.scrollHeight <= body.clientHeight + 1 && !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 }; };
+window.bootClaimDialog = (onDemand) => { const w = claimConfirmWords({ t, name: 'Home', lane: 'plan:7d', onDemand }); window.__cd = showConfirmDialog({ title: w.title, message: w.message, confirmText: w.confirmText }); return w.message; };
+window.dialogNow = () => { const d = [...document.querySelectorAll('.dialog')].pop() || null, r = d ? d.getBoundingClientRect() : null;
+  return { open: !!d, text: d ? d.textContent.replace(/\s+/g, ' ').trim() : '', inView: !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5, sel: d ? (d.className || d.getAttribute('role') || '') : '' }; };
 window.card = () => {
   const el = document.querySelector('.chat-vs-notice'), title = el ? el.querySelector('.chat-vs-notice-title') : null, body = el ? el.querySelector('.chat-text') : null;
   return { title: title ? title.textContent.trim() : '', body: body ? body.textContent.replace(/\\s+/g, ' ').trim() : '', folded: !!(el && el.querySelector('details')), dots: !!el && /…/.test(el.textContent) };
@@ -288,6 +301,29 @@ try {
     ok(!!s5 && s5.toast.includes(SC.riders.title) && s5.toast.includes('19') && !!s5.card && s5.card.title.includes(wantHead) && s5.card.body.includes(SC.riders.title) && (lang === 'en' || !/moved to this account/.test(s5.toast)),
       `${at}: the toast names the conversation that went («${s5 && s5.toast}») and its card says it tries Home («${s5 && s5.card && s5.card.title}»)`, s5);
     ok(await shot(`marktry-rider-moved-${lang}-1200.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (marktry-rider-moved-${lang}-1200.png)`);
+  }
+  // ⑥ 主开发 r8244 (3): a refresh that read nothing, in the page's words, never in the error colour for a state that is no failure
+  const RAW6 = 'not refreshed — not probed (unprobeable:oat-folder-no-panel: long-lived token in the account\'s folder: claude 2.1.332 prints no quota lines for a folder-token login; refreshes when a session uses it)';
+  const ANSWERS6 = {
+    'folder-token': { error: RAW6, code: 'not-probed', el: 'unprobeable:oat-folder-no-panel', rung: 'panel', identityVerified: false },
+    'cli-checking': { error: 'not refreshed — Claude Code 2.1.335 is being checked on this machine (about 5 min, started 1 min ago) — it rejoins the pool when the check passes', code: 'not-probed', el: 'unprobeable:cli-unmeasured', wall: { code: 'cli-unmeasured', cli: '2.1.335', local: { state: 'checking', typicalMin: 5 } }, rung: 'panel', identityVerified: false },
+  };
+  for (const lang of LANGS) for (const w of [1200, 390]) for (const [tag, ans] of Object.entries(ANSWERS6)) {
+    const S = sizeOf(w), at = `⑥ ${tag} ${lang} ${w} px`;
+    if (!ok(await open(lang, S) && typeof (await ev(`window.bootRefresh(${J(ans)})`)) === 'string', `${at}: the refresh's answer said as the meter says it`)) continue;
+    const tn = await ev('window.painted().then(() => window.toastNow())');
+    ok(!!tn && !!tn.text && !/not refreshed|not probed|unprobeable|oat-folder|cli-unmeasured|not-probed/.test(tn.text) && tn.text.includes('Home') && !/error/.test(tn.cls) && tn.whole && (lang === 'en' || !/cannot be read on demand|rejoins once/.test(tn.text)),
+      `${at}: «${tn && tn.text}» — no route word, no code word, not the error colour (${tn && tn.cls}), whole`, tn);
+    ok(await shot(`refresh-${tag}-${lang}-${w}.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (refresh-${tag}-${lang}-${w}.png)`);
+  }
+  // ⑦ …and the mark's dialog for a member that cannot be read on demand: a turn on it confirms, no «refresh» named
+  for (const lang of LANGS) for (const w of [1200, 390]) {
+    const S = sizeOf(w), at = `⑦ ${lang} ${w} px`;
+    if (!ok(await open(lang, S) && typeof (await ev('window.bootClaimDialog(false)')) === 'string' && await until('window.dialogNow().open', `the mark's dialog (${at})`), `${at}: the mark's dialog open for a member read only by a turn`)) continue;
+    const dn = await ev('window.painted().then(() => window.dialogNow())');
+    ok(!!dn && dn.open && !/refresh/i.test(dn.text) && !/刷新/.test(dn.text) && dn.inView && (lang === 'en' ? /next turn of a conversation on it confirms/.test(dn.text) : /下一轮/.test(dn.text)),
+      `${at}: the dialog says a turn on it confirms, names no refresh («${dn && dn.text.slice(0, 160)}»)`, dn);
+    ok(await shot(`claim-dialog-no-demand-${lang}-${w}.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (claim-dialog-no-demand-${lang}-${w}.png)`);
   }
   // RED CONTROL ① — THE CURE TAKEN OUT (the bar without the button's own row AND chat.css without its whole rules): at 390 px the button
   // is cut, under a chip or folded

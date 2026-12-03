@@ -1191,7 +1191,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // contact Anthropic, even if a stale client asks.
   let odMode = 'manual';
   try { odMode = serverSetting('accounts.onDemandQuotaRefresh') || 'manual'; } catch {}
-  if (odMode === 'off') return res.status(403).json({ error: 'on-demand quota refresh is disabled in Settings' });
+  if (odMode === 'off') return res.status(403).json({ error: 'on-demand quota refresh is disabled in Settings', code: 'refresh-off' });
   // B-5279 (r4932 M2): while the settings are held, the press is refused by the DOOR's own verdict and words — before the token ladder
   // and the remote roads below, which call the vendor themselves: no contact against a stored Off nobody can read
   { const no = panelDoorRefusal(serverSetting); if (no) return res.status(503).json({ error: no.code, code: no.code }); }   // B-d7c4: the door's CODE, no sentence — the page words it (utils.js usageDoorWords)
@@ -1206,12 +1206,12 @@ app.post('/api/usage/refresh', async (req, res) => {
     // below) and make the same single human-gated call with that token.
     if (req.body.account) {
       const aid = String(req.body.account);
-      if (!/^sub-[\w-]{1,40}$/.test(aid)) return res.status(400).json({ error: 'bad account id' });
+      if (!/^sub-[\w-]{1,40}$/.test(aid)) return res.status(400).json({ error: 'bad account id', code: 'unknown-account' });
       const tkey = 'host:' + hid + ':' + aid;
       if (Date.now() - (_onDemandUsageAt[tkey] || 0) < 60000) return res.json({ throttled: true });
-      let hMeta2; try { hMeta2 = hosts.get(hid); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: e.message, code: e.code }) : res.status(404).json({ error: 'unknown host' }); }   // the B-f276 remainder (H20)
+      let hMeta2; try { hMeta2 = hosts.get(hid); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: e.message, code: e.code }) : res.status(404).json({ error: 'unknown host', code: 'unknown-host' }); }   // the B-f276 remainder (H20)
       const acctMeta2 = (accounts.list().accounts || []).find((x) => x.id === aid);
-      if (!acctMeta2) return res.status(404).json({ error: 'unknown account' });
+      if (!acctMeta2) return res.status(404).json({ error: 'unknown account', code: 'unknown-account' });
       // Throttle is stamped only AFTER a probe actually reached the host
       // (2.271.0 T2-12) — stamping first meant an immediate retry after an
       // unreachable-host failure answered {throttled:true} for 60s.
@@ -1243,9 +1243,9 @@ app.post('/api/usage/refresh', async (req, res) => {
         res.json({ success: true, origin: 'device' });
       }).catch((e) => _deviceSaid(e, () => hosts.readRemoteSubOAuth(hid, aid)).then((token) => {
         _onDemandUsageAt[tkey] = Date.now();
-        if (!token) return res.json({ error: 'no currently-valid login for this account on the host — run a session on it there first' });
+        if (!token) return res.json({ error: 'no currently-valid login for this account on the host — run a session on it there first', code: 'host-no-login' });
         _fetchOAuthUsageFor('host:' + hid, token, (u) => {
-          if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
+          if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known', code: 'read-failed' });
           u.source = 'on-demand-held'; // B-ff9d: a reading another machine made, for an account it HOLDS — never this hub's own /usage panel
           u.scopedFetchedAt = Date.now();
           _fetchOAuthRoles(token, (org) => {
@@ -1262,11 +1262,11 @@ app.post('/api/usage/refresh', async (req, res) => {
         });
       }).catch((e) => res.json({ error: e?.code === 'host-unreachable'
         ? `${hMeta2?.name || hid} isn’t responding — couldn’t check its login. Retry when it’s back.`
-        : String(e.message || e).slice(0, 160) })));
+        : String(e.message || e).slice(0, 160), code: e?.code === 'host-unreachable' ? 'host-unreachable' : 'host-failed' })));
       return;
     }
     if (Date.now() - (_onDemandUsageAt['host:' + hid] || 0) < 60000) return res.json({ throttled: true });
-    let hMeta; try { hMeta = hosts.get(hid); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: e.message, code: e.code }) : res.status(404).json({ error: 'unknown host' }); }   // the B-f276 remainder (H20): unknown, never «unknown host»
+    let hMeta; try { hMeta = hosts.get(hid); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: e.message, code: e.code }) : res.status(404).json({ error: 'unknown host', code: 'unknown-host' }); }   // the B-f276 remainder (H20): unknown, never «unknown host»
     const deviceLegG = async () => {
       const dm = await hosts.device(hid);
       // B-5e0d: as the held account's leg above. An agent older than the law, refused by the hub's own first look, is never
@@ -1323,9 +1323,9 @@ app.post('/api/usage/refresh', async (req, res) => {
       res.json({ success: true, origin: 'device' });
     }).catch((e) => _deviceSaid(e, () => hosts.readRemoteOAuth(hid)).then((token) => {
       _onDemandUsageAt['host:' + hid] = Date.now(); // stamp only after the probe reached the host
-      if (!token) return res.json({ error: 'no currently-valid login token on the host — log in / run claude there first' });
+      if (!token) return res.json({ error: 'no currently-valid login token on the host — log in / run claude there first', code: 'host-no-login' });
       _fetchOAuthUsageFor('host:' + hid, token, (u) => {
-        if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
+        if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known', code: 'read-failed' });
         u.source = 'on-demand-remote';
         u.scopedFetchedAt = Date.now();
         _fetchOAuthRoles(token, (org) => {
@@ -1342,7 +1342,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       });
     }).catch((e) => res.json({ error: e?.code === 'host-unreachable'
       ? `${hMeta?.name || hid} isn’t responding — couldn’t check its login. Retry when it’s back.`
-      : String(e.message || e).slice(0, 160) })));
+      : String(e.message || e).slice(0, 160), code: e?.code === 'host-unreachable' ? 'host-unreachable' : 'host-failed' })));
     return;
   }
   const key = String(req.body?.account || '__global__');
@@ -1395,7 +1395,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (!isGlobal) {
     acctMeta = (accounts.list().accounts || []).find((x) => x.id === key && x.type === 'subscription');
     if (!isGlobal) { const lh = (() => { try { return typeof accounts.held === 'function' ? (accounts.held() || null) : null; } catch { return { code: 'held-unknown' }; } })(); if (lh) return res.status(503).json({ error: 'the accounts list could not be read — try again once it reads', code: 'accounts_unread' }); }   // r3044 (5): the list UNREAD is not «unknown account»
-    if (!acctMeta) return res.status(404).json({ error: 'unknown subscription account' });
+    if (!acctMeta) return res.status(404).json({ error: 'unknown subscription account', code: 'unknown-account' });
   }
   // CLI-PANEL rung (2.327.0, user-verified: `claude -p /usage` prints ALL
   // THREE buckets incl. model-scoped weeklies): spawn the CLI pointed at the
@@ -1415,10 +1415,10 @@ app.post('/api/usage/refresh', async (req, res) => {
   // the refusal BY NAME: what was refused and its remedy — the row's own state (a folder token, a locked vault: no re-login)
   // …and the answer carries the cause as a CODE (`wall`: the pool's verdict) — the client says it in the person's language,
   // ONE sentence with its count and its door; the English `error` stays for the journal and an older bundle
-  const refusalAnswer = (r) => (r.code === 'sign-in-unknown' ? { error: 'not refreshed — ' + r.why, signinUnknown: true, rung: 'panel', identityVerified: false, why: r.why, skipped }   // B-360d: never «re-login» on a sign-in not read
+  const refusalAnswer = (r) => (r.code === 'sign-in-unknown' ? { error: 'not refreshed — ' + r.why, code: 'sign-in-unknown', signinUnknown: true, rung: 'panel', identityVerified: false, why: r.why, skipped }   // B-360d: never «re-login» on a sign-in not read
     : (r.wallWhy ? wallDoor(r.wallWhy) !== 'relogin' : (r.el === OAT_FOLDER_NO_PANEL || r.wall === 'vault-locked'))
-    ? { error: 'not refreshed — ' + r.why, rung: 'panel', identityVerified: false, why: r.why, skipped, ...(r.wallWhy ? { wall: r.wallWhy } : {}) }
-    : { error: 'needs re-login to refresh usage — ' + r.why, loginNeeded: true, rung: 'panel', identityVerified: false, why: r.why, skipped, ...(r.wallWhy ? { wall: r.wallWhy } : {}) });
+    ? { error: 'not refreshed — ' + r.why, code: 'not-probed', el: r.el || null, rung: 'panel', identityVerified: false, why: r.why, skipped, ...(r.wallWhy ? { wall: r.wallWhy } : {}) }
+    : { error: 'needs re-login to refresh usage — ' + r.why, code: 'relogin', el: r.el || null, loginNeeded: true, rung: 'panel', identityVerified: false, why: r.why, skipped, ...(r.wallWhy ? { wall: r.wallWhy } : {}) });
   // A LAPSED SUBSCRIPTION (2026-10-08) is re-admitted only by the panel's own answer: when the panel did not answer,
   // the token ladder below is NOT tried for it — a reading that is not the CLI serving must never count as the renewal
   // …and the answer SAYS which (verify r1 ③): the CLI answered but its reading was refused as another account's window, or it did not answer
@@ -1428,7 +1428,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (!cliOk && !isGlobal && typeof app.locals.memberServeLapsed === 'function' && app.locals.memberServeLapsed(key)) {
     if (refusedByName) return res.json(refusalAnswer(refusedByName));
     const refused = !!(pv && pv.outcome === 'write-refused' && pv.code === 'identity' && pv.at >= t0);
-    return res.json({ error: refused ? `answered, but refused as another window — ${pv.why}` : 'not recorded — the subscription still does not answer (the pool keeps skipping it)', rung: 'panel', lapsed: true, refused, identityVerified: false, why: (pv && pv.why) || null, skipped });
+    return res.json({ error: refused ? `answered, but refused as another window — ${pv.why}` : 'not recorded — the subscription still does not answer (the pool keeps skipping it)', code: refused ? 'refused-window' : 'lapsed', rung: 'panel', lapsed: true, refused, identityVerified: false, why: (pv && pv.why) || null, skipped });
   }
   if (cliOk) { wakePool(key, 'manual refresh (cli-panel)'); return res.json({ success: true, via: 'cli-panel', rung: 'panel', identityVerified: !!(pv && pv.identityVerified), why: (pv && pv.why) || null, skipped }); }
   // AN IDENTITY REFUSAL ENDS THE LADDER (B-855a): the vendor already answered
@@ -1436,20 +1436,20 @@ app.post('/api/usage/refresh', async (req, res) => {
   // would be the pattern §ban-safety exists to stop, and it could not verify
   // its own identity either. The user is told, with both identities named.
   if (pv && pv.at >= t0 && pv.code === 'identity') {
-    return res.json({ error: `not recorded — ${pv.why}`, rung: 'panel', identityVerified: false, why: pv.why, skipped });
+    return res.json({ error: `not recorded — ${pv.why}`, code: 'not-recorded', rung: 'panel', identityVerified: false, why: pv.why, skipped });
   }
   // …and so does a panel that ANSWERED but whose write was refused (quota r3:
   // refreshViaCliPanel now says false for it) — the vendor already answered
   // once; the user is told why it was not recorded, never a second request.
   if (pv && pv.at >= t0 && pv.code === 'write') {
-    return res.json({ error: `not recorded — ${pv.why}`, rung: 'panel', identityVerified: false, why: pv.why, skipped });
+    return res.json({ error: `not recorded — ${pv.why}`, code: 'not-recorded', rung: 'panel', identityVerified: false, why: pv.why, skipped });
   }
   // A record REMOVED while its panel was being read (the r3 belt refuses to
   // write for it) must not fall through to the token ladder: that costs one
   // real vendor request on a SIBLING's token and can re-create the phantom
   // cache entry the belt exists to prevent (member-wake r3 verifier, LOW).
   if (!isGlobal) { const lh = (() => { try { return typeof accounts.held === 'function' ? (accounts.held() || null) : null; } catch { return { code: 'held-unknown' }; } })(); if (lh) return res.status(503).json({ error: 'the accounts list could not be read — try again once it reads', code: 'accounts_unread' }); }   // r3044 (5): the list UNREAD is not «unknown account»
-  if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) return res.status(404).json({ error: 'that account was removed while its usage was being read' });
+  if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) return res.status(404).json({ error: 'that account was removed while its usage was being read', code: 'account-removed' });
   // THE USAGE BEARER LAW (acceptance r3, login-expiry usageBearerOk — kb-design-lessons §9): every rung of this ladder hands
   // only the CLI's own login token, never a long-lived one (ours or planted without our mark) — a usage read is never made with one
   let token = isGlobal ? getOAuthToken() : accounts.usageToken(key);
@@ -1495,8 +1495,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   // the door refused the panel (acceptance r2) and no fallback serves this account either: refused BY NAME, the row's own remedy
   if (!token && refusedByName) return res.json(refusalAnswer(refusedByName));
   // the folder holds a long-lived token and nothing else serves: refused BY NAME (the usage bearer law, acceptance r3 F4)
-  if (!token && !isGlobal && typeof accounts.usageTokenRefusal === 'function' && accounts.usageTokenRefusal(key) === 'long-lived') return res.json({ error: 'not refreshed — the account\'s folder holds a long-lived token, and a long-lived token is never sent as a usage bearer (it is an inference credential; the CLI itself never reads usage with it) — its usage refreshes when a session uses it, or re-login', rung: 'token', identityVerified: false, skipped });
-  if (!token) return res.json({ error: 'no currently-valid token for this account (nor its linked machine login) — run a session on it (the CLI refreshes its own login), then retry' });
+  if (!token && !isGlobal && typeof accounts.usageTokenRefusal === 'function' && accounts.usageTokenRefusal(key) === 'long-lived') return res.json({ error: 'not refreshed — the account\'s folder holds a long-lived token, and a long-lived token is never sent as a usage bearer (it is an inference credential; the CLI itself never reads usage with it) — its usage refreshes when a session uses it, or re-login', code: 'long-lived', rung: 'token', identityVerified: false, skipped });
+  if (!token) return res.json({ error: 'no currently-valid token for this account (nor its linked machine login) — run a session on it (the CLI refreshes its own login), then retry', code: 'no-token' });
   // 主开发 r7182 — THE 429's WAIT FOLLOWS THE SIGN-IN THAT IS SENT, not the row that was pressed: every key of it (the row, the account
   // that lent its sign-in, that lender's identity group) is asked before the send and keeps a 429's wait. Keyed per account so that one
   // account's wait never eats another's read (r6978); the release kept ONE wait for the hub, and a borrowed sign-in's wait kept under
@@ -1505,7 +1505,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   { const until = backoffFor(sentKeys); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }
   _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'token';
   _fetchOAuthUsageFor(sentKeys, token, (u) => {
-    if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
+    if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known', code: 'read-failed' });
     u.source = 'on-demand';
     u.scopedFetchedAt = Date.now(); // scoped buckets only ever come from here — track their own age
     // Same-click identity capture: the token's TRUE org (see _fetchOAuthRoles).

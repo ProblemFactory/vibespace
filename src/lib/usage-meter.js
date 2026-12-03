@@ -22,7 +22,7 @@ import { overageState, spendControlState } from '../spend-authorizer.js';
 // GPT-5.3-Codex-Spark model cap and `premium`, and the file on disk held the
 // Spark limit at 0 % while the plan limit — the one at 5 % — was gone.
 import * as quotaModel from '../quota-model.js';
-import { wallWords, outcomeText, laneWords, claimConfirmWords, staleLaneAge, markT, claimAnsweredWords, notOnDiskWords, claimAnswerAsksRead } from './account-wall-words.js'; // PURE (lane account-reset-door)
+import { wallWords, outcomeText, laneWords, claimConfirmWords, staleLaneAge, markT, claimAnsweredWords, notOnDiskWords, claimAnswerAsksRead, refreshAnswerWords } from './account-wall-words.js'; // PURE (lane account-reset-door)
 import { showUnlock } from './vault-unlock.js'; // a vault wall's door: Unlock… in the toast itself
 import { openOatShapeDialog } from './oat-shape-dialog.js'; // lane oat-add-door: a token with no subscription type — the guided door, never a re-login
 
@@ -182,27 +182,30 @@ export function installUsageMeter(App, ctx = {}) {
   async _resetClaim(key, lanes, { capName = null } = {}) {
     const name = this._usageKeyName(key);
     const lane = Array.isArray(lanes) && lanes.length === 1 ? lanes[0] : null;
-    const words = claimConfirmWords({ t, name, lane, capName });
+    // 主开发 r8244 (3): a member whose reading cannot be asked on demand (its row's probe eligibility, src/auto-cli-model.js) is told that a
+    // turn on it confirms the mark — never «a refresh of this account» — and no refresh is asked for it after the press
+    const onDemand = !/^unprobeable:/.test(String(((this._accounts?.accounts || []).find((a) => a.id === key) || {}).probeEligibility || ''));
+    const words = claimConfirmWords({ t, name, lane, capName, onDemand });
     if (!(await showConfirmDialog({ title: words.title, message: words.message, confirmText: words.confirmText }))) return;   // ONE options object (the approval census §1b)
     const r = await fetchJson('/api/accounts/' + encodeURIComponent(key) + '/reset-claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lanes }) });
     if (!r || !r.ok) { showToast(r?.code === 'no-reading' ? t('{name} has no reading yet — nothing to mark as reset', { name }) : r?.code === 'too-low' ? t('That limit is under 5 % — its next reading could show no reset, so it cannot be marked as reset') : (r?.error || t('Could not mark it as reset')), { type: 'error' }); return; }   // r5: «too low» in every language
     // 主开发 r6988: a step that throws while the answer is worded never stops the read the dialog promised — it is said, then the read is asked
     try {
       const what = lane ? laneWords(lane, { t, capName }) : t('every limit of {name}', { name });
-      const said = claimAnsweredWords(r, { t, what, name });   // K2: marked — and, when it did not reach the disk, that too
+      const said = claimAnsweredWords(r, { t, what, name, onDemand });   // K2: marked — and, when it did not reach the disk, that too
       showToast(said.text, { ...(said.type ? { type: said.type } : {}), duration: said.duration, ...(said.door ? { action: this._wallDoorAction(said.door, key) } : {}) });
       if (said.disk) showToast(said.disk, { type: 'error', duration: 12000 });   // …and not on disk yet (the store writer's own sentence)
       // B-d7c4: no read follows because the usage read's door refuses (the settings could not be read): the answer's code, named in the person's words
       if (!r.refresh && r.refreshRefused) { const why = usageDoorWords(r.refreshRefused); if (why) showToast(why, { duration: 9000 }); }
     } catch (e) { console.warn('[usage] the reset mark\'s answer could not be worded', e); }
-    if (claimAnswerAsksRead(r)) {   // the refresh the dialog promised: what it answered is said (r4), never dropped — none after a mark's press, whatever its answer (主开发 r8829 (7): no reading ends the mark before its try)
+    if (claimAnswerAsksRead(r) && onDemand) {   // the refresh the dialog promised: what it answered is said (r4), never dropped — none after a mark's press, whatever its answer (主开发 r8829 (7): no reading ends the mark before its try) (r8244 (3): none is promised for a member read only by a turn)
       let rr = null; try { rr = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: key }) }); } catch (e) { rr = { error: String((e && e.message) || e) }; }
       // 主开发 r6988: a read that did NOT run is SAID, with its reason and when — never dropped (a throttled answer carries no error; a null
       // answer is no answer at all)
       if (!rr) showToast(t('{name} was not read: its read was not answered', { name }), { type: 'error', duration: 9000 });
       else if (rr.throttled && rr.reason === 'backoff') showToast(t('{name} was not read now: the vendor asked to wait until {time}', { name, time: rr.retryAt ? clockOf(rr.retryAt) : '?' }), { duration: 9000 });
       else if (rr.throttled) showToast(t('{name} was not read now: it was read less than a minute ago — read it again in {s} s', { name, s: rr.retryAt ? Math.max(1, Math.ceil((rr.retryAt - Date.now()) / 1000)) : 60 }), { duration: 9000 });
-      if (rr && rr.error) { if (rr.wall) { const w = wallWords(rr.wall, { t, name }); showToast(w.text, { type: 'error', duration: 9000, action: this._wallDoorAction(w.door, key) }); } else showToast(t('{name} was not refreshed: {why}', { name, why: String(rr.error).slice(0, 300) }), { type: 'error', duration: 9000 }); }   // r5: the refresh's own reason, said
+      if (rr && rr.error) { const w = refreshAnswerWords(rr, { t, name, doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 9000, ...(w.door ? { action: this._wallDoorAction(w.door, key) } : {}) }); }   // r5; 主开发 r8244 (3): the route's code in the page's words, never its English: the refresh's own reason, said
     }
     const data = await fetchJson('/api/usage');
     if (data) { this._applyUsage(data); this._renderUsage(); }
@@ -288,8 +291,8 @@ export function installUsageMeter(App, ctx = {}) {
     if (btn) btn.classList.add('usage-refresh-spin');
     const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: target }) });
     // the pool's own cause, in this person's words, with its door (lane account-reset-door) — never the server's English
-    if (r?.error && !silent && r.wall) { const w = wallWords(r.wall, { t, name: this._usageKeyName(target) }); showToast(w.text, { type: 'error', duration: 9000, action: this._wallDoorAction(w.door, target) }); }
-    else if (r?.error && !silent) showToast(r.loginNeeded ? t('Needs re-login to refresh usage') : r.error, { type: 'error' });
+    // 主开发 r8244 (3): every refusal in the page's words (its code), with its door; no failure ⇒ not the error colour
+    if (r?.error && !silent) { const w = refreshAnswerWords(r, { t, name: this._usageKeyName(target), doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 9000, ...(w.door ? { action: this._wallDoorAction(w.door, target) } : {}) }); }
     // B-855a: the answer names the RUNG (own /usage panel vs a live session)
     // and whether the reading's identity was verified — an unverified one is
     // still recorded, so say so rather than let the number look proven

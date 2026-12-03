@@ -1427,7 +1427,7 @@ console.log('\n§9 the /usage panel refresher answers for a record that no longe
     ok('§9b a record removed while its panel ran ⇒ the route answers 404, NEVER consults the token ladder (zero vendor requests) and writes no cache file',
       res.code === 404 && asked() === 0 && w.files().length === 0, JSON.stringify({ code: res.code, body: res.body, tokenAsked: asked(), files: w.files() }));
     const mut = mutantUsage([[
-      "  if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) return res.status(404).json({ error: 'that account was removed while its usage was being read' });",
+      "  if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) return res.status(404).json({ error: 'that account was removed while its usage was being read', code: 'account-removed' });",
       "  // PRE-FIX: no roster re-check between the panel rung and the token ladder"]]);
     ok('control setup: the pre-fix route copy applied its replacement', mut.hits === 1, JSON.stringify(mut));
     const c2 = capture(); const w2 = mkUsage({ app: c2.app, usageModule: mut.mod });

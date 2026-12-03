@@ -25,7 +25,7 @@ import { dateOf, stampAt as when, durationMark } from './page-time.js';
 import { needLine, pairDoor, needDoorButton, settingsDoor, sayOnLine } from './need-line.js'; // lane ui-needs-a-button (agents-accounts-6): a need + its doors
 import { techFold, techFoldHtml } from './plain-words.js'; // lane ui-plain-words: where a CLI was found folds when nothing is wrong
 import { SETTINGS_SCHEMA } from './settings-schema.js';
-import { markLandedOnSave, carryUnsaved, agoText, api, copyText, createModalShell, escHtml, estDisplayPair, fetchJson, showConfirmDialog, showContextMenu, showInputDialog, showToast, uiScale } from './utils.js';
+import { markLandedOnSave, carryUnsaved, agoText, api, copyText, createModalShell, escHtml, estDisplayPair, fetchJson, showConfirmDialog, showContextMenu, showInputDialog, showToast, uiScale, usageDoorWords } from './utils.js';
 import { accountsWithTails, withHostKeyTail, tailOf } from './account-tails.js'; // B-ba7d (B-ee0a: a paired machine's CLI-key tail too): the roster's own read of the accounts, the person's tails laid on
 import { cliWhereWords, remoteCliWhereWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: the census line (where the login shell found each CLI)
 import { track } from './telemetry-client.js';
@@ -46,7 +46,7 @@ import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one con
 // a rejected candidate is NAMED here rather than silently missing.
 import { oraclesFor, rejectedFor, blockingRejectionsFor } from '../local-oracles.js';
 import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, resetInstantText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
-import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
+import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
 import { THRESH } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
@@ -2448,7 +2448,7 @@ export function installManageAgents(App, ctx = {}) {
           r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tg.body) });
         } catch {}
         if (r?.wall) walled.push({ wall: r.wall, name: labelOf(tg) });
-        const msgOf = () => (r?.wall ? wallWords(r.wall, { t, name: labelOf(tg) }).text : r?.loginNeeded ? t('Needs re-login to refresh usage') : r?.error ? String(r.error)
+        const msgOf = () => (r?.wall ? wallWords(r.wall, { t, name: labelOf(tg) }).text : r?.error ? refreshAnswerWords(r, { t, name: labelOf(tg), doorWords: usageDoorWords }).text   // 主开发 r8244 (3): the route's code in the page's words
           : r?.throttled ? t('Refreshed less than a minute ago — try again shortly')
           : !r ? t('Refresh failed') : null);
         const row = rowOf(tg);
@@ -4273,7 +4273,7 @@ export function installManageAgents(App, ctx = {}) {
         const doHostRefresh = async () => {
           try {
             const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: selectedHost }) });
-            if (r?.error) showToast(r.error, { type: 'error', duration: 6000 });
+            if (r?.error) { const w = refreshAnswerWords(r, { t, name: hostLabel, doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 6000 }); }   // 主开发 r8244 (3)
             else if (r?.throttled) showToast(t('Refreshed less than a minute ago — try again shortly'), { type: 'error' });
           } catch { showToast(t('Refresh failed'), { type: 'error' }); }
           refresh();
@@ -4426,7 +4426,7 @@ export function installManageAgents(App, ctx = {}) {
           .then((r) => {
             if (r && r.success) showToast(inPools ? t('{name} answered — it is back in its pools', { name }) : t('{name} answered — its subscription is active again', { name }));
             else if (r && r.refused) showToast(inPools ? t('{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it', { name }) : t('{name} answered, but the reading was refused as another account’s window — it stays inactive', { name }), { type: 'error' });
-            else if (r && r.error && !r.lapsed) showToast(String(r.error), { type: 'error' }); // the ROUTE's own refusal (e.g. the refresh is Off in Settings — verify r2 ②), never a vendor's
+            else if (r && r.error && !r.lapsed) { const w = refreshAnswerWords(r, { t, name, doorWords: usageDoorWords }); showToast(w.text, w.type ? { type: w.type } : {}); }   // the ROUTE's own refusal (e.g. the refresh is Off in Settings — verify r2 ②), never a vendor's; 主开发 r8244 (3): in the page's words
             else showToast(inPools ? t('{name} still does not answer — the pool keeps skipping it', { name }) : t('{name} still does not answer — its subscription stays inactive', { name }), { type: 'error' });
             refresh();
           });

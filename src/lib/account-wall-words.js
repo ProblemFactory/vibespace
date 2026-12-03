@@ -91,11 +91,12 @@ export function outcomeText(o, { t = id, name = null, capName = null } = {}) {
 }
 
 /** The press's confirm words: one lane (`lane`) or the whole account (`lane` null) */
-export function claimConfirmWords({ t = id, name = null, lane = null, capName = null } = {}) {
+export function claimConfirmWords({ t = id, name = null, lane = null, capName = null, onDemand = true } = {}) {
   const what = lane ? laneWords(lane, { t, capName }) : t('every limit of {name}', { name: name || t('this account') });
   return {
     title: lane ? t('Did you reset {what} on Anthropic’s site?', { what }) : t('Did you reset {name} on Anthropic’s site?', { name: name || t('this account') }),
-    message: `${t('VibeSpace marks {what} as reset.', { what })} ${markTryDialogWords({ name: name || t('this account'), model: lane && String(lane).startsWith('model:') ? (capName || null) : null }, { t })}`,   // 主开发 r8808 (9): the try, said before the press
+    // 主开发 r8244 (3): a member whose reading cannot be asked on demand names no refresh as the way to confirm — a turn on it does
+    message: onDemand === false ? t('VibeSpace marks {what} as reset — unconfirmed — and, if a stopped conversation waits on this account, checks it and continues ONE now as a test. This account cannot be read on demand: the next turn of a conversation on it confirms or corrects the mark; a wrong mark ends at that turn.', { what }) : `${t('VibeSpace marks {what} as reset.', { what })} ${markTryDialogWords({ name: name || t('this account'), model: lane && String(lane).startsWith('model:') ? (capName || null) : null }, { t })}`,   // 主开发 r8808 (9): the try, said before the press
     confirmText: t('Mark as reset'),
   };
 }
@@ -122,7 +123,7 @@ const CJK_CHAR = '\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff';
 const LATIN_THEN_CJK = new RegExp(`([A-Za-z0-9])([${CJK_CHAR}])`, 'g'), CJK_THEN_LATIN = new RegExp(`([${CJK_CHAR}])([A-Za-z0-9])`, 'g');
 export function latinGaps(s) { return String(s == null ? '' : s).replace(CJK_THEN_LATIN, '$1 $2').replace(LATIN_THEN_CJK, '$1 $2'); }
 export function joinSaid(...parts) { return parts.filter(Boolean).map(String).reduce((a, b) => (!a ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), ''); }
-export function claimTestWords(test, { t = id, when = clockOf, name = null } = {}) {
+export function claimTestWords(test, { t = id, when = clockOf, name = null, onDemand = true } = {}) {
   const c = test && typeof test === 'object' ? String(test.code || '') : '';
   const n = Math.max(0, Math.floor(Number(test && test.n) || 0)), m = Math.max(0, Math.floor(Number(test && test.m) || 0));
   const cap = String((test && test.cap) || '').slice(0, 60);
@@ -137,7 +138,8 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null } = {
     case 'out': return t('A continue on this account was recorded at {at} and has not answered. If nothing has started by {until}, mark it again.', { at: when(test.at), until: when(test.until) });
     case 'checking': return t('A stopped conversation on this account is being checked now; nothing more is sent until that check answers.');
     case 'recent': return n > 1 ? t('None of the {n} stopped conversations could be tried now: each was tried in the last minutes.', { n }) : t('The stopped conversation could not be tried now: it was tried in the last minutes.');
-    case 'cap': return n > 1 ? t('{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset. Refresh reads it now.', { n, cap }) : t('The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset. Refresh reads it now.', { cap });
+    case 'cap': if (onDemand === false) return n > 1 ? t('{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset — this account cannot be read on demand: a turn of a conversation on it reads it.', { n, cap }) : t('The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset — this account cannot be read on demand: a turn of a conversation on it reads it.', { cap });   // 主开发 r8244 (3)
+      return n > 1 ? t('{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset. Refresh reads it now.', { n, cap }) : t('The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset. Refresh reads it now.', { cap });
     case 'nobody': return test.proof === true && m === 0 ? t('No stopped conversation is waiting on this account right now. The next new conversation of its pool starts on it, and with Auto-continue on, the next one that stops at a limit moves there: one turn tells whether your reset holds; if it is refused, you are told.') : m > 1 ? t('No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.', { m }) : m === 1 ? t('No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.') : t('No stopped conversation is waiting on this account right now.');
     // 主开发 r7397 (1): ONE conversation already waiting at a limit was moved here as the mark's one proof — its title only (a conversation
     // of this hub, which the press's own reader lists), never another account's name
@@ -183,13 +185,62 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null } = {
 /** 主开发 r8829 (7): NO USAGE READ FOLLOWS A MARK's PRESS, WHATEVER ITS ANSWER — the page asks the ⟳ only for a claim no press tried (the
  *  machine's own login, the release's road): a stale reading would otherwise end the mark before anything tried it. PURE → boolean */
 export function claimAnswerAsksRead(r) { return !!(r && r.refresh === true && !r.test); }
-export function claimAnsweredWords(r, { t = id, what = '', name = null, when = clockOf } = {}) {
+export function claimAnsweredWords(r, { t = id, what = '', name = null, when = clockOf, onDemand = true } = {}) {
   const disk = notOnDiskWords(r, { t });
   if (r && r.wall) { const w = wallWords(r.wall, { t, name }); return { text: latinGaps(t('Marked {what} as reset — unconfirmed. It still cannot be used now: {why}', { what, why: w.text })), type: 'error', duration: 10000, door: w.door, disk }; }
   // B-9a24 U1: the press's one test said beside the mark (a refusal or nothing sent reads as an error); no test ⇒ the release's sentence
-  const tw = r && r.test ? claimTestWords(r.test, { t, when, name }) : '';
+  const tw = r && r.test ? claimTestWords(r.test, { t, when, name, onDemand }) : '';
   if (tw) return { text: joinSaid(latinGaps(t('Marked {what} as reset — unconfirmed.', { what })), tw), type: /^(refused|not-pressed|other-limit|overage-in-use|overage-allowed|paying-unknown)$/.test(String(r.test.code)) ? 'error' : null, duration: 10000, door: null, disk };
   return { text: latinGaps(t('Marked {what} as reset — unconfirmed until its next reading', { what })), type: null, duration: 7000, door: null, disk };
+}
+
+// 主开发 r8244 (3): WHAT A REFRESH THAT READ NOTHING SAYS TO A PERSON — the refresh route (src/usage-routes.js POST /api/usage/refresh)
+// answers every refusal with a CLOSED code (and its parameters beside its English, which stays for the journal and an older page); the
+// page says each code by a sentence of its own in the page's language, never the route's words or a code word. A state that is no
+// failure — a sign-in that has no reading on demand, a new Claude Code being checked, the setting turned off — is not drawn in the error
+// colour (`type: null`); an unknown code falls to ONE plain sentence. `doorWords`: the page's own usage-door sentences (utils
+// usageDoorWords: refresh-held, refresh-no-reader). → { text, type: 'error' | null, door } | null (no refusal)
+export const REFRESH_ANSWER_CODES = Object.freeze(['human_only', 'refresh-off', 'refresh-held', 'refresh-no-reader', 'unknown-account', 'unknown-host', 'hosts-unread', 'accounts_unread', 'host-no-login', 'read-failed', 'host-unreachable', 'host-failed', 'sign-in-unknown', 'not-probed', 'relogin', 'refused-window', 'lapsed', 'not-recorded', 'account-removed', 'long-lived', 'no-token']);
+const REFRESH_NOT_A_FAILURE = new Set(['refresh-off', 'not-probed', 'long-lived', 'account-removed']);
+const REFRESH_WORDS = Object.freeze({
+  human_only: '{name} was not read: only a person’s own click reads an account’s usage.',
+  'refresh-off': '{name} was not read: reading usage on demand is off in Settings.',
+  'unknown-account': '{name} was not read: this account is no longer known here.',
+  'unknown-host': '{name} was not read: its machine is no longer known here.',
+  'hosts-unread': '{name} was not read now: VibeSpace could not read its list of machines — try again in a moment.',
+  accounts_unread: '{name} was not read now: VibeSpace could not read its list of accounts — try again in a moment.',
+  'host-no-login': '{name} was not read: it has no valid sign-in on its machine — run a conversation on it there first.',
+  'read-failed': '{name} was not read: Anthropic did not answer (busy or offline) — its last reading stays.',
+  'host-unreachable': '{name} was not read: its machine is not responding — try again when it is back.',
+  'host-failed': '{name} was not read: its machine could not read it.',
+  'sign-in-unknown': '{name} was not read: its sign-in could not be read yet — nothing was asked.',
+  'not-probed': '{name} cannot be read on demand — its usage refreshes when a conversation uses it.',
+  'not-probed:folder-token': '{name} cannot be read on demand: its sign-in is a long-lived token, and Claude Code shows no usage for it — its usage refreshes when a conversation uses it.',
+  'not-probed:cli': '{name} cannot be read on demand yet: this machine’s Claude Code is not cleared for its long-lived token — its usage refreshes when a conversation uses it.',
+  relogin: '{name} needs a new sign-in before its usage can be read.',
+  'refused-window': '{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it',
+  lapsed: '{name} still does not answer — the pool keeps skipping it',
+  'not-recorded': '{name} answered, but its reading was not kept.',
+  'account-removed': '{name} was removed while its usage was being read.',
+  'long-lived': '{name} cannot be read on demand: its folder holds a long-lived token, which is never used to read usage — its usage refreshes when a conversation uses it.',
+  'no-token': '{name} was not read: it has no valid sign-in here — run a conversation on it, then read it again.',
+  unknown: '{name} was not read now.',
+});
+export const REFRESH_WORD_KEYS = Object.freeze(Object.values(REFRESH_WORDS));
+export function refreshAnswerWords(r, { t = id, name = null, doorWords = null } = {}) {
+  if (!r || typeof r !== 'object' || !r.error) return null;
+  const who = String(name || t('this account')).slice(0, 80), code = typeof r.code === 'string' ? r.code : '';
+  // the pool's own cause, with its door (a CLI being checked rejoins by itself: no failure)
+  if (r.wall && typeof r.wall === 'object') {
+    const w = wallWords(r.wall, { t, name: who });
+    const checking = r.wall.code === 'cli-unmeasured' && r.wall.local && r.wall.local.state === 'checking';
+    return { text: w.text, type: checking ? null : 'error', door: w.door || null };
+  }
+  if ((code === 'refresh-held' || code === 'refresh-no-reader') && typeof doorWords === 'function') { const d = doorWords(code); if (d) return { text: d, type: 'error', door: null }; }
+  const el = typeof r.el === 'string' ? r.el : '';
+  const key = code === 'not-probed' ? (el === 'unprobeable:oat-folder-no-panel' ? 'not-probed:folder-token' : el === 'unprobeable:cli-unmeasured' ? 'not-probed:cli' : 'not-probed')
+    : Object.prototype.hasOwnProperty.call(REFRESH_WORDS, code) ? code : 'unknown';
+  return { text: t(REFRESH_WORDS[key], { name: who }), type: REFRESH_NOT_A_FAILURE.has(code) ? null : 'error', door: code === 'relogin' ? 'relogin' : null };
 }
 
 /** A LANE OLDER THAN ITS SIBLINGS SAYS SO ON ITSELF (L3): its reading `readAt` is more than STALE_LANE_MS older than the
