@@ -99,18 +99,20 @@ try {
     const r2 = await call('GET', `/api/channels/${A}/arch_1`);
     ok(r2.status === 200 && W.e.coldDoors.stats().inflight === 0, 'the next open is the hot road (nothing left in flight)');
     // RED: the open route without its door
-    const NODOOR = anchored(ROUTES_SRC, "router.get('/api/channels/:adapterId/:convId', needsRow, ", "router.get('/api/channels/:adapterId/:convId', ", 'the open\'s door');
+    const NODOOR = anchored(ROUTES_SRC, "router.param('convId', (req, res, next) => needsRow(req, res, next));\n", '', 'the door\'s hook');
     const callR = await serve(W.e, MC.load(ROUTES_REL, NODOOR, 'no-door'));
     const rr = await callR('GET', `/api/channels/${A}/arch_2`);
-    ok(rr.status === 404 && /No such conversation/.test((rr.body && rr.body.error) || ''), `RED (the open without its door, in a copy): a thread on disk answers «${rr.body && rr.body.error}»`);
-    // ③ the classes: 27 routes carry the door, touches and around none
-    const lines = ROUTES_SRC.split('\n').filter((l) => /^router\.(get|post|put|delete)\('\/api\/channels\/:adapterId\/:convId/.test(l));
-    const door = lines.filter((l) => l.includes("', needsRow, ")), none = lines.filter((l) => !l.includes("', needsRow, ")).map((l) => /'([^']+)'/.exec(l)[1]);
-    ok(lines.length === 29 && door.length === 27 && none.join() === '/api/channels/:adapterId/:convId/touches,/api/channels/:adapterId/:convId/around',
-      `the 29 routes classed: ${door.length} need the row (the door), ${none.length} need none (${none.map((p) => p.split('/').pop()).join(', ')})`);
-    const planted = ROUTES_SRC + "\nrouter.get('/api/channels/:adapterId/:convId/planted', (req, res) => res.end());\n";
-    const pl = planted.split('\n').filter((l) => /^router\.(get|post|put|delete)\('\/api\/channels\/:adapterId\/:convId/.test(l));
-    ok(pl.length === 30 && pl.filter((l) => !l.includes("', needsRow, ")).length === 3, 'CONTROL: a planted 30th route with no class is seen (three without the door)');
+    ok(rr.status === 404 && /No such conversation/.test((rr.body && rr.body.error) || ''), `RED (the router without the door's hook, in a copy): a thread on disk answers «${rr.body && rr.body.error}»`);
+    // ③ the classes: ONE param hook on :convId covers all 29 routes; the two that need no row pass by path (NEEDS_NO_ROW)
+    const routeRe = /^router\.(get|post|put|delete)\('(\/api\/channels\/:adapterId\/:convId[^']*)'/;
+    const paths = (src) => src.split('\n').map((l) => routeRe.exec(l)).filter(Boolean).map((m) => m[2]);
+    const noRow = ((/const NEEDS_NO_ROW = new Set\(\[([^\]]*)\]\)/.exec(ROUTES_SRC) || [])[1] || '').match(/'[^']+'/g) || [];
+    const hook = /^router\.param\('convId', \(req, res, next\) => needsRow\(req, res, next\)\);$/m.test(ROUTES_SRC);
+    const p29 = paths(ROUTES_SRC);
+    ok(hook && p29.length === 29 && noRow.join() === "'/api/channels/:adapterId/:convId/touches','/api/channels/:adapterId/:convId/around'" && noRow.every((q) => p29.includes(q.slice(1, -1))),
+      `the 29 routes classed: ONE param hook covers them (${hook}); ${p29.length - noRow.length} need the row, ${noRow.length} pass by path (touches, around)`);
+    const pl = paths(ROUTES_SRC + "\nrouter.get('/api/channels/:adapterId/:convId/planted', (req, res) => res.end());\n");
+    ok(pl.length === 30, 'CONTROL: a planted 30th route is counted (the census says 29: red until classed)');
     await call('GET', `/api/channels/${A}/arch_3/around?msg=m1`);
     ok(!W.e.store.index.has(keyOf('arch_3')), 'around of a cold key births nothing (its own law: nothing stored)');
     // MUST 3 (r8418): a SEND whose birth did not land — the door's own code and sentence, through the REAL router; nothing in the outbox
@@ -341,7 +343,8 @@ try {
       fs.mkdirSync(path.join(dir, 'channels'), { recursive: true });
       fs.writeFileSync(path.join(dir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: M, kind: 'mailx', label: M, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, identity: { ...OWN_ID }, linkedAt: T0 }] }));
       const reg = CH.createChannelRegistry(); reg.register(modOf(W));
-      const e = (engMod || require(path.join(REPO, 'src/server/channels-engine.js'))).create({ dataDir: dir, registry: reg, env: {}, now: () => T0, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], deliver: null, log: quiet, censusTimer: () => ({ cancel() {} }) });
+      let clk = T0;
+      const e = (engMod || require(path.join(REPO, 'src/server/channels-engine.js'))).create({ dataDir: dir, registry: reg, env: {}, now: () => clk, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], deliver: null, log: quiet, censusTimer: () => ({ cancel() {} }) });
       stores.push(e);
       const rec = () => e.adapterRecords().adapters.find((r) => r.id === M);
       await e.store.index.update(() => { for (const r of ROADS) Object.assign(e.store.index.entry(M, idOf(r, 'hot')), { title: `Hot ${r}`, named: true, listedAt: T0 - 1, lastAt: T0 - 5000 }); });
@@ -358,13 +361,14 @@ try {
       if (state === 'pending') { const gate = new Promise((z) => { release = z; }); cold.ready = async (...x) => { await gate; return realReady(...x); }; await cold.forgetMemory(M); }
       if (state === 'failed') { cold.ready = async () => { throw Object.assign(new Error('a read refused'), { code: 'archive-unreadable' }); }; await cold.forgetMemory(M); }
       if (state === 'unread') cold.lookupMany = async (acct, ids) => { const m = await realMany(acct, ids); for (const id of ids) if (/-cold$/.test(id)) m.delete(id); return m; };   // one line of each cold copy not read
-      const look = () => Object.fromEntries(ROADS.flatMap((r) => KINDS.map((k) => { const en = e.store.index.live()[`${M}/${idOf(r, k)}`]; const h = (e.coldDoors.stats().held.find((x) => x.id === M) || { n: 0 });
-        return [idOf(r, k), !en ? (h.n && e.coldDoors.holdsOn(rec(), r === 'listing' ? 'listing' : r === 'feed' ? 'feed' : 'changed') ? 'held' : 'none') : k === 'hot' ? 'stands' : /^Archived /.test(en.title || '') ? 'line' : 'bare']; })));
+      const look = () => { const ids = new Set(e.coldDoors.heldIds(M)); return Object.fromEntries(ROADS.flatMap((r) => KINDS.map((k) => { const id = idOf(r, k), en = e.store.index.live()[`${M}/${id}`];
+        return [id, !en ? (ids.has(id) ? 'held' : 'none') : k === 'hot' ? 'stands' : /^Archived /.test(en.title || '') ? 'line' : 'bare']; }))); };
       await e.pass(M, { force: true });
       const first = look();
       // the archive reads again (pending released; a failed or unread one read whole now) — the next pass offers every hold again
       cold.ready = realReady; cold.lookupMany = realMany; if (release) release();
       await e.coldDoors.coldReady(rec(), { retry: true });
+      clk += 3600e3;   // the account's NEXT pass: its feed due again
       await e.pass(M, { force: true });
       const second = look();
       return { first, second };
@@ -379,7 +383,7 @@ try {
     };
     // the changed road births nothing new (as today: a changed id with no row is not a birth); its cold copy is promoted
     const LAW_CHANGED = { none: ['none', 'none'], pending: ['held', 'line'], failed: ['none', 'none'], ready: ['line', 'line'], unread: ['held', 'line'] };
-    const want = (st, r, k) => (r === 'changed' && k !== 'hot' ? (k === 'cold' ? LAW_CHANGED[st] : ['none', 'none']) : LAW[st][k]);
+    const want = (st, r, k) => (r === 'changed' && k !== 'hot' ? (k === 'cold' ? LAW_CHANGED[st] : st === 'pending' ? ['held', 'none'] : ['none', 'none']) : LAW[st][k]);
     const table = async (engMod, states = STATES) => { const out = {}; await Promise.all(states.map(async (st) => { out[st] = await cellsOf(st, engMod); })); return out; };   // the states side by side
     const print = (tb) => Object.keys(tb).sort((x, y) => STATES.indexOf(x) - STATES.indexOf(y)).flatMap((st) => ROADS.flatMap((r) => KINDS.map((k) => { const id = idOf(r, k), got = [tb[st].first[id], tb[st].second[id]], w = want(st, r, k); return { st, r, k, got, want: w, eq: got[0] === w[0] && got[1] === w[1] }; })));
     const g = print(await table());

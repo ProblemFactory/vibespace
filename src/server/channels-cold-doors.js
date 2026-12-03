@@ -361,7 +361,7 @@ function create(ctx) {
 
   const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })),
     held: [...held].map(([id, m]) => ({ id, n: m.size, roads: [...new Set([...m.values()].map((h) => h.road))] })) });
-  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, stats: coldStats } };
+  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

@@ -399,10 +399,12 @@ console.log('⑧ every writer of a row\'s lastAt or kind writes it through entry
   // every assignment `<name>.lastAt =` / `<name>.kind =` in the channel files, and every `en.lastAt =` / `en.kind =` anywhere in src/;
   // each found site is a row here, by file and its line's own words: an INDEX ROW written through `store.index.entry(` (within
   // twenty lines above, the update's own entry), or a named object that is no index row
-  const CHANNEL_FILES = ['src/channel-store.js', 'src/server/channels-engine.js', 'src/server/channels-access.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js', 'src/routes/webhook.js', 'src/routes/channels.js'];
+  const CHANNEL_FILES = ['src/channel-store.js', 'src/server/channels-engine.js', 'src/server/channels-access.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js', 'src/server/channels-cold-doors.js', 'src/routes/webhook.js', 'src/routes/channels.js'];
   const INDEX_ROW = [
     ['src/routes/webhook.js', "en.kind = live.length > 1 ? 'group' : 'dm';"],   // the webhook's row: its kind by its participants (dm ↔ group)
     ['src/server/channels-engine.js', 'en.vendorId = c.vendorId; en.kind = c.kind;'],   // admitListed: a listing names the kind again
+    ['src/server/channels-cold-doors.js', 'en.vendorId = row.vendorId; en.kind = row.kind;'],   // B-f37d C3 fill: a promote's birth from its cold line, inside its caller's update
+    ['src/server/channels-cold-doors.js', 'if (row.lastAt && (!en.lastAt || row.lastAt > en.lastAt)) en.lastAt = row.lastAt;'],   // B-f37d C3 fill
     ['src/server/channels-engine.js', 'if (c.lastAt && (!en.lastAt || c.lastAt > en.lastAt)) en.lastAt = c.lastAt;'],   // admitListed
     ['src/server/channels-engine.js', "en.kind = 'dm'; en.title = null; en.bornBy = 'feed'; en.bornAt = t;"],   // feedPage: a row the feed bears
     ['src/server/channels-engine.js', 'if (b.created && (!en.lastAt || b.created > en.lastAt)) en.lastAt = b.created;'],   // feedPage

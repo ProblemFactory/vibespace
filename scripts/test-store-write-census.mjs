@@ -630,6 +630,8 @@ console.log('⑤ the channels index in two columns: a person\'s act / a decision
   const IX = [
     ['src/routes/webhook.js', 'syncRow', 1, 0, 'a webhook\'s options — the person\'s setting'],
     ['src/server/channels-auth.js', 'create > removeRecord', 1, 0, 'an account removed — its rows leave with it'],
+    ['src/server/channels-cold-doors.js', 'create > promote', 0, 1, 'B-f37d C3: a promote\'s birth — paced, then store.index.durable() AWAITED before any door answers (the gate is the key\'s landed fact)'],
+    ['src/server/channels-cold-doors.js', 'create > changedCold', 0, 1, 'B-f37d C3: the changed ids\' promotes — paced, then durable() awaited before a key is due'],
     [A, 'create > setPolicy', 1, 0, 'an account\'s access policy'], [A, 'create > request', 1, 0, 'an agent\'s reach request (its card is filed)'],
     [A, 'create > decideRequest', 1, 0, 'the person\'s decision on a reach request'], [A, 'create > fileWatchRequest', 1, 0, 'a watch request (its card is filed)'],
     [A, 'create > decideOpenWatch', 1, 0, 'the person\'s decision on a watch request (lane bl-msg B-ae13 cure: its body, the mark released around it)'], [A, 'create > holdAside', 1, 0, 'a held digest set aside (its card is filed)'],

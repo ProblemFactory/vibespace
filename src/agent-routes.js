@@ -2258,21 +2258,6 @@ app.post('/api/agent/channels/connect', (req, res) => {
   if (r && r.ok) touchChannel(id, [{ op: 'connect', adapterId: r.kind, kind: r.kind, account: r.label, icon: r.glyph }]);   // §26: the row IS the Connect card
   chanAnswer(res, r);
 });
-// B-f37d C3 (主开发 r8393 (f)): THE AGENTS' COLD RESOLVER — directly before an engine call on a conversation key: a cold thread the
-// agent may reach is born first (durable, joined by key); an agent the account cannot reach meets the uniform not-found at once (no
-// wait, no read); a refusal is named (503 with Retry-After), never a bare failure
-async function coldGate(eng, s, id, key, res, { write = false } = {}) {
-  if (!eng || !eng.coldDoors || typeof eng.coldDoors.forAgent !== 'function' || !key) return true;
-  if (typeof eng.coldDoors.quickPass === 'function' && eng.coldDoors.quickPass(key.adapterId, key.convId)) return true;   // (e): the dark road in the same turn
-  const r = await eng.coldDoors.forAgent(channelPrincipal(s, id), key.adapterId, key.convId, { write });
-  if (r && r.ok) return true;
-  // THE AGENT's FOUR CODES (the route's STATUS table, test-channels-agent-cli's census): «still being read» and «cannot be read now»
-  // (503, retry-able, the CLI's refused set), the ceiling (507) and a removal (410); the door's own code rides `why`
-  const c = (r && r.code) || 'archive-unreadable';
-  const code = ['cold-not-ready', 'archive-not-ready', 'cold-pending', 'cold-not-landed', 'row-not-landed'].includes(c) ? 'cold-pending' : (c === 'archive-over-ceiling' || c === 'cold-gone' || c === 'store-blocked' ? c : 'archive-unreadable');   // r8434 (ii)
-  chanAnswer(res, { ok: false, code, why: c, error: (r && r.error) || 'the older mail of this account cannot be read now', retryAfterSec: (r && r.retryAfterSec) || null });
-  return false;
-}
 app.get('/api/agent/channels/read', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -2321,6 +2306,21 @@ const attAnswer = (res, r) => {
   if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
   return res.status(ATT_STATUS[code] || 502).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
 };
+// B-f37d C3 (主开发 r8393 (f)): THE AGENTS' COLD RESOLVER — directly before an engine call on a conversation key: a cold thread the
+// agent may reach is born first (durable, joined by key); an agent the account cannot reach meets the uniform not-found at once (no
+// wait, no read); a refusal is named (503 with Retry-After), never a bare failure
+async function coldGate(eng, s, id, key, res, { write = false } = {}) {
+  if (!eng || !eng.coldDoors || typeof eng.coldDoors.forAgent !== 'function' || !key) return true;
+  if (typeof eng.coldDoors.quickPass === 'function' && eng.coldDoors.quickPass(key.adapterId, key.convId)) return true;   // (e): the dark road in the same turn
+  const r = await eng.coldDoors.forAgent(channelPrincipal(s, id), key.adapterId, key.convId, { write });
+  if (r && r.ok) return true;
+  // THE AGENT's FOUR CODES (the route's STATUS table, test-channels-agent-cli's census): «still being read» and «cannot be read now»
+  // (503, retry-able, the CLI's refused set), the ceiling (507) and a removal (410); the door's own code rides `why`
+  const c = (r && r.code) || 'archive-unreadable';
+  const code = ['cold-not-ready', 'archive-not-ready', 'cold-pending', 'cold-not-landed', 'row-not-landed'].includes(c) ? 'cold-pending' : (c === 'archive-over-ceiling' || c === 'cold-gone' || c === 'store-blocked' ? c : 'archive-unreadable');   // r8434 (ii)
+  chanAnswer(res, { ok: false, code, why: c, error: (r && r.error) || 'the older mail of this account cannot be read now', retryAfterSec: (r && r.retryAfterSec) || null });
+  return false;
+}
 app.get('/api/agent/channels/attachment', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
