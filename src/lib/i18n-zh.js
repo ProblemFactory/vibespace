@@ -1513,7 +1513,6 @@ export default {
   "no progress for {span}": "已 {span} 没有进展",
   "sent, being written…": "已发送，正在写入…",
   "sending again": "重新发送中",   // B-bf17 (r8047 (1) / (6)): a re-send said; a network failure in the tree's own words
-  "waiting": "等待中",   // B-bf17 (r8078 (B)): a file row of an upload not yet begun
   "the connection ended before the hub answered — the file may not have arrived; upload it again": "连接在 hub 应答前中断了——文件可能没有送到；请再上传一次",
   "this file could not be read on this device — it may have been moved or deleted since it was picked": "这个文件在本设备上无法读取——它可能在选择之后被移动或删除了",   // B-bf17 (r8059 (A)): a file this device could not read, never said as a lost connection
   "Urgency": "紧急度",
