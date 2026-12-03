@@ -583,6 +583,79 @@ console.log('P  THE USE LAW (lane vault-use-law — design q-043 D1 / D2 / D7): 
   // THE MUTANTS — each judged by the SAME leg ⇒ RED
   const Mod = require('module');
   const loadAs = (rel, src) => { const abs = path.join(REPO, rel); const m = new Mod(abs, null); m.filename = abs; m.paths = Mod._nodeModulePaths(path.dirname(abs)); m._compile(src, abs); return m.exports; };
+
+  // ── THE ONE TABLE (B-33da's find; 主开发 r8282 / r8286): every outcome word the one use writer is handed is a ROW — the value LEFT (never
+  // counted), a refusal that COUNTS, or NOT THE ACTOR's (its reason); and a use that handed the value out is never counted, whatever its
+  // word (the door's FACT «left»). RED: today's rule (every word outside a short list counted) raised the card «the vault handed nothing
+  // out» at the 20th good fill of a day
+  {
+    const BLD = require(path.join(REPO, 'src/browser-login.js')).DOOR;
+    const { dir: d8 } = world({ keys: ['.accounts-key'] });
+    let c8 = 1800000000000;
+    const e8 = mk(d8, { now: () => c8 });
+    await e8.setup(PW, {});
+    const cards8 = []; e8.onFailing((c) => cards8.push(c));
+    const fillOf = (i) => ({ outcome: i % 5 ? 'filled' : 'generated-and-filled', purpose: 'fill otp on https://a.example', actor: 'Fill lane', left: true });
+    for (let i = 0; i < 25; i++) { c8 += 30e3; e8.noteUse('login:https://a.example', { by: 'agent', door: BLD, conv: 'c-fill' }, fillOf(i)); }
+    const fillCards = cards8.length;
+    for (let i = 0; i < 20; i++) { c8 += 30e3; e8.noteUse('login:https://a.example', { by: 'agent', door: BLD, conv: 'c-fill' }, { outcome: 'not_granted', purpose: 'fill otp on https://a.example', actor: 'Fill lane' }); }
+    e8.close();
+    ok(fillCards === 0, `r8282 (3): TWENTY-FIVE GOOD FILLS of one entry by one conversation in a day (the fill's receipts: «filled» / «generated-and-filled», the value LEFT) raise NO card`, { fillCards });
+    ok(cards8.length === 1 && cards8[0].outcome === 'not_granted' && cards8[0].n === VU.FAIL_PER_DAY, `…and TWENTY REFUSALS of one kind (not_granted) still raise it: once, at the ${VU.FAIL_PER_DAY}th`, cards8.map((c) => ({ outcome: c.outcome, n: c.n })));
+    const VSRC = fs.readFileSync(path.join(REPO, 'src/vault-use.js'), 'utf8');
+    const VUt = loadAs('src/vault-use.js', editAnchor(VSRC, "const counts = (x, { left = false } = {}) => { if (left === true) return false; const r = outcomeRow(x); return r ? r.cls === C : true; };",
+      "const counts = (x) => { const o = outcomeOf(x); return !['ok', 'paced', 'busy', 'error', 'vault_not_set_up', 'ask_expired', 'ask_unfiled', 'caller_gone'].includes(o) && !o.includes('vault_locked') && !o.startsWith('refused:'); };", 'src/vault-use.js'));
+    const Ft = VUt.createFailures(); let tt = 1e12, firedT = 0, atT = 0;
+    for (let i = 0; i < 25; i++) { tt += 30e3; const o = fillOf(i); if (VUt.counts(o.outcome, { left: true })) { const r = Ft.note({ key: 'agent:c-fill', entry: 'login:https://a.example', outcome: o.outcome, at: tt }); if (r.fire) { firedT++; atT = i + 1; } } }
+    ok(firedT === 1 && atT === VU.FAIL_PER_DAY, `RED (today's rule: «filled» outside the short list, the fact «left» unread): the ${atT}th good fill of the day raises the card`, { firedT, atT });
+    // THE CENSUS — the tree's own callers of the one writer (each call's own arguments, and the words a door hands through its own table or
+    // forwarder: the run door's STATUS and its note(), the proxy logins' note(), the link road's LINK_OUTCOMES, the job's note() beside
+    // noteUses, the passkey sink's vaultUse() calls, the fill's use() calls): a site the census does not know, or a word with no row, is red
+    const SITES = Object.freeze({ 'src/routes/vault.js': 4, 'src/server/browser-logins.js': 1, 'src/server/browser-proxy-logins.js': 1, 'src/server/mounts-plugins-wiring.js': 1,
+      'src/server/vault-contents.js': 3, 'src/server/vault-engine.js': 2, 'src/server/vault-job-door.js': 1, 'src/server/vault-paste-door.js': 2, 'src/server/vault-run-door.js': 1,
+      'src/server/window-fill-engine.js': 1 });
+    const W = "'([a-z][a-z0-9_:-]*)'";
+    const codeOnly = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    const argsOf = (t, name) => {   // each call's own argument text (balanced; strings skipped)
+      const out = [], re = new RegExp(`(?<!function )\\b${name}\\(`, 'g');
+      for (const m of t.matchAll(re)) {
+        let j = m.index + m[0].length, d = 1, q = null;
+        while (j < t.length && d) { const ch = t[j]; if (q) { if (ch === '\\') { j += 2; continue; } if (ch === q) q = null; } else if (ch === "'" || ch === '"' || ch === '`') q = ch; else if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d--; j++; }
+        out.push(t.slice(m.index + m[0].length, j - 1));
+      }
+      return out;
+    };
+    const walk = (dir, out = []) => { for (const ent of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, ent.name); if (ent.isDirectory()) walk(p, out); else if (ent.name.endsWith('.js')) out.push(p); } return out; };
+    const treeTexts = {};
+    for (const p of walk(path.join(REPO, 'src'))) { const t = fs.readFileSync(p, 'utf8'); if (t.includes('noteUse(')) treeTexts[path.relative(REPO, p)] = t; }
+    const census = (VUm, extra = {}) => {
+      const texts = { ...treeTexts, ...extra };
+      const R = (rel) => texts[rel] || fs.readFileSync(path.join(REPO, rel), 'utf8');
+      const sites = {};
+      for (const [rel, t] of Object.entries(texts)) { const n = argsOf(codeOnly(t), 'noteUse').length; if (n) sites[rel] = n; }
+      const newSites = Object.keys(sites).filter((k) => sites[k] !== SITES[k]), missingSites = Object.keys(SITES).filter((k) => !sites[k]);
+      const words = new Set(['ok']);   // a call with no word is «ok» (outcomeOf)
+      const lit = (t, re) => { for (const m of String(t).matchAll(re)) for (const g of m.slice(1)) if (g) words.add(g); };
+      for (const t of Object.values(texts)) for (const a of argsOf(codeOnly(t), 'noteUse')) { lit(a, new RegExp(`outcome:\\s*${W}`, 'g')); lit(a, new RegExp(`outcome:\\s*[^,}\\n]*?\\?\\s*${W}\\s*:\\s*${W}`, 'g')); }
+      for (const a of argsOf(R('src/server/browser-logins.js'), 'use')) lit(a, new RegExp(`outcome:\\s*${W}`, 'g'));
+      const rd = R('src/server/vault-run-door.js'); lit(rd, new RegExp(`note\\(${W}`, 'g'));
+      { const i = rd.indexOf('const STATUS = Object.freeze({'); for (const m of rd.slice(i, rd.indexOf('});', i)).matchAll(/([a-z_]+)\s*:\s*\d{3}/g)) words.add(m[1]); }
+      lit(R('src/server/browser-proxy-logins.js'), new RegExp(`note\\(${W}\\)`, 'g'));
+      { const t = R('src/routes/vault.js'), i = t.indexOf('const LINK_OUTCOMES = Object.freeze({'); lit(t.slice(i, t.indexOf('});', i)), new RegExp(`:\\s*${W}`, 'g'));
+        if (t.includes("LINK_OUTCOMES[status] || 'error'")) words.add('error'); if (t.includes("code === 'human_only' ? PERSON_USES[door]")) words.add('human_only'); }
+      { const t = R('src/jobs.js'), i = t.indexOf('vj.door.noteUses('); const win = t.slice(Math.max(0, i - 200), i + 6000); lit(win, new RegExp(`note\\(${W}\\)`, 'g')); if (win.includes('note(VJ.refusedOutcome(')) words.add('refused:not_started'); }
+      for (const a of argsOf(R('src/server/browser-dialogs.js'), 'vaultUse')) lit(a, new RegExp(`outcome:\\s*${W}`, 'g'));
+      const all = [...words].sort();
+      return { sites: Object.keys(sites).length, newSites, missingSites, words: all.length, noRow: all.filter((w) => !VUm.outcomeRow(w)) };
+    };
+    const cs = census(VU);
+    ok(cs.newSites.length === 0 && cs.missingSites.length === 0 && cs.noRow.length === 0 && cs.words >= 80,
+      `r8282 (2): THE ONE TABLE's CENSUS — the tree's ${cs.sites} files that call the one writer, each site known; every one of the ${cs.words} words they can hand it a ROW (left / counts / not the actor's)`, cs);
+    const csR = census(loadAs('src/vault-use.js', editAnchor(VSRC, "  filled: [L, 'the browser fill typed the value into the page'],\n", '', 'src/vault-use.js')));
+    ok(csR.noRow.includes('filled'), 'RED (a word with no row: the table without «filled»): the census names it', csR.noRow);
+    const csS = census(VU, { 'src/server/a-new-door.js': "vault.noteUse(name, { by: 'agent', door: 'new' }, { outcome: 'something_new' });\n" });
+    ok(csS.newSites.includes('src/server/a-new-door.js') && csS.noRow.includes('something_new'), 'RED (a new caller the census does not know, its word with no row): both named', { newSites: csS.newSites, noRow: csS.noRow });
+  }
   const ES = fs.readFileSync(path.join(REPO, 'src/server/vault-engine.js'), 'utf8');
   const from = "audit('vault-use', VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant }));";   // lane vault-use-grants: + the grant that admitted it
   ok(ES.split(from).length === 2, 'the engine mutant\'s anchor is the writer\'s ONE audit call');

@@ -55,8 +55,66 @@ function addressedSecret(s) {
   if (m[1] !== 'secrets') return null;
   try { return decodeURIComponent(m[2]); } catch { return undefined; }
 }
-const UNCOUNTED = Object.freeze(['ok', 'paced', 'busy', 'error', 'vault_not_set_up',
-  'ask_expired', 'ask_unfiled', 'caller_gone']);   // lane vault-manual-and-lock: the owner's silence (60 s), the hub's For-you store, the agent's own cancel — none is the actor's failure
+/** THE ONE TABLE (主开发 r8282 / r8286): every outcome word any door hands the ONE use writer (src/server/vault-engine.js noteUse), each a
+ *  row — [class, reason]. The classes:
+ *    'left'      the value was handed out: NEVER counted (and the FACT «left» from a door is never counted, whatever its word);
+ *    'counts'    a refusal that is the actor's: the daily failure count (D7) — the card names the entry and the word;
+ *    'not_actor' not the actor's failure: the hub's own state, the vault's, the pace, a person's pending act.
+ *  A word with no row is red in test-vault-engine's census of the tree's own callers (and, should one ever ride unread, counts — today's
+ *  rule for a refusal). Two families by their shape: every «refused:<code>» (the hub's own wrapper refused the hand-over) and every word
+ *  holding «vault_locked» (the vault's state) are not the actor's. */
+const L = 'left', C = 'counts', N = 'not_actor';
+const HUB = 'the hub\'s own failure, not the actor\'s', ASKING = 'a person\'s pending act is nobody\'s failure';
+const OUTCOME_ROWS = Object.freeze({
+  // the value was handed out
+  ok: [L, 'the value was handed out'],
+  filled: [L, 'the browser fill typed the value into the page'],
+  'generated-and-filled': [L, 'the browser fill typed a value it generated into the page'],
+  ran: [L, 'the child ran with the value (the run door writes it as ok)'],
+  // not the actor's failure
+  paced: [N, 'the pace'],
+  busy: [N, 'the hub is busy'],
+  error: [N, 'the hub\'s own error'],
+  vault_not_set_up: [N, 'the vault\'s state'],
+  vault_locked: [N, 'the vault\'s state'],
+  ask_expired: [N, 'the owner\'s silence (60 s)'],
+  ask_unfiled: [N, 'the hub\'s For-you store'],
+  caller_gone: [N, 'the agent\'s own cancel'],
+  spawn_failed: [N, HUB], run_unanswered: [N, HUB], restore_failed: [N, HUB], store_held: [N, HUB], storage_blocked: [N, HUB],
+  too_many_runs: [N, HUB], run_path_unsafe: [N, HUB], tool_not_sealed: [N, HUB], git_not_on_seal: [N, HUB],
+  ask_pending: [N, ASKING], ask_changed: [N, ASKING], ask_redrawn: [N, ASKING], request_pending: [N, ASKING], request_quiet: [N, ASKING],
+  device_road_later: [N, 'the road is not there yet'],
+  // a refusal that is the actor's
+  human_only: [C, 'a bearer knocked on a person\'s door'],
+  not_granted: [C, 'the site was not granted'],
+  wrong_password: [C, 'a wrong second password'],
+  no_link: [C, 'no link for that host'],
+  failed: [C, 'the act failed with nothing handed out (a door that knows a part went out says «left»)'],
+  file_missing: [C, 'the entry\'s file is missing'], file_moved: [C, 'the entry\'s file moved'], file_damaged: [C, 'the entry\'s file is damaged'], file_unreadable: [C, 'the entry\'s file cannot be read'],
+  bad_flag: [C, 'the request'], bad_reference: [C, 'the request'], bad_env_name: [C, 'the request'], duplicate_name: [C, 'the request'],
+  no_command: [C, 'the request'], cmd_too_long: [C, 'the request'], no_reference: [C, 'the request'],
+  template_unread: [C, 'the request'], template_too_long: [C, 'the request'], template_refused: [C, 'the request'], hidden_chars: [C, 'the request'], card_too_long: [C, 'the request'],
+  env_refused: [C, 'the request'], argv_refused: [C, 'the request'],
+  tool_prints_secrets: [C, 'the tool'], tool_wraps_another: [C, 'the tool'], tool_has_its_own_door: [C, 'the tool'], tool_not_found: [C, 'the tool'], tool_required: [C, 'the tool'],
+  entry_has_its_own_door: [C, 'the entry'], entry_unknown: [C, 'the entry'], entry_not_runnable: [C, 'the entry'], entry_too_short_to_mask: [C, 'the entry'],
+  grant_expired: [C, 'the grant'], use_not_granted: [C, 'the grant'], run_not_admitted: [C, 'the grant'],
+  file_needs_file: [C, 'the request'], file_too_large_for_a_run: [C, 'the request'], job_no_use: [C, 'the request'], cwd_refused: [C, 'the request'],
+  unauthorized: [C, 'the caller'], ask_denied: [C, 'the owner said no'],
+  two_hosts: [C, 'the command'], bad_host: [C, 'the command'], url_userinfo: [C, 'the command'], command_has_hosts: [C, 'the command'],
+  standing_bad_host: [C, 'the command'], standing_bad_tool: [C, 'the command'], command_unreadable: [C, 'the command'], command_not_pinnable: [C, 'the command'],
+  purpose_required: [C, 'the request'], purpose_too_long: [C, 'the request'], scope_required: [C, 'the request'],
+  too_many_requests: [C, 'the request'], too_many_askers: [C, 'the request'], request_too_large: [C, 'the request'],
+});
+const OUTCOME_PREFIXES = Object.freeze({ 'refused:': [N, 'the hub\'s own wrapper refused the hand-over: no program got the value'] });
+/** a word's row → { word, cls, why } | null (no row) */
+function outcomeRow(x) {
+  const o = outcomeOf(x);
+  const r = Object.prototype.hasOwnProperty.call(OUTCOME_ROWS, o) ? OUTCOME_ROWS[o] : null;
+  if (r) return { word: o, cls: r[0], why: r[1] };
+  for (const [p, pr] of Object.entries(OUTCOME_PREFIXES)) if (o.startsWith(p)) return { word: o, cls: pr[0], why: pr[1] };
+  if (o.includes('vault_locked')) return { word: o, cls: N, why: 'the vault\'s state' };
+  return null;
+}
 const USES_MAX = 50;                // vibespace-vault uses: the newest lines of one conversation (lane vault-manual-and-lock)
 const clean = (s, max) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -73,9 +131,10 @@ function useOf(u, at = null) {
 }
 /** An outcome is 'ok' or a refusal's code — anything else is 'error' (a free sentence never rides as an outcome). */
 const outcomeOf = (x) => (x == null || x === true ? 'ok' : OUTCOME_RE.test(String(x)) ? String(x) : 'error');
-/** Does this outcome count toward the actor's daily failures? The vault's own state and the pace never do — nor (lane
- *  vault-job-road r2) a start whose hand-over the hub's OWN wrapper refused (`refused:<its code>`: no program got the value). */
-const counts = (x) => { const o = outcomeOf(x); return !UNCOUNTED.includes(o) && !o.includes('vault_locked') && !o.startsWith('refused:'); };
+/** Does this outcome count toward the actor's daily failures? By THE ONE TABLE's class (only 'counts' does; a word with no row counts, as
+ *  a refusal always did) — and NEVER when the door says the value LEFT (`left: true`: the fill typed it, the child ran with it, the
+ *  keys were sent), whatever the word (主开发 r8282 (1)). */
+const counts = (x, { left = false } = {}) => { if (left === true) return false; const r = outcomeRow(x); return r ? r.cls === C : true; };   // r8282 (1): a use that handed the value out is NEVER counted, whatever its word
 
 /** THE `vault-use` AUDIT LINE — the closed key set (LINE_KEYS, in that order), never a value. */
 function useLine({ at, entry, purpose, use, actor, outcome, receipt, ip, grant } = {}) {
@@ -204,4 +263,4 @@ function countsOf(text) {
   return out;
 }
 
-module.exports = { MISSING_ENTRY, UNREAD_ENTRY, addressedSecret, useOf, useLine, outcomeOf, counts, entryLabel, createFailures, usesOf, countsOf, BY, BEARERS, VAULT_ENTRY, CONTENTS_ENTRY, FAIL_PER_DAY, DAY_MS, LINE_KEYS, USES_MAX, RECEIPT_RE, GRANT_ID_RE };
+module.exports = { MISSING_ENTRY, UNREAD_ENTRY, addressedSecret, useOf, useLine, outcomeOf, counts, outcomeRow, entryLabel, createFailures, usesOf, countsOf, BY, BEARERS, VAULT_ENTRY, CONTENTS_ENTRY, FAIL_PER_DAY, DAY_MS, LINE_KEYS, USES_MAX, RECEIPT_RE, GRANT_ID_RE };

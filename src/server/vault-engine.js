@@ -900,7 +900,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     if (u.by === 'system') return { receipt: null };   // the hub's own read: its «last used» only (a line per store read would drown the file)
     const receipt = VU.RECEIPT_RE.test(String(o.receipt || '')) ? String(o.receipt) : `vr-${crypto.randomBytes(6).toString('hex')}`;
     if (VU.BEARERS.includes(u.by)) audit('vault-use', VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant }));   // lane vault-use-grants: `o.grant` = the vault-use grant that admitted it
-    if (VU.counts(outcome)) {
+    if (VU.counts(outcome, { left: o.left === true || o.used === true })) {   // r8282 (1): a use that handed the value out (the door's FACT) is never counted
       const f = failures.note({ key: `${u.by}:${u.conv || o.key || o.actor || '-'}`, actor: o.actor, by: u.by, entry: name, door: u.door, outcome, at: u.at });
       if (f.fire) runHooks(failingHooks, 'a failing actor', f.card);
     }

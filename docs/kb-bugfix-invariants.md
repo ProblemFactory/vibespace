@@ -11282,3 +11282,12 @@ Red on the product before each fix.
 - test-agentd-adopt-pins and test-agentd-adopt: no mint.
 - test-end-obeys-verdict: the rank and Resume all.
 - test-architecture section 85: the retired kind.
+
+## A USE THAT HANDED THE VALUE OUT WAS COUNTED AS THE ACTOR'S FAILURE (B-33da's find, lane bl-vault, 主开发 r8282 / r8286, 2026-12-03)
+- THE BUG (.430 and the train): src/vault-use.js counted every outcome word outside a short list as a failure, and the browser fill's receipts say «filled» or «generated-and-filled». So twenty good fills of one entry by one conversation in a day raised the card that says the vault handed nothing out: a false alarm to the owner.
+- THE LAW: a use that handed the value out is never counted, whatever its word. The door says so to the one use writer by the FACT `left: true` (the fill typed it; the window fill's keys went out, even in part), or `used: true` (the job's hand-over, a run whose child ran with the value).
+- THE ONE TABLE (`OUTCOME_ROWS`, `outcomeRow`) holds every outcome word any door hands the writer, each a row with its reason.
+  - LEFT: the value was handed out, and it is never counted.
+  - COUNTS: a refusal that is the actor's own; the card names the entry and the word, and that is worth the owner's look.
+  - NOT THE ACTOR's: the hub's own failure, the vault's state, the pace, or a person's pending act. It is never the actor's failure.
+- THE CENSUS (test-vault-engine) reads the tree's own callers of the writer: each call's arguments, and the words a door hands through its own table or forwarder. A site it does not know, or a word with no row, is red. Its legs: twenty-five fills raise no card (red: today's rule raises it at the twentieth); twenty refusals of one kind still raise it.

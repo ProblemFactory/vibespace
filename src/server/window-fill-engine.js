@@ -185,7 +185,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
       // the use, noted ONCE: a two-step code's is the owner's totp.view line (r6256 (7)); a person's use moves only the person's
       // own Vault window's «last used» (no agent road reads it: vault-use writes a line for a bearer's use alone)
       if (row.entry && row.kind !== 'code' && !(row.kind === 'login' && row.field === 'code')) {
-        try { vault.noteUse(row.entry, { by: 'human', door: 'window-fill', conv: rec.conversationKey }, { outcome: result.ok ? 'ok' : 'failed', purpose: `typed into the window «${rec.label}» by the user's press (purpose ${rec.id})` }); } catch { /* the use's own */ }
+        try { vault.noteUse(row.entry, { by: 'human', door: 'window-fill', conv: rec.conversationKey }, { outcome: result.ok ? 'ok' : 'failed', ...(!result.ok && result.partial ? { left: true } : {}), purpose: `typed into the window «${rec.label}» by the user's press (purpose ${rec.id})` }); } catch { /* the use's own */ }
       }
       return { result, shown: row.kind === 'login' && row.field === 'account' ? text : null };
     } finally { text = null; }

@@ -155,8 +155,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
 
   const rowsOf = (resource) => { const g = store(); return g ? g.rowsFor(BL.DOOR, resource) : []; };
   const blocked = (actor, origin) => { try { const host = BL.hostOf(origin); vault.blocked?.(VB.actorOf(actor), host ? VB.wait('web-login', host) : VB.wait('web-login-any')); } catch { /* */ } };   // B-627b follow 2: a kind of wait (the site's host its thing), the caller's name or none — never an English verb or «An agent»
-  const use = (name, { conv = null, actor = null, outcome = 'filled', purpose = '' } = {}) => {
-    try { return vault.noteUse(name, { by: 'agent', door: BL.DOOR, conv }, { outcome, purpose, actor }) || { receipt: null }; }
+  const use = (name, { conv = null, actor = null, outcome = 'filled', purpose = '', left = false } = {}) => {   // `left`: the value was typed into the page (主开发 r8282 (1): never counted)
+    try { return vault.noteUse(name, { by: 'agent', door: BL.DOOR, conv }, { outcome, purpose, actor, ...(left === true ? { left: true } : {}) }) || { receipt: null }; }
     catch (e) { say(`[browser-login] the use was not noted — ${e && e.message}`); return { receipt: null }; }
   };
   const purposeOf = (field, origin, profileId = null) => `fill ${field} on ${origin}${profileId ? ` (profile ${profileId})` : ''}`;
@@ -494,7 +494,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
           rev: sealedRec.rev,
           entryGen: sealedRec.entryGen,
           scrubSecrets: BL.scrubSecretsOf(sealedRec, { minBytes: 1, includePrevious: true }),
-          noteFillUse: () => use(v.name, { conv, actor, outcome: 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId) }),
+          noteFillUse: () => use(v.name, { conv, actor, outcome: 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId), left: true }),
           rollbackGenerate: () => rollbackGeneratedPending(v.name, sealedRec.rev),
         };
       }
@@ -547,7 +547,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         rev: mc.record.rev,
         entryGen: mc.record.entryGen || null,
         scrubSecrets: BL.scrubSecretsOf(mc.record, { minBytes: 1, includePrevious: true }),
-        noteFillUse: () => use(v.name, { conv, actor, outcome: 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId) }),
+        noteFillUse: () => use(v.name, { conv, actor, outcome: 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId), left: true }),
         rollbackGenerate: () => rollbackGeneratedPending(v.name, mc.record.rev),
       };
     }
@@ -605,7 +605,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         rev: null,
         entryGen: o.rec.entryGen || null,
         scrubSecrets: [...BL.scrubSecretsOf(o.rec, { minBytes: 1, includePrevious: true }), otpStr],
-        noteFillUse: () => use(v.name, { conv, actor, outcome: 'filled', purpose: purposeOf('otp', v.origin, profileId) }),
+        noteFillUse: () => use(v.name, { conv, actor, outcome: 'filled', purpose: purposeOf('otp', v.origin, profileId), left: true }),
       };
     }
 
@@ -633,7 +633,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       rev: sv.secret ? recActive.rev : null,
       entryGen: recActive.entryGen || null,
       scrubSecrets: BL.scrubSecretsOf(recActive, { minBytes: 1, includePrevious: true }),
-      noteFillUse: () => use(v.name, { conv, actor, outcome: 'filled', purpose: purposeOf(v.field, v.origin, profileId) }),
+      noteFillUse: () => use(v.name, { conv, actor, outcome: 'filled', purpose: purposeOf(v.field, v.origin, profileId), left: true }),
     };
   }
 
