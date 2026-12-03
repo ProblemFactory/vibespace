@@ -61,7 +61,12 @@ const M = mutantCopies('history-seam-heavy', REPO);
 const readable = () => fs.readFileSync(FP, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((r) => !(r.parent_tool_use_id || r.isSidechain));
 const cardsOf = (prefix, recs) => { const mm = new MessageManager(prefix); mm.convertHistory(recs); return mm.tail(mm.total); };
 const keyOf = (id) => { const t = String(id); return t.slice(t.indexOf(':') + 1); };   // the id without the minting reader's prefix
-const drawn = (m) => JSON.stringify({ role: m.role, content: (m.content || []).map((b) => ({ type: b && b.type, text: b && b.text, name: b && b.name, input: b && b.input })) });
+// what a card DRAWS, never a pairing state (E4's): a call's card whose result arrived holds a «tool_result» block in place of its «tool_call»
+// (message-manager.js, the result's merge) — read as the call it was, so a slab whose edge parts a call from its result draws the same call
+const drawn = (m) => JSON.stringify({ role: m.role, content: (m.content || []).map((b) => (b && (b.type === 'tool_call' || b.type === 'tool_result') ? { type: 'call', name: b.toolName, input: b.input } : { type: b && b.type, text: b && b.text, name: b && b.name, input: b && b.input })) });
+// a record-shape drift card is minted ONCE A CONVERSION (message-manager.js _shapeDrift): the whole draws one, every slab holding that shape its
+// own — per-conversion state, E4's (the plan check's finds 3 / 22); no side counts one (test-history-seam §12 the same)
+const notDrift = (m) => m.noticeKind !== 'unknown-fields';
 // THE LOADS (before any growth): the live window's (its rebuild carries the stamp), a history window's (its stamp kept as the hub's
 // view attach keeps it), a host conversation's (the hub's copy), the device's own (the agent's transcript service)
 const session = { backend: 'claude', claudeSessionId: SID, cwd: CWD, buffer: '' };
@@ -76,7 +81,7 @@ const devCards = await (async () => { const v = await devSvc.view({ backend: 'cl
 const stamp = session._residentStart;
 ok(!!stamp && stamp.byte > 0 && stamp.skipped > 0 && !!smV._residentStart && smV._residentStart.byte === stamp.byte, `the loads stamped their resident start inside a message (byte ${stamp && stamp.byte} of ${fs.statSync(FP).size}; ${stamp && stamp.skipped} records handed to the slab below; the live rebuild's stamp = the history window's)`, JSON.stringify(stamp));
 const WHOLE0 = readable();   // the conversion every road must make whole (the file as loaded)
-const wholeKeys = cardsOf('W', WHOLE0).map((m) => keyOf(m.id)), wholeDrawn = cardsOf('W', WHOLE0).map(drawn);
+const wholeKeys = cardsOf('W', WHOLE0).filter(notDrift).map((m) => keyOf(m.id)), wholeDrawn = cardsOf('W', WHOLE0).filter(notDrift).map(drawn);
 const RES = { live: cardsOf('hub-1', liveRecs), view: cardsOf(VIEW, viewRecs), host: cardsOf('host', hostRecs), device: devCards, oldAgent: cardsOf('host', hostRecs), older: cardsOf('hub-1', liveRecs) };   // the release's agent: a history window's resident is the hub's own copy, cut by the new rule
 
 const activeSessions = new Map([['hub-1', session], ['hub-other', other]]);
@@ -150,7 +155,7 @@ const ROADS = [['a live window (its id on every ask, the probe first)', 'live', 
 const judge = async (grown) => {
   for (const [name, key, q, b, stamped] of ROADS) {
     const W = await walk(q, b);
-    const cards = [...W.slabs.flatMap((sl) => sl.messages || []), ...RES[key]];
+    const cards = [...W.slabs.flatMap((sl) => sl.messages || []), ...RES[key]].filter(notDrift);
     const keys = cards.map((m) => keyOf(m.id)), dr = cards.map(drawn);
     if (!grown || stamped) {
       ok(!W.error && W.slabs.length > 0 && W.slabs[0].fromLine === 0 && JSON.stringify(keys) === JSON.stringify(wholeKeys) && JSON.stringify(dr) === JSON.stringify(wholeDrawn),
@@ -158,7 +163,7 @@ const judge = async (grown) => {
     } else {
       const seen = new Map(); for (const k of keys) seen.set(k, (seen.get(k) || 0) + 1);
       const lost = wholeKeys.filter((k) => !seen.has(k)), twice = [...seen].filter(([, n]) => n > 1).map(([k]) => k);
-      const resKeys = new Set(RES[key].map((m) => keyOf(m.id))), slabKeys = W.slabs.flatMap((sl) => (sl.messages || []).map((m) => keyOf(m.id)));
+      const resKeys = new Set(RES[key].filter(notDrift).map((m) => keyOf(m.id))), slabKeys = W.slabs.flatMap((sl) => (sl.messages || []).filter(notDrift).map((m) => keyOf(m.id)));
       ok(!W.error && W.slabs.length > 0 && W.slabs[0].fromLine === 0 && lost.length === 0 && twice.every((k) => resKeys.has(k) && slabKeys.includes(k)) && W.ceil && W.ceil.ceiling === 'current',
         `① GROWN — ${name} (no stamp): to line 0 NOTHING is lost (${wholeKeys.length} cards all drawn); it repeats only ${twice.length} cards of its own resident, the lines between its resident's start and the current ceiling (line ${W.ceil && W.ceil.tailStartLine}) — the release's overlap: it cannot name its start`, JSON.stringify({ lost: lost.slice(0, 5), twice: twice.length, error: W.error }));
     }
@@ -168,7 +173,7 @@ await judge(false);
 ok(oldAgent.asked.filter((m) => m === 'gapInfo' || m === 'gapSlab').length === 0, `① the release's agent was asked nothing of the gap (${oldAgent.asked.join(',') || 'none'}): an agent is never asked what its capabilities say it cannot do (主开发 r8119)`);
 { // RED: the tip 4b2e44171's hub asked the release's agent anyway — its unsnapped ceiling and unsnapped slab met the hub's cut resident
   const T = await walk('&host=box', baseT);
-  const cards = [...T.slabs.flatMap((sl) => sl.messages || []), ...RES.oldAgent];
+  const cards = [...T.slabs.flatMap((sl) => sl.messages || []), ...RES.oldAgent].filter(notDrift);
   ok(oldAgent.asked.includes('gapInfo') && cards.length < wholeKeys.length, `① RED (the tip 4b2e44171: the release's agent asked the gap): ${wholeKeys.length - cards.length} of the ${stamp.skipped} records the hub's resident handed on are in NO slab — ${cards.length} of ${wholeKeys.length} cards`);
 }
 // RED: d1c14f8f1's FIRST CEILING — the line after size − TAIL with no run rule (what an unstamped first ask answered then)
@@ -176,7 +181,7 @@ ok(oldAgent.asked.filter((m) => m === 'gapInfo' || m === 'gapSlab').length === 0
   const size = fs.statSync(FP).size, buf = fs.readFileSync(FP); let line = 0, firstAfter = null;
   for (let i = 0; i < buf.length; i++) if (i === 0 || buf[i - 1] === 10) { if (i > size - TAILB && firstAfter == null) { firstAfter = line; break; } line++; }
   const R = await walk(`&sid=${VIEW}`, base, firstAfter);
-  const cards = [...R.slabs.flatMap((sl) => sl.messages || []), ...RES.view];
+  const cards = [...R.slabs.flatMap((sl) => sl.messages || []), ...RES.view].filter(notDrift);
   ok(cards.length === wholeKeys.length - stamp.skipped, `① RED (d1c14f8f1's first ceiling, line ${firstAfter}: the line after size − TAIL, no run rule): ${wholeKeys.length - cards.length} of the ${stamp.skipped} records the resident handed on are in NO slab — ${cards.length} of ${wholeKeys.length} cards`);
 }
 write(n, n + 20, 'a'); n += 20;   // the conversation GREW after the loads (~2 MiB)
