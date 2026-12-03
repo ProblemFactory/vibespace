@@ -264,7 +264,7 @@ console.log('⑪ End link mid-command, both windows (主开发 r7319 M4): nothin
   await wb.entered.exec.p; wb.end(); openB();
   const b = await pb;
   ok(!b.ok && b.code === 'grant_ended' && b.out === undefined && wb.asked.exec.length === 1 && wb.asked.detached.length === 1, 'END LINK WHILE THE COMMAND RUNS, its lease still standing: grant_ended with NO output, the lease detached', { b, asked: wb.asked });
-  const NOSTAND = anchored(SRC, '      if (!stands()) return ended();\n', '', 'the three stand checks', { count: 3 });   // the release: the lease alone read again
+  const NOSTAND = anchored(SRC, '      if (!stands()) return ended();\n', '', 'the four stand checks', { count: 4 });   // the release: the lease alone read again (主开发 r7996: + the dialog answer's own check)
   let openR = null; const gr = new Promise((r) => { openR = r; });
   const wr = world({ attachGate: gr });
   const pr = doorOf(wr, M.load('src/server/browser-peer-door.js', NOSTAND, 'no-stand')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
