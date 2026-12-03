@@ -1765,7 +1765,10 @@ try {
   {
     console.log('③v row B-8b15: a covered press refused by name before the driver; a clear one runs; a doubt runs as today');
     for (const id of [...ch.targets.keys()].filter((x) => x !== 'T1')) { ch.targets.delete(id); for (const c of ch.wss.clients) c.send(JSON.stringify({ method: 'Target.targetDestroyed', params: { targetId: id } })); }
-    await sleep(300);
+    // r8201 (7): waited for as a FACT, never a sleep — the watch's own trusted tab for this conversation is T1
+    const oneTab = await until(() => dialogs.rememberedTabOf({ profileId: EPH, browserKey: KEY, ephemeral: true }) === 'T1', 5000, 25);
+    const sockets0 = ch.wss.clients.size; // the watch's own socket(s): every read's short session ends back at this count
+    const closedAgain = () => until(() => ch.wss.clients.size === sockets0, 3000, 25);
     const CVv = require('../src/browser-cover.js'), CRv = require('../src/server/browser-cover-read.js');
     const coverAns = (sc) => (m) => {
       const p = m.params || {};
@@ -1786,8 +1789,9 @@ try {
     ch.cover = covered; ch.coverCalls.length = 0;
     const c0 = clicks();
     let r = await runCli(['click', '#t']);
-    ok(r.code === 1 && gateOf(/\[target_covered\]/.test(r.err)) && gateOf(/The target is covered at its click point by a dialog: dismiss it or deal with it first, then press again\. Nothing was pressed\./.test(r.out)) && verdictOf(clicks() === c0) && ch.coverCalls.includes('DOM.getNodeForLocation'),
-      '③v the top page\'s own hit at the target\'s centre is a dialog ⇒ refused BY NAME before the driver runs: [target_covered], the closed sentence, the browser CLI never spawned', { code: r.code, out: r.out.slice(0, 300), err: r.err.slice(-300), clicks: clicks() - c0, reads: ch.coverCalls });
+    const closed1 = await closedAgain();
+    ok(!!oneTab && !!closed1 && r.code === 1 && gateOf(/\[target_covered\]/.test(r.err)) && gateOf(/The target is covered at its click point by a dialog: dismiss it or deal with it first, then press again\. Nothing was pressed\./.test(r.out)) && verdictOf(clicks() === c0) && ch.coverCalls.includes('DOM.getNodeForLocation'),
+      '③v the top page\'s own hit at the target\'s centre is a dialog ⇒ refused BY NAME before the driver runs: [target_covered], the closed sentence, the browser CLI never spawned; the read\'s own short session closed after it', { oneTab, closed1, code: r.code, out: r.out.slice(0, 300), err: r.err.slice(-300), clicks: clicks() - c0, reads: ch.coverCalls });
     r = await runCli(['click', '#t', '--json']);
     let j = null; try { j = JSON.parse(r.out.trim().split('\n').pop()); } catch { j = null; }
     ok(r.code === 1 && !!j && j.success === false && j.code === 'target_covered' && j.cover && j.cover.role === 'dialog' && clicks() === c0, '③v …and `--json` answers { code: target_covered, cover: { role: dialog } } (no page value)', j);
@@ -1797,12 +1801,27 @@ try {
     ch.cover = coverAns({ qsa: [5, 6], hitBid: 70, walk: { inside: false, label: false, dialog: true, pseudoOwnerInside: false, owner: true } });
     r = await runCli(['click', '.b']);
     ok(r.code === 0 && clicks() === c0 + 2 && !/target_covered/.test(r.out + r.err), '③v a doubt (a selector of two elements: the driver\'s pick is not known) ⇒ not judged, the press runs as today', { code: r.code, out: r.out.slice(0, 200) });
+    // r8201 (5) + (7): THE DRIVER's FRAME SCOPE, both ways — a `frame` verb that SUCCEEDED marks it (a press is then not judged and runs);
+    // `frame main` ends it (refused again); a FAILED `frame` verb marks nothing (refused as before)
+    ch.cover = covered;
+    setPlan({ click: { out: '✓ Done' }, frame: { out: '✓ Done' } });
+    r = await runCli(['frame', '#f']);
+    const f1 = await runCli(['click', '#t']);
+    r = await runCli(['frame', 'main']);
+    const f2 = await runCli(['click', '#t']);
+    setPlan({ click: { out: '✓ Done' }, frame: { out: '✗ Element not found: #missing', exit: 1 } });
+    r = await runCli(['frame', '#missing']);
+    const f3 = await runCli(['click', '#t']);
+    setPlan({ click: { out: '✓ Done' } });
+    const closed2 = await closedAgain();
+    ok(f1.code === 0 && !/target_covered/.test(f1.out + f1.err) && clicks() === c0 + 3 && f2.code === 1 && /\[target_covered\]/.test(f2.err) && r.code === 1 && f3.code === 1 && /\[target_covered\]/.test(f3.err) && clicks() === c0 + 3 && !!closed2,
+      '③v r8201 (5): the driver put in a frame by a `frame` verb that SUCCEEDED ⇒ a press is not judged and runs; `frame main` ends it ⇒ refused again; a FAILED `frame` verb marks nothing ⇒ refused; every read\'s session closed', { f1: f1.code, f2: f2.code, f3: f3.code, frameMissing: r.code, clicks: clicks() - c0, closed2 });
     ch.cover = covered;
     const cliSrcV = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
     const coverNeedle = "  if (coverStand && coverStand.state === 'covered') {";
     const noCover = MUT.write('data/bin/vibespace-browser', editAnchor(cliSrcV, coverNeedle, '  if (false) {', 'data/bin/vibespace-browser'), 'no-cover-door');
     r = await runCli(['click', '#t'], { cli: noCover });
-    ok(gateOf(cliSrcV.includes(coverNeedle)) && verdictOf(clicks() === c0 + 3) && !/target_covered/.test(r.out + r.err), '③v CONTROL: a CLI copy without the door hands the covered press to the driver (today\'s road: the press goes where the cover is)', { code: r.code, clicks: clicks() - c0 });
+    ok(gateOf(cliSrcV.includes(coverNeedle)) && verdictOf(clicks() === c0 + 4) && !/target_covered/.test(r.out + r.err), '③v CONTROL: a CLI copy without the door hands the covered press to the driver (today\'s road: the press goes where the cover is)', { code: r.code, clicks: clicks() - c0 });
     ch.cover = null;
   }
 } finally {

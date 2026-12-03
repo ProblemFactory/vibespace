@@ -259,6 +259,37 @@ if (built) {
   tr3.shutdown();
 }
 
+// ═══ row B-8b15 (主开发 r8201 (7)): THE STEP's COVER through the REAL recorder — a press the hub did not judge carries the hub's note
+// (its verb, ≤ 15 s, the next command only); the hub's own step of a press it refused carries «covered» and says so; a press with no
+// note carries nothing; PURE entryFor keeps the field CLOSED; the steps window says the covered words, never «failed» ═══
+console.log('— row B-8b15: the step\'s cover — the not-judged note, the refused step, the closed field, the window\'s words');
+{
+  const wc = world('cover'); const trc = mkRecorder(wc, []); trc.install();
+  wc.reg.leases.push({ profileId: P1, browserKey: KA, sessionId: 's-a' });
+  await wc.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
+  const KC = `s-a|${P1}`;
+  wc.push(KC, { type: 'cover-note', action: 'click', cover: { state: 'not_judged', why: 'scrolled', ms: 4 } });
+  action(wc, KC, 'cv1');                                                       // the driver's press the note was for
+  action(wc, KC, 'cv2');                                                       // the next press: no note left for it
+  wc.push(KC, { type: 'cover-note', action: 'click', cover: { state: 'not_judged', why: 'ancestor', ms: 2 } });
+  clock += 16 * SEC; action(wc, KC, 'cv3');                                   // a note older than 15 s is not this press's
+  wc.push(KC, { type: 'command', id: 'r-vs-cover-1', action: 'click', params: { x: 5, y: 6 }, cover: { state: 'covered', role: 'dialog', ms: 7 } });
+  clock += 10; wc.push(KC, { type: 'result', id: 'r-vs-cover-1', action: 'click', success: false, error: 'covered — not pressed' });
+  clock += 500; wc.push(KC, { type: 'frame', seq: ++seq, data: jpeg('cvha'), metadata: { deviceWidth: 800, deviceHeight: 600 } });
+  const clicksC = trc.list({ profileId: P1, limit: 100 }).filter((e) => e.action === 'click').sort((a, b) => a.at - b.at);
+  const covers = clicksC.map((e) => (e.cover ? `${e.cover.state}:${e.cover.role || e.cover.why}` : '-'));
+  ok(clicksC.length === 4 && JSON.stringify(covers) === JSON.stringify(['not_judged:scrolled', '-', '-', 'covered:dialog']) && clicksC[3].ok === false,
+    'row B-8b15: the REAL recorder — a not-judged press carries the hub\'s note (its reason), the next press none, a note older than 15 s none; the hub\'s own step of a refused press carries «covered» with its role', covers);
+  trc.shutdown();
+  const ent = (cover) => T.entryFor({ cover, id: 'tr-000000000001', at: 1, command: { action: 'click', params: {} }, result: { success: false }, position: null });
+  ok(JSON.stringify(ent({ state: 'covered', role: 'dialog', why: 'x', ms: 7.4, page: '<b>x</b>' }).cover) === JSON.stringify({ state: 'covered', role: 'dialog', why: null, ms: 7 })
+    && JSON.stringify(ent({ state: 'not_judged', why: '<script>' }).cover) === JSON.stringify({ state: 'not_judged', role: null, why: null, ms: null }) && ent({ state: 'clear', ms: 3 }).cover === undefined && ent(null).cover === undefined,
+    'row B-8b15: PURE entryFor keeps the cover CLOSED — a state, a role word, a reason word, a time; a page\'s string never passes; a clear press carries nothing');
+  const viewC = fs.readFileSync(path.join(REPO, 'src/lib/browser-trace-view.js'), 'utf8');
+  ok(viewC.includes("  if (e.cover && e.cover.state === 'covered') return t(cw);") && viewC.includes("  const note = cw ? ` · ${t(cw)}` : '';") && viewC.includes("const coveredClass = (e) => (e && e.cover && e.cover.state === 'covered' ? ' covered' : '');"),
+    'row B-8b15: the steps window says a refused press in its own words (never «failed») and a not-judged one\'s note beside its outcome; the covered row, thumbnail and mark drawn apart (pinned)');
+}
+
 // ═══ ⑤ patched-copy CONTROLS, one per rule ═══════════════════════════════════════
 console.log('— ⑤ controls: each rule\'s patched copy goes red by name');
 if (built) {

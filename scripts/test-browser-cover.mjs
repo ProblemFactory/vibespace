@@ -44,9 +44,9 @@ const SCENES = [
 const say = (v) => (v.state === 'covered' ? `covered:${v.role}` : v.state === 'not_judged' ? `not_judged:${v.why}` : v.state);
 const got = SCENES.map(([n, f, want]) => ({ n, want, got: say(CV.coverVerdict(f)) }));
 ok(got.every((x) => x.got === x.want), `① the ONE rule (r8038) over the 13 measured scenes: covered where the top page's own hit is not the target, inside it, its label or the frame holding it — the three holes included; never a refusal inside another site's frame`, got.filter((x) => x.got !== x.want));
-const DOUBTS = [[{ frameContext: true, ...base }, 'frame_context'], [{ ...base, timedOut: true }, 'bound'], [{ resolved: false }, 'unresolved'], [{ resolved: true, placed: false }, 'unplaced'], [{ resolved: true, placed: true, inView: false }, 'out_of_view'], [{ ...base, hit: null }, 'no_hit'], [{ notWatched: true }, 'not_watched'], [null, 'no_read']];
+const DOUBTS = [[{ ...base, scrolled: true }, 'scrolled'], [{ ...base, hit: { kind: 'same_frame', inside: false, ancestor: true, dialog: true } }, 'ancestor'], [{ frameContext: true, ...base }, 'frame_context'], [{ ...base, timedOut: true }, 'bound'], [{ resolved: false }, 'unresolved'], [{ resolved: true, placed: false }, 'unplaced'], [{ resolved: true, placed: true, inView: false }, 'out_of_view'], [{ ...base, hit: null }, 'no_hit'], [{ notWatched: true }, 'not_watched'], [null, 'no_read']];
 const dg = DOUBTS.map(([f, why]) => ({ why, got: say(CV.coverVerdict(f)) }));
-ok(dg.every((x) => x.got === `not_judged:${x.why}`), '① every doubt is «not judged» by its closed reason (r7995 (1): never refused on a doubt): the driver in a frame, the bound, not resolved, not placed, out of view, no hit, not watched, no read', dg);
+ok(dg.every((x) => x.got === `not_judged:${x.why}`), '① every doubt is «not judged» by its closed reason (r7995 (1): never refused on a doubt): a scrolled or zoomed top page until measured (r8201 (1)), a hit that is an ANCESTOR of the target (r8201 (2)), the driver in a frame, the bound, not resolved, not placed, out of view, no hit, not watched, no read', dg);
 ok(J(CV.PRESS_GUARDED) === J(['click', 'dblclick']) && CV.guardOf('check') === 'unmeasured' && CV.guardOf('uncheck') === 'unmeasured' && ['hover', 'focus', 'fill', 'type', 'select', 'scrollintoview', 'batch', 'open'].every((v) => CV.guardOf(v) === null),
   '① r7995 (5): the read guards click and dblclick (the measured presses); check / uncheck are said «not judged» until measured; hover, focus, fill, type, select, scrollintoview, batch press nothing here');
 { // RED: the driver's own rule — its frame walk stops at another frame, and an ancestor of the target (body::after's owner) never blocks
@@ -76,8 +76,17 @@ console.log('— ② the place of a frame\'s target in the top page (probe ⑪, 
   const scaled = CV.placeInTop({ owner: [45, 61, 245, 61, 245, 211, 45, 211], local: { x: 100, y: 100, w: 120, h: 50 }, frame: { w: 400, h: 300 } });
   const off = CV.placeInTop({ owner: q, local: { x: 390, y: 100, w: 40, h: 50 }, frame: { w: 400, h: 300 } });
   ok(p1.placed && p1.x === 205 && p1.y === 186 && !rot.placed && !scaled.placed && !off.placed, '② the owner\'s content box + the target\'s centre in its frame = (205,186) as measured; a turned frame, a frame scaled to its box, a centre outside the frame\'s view: NOT placed (not judged)', { p1, rot, scaled, off });
-  ok(J(CV.centreInView({ x: 100, y: 100, w: 120, h: 50 }, { w: 1280, h: 800 })) === J({ x: 160, y: 125 }) && CV.centreInView({ x: 100, y: 900, w: 120, h: 50 }, { w: 1280, h: 800 }) === null && CV.centreInView({ x: 1, y: 1, w: 0, h: 5 }, { w: 9, h: 9 }) === null,
-    '② a top target in view gives its centre; one below the fold or empty gives none (the driver scrolls it: not judged)');
+  ok(J(CV.centreInView({ x: 100, y: 100, w: 120, h: 50 }, { w: 1280, h: 800 })) === J({ x: 160, y: 125 }) && CV.centreInView({ x: 100, y: 900, w: 120, h: 50 }, { w: 1280, h: 800 }) === null && CV.centreInView({ x: 1, y: 1, w: 0, h: 5 }, { w: 9, h: 9 }) === null
+    && CV.centreInView({ x: 100, y: 780, w: 120, h: 50 }, { w: 1280, h: 800 }) === null && !CV.placeInTop({ owner: [45, 61, 445, 61, 445, 361, 45, 361], local: { x: 100, y: 270, w: 120, h: 50 }, frame: { w: 400, h: 300 } }).placed,
+    '② r8201 (3): a target WHOLLY in view gives its centre; one half below the fold (its centre still in view), below it, empty, or half out of its frame\'s view gives none (the driver may scroll it before it presses: not judged)');
+  const slot = { unknown: null, tid: 'T1', seq: 4 }, refs = { seq: 4, navSeq: 2 };
+  const fresh = CV.refsFresh({ slot, tabId: 'T1', refs, navSeq: 2 }), navd = CV.refsFresh({ slot, tabId: 'T1', refs, navSeq: 3 }), other = CV.refsFresh({ slot, tabId: 'T2', refs, navSeq: 2 }), older = CV.refsFresh({ slot: { ...slot, seq: 5 }, tabId: 'T1', refs, navSeq: 2 }), moved = CV.refsFresh({ slot: { ...slot, unknown: 'moved' }, tabId: 'T1', refs, navSeq: 2 });
+  const srcF = fs.readFileSync(path.join(REPO, 'src/browser-cover.js'), 'utf8');
+  const Rf = mutantCopies('browser-cover-fresh', REPO).load('src/browser-cover.js', anchored(srcF, " && (refs.navSeq ?? 0) === (navSeq || 0));", ');', 'the guard without the navigation'), 'refs-no-nav');
+  ok(fresh && !navd && !other && !older && !moved && Rf.refsFresh({ slot, tabId: 'T1', refs, navSeq: 3 }) === true,
+    '② r8201 (7): THE REF ROAD\'s GUARD — a ref is read only from the newest snapshot of THIS tab, not navigated since (another tab, an older snapshot, a tab mover, a navigation: never read). RED: the guard without its navigation check reads a navigated page\'s ref', { fresh, navd, other, older, moved });
+  const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+  ok(dsrc.includes("if (!CV.refsFresh({ slot: s, tabId: e.targetId, refs, navSeq: e.navSeq })) return out({});"), '② …and coverAt stands on that one guard (pinned)');
 }
 
 console.log('— ③ the walk over a stand-in DOM (one function, booleans only)');
@@ -100,6 +109,17 @@ console.log('— ③ the walk over a stand-in DOM (one function, booleans only)'
     '③ the walk: the target and inside it (through its own shadow root) are inside; a label is a label; a cover inside role=dialog / alertdialog (a closed root\'s, read up through its host), a <dialog>, an aria-modal ancestor is «a dialog»; any other element is «another element»', r);
   ok(pBody.pseudoOwnerInside === false && pBody.owner === true && pBody.inside === false && pOwn.pseudoOwnerInside === true, '③ a pseudo-element: its owner is the element at the point — body::after (the backdrop) is owned OUTSIDE the target; the target\'s own ::after is inside it', { pBody, pOwn });
   ok(Object.values(r).concat([pBody, pOwn]).every((x) => Object.values(x).every((v) => typeof v === 'boolean')), '③ the walk answers booleans only (never a page\'s value: r7995 (4))');
+  // r8201 (2): A WEB COMPONENT's BUTTON WHOSE WORDS ARE SLOTTED — <x-btn>«Save»</x-btn>, its shadow root holding <button><slot></slot></button>:
+  // the centre's hit is the slotted text, whose parent is the HOST (outside the button) and whose assigned slot is inside it
+  const xh = el('x-btn', dlg), xroot = { nodeType: 11, parentNode: null, host: xh }, xbtn = el('button', xroot), xslot = el('slot', xbtn);
+  const xtxt = { nodeType: 3, parentNode: xh, assignedSlot: xslot };
+  const sl = W(xbtn, xtxt), hostHit = W(xbtn, xh);
+  const vSl = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', ...sl } }), vHost = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', ...hostHit } });
+  const OLD = require('node:child_process').execFileSync('git', ['show', '168aba426:src/browser-cover.js'], { cwd: REPO, encoding: 'utf8' });
+  const oldWalk = vm.runInNewContext('(' + mutantCopies('browser-cover-old', REPO).load('src/browser-cover.js', OLD, 'the walk of 168aba426').COVER_WALK_FN + ')', { Array, String });
+  const oldSl = oldWalk.call(xbtn, xtxt, 5, 5, false);
+  ok(sl.inside === true && vSl.state === 'clear' && hostHit.ancestor === true && vHost.state === 'not_judged' && vHost.why === 'ancestor' && oldSl.inside === false && oldSl.dialog === true,
+    `③ r8201 (2): a component's button whose words are SLOTTED — the walk climbs the flat tree (the text's slot is inside the button): clear; a hit on the host (an ancestor of the button) is a doubt, never a cover. RED: the walk of 168aba426 read the slotted text as outside the button, inside the site's dialog (covered by «a dialog»: an ordinary press refused)`, { sl, vSl, hostHit, vHost, oldSl });
 }
 
 console.log('— ④ THE READ over a CDP stand-in in the scenes\' shapes (reads only; bounded)');
@@ -158,6 +178,28 @@ ok(rr.every((x) => x.stray.length === 0), '④ r7995 (3): THE READ ONLY READS �
   const facts = await CR.readCover({ send: S.send, attach: S.attach, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: t0 + 60 });
   const v = CV.coverVerdict(facts);
   ok(v.state === 'not_judged' && v.why === 'bound' && Date.now() - t0 < 1000, `④ a read past its bound is «not judged» (bound) and stops asking (${Date.now() - t0} ms)`, { facts, v });
+}
+
+{ // r8201 (1): a top page SCROLLED (or zoomed) ⇒ not judged, and the hit is never asked
+  const S = standIn({ rect: topRect, hit: { backendNodeId: 70, frameId: TOP } });
+  const send = async (m, p) => (m === 'Page.getLayoutMetrics' ? { result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 300 }, cssVisualViewport: { scale: 1, zoom: 1 } } } : S.send(m, p));
+  const v1 = CV.coverVerdict(await CR.readCover({ send, attach: S.attach, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: Date.now() + 5000 }));
+  const send2 = async (m, p) => (m === 'Page.getLayoutMetrics' ? { result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1.5 } } } : S.send(m, p));
+  const v2 = CV.coverVerdict(await CR.readCover({ send: send2, attach: S.attach, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: Date.now() + 5000 }));
+  ok(v1.state === 'not_judged' && v1.why === 'scrolled' && v2.state === 'not_judged' && v2.why === 'scrolled' && !S.calls.some((c) => c.m === 'DOM.getNodeForLocation'), '④ r8201 (1): a top page scrolled down, or zoomed, is not judged — the hit is never asked until the box has measured which coordinates the call takes', { v1, v2 });
+}
+{ // r8201 (4): ONE isolated world a page — two reads over one page's kept worlds make one; (7): the session closed on EVERY way out
+  const kept = new Map(); const worlds = { get: (f) => kept.get(f) || null, set: (f, id) => kept.set(f, id) };
+  const S = standIn({ rect: topRect, hit: { backendNodeId: 50, frameId: TOP }, walk: { inside: true, label: false, dialog: false, pseudoOwnerInside: false, owner: true } });
+  let closed = 0; const close = async () => { closed++; };
+  await CR.readCover({ send: S.send, attach: S.attach, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: Date.now() + 5000, worlds, close });
+  await CR.readCover({ send: S.send, attach: S.attach, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: Date.now() + 5000, worlds, close });
+  const made = S.calls.filter((c) => c.m === 'Page.createIsolatedWorld').length;
+  const ways = [];
+  await CR.readCover({ send: S.send, topFrameId: TOP, selector: '.x', deadline: Date.now() + 5000, close: async () => ways.push('early: a selector of two') }).catch(() => ways.push('threw'));
+  await CR.readCover({ send: async () => { throw new Error('the socket dropped'); }, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: Date.now() + 5000, close: async () => ways.push('a throw') }).catch(() => ways.push('threw'));
+  await CR.readCover({ send: S.send, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: 0, close: async () => ways.push('past the bound') }).catch(() => ways.push('threw'));
+  ok(made === 1 && closed === 2 && J(ways) === J(['early: a selector of two', 'a throw', 'past the bound']), `④ r8201 (4) + (7): two presses on one page make ONE isolated world (${made}); the read's session is closed on every way out — a read that judged, an early answer, a throw, the bound`, { made, closed, ways });
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

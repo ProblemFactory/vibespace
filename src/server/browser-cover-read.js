@@ -11,6 +11,9 @@
  *   entry                 — a resolved snapshot ref ({ backendNodeId, frameId, inFrame, frameTargetId, parentFrameId }), or
  *   selector              — a CSS selector, judged in the TOP document only and only when it matches exactly one element
  *   deadline              — the absolute time past which the read stops (then «not judged», its bound)
+ *   worlds                — { get(frameId), set(frameId, contextId) }: the isolated world made ONCE a page (r8201 (4)), kept by the
+ *                           watch by the tab and its navigation count
+ *   close                 — the session's own close, called on EVERY way out (r8201 (7))
  * → facts for coverVerdict (never a page's value: booleans, the frame kind, the hit's kind)
  */
 const CV = require('../browser-cover.js');
@@ -18,7 +21,7 @@ const CV = require('../browser-cover.js');
 const RECT_FN = 'function () { const r = this.getBoundingClientRect(); const v = (this.ownerDocument && this.ownerDocument.defaultView) || window; return { x: r.x, y: r.y, w: r.width, h: r.height, vw: v.innerWidth, vh: v.innerHeight }; }';
 const WORLD = 'vibespace-cover';
 
-async function readCover({ send, attach = null, topFrameId = '', entry = null, selector = null, deadline = Infinity, now = Date.now } = {}) {
+async function readCover({ send, attach = null, topFrameId = '', entry = null, selector = null, deadline = Infinity, now = Date.now, worlds = null, close = null } = {}) {
   const facts = { resolved: false, placed: false, inView: false, targetFrame: null, hit: null };
   const late = () => now() > deadline;
   const ok = (r) => r && !r.timeout && !r.error && r.result ? r.result : null;
@@ -26,6 +29,12 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
   let frameSend = send, fsess = null;
   try {
     try { await send('DOM.enable', {}); } catch { /* optional */ }
+    // 0. r8201 (1): THE TOP PAGE SCROLLED OR ZOOMED — not judged until the box measures which coordinates the node-at-a-location
+    //    call takes (test-browser-x-picture ⑩'s scrolled scenes); the layout metrics say the page's own scroll and scale
+    const lm0 = ok(await send('Page.getLayoutMetrics', {}));
+    const lv0 = lm0 && (lm0.cssLayoutViewport || lm0.layoutViewport), vv0 = lm0 && (lm0.cssVisualViewport || lm0.visualViewport);
+    if (!lv0) return facts;
+    if (Number(lv0.pageX) || Number(lv0.pageY) || (vv0 && ((vv0.scale != null && Number(vv0.scale) !== 1) || (vv0.zoom != null && Number(vv0.zoom) !== 1) || Number(vv0.offsetX) || Number(vv0.offsetY)))) return { ...facts, scrolled: true };
     // 1. THE TARGET and the frame it stands in
     let bid = null, fid = top, kind = 'top';
     if (entry && Number.isInteger(Number(entry.backendNodeId)) && Number(entry.backendNodeId) > 0) {
@@ -46,9 +55,24 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
     facts.resolved = true; facts.targetFrame = kind;
     // 2. THE TARGET's frame session (a frame in a process of its own: attached flat, released by the session's close)
     if (kind === 'oop') { fsess = attach ? await attach(fid) : null; if (!fsess || !fsess.send) return facts; frameSend = fsess.send; try { await frameSend('DOM.enable', {}); } catch { /* optional */ } }
-    const world = async (s, frameId) => { const w = ok(await s('Page.createIsolatedWorld', { frameId, worldName: WORLD, grantUniveralAccess: false })); return w && Number(w.executionContextId) > 0 ? Number(w.executionContextId) : null; };
-    const tctx = await world(frameSend, fid);
-    const tobj = tctx ? ok(await frameSend('DOM.resolveNode', { backendNodeId: bid, executionContextId: tctx })) : null;
+    // r8201 (4): ONE isolated world a page — a kept one is used when it still answers, else one is made and kept
+    const world = async (s, frameId, fresh = false) => {
+      const kept = !fresh && worlds && typeof worlds.get === 'function' ? worlds.get(frameId) : null;
+      if (kept) return kept;
+      const w = ok(await s('Page.createIsolatedWorld', { frameId, worldName: WORLD, grantUniveralAccess: false }));
+      const id = w && Number(w.executionContextId) > 0 ? Number(w.executionContextId) : null;
+      if (id && worlds && typeof worlds.set === 'function') worlds.set(frameId, id);
+      return id;
+    };
+    const resolveIn = async (s, frameId, backendNodeId) => {
+      let c = await world(s, frameId);
+      let o = c ? ok(await s('DOM.resolveNode', { backendNodeId, executionContextId: c })) : null;
+      if (!(o && o.object && o.object.objectId) && worlds && worlds.get && worlds.get(frameId)) { c = await world(s, frameId, true); o = c ? ok(await s('DOM.resolveNode', { backendNodeId, executionContextId: c })) : null; } // a kept world gone: made again once
+      return { ctx: c, objectId: o && o.object && o.object.objectId ? o.object.objectId : null };
+    };
+    const tr = await resolveIn(frameSend, fid, bid);
+    const tctx = tr.ctx;
+    const tobj = tr.objectId ? { object: { objectId: tr.objectId } } : null;
     const toid = tobj && tobj.object && tobj.object.objectId;
     if (!toid || late()) return { ...facts, timedOut: late() };
     const rr = ok(await frameSend('Runtime.callFunctionOn', { objectId: toid, functionDeclaration: RECT_FN, returnByValue: true }));
@@ -65,11 +89,9 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
       const bm = ownerBid ? ok(await send('DOM.getBoxModel', { backendNodeId: ownerBid })) : null;
       const q = bm && bm.model && Array.isArray(bm.model.content) ? bm.model.content : null;
       const pl = CV.placeInTop({ owner: q, local: rect, frame: { w: rect.vw, h: rect.vh } });
-      if (!pl.placed) return facts; // a transform, a frame of another size than its box, the centre outside the frame: not placed
+      if (!pl.placed) return facts; // a transform, a frame of another size than its box, not wholly in the frame's view: not placed
       facts.placed = true; origin = { x: Number(q[0]), y: Number(q[1]) };
-      const lm = ok(await send('Page.getLayoutMetrics', {}));
-      const vp = lm && (lm.cssLayoutViewport || lm.layoutViewport);
-      if (!vp || !(pl.x >= 0 && pl.y >= 0 && pl.x < Number(vp.clientWidth) && pl.y < Number(vp.clientHeight))) return facts;
+      if (!CV.centreInView(pl.rect, { w: Number(lv0.clientWidth), h: Number(lv0.clientHeight) })) return facts; // r8201 (3): wholly in the top's view
       P = { x: pl.x, y: pl.y };
     }
     facts.inView = true;
@@ -83,9 +105,8 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
     const roleOf = async () => {
       const dn = ok(await send('DOM.describeNode', { backendNodeId: hb }));
       if (dn && dn.node && dn.node.pseudoType) return false;
-      const c = await world(send, hf);
-      const ho = c ? ok(await send('DOM.resolveNode', { backendNodeId: hb, executionContextId: c })) : null;
-      const oid = ho && ho.object && ho.object.objectId;
+      const ho = await resolveIn(send, hf, hb);
+      const oid = ho.objectId;
       if (!oid) return false;
       const w = ok(await send('Runtime.callFunctionOn', { objectId: oid, functionDeclaration: CV.COVER_WALK_FN, arguments: [{ objectId: oid }, { value: 0 }, { value: 0 }, { value: false }], returnByValue: true }));
       return !!(w && w.result && w.result.value && w.result.value.dialog === true);
@@ -100,7 +121,7 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
     const pseudo = !!(dn && dn.node && dn.node.pseudoType);
     let hitArg = { value: null };
     if (!pseudo) {
-      const ho = ok(await send('DOM.resolveNode', { backendNodeId: hb, executionContextId: tctx }));
+      const ho = tctx ? ok(await send('DOM.resolveNode', { backendNodeId: hb, executionContextId: tctx })) : null;
       const oid = ho && ho.object && ho.object.objectId;
       if (!oid) return facts;
       hitArg = { objectId: oid };
@@ -109,10 +130,12 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
     const wr = ok(await send('Runtime.callFunctionOn', { objectId: toid, functionDeclaration: CV.COVER_WALK_FN, arguments: [hitArg, { value: lx }, { value: ly }, { value: pseudo }], returnByValue: true }));
     const v = wr && wr.result && wr.result.value && typeof wr.result.value === 'object' ? wr.result.value : null;
     if (!v || (pseudo && v.owner !== true)) return facts;
-    facts.hit = { kind: 'same_frame', inside: v.inside === true, label: v.label === true, pseudo, pseudoOwnerInside: v.pseudoOwnerInside === true, dialog: v.dialog === true };
+    facts.hit = { kind: 'same_frame', inside: v.inside === true, label: v.label === true, pseudo, pseudoOwnerInside: v.pseudoOwnerInside === true, dialog: v.dialog === true, ancestor: v.ancestor === true };
     return facts;
   } catch {
     return facts;
+  } finally {
+    if (typeof close === 'function') { try { await close(); } catch { /* best effort */ } } // r8201 (7): the session closed on every way out
   }
 }
 

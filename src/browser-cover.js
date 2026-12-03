@@ -33,7 +33,7 @@ function guardOf(verb) {
 }
 
 const COVER_ROLES = Object.freeze(['dialog', 'element']);
-const NOT_JUDGED_WHYS = Object.freeze(['no_read', 'unmeasured_verb', 'frame_context', 'bound', 'unresolved', 'unplaced', 'out_of_view', 'no_hit', 'other_site_frame', 'not_watched']);
+const NOT_JUDGED_WHYS = Object.freeze(['no_read', 'unmeasured_verb', 'frame_context', 'bound', 'unresolved', 'unplaced', 'out_of_view', 'no_hit', 'other_site_frame', 'not_watched', 'scrolled', 'ancestor']);
 const STATES = Object.freeze(['clear', 'covered', 'not_judged']);
 
 /** THE VERDICT from the read's facts. `facts`:
@@ -47,6 +47,9 @@ function coverVerdict(facts) {
   if (f.notWatched) return nj('not_watched');
   if (f.frameContext) return nj('frame_context');
   if (f.timedOut) return nj('bound');
+  // r8201 (1): a top page scrolled or zoomed — whether the browser's node-at-a-location call takes the viewport's or the document's
+  // coordinates is MEASURED on the box (test-browser-x-picture ⑩'s scrolled scenes) before it is stood on; until then not judged
+  if (f.scrolled) return nj('scrolled');
   if (f.resolved !== true) return nj('unresolved');
   if (f.placed !== true) return nj('unplaced');
   if (f.inView !== true) return nj('out_of_view');
@@ -58,16 +61,20 @@ function coverVerdict(facts) {
   if (h.kind !== 'same_frame') return nj('no_hit');
   if (h.pseudo === true) return h.pseudoOwnerInside === true ? { state: 'clear', role: null, why: null } : covered();
   if (h.inside === true || h.label === true) return { state: 'clear', role: null, why: null };
+  // r8201 (2): a hit that is an ANCESTOR of the target in the flat tree (a component's host, the target's own container) is a doubt,
+  // never a cover — the press may well land inside
+  if (h.ancestor === true) return nj('ancestor');
   return covered();
 }
 
 /** THE WALK, run ONCE in the watch's own isolated world of the hit's frame (r7995 (3): it reads only — no scroll, no focus, nothing
- *  the page can see). `this` = the target; `hit` = the hit node (null for a pseudo-element: its owner is the element at the point).
+ *  the page can see). `this` = the target; `hit` = the hit node (null for a pseudo-element: its owner is the element at the point). It climbs the FLAT tree (r8201 (2)): a slotted
+ *  node climbs to the slot it is assigned to (a component's button whose words are slotted text), else its parent, else a shadow root's host.
  *  → { inside, label, dialog, pseudoOwnerInside } — booleans only, never a value of the page (r7995 (4)). */
 const COVER_WALK_FN = [
   'function (hit, px, py, pseudo) {',
   '  const t = this;',
-  '  const up = (n) => (n ? (n.parentNode ? n.parentNode : (n.nodeType === 11 && n.host ? n.host : null)) : null);',
+  '  const up = (n) => (n ? (n.assignedSlot ? n.assignedSlot : n.parentNode ? n.parentNode : (n.nodeType === 11 && n.host ? n.host : null)) : null);',
   '  const within = (a, n) => { for (let x = n, i = 0; x && i < 4096; x = up(x), i++) if (x === a) return true; return false; };',
   '  let h = hit;',
   '  if (pseudo) { try { h = (t.ownerDocument || document).elementFromPoint(px, py); } catch (e) { h = null; } }',
@@ -80,7 +87,8 @@ const COVER_WALK_FN = [
   "    const ln = String(x.localName || '').toLowerCase(), r = String(x.getAttribute('role') || '').toLowerCase(), m = String(x.getAttribute('aria-modal') || '').toLowerCase();",
   "    if (ln === 'dialog' || r === 'dialog' || r === 'alertdialog' || m === 'true') { dialog = true; break; }",
   '  }',
-  '  return { inside: pseudo ? false : inside, label: pseudo ? false : label, dialog, pseudoOwnerInside: pseudo ? inside : false, owner: !!h };',
+  '  const ancestor = !!h && !inside && within(h, t);',
+  '  return { inside: pseudo ? false : inside, label: pseudo ? false : label, dialog, pseudoOwnerInside: pseudo ? inside : false, owner: !!h, ancestor: pseudo ? false : ancestor };',
   '}',
 ].join('\n');
 
@@ -96,16 +104,17 @@ function placeInTop({ owner = null, local = null, frame = null } = {}) {
   const upright = q[1] === q[3] && q[2] === q[4] && q[5] === q[7] && q[0] === q[6];
   const w = q[2] - q[0], h = q[5] - q[1];
   if (!upright || Math.abs(w - fr.w) > 1 || Math.abs(h - fr.h) > 1) return { placed: false };
+  if (!(l.x >= 0 && l.y >= 0 && l.x + l.w <= fr.w && l.y + l.h <= fr.h)) return { placed: false }; // r8201 (3): wholly in the frame's view
   const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
-  if (!(cx >= 0 && cy >= 0 && cx < fr.w && cy < fr.h)) return { placed: false };
-  return { placed: true, x: Math.round(q[0] + cx), y: Math.round(q[1] + cy) };
+  return { placed: true, x: Math.round(q[0] + cx), y: Math.round(q[1] + cy), rect: { x: q[0] + l.x, y: q[1] + l.y, w: l.w, h: l.h } };
 }
-/** IN VIEW: a non-empty rect whose centre lies inside the viewport (the driver scrolls a target out of view: not judged) */
+/** IN VIEW, WHOLLY (r8201 (3)): a non-empty rect lying wholly inside the viewport → its centre; else null (the driver may scroll a
+ *  target not wholly in view before it presses, after the hub's look: not judged) */
 function centreInView(rect, view) {
   const r = rect && rect.w > 0 && rect.h > 0 ? rect : null, v = view && view.w > 0 && view.h > 0 ? view : null;
   if (!r || !v) return null;
-  const x = Math.round(r.x + r.w / 2), y = Math.round(r.y + r.h / 2);
-  return x >= 0 && y >= 0 && x < v.w && y < v.h ? { x, y } : null;
+  if (!(r.x >= 0 && r.y >= 0 && r.x + r.w <= v.w && r.y + r.h <= v.h)) return null;
+  return { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) };
 }
 
 // THE WORDS — closed: the cover's role only, never a site's name, a class word, a page's text or an address (r7995 (4)). The
@@ -134,8 +143,14 @@ function coverRecord(v, ms) {
   return { state: c.state, role: c.state === 'covered' ? (c.role === 'dialog' ? 'dialog' : 'element') : null, why: c.state === 'not_judged' && NOT_JUDGED_WHYS.includes(c.why) ? c.why : null, ms: Number.isFinite(Number(ms)) ? Math.max(0, Math.round(Number(ms))) : null };
 }
 
+/** THE REF ROAD's FRESHNESS (r8201 (7)): a ref is read only from the conversation's NEWEST snapshot, of THIS tab, not navigated since
+ *  — the slot (`{ unknown, tid, seq }`) names this tab and the tab's refs are that snapshot's, taken at its present navigation */
+function refsFresh({ slot = null, tabId = '', refs = null, navSeq = 0 } = {}) {
+  return !!(slot && !slot.unknown && slot.tid && slot.tid === tabId && refs && refs.seq === slot.seq && (refs.navSeq ?? 0) === (navSeq || 0));
+}
+
 module.exports = {
   PRESS_GUARDED, PRESS_UNMEASURED, guardOf, COVER_ROLES, NOT_JUDGED_WHYS, STATES,
-  coverVerdict, COVER_WALK_FN, placeInTop, centreInView,
+  coverVerdict, COVER_WALK_FN, placeInTop, centreInView, refsFresh,
   COVER_WORD, coverText, STEP_WORDS, stepWord, coverRecord,
 };

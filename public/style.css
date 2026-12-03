@@ -8709,8 +8709,8 @@ label.chan-cap-row { cursor: default; }
 .browser-trace-overlay.dot { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: 0 0 0 2px var(--bg); }
 .browser-trace-overlay.rect { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 2px; }
 /* row B-8b15 (主开发 r8038): a press refused as COVERED — its target's place drawn apart from a press that landed (dashed, the warning colour), its row and thumbnail marked the same */
-.browser-trace-overlay.covered { border-style: dashed; border-color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
-.browser-trace-thumb.covered { border-color: var(--warning); border-style: dashed; }
+.browser-trace-overlay.covered { border-style: dashed; border-color: var(--warning, #c98a00); background: color-mix(in srgb, var(--warning, #c98a00) 14%, transparent); }
+.browser-trace-thumb.covered { border-color: var(--warning, #c98a00); border-style: dashed; }
 .browser-trace-row.covered .browser-trace-row-status, .browser-live-trace-row.covered { color: var(--warn-text); }
 .browser-trace-dialog-meta { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 12px; }
 .browser-trace-dialog-row { display: flex; gap: 8px; }

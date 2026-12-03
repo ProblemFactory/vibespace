@@ -1059,7 +1059,7 @@ async function runPage(c) {
     else console.log(text);
     for (const h of head) console.error(h);
     console.error('[target_covered]');
-    await call('POST', '/api/agent/browser/audit', { profile: dlg.profileId, verb: words0[0] || null, ok: false, cover: { state: 'covered', role, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null }, target: String(words0[1] || '').slice(0, 200), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}) }, { soft: true }).catch(() => null);
+    await call('POST', '/api/agent/browser/audit', { profile: dlg.profileId, verb: words0[0] || null, ok: false, cover: { state: 'covered', role, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null }, target: String((Array.isArray(rest) ? rest[1] : words0[1]) || '').slice(0, 200), /* the word the hub judged (its argv) */ ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}) }, { soft: true }).catch(() => null);
     process.exit(1);
   }
   // lane browser-x-in-window (B2): CHROME'S OWN DIALOG stands on your browser window — its sign-in sheet, or a dialog window of

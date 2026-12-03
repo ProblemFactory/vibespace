@@ -2160,6 +2160,8 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     { const v0 = String(req.body?.verb || '');
       const moves = v0 === 'tab' ? (Array.isArray(req.body?.tabArgv) ? tabArgvMoves(req.body.tabArgv) : typeof req.body?.tabVerb === 'string' ? tabArgvMoves(['tab', ...(req.body.tabVerb ? [req.body.tabVerb] : [])]) : true) : (v0 === 'batch' && req.body?.tabVerb === 'batch');
       if (moves && ctx.dialogs && typeof ctx.dialogs.moveTab === 'function') { try { ctx.dialogs.moveTab('tab-verb', { browserKey: f.browserKey }); } catch { /* optional */ } } }
+    // row B-8b15 (r8201 (5)): the driver's `frame <x>` scope is marked only when that verb SUCCEEDED (its end, here)
+    if (profileId && String(req.body?.verb || '') === 'frame' && ctx.dialogs && typeof ctx.dialogs.noteFrameVerbEnd === 'function') { try { const tF = dialogTargetFor(k, f, profileId); if (tF.ok) ctx.dialogs.noteFrameVerbEnd(tF, req.body?.ok === true); } catch { /* optional */ } }
     // row B-8b15 (主开发 r8038): a press the CLI REFUSED as covered (nothing ran) — its step is written by the hub (the taps only)
     if (profileId && req.body?.cover && typeof req.body.cover === 'object' && req.body.cover.state === 'covered') {
       try { const tC = dialogTargetFor(k, f, profileId); if (tC.ok) ctx.traceCoverAct?.({ sessionId: f.sessionId, profileId: tC.ephemeral ? null : tC.profileId, verb: String(req.body?.verb || ''), target: typeof req.body?.target === 'string' ? req.body.target.slice(0, 200) : '', cover: req.body.cover }); } catch { /* optional */ }
