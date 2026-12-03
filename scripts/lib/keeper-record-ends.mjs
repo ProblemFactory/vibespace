@@ -286,7 +286,7 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
   const o = optsOf(opts), rs = runRoots(roots, o);
   if (!bin) { held.leave(`${what}: no driver binary to ask — its daemon, if any, is left`); return null; }
   const run = opts.run || ((b, args, x) => spawnSync(b, args, x));   // the leg's seam: a stand-in answer, in-process
-  const r = run(bin, ['session', 'info', '--json'], { env: { ...env, AGENT_BROWSER_JSON: '1' }, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] });
+  const r = run(bin, ['session', 'info', '--json'], { env: { ...driverEnv(env, { roots: rs }), AGENT_BROWSER_JSON: '1' }, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] });   // 主开发 r8722: the one scrub
   let d = null; try { d = JSON.parse(String(r.stdout || '').trim().split('\n').pop()).data; } catch { d = null; }
   if (r.error || !d || typeof d !== 'object') { held.leave(`${what}: the driver did not answer (${(r.error && (r.error.code || r.error.message)) || `exit ${r.status}`}) — its daemon, if any, is left`); return null; }
   if (!d.active || !(Number(d.pid) > 1)) return null;   // no daemon: the ask started none
@@ -304,7 +304,8 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
  *  stands, never about a session it has no socket of. The sockets are read again after the asks; a socket that appeared during them,
  *  and a session that answered «none», are asked once more and held, so whatever the end's own asks bore is held and ends with the
  *  rest. Each ask is bounded (timeoutMs, 3 s: inside the end's budget). The caller reads its verdict after this, its last ask.
- *  `isSocket` and `run` are the legs' seams. → { sockets, asked, again } */
+ *  `fresh` names each session whose daemon it held that the held set did not hold before it (主开发 r8700: the end says it).
+ *  `isSocket` and `run` are the legs' seams. → { sockets, asked, again, fresh: [{ session, pid }] } */
 export function holdSocketDaemons(held, { bin, env = {}, roots, timeoutMs = 3000, depth = 6, isSocket = (e) => e.isSocket(), ...opts } = {}) {
   const o = optsOf(opts), rs = runRoots(roots, o);
   const scan = () => {
@@ -327,12 +328,13 @@ export function holdSocketDaemons(held, { bin, env = {}, roots, timeoutMs = 3000
     for (const r of rs) walk(r, depth);
     return out;
   };
-  const ask = (x) => askDriverDaemon(held, { ...opts, bin, env: { ...env, AGENT_BROWSER_SOCKET_DIR: x.socketDir, AGENT_BROWSER_NAMESPACE: x.ns, AGENT_BROWSER_SESSION: x.session }, roots: rs, timeoutMs, what: `the session ${x.ns}/${x.session} whose own socket stands under the run` });
+  const had = new Set(held.ids.keys()), fresh = [];
+  const ask = (x) => { const id = askDriverDaemon(held, { ...opts, bin, env: { ...env, AGENT_BROWSER_SOCKET_DIR: x.socketDir, AGENT_BROWSER_NAMESPACE: x.ns, AGENT_BROWSER_SESSION: x.session }, roots: rs, timeoutMs, what: `the session ${x.ns}/${x.session} whose own socket stands under the run` }); if (id && !had.has(Number(id.pid)) && !fresh.some((y) => y.pid === Number(id.pid))) fresh.push({ session: `${x.ns}/${x.session}`, pid: Number(id.pid) }); return id; };
   const first = scan(), none = [];
   for (const [k, x] of first) if (!ask(x)) none.push(k);
   const second = scan(), again = [...new Set([...none, ...[...second.keys()].filter((k) => !first.has(k))])].filter((k) => second.has(k));
   for (const k of again) ask(second.get(k));
-  return { sockets: first.size, asked: first.size + again.length, again: again.length };
+  return { sockets: first.size, asked: first.size + again.length, again: again.length, fresh };
 }
 
 /** END WHAT IS HELD, by identity: SIGTERM (a daemon or a display part with its group), a bounded synchronous grace inside the road's
@@ -363,6 +365,18 @@ export function endHeld(held, { graceMs = 1500, same = (id) => sameIn(held.proc 
  *  its displays, its runtime and temp folders (the siblings' hand-written scrub, ONE line here). → a copy of `env` without them */
 export const SESSION_NAMES = Object.freeze(['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR']);
 export function withoutSession(env = {}) { const o = { ...env }; for (const k of SESSION_NAMES) delete o[k]; return o; }
+/** THE ONE SCRUB of an environment the run hands the driver — directly, or through a CLI, a hub or an in-process runtime that starts
+ *  it (主开发 r8722): DISPLAY, WAYLAND_DISPLAY, XDG_SESSION_TYPE, DBUS_SESSION_BUS_ADDRESS and XAUTHORITY never; TMPDIR and
+ *  XDG_RUNTIME_DIR only when they are, or lie under, one of the run's own `roots` (by path segments through no link); `tmp` and `xdg`,
+ *  the run's own folders, set when given. test-pid-identity's census reads every start of the driver in the box suites through it */
+export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null } = {}) {
+  const o = { ...env };
+  const own = (v) => !!v && [].concat(roots || []).some((r) => { try { return path.resolve(String(v)) === path.resolve(String(r)) || tiedUnder(String(v), String(r)); } catch { return false; } });
+  for (const k of SESSION_NAMES) if (!((k === 'TMPDIR' || k === 'XDG_RUNTIME_DIR') && own(o[k]))) delete o[k];
+  if (tmp) o.TMPDIR = tmp;
+  if (xdg) o.XDG_RUNTIME_DIR = xdg;
+  return o;
+}
 
 /** A PRODUCT STOP THE SUITE AWAITS, with the suite's OWN bound (主开发 r8537 F3: the model end's 30 s): its outcome, and a bound that
  *  ran out or a stop that failed SAID by name — the identity end follows either way. → { ok, value } | { ok: false, late } | { ok: false, error } */

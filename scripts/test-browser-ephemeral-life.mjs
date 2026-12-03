@@ -32,7 +32,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const K = require('../src/server/browser-keeper.js'), BE = require('../src/server/browser-env.js');
@@ -60,8 +60,8 @@ const holdWorld = (w) => {
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
 // the session bus, the display and every VibeSpace / agent-browser setting of the shell this runs in are never handed on
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')
-  && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR'].includes(k)));
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')
+  && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR'].includes(k))));   // B-1279 (主开发 r8722): through the helper's one scrub (driverEnv)
 const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this machine`); process.exit(0); };
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 let ver = null;
@@ -101,7 +101,7 @@ async function census(worlds, rowsP = null) {
 const PORT = await freePort();
 const pages = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(`<!doctype html><title>EL ${req.url}</title><p>the page at ${req.url}</p>`); }).listen(PORT, '127.0.0.1');
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
-const ab = (args, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); execFile(REAL_AB, args, { env, encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
+const ab = (args, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); execFile(REAL_AB, args, { env: driverEnv(env, { roots: [ROOT] }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
 
 // ── a world: a private home, runtime dir, temp dir and data dir under the root ──
 const KEYS = { law: 'bk-0000e1f1', ctl: 'bk-0000e1c2', bare: 'bk-0000e1b3' };
@@ -133,7 +133,7 @@ function tapRuntime(rt, calls) {
   return proxy;
 }
 const tmpOnce = (w) => () => { if (!w.tmp) w.tmp = Ff.makeBrowserTmpDir({ dataDir: w.dataDir, log: w.log }); return w.tmp; };
-const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: w.env, pinned: Ff.cliPinReader(w.dataDir) }) });
+const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
 const pick = (env, names) => Object.fromEntries(names.filter((k) => env && env[k] !== undefined).map((k) => [k, env[k]]));
 
 /** law / ctl: the keeper's road, as production runs it. */
@@ -144,7 +144,7 @@ async function keeperArm(w) {
     const res = be.envFor({ browserKey: w.key, cwd: w.D });
     r.variant = res.variant; r.pairs = res.pairs.slice(); r.fallbacks = res.fallbacks || [];
     const kk = K.create({ dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, install: false,
-      runtime: tapRuntime(Ff.createBrowserRuntime({ env: w.env, log: w.log, pinned: () => null, tmpDir: tmpOnce(w) }), w.calls),
+      runtime: tapRuntime(Ff.createBrowserRuntime({ env: driverEnv(w.env, { roots: [ROOT] }), log: w.log, pinned: () => null, tmpDir: tmpOnce(w) }), w.calls),
       daemonTable: async () => (await census([w])).get(w.tag) || [] });
     w.kk = kk;
     if (typeof kk.boot === 'function') await kk.boot();

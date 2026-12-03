@@ -47,7 +47,7 @@ import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, driverArgs } from './scratch.mjs';
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, withoutSession, verdict, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -72,7 +72,7 @@ const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed${skipp
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
 const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
 let dtachOk = false; try { execFileSync('which', ['dtach'], { stdio: 'ignore' }); dtachOk = true; } catch { }
 if (!CHROME) { skip('no chrome/chromium for the client'); done(); }
@@ -93,6 +93,7 @@ fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringif
 // B-1279 (主开发 r8222): the hub's runtime folder is the run's own SHORT root — its keeper's daemon sockets then lie under a root of
 // this run (the socket folder is the record's own tie); a HOME this long would put them in the product's shared short fallback
 const XDG = scratch('blf'); fs.mkdirSync(XDG, { recursive: true, mode: 0o700 });
+const RUN_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(RUN_TMP, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8722) with B-2241: the TMPDIR every program of the run is handed is the run's own
 const procs = new Set();
 let wt = null, hubSrv = null, clientChrome = null, holdTick = null, hubStop = null;
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
@@ -127,7 +128,7 @@ function endAll() {
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }   // the hub and the client by their handles, after their trees were read
   try { holdHub(); } catch { /* best effort */ }   // what the hub recorded in its last moment, read once more
   let ended = { signalled: [], hard: [] };
-  try { holdSocketDaemons(held, { bin: REAL_AB, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), roots: [ROOT, XDG].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')))), roots: [ROOT, XDG].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const r of [ROOT, HOME, XDG]) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }
   return { ended, v: verdict(held) };
@@ -191,7 +192,7 @@ await (async () => {
   for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
   const PATHX = `${BIN}:${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
-  const baseEnv = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && k !== 'WAYLAND_DISPLAY' && k !== 'DISPLAY') baseEnv[k] = v;
+  const baseEnv = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && k !== 'WAYLAND_DISPLAY' && k !== 'DISPLAY')), { roots: [ROOT, XDG], tmp: RUN_TMP });
   Object.assign(baseEnv, { PATH: PATHX, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' });   // B-1279: the run's own runtime folder
   const PORT = await freePort(), CDP = await freePort();
   hubStop = () => hubStopAll(async (method, p) => { const res = await fetch(`http://127.0.0.1:${PORT}${p}`, { method }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; });   // B-1279: its own hub's stop

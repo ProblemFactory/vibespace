@@ -944,9 +944,65 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     K.askDriverDaemon(hOld, { bin: '/stand-in', roots: KR, what: 'the lease of today\'s end', ...q, run: sOld.driver, env: sOld.E1 });   // TODAY's end: the named lease asked, then the end
     K.endHeld(hOld, q);
     const leftOld = sOld.standing();
-    ok(leftNew.length === 0 && vNew.standing.length === 0 && vNew.named >= 2 && soc.sockets === 2 && soc.again >= 1,
+    ok(leftNew.length === 0 && vNew.standing.length === 0 && vNew.named >= 2 && soc.sockets === 2 && soc.again >= 1 && soc.fresh.length === 2 && soc.fresh.every((y) => /^vs-bp-0000a0a1\/vs-bk-0000a0a[12]$/.test(y.session)),
       `r8679: the end asks only where a daemon's own socket stands — the unrecorded daemon named by its socket, the daemon its own ask bore asked again and held: it leaves nought (${JSON.stringify(soc)}, the run named ${vNew.named})`);
     ok(leftOld.length === 2, `RED (today's end: one ask per named session, no socket read): what its own ask bore and the unrecorded daemon stand after it (${leftOld.length})`);
+    // r8722: THE ONE SCRUB (driverEnv) — the session's five names never; TMPDIR and XDG_RUNTIME_DIR only when they are the run's own
+    const ownT = path.join(KR, 'own-tmp'), ownX = path.join(KR, 'own-x'); for (const d of [ownT, ownX]) fs.mkdirSync(d, { recursive: true });
+    const dIn = { PATH: '/stand-in/bin', HOME: '/stand-in/home', DISPLAY: ':9', WAYLAND_DISPLAY: 'stand-in-w', XDG_SESSION_TYPE: 'stand-in', DBUS_SESSION_BUS_ADDRESS: 'stand-in-bus', XAUTHORITY: '/stand-in/xa', TMPDIR: '/stand-in/tmp', XDG_RUNTIME_DIR: '/stand-in/run' };
+    const dNone = K.driverEnv(dIn), dOwn = K.driverEnv({ ...dIn, TMPDIR: ownT, XDG_RUNTIME_DIR: ownX }, { roots: KR }), dSet = K.driverEnv(dIn, { roots: KR, tmp: ownT, xdg: ownX });
+    ok(K.SESSION_NAMES.every((k) => !(k in dNone)) && dNone.PATH === '/stand-in/bin' && dNone.HOME === '/stand-in/home' && dOwn.TMPDIR === ownT && dOwn.XDG_RUNTIME_DIR === ownX && ['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].every((k) => !(k in dOwn)) && dSet.TMPDIR === ownT && dSet.XDG_RUNTIME_DIR === ownX && dIn.DISPLAY === ':9',
+      'r8722: driverEnv — the session\'s five names never; a TMPDIR or runtime folder outside the run\'s roots dropped, the run\'s own kept; the run\'s own folders set when handed; the env given untouched');
+    // r8722: THE SCRUB IS TOTAL — every start of the driver in the thirteen box suites (its binary, the shipped CLI, a hub, an in-process
+    // runtime or facts object) takes an environment built through driverEnv: the call's own env, or a name whose EVERY definition in the
+    // file is one or spreads one; the helper's own asks scrub inside. A start with no scrub is RED by its line
+    const START = /\b(execFileSync|execFile|spawnSync|spawn|fork|createBrowserRuntime|createBrowserFacts)\(/g;
+    const DRIVER_ARG = /^\s*(REAL_AB|realBin|ab|REAL9|REALg|REAL10|rb|abBin|AB_BIN|bin|'agent-browser')\b/;
+    const callText = (s, i) => {
+      let k = s.indexOf('(', i), depth = 0; const st = [];
+      while (k < s.length) {
+        const c = s[k], top = st[st.length - 1];
+        if (top === "'" || top === '"') { if (c === '\\') { k += 2; continue; } if (c === top) st.pop(); k++; continue; }
+        if (top === '`') { if (c === '\\') { k += 2; continue; } if (c === '`') { st.pop(); k++; continue; } if (s.startsWith('${', k)) { st.push('{'); k += 2; continue; } k++; continue; }
+        if (c === "'" || c === '"' || c === '`') { st.push(c); k++; continue; }
+        if (c === '/' && s.startsWith('//', k)) { const nl = s.indexOf('\n', k); k = nl < 0 ? s.length : nl; continue; }
+        if (c === '{' && top === '{') st.push('{'); else if (c === '}' && top === '{') st.pop();
+        if (c === '(') depth++; else if (c === ')') { depth--; if (depth === 0) return s.slice(i, k + 1); }
+        k++;
+      }
+      return s.slice(i);
+    };
+    const isStart = (name, t) => { if (name === 'createBrowserRuntime' || name === 'createBrowserFacts') return true; const args = t.slice(t.indexOf('(') + 1); if (DRIVER_ARG.test(args)) return true; const head = args.slice(0, 400); return head.includes('vibespace-browser') || head.includes("'server.js'"); };
+    const envOf = (t) => {
+      const m = /\benv\s*:\s*/.exec(t);
+      if (!m) return /[{,]\s*env\s*[,}]/.test(t) ? 'env' : null;
+      let k = m.index + m[0].length, depth = 0, out = '';
+      for (; k < t.length; k++) { const c = t[k]; if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) { if (!depth) break; depth--; } else if (c === ',' && !depth) break; out += c; }
+      return out.trim();
+    };
+    const declsOf = (s, nm) => [...s.matchAll(new RegExp(`\\b(?:const|let|var)\\s+${nm}\\s*=\\s*`, 'g')), ...s.matchAll(new RegExp(`,\\s*${nm}\\s*=\\s*(?![=>])`, 'g'))];
+    const scrubbedName = (s, nm, seen = new Set()) => {
+      if (seen.has(nm)) return false; seen.add(nm);
+      const ds = declsOf(s, nm); if (!ds.length) return false;
+      return ds.every((m) => { const init = s.slice(m.index + m[0].length, m.index + m[0].length + 600).split('\n')[0]; if (init.includes('driverEnv(')) return true; const sp = /^\{\s*\.\.\.(\w+)/.exec(init); return !!sp && scrubbedName(s, sp[1], new Set(seen)); });
+    };
+    const okEnv = (s, e) => { if (!e) return false; if (e.includes('driverEnv(')) return true; const ar = /^\(\)\s*=>\s*(\w+)$/.exec(e); if (ar) e = ar[1]; if (/^\w+$/.test(e)) return scrubbedName(s, e); const sp = /^\{\s*\.\.\.(\w+)/.exec(e); return !!sp && scrubbedName(s, sp[1]); };
+    const unscrubbed = (txts) => {
+      const out = [];
+      for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(START)) {
+        const ls = s.lastIndexOf('\n', m.index) + 1, ln = s.slice(ls, m.index).trimStart();
+        if (ln.startsWith('//') || ln.startsWith('*')) continue;
+        const t = callText(s, m.index); if (!isStart(m[1], t)) continue;
+        if (!okEnv(s, envOf(t))) out.push(`${f}:${s.slice(0, m.index).split('\n').length} ${t.slice(0, 90)}`);
+      }
+      return out;
+    };
+    const starts = Object.entries(texts).reduce((n, [, s]) => n + [...s.matchAll(START)].filter((m) => isStart(m[1], callText(s, m.index))).length, 0), raw = unscrubbed(texts);
+    console.log(`  · THE SCRUB (r8722): ${starts} start(s) of the driver in the ${BOX.length} box suites; without the one scrub: ${raw.length}`);
+    ok(raw.length === 0 && starts > 0, `THE SCRUB IS TOTAL (B-1279, 主开发 r8722): every start of the driver in the ${BOX.length} box suites (its binary, the CLI, a hub, an in-process runtime) takes an environment built through driverEnv (${starts} starts)`, raw);
+    const CLI = 'data/bin/' + 'vibespace-browser';
+    ok(unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: process.env });")).length === 1 && unscrubbed(plantText(`execFile(process.execPath, [path.join(INST, '${CLI}')], { env: { ...process.env } });`)).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { encoding: 'utf8' });")).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 0,
+      'RED (a planted start of the driver with the process\'s own environment, a CLI handed a copy of it, a probe handed none) — each counted; one through driverEnv is not');
     const HS = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'keeper-record-ends.mjs'), 'utf8'), armAt = HS.indexOf('export function armSignalEnd'), armBody = armAt >= 0 ? HS.slice(armAt, HS.indexOf('\n}\n', armAt)) : '';
     ok(armBody.includes("for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'])") && armBody.includes('signalRoad()') && armBody.includes('process.exit(exitCode)') && armBody.includes('if (ran) return; ran = true;'),
       'r8537: armSignalEnd — the three signals run the SAME end once, under the shared signal road, print its verdict and exit (read in its own body: a signal is no leg in-process)');

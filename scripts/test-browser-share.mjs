@@ -42,7 +42,7 @@ import { createRequire } from 'node:module';
 import { scratch, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
@@ -63,7 +63,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = (x) => JSON.stringify(x);
 const CMDLINE_RE = /`?vibespace-browser (new|use|pin|detach)\b/;
 // a VibeSpace session shell exports its own spawn pairs (AGENT_BROWSER_CONFIG replaces the binary's config search) — never inherited
-const BASE_ENV = withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))));   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))));   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
 const ROOT = scratch('browser-share');
 const KXD = scratch('bsx'); // a SHORT socket root (the 103-byte socket path limit)
 fs.rmSync(ROOT, { recursive: true, force: true });
@@ -115,7 +115,7 @@ function endAll() {
   try { holdNow(); } catch { /* best effort */ }
   // B-1279 (主开发 r8679 / r8685): the end asks the driver only where a daemon's own socket stands under the run's socket roots — a
   // daemon a leg bore that no record or lease names is named by its socket; what its own asks bore is held; the verdict after it
-  try { holdSocketDaemons(held, { bin: REAL_AB, env: kenv, roots: [ROOT, KXD] }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  try { const sk = holdSocketDaemons(held, { bin: REAL_AB, env: kenv, roots: [ROOT, KXD] }); console.log(`  · the end's ask by socket: ${sk.sockets} session socket(s) under the run; held by it and by nothing before: ${sk.fresh.length ? sk.fresh.map((y) => `${y.session} (pid ${y.pid})`).join(', ') : 'none'}`); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // 主开发 r8700: it says each session it held
   let ended = { signalled: [], hard: [] };
   try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const r of [ROOT, KXD]) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }

@@ -51,7 +51,7 @@ import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, driverArgs, chromeNamesProgram } from './scratch.mjs';
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, sameProcess, tiedUnder, SESSION_NAMES } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, sameProcess, tiedUnder, SESSION_NAMES, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -175,8 +175,8 @@ const done = async () => {
 };
 
 // ── the machine's facts ──
-const REAL_AB = (() => { try { const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))); const r = F.binaryResolver('agent-browser', env); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+const REAL_AB = (() => { try { const noAbEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))); const r = F.binaryResolver('agent-browser', noAbEnv); return r ? r() : null; } catch { return null; } })();
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p)) || null;
 const dtachOk = (() => { try { execFileSync('dtach', ['--help'], { stdio: 'ignore' }); return true; } catch (e) { return e && e.status !== undefined && e.code !== 'ENOENT'; } })();
 if (!CHROME) { skip('no viewer chrome (google-chrome / chromium) — the suite never downloads one'); await done(); }
@@ -267,7 +267,7 @@ const col2 = http.createServer((req, res) => col.emit('request', req, res)); con
 const innerUrl = (n) => `http://127.0.0.1:${CP}/q?n=${encodeURIComponent(n)}`;
 const innerUntil = (n, pred, ms = 6000) => until(() => { const r = reports.get(n); return r && pred(r) ? r : null; }, ms, 40);
 const PORT = await freePort();
-const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'].includes(k)) env[k] = v;
+const env = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'].includes(k))), { roots: [ROOT], tmp: path.join(ROOT, 'tmp') });
 for (const k of SESSION_NAMES) delete env[k]; env.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(env.TMPDIR, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8677) with B-2241: none of the session's seven names, the run's own temp folder (its runtime folder and bus word below)
 fs.symlinkSync(process.execPath, path.join(BIN, 'node')); // node by itself (never the whole directory it lives in — it may hold other agent CLIs)
 // B-8695 (主开发 r4685 M1): the scratch hub's keeper takes the ATTACH road here (a real Chrome on its xpra display): the harness's

@@ -104,7 +104,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
@@ -139,10 +139,9 @@ const JPEG = FRAME.data;
 const ROOT = scratch('browser-live');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 // B-1279 (主开发 r8537 F4 / r8677): every environment the suite hands a program leaves the session's seven names (the helper's
-// SESSION_NAMES) and carries the run's OWN temp folder and runtime folder; a leg that names its own runtime folder sets it after
+// one scrub, driverEnv) and carries the run's OWN temp folder and runtime folder; a leg that names its own runtime folder sets it after
 const RUN_TMP = path.join(ROOT, 'tmp'), RUN_XDG = path.join(ROOT, 'xr');
 for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-const scrub = (e) => { for (const k of SESSION_NAMES) delete e[k]; e.TMPDIR = RUN_TMP; e.XDG_RUNTIME_DIR = RUN_XDG; return e; };
 const procs = new Set();
 const worktrees = new Set();
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
@@ -242,7 +241,7 @@ function driverDaemonOf(env, sessionEnv, roots = [ROOT]) {
   let bin = null; try { bin = F.binaryResolver('agent-browser', env)(); } catch { }
   if (!bin || !sessionEnv || !sessionEnv.AGENT_BROWSER_SESSION) return null;
   const e = { ...env, ...sessionEnv, AGENT_BROWSER_JSON: '1' };
-  let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: e, encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
+  let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots }), encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
   let d = null; try { const j = JSON.parse(String(out).trim().split('\n').pop()); d = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
   return ownDaemon(d, roots);
 }
@@ -317,8 +316,7 @@ const done = () => {
 async function legAttach() {
   console.log('— ⑨ lane one-browser-b1: the keeper spawns a REAL Google Chrome on its own xpra display; the REAL driver attaches');
   const DD = require('../src/desktop-display.js');
-  const envBase = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_')) envBase[k] = v;
-  scrub(envBase);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+  const envBase = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
   const realBin = F.binaryResolver('agent-browser', envBase)();
   const binOf = (n) => DD.binOnPath(n, { env: envBase });
   const need = { 'agent-browser': realBin, 'google-chrome': binOf('google-chrome'), xpra: binOf('xpra'), xauth: binOf('xauth'), xdotool: binOf('xdotool'), Xvfb: binOf('Xvfb') };
@@ -348,7 +346,7 @@ async function legAttach() {
   // B-8695 (主开发 r4612): the harness's OWN Chrome program, written into this world's folder and first on the KEEPER env's PATH alone
   // (the display, the driver, the viewer and the control's spawn keep `env`): the attach road's Chrome resolves no name off the box,
   // and the keeper's argv is the product's, unchanged
-  const NP = chromeNamesProgram(path.join(R9, 'chrome-bin'), env), kenv = NP ? NP.env : env;
+  const NP = chromeNamesProgram(path.join(R9, 'chrome-bin'), env), kenv = driverEnv(NP ? NP.env : env, { roots: [ROOT, SB] });
   // (kenv also reaches the keeper's runtime and facts: a driver road that looked up google-chrome there would get the program, and its own
   // DRIVER_NAMES comes after the program's rule — Chrome keeps the last copy of a switch, so the driver's one rule still wins: no conflict)
   const mkK = (o = {}) => K9.create({ dataDir: path.join(R9, o.data || 'data'), homeDir: env.HOME, env: () => kenv, serverSetting: (x) => settings[x], runtime: F.createBrowserRuntime({ env: kenv }), facts: F.createBrowserFacts({ env: kenv }), log: hidden, install: false, tickMs: 3600e3, attachSocketBase: SB, ...o.k });
@@ -507,8 +505,7 @@ async function legAttach() {
 // SKIPs with evidence without the driver / Xvfb. Zero vendor calls; ends every daemon it started (by their session names).
 async function legSharedFreeze() {
   console.log('— ⑩ lane browser-shared-profile-freeze: one stuck page never holds the profile\'s other conversations; a silent page is answered page_busy by name');
-  const envBase = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].includes(k)) envBase[k] = v;
-  scrub(envBase);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+  const envBase = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].includes(k))), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
   const realBin = F.binaryResolver('agent-browser', envBase)();
   const DD = require('../src/desktop-display.js');
   const missing = Object.entries({ 'agent-browser': realBin, Xvfb: DD.binOnPath('Xvfb', { env: envBase }) }).filter(([, v]) => !v).map(([k]) => k);
@@ -544,7 +541,7 @@ async function legSharedFreeze() {
   const API = `http://127.0.0.1:${srv.address().port}`;
   const PASSWD = path.join(RT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const run = (bin, args, e, timeoutMs) => new Promise((resolve) => {
-    const t0 = Date.now(); let held = false; const c = spawn(bin, args, { env: e, cwd: CWD });
+    const t0 = Date.now(); let held = false; const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT] }), cwd: CWD });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { held = true; c.kill('SIGKILL'); }, timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0, held }); });
@@ -623,8 +620,7 @@ const M10SCOPE = require('../src/browser-mediation.js').SCOPE_MODE;
 const PK_ROADS_PAGE = `<!doctype html><title>PK roads</title><p>Verifying it's you — use your passkey</p><script>const ch=new Uint8Array(32);crypto.getRandomValues(ch);window.__pk='pending';navigator.credentials.get({publicKey:{challenge:ch,rpId:'localhost',userVerification:'preferred',timeout:120000}}).then(()=>{window.__pk='ok'},(e)=>{window.__pk=e.name});</script>`;
 async function legPasskeyRoads() {
   console.log('— ⑪ lane passkey-browse-yourself: a page waiting for a passkey says so where the person looks — on every road, his own browsing too');
-  const envBase = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].includes(k)) envBase[k] = v;
-  scrub(envBase);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+  const envBase = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].includes(k))), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
   const realBin = F.binaryResolver('agent-browser', envBase)();
   if (!realBin) { skip('⑪ the passkey roads leg: the driver (agent-browser) is not on this machine'); return; }
   const K11 = require('../src/server/browser-keeper.js'), D11 = require('../src/server/browser-dialogs.js'), PK11 = require('../src/browser-passkey.js'), BF11 = require('../src/browser-fact.js');
@@ -777,8 +773,7 @@ const TYPED_FORM = '<!doctype html><meta charset=utf-8><title>TYPED</title><inpu
   + '<script>window.__log=[];for(const ev of ["keydown","input","change"])document.addEventListener(ev,(e)=>{window.__log.push([ev,e.target&&e.target.id,e.key===undefined?null:e.key])},true);document.getElementById("a1").addEventListener("input",()=>document.getElementById("a2").focus());</script>';
 async function legTypedKinds() {
   console.log('— ⑫ lane digit-zero: what an agent types arrives; a fill that cannot set a field says so — the real keeper, mediator and driver, headed');
-  const envBase = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].includes(k)) envBase[k] = v;
-  scrub(envBase);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+  const envBase = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].includes(k))), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
   const realBin = F.binaryResolver('agent-browser', envBase)();
   const DD = require('../src/desktop-display.js');
   const missing = Object.entries({ 'agent-browser': realBin, Xvfb: DD.binOnPath('Xvfb', { env: envBase }) }).filter(([, v]) => !v).map(([k]) => k);
@@ -807,7 +802,7 @@ async function legTypedKinds() {
   const API = `http://127.0.0.1:${srv.address().port}`;
   const PASSWD = path.join(RT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const run = (bin, args, e, timeoutMs) => new Promise((resolve) => {
-    const t0 = Date.now(); const c = spawn(bin, args, { env: e, cwd: CWD });
+    const t0 = Date.now(); const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT] }), cwd: CWD });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { c.kill('SIGKILL'); }, timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0 }); });
@@ -1295,7 +1290,7 @@ async function launchChrome({ userDataDir, args = [], deadlineMs = 30000, stdio 
   fs.mkdirSync(userDataDir, { recursive: true });
   const apf = path.join(userDataDir, 'DevToolsActivePort');
   try { fs.unlinkSync(apf); } catch { }
-  const proc = doorLaunchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${userDataDir}`, ...args, 'about:blank'], { stdio, env: scrub({ ...process.env }) });
+  const proc = doorLaunchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${userDataDir}`, ...args, 'about:blank'], { stdio, env: driverEnv({ ...process.env }, { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG }) });
   const tail = []; let tailLen = 0;
   if (proc.stderr) proc.stderr.on('data', (d) => { const s = d.toString(); tail.push(s); tailLen += s.length; while (tail.length > 1 && tailLen > 4000) tailLen -= tail.shift().length; });
   let exited = null; proc.on('exit', (code, signal) => { exited = { code, signal }; });
@@ -1333,8 +1328,7 @@ else await (async () => {
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt);
   for (const f of ['src', 'public', 'server.js', 'package.json']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
-  const baseEnv = { ...process.env, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), FAKE_AB_STATE: AB_STATE };
-  scrub(baseEnv);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+  const baseEnv = driverEnv({ ...process.env, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), FAKE_AB_STATE: AB_STATE }, { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
   for (const k of Object.keys(baseEnv)) if (k.startsWith('AGENT_BROWSER_')) delete baseEnv[k];
   let journal = '';
   const PORT = await freePort();   // picked right before the bind (mirror-197: a port held free across a copy + boot is a race)
@@ -1577,8 +1571,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     try { execFileSync(path.join(wt2, 'node_modules/.bin/esbuild'), ['src/client.js', '--bundle', '--outfile=public/bundle.js', '--format=iife', '--platform=browser', '--target=es2020', '--loader:.css=css', '--minify'], { cwd: wt2, stdio: 'ignore', timeout: 120000 }); obs.rebuilt = fs.statSync(bundle).mtimeMs >= tb - 1000; } catch (e) { obs.rebuilt = false; obs.rebuildErr = String(e && e.message).slice(0, 300); }
     obs.rebuildMs = Date.now() - tb; obs.bundleBytes = [sizeBefore, (() => { try { return fs.statSync(bundle).size; } catch { return -1; } })()];
   }
-  const env2 = { ...process.env, PATH: BIN2 + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN2, 'claude'), FAKE_AB_STATE: AB2 };
-  scrub(env2);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+  const env2 = driverEnv({ ...process.env, PATH: BIN2 + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN2, 'claude'), FAKE_AB_STATE: AB2 }, { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
   for (const k of Object.keys(env2)) if (k.startsWith('AGENT_BROWSER_')) delete env2[k];
   let journal2 = '';
   const PORT2 = await freePort();   // picked right before the bind — after the copy and the rebuild (mirror-197)
@@ -1653,7 +1646,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     emit([{ type: 'assistant', message: { id: 'msg_laneh_' + tag, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_laneh_' + tag, name: 'Bash', input: { command: 'vibespace-browser open ' + URL1, description: 'Open the page' } }], stop_reason: 'tool_use', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: SID2, uuid: crypto.randomUUID() }]);
     await sleep(700);
     const t0 = Date.now();
-    const cliRun = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1], { env: agentEnv, cwd: R2, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })); });
+    const cliRun = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1], { env: driverEnv(agentEnv, { roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })); });
     obs.cli = { status: cliRun.status, stderr: cliRun.stderr.slice(0, 600) };
     // the stream server mirrors the command the daemon ran (the captured shapes), frames keep flowing (fps 4)
     const cmdId = 'r' + Date.now();
@@ -1724,7 +1717,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
       const asksAtGrey = streamAsks();
       obs.daemons = (() => { try { return fs.readFileSync(path.join(AB2, 'vs-' + bk + '.json'), 'utf8'); } catch { return null; } })();
       // its next verb: the holder row returns ⇒ the SAME view reconnects (no second window)
-      const again = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1 + '/again'], { env: agentEnv, cwd: R2, encoding: 'utf8', timeout: 30000 }, (err) => resolve(err ? err.code : 0)); });
+      const again = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1 + '/again'], { env: driverEnv(agentEnv, { roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err) => resolve(err ? err.code : 0)); });
       obs.again = again;
       obs.reconnected = await untilA(() => W(`const s = live()._browserLive.state(); return s.connected && byType('browser-live').length === 1;`), 10000, 200);
       obs.resumed = await W(`const s = live()._browserLive.state(); return { stopped: s.stopped, badge: s.badge };`);
@@ -1798,7 +1791,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
 {
   // the REAL binary, resolved the way the server resolves it (the VibeSpace shim is first on every session's PATH and
   // exits 2 — a bare `agent-browser --version` made this leg SKIP whenever the suite ran inside a VibeSpace session)
-  let ver = null; try { const rb = F.binaryResolver('agent-browser', process.env)(); ver = rb ? execFileSync(rb, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim() : null; } catch { }
+  let ver = null; try { const rb = F.binaryResolver('agent-browser', process.env)(); ver = rb ? execFileSync(rb, ['--version'], { env: driverEnv(process.env), encoding: 'utf8', timeout: 10000 }).trim() : null; } catch { }
   const CHROME_ANY = CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
   // lane P verify (finding 2, 2026-09-26): the live view of a conversation that has NOT opened its browser yet — the
   // REAL binary, the REAL keeper, no record: `no-browser` (not-started) and `session info` under its pairs still says
@@ -1807,8 +1800,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
   if (ver && abAtLeast(ver, AB_ROW.floor)) await (async () => {   // the tree's floor (r2876), never a version typed here
     const K = require('../src/server/browser-keeper.js');
     const D = path.join(ROOT, 'real-norecord'); fs.mkdirSync(path.join(D, 'sock'), { recursive: true, mode: 0o700 }); fs.mkdirSync(path.join(D, 'data'), { recursive: true });
-    const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_')) env[k] = v;
-    scrub(env);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+    const env = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
     const H4a = driverHome(path.join(D, 'home')); env.HOME = H4a; // never the user's ~/.agent-browser; B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
     const ns = 'vs-bk-' + crypto.randomBytes(4).toString('hex');
     const pairs = [`AGENT_BROWSER_SESSION=${ns}`, `AGENT_BROWSER_NAMESPACE=${ns}`, `AGENT_BROWSER_SOCKET_DIR=${path.join(D, 'sock')}`, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=60000'];
@@ -1852,8 +1844,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
   if (ver && abAtLeast(ver, AB_ROW.floor)) await (async () => {   // the tree's floor (r2876), never a version typed here
     const K0 = require('../src/server/browser-keeper.js');
     const B = require('../src/browser-profiles.js');
-    const envBase = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_')) envBase[k] = v;
-    scrub(envBase);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+    const envBase = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
     const realBin = F.binaryResolver('agent-browser', envBase)();
     if (!realBin) { skip(`${DRIVER.skip} F2 real leg: no real agent-browser binary resolves on PATH (only a shim)`); return; }
     const exeName = path.basename(fs.realpathSync(realBin));
@@ -1867,7 +1858,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
       const env = { ...envBase, HOME: driverHome(path.join(D, 'home')) }; // never the user's ~/.agent-browser; B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (probe row 1024's three temporary-profile Chromes were this leg's)
       const calls = [];
       const { execFile } = require('child_process');
-      const rt = F.createBrowserRuntime({ cmd: realBin, env, execFileImpl: (bin, args, opts, cb) => { const c = { args: args.join(' '), begin: Date.now(), end: null, out: '' }; calls.push(c); return execFile(bin, args, opts, (err, so, se) => { c.end = Date.now(); c.out = String(so || ''); cb(err, so, se); }); } });
+      const rt = F.createBrowserRuntime({ cmd: realBin, env, execFileImpl: (bin, args, opts, cb) => { const c = { args: args.join(' '), begin: Date.now(), end: null, out: '' }; calls.push(c); return execFile(bin, args, { ...opts, env: driverEnv(opts.env, { roots: [ROOT] }) }, (err, so, se) => { c.end = Date.now(); c.out = String(so || ''); cb(err, so, se); }); } });
       const KEY = 'bk-' + crypto.randomBytes(4).toString('hex');
       const pairs = [...B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: pairIdle }), `AGENT_BROWSER_SOCKET_DIR=${path.join(D, 'sock')}`];
       // B-1279 (主开发 r8061): the session's daemon by the DRIVER's own word (session info under the spawn pairs, through a runtime that
@@ -1924,8 +1915,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
     const D = path.join(ROOT, 'real'); fs.mkdirSync(path.join(D, 'prof'), { recursive: true, mode: 0o700 }); fs.mkdirSync(path.join(D, 'sock'), { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(D, 'cfg.json'), JSON.stringify({ headed: false, args: driverArgs('--no-sandbox', '--disable-blink-features=AutomationControlled') }));   // B-8695: a --config file is the driver's line too
     const ns = 'vs-bk-' + crypto.randomBytes(4).toString('hex');
-    const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_')) env[k] = v;
-    scrub(env);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+    const env = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_'))), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
     const extraEnv = { AGENT_BROWSER_CONFIG: path.join(D, 'cfg.json'), AGENT_BROWSER_HEADED: '0', AGENT_BROWSER_SOCKET_DIR: path.join(D, 'sock') };
     const rt = F.createBrowserRuntime({ env, log: null });
     // lane L r5: the config rides the runtime's launch itself (the runtime path is the keeper's — its cwd is what ⑤ below asserts)
@@ -2038,7 +2028,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
 console.log('— ⑤ lane J: the real rung — a real agent browser (headless and headed), the live view as the owner\'s client, a click on grid cell (10,5)');
 await (async () => {
   const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
   const XVFB = ['/usr/bin/Xvfb', '/usr/local/bin/Xvfb'].find((p) => fs.existsSync(p)) || null;
   const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
   if (!CHROME) return skip('⑤ no chrome/chromium for the client');
@@ -2112,14 +2102,13 @@ await (async () => {
     if (XVFB) {
       // our own X server, 2560×1440 like the owner's screen; Xvfb picks a free display itself (-displayfd) and is ended
       // with SIGTERM so it removes its own lock (a SIGKILL strands /tmp/.X<n>-lock for every later run)
-      xvfb = spawn(XVFB, ['-displayfd', '3', '-screen', '0', '2560x1440x24', '-nolisten', 'tcp'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'], env: scrub({ ...process.env }) });
+      xvfb = spawn(XVFB, ['-displayfd', '3', '-screen', '0', '2560x1440x24', '-nolisten', 'tcp'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'], env: driverEnv({ ...process.env }, { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG }) });
       procs.add({ kill: () => { try { xvfb.kill('SIGTERM'); } catch { } } }); holdKid(xvfb, '⑤\'s own Xvfb');
       const d = await new Promise((res) => { let b = ''; xvfb.stdio[3].on('data', (x) => { b += x; if (/\n/.test(b)) res(b.trim()); }); xvfb.on('exit', () => res(null)); setTimeout(() => res(null), 10000); });
       DISPLAY_N = d && /^\d+$/.test(d) ? Number(d) : null;
     }
     const PATH5 = `${BIN5}:${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
-    const baseEnv = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && k !== 'WAYLAND_DISPLAY') baseEnv[k] = v;
-    scrub(baseEnv);   // B-1279 (主开发 r8677): none of the session's seven names; the run's own temp and runtime folders
+    const baseEnv = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && k !== 'WAYLAND_DISPLAY')), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG });
     // B-1279 (主开发 r8061): the daemons' socket root is the run's OWN runtime folder (never the machine's XDG_RUNTIME_DIR), so the
     // keeper's record and the driver's own answer tie each daemon to ROOT by its socket folder's own path
     const XDG5 = path.join(ROOT, 'x5'); fs.mkdirSync(XDG5, { recursive: true, mode: 0o700 });

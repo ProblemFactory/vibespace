@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, endHeld, holdSocketDaemons, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, endHeld, holdSocketDaemons, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -71,7 +71,7 @@ let legSock = null, endDone = null;
 const endAll = () => {
   for (const c of kids) holdKid(c, 'the suite\'s own child');
   let ended = { signalled: [], hard: [] };
-  try { holdSocketDaemons(runHeld, { bin: (() => { try { return require('../src/browser-facts.js').binaryResolver('agent-browser', process.env)() || null; } catch { return null; } })(), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), roots: [ROOT, legSock].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
+  try { holdSocketDaemons(runHeld, { bin: (() => { try { return require('../src/browser-facts.js').binaryResolver('agent-browser', process.env)() || null; } catch { return null; } })(), env: withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')))), roots: [ROOT, legSock].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   try { ended = endHeld(runHeld); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const c of kids) endChild(c, 'SIGKILL');
   for (const r of [ROOT, legSock]) { if (r && fs.existsSync(r)) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } } }
@@ -310,7 +310,7 @@ console.log('③ THE DRIVER\'S ROAD — the real agent-browser launches Chrome w
     const sock = fs.mkdtempSync('/tmp/vs-tn-' + process.pid + '-'); // short: a unix socket path — /tmp itself, never TMPDIR; per pid (test-ci-gate-tiers §6)
     legSock = sock;   // B-1279: the shared end reads it too, and the end removes it on any road out
     const home = path.join(ROOT, 'abhome'); fs.mkdirSync(home, { recursive: true });
-    const env = { PATH: process.env.PATH, HOME: home, TMPDIR: ROOT, AGENT_BROWSER_SOCKET_DIR: sock, AGENT_BROWSER_SESSION: 'tn-driver', AGENT_BROWSER_CONFIG: cfgFile, AGENT_BROWSER_EXECUTABLE_PATH: CHROME, AGENT_BROWSER_IDLE_TIMEOUT_MS: '60000', AGENT_BROWSER_JSON: '1' };
+    const env = driverEnv({ PATH: process.env.PATH, HOME: home, TMPDIR: ROOT, AGENT_BROWSER_SOCKET_DIR: sock, AGENT_BROWSER_SESSION: 'tn-driver', AGENT_BROWSER_CONFIG: cfgFile, AGENT_BROWSER_EXECUTABLE_PATH: CHROME, AGENT_BROWSER_IDLE_TIMEOUT_MS: '60000', AGENT_BROWSER_JSON: '1' }, { roots: [ROOT], tmp: ROOT });   // B-1279 (主开发 r8722): the one scrub
     // ASYNC: the door and the SOCKS5 stub live in THIS process — a sync exec would block them while Chrome fetches its PAC
     const run = (args) => new Promise((res) => execFile(ab, args, { env, encoding: 'utf8', timeout: 60000 }, (e, so, se) => res({ ok: !e, out: String(so || '') + (e ? String(se || e.message) : '') })));
     // THIS leg's driver daemon (B-1279, 主开发 r8061 / r8222): named by the DRIVER's own word — `session info --json` under this leg's

@@ -47,7 +47,7 @@ import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME
 import { coverScenes, coverMatrixPage } from './fixtures/cover-matrix.mjs'; // row B-8b15 (主开发 r8212 (b)): the generated cover matrix (after the scratch import: §113)
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
@@ -70,6 +70,7 @@ const T0 = Date.now();
 const ROOT = scratch('xpicture');
 try { fs.rmSync(ROOT, { recursive: true }); } catch { }
 fs.mkdirSync(ROOT, { recursive: true });
+const RUN_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(RUN_TMP, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8722) with B-2241: the TMPDIR every program of the run is handed is the run's own
 const procs = new Set();
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
 // - the hub (its handle) and its own tree, read while it lives; the viewer Chromes by their handles with their own children;
@@ -147,7 +148,7 @@ if (!fs.existsSync(path.join(REPO, 'public', 'bundle.js'))) { ok(false, 'public/
 // ── the machine's facts ──
 const envNoAb = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')));
 const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', envNoAb); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(envNoAb), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find((p) => fs.existsSync(p)) || null;
 const binOf = (n) => DD.binOnPath(n, { env: envNoAb });
 const dtachOk = (() => { try { execFileSync('dtach', ['--help'], { stdio: 'ignore' }); return true; } catch (e) { return e && e.status !== undefined && e.code !== 'ENOENT'; } })();
@@ -291,7 +292,7 @@ const hook = JSON.stringify({ type: 'system', subtype: 'hook_started', session_i
 const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, cwd: CWD, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
 fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) env > "${ENVS}/$$.env"; sleep 1; printf '%s\\n%s\\n' '${hook}' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
 const PORT = await freePort();
-const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR', 'XAUTHORITY'].includes(k)) env[k] = v;
+const env = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR', 'XAUTHORITY'].includes(k))), { roots: [ROOT], tmp: RUN_TMP });
 fs.symlinkSync(process.execPath, path.join(BIN, 'node'));
 // B-8695 (主开发 r4685 M1): the scratch hub's keeper takes the ATTACH road here (a real Chrome on its xpra display): the harness's
 // own Chrome program, written into this world's folder and FIRST on the PATH this suite builds for the hub, puts the names rule first
