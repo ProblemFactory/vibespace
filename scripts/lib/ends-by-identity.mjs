@@ -187,6 +187,76 @@ export function environWalkCensus(files, debt = {}) {
   for (const rel of Object.keys(debt)) if (!files.some(([f]) => f === rel)) out.stale.push(`${rel}: no such file — remove its row`);
   return out;
 }
+/** B-1279 (主开发 r8052): THE CEILING — the environment walkers' table as it stood when B-1279 began (the next train's tip a5140f6ba,
+ *  40 rows, 75 sites). The table may only FALL: a row above its ceiling, or a row the ceiling never held, is red by name. A row cured
+ *  away goes to ENVIRON_LEFT by name in the same commit, and A ROW THAT LEFT CANNOT COME BACK: a file both a row and left is red, and
+ *  every ceiling file is a row or left (never quietly neither). The ceiling itself is never raised and never edited. */
+// NAMES WITHOUT THEIR scripts/ FOLDER (B-1279): ci.mjs LITERAL_INPUT reads every quoted scripts/ path of a scripts/ file as
+// that file's input, and this module is loaded by more than 60 heavy suites — quoted paths here made every suite named below
+// (and ci-remote.mjs's own ci.mjs) part of the shared harness (test-reach-model). environCeiling compares names without it.
+export const ENVIRON_CEILING = Object.freeze({
+  'ci-remote.mjs': 1,
+  'measure-browser-windows.mjs': 1,
+  'measure-dialog-hold.mjs': 1,
+  'test-app-display-secrets-chrome.mjs': 1,
+  'test-browser-bind-stall.mjs': 1,
+  'test-browser-continuity.mjs': 5,
+  'test-browser-dialog-chrome.mjs': 1,
+  'test-browser-environment-measure.mjs': 1,
+  'test-browser-ephemeral-life.mjs': 1,
+  'test-browser-ephemeral-wired.mjs': 1,
+  'test-browser-ephemeral.mjs': 2,
+  'test-browser-human-ui.mjs': 1,
+  'test-browser-live-fit.mjs': 2,
+  'test-browser-live-input.mjs': 1,
+  'test-browser-live-ui.mjs': 2,
+  'test-browser-live.mjs': 8,
+  'test-browser-mediation-chrome.mjs': 9,
+  'test-browser-paired-scope.mjs': 1,
+  'test-browser-passkey-chrome.mjs': 1,
+  'test-browser-profiles.mjs': 1,
+  'test-browser-rejudge.mjs': 4,
+  'test-browser-resources.mjs': 2,
+  'test-browser-share.mjs': 1,
+  'test-browser-takeover-queue-ui.mjs': 2,
+  'test-browser-unresponsive.mjs': 1,
+  'test-browser-x-picture.mjs': 1,
+  'test-dead-bridge.mjs': 1,
+  'test-desktop-app-keeper.mjs': 4,
+  'test-desktop-app-window.mjs': 1,
+  'test-desktop-remote.mjs': 1,
+  'test-device-install-check.mjs': 1,
+  'test-exit-forensics.mjs': 1,
+  'test-hub-boot.mjs': 5,
+  'test-integration-toggle.mjs': 1,
+  'test-mount-daemon-start.mjs': 1,
+  'test-reset-credit-ui.mjs': 1,
+  'test-tailnet-reach-chrome.mjs': 1,
+  'test-window-dialog.mjs': 1,
+  'test-window-drag-ui.mjs': 2,
+  'test-writer-sweep.mjs': 1,
+});
+/** the rows cured away (B-1279), by name — only ever grows */
+export const ENVIRON_LEFT = Object.freeze([]);
+/** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
+export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
+  const out = { above: [], unheld: [], back: [], lost: [] };
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // every name compared without its scripts/ folder: the table's rows carry it, the ceiling and the left list do not (above)
+  const B = (f) => String(f).replace(/^scripts\//, '');
+  const C = Object.fromEntries(Object.entries(ceiling || {}).map(([f, n]) => [B(f), n]));
+  const D = Object.fromEntries(Object.entries(debt || {}).map(([f, r]) => [B(f), r]));
+  const gone = new Set((left || []).map(B));
+  for (const [rel, row] of Object.entries(D)) {
+    const n = Number((row && row.n) || 0);
+    if (!has(C, rel)) out.unheld.push(`${rel}: a row the ceiling never held — no new row is admitted (cure the walker instead)`);
+    else if (n > Number(C[rel])) out.above.push(`${rel}: ${n} > its ceiling ${C[rel]}`);
+    if (gone.has(rel)) out.back.push(`${rel}: a row that LEFT the table cannot come back`);
+  }
+  for (const rel of Object.keys(C)) if (!has(D, rel) && !gone.has(rel)) out.lost.push(`${rel}: neither a row nor left — a cured row goes to ENVIRON_LEFT by name`);
+  for (const rel of gone) if (!has(C, rel)) out.unheld.push(`${rel}: left, but never a row of the ceiling`);
+  return out;
+}
 /** r7707 (3): BORN SINCE THIS RUN — a value the run made (a planted key) can only stand in a process whose start (stat field 22) is
  *  no earlier than the run's own; a leak scan judges nothing older (it never opens a person's processes that predate the run). */
 const RUN_START = (() => { try { const st = fs.readFileSync('/proc/self/stat', 'latin1'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[19]) || 0; } catch { return 0; } })();
