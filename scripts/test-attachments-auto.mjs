@@ -939,12 +939,24 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // in debt and the account's own reads waited behind them. A fetch by itself now goes only when the bucket is FULL and has stood full one
   // unit longer: with the pace's clock standing after the live sync's pass (the bucket never full again) NOTHING is fetched by itself —
   // no try, no find, no words on the card; once the clock runs, the three files go one by one
+  // A SCENE THAT CANNOT END IS RED BY NAME, NEVER A HANG (the gate at c9b4abfb9 read this suite rc 124, at the runner's 600 s, its
+  // log not fetched): every pace scene runs under a bound, and writes where it stands (`STAGE.now`) at each of its waits — a scene past its
+  // bound answers { timedOut, stage } (its legs then red, the stage printed), and the suite goes on
+  const STAGE = { now: '' };
+  const bounded = async (name, p, ms = 20000) => {
+    let to = null;
+    const r = await Promise.race([p, new Promise((res) => { to = setTimeout(() => res({ timedOut: true, stage: STAGE.now, at: [], order: [], personCalls: [], calls: [] }), ms); })]);
+    clearTimeout(to);
+    if (r && r.timedOut) console.log(`    ${name}: did NOT end in ${ms} ms — it stood at «${r.stage}»`);
+    return r || {};
+  };
   const paceScene = async (E0, tag, upTo = 'all') => {   // `upTo`: a red stops once its fact is read ('hold', 'person')
     const pc = { t: 0, at: 0, run: false };
     const paceClock = () => (pc.run ? pc.t + (performance.now() - pc.at) : pc.t);
     const pfiles = Array.from({ length: 3 }, (_, i) => ({ name: `p${i}.pdf`, stated: 1 * MB, real: 16 }));
     const R = await rig(`form-pace-${tag}`, pfiles, { E0, real: true, budget: 6000, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 40, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock });   // 40 a second, a burst of 40 (a minute of 6 000)
     const b0 = R.eng.budgetOf('pics');
+    STAGE.now = `pace ${tag}: the hold`;
     const held = await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length > 0 || !!(v.waiting && v.waiting.code === 'pace'); }, 3000);
     await new Promise((r) => setTimeout(r, 120));   // nothing is asked while the clock stands (a late fetch would show here)
     const v1 = R.eng.autoView('pics');
@@ -952,6 +964,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     if (upTo === 'hold') { stop(R); return out; }
     // r8000 (2): A PERSON's OWN OPEN is not «by itself» — with the bucket below full (the clock still standing) it is fetched at once, taking
     // the pace as a read does (the unit in the bucket); the fetch by itself still holds
+    STAGE.now = `pace ${tag}: the person's open`;
     const pr = await R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });
     out.person = !!(pr && pr.ok); out.personCode = pr && pr.code;
     await new Promise((r) => setTimeout(r, 120));   // a fetch by itself meanwhile (the clock still standing) would show here
@@ -961,6 +974,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     out.heldAfter = (await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'pace', 2000)) ? 'pace' : ((R.eng.autoView('pics').waiting || {}).code || null);
     if (upTo === 'person') { stop(R); return out; }
     pc.at = performance.now(); pc.run = true;   // the pace's clock runs: nobody else spends it
+    STAGE.now = `pace ${tag}: the clock runs`;
     await settle(() => R.W.calls.length >= 3, 5000);
     out.after = R.W.calls.length;
     const recs = await Promise.all(pfiles.map((_, i) => R.eng.store.files.recordOf({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })));
@@ -973,15 +987,15 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     stop(R);
     return out;
   };
-  const pa = await paceScene(ENG, 'own');
-  ok(pa.held && pa.during === 0 && pa.waiting === 'pace' && pa.queued === 3 && pa.card === '' && pa.after === 3 && pa.kept === 3 && pa.finds === 0,
+  const pa = await bounded('paceScene own', paceScene(ENG, 'own'));
+  ok(!pa.timedOut && pa.held && pa.during === 0 && pa.waiting === 'pace' && pa.queued === 3 && pa.card === '' && pa.after === 3 && pa.kept === 3 && pa.finds === 0,
     'THE PACE\'s IDLE TIME ONLY: with the account\'s bucket below full (the live sync\'s pass spent it, the pace\'s clock standing) NOTHING is fetched by itself — three files queued, no try, no find, no words on the card; once the clock runs the bucket fills and stands full, and the rest are fetched by themselves and kept', pa);
-  ok(pa.person === true && JSON.stringify(pa.personCalls) === '["f0"]' && pa.heldAfter === 'pace',
+  ok(!pa.timedOut && pa.person === true && JSON.stringify(pa.personCalls) === '["f0"]' && pa.heldAfter === 'pace',
     'r8000 (2): a PERSON\'s own open of a queued file, with the bucket below full: fetched at once — it takes the pace as a read does (the unit in the bucket), never waiting for a full bucket; the fetch by itself still holds', pa);
-  const paP = await paceScene(copyOf([["    if (typeof gate === 'function') { const g = gate(rec, e); if (g) return g; }", "    { const g = (typeof gate === 'function' ? gate : (r1, e1) => seamShare(r1, e1))(rec, e); if (g) return g; }"]], 'every open on the pace rule'), 'red-person', 'person');
-  ok(paP.person === false && paP.personCode === 'pace', 'RED (a person\'s open put on the fetch by itself\'s gate): refused while the bucket stands below full — the leg above is red on it', paP);
-  const paR = await paceScene(copyOf([['  function autoPaceWait(rec, e) {\n    const d = paceDecl(rec);', '  function autoPaceWait(rec, e) {\n    return 0; const d = paceDecl(rec);']], 'the fetch by itself unpaced'), 'red', 'hold');
-  ok(paR.during === 3, `RED (the fetch by itself metered unpaced, as the form read before this cure): ${paR.during} fetched by themselves while the account's bucket stood below full — the units the account's own reads were waiting for`, paR);
+  const paP = await bounded('paceScene red-person', paceScene(copyOf([["    if (typeof gate === 'function') { const g = gate(rec, e); if (g) return g; }", "    { const g = (typeof gate === 'function' ? gate : (r1, e1) => seamShare(r1, e1))(rec, e); if (g) return g; }"]], 'every open on the pace rule'), 'red-person', 'person'));
+  ok(!paP.timedOut && paP.person === false && paP.personCode === 'pace', 'RED (a person\'s open put on the fetch by itself\'s gate): refused while the bucket stands below full — the leg above is red on it', paP);
+  const paR = await bounded('paceScene red', paceScene(copyOf([['  function autoPaceWait(rec, e) {\n    const d = paceDecl(rec);', '  function autoPaceWait(rec, e) {\n    return 0; const d = paceDecl(rec);']], 'the fetch by itself unpaced'), 'red', 'hold'));
+  ok(!paR.timedOut && paR.during === 3, `RED (the fetch by itself metered unpaced, as the form read before this cure): ${paR.during} fetched by themselves while the account's bucket stood below full — the units the account's own reads were waiting for`, paR);
   // r8000 (1): NO STARVING — a pace that is never idle (here a READER STANDING IN THE PACE, through the adapter's own door: the pace, then
   // the meter — the door a walk's page takes; it spends each step what the bucket refilled, so the bucket is never full) never holds the
   // fetches by themselves back without end: each gets its TURN once the pace was found in use for 8 refills (a refill = the burst over the
@@ -993,6 +1007,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
     const STEP = 300, PER = (8 * STEP) / 1000;   // 0.3 of a refill a step: the reader spends what the bucket refilled (at most 6 + 2.4 < 9: never idle)
     let steps = 0;
+    STAGE.now = `busy ${tag}: the reader's steps`;
     for (; steps < maxSteps && R.W.calls.length < 3; steps++) {
       pc.t += STEP; clock.skew += STEP;   // the pace's clock and the engine's move together
       await R.W.deps.pace(PER); R.W.deps.meter(PER);
@@ -1007,12 +1022,12 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     return out;
   };
   const REFILL = 1000;   // the burst over the rate (8 / 8 a second)
-  const bz = await busyScene(ENG, 'own', 120);
+  const bz = await bounded('busyScene own', busyScene(ENG, 'own', 120));
   const gaps = bz.at.map((x, i) => x - (i ? bz.at[i - 1] : 0));
-  ok(bz.at.length === 3 && gaps.every((g) => g >= 8 * REFILL && g <= 10 * REFILL) && bz.finds === 0,
+  ok(!bz.timedOut && bz.at.length === 3 && gaps.every((g) => g >= 8 * REFILL && g <= 10 * REFILL) && bz.finds === 0,
     `r8000 (1): a READER STANDING IN THE PACE the whole time (the bucket never full) — the three files queued are fetched by themselves WHILE it stands, each within its turn: 8 refills after the pace was found in use (at most 2 refills late: the leg's steps), never after the reader; no find`, { at: bz.at, gaps, steps: bz.steps });
-  const bzR = await busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 70);
-  ok(bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 300) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
+  const bzR = await bounded('busyScene red', busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 70));
+  ok(!bzR.timedOut && bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 300) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
   // r8058 (2): THE CASE THAT WAS WRONG — A DRAIN THAT SATURATES THE PACE: a reader through the adapter's own door that spends each unit
   // the instant it is there (its pace wait sleeps exactly to the unit, on the engine's injected `sleep`: the pace's clock moves by what
   // it sleeps), its wait always taken before the fetch by itself looks. The fetch by itself goes within its bound of eight refills,
@@ -1027,6 +1042,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
       onWorld: (W) => { W.clockOf = () => vc.t; W.onCharge = (u) => log.push([vc.t, u, 'auto']); } });
     log.unshift([0, R.eng.budgetOf('pics').spent, 'pass']);   // the live sync's pass, before the drain (the pace's clock at nought)
     const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
+    STAGE.now = `saturating ${tag}: the drain's units`;
     while (vc.t < 12000) {   // one turn in the window (a second cannot come before 16 s: eight refills after the first spend)
       await R.W.deps.pace(1); R.W.deps.meter(1); log.push([vc.t, 1, 'drain']);   // the drain: each unit the instant it is there
       R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the worker looks right after each of the drain's spends
@@ -1038,11 +1054,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     stop(R);
     return out;
   };
-  const sat = await satScene(ENG, 'own');
-  ok(sat.at.length === 1 && sat.at[0] >= 8 * REFILL && sat.at[0] <= 11 * REFILL && sat.minAfter !== null && sat.minAfter >= -1e-9,
+  const sat = await bounded('satScene own', satScene(ENG, 'own'));
+  ok(!sat.timedOut && sat.at.length === 1 && sat.at[0] >= 8 * REFILL && sat.at[0] <= 11 * REFILL && sat.minAfter !== null && sat.minAfter >= -1e-9,
     `r8058 (2): A DRAIN THAT SATURATES THE PACE (${sat.units} units, each spent the instant it was there, its wait always first) — the fetch by itself goes ONCE in the window, within its bound (at ${sat.at[0]} ms of the pace's clock: 8 refills, at most 3 more for the leg's steps), through the adapter's own pace line; the bucket after it ${sat.minAfter} (never below nought)`, sat);
-  const satR = await satScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) return Drain.paceWaitMs(bucketSeen(d, e), t, 1);']], 'the turn as e37f36f56 read it'), 'red');
-  ok(satR.at.length === 0, `RED (the turn as e37f36f56 read it: «a unit in the bucket now» on its own timer): ${satR.units} units of the drain, and the fetch by itself NEVER goes — the drain takes each unit first`, satR);
+  const satR = await bounded('satScene red', satScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) return Drain.paceWaitMs(bucketSeen(d, e), t, 1);']], 'the turn as e37f36f56 read it'), 'red'));
+  ok(!satR.timedOut && satR.at.length === 0, `RED (the turn as e37f36f56 read it: «a unit in the bucket now» on its own timer): ${satR.units} units of the drain, and the fetch by itself NEVER goes — the drain takes each unit first`, satR);
   // r8058 (3): THE TURN's COUNT STARTS AGAIN AT THE SPEND, NEVER AT THE «GO»: at its turn (the pace in use 8 refills) the worker lets the
   // fetch go, and the door refuses it for the VENDOR's OWN WAIT (a pass's 429, Retry-After 30 s) — nothing spent: it has NOT had its turn.
   // Once the wait is over, the file goes AT ONCE, without eight refills more. (The share refuses at the gate the same way, before any
@@ -1056,8 +1072,13 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const step = async () => { pc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
     await R.W.deps.pace(3); R.W.deps.meter(3);   // the bucket well below full first (at most 5 + 2.4 < 9: never idle)
     while (pc.t < 7800) await step();   // the reader stands in the pace: never idle, no fetch
+    STAGE.now = `pin ${tag}: the 429 pass`;
     R.W.historySay = '429'; await R.eng.pass('pics', { force: true }); R.W.historySay = null;   // the VENDOR's wait: 30 s of the account's clock
-    while (pc.t < 8400) await step();   // the turn: the worker lets it go; the door refuses it for the vendor's wait
+    STAGE.now = `pin ${tag}: the turn under the wait`;
+    // the 429 also HALVES the account's learned ceiling and the pace with it (lane gmail-quota-share): from here the leg's reader spends
+    // nothing — a paced ask of more than the halved refill would wait on a clock only this leg moves (the gate at c9b4abfb9: rc 124)
+    const idleStep = async () => { pc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
+    while (pc.t < 8400) await idleStep();   // the turn: the worker lets it go; the door refuses it for the vendor's wait
     const waited = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff', 2000);
     const heldAt = R.W.calls.length;
     clock.skew += 3600e3;   // the vendor's wait over (the account's clock only; the pace's clock as it was)
@@ -1070,11 +1091,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     stop(R);
     return out;
   };
-  const pn = await pinScene(ENG, 'own');
-  ok(pn.waited && pn.heldAt === 0 && pn.after === 1 && pn.sinceWait !== null && pn.sinceWait <= 300,
+  const pn = await bounded('pinScene own', pinScene(ENG, 'own'));
+  ok(!pn.timedOut && pn.waited && pn.heldAt === 0 && pn.after === 1 && pn.sinceWait !== null && pn.sinceWait <= 300,
     'r8058 (3): at its TURN the fetch was let go and the door refused it for the VENDOR\'s own wait (waiting: backoff): nothing spent — the turn not had; the wait over, the file goes AT ONCE (at the first step after it, the pace\'s clock then standing), not eight refills later: the count starts again at the SPEND, never at the «go»', pn);
-  const pnR = await pinScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) { e.autoPaceFrom = null; return 0; }']], 'the count started again at the go'), 'red');
-  ok(pnR.after === 0, 'RED (the count started again at the «go»): the vendor\'s wait over, the file waits EIGHT refills more — not fetched at the step after it (2 s of the box\'s time, the pace\'s clock standing)', pnR);
+  const pnR = await bounded('pinScene red', pinScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) { e.autoPaceFrom = null; return 0; }']], 'the count started again at the go'), 'red'));
+  ok(!pnR.timedOut && pnR.after === 0, 'RED (the count started again at the «go»): the vendor\'s wait over, the file waits EIGHT refills more — not fetched at the step after it (2 s of the box\'s time, the pace\'s clock standing)', pnR);
   // r8204 (1): THE FLOOR's LAW — while the disk's floor has no room the pace is NOT asked: the adapter's pace line never sees the fetch
   // by itself, nothing is spent, nothing put in debt, and the turn is not counted as had. The disk goes low while the pace is in use
   // (a reader standing in it) and stays low past the turn's eight refills: the card says «paused» at once, no ask, no unit; the floor
@@ -1086,11 +1107,13 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
     const step = async () => { pc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
     await R.W.deps.pace(3); R.W.deps.meter(3);   // the bucket well below full (at most 5 + 2.4 < 9: never idle)
+    STAGE.now = `floor-law ${tag}: the reader before the low disk`;
     while (pc.t < 3000) await step();   // the pace in use: the turn's count runs from the first look
     D.v = { free: 3 * GBf, total: 100 * GBf };   // the disk LOW, before the turn
     const auto0 = R.eng.budgetOf('pics').spentBy.auto;
     await step();
     const pausedAtOnce = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'low', 1500);   // the pace's clock standing: no turn comes meanwhile
+    STAGE.now = `floor-law ${tag}: past the turn, the floor holding`;
     while (pc.t < 12000) await step();   // past the turn (eight refills from the first look), the floor holding
     const out = { pausedAtOnce, calls: R.W.calls.length, pacing: R.W.pacing || 0, autoSpent: R.eng.budgetOf('pics').spentBy.auto - auto0 };
     D.v = { free: 600 * GBf, total: 1000 * GBf }; clock.skew += 3600e3;   // the floor lifts; its own wake past (the account's clock only)
@@ -1101,14 +1124,14 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     stop(R);
     return out;
   };
-  const fl8 = await floorLawScene(ENG, 'own');
-  ok(fl8.pausedAtOnce && fl8.calls === 0 && fl8.pacing === 0 && fl8.autoSpent === 0 && fl8.after === 1 && fl8.sinceLift !== null && fl8.sinceLift <= 300,
+  const fl8 = await bounded('floorLawScene own', floorLawScene(ENG, 'own'));
+  ok(!fl8.timedOut && fl8.pausedAtOnce && fl8.calls === 0 && fl8.pacing === 0 && fl8.autoSpent === 0 && fl8.after === 1 && fl8.sinceLift !== null && fl8.sinceLift <= 300,
     'r8204 (1): THE FLOOR FIRST — the disk low while the pace is in use: the card says «paused» (low) at once; past the turn\'s eight refills with the floor holding, the adapter\'s pace line never saw the fetch by itself (no ask), nothing spent by it, nothing put in debt; the floor lifted, the file goes at once — its turn was not counted as had', fl8);
-  const fl8R = await floorLawScene(copyOf([
+  const fl8R = await bounded('floorLawScene red', floorLawScene(copyOf([
     ['        const pw = autoPaceWait(rec, live.get(id) || null);\n        if (pw > 0) { st.waitCode = \'pace\'; st.slowUntil = now() + pw; continue; }\n', ''],
     ['        if (!rec || rec.enabled === false) continue;\n        // the ASIDE first', '        if (!rec || rec.enabled === false) continue;\n        { const pw = autoPaceWait(rec, live.get(id) || null); if (pw > 0) { st.waitCode = \'pace\'; st.slowUntil = now() + pw; continue; } }\n        // the ASIDE first'],
-  ], 'the pace asked before the floor'), 'red');
-  ok(!fl8R.pausedAtOnce, 'RED (the pace asked BEFORE the floor, as 40f85ea58 read it): the disk low while the pace is busy — the floor is never read, and the card says nothing of the low disk', fl8R);
+  ], 'the pace asked before the floor'), 'red'));
+  ok(!fl8R.timedOut && !fl8R.pausedAtOnce, 'RED (the pace asked BEFORE the floor, as 40f85ea58 read it): the disk low while the pace is busy — the floor is never read, and the card says nothing of the low disk', fl8R);
   // r8204 (2): AFTER THE VENDOR's WAIT, IN ITS ARRIVAL ORDER WITH THE READS: at its turn the door refused the fetch for the vendor's own
   // wait (a pass's 429; the bucket emptied); a READ is then waiting in the adapter's pace line; the wait ends and the fetch by itself goes
   // AT ONCE AFTER IT — behind the read that waited, through the same line, never ahead of it. The pace's waits here sleep on the leg's own
@@ -1123,23 +1146,30 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
     const step = async () => { vc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
     while (vc.t < 7800) await step();   // a reader in the pace: never idle; the turn's count runs from the first look
+    STAGE.now = `order ${tag}: the 429 pass`;
     R.W.historySay = '429'; await R.eng.pass('pics', { force: true }); R.W.historySay = null;   // the VENDOR's wait (30 s of the account's clock); the bucket emptied
-    while (vc.t < 8400) await step();   // the turn comes: the door refuses the fetch for the vendor's wait (nothing spent)
+    STAGE.now = `order ${tag}: the turn under the wait`;
+    // the 429 also HALVES the account's learned ceiling and the pace with it: from here the leg's reader spends nothing paced
+    const idleStep = async () => { vc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
+    while (vc.t < 8400) await idleStep();   // the turn comes: the door refuses the fetch for the vendor's wait (nothing spent)
     const refused = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff', 2000);
-    const readP = R.W.deps.pace(1).then(() => { R.W.deps.meter(1); log.push('read'); });   // a READ waits in the adapter's pace line (the bucket empty)
+    R.W.deps.meter(10);   // the account's own reads spend the bucket down (its own debt, never the fetch by itself's)
+    const readP = R.W.deps.pace(1).then(() => { R.W.deps.meter(1); log.push('read'); });   // a READ waits in the adapter's pace line
     clock.skew += 3600e3; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the vendor's wait over: the worker looks
     const inLine = await settle(() => (R.W.pacing || 0) >= 1 || log.includes('auto'), 2000);   // the fetch by itself reached the pace line (or, unpaced, spent)
-    for (let i = 0; i < 20 && !(log.includes('read') && log.includes('auto')); i++) { tick(125); await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 2)); }
+    STAGE.now = `order ${tag}: the ticks (read and fetch in the line)`;
+    for (let i = 0; i < 24 && !(log.includes('read') && log.includes('auto')); i++) { tick(250); await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 2)); }
+    STAGE.now = `order ${tag}: the read's end`;
     await readP;
     const out = { refused, inLine, order: log.slice(), calls: R.W.calls.length };
     stop(R);
     return out;
   };
-  const od = await orderScene(ENG, 'own', false);
-  ok(od.refused && od.inLine && JSON.stringify(od.order) === '["read","auto"]' && od.calls === 1,
+  const od = await bounded('orderScene own', orderScene(ENG, 'own', false));
+  ok(!od.timedOut && od.refused && od.inLine && JSON.stringify(od.order) === '["read","auto"]' && od.calls === 1,
     'r8204 (2): the vendor\'s wait over, the fetch by itself goes AT ONCE AFTER IT, in its arrival order with the reads — through the adapter\'s own pace line, BEHIND the read that was waiting there, never ahead of it', od);
-  const odR = await orderScene(ENG, 'red', true);
-  ok(JSON.stringify(odR.order) === '["auto","read"]', 'RED (the stand-in\'s fetch metered unpaced — the poll fake\'s shape, no real adapter\'s): the fetch by itself spends AHEAD of the read that waited — the order rests on the adapter\'s own pace line', odR);
+  const odR = await bounded('orderScene red', orderScene(ENG, 'red', true));
+  ok(!odR.timedOut && JSON.stringify(odR.order) === '["auto","read"]', 'RED (the stand-in\'s fetch metered unpaced — the poll fake\'s shape, no real adapter\'s): the fetch by itself spends AHEAD of the read that waited — the order rests on the adapter\'s own pace line', odR);
   // r8208: THE CARD's PUSH RIDES THE PASS THAT RUNS — a pass held open (its second room's history waits); the account's files are handed
   // while it runs and the fetch by itself pauses (the floor's seam holds: this engine has no real readers): no broadcast of the card's own
   // while the pass runs; its end's broadcast carries the card as a WHOLE digest. RED (the push at once while a pass runs, as the form read
@@ -1149,6 +1179,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const gate = new Promise((r) => { release = r; });
     const rfiles = [{ name: 'r0.pdf', stated: 1 * MB, real: 16 }, { name: 'r1.pdf', stated: 1 * MB, real: 16 }];
     const R = await rig(`form-ride-${tag}`, rfiles, { E0, pass: false, onWorld: (W) => { W.room2 = gate; } });
+    STAGE.now = `ride ${tag}: the pass held`;
     const p = R.eng.pass('pics', { force: true });
     const reached = await settle(() => !!R.W.room2Reached, 3000);   // the pass runs, held at its second room
     const n0 = R.bc.length;
@@ -1159,17 +1190,18 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const during = R.bc.slice(n0).filter((m) => m && m.type === 'channels-updated');
     const ownPush = during.filter((m) => !(m.changedKeys || []).length).length;
     release();
+    STAGE.now = `ride ${tag}: the pass's end`;
     await p;
     const after = R.bc.slice(n0).filter((m) => m && m.type === 'channels-updated');
     const out = { reached, paused, during: during.length, ownPush, after: after.length, wholeAfter: after.filter((m) => m.partial === false).length, cardSaid: (R.eng.autoView('pics').paused || {}).why || null };
     stop(R);
     return out;
   };
-  const rd8 = await rideScene(ENG, 'own');
-  ok(rd8.reached && rd8.paused && rd8.ownPush === 0 && rd8.wholeAfter >= 1 && rd8.cardSaid === 'unread',
+  const rd8 = await bounded('rideScene own', rideScene(ENG, 'own'));
+  ok(!rd8.timedOut && rd8.reached && rd8.paused && rd8.ownPush === 0 && rd8.wholeAfter >= 1 && rd8.cardSaid === 'unread',
     'r8208: THE CARD\'s PUSH RIDES THE PASS THAT RUNS — the card turned «paused» while a pass of the account ran: no broadcast of its own inside the pass; the pass\'s own end said it, as a whole digest (the card account-level) — the pace law of a running pass kept, the cache law kept (said by a push)', rd8);
-  const rd8R = await rideScene(copyOf([['  const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };', '  const autoSay = (id) => { notify([]); };']], 'the card pushed at once while a pass runs'), 'red');
-  ok(rd8R.ownPush >= 1, `RED (the card pushed at once while a pass runs, as the form read before): ${rd8R.ownPush} account-level broadcast(s) of its own inside the running pass — test-channels-census-pace's sixth`, rd8R);
+  const rd8R = await bounded('rideScene red', rideScene(copyOf([['  const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };', '  const autoSay = (id) => { notify([]); };']], 'the card pushed at once while a pass runs'), 'red'));
+  ok(!rd8R.timedOut && rd8R.ownPush >= 1, `RED (the card pushed at once while a pass runs, as the form read before): ${rd8R.ownPush} account-level broadcast(s) of its own inside the running pass — test-channels-census-pace's sixth`, rd8R);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor
