@@ -548,6 +548,10 @@ function playWall(w, { banner = FABLE_BANNER, rawType = 'seven_day', member = 'w
 // its own, a second refusal of another family — else the family's own cap, guessed. Every leg below drives the REAL stdout
 // consumer; each red is a copy of the engine with exactly the changed line reverted.
 console.log('— §2c an unscoped weekly refusal books the plan week only when it is proved');
+// 主开发 r8572 (B-7e49's form): §2c's twelve scenes — their worlds and their red copies of the engine and the writer — are slow for the fast
+// tier: they run in the heavy twin test-fable-cap-pool-storm-unscoped (this file with FABLE_STORM_UNSCOPED=1), guarded in place, moved verbatim
+const FABLE_STORM_UNSCOPED = process.env.FABLE_STORM_UNSCOPED === '1';
+if (!FABLE_STORM_UNSCOPED) console.log('  · §2c runs in the heavy twin test-fable-cap-pool-storm-unscoped (slow for the fast tier — 主开发 r8572)');
 const WEEKLY_BANNER = "You've reached your weekly usage limit.";
 /** One unscoped weekly refusal of conversation `sid`: the record (its own `seven_day` window when `week` is a number, no
  *  window at all when null), the banner when given, the turn's end. */
@@ -591,7 +595,7 @@ async function readingOf(w, tag, patch) {
   return cap.done();
 }
 const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r8302-' + tag, pairs);
-{
+if (FABLE_STORM_UNSCOPED) {
   const A = sceneA();
   if (!A) { ok('§2c SKIP — pools unsupported on this platform', true); }
   else {
@@ -654,7 +658,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     }
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (3) THE GUESS SAID: the stored mark's red, and the pool's notice (English on every page — 主开发 r8329)
   const mut3 = mutate('src/usage-cache-write.js', 'r8321-3', [['    if (gl.length || cleared.length) merged = quotaModel.markGuessed(', '    if (false) merged = quotaModel.markGuessed(']]);
   ok('§2c (3) RED: the patch hit the writer', mut3.hit === true, mut3.why || '');
@@ -687,7 +691,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     ok('§2c (3) RED: with no stamp the same write stores a guessed cap exactly like a stated one', !!red1 && !red1.guess, JSON.stringify(red1));
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (1) ATTRIBUTION: a banner whose record was REFUTED notes nothing, and books nothing later
   const leg1 = (engineModule) => {
     const w = mkWorld({ engineModule });
@@ -716,7 +720,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     ok('§2c (1) RED: a note taken before the refuted exit books the PLAN week on the Sonnet refusal (a member that refused nothing)', !!R && planBooked(R.c2), R ? JSON.stringify(R.c2.sevenDay) : 'no world');
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (2) THE ORDER OF ARRIVAL DOES NOT DECIDE: the banner FIRST, then the record whose own week reads 65 %
   const leg2 = (engineModule) => {
     const A = sceneA(engineModule);   // Member W: an Opus refusal, its cap guessed — a second family's refusal would be proof
@@ -737,7 +741,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     ok('§2c (2) RED: a banner deciding before its record books the PLAN week a second before the record says the week is under full', !!R && planBooked(R.c2), R ? JSON.stringify(R.c2.sevenDay) : 'no world');
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (4) ONLY A GUESS IS PROOF: an Opus refusal the member's own reading PROVED (its Opus cap spent) is no proof of the plan week
   const leg4 = (engineModule) => {
     const w = mkWorld({ sameDeadline: true, engineModule });
@@ -763,7 +767,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     ok('§2c (4) RED: counting the proved Opus cap books the PLAN week on the Sonnet refusal', !!R && planBooked(R.c), R ? JSON.stringify(R.c.sevenDay) : 'no world');
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (5) NO INVENTED CAP NAME: a Haiku turn (no Haiku cap anywhere) whose record reads its own week at 65 %
   const leg5 = (engineModule) => {
     const w = mkWorld({ sameDeadline: true, engineModule });
@@ -786,7 +790,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     ok('§2c (5) RED: without it the journal invents «the Haiku cap»', !!R && R.r.lines.some((l) => /the Haiku cap only, guessed/.test(l)), R ? wallText(R.r.lines) : 'no world');
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (7) A NEW START of another family is placed on the member — the start chooser itself asked (every other member's week spent)
   const leg7 = async (engineModule) => {
     const w = mkWorld({ sameDeadline: true, engineModule });
@@ -819,7 +823,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     ok('§2c (7) RED: with the plan week booked by the banner the Sonnet start finds no place on Member W', !!R && R.sonnet !== R.w.id.wmax, R ? String(R.sonnet) : 'no world');
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (c) the family unknown: the plan week, said
   const w = mkWorld({ sameDeadline: true });
   if (w) {
@@ -844,7 +848,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     }
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (d) the record's own week used up: the plan week, by fact
   const w = mkWorld({ sameDeadline: true });
   if (w) {
@@ -866,7 +870,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     }
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (e) a family with no cap of its own: the plan week, by elimination
   const w = mkWorld({ sameDeadline: true });
   if (w) {
@@ -887,7 +891,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     }
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (g) the guessed cap answered by the next reading, both ways, said
   const A = sceneA();
   if (A) {
@@ -911,7 +915,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     }
   }
 }
-{
+if (FABLE_STORM_UNSCOPED) {
   // (h) where the law cannot hold, said: two families under one cap, the 5-hour window, the unnamed overage cap
   const w = mkWorld({ sameDeadline: true });
   if (w) {

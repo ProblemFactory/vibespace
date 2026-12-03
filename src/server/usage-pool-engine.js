@@ -3171,7 +3171,7 @@ function noteWallSignal(session, sig = {}) {
   // model cap — the lane is decided later, by the banner or by the evidence rule
   // (see resolveTurnLane below), and the entry is REWRITTEN in place.
   // r8302, where the unscoped law cannot hold (said once a turn): a 5-hour refusal is every model's
-  if (sig.bucket === 'fiveHour' && !sigs.some((s) => s && s.bucket === 'fiveHour')) console.log(`[wall] ${session._webuiId}: a 5-hour ${sig.guessed ? 'wall guessed from a banner of unknown wording' : 'refusal'}${key ? ' on ' + nameOf(key) : ''} — ${UNSCOPED_CANNOT.fiveHour}`);
+  if (sig.bucket === 'fiveHour' && !sigs.some((s) => s && s.bucket === 'fiveHour')) console.log(`[wall] ${session._webuiId}: a 5-hour ${sig.guessed ? 'wall guessed from a banner of unknown wording' : 'refusal'}${key && !session._turnLedgerHeld && !ledgerHeldNow() ? ' on ' + nameOf(key) : ''} — ${UNSCOPED_CANNOT.fiveHour}`);   // the held time names no account (B-f276)
   sigs.push({ at: Date.now(), resetsAtMs: Number(sig.resetsAtMs) || 0, bucket: sig.bucket || null, scopedName: sig.scopedName || null, key, slot: !!sig.slot, lane: sig.lane || null, provisional: !!sig.provisional, ...(sig.guessed ? { guessed: true } : {}) });
   session._turnWorkAfterSig = 0;
 }
