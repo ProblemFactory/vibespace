@@ -25,6 +25,8 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
 const ORCH = require(path.join(REPO, 'src/server/channel-api.js'));
 const F = require(path.join(REPO, 'src/channel-api.js'));
 const ACL = require(path.join(REPO, 'src/channel-acl.js'));
+const CA = require(path.join(REPO, 'src/server/chat-attachments.js'));   // r8348 must 1: the hub's OWN knowledge of its conversations (hubKnowledge), never a stand-in set
+const CAPS = require(path.join(REPO, 'src/channel-caps.js'));
 const LARK = require(path.join(REPO, 'src/channels/lark.js'));
 const { MountManager } = require(path.join(REPO, 'src/mounts.js'));
 const ROOT = scratch('chan-api-stream');
@@ -33,6 +35,7 @@ const quiet = { log() {}, info() {}, warn() {}, error() {} };
 const MB = 1048576;
 const A = 'fake-poll';   // the engine's own stand-in account (VIBESPACE_CHANNELS_FAKE) — the credential's account
 const AG = { kind: 'agent', id: 'agent-1', name: 'Agent', groups: [] }, AG2 = { kind: 'agent', id: 'agent-2', name: 'Agent two', groups: [] };
+const SESS1 = 'sess-1-1764720000000', SESS2 = 'sess-2-1764720000001';   // the hub's own session keys of AG and AG2 (the route hands `sess: id`)
 const HOST = 'open.feishu.cn', PATH0 = '/open-apis/drive/v1/files/tok123/download';
 let seq = 0;
 const engines = [];
@@ -48,7 +51,8 @@ async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount
   const dataDir = path.join(ROOT, `w${++seq}`);
   fs.mkdirSync(dataDir, { recursive: true });
   const SS = { 'channels.attachmentAutoMB': autoMB };
-  const W = { floor: null, SS, known: new Set([AG.id, AG2.id]), accountsOn: true, listed: true, charges: 0, vendor: [], next: null };
+  // the hub's OWN session keys (sess-<n>-<ms>, as activeSessions holds them) — each agent's principal id is its transcript's, a DIFFERENT id space
+  const W = { floor: null, SS, sessions: new Map([[SESS1, { claudeSessionId: AG.id }], [SESS2, { claudeSessionId: AG2.id }]]), metaDir: path.join(dataDir, 'session-meta'), accountsOn: true, listed: true, charges: 0, vendor: [], next: null };
   const eng = Eng.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: quiet, liveSessions: () => [], serverSetting: (k) => SS[k], autoSeams: { floorHold: async () => W.floor } });
   engines.push(eng);
   const e = { rows: [] };
@@ -66,7 +70,7 @@ async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount
   const fetchFn = async (url, init) => { W.vendor.push({ url: String(url), auth: init && init.headers && init.headers.authorization, method: init && init.method }); return W.next(String(url), init); };
   // a storage mount's lent sign-in (D3), for the mount leg — its token current, so no refresh is ever asked
   const getMounts = () => (mount ? { oauthClientsFor: () => [{ mountId: 'm1', name: 'Drive' }], oauthTokenOf: () => ({ token: { access_token: 'ya29.CURRENT', expiry: '2999-01-01T00:00:00Z', refresh_token: '1//r' }, clientId: 'cid', clientSecret: 'cs' }), oauthApiRows: () => MountManager.OAUTH_API } : null);
-  const api = Orch.create({ dataDir, engine: e, fetchFn, getMounts, writer: landingWriter(), log: quiet, knownConversations: async () => W.known, streamIdleMs: 150 });
+  const api = Orch.create({ dataDir, engine: e, fetchFn, getMounts, writer: landingWriter(), log: quiet, knownConversations: async () => CA.hubKnowledge({ activeSessions: W.sessions, metaDir: W.metaDir }).knownIds(), streamIdleMs: 150, streamHeadMs: 300 });
   await api.setTiers(A, [{ principal: AG, tier }, { principal: AG2, tier: 'read' }], { by: 'user' });
   if (mount) await api.setTiers('mount:m1', [{ principal: AG, tier: 'read' }], { by: 'user' });
   return { eng, api, e, W, dataDir, apiDir: () => { let ns = []; try { ns = fs.readdirSync(eng.store.files.root); } catch { /* nothing landed yet: no folder */ } return path.join(eng.store.files.root, ns.find((n) => n.startsWith('api-')) || 'none'); } };
@@ -85,7 +89,7 @@ function bodyOf({ total, chunk = 65536, stallAt = null, breakAt = null }, count)
   });
 }
 const answer = (body, { status = 200, stated = null, type = 'application/pdf', name = 'report.pdf' } = {}) => new Response(body, { status, headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name}"`, ...(stated != null ? { 'content-length': String(stated) } : {}) } });
-const ask = (api, ctx, extra = {}) => api.call(ctx, { cred: A, method: 'GET', host: HOST, path: PATH0, stream: true, ...extra });
+const ask = (api, ctx, extra = {}) => api.call(ctx, { cred: A, method: 'GET', host: HOST, path: PATH0, stream: true, sess: ctx === AG2 ? SESS2 : SESS1, ...extra });   // as the route asks: the hub's own session key with every streamed ask
 
 console.log('① the streamed read: a READ kept as a file, never in the reply; the agent reads its own; the bound, Off, a write, the stated length');
 {
@@ -135,7 +139,7 @@ console.log('① the streamed read: a READ kept as a file, never in the reply; t
   wm.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
   const mt = await wm.api.call(AG, { cred: 'mount:m1', method: 'GET', path: '/drive/v3/files', stream: true });
   ok(mt.ok === false && mt.code === 'api_stream_mount' && wm.W.vendor.length === 0, `a streamed read on a storage mount's lent sign-in is refused BY NAME («${mt.code}»): nothing sent (${wm.W.vendor.length} calls)`, mt);
-  const RedMount = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "      const sr = (c.source === 'mount' ?", "      const sr = (false ?", 'stream-on-mount'), 'stream-on-mount');
+  const RedMount = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "(c.source === 'mount' ?", "(false ?", 'stream-on-mount'), 'stream-on-mount');
   const wm2 = await world({ autoMB: 64, mount: true, Orch: RedMount });
   wm2.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
   await wm2.api.call(AG, { cred: 'mount:m1', method: 'GET', path: '/drive/v3/files', stream: true });
@@ -190,7 +194,7 @@ console.log('③ never whole in memory: a 16 MB body goes to disk as it comes �
     return { r, lead, sent: c.sent };
   };
   const t = await leadOf(await world({ autoMB: 64 }));
-  const RedWhole = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "      if (!res.body || typeof res.body.getReader !== 'function') { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield ab; return; }", "      { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield ab; return; }", 'stream-whole'), 'stream-whole');
+  const RedWhole = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;", '    const rd = null;', 'stream-whole'), 'stream-whole');
   const x = await leadOf(await world({ autoMB: 64, Orch: RedWhole }));
   ok(t.r.ok === true && t.r.kept.bytes === 16 * MB && t.lead <= MB && x.lead >= 8 * MB,
     `a 16 MB body kept: at most ${t.lead} bytes were ever pulled ahead of the disk (one megabyte its bound); RED CONTROL: a door that reads the whole body first held ${x.lead} bytes before writing one`, { tree: t.lead, red: x.lead, kept: t.r.kept, redOk: x.r.ok });
@@ -213,15 +217,36 @@ console.log('④ its own figure, never trimmed, never in the trim\'s sum; gone W
   const redDoor = RedFiles.createChannelFiles({ root: w.eng.store.files.root });
   const redTally = await redDoor.tallyOf(A);
   ok(redTally.files === 2, `RED CONTROL: a files door whose walk reads the agents' folder counts them as attachments (${redTally.files} files) — so the person's limit would judge and trim them; the leg above would go red`, redTally);
-  // a conversation that no longer exists: listed with the orphans; the person's sweep acts on exactly what it showed
-  w.W.known = new Set([AG2.id]);
+  // r8348 must 1: LIKE WITH LIKE — the hub knows its conversations by its OWN session keys (the REAL hubKnowledge over the live map); both
+  // agents' conversations live: NOTHING is an orphan (the agents' principal ids are another id space and never judged)
+  const live0 = await w.api.apiOrphans();
+  ok(live0.files === 0 && live0.conversations === 0 && !live0.why, `both conversations live (the hub's own keys ${SESS1}, ${SESS2}; the files carry the principal ids too): NO file is listed with the orphans (${live0.files})`, live0);
+  const RedIds = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, 'return e && e.sess && !known.has(e.sess) && !accountGone(e.cred); });', 'return e && !known.has(e.conv) && !accountGone(e.cred); });', 'orphans-by-principal'), 'orphans-by-principal');
+  const wi = await world({ autoMB: 64, Orch: RedIds });
+  wi.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
+  await ask(wi.api, AG); await ask(wi.api, AG2);
+  const li = await wi.api.apiOrphans();
+  ok(li.files === 2, `RED CONTROL: a door judging the principal id against the hub's session keys lists BOTH live conversations' files as orphans (${li.files}) — a person's Remove would delete what live agents use; the leg above would go red`, li);
+  // THE SAFE SIDE: the records cannot be read whole (the folder is no folder) — nothing is listed
+  const md = w.W.metaDir;
+  fs.mkdirSync(path.dirname(md), { recursive: true }); fs.writeFileSync(md, 'not a folder');
+  w.W.sessions.delete(SESS1);
+  const unread = await w.api.apiOrphans();
+  fs.rmSync(md, { force: true }); w.W.metaDir = md;
+  ok(unread.files === 0 && unread.why === 'records-unreadable', `the session records cannot be read whole: NOTHING is listed with the orphans («${unread.why}»), even with a conversation gone from the live map`, unread);
+  // a conversation that no longer exists (its session gone from the live map, no record): listed; the person's sweep acts on exactly what it showed
   const o = await w.api.apiOrphans();
   const changed = await w.api.removeApiOrphans({ files: o.files, bytes: o.bytes + 1 });
   const swept = await w.api.removeApiOrphans({ files: o.files, bytes: o.bytes });
   const after = filesUnder(w.apiDir()).length;
   const gone = await w.api.keptFileOf(AG, A, r1.kept.id), stays = await w.api.keptFileOf(AG2, A, r2.kept.id);
   ok(o.files === 1 && o.bytes === 2 * MB && o.conversations === 1 && changed.changed === true && swept.files === 1 && after === 1 && gone.code === 'not-found' && stays.ok === true,
-    `agent-1 no longer exists: its file is listed with the orphans (${o.files} file, ${o.bytes} bytes); a sweep naming other numbers changes nothing («changed»); the person's sweep takes exactly it (${swept.files}), agent-2's stays (${after} left)`, { o: { files: o.files, bytes: o.bytes }, swept, after });
+    `agent-1's session no longer exists on the hub: its file is listed with the orphans (${o.files} file, ${o.bytes} bytes); a sweep naming other numbers changes nothing («changed»); the person's sweep takes exactly it (${swept.files}), agent-2's stays (${after} left)`, { o: { files: o.files, bytes: o.bytes }, swept, after });
+  // the agent reads its own file by the hub's session key too (a fork or a cleared transcript changes its principal id, never its session)
+  const forked = { ...AG2, id: 'agent-2-forked' };
+  await w.api.setTiers(A, [{ principal: AG2, tier: 'read' }, { principal: forked, tier: 'read' }], { by: 'user' });   // its grant follows (the person's), so only the file's identity is judged
+  const bySess = await w.api.keptFileOf(forked, A, r2.kept.id, { sess: SESS2 }), byNone = await w.api.keptFileOf(forked, A, r2.kept.id);
+  ok(bySess.ok === true && byNone.code === 'not-found', `a conversation whose transcript id changed still reads its own kept file by the hub's session key («${bySess.ok ? 'ok' : bySess.code}»); with neither id: the uniform not-found`, { bySess: bySess.code || 'ok', byNone: byNone.code });
   // an account TURNED OFF (or whose kind offers no raw API now) is not removed: its record stands, the agent still reads its own file
   w.W.listed = false;
   const off = await w.api.keptFileOf(AG2, A, r2.kept.id);
@@ -275,6 +300,74 @@ console.log('⑤ THE FAST TWIN of the pictures\' plant (主开发 r7403 (2) / r8
     && words.kept === 'Attachments kept: 2 files · 5 MB' && words.agents === 'Fetched by agents: 3 files · 6 MB' && words.go === 'The 3 files agents fetched through its API (6 MB) are deleted from this server with it.'
     && o.conversations === EXPECT.orphans.conversations && o.files === EXPECT.orphans.files && o.bytes === EXPECT.orphans.bytes,
   `the plant read back: «${words.kept}» beside «${words.agents}» (two figures); the removal says «${words.go}»; a door booted on it lists ${o.files} files in ${o.conversations} conversations with the orphans (${o.bytes} bytes)`, { kept: v.kept, agents: v.agents, words, o: { conversations: o.conversations, files: o.files, bytes: o.bytes }, p: p.kept });
+}
+
+console.log('⑥ r8348: the removal counts them for EVERY retention; a stop stops it; no answer without a deadline; a body longer than declared; an empty body and a HEAD');
+{
+  // MUST 2: the confirm ASSEMBLED (the dialog shows exactly channel-caps accountRemoveWords) — the count follows both retentions
+  const auto = { agents: { files: 3, bytes: 6 * MB } };
+  const go = CAPS.agentsGoText(auto);
+  const wP = CAPS.accountRemoveWords({ retention: 'purge-on-remove', auto }, { provider: 'Slack' }), wK = CAPS.accountRemoveWords({ retention: 'keep', auto }, { provider: 'Lark' });
+  const DLG = fs.readFileSync(path.join(REPO, 'src/lib/channel-account-dialogs.js'), 'utf8');
+  ok(go.length > 0 && wP.endsWith(go) && wK.endsWith(go) && /local copy/.test(wP) && /message logs stay/.test(wK) && DLG.includes('message: accountRemoveWords(a, { t: tr, provider }),'),
+    `the removal's confirm counts the agents' files for a purge-on-remove account AND a kept one: «…${go}» — the dialog shows exactly these words`, { wP, wK });
+  const CAPS_SRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8');
+  const RedCaps = MUTE.load('src/channel-caps.js', anchored(CAPS_SRC, '  return ag ? `${base} ${ag}` : base;\n', '  return purge ? base : (ag ? `${base} ${ag}` : base);\n', 'remove-words-one-branch'), 'remove-words-one-branch');
+  ok(!RedCaps.accountRemoveWords({ retention: 'purge-on-remove', auto }, { provider: 'Slack' }).includes(go), 'RED CONTROL: words joined to one branch of the retention (the precedence the dialog had) drop the count for a purge-on-remove account — the leg above would go red');
+  // (a) A STOP STOPS IT: the asking call's own end (the route ties it to its connection) — the stream ends, nothing kept, the vendor no longer pulled
+  const stopLeg = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch });
+    const c = { sent: 0 }, stop = new AbortController();
+    w.W.next = () => answer(new ReadableStream({ pull(ctl) { if (c.sent >= 8 * MB) { ctl.close(); return; } if (c.sent === MB) stop.abort(); c.sent += 65536; ctl.enqueue(new Uint8Array(65536).fill(5)); } }));
+    const r = await ask(w.api, AG, { signal: stop.signal });
+    return { r, sent: c.sent, kept: filesUnder(w.apiDir()).length };
+  };
+  const sa = await stopLeg(ORCH);
+  ok(sa.r.code === 'api_stream_stopped' && sa.kept === 0 && sa.sent < 2 * MB, `the asking call ended at 1 MB: «${sa.r.code}», nothing kept, the vendor pulled no further (${sa.sent} of 8 MB)`, { code: sa.r.code, sent: sa.sent, kept: sa.kept });
+  const RedStop = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    const stopP = stream.signal ? new Promise((z) => { if (stream.signal.aborted) z(STOP); else stream.signal.addEventListener('abort', () => z(STOP), { once: true }); }) : null;", '    const stopP = null;', 'stream-ignores-stop'), 'stream-ignores-stop');
+  const sr = await stopLeg(RedStop);
+  ok(sr.kept === 1 && sr.sent === 8 * MB, `RED CONTROL: a door that does not hear the asking call's end pulls all ${sr.sent} bytes and keeps a file nobody waits for — the leg above would go red`, { sent: sr.sent, kept: sr.kept });
+  // (b) NO ANSWER WITHOUT A DEADLINE: a vendor's ERROR status whose body stalls (the transport ends a body when its signal aborts)
+  const stallLeg = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch });
+    w.W.next = (url, init) => new Response(new ReadableStream({ pull() { return new Promise((_, rej) => { const sg = init && init.signal; if (sg) sg.addEventListener('abort', () => rej(sg.reason || new Error('aborted')), { once: true }); }); } }), { status: 500, headers: { 'content-type': 'text/plain' } });
+    let tm = null;
+    const r = await Promise.race([ask(w.api, AG), new Promise((z) => { tm = setTimeout(() => z({ code: 'still-waiting' }), 3000); })]);
+    clearTimeout(tm);
+    return r;
+  };
+  const da = await stallLeg(ORCH);
+  ok(da.ok === false && da.code === 'api_vendor_unreachable' && /stopped coming/.test(da.error || ''), `a streamed ask answered 500 with a stalling body ends at its head deadline, by name: «${da.code}» — ${da.error}`, da);
+  const RedHead = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '    if (stream && res.status >= 200 && res.status < 300) { if (headT) clearTimeout(headT); return streamOut(', '    if (headT) clearTimeout(headT); if (stream && res.status >= 200 && res.status < 300) { return streamOut(', 'error-body-no-deadline'), 'error-body-no-deadline');
+  const dr = await stallLeg(RedHead);
+  ok(dr.code === 'still-waiting', `RED CONTROL: a door that drops the deadline before it knows the body is kept is still waiting on the error answer after 3 s («${dr.code}») — the leg above would go red`, dr);
+  // (c) A BODY LONGER THAN IT DECLARED: cut, nothing kept (its own length binds an unencoded body; a gzip body's stated length is the compressed one)
+  const longLeg = async (Orch, enc) => {
+    const w = await world({ autoMB: 64, Orch });
+    w.W.next = () => new Response(bodyOf({ total: 2 * MB }, { sent: 0 }), { status: 200, headers: { 'content-type': 'application/pdf', 'content-length': String(MB), ...(enc ? { 'content-encoding': enc } : {}) } });
+    const r = await ask(w.api, AG);
+    return { r, kept: filesUnder(w.apiDir()).length };
+  };
+  const la = await longLeg(ORCH, null), lz = await longLeg(ORCH, 'gzip');
+  ok(la.r.code === 'api_stream_broken' && /more than the 1048576 bytes it declared/.test(la.r.error || '') && la.kept === 0 && lz.r.ok === true && lz.kept === 1,
+    `a body sending 2 MB after declaring 1 MB is cut, nothing kept («${la.r.error}»); a gzip-encoded body (its stated length the compressed one) is bounded by the size row alone and kept`, { plain: la.r.code, kept: la.kept, gzip: lz.r.code || 'ok' });
+  const RedLong = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    const statedBinds = stated != null && (!enc || /^identity$/i.test(enc));", '    const statedBinds = false;', 'declared-length-ignored'), 'declared-length-ignored');
+  const lr = await longLeg(RedLong, null);
+  ok(lr.r.ok === true && lr.kept === 1, `RED CONTROL: a door that never compares the body with its declared length keeps all 2 MB of a 1 MB answer — the leg above would go red`, { code: lr.r.code || 'ok', kept: lr.kept });
+  // (d) AN EMPTY BODY KEEPS NO FILE; A HEAD asked as a stream is refused by name, nothing sent
+  const emptyLeg = async (Orch) => { const w = await world({ autoMB: 64, Orch }); w.W.next = () => answer(new ReadableStream({ start(ctl) { ctl.close(); } })); const r = await ask(w.api, AG); return { r, kept: filesUnder(w.apiDir()).length }; };
+  const ea = await emptyLeg(ORCH);
+  const wh = await world({ autoMB: 64 });
+  wh.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+  const hd = await ask(wh.api, AG, { method: 'HEAD' });
+  ok(ea.r.code === 'api_stream_empty' && ea.kept === 0 && hd.code === 'api_stream_head' && wh.W.vendor.length === 0, `an empty 2xx body: «${ea.r.code}», no file; a HEAD asked as a stream: «${hd.code}», nothing sent (${wh.W.vendor.length} calls)`, { empty: ea.r.code, kept: ea.kept, head: hd.code });
+  const RedEmpty = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "      if (first.done || !(first.value && first.value.length)) { cancel(); return { ok: false, code: 'api_stream_empty'", "      if (false) { cancel(); return { ok: false, code: 'api_stream_empty'", 'empty-kept'), 'empty-kept');
+  const er = await emptyLeg(RedEmpty);
+  const RedHeadAsk = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "      const sr = (req.method === 'HEAD' ?", '      const sr = (false ?', 'head-streams'), 'head-streams');
+  const wh2 = await world({ autoMB: 64, Orch: RedHeadAsk });
+  wh2.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+  await ask(wh2.api, AG, { method: 'HEAD' });
+  ok(er.r.code !== 'api_stream_empty' && wh2.W.vendor.length >= 1, `RED CONTROL: a door without the empty check answers «${er.r.code}» (never «empty»), and one without the HEAD rule sends it (${wh2.W.vendor.length} call) — the leg above would go red`, { empty: er.r.code, head: wh2.W.vendor.length });
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }

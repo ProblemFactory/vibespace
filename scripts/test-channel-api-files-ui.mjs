@@ -140,7 +140,8 @@ const CARD = `(async () => { ${WHOLE}
   if (!kept) return { fail: 'the card drew no kept line' };
   const sec = kept.closest('.chan-sec');
   if (sec.classList.contains('chan-collapsed')) sec.querySelector('.chan-sec-head').click();
-  await new Promise((r) => setTimeout(r, 300));
+  for (let i = 0; i < 40 && sec.classList.contains('chan-collapsed'); i++) await new Promise((r) => setTimeout(r, 100));   // the card OPEN (a fact), never a fixed wait
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const agents = sec.querySelector(sel('data-chan-agents-kept'));
   (agents || kept).scrollIntoView({ block: 'center' });
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
