@@ -5321,7 +5321,7 @@ function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
     const offAt = slot && slot.key === key && Number(slot.movedAt) > 0 && !(mv && !mv.held && mv.at >= Number(slot.movedAt)) ? Number(slot.movedAt) : 0;
     // 主开发 r8681: THE LAW decides — the window belongs to the member it was first stated on as that member's own
     const v = FO.judgeFiveHour(mem, { key, r5: part.resetsAt, movedAt: mv && !mv.held ? mv.at : null, moveHeld: !!(mv && mv.held), offAt, now });
-    if (v.remember) FO.rememberFiveHour(mem, part.resetsAt, key, now);
+    if (v.remember || v.mark) FO.rememberFiveHour(mem, part.resetsAt, key, now, !!v.mark);
     if (!v.held) return null;
     const off = v.why === 'off';
     const claim = { u: part.utilization, resetsAt: part.resetsAt, from: off ? (slot.movedTo || null) : v.from || (mv && !mv.held ? mv.from : null), ...(off ? { side: 'left' } : {}), sid: session._webuiId || null, at: now, by: 'stream' };

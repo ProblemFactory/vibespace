@@ -587,23 +587,30 @@ const FIVE_HOUR_MS = 18000 * 1000;
 const FIVE_HOUR_RESET_SNAP_MS = 1800 * 1000;
 const FIVE_HOUR_OWNERS_MAX = 16;
 /** A conversation's memory: `complete` = every statement since its program began was seen here; `since` = when the memory began (ms);
- *  `owners` = [[reset (s), member key], …] — the member each window was FIRST stated on as that member's own */
+ *  `owners` = [[reset (s), member key(, 1 = only seen there, held near)], …] — the member each window was FIRST stated on as its own */
 function fiveHourMemory(complete, since) { return { complete: !!complete, since: Number(since) || 0, owners: [] }; }
 /** THE JUDGE → { held, why, from, remember }. st = { key, r5 (s), movedAt (ms, or null: the conversation's last move onto `key`),
  *  moveHeld (the ledger could not be read), offAt (ms: a reply filed on `key` after the conversation LEFT it, else 0), now (ms) }.
- *  why — written: own · new · unmoved · after-move; held: carried · near · off · unread · unknown. `remember`: the caller records the
- *  window as first stated on `key` (rememberFiveHour) */
+ *  why — written: own · own-moved · new · unmoved · after-move; held: carried · near · off · unread · unknown. `remember`: the caller
+ *  records the window as first stated on `key`; `mark`: as seen there, held near (rememberFiveHour) */
 function judgeFiveHour(mem, st) {
   const r5 = Number(st.r5) > 0 ? Number(st.r5) : null;
   const start = r5 != null ? r5 * 1000 - FIVE_HOUR_MS : null;
   const owners = mem && Array.isArray(mem.owners) ? mem.owners : [];
   const near = r5 != null ? owners.filter((o) => Math.abs(Number(o[0]) - r5) * 1000 <= FIVE_HOUR_RESET_SNAP_MS) : [];
-  // a window the conversation stated before is judged by where it FIRST stated it: its own there, carried anywhere else. A different
-  // window within one snap of one it stated cannot be told from it: held, whoever's it is (the cost of two windows within one snap)
-  if (near.some((o) => Number(o[0]) === r5 && o[1] === st.key)) return { held: false, why: 'own', from: null, remember: false };
-  const same = near.find((o) => Number(o[0]) === r5);
-  if (same) return { held: true, why: 'carried', from: same[1], remember: false };
-  if (near.length) return { held: true, why: 'near', from: near[0][1], remember: false };
+  // a window the conversation stated before is judged by where it FIRST stated it: its own there, carried anywhere else
+  if (near.some((o) => Number(o[0]) === r5 && o[1] === st.key && !o[2])) return { held: false, why: 'own', from: null, remember: false };
+  const others = near.filter((o) => o[1] !== st.key);
+  if (others.length) {
+    const same = others.find((o) => Number(o[0]) === r5 && !o[2]);
+    if (same) return { held: true, why: 'carried', from: same[1], remember: false };
+    // a window of ANOTHER member within one snap cannot be told from it: held, whoever's it is — the closed list's cost «two windows within one snap»
+    // — and marked as seen here (`mark`: never a fact of whose it is, only that a window stood here near the other's)
+    return { held: true, why: 'near', from: others[0][1], remember: false, mark: true };
+  }
+  // 主开发 r8710: this member's OWN window restated with its reset moved within one snap (no other member's window there): its own,
+  // written, and remembered at its new value
+  if (near.some((o) => o[1] === st.key && !o[2])) return { held: false, why: 'own-moved', from: null, remember: true };
   // a reply filed on a member the conversation LEFT (the request rule's second form): a window begun after that move, or within one
   // snap of it, was not heard there
   if (Number(st.offAt) > 0 && (start == null || start > Number(st.offAt) - FIVE_HOUR_RESET_SNAP_MS)) return { held: true, why: 'off', from: null, remember: false };
@@ -616,11 +623,12 @@ function judgeFiveHour(mem, st) {
   if (start != null ? start > Number(st.movedAt) + FIVE_HOUR_RESET_SNAP_MS : Number(st.now) - Number(st.movedAt) > FIVE_HOUR_MS + FIVE_HOUR_RESET_SNAP_MS) return { held: false, why: 'after-move', from: null, remember: r5 != null };
   return { held: true, why: 'unknown', from: null, remember: false };
 }
-/** Records `key` as the member the conversation first stated the window with reset `r5` on; a window past its reset is forgotten */
-function rememberFiveHour(mem, r5, key, now) {
+/** Records `key` as the member the conversation first stated the window with reset `r5` on (`marked`: only seen there, held «near»
+ *  — never a fact of whose it is); a window past its reset is forgotten */
+function rememberFiveHour(mem, r5, key, now, marked = false) {
   if (!mem || !(Number(r5) > 0) || !key) return;
   const owners = (Array.isArray(mem.owners) ? mem.owners : []).filter((o) => Number(o[0]) * 1000 + FIVE_HOUR_RESET_SNAP_MS > Number(now));
-  if (!owners.some((o) => Number(o[0]) === Number(r5) && o[1] === String(key))) owners.push([Number(r5), String(key)]);
+  if (!owners.some((o) => Number(o[0]) === Number(r5) && o[1] === String(key))) owners.push(marked ? [Number(r5), String(key), 1] : [Number(r5), String(key)]);
   mem.owners = owners.slice(-FIVE_HOUR_OWNERS_MAX);
 }
 // ── end of the five-hour owner law ──
@@ -684,7 +692,7 @@ function writeUsage(p) {
         });
         if (d.shadowed) {
           // these numbers are the PREVIOUS member's (the shadow's own verdict): a window first stated here is that member's
-          if (r5Now > 0) { const v = judgeFiveHour(fh, { key: st.key, r5: r5Now, movedAt: null, offAt: 0, now: Date.now() }); if (v.remember) rememberFiveHour(fh, r5Now, st.key, Date.now()); }
+          if (r5Now > 0) { const v = judgeFiveHour(fh, { key: st.key, r5: r5Now, movedAt: null, offAt: 0, now: Date.now() }); if (v.remember || v.mark) rememberFiveHour(fh, r5Now, st.key, Date.now(), !!v.mark); }
           writeSlotState(sf, { key: st.key, fp, win, at: Number(st.at) || Date.now(), fh }, false, st);
           return; // these numbers are the PREVIOUS slot's — leave them there
         }
@@ -698,7 +706,7 @@ function writeUsage(p) {
         const age = moved.movedAt || fh.complete ? null : repointAgeMs();
         const movedAt = moved.movedAt ? Number(moved.movedAt) : fh.complete ? null : (age != null ? Date.now() - age : Date.now());
         fhVerdict = judgeFiveHour(fh, { key, r5: r5Now, movedAt, offAt: 0, now: Date.now() });
-        if (fhVerdict.remember) rememberFiveHour(fh, r5Now, key, Date.now());
+        if (fhVerdict.remember || fhVerdict.mark) rememberFiveHour(fh, r5Now, key, Date.now(), !!fhVerdict.mark);
       }
       writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved, fh }, !st, st);
       if (moved.movedAt) moveOnto = moved;
