@@ -1303,14 +1303,14 @@ async function autoPass({ lang, viewport }) {
     return page;
   };
   // THE ACCOUNT CARD (desktop: the rail panel's section; phone: the Channels window's «Accounts» part, unfolded as a person does)
-  const card = async (page, acct = AUTO_ACCT, line = 'data-chan-auto') => {   // `line`: the card line it waits on and frames (the kept line where no auto line is drawn)
+  const card = async (page, acct = AUTO_ACCT, line = 'data-chan-auto', tries = 60) => {   // `line`: the card line it waits on and frames (the kept line where no auto line is drawn)
     if (!mobile) await openPanel(page);
     else await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
     // «Accounts» unfolded as a person does, on every width (the desktop panel folds it too — the run above shot it folded)
     await waitFor(page, `!!document.querySelector('[data-part="accounts"]')`, 40);
     await page.evaljs(`(() => { for (const p of document.querySelectorAll('[data-part="accounts"]')) if (p.classList.contains('chan-part-collapsed')) p.querySelector('.chan-part-head').click(); return 1; })()`);
     await page.evaljs(`(() => { const s = document.querySelector('[data-adapter=${JSON.stringify(acct)}].chan-collapsed'); if (s) { const h = s.querySelector('.chan-sec-head'); if (h) h.click(); } return 1; })()`);
-    const drawn = await waitFor(page, `!!document.querySelector('[${line}=${JSON.stringify(acct)}]')`, 60);
+    const drawn = await waitFor(page, `!!document.querySelector('[${line}=${JSON.stringify(acct)}]')`, tries);
     await page.evaljs(`(() => { for (const e of document.querySelectorAll('[data-shot="card"]')) delete e.dataset.shot; const l = document.querySelector('[${line}=${JSON.stringify(acct)}]'); const c = l && (l.closest('.chan-sec') || l.parentElement); if (c) c.dataset.shot = 'card'; return !!c; })()`);
     return drawn;
   };
@@ -1432,7 +1432,7 @@ async function autoPass({ lang, viewport }) {
     const con3 = await api('POST', '/api/channels/adapters/slack/connect', {});
     const S3 = con3.json && con3.json.adapter && con3.json.adapter.id;
     const fin3 = S3 ? await api('POST', `/api/channels/adapters/${encodeURIComponent(S3)}/auth/finish`, { url: SV.TOKEN }) : null;
-    const readCard = !!(S3 && fin3 && fin3.status === 200) && (await card(page, S3, 'data-chan-kept')) && await waitFor(page, `(() => { const k = document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]'); const a = document.querySelector('[data-chan-auto=${JSON.stringify(S3)}]'); return !!k && !(a && a.textContent.trim()); })()`, 240);
+    const readCard = !!(S3 && fin3 && fin3.status === 200) && (await card(page, S3, 'data-chan-kept', 240 /* the first file waits at most its turn behind Slack's own reads: 8 refills, 24 s at its defaults */)) && await waitFor(page, `(() => { const k = document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]'); const a = document.querySelector('[data-chan-auto=${JSON.stringify(S3)}]'); return !!k && !(a && a.textContent.trim()); })()`, 240);
     scene(tag, 'the Slack account\'s card with the disk READ (the floor\'s real reader; a stand-in reading, 600 GB free of 1000 GB; a fresh hub, the account connected again): its #general files fetched by themselves — no pause and no wait, its kept line alone', !!readCard, S3 ? `the card\'s lines: «${await lineText(page, 'data-chan-auto', S3)}» / kept: ${await page.evaljs(`!!document.querySelector('[data-chan-kept=${JSON.stringify(S3)}]')`)}` : `connect ${con3.status}`);
     await shot('card-read', '[data-shot="card"]', { pad: 4 });
     await page.close();

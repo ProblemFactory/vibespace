@@ -306,7 +306,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
         auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
         async listConversations() { meter(1); return { conversations: [REC.makeConversation({ id: 'room', title: 'Room', kind: 'group', lastAt: W.recs[W.recs.length - 1].at })], cursor: null, complete: true }; },
         async convCaps() { meter(1); return { read: 'yes', sendAs: [], why: 'read-only-mailbox', at: Date.now() }; },
-        async history() { meter(1); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },
+        async history() { meter(1); if (W.historySay === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 30 } }); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },   // `historySay` 429: a leg's vendor wait
         async older() { meter(1); return { records: [], exhausted: true }; },
         async fetchAttachment(id, { attachmentId, streamed: asked = false } = {}) {
           if (W.pace && typeof deps.pace === 'function') await deps.pace(1);   // a declared pace: the fetch is paced as Slack's (the pace, then the meter)
@@ -1044,33 +1044,37 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const satR = await satScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) return Drain.paceWaitMs(bucketSeen(d, e), t, 1);']], 'the turn as e37f36f56 read it'), 'red');
   ok(satR.at.length === 0, `RED (the turn as e37f36f56 read it: «a unit in the bucket now» on its own timer): ${satR.units} units of the drain, and the fetch by itself NEVER goes — the drain takes each unit first`, satR);
   // r8058 (3): THE TURN's COUNT STARTS AGAIN AT THE SPEND, NEVER AT THE «GO»: at its turn (the pace in use 8 refills) the worker lets the
-  // fetch go, and the disk's FLOOR at the pick holds it — nothing spent: it has NOT had its turn. Once the floor lifts (its own wake past),
-  // the file goes AT ONCE, without eight refills more. (The vendor's own wait and the share refuse at the door before anything is spent,
-  // the same: the count stands.)
+  // fetch go, and the door refuses it for the VENDOR's OWN WAIT (a pass's 429, Retry-After 30 s) — nothing spent: it has NOT had its turn.
+  // Once the wait is over, the file goes AT ONCE, without eight refills more. (The share refuses at the gate the same way, before any
+  // spend. The disk's floor is read BEFORE the pace — its pause is the card's word — and its cut at a body's first byte comes after the
+  // ask was spent: that turn was had.)
   const pinScene = async (E0, tag) => {
-    const pc = { t: 0 }, clock = { skew: 0 }, D = { v: { free: 600 * GBf, total: 1000 * GBf } };
+    const pc = { t: 0 }, clock = { skew: 0 };
     const pfiles = [{ name: 'q0.pdf', stated: 1 * MB, real: 16 }];
-    const R = await rig(`form-pace-pin-${tag}`, pfiles, { E0, real: true, clock, disk: () => D.v, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
+    const R = await rig(`form-pace-pin-${tag}`, pfiles, { E0, real: true, clock, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
     const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
     const step = async () => { pc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
     await R.W.deps.pace(3); R.W.deps.meter(3);   // the bucket well below full first (at most 5 + 2.4 < 9: never idle)
     while (pc.t < 7800) await step();   // the reader stands in the pace: never idle, no fetch
-    D.v = { free: 3 * GBf, total: 100 * GBf };   // the disk LOW as the turn comes
-    while (pc.t < 8400) await step();   // the turn: the worker lets it go, the floor at the pick holds it
-    const heldAt = R.W.calls.length, paused = (R.eng.autoView('pics').paused || {}).why || null;
-    D.v = { free: 600 * GBf, total: 1000 * GBf }; clock.skew += 3600e3;   // the floor lifts; its wake long past (the engine's clock only)
+    R.W.historySay = '429'; await R.eng.pass('pics', { force: true }); R.W.historySay = null;   // the VENDOR's wait: 30 s of the account's clock
+    while (pc.t < 8400) await step();   // the turn: the worker lets it go; the door refuses it for the vendor's wait
+    const waited = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff', 2000);
+    const heldAt = R.W.calls.length;
+    clock.skew += 3600e3;   // the vendor's wait over (the account's clock only; the pace's clock as it was)
     const t0 = pc.t;
-    await step();   // ONE step after the lift (the worker looks); then the pace's clock STANDS while the box's own time passes
+    // ONE step after the wait: the pace's clock moves a step (2.4 units refilled, the reader not spending them: the fetch's own paced ask
+    // finds its unit — still far below idle) and the worker looks; then the pace's clock STANDS while the box's own time passes
+    pc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });
     await settle(() => R.W.calls.length > 0, 2000);
-    const out = { heldAt, paused, at: (R.W.callsAt || []).slice(), after: R.W.calls.length, sinceLift: R.W.callsAt && R.W.callsAt.length ? R.W.callsAt[0] - t0 : null };
+    const out = { waited, heldAt, at: (R.W.callsAt || []).slice(), after: R.W.calls.length, sinceWait: R.W.callsAt && R.W.callsAt.length ? R.W.callsAt[0] - t0 : null };
     stop(R);
     return out;
   };
   const pn = await pinScene(ENG, 'own');
-  ok(pn.heldAt === 0 && pn.paused === 'low' && pn.after === 1 && pn.sinceLift !== null && pn.sinceLift <= 300,
-    'r8058 (3): at its TURN the fetch was let go and the disk\'s floor at the pick held it (paused, low): nothing spent — the turn not had; the floor lifted, the file goes AT ONCE (at the first step after the lift, the pace\'s clock then standing), not eight refills later: the count starts again at the SPEND, never at the «go»', pn);
+  ok(pn.waited && pn.heldAt === 0 && pn.after === 1 && pn.sinceWait !== null && pn.sinceWait <= 300,
+    'r8058 (3): at its TURN the fetch was let go and the door refused it for the VENDOR\'s own wait (waiting: backoff): nothing spent — the turn not had; the wait over, the file goes AT ONCE (at the first step after it, the pace\'s clock then standing), not eight refills later: the count starts again at the SPEND, never at the «go»', pn);
   const pnR = await pinScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) { e.autoPaceFrom = null; return 0; }']], 'the count started again at the go'), 'red');
-  ok(pnR.after === 0, 'RED (the count started again at the «go»): the floor lifted, and the file waits EIGHT refills more — not fetched at the step after the lift (2 s of the box\'s time, the pace\'s clock standing)', pnR);
+  ok(pnR.after === 0, 'RED (the count started again at the «go»): the vendor\'s wait over, the file waits EIGHT refills more — not fetched at the step after it (2 s of the box\'s time, the pace\'s clock standing)', pnR);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor

@@ -6552,8 +6552,9 @@ function create(deps = {}) {
    *      in the bucket when it goes, never a debt. It reads no level itself: a check «a unit is there now» loses every time to a
    *      drain that spends each unit the instant it is there (its timer armed first). Only the poll fake meters its fetch unpaced:
    *      there that one fetch can dip the bucket by its unit, once in eight refills. Its count starts again at that spend (`charge`,
-   *      `e.autoPaceFrom`) — at the SPEND, never at the «go»: a fetch let go and refused before it spent (the disk's floor at the
-   *      pick, the vendor's own wait, the share) has not had its turn. EIGHT (主开发 r8006): a file waits at most eight refills behind a
+   *      `e.autoPaceFrom`) — at the SPEND, never at the «go»: a fetch let go and refused before it spent (the vendor's own wait at the
+   *      door, the share at the gate) has not had its turn; the disk's floor is read BEFORE the pace (a low disk's pause is the card's
+   *      word, never hidden behind it), and its cut at a body's first byte comes after the ask was spent (that turn was had). EIGHT (主开发 r8006): a file waits at most eight refills behind a
    *      busy pace (24 s Slack, 40 s Lark, 8 s Gmail at their defaults), and the fetches by themselves take at most one fetch in eight
    *      refills of it (Slack 2 of 16 units, an eighth; Lark 1 of 40; Gmail 20 of 320, a sixteenth, or 40 for a part, an eighth).
    *      The turn is never outside the ONE background share (the gate reads `walkShareRefusal` first; its fetch is charged `auto`), and
@@ -6619,8 +6620,6 @@ function create(deps = {}) {
       for (const id of ready) {
         const rec = autoRecOf(id), st = autoStOf(id);
         if (!rec || rec.enabled === false) continue;
-        const pw = autoPaceWait(rec, live.get(id) || null);   // the pace's idle time only: while the account's own reads use it, nothing is picked
-        if (pw > 0) { st.waitCode = 'pace'; st.slowUntil = now() + pw; continue; }
         // the ASIDE first (a file a low disk cut: its one more try needs room above the floor greater than what it got) — its SMALLEST need
         // (r7437 (7): a smaller entry behind a held one is tried when there is room for it) — then the queue's head; a held aside never
         // stops the account's other files (r7334 N4)
@@ -6638,6 +6637,10 @@ function create(deps = {}) {
         if (!pick) { st.lowUntil = Math.max(st.lowUntil, now() + AA.wakeAfter(st.holdWaits)); st.holdWaits++; } else st.holdWaits = 0;
         if (!stopped && autoCardKey(id) !== said) notify([]);   // the card's paused line: pushed when it changes
         if (!pick) continue;
+        // the pace's idle time, or its turn — read AFTER the floor (the form's heavy read at 40f85ea58: read before it, a busy pace hid
+        // a low disk's pause, the card's own word): nothing is taken from the queue while the account's own reads use the pace
+        const pw = autoPaceWait(rec, live.get(id) || null);
+        if (pw > 0) { st.waitCode = 'pace'; st.slowUntil = now() + pw; continue; }
         const i = pick.list.indexOf(pick.item);   // the LIVE object, after the wait
         if (i < 0) continue;
         pick.list.splice(i, 1);
