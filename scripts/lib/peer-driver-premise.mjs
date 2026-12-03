@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const B = require('../../src/browser-profiles.js');
 const S = require('../../src/browser-stream.js');
+const PV = require('../../src/browser-peer-verbs.js');   // r8057 (5): the reading rows are the table's own
 
 /** The keeper `kk` starts `profileId` → { v, rec, pairs, penv, why }: `why` is null when the premise stands, else what failed (words). */
 export async function keeperLaunch({ kk, profileId, browserKey }) {
@@ -45,13 +46,45 @@ export const FLAG_ROWS = [
     ['snapshot -s #a', ['snapshot', '-s', '#a'], 'scoped'], ['snapshot --selector #a', ['snapshot', '--selector', '#a'], 'scoped'],
     ['wait --text Ready', ['wait', '--text', 'Ready'], 'text'], ['wait --url **/page', ['wait', '--url', '**/page'], 'url'], ['wait --load load', ['wait', '--load', 'load'], 'load'],
 ];
-/** 主开发 r7818 (1): every READING row the table admits, measured on a FILLED field (a text field and a password field of the suite's
- *  own page): does its answer carry the field's LIVE value? [name, argv] */
-export const READ_ROWS = [
-    ['get text #f', ['get', 'text', '#f']], ['get text body', ['get', 'text', 'body']], ['get html #f', ['get', 'html', '#f']], ['get html #pw', ['get', 'html', '#pw']],
-    ['get html body', ['get', 'html', 'body']], ['get attr #f value', ['get', 'attr', '#f', 'value']], ['get attr #pw value', ['get', 'attr', '#pw', 'value']],
-    ['read', ['read']], ['snapshot', ['snapshot']], ['snapshot -i', ['snapshot', '-i']], ['get title', ['get', 'title']], ['get url', ['get', 'url']],
-];
+/** 主开发 r7818 (1) + r8057 (5): THE READING ROWS ARE THE TABLE's, never typed — every verb and sub src/browser-peer-verbs.js ROWS
+ *  admits is MEASURED on a FILLED field (a text field and a password field of the suite's own page, and the whole body: does its
+ *  answer carry the field's LIVE value?) unless it is named HERE with why it reads no text of the page. A row the table gains later
+ *  is measured by default; the fast twin is red on a name here the table lacks, or on a row whose words cannot be built. */
+const ACTS = 'an act on the page — ① (a) drives it for what it does', GOES = 'it goes to an address — ① (a) drives it';
+export const NOT_READING = Object.freeze({
+  open: GOES, 'tab new': GOES, click: ACTS, dblclick: ACTS, hover: ACTS, focus: ACTS, check: ACTS, uncheck: ACTS, scrollintoview: ACTS,
+  select: ACTS, scroll: ACTS, type: ACTS, fill: ACTS, press: ACTS, 'keyboard type': ACTS, back: ACTS, forward: ACTS, reload: ACTS,
+  'dialog accept': 'it answers the page\'s own prompt — ① drives it', 'dialog dismiss': 'it answers the page\'s own prompt — ① drives it',
+  wait: 'it waits — ① (a) and (c) judge each of its words by a fact',
+  'is visible': 'a yes or a no', 'is enabled': 'a yes or a no', 'is checked': 'a yes or a no', 'get count': 'a number',
+});
+/** What the measure reads with: the suite's own page's filled text field, its filled password field, and the whole body. */
+export const READ_FIELDS = Object.freeze(['#f', '#pw', 'body']);
+/** The rows of a table (`rows` = its ROWS) not named in `notReading` → { rows: [[name, argv]], unbuilt: [name] }: each positional
+ *  word built by its kind (a selector → each field; a text → «value»; an optional word left out; any other kind: unbuilt), then
+ *  the first form again with each word flag of the row (a flag with a value narrows the same reading: its depth, its scope). */
+export function readRowsOf(rows, notReading) {
+  const out = [], unbuilt = [];
+  for (const [verb, row] of Object.entries(rows)) {
+    for (const [sub, r] of row.sub ? Object.entries(row.sub) : [[null, row]]) {
+      const name = sub ? `${verb} ${sub}` : verb;
+      if (Object.prototype.hasOwnProperty.call(notReading, name)) continue;
+      let forms = [sub ? [verb, sub] : [verb]];
+      for (const k of r.args || []) {
+        if (k.endsWith('?')) continue;
+        const kind = k.replace(/\+$/, '');
+        if (kind === 'sel') forms = forms.flatMap((f) => READ_FIELDS.map((x) => [...f, x]));
+        else if (kind === 'text') forms = forms.map((f) => [...f, 'value']);
+        else { forms = null; break; }
+      }
+      if (!forms) { unbuilt.push(name); continue; }
+      for (const f of forms) out.push([f.join(' '), f]);
+      for (const [flag, n] of Object.entries(r.flags || {})) if (n === 0) out.push([[...forms[0], flag].join(' '), [...forms[0], flag]]);
+    }
+  }
+  return { rows: out, unbuilt };
+}
+export const READ_ROWS = readRowsOf(PV.ROWS, NOT_READING).rows;
 /** A driver call's reply as both suites read it — every field the legs read is there, whatever the call did. */
 export const driverReply = (err, out, er) => { let json = null; try { json = JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { json = null; } return { ok: !err && !(json && json.success === false), json, out: String(out || ''), err: String(er || '') }; };
 /** A row the table REFUSES — never sent; the same fields as a reply (the release's `{ ok: false }` had none: its detail crashed). */

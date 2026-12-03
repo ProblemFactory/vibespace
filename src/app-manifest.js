@@ -1016,8 +1016,9 @@ function fetchVerdict(url, { testHosts = [] } = {}) {
   if (!test && PRIVATE_NAMES.some((n) => host === n || host.endsWith(`.${n}`))) return bad(`${host} is a private name, not a public site`);
   return { ok: true, url: u.href, host, port: u.port ? Number(u.port) : 443 };
 }
-// lane webhook-l1-server: THE RESOLVED ADDRESS VERDICT (`addressVerdict`) moved to src/egress-fence.js — the one fence every
-// owner-configured address is judged by (src/app-serve.js reads it from there).
+// lane webhook-l1-server: THE RESOLVED ADDRESS VERDICT (`addressVerdict`) moved out of this file; it lives in src/address-verdict.js
+// (row B-98ea commit 3), which src/egress-fence.js re-exports — the one fence every owner-configured address is judged by
+// (src/app-serve.js reads it from the fence).
 /**
  * THE KIND, BY THE BYTES (PURE) — never by the name. `head` = the file's first ≥ 64 bytes → `{kind:'deb'|'appimage'}` |
  * `{kind:null, why}`. A Debian archive is an ar archive whose first member is `debian-binary`; an AppImage (type 2) is

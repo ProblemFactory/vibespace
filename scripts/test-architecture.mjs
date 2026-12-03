@@ -5477,6 +5477,7 @@ await section(async () => {
     'test-browser-human.mjs': [[3000, 8080], 'the address-normalizer table — ' + PURE],
     'test-browser-live.mjs': [[39927], 'originHeaderFor(port) — ' + PURE],
     'test-browser-mediation.mjs': [[4321, 9222], 'the mediated-URL / answer rewriters — ' + PURE],
+    'test-browser-peer-verbs.mjs': [[9222], 'the linked-VibeSpace command table\'s accident guard (a debugging port on this machine\'s loopback, 主开发 r8057 (2)) — ' + PURE],
     'test-browser-pin.mjs': [[9333], 'attachedEnvFor — ' + PURE],
     'test-browser-profiles.mjs': [[7890], 'a proxy VALUE written into a config and read back'],
     'test-browser-providers.mjs': [[4444, 5555, 9222, 19222], 'attachedEnvFor / forwardedCdpUrl / cdpPortOf — ' + PURE],

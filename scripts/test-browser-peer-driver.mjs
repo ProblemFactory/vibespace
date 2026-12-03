@@ -14,6 +14,8 @@
 //   ③ THE CLIPBOARD — writes ONLY a clipboard of the display the suite started itself (r6919 (a)); a headless launch, or no display
 //      of its own, writes nothing and says what it could not prove: RED. 主开发 r7748 (a): the driver's own chords (Control+v, Shift+Insert,
 //      Meta+v) are MEASURED there (box row 2236: Control+v PASTED) and every one that pastes must be refused BY NAME by the table.
+//   主开发 r8057 (6): a wait word starts where its fact is NOT yet true and is judged by a fact that FAILS if the driver ignored it (the
+//   awaited thing lands INSIDE the wait, by the server's own log); a measure whose own premise did not form says NOT FORMED, a red.
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -67,16 +69,21 @@ if (XVFB) {
 const LOG = [];
 const PAGE = `<!doctype html><title>peer measure</title><a id="next" href="/next">next</a><div id="a">Alpha</div><div id="b">Beta</div>
 <input id="f" value="field"><input id="txt"><select id="sel"><option value="one">one</option><option value="two">two</option></select>
-<input id="chk" type="checkbox"><input id="pw" type="password"><ul id="deep"><li><ul><li><button id="deepbtn">Deep</button></li></ul></li></ul><div id="late"></div><div style="height:2400px"></div><div id="bottom">Bottom</div>
+<input id="chk" type="checkbox"><input id="pw" type="password"><ul id="hollow"><li></li><li></li></ul><div role="group"></div><ul id="deep"><li><ul><li><button id="deepbtn">Deep</button></li></ul></li></ul><div id="late"></div><div style="height:2400px"></div><div id="bottom">Bottom</div>
 <script>const B=(t,id)=>fetch('/ev?t='+t+'&id='+encodeURIComponent(id||''));for(const t of ['click','dblclick','focusin','input','change','keydown','mouseover'])addEventListener(t,(e)=>B(t,e.target&&e.target.id),true);
 addEventListener('scroll',()=>B('scroll','window'),{passive:true});setTimeout(()=>{document.getElementById('late').textContent='Ready';},700);document.getElementById('a').addEventListener('click',()=>{if(location.hash==='#ask')confirm('sure?');});</script>`;
 const LOGIN = `<!doctype html><title>peer login</title><form id="lf" method="post" action="/login-post"><input id="u" name="username" autocomplete="username"><input id="p" type="password" name="password" autocomplete="current-password"><button id="go" type="submit">Sign in</button></form>`;
 const srv = http.createServer((q, r) => {
   LOG.push({ m: q.method, u: q.url, at: Date.now() });
   if (q.url.startsWith('/ev')) { r.end('ok'); return; }
+  // r8057 (6): the picture /slow waits on — answered 2.5 s late, its answer logged (END) so a load wait is judged by when it landed
+  if (q.url.startsWith('/slow-img')) { setTimeout(() => { LOG.push({ m: 'END', u: '/slow-img', at: Date.now() }); r.setHeader('content-type', 'image/gif'); r.setHeader('cache-control', 'no-store'); r.end(); }, 2500); return; }
   r.setHeader('content-type', 'text/html; charset=utf-8');
   if (q.url.startsWith('/login')) { if (q.method === 'POST') { q.resume(); r.end('<!doctype html><title>signed in</title><p id="done">signed in</p>'); return; } r.end(LOGIN); return; }
   if (q.url.startsWith('/next')) { r.end('<!doctype html><title>next</title><p id="n">next</p>'); return; }
+  if (q.url.startsWith('/soon-url')) { r.end('<!doctype html><title>soon</title><p id="s">soon</p><script>setTimeout(()=>{location.replace(\'/page\');},3000);</script>'); return; }
+  if (q.url.startsWith('/soon-load')) { r.end('<!doctype html><title>soon</title><script>setTimeout(()=>{location.replace(\'/slow\');},800);</script>'); return; }
+  if (q.url.startsWith('/slow')) { r.setHeader('cache-control', 'no-store'); r.end('<!doctype html><title>slow</title><p id="slow">slow</p><img src="/slow-img" alt="">'); return; }
   r.end(PAGE);
 });
 const PORT = await freePort();
@@ -108,18 +115,37 @@ try {
   // ── ① (a) EVERY ROW THE TABLE ADMITS LANDS ON THE REAL DRIVER ──
   console.log('① (a) each row the table admits runs on the real driver and lands (its JSON answer and the server log agree)');
   const RUN = RUN_ROWS(ORIGIN);
-  const WAIT_FACTS = {   // 主开发 r7818 (3): what each wait row's word must have DONE, read after it
-    wait: async (t0) => Date.now() - t0 >= 290,
-    'wait --text': async () => /Ready/.test((await ab(['get', 'text', '#late'])).out),
-    'wait --load': async () => /complete/.test((await ab(['eval', 'document.readyState'])).out),
-  };   // ONE table both suites read (scripts/lib/peer-driver-premise.mjs; its fast twin judges every row)
+  // 主开发 r7818 (3) + r8057 (6): a wait word is judged by what it DID — a fact that FAILS if the driver ignored the word — and starts
+  // where that fact is NOT yet true (FROM): the awaited thing lands INSIDE the wait (the server's own log), and holds after it
+  const landed = (e, a, b) => LOG.some((l) => l.m === e[0] && l.u === e[1] && l.at >= a && l.at <= b);
+  const FROM = {
+    text: { go: '/page' },                                                                     // «Ready» lands 700 ms after the load
+    url: { go: '/soon-url', not: ['GET', '/page'] },                                           // the page replaces itself by /page 3 s after its load
+    load: { go: '/soon-load', need: ['GET', '/slow-img'], not: ['END', '/slow-img'] },   // …by /slow 0.8 s after its load, whose picture comes 2.5 s late
+  };
+  /** Go where a wait's fact is not yet true → { formed } — a state that did not form says NOT FORMED (its row is red, never a green). */
+  const fromState = async (kind) => {
+    const f = FROM[kind], t = Date.now();
+    await ab(['open', `${ORIGIN}${f.go}`]);
+    const needed = !f.need || !!(await until(() => landed(f.need, t, Date.now()), 6000, 50));   // awaited as a fact (the picture asked: /slow is the document)
+    const formed = needed && (!f.not || !landed(f.not, t, Date.now()));
+    if (!formed) console.log(`  · NOT FORMED — the ${kind} wait's starting state (${f.go}${f.need ? `; ${f.need.join(' ')} logged` : ''}${f.not ? `; ${f.not.join(' ')} not yet` : ''}) did not form before the wait: nothing is measured by its row`);
+    return { formed };
+  };
+  const WAIT_FACT = {
+    text: async (r, ms) => r.ok && ms >= 450 && /Ready/.test((await ab(['get', 'text', '#late'])).out),
+    url: async (r, ms, t1, t2) => r.ok && landed(['GET', '/page'], t1, t2) && /\/page/.test((await ab(['get', 'url'])).out),
+    load: async (r, ms, t1, t2) => r.ok && landed(['END', '/slow-img'], t1, t2) && /complete/.test((await ab(['eval', 'document.readyState'])).out),
+  };
+  const WAIT_KIND = { 'wait --text': 'text', 'wait --load': 'load' };   // ① (a)'s wait rows with a word (the bare duration: its own time)
   const seen = new Set();
   for (const [name, argv, ev] of RUN) {
     const v = PV.peerVerdict(argv);
     seen.add(v.ok ? (v.sub ? `${v.verb} ${v.sub}` : v.verb) : '');
-    const t0 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v);   // a refused row is never sent, and carries a reply's fields
+    const kind = WAIT_KIND[name], st = kind ? await fromState(kind) : null;
+    const t0 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v), t2 = Date.now();   // a refused row is never sent, and carries a reply's fields
     const got = ev ? await until(() => evs(t0).some((p) => p.get('t') === ev[0] && p.get('id') === ev[1]), 4000) : true;
-    const fact = WAIT_FACTS[name] ? await WAIT_FACTS[name](t0) : true;   // r7818 (3): a wait row is judged by a FACT
+    const fact = name === 'wait' ? t2 - t0 >= 290 : kind ? st.formed && (await WAIT_FACT[kind](r, t2 - t0, t0, t2)) : true;
     ok(v.ok && r.ok && !!got && fact, `① ${name}: the table admits \`${argv.join(' ')}\`; the driver answers ok${ev ? ` and the page logged ${ev[0]} on #${ev[1]}` : ''}`, rowDetail(v, r));
     if (name === 'keyboard type') console.log(`  · ① keyboard type: the page logged ${evs(t0).map((p) => `${p.get('t')} on #${p.get('id') || '(none)'}`).join(', ') || 'nothing'} (r7748 (c): the measure of what the driver's word does)`);
   }
@@ -164,18 +190,16 @@ try {
   const base = await ab(['snapshot']);
   const FLAG_FACT = {
     interactive: (r) => r.ok && /Alpha/.test(base.out) && !/Alpha/.test(r.out),   // interactive elements only: the static «Alpha» gone
-    compact: (r) => r.ok && r.out.length <= base.out.length,                       // never more than the whole tree
+    compact: (r) => r.ok && r.out.length < base.out.length,                        // r8057 (6): SHORTER than the whole tree (the page's empty list and group are dropped) — the same length if the flag were ignored
     depth: (r) => r.ok && /Deep/.test(base.out) && !/Deep/.test(r.out),             // the button five levels down is cut at depth 1
     scoped: (r) => r.ok && scoped(r.out),
-    text: (r, ms) => r.ok && ms >= 450,                                              // waited for the text (700 ms after a fresh load)
-    url: async (r) => r.ok && /\/page/.test((await ab(['get', 'url'])).out),
-    load: async (r) => r.ok && /complete/.test((await ab(['eval', 'document.readyState'])).out),
+    ...WAIT_FACT,                                                                    // text, url, load: the wait facts of ① (a), each from its FROM state
   };
   for (const [name, argv, kind] of FLAG_ROWS) {
     const v = PV.peerVerdict(argv);
-    if (kind === 'text') await ab(['open', `${ORIGIN}/page`]);
-    const t1 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v), ms = Date.now() - t1;
-    ok(v.ok && (await FLAG_FACT[kind](r, ms)), `① (c) ${name}: the table admits it and the driver did what the flag says (${kind})`, { ms, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
+    const st = FROM[kind] ? await fromState(kind) : null;
+    const t1 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v), t2 = Date.now(), ms = t2 - t1;
+    ok(v.ok && (!st || st.formed) && (await FLAG_FACT[kind](r, ms, t1, t2)), `① (c) ${name}: the table admits it and the driver did what the flag says (${kind})${st && !st.formed ? ' — NOT FORMED (its starting state, said above)' : ''}`, { ms, len: String(r.out || '').length, wholeLen: base.out.length, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
   }
 
   // ── ④ 主开发 r7818 (1) — A LINKED ASKER NEVER READS THE VALUE OF A FORM FIELD: «get value» left the table; every OTHER reading row is
@@ -233,15 +257,15 @@ try {
       const xc = spawn(XCLIP, ['-quiet', '-selection', 'clipboard', '-i'], { env: { ...BASE_ENV, DISPLAY: DISP }, stdio: ['pipe', 'ignore', 'ignore'] });
       kids.push(xc); xc.stdin.end(MARK);
       const owned = await until(() => { try { return execFileSync(XCLIP, ['-o', '-selection', 'clipboard'], { env: { ...BASE_ENV, DISPLAY: DISP }, timeout: 2000 }).toString() === MARK; } catch { return false; } }, 5000);   // the suite's OWN display's clipboard holds the marker before the press
-      if (!owned) console.log(`  · ③ the suite's own clipboard did not hold the marker within 5 s before \`press ${chord}\` — this measure reads nothing`);
+      if (!owned) { measured.push({ chord, formed: false }); ok(false, `③ NOT FORMED — \`press ${chord}\`: the suite's own clipboard never held the marker within 5 s, so nothing was pressed and this measure reads nothing`); continue; }   // r8057 (6)
       await ab(['fill', '#txt', '']); await ab(['focus', '#txt']);
       const pr = await ab(['press', chord]);
       const got = await ab(['get', 'value', '#txt']);
-      measured.push({ chord, answered: pr.ok, pasted: got.out.includes(MARK) });
+      measured.push({ chord, formed: true, answered: pr.ok, pasted: got.out.includes(MARK) });
       console.log(`  · ③ MEASURE on the keeper's HEADED launch on the suite's own display ${DISP}: the driver's own \`press ${chord}\` ${got.out.includes(MARK) ? 'PASTED the marker' : 'pasted nothing of the display clipboard'} (press answered ${pr.ok ? 'ok' : 'refused'})`);
     }
-    const pasting = measured.filter((m) => m.pasted).map((m) => m.chord);
-    ok(measured.length === CHORDS.length && pasting.every((c) => named.includes(c)), `③ every chord the driver pasted with (${pasting.join(', ') || 'none'}) is one the table refuses by name — the table's refusal is the one thing between a linked asker and that clipboard`, measured);
+    const formed = measured.filter((m) => m.formed), pasting = formed.filter((m) => m.pasted).map((m) => m.chord);
+    ok(formed.length > 0 && pasting.every((c) => named.includes(c)), `③ every chord the driver pasted with (${pasting.join(', ') || 'none'}) is one the table refuses by name — the table's refusal is the one thing between a linked asker and that clipboard (${formed.length} of ${CHORDS.length} measures formed)`, measured);
   }
 } catch (e) {
   ok(false, 'the run did not throw', String((e && e.stack) || e));

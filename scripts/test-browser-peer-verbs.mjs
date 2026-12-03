@@ -122,18 +122,54 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
   ok(notNamed.length === 0, `(2) THE ACCIDENT GUARD: ${LOCAL.length} addresses of this machine's own network — localhost and its forms; loopback, link-local and private literals dotted, as one number, hex, octal, short, with a trailing dot, upper case, IPv6 and its mapped and compatible forms — refused BY NAME on open and tab new («${PV.LOCAL_WHY}»)`, notNamed.map((c) => c.join(' ')));
   const PUBLIC = ['https://shop.example.test/', 'http://8.8.8.8/', 'https://[2606:4700::1111]/', 'https://localhost.example.test/', 'https://my-localhost.test/'];
   ok(PUBLIC.every((u) => takes(['open', u])), '(2) …a public address or a name that only LOOKS local is not refused — the guard judges the host as written, never by a guess', PUBLIC.filter((u) => !takes(['open', u])));
+  // 主开发 r8057 (2): the forms that had no leg — each refused because the judge reads the host the PARSER reads (Chrome's reading), never
+  // the raw word: pinned here with the host it reads, so a later guard that read the raw word is red (the RED below reads it)
+  const V6_MORE = { 'http://[::]/': '::', 'http://[fc00::1]/': 'fc00::1' };
+  const BY_PARSE = { 'http://127.0.0.1:9222/': '127.0.0.1', 'http://localhost:9222/json': 'localhost', 'http://%31%32%37.0.0.1/': '127.0.0.1', 'http://%6c%6f%63%61%6c%68%6f%73%74/': 'localhost',
+    'http://１２７.０.０.１/': '127.0.0.1', 'http://０Ｘｃ０．０２５０．０１/': '192.168.0.1' };
+  const PARSED = { ...V6_MORE, ...BY_PARSE };
+  const parsedBad = Object.entries(PARSED).filter(([u, h]) => PV.hostOf(u) !== h || [['open', u], ['tab', 'new', u]].some((c) => { const v = PV.peerVerdict(c); return v.ok || v.why !== PV.LOCAL_WHY; }));
+  ok(parsedBad.length === 0, `(2) …and the forms only the PARSED host names (${Object.keys(PARSED).length}): the unspecified v6 address, a unique-local one, a debugging PORT on the loopback (the likeliest accident of all), a percent-escaped host, full-width digits and the full-width stop — each refused BY NAME on open and tab new, and the judge reads the host the parser reads (pinned per form)`, parsedBad.map(([u, h]) => `${u} → ${PV.hostOf(u)} (want ${h})`));
+  const USERINFO = ['http://user@127.0.0.1/', 'http://shop.example.test@127.0.0.1/', 'http://a:b@localhost/'];
+  const uiTaken = USERINFO.filter((u) => { const v = PV.peerVerdict(['open', u]); return v.ok || !/^only a web address/.test(v.why); });
+  ok(uiTaken.length === 0, `(2) the userinfo form (${USERINFO.length}: a name — or a public-looking name — before «@», this machine after it) is refused: the web-address shape takes no «@» before the path`, uiTaken);
+  // 主开发 r8057 (1): an address with the web shape that does not PARSE — the readers' examples — refused BY NAME with its own reason
+  const UNPARSED = ['http://[::1/', 'http://shop.example.test:99999/', 'http://1.2.3.256/', 'http://[fe80::1%25eth0]/', 'http://127.0.0.1%2F/', 'http://4294967296/'];
+  const unparsedBad = UNPARSED.filter((u) => PV.hostOf(u) !== null || [['open', u], ['tab', 'new', u]].some((c) => { const v = PV.peerVerdict(c); return v.ok || v.why !== PV.UNPARSED_WHY; }));
+  ok(unparsedBad.length === 0, `(1′) an address with the web shape that does not PARSE (${UNPARSED.length}: an unclosed bracket, a port out of range, a fourth number over 255, a zone id in a bracket, an escaped slash in the host, a number past 32 bits) is refused BY NAME on open and tab new — «${PV.UNPARSED_WHY}»`, unparsedBad);
   const EF = require(path.join(REPO, 'src/egress-fence.js')), AVM = require(path.join(REPO, 'src/address-verdict.js'));
   ok(EF.addressVerdict === AVM.addressVerdict && /^const AV = require\('\.\/address-verdict\.js'\);/m.test(src('src/browser-peer-verbs.js')) && /AV\.addressVerdict\(h\)/.test(src('src/browser-peer-verbs.js')) && !/function addressVerdict\(/.test(src('src/browser-peer-verbs.js')) && !/function addressVerdict\(/.test(src('src/egress-fence.js')),
     '(2) ONE judge: the egress fence\'s addressVerdict IS the address module\'s (the same function, not a copy), and the table calls that module — neither file holds a verdict of its own');
   const kt = PV.peerVerdict(['keyboard', 'type', 'Control+v']), kp = PV.peerVerdict(['keyboard', 'press', 'Control+v']);
   ok(kt.ok && !kp.ok && kp.why === PV.PASTE_WHY, '(3) `keyboard type Control+v` is WORDS (typed, never a chord — box row 2250: keyboard type logs an input, no keydown); `keyboard press Control+v` stays a paste refused by name', [kt, kp]);
+  // 主开发 r8057 (3): the exemption reaches ONLY the table's own `keyboard type` — «inserttext» (no row of the table) inherits none
+  const KBP = [['keyboard', 'press', 'Control+v'], ['keyboard', 'down', 'Meta+v'], ['keyboard', 'inserttext', 'Control+v'], ['keyboard', 'inserttext', 'Shift+Insert']];
+  const PRP = [['press', 'Control+v'], ['press', 'Shift+Insert'], ['press', 'Meta+v']];
+  const exemptBad = [...KBP, ...PRP].filter((c) => PV.peerVerdict(c).why !== PV.PASTE_WHY);
+  ok(exemptBad.length === 0, `(3) the exemption reaches ONLY \`keyboard type\`: a paste word on every other keyboard sub (${KBP.length}, «inserttext» among them) and on press (${PRP.length}) is refused BY NAME`, exemptBad.map((c) => c.join(' ')));
   const M3 = mutantCopies('peer-verbs-r7818', REPO);
   try {
     const s0 = src('src/browser-peer-verbs.js');
-    const noGuard = anchored(s0, "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : localHost(w) ? LOCAL_WHY : null;", "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : null;", 'r7818-no-guard');
+    const noGuard = anchored(s0, "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : localHost(w) ? LOCAL_WHY : null;", "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : null;", 'r7818-no-guard');
     const MG = M3.load('src/browser-peer-verbs.js', noGuard, 'r7818-no-guard');
     const leak = LOCAL.filter((u) => MG.peerVerdict(['open', u]).ok);
     ok(leak.length === LOCAL.length, `RED (the table without the guard): every one of the ${LOCAL.length} addresses is admitted again — the leg above reads each`, leak.length);
+    // r8057 (1): the release's line — the guard's catch admitted a word the parser throws on
+    const noParse = anchored(s0, "hostOf(w) === null ? UNPARSED_WHY : localHost(w) ? LOCAL_WHY : null;", "localHost(w) ? LOCAL_WHY : null;", 'r8057-no-parse-refusal');
+    const MU = M3.load('src/browser-peer-verbs.js', noParse, 'r8057-no-parse-refusal');
+    const back = UNPARSED.filter((u) => MU.peerVerdict(['open', u]).ok);
+    ok(back.length === UNPARSED.length, `RED (the release's line, no parse refusal): every one of the ${UNPARSED.length} addresses that do not parse is admitted again — the leg (1′) reads each`, back);
+    // r8057 (2): a guard that read the RAW word (the host as typed, up to the first / ? #) — the forms only the parser names come back
+    const raw = anchored(s0, "  return String(u.hostname || '').replace(", "  return String(w.replace(/^https?:\\/\\//i, '').split(/[/?#]/)[0]).replace(", 'r8057-raw-word');
+    const MR = M3.load('src/browser-peer-verbs.js', raw, 'r8057-raw-word');
+    const rawLeak = Object.keys(BY_PARSE).filter((u) => MR.peerVerdict(['open', u]).ok);
+    ok(rawLeak.length === Object.keys(BY_PARSE).length, `RED (a guard reading the raw word): every one of the ${Object.keys(BY_PARSE).length} forms only the parsed host names (a port, a percent-escape, full-width digits) is admitted again — the leg (2) reads each`, rawLeak);
+    // r8057 (3): the exemption widened — to every keyboard sub, or to press
+    const allKb = anchored(s0, "!(verb === 'keyboard' && TEXT_SUBS.includes(argv[1]))", "!(verb === 'keyboard')", 'r8057-every-keyboard-sub');
+    const pressToo = anchored(s0, "!(verb === 'keyboard' && TEXT_SUBS.includes(argv[1]))", "!((verb === 'keyboard' && TEXT_SUBS.includes(argv[1])) || verb === 'press')", 'r8057-press-exempt');
+    const MK = M3.load('src/browser-peer-verbs.js', allKb, 'r8057-every-keyboard-sub'), MPr = M3.load('src/browser-peer-verbs.js', pressToo, 'r8057-press-exempt');
+    const kbLost = KBP.filter((c) => MK.peerVerdict(c).why !== MK.PASTE_WHY), prLost = PRP.filter((c) => MPr.peerVerdict(c).why !== MPr.PASTE_WHY);
+    ok(kbLost.length === KBP.length && prLost.length === PRP.length, `RED (the exemption widened): exempting every keyboard sub loses the paste reason on ${kbLost.length} of ${KBP.length} forms, exempting press on ${prLost.length} of ${PRP.length} — the leg (3) reads each`, { kbLost, prLost });
   } finally { try { fs.rmSync(M3.dir, { recursive: true, force: true }); } catch { } }
 }
 

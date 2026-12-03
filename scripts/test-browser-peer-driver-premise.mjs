@@ -18,7 +18,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';
+import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, NOT_READING, readRowsOf, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';
 import { endIds } from './lib/ends-by-identity.mjs';   // THE KILL LAW: a stand-in's browser is ended by its identity (pid + start time), read again at the signal
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -104,9 +104,24 @@ try {
   const flagNames = new Set(FLAG_ROWS.map(([, argv]) => `${argv[0]} ${argv[1]}`));
   const undriven = tableFlags.filter((f) => !flagNames.has(f));
   ok(tableFlags.length === 11 && undriven.length === 0 && FLAG_ROWS.every(([, argv]) => PV.peerVerdict(argv).ok) && heavy.includes('for (const [name, argv, kind] of FLAG_ROWS)'), `every flag the table carries (${tableFlags.length}) is driven by its own fact in the heavy suite (FLAG_ROWS), each admitted as written`, undriven);
-  const readRows = tableRows.filter((r) => /^(?:get|read|snapshot)\b/.test(r) && r !== 'get count');
+  // 主开发 r8057 (5): THE READING ROWS ARE DERIVED from the table (readRowsOf) — every row is measured on the filled fields or named in
+  // NOT_READING with why it reads no text of the page; a name there the table lacks, a measured form the table refuses, or a row
+  // whose words cannot be built is red here
+  const RR = readRowsOf(PV.ROWS, NOT_READING);
   const measured = new Set(READ_ROWS.map(([, argv]) => { const v = PV.peerVerdict(argv); return v.ok ? (v.sub ? `${v.verb} ${v.sub}` : v.verb) : ''; }));
-  ok(readRows.every((r) => measured.has(r)) && heavy.includes('for (const [name, argv] of READ_ROWS)'), `every reading row the table admits (${readRows.join(', ')}) is measured on a filled field (READ_ROWS)`, readRows.filter((r) => !measured.has(r)));
+  const unread = tableRows.filter((r) => !measured.has(r) && !Object.prototype.hasOwnProperty.call(NOT_READING, r));
+  const deadNames = Object.keys(NOT_READING).filter((n) => !tableRows.includes(n));
+  const refusedReads = READ_ROWS.filter(([, argv]) => !PV.peerVerdict(argv).ok).map(([n]) => n);
+  ok(unread.length === 0 && deadNames.length === 0 && refusedReads.length === 0 && RR.unbuilt.length === 0 && JSON.stringify(RR.rows) === JSON.stringify(READ_ROWS) && measured.size >= 8 && heavy.includes('for (const [name, argv] of READ_ROWS)'),
+    `every row the table admits (${tableRows.length}) is MEASURED on a filled field — ${measured.size} reading rows in ${READ_ROWS.length} forms (${[...measured].join(', ')}) — or named with why it reads no text of the page (${Object.keys(NOT_READING).length}); no name there the table lacks; every measured form admitted as written`, { unread, deadNames, refusedReads, unbuilt: RR.unbuilt });
+  // RED: a reading row the table gains later under a name no prefix knew («find») — the release's census stayed green with it
+  // unmeasured (its rows by the prefix get / read / snapshot, its typed list); the derived set measures it on every field
+  const GROWN = { ...PV.ROWS, find: { args: ['sel'] } };
+  const grownRows = Object.entries(GROWN).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((x) => `${verb} ${x}`) : [verb]));
+  const RELEASE_MEASURED = new Set(['get text', 'get html', 'get attr', 'read', 'snapshot', 'get title', 'get url']);   // the release's typed READ_ROWS, by row
+  const releaseGreen = grownRows.filter((r) => /^(?:get|read|snapshot)\b/.test(r) && r !== 'get count').every((r) => RELEASE_MEASURED.has(r));
+  const derivedFind = readRowsOf(GROWN, NOT_READING).rows.filter(([n]) => /^find /.test(n)).map(([n]) => n);
+  ok(releaseGreen && derivedFind.length === 3, `RED (a reading row «find» the table gains later): the release's census stays green with it unmeasured; the derived set measures it (${derivedFind.join(', ')})`, { releaseGreen, derivedFind });
   const releasePenv = rec && Array.isArray(rec.envPairs) ? S.pairsToEnv(rec.envPairs) : null;
   ok(!!rec && releasePenv === null, 'RED (box row 2033 — the release\'s read): a field of the record holds no pairs — the heavy suite fell there in 1.4 s; here it is red at the gate', rec ? Object.keys(rec) : null);
 } catch (e) { ok(false, 'the run did not throw', String((e && e.stack) || e).slice(0, 800)); }

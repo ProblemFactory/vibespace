@@ -17,7 +17,8 @@
  *   · 主开发 r7818 (row B-98ea commit 3): a FORM FIELD's VALUE never crosses (`get value` left the table — a browser may have
  *     filled a saved sign-in into the field); an address whose host is THIS machine's own network (localhost, a loopback,
  *     link-local or private literal, in every written form) is refused BY NAME — an ACCIDENT GUARD, no wall (a name that resolves
- *     there, a redirect and a page's own request are outside a table's reach).
+ *     there, a redirect and a page's own request are outside a table's reach). 主开发 r8057: so is an address no public site has
+ *     (the same list's documentation, benchmark, multicast and reserved ranges), and an address the table cannot parse.
  *
  * DARK in this commit: nothing calls it yet. PURE: imports only src/browser-verbs.js and src/address-verdict.js (both PURE).
  */
@@ -79,12 +80,22 @@ const GET_NEVER = Object.freeze({ value: FIELD_WHY });
 /** 主开发 r7818 (2) — THE ACCIDENT GUARD (whatever the owner rules on the fence): an address whose host, AS WRITTEN, is the holder
  *  machine's own network is refused BY NAME — localhost and its forms, a loopback, link-local or private literal. The WHATWG
  *  parser (Chrome's own) writes every IPv4 form (a single number, hex, octal, short, a trailing dot) as dotted and lowercases;
- *  the literal is judged by THE one list (src/address-verdict.js, the egress fence's). NOT a wall: a name that resolves there, a
+ *  the literal is judged by THE one list (src/address-verdict.js, the egress fence's) — whose documentation, benchmark, multicast and
+ *  reserved ranges the reason names too (r8057 (4): «or an address no public site has»). NOT a wall: a name that resolves there, a
  *  redirect and a page's own request are outside a table's reach. */
-const LOCAL_WHY = 'this browser runs on another person\'s machine — an address written as that machine\'s own network is refused here; it is a guard against an accident, not a wall (a name that leads there, a redirect or a page\'s own request is not stopped by it)';   // the owner, 2026-12-02 (主开发 r7874): say it true, refuse the plain cases
+const LOCAL_WHY = 'this browser runs on another person\'s machine — an address written as that machine\'s own network, or an address no public site has, is refused here; it is a guard against an accident, not a wall (a name that leads there, a redirect or a page\'s own request is not stopped by it)';   // the owner, 2026-12-02 (主开发 r7874): say it true, refuse the plain cases
+/** 主开发 r8057 (1): an address the table cannot PARSE is refused BY NAME — the table admits only what the driver takes as the table
+ *  reads it, and a word that passes the web-address shape but makes the WHATWG parser throw (an unclosed bracket, a port out of
+ *  range, a fourth number over 255, a zone id in a bracket, an escaped slash in the host) is no address a browser opens. */
+const UNPARSED_WHY = 'not an address a browser can open — the table reads an address as a browser does, and this one does not parse';
+/** The host the WHATWG parser reads from `w` (no brackets, no trailing dot, lower case) — never the raw word: a port, a
+ *  percent-escape, full-width digits and the IPv4 forms are read as the browser reads them — or null when it does not parse. */
+function hostOf(w) {
+  let u = null; try { u = new URL(w); } catch { return null; }
+  return String(u.hostname || '').replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+}
 function localHost(w) {
-  let u = null; try { u = new URL(w); } catch { return false; }
-  const h = String(u.hostname || '').replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+  const h = hostOf(w);
   if (!h) return false;
   if (h === 'localhost' || h.endsWith('.localhost')) return true;
   const literal = AV.v4n(h) != null || AV.v6groups(h) != null;
@@ -98,7 +109,7 @@ function localHost(w) {
  *  says WHY to the asker, and holds if the list ever grows.) */
 const PASTE_WHY = 'a paste is never sent through a linked VibeSpace — the clipboard of the machine that holds the browser is no part of a profile\'s grant';
 const KEY_VERBS = ['press', 'key', 'keydown', 'keyup', 'keyboard'];
-const TEXT_SUBS = ['type', 'inserttext'];   // r7818 (3): `keyboard type` puts WORDS in (box row 2250: an input, no keydown) — «Control+v» there is text, never a chord
+const TEXT_SUBS = ['type'];   // r7818 (3): `keyboard type` puts WORDS in (box row 2250: an input, no keydown) — «Control+v» there is text, never a chord; r8057 (3): ONLY the table's own sub (a later row inherits no exemption nobody judged)
 const PASTE_MOD = /^(?:control|ctrl|meta|cmd|command|super|os|controlormeta)$/;
 /** A key word (`Control+v`, `Shift+Insert`, `Meta+KeyV`) → true when it is a paste chord. */
 function pastes(word) {
@@ -113,7 +124,7 @@ const no = (why) => ({ ok: false, code: 'peer_verb_refused', why });
 /** ONE positional word against its kind → null (it fits) | why not. */
 function argWhy(kind, w) {
   if (PATHISH.test(w) && kind !== URL_) return `«${w.slice(0, 40)}» is shaped like a path or a local address`;
-  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : localHost(w) ? LOCAL_WHY : null;
+  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : localHost(w) ? LOCAL_WHY : null;
   if (kind === 'key') return KEY.test(w) ? null : `«${w.slice(0, 20)}» is not a key offered through a linked VibeSpace (one key, no modifier)`;
   return null;   // a selector, an @ref or a text: any word that is not a flag and not a path
 }
@@ -185,4 +196,4 @@ function peerVerdict(argv) {
 /** Every verb the table offers (the asking side states it; the profile's side answers it at the pair). */
 const offeredVerbs = () => Object.keys(ROWS);
 
-module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, localHost, peerVerdict, offeredVerbs, isFlag };
+module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, offeredVerbs, isFlag };
