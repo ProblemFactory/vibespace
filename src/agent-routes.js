@@ -2263,6 +2263,7 @@ app.post('/api/agent/channels/connect', (req, res) => {
 // wait, no read); a refusal is named (503 with Retry-After), never a bare failure
 async function coldGate(eng, s, id, key, res, { write = false } = {}) {
   if (!eng || !eng.coldDoors || typeof eng.coldDoors.forAgent !== 'function' || !key) return true;
+  if (typeof eng.coldDoors.quickPass === 'function' && eng.coldDoors.quickPass(key.adapterId, key.convId)) return true;   // (e): the dark road in the same turn
   const r = await eng.coldDoors.forAgent(channelPrincipal(s, id), key.adapterId, key.convId, { write });
   if (r && r.ok) return true;
   // THE AGENT's FOUR CODES (the route's STATUS table, test-channels-agent-cli's census): «still being read» and «cannot be read now»
@@ -2709,7 +2710,7 @@ const watchVerb = async (verb, req, res) => {
   // the same rule as `request`: a row names its principal — a pending fork (its parent's id) or an id-less session never writes one
   const ownQ = ownConversationIdOf(s);
   if (!ownQ.cid) { res.status(409).json({ error: ownQ.why, code: 'bad-member' }); return null; }
-  if (!(await coldGate(eng, s, id, splitConvKey(b.target), res, { write: true }))) return null;   // a target naming a conversation (an account names none)
+  if (verb === 'watch' && !(await coldGate(eng, s, id, splitConvKey(b.target), res, { write: true }))) return null;   // a target naming a conversation (an account names none); (g) an unwatch births nothing
   try {
     const ctx = channelPrincipal(s, id);
     const r = verb === 'watch'

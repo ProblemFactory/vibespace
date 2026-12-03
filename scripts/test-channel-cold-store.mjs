@@ -565,7 +565,44 @@ try {
       ok(u === 'answered', `a fresh thread that takes 600 ms to start, a step's bound of 400 ms: its first keyed read is bound from the thread's «up» and answered («${u}»)`);
       ok(ur === 'archive-unreadable', `RED (the start charged to the step, in a copy): the slow start alone cuts the first read («${ur}») — a loaded machine turns it red`);
     };
-    await Promise.all([progress(), bound(), gone(), size(), stuck(), refusals(), ceiling(), follow()]);
+    const c3 = async () => {
+      // B-f37d C3's additions to the store (主开发 r8418 must 4): the probe, a key proven not hot, the batch, the memory forget, the
+      // bound of four keyed reads in flight, the sliced replay
+      const t3 = () => new Promise((z) => setImmediate(z));
+      const s = storeAt('c3').start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 6)); await s.settled(ACCT);
+      const p0 = s.probe(ACCT, 'c2'), pn = s.probe(ACCT, 'nope');
+      s.shadow(ACCT, 'c2');
+      const p1 = s.probe(ACCT, 'c2');
+      ok(p0.live && p0.any && !pn.any && !pn.live && !p1.live && p1.any && s.probe('acct-none', 'c1') === null,
+        'THE PROBE from memory: a live copy; none for an unknown key; shadowed = a copy but not live; an account not read = null');
+      const l0 = await s.lookup(ACCT, 'c2'), l1 = await s.lookup(ACCT, 'c2', { notHot: true });
+      ok(l0 === null && !!l1 && l1.title === 'Made-up thread 2', 'a shadowed copy answers none — a caller that PROVED the key not hot reads it, proven by its id');
+      const m = await s.lookupMany(ACCT, ['c1', 'c3', 'nope']);
+      ok(m.size === 2 && m.get('c1').title === 'Made-up thread 1' && !m.has('nope'), `THE BATCH: ${m.size} rows in one reader call, an unknown key absent`);
+      // the bound of four: a reader copy whose keyed read takes 200 ms; eight lookups asked at once — four calls in flight
+      const four = async (mod, leg) => {
+        const slowRows = workerCopy(anchored(WORKER_SRC, '  async rows(m) {\n    const out = [];\n', '  async rows(m) {\n    await new Promise((z) => setTimeout(z, 200));\n    const out = [];\n', 'a slow keyed read'), 'slow-rows');
+        const sb = storeAt(leg, { workerPath: slowRows }, mod).start(); await sb.ready(ACCT, KNOWN); await sb.land(ACCT, range(0, 8)); await sb.settled(ACCT);
+        const asks = range(0, 8).map((x) => sb.lookup(ACCT, x.id));
+        for (let k = 0; k < 8; k++) await t3();
+        const inFlight = sb.stats().calls;
+        await Promise.all(asks);
+        return inFlight;
+      };
+      const [n4, nAll] = await Promise.all([four(CS, 'c3-four'), four(storeCopy(anchored(STORE_SRC, 'const READS_MAX = 4;', 'const READS_MAX = 100;', 'the bound'), 'no-bound'), 'c3-four-red')]);
+      ok(n4 === 4 && nAll === 8, `THE BOUND OF FOUR: eight keyed reads asked at once, ${n4} in flight, the rest waiting in memory (RED, no bound, in a copy: ${nAll})`);
+      // the sliced replay: a re-read with more hot prints than a slice holds shadows every one of them (and the text holds its turn)
+      const sr = storeAt('c3-slice').start(); await sr.ready(ACCT, KNOWN); await sr.land(ACCT, range(0, 3)); await sr.settled(ACCT);
+      const sr2 = storeAt('c3-slice').start();
+      for (let k = 0; k < 5003; k++) sr2.shadow(ACCT, k === 5002 ? 'c1' : `hot-${k}`);
+      await sr2.ready(ACCT, KNOWN);
+      const sliced = /for \(const pr of \[\.\.\.A\.hot\]\) \{ X\.shadow\(A\.gen, pr\); if \(\+\+k % SLICE === 0\) \{ await turn\(\);/.test(STORE_SRC);
+      ok(sliced && sr2.probe(ACCT, 'c1').live === false && sr2.counts(ACCT).live === 2, 'THE SLICED REPLAY: 5 003 hot prints set again in slices of 5 000 with a turn between (the text holds it), the last one past the slice shadowed');
+      // the memory forget: nothing held, the disk untouched
+      const f = await s.forgetMemory(ACCT);
+      ok(f.forgotten && f.memory && !s.holds(ACCT) && fs.existsSync(manPath('c3')), 'THE MEMORY FORGET: nothing of the account held, its archive on disk untouched');
+    };
+    await Promise.all([progress(), bound(), gone(), size(), stuck(), refusals(), ceiling(), follow(), c3()]);
   }
   await killLegs;   // the kill legs' children ran beside the blocks above: judged by now
 

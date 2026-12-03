@@ -218,6 +218,16 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'stopped': return t('The server is restarting — refresh again in a moment');
     case 'cold-pending': return t('The older mail of this account is still being read — try again in {s} s', { s: Number(r.retryAfterSec) || 5 });   // B-f37d C3: an archived thread being opened
     case 'archive-unreadable': return t('The older mail of this account cannot be read now — try again in {s} s', { s: Number(r.retryAfterSec) || 5 });   // B-f37d C3
+    case 'cold-not-ready': case 'archive-not-ready': return t('The older mail of this account is still being read — try again in {s} s', { s: Number(r.retryAfterSec) || 5 });   // B-f37d C3 (r8418 (i)): the person's door, worded here
+    case 'cold-reader-ended': return t('The older mail of this account cannot be read now — try again in {s} s', { s: Number(r.retryAfterSec) || 5 });
+    case 'archive-over-ceiling': return t('Too much older mail is held in memory now — this account\'s older mail is not read');
+    case 'cold-gone': return t('This account is being removed');
+    case 'cold-held': return t('This account\'s older mail is held and not read');
+    case 'cold-adoptable': return t('This account\'s older mail waits until older mail is switched on for it');
+    case 'cold-lost': return t('Part of this account\'s older mail could not be found');
+    case 'cold-torn': return t('Part of this account\'s older mail could not be read');
+    case 'cold-listing-owed': return t('This account\'s older mail is being listed again');
+    case 'cold-not-landed': return t('This older thread could not be opened now; nothing was sent or changed');
     default: return fallback || raw || t('Request failed');
   }
 }

@@ -105,6 +105,8 @@ function forHost(req) {
  *  no archive the door calls next() in the same turn. */
 function needsRow(req, res, next) {
   if (isAgentBearer(req) || pressBearer(req.headers)) return next();
+  const host = (req.method === 'GET' ? req.query && req.query.host : req.body && req.body.host) || null;
+  if (host && host !== 'local') return next();   // r8418 (f): a request for another host births nothing — its handler refuses it
   let e = null;
   try { e = ctx && ctx.getEngine && ctx.getEngine(); } catch { e = null; }
   if (!e || !e.coldDoors || typeof e.coldDoors.needsRow !== 'function') return next();

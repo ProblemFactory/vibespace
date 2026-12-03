@@ -1774,7 +1774,7 @@ function create(deps = {}) {
       const listedAt = now();
       // B-f37d C3: a listed conversation over the account's archive is born from its cold line first, then refreshed by admitListed;
       // a live copy whose line could not be read stays cold (never born bare); an archive not read runs as today (failed) or holds
-      const convs0 = page.conversations || [], split = coldOf() ? await coldOf().coldSplit(rec, convs0) : null;
+      const cdl = coldOf(), convs0 = page.conversations || [], split = cdl && cdl.has(rec) ? await cdl.coldSplit(rec, convs0) : null;   // (e): no archive, no await
       if (outlived(rec, e)) return { pages, complete: false };
       await store.index.update(() => {
         for (const c of convs0) { const id = String(c.id); if (split && split.skipped.has(id)) continue; const row = split && split.rows.get(id); if (row) coldOf().fill(rec, id, row); admitListed(rec, c, listedAt); }
@@ -2413,11 +2413,13 @@ function create(deps = {}) {
     const changed = Array.isArray(page && page.changed) ? page.changed.map(String) : [];
     let births = (Array.isArray(page && page.conversations) ? page.conversations : []).filter((c) => c && c.id && !store.index.has(`${rec.id}/${c.id}`));
     // B-f37d C3: a birth over the account's archive is born from its cold line first; a copy whose line could not be read stays cold
-    const split = births.length && coldOf() ? await coldOf().coldSplit(rec, births) : null;
+    const cdb = coldOf(), split = births.length && cdb && cdb.has(rec) ? await cdb.coldSplit(rec, births) : null;   // (e): no archive, no await
     if (outlived(rec, e)) return { skip: 'account-changed' };
     if (split && split.skipped.size) births = births.filter((c) => !split.skipped.has(String(c.id)));
     if (births.length) { await ensureLinked(rec); await store.index.update(() => { for (const c of births) { const row = split && split.rows.get(String(c.id)); if (row) coldOf().fill(rec, String(c.id), row); admitListed(rec, c, t); } }); }
-    if (split && split.rows.size) await store.index.durable();   // roads 5-6: a promote's line on disk before its key is due
+    // roads 5-6 and (b): a promote's line on disk before its key is due or told; a write that did not land is neither
+    const coldLanded = split && split.rows.size ? await store.index.durable() : true;
+    if (!coldLanded) births = births.filter((c) => !split.rows.has(String(c.id)));
     if (page && page.mustWalk && !e.disc.cursor) e.discoverSoon = true;
     f.lastOkAt = now(); f.lastHits = changed.length; f.strikes = 0; f.strikeWhy = null; f.backoffUntil = null; f.backoffWhy = null;
     if (!cursorHeld) f.carrying = { since: f.lastOkAt };
@@ -2432,7 +2434,7 @@ function create(deps = {}) {
     await store.adapters.update(() => {}, { paced: true });
     // B-f37d C3: a changed id with no hot row over the account's archive is promoted (durable) and then due; one whose archive is
     // still being read stays in the adapter's set (neither due nor dropped); a failed archive runs as today
-    if (coldOf() && changed.length) { await coldOf().changedCold(rec, changed.filter((id) => !store.index.has(`${rec.id}/${id}`))); if (outlived(rec, e)) return { skip: 'account-changed' }; }
+    { const cdc = coldOf(); if (cdc && cdc.has(rec) && changed.length) { await cdc.changedCold(rec, changed.filter((id) => !store.index.has(`${rec.id}/${id}`))); if (outlived(rec, e)) return { skip: 'account-changed' }; } }   // (e)
     const due = [];
     for (const id of changed) {
       const en = store.index.peek(`${rec.id}/${id}`);
@@ -3321,7 +3323,7 @@ function create(deps = {}) {
     // The adapter's HINTS: conversations the vendor says changed become due
     // now; one we have never discovered asks for a discovery soon.
     // B-f37d C3: a hinted conversation over the account's archive is promoted and made due AFTER this pass (no await added here)
-    if (hints.size && coldOf()) { const hinted = [...hints].filter((id) => !store.index.has(`${rec.id}/${id}`)); if (hinted.length) coldOf().changedCold(rec, hinted).then((cc) => { for (const id of cc.promoted) e.dueNow.add(`${rec.id}/${id}`); }, () => { }); }
+    if (hints.size && coldOf() && coldOf().has(rec)) { const hinted = [...hints].filter((id) => !store.index.has(`${rec.id}/${id}`)); if (hinted.length) coldOf().changedCold(rec, hinted).then((cc) => { for (const id of cc.promoted) e.dueNow.add(`${rec.id}/${id}`); }, () => { }); }
     if (hints.size) {
       const liveIx = store.index.live();
       for (const id of hints) { const k = `${rec.id}/${id}`; if (liveIx[k]) e.dueNow.add(k); else e.discoverSoon = true; }

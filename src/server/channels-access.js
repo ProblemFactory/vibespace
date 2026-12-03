@@ -732,9 +732,14 @@ function create(engineCtx) {
    *  (a rule's match needs the line), a grant row by the key. False = the uniform not-found at once: no wait, no read, no birth */
   function coldMayReach(ctx, rec, key) {
     if (!ctx || ctx.kind === 'user') return true;
+    const target = { key, adapterId: rec.id }, may = (gs) => { const l = ACL.effective(ctx, target, gs).level; return ACL.canSee(l) || ACL.canRequest(l); };
     const lv = accountReachOf(ctx, rec.id, CG.generation()).level;
     if (ACL.canSee(lv) || ACL.canRequest(lv)) return true;
-    return patternsOf(rec.id).length > 0 || CG.hasConversationRows(key);
+    if (CG.hasConversationRows(key) && may(ACL.grantsForConversation(target, { entries: CG.conversationGrants(key) }))) return true;   // a grant by this key
+    // r8418 (a): only a rule that CAN ADMIT this agent (its rows, were it to match) lets it past to the wait — any other rule does not
+    const ids = CG.ruleIdsWithRows();
+    for (const pa of rawPatternsOf(rec.id)) if (pa && pa.pattern && ids.has(String(pa.id)) && may(ACL.grantsForConversation(target, { patternGrants: CG.ruleGrants(pa.id, key) }))) return true;
+    return false;
   }
   /** C3: the agent's reach judged on the COLD LINE, as on the row the promote would birth (account grain, rule grain over its
    *  title and participants, the grants asked by key) → may it see or request it */

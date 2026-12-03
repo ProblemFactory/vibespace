@@ -1222,6 +1222,8 @@ function create(engineCtx) {
     // stops the removal before anything else is touched (a re-added account must never inherit the old grants)
     const wr = CG.removeAccount(rec.id, { patternIds: patternsOf(rec.id).map((pa) => pa.id), by: 'user' });
     if (!wr.ok) throw httpErr(500, wr.code || 'not_written', `the grants of ${rec.label || rec.id} could not be removed (${wr.error}) — nothing was removed`);
+    // B-f37d C3 (r8418 must 1): the cold doors told the removal BEGINS — before its rows are deleted: no promote births a row of it
+    try { if (engineCtx.coldDoors) engineCtx.coldDoors.removing(rec.id); } catch { }
     dropLive(rec.id, 'removed');
     paceCarry.delete(rec.id);   // R5: nothing left to charge
     retractUnsaved(rec);   // R5 verify r6: the unsaved-sign-in item goes with the record (the disk holds no record to lag behind)

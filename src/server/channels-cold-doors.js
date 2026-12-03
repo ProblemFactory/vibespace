@@ -32,12 +32,12 @@ const WORDS = Object.freeze({
   'cold-reader-ended': [503, 'The older mail of this account cannot be read now — try again'],
   'archive-over-ceiling': [507, 'Too much older mail is held in memory now: this account\'s older mail is not read'],
   'cold-gone': [410, 'This account is being removed'],
-  'held': [503, 'This account\'s older mail is held'],
-  'adoptable': [503, 'This account\'s older mail waits until older mail is switched on for it'],
-  'lost': [503, 'Part of this account\'s older mail could not be found'],
-  'torn': [503, 'Part of this account\'s older mail could not be read'],
-  'listing-owed': [503, 'This account\'s older mail is being listed again'],
-  'not-durable': [503, 'This older thread could not be opened now; nothing was sent or changed'],
+  'cold-held': [503, 'This account\'s older mail is held'],
+  'cold-adoptable': [503, 'This account\'s older mail waits until older mail is switched on for it'],
+  'cold-lost': [503, 'Part of this account\'s older mail could not be found'],
+  'cold-torn': [503, 'Part of this account\'s older mail could not be read'],
+  'cold-listing-owed': [503, 'This account\'s older mail is being listed again'],
+  'cold-not-landed': [503, 'This older thread could not be opened now; nothing was sent or changed'],   // its OWN code (r8418 must 3): never the index's «Saved, but not on disk yet»
   'cold-pending': [503, 'This older thread is still being opened; nothing was sent or changed'],
 });
 const refusal = (code, extra = {}) => { const w = WORDS[code] || WORDS['archive-unreadable']; return { ok: false, status: w[0], code: WORDS[code] ? code : 'archive-unreadable', error: extra.why ? `${w[1]} (${extra.why})` : w[1], retryAfterSec: w[0] === 503 ? 5 : null }; };
@@ -57,6 +57,7 @@ function create(ctx) {
   const { store, adapterRecords, log = console, notify } = ctx;
   const cold = store && store.cold;
   const inflight = new Map();   // key → its promote's promise; left only once store.index.landed(key)
+  const leaving = new WeakSet(); // r8418 must 1: the RECORDS whose removal has begun — marked at its START, before its rows are deleted
   const acc = new Map();        // account id → { state: 'pending'|'ready'|'failed', p, owner, linkedAt, verdict, code, at, passed, bornWhileNotRead }
   const said = new Set();
   const warn = (line) => { try { (log.warn || log.log || console.warn).call(log, line); } catch { } };
@@ -65,8 +66,11 @@ function create(ctx) {
   const started = () => { if (!cold) return false; const s = cold.stats(); return !!(s.started && !s.stopped); };
   const recOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
   /** an archive stands behind this account's doors: the RECORD says so and the store is started (never the store's state alone) */
-  const has = (rec) => !!rec && archiveOf(rec) && started();
+  const has = (rec) => !!rec && archiveOf(rec) && started() && !leaving.has(rec) && !leaving.has(recOf(rec.id) || rec);
+  const isLeaving = (rec) => !!rec && (leaving.has(rec) || leaving.has(recOf(rec.id) || rec) || !recOf(rec.id));
   const keyOf = (acct, id) => `${acct}/${id}`;
+  /** (d): a HELD index family answers in its own words (today's paused words), never «the older mail cannot be read» */
+  const heldIndex = () => { const b = store.index && typeof store.index.blocked === 'function' ? store.index.blocked() : null; return b ? { ok: false, status: 503, code: 'store-blocked', error: String(b), retryAfterSec: null } : null; };
 
   // ── THE READY OF AN ACCOUNT, and its shadow pass ──
   async function shadowPass(acct) {
@@ -78,6 +82,7 @@ function create(ctx) {
   }
   /** kick the account's ready with the RECORD's three facts (never bare), then its shadow pass — a promise that NEVER rejects */
   function coldReady(rec, { retry = false } = {}) {
+    if (isLeaving(rec)) return Promise.resolve({ state: 'gone' });   // r8418 must 1: an account being removed is read no more
     const owner = ownerOf(rec), linkedAt = Number(rec.linkedAt) || 0;
     let a = acc.get(rec.id);
     const same = a && a.owner === owner && a.linkedAt === linkedAt;
@@ -90,7 +95,7 @@ function create(ctx) {
     a.p = (async () => {
       try {
         if (typeof ctx.ensureLinked === 'function') await ctx.ensureLinked(rec);
-        const v = await cold.ready(rec.id, { check: { next: rec.archive.next }, owner, linkedAt: Number(rec.linkedAt) || 0 });
+        const v = await cold.ready(rec.id, { check: { next: (rec.archive && rec.archive.next) || 0 }, owner, linkedAt: Number(rec.linkedAt) || 0 });
         await shadowPass(rec.id);
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
         mine.verdict = v && v.verdict ? v.verdict : null; mine.passed = true; mine.state = 'ready';
@@ -112,7 +117,7 @@ function create(ctx) {
   function fill(rec, id, row) {
     const key = keyOf(rec.id, id);
     if (store.index.has(key)) return false;
-    if (!recOf(rec.id)) return false;   // the straddle: the account was removed while the line was read
+    if (isLeaving(rec)) return false;   // r8418 must 1: the removal BEGAN (marked at its start) or the record is gone — no birth
     cold.promoting(rec.id, id, true);
     let en;
     try { en = store.index.entry(rec.id, id); } finally { cold.promoting(rec.id, id, false); }
@@ -125,17 +130,18 @@ function create(ctx) {
     return true;
   }
   /** a key proved not hot → its cold row read and born, DURABLE → {ok} | a refusal; joined by key; the key leaves `inflight` once landed */
-  function promote(rec, id) {
+  function promote(rec, id, given = null) {
     const key = keyOf(rec.id, id);
     const had = inflight.get(key);
     if (had) return had;
     const p = (async () => {
-      const row = await cold.lookup(rec.id, id, { notHot: true });
+      const row = given || await cold.lookup(rec.id, id, { notHot: true });   // (j): a row the caller already read is not read again
       if (!row) return { ok: false, code: 'not-cold' };
       if (typeof ctx.ensureLinked === 'function') await ctx.ensureLinked(rec);
       let born = false;
       await store.index.update(() => { born = fill(rec, id, row); });
-      if (!(await store.index.durable())) return refusal('not-durable');
+      if (isLeaving(rec)) return refusal('cold-gone');
+      if (!(await store.index.durable())) return refusal('cold-not-landed');
       if (born) notify([key], { full: false });   // (e): the open pages are told, once, by the key
       return { ok: true, born };
     })().catch((e) => (e && e.code === 'not-cold' ? { ok: false, code: 'not-cold' } : refusal(e && e.code ? String(e.code) : 'archive-unreadable')));
@@ -149,17 +155,21 @@ function create(ctx) {
     if (!p) return null;
     const r = await p;
     if (store.index.landed(key)) { inflight.delete(key); return { ok: true }; }
-    if (r && r.ok === false && r.code !== 'not-cold') return r;
+    if (r && r.ok === false && r.code !== 'not-cold' && r.code !== 'cold-not-landed') return r;   // (c): «did not land» is ASKED AGAIN below, never replayed
     if (!store.index.has(key)) { inflight.delete(key); return null; }
-    return (await store.index.durable()) && store.index.landed(key) ? (inflight.delete(key), { ok: true }) : refusal('not-durable');
+    return (await store.index.durable()) && store.index.landed(key) ? (inflight.delete(key), { ok: true }) : refusal('cold-not-landed');
   }
   /** a key that is not hot, behind a door that needs its row → {ok} (born durable, or unknown: the handler answers as today) | refusal */
   async function gate(rec, id) {
     const key = keyOf(rec.id, id);
+    const hi = heldIndex();
+    if (hi) return hi;
     const f = await inFlight(key);
     if (f) return f;
-    if (store.index.has(key)) return { ok: true };
+    if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('cold-not-landed');   // (b): a row a background road bore, not on disk yet
+    if (isLeaving(rec)) return refusal('cold-gone');
     const st = await coldReady(rec, { retry: true });
+    if (st.state === 'gone') return refusal('cold-gone');
     if (st.state === 'failed') return refusal(st.code);
     if (st.state !== 'ready') return refusal('cold-pending');
     const r = await promote(rec, id);
@@ -167,10 +177,21 @@ function create(ctx) {
     if (r.code !== 'not-cold') return r;
     // UNKNOWN: no cold copy — a standing verdict of the store is said by name; with none it is today's unknown (the handler's 404)
     const v = cold.verdictOf(rec.id);
-    if (v && v.verdict) return refusal(v.verdict.kind, { why: v.verdict.why });
-    if (v && v.torn && v.torn.length) return refusal('torn');
-    if (v && v.listingOwed) return refusal('listing-owed');
+    if (v && v.verdict) return refusal(`cold-${v.verdict.kind}`, { why: v.verdict.why });   // the store's verdicts, each a code of the door's own family
+    if (v && v.torn && v.torn.length) return refusal('cold-torn');
+    if (v && v.listingOwed) return refusal('cold-listing-owed');
     return { ok: true, unknown: true };
+  }
+
+  /** (b): a hot key's line on disk — asked of the journal once if not (one awaited write), never a promise of another door */
+  async function landedNow(key) { if (store.index.landed(key)) return true; return (await store.index.durable()) && store.index.landed(key); }
+  /** (e) THE DARK ROAD IN THE SAME TURN: true = the door passes now (no archive, or a hot key whose line is on disk, nothing in flight) */
+  function quickPass(adapterId, convId) {
+    const key = keyOf(adapterId, String(convId));
+    if (inflight.has(key)) return false;
+    const rec = recOf(adapterId);
+    if (!has(rec)) return true;
+    return store.index.has(key) && store.index.landed(key);
   }
 
   // ── THE PERSON's DOOR (must 3: 27 routes carry it; touches and around need no row) ──
@@ -183,9 +204,8 @@ function create(ctx) {
       const auth = String((req.headers && req.headers.authorization) || '');
       if (AGENT_BEARER.test(auth)) return next();   // a bearer: its handler answers as today (the route's own wrapper passes a press bearer first)
       key = keyOf(adapterId, convId);
-      if (!inflight.has(key) && store.index.has(key)) return next();   // hot, nothing in flight: the same turn
+      if (quickPass(adapterId, convId)) return next();   // (e): no archive, or hot and landed with nothing in flight — the same turn
       const rec = recOf(adapterId);
-      if (!inflight.has(key) && !has(rec)) return next();               // no archive: the release's road
       bounded(gate(rec || { id: adapterId }, String(convId)), PERSON_MS, refusal('cold-pending')).then((r) => {
         if (res.headersSent) return;
         if (r && r.ok) return next();
@@ -201,24 +221,27 @@ function create(ctx) {
   async function forAgent(actx, adapterId, convId, { write = false } = {}) {
     try {
       const key = keyOf(adapterId, convId);
-      if (!inflight.has(key) && store.index.has(key)) return { ok: true };
+      if (quickPass(adapterId, convId)) return { ok: true };
       const rec = recOf(adapterId);
-      if (!inflight.has(key) && !has(rec)) return { ok: true };
+      if (!has(rec) && !inflight.has(key)) return { ok: true };
       // what needs no line: no account reach, no rule on the account, no grant by this key → the uniform not-found AT ONCE
       if (typeof ctx.coldMayReach === 'function' && !ctx.coldMayReach(actx, rec, key)) return { ok: true, unknown: true };
       const budget = write ? AGENT_WRITE_MS : AGENT_READ_MS;
       return await bounded((async () => {
+        const hi = heldIndex();
+        if (hi) return hi;
         const f = await inFlight(key);
         if (f) return f;
-        if (store.index.has(key)) return { ok: true };
+        if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('cold-not-landed');
         const st = await coldReady(rec, { retry: true });
+        if (st.state === 'gone') return refusal('cold-gone');
         if (st.state === 'failed') return refusal(st.code);
         if (st.state !== 'ready') return refusal('cold-pending');
         const row = await cold.lookup(rec.id, String(convId), { notHot: true });
         if (!row) return { ok: true, unknown: true };   // the engine's own uniform not-found follows
         // reach judged on the COLD LINE (account grain, rule grain over its title and participants, the grants asked by key)
         if (typeof ctx.coldReachOf === 'function' && !ctx.coldReachOf(actx, rec, key, String(convId), row)) return { ok: true, unknown: true };
-        const r = await promote(rec, String(convId));
+        const r = await promote(rec, String(convId), row);   // (j): the line already read
         return r.ok ? { ok: true } : (r.code === 'not-cold' ? { ok: true, unknown: true } : r);
       })(), budget, refusal('cold-pending'));
     } catch (e) { return refusal('archive-unreadable'); }
@@ -239,7 +262,7 @@ function create(ctx) {
   /** a background pass's view of the account: 'none' (no archive), 'failed' (hot-only), 'pending' (hold), 'ready' */
   async function passState(rec) {
     if (!has(rec)) return 'none';
-    const st = await bounded(coldReady(rec), PASS_WAIT_MS, { state: 'pending' });
+    const st = await bounded(coldReady(rec), Number(ctx.coldPassWaitMs) > 0 ? Number(ctx.coldPassWaitMs) : PASS_WAIT_MS, { state: 'pending' });
     return st.state === 'gone' ? 'none' : st.state;
   }
   /** listed or feed-born conversations not hot → {rows: Map(id → cold row) to be born first, skipped: Set (a live cold copy whose line
@@ -250,6 +273,7 @@ function create(ctx) {
     if (!ids.length) return out;
     out.state = await passState(rec);
     if (out.state === 'failed') { noteNotRead(rec, ids.length); return out; }
+    if (out.state === 'pending') { for (const id of ids) out.skipped.add(id); notePending(rec, ids.length); return out; }   // r8418 must 2: HELD for the next pass, never born bare
     if (out.state !== 'ready') return out;
     const live = ids.filter((id) => { const pr = cold.probe(rec.id, id); return !!(pr && pr.live); });
     if (!live.length) return out;
@@ -257,6 +281,10 @@ function create(ctx) {
     try { rows = await cold.lookupMany(rec.id, live); } catch { rows = new Map(); }
     for (const id of live) { if (rows.has(id)) out.rows.set(id, rows.get(id)); else out.skipped.add(id); }
     return out;
+  }
+  function notePending(rec, n) {
+    const a = acc.get(rec.id); if (a) a.heldWhilePending = (a.heldWhilePending || 0) + n;
+    sayOnce(`pending:${rec.id}`, `[channels] ${rec.id}: listed conversations wait for the next pass while its older mail is still being read (C3)`);
   }
   function noteNotRead(rec, n) {
     const a = acc.get(rec.id); if (a) a.bornWhileNotRead += n;
@@ -266,7 +294,7 @@ function create(ctx) {
   async function changedCold(rec, ids) {
     const out = { promoted: [], held: [] };
     const cand = ids.map(String).filter((id) => !store.index.has(keyOf(rec.id, id)));
-    if (!cand.length || !has(rec)) return out;
+    if (!cand.length || !has(rec)) return out;   // has(): an account being removed is no archive (r8418 must 1)
     const st = await passState(rec);
     if (st === 'pending') { out.held.push(...cand); return out; }
     if (st !== 'ready') return out;   // failed: as today (a changed id with no row is not due)
@@ -287,6 +315,8 @@ function create(ctx) {
 
   // ── THE REMOVAL (must 2) ──
   /** an account removed (every kind): the store's memory of it and this module's state dropped — nothing on disk */
+  /** r8418 must 1: the removal BEGINS — marked before its rows are deleted: the fill, the door's «has» and the ready refuse it */
+  function removing(acctId) { const rec = recOf(acctId); if (rec) leaving.add(rec); }
   function removed(acctId) {
     acc.delete(acctId);
     for (const k of [...inflight.keys()]) if (k.startsWith(`${acctId}/`)) inflight.delete(k);
@@ -298,8 +328,8 @@ function create(ctx) {
    *  start, whose ready and pass cover it; this stays for a family that one day reads again in place */
   async function reshadow() { for (const [id, a] of acc) if (a.state === 'ready') { try { await shadowPass(id); } catch { } } }
 
-  const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, passed: a.passed })) });
-  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removed, reshadow, stats: coldStats } };
+  const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })) });
+  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removed, reshadow, quickPass, stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };
