@@ -61,7 +61,7 @@ standin('rclone', `case "$1" in
   help) echo '--use-accept-encoding-gzip --rc-addr --s3-use-accept-encoding-gzip' ;;
   version) echo 'rclone v1.70.0' ;;
   lsf) echo f.txt ;;
-  mount) [ "$2" = --help ] && { echo '--vfs-cache-mode --rc-addr'; exit 0; }; echo 'standin daemon up'; exec '${path.join(ddir, 'rclone')}' -c 'read x < "$1"' standin '${HOLD}' "$@" ;;
+  mount) [ "$2" = --help ] && { echo '--vfs-cache-mode --rc-addr'; exit 0; }; echo 'standin daemon up'; echo $$ >> '${path.join(T, 'standin-pids')}'; exec '${path.join(ddir, 'rclone')}' -c 'read x < "$1"' standin '${HOLD}' "$@" ;;
 esac
 exit 0`);
 for (const [n, b] of [['fusermount3', 'exit 0'], ['fusermount', 'exit 0'], ['umount', 'exit 0'], ['sudo', 'exit 1'], ['find', 'exit 0'],
@@ -444,9 +444,10 @@ try {
 
 } finally {
   endOwn();   // this suite's own daemons, by the pid and start it holds
-  // …and by their program: any process running THIS suite's own stand-in (its temp folder's rclone link) — a start no leg recorded
-  // never outlives the suite (a red control's road may start one it never answers)
-  const ownDaemons = () => { const out = []; for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; try { if (fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').startsWith(path.join(ddir, 'rclone') + '\0')) out.push(Number(d)); } catch { } } return out; };
+  // …and every start of THIS suite's own stand-in, by the pid it wrote at its start (its exec keeps it: B-1279, 主开发 r8052 — no listing
+  // of the machine's processes), still running that stand-in (its temp folder's rclone link) — a start no leg recorded never outlives
+  // the suite (a red control's road may start one it never answers)
+  const ownDaemons = () => { let pids = []; try { pids = fs.readFileSync(path.join(T, 'standin-pids'), 'utf8').split('\n').map(Number).filter((n) => n > 1); } catch { } return [...new Set(pids)].filter((n) => { try { return fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').startsWith(path.join(ddir, 'rclone') + '\0'); } catch { return false; } }); };
   for (const pid of ownDaemons()) { ownDaemon(pid); if (sameStart(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } }   // found by its own program's path, its start read at that look
   const ownLeft = () => [...daemons].filter((pid) => alive(pid) && sameStart(pid));
   await until(() => ownLeft().length === 0, 3000);

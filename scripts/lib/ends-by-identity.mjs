@@ -237,7 +237,10 @@ export const ENVIRON_CEILING = Object.freeze({
   'test-writer-sweep.mjs': 1,
 });
 /** the rows cured away (B-1279), by name — only ever grows */
-export const ENVIRON_LEFT = Object.freeze([]);
+export const ENVIRON_LEFT = Object.freeze([
+  'test-browser-rejudge.mjs',   // B-1279 (1): ended by its fake's recorded identities
+  'test-mount-daemon-start.mjs',   // B-1279 (1): its stand-in's recorded pids
+]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
   const out = { above: [], unheld: [], back: [], lost: [] };
