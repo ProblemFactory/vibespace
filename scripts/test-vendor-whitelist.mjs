@@ -352,7 +352,7 @@ ok(!CONSTRUCT_HOSTS.test("'https://nodejs.org/dist'") && gateOf(/'https:\/\/node
   const cc = closureCensus();
   ok(gateOf(cc.ok) && gateOf(cc.files.includes('src/rule-learning.js')) && gateOf(cc.files.includes('src/decision-model.js')) && cc.files.length >= 3, `${REL} + the ${cc.files.length - 1} src-local modules it requires (transitively): EXACTLY 1 request primitive in all (${cc.prims.join('; ')}), the primitive named only where it is bound, every load followed, no network module`, { prims: cc.prims, names: cc.names, bad: cc.bad });
   // CONTROLS — verify r2's own roads, each as a plant: every one RED on the census alone (the wire sweep of
-  // test-rule-learning ⑪b catches them by behaviour too)
+  // test-rule-learning ⑪b — the heavy row test-rule-learning-sweep since B-7e49 — catches them by behaviour too)
   const U2 = '    const u = json ? usageOf(json)';
   const n3 = tm.replace(U2, "    if (status === 504) { const r2 = await fetch.call(null, url, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...body, provider: undefined }) }); status = r2.status; }\n" + U2);
   const n1 = tm.replace(U2, "    if (status === 504) { const r2 = await require('./text-retry.js').again(url, key, { ...body, provider: undefined }); status = r2.status; }\n" + U2);
