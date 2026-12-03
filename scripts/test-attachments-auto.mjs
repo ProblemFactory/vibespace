@@ -952,15 +952,23 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     // r8000 (2): A PERSON's OWN OPEN is not «by itself» — with the bucket below full (the clock still standing) it is fetched at once, taking
     // the pace as a read does (the unit in the bucket); the fetch by itself still holds
     const pr = await R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });
-    out.person = !!(pr && pr.ok); out.personCode = pr && pr.code; out.personCalls = R.W.calls.slice();
-    out.heldAfter = (R.eng.autoView('pics').waiting || {}).code || null;
+    out.person = !!(pr && pr.ok); out.personCode = pr && pr.code;
+    await new Promise((r) => setTimeout(r, 120));   // a fetch by itself meanwhile (the clock still standing) would show here
+    out.personCalls = R.W.calls.slice();
+    // the fetch by itself still holds: its wait on the pace SEEN again — a positive fact, never one instant's reading (at 40 a second each
+    // of its waits is a tenth of a second: one instant can fall between a wait's end and the next; the box zone's run at e37f36f56 did)
+    out.heldAfter = (await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'pace', 2000)) ? 'pace' : ((R.eng.autoView('pics').waiting || {}).code || null);
     if (upTo === 'person') { stop(R); return out; }
     pc.at = performance.now(); pc.run = true;   // the pace's clock runs: nobody else spends it
     await settle(() => R.W.calls.length >= 3, 5000);
     out.after = R.W.calls.length;
     const recs = await Promise.all(pfiles.map((_, i) => R.eng.store.files.recordOf({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })));
     out.finds = recs.filter((x) => x && x.over).length;
-    out.kept = (await Promise.all(pfiles.map((_, i) => R.eng.store.files.get({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })))).filter((g) => g && g.file).length;
+    // KEPT once each file's write has LANDED (the third vendor call comes before its write: read at the call, the box zone's run at
+    // e37f36f56 read 2 of 3) — read again until all three, bounded
+    const keptNow = async () => (await Promise.all(pfiles.map((_, i) => R.eng.store.files.get({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })))).filter((g) => g && g.file).length;
+    for (let i = 0; i < 250 && (await keptNow()) < 3; i++) await new Promise((r) => setTimeout(r, 20));
+    out.kept = await keptNow();
     stop(R);
     return out;
   };
