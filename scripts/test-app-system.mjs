@@ -335,6 +335,21 @@ ok((await gate({ ...UNIT, VIBESPACE_APP_SYSTEM: '1' }, mUnit)).ran > 0, 'CONTROL
   ok(!wu.on && wu.ran === 0 && !wu.line, 'the INVOCATION_ID rule on the same wiring: the flag in the process env but INVOCATION_ID too (a systemd unit — this host, an Actions runner) ⇒ OFF, nothing installed', wu);
 }
 }
+// B-fbbe (lane nl-mounts, 主开发 r8071 (6)): ONLY THE INSTALL READS THE PINS — HELPER_SHA256 / SUDOERS_SHA256 are named by no product file but
+// src/app-system.js, and there only by the two constants, installArgv's defaults (the boot's install: root installs only those bytes) and the
+// export; nothing judges an INSTALLED helper by its hash, so an old install works as before and takes the new pair at the hub's next start
+{
+  const srcFiles = ['server.js']; const walkSrc = (d) => { for (const e of fs.readdirSync(path.join(repo, d), { withFileTypes: true })) { const r = path.join(d, e.name); if (e.isDirectory()) walkSrc(r); else if (/\.(c?js|mjs)$/.test(e.name)) srcFiles.push(r); } };
+  walkSrc('src');
+  const PIN = /\b(HELPER_SHA256|SUDOERS_SHA256)\b/;
+  const rdP = (f) => { try { return fs.readFileSync(path.join(repo, f), 'utf8'); } catch { return ''; } };
+  const readersOf = (files, read) => files.filter((f) => f !== 'src/app-system.js' && PIN.test(read(f)));
+  const useLines = rdP('src/app-system.js').split('\n').filter((l) => PIN.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l));
+  const outside = readersOf(srcFiles, rdP);
+  const planted = readersOf([...srcFiles, 'src/server/planted-pin-check.js'], (f) => (f === 'src/server/planted-pin-check.js' ? "if (sha(read(S.HELPER_PATH)) !== S.HELPER_SHA256) refuse('helper_outdated');" : rdP(f)));
+  ok(outside.length === 0 && useLines.length === 4 && useLines.some((l) => l.includes('function installArgv(')) && planted.join() === 'src/server/planted-pin-check.js',
+    `B-fbbe: only the install reads the pins — no product file but src/app-system.js names them (${outside.join(', ') || 'none'}); there ${useLines.length} lines: the two constants, installArgv's defaults, the export — RED: a planted reader is named (${planted.join(', ')})`);
+}
 for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 6 })) ok(verdictOf(r.pass), '§tree ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}) in ${Date.now() - T0} ms`);
 process.exit(fail ? 1 : 0);

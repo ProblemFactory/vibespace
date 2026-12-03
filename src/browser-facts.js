@@ -589,10 +589,13 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
   // B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): THE BROWSER's CHARACTER TYPE — any call may START the daemon and its browser:
   // when the env a call hands names no character type, or C / POSIX (src/browser-verbs.js ctypeVerdict, the ONE verdict), the call
   // hands a UTF-8 LC_CTYPE alone (withUtf8Ctype). Its name: the caller's `ctypeLocale`, else the walk asked once a process
-  // (src/desktop-display.js ctypeLocaleOnce), kept here once it answered; a suite's stand-in runner asks no walk (C.UTF-8)
-  let ctypeKnown = typeof ctypeLocale === 'function' || execFileImpl === execFile ? null : 'C.UTF-8';
-  const ctypeAsk = () => Promise.resolve().then(() => (typeof ctypeLocale === 'function' ? ctypeLocale() : require('./desktop-display.js').ctypeLocaleOnce()))
-    .then((r) => (r && typeof r.locale === 'string' && r.locale) || 'C.UTF-8', () => 'C.UTF-8').then((n) => { ctypeKnown = n; return n; });
+  // (src/desktop-display.js ctypeNameFor: the walk asked once a process, a START waiting for it at most CTYPE_START_MS — r8071 (1)), kept
+  // here once the walk itself answered (a start it was late for goes with C.UTF-8 unverified, never kept); a suite's stand-in runner asks
+  // no walk (C.UTF-8). `{ locale, verified }`: an unverified name only where its failure costs nothing (r8071 (2), withUtf8Ctype)
+  let ctypeKnown = typeof ctypeLocale === 'function' || execFileImpl === execFile ? null : { locale: 'C.UTF-8', verified: true };
+  const ctypeAsk = () => Promise.resolve().then(() => (typeof ctypeLocale === 'function' ? ctypeLocale() : require('./desktop-display.js').ctypeNameFor()))
+    .then((r) => (r && typeof r.locale === 'string' && r.locale ? r : { locale: 'C.UTF-8', verified: false, late: true }), () => ({ locale: 'C.UTF-8', verified: false, late: true }))
+    .then((r) => { const n = { locale: r.locale, verified: r.verified !== false }; if (!r.late) ctypeKnown = n; return n; });
   // verify r2 (H1): `cli` = THE BROWSER'S OWN CLI for this call (the keeper's `{path}` — the binary of the version its
   // daemon runs, never the current `browser.cli` when they differ: a client of another version restarts the daemon and
   // its Chrome), or `{gone}` = that version is no longer installed ⇒ refused by name, never a silent fall to PATH
@@ -602,7 +605,7 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
   };
   const runWith = (args, extra, { timeout = 15000, cli = null, attach = null } = {}, ctype = null) => new Promise((resolve) => {
     let e = { ...base, ...extra, AGENT_BROWSER_JSON: '1' };
-    if (ctype) e = VERBS.withUtf8Ctype(e, ctype, platform);   // B-fbbe: the character type alone (a UTF-8 name), nothing else of the person's locale
+    if (ctype) e = VERBS.withUtf8Ctype(e, ctype.locale, platform, { verified: ctype.verified });   // B-fbbe: the character type alone (a UTF-8 name), nothing else of the person's locale
     // lane one-browser-b1: a call on the ATTACH road (the keeper spawned Chrome; src/browser-attach.js) — `--cdp <its ws
     // url>` first, no launch key in the env, the config's own socket root: it can reach that Chrome and never start one
     if (attach && typeof attach.cdp === 'string' && attach.cdp) { const c = A.attachCall(args, e, attach); args = c.args; e = c.env; }

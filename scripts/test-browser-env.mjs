@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch, SUITE_CTYPE } from './scratch.mjs';
+import { scratch, chromeEnv } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { wired, FIXTURE_ID } from './fixtures/browser-switcher-views.mjs';
@@ -52,6 +52,9 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const FLAG = '--disable-blink-features=AutomationControlled';
 const argList = (a) => (Array.isArray(a) ? a : String(a || '').split(/[,\n]/)).map((x) => String(x).trim()).filter(Boolean);
 
+// B-fbbe (r8071 (6)): this fast suite asks NO real locale walk — the process's ONE walk (src/desktop-display.js ctypeLocaleOnce) is a
+// stand-in, set before any leg starts a browser (③'s keeper included): no `locale` child is started here
+require('../src/desktop-display.js').ctypeLocaleOnce({ walk: async () => ({ ok: true, locale: 'C.UTF-8', verified: true }), log: () => { } });
 const ROOT = scratch('bprop');
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
@@ -369,28 +372,56 @@ await (async () => {
   const NOALL = MB.load('src/browser-verbs.js', editAnchor(BVSRC, "  if (v.by === 'LC_ALL') { delete out.LC_ALL; for (const c of CTYPE_CATEGORIES) delete out[c]; out.LANG = v.value; }\n", '', 'src/browser-verbs.js'), 'bfbbe-noall');
   const na = NOALL.withUtf8Ctype({ LC_ALL: 'C' }, U, L);
   ok(applies(na) === 'C', 'RED (no LC_ALL branch): LC_CTYPE is set, but LC_ALL=C still decides — the browser\'s character type stays C', na);
+  // r8071 (2): AN UNVERIFIED NAME ONLY WHERE ITS FAILURE LEAVES THE PROGRAM AS IT WAS — an unknown LC_CTYPE fails setlocale as a whole
+  const UV = { verified: false };
+  const h1 = BV.withUtf8Ctype({ LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' }, U, L, UV), h2 = BV.withUtf8Ctype({ LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' }, U, L);
+  const h3 = BV.withUtf8Ctype({ PATH: '/x' }, U, L, UV), h4 = BV.withUtf8Ctype({ LANG: 'C' }, U, L, UV), h5 = BV.withUtf8Ctype({ LC_ALL: 'C', LC_TIME: 'de_DE.UTF-8' }, U, L, UV), h6 = BV.withUtf8Ctype({ LANG: 'C', LC_MESSAGES: 'fr_FR.UTF-8' }, U, L, UV);
+  ok(h1.LC_CTYPE === 'C' && h1.LANG === 'de_DE.UTF-8' && h2.LC_CTYPE === U && h3.LC_CTYPE === U && h4.LC_CTYPE === U && h5.LC_CTYPE === U && h5.LANG === 'C' && h6.LC_CTYPE === undefined,
+    'r8071 (2): an UNVERIFIED name is handed only where its failure costs nothing — none named, LANG=C, LC_ALL=C (every category C already): handed; LC_CTYPE=C beside a real LANG, or LANG=C beside a real LC_MESSAGES: NOT handed (a verified name is)', { h1, h2, h3, h4, h5, h6 });
+  const NOHARM = MB.load('src/browser-verbs.js', editAnchor(BVSRC, '  if (!verified && ctypeUnverifiedHarms(base, platform)) return { ...base };\n', '', 'src/browser-verbs.js'), 'bfbbe-noharm');
+  const hr = NOHARM.withUtf8Ctype({ LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' }, U, L, UV);
+  ok(hr.LC_CTYPE === U, 'RED (no harm rule): an unverified name is handed beside the person\'s real LANG — on a machine without it their whole locale falls to C', hr);
+  // r8071 (1): THE START's BOUND — the walk not there in time ⇒ this start goes with C.UTF-8 unverified at once; RED: a start that waits the walk
+  const DDSRC1 = fs.readFileSync(path.join(REPO, 'src/desktop-display.js'), 'utf8');
+  const never = () => new Promise(() => { });
+  const hold1 = setInterval(() => { }, 1000);
+  const tb0 = Date.now(); const bn = await require('../src/desktop-display.js').ctypeNameFor({ waitMs: 60, once: never }); const bms = Date.now() - tb0;
+  const WAITS = MB.load('src/desktop-display.js', editAnchor(DDSRC1, '  return Promise.race([Promise.resolve().then(() => once()), late]).finally(() => clearTimeout(t));', '  return Promise.resolve().then(() => once()).finally(() => clearTimeout(t));', 'src/desktop-display.js'), 'bfbbe-waits');
+  let wDone = false; WAITS.ctypeNameFor({ waitMs: 60, once: never }).then(() => { wDone = true; }); await new Promise((r) => setTimeout(r, 300));
+  clearInterval(hold1);
+  ok(bn.locale === U && bn.verified === false && bn.late === true && bms < 1000 && !wDone, `r8071 (1): a start whose walk has not answered goes in ${bms} ms (bound 60) with C.UTF-8 unverified — RED (a start that waits the walk): still waiting after 300 ms`, { bn, bms, redDone: wDone });
   // site A: the agent-browser runtime — every call hands the verdict's env (a suite's stand-in runner asks no walk: C.UTF-8)
   const F = require('../src/browser-facts.js');
   const pick = (e) => ({ LC_ALL: e.LC_ALL, LC_CTYPE: e.LC_CTYPE, LANG: e.LANG });
   const callOf = async (Fm, env, extra = {}) => { let seen = null; const fx = (bin, args, o, cb) => { seen = o.env; setImmediate(() => cb(null, '{"success":true,"data":{}}\n', '')); }; await Fm.createBrowserRuntime({ env, execFileImpl: fx, daemonCwd: () => ({ ok: true, dir: ROOT }), ...extra }).info(null); return seen || {}; };
   const a0 = await callOf(F, { PATH: '/x' }), a1 = await callOf(F, { PATH: '/x', LANG: 'en_US.UTF-8' });
   const a2 = await callOf(F, { PATH: '/x', LC_ALL: 'POSIX' }, { ctypeLocale: async () => ({ locale: 'en_US.UTF-8', verified: true }) });
+  const a3 = await callOf(F, { PATH: '/x', LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' }, { ctypeLocale: async () => ({ locale: 'C.UTF-8', verified: false, late: true }) });
+  const a4 = await callOf(F, { PATH: '/x', LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' }, { ctypeLocale: async () => ({ locale: 'en_US.UTF-8', verified: true }) });
+  ok(a3.LC_CTYPE === 'C' && a3.LANG === 'de_DE.UTF-8' && a4.LC_CTYPE === 'en_US.UTF-8' && a4.LANG === 'de_DE.UTF-8', 'r8071 (2) site A: LC_CTYPE=C beside a real LANG — an UNVERIFIED name (a late walk) is NOT handed (its failure would lose the person\'s language); a verified one is', { a3: pick(a3), a4: pick(a4) });
   ok(a0.LC_CTYPE === U && !a0.LANG && !a0.LC_ALL && a1.LANG === 'en_US.UTF-8' && !a1.LC_CTYPE && a2.LC_CTYPE === 'en_US.UTF-8' && a2.LANG === 'POSIX' && !a2.LC_ALL,
     'B-fbbe site A — the agent-browser runtime (the keeper, this machine\'s access road, a paired machine\'s browser-serve) hands the verdict\'s env on its call: none named ⇒ LC_CTYPE alone; a UTF-8 LANG untouched; LC_ALL=POSIX ⇒ LANG=POSIX + the walk\'s name', { a0: pick(a0), a1: pick(a1), a2: pick(a2) });
   const BFSRC = fs.readFileSync(path.join(REPO, 'src/browser-facts.js'), 'utf8');
-  const NOA = MB.load('src/browser-facts.js', editAnchor(BFSRC, '    if (ctype) e = VERBS.withUtf8Ctype(e, ctype, platform);', '', 'src/browser-facts.js'), 'bfbbe-noa');
+  const NOA = MB.load('src/browser-facts.js', editAnchor(BFSRC, '    if (ctype) e = VERBS.withUtf8Ctype(e, ctype.locale, platform, { verified: ctype.verified });', '', 'src/browser-facts.js'), 'bfbbe-noa');
   const ar = await callOf(NOA, { PATH: '/x' });
   ok(!ar.LC_CTYPE && !ar.LANG && !ar.LC_ALL, 'RED (the runtime as released: no verdict on its call): a call with no locale starts the daemon and its browser with none — the reported harm', pick(ar));
   // site D: every desktop application (appStartEnv) takes the SAME verdict — B-34bc's «none named» widened to «none, C or POSIX»
   const DD = require('../src/desktop-display.js');
   const noTool = { bins: { locale: null } };   // no `locale` to ask: the rule's C.UTF-8, unverified (no child here)
-  const d0 = await DD.appStartEnv({ PATH: '/x', LANG: 'C', LC_TIME: 'de_DE.UTF-8' }, noTool), d1 = await DD.appStartEnv({ PATH: '/x', LANG: 'fr_FR.ISO-8859-1' }, noTool), d2 = await DD.appStartEnv({ PATH: '/x', LC_ALL: 'POSIX', LC_TIME: 'de_DE.UTF-8' }, noTool);
-  ok(d0.added && d0.env.LC_CTYPE === U && d0.env.LANG === 'C' && d0.env.LC_TIME === 'de_DE.UTF-8' && !d1.added && !d1.env.LC_CTYPE && d2.added && d2.env.LANG === 'POSIX' && !d2.env.LC_ALL && !d2.env.LC_TIME && d2.env.LC_CTYPE === U,
+  const d0 = await DD.appStartEnv({ PATH: '/x', LANG: 'C', LC_TIME: 'C' }, noTool), d1 = await DD.appStartEnv({ PATH: '/x', LANG: 'fr_FR.ISO-8859-1' }, noTool), d2 = await DD.appStartEnv({ PATH: '/x', LC_ALL: 'POSIX', LC_TIME: 'de_DE.UTF-8' }, noTool);
+  ok(d0.added && d0.env.LC_CTYPE === U && d0.env.LANG === 'C' && d0.env.LC_TIME === 'C' && !d1.added && !d1.env.LC_CTYPE && d2.added && d2.env.LANG === 'POSIX' && !d2.env.LC_ALL && !d2.env.LC_TIME && d2.env.LC_CTYPE === U,
     'B-fbbe site D — every application the desktop starts takes the SAME verdict: LANG=C ⇒ LC_CTYPE alone; a real non-UTF-8 charset untouched; LC_ALL=POSIX handed on as LANG', { d0: pick(d0.env), d1: pick(d1.env), d2: pick(d2.env) });
   const DDSRC = fs.readFileSync(path.join(REPO, 'src/desktop-display.js'), 'utf8');
   const OLD = MB.load('src/desktop-display.js', editAnchor(DDSRC, '  if (!BV.ctypeVerdict(base, platform).act) return', '  if (ctypeOf(base) || !BV.ctypeVerdict(base, platform).act) return', 'src/desktop-display.js'), 'bfbbe-b34bc');
   const od = await OLD.appStartEnv({ PATH: '/x', LANG: 'C' }, noTool);
   ok(!od.added && !od.env.LC_CTYPE, 'RED (B-34bc\'s rule as released: only when NO locale is named): a LANG=C machine\'s applications start with no UTF-8 character type', pick(od.env));
+  // r8071 (2) site D: an unverified name (no locale tool here) beside a REAL category (LC_TIME=de_DE.UTF-8) is not handed; r8071 (1): a walk
+  // that does not answer holds the start at most waitMs — the start goes with C.UTF-8 unverified where that costs nothing
+  const d3 = await DD.appStartEnv({ PATH: '/x', LANG: 'C', LC_TIME: 'de_DE.UTF-8' }, noTool);
+  const hold4 = setInterval(() => { }, 1000);   // the stand-in walk below never answers: this run stays alive while the start's bound runs
+  const t0d = Date.now(); const d4 = await DD.appStartEnv({ PATH: '/x' }, { walk: () => new Promise(() => { }), waitMs: 80 }); const d4ms = Date.now() - t0d; clearInterval(hold4);
+  ok(!d3.added && !d3.env.LC_CTYPE && d3.env.LC_TIME === 'de_DE.UTF-8' && d4.added && d4.env.LC_CTYPE === U && d4.why === 'late' && d4ms < 1000,
+    `r8071 (1)(2) site D: an unverified name beside the person\'s real LC_TIME is not handed; a walk that has not answered in ${d4ms} ms (bound 80) lets the start go with C.UTF-8 (nothing else named: its failure costs nothing)`, { d3: pick(d3.env), d4: { ...pick(d4.env), why: d4.why, ms: d4ms } });
   const AS = require('../src/app-system.js');
   ok(AS.ENV_KEEP.includes('LC_CTYPE') && AS.SUDOERS_TEXT.includes(' LC_ALL LC_CTYPE '), 'B-fbbe site D — the app system\'s helper lets the character type cross (its allowlist and its sudo rule; test-app-system holds the helper\'s own list equal)');
   // the NAME: the desktop's walk, asked ONCE a process and kept; a walk past its deadline, or one that found none ⇒ C.UTF-8 unverified, said once
@@ -405,10 +436,13 @@ await (async () => {
   ok(w1.locale === 'en_US.UTF-8' && w1.verified && w2.locale === U && !w2.verified && /did not answer within 60 ms/.test(w2.why) && w3.locale === U && !w3.verified && w4.locale === U && !w4.verified && said.length === 3 && said.every((l) => l.includes('C.UTF-8 is handed unverified')),
     'B-fbbe the NAME — the walk\'s verified answer; a walk past its deadline ⇒ C.UTF-8 unverified, said ONCE (its late failure says nothing more); a walk that found none ⇒ C.UTF-8 unverified, said', { w1, w2, w3, w4, said });
   const k1 = DD.ctypeLocaleOnce({ walk: async () => ({ ok: true, locale: U, verified: true }), log }), k2 = DD.ctypeLocaleOnce({ log });
-  ok(k1 === k2, 'B-fbbe the NAME is asked ONCE a process and kept: a second ask answers the same promise — no second walk (the process\'s one walk: ③\'s keeper asked it first when its env named no locale)');
-  // site G: this suite's own door — the env every Chrome it starts inherits
-  ok(!BV.ctypeVerdict(process.env, process.platform).act && (SUITE_CTYPE === null || (SUITE_CTYPE.set.includes('LC_CTYPE') && process.env.LC_CTYPE === U)),
-    `B-fbbe site G — the suites' own browser door (scripts/scratch.mjs): this run's env ${SUITE_CTYPE ? `named no UTF-8 character type: LC_CTYPE=C.UTF-8 set (${SUITE_CTYPE.set.join(', ')}${SUITE_CTYPE.unset.length ? `; not handed: ${SUITE_CTYPE.unset.join(', ')}` : ''})` : 'named its own'} — every Chrome a suite starts inherits it`);
+  const kn = await require('../src/desktop-display.js').ctypeNameFor({ waitMs: 60 });
+  ok(k1 === k2 && kn.locale === U && kn.verified === true && !kn.late, 'B-fbbe the NAME is asked ONCE a process and kept: a second ask answers the same promise, and a start after it takes the kept answer at once (this suite\'s stand-in walk — no child)', kn);
+  // site G (r8071 (3), r8072): NOTHING IS REWRITTEN AT IMPORT — the suites' shared Chrome starts ask scripts/scratch.mjs chromeEnv
+  const ge = { PATH: '/x', HOME: '/h' }, g1 = chromeEnv(ge), g2 = chromeEnv({ PATH: '/x', LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' }), g3 = chromeEnv({ LANG: 'zh_CN.UTF-8' });
+  const SCR = fs.readFileSync(path.join(REPO, 'scripts/scratch.mjs'), 'utf8'), CPT = fs.readFileSync(path.join(REPO, 'scripts/cdp-page-target.mjs'), 'utf8');
+  ok(g1.LC_CTYPE === U && g1.HOME === '/h' && !('LC_CTYPE' in ge) && g2.LC_CTYPE === 'C' && same(g3, { LANG: 'zh_CN.UTF-8' }) && !/export const SUITE_CTYPE/.test(SCR) && SCR.includes('env: chromeEnv(env)') && CPT.includes('env: chromeEnv(rest.env || process.env)'),
+    'B-fbbe site G — the suites\' shared Chrome starts (scratch.mjs chromeReach, cdp-page-target.mjs launchChrome / startChrome) hand chromeEnv: no locale ⇒ LC_CTYPE=C.UTF-8 alone (unverified: never beside a real LANG); the env handed in is not changed; nothing is rewritten at import', { g1: pick(g1), g2: pick(g2) });
 })();
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);

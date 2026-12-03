@@ -6777,8 +6777,8 @@ await section(async () => {
   // hands its env through the ONE verdict; CTYPE_NOT names the `--version` runs. CONTROL: a start with its call cut is red by name
   { const rdF = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return ''; } };
     const ct = C.ctypeJudge(rdF);
-    const cutB = C.ctypeJudge((f) => (f === 'src/server/browser-attach-launch.js' ? rdF(f).replace('env = BV.withUtf8Ctype(env, name, platform);', '') : rdF(f)));
-    const cutC = C.ctypeJudge((f) => (f === 'data/bin/vibespace-browser' ? rdF(f).replace('const next = V.withUtf8Ctype(env, await ctypeName(), process.platform);', 'const next = env;') : rdF(f)));
+    const cutB = C.ctypeJudge((f) => (f === 'src/server/browser-attach-launch.js' ? rdF(f).replace('env = BV.withUtf8Ctype(env, name, platform, { verified });', '') : rdF(f)));
+    const cutC = C.ctypeJudge((f) => (f === 'data/bin/vibespace-browser' ? rdF(f).replace('const next = V.withUtf8Ctype(env, cn.locale, process.platform, { verified: cn.verified });', 'const next = env;') : rdF(f)));
     ok(!ct.length && gateOf(cutB.some((r) => r.startsWith('CTYPE ROAD src/server/browser-attach-launch.js'))) && verdictOf(cutC.some((r) => r.startsWith('CTYPE ROAD data/bin/vibespace-browser'))),
       `§94 B-fbbe THE CHARACTER TYPE ROADS (scripts/spawn-env-census.mjs): ${C.CTYPE_ROADS.length} rows read clean — ${[...new Set(C.CTYPE_ROADS.map((r) => r[0]))].join(', ')}; not a start that hands one: ${C.CTYPE_NOT.map((r) => r[0]).join(', ')} (a \`--version\` run) — CONTROLS: the attach road's call cut, the CLI's call cut, each red by name`, ct); }
   // §94c B-323e's RATCHET (lane bl-keys-misc, 主开发 r1351): EVERY DIRECT START OF THE HUB NAMES WHAT FIRES IT (scripts/start-triggers.mjs) —

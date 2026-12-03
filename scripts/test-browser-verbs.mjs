@@ -752,7 +752,7 @@ if (process.argv.includes('batch') && !process.argv.slice(process.argv.indexOf('
   catch (e) { console.error('✗ Invalid JSON input: ' + e.message + ' Expected an array of string arrays.'); fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ argv: process.argv.slice(2), invalidStdin: true, input }) + '\\n'); process.exit(1); }
 }
 const ab = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
-fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ argv: process.argv.slice(2), session: process.env.AGENT_BROWSER_SESSION || null, env: ab, xdg: Object.prototype.hasOwnProperty.call(process.env, 'XDG_RUNTIME_DIR') ? process.env.XDG_RUNTIME_DIR : null, input, batchJson, cwd: process.cwd() }) + '\\n');
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ argv: process.argv.slice(2), session: process.env.AGENT_BROWSER_SESSION || null, env: ab, lc: { LC_ALL: process.env.LC_ALL || null, LC_CTYPE: process.env.LC_CTYPE || null, LANG: process.env.LANG || null }, xdg: Object.prototype.hasOwnProperty.call(process.env, 'XDG_RUNTIME_DIR') ? process.env.XDG_RUNTIME_DIR : null, input, batchJson, cwd: process.cwd() }) + '\\n');
 if (process.argv[2] === 'open') console.log('✓ opened ' + process.argv[3]);
 if (process.env.FAKE_AB_OUT) console.log(process.env.FAKE_AB_OUT); // lane browser-resume C: the binary's own words (a tab_gone)
 if (process.env.FAKE_AB_EXIT) process.exit(Number(process.env.FAKE_AB_EXIT)); // verify r6: a binary that exits non-zero (a refused first call)
@@ -1552,6 +1552,26 @@ try {
     c2 = await cli(['snapshot'], { ...baseEnv, FAKE_AB_OUT: '✗ tab_gone: bound tab is gone (target ' + 'B'.repeat(32) + '). Run `agent-browser tab new <url>` to bind a new tab', FAKE_AB_EXIT: '1' });
     ok(c2.status === 1 && gateOf(/\[tab_gone\]/.test(c2.stderr)) && verdictOf(/vibespace-browser tab list/.test(c2.stderr)), 'a verb on a CLOSED tab: the binary\'s tab_gone, and this tool\'s way out BY NAME (`vibespace-browser tab list` / `tab <id>` / `tab new <url>`)', c2.stderr);
     resolveAnswer = { ok: true, kind: 'none', handle: null, env: [], handles: [], pinTab: false };
+  }
+  // B-fbbe (lane nl-mounts, 主开发 r8071 (4)): THE AGENT's COMMAND BY ITS EFFECT — the env the program it starts RECEIVED: no locale ⇒ a
+  // UTF-8 LC_CTYPE alone (this checkout: the desktop's walk, a start waiting for it at most 0.5 s); a person's own real charset untouched;
+  // a copy beside this CLI (a host: no checkout) hands C.UTF-8 UNVERIFIED — and beside a real LANG with LC_CTYPE=C hands nothing (r8071 (2));
+  // RED: the command as released (no call)
+  {
+    resolveAnswer = { ok: true, kind: 'none', handle: null, env: [], handles: [], pinTab: false };
+    const lcOf = (r) => ({ status: r.status, ...((realCalls().at(-1) || {}).lc || {}) });
+    const none = lcOf(await cli(['open', 'about:blank'])), own = lcOf(await cli(['open', 'about:blank'], { ...baseEnv, LANG: 'fr_FR.ISO-8859-1' }));
+    ok(none.status === 0 && /\.utf-?8$/i.test(none.LC_CTYPE || '') && !none.LANG && !none.LC_ALL && own.status === 0 && own.LANG === 'fr_FR.ISO-8859-1' && !own.LC_CTYPE,
+      `B-fbbe: the agent's command — no locale ⇒ the driver started with LC_CTYPE ${none.LC_CTYPE} alone; a person's fr_FR.ISO-8859-1 untouched`, { none, own });
+    const srcB = fs.readFileSync(CLI, 'utf8');
+    const hostCopy = (tag, text) => { const D = path.join(ROOT, tag); fs.mkdirSync(D, { recursive: true }); fs.writeFileSync(path.join(D, 'vibespace-browser'), text); fs.copyFileSync(path.join(REPO, 'src/browser-verbs.js'), path.join(D, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(D, 'cli-call.js')); return path.join(D, 'vibespace-browser'); };
+    const HC = hostCopy('bfbbe-host', srcB);
+    const host = lcOf(await nodeCli(HC, ['open', 'about:blank'], { env: baseEnv })), beside = lcOf(await nodeCli(HC, ['open', 'about:blank'], { env: { ...baseEnv, LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' } }));
+    ok(host.status === 0 && host.LC_CTYPE === 'C.UTF-8' && beside.status === 0 && beside.LC_CTYPE === 'C' && beside.LANG === 'de_DE.UTF-8',
+      'B-fbbe: on a HOST (the CLI beside its verb table, no checkout) the command hands C.UTF-8 unverified where nothing is named — and beside a real LANG with LC_CTYPE=C hands nothing (its failure would lose the language)', { host, beside });
+    const NOC = hostCopy('bfbbe-nocall', editAnchor(srcB, "  if (env && typeof V.ctypeVerdict === 'function' && V.ctypeVerdict(env, process.platform).act) {", '  if (false) {', 'data/bin/vibespace-browser'));
+    const red = lcOf(await nodeCli(NOC, ['open', 'about:blank'], { env: baseEnv }));
+    ok(red.status === 0 && !red.LC_CTYPE && !red.LANG, 'RED (the command as released: no call): the driver starts with no locale at all', red);
   }
   // not in a session
   c = await cli(['snapshot'], { HOME, PATH: baseEnv.PATH, TMPDIR: baseEnv.TMPDIR });   // B-2241: the run directory is made before the session check

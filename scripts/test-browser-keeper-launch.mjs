@@ -136,7 +136,7 @@ ok(!r.ok && r.code === 'launch_failed' && gateOf(/exit code 21/.test(r.error)) &
   const none = await launchLoc(ATL, baseEnv), own = await launchLoc(ATL, { ...baseEnv, LANG: 'fr_FR.ISO-8859-1' }), all = await launchLoc(ATL, { ...baseEnv, LC_ALL: 'C' });
   ok(none.ok && UTF8.test(none.LC_CTYPE || '') && !none.LANG && !none.LC_ALL && own.ok && own.LANG === 'fr_FR.ISO-8859-1' && !own.LC_CTYPE && all.ok && all.LANG === 'C' && !all.LC_ALL && UTF8.test(all.LC_CTYPE || ''),
     `B-fbbe: the attach road's Chrome — no locale ⇒ LC_CTYPE ${none.LC_CTYPE} alone; a person's fr_FR.ISO-8859-1 untouched; LC_ALL=C ⇒ LANG=C + a UTF-8 LC_CTYPE`, { none, own, all });
-  const NOB = mutantCopies('bfbbe-attach', REPO).load('src/server/browser-attach-launch.js', editAnchor(ATLSRC, '    env = BV.withUtf8Ctype(env, name, platform);\n', '', 'src/server/browser-attach-launch.js'), 'bfbbe-noattach');
+  const NOB = mutantCopies('bfbbe-attach', REPO).load('src/server/browser-attach-launch.js', editAnchor(ATLSRC, '    env = BV.withUtf8Ctype(env, name, platform, { verified });', '', 'src/server/browser-attach-launch.js'), 'bfbbe-noattach');
   const red = await launchLoc(NOB, baseEnv);
   ok(red.ok && !red.LC_CTYPE && !red.LANG && !red.LC_ALL, 'RED (the launcher as released): the attach road\'s Chrome starts with no locale at all — the reported harm', red);
 }

@@ -1376,12 +1376,24 @@ function ctypeVerdict(env, platform) {
   if (CTYPE_NO_CHARSET.includes(e[by])) return { act: true, by, value: e[by], why: `${by}=${e[by]} names no charset` };
   return { act: false, why: `${by}=${String(e[by]).slice(0, 64)} is named` };
 }
+/** r8071 (2): AN UNVERIFIED NAME IS HANDED ONLY WHERE ITS FAILURE LEAVES THE PROGRAM AS IT WAS. A UTF-8 name the machine does not have
+ *  makes setlocale(LC_ALL, "") fail as a whole — every category falls to C. That costs nothing when every other category was C anyway (no
+ *  locale; LANG / LC_ALL named C / POSIX) and costs the person their language when one is real: LC_CTYPE named C / POSIX beside a real
+ *  LANG, or a category variable (LC_TIME, LC_MESSAGES …) naming a real locale. → true when such a failure would lose something */
+function ctypeUnverifiedHarms(env, platform) {
+  const e = env && typeof env === 'object' ? env : {};
+  const v = ctypeVerdict(e, platform);
+  if (!v.act || v.by === 'LC_ALL') return false;   // LC_ALL decided every category: C everywhere already
+  const set = (x) => typeof x === 'string' && x !== '';
+  return CTYPE_CATEGORIES.some((c) => { const val = set(e[c]) ? e[c] : set(e.LANG) ? e.LANG : ''; return val !== '' && !CTYPE_NO_CHARSET.includes(val); });
+}
 /** a COPY of `env` as the start hands it: the verdict's change applied with `locale` (a UTF-8 locale's name) — the env itself when
- *  the verdict does not act or no name is given */
-function withUtf8Ctype(env, locale, platform) {
+ *  the verdict does not act, no name is given, or the name is UNVERIFIED where its failure would cost the person something (r8071 (2)) */
+function withUtf8Ctype(env, locale, platform, { verified = true } = {}) {
   const base = env && typeof env === 'object' ? env : {};
   const v = ctypeVerdict(base, platform);
   if (!v.act || typeof locale !== 'string' || !locale) return { ...base };
+  if (!verified && ctypeUnverifiedHarms(base, platform)) return { ...base };
   const out = { ...base };
   if (v.by === 'LC_ALL') { delete out.LC_ALL; for (const c of CTYPE_CATEGORIES) delete out[c]; out.LANG = v.value; }
   out.LC_CTYPE = locale;
@@ -1645,5 +1657,5 @@ module.exports = {
   // lane digit-zero: a fill / type / keyboard type read back; a key's code refused
   readBackPlan, keyNameVerdict,
   // B-fbbe (lane nl-mounts, r7903 / r7934): a browser we start always has a UTF-8 character type — THE ONE VERDICT
-  CTYPE_DECIDERS, CTYPE_NO_CHARSET, CTYPE_CATEGORIES, ctypeVerdict, withUtf8Ctype,
+  CTYPE_DECIDERS, CTYPE_NO_CHARSET, CTYPE_CATEGORIES, ctypeVerdict, ctypeUnverifiedHarms, withUtf8Ctype,
 };

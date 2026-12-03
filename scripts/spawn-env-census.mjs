@@ -584,13 +584,15 @@ export function priorityJudge(read, files) {
  *  that take NO such env, with the reason. */
 export const CTYPE_ROADS = Object.freeze([
   ['src/browser-verbs.js', 'THE ONE VERDICT: the character type that applies (LC_ALL > LC_CTYPE > LANG), acting only when it is not named or named C / POSIX', "if (CTYPE_NO_CHARSET.includes(e[by])) return { act: true, by, value: e[by],", 1],
-  ['src/browser-facts.js', 'A — the agent-browser runtime (the keeper\'s browsers, this machine\'s access road, a paired machine\'s browser-serve): every call that may start the daemon and its browser hands it', 'if (ctype) e = VERBS.withUtf8Ctype(e, ctype, platform);', 1],
+  ['src/browser-facts.js', 'A — the agent-browser runtime (the keeper\'s browsers, this machine\'s access road, a paired machine\'s browser-serve): every call that may start the daemon and its browser hands it', 'if (ctype) e = VERBS.withUtf8Ctype(e, ctype.locale, platform, { verified: ctype.verified });', 1],
   ['src/browser-facts.js', '…asked on every call, before the call (a call whose env names its own character type runs as before)', 'if (!VERBS.ctypeVerdict({ ...base, ...extra }, platform).act) return runWith(args, extra, opts, null);', 1],
-  ['src/server/browser-attach-launch.js', 'B — the keeper\'s attach road: Chrome itself, on the display session', 'env = BV.withUtf8Ctype(env, name, platform);', 1],
-  ['data/bin/vibespace-browser', 'C — the agent\'s CLI: a command that may start the session\'s browser (an older verb table beside it without the verdict changes nothing)', 'const next = V.withUtf8Ctype(env, await ctypeName(), process.platform);', 1],
-  ['src/desktop-display.js', 'D — every application the desktop starts, a browser among them (appStartEnv: B-34bc\'s «none named» widened to «none, C or POSIX»)', 'return { env: BV.withUtf8Ctype(base, u.locale, platform),', 1],
+  ['src/server/browser-attach-launch.js', 'B — the keeper\'s attach road: Chrome itself, on the display session', 'env = BV.withUtf8Ctype(env, name, platform, { verified });', 1],
+  ['data/bin/vibespace-browser', 'C — the agent\'s CLI: a command that may start the session\'s browser (an older verb table beside it without the verdict changes nothing)', 'const next = V.withUtf8Ctype(env, cn.locale, process.platform, { verified: cn.verified });', 1],
+  ['src/desktop-display.js', 'D — every application the desktop starts, a browser among them (appStartEnv: B-34bc\'s «none named» widened to «none, C or POSIX»)', 'const out = BV.withUtf8Ctype(base, u.locale, platform, { verified: !!u.verified });', 1],
   ['src/app-system.js', '…and the app system\'s helper lets the character type cross (its allowlist; its sudo rule and the helper\'s own list are held equal by test-app-system)', "'LC_ALL', 'LC_CTYPE',", 1],
   ['src/desktop-display.js', 'THE NAME: the desktop\'s verified walk, asked ONCE a process and kept (a child per question, the whole walk with its deadline; none ⇒ C.UTF-8, said once)', 'function ctypeLocaleOnce({', 1],
+  ['src/desktop-display.js', '…and a START waits for it at most CTYPE_START_MS (r8071 (1): a person\'s press never waits on a helper; late ⇒ C.UTF-8 unverified for that start)', 'function ctypeNameFor({ waitMs = CTYPE_START_MS', 1],
+  ['src/browser-verbs.js', 'r8071 (2): an UNVERIFIED name is handed only where its failure leaves the program as it was (never beside a real LANG or category)', 'if (!verified && ctypeUnverifiedHarms(base, platform)) return { ...base };', 1],
 ]);
 export const CTYPE_NOT = Object.freeze([
   ['src/server/engine-distribution.js', 'E — a browser engine kernel\'s `--version`, run once after its install: no session, no page, no download'],

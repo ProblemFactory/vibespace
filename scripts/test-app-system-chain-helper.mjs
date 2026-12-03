@@ -208,6 +208,15 @@ await leg('§3', async () => {
   ok(caught.every((c) => c.caught === true), `each patched helper shows the hole the table pins: ${caught.map((c) => c.name).join(' · ')}`, caught);
 });
 
+await leg('§3b', async () => {
+  console.log('§3b B-fbbe (lane nl-mounts, 主开发 r8071 (6)): an OLD helper (its keep line without LC_CTYPE) meeting the NEW caller (LC_CTYPE handed) — the application STARTS, the variable dropped; this helper lets it cross');
+  const oldH = helperCopy('old-keep', (t) => { const u = t.replace(/^KEEP="([^"]*) LC_CTYPE( [^"]*)"$/m, 'KEEP="$1$2"'); if (u === t) throw new Error('old-keep: the keep line names no LC_CTYPE'); return u; });
+  const newH = helperCopy('new-keep');
+  const once = async (h) => { const wd = world(); const r = await run(h, wd, ['--cwd', wd.home, '--', PROBE], callerEnv(wd, { LC_CTYPE: 'C.UTF-8' })); const app = kv(path.join(wd.log, 'app-env')) || {}; return { code: r.code, started: fs.existsSync(path.join(wd.log, 'app')), LANG: app.LANG || null, LC_CTYPE: app.LC_CTYPE || null }; };
+  const o = await once(oldH), n = await once(newH);
+  ok(o.started && o.LANG === 'C.UTF-8' && o.LC_CTYPE === null && n.started && n.LC_CTYPE === 'C.UTF-8', 'an old install meets the new caller: the application starts as before with LC_CTYPE dropped (its keep line is the release\'s); the new helper lets it cross', { old: o, now: n });
+});
+
 await leg('§4', async () => {
   console.log('§4 THE KEEPER — a sys row\'s shim, started by the REAL keeper, IS the app (pid P through sudo → helper → unshare → chroot → sh)');
   const D = require(path.join(repo, 'src/desktop-display.js'));

@@ -76,7 +76,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stampScratchRun } from './scratch-run.mjs';
-import { withoutVendorKeys, daemonNamed, insideRoot as insideRootOf, cwdTarget, withRunnerLocale } from './scratch.mjs';   // r8010: the ONE tie rule lives in scratch.mjs, beside daemonNamed
+import { withoutVendorKeys, daemonNamed, insideRoot as insideRootOf, cwdTarget } from './scratch.mjs';   // r8010: the ONE tie rule lives in scratch.mjs, beside daemonNamed
 import { signalRoad, graceOnRoad } from './lib/ends-by-identity.mjs';   // r7620 (5): ONE deadline on a signal's road, shared by every graced end
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../src/fixture-guard.js');
@@ -143,7 +143,7 @@ export function refusalOf(root, { homes = null, mounts = null, checkout = REPO, 
  *  daemon root an enclosing run set (rule 8), and a caller conversation's names (src/conversation-env.js — B-ba47's follow-up),
  *  the process marks too: the suite's own process keeps them (scratch.mjs), a hub under test never inherits them (主开发 r863). */
 export function strippedEnv(env = process.env) {
-  const out = withRunnerLocale(withoutConversationNames(withoutVendorKeys(env), { floorToo: true }).env);   // a mark's names AND the floor, the marks too; B-fbbe: the runner's own locale (the suite's browser door is the suite's)
+  const out = withoutConversationNames(withoutVendorKeys(env), { floorToo: true }).env;   // a mark's names AND the floor, the marks too
   for (const k of DAEMON_ROOT_ENV) delete out[k];
   return out;
 }
@@ -538,7 +538,7 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   const spawnChild = () => {   // one start of the hub; a re-boot after «address in use» starts it again the same way, on the same port
     const fd = fs.openSync(logFile, 'a');
     childFrom = fs.fstatSync(fd).size; if (from == null) from = childFrom;
-    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...withRunnerLocale(env), PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
+    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...env, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
     finally { fs.closeSync(fd); }
     if (piped && child.stdio[3]) { const line = String(startLine); child.stdio[3].on('error', () => { }); child.stdio[3].write(line.endsWith('\n') ? line : line + '\n'); }
   };

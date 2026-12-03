@@ -72,10 +72,10 @@ async function endChild(child, { termMs = 1500 } = {}) {
  */
 async function spawnChrome({ exe, argv, env, profileDir, logFile, waitMs = A.PORT_WAIT_MS, stepMs = A.PORT_STEP_MS, now = Date.now, ctypeLocale = null, platform = process.platform } = {}) {
   const BV = require('../browser-verbs.js');
-  if (BV.ctypeVerdict(env, platform).act) {
-    let name = 'C.UTF-8';
-    try { const r = await (typeof ctypeLocale === 'function' ? ctypeLocale() : require('../desktop-display.js').ctypeLocaleOnce()); if (r && typeof r.locale === 'string' && r.locale) name = r.locale; } catch { /* C.UTF-8, said by the walk */ }
-    env = BV.withUtf8Ctype(env, name, platform);
+  if (BV.ctypeVerdict(env, platform).act) {   // r8071 (1): its wait is the start's bound (ctypeNameFor), never the walk's 5 s
+    let name = 'C.UTF-8', verified = false;
+    try { const r = await (typeof ctypeLocale === 'function' ? ctypeLocale() : require('../desktop-display.js').ctypeNameFor()); if (r && typeof r.locale === 'string' && r.locale) { name = r.locale; verified = r.verified !== false; } } catch { /* C.UTF-8 unverified */ }
+    env = BV.withUtf8Ctype(env, name, platform, { verified });   // r8071 (2): unverified only where its failure costs nothing
   }
   const portFile = path.join(String(profileDir), A.PORT_FILE);
   try { fs.rmSync(portFile, { force: true }); } catch (e) { return { ok: false, code: 'launch_failed', error: `the stale ${A.PORT_FILE} in ${profileDir} could not be removed (${e.message}) — never connected to` }; }

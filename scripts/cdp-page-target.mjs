@@ -37,6 +37,7 @@
 // launch reading (a program named any way, a spawner under any name) — is through this door, or its suite is a row of the
 // ONE-WAY list scripts/fixtures/browser-door-list.json (it only falls; a new suite outside the door is red by name).
 import { spawn as spawnProcess } from 'node:child_process';
+import { chromeEnv } from './scratch.mjs';   // B-fbbe (r8072): the shared launcher hands its Chrome the browsers' one verdict
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -87,7 +88,7 @@ export function launchChrome(bin, args, opts = {}) {
   while (io.length < 3) io.push('ignore');
   const errWas = io[2];
   io[2] = 'pipe';
-  const child = spawn(bin, args, { ...rest, stdio: io });
+  const child = spawn(bin, args, { ...rest, env: chromeEnv(rest.env || process.env), stdio: io });   // B-fbbe: a UTF-8 character type when the env names none (or C / POSIX)
   child.spawnedAt = Date.now();
   child.doorPort = portOf(args);
   let tail = '';

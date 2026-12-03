@@ -505,6 +505,9 @@ await leg('⑫', async () => {
   const bare = await run(DS, 'bare', env);   // this suite's hub env: PATH and HOME, no locale
   ok(bare.state === 'ready' && !!bare.app && gateOf(UTF8.test(bare.app.LC_CTYPE)) && !bare.app.LC_ALL && !bare.app.LANG && !!bare.server && bare.server.LC_CTYPE === bare.app.LC_CTYPE && !!bare.helpers && bare.helpers.LC_CTYPE === bare.app.LC_CTYPE,
     `⑫ a hub env that names no locale ⇒ the APPLICATION, its DISPLAY SERVER and a HELPER (a real child started from ctx.x11Env) all start with LC_CTYPE ${bare.app && bare.app.LC_CTYPE} (a UTF-8 character type), and no other locale name`, bare);
+  const cee = await run(DS, 'cee', () => ({ ...env(), LANG: 'C' }));   // B-fbbe (r7934 (c)): «none named» widened to «none, C or POSIX»
+  ok(cee.state === 'ready' && !!cee.app && cee.app.LANG === 'C' && gateOf(UTF8.test(cee.app.LC_CTYPE)) && !cee.app.LC_ALL && !!cee.server && cee.server.LC_CTYPE === cee.app.LC_CTYPE,
+    `⑫ B-fbbe: a hub env that names LANG=C ⇒ the application and its display server start with LC_CTYPE ${cee.app && cee.app.LC_CTYPE} beside LANG=C (the character type alone)`, cee);
   const own = await run(DS, 'own', () => ({ ...env(), LANG: 'fr_FR.ISO-8859-1' }));
   ok(own.state === 'ready' && !!own.app && own.app.LANG === 'fr_FR.ISO-8859-1' && !own.app.LC_CTYPE && !own.app.LC_ALL && !!own.server && own.server.LANG === 'fr_FR.ISO-8859-1' && !own.server.LC_CTYPE && !!own.helpers && own.helpers.LANG === 'fr_FR.ISO-8859-1' && !own.helpers.LC_CTYPE,
     '⑫ a person\'s OWN locale (LANG=fr_FR.ISO-8859-1, not UTF-8) is never replaced: the app, its display server and the helper start with it, no LC_CTYPE added', own);

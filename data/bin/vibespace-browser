@@ -87,17 +87,19 @@ function loadVerbs() {
   process.exit(2);
 }
 const V = loadVerbs();
-/** B-fbbe: the UTF-8 character type's NAME — in a checkout, the desktop's walk (src/desktop-display.js ctypeLocaleOnce: asked once
- *  this process, its children bounded); on a host (no checkout beside this CLI) C.UTF-8 */
+/** B-fbbe: the UTF-8 character type's NAME → { locale, verified } — in a checkout, the desktop's walk (src/desktop-display.js
+ *  ctypeNameFor: once this command, a child; this command waits for it at most CTYPE_START_MS — r8071 (1)); on a host (no checkout
+ *  beside this CLI) C.UTF-8 UNVERIFIED — handed only where its failure costs nothing (r8071 (2), withUtf8Ctype) */
 async function ctypeName() {
   const root = path.join(__dirname, '..', '..');
   try {
     if (fs.existsSync(path.join(root, 'server.js')) && fs.existsSync(path.join(root, 'src', 'desktop-display.js'))) {
-      const r = await require(path.join(root, 'src', 'desktop-display.js')).ctypeLocaleOnce({ log: () => { } });
-      if (r && typeof r.locale === 'string' && r.locale) return r.locale;
+      const D = require(path.join(root, 'src', 'desktop-display.js'));
+      const r = await (typeof D.ctypeNameFor === 'function' ? D.ctypeNameFor({ once: () => D.ctypeLocaleOnce({ log: () => { } }) }) : D.ctypeLocaleOnce({ log: () => { } }));
+      if (r && typeof r.locale === 'string' && r.locale) return { locale: r.locale, verified: r.verified !== false };
     }
-  } catch { /* C.UTF-8 */ }
-  return 'C.UTF-8';
+  } catch { /* C.UTF-8, unverified */ }
+  return { locale: 'C.UTF-8', verified: false };
 }
 /** lane browser-stuck (2026-09-28): the page-dialog words (PURE src/browser-stuck.js — the source in a checkout, the
  *  boot-time copy `vibespace-browser-stuck.js` beside this file on a host). OPTIONAL: without it (an older install) the
@@ -1099,7 +1101,8 @@ async function runPage(c) {
   // B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): a command that may START the browser hands it a UTF-8 character type when this env
   // names none, or C / POSIX — the ONE verdict (the verb table's ctypeVerdict; an older copy beside this CLI without it changes nothing)
   if (env && typeof V.ctypeVerdict === 'function' && V.ctypeVerdict(env, process.platform).act) {
-    const next = V.withUtf8Ctype(env, await ctypeName(), process.platform);
+    const cn = await ctypeName();
+    const next = V.withUtf8Ctype(env, cn.locale, process.platform, { verified: cn.verified });   // r8071 (2): an older verb table ignores the fourth word
     for (const k of Object.keys(env)) if (!Object.prototype.hasOwnProperty.call(next, k)) delete env[k];
     Object.assign(env, next);
   }
