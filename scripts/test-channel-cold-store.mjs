@@ -3,12 +3,19 @@
 // FAST, in-process: a scratch folder, the REAL store writer (its own thread) and the real reader thread; made-up threads only. Every
 // whole state is made by the product's own landing (law 9); only DAMAGE is made by hand (a torn byte, a removed file, a newer
 // build's version) — the states the verdicts exist for.
-//   (a) a KILL at each step of the landing: a child that ends ITSELF hard at the marked step (this suite signals no other process) —
+//   (a) a KILL at each step of the landing: a child that ends ITSELF at the marked step, at once and with no signal (主开发 r8142 (1): a
+//       process.exit with no exit hook set and nothing of its writer in flight — the child proves both, else it exits 3 — leaves on
+//       disk exactly what a kill there leaves: every step is marked after a durable answer or before the next write is asked) —
 //       no thread lost, none counted twice; (b) a stray → its number burned, the burned list bounded; (c) a torn, a missing and a short
 //       segment; (d) a foreign, an unparsed, a newer manifest (HELD), a missing one (LOST at the record's next), the record ahead
 //       (listing owed); (e) a re-add with an equal, another and an unknown owner; (f) a read that fails marks nothing; (g) a purge with
 //       a read in flight; (h) nothing of the archive on the main thread, nothing before start(); (i) the one-writer law and the five
 //       laws; the reader's end; the buffers sized once; the memory census's row and its ceiling enforced; scan and the newest.
+//   THE CURE (lane hub-loop-stalls, 主开发 r8142): the reader's bound is progress (a walk queued is not charged the wait; a step past
+//   the bound ends the thread, a fresh one at the next need); a call belongs to its thread; the ceiling is ONE rule (the sum) on the
+//   merge and the build roads, a landing past it refused by name; «gone» read again after every await; a segment read at the
+//   manifest's size; no stuck state (a burn run goes on, no manifest made with no owner, the torn mark from the queued manifest);
+//   the refusals with no leg before (the account id, the full archive, the owed manifest, the unwritable lost one, the owed merges).
 // Each law with its RED in a copy. Run: node scripts/test-channel-cold-store.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -39,6 +46,7 @@ const Wr = SW.create({ log: { warn() { }, log() { }, error() { } } });
 const said = [];
 const LOG = { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } };
 const ACCT = 'acct-made-up', T0 = 1700000000000;
+const KNOWN = { owner: '00000000000000c1', linkedAt: 0 };   // a made-up owner: every archive here is begun under a known one (r8142 (7))
 const th = (i, x = {}) => ({ id: `c${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000, ...x });
 const range = (a, b) => Array.from({ length: b - a }, (_, k) => th(a + k));
 const stores = [];
@@ -59,7 +67,7 @@ try {
   console.log('(h) NOTHING BEFORE start(); NOTHING OF THE ARCHIVE ON THE MAIN THREAD');
   {
     const s = storeAt('h');
-    const r1 = await codeOf(s.ready(ACCT)), r2 = await codeOf(s.land(ACCT, range(0, 3)));
+    const r1 = await codeOf(s.ready(ACCT, KNOWN)), r2 = await codeOf(s.land(ACCT, range(0, 3)));
     ok(r1 === 'cold-not-started' && r2 === 'cold-not-started' && !s.stats().reader && !fs.existsSync(path.join(ROOT, 'h', safeSeg(ACCT))),
       `before start(): ready «${r1}», a landing «${r2}» — no thread made, no folder touched`);
     const code = (src) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/ .*$/, '')).join('\n');
@@ -79,17 +87,16 @@ try {
   console.log('(i) THE FIVE LAWS: (a) a hot key landing in a NEWER segment stays shadowed');
   {
     const lawA = async (s) => {
-      await s.ready(ACCT); await s.land(ACCT, range(0, 10)); await s.settled(ACCT);
+      await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 10)); await s.settled(ACCT);
       const c0 = s.counts(ACCT);
       s.shadow(ACCT, 'c3');
       await s.land(ACCT, [th(3, { title: 'Made-up thread 3, again' }), ...range(10, 15)]); await s.settled(ACCT);
       return { c0, c: s.counts(ACCT), l3: await look(s, 'c3'), l12: await look(s, 'c12') };
     };
-    const g = await lawA(storeAt('i-a').start());
+    const NO_A = anchored(STORE_SRC, '    for (const t of A.tail) if (t.seg === seg && A.hot.has(t.print)) X.shadow(gen, t.print);\n', '', 'law (a)');
+    const [g, r] = await Promise.all([lawA(storeAt('i-a').start()), lawA(storeAt('i-a-red', {}, storeCopy(NO_A, 'no-a')).start())]);
     ok(g.c0.rows === 10 && g.c0.live === 10 && g.c.rows === 16 && g.c.dead === 1 && g.c.shadowed === 1 && g.c.live === 14 && g.l3 === null && !!g.l12 && g.l12.title === 'Made-up thread 12',
       `the older copy dead, the newer one shadowed: ${JSON.stringify(g.c)}; c3 answers none (the hot index owns it), c12 «${g.l12 && g.l12.title}»`);
-    const NO_A = anchored(STORE_SRC, '    for (const t of A.tail) if (t.seg === seg && A.hot.has(t.print)) X.shadow(gen, t.print);\n', '', 'law (a)');
-    const r = await lawA(storeAt('i-a-red', {}, storeCopy(NO_A, 'no-a')).start());
     ok(r.c.live === 15 && !!(r.l3 && r.l3.title), `RED (law (a) cut, in a copy): the hot key comes back LIVE from the newer segment (live ${r.c.live}; c3 «${r.l3 && r.l3.title}»)`);
   }
 
@@ -98,12 +105,13 @@ try {
     const lawD = async (leg, mod = CS, workerPath = undefined) => {
       let hook = null, inHold = null;
       const s = storeAt(leg, { holdMs: 250, ...(workerPath ? { workerPath } : {}), onStep: (st) => { if (st === 'merge-built' && hook) { const h = hook; hook = null; h(); } } }, mod).start();
-      await s.ready(ACCT); await s.land(ACCT, range(0, 10)); await s.settled(ACCT);
+      await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 10)); await s.settled(ACCT);
       s.shadow(ACCT, 'c1');   // shadowed BEFORE the merge: the old generation holds it while the merge runs
       const g0 = s.genOf(ACCT), snap = ['H', 'A', 'O', 'K', 'T'].map((k) => Buffer.from(g0[k].buffer).toString('base64'));
       hook = () => {   // the reader has BUILT the new arrays (it read F then) and holds them: a shadow set now is after its read
         s.shadow(ACCT, 'c5');
-        inHold = (async () => ({ counts: s.counts(ACCT), page: (await s.page(ACCT, null, 100)).rows.map((x) => x.vendorId), l20: await look(s, 'c20'), l1: await look(s, 'c1') }))();
+        const k3 = look(s, 'c3').then((v) => ({ v, early: s.genOf(ACCT) === g0 }));   // KEYED FIRST: a keyed read while the merge holds the reader
+        inHold = (async () => ({ counts: s.counts(ACCT), page: (await s.page(ACCT, null, 100)).rows.map((x) => x.vendorId), l20: await look(s, 'c20'), l1: await look(s, 'c1'), k3: await k3 }))();
       };
       await s.land(ACCT, range(20, 25)); await s.settled(ACCT);
       const during = inHold ? await inHold : null;
@@ -111,19 +119,29 @@ try {
       const g1 = s.genOf(ACCT);
       return { during, oldSame, g1, after: { counts: s.counts(ACCT), l5: await look(s, 'c5'), l1: await look(s, 'c1'), l20: await look(s, 'c20'), page: (await s.page(ACCT, null, 100)).rows.length } };
     };
-    const g = await lawD('i-d');
+    // the green beside every red (each a copy, its own folder and reader): law (d) cut, the reader writing F, and r8142 (8)'s — law (c),
+    // keyed first, the one-writer law for H, A, O, K, T
+    const NO_D = anchored(STORE_SRC, '    if (A.sinceMerge) for (const pr of A.sinceMerge) X.shadow(gen, pr);\n', '', 'law (d)');
+    const WRITES_F = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', '    m.gen.F.fill(0);\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', 'the reader writing F');
+    const TAILC = anchored(anchored(STORE_SRC, '  function counts(acct) { const A = accts.get(acct); return A && A.gen && !A.gone ? X.counts(A.gen) : null; }',
+      '  function counts(acct) { const A = accts.get(acct); if (!(A && A.gen && !A.gone)) return null; const c = X.counts(A.gen); return { ...c, rows: c.rows + A.tail.length, live: c.live + A.tail.length }; }', 'counts read the tail'),
+      '    return { rows };\n  }\n  /** the counts F10 keeps', '    for (const t of A.tail) rows.push({ key: `${acct}/${t.line.id}`, ...F.coldRow(t.line, { linkedAt: A.linkedAt }) });\n    return { rows };\n  }\n  /** the counts F10 keeps', 'pages read the tail');
+    const NOKEY = anchored(WORKER_SRC, "const KEYED = new Set(['manifest', 'rows']);", "const KEYED = new Set(['manifest']);", 'keyed first');
+    const WRITES_HAOKT = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', "    for (const k of ['H', 'A', 'O', 'K', 'T']) m.gen[k][0] = m.gen[k][0] + 1;\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n", 'the reader writing H, A, O, K, T');
+    const [g, rd, rf, rcR, rkR, rwR] = await Promise.all([lawD('i-d'), lawD('i-d-red', storeCopy(NO_D, 'no-d')), lawD('i-f-red', CS, workerCopy(WRITES_F, 'writes-f')),
+      lawD('i-c-red', storeCopy(TAILC, 'tail-read')), lawD('i-k-red', CS, workerCopy(NOKEY, 'no-keyed')), lawD('i-w-red', CS, workerCopy(WRITES_HAOKT, 'writes-haokt'))]);
     const d = g.during;
     ok(!!d && d.counts.rows === 10 && d.counts.live === 8 && d.page.length === 8 && !d.page.includes('c20') && !!d.l20 && d.l20.title === 'Made-up thread 20' && d.l1 === null,
       `(c) while the merge holds its arrays: counts and the page are the OLD generation's (${d && JSON.stringify(d.counts)}, ${d && d.page.length} rows, no c20) — a key landed answers from the tail (c20), the shadowed c1 none`);
     ok(g.after.counts.rows === 15 && g.after.counts.shadowed === 2 && g.after.counts.live === 13 && g.after.l5 === null && g.after.l1 === null && !!g.after.l20 && g.after.page === 13,
       `(d) after the swap: the shadow set DURING the merge stands (c5 none), the one before it carried (c1 none): ${JSON.stringify(g.after.counts)}, a page of ${g.after.page}`);
     ok(g.oldSame, 'THE ONE-WRITER LAW: the generation the reader posted is never written again — its H, A, O, K, T byte for byte the same after the merge that read it');
-    const NO_D = anchored(STORE_SRC, '    if (A.sinceMerge) for (const pr of A.sinceMerge) X.shadow(gen, pr);\n', '', 'law (d)');
-    const rd = await lawD('i-d-red', storeCopy(NO_D, 'no-d'));
+    ok(!!d && d.k3.early && !!d.k3.v && d.k3.v.title === 'Made-up thread 3', 'KEYED FIRST: a keyed read asked while a merge holds the reader is answered BEFORE that merge\'s swap (from the old generation)');
     ok(!!(rd.after.l5 && rd.after.l5.title) && rd.after.counts.live === 14, `RED (law (d) cut, in a copy — the merge carries F as it read it, no re-shadow): the key shadowed during the merge comes BACK (c5 «${rd.after.l5 && rd.after.l5.title}», live ${rd.after.counts.live})`);
-    const WRITES_F = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', '    m.gen.F.fill(0);\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', 'the reader writing F');
-    const rf = await lawD('i-f-red', CS, workerCopy(WRITES_F, 'writes-f'));
     ok(!!(rf.during && rf.during.l1 && rf.during.l1.title), `RED (the reader writing F, in a copy): while the merge runs the OLD generation loses its shadow — c1 answers «${rf.during && rf.during.l1 && rf.during.l1.title}» from the archive though the hot index holds it`);
+    ok(!!rcR.during && rcR.during.counts.rows === 15 && rcR.during.page.includes('c20'), `RED (law (c) cut, in a copy: counts and pages read the tail): while the merge holds, the counts say ${rcR.during && rcR.during.counts.rows} and the page shows c20 — a landing not merged yet`);
+    ok(!!rkR.during && !rkR.during.k3.early, 'RED (keyed first cut in the reader, in a copy): the keyed read waits behind the merge — answered only after its swap');
+    ok(rwR.oldSame === false, 'RED (the reader writing H, A, O, K, T during a merge, in a copy): the posted generation is changed under the main thread');
     // (4) NO BUFFER THAT GROWS: the posted generation's six arrays, each its own fixed SharedArrayBuffer of exactly n elements
     const arrs = ['H', 'A', 'O', 'K', 'T', 'F'].map((k) => g.g1[k]);
     ok(arrs.every((a) => a.buffer instanceof SharedArrayBuffer && a.buffer.growable !== true && a.buffer.byteLength === a.length * a.BYTES_PER_ELEMENT && a.length === g.g1.n) && new Set(arrs.map((a) => a.buffer)).size === 6,
@@ -142,8 +160,8 @@ try {
       '(e) no unshadow: a hot print leaves only with its whole account (forgetAccount) — no verb, no delete');
   }
 
-  console.log('(a) A KILL AT EACH STEP OF THE LANDING: no thread lost, none counted twice');
-  {
+  console.log('(a) A KILL AT EACH STEP OF THE LANDING: no thread lost, none counted twice (its children run beside the legs below; judged after the cure\'s)');
+  const killLegs = (async () => {
     const CHILD = path.join(ROOT, 'kill-child.cjs');
     fs.writeFileSync(CHILD, [
       "'use strict';",
@@ -151,10 +169,13 @@ try {
       "const [repo, dir, acct, n, killAt, cursorFile, storePath] = process.argv.slice(2);",
       "const SW = require(path.join(repo, 'src/store-writer.js')), CS = require(storePath);",
       "const W = SW.create({ log: { warn() {}, log() {}, error() {} } });",
-      "const die = (st) => { if (st === killAt) process.kill(process.pid, 'SIGKILL'); };   // the child ends ITSELF, hard, at its marked step",
+      // the child ends ITSELF at its marked step, with no signal (r8142 (1)): no exit hook is set and its writer holds nothing in flight
+      // (each step is marked after a durable answer or before the next write is asked), so what is on disk is what a kill there leaves —
+      // the child PROVES both before it ends, else it exits 3 and the leg is red
+      "const die = (st) => { if (st !== killAt) return; const quiet = process.listenerCount('exit') === 0 && !W.stats().some((x) => x.inflight || x.dirty); process.exit(quiet ? 137 : 3); };",
       "const s = CS.createColdStore({ dir, writer: W, segOf: (a) => a, log: { warn() {} }, onStep: die }).start();",
       "const cur = fs.existsSync(cursorFile) ? Number(fs.readFileSync(cursorFile, 'utf8')) : 0;",
-      "s.ready(acct).then(async () => {",
+      "s.ready(acct, { owner: '00000000000000c1', linkedAt: 0 }).then(async () => {",
       "  const threads = Array.from({ length: Number(n) }, (_, k) => ({ id: 'c' + (cur + k), title: 'Made-up thread ' + (cur + k), participants: 'userL', lastAt: 1700000000000 - (cur + k) * 1000 }));",
       "  await s.land(acct, threads);",
       "  fs.writeFileSync(cursorFile, String(cur + Number(n)));   // THE CALLER's CURSOR: moved only after the landing answered",
@@ -171,26 +192,26 @@ try {
       const r2 = await runChild([...base, 'none', cur, storePath]);   // the caller again, from its cursor
       const r3 = await runChild([...base, 'none', cur, storePath]);   // the next batch
       const s = CS.createColdStore({ dir, writer: Wr, segOf: (a) => a, log: LOG }).start(); stores.push(s);
-      await s.ready(ACCT); await s.settled(ACCT);
+      await s.ready(ACCT, KNOWN); await s.settled(ACCT);
       const mp = path.join(dir, ACCT, 'cold', 'manifest.json'), m = fs.existsSync(mp) ? JSON.parse(fs.readFileSync(mp, 'utf8')) : { segs: [], burned: [] };
       const found = (await Promise.all(range(0, 20).map((t) => look(s, t.id)))).filter((x) => x && x.title).length;
       return { r1, r2, r3, c: s.counts(ACCT), m, found, cursor: fs.existsSync(cur) ? fs.readFileSync(cur, 'utf8') : null };
     };
-    const legs = await Promise.all(Object.keys(STEPS).map((K) => legOf(K)));
-    Object.keys(STEPS).forEach((K, i) => {
-      const g = legs[i], want = STEPS[K];
-      ok(g.r1.signal === 'SIGKILL' && g.r2.code === 0 && g.r3.code === 0 && g.cursor === '20' && g.c.live === 20 && g.found === 20 && g.m.segs.map((x) => x.seg).join() === want.segs && g.m.burned.join() === want.burned,
-        `killed at «${K}»: every one of the 20 threads answers once (${JSON.stringify(g.c)}), the manifest holds ${g.m.segs.map((x) => x.seg).join(', ')}, burned [${g.m.burned.join(', ')}] (${g.r1.signal || g.r1.code}${g.r2.err ? ' · ' + g.r2.err : ''})`);
-    });
     // RED: the manifest step cut (a copy that never names its segment) — the caller moved its cursor on a landing no manifest holds
     const NO_MAN = anchored(STORE_SRC, '    const ok = await writeManifest(A);\n    if (A.gone) throw goneErr();\n    if (!ok) { A.owed = true;', '    const ok = true;\n    if (A.gone) throw goneErr();\n    if (!ok) { A.owed = true;', 'the manifest step');
-    const red = await legOf('cursor', MC.write(STORE_REL, NO_MAN, 'no-manifest'), 'red');
+    const [legs, red] = await Promise.all([Promise.all(Object.keys(STEPS).map((K) => legOf(K))), legOf('cursor', MC.write(STORE_REL, NO_MAN, 'no-manifest'), 'red')]);
+    Object.keys(STEPS).forEach((K, i) => {
+      const g = legs[i], want = STEPS[K];
+      ok(g.r1.code === 137 && g.r1.signal === null && g.r2.code === 0 && g.r3.code === 0 && g.cursor === '20' && g.c.live === 20 && g.found === 20 && g.m.segs.map((x) => x.seg).join() === want.segs && g.m.burned.join() === want.burned,
+        `ended at «${K}» (no exit hook, nothing in flight: exit ${g.r1.code}): every one of the 20 threads answers once (${JSON.stringify(g.c)}), the manifest holds ${g.m.segs.map((x) => x.seg).join(', ')}, burned [${g.m.burned.join(', ')}] (${g.r1.signal || g.r1.code}${g.r2.err ? ' · ' + g.r2.err : ''})`);
+    });
     ok(Number(red.cursor) >= 20 && red.c.live < 20, `RED (the manifest step cut, in a copy): the caller's cursor says ${red.cursor} while the archive answers ${red.c.live} — the landed threads are LOST`);
-  }
+  })();
+  killLegs.catch(() => { });   // judged where it is awaited (after the cure's legs) — never an unheard rejection meanwhile
 
   console.log('(b) A STRAY: its number burned, never written over, never read; the burned list bounded');
   {
-    const s = storeAt('b').start(); await s.ready(ACCT);
+    const s = storeAt('b').start(); await s.ready(ACCT, KNOWN);
     fs.mkdirSync(coldOf('b'), { recursive: true });
     const stray = F.build([th(90)], { acct: ACCT, owner: null, seg: 0, landedAt: T0, sum });   // the product's own bytes, left unlisted by a kill
     fs.writeFileSync(segAt('b', 0), stray);
@@ -198,7 +219,7 @@ try {
     ok(r.seg === 1 && r.burned.join() === '0' && manOf('b').burned.join() === '0' && fs.readFileSync(segAt('b', 0)).equals(Buffer.from(stray)) && s.counts(ACCT).live === 5 && (await look(s, 'c90')) === null,
       `a stray at the next name: landed at ${r.seg}, burned [${r.burned}] — the stray's bytes untouched and never read (its thread answers none)`);
     const NO_BURN = anchored(STORE_SRC, "      if (why && why.code === 'EEXIST') { burned.push(n); n++; continue; }", '', 'the burn');
-    const rb = storeAt('b-red', {}, storeCopy(NO_BURN, 'no-burn')).start(); await rb.ready(ACCT);
+    const rb = storeAt('b-red', {}, storeCopy(NO_BURN, 'no-burn')).start(); await rb.ready(ACCT, KNOWN);
     fs.mkdirSync(coldOf('b-red'), { recursive: true }); fs.writeFileSync(segAt('b-red', 0), stray);
     const rr = await codeOf(rb.land(ACCT, range(0, 5)));
     ok(rr === 'cold-unwritten', `RED (the burn cut, in a copy): the stray stops the archive — every landing refused («${rr}»)`);
@@ -220,18 +241,18 @@ try {
 
   console.log('(c) A TORN, A MISSING AND A SHORT SEGMENT');
   {
-    const s = storeAt('c').start(); await s.ready(ACCT);
+    const s = storeAt('c').start(); await s.ready(ACCT, KNOWN);
     for (const k of [0, 1, 2, 3]) await s.land(ACCT, range(k * 5, k * 5 + 5));
     await s.settled(ACCT);
     const b0 = fs.readFileSync(segAt('c', 0)); b0[b0.length - 5] ^= 0x01; fs.writeFileSync(segAt('c', 0), b0);
     fs.rmSync(segAt('c', 1));
     const b2 = fs.readFileSync(segAt('c', 2)); fs.writeFileSync(segAt('c', 2), b2.subarray(0, b2.length - 7));
     // FIRST the RED (before the right store writes the torn marks): a torn segment taken for a failed read, in a copy
-    const THROWS = anchored(WORKER_SRC, "  } catch (e) { if (e && e.reason) return { torn: { seg: s.seg, reason: e.reason } }; throw e; }", '  } catch (e) { throw e; }', 'the torn verdict');
+    const THROWS = anchored(WORKER_SRC, "  } catch (e) { if (e && e.reason) return { torn: { seg: s.seg, reason: e.reason }, read: buf.length }; throw e; }", '  } catch (e) { throw e; }', 'the torn verdict');
     const rs = storeAt('c', { workerPath: workerCopy(THROWS, 'torn-throws') }).start();
-    const rc = await codeOf(rs.ready(ACCT));
+    const rc = await codeOf(rs.ready(ACCT, KNOWN));
     // then a second store over the same folder, with the real reader
-    const tornOf = async (leg, mod = CS) => { const s2 = storeAt(leg, {}, mod).start(); return { s2, v: await codeOf(s2.ready(ACCT).then((v) => { s2._v = v; })) }; };
+    const tornOf = async (leg, mod = CS) => { const s2 = storeAt(leg, {}, mod).start(); return { s2, v: await codeOf(s2.ready(ACCT, KNOWN).then((v) => { s2._v = v; })) }; };
     const t = await tornOf('c');
     const v = t.s2._v, m = manOf('c');
     ok(t.v === 'answered' && JSON.stringify(v.torn.map((x) => [x.seg, x.reason])) === '[[0,"sum"],[1,"missing"],[2,"size"]]' && t.s2.counts(ACCT).live === 5 && m.torn.length === 3 && fs.existsSync(segAt('c', 0)) && fs.existsSync(segAt('c', 2)),
@@ -244,22 +265,22 @@ try {
   console.log('(d) THE MANIFEST: foreign, unparsed, newer — HELD; missing — LOST at the record\'s next; behind its record — listing owed');
   {
     // a foreign one: another account's archive, made by the product, found where this account's stands (a moved folder)
-    const so = storeAt('d-made').start(); await so.ready('acct-other'); await so.land('acct-other', range(0, 2)); await so.settled('acct-other');
+    const so = storeAt('d-made').start(); await so.ready('acct-other', KNOWN); await so.land('acct-other', range(0, 2)); await so.settled('acct-other');
     const plantFrom = (leg) => { fs.mkdirSync(path.dirname(coldOf(leg)), { recursive: true }); fs.cpSync(coldOf('d-made', 'acct-other'), coldOf(leg), { recursive: true }); };
     plantFrom('d-foreign');
     const damage = { 'd-unparsed': (t) => t.slice(0, 20), 'd-newer': (t) => t.replace('"v":1,', '"v":2,'), 'd-shape': (t) => t.replace('"segs":[', '"segs":"x","was":[') };
     for (const leg of Object.keys(damage)) { plantFrom(leg); const p = manPath(leg); fs.writeFileSync(p, damage[leg](fs.readFileSync(p, 'utf8').replace('"acct":"acct-other"', `"acct":"${ACCT}"`))); }
     for (const [leg, why] of [['d-foreign', /another account/], ['d-unparsed', /does not parse/], ['d-newer', /newer version/], ['d-shape', /another shape/]]) {
       const before = fs.readFileSync(manPath(leg)), names = fs.readdirSync(coldOf(leg)).sort().join();
-      const s = storeAt(leg).start(); const v = await s.ready(ACCT); const l = await codeOf(s.land(ACCT, range(0, 2)));
+      const s = storeAt(leg).start(); const v = await s.ready(ACCT, KNOWN); const l = await codeOf(s.land(ACCT, range(0, 2)));
       ok(v.verdict && v.verdict.kind === 'held' && why.test(v.verdict.why) && l === 'cold-held' && s.counts(ACCT) === null && fs.readFileSync(manPath(leg)).equals(before) && fs.readdirSync(coldOf(leg)).sort().join() === names,
         `${leg.slice(2)}: HELD («${v.verdict && v.verdict.why}»), a landing «${l}», nothing counted, nothing deleted or rewritten`);
     }
     // LOST: the product's archive of three segments, its manifest gone; the record's check says next = 3
-    const s = storeAt('d-lost').start(); await s.ready(ACCT); for (const k of [0, 1, 2]) await s.land(ACCT, range(k * 3, k * 3 + 3)); await s.settled(ACCT);
+    const s = storeAt('d-lost').start(); await s.ready(ACCT, KNOWN); for (const k of [0, 1, 2]) await s.land(ACCT, range(k * 3, k * 3 + 3)); await s.settled(ACCT);
     fs.rmSync(manPath('d-lost'));
     const olds = [0, 1, 2].map((n) => fs.readFileSync(segAt('d-lost', n)));
-    const lostLeg = async (leg, mod = CS) => { const s2 = storeAt(leg, {}, mod).start(); const v = await s2.ready(ACCT, { check: { next: 3 } }); const r = await s2.land(ACCT, range(50, 52)); return { v, r }; };
+    const lostLeg = async (leg, mod = CS) => { const s2 = storeAt(leg, {}, mod).start(); const v = await s2.ready(ACCT, { ...KNOWN, check: { next: 3 } }); const r = await s2.land(ACCT, range(50, 52)); await s2.settled(ACCT); return { v, r }; };   // its merge done before the leg removes a file it reads
     const g = await lostLeg('d-lost');
     ok(g.v.verdict && g.v.verdict.kind === 'lost' && g.r.seg === 3 && g.r.burned.length === 0 && manOf('d-lost').next === 4 && [0, 1, 2].every((n) => fs.readFileSync(segAt('d-lost', n)).equals(olds[n])),
       `LOST: a new manifest at the record's next — the landing takes 3 at once, burned none, the three old segments never written over («${g.v.verdict && g.v.verdict.why}»)`);
@@ -268,9 +289,9 @@ try {
     const gr = await lostLeg('d-lost', storeCopy(AT0, 'lost-at-0'));
     ok(gr.r.burned.join() === '0,1,2', `RED (the new manifest at 0, in a copy): the landing walks over every old name first (burned [${gr.r.burned}])`);
     // listing owed: the record ahead of the manifest
-    const so2 = storeAt('d-tail').start(); await so2.ready(ACCT); await so2.land(ACCT, range(0, 2)); await so2.settled(ACCT);
+    const so2 = storeAt('d-tail').start(); await so2.ready(ACCT, KNOWN); await so2.land(ACCT, range(0, 2)); await so2.settled(ACCT);
     const n0 = said0();
-    const st = storeAt('d-tail').start(); const vt = await st.ready(ACCT, { check: { next: 5 } });
+    const st = storeAt('d-tail').start(); const vt = await st.ready(ACCT, { ...KNOWN, check: { next: 5 } });
     ok(vt.listingOwed === true && vt.verdict === null && st.counts(ACCT).live === 2 && said.slice(n0).some((l) => /listing owed again/.test(l)), 'the record ahead of its manifest (5 > 1): «listing owed again», said — the archive read as it stands');
   }
 
@@ -279,7 +300,9 @@ try {
     const OWN = '0123456789abcdef', OTHER = 'fedcba9876543210';
     const made = async (leg, owner, linkedAt) => { const s = storeAt(leg).start(); await s.ready(ACCT, { owner, linkedAt }); await s.land(ACCT, range(0, 3)); await s.settled(ACCT); };
     const readd = async (leg, owner, linkedAt, mod = CS) => { const s = storeAt(leg, {}, mod).start(); const v = await s.ready(ACCT, { owner, linkedAt }); return { v, c: s.counts(ACCT), l: await codeOf(s.land(ACCT, range(5, 6))) }; };
-    await made('e-1', OWN, 1); await made('e-2', OWN, 1); await made('e-3', OWN, 1); await made('e-4', null, 1);
+    await made('e-1', OWN, 1); await made('e-2', OWN, 1); await made('e-3', OWN, 1); await made('e-4', OWN, 1);
+    // the product makes no manifest with no owner (r8142 (7)); an unknown owner on disk is DAMAGE (an older hand): planted by hand
+    fs.writeFileSync(manPath('e-4'), fs.readFileSync(manPath('e-4'), 'utf8').replace(`"owner":"${OWN}"`, '"owner":null'));
     const eq = await readd('e-1', OWN, 1), ad = await readd('e-2', OWN, 2), ot = await readd('e-3', OTHER, 2), un = await readd('e-4', OWN, 2);
     ok(eq.v.verdict === null && eq.c.live === 3 && eq.l === 'answered', 'the same owner at the same link: its archive, counted and landed on');
     ok(ad.v.verdict && ad.v.verdict.kind === 'adoptable' && ad.c === null && ad.l === 'cold-adoptable', `the same owner at another link: ADOPTABLE — not counted until the switch, a landing «${ad.l}»`);
@@ -292,19 +315,19 @@ try {
 
   console.log('(f) A READ THAT FAILS IS NO ANSWER: nothing marked; the next need asks again');
   {
-    const s = storeAt('f').start(); await s.ready(ACCT); await s.land(ACCT, range(0, 5)); await s.land(ACCT, range(5, 10)); await s.settled(ACCT);
+    const s = storeAt('f').start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 5)); await s.land(ACCT, range(5, 10)); await s.settled(ACCT);
     const f1 = segAt('f', 1), keep = fs.readFileSync(f1);
     fs.rmSync(f1); fs.mkdirSync(f1);   // where a segment stands, a FOLDER: its read fails (EISDIR) — neither missing nor short
     const s2 = storeAt('f').start();
-    const r = await codeOf(s2.ready(ACCT)), k = await codeOf(s.lookup(ACCT, 'c7'));
+    const r = await codeOf(s2.ready(ACCT, KNOWN)), k = await codeOf(s.lookup(ACCT, 'c7'));
     ok(r === 'archive-unreadable' && k === 'archive-unreadable' && manOf('f').torn.length === 0 && s2.verdictOf(ACCT).verdict === null,
       `a build and a keyed read that could not read: «${r}», «${k}» (503) — nothing marked torn, no verdict`);
     fs.rmdirSync(f1); fs.writeFileSync(f1, keep);
-    await s2.ready(ACCT); await s2.settled(ACCT);
+    await s2.ready(ACCT, KNOWN); await s2.settled(ACCT);
     ok(s2.counts(ACCT).live === 10 && !!(await look(s2, 'c7')), 'the file back: the next need asks again and answers whole');
-    const MARKS = anchored(WORKER_SRC, "if (e && (e.code === 'ENOENT' || e.code === 'ESHORT')) return", 'if (e) return', 'a failed read taken for a torn one');
+    const MARKS = anchored(WORKER_SRC, "if (e && (e.code === 'ENOENT' || e.code === 'ESHORT' || e.code === 'ESIZE')) return", 'if (e) return', 'a failed read taken for a torn one');
     fs.rmSync(f1); fs.mkdirSync(f1);
-    const s3 = storeAt('f', { workerPath: workerCopy(MARKS, 'marks') }).start(); await codeOf(s3.ready(ACCT));
+    const s3 = storeAt('f', { workerPath: workerCopy(MARKS, 'marks') }).start(); await codeOf(s3.ready(ACCT, KNOWN));
     ok(manOf('f').torn.some((t) => t.seg === 1), 'RED (any failed read taken for a torn segment, in a copy): a passing failure MARKS the segment torn in the manifest — its threads out of every count for good');
     fs.rmdirSync(f1); fs.writeFileSync(f1, keep);
   }
@@ -312,56 +335,230 @@ try {
   console.log('(g) A PURGE WITH A READ IN FLIGHT: the reader awaited, nothing of the archive left, no descriptor open');
   {
     const purge = async (leg, mod = CS) => {
-      const s = storeAt(leg, { holdMs: 400 }, mod).start(); await s.ready(ACCT); await s.land(ACCT, range(0, 5));   // its merge now holds 400 ms in the reader
+      const s = storeAt(leg, { holdMs: 400 }, mod).start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 5));   // its merge now holds 400 ms in the reader
       await sleep(60);
       const land2 = s.land(ACCT, range(5, 8)).then(() => 'landed', (e) => e.code);
-      const t0 = Date.now(); const r = await s.forgetAccount(ACCT); const ms = Date.now() - t0;
+      const t0 = Date.now(); const r = await s.forgetAccount(ACCT); const ms = Date.now() - t0, inFlight = s.stats().calls;   // calls still owed an answer when the forget answered
       const l2 = await land2;
       const own = path.join(ROOT, leg, safeSeg(ACCT));
       for (let k = 0; k < 100 && Wr.stats().some((x) => x.inflight && String(x.file || '').startsWith(own + path.sep)); k++) await sleep(20);
       fs.rmSync(own, { recursive: true, force: true });   // the purge's own removal, after its head
       await sleep(150);
-      return { r, ms, l2, left: fs.existsSync(own), c: s.counts(ACCT) };
+      return { r, ms, inFlight, l2, left: fs.existsSync(own), c: s.counts(ACCT) };
     };
-    const g = await purge('g');
-    ok(g.r.forgotten === true && g.r.open === 0 && g.ms >= 150 && g.l2 === 'cold-gone' && !g.left && g.c === null,
-      `the forget waited ${g.ms} ms for the read in flight (no descriptor open after it); a landing after it «${g.l2}»; the folder gone and not made again`);
     const NOWAIT = anchored(STORE_SRC, "    if (!worker) return Promise.resolve({ forgotten: true, open: 0 });\n    return call('forget', { dir: folder })", "    if (true) return Promise.resolve({ forgotten: true, open: 0 });\n    return call('forget', { dir: folder })", 'the awaited forget');
-    const gr = await purge('g-red', storeCopy(NOWAIT, 'no-wait'));
-    ok(gr.ms < 50, `RED (the reader not awaited, in a copy): the purge's head answers in ${gr.ms} ms while the reader still reads the folder`);
+    const [g, gr] = await Promise.all([purge('g'), purge('g-red', storeCopy(NOWAIT, 'no-wait'))]);
+    ok(g.r.forgotten === true && g.r.open === 0 && g.inFlight === 0 && g.l2 === 'cold-gone' && !g.left && g.c === null,
+      `the forget answered only after the read in flight (${g.ms} ms; no call owed then, no descriptor open); a landing after it «${g.l2}»; the folder gone and not made again`);
+    ok(gr.inFlight >= 1, `RED (the reader not awaited, in a copy): the purge's head answers (${gr.ms} ms) while ${gr.inFlight} read of the folder is still owed an answer`);
   }
 
   console.log('THE READER\'s END (r7298 (3)): a stop during a merge never hangs; a reader that dies in a merge leaves the OLD generation, said; the next build clean');
   {
-    const s = storeAt('r1', { holdMs: 3000 }).start(); await s.ready(ACCT); await s.land(ACCT, range(0, 3)); await sleep(50);
-    const t0 = Date.now(); await s.stop(); const ms = Date.now() - t0;
-    ok(ms < 1000 && !s.stats().reader, `a stop while a merge holds for 3 s ends the reader through its own handle in ${ms} ms`);
+    const s = storeAt('r1', { holdMs: 3000 }).start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 3)); await sleep(50);
+    const n1 = said0(), t0 = Date.now(); await s.stop(); const ms = Date.now() - t0; await s.settled(ACCT);
+    ok(!s.stats().reader && said.slice(n1).some((l) => /merge did not finish \(cold-reader-ended\)/.test(l)), `a stop while a merge holds for 3 s ends the reader through its own handle (${ms} ms): the merge is ended by the stop, never waited for`);
     const DIES = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', '    if (m.seg.seg === 1) process.exit(3);\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', 'a reader that dies in a merge');
-    const s2 = storeAt('r2', { workerPath: workerCopy(DIES, 'dies') }).start(); await s2.ready(ACCT);
+    const s2 = storeAt('r2', { workerPath: workerCopy(DIES, 'dies') }).start(); await s2.ready(ACCT, KNOWN);
     await s2.land(ACCT, range(0, 4)); await s2.settled(ACCT);
     const n0 = said0();
     await s2.land(ACCT, range(4, 8)); await s2.settled(ACCT);
     const c = s2.counts(ACCT), l5 = await look(s2, 'c5');
     ok(c.rows === 4 && !!l5 && !!l5.title && said.slice(n0).some((l) => /merge did not finish \(cold-reader-ended\)/.test(l)),
       `the reader died in the second merge: the OLD generation stays (${JSON.stringify(c)}), the landed rows still answer by key from the tail, said by name`);
-    const s3 = storeAt('r2').start(); await s3.ready(ACCT); await s3.settled(ACCT);
+    const s3 = storeAt('r2').start(); await s3.ready(ACCT, KNOWN); await s3.settled(ACCT);
     ok(s3.counts(ACCT).live === 8, 'the next build starts clean: a fresh read holds both segments (8)');
+    // r8142 (4): a reader that keeps failing its merges holds at most OWED_MERGE_MAX landed segments on the heap — then a landing waits by name
+    const codes = []; for (let k = 0; k < 5; k++) codes.push(await codeOf(s2.land(ACCT, range(8 + k * 2, 10 + k * 2))));
+    ok(codes.slice(0, 3).every((x) => x === 'answered') && codes[3] === 'cold-merge-behind' && codes[4] === 'cold-merge-behind', `the merges keep failing: three more landings, then «${codes[3]}» — nothing more on the heap (${codes.join(', ')})`);
   }
+
+  console.log('THE CURE (主开发 r8142): the reader\'s bound is progress; a call belongs to its thread; the ceiling one rule; gone after every await; the manifest\'s size; no stuck state; the refusals');
+  {
+    // a stand-in of the store writer whose MANIFEST write fails on demand (the failure is the damage; every byte it writes is the product's own)
+    const fakeW = () => { const owed = new Map(), why = new Map(); const fk = { fail: null,
+      dirty(file, o) { owed.set(file, o); },
+      async durable(file) { const o = owed.get(file); if (!o) return true; if (fk.fail && fk.fail(file)) { why.set(file, { why: 'failed', code: 'EMADEUP' }); return false; }
+        try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce(), { flag: o.exclusive ? 'wx' : 'w' }); owed.delete(file); why.delete(file); return true; } catch (e) { owed.delete(file); why.set(file, { why: 'failed', code: e.code }); return false; } },
+      whyNotDurable: (file) => why.get(file) || null, forget(file) { owed.delete(file); }, stats: () => [] }; return fk; };
+    const isMan = (f) => f.endsWith('manifest.json');
+    const STRAY = F.build([th(90)], { acct: ACCT, owner: KNOWN.owner, seg: 0, landedAt: T0, sum });   // the product's own bytes, left unlisted by a kill
+    const ONE_STEP = '      const r = await judged(m.dir, m, s);\n      read += r.read || 0;\n';   // a build's step, before it reads its segment
+    // the archives the bound's legs read: one of three segments, one of one
+    const sp = storeAt('p').start(); await sp.ready('acct-qa', KNOWN); await sp.ready('acct-qb', KNOWN);
+    for (const k of [0, 1, 2]) await sp.land('acct-qa', range(k * 3, k * 3 + 3));
+    await sp.land('acct-qb', range(0, 3)); await sp.settled('acct-qa'); await sp.settled('acct-qb');
+
+    const progress = async () => {
+      // (2) a slow archive that MOVES (a reader copy taking 250 ms over each segment) under a STEP's bound of 600 ms; the second
+      // account asked while the first one's build runs: its walk waits in the reader's queue, uncharged
+      const slowW = workerCopy(anchored(WORKER_SRC, ONE_STEP, '      await new Promise((z) => setTimeout(z, 250));\n' + ONE_STEP, 'a slow segment'), 'slow');
+      const both = async (mod = CS) => {
+        const s = storeAt('p', { workerPath: slowW, deadlineMs: 600 }, mod).start(), t0 = Date.now();
+        const a = codeOf(s.ready('acct-qa', KNOWN)); await sleep(50); const b = codeOf(s.ready('acct-qb', KNOWN));
+        const [ra, rb] = await Promise.all([a, b]);
+        return { ra, rb, ms: Date.now() - t0, c: s.counts('acct-qa'), d: s.counts('acct-qb') };
+      };
+      const [g, r] = await Promise.all([both(), both(storeCopy(anchored(STORE_SRC, '      if (KEYED.has(op)) c.arm();', '      c.arm();', 'the bound from the post'), 'whole-call'))]);
+      ok(g.ra === 'answered' && g.rb === 'answered' && g.c.live === 9 && g.d.live === 3 && g.ms > 600,
+        `THE BOUND IS PROGRESS: three slow segments (250 ms each, a step's bound 600 ms) read whole, and the account asked behind it is not charged its wait — both ready in ${g.ms} ms`);
+      ok(r.ra !== 'answered' && r.rb !== 'answered', `RED (one bound over the whole call from its post, in a copy): the slow archive never becomes ready («${r.ra}») and the account behind it is cut with it («${r.rb}»)`);
+    };
+    const bound = async () => {
+      // (2)+(3) a step that makes no progress: the bound met, THIS thread ended through its own handle; at once a need and a forget on
+      // a FRESH thread (before the old one's exit is heard) are answered — a thread's exit answers only its own calls
+      const hangW = workerCopy(anchored(WORKER_SRC, ONE_STEP, "      if (fs.existsSync(m.dir + '.hang')) { fs.rmSync(m.dir + '.hang'); await new Promise((z) => setTimeout(z, 5000)); }\n" + ONE_STEP, 'a step that hangs once'), 'hang');
+      const leg = async (mod = CS) => {
+        const s = storeAt('p', { workerPath: hangW, deadlineMs: 400 }, mod).start();
+        fs.writeFileSync(coldOf('p', 'acct-qa') + '.hang', '');
+        const t0 = Date.now(), r1 = await codeOf(s.ready('acct-qa', KNOWN)), ms = Date.now() - t0, ended = !s.stats().reader;
+        const [r2, rf] = await Promise.all([codeOf(s.ready('acct-qb', KNOWN)), s.forgetAccount('acct-qc')]);
+        const r3 = await codeOf(s.ready('acct-qa', KNOWN));
+        return { r1, ms, ended, r2, rf, r3, c: s.counts('acct-qa') };
+      };
+      const g = await leg();
+      ok(g.r1 === 'archive-unreadable' && g.ended && g.r2 === 'answered' && g.rf.forgotten === true && g.r3 === 'answered' && g.c.live === 9,
+        `a step with no progress for 400 ms: «${g.r1}» in ${g.ms} ms, the thread ended; at once a need and a forget on a fresh thread answered («${g.r2}», forgotten ${g.rf.forgotten}); the next need reads the archive whole (${g.c && g.c.live})`);
+      const r = await leg(storeCopy(anchored(STORE_SRC, '      for (const [id, c] of calls) { if (c.w !== w) continue; calls.delete(id);', '      for (const [id, c] of calls) { calls.delete(id);', 'a call belongs to its thread'), 'all-calls'));
+      ok(r.r2 === 'cold-reader-ended' || r.rf.forgotten === false, `RED (an exit that answers every call, in a copy): the old thread's exit answers the NEW thread's calls — a need «${r.r2}», a purge's forget told forgotten ${r.rf.forgotten} while the new thread reads`);
+    };
+    const gone = async () => {
+      // (5) after every await «gone» is read again: a walk queued behind a held merge, a keyed read whose ready's await is not over —
+      // the purge's head runs between: both told cold-gone, nothing read
+      const leg = async (tag, mod = CS) => {
+        const s = storeAt(`y-${tag}`, { holdMs: 300 }, mod).start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 4)); await s.settled(ACCT);
+        await s.land(ACCT, range(4, 8));                                    // its merge now holds the reader 300 ms
+        const sc = codeOf(s.scan(ACCT, 'made-up')); await sleep(40);         // a walk posted, queued behind that merge
+        const lk = codeOf(s.lookup(ACCT, 'c1'));                            // a keyed read: its ready's await not over
+        const f = await s.forgetAccount(ACCT);
+        return { sc: await sc, lk: await lk, f };
+      };
+      const NOGONE = anchored(anchored(STORE_SRC, "    if (A.gone) throw goneErr();   // r8142 (5): after every await the account's «gone» is read again\n", '', 'gone after the ready'),
+        '    if (A.gone || r.forgotten) throw goneErr();\n    const out = [];\n', '    const out = [];\n', 'gone after the scan');
+      const [g, r] = await Promise.all([leg('g'), leg('r', storeCopy(NOGONE, 'no-gone'))]);
+      ok(g.sc === 'cold-gone' && g.lk === 'cold-gone' && g.f.forgotten === true, `a purge's head between a read and its answer: the queued scan «${g.sc}», the keyed read «${g.lk}» — never an answer for an account being removed`);
+      ok(r.lk === 'answered' && r.sc !== 'cold-gone', `RED (gone not read again, in a copy): the keyed read answers «nothing archived» for an account being removed, the scan fails on a forgotten answer («${r.sc}»)`);
+    };
+    const size = async () => {
+      // (6) a segment read at the manifest's size: one grown past its listed bytes is torn «size» before a byte of it is read
+      const s = storeAt('z').start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 3)); await s.land(ACCT, range(3, 6)); await s.settled(ACCT);
+      const sz0 = fs.statSync(segAt('z', 0)).size;
+      fs.appendFileSync(segAt('z', 1), Buffer.alloc(4096, 0x20));            // grown by another hand
+      const dir2 = path.join(ROOT, 'z-red2'); fs.cpSync(path.join(ROOT, 'z'), dir2, { recursive: true });   // the red's folder: copied before the torn mark is written
+      const v = await storeAt('z').start().ready(ACCT, KNOWN);
+      ok(v.torn.some((t) => t.seg === 1 && t.reason === 'size') && v.read === sz0, `a segment larger than its manifest lists: torn «size» before it is read — the build read ${v.read} bytes, the good segment's ${sz0}`);
+      const WHOLE = anchored(WORKER_SRC, "      if (size != null && st.size !== size) throw Object.assign(new Error(`its size (${st.size} bytes) is not the manifest's (${size})`), { code: 'ESIZE' });\n      len = size != null ? size : st.size;\n", '      len = st.size;\n', 'the read at the manifest\'s size');
+      const sr = CS.createColdStore({ dir: dir2, writer: Wr, log: LOG, segOf: safeSeg, workerPath: workerCopy(WHOLE, 'stat-size') }).start(); stores.push(sr);
+      const v2 = await sr.ready(ACCT, KNOWN);
+      ok(v2.read > sz0 + 4096, `RED (a segment read at its own size, in a copy): the grown file is allocated and read whole (${v2.read} bytes) before its parse refuses it`);
+    };
+    const stuck = async () => {
+      // (7) a burn run goes on where it stopped: a missing manifest, no record check, more strays than one landing may burn
+      const run = async (leg, mod = CS) => {
+        fs.mkdirSync(coldOf(leg), { recursive: true });
+        for (let n = 0; n <= CS.BURN_MAX; n++) fs.writeFileSync(segAt(leg, n), STRAY);
+        const s = storeAt(leg, {}, mod).start(); await s.ready(ACCT, KNOWN);
+        const r1 = await codeOf(s.land(ACCT, range(0, 2)));
+        let r2; try { r2 = await s.land(ACCT, range(0, 2)); } catch (e) { r2 = e.code; }
+        return { r1, r2, strays: [...Array(CS.BURN_MAX + 1).keys()].every((n) => fs.readFileSync(segAt(leg, n)).equals(Buffer.from(STRAY))) };
+      };
+      const [g, r] = await Promise.all([run('b2'), run('b2-red', storeCopy(anchored(STORE_SRC, '    let n = Math.max(A.manifest.next, A.burnFrom || 0), bytes = null;\n', '    let n = A.manifest.next, bytes = null;\n', 'the burn run\'s place'), 'burn-restarts'))]);
+      ok(g.r1 === 'cold-burned-out' && g.r2 && g.r2.seg === CS.BURN_MAX + 1 && g.r2.burned.join() === String(CS.BURN_MAX) && g.strays,
+        `${CS.BURN_MAX + 1} strays and no manifest: the first landing stops by name («${g.r1}»), the next goes ON from there — landed at ${g.r2 && g.r2.seg}, every stray untouched`);
+      ok(r.r2 === 'cold-burned-out', `RED (each landing restarting at the manifest's next, in a copy): the account refuses every landing for ever («${r.r2}»)`);
+      // (7) no manifest is MADE while the owner is not known; the owner named, the next ready reads again and the archive begins
+      const so = storeAt('o').start(); await so.ready(ACCT);
+      const o1 = await codeOf(so.land(ACCT, range(0, 2))), none = !fs.existsSync(manPath('o'));
+      await so.ready(ACCT, KNOWN); const o2 = await codeOf(so.land(ACCT, range(0, 2)));
+      ok(o1 === 'cold-owner-unknown' && none && o2 === 'answered' && manOf('o').owner === KNOWN.owner, `the owner not known: «${o1}», no manifest made; the owner named, the next ready reads again and the archive begins under it`);
+      const NOOWN = anchored(STORE_SRC, "    if (!A.onDisk && A.owner === null) throw named('cold-owner-unknown',", "    if (false) throw named('cold-owner-unknown',", 'the owner\'s refusal');
+      const sr = storeAt('o-red', {}, storeCopy(NOOWN, 'no-owner')).start(); await sr.ready(ACCT); const o3 = await codeOf(sr.land(ACCT, range(0, 2)));
+      const later = await storeAt('o-red').start().ready(ACCT, KNOWN);
+      ok(o3 === 'answered' && later.verdict && later.verdict.kind === 'held', `RED (a manifest made with no owner, in a copy): once the owner is known that archive is HELD for good («${later.verdict && later.verdict.why}»)`);
+      // (7) the torn mark from the QUEUED manifest while one is owed: a segment's merge finds it torn after a later landing's manifest failed
+      const torn = async (leg, mod = CS) => {
+        const fw = fakeW(), s = storeAt(leg, { writer: fw, holdMs: 400 }, mod).start(); await s.ready('acct-hold', KNOWN); await s.ready(ACCT, KNOWN);
+        await s.land('acct-hold', range(0, 2));                              // its merge holds the reader 400 ms
+        await s.land(ACCT, range(0, 3));                                     // seg 0: its merge waits behind that one
+        const b0 = fs.readFileSync(segAt(leg, 0)); b0[b0.length - 5] ^= 0x01; fs.writeFileSync(segAt(leg, 0), b0);   // torn before its merge reads it
+        fw.fail = isMan; const t1 = await codeOf(s.land(ACCT, range(3, 6))); fw.fail = null;   // seg 1 written, its manifest owed
+        await s.settled(ACCT);
+        for (let k = 0; k < 50 && !manOf(leg).torn.length; k++) await sleep(20);
+        return { t1, m: manOf(leg) };
+      };
+      const [t, tr] = await Promise.all([torn('t'), torn('t-red', storeCopy(anchored(STORE_SRC, '    const base = A.owed && A.want ? A.want : A.manifest;\n', '    const base = A.manifest;\n', 'the queued manifest'), 'torn-from-disk'))]);
+      ok(t.t1 === 'cold-manifest-unwritten' && t.m.torn.some((x) => x.seg === 0) && t.m.segs.map((x) => x.seg).join() === '0,1',
+        `the torn mark written while a manifest is owed is built from the QUEUED one: torn [${t.m.torn.map((x) => x.seg)}], it still lists ${t.m.segs.map((x) => x.seg).join(', ')}`);
+      ok(tr.m.segs.map((x) => x.seg).join() === '0', `RED (the torn mark from the manifest on disk, in a copy): the owed segment is dropped from the listing (${tr.m.segs.map((x) => x.seg).join(', ')})`);
+    };
+    const refusals = async () => {
+      // (8) the refusals with no leg before: the owed manifest and its retry; the unwritable LOST manifest; the account's id at the first
+      // landing; the full archive
+      const fw = fakeW(), s = storeAt('w', { writer: fw }).start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 2)); await s.settled(ACCT);
+      fw.fail = isMan;
+      const w1 = await codeOf(s.land(ACCT, range(2, 4))), names1 = fs.readdirSync(coldOf('w')).sort().join();
+      const w2 = await codeOf(s.land(ACCT, range(4, 6))), names2 = fs.readdirSync(coldOf('w')).sort().join();
+      fw.fail = null;
+      const w3 = await s.land(ACCT, range(4, 6)); await s.settled(ACCT);
+      const again = await storeAt('w').start().ready(ACCT, KNOWN);
+      ok(w1 === 'cold-manifest-unwritten' && w2 === 'cold-manifest-owed' && names2 === names1 && w3.seg === 2 && manOf('w').segs.map((x) => x.seg).join() === '0,1,2' && again.rows === 6,
+        `a manifest owed: «${w1}», then «${w2}» with nothing written; once it can be written the next landing writes it first and lands at ${w3.seg} — the owed segment listed, a fresh read counts ${again.rows}`);
+      const su = storeAt('u').start(); await su.ready(ACCT, KNOWN); for (const k of [0, 1, 2]) await su.land(ACCT, range(k * 2, k * 2 + 2)); await su.settled(ACCT);
+      fs.rmSync(manPath('u'));
+      const fu = fakeW(); fu.fail = isMan;
+      const u1 = await codeOf(storeAt('u', { writer: fu }).start().ready(ACCT, { ...KNOWN, check: { next: 3 } }));
+      ok(u1 === 'archive-unwritable' && !fs.existsSync(manPath('u')), `LOST and its new manifest cannot be written: «${u1}» — nothing marked, the next need asks again`);
+      const LONG = 'a'.repeat(154), sl = storeAt('l').start(); await sl.ready(LONG, KNOWN);
+      const l1 = await codeOf(sl.land(LONG, range(0, 2)));
+      ok(l1 === 'cold-account-id' && !fs.existsSync(coldOf('l', LONG)), `an account id of 154 bytes: «${l1}» at its first landing, nothing written`);
+      const sx = storeAt('x').start(); await sx.ready(ACCT, KNOWN); await sx.land(ACCT, range(0, 2)); await sx.settled(ACCT);
+      fs.writeFileSync(manPath('x'), fs.readFileSync(manPath('x'), 'utf8').replace('"next":1,', `"next":${F.MAX_SEG + 1},`));
+      const sx2 = storeAt('x').start(); await sx2.ready(ACCT, KNOWN); const x1 = await codeOf(sx2.land(ACCT, range(2, 4)));
+      ok(x1 === 'cold-full', `an archive past its last segment number: «${x1}»`);
+    };
+    const ceiling = async () => {
+      // (4) THE CEILING IS ONE RULE: the SUM of the accounts' arrays (29 B a thread) against one ceiling of 580 bytes, on the merge road
+      // and on the build road; past it a landing is refused by name and nothing grows
+      const run = async (leg, mod = CS) => {
+        const s = storeAt(leg, { arraysMaxBytes: 29 * 20 }, mod).start();
+        for (const a of ['acct-k1', 'acct-k2', 'acct-k3']) await s.ready(a, KNOWN);
+        await s.land('acct-k1', range(0, 10)); await s.settled('acct-k1');
+        await s.land('acct-k2', range(0, 8)); await s.settled('acct-k2');
+        await s.land('acct-k3', range(0, 4)); await s.settled('acct-k3');
+        const k3 = s.counts('acct-k3'), next = await codeOf(s.land('acct-k3', range(4, 5))), row = s.cacheCensus()[0];
+        const f = storeAt(leg, { arraysMaxBytes: 29 * 20 }, mod).start();
+        const b = [await codeOf(f.ready('acct-k1', KNOWN)), await codeOf(f.ready('acct-k2', KNOWN)), await codeOf(f.ready('acct-k3', KNOWN))];
+        return { k3, next, row, b, l3: await codeOf(f.land('acct-k3', range(4, 5))), frow: f.cacheCensus()[0] };
+      };
+      const g = await run('k');
+      ok(g.k3.rows === 0 && g.next === 'cold-ceiling' && g.row.bytes === 522 && g.row.over === false,
+        `the merge road: two accounts' 522 bytes and a third's 116 would pass 580 — not merged (its count ${g.k3.rows}), its next landing «${g.next}», the row ${g.row.bytes} of ${g.row.ceiling}`);
+      ok(g.b.join() === 'answered,answered,archive-over-ceiling' && g.l3 === 'cold-ceiling' && g.frow.bytes === 522,
+        `the build road: a fresh start builds the first two and refuses the third by name (${g.b.join(', ')}), its landing «${g.l3}», the row ${g.frow.bytes}`);
+      const OLD = anchored(anchored(STORE_SRC, '    if (!fits((A.gen.n + s.rows) * X.BYTES_PER_THREAD)) {', '    if (X.bytesOf(A.gen) + (A.gen.n + s.rows) * X.BYTES_PER_THREAD > arraysMaxBytes) {', 'the per-account rule'),
+        '      if (!fits(need)) {\n', '      if (false) {\n', 'no build road check');
+      const r = await run('k-red', storeCopy(OLD, 'per-account'));
+      ok(r.k3.rows === 4 && r.row.bytes > r.row.ceiling && r.b[2] === 'answered' && r.frow.bytes > r.frow.ceiling,
+        `RED (the ceiling per account and not on the build road, in a copy): the sum passes it on both roads (${r.row.bytes} and ${r.frow.bytes} bytes over ${r.row.ceiling})`);
+    };
+    await Promise.all([progress(), bound(), gone(), size(), stuck(), refusals(), ceiling()]);
+  }
+  await killLegs;   // the kill legs' children ran beside the blocks above: judged by now
 
   console.log('THE MEMORY CENSUS\'s ROW (r7298 (2)) and its ceiling ENFORCED; scan; the newest proven by the rows');
   {
-    const s = storeAt('m', { arraysMaxBytes: 29 * 15 }).start(); await s.ready(ACCT); await s.land(ACCT, range(0, 10)); await s.settled(ACCT);
+    const s = storeAt('m', { arraysMaxBytes: 29 * 15 }).start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 10)); await s.settled(ACCT);
     const row = s.cacheCensus()[0];
     ok(row.name === 'channel cold arrays' && row.bytes === 290 && row.count === 10 && row.kind === 'arraybuffers' && row.ceiling === 435 && row.enforced && row.enforced.by[0] === 'src/channel-cold-store.js#mergeNext' && /PROVISIONAL/.test(row.basis) && row.over === false,
       `the row: ${row.bytes} bytes for ${row.count} threads (29 each), ceiling ${row.ceiling}, enforced by ${row.enforced && row.enforced.by}, provisional`);
     const n0 = said0();
     await s.land(ACCT, range(10, 20)); await s.settled(ACCT);
     ok(s.counts(ACCT).rows === 10 && !!(await look(s, 'c15')) && said.slice(n0).some((l) => /ceiling/.test(l)), 'past the ceiling: the next generation is not built — the counts stay 10, the landed rows answer by key, said once');
-    const NOCAP = anchored(STORE_SRC, '    if (X.bytesOf(A.gen) + (A.gen.n + s.rows) * X.BYTES_PER_THREAD > arraysMaxBytes)', '    if (false)', 'the ceiling');
-    const sr = storeAt('m-red', { arraysMaxBytes: 29 * 15 }, storeCopy(NOCAP, 'no-cap')).start(); await sr.ready(ACCT); await sr.land(ACCT, range(0, 10)); await sr.settled(ACCT); await sr.land(ACCT, range(10, 20)); await sr.settled(ACCT);
+    const NOCAP = anchored(STORE_SRC, '    if (!fits((A.gen.n + s.rows) * X.BYTES_PER_THREAD))', '    if (false)', 'the ceiling');
+    const sr = storeAt('m-red', { arraysMaxBytes: 29 * 15 }, storeCopy(NOCAP, 'no-cap')).start(); await sr.ready(ACCT, KNOWN); await sr.land(ACCT, range(0, 10)); await sr.settled(ACCT); await sr.land(ACCT, range(10, 20)); await sr.settled(ACCT);
     ok(sr.counts(ACCT).rows === 20, `RED (the ceiling cut, in a copy): the arrays grow past it (${sr.counts(ACCT).rows} threads, ${sr.cacheCensus()[0].bytes} bytes over ${sr.cacheCensus()[0].ceiling})`);
     // scan: the names blocks, every match live; the newest: from the ROWS, a lying head never believed
-    const sn = storeAt('n').start(); await sn.ready(ACCT); await sn.land(ACCT, range(0, 6)); await sn.land(ACCT, range(6, 12)); await sn.settled(ACCT);
+    const sn = storeAt('n').start(); await sn.ready(ACCT, KNOWN); await sn.land(ACCT, range(0, 6)); await sn.land(ACCT, range(6, 12)); await sn.settled(ACCT);
     const hits = await sn.scan(ACCT, 'made-up thread 1');
     sn.shadow(ACCT, 'c10');
     const hits2 = await sn.scan(ACCT, 'made-up thread 1');

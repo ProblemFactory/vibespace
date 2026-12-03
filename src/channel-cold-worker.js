@@ -8,6 +8,9 @@
 // allocator) and posts them; after the post it never writes them again. F is the main thread's alone from then on: a merge here
 // READS the old generation's F while the main thread may write it, so nothing built here depends on F being current — the main
 // thread's swap shadows again (the store's laws (a) and (d)).
+// ITS BOUND IS PROGRESS (主开发 r8142 (2)): a walk says when it STARTS and after each segment (`progress`), so the store bounds a step, never
+// the wait in this thread's queue. A SEGMENT IS READ AT THE MANIFEST's SIZE (r8142 (6)): a file of another size is torn «size» before
+// anything is allocated for it.
 // ITS ORDER: a keyed read (rows, manifest) starts at once; builds, merges, scans and the newest's walk run one at a time and yield
 // between segments, so a keyed read is never behind a whole build. A forget drops what is queued for that folder and answers once
 // nothing of it is in flight (no descriptor open).
@@ -29,19 +32,30 @@ const turn = () => new Promise((r) => setImmediate(r));
 const forgotAt = new Map();   // folder → the id of its forget: an op asked before it is answered «forgotten», never run
 const inflight = new Map();   // folder → Set of promises of its ops running now
 let openNow = 0;               // descriptors this thread holds now (each call closes its own)
+let closeFailed = 0;           // closes that failed: each descriptor still counted open — the forget's answer says both
 const forgotten = (m) => forgotAt.has(m.dir) && m.id < forgotAt.get(m.dir);
 
-/** one file's range, or the whole file: opened, read, closed — a short read is a named refusal (the file is not what it says) */
-async function readRange(file, offset = 0, length = null) {
+/** one file's range, or the whole file AT A SIZE THE CALLER KNOWS (`size`: the manifest's bytes) or its own (the manifest): opened,
+ *  read, closed — a file of another size is a named refusal BEFORE anything is allocated, a short read too (the file is not what it says) */
+async function readRange(file, offset = 0, length = null, size = null) {
   const fh = await fs.promises.open(file, 'r'); openNow++;
   try {
-    const len = length == null ? (await fh.stat()).size : length;
+    let len = length;
+    if (len == null) {
+      const st = await fh.stat();
+      if (!st.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });   // no answer, never a verdict on the bytes
+      if (size != null && st.size !== size) throw Object.assign(new Error(`its size (${st.size} bytes) is not the manifest's (${size})`), { code: 'ESIZE' });
+      len = size != null ? size : st.size;
+    }
     const buf = Buffer.alloc(len);
     let at = 0;
     while (at < len) { const { bytesRead } = await fh.read(buf, at, len - at, offset + at); if (!bytesRead) break; at += bytesRead; }
     if (at !== len) throw Object.assign(new Error(`a short read (${at} of ${len} bytes)`), { code: 'ESHORT' });
     return buf;
-  } finally { openNow--; await fh.close().catch(() => { }); }
+  } finally {
+    // a failed close is its own fact: counted, and its descriptor still counted open (the forget's answer says both) — never swallowed
+    try { await fh.close(); openNow--; } catch { closeFailed++; }
+  }
 }
 const bytesOf = (buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 
@@ -49,13 +63,15 @@ const bytesOf = (buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLeng
  *  is TORN (its reason); any other failure of the read (EIO, EACCES…) is NO ANSWER — thrown, nothing marked. */
 async function judged(dir, m, s) {
   let buf;
-  try { buf = await readRange(path.join(dir, segName(s.seg))); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ESHORT')) return { torn: { seg: s.seg, reason: e.code === 'ENOENT' ? 'missing' : 'size' } }; throw e; }
+  try { buf = await readRange(path.join(dir, segName(s.seg)), 0, null, s.bytes); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ESHORT' || e.code === 'ESIZE')) return { torn: { seg: s.seg, reason: e.code === 'ENOENT' ? 'missing' : 'size' } }; throw e; }
   try {
     const parsed = F.parse(bytesOf(buf), { acct: m.acct, owner: m.owner, seg: s.seg, rows: s.rows, bytes: s.bytes }, { sum });
-    return { parsed, g: X.segmentOf(parsed, F.printOf) };
-  } catch (e) { if (e && e.reason) return { torn: { seg: s.seg, reason: e.reason } }; throw e; }
+    return { parsed, g: X.segmentOf(parsed, F.printOf), read: buf.length };
+  } catch (e) { if (e && e.reason) return { torn: { seg: s.seg, reason: e.reason }, read: buf.length }; throw e; }
 }
 
+/** a walk's step (r8142 (2)): it started, or read one more segment — the store's bound for this call starts again */
+const beat = (m) => { try { parentPort.postMessage({ id: m.id, progress: true }); } catch { } };
 const OPS = {
   /** the manifest: {missing} | {json} | {unparsed} — judged by the store */
   async manifest(m) {
@@ -65,20 +81,24 @@ const OPS = {
   /** the generation from every listed segment; a torn one named and left out (its number stays used) */
   async build(m) {
     const good = [], torn = [];
+    let read = 0;   // the bytes this build read (r8142 (6): a segment not at its listed size is never read)
     for (const s of m.segs) {
       if (forgotten(m)) return { forgotten: true };
       const r = await judged(m.dir, m, s);
+      read += r.read || 0;
       if (r.torn) torn.push(r.torn); else good.push(r.g);
+      beat(m);
       await turn();   // a keyed read goes ahead of the rest of the build
     }
     if (forgotten(m)) return { forgotten: true };
-    return { gen: X.fromSegments(good, X.sharedAlloc), torn };
+    return { gen: X.fromSegments(good, X.sharedAlloc), torn, read };
   },
   /** ONE landed segment into a NEW generation (C1a's merge never writes the arrays it is handed: m.gen stays whole) */
   async merge(m) {
     const r = await judged(m.dir, m, m.seg);
     if (forgotten(m)) return { forgotten: true };
     if (r.torn) return { torn: r.torn };
+    beat(m);
     const gen = X.merge(m.gen, r.g, X.sharedAlloc);
     if (HOLD_MS) { parentPort.postMessage({ id: m.id, step: 'merge-built' }); await new Promise((z) => setTimeout(z, HOLD_MS)); }
     return { gen };
@@ -96,6 +116,7 @@ const OPS = {
       if (forgotten(m)) return { forgotten: true };
       const r = await judged(m.dir, m, s);
       if (r.torn) torn.push(r.torn); else r.parsed.threads.forEach((l, i) => { if (F.namesEntry(l).includes(q)) hits.push({ seg: s.seg, i }); });
+      beat(m);
       await turn();
     }
     return { hits, torn };
@@ -107,6 +128,7 @@ const OPS = {
       if (forgotten(m)) return { forgotten: true };
       const r = await judged(m.dir, m, s);
       if (r.torn) torn.push(r.torn); else for (const l of r.parsed.threads) if (l.lastAt > at) at = l.lastAt;
+      beat(m);
       await turn();
     }
     return { at: at || null, torn };
@@ -134,10 +156,10 @@ parentPort.on('message', (msg) => {
   if (m.op === 'forget') {
     forgotAt.set(m.dir, m.id);
     const set = inflight.get(m.dir);
-    Promise.allSettled(set ? [...set] : []).then(() => answer(m.id, { forgotten: true, open: openNow }));
+    Promise.allSettled(set ? [...set] : []).then(() => answer(m.id, { forgotten: true, open: openNow, closeFailed }));
     return;
   }
   if (!OPS[m.op]) { answer(m.id, { error: `no op ${m.op}`, code: 'EOP' }); return; }
   if (KEYED.has(m.op)) { run(m).then((r) => answer(m.id, r), (e) => failed(m.id, e)); return; }
-  chain = chain.then(() => run(m).then((r) => answer(m.id, r), (e) => failed(m.id, e)));
+  chain = chain.then(() => { beat(m); return run(m).then((r) => answer(m.id, r), (e) => failed(m.id, e)); });   // r8142 (2): its bound starts NOW, not at its post
 });

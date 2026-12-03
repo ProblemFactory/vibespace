@@ -21,6 +21,12 @@
 // written over); LOST TAIL (the manifest's next below the record's check: «listing owed again», said); ADOPTABLE (the same owner,
 // another link: not counted until the switch). A READ THAT FAILED (EIO, a deadline) IS NO ANSWER: nothing is marked; a keyed answer
 // is 503 `archive-unreadable`, and the next need asks again.
+// THE CURE OF ITS ROUND (lane hub-loop-stalls, 主开发 r8142): THE READER's BOUND IS PROGRESS — a keyed read is bound from its post (it
+// starts at once), a walk (build, merge, scan, newest) from when it STARTS and again after every segment, never the wait in the
+// reader's queue; A CALL BELONGS TO ITS THREAD — a thread's exit answers only its own calls; THE CEILING IS ONE RULE — the SUM of every
+// account's arrays against the one ceiling the census row states, asked before each build and each merge, and past it nothing grows
+// (a landing is refused by name); after every await the account's «gone» is read again; a segment is read at the manifest's size;
+// no stuck state without a road out (a burn run goes on where it stopped; no manifest is MADE while the owner is not known).
 const path = require('path');
 const crypto = require('crypto');
 const F = require('./channel-cold-format.js');
@@ -31,10 +37,15 @@ const COLD = 'cold', MANIFEST = 'manifest.json', MANIFEST_V = 1, MANIFEST_KIND =
 const WORKER_FILE = path.join(__dirname, 'channel-cold-worker.js');
 const segName = (n) => `seg-${String(n).padStart(6, '0')}.vsc`;
 const sum = (b) => crypto.createHash('sha1').update(b).digest('hex');
-const DEADLINE_MS = 30000;           // a reader call's bound: past it 503, the thread ended through its handle and made again at the next need
+const DEADLINE_MS = 30000;           // a reader STEP's bound (r8142 (2)): a keyed read whole, or ONE segment of a walk, from when that work STARTS —
+                                     // never the wait in the reader's queue; past it 503, the thread ended through its handle, made again at the next need
+const KEYED = new Set(['manifest', 'rows', 'forget']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
+const OWED_MERGE_MAX = 4;            // r8142 (4): landed segments waiting for their merge (each up to 2 048 rows on the heap, in the tail) — past it a landing waits by name
+// the widest segment the format can build (an upper bound): a manifest naming a larger one has another shape — nothing is allocated for it
+const SEG_BYTES_MAX = F.HEAD_BYTES + 8 + F.MAX_ROWS * (24 + F.MAX_ENTRY + 1 + F.MAX_LINE + 1);
 const BURN_MAX = 16;                 // numbers burned IN A ROW by one landing before it stops, said (each a stray of an earlier kill)
 const BURNED_KEEP = 64;              // r7298 (6): the manifest lists the newest 64 burned numbers — one a kill; an older one's file stays unread, as every unlisted name does
-const ARRAYS_MAX_BYTES = 128 * 1024 * 1024;   // PROVISIONAL (r7298 (2)): 29 B a thread — ~51 MB at ten times, twice during a merge
+const ARRAYS_MAX_BYTES = 128 * 1024 * 1024;   // PROVISIONAL (r7298 (2)): 29 B a thread — ~51 MB at ten times, twice during a merge; THE SUM of every account's (r8142 (4))
 const named = (code, message, status = 409) => Object.assign(new Error(message), { code, status });
 
 /** the manifest's own judgement: null when it is one this build reads, else why it is HELD */
@@ -49,7 +60,7 @@ function heldWhy(r, acct) {
   if (!Array.isArray(m.segs) || !Array.isArray(m.burned) || !Array.isArray(m.torn)) return 'its manifest has another shape';
   let prev = -1;
   for (const s of m.segs) {
-    if (!s || !Number.isSafeInteger(s.seg) || s.seg <= prev || s.seg >= m.next || !Number.isSafeInteger(s.rows) || s.rows < 1 || s.rows > F.MAX_ROWS || !Number.isSafeInteger(s.bytes) || s.bytes < F.HEAD_BYTES) return 'its manifest has another shape';
+    if (!s || !Number.isSafeInteger(s.seg) || s.seg <= prev || s.seg >= m.next || !Number.isSafeInteger(s.rows) || s.rows < 1 || s.rows > F.MAX_ROWS || !Number.isSafeInteger(s.bytes) || s.bytes < F.HEAD_BYTES || s.bytes > SEG_BYTES_MAX) return 'its manifest has another shape';
     prev = s.seg;
   }
   if (!m.burned.every((n) => Number.isSafeInteger(n) && n >= 0 && n < m.next) || !m.torn.every((t) => t && Number.isSafeInteger(t.seg) && typeof t.reason === 'string')) return 'its manifest has another shape';
@@ -82,6 +93,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       if (msg && msg.ev === 'memory') return;
       const c = msg && calls.get(msg.id);
       if (!c) return;
+      if (msg.progress) { c.arm(); return; }   // r8142 (2): a walk STARTED or read one more segment — its bound starts again
       if (msg.step) { try { if (c.onStep) c.onStep(msg.step); } catch { } return; }
       calls.delete(msg.id); clearTimeout(c.timer);
       if (msg.error) c.reject(named('archive-unreadable', `the cold archive could not be read (${msg.code || 'error'})`, 503)); else c.resolve(msg);
@@ -89,20 +101,28 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     w.on('error', (e) => warn(`[channels] the cold archive's reader failed: ${(e && e.message) || e}`));
     w.on('exit', () => {
       if (worker === w) worker = null;
-      for (const [id, c] of calls) { calls.delete(id); clearTimeout(c.timer); c.reject(named('cold-reader-ended', `the cold archive's reader ended during a ${c.op} — nothing of it was answered`, 503)); }
+      // r8142 (3): A CALL BELONGS TO ITS THREAD — this thread's exit answers ITS calls only; a call posted to the thread made after it stands
+      for (const [id, c] of calls) { if (c.w !== w) continue; calls.delete(id); clearTimeout(c.timer); c.reject(named('cold-reader-ended', `the cold archive's reader ended during a ${c.op} — nothing of it was answered`, 503)); }
     });
     worker = w;
     return w;
   }
-  function endReader(why) { const w = worker; if (!w) return; worker = null; warn(`[channels] the cold archive's reader was ended (${why}) — the next need starts it again`); w.terminate().catch(() => { }); }
+  /** THIS thread ended through its own handle (never a pid); a thread already replaced is not the current one's business */
+  function endReader(w, why) { if (!w || w.coldEnded) return; w.coldEnded = true; if (worker === w) worker = null; warn(`[channels] the cold archive's reader was ended (${why}) — the next need starts it again`); w.terminate().catch(() => { }); }
   function call(op, payload, { onStep: os = null } = {}) {
     const w = ensureWorker();
     if (!w) return Promise.reject(named('cold-not-started', 'the cold archive is not started', 503));
     return new Promise((resolve, reject) => {
       const id = seq++;
-      const c = { resolve, reject, op, onStep: os };
-      c.timer = setTimeout(() => { if (!calls.delete(id)) return; reject(named('archive-unreadable', `the cold archive did not answer a ${op} in ${Math.round(deadlineMs / 1000)} s`, 503)); endReader(`a ${op} past its deadline`); }, deadlineMs);
-      if (c.timer.unref) c.timer.unref();
+      const c = { resolve, reject, op, onStep: os, w, timer: null };
+      // r8142 (2) THE BOUND IS PROGRESS: (re)armed when the work starts and after each segment it reads — a walk waiting in the reader's
+      // queue is not charged the wait, a slow archive that moves is never cut; a step past the bound ends THIS thread
+      c.arm = () => {
+        clearTimeout(c.timer);
+        c.timer = setTimeout(() => { if (!calls.delete(id)) return; reject(named('archive-unreadable', `the cold archive's reader made no progress in a ${op} for ${Math.round(deadlineMs / 1000)} s`, 503)); endReader(w, `a ${op} with no progress in ${Math.round(deadlineMs / 1000)} s`); }, deadlineMs);
+        if (c.timer.unref) c.timer.unref();
+      };
+      if (KEYED.has(op)) c.arm();   // a keyed read and a forget start at once: bound from the post
       calls.set(id, c);
       w.postMessage({ id, op, ...payload });
     });
@@ -112,7 +132,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     let A = accts.get(acct);
     if (!A) {
       A = { acct, folder: folderOf(acct), gen: null, tail: [], hot: new Set(), sinceMerge: null, verdict: null, listingOwed: false, manifest: null, want: null, onDisk: false,
-        owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false };
+        owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0 };
       accts.set(acct, A);
     }
     return A;
@@ -124,18 +144,26 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
    *  while none stands on disk → durable's answer */
   function writeManifest(A) {
     const Wr = W(), file = manFile(A);
-    Wr.dirty(file, { name: 'channel cold manifest', produce: () => JSON.stringify(A.want) + '\n', exclusive: A.onDisk ? false : true, makeDir: true, urgent: true });
+    Wr.dirty(file, { name: 'channels-cold-manifest.write', produce: () => JSON.stringify(A.want) + '\n', exclusive: A.onDisk ? false : true, makeDir: true, urgent: true });
     return Wr.durable(file);
   }
   const listed = (A) => { const torn = new Set(A.manifest.torn.map((t) => t.seg)); return A.manifest.segs.filter((s) => !torn.has(s.seg)); };
   async function markTorn(A, torn) {
     if (!torn.length) return true;
-    A.want = { ...A.manifest, torn: [...A.manifest.torn, ...torn.map((t) => ({ seg: t.seg, reason: t.reason, at: now() }))] };
+    // r8142 (7): built from the QUEUED manifest when one is owed (it lists a landed segment the one on disk does not yet)
+    const base = A.owed && A.want ? A.want : A.manifest;
+    A.want = { ...base, torn: [...base.torn, ...torn.map((t) => ({ seg: t.seg, reason: t.reason, at: now() }))] };
     const ok = await writeManifest(A);
-    if (ok) A.manifest = A.want; else { A.owed = true; sayOnce(`torn-owed:${A.acct}`, '[channels] a cold archive\'s torn segments could not be written into its manifest — they stay out of every count; the next start judges them again'); }
+    if (ok) { A.manifest = A.want; A.owed = false; A.onDisk = true; } else { A.owed = true; sayOnce(`torn-owed:${A.acct}`, '[channels] a cold archive\'s torn segments could not be written into its manifest — they stay out of every count; the next start judges them again'); }
     return ok;
   }
-  const answerOf = (A) => ({ verdict: A.verdict ? { ...A.verdict } : null, listingOwed: A.listingOwed, rows: A.gen ? A.gen.n : 0, torn: A.manifest ? A.manifest.torn.map((t) => ({ ...t })) : [] });
+  const answerOf = (A) => ({ verdict: A.verdict ? { ...A.verdict } : null, listingOwed: A.listingOwed, rows: A.gen ? A.gen.n : 0, torn: A.manifest ? A.manifest.torn.map((t) => ({ ...t })) : [], read: A.read });
+  /** THE CEILING, ONE RULE (主开发 r8142 (4)): the SUM of every account's arrays — each live generation, the second one a merge holds
+   *  until its swap, a generation a build is making — against the ONE ceiling the census row states. The build road and the merge
+   *  road both ask it before they start; `extra` = the bytes that step would add. */
+  function arraysBytes() { let b = 0; for (const A of accts.values()) { if (A.gone) continue; if (A.gen) b += X.bytesOf(A.gen); if (A.merging && A.gen) b += (A.gen.n + A.merging.rows) * X.BYTES_PER_THREAD; b += A.building || 0; } return b; }
+  const fits = (extra) => arraysBytes() + extra <= arraysMaxBytes;
+  const ceilingMb = () => Math.round(arraysMaxBytes / 1048576);
 
   /** THE START OF AN ACCOUNT's ARCHIVE: its manifest read, judged, its generation built — a promise (a cold key waits for it at most
    *  the deadline, then 503). check: the record's check {next}; owner: the account's owner (16 hex) or null; linkedAt: its link's time. */
@@ -143,15 +171,20 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (!started || stopped) return Promise.reject(named('cold-not-started', 'the cold archive is not started', 503));
     const A = stateOf(acct);
     if (A.gone) return Promise.reject(goneErr());
+    // r8142 (7): an answer made while the owner was not known, with nothing on disk, is read again once a need names the owner
+    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.onDisk) { A.ready = null; A.readyDone = false; A.verdict = null; A.gen = null; }
     if (A.ready) return A.ready;
-    A.owner = owner == null ? null : String(owner); A.linkedAt = Number(linkedAt) || 0;
+    A.owner = owner == null ? null : String(owner); A.linkedAt = Number(linkedAt) || 0; A.overCeiling = false;
     const checkNext = check && Number.isSafeInteger(check.next) && check.next >= 0 ? check.next : 0;
     const p = (async () => {
       const r = await call('manifest', { dir: A.folder });
       if (A.gone || r.forgotten) throw goneErr();
       if (r.missing) {
         A.manifest = fresh(A, checkNext); A.want = A.manifest;
-        if (checkNext > 0) {   // LOST: a new manifest at the record's next, so no old name is ever written over
+        if (checkNext > 0 && A.owner === null) {   // r8142 (7): no manifest is MADE while the owner is not known (it would be HELD for good once known)
+          A.verdict = { kind: 'lost', why: `its manifest was missing while the record had used ${checkNext} segment numbers — no new one is made while the account's owner is not known` };
+          sayOnce(`lost-owner:${acct}`, `[channels] a cold archive's manifest was missing (the record had used ${checkNext} segment numbers) and its owner is not known: no new one is made — nothing lands until the owner is known`);
+        } else if (checkNext > 0) {   // LOST: a new manifest at the record's next, so no old name is ever written over
           const ok = await writeManifest(A);
           if (A.gone) throw goneErr();
           if (!ok) throw named('archive-unwritable', 'the cold archive\'s new manifest could not be written — nothing was marked', 503);
@@ -174,8 +207,19 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       }
       A.manifest = m; A.want = m; A.onDisk = true;
       if (checkNext > m.next) { A.listingOwed = true; sayOnce(`tail:${acct}`, `[channels] a cold archive's manifest is behind its record (${m.next} < ${checkNext}): listing owed again`); }
-      const b = await call('build', { dir: A.folder, acct, owner: m.owner, segs: listed(A) });
+      // r8142 (4) THE BUILD ROAD UNDER THE ONE CEILING: a generation that would carry the sum past it is not built — said by name, its
+      // landings refused (cold-ceiling), and the next need asks again (no stuck state: the sum falls when another account leaves)
+      const need = listed(A).reduce((n, s) => n + s.rows, 0) * X.BYTES_PER_THREAD;
+      if (!fits(need)) {
+        A.overCeiling = true;
+        sayOnce(`build-ceiling:${acct}`, `[channels] a cold archive was not built: its arrays would carry the sum past their ceiling (${ceilingMb()} MB) — nothing of it is counted or landed; the next need asks again`);
+        throw named('archive-over-ceiling', `the cold archive's arrays would pass their ceiling (${ceilingMb()} MB): this account's archive is not read now`, 507);
+      }
+      A.building = need;
+      let b;
+      try { b = await call('build', { dir: A.folder, acct, owner: m.owner, segs: listed(A) }); } finally { A.building = 0; }
       if (A.gone || b.forgotten) throw goneErr();
+      A.read = Number(b.read) || 0;   // the bytes the build read (r8142 (6): a segment not at its listed size is never read)
       await markTorn(A, b.torn);
       if (A.gone) throw goneErr();
       A.gen = b.gen;
@@ -204,6 +248,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   function land(acct, threads) {
     if (!started || stopped) return Promise.reject(named('cold-not-started', 'the cold archive is not started', 503));
     const A = accts.get(acct);
+    if (A && A.overCeiling) return Promise.reject(named('cold-ceiling', `the cold archive's arrays are at their ceiling (${ceilingMb()} MB): this account's archive is not read now — nothing landed`, 507));
     if (!A || !A.readyDone) return Promise.reject(named('cold-not-ready', 'this account\'s archive was not read yet — nothing landed', 503));
     if (A.gone) return Promise.reject(goneErr());
     const p = A.landing.then(() => landOne(A, threads));
@@ -216,17 +261,25 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     // the head's room, decided ONCE at the account's first landing by the WIDEST head (r7266): never some segments landed, others refused
     if (A.idOk === null) A.idOk = F.acctFits(A.acct);
     if (!A.idOk) { sayOnce(`id:${A.acct}`, '[channels] an account\'s id is longer than a cold segment\'s head can carry at its widest (153 bytes as JSON writes it): nothing of it lands cold'); throw named('cold-account-id', 'this account\'s id is too long for the cold archive: nothing of it lands cold', 422); }
+    // r8142 (7): NO MANIFEST IS MADE WHILE THE OWNER IS NOT KNOWN — one made with no owner would be HELD for good once the owner is known
+    if (!A.onDisk && A.owner === null) throw named('cold-owner-unknown', 'this account\'s mailbox identity is not known: no archive is begun for it — nothing landed', 409);
+    // r8142 (4): PAST THE CEILING NOTHING GROWS — while the owed merge cannot be built a landing is refused by name (the caller keeps its
+    // cursor); a reader that keeps failing its merges holds at most OWED_MERGE_MAX landed segments on the heap, then a landing waits
+    if (A.full) { mergeNext(A); if (A.full) throw named('cold-ceiling', `the cold archive's arrays are at their ceiling (${ceilingMb()} MB): nothing lands until they fit — the caller keeps its cursor`, 507); }
+    if (A.owedMerge.length >= OWED_MERGE_MAX) { mergeNext(A); throw named('cold-merge-behind', `${A.owedMerge.length} landed segments wait for their merge: nothing lands until the reader merges them — the caller keeps its cursor`, 503); }
     const Wr = W();
     if (A.owed) { if (!(await Wr.durable(manFile(A)))) throw named('cold-manifest-owed', 'the cold archive\'s last manifest is not on disk yet — nothing landed', 503); A.manifest = A.want; A.owed = false; A.onDisk = true; }
-    let n = A.manifest.next, bytes = null;
+    // r8142 (7): A BURN RUN GOES ON WHERE IT STOPPED — a landing that met BURN_MAX strays in a row leaves its place here, so the next one
+    // walks on past them instead of meeting the same run for ever (no name is ever written over: each is still an exclusive create)
+    let n = Math.max(A.manifest.next, A.burnFrom || 0), bytes = null;
     const burned = [];
     for (let k = 0; ; k++) {
-      if (k >= BURN_MAX) throw named('cold-burned-out', `${BURN_MAX} segment numbers in a row stood on disk already — nothing landed`, 503);
+      if (k >= BURN_MAX) { A.burnFrom = n; throw named('cold-burned-out', `${BURN_MAX} segment numbers in a row stood on disk already — nothing landed; the next landing goes on from ${n}`, 503); }
       if (n > F.MAX_SEG) throw named('cold-full', 'no segment number is left in this archive', 507);
       bytes = F.build(threads, { acct: A.acct, owner: A.owner, seg: n, landedAt: now(), sum });
       step('built', A.acct);
       const file = path.join(A.folder, segName(n));
-      Wr.dirty(file, { name: 'channel cold segment', produce: () => bytes, exclusive: true, makeDir: true, urgent: true });
+      Wr.dirty(file, { name: 'channels-cold-segment.write', produce: () => bytes, exclusive: true, makeDir: true, urgent: true });
       const ok = await Wr.durable(file);
       const why = ok ? null : Wr.whyNotDurable(file);
       Wr.forget(file);   // the writer keeps nothing of a written segment (it is never written again)
@@ -240,7 +293,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (A.gone) throw goneErr();
     if (!ok) { A.owed = true; throw named('cold-manifest-unwritten', 'the segment landed but the manifest that names it is not on disk yet — the caller keeps its cursor', 503); }
     step('manifest-durable', A.acct);
-    A.manifest = A.want; A.onDisk = true;
+    A.manifest = A.want; A.onDisk = true; A.burnFrom = 0;
     // THE TAIL: the landed rows — a keyed lookup reads them before the arrays; pages and counts never do (c)
     const parsed = F.parse(bytes, {}, { sum });
     for (const l of parsed.threads) A.tail.push({ print: F.printOf(A.acct, l.id), seg: n, line: l });
@@ -254,7 +307,9 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (A.merging || !A.owedMerge.length || A.gone || !A.gen) return;
     const s = A.owedMerge[0];
     // ENFORCED (r7298 (2)): a generation that would pass the ceiling is not built — the segment stays landed, absent from pages and counts
-    if (X.bytesOf(A.gen) + (A.gen.n + s.rows) * X.BYTES_PER_THREAD > arraysMaxBytes) { A.full = true; sayOnce(`full:${A.acct}`, `[channels] a cold archive's arrays would pass their ceiling (${Math.round(arraysMaxBytes / 1048576)} MB): its newest segment stays landed and unread by pages and counts`); return; }
+    // r8142 (4) THE ONE RULE: the SUM of every account's arrays with this merge's second generation, against the one ceiling
+    if (!fits((A.gen.n + s.rows) * X.BYTES_PER_THREAD)) { A.full = true; sayOnce(`full:${A.acct}`, `[channels] a cold archive's arrays would carry the sum past their ceiling (${ceilingMb()} MB): its newest segment stays landed and unread by pages and counts, and nothing more lands until it fits`); return; }
+    A.full = false;
     A.merging = s; A.sinceMerge = new Set();
     const gen0 = A.gen;
     call('merge', { dir: A.folder, acct: A.acct, owner: A.manifest.owner, seg: s, gen: gen0 }, { onStep: (st) => step(st, A.acct) }).then((r) => {
@@ -301,6 +356,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     let t = null;
     const late = new Promise((_, no) => { t = setTimeout(() => no(named('archive-not-ready', `the cold archive was not read in ${Math.round(deadlineMs / 1000)} s`, 503)), deadlineMs); if (t.unref) t.unref(); });
     try { await Promise.race([A.ready, late]); } finally { clearTimeout(t); }
+    if (A.gone) throw goneErr();   // r8142 (5): after every await the account's «gone» is read again
     return A;
   }
   const lineOf = (text) => { try { return JSON.parse(text); } catch { return null; } };
@@ -313,6 +369,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const gen = A.gen, ords = X.lookup(gen, pr).filter((o) => !(gen.F[o] & X.SHADOWED));
     if (!ords.length) return null;
     const r = await call('rows', { dir: A.folder, reads: ords.map((o) => X.lineAt(gen, o)) });
+    if (A.gone || r.forgotten) throw goneErr();
     for (const text of r.lines) { const l = lineOf(text); if (l && l.id === id) return F.coldRow(l, { linkedAt: A.linkedAt }); }
     return null;
   }
@@ -323,17 +380,19 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const gen = A.gen, ords = X.pageCandidates(gen, before, n);
     if (!ords.length) return { rows: [] };
     const r = await call('rows', { dir: A.folder, reads: ords.map((o) => X.lineAt(gen, o)) });
+    if (A.gone || r.forgotten) throw goneErr();
     const rows = [];
     r.lines.forEach((text, k) => { const l = lineOf(text); if (l && F.printOf(acct, l.id) === gen.H[ords[k]]) rows.push({ key: `${acct}/${l.id}`, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); });
     return { rows };
   }
   /** the counts F10 keeps — the arrays only (never the tail) */
   function counts(acct) { const A = accts.get(acct); return A && A.gen && !A.gone ? X.counts(A.gen) : null; }
-  async function newest(acct) { const A = await readyOf(acct); if (!A.gen) return null; const r = await call('newest', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A) }); return r.at; }
+  async function newest(acct) { const A = await readyOf(acct); if (!A.gen) return null; const r = await call('newest', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A) }); if (A.gone || r.forgotten) throw goneErr(); return r.at; }
   async function scan(acct, query) {
     const A = await readyOf(acct);
     if (!A.gen) return [];
     const gen = A.gen, r = await call('scan', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A), query: String(query || '') });
+    if (A.gone || r.forgotten) throw goneErr();
     const out = [];
     for (const h of r.hits) { const g = gen.table.find((x) => x.seg === h.seg); if (g && !(gen.F[g.first + h.i] & (X.SHADOWED | X.DEAD))) out.push(g.first + h.i); }
     return out;
@@ -348,7 +407,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (A) { A.gone = true; A.gen = null; A.tail = []; A.owedMerge = []; A.sinceMerge = null; A.hot = new Set(); A.want = null; }
     try { const Wr = W(); for (const x of Wr.stats()) if (String((x && x.file) || '').startsWith(folder + path.sep)) Wr.forget(x.file); } catch { }
     if (!worker) return Promise.resolve({ forgotten: true, open: 0 });
-    return call('forget', { dir: folder }).then((r) => ({ forgotten: true, open: r.open }), (e) => ({ forgotten: false, code: e.code }));
+    return call('forget', { dir: folder }).then((r) => ({ forgotten: true, open: r.open, closeFailed: r.closeFailed || 0 }), (e) => ({ forgotten: false, code: e.code }));
   }
 
   function start() { if (!stopped) started = true; return api; }
@@ -358,11 +417,12 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** THE MEMORY CENSUS's ROW (r7298 (2)): shared buffers are outside the heap figure — the live generations and the one a merge holds
    *  until its swap. PROVISIONAL under the owner's memory budget (its numbers wait on the measuring run). Wired with C2's start. */
   function cacheCensus() {
-    let bytes = 0, count = 0;
-    for (const A of accts.values()) { if (!A.gen) continue; bytes += X.bytesOf(A.gen); count += A.gen.n; if (A.merging) bytes += (A.gen.n + A.merging.rows) * X.BYTES_PER_THREAD; }
+    let count = 0;
+    for (const A of accts.values()) { if (A.gen && !A.gone) count += A.gen.n; }
+    const bytes = arraysBytes();   // THE SUM the one rule judges (r8142 (4))
     return [CB.cacheRow('channel cold arrays', { bytes, count, unit: 'archived threads (29 bytes each; a merge holds a second generation until its swap)', ceiling: arraysMaxBytes, kind: 'arraybuffers',
-      basis: 'shared typed arrays, outside the heap figure — PROVISIONAL under the owner\'s memory budget: about 51 MB at ten times the measured archive, twice that during a merge',
-      enforced: { by: ['src/channel-cold-store.js#mergeNext'], when: 'before each merge: a generation that would pass the ceiling is not built — its segment stays landed, absent from pages and counts, said once' } })];
+      basis: 'shared typed arrays, outside the heap figure — THE SUM of every account\'s (each live generation, a merge\'s second one until its swap, a build\'s while it is made) against ONE ceiling, PROVISIONAL under the owner\'s memory budget: about 51 MB at ten times the measured archive, twice that during a merge',
+      enforced: { by: ['src/channel-cold-store.js#mergeNext', 'src/channel-cold-store.js#ready'], when: 'before each merge and each build, against the sum: a merge past it is not built (its segment stays landed, absent from pages and counts, and the account\'s landings are refused cold-ceiling until it fits); a build past it is refused archive-over-ceiling and the next need asks again — said once each' } })];
   }
   const verdictOf = (acct) => { const A = accts.get(acct); return A ? answerOf(A) : null; };
   const stats = () => ({ started, stopped, reader: !!worker, accounts: accts.size, calls: calls.size });
