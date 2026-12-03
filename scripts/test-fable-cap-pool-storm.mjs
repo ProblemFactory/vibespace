@@ -673,8 +673,10 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     // the writer's red: the resolve's own capture through a patched writer is out of reach of the engine copy, so the red drives
     // the writer directly with the same arguments the capture hands it
     const uw = mut3.mod, real = require(path.join(REPO, 'src/usage-cache-write.js'));
+    const W0 = mkWorld({ sameDeadline: true });   // its folder is the suite's own scratch (ended with the world)
+    let legN = 0;
     const leg = (W) => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-fablestorm-guess-')); cleanup.push(dir);
+      const dir = path.join(W0.root, 'guess-' + (++legN)); fs.mkdirSync(dir, { recursive: true });
       const T = Date.now(), R = Math.floor(T / 1000) + 3 * 86400;
       W.writeCacheObject({ cacheDir: dir, key: 'acct-g', obj: { fetchedAt: T, source: 'rate-limit-event', sevenDay: { utilization: 0.65, resetsAt: R }, scopedWeekly: [{ name: 'opus', utilization: 1, resetsAt: R, status: 'limited' }] }, measuredAt: T, backend: 'claude', stated: ['model:opus'], refused: ['model:opus'], guessMarks: { lanes: ['model:opus'], guess: 'cap' } });
       const c = JSON.parse(fs.readFileSync(path.join(dir, 'acct-g.json'), 'utf8'));
