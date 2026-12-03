@@ -100,7 +100,8 @@ function create({ activeSessions, pressesToday = null, getAutoResume = () => nul
     const plan = ar.stoppedPlan(now);
     let estimate = null;
     try { estimate = estimateFor(plan.eligible, now); } catch (e) { log('[bulk-resume] estimate failed: ' + e.message); }
-    const pub = (e) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, member: e.identity ? { key: e.identity.key, name: e.identity.name } : null });
+    // 主开发 r8033 L2: a row on the reset mark's one try carries it to the page (the dialog says which account it goes to first)
+    const pub = (e) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, member: e.identity ? { key: e.identity.key, name: e.identity.name } : null, ...(e.markTry ? { markTry: { member: String(e.markTry.member), name: e.markTry.name || null } } : {}) });
     return { ok: true, counts: ar.bulkCounts(), eligible: plan.eligible.map(pub), skipped: plan.skipped, total: plan.total, running: plan.running || null, estimate, overage: plan.overage || null, presses: (() => { try { return pressesToday ? pressesToday() : []; } catch (e) { log('[bulk-resume] the presses of the day could not be read: ' + ((e && e.message) || e)); return null; } })() };   // (a): the presses of the day, for the spending view — null = could not be read, never «none»
   }
 

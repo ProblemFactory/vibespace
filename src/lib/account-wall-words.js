@@ -152,7 +152,9 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null } = {
         : (pool ? t('A conversation of pool «{pool}» stopped at a limit and waits for you: Auto-continue is off for it.', { pool }) : t('A conversation of its pools stopped at a limit and waits for you: Auto-continue is off for it.'));
       const button = t('Continue on {account}: your reset mark\'s one try', { account: String(name || '').slice(0, 80) || t('this account') });
       const go = n > 1 ? t('Send a message in one, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button }) : t('Send a message there, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button });
-      const tail = [test.goes === true ? go : '', test.proof === true ? t('A new conversation of the pool also starts on this account.') : ''].filter(Boolean).join(' ');
+      // 主开发 r8033 (small): the start is the SAME one try as the door above, whichever comes first — never a second thing
+      const start = test.proof === true ? (test.goes === true ? t('Or the next new conversation of the pool starts on this account: whichever comes first takes that same one try.') : t('The next new conversation of the pool starts on this account, as your mark\'s one try.')) : '';
+      const tail = [test.goes === true ? go : '', start].filter(Boolean).join(' ');
       return tail ? `${head} ${tail}` : head;
     }
     case 'other-limit': return t('Nothing was sent: another limit of this account is still used up.');
@@ -284,6 +286,7 @@ export function markTryDialogWords({ name = null, model = null } = {}, { t = id 
 // card's second line carries its continue's instant, said in the page's clock (the phone, whose chip is too narrow, reads it here)
 export const MARK_PROOF_CARD_SENTENCES = Object.freeze({
   tries: 'Pool "{pool}": conversation "{title}" tries {member} — you marked it reset; one turn tells.',
+  triesTyped: 'Pool "{pool}": your message in "{title}" goes to {member} as your reset mark\'s one try — no continue is sent for it; one turn tells.',   // 主开发 r8033 L4: the person's own turn IS the try (no time line)
   refused: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.',
   refusedKept: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.',
   expired: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.',
@@ -296,6 +299,7 @@ export const MARK_PROOF_CARD_SENTENCES = Object.freeze({
 });
 const MARK_PROOF_CARD_HEADS = Object.freeze({
   tries: 'Tries {member}: your reset mark',
+  triesTyped: 'Your message tries {member}: your reset mark',
   refused: '{member} refused: your reset mark is cleared',
   refusedKept: '{member} refused: your reset mark is not confirmed',
   notTried: 'Not tried on {member}',
@@ -312,7 +316,7 @@ export function markProofCardFacts(body, { t = id, when = clockOf } = {}) {
     const m = first.match(rx);
     if (!m) continue;
     const params = { pool: m.groups.pool, title: m.groups.title, member: m.groups.member };
-    const head = t(MARK_PROOF_CARD_HEADS[k === 'tries' || k === 'refused' || k === 'refusedKept' ? k : 'notTried'], params);
+    const head = t(MARK_PROOF_CARD_HEADS[k === 'tries' || k === 'triesTyped' || k === 'refused' || k === 'refusedKept' ? k : 'notTried'], params);
     const atIso = k === 'tries' ? ((lines.slice(1).join('\n').match(/^Its continue goes at (\S+)\.$/m) || [])[1] || null) : null;
     const atMs = atIso ? Date.parse(atIso) : NaN;
     const whole = t(MARK_PROOF_CARD_SENTENCES[k], params) + (Number.isFinite(atMs) ? ' ' + t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');

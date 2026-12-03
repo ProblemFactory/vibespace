@@ -1424,6 +1424,9 @@ export class ChatStatusBar {
     // conversation waits for a person — is read whole like the fallback line: on the two rows a ROW OF ITS OWN, the strip's first
     // (its own statement AFTER the fallback's if / else-if chain — between them it took that chain's else)
     if (!one) { const iRo = ordered.findIndex((c) => c.key === 'readsoff'); if (iRo >= 0) { const [ro] = ordered.splice(iRo, 1); ordered.unshift(ro, mark('row-break-readsoff', 'chat-status-rowbreak')); } }
+    // 主开发 r8033 L1: THE RESET MARK's TRY BUTTON — the door the press's toast names by its words — is read whole like the fallback line:
+    // on the two rows a ROW OF ITS OWN, the strip's first (at 390 px it was cut to two characters, the model chip lying over it)
+    if (!one) { const iMt = ordered.findIndex((c) => c.key === 'marktry'); if (iMt >= 0) { const [mt] = ordered.splice(iMt, 1); ordered.unshift(mt, mark('row-break-marktry', 'chat-status-rowbreak')); } }
     const lay = { 'chat-status-one-row': one, 'chat-status-two-rows': !one, 'chat-status-short': short };
     if (bar.classList) for (const [c, on] of Object.entries(lay)) if (bar.classList.contains(c) !== on) bar.classList[on ? 'add' : 'remove'](c);   // (a host with no classList — a fake DOM — draws the same order)
     this._layoutKey = `${one ? 1 : 2}${lay['chat-status-short'] ? 's' : ''}`;

@@ -48,6 +48,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   const reading = ({ u7 = 1, u5 = 0.1, days = 3, over = OFF, fable = null } = {}) => ({ fetchedAt: Date.now() - 60000, source: 'cli-usage', fiveHour: { utilization: u5, resetsAt: nowS() + 7200 }, sevenDay: { utilization: u7, resetsAt: nowS() + days * 86400 },
     ...(fable != null ? { scopedWeekly: [{ name: 'Fable', utilization: fable, resetsAt: nowS() + days * 86400 }] } : {}), ...(over ? { overage: { ...over, asOf: Date.now() } } : {}) });
   const KEYS = { tries: 'Pool "{pool}": conversation "{title}" tries {member} — you marked it reset; one turn tells.',
+    triesTyped: 'Pool "{pool}": your message in "{title}" goes to {member} as your reset mark\'s one try — no continue is sent for it; one turn tells.',   // 主开发 r8033 L4
     refused: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.',
     refusedKept: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.',
     moved: 'Pool "{pool}": conversation "{title}" was not tried on {member} — it moved to another account first. The pool decides its next turn as before.',

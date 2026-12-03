@@ -15309,9 +15309,11 @@ export default {
   "Not continued: the reset mark's one try was taken by another conversation, or is no longer open.": "没有继续：重置标记的那一次尝试已被另一个会话用掉，或已不再开放。",
   "Could not continue it — try again.": "没能继续——请再试一次。",
   "«{name}» goes to {account} first: your reset mark's one try.": "「{name}」会先到 {account} 上：你的重置标记的那一次尝试。",
-  "A new conversation of the pool also starts on this account.": "池里的新会话也会从这个账号开始。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
+  "Or the next new conversation of the pool starts on this account: whichever comes first takes that same one try.": "或者池里的下一个新会话从这个账号开始：哪个先到，用的都是同一次尝试。",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) (small)
+  "The next new conversation of the pool starts on this account, as your mark's one try.": "池里的下一个新会话会从这个账号开始，作为你重置标记的那一次尝试。",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) (small)
   "Started on {name}: you marked it reset, not yet confirmed — its first turn tells.": "从 {name} 开始：你标记它已重置，尚未确认——它的第一轮就能说明。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 (3)): the start's proof said on the page
   "Tries {member}: your reset mark": "在 {member} 上试：你的重置标记",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
+  "Your message tries {member}: your reset mark": "你的消息在 {member} 上试：你的重置标记",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) L4
   "{member} refused: your reset mark is cleared": "{member} 拒绝了：你的重置标记已清除",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
   "{member} refused: your reset mark is not confirmed": "{member} 拒绝了：你的重置标记未被确认",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
   "Not tried on {member}": "没有在 {member} 上试",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
@@ -16879,6 +16881,7 @@ export default {
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "它的进程记录已损坏：VibeSpace 无法判断那次运行是否还在继续——停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
   "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "池「{pool}」：对话「{title}」已在 {target} 上重启 — 它原来在跑的内容在那里继续",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
   "Pool \"{pool}\": conversation \"{title}\" tries {member} — you marked it reset; one turn tells.": "池「{pool}」：会话「{title}」去试 {member} — 你标记了它已重置；跑一轮就知道。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): its own line
+  "Pool \"{pool}\": your message in \"{title}\" goes to {member} as your reset mark's one try — no continue is sent for it; one turn tells.": "池「{pool}」：你在「{title}」里发的消息去 {member}，就是你重置标记的那一次尝试 — 不会为它另发继续；跑一轮就知道。",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) L4
   "Pool \"{pool}\": {member} refused the turn of \"{title}\" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.": "池「{pool}」：{member} 拒绝了「{title}」的这一轮 — 它仍在限额上，你对它的重置标记已清除。这个会话等它的重置。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): its own line
   "Pool \"{pool}\": {member} refused the turn of \"{title}\" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.": "池「{pool}」：{member} 拒绝了「{title}」的这一轮 — 它仍在某个限额上。你的重置标记没有被证实，不会再试；这个会话等它的重置。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): its own line
   "Pool \"{pool}\": conversation \"{title}\" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.": "池「{pool}」：会话「{title}」没有在 {member} 上试 — 它的这一轮没有及时开始。池照常决定它的下一轮。",   // lane bl-accounts, the reset mark's proof (主开发 r7182 (d)): a «tries» line's close

@@ -641,7 +641,7 @@ const usageReadingForYou = require('./usage-reading-for-you.js').create({ app, t
 // session is not running stop vetoing its placement; 5h/7d always count
 // (nested buckets); an unknown family means NO projection — today's
 // conservative semantics, never a relaxation on ignorance.
-const { familyOfModel, projectCacheForFamily } = require('../model-family.js');
+const { familyOfModel, projectCacheForFamily, SEED_FAMILIES } = require('../model-family.js');
 // THE POOL'S BASIS (lane account-reset-door K1 r2, after .397) — A FACT OF ONE POOL. A decision compares the members of ONE
 // pool; every reading inside it stands on one basis, decided by what THAT pool compares: its membership (read now) + the ids
 // its own last switch pass compared beyond it (the default's current member, each of its conversations' billing member — a
@@ -1268,6 +1268,7 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
       let curOk = true; try { curOk = quotaVerdictFor(poolId, { model: null, now: Date.now(), only: cur }).usable === true; } catch { curOk = true; }
       if (mk && !curOk) { const to = [...mk][0]; d = { to, reason: 'proving', proving: { id: to, name: accounts.get(to)?.name || null, state: 'marked', readAt: null, window: null, stay: false } }; }
     }
+    if (arguments[1] && arguments[1].proofAsk) return { proofTo: d && d.reason === 'proving' && d.proving && d.proving.state === 'marked' ? d.to : null };   // 主开发 r8033 L3: THE PRESS's PROMISE asks THIS decision (startTakesTry) — no reservation, no line
     if (!verdictOnly) markProofStartWhyNot(poolId, d, { forDefault, model });   // 主开发 r7418 (3): a start that takes no proof says why
     // THE OWNER's SETTING (B-87fd (1), r5472): the pool WAITS by its own setting — the start goes to the free member usable soonest (it meets
     // that member's wall and is continued at the reset); with none it is REFUSED by name: never placed on, never left on, a member that bills
@@ -5095,17 +5096,17 @@ function markProofPlace(id, session, armWall, now = Date.now(), { only = null, c
  *  whose processes take a proof, one proof out a member and none while a press's test is out, a standing plan mark, never a test that
  *  could be paid for); its link placed on the marked member, its «tries» line said; the person's continue then goes there, counted as
  *  the person's, and its delivery stamps it SENT (markProofDelivered). No arm: the person's press IS the fire. → true | false */
-function markProofOnContinue(id, session, now = Date.now(), only = null) {
+function markProofOnContinue(id, session, now = Date.now(), only = null, { typed = false } = {}) {
   const pm = markProofAtWall(session, now, only);   // `only`: the member the press's plan named (r7999 (2))
   if (!pm) return false;
   let on0 = null; try { on0 = sessionBillingMember(session, session._accountId).id || null; } catch { on0 = null; }
   try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
   catch (e) { console.warn(`[pool] ${id}: a person's Continue could not be placed on ${pm.member}, marked reset (${e.message}) — the continue is held as before`); return false; }
-  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now, sess: session, cause: 'continue', goesAt: now, prev: on0 };   // prev: r7990 (3) — the member its link named before
+  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now, sess: session, cause: 'continue', goesAt: typed ? null : now, prev: on0, ...(typed ? { typed: true } : {}) };   // prev: r7990 (3) — the member its link named before; r8033 L4: a typed turn sends no continue at a time
   _markProofs.set(id, mp); markProofSpend(mp.keys);   // the person's Continue: spent as it goes
   markProofPushSoon(pm.member);   // r7990 M2: the other conversations' buttons leave the page (the mark's one try is out) — after this run (r7999 (4))
   console.log(`[pool] ${id}: a person's Continue finds no member usable — ${pm.member}, marked reset by a person and unconfirmed, takes it as the mark's one proof (the person's own turn)`);
-  markProofLine(session, mp, 'tries');
+  markProofLine(session, mp, typed ? 'triesTyped' : 'tries');   // 主开发 r8033 L4: the person's own message IS the try — its card says so, with no time
   return true;
 }
 /** 主开发 r7877 / r7878 — THE TRY A CONVERSATION A LIMIT STOPPED MAY TAKE NOW: a standing reset mark on a member of its pool, through the
@@ -5151,7 +5152,7 @@ function markProofPushStatus(member) {
  *  null (no try: the turn goes where it goes) */
 function markProofOnTyped(id, session, now = Date.now()) {
   if (!markProofTryOf(session, now)) return null;
-  if (!markProofOnContinue(id, session, now)) return null;
+  if (!markProofOnContinue(id, session, now, null, { typed: true })) return null;
   return (ok, why = null) => { try { markProofDelivered(id, !!ok, ok ? null : (why || 'not-written')); } catch { } };
 }
 /** AT THE FIRE (beforeAutoResumeFire): the proof's own gate — no pool pass, no probe (its turn is the test). true ⇒ its continue is
@@ -5225,7 +5226,19 @@ function markProofWaits(key, lanes) {
     // reservations) promises no start; nor a pool whose own verdict, the mark NOT laid on, has a member usable (its default serves the
     // start — the second press of the camera's scene 9 promised a start that went to Work)
     if (!standingPlanMark(key) || markProofOutFor(key) || markProofFiresOut(key) || markProofRests(key)) return false;
+    // 主开发 r8033 L3: the pool's own verdict was a second judge — the camera's second press promised a start that the start's decision gave
+    // to the default (the first start still held the member in flight). The sentence now asks THE START's OWN DECISION (startTakesTry) too
+    if (!memberPoolsOf(key).some((a) => startTakesTry(a.id, key))) return false;
     return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }) && (() => { try { const v = quotaVerdictFor(a.id, {}); return !(v && v.usable === true); } catch { return false; } })());
+  } catch { return false; }
+}
+/** 主开发 r8033 L3: WHETHER A NEW CONVERSATION STARTED NOW TAKES `key`'s ONE TRY — the start chooser's own decision (poolChooserForModel,
+ *  `proofAsk`: no reservation, no line), for a start that names no model AND for each seed family: the press's promise («the pool's next
+ *  new conversation starts on it») is said only where every such start would take it → true | false */
+function startTakesTry(poolId, key) {
+  try {
+    for (const model of [null, ...SEED_FAMILIES]) { const r = poolChooserForModel(poolId, { model, proofAsk: true }); if (!r || typeof r !== 'object' || r.proofTo !== key) return false; }
+    return true;
   } catch { return false; }
 }
 /** AT A START: the members of this pool a spawn may prove a person's mark on — a standing plan-lane mark that has not had its proof,
@@ -5246,6 +5259,7 @@ function markedForProof(poolId, model, now = Date.now()) {
 // THE PROOF's OWN LINES (the ten lines' §6 (i)): in the conversation (its card) and as the hub's notice, in the page's language
 const markProofKeys = () => ({   // lazy: create()'s i18nKey marker is declared further down (a const read before it is a TDZ throw at boot)
   tries: i18nKey('Pool "{pool}": conversation "{title}" tries {member} — you marked it reset; one turn tells.'),
+  triesTyped: i18nKey('Pool "{pool}": your message in "{title}" goes to {member} as your reset mark\'s one try — no continue is sent for it; one turn tells.'),   // 主开发 r8033 L4
   refused: i18nKey('Pool "{pool}": {member} refused the turn of "{title}" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.'),
   refusedKept: i18nKey('Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.'),
   // 主开发 r7182 (d): a «tries» line's close when the proof ends unsent — one sentence a reason
@@ -5267,7 +5281,7 @@ function markProofLine(session, mp, kind, why = null) {
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m, x) => (params[x] !== undefined ? String(params[x]) : m));
     const goes = kind === 'tries' && Number.isFinite(mp.goesAt) ? `\nIts continue goes at ${new Date(mp.goesAt).toISOString()}.` : '';   // 主开发 r7418 (5): the phone reads the member and the time in the card (src/lib/account-wall-words.js markProofCardFacts)
     try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: fill(key) + goes }); } catch { }
-    serverNotice(`pool-mark-proof-${sid}-${k}-${mp.at}`, fill(key), { level: kind === 'tries' ? 1 : 2, i18n: { key, params } });
+    serverNotice(`pool-mark-proof-${sid}-${k}-${mp.at}`, fill(key), { level: kind === 'tries' || kind === 'triesTyped' ? 1 : 2, i18n: { key, params } });
   } catch { }
 }
 /** B-9a24 U1 (主开发 r4778 §1.3, r5330): THE PRESS's GATE — one test of one person's mark. NO pool switch; the shared probe of THAT member
