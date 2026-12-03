@@ -17637,7 +17637,8 @@ The Design window replaced the Claude CLI's /design kit, and `data/design-kit/<c
   - `askLedger` (src/server/browser-cover-read.js) is a socket class over the dialogs' own. coverAt hands it to BOTH of the read's short sockets: the ref's resolution (`resolveSnapshotRef`) and the read (`openShortCdpSession`).
   - It writes down every CDP ask: its socket, its method, where it went (the browser; the tab or a frame, by the attach that named the session), and its answer's time or «NO ANSWER (out N ms)».
   - A read that could not judge says it in a journal line BEFORE its read line: «[browser-cover] <bk>: the read's asks — 1:Target.attachToTarget→tab on browser 3 ms · …». Closed words only: method names, kinds, milliseconds.
-  - Box ⑩ prints each scene's asks. Its cost leg says a read that ended on its bound APART (by scene), never as the slow end of a healthy read.
+  - r8535 (1): the ledger READS NO MORE THAN A FRAME's ID. An answer is read by its head «{"id":N,"result"|"error"» (the protocol's own order), and an event's head «{"method"» is passed at once. Nothing is parsed a second time on the hub's loop: its own asks are read from their head and tail, and an attach's answer names its session in its first bytes. A frame in another head is not read, and the text counts it.
+  - Box ⑩ prints each scene's asks. Its cost leg says a read that ended on its bound APART (by scene), never as the slow end of a healthy read. r8535 (2): each such scene is ALSO a red line of its own, unless the coordinator has named it «cannot be judged in time».
   - test-browser-cover ④b runs the ledger over a stand-in socket and pins both hand-overs.
 - **NOT MEASURED:** whether the DRIVER itself drops its frame scope at a navigation. The hub ends its mark there (the safe side for the hub's own read); a driver that kept its scope would press inside the old frame's place, which the hub then judges in the top document.
 

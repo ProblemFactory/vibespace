@@ -243,15 +243,20 @@ console.log('— ④b r8527: THE READ\'s OWN ASK LEDGER (row 2375: two scenes en
   const say = (ws, m) => ws.send(JSON.stringify(m)), answer = (ws, m, ms) => { clock += ms; ws.emit('message', Buffer.from(JSON.stringify(m))); };
   say(s1, { id: 1, method: 'Target.attachToTarget', params: { targetId: 'TAB1', flatten: true } }); answer(s1, { id: 1, result: { sessionId: 'S1' } }, 3);
   say(s1, { id: 2, method: 'Target.attachToTarget', params: { targetId: 'FRAME1', flatten: true } }); answer(s1, { id: 2, result: { sessionId: 'S2' } }, 2);
-  say(s1, { id: 3, method: 'Page.getLayoutMetrics', params: {}, sessionId: 'S1' }); answer(s1, { id: 3, result: {} }, 4);
+  say(s1, { id: 3, method: 'Page.getLayoutMetrics', params: {}, sessionId: 'S1' }); answer(s1, { id: 3, result: { big: 'x'.repeat(2 * 1024 * 1024) } }, 4); // a big answer: read by its head
   say(s1, { id: 4, method: 'Accessibility.queryAXTree', params: { role: 'button' }, sessionId: 'S2' }); clock += 590;
   s1.emit('message', JSON.stringify({ method: 'Page.frameNavigated', params: {} })); // an event: no ask of ours
+  s1.emit('message', '{"result":{},"id":4}'); // not in the protocol's own head: NOT read (the ask stays unanswered; the text says so)
   const s2 = new L.WS('ws://stand-in', {}); // a second socket (the read's own after the ref's resolution): its ids are its own
   say(s2, { id: 1, method: 'Target.attachToTarget', params: { targetId: 'TAB1', flatten: true } }); answer(s2, { id: 1, error: { message: 'gone' } }, 0);
-  const want = '1:Target.attachToTarget→tab on browser 3 ms · 1:Target.attachToTarget→frame on browser 2 ms · 1:Page.getLayoutMetrics on tab 4 ms · 1:Accessibility.queryAXTree on frame NO ANSWER (out 590 ms) · 2:Target.attachToTarget→tab on browser 0 ms (error)';
+  const want = '1:Target.attachToTarget→tab on browser 3 ms · 1:Target.attachToTarget→frame on browser 2 ms · 1:Page.getLayoutMetrics on tab 4 ms · 1:Accessibility.queryAXTree on frame NO ANSWER (out 590 ms) · 2:Target.attachToTarget→tab on browser 0 ms (error) · 1 frame(s) not in the protocol\'s own head, unread';
   const passed = s1.sent.length === 4 && JSON.parse(s1.sent[3]).method === 'Accessibility.queryAXTree' && JSON.parse(s1.sent[3]).params.role === 'button';
   ok(L.text() === want && passed, '④b r8527: the ledger writes every ask — its socket, its method, where it went (the browser; the tab or a frame by the attach that named the session) and its answer\'s time — and names the ask left unanswered; the bytes sent pass untouched', { got: L.text(), passed });
   const none = CR.askLedger(null, 'TAB1');
+  // r8535 (1): the ledger reads NO MORE THAN A FRAME's ID — it parses nothing on the hub's loop (a frame's head and its own asks' tail only)
+  const crsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-cover-read.js'), 'utf8');
+  const ledgerSrc = crsrc.slice(crsrc.indexOf('function askLedger('), crsrc.indexOf('\n}\n', crsrc.indexOf('function askLedger(')));
+  ok(ledgerSrc.length > 0 && !/JSON\.parse|JSON\.stringify/.test(ledgerSrc) && /toString\('latin1', 0, n\)/.test(ledgerSrc), '④b r8535 (1): the ledger parses no frame (no JSON.parse in it): an answer is read by its head\'s id only, a big one included', { n: ledgerSrc.length });
   const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
   const coverBody = dsrc.slice(dsrc.indexOf('  async function coverAt('), dsrc.indexOf('\n  }\n', dsrc.indexOf('  async function coverAt(')));
   ok(none.WS === null && none.text() === '' && (coverBody.match(/WebSocketImpl: ledger\.WS,/g) || []).length === 2 && coverBody.indexOf("the read's asks — ") > 0 && coverBody.indexOf("the read's asks — ") < coverBody.indexOf(' — read in ${rec.ms} ms'),

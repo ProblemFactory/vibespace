@@ -159,36 +159,46 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
  */
 function askLedger(WSClass, tabTargetId = '', { now = Date.now, max = 48 } = {}) {
   const asks = [];
-  let sockets = 0;
+  let sockets = 0, unread = 0;
   const tab = String(tabTargetId || '');
   if (typeof WSClass !== 'function') return { WS: WSClass, asks, text: () => '' };
+  // r8535 (1): it reads NO MORE THAN A FRAME's ID — an answer's head «{"id":N,"result"|"error"» (the protocol's own order); an event's
+  // head «{"method"» is passed at once; nothing is parsed a second time on the hub's loop. Its own asks are read from their head (id,
+  // method), the attach's target from the first bytes, the session from the tail; an attach's answer names its session in its first bytes
+  const headOf = (d, n) => (typeof d === 'string' ? d.slice(0, n) : Buffer.isBuffer(d) ? d.toString('latin1', 0, n) : '');
+  const ANSWER = /^\{"id":(\d+),"(result|error)"/, ASK = /^\{"id":(\d+),"method":"([A-Za-z]+\.[A-Za-z]+)"/;
   class LedgerWS extends WSClass {
     constructor(...args) {
       super(...args);
       this._vsN = ++sockets; this._vsOpen = new Map(); this._vsSids = new Map();
       this.on('message', (data) => {
-        let m = null;
-        try { m = JSON.parse(typeof data === 'string' ? data : String(data)); } catch { return; }
-        const a = m && m.id != null ? this._vsOpen.get(m.id) : null;
+        if (!this._vsOpen.size) return;
+        const head = headOf(data, 96);
+        if (head.startsWith('{"method"')) return; // an event
+        const m = ANSWER.exec(head);
+        if (!m) { unread++; return; } // not in the protocol's own head: not read (said in the ledger's text)
+        const a = this._vsOpen.get(Number(m[1]));
         if (!a) return;
-        this._vsOpen.delete(m.id);
-        a.ms = Math.max(0, now() - a.at); a.err = !!m.error;
-        if (a.method === 'Target.attachToTarget' && m.result && m.result.sessionId) this._vsSids.set(String(m.result.sessionId), a.to || 'session');
+        this._vsOpen.delete(Number(m[1]));
+        a.ms = Math.max(0, now() - a.at); a.err = m[2] === 'error';
+        const sid = a.method === 'Target.attachToTarget' && !a.err ? /^\{"id":\d+,"result":\{"sessionId":"([^"\\]+)"/.exec(head) : null;
+        if (sid) this._vsSids.set(sid[1], a.to || 'session');
       });
     }
     send(data, ...rest) {
-      try {
-        const m = JSON.parse(String(data));
-        if (m && m.id != null && m.method && asks.length < max) {
-          const to = m.method === 'Target.attachToTarget' ? (String((m.params && m.params.targetId) || '') === tab ? 'tab' : 'frame') : null;
-          const a = { socket: this._vsN, method: String(m.method), on: m.sessionId ? (this._vsSids.get(String(m.sessionId)) || 'session') : 'browser', to, at: now(), ms: null, err: false };
-          this._vsOpen.set(m.id, a); asks.push(a);
-        }
-      } catch { /* not an ask of ours */ }
+      const s0 = typeof data === 'string' ? data : '';
+      const m = ASK.exec(s0.slice(0, 96));
+      if (m && asks.length < max) {
+        const sid = /,"sessionId":"([^"\\]+)"\}$/.exec(s0.slice(-96));
+        const tgt = m[2] === 'Target.attachToTarget' ? /"targetId":"([^"\\]+)"/.exec(s0.slice(0, 240)) : null;
+        const to = m[2] === 'Target.attachToTarget' ? (tgt && tgt[1] === tab ? 'tab' : 'frame') : null;
+        const a = { socket: this._vsN, method: m[2], on: sid ? (this._vsSids.get(sid[1]) || 'session') : 'browser', to, at: now(), ms: null, err: false };
+        this._vsOpen.set(Number(m[1]), a); asks.push(a);
+      }
       return super.send(data, ...rest);
     }
   }
-  const text = () => asks.map((a) => `${a.socket}:${a.method}${a.to ? '→' + a.to : ''} on ${a.on} ${a.ms == null ? `NO ANSWER (out ${Math.max(0, now() - a.at)} ms)` : a.ms + ' ms'}${a.err ? ' (error)' : ''}`).join(' · ');
+  const text = () => asks.map((a) => `${a.socket}:${a.method}${a.to ? '→' + a.to : ''} on ${a.on} ${a.ms == null ? `NO ANSWER (out ${Math.max(0, now() - a.at)} ms)` : a.ms + ' ms'}${a.err ? ' (error)' : ''}`).join(' · ') + (unread ? ` · ${unread} frame(s) not in the protocol's own head, unread` : '');
   return { WS: LedgerWS, asks, text };
 }
 

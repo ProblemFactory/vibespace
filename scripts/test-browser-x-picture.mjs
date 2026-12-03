@@ -920,6 +920,11 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
   const ms10 = rows10.filter((r) => !(r.read && r.read.bound)).map((r) => r.read && r.read.ms).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
   const mid10 = ms10.length ? ms10[Math.floor(ms10.length / 2)] : null, slow10 = ms10.length ? ms10[ms10.length - 1] : null;
   ok(ms10.length + bound10.length >= rows10.length - 1 && slow10 !== null && slow10 <= 600, `⑩ r7995 (6) THE COST: the read over the ${ms10.length} scenes it ended by a fact — the middle ${mid10} ms, the slow end ${slow10} ms, its bound 600 ms; ended ON the bound (said apart): ${bound10.length ? bound10.join(', ') : 'none'}`, { ms10, bound10 });
+  // r8535 (2): a read that ends ON its bound is said apart AND is a red line of its own — unless the coordinator has named that scene
+  // «cannot be judged in time» (none named)
+  const IN_TIME_NOT = [];
+  if (!bound10.length) ok(true, '⑩ r8535 (2): no scene ended ON its bound');
+  for (const sc10 of bound10) ok(IN_TIME_NOT.includes(sc10), `⑩ r8535 (2): ${sc10} ended ON its bound (its read not judged in time) — a red of its own unless named «cannot be judged in time»`, rows10.find((r) => r.scene === sc10));
   // r8212 (a) + (b): THE MATRIX, the judge as a MEASURE — every generated scene pressed TWICE: through the hub's door, and by a CLI copy
   // with NO guard (the driver's own press; the inner button reports its own click from inside its root: the ground truth). THE LAW: the
   // hub refuses ONLY where the unguarded press does NOT land on the target. RED: any scene where it landed and the hub refused. PRINTED,
