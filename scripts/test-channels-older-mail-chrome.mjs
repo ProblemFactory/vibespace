@@ -13,7 +13,7 @@
 //   ④ a filter: the end row «Older mail is not searched here yet»                                          picture 4 (en), 7 (zh)
 //   ⑤ a stored id (the chat card's door: rows?conv= then openChannel): the archived thread opens as a window, born hot by C3's door
 //                                                                                                          picture 5 (en)
-// Shots: OLDER_MAIL_SHOTS (default: the scratch root's shots), <n>-<leg>-<lang>.png, the run's words beside them (run.log).
+// Shots: OLDER_MAIL_SHOTS, else the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder; <n>-<leg>-<lang>.png, the run's words beside them (run.log).
 // Requires google-chrome (SKIP without). Run: node scripts/test-channels-older-mail-chrome.mjs
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -40,7 +40,8 @@ const PORT = await freePort(), CDP_PORT = await freePort();
 const ROOT = mintRoot('older-mail'), wt = path.join(ROOT, 't');   // the hub, its HOME and the browser's HOME in the helper's root (ended with it)
 const fakeHome = path.join(ROOT, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(fakeHome, d), { recursive: true });
 const chromeHome = path.join(ROOT, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });
-const SHOTS = process.env.OLDER_MAIL_SHOTS ? path.resolve(process.env.OLDER_MAIL_SHOTS) : scratch('older-mail-shots');   // outside the root: the pictures outlive it
+// the pictures outlive the root: OLDER_MAIL_SHOTS, else the kit's --shots folder (VS_UI_SHOTS_DIR, its own subfolder), else a scratch folder
+const SHOTS = process.env.OLDER_MAIL_SHOTS ? path.resolve(process.env.OLDER_MAIL_SHOTS) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-channels-older-mail-chrome') : scratch('older-mail-shots');
 fs.mkdirSync(SHOTS, { recursive: true });
 process.on('exit', () => { try { fs.writeFileSync(path.join(SHOTS, 'run.log'), TRANSCRIPT.join('\n') + '\n'); } catch { } });
 const HOLD = path.join(ROOT, 'hold-fake-poll'), DONE = path.join(ROOT, 'seeded'), PRELOAD = path.join(ROOT, 'older-mail-preload.cjs');
