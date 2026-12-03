@@ -1660,8 +1660,8 @@ function restoreSessions() {
     if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1, only), 2000);
   };
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers
-  finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
+  finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
   if (pendingProbes.size) {
