@@ -6043,9 +6043,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       const insLeft = !!(res && res.attemptedInsert && (res.insLeft === true || res.wipedVerified === true));
       let third = null;
       if (insLeft) {
-        const movedOn = !!(myActiveFill && (myActiveFill.contextGone || myActiveFill.crossNav)) || (myActiveFill && (e.navSeq || 0) !== myActiveFill.navSeqAtStart) || Number(e.navSince) > 0;
+        // r8303 (the MUST): on the FRAME road the frame's own move is the page's move, and where it stands is the FRAME's own address (the
+        // guard's own reading above) — never the top tab's, whose site is another than the frame's and would read as a false «another site»
+        const movedOn = !!(myActiveFill && (myActiveFill.contextGone || myActiveFill.crossNav || (frameRoad && myActiveFill.frameNav))) || (myActiveFill && (e.navSeq || 0) !== myActiveFill.navSeqAtStart) || Number(e.navSince) > 0;
         if (res.code === 'login_fill_unconfirmed' || movedOn) {
-          const at = String((myActiveFill && myActiveFill.crossNav) || BL().originOf(Number(e.navSince) > 0 && e.navUrl ? e.navUrl : tabLoginUrlOf(e)) || '').slice(0, 200);
+          const at = String((myActiveFill && myActiveFill.crossNav) || BL().originOf(frameRoad ? frameRoad.url() : (Number(e.navSince) > 0 && e.navUrl ? e.navUrl : tabLoginUrlOf(e))) || '').slice(0, 200);
           third = { site: !at ? 'unknown' : at === pre.origin ? 'same' : 'other', origin: at || null };
         }
       }

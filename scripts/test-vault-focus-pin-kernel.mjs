@@ -217,7 +217,8 @@ try {
     const ev6 = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sid6); return r && r.result && r.result.result ? r.result.result.value : undefined; };
     let formed6 = false;
     if (sid6) { await send('Runtime.enable', {}, sid6); await send('Page.enable', {}, sid6); await send('DOM.enable', {}, sid6); for (let i = 0; i < 100 && !formed6; i++) { formed6 = (await ev6('document.readyState === "complete" && window.__split6 === true && document.querySelectorAll("input.b").length === 6')) === true; if (!formed6) await sleep(50); } }
-    ok(formed6, 'B-33da measure: the six-box page FORMED on the real kernel (or this line says NOT FORMED: no tab, no session, or the page\'s six boxes never stood)', { tid6: !!tid6, sid6: !!sid6 });
+    if (!formed6) console.log(`  NOT FORMED — the six-box page did not form on the real kernel (${!tid6 ? 'no tab' : !sid6 ? 'no session' : 'its six boxes never stood'}): no measure was taken`);   // r8303 (c): a line of its own
+    ok(formed6, 'B-33da measure: the six-box page formed on the real kernel', { tid6: !!tid6, sid6: !!sid6 });
     if (formed6) {
       const said6 = [], CODE6 = '482913';
       const r6 = await LF.fillVaultElement({ ...fillOptions({ send, sid: sid6, targetId: tid6, origin: ORIGIN, value: CODE6, seam: seamOf(said6) }), target: '#b0', slot: 'otp', trackedUrl: ORIGIN + '/split6' });

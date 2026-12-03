@@ -1971,8 +1971,12 @@ console.log('B-33da: a code split into boxes (the facts) and the third outcome')
   ok(typeof SV === 'function' && SV(f6, 6) === true && SV({ ...f6, otp: true }, 8) === true && SV(f6, 8) === false && SV({ ...f6, first: false }, 6) === false
     && SV({ ...f6, count: 1 }, 1) === false && SV({ ...f6, count: 13 }, 13) === false && SV({ ...f6, split: false }, 6) === false && SV(null, 6) === false,
     'the split group: the FIRST box, 2–12 boxes, their count the value\'s length or the one-time-code hint — a lone field, a later box, a count that does not fit is not split');
-  const SVR = (facts, len) => { const f = facts || {}; const n = Number(f.count); return f.split === true && n >= 2 && n <= 12 && (n === len || f.otp === true); };   // RED: the first box not asked
-  ok(SVR({ ...f6, first: false }, 6) === true, 'RED (the first box not asked): the third box of six read as split — the leg above is red on it');
+  // RED (r8303's reader: a red of the PRODUCT, not a local copy): the module compiled with «the first box» cut from its judgement
+  const LFP = path.join(REPO, 'src/server/browser-login-fill.js'), LFT = fs.readFileSync(LFP, 'utf8');
+  const cutFirst = "return !!(f && f.split === true && f.first === true && Number.isInteger(n)";
+  const Mod33 = require('module'), m33 = new Mod33(LFP, null); m33.filename = LFP; m33.paths = Mod33._nodeModulePaths(path.dirname(LFP));
+  if (LFT.split(cutFirst).length === 2) m33._compile(LFT.replace(cutFirst, "return !!(f && f.split === true && Number.isInteger(n)"), LFP);
+  ok(LFT.split(cutFirst).length === 2 && m33.exports.splitForValue({ ...f6, first: false }, 6) === true, 'RED (the product with the first box not asked): the third box of six read as split — the leg above is red on it');
   const other = BL.unconfirmedWords({ site: 'other', origin: 'https://elsewhere.example' }), same = BL.unconfirmedWords({ site: 'same', origin: 'https://a.example' }), unk = BL.unconfirmedWords({});
   ok(/ANOTHER site/.test(other) && other.includes('«https://elsewhere.example»') && /may have been sent there/.test(other) && /still on «https:\/\/a\.example»/.test(same) && /could not be read/.test(unk)
     && [other, same, unk].every((t) => /read the page/.test(t) && /do not ask a person to type it again/.test(t) && !/wiped|refused|nothing was typed/.test(t)),

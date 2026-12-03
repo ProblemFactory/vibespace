@@ -645,7 +645,7 @@ console.log('P  THE USE LAW (lane vault-use-law — design q-043 D1 / D2 / D7): 
         if (t.includes("LINK_OUTCOMES[status] || 'error'")) words.add('error'); if (t.includes("code === 'human_only' ? PERSON_USES[door]")) words.add('human_only'); }
       { const t = R('src/jobs.js'), i = t.indexOf('vj.door.noteUses('); const win = t.slice(Math.max(0, i - 200), i + 6000); lit(win, new RegExp(`note\\(${W}\\)`, 'g')); if (win.includes('note(VJ.refusedOutcome(')) words.add('refused:not_started'); }
       for (const a of argsOf(R('src/server/browser-dialogs.js'), 'vaultUse')) lit(a, new RegExp(`outcome:\\s*${W}`, 'g'));
-      for (const a of argsOf(R('src/server/browser-dialogs.js'), 'noteFillUse')) lit(a, /'(filled[a-z0-9_:-]*)'/g);   // B-33da: the fill's receipt saying which outcome
+      for (const a of argsOf(R('src/server/browser-dialogs.js'), 'noteFillUse')) lit(a, new RegExp(`(?:outcome:|\\?|:)\\s*\\(?\\s*${W}`, 'g'));   // B-33da: the fill's receipt saying which outcome (r8303's reader: ANY word it hands, by the ternary's results)
       const all = [...words].sort();
       return { sites: Object.keys(sites).length, newSites, missingSites, words: all.length, noRow: all.filter((w) => !VUm.outcomeRow(w)) };
     };

@@ -888,6 +888,24 @@ try {
           });
           ok(rDoc.code === 0 && rDoc.len === XPW.length, 'B-5f2e RED (r5875 (2): the frame road without the document\'s own origin): the SANDBOXED frame is filled — the leg ⑦ above (refused, nothing typed) sees it', rDoc);
           ok(rLock.code === 0 && rLock.stillRefused, 'B-5f2e RED (a frame\'s fill that never ends on its frame\'s roads): after the person\'s submit the agent is STILL held out of the tab — the leg ⑤ above (it lifts) sees it', rLock);
+          // B-33da (主开发 r8303, the MUST): a fill into a FRAME that ends «typed, not confirmed» (its sign-in swaps its view: the field gone) says
+          // where the FRAME stands — the SAME site (its own address), never the top page's site as «another site»; its red reads the top tab's
+          const audit33 = () => w.vaultAuditRaw().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.event === 'vault-use');
+          const swapScene = async () => {
+            const { p } = await openFrame('/xswap');
+            const u0 = audit33().length;
+            const f = p ? await run(['fill', p, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+            await sleep(200);
+            const m = /\[([a-z_]+)\]\s*$/m.exec(String(f.err || ''));
+            return { said: m ? m[1] : null, err: String(f.err || '').slice(0, 400), uses: audit33().slice(u0).map((l) => l.outcome) };
+          };
+          const sw = await swapScene();
+          await run(['open', `${SITE}/plain`]);
+          ok(sw.said === 'login_fill_unconfirmed' && /still on «/.test(sw.err) && !/ANOTHER site/.test(sw.err) && sw.uses.includes('filled-unconfirmed'),
+            'B-33da (r8303): a fill into a FRAME of another site than the top page that ends «typed, not confirmed» says the SAME site — the frame\'s own address — and its receipt says «filled-unconfirmed»', sw);
+          const RED_TOPADDR = MUT.load(BD5, editAnchor(bdSrc5, "BL().originOf(frameRoad ? frameRoad.url() : (Number(e.navSince) > 0 && e.navUrl ? e.navUrl : tabLoginUrlOf(e)))", "BL().originOf(Number(e.navSince) > 0 && e.navUrl ? e.navUrl : tabLoginUrlOf(e))", BD5), 'b33da-frame-top-address');
+          const swR = await frameRed('b33da-top-address', RED_TOPADDR, swapScene);
+          ok(swR.said === 'login_fill_unconfirmed' && /ANOTHER site/.test(swR.err), 'RED (the frame road read from the TOP tab\'s address, as 06491432f did): the frame\'s own site said as «ANOTHER site — the value may have been sent there» — the leg above is red on it', swR);
         } finally { own.close(); }
         await run(['open', `${SITE}/plain`]);
       }

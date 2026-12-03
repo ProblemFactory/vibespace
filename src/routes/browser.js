@@ -2567,7 +2567,7 @@ router.post('/api/agent/browser/fill-vault', async (req, res) => {
     // B-5f2e (line 2): a field the fill could not reach on a tab that holds a frame of another site — whose frame, by name
     let framed = null;
     if (!r.ok && (r.code === 'login_in_frame' || r.code === 'target_not_found') && judged.targetId && typeof D.otherSiteFramesFor === 'function') { try { framed = D.otherSiteFramesFor(t, { targetId: judged.targetId, kind: 'vault' }); /* r150: the vault's refusal says only what is true of the vault */ } catch { framed = null; } }
-    if (!r.ok) return res.status(STATUS[r.code] || 409).json({ error: framed && framed.text ? `${text} — ${framed.text}` : text, code: r.code, ...(r.grant ? { grant: r.grant } : {}), ...(framed ? { otherSiteFrame: framed } : {}) });
+    if (!r.ok) return res.status(STATUS[r.code] || 409).json({ error: framed && framed.text ? `${text} — ${framed.text}` : text, code: r.code, ...(r.grant ? { grant: r.grant } : {}), ...(framed ? { otherSiteFrame: framed } : {}), ...(r.page ? { page: r.page } : {}), ...(r.receipt ? { receipt: r.receipt } : {}) });   // B-33da (r8303 (a)): where the page stands, and the receipt, on the third outcome
     try { ctx.traceDialogAct?.({ sessionId: f.sessionId, profileId: t.ephemeral ? null : t.profileId, action: 'fill-vault', dialog: { type: 'fill-vault', message: `${r.origin || ''} (${r.field || ''})` } }); } catch (e) { console.warn('[browser-login] the trace row was not written — ' + (e && e.message)); }
     res.json({
       ok: true,

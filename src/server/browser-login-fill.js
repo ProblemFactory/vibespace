@@ -1031,7 +1031,7 @@ function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, n
     }
     ${splitOn ? `// B-33da (r8277 (2)): A CODE FIELD SPLIT INTO BOXES — the page's own spread and advance are the expected result of the ONE insert:
     // the GROUP is judged (the boxes, in order, together hold the value), never the focus
-    { const g = splitGroupOf(el); if (g && g.first && _sha256Hex(_vsFinSalt + ':' + g.run.map((n) => valOfNode(n)).join('')) === _vsWantHash) return { ok: true, group: g.run.length }; }` : ''}
+    { const g = splitGroupOf(el); if (g && g.first && _sha256Hex(_vsFinSalt + ':' + g.run.map((n) => valOfNode(n)).join('')) === _vsWantHash) { window.vsFillTargetLast = null; return { ok: true, group: g.run.length }; } }` : ''}
     const tag = String(el.tagName || '').toLowerCase();
     const domType = tag === 'input' ? String(el.type || (el.getAttribute && el.getAttribute('type')) || 'text').toLowerCase().trim() : '';
     if (${JSON.stringify(wantSecretPw)} && (tag !== 'input' || domType !== 'password')) {
@@ -1055,6 +1055,7 @@ function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, n
       wipeNode(el);
       return { ok: false, code: 'field_cleared' };
     }
+    window.vsFillTargetLast = null;   // B-33da (r8303 (e)): the kept node reference is let go on the good road too
     return { ok: true };
   })()`;
 }
@@ -2042,7 +2043,7 @@ async function fillVaultElement({
     // B-33da (主开发 r8277 (2)): the target's GROUP, read only — a code field split into boxes is known by facts of the form; the arm's
     // own text untouched; read before the pin's take (nothing stands between the take and the insert)
     let split = false;
-    if (secret) {
+    if (secret && slot === 'otp') {   // r8303 (b): a ONE-TIME CODE only (the row's scope) — a password's field is never judged as a group
       let gf = null;
       try { gf = await evalInWorld(send, ctxId, SPLIT_GROUP_FACTS_EXPR); } catch { gf = null; }
       split = splitForValue(gf, val.length);
