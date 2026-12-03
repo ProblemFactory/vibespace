@@ -1802,6 +1802,12 @@ if (READING_TRUTH_FIVE_HOUR) {
 // only when it did not move while the turn's requests were out, and when its last switch reached the program. Otherwise the refusal is
 // booked on NO account (unless its own window names one), the conversation stopped with the vendor's words, ONE try at the stated time,
 // never a loop. L1: the record's own window names exactly one other member ⇒ that member's wall.
+// 主开发 r8750 — THE TIER RULE: these TURN-WALL sections took this file to 11.5 s / 12.5 s alone at 9d8c59f8a. Each law keeps ITS OWN
+// leg here (L2: (d), L1: (b) / (b'), L3: (e), each with its red); the rest runs in the heavy twin test-reading-truth-turn-wall (this
+// file with READING_TRUTH_TURN_WALL=1), guarded in place, moved verbatim (B-7e49's form). Beside the five-hour hotfix's twin
+// (READING_TRUTH_FIVE_HOUR): the same switch form, two names, each guarding its own block — no line of one inside the other's
+const READING_TRUTH_TURN_WALL = process.env.READING_TRUTH_TURN_WALL === '1';
+if (!READING_TRUTH_TURN_WALL) console.log('  · TURN-WALL: each law\'s own leg runs here; the rest (L2 (d\') (f) (g), r8421 (d), r8449, L1\'s own window; (c) (B), r8387 MUST 3 / MUST 4 / (a) / (c), r8421 (i); r8387 (b), THE TABLE) in the heavy twin test-reading-truth-turn-wall');
 console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or booked on no account');
 {
   const ENG_SRC = read(ENG);
@@ -1821,6 +1827,7 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   const mD = mutTW('  const st = rejectionStampFor(session), w = wallSlotFor(session);', '  const st = null, w = wallSlotFor(session);   /* RED (d): the link at arrival names it */', 'tw-no-stamp');
   ok('TURN-WALL (d) RED CONTROL: the patch hit the engine', !!mD);
   if (mD) { const r = await legD(mD); ok('TURN-WALL (d) RED CONTROL: without the stamp the link at arrival books the member the pool moved TO', r.MB && !r.MA, J({ MA: r.MA, MB: r.MB })); }
+  if (READING_TRUTH_TURN_WALL) {   // the rest of this law's legs: the heavy twin test-reading-truth-turn-wall (moved verbatim, never re-indented)
   // (d') several requests in flight and NO move ⇒ the stamped member, as before; (a) the rejection before any switch is that member's own
   const legD2 = async (engMod) => {
     const W = mkWorld(engMod); W.out(); await sleep(3); W.out(); await sleep(3);
@@ -1946,6 +1953,7 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   const mL1 = mutTW('        if (rv.other) {\n', '        if (false) {   // RED (L1): the record\'s own window is never asked\n', 'tw-no-window');
   ok('TURN-WALL L1 RED CONTROL: the patch hit the engine', !!mL1);
   if (mL1) { const r = await legL1(mL1); ok('TURN-WALL L1 RED CONTROL: never asking the record\'s window books Member A', r.MA && !r.MC, J({ MA: r.MA, MC: r.MC })); }
+  }
 }
 console.log('TURN-WALL L1 — the take-back is the SAME request with NO move since (r8298 (A)); a moved reading with its member\'s window is written there (r8298 (B))');
 {
@@ -1977,6 +1985,7 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   const mB = mutTW("      if (own ? r.sessionId === sid : !r.sessionId) return false;   // r8298 (A): the link moved since the wall — the reading is the new member's\n", '      if (false) return false;   // RED (b\'): the request\'s instant alone\n', 'tw-tie-no-move');
   ok('TURN-WALL (b\') RED CONTROL: the patch hit the engine', !!mB);
   if (mB) { const r = await legB(mB, { moveBetween: true }); ok('TURN-WALL (b\') RED CONTROL: tied by the request alone, the reading after the move lifts a TRUE wall', r.booked && !r.MA, J({ MA: r.MA })); }
+  if (READING_TRUTH_TURN_WALL) {   // the rest of this law's legs: the heavy twin test-reading-truth-turn-wall (moved verbatim, never re-indented)
   // (c) a reading of an EARLIER request takes back nothing: the tie is the request, not the time
   const c = await legB(realEng, { newRequest: true });
   ok('TURN-WALL (c) a reading of a LATER request (another reqAt) naming Member C\'s week takes back nothing', c.booked && c.MA && !c.ls.some((l) => /taken back/.test(l)), J({ MA: c.MA }));
@@ -2092,6 +2101,7 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   const mBI = mutTW('    if (wb.left && wb.tainted) wallTaint(wb, open.before);', '    /* RED r8421 (i): no look between */', 'tw-between');
   ok('TURN-WALL r8421 (i) RED CONTROL: the patch hit the engine', !!mBI);
   if (mBI) { const r = await legBI(mBI); ok('TURN-WALL r8421 (i) RED CONTROL: matched by the later instant alone, the put-back erases the other conversation\'s TRUE refusal', !r.MA, J({ MA: r.MA })); }
+  }
 }
 console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never written over by anything older');
 {
@@ -2123,6 +2133,7 @@ console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never wri
   ok('TURN-WALL L3 (e) …while a NEWER reading on Member A\'s own request lowers it, as before', !!e.fiveNow && Math.abs(Number(e.fiveNow.utilization) - 0.3) < 1e-9, J(e.fiveNow));
   ok('TURN-WALL L3 (e) RED CONTROL: the patch hit the writer', !!redW);
   if (redW) { const r = await legE(redW); ok('TURN-WALL L3 (e) RED CONTROL: a replace judged against nothing (as before r8387: a replace merges over an empty set), the repair\'s replace lowers a TRUE wall at once', r.walled && !r.afterReplace, J({ afterReplace: r.afterReplace })); }
+  if (READING_TRUTH_TURN_WALL) {   // the rest of this law's legs: the heavy twin test-reading-truth-turn-wall (moved verbatim, never re-indented)
   // r8387 (b): THE IDENTITY's SIBLING RECORDS TAKE THE SAME FLOOR — the fan-out of a reading whose request left BEFORE a refusal its
   // twin holds does not lower that refusal (the reading itself is written)
   const RLC = 'src/rate-limit-capture.js', RLC_SRC = read(RLC), SIB = 'guessMarks, ownAfter });   // r8387 (b)';
@@ -2227,6 +2238,7 @@ console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never wri
   if (redB05) { const r = await tableOf(redB05); ok('TURN-WALL r8421 THE TABLE RED CONTROL (b05b3395d): the keep matched by the lane alone puts another account\'s refusal back over the repair, and drops the member\'s own where the repair states none', cellOf(r, 'the repair\'s replace, the lane at the member\'s phase', 'B') === 'kept' && cellOf(r, 'the repair\'s replace with the record emptied', 'A') === 'dropped', J(tableDiffs(r))); }
   ok('TURN-WALL r8421 THE TABLE RED CONTROL (203bfd843): the patch hit the writer', !!redW);
   if (redW) { const r = await tableOf(redW); ok('TURN-WALL r8421 THE TABLE RED CONTROL (203bfd843): a replace judged against nothing lowers the member\'s own refusal at its own phase', cellOf(r, 'the repair\'s replace, the lane at the member\'s phase', 'A') === 'lowered', J(tableDiffs(r))); }
+  }
 }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${typeof globalThis.__rtSkipped === 'number' && globalThis.__rtSkipped ? `, ${globalThis.__rtSkipped} skipped — the release's history is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);
