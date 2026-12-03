@@ -82,7 +82,9 @@ const capture = () => { const lines = []; return { lines, log: { log: (...a) => 
 const services = [], open = [];
 /** THE FAKE SERVICE: opens every request with the wire's own openRequest under the row's public key, then answers as told */
 async function serviceOf(mode = { state: 'released' }) {
-  const s = { asked: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null, deferred: [], read: 0 };
+  // `connected` (主开发 r8326 / r8330): each connection the stand-in ACCEPTS — a fact that forms even when the engine's own limit ends
+  // the request before the stand-in has read its body whole (`asked` counts only a body read to its end, on the same loop)
+  const s = { asked: 0, connected: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null, deferred: [], read: 0 };
   s.server = http.createServer((req, res) => {
     const parts = []; req.on('data', (c) => parts.push(c));
     req.on('end', () => {
@@ -99,7 +101,7 @@ async function serviceOf(mode = { state: 'released' }) {
       res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(text);
     });
   });
-  s.server.on('connection', (c) => { s.sockets.add(c); c.on('close', () => s.sockets.delete(c)); });
+  s.server.on('connection', (c) => { s.connected++; s.sockets.add(c); c.on('close', () => s.sockets.delete(c)); });
   await new Promise((r) => s.server.listen(0, '127.0.0.1', r));
   s.origin = `http://127.0.0.1:${s.server.address().port}`;
   s.road = { url: s.origin, key: SEED };
@@ -227,7 +229,10 @@ console.log('a hang, a name that does not resolve and a refused connection are u
   const s = await serve({ presets: presetsOf({ road: svc.road }), limits: { timeoutMs: 200, retryMs: 5000 } });
   const t0 = Date.now();
   await s.post(CONSENT, { id: T.id });
-  ok(await settled(s) && s.state() === 'unreached' && Date.now() - t0 >= 150 && svc.asked === 1, 'a service that never answers: unreached at the limit (an injected 200 ms; the product\'s is 10 s)', { state: s.state(), ms: Date.now() - t0 });
+  const st = await settled(s), ms = Date.now() - t0;
+  // the stand-in's own fact, waited on (bounded): the call LEFT once — a connection accepted; no second (the retry is 5 s away)
+  const left = await until(() => svc.connected >= 1, 3000);
+  ok(st && s.state() === 'unreached' && ms >= 150 && left && svc.connected === 1, 'a service that never answers: unreached at the limit (an injected 200 ms; the product\'s is 10 s), the call left once', { state: s.state(), ms, connected: svc.connected, asked: svc.asked });
   await s.close();
   const refuse = (host, opts, cb) => cb(Object.assign(new Error('no such name'), { code: 'ENOTFOUND' }));
   const named = await serve({ presets: presetsOf({ road: { url: 'http://release.example.test:8080', key: SEED } }), limits: { lookup: refuse, retryMs: 5000 } });
