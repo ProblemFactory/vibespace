@@ -247,6 +247,7 @@ try {
     const a0 = d0.adapters.find((a) => a.id === A);
     const store0 = R.createRowStore(); R.applyFirst(store0, d0);
     const l0 = store0.lists.get(R.accountList(A));
+    const s0 = { next: l0.next, total: l0.total, n: l0.keys.size };   // the card AS IT WAS (the list is one object: the push below changes it in place)
     sent.length = 0;
     cold.ready = real; release();
     await w.e.coldDoors.coldReady(w.rec());
@@ -255,8 +256,8 @@ try {
     const d1 = whole.length ? whole[0].digest : null, a1 = d1 ? d1.adapters.find((a) => a.id === A) : null;
     R.applyBroadcast(store0, d1);
     const l1 = store0.lists.get(R.accountList(A));
-    ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'pending' }) && d0.counts.byAdapter[A] === 2 && !l0.next && l0.total === 2,
-      `while the archive is read: the account says ${JSON.stringify(a0.archive)} (no number), its count ${d0.counts.byAdapter[A]} (hot), its card whole at its ${l0.keys.size} hot rows (cursor ${JSON.stringify(l0.next)}, total ${l0.total})`);
+    ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'pending' }) && d0.counts.byAdapter[A] === 2 && !s0.next && s0.total === 2 && s0.n === 2,
+      `while the archive is read: the account says ${JSON.stringify(a0.archive)} (no number), its count ${d0.counts.byAdapter[A]} (hot), its card whole at its ${s0.n} hot rows (cursor ${JSON.stringify(s0.next)}, total ${s0.total})`);
     ok(whole.length === 1 && JSON.stringify(a1.archive) === JSON.stringify({ state: 'ready', archived: 50 }) && d1.counts.byAdapter[A] === 52 && d1.counts.all === 52 && d1.unreadTotal === d0.unreadTotal && d1.needsMe === d0.needsMe && l1.total === 52 && !!l1.next,
       `once read: ONE whole broadcast (${whole.length}); the account says ${JSON.stringify(a1 && a1.archive)}, its count ${d1 && d1.counts.byAdapter[A]} in ONE sum (unread ${d1 && d1.unreadTotal} and the badge unmoved); the card re-armed by its total — it pages on`);
     // RED: a counts-only push (a partial broadcast carrying the new counts) leaves the card at its hot end under the larger total
