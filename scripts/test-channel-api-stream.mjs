@@ -13,11 +13,15 @@ import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch, anchored, landingWriter } from './scratch.mjs';
+import { scratch, scratchHome, anchored, landingWriter } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
+// the hub's transcript trees are read under HOME (the one judge proves a transcript absent only where they were read whole): a scratch
+// home with its projects folder, set before any reader exists
+const HOME = scratchHome('chan-api-stream-home', fs);
+process.env.HOME = HOME;
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
 const FACT_MS = 20000;
@@ -36,6 +40,7 @@ const MB = 1048576;
 const A = 'fake-poll';   // the engine's own stand-in account (VIBESPACE_CHANNELS_FAKE) — the credential's account
 const AG = { kind: 'agent', id: 'agent-1', name: 'Agent', groups: [] }, AG2 = { kind: 'agent', id: 'agent-2', name: 'Agent two', groups: [] };
 const SESS1 = 'sess-1-1764720000000', SESS2 = 'sess-2-1764720000001';   // the hub's own session keys of AG and AG2 (the route hands `sess: id`)
+const TX = (n) => `c0ffee0${n}-0000-4000-8000-000000000000`;   // each conversation's transcript id (its CLI's; the link the hub keeps)
 const HOST = 'open.feishu.cn', PATH0 = '/open-apis/drive/v1/files/tok123/download';
 let seq = 0;
 const engines = [];
@@ -47,12 +52,12 @@ const waitFor = async (fact, what) => { const t0 = Date.now(); while (!fact() &&
 const filesUnder = (d) => { const out = []; const walk = (x) => { let ns = []; try { ns = fs.readdirSync(x, { withFileTypes: true }); } catch { return; } for (const n of ns) { const q = path.join(x, n.name); if (n.isDirectory()) walk(q); else if (/^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/.test(n.name)) out.push(q); } }; walk(d); return out; };
 
 /** A WORLD: the real engine (its files door) + the real door over a stand-in engine whose api keep / read / drop ARE the real engine's. */
-async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount = false } = {}) {
+async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount = false, conversations = null } = {}) {
   const dataDir = path.join(ROOT, `w${++seq}`);
   fs.mkdirSync(dataDir, { recursive: true });
   const SS = { 'channels.attachmentAutoMB': autoMB };
   // the hub's OWN session keys (sess-<n>-<ms>, as activeSessions holds them) — each agent's principal id is its transcript's, a DIFFERENT id space
-  const W = { floor: null, SS, sessions: new Map([[SESS1, { claudeSessionId: AG.id }], [SESS2, { claudeSessionId: AG2.id }]]), metaDir: path.join(dataDir, 'session-meta'), accountsOn: true, listed: true, charges: 0, vendor: [], next: null };
+  const W = { floor: null, SS, sessions: new Map([[SESS1, { backend: 'claude', claudeSessionId: TX(1) }], [SESS2, { backend: 'claude', claudeSessionId: TX(2) }]]), metaDir: path.join(dataDir, 'session-meta'), accountsOn: true, listed: true, charges: 0, vendor: [], next: null };
   const eng = Eng.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: quiet, liveSessions: () => [], serverSetting: (k) => SS[k], autoSeams: { floorHold: async () => W.floor } });
   engines.push(eng);
   const e = { rows: [] };
@@ -65,16 +70,19 @@ async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount
   e.apiStreamBound = () => eng.apiStreamBound();
   e.apiKeep = (s) => eng.apiKeep(s);
   e.apiFileOf = (s) => eng.apiFileOf(s);
-  e.apiConvDrop = (s) => eng.apiConvDrop(s);
+  e.apiFileDrop = (s) => eng.apiFileDrop(s);
   e.apiAccountKnown = (id) => W.accountsOn && eng.apiAccountKnown(id);   // the REAL engine's record (accountsOn: a stand-in removal for a red's world)
   const fetchFn = async (url, init) => { W.vendor.push({ url: String(url), auth: init && init.headers && init.headers.authorization, method: init && init.method }); return W.next(String(url), init); };
   // a storage mount's lent sign-in (D3), for the mount leg — its token current, so no refresh is ever asked
   const getMounts = () => (mount ? { oauthClientsFor: () => [{ mountId: 'm1', name: 'Drive' }], oauthTokenOf: () => ({ token: { access_token: 'ya29.CURRENT', expiry: '2999-01-01T00:00:00Z', refresh_token: '1//r' }, clientId: 'cid', clientSecret: 'cs' }), oauthApiRows: () => MountManager.OAUTH_API } : null);
-  const api = Orch.create({ dataDir, engine: e, fetchFn, getMounts, writer: landingWriter(), log: quiet, knownConversations: async () => CA.hubKnowledge({ activeSessions: W.sessions, metaDir: W.metaDir }).knownIds(), streamIdleMs: 150, streamHeadMs: 300 });
+  const api = Orch.create({ dataDir, engine: e, fetchFn, getMounts, writer: landingWriter(), log: quiet, conversations: conversations || HKof(W), streamIdleMs: 150, streamHeadMs: 300 });
   await api.setTiers(A, [{ principal: AG, tier }, { principal: AG2, tier: 'read' }], { by: 'user' });
   if (mount) await api.setTiers('mount:m1', [{ principal: AG, tier: 'read' }], { by: 'user' });
   return { eng, api, e, W, dataDir, apiDir: () => { let ns = []; try { ns = fs.readdirSync(eng.store.files.root); } catch { /* nothing landed yet: no folder */ } return path.join(eng.store.files.root, ns.find((n) => n.startsWith('api-')) || 'none'); } };
 }
+/** THE HUB's OWN KNOWLEDGE (chat-attachments hubKnowledge over a live-session map and a records folder) — built at each ask, as the hub's
+ *  wiring hands the door its one object: knownIds, linkOf, located (the REAL transcript walk under this suite's HOME) */
+const HKof = (W) => ({ knownIds: () => CA.hubKnowledge({ activeSessions: W.sessions, metaDir: W.metaDir }).knownIds(), linkOf: (c) => CA.hubKnowledge({ activeSessions: W.sessions, metaDir: W.metaDir }).linkOf(c), located: (b, t) => CA.hubKnowledge({ activeSessions: W.sessions, metaDir: W.metaDir }).located(b, t) });
 /** A stand-in vendor body: `total` bytes in `chunk`s, counted as they are PULLED; it can stall (never answer) or break midway. */
 function bodyOf({ total, chunk = 65536, stallAt = null, breakAt = null }, count) {
   return new ReadableStream({
@@ -221,12 +229,12 @@ console.log('④ its own figure, never trimmed, never in the trim\'s sum; gone W
   // agents' conversations live: NOTHING is an orphan (the agents' principal ids are another id space and never judged)
   const live0 = await w.api.apiOrphans();
   ok(live0.files === 0 && live0.conversations === 0 && !live0.why, `both conversations live (the hub's own keys ${SESS1}, ${SESS2}; the files carry the principal ids too): NO file is listed with the orphans (${live0.files})`, live0);
-  const RedIds = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, 'return e && e.sess && !known.has(e.sess) && !accountGone(e.cred); });', 'return e && !known.has(e.conv) && !accountGone(e.cred); });', 'orphans-by-principal'), 'orphans-by-principal');
+  const RedIds = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '      const v = await judge(e.sess, { known, link: e.link || null, located });', '      const v = await judge(e.conv, { known, link: null, located });', 'orphans-by-principal'), 'orphans-by-principal');
   const wi = await world({ autoMB: 64, Orch: RedIds });
   wi.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
   await ask(wi.api, AG); await ask(wi.api, AG2);
   const li = await wi.api.apiOrphans();
-  ok(li.files === 2, `RED CONTROL: a door judging the principal id against the hub's session keys lists BOTH live conversations' files as orphans (${li.files}) — a person's Remove would delete what live agents use; the leg above would go red`, li);
+  ok(li.files === 2, `RED CONTROL: a door judging the principal id (with no link) lists BOTH live conversations' files as orphans (${li.files}) — a person's Remove would delete what live agents use; the leg above would go red`, li);
   // THE SAFE SIDE: the records cannot be read whole (the folder is no folder) — nothing is listed
   const md = w.W.metaDir;
   fs.mkdirSync(path.dirname(md), { recursive: true }); fs.writeFileSync(md, 'not a folder');
@@ -293,7 +301,7 @@ console.log('⑤ THE FAST TWIN of the pictures\' plant (主开发 r7403 (2) / r8
   const v = w.eng.autoView(A);
   const words = { kept: CAPS.autoKeptText(v), agents: CAPS.agentsKeptText(v), go: CAPS.agentsGoText(v) };
   // what the booted hub's door reads: a FRESH door on the same data folder (the plant's door wrote its index), no conversation known
-  const fresh = ORCH.create({ dataDir: w.dataDir, engine: w.e, fetchFn: async () => { throw new Error('the twin sends nothing'); }, writer: landingWriter(), log: quiet, knownConversations: async () => new Set() });
+  const fresh = ORCH.create({ dataDir: w.dataDir, engine: w.e, fetchFn: async () => { throw new Error('the twin sends nothing'); }, writer: landingWriter(), log: quiet, conversations: { knownIds: async () => new Set(), linkOf: async () => null, located: async () => null } });
   const o = await fresh.apiOrphans();
   fresh.close();
   ok(p.kept.length === 3 && p.attachments === 2 && !!v.kept && v.kept.bytes === EXPECT.kept.bytes && !!v.agents && v.agents.bytes === EXPECT.agents.bytes
@@ -312,8 +320,18 @@ console.log('⑥ r8348: the removal counts them for EVERY retention; a stop stop
   ok(go.length > 0 && wP.endsWith(go) && wK.endsWith(go) && /local copy/.test(wP) && /message logs stay/.test(wK) && DLG.includes('message: accountRemoveWords(a, { t: tr, provider }),'),
     `the removal's confirm counts the agents' files for a purge-on-remove account AND a kept one: «…${go}» — the dialog shows exactly these words`, { wP, wK });
   const CAPS_SRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8');
-  const RedCaps = MUTE.load('src/channel-caps.js', anchored(CAPS_SRC, '  return ag ? `${base} ${ag}` : base;\n', '  return purge ? base : (ag ? `${base} ${ag}` : base);\n', 'remove-words-one-branch'), 'remove-words-one-branch');
+  const RedCaps = MUTE.load('src/channel-caps.js', anchored(CAPS_SRC, "  return ag ? t('{first} {then}', { first: base, then: ag }) : base;\n", "  return purge ? base : (ag ? t('{first} {then}', { first: base, then: ag }) : base);\n", 'remove-words-one-branch'), 'remove-words-one-branch');
   ok(!RedCaps.accountRemoveWords({ retention: 'purge-on-remove', auto }, { provider: 'Slack' }).includes(go), 'RED CONTROL: words joined to one branch of the retention (the precedence the dialog had) drop the count for a purge-on-remove account — the leg above would go red');
+  // cure 2's zh picture (主开发 r8780): the two sentences meet THROUGH THE DICTIONARY — NO space after «。» in zh, a space in en; the zh
+  // words from the page's own dictionary (its leading literal, a value's \' read as ' first)
+  const ZH_SRC = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8');
+  const zhOf = (k) => { const head = `\n  ${JSON.stringify(k)}: `; const at = ZH_SRC.indexOf(head); if (at < 0) return k; const lit = /^"(?:[^"\\]|\\.)*"/.exec(ZH_SRC.slice(at + head.length)); return lit ? JSON.parse(lit[0].replace(/\\'/g, "'")) : k; };
+  const tZh = (s, p) => String(zhOf(s)).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m));
+  const goZh = CAPS.agentsGoText(auto, { t: tZh }), wZh = CAPS.accountRemoveWords({ retention: 'purge-on-remove', auto }, { t: tZh, provider: 'Slack' });
+  ok(goZh !== go && wZh.endsWith(`。${goZh}`) && !/[。！？] /.test(wZh) && wP.includes(`. ${go}`),
+    `zh: the two sentences meet with NO space after «。» («…${wZh.slice(-48)}»); en keeps its space («…${wP.slice(-60)}»)`, { wZh });
+  const RedJoin = MUTE.load('src/channel-caps.js', anchored(CAPS_SRC, "  return ag ? t('{first} {then}', { first: base, then: ag }) : base;\n", '  return ag ? `${base} ${ag}` : base;\n', 'remove-words-space-join'), 'remove-words-space-join');
+  ok(/。 /.test(RedJoin.accountRemoveWords({ retention: 'purge-on-remove', auto }, { t: tZh, provider: 'Slack' })), 'RED CONTROL: a space join outside the dictionary («。 代理», the picture before this cure) — the leg above would go red');
   // (a) A STOP STOPS IT: the asking call's own end (the route ties it to its connection) — the stream ends, nothing kept, the vendor no longer pulled
   const stopLeg = async (Orch) => {
     const w = await world({ autoMB: 64, Orch });
@@ -324,7 +342,7 @@ console.log('⑥ r8348: the removal counts them for EVERY retention; a stop stop
   };
   const sa = await stopLeg(ORCH);
   ok(sa.r.code === 'api_stream_stopped' && sa.kept === 0 && sa.sent < 2 * MB, `the asking call ended at 1 MB: «${sa.r.code}», nothing kept, the vendor pulled no further (${sa.sent} of 8 MB)`, { code: sa.r.code, sent: sa.sent, kept: sa.kept });
-  const RedStop = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    const stopP = stream.signal ? new Promise((z) => { if (stream.signal.aborted) z(STOP); else stream.signal.addEventListener('abort', () => z(STOP), { once: true }); }) : null;", '    const stopP = null;', 'stream-ignores-stop'), 'stream-ignores-stop');
+  const RedStop = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "signal: input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null", 'signal: null', 'stream-ignores-stop'), 'stream-ignores-stop');
   const sr = await stopLeg(RedStop);
   ok(sr.kept === 1 && sr.sent === 8 * MB, `RED CONTROL: a door that does not hear the asking call's end pulls all ${sr.sent} bytes and keeps a file nobody waits for — the leg above would go red`, { sent: sr.sent, kept: sr.kept });
   // (b) NO ANSWER WITHOUT A DEADLINE: a vendor's ERROR status whose body stalls (the transport ends a body when its signal aborts)
@@ -368,6 +386,128 @@ console.log('⑥ r8348: the removal counts them for EVERY retention; a stop stop
   wh2.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
   await ask(wh2.api, AG, { method: 'HEAD' });
   ok(er.r.code !== 'api_stream_empty' && wh2.W.vendor.length >= 1, `RED CONTROL: a door without the empty check answers «${er.r.code}» (never «empty»), and one without the HEAD rule sends it (${wh2.W.vendor.length} call) — the leg above would go red`, { empty: er.r.code, head: wh2.W.vendor.length });
+}
+
+console.log('⑦ THE TABLE (主开发 r8367): every state of a conversation, each made by the REAL writers of its record — the chat attachments\' verdict beside the fetched file\'s');
+{
+  const BRm = require(path.join(REPO, 'src/server/boot-restore.js'));
+  const SS = require(path.join(REPO, 'src/session-store.js'));
+  const J = (o) => JSON.stringify(o);
+  const d = path.join(ROOT, 'table'), bin = path.join(d, 'bin'), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers'), CHAT = path.join(d, 'chat-attachments');
+  for (const x of [bin, SOCK, META, BUF, CHAT]) fs.mkdirSync(x, { recursive: true });
+  for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\nexit 1\n', { mode: 0o755 });   // every socket dead at the reboot (test-dead-socket-keeps-chat-meta's stand-in)
+  // each conversation's transcript where its CLI writes it (this suite's HOME) — for the states whose transcript is HERE
+  const transcript = (tx, cwd) => { const pd = path.join(HOME, '.claude', 'projects', SS.cwdToProjectDir(cwd)); fs.mkdirSync(pd, { recursive: true }); fs.writeFileSync(path.join(pd, tx + '.jsonl'), J({ type: 'user', sessionId: tx, cwd, timestamp: '2026-12-03T09:00:00.000Z', message: { role: 'user', content: 'hello' } }) + '\n'); };
+  const STATES = [
+    { name: 'live', n: 11, here: true },
+    { name: 'stopped, its record kept after a reboot', n: 12, here: true, record: true, socket: true },
+    { name: 'its program exited, its record kept', n: 13, here: true, record: true },
+    { name: 'marked as an orphan record (remote, after a reboot)', n: 14, here: false, record: true, socket: true, host: 'h-1' },
+    { name: 'resumed under a new key, the same transcript', n: 15, here: true, resumed: true },
+    { name: 'on a paired machine, live there', n: 16, here: false, host: 'h-2', stays: true },
+    { name: 'its record truly gone', n: 17, here: false },
+  ];
+  const keyOf = (n) => `cw-${n}-${1764720000000 + n}`;   // the session's key in the dtach socket's own shape (its record's and its socket's name)
+  const live = new Map();
+  for (const st of STATES) { st.key = keyOf(st.n); st.tx = TX(st.n); st.cwd = `/srv/u/table-${st.n}`; if (st.here) transcript(st.tx, st.cwd); live.set(st.key, { backend: 'claude', claudeSessionId: st.tx, cwd: st.cwd, ...(st.host ? { host: st.host } : {}) }); }
+  const HK = HKof({ sessions: live, metaDir: META });
+  const LW = landingWriter();   // the store writer's contract at the call (scratch.mjs): the links land NOW, as the hub's writer lands them off the loop
+  const chat = CA.create({ root: CHAT, ...HK, log: quiet, writer: LW });
+  const w = await world({ autoMB: 64, conversations: HK });
+  // while all seven live: a person drops a file in each (the chat attachments' own writer), an agent fetches one in each (the door, its key)
+  for (const st of STATES) {
+    const drop = path.join(d, `drop-${st.n}.txt`); fs.writeFileSync(drop, `a person's file of ${st.key}`);
+    fs.mkdirSync(path.join(CHAT, st.key, 'files'), { recursive: true });   // the upload route's own first step (its destination made), as src/routes/files.js does before the link
+    const lk = await CA.linkOnDisk(CHAT, st.key, await HK.linkOf(st.key), () => LW);   // the upload's own door: the folder's link ON DISK before its files
+    if (!lk.ok) throw new Error(`the attachments' link for ${st.key} did not land: ${lk.why}`);
+    await CA.placeFile(drop, path.join(CHAT, st.key, 'files'), 'note.txt');
+    w.W.next = () => answer(bodyOf({ total: 65536 }, { sent: 0 }));
+    st.kept = await ask(w.api, AG, { sess: st.key });
+  }
+  await chat.sweepTemps();   // the chat attachments' own link writer: every folder the hub lists gets its link
+  // the states, each by its real writer: the record the hub writes for a session (the writer boot-restore is handed), the reboot's retire
+  const writeMeta = (key, m) => fs.writeFileSync(path.join(META, key + '.json'), J(m));
+  for (const st of STATES) {
+    if (st.name === 'live' || st.stays) continue;
+    const s0 = live.get(st.key);
+    if (st.record) { writeMeta(st.key, { webuiSessionId: 'sess-' + st.key.slice(3), createdAt: 1764720000000, name: st.name, cwd: st.cwd, backend: 'claude', mode: 'chat', claudeSessionId: st.tx, ...(st.host ? { host: st.host } : {}) }); if (st.socket) fs.writeFileSync(path.join(SOCK, st.key), ''); }
+    live.delete(st.key);
+    if (st.resumed) live.set(keyOf(st.n + 100), { ...s0 });
+  }
+  const BR = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+    activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => {}, setupSessionPty: () => {},
+    readSessionMeta: (k) => { try { return JSON.parse(fs.readFileSync(path.join(META, k + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: (k, m) => writeMeta(k, m), deleteSessionMeta: (k) => { try { fs.unlinkSync(path.join(META, k + '.json')); } catch { } },
+    broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => {} });
+  const P0 = process.env.PATH, L0 = { log: console.log, warn: console.warn };
+  process.env.PATH = bin + ':' + P0; console.log = () => {}; console.warn = () => {};
+  try { await BR.probeSockets(); BR.restoreSessions(); await BR.stoppedSettled(); } finally { process.env.PATH = P0; console.log = L0.log; console.warn = L0.warn; }
+  const formsOf = (k) => ['.json', '.json.stopped', '.json.orphan'].filter((x) => fs.existsSync(path.join(META, k + x)));
+  const byKey = Object.fromEntries(STATES.map((st) => [st.key, st]));
+  ok(formsOf(byKey[keyOf(12)].key).join() === '.json.stopped' && formsOf(keyOf(13)).join() === '.json' && formsOf(keyOf(14)).join() === '.json.orphan' && live.has(keyOf(115)) && !live.has(keyOf(15)) && formsOf(keyOf(17)).length === 0 && STATES.every((st) => st.kept.ok === true),
+    'the seven states FORMED by their writers: the reboot kept the stopped record (.json.stopped) and the remote one as an orphan (.json.orphan), the exited one keeps its .json, the resumed conversation lives under its new key, the gone one has no record — every conversation\'s file kept while it lived', STATES.map((st) => [st.n, formsOf(st.key), live.has(st.key), st.kept.code || 'ok']));
+  const co = await chat.orphans(), ao = await w.api.apiOrphans();
+  const rows = STATES.map((st) => ({ state: st.name, record: formsOf(st.key).join(' ') || (live.has(st.key) ? 'live' : st.resumed ? 'live as ' + keyOf(st.n + 100) : 'none'), chat: co.ids.includes(st.key) ? 'orphan' : 'kept', fetched: ao.ids.includes(st.kept.kept && st.kept.kept.id) ? 'orphan' : 'kept' }));
+  console.log('    THE TABLE — the state · its record · the chat attachments\' verdict · the fetched file\'s verdict');
+  for (const r of rows) console.log(`      ${r.state.padEnd(52)} · ${r.record.padEnd(26)} · ${r.chat.padEnd(6)} · ${r.fetched}`);
+  ok(rows.every((r) => r.chat === r.fetched) && rows.filter((r) => r.fetched === 'orphan').map((r) => r.state).join() === 'its record truly gone' && !co.why && !ao.why,
+    'THE TABLE: the chat attachments\' verdict and the fetched file\'s are EQUAL in every row — «orphan» only where the record is truly gone (one judge: chat-attachments conversationVerdict)', rows);
+  // its RED: the present cure (a key against the known set alone, no link) — asked over the SAME kept index
+  const RedPresent = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '      const v = await judge(e.sess, { known, link: e.link || null, located });', "      const v = known.has(e.sess) ? 'kept' : 'gone';", 'present-cure'), 'present-cure');
+  const red = RedPresent.create({ dataDir: w.dataDir, engine: w.e, fetchFn: async () => { throw new Error('the red sends nothing'); }, writer: landingWriter(), log: quiet, conversations: HK });
+  const ro = await red.apiOrphans(); red.close();
+  const differ = rows.filter((r, i) => (ro.ids.includes(STATES[i].kept.kept && STATES[i].kept.kept.id) ? 'orphan' : 'kept') !== r.chat).map((r) => r.state);
+  ok(differ.length >= 1, `RED CONTROL: the present cure (its key against the known set alone) differs from the chat attachments in ${differ.length} row(s) — ${differ.join('; ')}: the table would go red`, differ);
+}
+
+console.log('⑧ the sweep takes exactly the listed entries, one by one: a conversation folder that still holds a live entry is never dropped');
+{
+  const SESS3 = 'sess-3-1764720000002';
+  const two = async () => {
+    const w = await world({ autoMB: 64 });
+    w.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
+    const old = await ask(w.api, AG, { sess: SESS1 });   // kept under the earlier key (its transcript TX(1) never here)
+    w.W.sessions.set(SESS3, { backend: 'claude', claudeSessionId: TX(3) });   // the same agent's conversation under a later key
+    w.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
+    const later = await ask(w.api, AG, { sess: SESS3 });
+    w.W.sessions.delete(SESS1);   // the earlier key's conversation gone
+    return { w, old, later };
+  };
+  const { w, later } = await two();
+  const o = await w.api.apiOrphans();
+  const sw = await w.api.removeApiOrphans({ files: o.files, bytes: o.bytes });
+  const mine = await w.api.keptFileOf(AG, A, later.kept.id);
+  ok(o.files === 1 && sw.files === 1 && mine.ok === true && filesUnder(w.apiDir()).length === 1, `two keys under one conversation folder, the earlier gone: the sweep lists ${o.files} and takes exactly it (${sw.files}); the live key's file stays and reads («${mine.ok ? 'ok' : mine.code}»)`, { o: o.files, swept: sw, left: filesUnder(w.apiDir()).length });
+  const RedFold = MUTE.load('src/channel-files.js', anchored(FILES_SRC, '    try { await fs.promises.rm(L.msgDir, { recursive: true, force: true }); }', '    try { await fs.promises.rm(L.convDir, { recursive: true, force: true }); }', 'sweep-takes-folder'), 'sweep-takes-folder');
+  const r2 = await two();
+  await RedFold.createChannelFiles({ root: r2.w.eng.store.files.root }).removeApiEntry({ account: A, conv: AG.id, msg: r2.old.kept.id, msgAt: Date.now() });
+  ok(filesUnder(r2.w.apiDir()).length === 0, `RED CONTROL: a sweep that drops the conversation's folder takes the live key's file with it (${filesUnder(r2.w.apiDir()).length} left) — the leg above would go red`);
+}
+
+console.log('⑨ a close while the head is awaited says «stopped»; an empty FIRST chunk reads on to the first bytes');
+{
+  const headStop = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch });
+    const stop = new AbortController();
+    w.W.next = (url, init) => new Promise((_, rej) => { const sg = init && init.signal; if (sg) sg.addEventListener('abort', () => rej(sg.reason || new Error('aborted')), { once: true }); setTimeout(() => stop.abort(), 30); });
+    return ask(w.api, AG, { signal: stop.signal });
+  };
+  const hs = await headStop(ORCH);
+  ok(hs.code === 'api_stream_stopped' && /the asking call ended before the file came — nothing was kept/.test(hs.error || ''), `the asking call ended while the vendor's head was awaited: «${hs.code}» — ${hs.error}`, hs);
+  const RedHS = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    } catch (e) { if (stream && stream.signal && stream.signal.aborted) return { ok: false, code: 'api_stream_stopped',", "    } catch (e) { if (false) return { ok: false, code: 'api_stream_stopped',", 'head-stop-unsaid'), 'head-stop-unsaid');
+  const hr = await headStop(RedHS);
+  ok(!(hr.code === 'api_stream_stopped' && /before the file came/.test(hr.error || '')), `RED CONTROL: a door that does not read the stop there answers «${hr.code}»: ${hr.error} (as a vendor it could not reach) — the leg above would go red`, hr);
+  const firstEmpty = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch });
+    let n = 0;
+    w.W.next = () => answer(new ReadableStream({ pull(ctl) { n++; if (n === 1) ctl.enqueue(new Uint8Array(0)); else if (n === 2) ctl.enqueue(new Uint8Array(1024).fill(9)); else ctl.close(); } }));
+    const r = await ask(w.api, AG);
+    return { r, kept: filesUnder(w.apiDir()).length };
+  };
+  const fe = await firstEmpty(ORCH);
+  ok(fe.r.ok === true && fe.r.kept.bytes === 1024 && fe.kept === 1, `a body whose first chunk is empty reads on: kept (${fe.r.kept && fe.r.kept.bytes} bytes)`, { code: fe.r.code || 'ok', kept: fe.kept });
+  const RedFE = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '      try { for (;;) { first = await next(); if (first.done || (first.value && first.value.length)) break; } } catch (e) {', '      try { first = await next(); } catch (e) {', 'first-empty-ends'), 'first-empty-ends');
+  const fr = await firstEmpty(RedFE);
+  ok(fr.r.code === 'api_stream_empty', `RED CONTROL: a door that judges the first chunk alone calls it empty («${fr.r.code}») — the leg above would go red`, fr.r);
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }

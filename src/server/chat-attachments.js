@@ -155,14 +155,7 @@ function create({ root, knownIds = async () => new Set(), linkOf = async () => n
   /** 'gone' (proven) | 'kept' (named, or by design never provable) | 'unchecked' (a read FAILED: nothing is proven) */
   async function verdictOf(conv, known) {
     if (known.has(conv)) { await refresh(conv); return 'kept'; }
-    const l = await readLink(root, conv);
-    if (l && l.unreadable) return 'unchecked';            // a link that could not be read: not «no link»
-    if (!l) return 'gone';                                 // no link (ENOENT): nobody names this folder
-    if (!l.backend || !l.tx) return 'kept';                // a link that names no transcript: never proven ⇒ kept
-    let here = null; try { here = await located(l.backend, l.tx); } catch { here = null; }
-    if (here === true || here === 'never') return 'kept';
-    if (here === false) return 'gone';                     // only a read that SUCCEEDED proves absence
-    return 'unchecked';                                    // the transcript trees were not read whole: unknown ⇒ kept
+    return conversationVerdict(conv, { known, link: await readLink(root, conv), located });   // THE ONE JUDGE (below): the folder's own link
   }
   /** the folders of conversations PROVEN gone: {conversations, files, bytes, ids, unchecked} — `unchecked` = folders kept
    *  because a read failed (the person is told «could not check»); the hub's records unreadable ⇒ nothing is offered */
@@ -201,6 +194,23 @@ function create({ root, knownIds = async () => new Set(), linkOf = async () => n
  *   located: does a transcript exist — `locate(backend, tx)` (the transcript worker's `locate`: true / false only where the
  *     harness's locate is proof / null = unknown).
  */
+/** THE ONE JUDGE OF «THIS CONVERSATION NO LONGER EXISTS» ON THIS HUB (主开发 r8367): `conv` = the hub's own conversation id (the window's
+ *  session id — a chat attachments folder's name, the id the agent route hands as `sess`), `known` = hubKnowledge's knownIds (its live
+ *  sessions + its records in every form), `link` = {backend, tx} the conversation was linked to WHILE the hub listed it (the attachments'
+ *  folder link; a fetched file's link taken at its keep from the same linkOf) — null when none, {unreadable} when it could not be read.
+ *  → 'kept' (listed, or its transcript here, or by design never provable) | 'gone' (PROVEN: unlisted and no link, or its transcript proven
+ *  absent) | 'unchecked' (a read failed: nothing proven). The chat attachments and the files agents fetched ask THIS function, nothing else. */
+async function conversationVerdict(conv, { known, link = null, located = async () => null } = {}) {
+  if (known && known.has(conv)) return 'kept';
+  const l = link;
+  if (l && l.unreadable) return 'unchecked';            // a link that could not be read: not «no link»
+  if (!l) return 'gone';                                 // no link (ENOENT): nobody names this folder
+  if (!l.backend || !l.tx) return 'kept';                // a link that names no transcript: never proven ⇒ kept
+  let here = null; try { here = await located(l.backend, l.tx); } catch { here = null; }
+  if (here === true || here === 'never') return 'kept';
+  if (here === false) return 'gone';                     // only a read that SUCCEEDED proves absence
+  return 'unchecked';                                    // the transcript trees were not read whole: unknown ⇒ kept
+}
 const RECORD_RE = /^(.+)\.json(?:\.orphan|\.stopped)?$/;
 const RECORD_FORMS = ['.json', '.json.stopped', '.json.orphan'];
 /** the transcript trees walked ONCE per door question, off the loop and bounded — the same two walks the channels' pair
@@ -247,4 +257,4 @@ function hubKnowledge({ activeSessions = new Map(), metaDir, transcripts = trans
   };
 }
 
-module.exports = { create, hubKnowledge, transcriptIndexes, locateIsProof, placeFile, writeLink, linkOnDisk, readLink, isTemp, convOk, CONV_RE, TMP_SUFFIX, TMP_RE, TMP_AGE_MS, LINK_FILE, RECORD_RE };
+module.exports = { create, hubKnowledge, conversationVerdict, transcriptIndexes, locateIsProof, placeFile, writeLink, linkOnDisk, readLink, isTemp, convOk, CONV_RE, TMP_SUFFIX, TMP_RE, TMP_AGE_MS, LINK_FILE, RECORD_RE };
