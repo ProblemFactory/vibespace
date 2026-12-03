@@ -21,6 +21,8 @@
 //      number), unread and the badge stay hot. RED: a counts-only push — the card ends at its hot rows under the larger total
 //   ⑧ THE FIRST SCREEN's HEADS: an archived account's newest older threads KEPT (64 or 64 KB, a census row) and merged — the heads
 //      equal the same threads all hot; a kept head promoted stands once, as its hot row. RED: the release's heads (none kept)
+//   ⑨ THE AGENTS' LIST STAYS HOT and says the archive apart: no reach — byte for byte the list with no archive; a rule only — a
+//      plain mark, no number; the account grain — the number of its live older threads; never an older row, never a cold boundary
 // Run: node scripts/test-channel-cold-lists.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -271,6 +273,23 @@ try {
     await wr.e.coldDoors.coldReady(wr.rec());
     const dr = wr.e.digest({ scope: 'first' });
     ok(dr.heads[A].length === 12 && JSON.stringify(dr.heads[A]) !== JSON.stringify(dh.heads[A]), `RED (the release's heads, in a copy): the card's first screen holds its ${dr.heads[A].length} hot rows only — the newest older threads between them missing`);
+  }
+  console.log('⑨ THE AGENTS\' LIST STAYS HOT and says the archive apart — a number only by the account grain, nothing with no reach');
+  {
+    const AG1 = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' }, SPEC = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+    const w = await world('agents', { archive: Array.from({ length: 9 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000)] });
+    await w.e.coldDoors.coldReady(w.rec());
+    const w0 = await world('agents-0', { hot: [hotT(0, T0 - 1000)] });
+    const none = w.e.listFor(AG1, {}), none0 = w0.e.listFor(AG1, {});
+    ok(JSON.stringify(none) === JSON.stringify(none0) && !('archive' in none), `no reach: the agent's list is byte for byte the one with no archive (${JSON.stringify(none).length} bytes, no archive key)`);
+    const pr = await w.e.setGrain(A, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Made-up' }] }, access: [{ principal: SPEC, authority: 'draft' }] });
+    const rule = w.e.listFor(AG1, {});
+    ok(!!(pr && pr.ok) && JSON.stringify(rule.archive) === JSON.stringify({ listed: false, counted: false }) && rule.conversations.length === 1 && rule.conversations.every((c) => !/arch_/.test(c.key)),
+      `a rule only: the hot row listed, the archive a plain mark ${JSON.stringify(rule.archive)} — no number over threads a rule may never admit`);
+    const ga = await w.e.setGrain(A, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] });
+    const acct = w.e.listFor(AG1, {});
+    ok(!!(ga && ga.ok) && JSON.stringify(acct.archive) === JSON.stringify({ rows: 9, listed: false }) && acct.conversations.length === 1 && !acct.next,
+      `the account grain: the list stays hot (${acct.conversations.length} row, no cold boundary) and says ${JSON.stringify(acct.archive)}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

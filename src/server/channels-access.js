@@ -2154,8 +2154,29 @@ function create(engineCtx) {
     // row B-5ab4 unit one: the boundary of the next page — the last conversation listed, while more stand after it
     const lastListed = out.filter((c) => c.level !== 'requestable').pop();
     const nextOf = more > 0 && lastListed ? { next: lastListed.key } : {};
-    if (blind.length || dead.length) return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...namesNoteOf(blind), ...signinNoteOf(dead) };
-    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf };
+    if (blind.length || dead.length) return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...namesNoteOf(blind), ...signinNoteOf(dead), ...archiveNoteOf(ctx) };
+    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...archiveNoteOf(ctx) };
+  }
+  /** B-f37d C4a (主开发 r8567 / r8585 line 9): THE AGENTS' LIST STAYS HOT (its rows, more and next are the release's: no boundary is ever a
+   *  cold key) and SAYS THE ARCHIVE APART — a number (the live older threads) only over accounts whose ACCOUNT grain lets this principal
+   *  see; an archived account it reaches by a rule only (or one not read yet): a plain mark, no number; no reach, or no archive: no key
+   *  at all (the answer is the release's, byte for byte). Never a read: the store's kept counts. */
+  function archiveNoteOf(ctx) {
+    if (!ctx || ctx.kind === 'user') return {};
+    let cd = null;
+    try { cd = engineCtx.coldDoors || null; } catch { cd = null; }
+    if (!cd) return {};
+    const gen = CG.generation(), ruleIds = CG.ruleIdsWithRows();
+    const ruleMay = (rec) => { if (!ruleIds.size) return false; for (const pa of rawPatternsOf(rec.id)) if (pa && pa.pattern && ruleIds.has(String(pa.id)) && CG.ruleGrants(pa.id, '').some((g) => ACL.principalApplies(ctx, g))) return true; return false; };
+    let rows = 0, counted = false, marked = false;
+    for (const rec of adapterRecords().adapters) {
+      if (rec.enabled === false || !cd.has(rec)) continue;
+      if (ACL.canSee(accountReachOf(ctx, rec.id, gen).level)) {
+        const k = cd.coldState(rec).state === 'ready' ? store.cold.counts(rec.id) : null;
+        if (k) { rows += k.live; counted = true; } else marked = true;
+      } else if (ruleMay(rec)) marked = true;
+    }
+    return counted ? { archive: { rows, listed: false } } : marked ? { archive: { listed: false, counted: false } } : {};
   }
   /** B-360d item 4: THE LIST's TIE ORDER for the walk by account — a tie of `lastAt` broken by the rows' PLACES in the index's
    *  own order (the store keeps each kept key's place: channel-store keysKept), as the release's walk over every row broke it */

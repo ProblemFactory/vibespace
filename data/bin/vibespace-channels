@@ -456,7 +456,15 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     // lane pod-oauth-callback: the types no account of which is signed in — the `connect` verb puts their Connect button in the chat
     const notYet = (r.connectable || []).filter((x) => x && x.kind);
     const connectLine = () => { if (notYet.length) console.log(`not connected yet: ${notYet.map((x) => `${x.label} (${x.kind})`).join(', ')} — \`vibespace-channels connect <kind>\` puts a Connect button for the user in this chat`); };
-    if (!rows.length && !dir.length) { console.log(all ? 'no channel conversations are visible or requestable for you right now (the user can grant access, or let agents see an account\'s list; for mail, tell the user which mail you need — its subject or its sender — and ask for access to it).' : 'no channel conversations are visible to you right now (ask the user to grant you access; `list --all` shows what you may request).'); connectLine(); return; }
+    // B-f37d C4a (主开发 r8585): the list is HOT — older conversations are said apart, with the road that reaches them
+    const archiveLine = () => {
+      const a = r.archive;
+      if (!a || typeof a !== 'object') return;
+      const road = 'find one with vibespace-channels search "words" --full (the account\'s own search), then read it by its key';
+      if (Number(a.rows) > 0) console.log(`… ${a.rows} older conversation${Number(a.rows) === 1 ? '' : 's'} of accounts you see whole ${Number(a.rows) === 1 ? 'is' : 'are'} not listed here — ${road}`);
+      else if (a.counted === false) console.log(`… older conversations may stand in accounts you reach by a rule or that are still being read; they are not listed here — ${road}`);
+    };
+    if (!rows.length && !dir.length) { archiveLine(); console.log(all ? 'no channel conversations are visible or requestable for you right now (the user can grant access, or let agents see an account\'s list; for mail, tell the user which mail you need — its subject or its sender — and ask for access to it).' : 'no channel conversations are visible to you right now (ask the user to grant you access; `list --all` shows what you may request).'); connectLine(); return; }
     const via = (v) => (v && v !== 'conversation' ? ` via the ${v === 'account' ? 'whole account' : 'rule'}` : '');
     for (const c of rows) {
       const chips = [c.level === 'requestable' ? 'requestable (not readable yet)' : 'visible', c.canSend ? `reply → ${c.policy === 'direct' ? 'sends directly' : 'user approves'}` : `no reply (${c.sendWhy || 'not offered'})`];
@@ -475,6 +483,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     // only counted (never a conversation you cannot see) and found by search
     const max = Number(r.max) || 200;
     const more = Number(r.more) || 0, moreReq = Number(r.moreRequestable) || 0;
+    archiveLine();
     if (more) console.log(`… ${more} more conversation${more === 1 ? '' : 's'} you can see — only the newest ${max} are listed${r.next ? `; the next page: vibespace-channels list${all ? ' --all' : ''} --before ${shellWord(r.next)}` : ''}; or search: vibespace-channels search "words" (what is stored) or add --full (the account's own search)`);
     if (dir.length) {
       const age = (ms) => { if (!ms) return 'no activity yet'; const m = Math.max(0, Math.round((Date.now() - Number(ms)) / 60000)); return m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
