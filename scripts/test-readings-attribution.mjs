@@ -1697,8 +1697,11 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       w.readCache(w.LINK).sevenDay.utilization !== 1, JSON.stringify(w.readCache(w.LINK).sevenDay));
     w.endTurn();
     cap.done();
-    ok('§15 CONTROL: a rejection that states no reset is marked on the pin exactly as before (its resetsAt would be a bounded guess, and a guess is not evidence)',
-      w.readCache(w.LINK).sevenDay.utilization === 1 && w.readCache(w.LINK).sevenDay.status === 'limited', JSON.stringify(w.readCache(w.LINK).sevenDay));
+    // 主开发 r8302 (an unscoped refusal takes away no more than it proves): the PIN is still the member marked — on the turn's
+    // own family's cap (Fable, guessed: the record states no week and no second family refused), never the plan week by itself
+    const cL = w.readCache(w.LINK), fableL = (cL.scopedWeekly || []).find((b) => /fable/i.test(b.name || ''));
+    ok('§15 CONTROL: a rejection that states no reset is marked on the pin exactly as before (its resetsAt would be a bounded guess, and a guess is not evidence) — since r8302 on the turn\'s Fable cap, the plan week untouched',
+      !!fableL && fableL.utilization === 1 && fableL.status === 'limited' && cL.sevenDay.utilization !== 1, JSON.stringify({ sevenDay: cL.sevenDay, fable: fableL }));
   }
   // …and a FIVE-HOUR rejection whose reset CONTRADICTS the member's own
   // unexpired 5h window, with nothing else identified, is still marked (§18c:

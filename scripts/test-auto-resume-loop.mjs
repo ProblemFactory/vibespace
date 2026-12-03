@@ -791,12 +791,15 @@ if (!probe) {
     ok('…and it is marked as having rejected this conversation, while the account that actually refused us is not', [...w.eng.sessionWalledMembers(w.SID)].join(',') === w.SPARE, JSON.stringify([...w.eng.sessionWalledMembers(w.SID)].map(w.nameOf)));
     healthyNow(w, w.SPARE);
     const v = w.eng.quotaVerdictFor(w.P, { model: 'claude-fable-5', session: w.session });
-    ok('…so even a FRESH ground-truth reading showing it healthy cannot unblock the session — it waits on a reset instead of continuing in ~60s', v.usable === false && gateOf(/B-Stack Max: rejected this conversation/.test(String(v.reason))) && v.blockedUntil > Date.now() + 30 * 60000, JSON.stringify({ usable: v.usable, reason: v.reason, blockedUntil: v.blockedUntil && new Date(v.blockedUntil).toISOString() }));
-    ok('…(and the 7d variant of the same control stamps a reset THREE DAYS out on that healthy member)', verdictOf(await (async () => {
+    ok('…so even a FRESH ground-truth reading showing it healthy cannot unblock the session — it waits on a reset instead of continuing in ~60s', v.usable === false && /B-Stack Max: rejected this conversation/.test(String(v.reason)) && v.blockedUntil > Date.now() + 30 * 60000, JSON.stringify({ usable: v.usable, reason: v.reason, blockedUntil: v.blockedUntil && new Date(v.blockedUntil).toISOString() }));
+    // (主开发 r8302: an unscoped weekly refusal stating no week books the turn's family's cap — Fable, guessed — so the 7d
+    // variant's wrong mark lands on that healthy member's Fable cap, with the record's reset three days out)
+    ok('…(and the 7d variant of the same control stamps a reset THREE DAYS out on that healthy member)', await (async () => {
       const r = await oneRejection(['event', 'sevenDay'], { unpinned: true });
       const c = r.w.readCache(r.w.SPARE);
-      return !!c && c.sevenDay.utilization === 1 && c.sevenDay.status === 'limited';
-    })()));
+      const f = c && (c.scopedWeekly || []).find((b) => /fable/i.test(b.name || ''));
+      return !!f && f.status === 'limited' && Number(f.resetsAt) * 1000 > Date.now() + 2 * 86400e3;
+    })());
   }
 
   // the pin itself, on the engine's own seam

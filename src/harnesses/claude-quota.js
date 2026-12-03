@@ -383,6 +383,11 @@ function limitSetFromEvent(ev, { identity = null, source = 'rate-limit-event', n
 // the pool engine defers such a rejection until the lane is known (laneIsProvisional) — moved here from the
 // engine (rv-harnesses H2), so the engine asks the session's source instead of naming the harness.
 const UNSCOPED_WEEKLY_TYPES = new Set(['seven_day', 'weekly']);
+// THE FAMILIES THE VENDOR CAPS OF ITS OWN (主开发 r8302, the unscoped-refusal law). Measured: claude 2.1.267's rate_limit_event
+// types name `seven_day_opus` and `seven_day_sonnet` (record-shape.js), and the Fable cap is named by its banner («You've reached
+// your Fable limit» — the engine's MEASURED VOCABULARY note). A family outside this list and outside a member's own readings has
+// no cap of its own there: an unscoped weekly refusal of it can only be the plan week (usage-pool-engine unscopedLaneVerdict).
+const CAP_FAMILIES = new Set(['fable', 'opus', 'sonnet']);
 // THE SERVE CENSUS (2026-10-08, lane pool-subscription-lapsed): the CLOSED list of Anthropic sentences that say a
 // subscription no longer SERVES Claude Code — a durable member state (account-pool-auto serveAfterFailure), not the
 // 10-minute auth mark. Measured with `strings` over the installed CLI 2.1.288 (the facts law), nothing guessed:
@@ -403,7 +408,7 @@ function classifyServeFailure(info = {}) {
   for (const row of SERVE_CENSUS) if (msg.includes(row.needle)) return { kind: row.kind, why: row.needle };
   return classifyAuthFailure(info) ? { kind: 'auth', why: msg.slice(0, 120) } : null;
 }
-module.exports = { projectReset, WEEK_SEC, unscopedWeeklyTypes: UNSCOPED_WEEKLY_TYPES,
+module.exports = { projectReset, WEEK_SEC, unscopedWeeklyTypes: UNSCOPED_WEEKLY_TYPES, capFamilies: CAP_FAMILIES,
   normalize,
   predict: 'claude', // its prediction adapter, by name (src/harnesses/predict-adapters.js)
   signalFromStream,

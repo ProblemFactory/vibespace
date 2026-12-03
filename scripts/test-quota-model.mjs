@@ -2787,8 +2787,8 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
   ok(gateOf(bGuess) && bGuess.kind === 'fiveHour' && bGuess.guessed === true && !ADP.parseLimitBanner("You've hit your session limit · resets 3am").guessed,
     '㉑6a an unknown-wording limit banner is a GUESSED 5h wall — a named one is not');
   const ENG = fs.readFileSync(path.join(ROOT, 'src/server/usage-pool-engine.js'), 'utf8');
-  ok(!/hit = \{ kind: 'sevenDay', guessed: true \}/.test(ENG) && gateOf(/const hit = ClaudeCodeAdapter\.parseLimitBanner\(text\);/.test(ENG)) && verdictOf(/if \(hit\.kind === 'fiveHour'\) \{ if \(!\(hit\.guessed && tomb5h\(own\)\)\) cache\.fiveHour = bump\(cache\.fiveHour, 5 \* 3600\); \}/.test(ENG)),
-    '㉑6a …the engine keeps the base wall KIND for a guessed banner (never rewritten to the week — r3), and on a «no 5h» member it has no 5h window to mark (driven in test-fable-cap-pool-storm ㉑3e/㉑3f)');
+  ok(!/hit = \{ kind: 'sevenDay', guessed: true \}/.test(ENG) && /let hit = ClaudeCodeAdapter\.parseLimitBanner\(text\);/.test(ENG) && /function bannerLaneHit\(session, hit, key\) \{\s*\n\s*if \(!hit \|\| hit\.kind !== 'sevenDay'\) return hit;/.test(ENG) && /if \(hit\.kind === 'fiveHour'\) \{ if \(!\(hit\.guessed && tomb5h\(own\)\)\) cache\.fiveHour = bump\(cache\.fiveHour, 5 \* 3600\); \}/.test(ENG),
+    '㉑6a …the engine keeps the base wall KIND for a guessed banner (never rewritten to the week — r3; r8302: the one re-assignment of `hit`, bannerLaneHit, takes a «weekly» banner only), and on a «no 5h» member it has no 5h window to mark (driven in test-fable-cap-pool-storm ㉑3e/㉑3f)');
   const UM = fs.readFileSync(path.join(ROOT, 'src/lib/usage-meter.js'), 'utf8');
   // lane usage-two-rings (owner 2026-11-05: «没有 5h 就显示 7d+fable») moved this pin: .367 drew a reading without a 5h window
   // as ONE ring (the 7d); the row now keeps two — the 7d + the model-scoped cap ring (capRing) — and still never a 0 % «5h»
