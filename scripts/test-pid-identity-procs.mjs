@@ -107,7 +107,7 @@ ok(!!MT2 && !MT2.birthlessOurs.lived && /^stopped$/m.test(MT2.birthlessOurs.out)
   const otherBootBirthless = (pid) => ({ childPid: pid, bootId: OTHER_BOOT, cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() });
   const mNoBoot = mutKeeper('keeper-no-boot-proof', "  if (!(Number(pid) > 1) || otherBoot(m) || !pidAlive(pid)) return { life: 'not', why: null };", "  if (!(Number(pid) > 1) || !pidAlive(pid)) return { life: 'not', why: null };");   // stale-pins: kept (the stop as U2 stood)
   const [OB, OBR] = await Promise.all([stopCase(KEEPER, otherBootBirthless, 'other-boot'), stopCase(mNoBoot, otherBootBirthless, 'other-boot-red')]);
-  if (!PI.bootToken()) ok('NOT FORMED (r8261): this host gives no boot id — the other-boot stop is not judged', false);
+  if (!PI.bootToken()) ok(false, 'NOT FORMED (r8261): this host gives no boot id — the other-boot stop is not judged');
   else {
     ok(OB.lived && /^stopped$/m.test(OB.out) && !/^not stopped$/m.test(OB.out) && !/^UNPROVEN:/m.test(OB.out) && !!OB.after && OB.after.exited !== undefined,
       `keeper stop, a BIRTH-LESS record from ANOTHER BOOT whose pid answers now (a stranger of this boot): NOT signalled (it lives), the end WRITTEN, «stopped», no UNPROVEN line (${JSON.stringify(OB.out.trim())})`);
