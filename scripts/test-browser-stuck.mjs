@@ -1843,12 +1843,16 @@ try {
       setPlan({ click: { out: '✓ Done' } });
       ch.cover = covered;
     }
-    // r8212: the frame scope ENDS at a NAVIGATION of the tab (the watch's own navigation count) — waited for as a fact (the tab's own address)
+    // r8212: the frame scope ENDS at a NAVIGATION of the tab (the watch's own navigation count) — waited for as that fact
     setPlan({ click: { out: '✓ Done' }, frame: { out: '✓ Done' } });
     r = await runCli(['frame', '#f']);
     const nav2 = 'https://example.test/T1?after=frame';
+    // the fact the frame scope reads: the watch's OWN navigation count of the tab (a frameNavigated counts it; the tab's url is only
+    // marked stale there — the next target info sets it — so the url was never this leg's fact: the kit read «navSeen:false» twice)
+    const navOf = () => { const w0 = dialogs._watches.get(EPH); const e0 = w0 && w0.targets.get('T1'); return e0 ? (e0.navSeq || 0) : -1; };
+    const nav0 = navOf();
     ch.pageEvent('T1', 'Page.frameNavigated', { frame: { id: 'T1', loaderId: 'L-after-frame', url: nav2, securityOrigin: 'https://example.test', mimeType: 'text/html' }, type: 'Navigation' });
-    const navSeen = await until(() => (dialogs.ownTabs({ profileId: EPH, browserKey: KEY, ephemeral: true }) || []).some((x) => x.targetId === 'T1' && x.url === nav2), 5000, 25);
+    const navSeen = await until(() => nav0 >= 0 && navOf() > nav0, 5000, 25);
     const f4 = await runCli(['click', '#t']);
     setPlan({ click: { out: '✓ Done' } });
     ok(r.code === 0 && !!navSeen && f4.code === 1 && /\[target_covered\]/.test(f4.err) && clicks() === c0 + 3, '③v r8212: the frame scope set by a `frame` verb ENDS at a navigation of the tab — the next covered press is refused again', { frame: r.code, navSeen: !!navSeen, f4: f4.code, clicks: clicks() - c0 });
