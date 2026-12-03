@@ -401,6 +401,49 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const b = red ? failScene(red) : null;
     ck(`mark proof RED (r7270 (1)): without the take-back the near arm stands for a proof never placed (${J(b && { taken: b.taken })})`, !!b && !b.taken);
   }
+  // ══ THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801): THE ROW SAYS WHAT THE MARK's TRY DID, AT ONCE — the words (PURE), in en, zh and ja.
+  // «The last use of this account failed» only where a request was REALLY refused there; a try that did not go says THAT, with its reason;
+  // both carry the two presses (Try again · Undo the reset mark); the undo's own words are true (r8801 (3)) ══
+  {
+    const tZh = (k, p) => (ZH[k] !== undefined ? ZH[k] : k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
+    const tJa = (k, p) => (JA[k] !== undefined ? JA[k] : k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
+    const when = () => '10:15';
+    const STATES = [
+      { kind: 'trying', title: 'Billing export' }, { kind: 'waiting' }, { kind: 'served', title: 'Billing export', at: 1 },
+      { kind: 'failed', at: 1, words: 'You have reached your weekly limit for this model.' },
+      ...['breaker', 'spend', 'hold', 'gone', 'other-limit', 'paying', 'not-pressed', 'an-unknown-code'].map((why) => ({ kind: 'not-run', why })),
+      ...['fallback', 'moved'].map((why) => ({ kind: 'not-proven', why })),
+    ];
+    const rows = STATES.map((st) => ({ st, en: AW.markTryRowWords(st, { name: 'Home', when }), zh: AW.markTryRowWords(st, { t: tZh, name: 'Home', when }), ja: AW.markTryRowWords(st, { t: tJa, name: 'Home', when }) }));
+    const EN_LEFT = (x) => /[A-Za-z]{4,}/.test(String(x).replace(/Home|Billing export|You have reached your weekly limit for this model\./g, ''));
+    const bad = rows.filter((r) => !r.en || !r.zh || !r.ja || EN_LEFT(r.zh.text) || EN_LEFT(r.ja.text) || r.zh.text === r.en.text || r.ja.text === r.en.text).map((r) => r.st);
+    ck(`mark try (r8794) THE ROW's WORDS: every state is said in en, zh and ja — no English left in zh or ja but the names and the vendor's quoted words (${bad.length} not: ${J(bad)})`, bad.length === 0);
+    const withPresses = rows.filter((r) => ['failed', 'not-run', 'not-proven'].includes(r.st.kind));
+    const pressesOk = withPresses.every((r) => J(r.en.presses.map((x) => x.act)) === J(['retry', 'undo']) && r.zh.presses[0].label === tZh('Try again') && r.zh.presses[1].label === tZh('Undo the reset mark'))
+      && rows.filter((r) => !withPresses.includes(r)).every((r) => r.en.presses.length === 0);
+    ck(`mark try (r8801 (2)): a try that failed, did not run, or proved nothing gives TWO presses — Try again, Undo the reset mark — in the page's language; trying, waiting and served give none`, pressesOk);
+    const failedEn = rows.find((r) => r.st.kind === 'failed').en.text;
+    const notRun = rows.filter((r) => r.st.kind === 'not-run' || r.st.kind === 'not-proven');
+    ck(`mark try (r8801 (2)) «FAILED» ONLY FOR A REFUSAL: «${failedEn}» carries the vendor's own words and the time; no try that did not go, and none that proved nothing, says «failed» (in any language) — each says its own reason, and an unknown code says «it could not be sent»`,
+      /^The last use of Home failed \(10:15\): «You have reached your weekly limit for this model\.»$/.test(failedEn)
+      && notRun.every((r) => !/fail/i.test(r.en.text) && !r.zh.text.includes('失败') && !r.ja.text.includes('失敗'))
+      && new Set(notRun.map((r) => r.en.text)).size === notRun.length && /could not be sent/.test(rows.find((r) => r.st.why === 'an-unknown-code').en.text));
+    const undo = rows.find((r) => r.st.kind === 'failed').en.presses[1].title;
+    ck(`mark try (r8801 (3)) THE UNDO's WORDS ARE TRUE: it takes the mark off what is not yet confirmed, and a limit a reading has settled stays as that reading states («${undo}»)`, /not yet confirmed/.test(undo) && /already settled stays as that reading states/.test(undo));
+    const longWords = AW.markTryRowWords({ kind: 'failed', at: 1, words: 'x'.repeat(5000) + '\n\n' }, { name: 'Home', when }).text;
+    ck('mark try: the vendor\'s words are bounded (200 characters) and one line', longWords.length < 300 && !/\n/.test(longWords));
+    const dl = [AW.markTryDialogWords({ title: 'Billing export' }), AW.markTryDialogWords({ title: 'Billing export', model: 'Opus' }), AW.markTryDialogWords({})];
+    ck(`mark try (r8794 (1), r8801 (1)) THE DIALOG SAYS IT BEFORE THE PRESS: a conversation it continues now (by its title; a cap's model named), or none stopped — the next start or the next wall tries it (${J(dl)})`,
+      /^Marking it reset continues "Billing export" on it now/.test(dl[0]) && /\(Opus\)/.test(dl[1]) && /next new conversation of its pool, or the next one stopped at a limit/.test(dl[2])
+      && [dl[0], dl[2]].every((x, i) => tZh(i ? AW.MARK_TRY_DIALOG.none : AW.MARK_TRY_DIALOG.now, { title: 'Billing export' }) !== x));
+    // RED: a copy of the words whose «not run» borrows the refusal's sentence — the leg above names it
+    const AWS = fs.readFileSync(path.resolve('src/lib/account-wall-words.js'), 'utf8');
+    const aRed = "    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: presses() }; }\n";
+    const redFile = AWS.split(aRed).length === 2 ? MPM.write('src/lib/account-wall-words.js', AWS.replace(aRed, "    case 'not-run': return { text: t(W.failed, { name: nm, when: when(Date.now()), words: String(state.why || '') }), presses: presses() };   // RED: a try that did not go said as failed\n"), 'words-not-run-failed') : null;
+    const AWR = redFile ? await import(pathToFileURL(redFile).href) : null;
+    const redText = AWR ? AWR.markTryRowWords({ kind: 'not-run', why: 'hold' }, { name: 'Home', when }).text : '';
+    ck(`mark try RED (r8801 (2)): a copy that says a try that did not go as «failed» — the law above reads it (${J(redText)})`, !!AWR && /fail/i.test(redText));
+  }
   for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 20, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 

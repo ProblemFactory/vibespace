@@ -162,3 +162,70 @@ export function staleLaneAge(readAt, freshestAt, nowMs = Date.now(), { t = id } 
   // a SENTENCE: the interface's words for the same short age
   return min < 120 ? t('{n}m', { n: min }) : min < 48 * 60 ? t('{n}h', { n: Math.round(min / 60) }) : t('{n}d', { n: Math.round(min / 1440) });
 }
+
+/** THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801): A RESET MARK IS TRIED AT ONCE by one conversation, and the account's row says
+ *  what that try did — WITHOUT waiting for a reading. PURE: `state` → { text, presses: [{ act, label, title }] }, or null for no state.
+ *  `state.kind`:
+ *   'trying' {title}           its continue is out on the marked account (the press sent it): one turn tells; no press
+ *   'waiting' {}               no conversation stood stopped: the next new conversation of its pool, or the next one stopped at a limit,
+ *                              takes the try (r8801 (1)); no press
+ *   'served' {title, at}       that model answered on that account after the mark: every marked limit is confirmed; no press
+ *   'failed' {at, words}       a request was REALLY refused there (the vendor's own words, bounded here; the page escapes them): «the last
+ *                              use of this account failed» — said ONLY for a refusal (r8801 (2)); presses: Try again · Undo the reset mark
+ *   'not-run' {why}            the try did not go (r8801 (2): never «failed»): its reason by code; presses: Try again · Undo the reset mark
+ *   'not-proven' {why}         a turn ran but proved nothing (another model answered, or it moved off the account); presses: the same two
+ *  The undo's own words are TRUE (r8801 (3)): it takes the mark off what is still unconfirmed; a limit a reading has settled stays as that
+ *  reading states. `when(ms)` words a time in the page's clock. */
+const MARK_TRY_NOT_RUN = Object.freeze({
+  breaker: 'the conversation was tried on it in the last minutes',
+  spend: 'the spend control held the turn',
+  hold: 'its turn did not start in time',
+  gone: 'the conversation it was to continue has ended',
+  'other-limit': 'another of its limits is used up',
+  paying: 'a turn there could be paid for',
+  'not-pressed': 'it could not start inside your press',
+});
+const MARK_TRY_NOT_PROVEN = Object.freeze({
+  fallback: 'the turn was answered by another model',
+  moved: 'the conversation moved to another account during the turn',
+});
+export const MARK_TRY_WORDS = Object.freeze({
+  trying: 'Trying {name} now: "{title}" continues on it — you marked it reset; one turn tells.',
+  waiting: 'You marked {name} reset: the next new conversation of its pool, or the next one stopped at a limit, tries it.',
+  served: '{name} served "{title}" at {when}: your reset mark is confirmed.',
+  failed: 'The last use of {name} failed ({when}): «{words}»',
+  notRun: 'Your reset mark on {name} was not tried: {why}.',
+  notRunOther: 'Your reset mark on {name} was not tried: it could not be sent.',
+  notProven: 'The try on {name} did not confirm your reset mark: {why}.',
+  retry: 'Try again',
+  retryTitle: 'Continues one waiting conversation on {name} now, as your own press — one turn tells.',
+  undo: 'Undo the reset mark',
+  undoTitle: 'Takes your reset mark off the limits not yet confirmed. A limit a reading has already settled stays as that reading states.',
+});
+export function markTryRowWords(state, { t = id, name = null, when = clockOf } = {}) {
+  const k = state && typeof state === 'object' ? String(state.kind || '') : '';
+  const nm = String(name || '').slice(0, 80), W = MARK_TRY_WORDS;
+  const presses = () => [{ act: 'retry', label: t(W.retry), title: t(W.retryTitle, { name: nm }) }, { act: 'undo', label: t(W.undo), title: t(W.undoTitle) }];
+  const title = String((state && state.title) || '').slice(0, 120);
+  switch (k) {
+    case 'trying': return { text: t(W.trying, { name: nm, title }), presses: [] };
+    case 'waiting': return { text: t(W.waiting, { name: nm }), presses: [] };
+    case 'served': return { text: t(W.served, { name: nm, title, when: when(Number(state.at) || Date.now()) }), presses: [] };
+    case 'failed': return { text: t(W.failed, { name: nm, when: when(Number(state.at) || Date.now()), words: String(state.words || '').replace(/\s+/g, ' ').trim().slice(0, 200) }), presses: presses() };
+    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: presses() }; }
+    case 'not-proven': { const why = MARK_TRY_NOT_PROVEN[String(state.why || '')] || MARK_TRY_NOT_PROVEN.moved; return { text: t(W.notProven, { name: nm, why: t(why) }), presses: presses() }; }
+    default: return null;
+  }
+}
+/** THE MARK's DIALOG, BEFORE THE PRESS (主开发 r8794 (1), r8801 (1)): what the press will do, said before it — a conversation it continues now
+ *  ({title}), or none standing stopped (the next start or the next wall takes the try). `model` names a cap's model when a cap is marked. */
+export const MARK_TRY_DIALOG = Object.freeze({
+  now: 'Marking it reset continues "{title}" on it now — one turn tells.',
+  nowCap: 'Marking it reset continues "{title}" ({model}) on it now — one turn tells.',
+  none: 'No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.',
+});
+export function markTryDialogWords({ title = null, model = null } = {}, { t = id } = {}) {
+  const tt = String(title || '').slice(0, 120), md = String(model || '').slice(0, 40);
+  if (!tt) return t(MARK_TRY_DIALOG.none);
+  return md ? t(MARK_TRY_DIALOG.nowCap, { title: tt, model: md }) : t(MARK_TRY_DIALOG.now, { title: tt });
+}
