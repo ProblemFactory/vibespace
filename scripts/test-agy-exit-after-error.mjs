@@ -627,15 +627,15 @@ console.log('⑪ 主开发 r8294: an OLDER may-run mark and a NEWER exit after t
   // the union's rank (a3ee0421e): the mark at 2 over the exit at 1, no exception — the defect, a copy
   const UNION = MUT.load(BR_REL, anchored(anchored(BR_SRC, ' && !mayRunSettled(a, b);\n', ';\n', 'the union\'s outrank'), ' || mayRunSettled(meta, was.meta) || ', ' || ', 'the union\'s meeting'), 'union-rank');
   // too wide (a copy): the exit after the error over ANY mark, older or newer
-  const WIDE = MUT.load(BR_REL, anchored(BR_SRC, "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && newerStop(exit, mark));", "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR);", 'any mark'), 'wide-rank');
+  const WIDE = MUT.load(BR_REL, anchored(BR_SRC, "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && msOf(exit.createdAt) > 0 && msOf(mark.stoppedAt) > 0 && msOf(exit.createdAt) > msOf(mark.stoppedAt));", "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR);", 'any mark'), 'wide-rank');
   const markRec = (s, at) => ({ ...BRM.keptMetaOfSession(s, 'sess-m'), status: 'stopped', stoppedAt: at, stopReason: 'may-run', mayRun: { pid: 4242, why: 'no-birth', at, host: 'pc-2', machine: 'pc-2' } });
-  const exitRec = (s, at) => ({ ...BRM.keptMetaOfSession(s, 'sess-x'), status: 'stopped', stoppedAt: at, stopReason: 'exited-after-error', afterError: { error: ERR.error, code: '3', count: 1 } });
+  const exitRec = (s, at, began = null) => ({ ...BRM.keptMetaOfSession({ ...s, createdAt: began }, 'sess-x'), status: 'stopped', stoppedAt: at, stopReason: 'exited-after-error', afterError: { error: ERR.error, code: '3', count: 1 } });
   // (a) an OLDER mark on disk, then THIS hub keeps a NEWER exit after the vendor's error: the exit stands — count 1, the ONE start owed
-  const olderMark = async (BRx, tag) => {
+  const olderMark = async (BRx, tag, began = Date.now()) => {   // began: the exit's RUN start (its session's createdAt)
     const d = path.join(DIR, tag), h = hub(BRx, d), s0 = sessionOf();
     fs.writeFileSync(path.join(d, 'meta', s0.sockName + '.json.stopped'), JSON.stringify(markRec(s0, 2)));
     const warned = []; const w0 = console.warn; console.warn = (...a) => warned.push(a.join(' '));
-    const s1 = sessionOf(); let got; try { got = await h.br.keepExitedAfterError(s1.sockName, s1, `sess-${seq}`, ERR); } finally { console.warn = w0; }
+    const s1 = { ...sessionOf(), createdAt: began }; let got; try { got = await h.br.keepExitedAfterError(s1.sockName, s1, `sess-${seq}`, ERR); } finally { console.warn = w0; }
     const r = await h.br.keptRecordOf(KEY), rule = r && D.endedRule(D.endedHow(r.meta));
     return { got: !!got, reason: r && r.meta.stopReason, count: r && r.meta.afterError ? r.meta.afterError.count : null, rule: rule && rule.rule, start: !!(rule && rule.ok), said: warned.find((l) => /outranks its exit after the vendor/.test(l)) || '' };
   };
@@ -661,7 +661,7 @@ console.log('⑪ 主开发 r8294: an OLDER may-run mark and a NEWER exit after t
     const d = path.join(DIR, tag), META = path.join(d, 'meta'); fs.mkdirSync(META, { recursive: true });
     const sm = sessionOf(), sx = sessionOf();
     fs.writeFileSync(path.join(META, sm.sockName + '.json.stopped'), JSON.stringify(markRec(sm, 2)));
-    fs.writeFileSync(path.join(META, sx.sockName + '.json.stopped'), JSON.stringify(exitRec(sx, 5)));
+    fs.writeFileSync(path.join(META, sx.sockName + '.json.stopped'), JSON.stringify(exitRec(sx, 5, 3)));   // its run began (3) after the mark's stop (2)
     const order = (first === 'exit' ? [sx, sm] : [sm, sx]).map((x) => x.sockName + '.json.stopped');
     const rd0 = fs.promises.readdir, seen = [];
     fs.promises.readdir = async (p, ...rest) => {
@@ -681,6 +681,27 @@ console.log('⑪ 主开发 r8294: an OLDER may-run mark and a NEWER exit after t
   ok(c1.read === 'mark>exit' && c2.read === 'exit>mark' && c1.reason === 'exited-after-error' && c2.reason === 'exited-after-error'
     && c1r.reason === 'may-run' && c2r.reason === 'may-run' && c2o.read === 'exit>mark' && c2o.reason === 'may-run',
     `r8294 (c): the boot's meeting of the two copies, BOTH reading orders set (${c1.read} / ${c2.read}) — the newer exit stands (${c1.reason} / ${c2.reason}) — RED (the union's rank, a copy): ${c1r.reason} / ${c2r.reason}; RED (the meeting without its new clause, the exit read first): ${c2o.reason}`, { c1, c2, c1r, c2r, c2o });
+  // 主开发 r8304: THE RUN's START decides, never the record's time. (d) a run that began BEFORE the mark, its exit kept LATER by a start
+  // of the hub (the boot's meeting, both orders set: the mark kept at 5, the exit's record at 9, its run begun at 3) — the mark stands;
+  // (e) the exit's run start NOT READ (its session states none) — the mark stands, nothing written. RED (the stop-time rule, a copy): the exit
+  const STOPTIME = MUT.load(BR_REL, anchored(BR_SRC, "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && msOf(exit.createdAt) > 0 && msOf(mark.stoppedAt) > 0 && msOf(exit.createdAt) > msOf(mark.stoppedAt));", "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && newerStop(exit, mark));", 'the stop time decides'), 'stop-time');   // stale-pins: kept (the red rebuilds b4330a0f5's line)
+  const before = async (BRx, tag, first) => {
+    const d = path.join(DIR, tag), META = path.join(d, 'meta'); fs.mkdirSync(META, { recursive: true });
+    const sm = sessionOf(), sx = sessionOf();
+    fs.writeFileSync(path.join(META, sm.sockName + '.json.stopped'), JSON.stringify(markRec(sm, 5)));
+    fs.writeFileSync(path.join(META, sx.sockName + '.json.stopped'), JSON.stringify(exitRec(sx, 9, 3)));
+    const order = (first === 'exit' ? [sx, sm] : [sm, sx]).map((x) => x.sockName + '.json.stopped');
+    const rd0 = fs.promises.readdir;
+    fs.promises.readdir = async (p, ...rest) => { const n = await rd0.call(fs.promises, p, ...rest); if (String(p) !== META) return n; const k = (x) => { const at = order.indexOf(String(x)); return at < 0 ? order.length : at; }; return [...n].sort((a, b) => k(a) - k(b)); };
+    try { const h = hub(BRx, d); const r = await quietly(() => h.br.keptRecordOf(KEY)); return r && r.meta.stopReason; }
+    finally { fs.promises.readdir = rd0; }
+  };
+  const d1 = await before(BRM, 'began-before-1', 'mark'), d2 = await before(BRM, 'began-before-2', 'exit'), d1r = await before(STOPTIME, 'began-before-1-red', 'mark'), d2r = await before(STOPTIME, 'began-before-2-red', 'exit');
+  ok(d1 === 'may-run' && d2 === 'may-run' && d1r === 'exited-after-error' && d2r === 'exited-after-error',
+    `r8304 (d): an exit whose RUN BEGAN BEFORE the mark, its record kept later by a start of the hub — the mark stands, both reading orders (${d1} / ${d2}) — RED (the record's stop time decides, a copy): ${d1r} / ${d2r}`, { d1, d2, d1r, d2r });
+  const e = await olderMark(BRM, 'start-unread', null), er = await olderMark(STOPTIME, 'start-unread-red', null);
+  ok(!e.got && e.reason === 'may-run' && !e.start && /a mark that its program may still run on its machine/.test(e.said) && er.got && er.reason === 'exited-after-error',
+    `r8304 (e): the exit's run start NOT READ — no exception: the mark stands, nothing written, the journal naming the mark — RED (the stop time decides, a copy): «${er.reason}»`, { e, er });
   // the journal's words for an earlier record that stands, one per kind (an end, a mark, a newer exit after the error, any other stop)
   const BRW = fs.readFileSync(path.join(REPO, BR_REL), 'utf8');
   ok(/'a mark that its program may still run on its machine'/.test(BRW) && /'an end on purpose'/.test(BRW) && /'a newer record of an exit after the vendor\\'s error'/.test(BRW) && BRW.split('(${standsAs(').length - 1 === 2,

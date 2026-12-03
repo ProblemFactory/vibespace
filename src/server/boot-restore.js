@@ -673,11 +673,13 @@ const poolStop = (m) => !!(m && m.endedBy && typeof m.endedBy === 'object' && m.
 // boot's dead socket, the pool's restart): its count and its start mark keep the one start at most once — a restart's record in its
 // place reads «restart» and starts it again. An end on purpose stands over it, as over a restart's
 const keepRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);
-// 主开发 r8294 (B-882d's rank, lane nl-mounts): …EXCEPT A NEWER EXIT AFTER THE VENDOR's ERROR over an OLDER MAY-RUN MARK — that exit was
-// written at the end of a run admitted over the mark, so the mark's doubt was settled when that run began; kept under it, the
-// conversation would read «may still run there» for good and its waiting delivery would never start it. A NEWER mark over an older
-// exit after the error stands (the mark's own doubt is the later fact); an end on purpose stands over it as before
-const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && newerStop(exit, mark));
+// 主开发 r8294 / r8304 (B-882d's rank, lane nl-mounts): …EXCEPT AN EXIT AFTER THE VENDOR's ERROR WHOSE RUN BEGAN AFTER THE MAY-RUN MARK
+// was written (the exit record's own start — its session's createdAt — over the mark's stop): that run was admitted over the mark, so
+// the mark's doubt was settled when it began; kept under it, the conversation would read «may still run there» for good and its waiting
+// delivery would never start it. A record a start of the hub keeps carries the time it was KEPT, which proves nothing of when its run
+// began: only the run's start counts, and WHERE IT CANNOT BE READ THERE IS NO EXCEPTION — the mark stands (never a start beside a
+// writer that may live). A mark over an exit whose run began before it stands; an end on purpose stands over it as before
+const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && msOf(exit.createdAt) > 0 && msOf(mark.stoppedAt) > 0 && msOf(exit.createdAt) > msOf(mark.stoppedAt));
 const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && poolStop(b) && newerStop(b, a)) && !mayRunSettled(a, b);
 /** the earlier record that stands over an exit after the vendor's error, named as what it is (the journal's words): an end on purpose,
  *  a may-run mark, a newer record of an exit after the error (the meeting's equal rank), or — any other — a newer record of its stop */
