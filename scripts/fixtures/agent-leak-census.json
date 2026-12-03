@@ -128,7 +128,7 @@
   },
   "shape": {
     "/api/agent/channels/": {
-      "n": 9,
+      "n": 10,
       "why": "no channel is connected in the world: every channels verb wants its conversation / account argument (conv, account, a 2-character search) before any reach is judged — the channels' per-conversation reach is not swept deeper (no connector)"
     },
     "/api/agent/design/": {

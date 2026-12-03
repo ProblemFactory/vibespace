@@ -758,6 +758,29 @@ class SettingsUI {
       });
       gone.appendChild(btn);
     });
+    // B-3774 (b) (主开发 r8076): the files AGENTS fetched for conversations that no longer exist — their own line, the person's own sweep
+    fetchJson('/api/channels/api/files/orphans').then((o) => {
+      if (!o || !(Number(o.files) > 0)) return;
+      const files = Number(o.files), bytes = Number(o.bytes);   // captured BEFORE the dialog: the door acts on exactly these
+      const ag = document.createElement('div');
+      ag.className = 'settings-row-fact';
+      ag.dataset.keptApiOrphans = '1';
+      ag.textContent = t('Files agents fetched for conversations that no longer exist: {n} files, {size}', { n: files, size: mb(bytes) }) + ' ';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'settings-link-btn';
+      btn.textContent = t('Remove…');
+      btn.addEventListener('click', async () => {
+        const yes = await showConfirmDialog({ title: t('Remove files'), message: t('Remove {n} files ({size}) that agents fetched for conversations that no longer exist? This cannot be undone.', { n: files, size: mb(bytes) }), confirmText: t('Delete'), danger: true });
+        if (!yes) return;
+        const r = await fetchJson('/api/channels/api/files/orphans/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files, bytes }) });
+        if (!r || r.error) { showToast(r && r.code === 'changed' ? t('What would be removed changed — look again') : t('Not removed: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return; }
+        showToast(t('Removed {n} files ({size})', { n: Number(r.files) || 0, size: mb(Number(r.bytes) || 0) }));
+        ag.textContent = '';
+      });
+      ag.appendChild(btn);
+      info.appendChild(ag);
+    });
   }
   _renderAttentionToday(info) {
     const line = document.createElement('div');

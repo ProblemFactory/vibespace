@@ -50,6 +50,7 @@
   "/api/agent/browser/takeover-request",
   "/api/agent/channels/api/creds",
   "/api/agent/channels/api/docs",
+  "/api/agent/channels/api/file",
   "/api/agent/channels/api/log",
   "/api/agent/channels/api/proposals/:id",
   "/api/agent/channels/attachment",
@@ -343,6 +344,7 @@
   "/api/chat-attachments/usage",
   "/api/data-folder",
   "/api/chat-attachments/orphans",
+  "/api/channels/api/files/orphans",
   "/api/sessions/stopped",
   "/api/sessions/resume-stopped/:batchId",
   "/api/upload/resume/status"

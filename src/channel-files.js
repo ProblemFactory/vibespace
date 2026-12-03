@@ -23,6 +23,7 @@ const FC = require('./fd-close.js');
 // the account's KIND is the caller's word (the adapter's own id), checked by its SHAPE only — a shared channel file spells no vendor
 // id (test-architecture §83); anything else is `acct`
 const kindOf = (k) => (/^[a-z][a-z0-9]{1,15}$/.test(String(k || '')) ? String(k) : 'acct');
+const API_KIND = 'api';   // B-3774 (b): the folder kind of the files agents fetch through an account's api door (`api-<account hash>`)
 const MIME_EXT = Object.freeze({
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/heic': 'heic',
   'application/pdf': 'pdf', 'text/plain': 'txt', 'text/csv': 'csv', 'text/html': 'html', 'application/json': 'json', 'application/zip': 'zip',
@@ -178,7 +179,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
       rec.at = Date.now();
       await writeSmall(L.record, rec);
       if (purged(account)) { await dropLate(L, account); return { gone: true }; }   // a purge landed meanwhile: what this made goes again
-      if (how === 'landed') tallyAdd(account, 1, bytes);
+      if (how === 'landed') tallyAdd(tallyKey(account, s.kind), 1, bytes);
       return { landed: true, file: L.file, bytes: how === 'already' ? (rec.kept && rec.kept.bytes) || bytes : bytes, record: rec, ...(how === 'already' ? { already: true } : {}) };
     } catch (e) {
       if (open) { try { await fh.close(); } catch (ce) { say(`${where}: its temp's close after a failure did not answer (${(ce && ce.code) || 'failed'})`); } }   // a failed close is said, never swallowed (the fd-close census)
@@ -199,7 +200,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
       const at = relAt(rec, L);
       let went = true;
       try { await fs.promises.unlink(at); } catch (e) { went = false; if (!e || e.code !== 'ENOENT') throw e; }
-      if (went) tallyAdd(s.account, -1, -(Number(rec.kept.bytes) || 0));
+      if (went) tallyAdd(tallyKey(s.account, s.kind), -1, -(Number(rec.kept.bytes) || 0));
       rec.kept = null;
     }
     rec.at = Date.now();
@@ -245,14 +246,18 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     await writeSmall(L.record, rec);
     if (purged(String(s.account))) { await dropLate(L, s.account); return 'stays:purged'; }
     try { await fs.promises.unlink(from); } catch (e) { if (!e || e.code !== 'ENOENT') say(`${where}: the old cache's name could not go after its move (${(e && e.code) || 'failed'}) — the file has both names`); }
-    if (fresh) tallyAdd(s.account, 1, st.size);
+    if (fresh) tallyAdd(tallyKey(s.account, s.kind), 1, st.size);
     return 'moved';
   }
   // THE TALLY (lane bl-vault's account card: «Attachments kept: N files · X GB») — per account, walked ONCE off the loop at its first
   // ask (the kept files' own sizes: lstat, never a record parsed), then kept current in this process by each landing, move and removal
   const tallies = new Map(), tallyStale = new Set();
+  // B-3774 (b) (主开发 r8076 (2)): a file an AGENT fetched through the api door lives in the account's `api-` folder: its own figure
+  // («fetched by agents»), never in the attachments' tally, never in the sum the person's limit judges, never trimmed
+  const isApiDir = (d) => path.basename(d).startsWith(`${API_KIND}-`);
+  const tallyKey = (account, kind) => (kindOf(kind) === API_KIND ? `${API_KIND}|${String(account)}` : String(account));
   const KEPT_NAME = /^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/;
-  async function walkKept(account) {
+  async function walkKept(account, { api = false } = {}) {
     const out = [];
     const walk = async (d, depth) => {
       let names = [];
@@ -272,18 +277,18 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
         out.push({ file: q, bytes: st.size });
       }
     };
-    for (const a of await accountDirs(account)) await walk(a, 0);   // account → c- → month → m- → its files
+    for (const a of await accountDirs(account)) if (isApiDir(a) === !!api) await walk(a, 0);   // account → c- → month → m- → its files (the agents' folder apart)
     return out;
   }
-  async function tallyOf(account) {
-    const k = String(account);
-    if (purged(k)) { tallies.delete(k); return { files: 0, bytes: 0 }; }
+  async function tallyOf(account, { api = false } = {}) {
+    const k = api ? tallyKey(account, API_KIND) : String(account);
+    if (purged(String(account))) { tallies.delete(k); return { files: 0, bytes: 0 }; }
     for (;;) {
       const v = tallies.get(k);
       if (v && !(v instanceof Promise)) return { files: v.files, bytes: v.bytes };
       if (v) { try { await v; } catch { /* the next turn walks again */ } continue; }
       tallyStale.delete(k);
-      const p = walkKept(k).then((list) => { if (tallyStale.delete(k)) { tallies.delete(k); return null; } const r = { files: list.length, bytes: list.reduce((s, x) => s + x.bytes, 0) }; tallies.set(k, r); return r; }, (e) => { tallies.delete(k); throw e; });
+      const p = walkKept(String(account), { api }).then((list) => { if (tallyStale.delete(k)) { tallies.delete(k); return null; } const r = { files: list.length, bytes: list.reduce((s, x) => s + x.bytes, 0) }; tallies.set(k, r); return r; }, (e) => { tallies.delete(k); throw e; });
       tallies.set(k, p);
       await p;
     }
@@ -346,8 +351,24 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     return names.filter((n) => n.endsWith(tail) && /^[a-z][a-z0-9]{0,15}-[0-9a-f]{12}$/.test(n)).map((n) => path.join(root, n));
   }
   /** An account purged: its tally goes (a re-added id counts again from its own walk). */
-  function forget(account) { tallies.delete(String(account)); tallyStale.add(String(account)); }   // a walk in flight never stores the purged account's numbers
-  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt, tallyOf, trimTo, forget };
+  /** B-3774 (b) (主开发 r8076 (1)): the files AGENTS fetched through an account's api door go WITH the account — whatever its retention
+   *  (its own `api-` folder only; the attachments' folders keep their own law). → { removed: true } | { removed: false, code } */
+  async function removeApi(account) {
+    const d = path.join(root, `${API_KIND}-${hex(account, 12)}`);
+    try { await fs.promises.rm(d, { recursive: true, force: true }); } catch (e) { return { removed: false, code: (e && e.code) || 'failed' }; }
+    for (const k of [tallyKey(account, API_KIND)]) { tallies.delete(k); tallyStale.add(k); }
+    return { removed: true };
+  }
+  /** B-3774 (b) (主开发 r8076): ONE conversation's files agents fetched on `account` — the PERSON's sweep of a conversation that no longer
+   *  exists (nothing else takes them). → { removed: true } | { removed: false, code } */
+  async function removeApiConv(account, conv) {
+    const d = path.join(root, `${API_KIND}-${hex(account, 12)}`, `c-${hex(ID(account, conv), 24)}`);
+    try { await fs.promises.rm(d, { recursive: true, force: true }); } catch (e) { return { removed: false, code: (e && e.code) || 'failed' }; }
+    const k = tallyKey(account, API_KIND); tallies.delete(k); tallyStale.add(k);
+    return { removed: true };
+  }
+  function forget(account) { for (const k of [String(account), tallyKey(account, API_KIND)]) { tallies.delete(k); tallyStale.add(k); } }   // a walk in flight never stores the purged account's numbers
+  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt, tallyOf, trimTo, forget, removeApi, removeApiConv };
 }
 
-module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY };
+module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY, API_KIND };
