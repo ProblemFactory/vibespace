@@ -1534,14 +1534,14 @@ if (CL) {
       return (await import(pathToFileURL(f).href)).SU;
     };
     const DOORED = Object.keys(SS.SETTINGS_SCHEMA).filter((p) => SS.SETTINGS_SCHEMA[p] && SS.SETTINGS_SCHEMA[p].door);
-    const WORDS = { diagnostics: 'Diagnostics report…', customize: 'Customize UI…' };
+    const WORDS = { diagnostics: 'Diagnostics report…', customize: 'Customize UI…', frontends: 'Paired frontends…' /* row B-3dc8 P2 U2a */ };
     const draw = async (S, p, { isMobile = false, openers = true } = {}) => {
       FETCH = async () => ({ ok: true, status: 200, json: async () => ({}) });
       const m = new SET.SettingsManager(); await m.load();
       const wins = new Map(), calls = [];
       let win = null, err = null, door = null, onLine = false;
       const app = { settings: m, isMobile, wm: { windows: wins, revealWindow() {}, createWindow: (o) => { win = { id: 'settings-1', type: o.type, content: DOC.createElement('div'), onClose: null }; wins.set(win.id, win); DOC.body.appendChild(win.content); return win; } } };
-      if (openers) { app._openDiagnostics = () => calls.push('diagnostics'); app._customize = { enter: () => calls.push('customize') }; }
+      if (openers) { app._openDiagnostics = () => calls.push('diagnostics'); app._customize = { enter: () => calls.push('customize') }; app._openFrontends = () => calls.push('frontends'); }
       let words = null, data = null;
       try {
         new S.SettingsUI(app).open({ search: String(SS.SETTINGS_SCHEMA[p].label) });

@@ -1344,6 +1344,42 @@ export default {
   "Remove password…": "パスワードを削除…",
   "Removed file": "ファイルを削除しました",
   "Rename": "名前変更",
+  "No request limit is set: it is refused until you set one.": "リクエスト上限が未設定です：設定するまで拒否されます。",   // row B-3dc8 P2 U2a: paired frontends
+  "At its limit until {time}": "{time} まで上限に達しています",   // row B-3dc8 P2 U2a: paired frontends
+  "{count} of {limit} requests this minute": "この1分間のリクエスト {count} / {limit}",   // row B-3dc8 P2 U2a: paired frontends
+  "Calls itself “{name}”": "自称「{name}」",   // row B-3dc8 P2 U2a: paired frontends
+  "A frontend with no name": "名前のないフロントエンド",   // row B-3dc8 P2 U2a: paired frontends
+  "Its browser stated {origin}": "そのブラウザが示したオリジン：{origin}",   // row B-3dc8 P2 U2a: paired frontends
+  "Not a web page: no origin": "Webページではありません：オリジンなし",   // row B-3dc8 P2 U2a: paired frontends
+  "Revoked {when}": "{when} に取り消し済み",   // row B-3dc8 P2 U2a: paired frontends
+  "Pinned {when}": "{when} に鍵を固定",   // row B-3dc8 P2 U2a: paired frontends
+  "Last seen {when}": "最終アクセス：{when}",   // row B-3dc8 P2 U2a: paired frontends
+  "Not seen yet": "まだアクセスなし",   // row B-3dc8 P2 U2a: paired frontends
+  "Done here, not yet saved: VibeSpace writes it again by itself.": "ここでは反映済み、まだ保存されていません：VibeSpace が自動で書き直します。",   // row B-3dc8 P2 U2a: paired frontends
+  "That did not go through.": "うまくいきませんでした。",   // row B-3dc8 P2 U2a: paired frontends
+  "Its name here": "ここでの名前",   // row B-3dc8 P2 U2a: paired frontends
+  "Requests a minute": "1分あたりのリクエスト数",   // row B-3dc8 P2 U2a: paired frontends
+  "Renamed.": "名前を変更しました。",   // row B-3dc8 P2 U2a: paired frontends
+  "Set the limit": "上限を設定",   // row B-3dc8 P2 U2a: paired frontends
+  "The limit is set.": "上限を設定しました。",   // row B-3dc8 P2 U2a: paired frontends
+  "Revoked: it can no longer read anything.": "取り消しました：もう何も読めません。",   // row B-3dc8 P2 U2a: paired frontends
+  "Forgotten.": "削除しました。",   // row B-3dc8 P2 U2a: paired frontends
+  "No word was made.": "ペアリングの単語は作られませんでした。",   // row B-3dc8 P2 U2a: paired frontends
+  "Type this word into your frontend within ten minutes. It works once.": "10分以内にこの単語をフロントエンドに入力してください。1回だけ使えます。",   // row B-3dc8 P2 U2a: paired frontends
+  "It ends at {time}.": "{time} に失効します。",   // row B-3dc8 P2 U2a: paired frontends
+  "This VibeSpace's address: {address}": "この VibeSpace のアドレス：{address}",   // row B-3dc8 P2 U2a: paired frontends
+  "No public address is set for this VibeSpace: the frontend uses the address you reach it at.": "この VibeSpace には公開アドレスが設定されていません：フロントエンドはあなたがアクセスしているアドレスを使います。",   // row B-3dc8 P2 U2a: paired frontends
+  "Then compare its key words with the ones the hub shows on its card page, and pin it there.": "次に、ハブのカードページに表示される鍵の単語と照合し、そこで固定してください。",   // row B-3dc8 P2 U2a: paired frontends
+  "Paired frontends": "ペアリング済みのフロントエンド",   // row B-3dc8 P2 U2a: paired frontends
+  "A paired frontend is an app, a command-line tool or a web page of your own on another address. It reads your For-you list after you pin its key on the hub's own card page.": "ペアリング済みのフロントエンドとは、別のアドレスにあるあなた自身のアプリ、コマンドラインツール、またはWebページです。ハブ自身のカードページでその鍵を固定すると、「あなた宛て」リストを読めるようになります。",   // row B-3dc8 P2 U2a: paired frontends
+  "Add a frontend": "フロントエンドを追加",   // row B-3dc8 P2 U2a: paired frontends
+  "The paired frontends could not be read: {why}": "ペアリング済みのフロントエンドを読み込めません：{why}",   // row B-3dc8 P2 U2a: paired frontends
+  "No frontend is paired.": "ペアリング済みのフロントエンドはありません。",   // row B-3dc8 P2 U2a: paired frontends
+  "Pairing is off: turn on «Paired frontends» in Settings to add one.": "ペアリングはオフです：追加するには設定で「ペアリング済みのフロントエンド」をオンにしてください。",   // row B-3dc8 P2 U2a: paired frontends
+  "Paired frontends…": "ペアリング済みのフロントエンド…",   // row B-3dc8 P2 U2a: paired frontends
+  "Paired frontends (an app or a page of your own on another address)": "ペアリング済みのフロントエンド（別のアドレスにあるあなた自身のアプリやページ）",   // row B-3dc8 P2 U2a: paired frontends
+  "ON: you may add a frontend of your own — an app, a command-line tool or a web page on another address — by a one-time word, and pin its key on the hub's own card page; a pinned frontend reads your For-you list. OFF (the default): no word is made and nothing can pair; a frontend already pinned keeps reading until you revoke it.": "オン：一度きりの単語で、別のアドレスにあるあなた自身のフロントエンド（アプリ、コマンドラインツール、Webページ）を追加し、ハブ自身のカードページでその鍵を固定できます。固定されたフロントエンドは「あなた宛て」リストを読めます。オフ（既定）：単語は作られず、ペアリングもできません。固定済みのフロントエンドは取り消すまで読み続けます。",   // row B-3dc8 P2 U2a: paired frontends
+  "your paired frontends": "ペアリング済みのフロントエンド",   // row B-3dc8 P2 U2a: paired frontends
   "Rename Session": "セッション名を変更",
   "Rename Task Group": "タスクグループ名を変更",
   "Rename…": "名前変更…",

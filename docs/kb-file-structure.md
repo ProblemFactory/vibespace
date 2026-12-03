@@ -726,6 +726,9 @@ scripts/test-one-card-vault.mjs — FAST: B-3dc8 U3, the vault's paste card — 
 scripts/test-one-card-vault-chrome.mjs — HEAVY: B-3dc8 U3 in a real browser — the paste card's marks as Chrome reads them, a save over the real routes (requests counted), a lock and its unlock, agent credentials refused
 src/card-address.js (PURE) — the one-card page's address /card.html#KIND/ID: one kind list, one pattern (the sign-in return reads it), cardUrlOf = the instance's own address (never one with a sign-in part) + the path ⇒ essay «THE ONE-CARD PAGE»
 src/frontend-key.js (PURE) — row B-3dc8 P2 U1: a paired frontend's one-time word, id mint, request line, header, SIGNED TEXT, key words, own Ed25519 verify, nonce memory, rate, name ⇒ essay «PAIRED FRONTENDS»
+src/server/frontends-store.js — ORCH row B-3dc8 P2 U2a: data/frontends.json, ONE writer (the store writer), the store-read law, the `frontends` mirror; the one-time word's hash in memory only ⇒ essay «PAIRED FRONTENDS»
+src/routes/frontends.js — ORCH row B-3dc8 P2 U2a: the owner's routes /api/frontends (list, word, rename, limit, revoke, forget) — the person's own page only (ownerPageWhy) ⇒ essay «PAIRED FRONTENDS»
+src/lib/frontends-dialog.js — row B-3dc8 P2 U2a: «Paired frontends…» (the Settings row frontends.pairing's door): the list, «Add a frontend» (the word, shown once) ⇒ essay «PAIRED FRONTENDS»
 src/ask-shown.js (PURE) — a For-you plain ask's card: askShownDigest (a press carries it back; 409 changed_since_shown), the page's kind (ask | door), the app's chips ⇒ essay «THE ONE-CARD PAGE»
 scripts/test-incident-recorder.mjs — fast: stackHead / frameOf, the recorder's two error entries, a full ring vs the 50 MB cap, symbolicate end to end on a real V8 TypeError (another build refused, a planted map ignored, a one-byte MUTANT refused), the parsed-flags census ⇒ src/lib/incident-stack.js
 scripts/test-account-identity.mjs (NEW, fast — B-87fd unit 2) — the step order, the conflict rule, the laws over 4000 pairs; each harness's folderIdentityOf, identityRecordOf on the decision road, no id in a row or push ⇒ kb-file-structure.md
@@ -19053,6 +19056,13 @@ A phone opens ONE card from a link and presses, without loading the app (the bun
 - **THE RATE:** a limit that is no whole number in [1, 600] refuses by name (`limit_unset`: no silent default). At the limit it refuses with `frontend_limit` and when it frees.
 - **THE NAME** as a frontend calls itself: control and direction characters folded, spaces run together, at most 40 code points.
 - **THE PUBLISHED VECTORS:** scripts/fixtures/frontend-key-vectors.json, the file a frontend runs its own code against; the protocol page is docs/frontend-protocol.md. Gate: scripts/test-frontend-key.mjs (fast).
+- **U2a — THE STORE AND ITS SURFACE** (no way in):
+  - data/frontends.json is built as connections-store is: ONE writer, memory authoritative, the store-read law (held ⇒ every act refused `store_unreadable` with the hold's own words; nothing written over the file), a server-owned mirror `frontends`.
+  - Rows are pinned or revoked only; a revoked row is kept 30 days (or «Forget»); at most 32 pinned. A page row carries the key words, never the key's bytes. lastSeen is to the minute, at the writer's pace (never durable).
+  - The ONE-TIME WORD (POST /api/frontends/word, behind the switch `frontends.pairing`, off by default): shown once by the answer, its hash in memory for ten minutes, at most 4 live. Nothing accepts a word until U2b's pair door.
+  - The owner's routes ask ownerPageWhy on every request, the list included; no press is minted (nothing starts a turn).
+  - The surface: the Settings row `frontends.pairing` carries the door «Paired frontends…» (SETTINGS_DOORS → the app's `_openFrontends`), a dialog drawn by ONE mount function (src/lib/frontends-dialog.js). THE PIN IS NOT ON THIS PAGE: it lands on the card page with U2b.
+  - Gates: scripts/test-frontends-store.mjs (fast); the pictures: scripts/test-frontends-chrome.mjs (heavy).
 - **WHAT CANNOT HOLD** (the second ten lines' line 9, word for word):
   - The key proves the frontend, never a person.
   - A stolen key reads as that frontend until it is revoked.

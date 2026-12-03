@@ -137,6 +137,7 @@ const NOT_HELD = {
 // step leaves it, so that door's words stand (classed so in ①b too)
 const OWN_DOOR = {
   connections_unread: 'row B-2565 U1 (lane bl-tests-chrome): the declared connections\' hold code — no route refuses with it: the owner\'s routes answer store_unreadable carrying the hold\'s own words (src/server/connections-store.js); no page of U1 draws a list of them',
+  frontends_unread: 'row B-3dc8 P2 U2a (lane bl-tests-chrome): the paired frontends\' hold code — no route refuses with it: the owner\'s routes answer store_unreadable carrying the hold\'s own words (src/server/frontends-store.js heldRefusal)',
   pod_update_unread: 'row B-079b U2 (lane card-door-in-chat): the pod update flag held — no route answers this code: the presses refuse with the pod update model\'s own store-unread (src/pod-update-model.js REFUSALS) and the read says none; the family\'s notice names the file by its plain name',
   peer_links_unread: 'row B-98ea lane B: the asking side\'s copies of its links (src/server/browser-peer-client.js) — the store\'s own hold words its refusal (hold.words: read again by itself, nothing written over, an add or a removal waits)',
   not_written: 'row B-98ea lane A (r7319): End link whose write did not land — its own sentence (ended in this VibeSpace, the file written with the next change; End it again after a restart first) (src/routes/peer-link.js)',
@@ -183,6 +184,7 @@ const LEFT_ALONE = [
   ['own', 'row B-f37d C1b / C3: an account\'s cold archive whose read failed — a keyed door refuses it 503 by its own words (C3\'s code table), an agent the same through chanAnswer; no list is held', ['archive-unreadable']],
   ['own', 'B-e0c3 (主开发 r8402 (2)): an upload\'s start that could not read its destination — the page words it by its code (the folder, the errno\'s code), never a held list', ['upload_dest_unread']],
   ['own', 'row B-2565 U1: the declared connections — the owner\'s routes answer store_unreadable with the hold\'s own words, never a generic list sentence', ['connections_unread']],
+  ['own', 'row B-3dc8 P2 U2a: the paired frontends — the owner\'s routes answer store_unreadable with the hold\'s own words, never a generic list sentence', ['frontends_unread']],
   ['not', 'B-4373 unit A: a member-bound pool\'s pick basis (account-pool-auto decideBoundStart — a window whose stated reset passed with no reading since); a state word, never a held list', ['lifted-unread']],
   ['own', 'row B-98ea lane B: the asking side\'s copies of its links (src/server/browser-peer-client.js) — the store\'s own hold words its refusal (hold.words)', ['peer_links_unread']],
   ['own', 'row B-98ea unit (3) (lane lg-vault-file, 主开发 r8543): a linked asker\'s page tree whose driver reply is of a shape the owning side\'s function does not know (src/browser-peer-verbs.js peerReply) — the asking side words the code in its own CODE_WORDS (src/peer-link.js, zh / ja); no store, no list hold', ['tree_unreadable']],

@@ -925,6 +925,13 @@ const SETTINGS_SCHEMA = {
     description: t('ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in. OFF (the default): nothing can be declared, changed or removed.'),
     category: t('Integration'), liveApply: true,
   },
+  'frontends.pairing': {   // row B-3dc8 P2 U2a (lane bl-tests-chrome, 主开发 r8764): the switch of the frontends' pairing, and the door to their list
+    type: 'boolean', default: false,
+    label: t('Paired frontends (an app or a page of your own on another address)'),
+    description: t('ON: you may add a frontend of your own — an app, a command-line tool or a web page on another address — by a one-time word, and pin its key on the hub\'s own card page; a pinned frontend reads your For-you list. OFF (the default): no word is made and nothing can pair; a frontend already pinned keeps reading until you revoke it.'),
+    door: 'frontends',   // settings-ui.js SETTINGS_DOORS: «Paired frontends…» on the row's own line
+    category: t('Integration'), liveApply: true,
+  },
   'agents.contextInjection': {
     type: 'boolean', default: true,
     label: t('Inject Task Group context'),

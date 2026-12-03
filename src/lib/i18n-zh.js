@@ -1345,6 +1345,42 @@ export default {
   "Remove password…": "移除密码…",
   "Removed file": "已删除文件",
   "Rename": "重命名",
+  "No request limit is set: it is refused until you set one.": "未设请求上限：设好之前它的请求一律被拒。",   // row B-3dc8 P2 U2a: paired frontends
+  "At its limit until {time}": "已达上限，{time} 恢复",   // row B-3dc8 P2 U2a: paired frontends
+  "{count} of {limit} requests this minute": "本分钟 {count} / {limit} 次请求",   // row B-3dc8 P2 U2a: paired frontends
+  "Calls itself “{name}”": "自称“{name}”",   // row B-3dc8 P2 U2a: paired frontends
+  "A frontend with no name": "未提供名称的前端",   // row B-3dc8 P2 U2a: paired frontends
+  "Its browser stated {origin}": "其浏览器声明的来源：{origin}",   // row B-3dc8 P2 U2a: paired frontends
+  "Not a web page: no origin": "不是网页：没有来源",   // row B-3dc8 P2 U2a: paired frontends
+  "Revoked {when}": "已于 {when} 撤销",   // row B-3dc8 P2 U2a: paired frontends
+  "Pinned {when}": "已于 {when} 固定密钥",   // row B-3dc8 P2 U2a: paired frontends
+  "Last seen {when}": "最近一次访问：{when}",   // row B-3dc8 P2 U2a: paired frontends
+  "Not seen yet": "尚未访问",   // row B-3dc8 P2 U2a: paired frontends
+  "Done here, not yet saved: VibeSpace writes it again by itself.": "已在此生效，尚未保存：VibeSpace 会自行重写。",   // row B-3dc8 P2 U2a: paired frontends
+  "That did not go through.": "没有成功。",   // row B-3dc8 P2 U2a: paired frontends
+  "Its name here": "它在这里的名称",   // row B-3dc8 P2 U2a: paired frontends
+  "Requests a minute": "每分钟请求数",   // row B-3dc8 P2 U2a: paired frontends
+  "Renamed.": "已重命名。",   // row B-3dc8 P2 U2a: paired frontends
+  "Set the limit": "设置上限",   // row B-3dc8 P2 U2a: paired frontends
+  "The limit is set.": "上限已设置。",   // row B-3dc8 P2 U2a: paired frontends
+  "Revoked: it can no longer read anything.": "已撤销：它再也读不到任何内容。",   // row B-3dc8 P2 U2a: paired frontends
+  "Forgotten.": "已忘记。",   // row B-3dc8 P2 U2a: paired frontends
+  "No word was made.": "没有生成配对词。",   // row B-3dc8 P2 U2a: paired frontends
+  "Type this word into your frontend within ten minutes. It works once.": "请在十分钟内把这个词输入你的前端。它只能用一次。",   // row B-3dc8 P2 U2a: paired frontends
+  "It ends at {time}.": "它在 {time} 失效。",   // row B-3dc8 P2 U2a: paired frontends
+  "This VibeSpace's address: {address}": "这个 VibeSpace 的地址：{address}",   // row B-3dc8 P2 U2a: paired frontends
+  "No public address is set for this VibeSpace: the frontend uses the address you reach it at.": "这个 VibeSpace 没有设置公开地址：前端使用你访问它时的地址。",   // row B-3dc8 P2 U2a: paired frontends
+  "Then compare its key words with the ones the hub shows on its card page, and pin it there.": "然后在中心的卡片页上核对它的密钥词，并在那里固定。",   // row B-3dc8 P2 U2a: paired frontends
+  "Paired frontends": "已配对的前端",   // row B-3dc8 P2 U2a: paired frontends
+  "A paired frontend is an app, a command-line tool or a web page of your own on another address. It reads your For-you list after you pin its key on the hub's own card page.": "已配对的前端是你自己在另一个地址上的应用、命令行工具或网页。你在中心自己的卡片页上固定它的密钥之后，它就能读取你的“待你处理”列表。",   // row B-3dc8 P2 U2a: paired frontends
+  "Add a frontend": "添加前端",   // row B-3dc8 P2 U2a: paired frontends
+  "The paired frontends could not be read: {why}": "无法读取已配对的前端：{why}",   // row B-3dc8 P2 U2a: paired frontends
+  "No frontend is paired.": "还没有配对的前端。",   // row B-3dc8 P2 U2a: paired frontends
+  "Pairing is off: turn on «Paired frontends» in Settings to add one.": "配对已关闭：请在设置中打开“已配对的前端”后再添加。",   // row B-3dc8 P2 U2a: paired frontends
+  "Paired frontends…": "已配对的前端…",   // row B-3dc8 P2 U2a: paired frontends
+  "Paired frontends (an app or a page of your own on another address)": "已配对的前端（你自己在另一个地址上的应用或网页）",   // row B-3dc8 P2 U2a: paired frontends
+  "ON: you may add a frontend of your own — an app, a command-line tool or a web page on another address — by a one-time word, and pin its key on the hub's own card page; a pinned frontend reads your For-you list. OFF (the default): no word is made and nothing can pair; a frontend already pinned keeps reading until you revoke it.": "开：你可以用一次性配对词添加你自己的前端——另一个地址上的应用、命令行工具或网页——并在中心自己的卡片页上固定它的密钥；已固定的前端可以读取你的“待你处理”列表。关（默认）：不生成配对词，也无法配对；已固定的前端在你撤销之前仍可读取。",   // row B-3dc8 P2 U2a: paired frontends
+  "your paired frontends": "你已配对的前端",   // row B-3dc8 P2 U2a: paired frontends
   "Rename Session": "重命名会话",
   "Rename Task Group": "重命名任务组",
   "Rename…": "重命名…",
