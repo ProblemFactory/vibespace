@@ -3025,13 +3025,19 @@ class JobManager {
     // B-e212's SECOND ROAD (主开发 r8131 (l)): what a process that HEARD this clear's SIGTERM starts is its own work in the grace — never
     // signalled before the deadline, where the kill meets it with the rest. Judged by the shipped twin's sparedOf over this clear's OWN
     // listing (PI.clearPoll: each new pid read ONCE, its parent from the same stat read) and the SIGTERMs of this clear that LANDED
-    const landedK = new Set(), sparedK = new Set(), spared = new Map(), known = new Map(), keyOf = (id) => `${id.pid}:${id.starttime}`;
+    const landedK = new Set(), sparedK = new Set(), spared = new Map(), known = new Map(), seenK = new Set(), keyOf = (id) => `${id.pid}:${id.starttime}`;
+    const alive = (id) => PI.aliveIdentity(id) === true;
     const heard = (k) => landedK.has(k) || sparedK.has(k);
     const term = (ids) => { const hubs = this._hubTest(ownW); for (const id of ids) if (id && !sent.has(id.pid) && !hubs(id.pid) && PI.aliveIdentity(id) === true && !sparedK.has(keyOf(id))) { sent.set(id.pid, id); const r = PI.signalIdentity(id, 'SIGTERM'); if (r && r.ok) landedK.add(keyOf(id)); } };   // B-2c5c: never the hub's
-    const spare = (ids, lst) => { for (const id of ids) if (lst.spare.has(id.pid) && !sent.has(id.pid)) { sparedK.add(keyOf(id)); spared.set(id.pid, id); } };
+    // 主开发 r8458 MUST 1: a row is spared only when it FIRST APPEARS in a later listing under one that heard — never one an earlier
+    // listing (the first is taken before any signal) already held: a child K had before the clear hears the soft signal with it.
+    // (b) the hub's own test stands where the spare is used. A number reused inside one clear keeps the identity first read for it
+    // (`known`, never read again): it hears no soft signal of ours, and the deadline's kill (the scope's, the group's) still meets it
+    const spare = (ids, lst) => { const hubs = this._hubTest(ownW); for (const id of ids) if (lst.spare.has(id.pid) && !sent.has(id.pid) && !seenK.has(keyOf(id)) && !hubs(id.pid)) { sparedK.add(keyOf(id)); spared.set(id.pid, id); } };
     // the group road's walk: ITS rows are the listing (each row's start and parent read once, in the walk); a parent no row of it is no parent
-    const walkPoll = (rows) => PI.clearPoll(rows.map((id) => id.pid), { known: new Map(rows.map((id) => [id.pid, { id, ppid: Number(id.ppid) || 0 }])), readStat: () => null, bootId: PI.bootIdOf(), heard });
-    const poll = (ps) => { const lst = PI.clearPoll(ps, { known, bootId: PI.bootIdOf(), heard }); spare(lst.ids, lst); term(lst.ids); };   // one poll: spared first, the rest hear SIGTERM
+    const walkPoll = (rows) => PI.clearPoll(rows.map((id) => id.pid), { known: new Map(rows.map((id) => [id.pid, { id, ppid: Number(id.ppid) || 0 }])), readStat: () => null, heard });
+    let firstListed = false;   // the scope road's first listing (or the record, on the blind path) spares nothing
+    const poll = (ps) => { const lst = PI.clearPoll(ps, { known, readStat: (p) => PI.statRest(p), bootId: PI.bootIdOf(), heard }); if (firstListed) spare(lst.ids, lst); for (const id of lst.ids) seenK.add(keyOf(id)); firstListed = true; term(lst.ids); };   // one poll: what first appears under one that heard is spared, the rest hear SIGTERM
     let n = 0, force = false, blind = false, seen = null;
     const sparedEnd = new Set();   // B-e212's second road: of the spared, what the deadline's kill met
     if (scope && scope.dir) {
@@ -3039,7 +3045,7 @@ class JobManager {
       // a kept scope's processes too), the read retried through the grace, what it then lists SIGTERMed as it appears
       const ownOf = (ps) => { const hubs = this._hubTest(ownW); return ps && ps.filter((x) => !hubs(x)); };   // B-2c5c: what the hub runs inside the scope is not the run's (small 4: one memo a pass)
       let pids = ownOf(await this._scopeProcs(scope));
-      if (pids) poll(pids); else { blind = true; term(recorded); }
+      if (pids) poll(pids); else { blind = true; for (const id of recorded) seenK.add(keyOf(id)); term(recorded); }
       n = Math.max(pids ? pids.length : 0, sent.size + spared.size);
       while ((pids === null || pids.length) && now() < until) {
         await pause(50);
@@ -3067,8 +3073,9 @@ class JobManager {
         if (found.ended) seen = { scanned: 0, total: 0, ...(seen || {}), cut: true, ended: found.ended };   // B-d8f4 (9): an ended walk proves nothing — said as a cut
         return found;
       };
-      term(recorded);
-      { const found = await scan(); spare(found, walkPoll(found)); term(found); }   // B-e212's second road: judged by the walk's OWN rows (each its start and parent, read once)
+      // 主开发 r8458 MUST 1: THE FIRST LISTING BEFORE ANY SIGNAL, as the wrapper's own table; then the soft signal to the recorded and the
+      // found together. Nothing of this listing is ever spared
+      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); term(recorded); term(found); }
       // round 10: the first walk's answer is known NOW — a cut one stamped at once (the start that asked answers its refusal in
       // its own tick, never «ok»), a finished one lifts an older stamp; the clear's end keeps it (said with what it then knew)
       if (seen && seen.cut && seen.ended) l.cut = { at: now(), why: `${require('./server/marked-walk.js').endedWords(seen.ended)}${sent.size ? `; ${sent.size} found and stopped` : ''}` };   // B-d8f4 (9)
@@ -3078,18 +3085,13 @@ class JobManager {
       while (live.length && now() < until) { await pause(50); live = live.filter((id) => PI.aliveIdentity(id) === true); }
       // round 9: the second walk only after a grace something lived through — nothing signalled, nothing could fork since: the
       // first walk's answer stands (never two walks back to back on the event loop)
-      const hubsL = this._hubTest(ownW), all2 = sent.size ? await scan() : [], late = all2.filter((id) => !sent.has(id.pid) && !spared.has(id.pid) && !hubsL(id.pid)); // forked during the grace: by force with the rest — B-2c5c r1 (S2): never the hub's
-      // B-e212's second road: a late row listed (in THIS walk) under what heard or was spared is spared too — it waits for the deadline,
-      // then the kill with the rest
+      const hubsL = this._hubTest(ownW), all2 = sent.size ? await scan() : [], late = all2.filter((id) => !sent.has(id.pid) && !hubsL(id.pid)); // forked during the grace: by force with the rest — B-2c5c r1 (S2): never the hub's
+      // B-e212's second road (主开发 r8458 MUST 2: NOTHING ESCAPES THE DEADLINE). This walk runs once every process that heard has ended,
+      // or at the deadline — as on the release. Nothing was spared before it (MUST 1), and a row first listed here can be spared only
+      // under one that heard and STILL STANDS, which is only at the deadline: so this walk IS the listing taken at the deadline. The
+      // spared are counted (the spared's own work, left to the grace's close) and meet the hard end now, with the rest of this listing
       if (late.length) spare(late, walkPoll(all2));
-      const lateOther = late.filter((id) => !spared.has(id.pid));
-      for (const id of lateOther) sent.set(id.pid, id);
-      { let sp = [...spared.values()].filter((id) => PI.aliveIdentity(id) === true); while (sp.length && now() < until) { await pause(50); sp = sp.filter((id) => PI.aliveIdentity(id) === true); } for (const id of sp) sparedEnd.add(keyOf(id)); live.push(...sp);
-        // THE DEADLINE's LAST LOOK (nothing escapes the hard end by being spared): what the spared forked while they waited — after the
-        // late walk — is met by the same kill; one more walk, only when something was spared, its own rows judged by the same rule
-        if (spared.size) { const all3 = await scan(), last = all3.filter((id) => !sent.has(id.pid) && !spared.has(id.pid) && !hubsL(id.pid) && !live.some((x) => x.pid === id.pid) && PI.aliveIdentity(id) === true); if (last.length) { spare(last, walkPoll(all3)); for (const id of last) { if (spared.has(id.pid)) sparedEnd.add(keyOf(id)); else sent.set(id.pid, id); } live.push(...last); } }
-      }
-      live.push(...lateOther.filter((id) => PI.aliveIdentity(id) === true));
+      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id)) { if (spared.has(id.pid)) sparedEnd.add(keyOf(id)); live.push(id); } }
       n = sent.size + spared.size;
       if (live.length) { force = true; for (const id of live) PI.signalIdentity(id, 'SIGKILL'); }
     }
@@ -3117,9 +3119,11 @@ class JobManager {
       return;
     }
     l.cleared = now();
-    if (spared.size) { l.spared = spared.size; if (sparedEnd.size) l.sparedEnded = sparedEnd.size; else delete l.sparedEnded; }   // B-e212's second road: said as the wrapper's drain says it
+    // B-e212's second road, (c): ONE number for the card and the journal line — never more than the run left (the record's own rule)
+    const spN = Math.min(spared.size, Number.isInteger(l.n) && l.n > 0 ? l.n : spared.size), spEndN = Math.min(sparedEnd.size, spN);
+    if (spN) { l.spared = spN; if (spEndN) l.sparedEnded = spEndN; else delete l.sparedEnded; }
     const how = !force ? '' : blind && !sent.size ? ` — by force: its scope ${this._listWords(scope, `${grace / 1000} s`)}, so no SIGTERM could reach it` : blind ? ` — by force, ${grace / 1000} s after its SIGTERM (sent to what it recorded: its scope did not answer a read)` : ` — by force, ${grace / 1000} s after its SIGTERM`;
-    const sparedWords = spared.size ? ` (${spared.size} left to finish within the grace${sparedEnd.size ? `; ${sparedEnd.size} ended at the grace's close` : ''})` : '';
+    const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';
     const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`;
     this.d.log(`[jobs] ${job.id} ${what}`);
     this._touch(job, { what });

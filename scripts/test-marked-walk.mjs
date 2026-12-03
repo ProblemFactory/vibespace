@@ -3,12 +3,12 @@
 // It reads every process's environment (each read takes that process's memory lock: one in uninterruptible sleep would hold the hub),
 // so src/jobs.js — the forced end (_killTree), the service clear's kept walk (_clearKeptOnce), the doubt's stop (_stopDoubt) — hands it
 // to src/server/marked-walk.js: ONE child through the starter running proc-identity's membersOf ITSELF, ended at a deadline, handing back
-// pids and start times only. Legs, each law with its RED where a copy can bite:
+// pids, start times and parents only (主开发 r8131 (l): the parent read in the same stat read). Legs, each law with its RED where a copy can bite:
 //   §1 no walk on the hub's thread, on all three roads (a counting stub of membersOf in THIS process: 0) — RED: the forced end's old call;
 //   §2 the press answers at once: the forced end returns while its walk is still out; the mark's kill lands when the walk answers;
 //   §3 an ENDED walk is said (its deadline), nothing from it signalled, the stop goes on — RED: the words cut;
-//   §4 the REAL child on a placed /proc answers what membersOf answers on it (the same function), and its one line carries pids and start
-//      times only — a planted environment value never in it.
+//   §4 the REAL child on a placed /proc answers what membersOf answers on it (the same function), and its one line carries pids, start
+//      times and parents only (主开发 r8131 (l)) — a planted environment value never in it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -105,7 +105,7 @@ try {
     okP(!/was ended at its/.test(er.said), 'RED: the words cut — an ended walk leaves «may be left» unsaid', er);
   }
 
-  console.log('§4 the REAL child: what membersOf answers, as pids and start times only');
+  console.log('§4 the REAL child: what membersOf answers, as pids, start times and parents only (主开发 r8131 (l))');
   {
     const root = path.join(T, 'proc'); fs.mkdirSync(path.join(root, 'sys/kernel/random'), { recursive: true }); fs.writeFileSync(path.join(root, 'sys/kernel/random/boot_id'), 'placed-boot\n');
     const MARK = 'VIBESPACE_JOB_RUN=jb-9a1cpl:1700000000000', SECRETISH = ['planted', 'environ', 'value', String(process.pid)].join('-');
@@ -118,7 +118,7 @@ try {
     const same = JSON.stringify(w.rows.map((r) => [r.pid, r.starttime])) === JSON.stringify(mine.map((r) => [Number(r.pid), Number(r.starttime)]));
     okP(!w.ended && same && w.rows.length === 1 && w.rows[0].pid === 7001, 'the child answers what membersOf answers on the same placed /proc (the same function: the D-state one never read, one started before the bound never its)', { child: w.rows, here: mine.map((r) => [Number(r.pid), Number(r.starttime)]), ended: w.ended });
     const parsed = (() => { try { return JSON.parse(line.trim()); } catch { return null; } })();
-    okP(!!parsed && !line.includes(SECRETISH) && parsed.rows.every((x) => Array.isArray(x) && x.length === 2 && x.every(Number.isFinite)), 'its one line carries pids and start times ONLY — the planted environment value is nowhere in it', { line: line.trim().slice(0, 200) });
+    okP(!!parsed && !line.includes(SECRETISH) && parsed.rows.every((x) => Array.isArray(x) && x.length === 3 && x.every(Number.isFinite)), 'its one line carries pids, start times and parents ONLY — three numbers a row (主开发 r8131 (l): the parent read in the same stat read); the planted environment value is nowhere in it', { line: line.trim().slice(0, 200) });
   }
   console.log('§5 the kill law across the hand-over: the REAL identity signal refuses a pid reused while the walk ran');
   {

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * THE MARKED WALK's CHILD (src/server/marked-walk.js starts it through the starter — never the hub's process): src/proc-identity.js
- * membersOf HERE, its rows handed back as PIDS AND START TIMES only — one JSON line on stdout, and it ends. argv: <mark> <since>
+ * membersOf HERE, its rows handed back as PIDS, START TIMES AND PARENTS only (numbers: 主开发 r8131 (l)) — one JSON line on stdout, and it ends. argv: <mark> <since>
  * <pgid> <first pids, comma-separated> [<a suite's stand-in /proc root>]. It throws when it is not its own process.
  */
 if (require.main !== module) throw new Error('src/server/marked-walk-child.js runs only as its own process (src/server/marked-walk.js starts it through the starter)');

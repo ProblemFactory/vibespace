@@ -50,6 +50,7 @@
 // Load: none — no process is started; scratch dataDirs under os.tmpdir(), removed at the end.
 import './scratch.mjs';
 import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -365,6 +366,64 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       ok(!!reRead && reRead.reads2 === 3, 'RED (a poll that reads every pid again): K is read a second time — (iii) bites', reRead);
       ok(!!release && !release.c, 'RED (the release\'s decision): C, born of what heard the clear, is not spared — told to end at once (the law above bites)', release);
     } finally { try { fs.rmSync(dirP, { recursive: true, force: true }); } catch { } }
+  }
+  // 主开发 r8458 (a): THE ENGINE's CLEAR ITSELF, driven FAST through its seams — both roads; made-up numbers (2^22 and above, never a
+  // process: every signal and every read is the stub's); each law with its red copy of the engine
+  {
+    const NPc = 2 ** 22 + 6000, [Kc, Dc, Cc, Ec, Wc] = [1, 2, 3, 4, 9].map((k) => NPc + k), name = (p) => ({ [Kc]: 'K', [Dc]: 'D', [Cc]: 'C', [Ec]: 'E' })[p] || String(p);
+    const PIc = require('../src/proc-identity.js'), MCc = mutantCopies('e212l-clear', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+    const drive = async (JM, road, { listings, deaf = [] }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-e212l-clear-')), live = new Set(), sigs = [], said = [], tbl = {}, plan = [...listings];
+      for (const l of listings) if (l) for (const [p, pp] of l) { live.add(p); tbl[p] = [pp, 900 + (p % 100)]; }
+      const saved = { a: PIc.aliveIdentity, s: PIc.signalIdentity, r: PIc.statRest };
+      PIc.aliveIdentity = (id) => live.has(Number(id.pid));
+      PIc.signalIdentity = (id, sig) => { sigs.push(`${name(Number(id.pid))} ${sig}`); if (sig === 'SIGKILL' || !deaf.includes(Number(id.pid))) live.delete(Number(id.pid)); return { ok: true }; };
+      PIc.statRest = (pid) => { const x = tbl[pid]; if (!x) return null; const r = Array(22).fill('0'); r[0] = 'S'; r[1] = String(x[0]); r[19] = String(x[1]); return r; };
+      const next = () => (plan.length > 1 ? plan.shift() : plan[0]);
+      try {
+        const E = new JM({ dataDir: dir, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { } });
+        const job = { id: `jb-e212l-${road}`, kind: 'service', runs: [] }, run = { startedAt: 1, endedAt: 2 };
+        job.runs.push(run);
+        Object.assign(E, {
+          _graceMs: () => 120, _runWrapper: () => null, _hubTest: () => () => false, _touch: (j, ev) => { if (ev && ev.what) said.push(ev.what); },
+          _runScope: () => (road === 'scope' ? { dir } : null), _scopeEmpty: async () => true,
+          _scopeProcs: async () => { const l = next(); return l === null ? null : l.map(([p]) => p).filter((p) => live.has(p)); },
+          _killScope: async () => { for (const p of [...live]) { sigs.push(`${name(p)} SCOPE-KILL`); live.delete(p); } return 'killed'; },
+          _ctlJson: (j, r, f) => (f === 'pid.json' ? { pid: Wc, starttime: 1, bootId: PIc.bootIdOf() } : null),
+          _walkMarked: async () => { const rows = (next() || []).filter(([p]) => live.has(p)).map(([p, pp]) => ({ pid: p, starttime: tbl[p][1], bootId: PIc.bootIdOf(), ppid: pp })); rows.scan = { scanned: rows.length, total: rows.length, unreadable: 0, others: 0, ending: 0, cut: false }; return rows; },
+        });
+        const l = { kept: true, n: 1, pids: [[Kc, tbl[Kc][1]]], boot: PIc.bootIdOf() };
+        await E._clearKeptOnce(job, run, l);
+        return { sigs, said: said.join(' | '), spared: l.spared || 0, sparedEnded: l.sparedEnded || 0 };
+      } finally { Object.assign(PIc, { aliveIdentity: saved.a, signalIdentity: saved.s, statRest: saved.r }); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } }
+    };
+    const has = (r, x) => r.sigs.includes(x);
+    // the group road — G1: D, K's child BEFORE the clear, is in the first listing (taken before any signal): it hears the soft signal
+    const G1 = { listings: [[[Kc, Wc], [Dc, Kc]], [[Cc, 1]]] };
+    // G2: K is deaf to the soft signal; at the deadline the late walk lists C under K (still standing) and E under C — the spared, met by
+    // the hard end now with K
+    const G2 = { listings: [[[Kc, Wc]], [[Kc, Wc], [Cc, Kc], [Ec, Cc]]], deaf: [Kc] };
+    const g1 = await drive(JobManager, 'group', G1), g2 = await drive(JobManager, 'group', G2);
+    ok(has(g1, 'K SIGTERM') && has(g1, 'D SIGTERM') && has(g1, 'C SIGKILL'), 'r8458 MUST 1 (the group road): the first listing is taken BEFORE any signal — D, a child K had before the clear, hears the soft signal with K; C, first seen in the late walk with no parent in it, meets the hard end (as the release)', g1.sigs);
+    ok(!has(g2, 'C SIGTERM') && !has(g2, 'E SIGTERM') && has(g2, 'C SIGKILL') && has(g2, 'E SIGKILL') && has(g2, 'K SIGKILL') && g2.spared === 1 && /\(1 left to finish within the grace; 1 ended at the grace's close\)/.test(g2.said), 'r8458 MUST 2 (the group road): C and E, first listed in the late walk (at the deadline, K still standing) under one that heard, are spared — never a soft signal — and meet the hard end from THAT listing; the card\'s count and the journal line say the same number (c)', g2);
+    const OLD_FIRST = MCc.load('src/jobs.js', anchored(JSRC, "      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); term(recorded); term(found); }\n", "      term(recorded);\n      { const found = await scan(); spare(found, walkPoll(found)); term(found); }   /* RED: the first listing after the soft signal */\n", 'r8458 red: the first listing after the signal')).JobManager;
+    const NO_SPARE = MCc.load('src/jobs.js', anchored(JSRC, '      if (late.length) spare(late, walkPoll(all2));\n', '', 'r8458 red: the late walk without its spare')).JobManager;
+    const ESCAPE = MCc.load('src/jobs.js', anchored(JSRC, '      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id)) { if (spared.has(id.pid)) sparedEnd.add(keyOf(id)); live.push(id); } }\n', '      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id) && !spared.has(id.pid)) live.push(id); }   /* RED: the hard end not aimed at the spared */\n', 'r8458 red: the spared outlive the clear')).JobManager;
+    const r1 = await drive(OLD_FIRST, 'group', G1), r2 = await drive(NO_SPARE, 'group', G2), r3 = await drive(ESCAPE, 'group', G2);
+    ok(!has(r1, 'D SIGTERM'), 'RED (the first listing after the soft signal, the round\'s 04b431490): D, a child K had before the clear, is «spared» — never told to end (MUST 1 bites)', r1.sigs);
+    ok(!/left to finish within the grace/.test(r2.said) && r2.spared === 0, 'RED (the late walk without its spare — the call deleted): no spare is said or recorded (the fast leg bites where the round found nothing would)', r2);
+    ok(!has(r3, 'C SIGKILL') && !has(r3, 'E SIGKILL'), 'RED (the hard end not aimed at the spared): C and E outlive the clear (MUST 2 bites)', r3.sigs);
+    // the scope road — S1: K deaf; D (before the clear) in the first poll hears the soft signal; C, first in a later poll under K, is
+    // spared until the scope's kill. S2, the BLIND path: the first poll unread, the record SIGTERMed blind; the first poll that reads is
+    // the first listing — D hears the soft signal there, never spared
+    const S1 = { listings: [[[Kc, Wc], [Dc, Kc]], [[Kc, Wc], [Dc, Kc], [Cc, Kc]]], deaf: [Kc] };
+    const S2 = { listings: [null, [[Kc, Wc], [Dc, Kc]], [[Kc, Wc], [Dc, Kc], [Cc, Kc]]], deaf: [Kc] };
+    const s1 = await drive(JobManager, 'scope', S1), s2 = await drive(JobManager, 'scope', S2);
+    ok(has(s1, 'D SIGTERM') && !has(s1, 'C SIGTERM') && has(s1, 'C SCOPE-KILL') && s1.spared === 1, 'the scope road: D (in the first poll) hears the soft signal; C, first listed later under K whose SIGTERM landed, is spared — met by the scope\'s kill at the deadline', s1);
+    ok(has(s2, 'K SIGTERM') && has(s2, 'D SIGTERM') && !has(s2, 'C SIGTERM') && has(s2, 'C SCOPE-KILL'), 'r8458 MUST 1 (the scope road\'s blind path): the record SIGTERMed blind; the first poll that reads is the first listing — D hears the soft signal there, never spared; C, first listed later, is', s2.sigs);
+    const BLIND_SPARES = MCc.load('src/jobs.js', anchored(JSRC, 'if (firstListed) spare(lst.ids, lst);', 'spare(lst.ids, lst);', 'r8458 red: the first readable poll spares')).JobManager;
+    const r4 = await drive(BLIND_SPARES, 'scope', S2);
+    ok(!has(r4, 'D SIGTERM'), 'RED (the first readable poll spares, on the blind path): D, there before the clear, is never told to end (MUST 1 bites)', r4.sigs);
   }
   for (const lang of ['zh', 'ja']) { const src = read(`src/lib/i18n-${lang}.js`), miss = ['{n} left to finish within the grace', '{n} ended at the grace\'s close', 'its stop left alone 1 process it could not judge — it may still be running', 'its stop left alone {n} processes it could not judge — they may still be running'].filter((k) => !src.includes(JSON.stringify(k) + ':')); ok(!miss.length, `B-e212: the card's new words have their ${lang} rows`, miss); }
 }

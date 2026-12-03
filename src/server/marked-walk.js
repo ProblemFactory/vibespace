@@ -6,7 +6,7 @@
  * threadpool (an async read there parks one of its few threads for good): ONE CHILD through THE STARTER (src/server/child-starter.js,
  * called), which runs src/proc-identity.js membersOf ITSELF — the same function, so the same laws: the cut said and never counted, the
  * newest pid first, a D-state process never read. It is ENDED at a deadline; a walk that was ended, or that the starter could not
- * answer, is said by the caller and the stop goes on with what was found. It hands back PIDS AND START TIMES ONLY — never an
+ * answer, is said by the caller and the stop goes on with what was found. It hands back PIDS, START TIMES AND PARENTS ONLY (numbers; the parent read in the same stat read — 主开发 r8131 (l)) — never an
  * environment's value, in no log and no message (the child prints no more; this side keeps no more).
  * walkMarked({mark, since, pgid, first, deadlineMs, procRoot, runImpl}) → Promise<{rows: [{pid, starttime, ppid?}], scan, ended}> (ppid: the
  *   parent read in the same stat read — 主开发 r8131 (l))

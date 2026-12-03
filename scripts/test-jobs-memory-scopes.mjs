@@ -1248,61 +1248,47 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
   ok(Dr.formed && Dr.wTerms >= 1 && !Dr.wDone, '(D) RED (no passing down): the script\'s own command hears a SIGTERM at the drain and its work is cut', Dr);
 });
 
-leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l)): THE ENGINE\'s CLEAR of a service\'s kept processes spares what a process that HEARD its SIGTERM starts — a service leaves K behind; at its stop the clear SIGTERMs K, K\'s end handler starts a cleanup C: C is not told to end in the grace, finishes its work (its mark) and the clear says «left to finish within the grace» — on the group road (the rlimit rung: the walk\'s rows and parents) and on the scope road (the cgroup rung, where a manager answers: on a machine without one it is OWED TO THE BOX)', async (ok) => {
+leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): THE ENGINE\'s CLEAR of a service\'s kept processes — a service leaves K behind; at its stop the clear SIGTERMs K and K\'s end handler starts a cleanup C. On the group road the first walk is taken BEFORE the soft signal, so C (born after it) is never told to end in the grace: (G-a) C finishes its work (its mark) on the leg\'s word — RED, the release\'s order (signal, then walk): the walk lists C and SIGTERMs it; (G-b) C still runs at the deadline and has started D: the late walk lists C and D under K, spared, and the hard end meets both from THAT listing — RED, a copy whose hard end is not aimed at the spared: they outlive the clear. On the scope road (where a manager answers) C is spared by the poll; OWED TO THE BOX on a machine without one', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the clear-spare leg: no prlimit here'); return; }
-  const J = JSON.stringify, pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
+  const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
+  const MCm = mutantCopies('e212l-heavy', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+  const RELEASE_ORDER = MCm.load('src/jobs.js', anchored(JSRC, "      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); term(recorded); term(found); }\n", "      term(recorded); term(await scan());   /* RED: the release's order — the soft signal, then the walk */\n", '㊿L red: the release\'s order')).JobManager;
+  const ESCAPE = MCm.load('src/jobs.js', anchored(JSRC, '      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id)) { if (spared.has(id.pid)) sparedEnd.add(keyOf(id)); live.push(id); } }\n', '      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id) && !spared.has(id.pid)) live.push(id); }   /* RED: the hard end not aimed at the spared */\n', '㊿L red: the spared outlive the clear')).JobManager;
   const sparedSeen = new Set(), orig = PI.clearPoll;
-  PI.clearPoll = (...a) => { const r = orig(...a); for (const p of r.spare) sparedSeen.add(p); return r; };   // the leg's witness of the engine's own decision
+  PI.clearPoll = (...a) => { const r = orig(...a); for (const p of r.spare) sparedSeen.add(p); return r; };   // the leg's witness of the poll's own decision (the scope road)
+  // K: its end handler starts C (which notes any SIGTERM it hears) and waits on it. C: G-a / scope — its work waits for the leg's word,
+  // then its mark; G-b — it starts D at once and runs on (it never finishes in the grace)
+  const scene = async (tag, road, JM, finishes) => {
+    const dir = scratch(), f = (n) => path.join(dir, n), go = f('go'), K = f('k.sh'), C = f('c.sh');
+    fs.writeFileSync(C, finishes ? `trap 'echo T >> ${f('c.term')}' TERM\nwhile [ ! -e ${go} ]; do sleep 0.05; done\ndate +%s%N > ${f('mark')}\n` : `trap 'echo T >> ${f('c.term')}' TERM\nsleep 300 & echo $! > ${f('d.pid')}\nwhile :; do sleep 0.05; done\n`);
+    fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap 'sh ${C} & c=$!; echo $c > ${f('c.pid')}; wait $c; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
+    const E = engineIn(dir, JM)({ ...(road === 'group' ? { memoryRungs: ['rlimit-data'] } : {}), memorySample: { stopMs: 3000 } });
+    let walks = 0; const wm = E._walkMarked.bind(E); E._walkMarked = (o) => wm(o).then((r) => { walks++; return r; });
+    const j = E.jobs.get(E.create({ kind: 'service', name: `clear-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
+    await settle(E, j);
+    const kept = !!(readJson(exitOf(j)) || {}).left, ids = { k: PI.identityOf(pidIn(f('k.pid'))) };   // each identity read when first seen (the kill law: never a pid read late)
+    E.stop(j);
+    const clearing = E._clearing && E._clearing.get(lastRun(j));
+    // FORMED BY FACTS (r8458 (f)): C started by K's end handler, and — the group road — the first walk done; the scope road — the poll's
+    // own decision seen for C
+    const formed = await fact(() => pidIn(f('c.pid')) > 1 && (road === 'group' ? walks >= 1 : sparedSeen.has(pidIn(f('c.pid')))) && (finishes || pidIn(f('d.pid')) > 1), `㊿L ${tag}: C started, and the clear's listing past it`);
+    ids.c = PI.identityOf(pidIn(f('c.pid'))); ids.d = pidIn(f('d.pid')) > 1 ? PI.identityOf(pidIn(f('d.pid'))) : null;
+    if (finishes) fs.writeFileSync(go, '');
+    await clearing;
+    const up = (id) => !!id && PI.aliveIdentity(id) === true;
+    const r = { tag, road, kept, formed, mark: fs.existsSync(f('mark')), cHeard: fs.existsSync(f('c.term')), cAlive: up(ids.c), dAlive: up(ids.d), said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/), saidEnd: journal(E, j, /\(\d+ left to finish within the grace; \d+ ended at the grace's close\)/) };
+    for (const id of Object.values(ids)) if (up(id)) { try { PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // ours, each by the identity read when it was first seen
+    stopEngine(E);
+    return r;
+  };
   try {
-    const one = async (road) => {
-      const dir = scratch(), f = (n) => path.join(dir, n), go = f('go');
-      const K = f('k.sh');
-      fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap '( while [ ! -e ${go} ]; do sleep 0.05; done ) & c=$!; echo $c > ${f('c.pid')}; wait $c && date +%s%N > ${f('mark')}; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
-      const E = engineIn(dir)({ ...(road === 'group' ? { memoryRungs: ['rlimit-data'] } : {}), memorySample: { stopMs: 3000 } });
-      const j = E.jobs.get(E.create({ kind: 'service', name: `clear-spare-${road}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
-      await settle(E, j);
-      const kp = pidIn(f('k.pid')), kept = !!(readJson(exitOf(j)) || {}).left;
-      E.stop(j);
-      const clearing = E._clearing && E._clearing.get(lastRun(j));
-      const cp = await (async () => { await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${road}: the cleanup started by K\'s end handler`); return pidIn(f('c.pid')); })();
-      const spareSeen = await fact(() => sparedSeen.has(cp), `㊿L ${road}: the engine\'s poll spared the cleanup`);
-      fs.writeFileSync(go, '');   // the cleanup's work is done on the leg's word, given once the engine's own decision is seen
-      await clearing;
-      const mark = fs.existsSync(f('mark'));
-      for (const p of [kp, cp]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }
-      stopEngine(E);
-      return { road, kept, cp: cp > 1, spareSeen, mark, said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/) };
-    };
-    // THE DEADLINE's LAST LOOK (主开发 r8452: nothing escapes the hard end by being spared): K stands 0.6 s, so the first walk lists C under it
-    // (spared); K ends, the late walk passes (C is spared, not late); on the leg's word, given once both walks have run, C forks D and ends.
-    // D must meet the clear's kill. RED: a copy of the engine without the last look — D is left running
-    const escape = async (tag, JM) => {
-      const dir = scratch(), f = (n) => path.join(dir, n), go = f('go'), K = f('k.sh');
-      fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap '( while [ ! -e ${go} ]; do sleep 0.05; done; sleep 300 & echo $! > ${f('d.pid')} ) & echo $! > ${f('c.pid')}; sleep 0.6; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
-      const E = engineIn(dir, JM)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 3000 } });
-      let walks = 0; const wm = E._walkMarked.bind(E); E._walkMarked = (o) => wm(o).then((r) => { walks++; return r; });
-      const j = E.jobs.get(E.create({ kind: 'service', name: `clear-escape-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
-      await settle(E, j);
-      E.stop(j);
-      const clearing = E._clearing && E._clearing.get(lastRun(j));
-      const formed = await fact(() => walks >= 2 && !alive(pidIn(f('k.pid'))) && alive(pidIn(f('c.pid'))), `㊿L escape ${tag}: both walks run, K ended, C still waiting`);
-      fs.writeFileSync(go, '');
-      await fact(() => pidIn(f('d.pid')) > 1, `㊿L escape ${tag}: D forked`);
-      await clearing;
-      const dp = pidIn(f('d.pid')), dAlive = dp > 1 && alive(dp);
-      for (const p of [dp, pidIn(f('c.pid')), pidIn(f('k.pid'))]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir) || (id && p === dp)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }
-      stopEngine(E);
-      return { tag, formed, d: dp > 1, dAlive };
-    };
-    const MCm = mutantCopies('e212l-last-look', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
-    const NO_LAST = MCm.load('src/jobs.js', anchored(JSRC, /\n {8}if \(spared\.size\) \{ const all3 = await scan\(\)[^\n]*\n/, '\n', 'a clear without its last look')).JobManager;
-    const [X, Xr] = await Promise.all([escape('cure', JobManager), escape('red', NO_LAST)]);
-    ok(X.formed && X.d && !X.dAlive, 'THE DEADLINE\'s LAST LOOK (r8452): what a spared cleanup forked after the late walk (D) met the clear\'s kill — nothing escapes the hard end by being spared', X);
-    ok(Xr.formed && Xr.d && Xr.dAlive, 'RED (a clear without its last look): D is LEFT RUNNING past the clear (the law above bites)', Xr);
-    const G = await one('group');
-    ok(G.kept && G.cp && G.spareSeen && G.mark && G.said, `the group road (the rlimit rung): the clear\'s walk listed C under K whose SIGTERM landed — C spared, its work done (its mark), the clear\'s line says «N left to finish within the grace» (C and what C and K\'s loop started: the listing\'s own rule)`, G);
-    if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its PURE leg is test-jobs-memory §1c (r8131 (l))');
-    else { const S = await one('scope'); ok(S.kept && S.cp && S.spareSeen && S.mark && S.said, 'the scope road (the cgroup rung): the clear\'s poll of the scope listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
+    const [Ga, GaR, Gb, GbR] = await Promise.all([scene('ga', 'group', JobManager, true), scene('ga-red', 'group', RELEASE_ORDER, true), scene('gb', 'group', JobManager, false), scene('gb-red', 'group', ESCAPE, false)]);
+    ok(Ga.kept && Ga.formed && Ga.mark && !Ga.cHeard, '(G-a) the group road: the first walk is taken BEFORE the soft signal, so C — born of K\'s end handler after it — is never told to end in the grace: its work done (its mark), no SIGTERM heard', Ga);
+    ok(GaR.formed && GaR.cHeard, '(G-a) RED (the release\'s order, the soft signal then the walk): the walk lists C and SIGTERMs it at once — its cleanup is cut (the law above bites)', GaR);
+    ok(Gb.kept && Gb.formed && !Gb.cHeard && !Gb.cAlive && !Gb.dAlive && Gb.saidEnd, '(G-b) NOTHING ESCAPES THE DEADLINE: C still runs at the deadline and has started D — the late walk lists both under K, spared (never a soft signal), and the hard end meets both from THAT listing; the clear\'s line says «left to finish within the grace; … ended at the grace\'s close»', Gb);
+    ok(GbR.formed && (GbR.cAlive || GbR.dAlive), '(G-b) RED (a hard end not aimed at the spared): C and D outlive the clear (the law above bites)', GbR);
+    if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its fast legs are test-jobs-memory §1c (the engine driven through its seams, both roads, with their reds)');
+    else { const S = await scene('scope', 'scope', JobManager, true); ok(S.kept && S.formed && S.mark && !S.cHeard && S.said, 'the scope road (the cgroup rung): the poll listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
   } finally { PI.clearPoll = orig; }
 });
 
