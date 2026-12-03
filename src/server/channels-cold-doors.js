@@ -69,6 +69,12 @@ function create(ctx) {
   const warn = (line) => { try { (log.warn || log.log || console.warn).call(log, line); } catch { } };
   const sayOnce = (k, line) => { if (said.has(k)) return; said.add(k); warn(line); };
   const turn = () => new Promise((z) => setImmediate(z));
+  // C4a (主开发 r8567 line 6): ONE WHOLE PUSH at every change of an archive's state — ready, failed, failed to ready, a landed
+  // segment's swap, a torn mark, a removal: the first read's shape (a bare notify — the client marks its loaded lists stale and
+  // reads the range on screen again; an account card is re-armed by its new total), ONE a wave however many accounts settle
+  let wave = null;
+  function pushWhole() { if (wave || typeof notify !== 'function') return; wave = setImmediate(() => { wave = null; try { notify(); } catch (e) { warn(`[channels] the push after an archive's change failed: ${(e && e.message) || e}`); } }); }
+  if (cold && typeof cold.onChange === 'function') cold.onChange((acctId) => { const r = recOf(acctId); if (r && stateOf(r) === 'ready') pushWhole(); });
   const started = () => { if (!cold) return false; const s = cold.stats(); return !!(s.started && !s.stopped); };
   const recOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
   /** an archive stands behind this account's doors: the RECORD says so and the store is started (never the store's state alone) */
@@ -105,10 +111,12 @@ function create(ctx) {
         await shadowPass(rec.id);
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
         mine.verdict = v && v.verdict ? v.verdict : null; mine.passed = true; mine.state = 'ready';
+        pushWhole();   // C4a: the lists read again, the counts move — after the shadow pass
         return { state: 'ready', verdict: mine.verdict };
       } catch (e) {
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
         mine.state = 'failed'; mine.code = (e && e.code) || 'archive-unreadable'; mine.at = Date.now();
+        if (!prev || prev.state !== 'failed') pushWhole();   // C4a: a change of state (failed again is none)
         sayOnce(`failed:${rec.id}:${mine.code}`, `[channels] ${rec.id}: its older mail could not be read (${mine.code}) — the account runs as before it had an archive until it can (C3)`);
         return { state: 'failed', code: mine.code };
       }
@@ -357,6 +365,7 @@ function create(ctx) {
   /** a removal that FAILED half way, its record still standing: the mark lifted — the account's doors read its archive again */
   function removingFailed(acctId) { const rec = recOf(acctId); if (rec) leaving.delete(rec); acc.delete(acctId); }
   function removed(acctId) {
+    if (acc.has(acctId)) pushWhole();   // C4a: the account's older mail leaves the lists and the counts
     acc.delete(acctId); held.delete(acctId);
     for (const k of [...inflight.keys()]) if (k.startsWith(`${acctId}/`)) inflight.delete(k);
     if (cold && typeof cold.forgetMemory === 'function') return cold.forgetMemory(acctId);

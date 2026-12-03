@@ -86,6 +86,10 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   let started = false, stopped = false, worker = null, seq = 1;
   const calls = new Map();
   const turn = () => new Promise((z) => setImmediate(z));
+  // C4a (主开发 r8567 line 6): who listens for a change of an account's live set under its lists (the doors: ONE whole push a wave)
+  const listeners = new Set();
+  const changed = (acct) => { for (const fn of listeners) { try { fn(acct); } catch { } } };
+  function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
   // ── THE READER: one thread, made at the first need after start(); ended through its own handle (never a pid) ──
   function ensureWorker() {
@@ -166,7 +170,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const base = A.owed && A.want ? A.want : A.manifest;
     A.want = { ...base, torn: [...base.torn, ...torn.map((t) => ({ seg: t.seg, reason: t.reason, at: now() }))] };
     const ok = await writeManifest(A);
-    if (ok) { A.manifest = A.want; A.owed = false; A.onDisk = true; } else { A.owed = true; sayOnce(`torn-owed:${A.acct}`, '[channels] a cold archive\'s torn segments could not be written into its manifest — they stay out of every count; the next start judges them again'); }
+    if (ok) { A.manifest = A.want; A.owed = false; A.onDisk = true; changed(A.acct); } else { A.owed = true; sayOnce(`torn-owed:${A.acct}`, '[channels] a cold archive\'s torn segments could not be written into its manifest — they stay out of every count; the next start judges them again'); }
     return ok;
   }
   const answerOf = (A) => ({ verdict: A.verdict ? { ...A.verdict } : null, listingOwed: A.listingOwed, rows: A.gen ? A.gen.n : 0, torn: A.manifest ? A.manifest.torn.map((t) => ({ ...t })) : [], read: A.read });
@@ -369,6 +373,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       }
       swap(A, r.gen, s.seg);
       A.owedMerge.shift();
+      changed(A.acct);   // C4a: the live set grew under the account's lists
       mergeNext(A);
     }, (e) => {
       A.merging = null; A.sinceMerge = null;   // the OLD generation stays in use; the segment is merged at the next need
@@ -547,7 +552,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
 
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, forgetAccount, verdictOf, cacheCensus, stats, genOf,
     holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
-    candidates, linesAt };   // + C4a's (the lists)
+    candidates, linesAt, onChange };   // + C4a's (the lists)
   return api;
 }
 

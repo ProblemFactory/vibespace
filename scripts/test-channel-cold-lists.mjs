@@ -16,12 +16,15 @@
 //      is its code, never the miss (RED: the not-read branch cut — the miss)
 //   ⑤ keys=: the release's rows and ONE honest field: an asked key that is older says so
 //   ⑥ A PROMOTE BETWEEN THE TWO STEPS: the thread stands on the page ONCE, as its hot row. RED: the hot page taken before the read
+//   ⑦ THE WHOLE PUSH AND THE COUNTS: once the archive reads, ONE whole broadcast (after the shadow pass); the pure client store's card
+//      that ended at its hot rows pages on; the account's count is hot + live cold in ONE sum, its row says «archive» (pending: no
+//      number), unread and the badge stay hot. RED: a counts-only push — the card ends at its hot rows under the larger total
 // Run: node scripts/test-channel-cold-lists.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -40,10 +43,10 @@ const A = 'fake-poll', T0 = 1700000000000, DAY = 86400e3, OWN_ID = { email: 'use
 const stores = [], servers = [];
 
 /** an engine over its own folder; `cold`: start the store; `archive`: threads landed in it and said so in the record */
-async function world(tag, { cold = true, archive = [], hot = [], eng = null } = {}) {
+async function world(tag, { cold = true, archive = [], hot = [], eng = null, broadcast = () => {} } = {}) {
   const ENG = eng || require(path.join(REPO, ENG_REL));
   const dataDir = path.join(ROOT, tag);
-  const e = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => T0, log: quiet, censusTimer: () => ({ cancel() {} }), liveSessions: () => [] });
+  const e = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast, now: () => T0, log: quiet, censusTimer: () => ({ cancel() {} }), liveSessions: () => [] });
   stores.push(e);
   const rec = () => e.adapterRecords().adapters.find((r) => r.id === A);
   await e.store.adapters.update(() => { const r = rec(); r.identity = { ...OWN_ID }; r.linkedAt = T0; });
@@ -99,6 +102,8 @@ try {
       const now = await serve(w.e), rel = await serve(releaseView(w.e));
       for (const f of forms) { const a = await now(f), b = await rel(f); if (a.status !== b.status || a.text !== b.text || /"archive"|"olderKeys"|"older"/.test(a.text)) bad.push({ tag, f, a: a.text.slice(0, 120), b: b.text.slice(0, 120) }); }
       ok(w.e.rowsCold({}, w.e.rows({})) === null, `${tag}: the one synchronous question answers null — the release's road`);
+      const d = w.e.digest({ scope: 'first' });
+      ok(d.adapters.every((a) => !('archive' in a)) && d.counts.byAdapter[A] === 3, `${tag}: the first screen's accounts carry no «archive» key; the count is the hot count (${d.counts.byAdapter[A]})`);
     }
     ok(!bad.length, `${forms.length} list forms × 2 dark engines: byte for byte the release's route (no archive key, no olderKeys, no older row)`, bad.slice(0, 2));
   }
@@ -211,6 +216,37 @@ try {
     const r = await leg('promote-red', MC.load(ENG_REL, STALE, 'stale-hot'));
     ok(g.pr && g.n === 1 && g.older === false && g.total === 7, `promoted during the read: on the page once, as its hot row (older ${g.older}; total ${g.total})`);
     ok(r.pr && r.n === 0, 'RED (the hot page taken before the read, in a copy): the thread is on neither half — missing from the page');
+  }
+  console.log('⑦ THE WHOLE PUSH AND THE COUNTS: once the archive reads, ONE whole broadcast — a card that ended at its hot rows pages on');
+  {
+    const R = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-rows.js')).href);
+    const sent = [];
+    const w = await world('push', { archive: Array.from({ length: 12 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000), hotT(1, T0 - 2000)], broadcast: (m) => sent.push(m) });
+    const cold = w.e.store.cold, real = cold.ready;
+    let release = null; const gate = new Promise((z) => { release = z; });
+    cold.ready = async (...x) => { await gate; return real(...x); };
+    await cold.forgetMemory(A);
+    const d0 = w.e.digest({ scope: 'first' });   // the first read while nobody had asked: it KICKS the read
+    const a0 = d0.adapters.find((a) => a.id === A);
+    const store0 = R.createRowStore(); R.applyFirst(store0, d0);
+    const l0 = store0.lists.get(R.accountList(A));
+    sent.length = 0;
+    cold.ready = real; release();
+    await w.e.coldDoors.coldReady(w.rec());
+    for (let k = 0; k < 4; k++) await new Promise((z) => setImmediate(z));
+    const whole = sent.filter((m) => m && m.type === 'channels-updated' && m.partial === false);
+    const d1 = whole.length ? whole[0].digest : null, a1 = d1 ? d1.adapters.find((a) => a.id === A) : null;
+    R.applyBroadcast(store0, d1);
+    const l1 = store0.lists.get(R.accountList(A));
+    ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'pending' }) && d0.counts.byAdapter[A] === 2 && l0.next === null,
+      `while the archive is read: the account says ${JSON.stringify(a0.archive)} (no number), its count ${d0.counts.byAdapter[A]} (hot), its card whole at its hot rows (no cursor)`);
+    ok(whole.length === 1 && JSON.stringify(a1.archive) === JSON.stringify({ state: 'ready', archived: 12 }) && d1.counts.byAdapter[A] === 14 && d1.counts.all === 14 && d1.unreadTotal === d0.unreadTotal && d1.needsMe === d0.needsMe && l1.total === 14 && !!l1.next,
+      `once read: ONE whole broadcast (${whole.length}); the account says ${JSON.stringify(a1 && a1.archive)}, its count ${d1 && d1.counts.byAdapter[A]} in ONE sum (unread ${d1 && d1.unreadTotal} and the badge unmoved); the card re-armed by its total — it pages on`);
+    // RED: a counts-only push (a partial broadcast carrying the new counts) leaves the card at its hot end under the larger total
+    const store1 = R.createRowStore(); R.applyFirst(store1, d0);
+    R.applyBroadcast(store1, w.e.digest({ keys: [] }));
+    const l2 = store1.lists.get(R.accountList(A));
+    ok(l2.total === 14 && l2.next === null, `RED (a counts-only push): the card's total says ${l2.total} over its 2 hot rows and no cursor — it never pages on until a reconnect`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

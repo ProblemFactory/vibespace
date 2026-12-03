@@ -3565,7 +3565,7 @@ function create(deps = {}) {
     if (!keys && scope === 'totals') return { ...totalsNow(t), scope: 'totals', at: t, paused: indexHeld() ? pausedFacts() : null };   // B-f276 1b (word 8): the rail's badge scope says paused too — never «nothing needs you» over a list nobody read
     const recs = adapterRecords();
     const liveIx = store.index.live();
-    const adapters = recs.adapters.map((rec) => adapterView(rec, t));
+    const adapters = recs.adapters.map((rec) => coldAccountView(rec, adapterView(rec, t)));   // B-f37d C4a: + an archived account's «archive»
     // The kinds a user may still CONNECT (one record per kind in v1), each
     // with the credential facts the wizard's three copy paths need.
     const have = new Set(recs.adapters.map((r) => r.kind));
@@ -3642,7 +3642,8 @@ function create(deps = {}) {
   function countsOf(adapters) {
     const by = rowFactsNow();
     const out = { all: 0, byAdapter: {} };
-    for (const rec of adapters) { const n = (by.get(rec.id) || {}).conversations || 0; out.byAdapter[rec.id] = n; if (listedAccount(rec)) out.all += n; }
+    const cd = coldOf();   // B-f37d C4a (主开发 r8567 line 7): a READY account's live older threads add to exactly ONE sum — its conversations
+    for (const rec of adapters) { let n = (by.get(rec.id) || {}).conversations || 0; if (cd && cd.has(rec) && coldListState(cd, rec).state === 'ready') { const k = store.cold.counts(rec.id); if (k) n += k.live; } out.byAdapter[rec.id] = n; if (listedAccount(rec)) out.all += n; }
     return out;
   }
   /** The rail badge's two numbers, nothing else (`?scope=totals`). */
@@ -4018,6 +4019,14 @@ function create(deps = {}) {
     const id = x.key.slice(rec.id.length + 1);
     const en = { key: x.key, id, adapterId: rec.id, vendorId: x.vendorId, kind: x.kind, title: x.title, participants: x.participants, named: true, lastAt: x.lastAt, readAt: x.readAt, ...(x.app ? { app: true } : {}) };
     return { ...rowView(rec, en, ctx), older: true, freshness: { state: 'older' } };
+  }
+  /** C4a (主开发 r8567 line 7): an archived account's row on the first screen says its archive — {state, archived (live, READY only),
+   *  code} — and an account with none answers the release's row (no key) */
+  function coldAccountView(rec, view) {
+    const cd = coldOf();
+    if (!cd || !cd.has(rec)) return view;
+    const st = coldListState(cd, rec), k = st.state === 'ready' ? store.cold.counts(rec.id) : null;
+    return { ...view, archive: { state: st.state, ...(k ? { archived: k.live } : {}), ...(st.code ? { code: st.code } : {}) } };
   }
   /** THE ONE SYNCHRONOUS QUESTION (step two of the route): null | {answer} (ii) | {plan} (iii) */
   function rowsCold(args = {}, hot = null) {
