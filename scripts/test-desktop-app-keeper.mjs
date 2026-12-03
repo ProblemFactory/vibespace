@@ -98,6 +98,40 @@ const root = scratch('desktop-keeper');
 fs.mkdirSync(root, { recursive: true });
 const keepers = [];
 const children = [];
+// B-1279 (主开发 r8109): THIS RUN's OWN PROCESSES, by facts it holds — never a listing of the machine's processes. (1) this
+// process's own tree (the in-process keepers spawn every X server, picture server and app: their children until they leave),
+// (2) every part a keeper RECORDED for a session in its store (its pid and start, still that process) and that part's tree, (3) what the
+// suite's own fixtures RECORDED of themselves — a fixture that leaves every tree on purpose (a setsid'd or daemonised child)
+// runs through REC_EXEC, which appends its session marker and its own pid to FIXREC and execs the command under that pid.
+// A census then reads the session marker from each such process's own environment (a process the run shows as its own).
+const FIXREC = path.join(root, 'fixture-pids'), REC_EXEC = path.join(root, 'rec-exec.sh');
+fs.writeFileSync(REC_EXEC, `#!/bin/sh\necho "$VIBESPACE_DESKTOP_APP $$" >> ${JSON.stringify(FIXREC)}\nexec "$@"\n`, { mode: 0o755 });
+const RUN_START0 = (() => { try { const t = fs.readFileSync(`/proc/${process.pid}/stat`, 'latin1'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[19]); } catch { return null; } })();
+const bornSinceRun0 = (p) => { try { const t = fs.readFileSync(`/proc/${p}/stat`, 'latin1'); return RUN_START0 != null && Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[19]) >= RUN_START0; } catch { return false; } };
+function treeOf(pid) {
+  const out = [], seen = new Set(), q = [Number(pid)];
+  while (q.length) {
+    const x = q.shift(); if (seen.has(x)) continue; seen.add(x);
+    let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { }
+    for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } }
+  }
+  return out;
+}
+const XVFB_SEEN = new Map();   // pid → identity of an xpra's Xvfb seen in its tree (its orphan is still this run's after the xpra ends)
+/** the run's own processes — (1) + (2) + (3) above, each with its tree; born since this run */
+function ownProcs() {
+  const out = new Set(treeOf(process.pid));
+  let apps = {}; try { apps = readStoreAll(); } catch { }
+  for (const r of Object.values(apps)) for (const part of Object.keys((r && r.pids) || {})) {
+    const pid = Number(r.pids[part]), st = r.starts && r.starts[part];
+    if (pid > 1 && st != null && D.sameProcess(pid, st)) { out.add(pid); for (const c of treeOf(pid)) out.add(c); }
+  }
+  let rows = []; try { rows = fs.readFileSync(FIXREC, 'utf8').split('\n').map((l) => l.trim().split(' ')).filter((x) => x.length === 2 && Number(x[1]) > 1); } catch { }
+  for (const [, pid] of rows) { const n = Number(pid); if (bornSinceRun0(n)) { out.add(n); for (const c of treeOf(n)) out.add(c); } }
+  for (const id of XVFB_SEEN.values()) if (D.sameProcess(id.pid, id.starttime)) out.add(id.pid);
+  out.delete(process.pid);
+  return [...out].filter(bornSinceRun0);
+}
 /** The exit sweep's RULE (r2): a recorded pid is a target only when it is
  *  STILL the recorded process (pid AND starttime — §3 deliberately records a
  *  recycled one), never this process, and a verified leader takes its whole
@@ -121,8 +155,9 @@ function sweepTargets(apps) {
 const scratchFamily = root.slice(0, root.length - String(process.pid).length - 1);
 function xvfbOrphans() {
   const out = [];
-  for (const d of fs.readdirSync('/proc')) {
-    if (!/^\d+$/.test(d)) continue;
+  // B-1279 (主开发 r8109): among THIS run's own processes only (ownProcs) — an earlier run's leftovers are the gate reaper's, never
+  // judged here (nothing born before the run is)
+  for (const d of ownProcs().map(String)) {
     let cmd = ''; try { cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'latin1'); } catch { continue; }
     const m = /^Xvfb-for-Xpra-S(\d+)\0/.exec(cmd);
     if (!m || alive(Number(m[1]))) continue;
@@ -218,11 +253,10 @@ const mk = (name, extra = {}) => {
 };
 /** 2026-09-25: the resource verdict REPORTS — the record's live row names `over`; the state never changes for it. */
 const reportedOver = (k, id, ms = 15000) => until(() => { const r = k.get(id); return r && r.live && r.live.over ? r : null; }, ms);
-/** pids on this box whose cmdline names `needle` (our per-app dirs) — the /proc census. */
+/** pids of this run whose cmdline names `needle` (our per-app dirs) — the census (B-1279: of the run's own processes). */
 function procCensus(needle) {
   const hits = [];
-  for (const d of fs.readdirSync('/proc')) {
-    if (!/^\d+$/.test(d)) continue;
+  for (const d of ownProcs()) {   // B-1279 (主开发 r8109): the run's own processes, never a listing of the machine's
     try { if (fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes(needle)) hits.push(Number(d)); } catch {}
   }
   return hits;
@@ -1002,11 +1036,13 @@ console.log('§8 r2 — the round-1 verifier\'s findings, each reproduced on the
 }
 
 console.log('§9 r3 — the round-2 verifier\'s findings, each reproduced on the real keeper and closed with a control');
-/** Every live pid carrying `VIBESPACE_DESKTOP_APP=<id>` — the census the verifier used (one /proc walk). */
+/** Every live pid of THIS RUN carrying `VIBESPACE_DESKTOP_APP=<id>` — B-1279 (主开发 r8109): the run's own processes (ownProcs:
+ *  this process's tree, the keepers' recorded parts and their trees, the fixtures' own records), each one's marker read from its
+ *  own environment; never every process on the machine. The product's own marker census is the product's to run. */
 function markerPids(id) {
   const out = [];
-  for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; if (D.environHas(Number(d), `${K.SESSION_ENV}=${id}`)) out.push(Number(d)); }
-  return out;
+  for (const d of ownProcs()) if (D.environHas(d, `${K.SESSION_ENV}=${id}`)) out.push(d);
+  return out.sort((a, b) => a - b);
 }
 { // (a) a stop that lands DURING the bring-up leaves nothing behind
   // r2566 (主开发): THE SCENE IS HELD BY A STATE, never by the clock. A stop 0 ms after the launch used to land inside the recipe;
@@ -1275,7 +1311,7 @@ async function stopBetweenParts(Kmod, dataDir, at, label) {
   for (const p of d.census) { try { process.kill(p, 'SIGKILL'); } catch {} }
 }
 { // (b) rule 10 — a member that setsid()s itself is found by the marker at EVERY terminal path, not only at boot
-  const daemonise = 'setsid sleep 3600 </dev/null >/dev/null 2>&1 & exec sleep 3600';
+  const daemonise = `setsid sh ${REC_EXEC} sleep 3600 </dev/null >/dev/null 2>&1 & exec sleep 3600`;   // B-1279: the escaping child records itself
   const warned = [];
   const k = mk('r4b', { log: { log() {}, warn: (m) => warned.push(m), error() {} } }); await k.adoptAll(); k.start();
   const rec = await k.launch({ exec: 'sh', args: ['-c', daemonise], label: 'daemonising app' });
@@ -1290,7 +1326,7 @@ async function stopBetweenParts(Kmod, dataDir, at, label) {
   ok(s.state === 'exited' && s.lastError == null && after.length === 0 && verdictOf(escaped.every((p) => !alive(p))), 'stop() ⇒ exited, lastError null, and 1.5 s later NOTHING carries the marker — the setsid\'d worker included (the verifier measured it alive)', { state: s.state, lastError: s.lastError, after });
   ok(verdictOf(warned.some((m) => new RegExp(`${rec.id}: 1 process\\(es\\) still carry its marker after the session teardown .*${escaped[0]} — reaping`).test(m))), 'and the teardown SAID so, naming the pid it found outside every session', warned.filter((m) => /marker/.test(m)));
   // the SAME class through a terminal path that is NOT stop(): the app exits after daemonising a worker
-  const rec2 = await k.launch({ exec: 'sh', args: ['-c', 'setsid sleep 3600 </dev/null >/dev/null 2>&1 & sleep 1; exit 0'], label: 'exit-after-daemonising' });
+  const rec2 = await k.launch({ exec: 'sh', args: ['-c', `setsid sh ${REC_EXEC} sleep 3600 </dev/null >/dev/null 2>&1 & sleep 1; exit 0`], label: 'exit-after-daemonising' });   // B-1279: the escaping child records itself
   const ended = await until(() => (!M.isLiveState(k.get(rec2.id).state) ? k.get(rec2.id) : null), 25000);
   await sleep(1500);
   ok(gateOf(ended) && ended.state === 'exited' && gateOf(/application exited \(code 0\)/.test(ended.lastError)) && markerPids(rec2.id).length === 0, 'an app that EXITS after daemonising a worker: the app-exit teardown reaps the worker too (record exited, nothing carries the marker)', ended && { state: ended.state, lastError: ended.lastError, census: markerPids(rec2.id) });
@@ -1313,7 +1349,7 @@ async function stopBetweenParts(Kmod, dataDir, at, label) {
   k3.shutdown();
 }
 { // (c) rule 10 for the runaway guard — a burner that setsid()'d out of every leader's session is still counted
-  const esc = { id: 'esc', label: 'escaped burner', exec: 'sh', args: ['-c', 'setsid sh -c "exec yes >/dev/null" </dev/null >/dev/null 2>&1 & exec sleep 3600'], category: 'test' };
+  const esc = { id: 'esc', label: 'escaped burner', exec: 'sh', args: ['-c', `setsid sh ${REC_EXEC} yes </dev/null >/dev/null 2>&1 & exec sleep 3600`], category: 'test' };   // B-1279: the escaping burner records itself
   const limits = { ...M.LIMITS, GUARD_CPU_PCT: 50, GUARD_CPU_SUSTAIN_MS: 1500, RUNAWAY_COOLDOWN_MS: 60000 };
   const k = mk('r4c', { limits, registryRows: [esc], guardSampleMs: 400, tickMs: 200 }); await k.adoptAll(); k.start();
   const rec = await k.launch({ appId: 'esc' });
@@ -1482,7 +1518,7 @@ console.log('§12 THE XPRA RUNG (P8-2): the default ladder picks it, one xpra pe
     // SANITISED env — no session marker — so a DEAD xpra's Xvfb (sid = that dead pid) was proven by nothing and
     // outlived the teardown AND every later boot (~100-190 MB each). It carries the per-app XAUTHORITY, whose path
     // holds the record id: that is its proof now (needlesOf), in the teardown, the leftover census and the boot belt.
-    const xvfbOf = (xpraPid) => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number).filter((p) => { try { return fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').startsWith(`Xvfb-for-Xpra-S${xpraPid}\0`); } catch { return false; } });
+    const xvfbOf = (xpraPid) => treeOf(xpraPid).filter((p) => { try { return fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').startsWith(`Xvfb-for-Xpra-S${xpraPid}\0`); } catch { return false; } }).map((p) => { const id = idOf(p); if (id) XVFB_SEEN.set(p, id); return p; });   // B-1279: the xpra's own tree
     const launchReady = async (kk, label) => { const r0 = await kk.launch({ exec: appBin, args: appArgs, label }); await until(() => (kk.get(r0.id).state !== 'launching' ? true : null), 30000); return kk.get(r0.id); };
     const kg = mk('k12-crash', { settings: { 'desktop.backendPrefs': '' } });
     await kg.adoptAll(); kg.start();
@@ -2247,7 +2283,7 @@ console.log('§19 round 3 A2 (docs/design-desktop-apps-seamless §3.2) — an ap
         ok(!!aGone, `§19 ${rung} (a): the teardown still ran after the census — nothing of the session left`, markerPids(a.id));
       }
       // (b) a FORKING launcher: the shell exits 0 after 3 s while the xterm it started keeps its window ⇒ the census counts it
-      const b = await runExit(k, { exec: '/bin/sh', args: ['-c', `${XT} -T vs-a2-child -geometry 40x10 & sleep 3; exit 0`], label: 'a2-fork' }, 'fork');
+      const b = await runExit(k, { exec: '/bin/sh', args: ['-c', `sh ${REC_EXEC} ${XT} -T vs-a2-child -geometry 40x10 & sleep 3; exit 0`], label: 'a2-fork' }, 'fork');   // B-1279: the orphaned child records itself
       if (b.rec) {
         ok(b.rec.state === 'exited' && b.rec.windowsAtExit >= 1, `§19 ${rung} (b): a forking launcher exits while its child still shows a window ⇒ windowsAtExit ${b.rec.windowsAtExit} (≥ 1) — "the app exited" is not claimed for a window that is still there`, { windowsAtExit: b.rec.windowsAtExit, lastError: b.rec.lastError });
         ok(M.exitCloseVerdict(b.rec).close === false && M.exitCloseVerdict(b.rec).why === 'windows-left', `§19 ${rung} (b): …the client verdict keeps that window with its sentence (${JSON.stringify(M.exitCloseVerdict(b.rec))})`);
@@ -2269,7 +2305,7 @@ console.log('§19 round 3 A2 (docs/design-desktop-apps-seamless §3.2) — an ap
     const kx = mod.create({ dataDir: path.join(root, 'k19-ctl'), env: baseEnv, broadcast: (m) => kxEvents.push(m), serverSetting: (key) => ({ ...PIN, ...(XPRA_BIN ? { 'desktop.backendPrefs': '' } : {}) })[key], backends: XVFB_TABLE, log: { log() {}, warn() {}, error() {} } });
     kx._events = kxEvents; keepers.push(kx);
     await kx.adoptAll(); kx.start();
-    const x = await runExit(kx, { exec: '/bin/sh', args: ['-c', `${XT} -T vs-a2-child -geometry 40x10 & sleep 3; exit 0`], label: 'a2-fork-ctl' }, 'fork-ctl');
+    const x = await runExit(kx, { exec: '/bin/sh', args: ['-c', `sh ${REC_EXEC} ${XT} -T vs-a2-child -geometry 40x10 & sleep 3; exit 0`], label: 'a2-fork-ctl' }, 'fork-ctl');   // B-1279: the orphaned child records itself
     ok(!!x.rec && x.rec.state === 'exited' && x.rec.windowsAtExit === undefined && M.exitCloseVerdict(x.rec).close === true, `CONTROL: without the census the forking launcher's record carries no count (${x.rec && x.rec.windowsAtExit}) and the verdict would CLOSE the window its child still shows`, x.rec && { windowsAtExit: x.rec.windowsAtExit });
     kx.shutdown();
   }

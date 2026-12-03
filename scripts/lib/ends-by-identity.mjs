@@ -274,6 +274,7 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-writer-sweep.mjs',   // B-1279 (19): a word in a message, never an environment read (reworded)
   'test-browser-ephemeral.mjs',   // B-1279 (20): the browsers on a directory among the run's own processes and its fake's records
   'test-browser-continuity.mjs',   // B-1279 (21): the fake CLI's own pid record; the red's diagnostics from the session's own meta
+  'test-desktop-app-keeper.mjs',   // B-1279 (24, r8109): the run's own processes — its tree, the stores' recorded parts, the fixtures' own records
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
