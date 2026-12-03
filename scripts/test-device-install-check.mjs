@@ -157,9 +157,21 @@ const shimDir = path.join(S, 'nodeshim'); fs.mkdirSync(shimDir, { recursive: tru
 const argvLog = path.join(S, 'node-argv.log');
 fs.writeFileSync(path.join(shimDir, 'node'), `#!/bin/sh\n{ for a in "$@"; do printf '%s ' "$a"; done; printf '\\n'; } >> ${JSON.stringify(argvLog)}\nexec ${JSON.stringify(process.execPath)} "$@"\n`, { mode: 0o755 });
 const SHIM = path.join(shimDir, 'node');
-const argvSeen = new Set(); let sampling = false;
-const sampleArgv = () => { let ps = []; try { ps = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)); } catch { return; } for (const p of ps) { let c = ''; try { c = fs.readFileSync(`/proc/${p}/cmdline`, 'latin1'); } catch { continue; } if (c.includes('vs')) for (const m of c.match(/vs[dh]t_[0-9a-f]{16,}/g) || []) argvSeen.add(m); } };
-const sampler = async () => { while (sampling) { sampleArgv(); await sleep(40); } };
+// B-1279 (主开发 r8109): THE LEAK SCAN IS KEPT BY NAME, under four conditions, each held by a leg of its own below:
+// (1) it reads COMMAND LINES ONLY, never an environment (the one environment this suite opens is its own installer's daemon,
+//     named by the install lock's pid AND that daemon's own birth record);
+// (2) it judges only processes BORN SINCE THIS RUN began (/proc stat field 22 at or after this process's own);
+// (3) it never prints a stranger's arguments: a hit is its pid, its program's name (comm) and «holds the mark», no more;
+// (4) ITS PACE IS SAID: one walk every LEAK_SAMPLE_MS — a fifth of a second — for the span printed with its verdict. Every node
+//     the installer starts is caught deterministically by the node shim's own argv log above; the walk is the belt for any other
+//     program, and a token in an argv lives as long as that program does
+const LEAK_SAMPLE_MS = 200;
+const startOfPid = (p) => { try { const t = fs.readFileSync(`/proc/${p}/stat`, 'latin1'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[19]); } catch { return null; } };
+const RUN_START = startOfPid(process.pid);
+const bornSinceRun = (p) => { const st = startOfPid(p); return RUN_START != null && st != null && st >= RUN_START; };
+const leakHits = new Map(); let leakMarks = [], sampling = false, sampleWalks = 0, sampleFrom = 0;
+const sampleArgv = () => { sampleWalks++; let ps = []; try { ps = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)); } catch { return; } for (const p of ps) { if (!bornSinceRun(p)) continue; let c = ''; try { c = fs.readFileSync(`/proc/${p}/cmdline`, 'latin1'); } catch { continue; } for (const m of leakMarks) if (m && c.includes(m)) { let comm = '?'; try { comm = fs.readFileSync(`/proc/${p}/comm`, 'latin1').trim(); } catch { } leakHits.set(`${p}:${m}`, `${p} ${comm} holds the mark`); } } };
+const sampler = async () => { sampleFrom = Date.now(); while (sampling) { sampleArgv(); await sleep(LEAK_SAMPLE_MS); } };
 /** the pasted command's NEW shape (verify-r3 B-inst): the tokens in the environment of the installer's shell, the flags without them */
 const installEnv = (tokens, extra = [], script = path.join(REPO, 'scripts/vibespace-agentd-install.sh')) => run(['bash', script, '--bundle-url', `${BASE}/vibespace-device.js`, '--node', SHIM, ...extra],
   { env: { HOME: home, PATH: `${stub}:${process.env.PATH}`, XDG_RUNTIME_DIR: '', DBUS_SESSION_BUS_ADDRESS: '', VIBESPACE_DEVICE_ROOT: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DIAL_TOKEN: tokens.dial, VIBESPACE_HOST_TOKEN: tokens.host } });
@@ -197,16 +209,39 @@ console.log('--no-check writes them; the right token installs and dials in');
   try { process.kill(lockPid(), 'SIGTERM'); } catch { }
   await waitFor(() => { try { process.kill(lockPid(), 0); return false; } catch { return true; } }, 8000);
   try { fs.unlinkSync(argvLog); } catch { }
+  leakMarks = [pair.dialToken, HOST_TOKEN]; leakHits.clear(); sampleWalks = 0;
   sampling = true; sampler();
   const good = await installEnv({ dial: pair.dialToken, host: HOST_TOKEN }, ['--dial', DIAL]);
   if (lockPid()) pids.push(lockPid());
   await sleep(300); sampling = false; sampleArgv();
+  const sampleSpan = Date.now() - sampleFrom;
   const goodArgv = (() => { try { return fs.readFileSync(argvLog, 'utf8'); } catch { return ''; } })();
   ok(gateOf(/--dial-check/.test(goodArgv)) && !goodArgv.includes(pair.dialToken) && !goodArgv.includes(HOST_TOKEN), 'verify-r3 B-inst: the pasted command\'s NEW shape (tokens in the environment): the dial check, the dial.json writer and the daemon carry no token in their argv', goodArgv.split('\n').map((l) => l.slice(0, 160)));
-  ok(!argvSeen.has(pair.dialToken) && !argvSeen.has(HOST_TOKEN), 'verify-r3 B-inst: no process on this machine showed either token in its argv during the whole install (sampled every 40 ms)', [...argvSeen].map((t) => t.slice(0, 9)));
+  ok(leakHits.size === 0, `verify-r3 B-inst: no process born since this run showed either token in its argv during the whole install (a walk of command lines every ${LEAK_SAMPLE_MS} ms: ${sampleWalks} walks over ${sampleSpan} ms)`, [...leakHits.values()]);
+  // r8109 (4) THE PACE, held: no faster than one walk per LEAK_SAMPLE_MS over the span it ran (the last walk is the stop's own)
+  ok(LEAK_SAMPLE_MS >= 200 && verdictOf(sampleWalks <= Math.ceil(sampleSpan / LEAK_SAMPLE_MS) + 2), `r8109 (4): the leak scan's pace is a walk every ${LEAK_SAMPLE_MS} ms — ${sampleWalks} walks of the process table's command lines over ${sampleSpan} ms`);
+  // r8109 (1) COMMAND LINES ONLY, held: the scan's own code opens no environment
+  ok(verdictOf([sampleArgv, bornSinceRun, startOfPid].every((fn) => !String(fn).includes('environ')) && String(sampleArgv).includes('cmdline')), 'r8109 (1): the leak scan reads command lines, stat and comm — never an environment');
+  // r8109 (2) BORN SINCE THIS RUN, held: the machine's first process is never judged; this run's own are
+  ok(gateOf(RUN_START != null) && !bornSinceRun(1) && verdictOf(bornSinceRun(process.pid)), 'r8109 (2): the leak scan judges only processes born since this run began (pid 1 is not judged; this process is)');
+  // r8109 (3) NO STRANGER's ARGUMENTS, held: a process of this run carrying a made-up mark among other words is named by its pid, its
+  // program's name and «holds the mark» — none of its argv's words
+  {
+    const mark = 'vsdt_' + '0'.repeat(29) + '100', word = 'other-argv-word';
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', word, mark], { stdio: 'ignore' });
+    await waitFor(() => { try { return fs.readFileSync(`/proc/${kid.pid}/cmdline`, 'latin1').includes(mark); } catch { return false; } }, 5000);
+    const keep = [leakMarks, new Map(leakHits)]; leakMarks = [mark]; leakHits.clear(); sampleArgv();
+    const said = [...leakHits.values()];
+    leakMarks = keep[0]; leakHits.clear(); for (const [k, v] of keep[1]) leakHits.set(k, v);
+    try { kid.kill('SIGKILL'); } catch { }
+    ok(said.length === 1 && said[0] === `${kid.pid} ${said[0].split(' ')[1]} holds the mark` && verdictOf(!said[0].includes(word) && !said[0].includes(mark) && !said[0].includes('setTimeout')), `r8109 (3): a hit is printed as «pid, program, holds the mark» — none of the process's arguments (${said.join(' | ') || 'no hit'})`);
+  }
   const dj = path.join(ROOT, 'state', 'dial.json');
   ok(JSON.parse(fs.readFileSync(dj, 'utf8')).token === pair.dialToken && (fs.statSync(dj).mode & 0o777) === 0o600 && (fs.statSync(path.join(ROOT, 'state', 'token')).mode & 0o777) === 0o600 && fs.readFileSync(path.join(ROOT, 'state', 'token'), 'utf8') === HOST_TOKEN, 'the tokens landed where they belong — state/dial.json + state/token, 0600');
-  const denv = (() => { try { return fs.readFileSync(`/proc/${lockPid()}/environ`, 'latin1'); } catch { return null; } })();
+  // r8109 (1): the one environment this suite opens — its own installer's daemon, named by the lock's pid AND the daemon's own birth
+  // record (state/agentd.birth: its pid and start token, 'l' + stat field 22); anything else is never opened
+  const ownDaemon = (() => { try { const b = JSON.parse(fs.readFileSync(path.join(ROOT, 'state', 'agentd.birth'), 'utf8')), lp = lockPid(), st = startOfPid(lp); return lp > 1 && st != null && Number(b.pid) === lp && String(b.start) === 'l' + st ? lp : 0; } catch { return 0; } })();
+  const denv = ownDaemon ? (() => { try { return fs.readFileSync(`/proc/${ownDaemon}/environ`, 'latin1'); } catch { return null; } })() : null;
   ok(denv !== null && !denv.includes(pair.dialToken) && !denv.includes(HOST_TOKEN) && !/VIBESPACE_(DIAL|HOST)_TOKEN=/.test(denv), 'verify-r3 B-inst: the started daemon\'s ENVIRONMENT holds no token (its sessions inherit it — the installer unsets what the pasted command handed it)', denv === null ? 'no daemon' : denv.split('\0').filter((kv) => /TOKEN/.test(kv)));
   ok(good.code === 0 && gateOf(/dial-check ok — 127\.0\.0\.1:\d+ is a VibeSpace/.test(good.out)) && verdictOf(/✓ vibespace device agent running/.test(good.out)), 'the right token: "dial-check ok", then the install completes', good.out.slice(-600));
   const up = await waitFor(() => DP.agentdDials.has('icdev'), 30000);

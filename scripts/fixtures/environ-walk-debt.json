@@ -1,6 +1,6 @@
 {
 "scripts/test-app-display-secrets-chrome.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "", "kept": "a LEAK SCAN — it exists to find the run's planted key in any process of the box; r7707 (3): it opens nothing born before the run (bornSinceRun)"},
 "scripts/test-desktop-app-keeper.mjs": {"n": 4, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-device-install-check.mjs": {"n": 1, "box": "yes — 2.369.429's box rows", "why": ""},
+"scripts/test-device-install-check.mjs": {"n": 1, "box": "yes — 2.369.429's box rows", "why": "", "kept": "a LEAK SCAN (主开发 r8109): it exists to see a token in ANY process's command line, which every local user may read. Its conditions, each held by a leg of the suite: command lines only, never an environment (the one it opens is its own installer's daemon, by the lock's pid AND that daemon's birth record); only processes born since the run; a hit printed as pid, program and «holds the mark», never a stranger's arguments; its pace said — a walk every 200 ms, the span printed"},
 "scripts/test-hub-boot.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "the shared ender's own legs: stand-in process tables (no real stranger), and its own children"}
 }
