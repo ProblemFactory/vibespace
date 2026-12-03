@@ -675,7 +675,8 @@ const T0 = Date.now();   // the module refuses waits >26h out, so the clock must
     // (that harness reports more than one lane per login); claude states none,
     // which is the honest answer for a harness with a single lane.
     ok('PIN: every codex wall signal also carries its LANE (the sibling-lane false positive)',
-      (eng2.match(/noteWallSignal\(session, \{[^\n]*lane: /g) || []).length === 3 && verdictOf(/try \{ noteWallSignal\(s, \{[^\n]*lane: lane \|\| null \}\)/.test(eng2))); // r2: the credit-failure site is walkLadderAfterCredit(s, …); B-f276 r5188: 3 — + the held codex wall's own signal
+      (eng2.match(/noteWallSignal\(session, \{[^\n]*lane: /g) || []).length === 4 && verdictOf(/try \{ noteWallSignal\(s, \{[^\n]*lane: lane \|\| null \}\)/.test(eng2))
+      && verdictOf(/noteWallSignal\(session, \{ resetsAtMs: \(Number\(ev\.resetsAt\) \|\| 0\) \* 1000, bucket: ev\.kind, scopedName: ev\.scopedName, key: null, lane: arSignal\.laneOf\(ev\) \}\)/.test(eng2))); // r2: the credit-failure site is walkLadderAfterCredit(s, …); B-f276 r5188: 3 — + the held codex wall's own signal; + the turn-wall unit's L2 (a refusal booked on NO account: no slot verdict to state, so its record's own lane — null for claude, the same honest «none» — test-auto-resume-loop-pins' «never nothing»): 4
     ok('PIN: session-schema documents the signal shape on _turnWallSigs', verdictOf(/_turnWallSigs:[^\n]*\{at, resetsAtMs, bucket, scopedName, key, slot\}/.test(read('src/session-schema.js'))));
     try { fs.rmSync(root, { recursive: true, force: true }); } catch { }
   }
