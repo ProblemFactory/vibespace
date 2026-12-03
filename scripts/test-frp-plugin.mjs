@@ -251,7 +251,7 @@ async function hubLegs() {
     pm.setEnabled('frp', true);
     setMode({ askKnock: true, prefix: true });
     const n = sawAll().length;
-    pm.start('frp');
+    await pm.start('frp');   // r8587: the act is async since 4bf25ed60 (the manager awaits the plugin's own read first)
     const saw = await nextSaw(n);
     let pub = null, pubErr = null;
     try { pub = await pm.frpPublish('vibespace-instance', 3456, { proto: 'http' }); } catch (e) { pubErr = e; }
@@ -466,7 +466,7 @@ async function hubLegs() {
     const retiredItems = ut.snapshot().open.filter((i) => i.origin === 'plugin' && i.plugin === 'frp' && /left this instance/.test(i.text));
     check('⑤ A DROP IS SAID: the retirement files ONE For-you item naming the vault entry (frp:token) and why — never silently (lane frp-token-proof)', retiredItems.length === 1 && retiredItems[0].text === 'The shared relay token (frp:token) left this instance' && gateOf(/ran on a frpc started without it/.test(retiredItems[0].detail || '')) && !leaks(JSON.stringify(retiredItems), [KNOCK]), retiredItems.map((i) => i.text));
     const n3 = sawAll().length;
-    C.pm.stop('frp'); await sleep(150); C.pm.start('frp');
+    await C.pm.stop('frp'); await sleep(150); await C.pm.start('frp');
     const sawC3 = await nextSaw(n3);
     check('from then on frpc.toml holds no auth.token line and its env no knock', !!sawC3 && !/^auth\.token/m.test(sawC3.conf) && sawC3.knockSha === null, sawC3 && sawC3.conf);
 
@@ -487,14 +487,14 @@ async function hubLegs() {
     const rv = recOf(C.D), stR = C.pm.status('frp');
     check('revoke: the record keeps its id, holds no token (revokedAt), frpc stopped', gateOf(rv) && rv.instanceId === id0 && rv.token === null && gateOf(rv.revokedAt) && !stR.running && !alive(pidOf()), { rv, running: stR.running });
     check('the card: kind revoked, the line `relay-admin revoke <id>`', stR.relay.kind === 'revoked' && JSON.stringify(stR.relay.lines) === JSON.stringify([`relay-admin revoke ${id0}`]), stR.relay);
-    let se = null; try { C.pm.start('frp'); } catch (e) { se = e; }
+    let se = null; try { await C.pm.start('frp'); } catch (e) { se = e; }   // r8587: the refusal REJECTS the act's promise since 4bf25ed60 — caught where it is awaited
     const pe = await C.pm.frpPublish('vibespace-instance', 3456, { proto: 'http' }).catch((e) => e);
     check('a revoked identity: start AND publish refused by name — never the shared token in its place (fail closed)', gateOf(se) && se.code === 'relay_revoked' && gateOf(pe) && pe.code === 'relay_revoked', se && se.message);
     C.pm.setConfig('frp', { relay: 'mint' });
     const rm = recOf(C.D), stM = C.pm.status('frp');
     check('mint again: the SAME id (owner Q3 — its names follow it), a new token; the card shows the add + rotate lines', gateOf(rm) && rm.instanceId === id0 && gateOf(rm.token) && rm.token !== tok0 && rm.revokedAt === null && stM.relay.lines.length === 2 && stM.relay.lines[1] === `relay-admin rotate ${id0} ${sha(rm.token)}`, stM.relay.lines);
     const n4 = sawAll().length;
-    C.pm.start('frp');
+    await C.pm.start('frp');
     const sawE = await nextSaw(n4);
     check('frpc runs on the new token', !!sawE && sawE.relaySha === sha(rm.token));
     const n5 = sawAll().length;
@@ -510,7 +510,7 @@ async function hubLegs() {
     const P = boot({ dataDir: DP });
     P.pm.setEnabled('frp', true);
     const n6 = sawAll().length;
-    P.pm.start('frp');
+    await P.pm.start('frp');
     const sawP = await nextSaw(n6);
     check('the pod logs in as its own name with the cluster\'s token (env) — no record minted', !!sawP && sawP.user === 'pod-alice' && sawP.relaySha === sha(CT) && !fs.existsSync(path.join(DP, RT.FILE)) && P.pm.status('frp').relay.kind === 'cluster', sawP && sawP.user);
     let ce = null; try { P.pm.setConfig('frp', { relay: 'rotate' }); } catch (e) { ce = e; }
@@ -806,7 +806,7 @@ try {
   await pm.install('frp');
   check('frpc installs', pm.status('frp').installed === true);
 
-  pm.start('frp');
+  await pm.start('frp');
   await sleep(2000);
   check('frpc daemon starts + connects', pm.status('frp').running === true);
 
@@ -849,7 +849,7 @@ try {
 } finally {
   try { echoSrv?.close(); } catch {}
   try { await pm.frpUnpublish('pf-canary-fwd'); } catch {}
-  try { pm.stop('frp'); } catch {}
+  try { await pm.stop('frp'); } catch {}
 }
 // ── protocol detection (http / https / tcp) — decides subdomain vs IP:port ──
 try {

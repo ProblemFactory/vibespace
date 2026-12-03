@@ -406,8 +406,10 @@ class PluginManager {
   /** round 3: an ACT supersedes the refresh in flight — it read the state BEFORE the act (a Stop pressed mid-refresh left the
    *  row «connected»), so it is aborted and its answer dropped (it writes and says nothing); a fresh read follows the act */
   _supersede(id) { const f = this._fresh.get(id); if (f && f.ac) { try { f.ac.abort(new Error('superseded by an act')); } catch { } } this._fresh.delete(id); this._freshTok.delete(id); }
-  // the act keeps its VERB's contract: a sync verb throws / returns in place (a caller catches a refusal where it calls — frp's
-  // revoked identity), an async one returns its promise; either way the fresh read follows it
+  // the act keeps its VERB's contract: a sync verb throws / returns in place, an async one returns its promise; either way the fresh read
+  // follows it. A plugin that answers an «attend» read (r8124 (3); frp: every start, stop and take-over) makes its act ASYNC: a refusal
+  // (frp's revoked identity) REJECTS the act's promise — every caller awaits or catches it (the routes await; the boot replay catches)
+  // — 主开发 r8587, written beside by lane nl-mounts
   _act(id, verb, ...args) {
     this._hold.refuse('this plugin action');   // held: an install / start / stop / sign-in records its state — refused by name
     const fn = this._verb(id, verb); this._supersede(id);
