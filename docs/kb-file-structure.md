@@ -19211,7 +19211,8 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   the asking side's own words in src/peer-link.js CODE_WORDS). It is called at ONE place, src/server/browser-peer-door.js (lane A's
   file, a named exception), right after the output scrub and the last read of the lease and the link, before the cut — synchronous,
   no wait added. THE PROMISE is «what stands typed in a field»: a page that repeats it as its own text (a live preview, «results for
-  …») shows it, and no function can tell that apart. A check box's checked state and a radio's are the page's state and stay.
+  …») shows it, and no function can tell that apart. What stands TYPED in a field, or CHOSEN in a list, does not cross; whether a box
+  or a radio is ticked DOES (主开发 r8464: the table's «is checked» row already answers it, and an asker sets either state without reading it).
   The measure (scripts/test-browser-peer-driver.mjs ④ and ⑤) judges what crosses of every reading row and every tree form on a page
   holding seventeen kinds of node, each with its own mark.
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
