@@ -264,6 +264,7 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-desktop-remote.mjs',   // B-1279 (15): the device's own session record and those processes' trees
   'test-window-drag-ui.mjs',   // B-1279 (15): the server's own app record and trees; the fake CLI's own pid record
   'ci-remote.mjs',   // B-1279 (16): the teardown by the run's own session record, cwd and argv under the snapshot — no environment
+  'test-browser-unresponsive.mjs',   // B-1279 (17): its daemon's children from that daemon's own task entries (no scan of /proc)
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {

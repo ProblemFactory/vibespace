@@ -235,12 +235,12 @@ const DAEMON_SRC = "const {spawn}=require('child_process'),fs=require('fs'),path
 const deadSrv = net.createServer(); await new Promise((r) => deadSrv.listen(0, '127.0.0.1', r)); const DEAD_PORT = deadSrv.address().port; await new Promise((r) => deadSrv.close(r));
 const KEY_C = 'bk-0000000c';
 const goneSoon = async (pid) => { for (let i = 0; i < 100 && fs.existsSync('/proc/' + pid); i++) await sleep(10); }; // dead AND reaped by its daemon
-// B-1217: the chromes the daemon RUNS — its children from the process table (a zombie is not running; /proc/<pid>/task/<pid>/children,
-// else a scan of /proc for the parent) — never the daemon's own pid log, which it writes after the spawn
+// B-1217: the chromes the daemon RUNS — its children from the process table (a zombie is not running): every thread's
+// /proc/<pid>/task/<tid>/children of that one daemon (B-1279, 主开发 r8061: no scan of /proc for the parent) — never the daemon's own
+// pid log, which it writes after the spawn
 const zombieP = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return t.slice(t.lastIndexOf(')') + 2)[0] === 'Z'; } catch { return false; } };
-const kidsOf = (pid) => { let t = null; try { t = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8'); } catch { t = null; }
-  if (t != null) return t.trim().split(/\s+/).filter(Boolean).map(Number);
-  const out = []; for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; try { const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8'); if (Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) === pid) out.push(Number(d)); } catch { /* gone */ } } return out; };
+const kidsOf = (pid) => { let ts = []; try { ts = fs.readdirSync(`/proc/${pid}/task`); } catch { return []; }
+  const out = new Set(); for (const t of ts) { try { for (const k of fs.readFileSync(`/proc/${pid}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean)) out.add(Number(k)); } catch { /* gone */ } } return [...out]; };
 const runningKids = (pid) => kidsOf(pid).filter((k) => fs.existsSync('/proc/' + k) && !zombieP(k));
 // B-1217 (主开发 r5231, THE KILL LAW): a signal goes ONLY to a pid that is, at the signal, a RUNNING child of a daemon that is ALIVE and is
 // THIS leg's own — its environment carries the leg's own state folder (FAKE_AB_STATE=<st>): an identity, never a name or a pattern; the
