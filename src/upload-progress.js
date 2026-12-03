@@ -67,7 +67,7 @@ function view(p, now) {
   const pct = p.total ? Math.min(100, Math.floor((p.sent / p.total) * 100)) : (p.sent ? 100 : 0);
   const base = { pct, sent: p.sent, total: p.total, filesDone: p.filesDone, files: p.files, filesWord: p.filesWord, speed: null, etaMs: null, stallMs: 0, again: !!p.again, goingOn: null };
   if (p.ended) return { ...base, phase: p.ended, pct: p.ended === 'done' ? 100 : pct };
-  if (p.sent >= p.total) return { ...base, phase: 'writing', pct: 100 };   // every byte sent (a batch of only empty files: at once, r8047 (4))
+  if (p.sent >= p.total) return { ...base, phase: 'writing', pct: 100, goingOn: p.goingOn || null };   // r8424 (2): a reload that found the whole file says so   // every byte sent (a batch of only empty files: at once, r8047 (4))
   if (p.paused) return { ...base, phase: 'paused' };   // B-e0c3: no answer of the hub's — it goes on by itself
   const w = p.samples.filter(([at]) => at >= t - WINDOW_MS);
   const win = w.length >= 2 ? w : p.samples.slice(-2);

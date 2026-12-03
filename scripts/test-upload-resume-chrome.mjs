@@ -5,6 +5,9 @@
 // middle of an upload and online again (the page's own `offline` / `online` events), and the page reloaded — never a sleep:
 //   ① the chat window: a 20 MB file, the network gone after its first piece — «paused: no connection»; the network back — «going on
 //      from N%»; the whole lands
+//   ② the file explorer, the page RELOADED and the same file picked again, both worlds FORMED by a placed hold (主开发 r8424 (2)): the hub
+//      holding 80% — «going on from 80% — already partly sent», only what was missing sent; the hub holding the whole — «already sent whole —
+//      being written», nothing sent; each picture taken while the next request is held (the line in that state). (Formerly:
 //   ② the file explorer: the network gone, the page RELOADED, the same file picked again — «going on from N% — this file was already
 //      partly sent»; only what was missing is sent; the whole lands
 //   ③ THE BOUND (r8019 (1)): twenty unfinished uploads stand — the start refused, the person asked «Remove it and go on?»; the press
@@ -35,6 +38,13 @@ const CWD = path.join(HOME, 'proj'), UPD = path.join(root, 'w', 'up'), STUB = pa
 for (const d of [HOME, PROFILE, chromeHome, CWD, UPD, STUB, ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(HOME, x))]) fs.mkdirSync(d, { recursive: true });
 const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 主开发 r8424 (2)/(3): the resume road's own requests, held at the Fetch domain so a picture is taken while its state stands
+const pieceReq = (q) => { try { return q.method === 'PUT' && new URL(q.url).pathname === '/api/upload/resume/piece'; } catch { return false; } };
+const finishReq = (q) => { try { return q.method === 'POST' && new URL(q.url).pathname === '/api/upload/resume/finish'; } catch { return false; } };
+const heldNow = async (ms = 40000) => { const t0 = Date.now(); while (!held.length && Date.now() - t0 < ms) await sleep(50); return held.length > 0; };
+// the hub's own staging folder (src/server/hub-tmp.js, purpose «resume»), found by the scene's own ids only — never another hub's
+const HT = require(path.join(repo, 'src/server/hub-tmp.js'));
+const resumeDirOf = (id) => [path.join(wt, 'data'), path.join(repo, 'data')].map((d) => path.join(HT.hubTmpRoot({ dataDir: d }), 'resume')).find((r) => fs.existsSync(path.join(r, `${id}.part`))) || null;
 const J = JSON.stringify;
 const MB = 1048576, RATE = 2 * MB;   // the throttled upload: 2 MB a second (the browser's own network conditions)
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -90,18 +100,19 @@ const load = async (lang) => {
 
 // THE BROWSER's OWN NETWORK: its upload throttled; an upload request held at the Fetch domain (before its first byte, or its answer)
 const throttle = (rate) => cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: rate });
-let holdRule = null; const held = [];
+let holdRule = null, holdMatch = null; const held = [];
 const isUpload = (q) => { try { return q.method === 'POST' && new URL(q.url).pathname === '/api/upload'; } catch { return false; } };
 const go = (p) => (p.responseStatusCode != null || p.responseErrorReason != null
   ? cdp('Fetch.continueResponse', { requestId: p.requestId }).catch(() => cdp('Fetch.continueRequest', { requestId: p.requestId })) : cdp('Fetch.continueRequest', { requestId: p.requestId })).catch(() => null);
-let fulfillRule = null;   // ⑨ / ⑩: the nth upload request answered by the browser itself ({status, type, body})
+let fulfillRule = null, fulfillMatch = null, loseRule = null;   // loseRule: an answer the browser drops (⑤: the hub placed the file, its reply lost)   // ⑨ / ⑩: the nth upload request answered by the browser itself ({status, type, body})
 on.set('Fetch.requestPaused', (p) => {
-  if (isUpload(p.request) && fulfillRule) { const a = fulfillRule(); if (a) { cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: a.status, responseHeaders: [{ name: 'Content-Type', value: a.type }], body: Buffer.from(a.body).toString('base64') }).catch(() => null); return; } }
-  if (isUpload(p.request) && holdRule && holdRule()) held.push(p); else go(p);
+  if (loseRule && loseRule(p)) return;
+  if ((fulfillMatch || isUpload)(p.request) && fulfillRule && p.responseStatusCode == null && p.responseErrorReason == null) { const a = fulfillRule(); if (a) { cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: a.status, responseHeaders: [{ name: 'Content-Type', value: a.type }], body: Buffer.from(a.body).toString('base64') }).catch(() => null); return; } }
+  if ((holdMatch || isUpload)(p.request) && holdRule && holdRule()) held.push(p); else go(p);
 });
-const fulfillAt = async (nth, a, stage = 'Request') => { let n = 0; fulfillRule = () => (++n === nth ? a : null); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: stage }] }); };
-const holdAt = async (stage, nth) => { held.length = 0; let n = 0; holdRule = () => ++n === nth; await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: stage }] }); };
-const release = async () => { holdRule = null; fulfillRule = null; for (const p of held.splice(0)) await go(p); await cdp('Fetch.disable').catch(() => null); };
+const fulfillAt = async (nth, a, stage = 'Request', match = null) => { let n = 0; fulfillMatch = match; fulfillRule = () => (++n === nth ? a : null); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: stage }] }); };
+const holdAt = async (stage, nth, match = null) => { held.length = 0; holdMatch = match; let n = 0; holdRule = () => ++n === nth; await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: stage }] }); };
+const release = async () => { holdRule = null; holdMatch = null; fulfillRule = null; fulfillMatch = null; loseRule = null; for (const p of held.splice(0)) await go(p); await cdp('Fetch.disable').catch(() => null); };
 // the requests' headers as sent (⑧): the page's own fetch and its reporting sender
 const reqs = new Map();
 on.set('Network.requestWillBeSent', (p) => { reqs.set(p.requestId, { ...(reqs.get(p.requestId) || {}), url: p.request.url, method: p.request.method, type: p.type }); });
@@ -158,7 +169,7 @@ const judge = (r, sh, kind) => {
 const clearToasts = () => evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); return true; })()`).catch(() => null);
 const fresh = async (sid) => { await clearToasts(); if (sid) await evalJs(`(() => { const v = ${V(sid)}, el = v && v._chatInput && v._chatInput._uploadToastEl; if (el) { el.replaceChildren(); v._chatInput._uploadSettle(); } return true; })()`).catch(() => null); };
 const pctOf = (r) => { const m = /(\d+)%/.exec(r ? (r.shown === 'one' ? r.one : r.l1) : ''); return m ? Number(m[1]) : -1; };
-const scene = async (label, fn) => { try { await fn(); } catch (e) { ok(false, `${label}: the scene threw — ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e}`); } finally { await release().catch(() => null); await throttle(-1).catch(() => null); await evalJs(`(() => { document.querySelectorAll('.upload-popover').forEach((e) => e.remove()); return true; })()`).catch(() => null); } };
+const scene = async (label, fn) => { try { await fn(); } catch (e) { ok(false, `${label}: the scene threw — ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e}`); } finally { await release().catch(() => null); await throttle(-1).catch(() => null); await evalJs(`(() => { for (const d of document.querySelectorAll('.dialog')) { const c = d.querySelector('.dialog-footer .btn-cancel'); if (c) c.click(); } return true; })()`).catch(() => null); await evalJs(`(() => { document.querySelectorAll('.upload-popover').forEach((e) => e.remove()); return true; })()`).catch(() => null); } };
 
 // a chat THE WAY A PERSON MAKES ONE: the page's own createSession (the fake agy behind the real wrapper)
 async function openChat(name) {
@@ -185,11 +196,11 @@ const offline = (gone, rate = RATE) => cdp('Network.emulateNetworkConditions', {
 // 主开发 r8361 (h): what the page SENDS and what the hub ANSWERED, recorded in the page — every byte of a piece as it is handed to the
 // network, every start's answer (its id, what the hub holds); and every text the upload's line showed (a MutationObserver), so a line
 // that stood for less than a poll's step is still judged by what it said
-const RECORD = `(() => { if (window.__rec) return true; window.__rec = { put: 0, starts: [], seen: [] }; const O = XMLHttpRequest.prototype.open, S = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.open = function (m, u) { this.__m = m; this.__u = String(u); return O.apply(this, arguments); }; XMLHttpRequest.prototype.send = function (b) { if (this.__m === 'PUT' && this.__u.includes('/api/upload/resume/piece') && b && typeof b.size === 'number') window.__rec.put += b.size; if (this.__m === 'POST' && this.__u.includes('/api/upload/resume/start')) this.addEventListener('load', () => { try { window.__rec.starts.push(JSON.parse(this.responseText)); } catch { } }); return S.apply(this, arguments); }; new MutationObserver(() => { for (const el of document.querySelectorAll('.file-list .file-item.file-upload-batch, .chat-upload-row-line')) { const t = (el.textContent || '').trim(), q = window.__rec.seen; if (t && q[q.length - 1] !== t) { q.push(t); if (q.length > 400) q.shift(); } } }).observe(document.body, { subtree: true, childList: true, characterData: true }); return true; })()`;
-const rec = () => evalJs(`window.__rec ? { put: window.__rec.put, starts: window.__rec.starts, seen: window.__rec.seen } : null`).catch(() => null);
+const RECORD = `(() => { if (window.__rec) return true; window.__rec = { put: 0, starts: [], seen: [], calls: [] }; const T0 = Date.now(); const O = XMLHttpRequest.prototype.open, S = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.open = function (m, u) { this.__m = m; this.__u = String(u); return O.apply(this, arguments); }; XMLHttpRequest.prototype.send = function (b) { if (this.__u.includes('/api/upload')) { const c = { m: this.__m, u: this.__u.replace(/^https?:\/\/[^/]+/, '').replace(/id=[0-9a-f]{32}/, 'id=…').slice(0, 60), at: Date.now() - T0, s: null }; window.__rec.calls.push(c); if (window.__rec.calls.length > 60) window.__rec.calls.shift(); const fin = (how) => () => { c.s = how || this.status; c.ms = Date.now() - T0 - c.at; }; this.addEventListener('load', fin()); this.addEventListener('error', fin('error')); this.addEventListener('abort', fin('abort')); } if (this.__m === 'PUT' && this.__u.includes('/api/upload/resume/piece') && b && typeof b.size === 'number') window.__rec.put += b.size; if (this.__m === 'POST' && this.__u.includes('/api/upload/resume/start')) this.addEventListener('load', () => { try { window.__rec.starts.push(JSON.parse(this.responseText)); } catch { } }); return S.apply(this, arguments); }; new MutationObserver(() => { for (const el of document.querySelectorAll('.file-list .file-item.file-upload-batch, .chat-upload-row-line')) { const t = (el.textContent || '').trim(), q = window.__rec.seen; if (t && q[q.length - 1] !== t) { q.push(t); if (q.length > 400) q.shift(); } } }).observe(document.body, { subtree: true, childList: true, characterData: true }); return true; })()`;
+const rec = () => evalJs(`window.__rec ? { put: window.__rec.put, starts: window.__rec.starts, seen: window.__rec.seen, calls: window.__rec.calls } : null`).catch(() => null);
 const WORDS2 = {
-  en: { paused: 'paused: no connection', goingOn: /going on from \d+%/, reload: /going on from \d+% — this file was already partly sent/, cancelled: 'Upload cancelled', bound: 'Remove it and go on' },
-  zh: { paused: '已暂停：没有连接', goingOn: /从 \d+% 继续/, reload: /从 \d+% 继续——这个文件之前已发送了一部分/, cancelled: '已取消上传', bound: '移除它并继续' },
+  en: { writing: 'sent, being written', landedCancel: /Upload cancelled — 1 file\(s\) had landed before it/, whole: /already sent whole — being written/, idle: /has received nothing for \d+ min/, paused: 'paused: no connection', goingOn: /going on from \d+%/, reload: /going on from \d+% — this file was already partly sent/, cancelled: 'Upload cancelled', bound: 'Remove it and go on' },
+  zh: { writing: '已发送，正在写入', landedCancel: /已取消上传.*1/, whole: /之前已全部发送——正在写入/, idle: /已经 \d+ 分钟没有收到任何内容/, paused: '已暂停：没有连接', goingOn: /从 \d+% 继续/, reload: /从 \d+% 继续——这个文件之前已发送了一部分/, cancelled: '已取消上传', bound: '移除它并继续' },
 };
 const BATCH_TEXT = `(() => { const row = document.querySelector('.file-list .file-item.file-upload-batch'); return row ? (row.textContent || '').trim() : null; })()`;
 const openFiles = async () => { await evalJs(`(() => { window.__ux = app.openFileExplorer(${J(UPD)}); return !!(window.__ux && window.__ux._explorer); })()`); return until(`${EXU}.currentPath === ${J(UPD)} && Array.isArray(${EXU}.items)`, { timeout: 15000 }); };
@@ -220,18 +231,35 @@ try {
       });
       await scene(`③ ${tag}`, async () => {
         console.log(`③ the bound's refusal and its press (${tag})`);
-        await fresh(sid);
-        const ids = await evalJs(`(async () => { const ids = []; for (let i = 0; i < 20; i++) { const r = await fetch('/api/upload/resume/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destDir: ${J(UPD)}, name: 'held-${lang}-' + i + '.bin', size: 1024, mtime: i }) }); if (r.ok) ids.push((await r.json()).id); } return ids; })()`);
-        const made = (ids || []).length;
-        await chatUploadAt(sid, [[`bd-${tag}.bin`, 9 * MB]]);
-        const q = await poll(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.querySelector('.dialog-footer .btn-create.danger')); return d ? { text: (d.textContent || '').trim(), yes: (d.querySelector('.dialog-footer .btn-create.danger').textContent || '').trim() } : null; })()`, (x) => !!x, { timeout: 20000 });
-        await shot(`3-bound.${tag}.png`);
-        if (!q.formed) { ok(false, `③ ${tag}: NOT FORMED — no question at the bound (${made} unfinished made)`); return; }
-        await evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.querySelector('.dialog-footer .btn-create.danger')); d.querySelector('.dialog-footer .btn-create.danger').click(); return true; })()`);
-        const box = await chatEnd(sid);
-        const rows3 = await evalJs(ROWS_C(sid)).catch(() => null);
-        ok(made === 20 && q.r.yes === w.bound && String(box).includes(`bd-${tag}.bin`), `③ ${tag}: ${made} unfinished uploads standing — the start refused and the person asked («${q.r.yes}»: «${q.r.text.slice(0, 160)}»); the press removed the oldest — the box after it: «${String(box).slice(0, 200)}»${String(box).includes(`bd-${tag}.bin`) ? ' (the file landed)' : ` — NOT LANDED; the line's rows: ${J(rows3)}`}`);
-        await evalJs(`(async () => { for (const id of ${J(ids || [])}) await fetch('/api/upload/resume?id=' + id, { method: 'DELETE' }); return true; })()`);   // the scene's own unfinished uploads go (the next language starts with none)
+        await fresh(sid); await evalJs(RECORD); await evalJs(`(() => { window.__rec.calls = []; return true; })()`);
+        // twenty unfinished uploads of this sign-in, each IDLE ten minutes by its last piece (主开发 r8424 (4): the press offers only one
+        // that has received nothing for a minute at least) — the scene's own ids, in the hub's own staging folder
+        const ids = await evalJs(`(async () => { const ids = []; for (let i = 0; i < 20; i++) { const r = await fetch('/api/upload/resume/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destDir: ${J(UPD)}, name: 'held-${lang}-' + i + '.bin', size: 1024, mtime: i }) }); if (r.ok) ids.push((await r.json()).id); } return ids; })()`) || [];
+        const made = ids.length;
+        try {
+          const rd = made ? resumeDirOf(ids[0]) : null;
+          if (!rd) { ok(false, `③ ${tag}: NOT FORMED — ${made} unfinished uploads made, the hub's staging folder not found by their ids`); return; }
+          const t0 = (Date.now() - 10 * 60 * 1000) / 1000; ids.forEach((id, i) => { try { fs.utimesSync(path.join(rd, `${id}.part`), t0 + i, t0 + i); } catch { } });
+          await chatUploadAt(sid, [[`bd-${tag}.bin`, 9 * MB]]);
+          // every question the page asks is answered by the press (a second one would say the removal did not take)
+          const asked = [];
+          let q = null;
+          for (let k = 0; k < 3; k++) {
+            q = await poll(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.querySelector('.dialog-footer .btn-create.danger')); return d ? { text: (d.textContent || '').trim(), yes: (d.querySelector('.dialog-footer .btn-create.danger').textContent || '').trim() } : null; })()`, (x) => !!x, { timeout: k ? 4000 : 20000 });
+            if (!q.formed) break;
+            asked.push(q.r.text);
+            if (k === 0) await shot(`3-bound.${tag}.png`);
+            await evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.querySelector('.dialog-footer .btn-create.danger')); d.querySelector('.dialog-footer .btn-create.danger').click(); return true; })()`);
+            await poll(`document.querySelectorAll('.dialog').length`, (n) => n === 0, { timeout: 3000 });
+          }
+          if (!asked.length) { ok(false, `③ ${tag}: NOT FORMED — no question at the bound (${made} unfinished made)`); return; }
+          const box = await chatEnd(sid);
+          const rows3 = await evalJs(ROWS_C(sid)).catch(() => null), calls3 = ((await rec()) || { calls: [] }).calls;
+          ok(made === 20 && asked.length === 1 && String(box).includes(`bd-${tag}.bin`) && (!w.idle || w.idle.test(asked[0])),
+            `③ ${tag}: ${made} unfinished uploads standing, each idle ten minutes — the start refused and the person asked ONCE («${asked[0].slice(0, 170)}»); the press removed it — the box after it: «${String(box).slice(0, 160)}»${String(box).includes(`bd-${tag}.bin`) ? ' (the file landed)' : ` — NOT LANDED; asked ${asked.length} time(s); the line's rows: ${J(rows3)}; the upload's requests (method, path, answer, at ms, took ms): ${J((calls3 || []).map((c) => [c.m, c.u, c.s, c.at, c.ms]))}`}`);
+        } finally {
+          await evalJs(`(async () => { for (const id of ${J(ids)}) await fetch('/api/upload/resume?id=' + id, { method: 'DELETE' }); return true; })()`).catch(() => null);   // the scene leaves nothing for the next
+        }
       });
       await scene(`④ ${tag}`, async () => {
         console.log(`④ the chat line's own Cancel (${tag})`);
@@ -248,28 +276,65 @@ try {
         ok(going.formed && pressed && end.formed && !!st4 && !!held4 && held4.code === 404 && held4.body && held4.body.code === 'upload_resume_unknown',
           `④ ${tag}: the line's ✕ pressed at ${pctOf(going.r)}% — «${end.r && (end.r.find((r) => r.text.startsWith(w.cancelled)) || {}).text}»; the hub holds nothing of it after (its status: ${held4 ? `${held4.code} ${held4.body && held4.body.code}` : 'NOT READ'}) — the staging removed (r8361 (h))`);
       });
+      await scene(`⑤ ${tag}`, async () => {
+        // 主开发 r8381: THE BUSY WAIT — the first finish placed the file and its answer was lost; asked again, the hub says «busy» (still
+        // placing — answered here by the browser, the hub's own words): the line keeps «sent, being written…», never a failure
+        console.log(`⑤ the busy wait (${tag})`);
+        await fresh(sid);
+        const BUSY = { status: 409, type: 'application/json', body: JSON.stringify({ error: 'this upload is being placed — ask again in a moment', code: 'upload_resume_busy', params: { placing: true } }) };
+        await fulfillAt(2, BUSY, 'Request', finishReq);
+        await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: 'Request' }, { urlPattern: '*/api/upload/resume/finish*', requestStage: 'Response' }] });
+        let lostOne = false; const lose = (p) => { if (!lostOne && p.responseStatusCode != null && finishReq(p.request)) { lostOne = true; cdp('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionReset' }).catch(() => null); return true; } return false; };
+        loseRule = lose;
+        await chatUploadAt(sid, [[`bz-${tag}.bin`, 9 * MB]]);
+        const wrote = await poll(LINE_C(sid), (x) => x.text.includes(w.writing), { timeout: 30000 });
+        await shot(`5-busy-wait.${tag}.png`);
+        await chatEnd(sid); loseRule = null;
+        const rows5 = await evalJs(ROWS_C(sid)).catch(() => null);
+        ok(lostOne && wrote.formed && !(rows5 || []).some((r) => r.err),
+          `⑤ ${tag}: the finish's answer lost, the retry met «busy»: the line «${wrote.r && wrote.r.text}» — no failure said (rows ${J(rows5)})`);
+      });
+      await scene(`⑥ ${tag}`, async () => {
+        // 主开发 r8381 / r8361 (c): A CANCEL WHILE THE FILE IS PLACED — the finish's answer held (the hub placed it), the ✕ pressed:
+        // the page says the truth, it landed
+        console.log(`⑥ a Cancel while the file is placed (${tag})`);
+        await fresh(sid);
+        await holdAt('Response', 1, finishReq);
+        await chatUploadAt(sid, [[`cp-${tag}.bin`, 9 * MB]]);
+        if (!(await heldNow(30000))) { ok(false, `⑥ ${tag}: NOT FORMED — the finish was never answered`); return; }
+        const pressed = await evalJs(`(() => { const v = ${V(sid)}, b = v._chatInput._uploadToastEl.querySelector('.chat-upload-row-line .chat-upload-row-btn'); if (b) b.click(); return !!b; })()`);
+        const end = await poll(ROWS_C(sid), (rows) => rows.some((r) => w.landedCancel.test(r.text)), { timeout: 15000 });
+        await shot(`6-cancel-while-placed.${tag}.png`);
+        await release(); await chatEnd(sid);
+        ok(pressed && end.formed, `⑥ ${tag}: ✕ pressed while the file was placed — «${end.r && (end.r.find((r) => w.landedCancel.test(r.text)) || {}).text}»: it landed, said so`);
+      });
     }
     await scene(`② ${tag}`, async () => {
-      console.log(`② the explorer: the network gone, the page reloaded, the same file again (${tag})`);
+      // 主开发 r8424 (2): BOTH worlds of a reload, each FORMED by a placed hold (never by luck): (a) the hub holds 80% — the third piece
+      // held before its first byte, the page reloaded: «going on from 80% — already partly sent»; (b) the hub holds the WHOLE file — the
+      // last piece's ANSWER held (its bytes landed), the page reloaded: «already sent whole — being written». Each picture is taken while
+      // the next request is held, so the line stands in that state (r8424 (3))
+      console.log(`② the explorer: the page reloaded, the same file again — the hub holding 80 %, then the whole (${tag})`);
       await clearToasts();
       ok(!!(await openFiles()), `${tag}: the Files window lists the upload folder`);
-      const name = `rl-${tag}.bin`;
-      await throttle(RATE); await exUploadAt([[name, 20 * MB]]);
-      const through = await poll(BATCH_TEXT, (x) => /(\d+)%/.test(x) && Number(/(\d+)%/.exec(x)[1]) >= 42, { timeout: 40000 });
-      if (!through.formed) { ok(false, `② ${tag}: NOT FORMED — the first piece never went through (read: ${J(through.r)})`); return; }
-      await offline(true);
-      const p = await poll(BATCH_TEXT, (x) => x.includes(w.paused), { timeout: 20000 });
-      await shot(`2-paused-files.${tag}.png`);
-      await offline(false); await throttle(-1);
-      await load(lang);   // the person reloads the page: the File is gone with it; the hub keeps what it holds
-      await clearToasts(); await openFiles(); await evalJs(RECORD);
-      await throttle(RATE); await exUploadAt([[name, 20 * MB]]);
-      const g = await poll(BATCH_TEXT, (x) => w.reload.test(x), { timeout: 30000 });
-      await shot(`2-going-on-reload.${tag}.png`);
-      await throttle(-1); await exEnd();
-      const r2 = (await rec()) || { put: -1, starts: [], seen: [] }, held2 = (r2.starts.find((x) => x && x.resumed) || {}).held, said2 = r2.seen.find((x) => w.reload.test(x)) || null;
-      ok(p.formed && (g.formed || !!said2) && sizeOn(name) === 20 * MB && Number.isSafeInteger(held2) && held2 > 0 && r2.put === 20 * MB - held2,
-        `② ${tag}: «${p.r}» before the reload; the same file picked again after it: «${g.formed ? g.r : said2}»; landed whole (${sizeOn(name)} bytes) — after the reload the hub held ${held2} and the page sent ${r2.put} bytes: only what was missing (r8361 (h))`);
+      const world = async (name, stage) => {
+        await holdAt(stage, 3, pieceReq); await exUploadAt([[name, 20 * MB]]);
+        if (!(await heldNow())) return { formed: false, why: `the third piece was never ${stage === 'Request' ? 'asked' : 'answered'}` };
+        await shot(`2-before-reload-${stage === 'Request' ? '80' : 'whole'}.${tag}.png`);
+        await load(lang); await release();   // the person reloads the page: the File is gone with it; the hub keeps what it holds
+        await clearToasts(); await openFiles(); await evalJs(RECORD);
+        await holdAt('Request', 1, stage === 'Request' ? pieceReq : finishReq); await exUploadAt([[name, 20 * MB]]);
+        const g = await poll(BATCH_TEXT, (x) => (stage === 'Request' ? w.reload : w.whole).test(String(x)), { timeout: 20000 });
+        await shot(`2-going-on-${stage === 'Request' ? '80' : 'whole'}.${tag}.png`);   // the next request held: the line stands in that state
+        await release(); await exEnd();
+        const r = (await rec()) || { put: -1, starts: [] }, h = (r.starts.find((x) => x && x.resumed) || {}).held;
+        return { formed: true, g, held: h, put: r.put, size: sizeOn(name) };
+      };
+      const a2 = await world(`rl-${tag}.bin`, 'Request'), b2 = await world(`rw-${tag}.bin`, 'Response');
+      ok(a2.formed && a2.g.formed && a2.held === 16 * MB && a2.put === 4 * MB && a2.size === 20 * MB,
+        `② ${tag} (the hub holding 80 %): ${a2.formed ? `«${a2.g.r}» after the reload; the hub held ${a2.held}, the page sent ${a2.put} bytes — only what was missing; landed whole (${a2.size})` : `NOT FORMED — ${a2.why}`}`);
+      ok(b2.formed && b2.g.formed && b2.held === 20 * MB && b2.put === 0 && b2.size === 20 * MB,
+        `② ${tag} (the hub holding the whole file): ${b2.formed ? `«${b2.g.r}» after the reload; the hub held ${b2.held}, the page sent ${b2.put} bytes; landed whole (${b2.size})` : `NOT FORMED — ${b2.why}`}`);
     });
   }
   const mine = pageErrors.filter((e) => /upload|resume|postWithProgress|_paintUploadLine|uploadLine/i.test(e));

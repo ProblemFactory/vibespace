@@ -65,6 +65,8 @@
 //      · ㊳ (5) a finish after the placing told «there» — RED: «not held here» · ㊴ (6) the start's carry bound IS the link sender's own
 //      (one helper; the sender takes exactly it and refuses a byte more) · ㊵ (7) a Windows device road takes the link's bound — RED: 512 MiB
 //   ㊵b (r8402 (3)) that look is bounded (3 s; 60 ms here): a machine that does not reply never holds the start
+//   主开发 r8424: ㊶ the bound's press over the REAL routes and twenty real unfinished uploads — RED: the press without its removal ·
+//   ㊷ the one offered has received nothing for longest, never one with a piece in the last minute — RED: the oldest by its start
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -187,10 +189,11 @@ try {
   console.log('⑦ the bound');
   let clock = 1000;
   const boundRun = async (M) => {
-    const G = store(M, { bound: { count: 2, bytes: 5000 }, now: () => clock });
-    clock = 1000; const x = await G.s.start(WHO, { destDir: '/d', name: 'x.bin', size: 1000, mtime: 1 });
-    clock = 2000; await G.s.start(WHO, { destDir: '/d', name: 'y.bin', size: 1000, mtime: 1 });
-    clock = 61000; const z = await tryIt(G.s.start(WHO, { destDir: '/d', name: 'z.bin', size: 1000, mtime: 1 }));
+    const G = store(M, { bound: { count: 2, bytes: 5000 }, now: () => clock }), T7 = Date.now();
+    clock = T7; const x = await G.s.start(WHO, { destDir: '/d', name: 'x.bin', size: 1000, mtime: 1 });
+    const y = await G.s.start(WHO, { destDir: '/d', name: 'y.bin', size: 1000, mtime: 1 });
+    fs.utimesSync(partOf(G.d, x.id), (T7 - 600000) / 1000, (T7 - 600000) / 1000); fs.utimesSync(partOf(G.d, y.id), (T7 - 120000) / 1000, (T7 - 120000) / 1000);   // their last pieces: ten and two minutes ago
+    const z = await tryIt(G.s.start(WHO, { destDir: '/d', name: 'z.bin', size: 1000, mtime: 1 }));
     const press = z.err ? await tryIt(G.s.cancel(WHO, z.err.params.oldest.id)) : null;
     const z2 = await tryIt(G.s.start(WHO, { destDir: '/d', name: 'z.bin', size: 1000, mtime: 1 }));
     const H = store(M, { bound: { count: 20, bytes: 5000 } }); await H.s.start(WHO, { destDir: '/d', name: 'p.bin', size: 3000, mtime: 1 });
@@ -200,8 +203,8 @@ try {
   const NO_BOUND = urCopy([['    if (count + 1 > bound.count || bytes + want.size > bound.bytes) {', '    if (false) {']], 'the bound cut');
   const b7 = await boundRun(UR), b7r = await boundRun(NO_BOUND);
   const o7 = b7.z.err && b7.z.err.params.oldest;
-  ok(b7.z.err && b7.z.err.code === 'upload_resume_bound' && b7.z.err.status === 409 && o7 && o7.id === b7.x.id && o7.name === 'x.bin' && o7.ageMs === 60000 && b7.press && b7.press.ok && b7.z2.ok && b7.big.err && b7.big.err.code === 'upload_resume_bound' && !!b7r.z.ok,
-    `⑦ a third unfinished upload past a bound of two: refused by name with the oldest («${o7 && o7.name}», ${o7 && o7.ageMs} ms old); its press removes it and the start goes on; 3000 + 2500 bytes past 5000 refused too — RED (the bound cut): taken`);
+  ok(b7.z.err && b7.z.err.code === 'upload_resume_bound' && b7.z.err.status === 409 && o7 && o7.id === b7.x.id && o7.name === 'x.bin' && Math.abs(o7.idleMs - 600000) < 1000 && b7.press && b7.press.ok && b7.z2.ok && b7.big.err && b7.big.err.code === 'upload_resume_bound' && !!b7r.z.ok,
+    `⑦ a third unfinished upload past a bound of two: refused by name with the oldest («${o7 && o7.name}», nothing received for ${o7 && Math.round(o7.idleMs / 1000)} s); its press removes it and the start goes on; 3000 + 2500 bytes past 5000 refused too — RED (the bound cut): taken`);
 
   console.log('⑧ the floor');
   const H8 = store(UR, { floor: 1000, free: 1500 });
@@ -500,7 +503,7 @@ try {
     return null;   // the placing ended: the real route
   } }); };
   const r25 = await sendOf(PG, fileOfBytes('m25.bin', big25), net25(), { mark: MARK25 });
-  const RELEASE25 = await bundle(anchored(src('src/lib/upload-resume.js'), "      if (d.code === 'upload_resume_busy') { lost = true; await placingWait(); continue; }   // MUST 2: still being placed — never a failure\n", '', 'the release: busy thrown'));
+  const RELEASE25 = await bundle(anchored(src('src/lib/upload-resume.js'), "      if (d.code === 'upload_resume_busy') { lost = true; onBytes(base + size, 'from'); await placingWait(); continue; }", "      if (false) { }", 'the release: busy thrown'));
   const r25r = await sendOf(RELEASE25, fileOfBytes('m25r.bin', big25), net25(), { mark: MARK25 });
   ok(r25.e && r25.e.there === true && r25.e.code === 'upload_resume_placed' && r25.e.mark === MARK25 && J(r25.waits) === J([1, 1]) && fs.existsSync(path.join(DEST, 'm25.bin'))
     && r25r.e && r25r.e.code === 'upload_resume_busy' && !r25r.e.there,
@@ -532,8 +535,8 @@ try {
   const S27r = store(NO_PRUNE, { bound: { count: 2, bytes: 1e12 } }), u1r = await S27r.s.start(WHO, { destDir: '/d', name: 'u1.bin', size: 10, mtime: 1 }); await S27r.s.start(WHO, { destDir: '/d', name: 'u2.bin', size: 10, mtime: 2 });
   fs.rmSync(path.join(S27r.d, `${u1r.id}.part`)); fs.rmSync(path.join(S27r.d, `${u1r.id}.json`));
   const third27r = await tryIt(S27r.s.start(WHO, { destDir: '/d', name: 'u3.bin', size: 10, mtime: 3 }));
-  ok(third27.ok && third27.ok.id && third27r.err && third27r.err.code === 'upload_resume_bound' && third27r.err.params.oldest && third27r.err.params.oldest.id === u1r.id,
-    `㉗ a bound of two, the first upload swept: a third start is taken — RED (the swept kept in the count): refused, naming the upload that no longer exists (${third27r.err && third27r.err.params.oldest && third27r.err.params.oldest.name})`);
+  ok(third27.ok && third27.ok.id && third27r.err && third27r.err.code === 'upload_resume_bound' && third27r.err.params.count === 2,
+    `㉗ a bound of two, the first upload swept: a third start is taken — RED (the swept kept in the count): refused, counting an upload that no longer exists (${third27r.err && third27r.err.params.count})`);
 
   console.log('㉘ (c) a Cancel while the whole is being placed is told the truth');
   const S28 = store(), a28 = await S28.s.start(WHO, { destDir: '/d', name: 'c.bin', size: 10, mtime: 28 }); await S28.s.piece(WHO, a28.id, 0, 10, body(bytesOf(10)));
@@ -717,6 +720,30 @@ try {
   if (m41.body && m41.body.id) await call(H.cancel, { query: { id: m41.body.id } });
   ok(m41.code === 200 && took41 < 5000 && FILES_TEXT.includes('const RESUME_PATH_SLACK = 1024, RESUME_WIN_LOOK_MS = 3000;'),
     `㊵b a machine whose device never answers the look: the start answered in ${took41} ms (its bound here 60 ms; the hub's own 3 s), taken under the 512 MiB rule — the finish refuses as today if the link cannot carry it (no RED: without the bound this leg would hang the suite)`);
+
+  console.log('㊶ (r8424 (1)) the bound\'s press over the REAL routes: the removal takes and the start goes on');
+  for (const n of fs.readdirSync(resumeDir()).filter((x) => /^[0-9a-f]{32}\.json$/.test(x))) await call(H.cancel, { query: { id: n.slice(0, 32) } });   // the earlier legs' unfinished uploads go first: they count toward this sign-in's bound
+  const heldUp = async (n, tag) => { const ids = []; for (let i = 0; i < n; i++) { const r = await call(H.start, { b: { destDir: DEST, name: `held-${tag}-${i}.bin`, size: 1024, mtime: 4100 + i } }); if (r.body && r.body.id) ids.push(r.body.id); } const t0 = (Date.now() - 10 * 60 * 1000) / 1000; ids.forEach((id, i) => fs.utimesSync(path.join(resumeDir(), `${id}.part`), t0 + i, t0 + i)); return ids; };   // idle ten minutes, the first the longest
+  const pressRun = async (M, tag) => { const ids = await heldUp(UR.BOUND.count, tag), asked = []; const r = await sendOf(M, fileOfBytes(`b41-${tag}.bin`, bytesOf(PG.PIECE + 40, 41)), network(), { ask: { bound: async (p) => { asked.push(p.oldest && p.oldest.name); return asked.length === 1; } } }); for (const id of ids) await call(H.cancel, { query: { id } }); return { r, asked }; };
+  const g41 = await pressRun(PG, 'live');
+  const NO_REMOVE = await bundle(anchored(src('src/lib/upload-resume.js'), "        try { await deps.call('DELETE', `/api/upload/resume?id=${encodeURIComponent(d.params.oldest.id)}`, { signal }); } catch (e) { if (!noAnswer(e)) throw e; }\n", '', 'the press without its removal'));
+  const g41r = await pressRun(NO_REMOVE, 'red');
+  ok(g41.r.d && g41.r.d.success === true && J(g41.asked) === J(['held-live-0.bin']) && g41r.r.e && g41r.r.e.code === 'upload_resume_bound' && g41r.asked.length === 2,
+    `㊶ twenty real unfinished uploads, the real routes: the start refused, the person asked once («${g41.asked[0]}»), the press removed it and the file went up whole — RED (the press without its removal): asked again (${g41r.asked.length}), the upload refused`);
+
+  console.log('㊷ (r8424 (4)) the one offered has received nothing for longest — never one that received a piece within a minute');
+  const idleRun = async (M) => {
+    const G = store(M, { bound: { count: 2, bytes: 1e9 } }), T = Date.now();
+    const a = await G.s.start(WHO, { destDir: '/d', name: 'a.bin', size: 1000, mtime: 1 }); const b = await G.s.start(WHO, { destDir: '/d', name: 'b.bin', size: 1000, mtime: 2 });
+    fs.utimesSync(partOf(G.d, a.id), (T - 10000) / 1000, (T - 10000) / 1000); fs.utimesSync(partOf(G.d, b.id), (T - 120000) / 1000, (T - 120000) / 1000);   // a (made first) got a piece ten seconds ago; b idle two minutes
+    const z = await tryIt(G.s.start(WHO, { destDir: '/d', name: 'z.bin', size: 1000, mtime: 3 }));
+    fs.utimesSync(partOf(G.d, b.id), (T - 5000) / 1000, (T - 5000) / 1000);   // now both are moving
+    const z2 = await tryIt(G.s.start(WHO, { destDir: '/d', name: 'z.bin', size: 1000, mtime: 3 }));
+    return { o: z.err && z.err.params.oldest, o2: z2.err && z2.err.params.oldest, refused2: !!(z2.err && z2.err.code === 'upload_resume_bound') };
+  };
+  const i42 = await idleRun(UR), i42r = await idleRun(urCopy([['if (at != null && now() - at >= idleMinMs) idle.push({ id: e.id, name: e.rec.name, at }); }', 'if (at != null) idle.push({ id: e.id, name: e.rec.name, at: e.rec.madeAt }); }']], 'the oldest by its start — the release'));
+  ok(i42.o && i42.o.name === 'b.bin' && Math.abs(i42.o.idleMs - 120000) < 1000 && i42.refused2 && i42.o2 === null && i42r.o && i42r.o.name === 'a.bin',
+    `㊷ «${i42.o && i42.o.name}» offered (nothing received for ${i42.o && Math.round(i42.o.idleMs / 1000)} s), never «a.bin», which got a piece ten seconds ago; both moving: refused with none offered — RED (the oldest by its start, the release): «${i42r.o && i42r.o.name}», an upload running right now`);
 
   console.log('⑭ nothing synchronous');
   const URS = src(UR_REL).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');

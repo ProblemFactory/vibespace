@@ -103,7 +103,7 @@ export async function sendResumable(file, o, deps) {
       catch (e) { if (noAnswer(e)) { lost = true; await pausedAt(size); continue; } throw e; }
       const d = await read(r);
       if (r.ok && d.success !== false) { id = null; return d; }
-      if (d.code === 'upload_resume_busy') { lost = true; await placingWait(); continue; }   // MUST 2: still being placed — never a failure
+      if (d.code === 'upload_resume_busy') { lost = true; onBytes(base + size, 'from'); await placingWait(); continue; }   // MUST 2: still being placed — never a failure; the hub answered, so the line leaves «paused» for «sent, being written…» (r8424 (3))
       if (d.code === 'upload_resume_placed') {   // r8391 (5): placed a moment ago (another page's finish, or this one's lost answer): «there», where
         id = null; const f0 = ((d.params && d.params.files) || [])[0];
         throw Object.assign(new Error('it was placed a moment ago'), { code: 'upload_resume_placed', there: true, answered: true, mark: recMark, ...(f0 && f0.path ? { path: f0.path } : {}) });
@@ -168,7 +168,7 @@ export function waitBack(n, signal, { win = globalThis.window, doc = globalThis.
 export async function askBound(params) {
   const o = (params && params.oldest) || {};
   const message = o.name
-    ? t('This sign-in already holds {count} unfinished uploads. The oldest, «{name}», was started {age} ago and never finished. Remove it and go on?', { count: params.count, name: o.name, age: span(o.ageMs) })
+    ? t('This sign-in already holds {count} unfinished uploads. «{name}» has received nothing for {idle}. Remove it and go on?', { count: params.count, name: o.name, idle: span(o.idleMs) })   // r8424 (4): by its last piece, idle a minute at least
     : t('This sign-in already holds {count} unfinished uploads; the oldest could not be read. Remove it and go on?', { count: params.count });
   return !!(await showConfirmDialog({ title: t('Too many unfinished uploads'), message, confirmText: t('Remove it and go on'), danger: true, cancelDefault: true }));
 }

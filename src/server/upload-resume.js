@@ -55,6 +55,9 @@ const BOUND = Object.freeze({ count: 20, bytes: 50 * 1024 ** 3 });
 const ID_RE = /^[0-9a-f]{32}$/;
 const FILE_RE = /^([0-9a-f]{32})\.(json|part)$/;
 const NAME_MAX = 4096, FIELD_MAX = 4096;
+// 主开发 r8424 (4): the bound's press offers the upload that has received NOTHING for longest — by its last piece (the .part's own time),
+// and never one that received a piece within this (it may be running right now in another tab)
+const IDLE_MIN_MS = 60 * 1000;
 
 const refusal = (status, code, error, params = {}) => Object.assign(new Error(error), { status, code, params });
 const str = (v, max = FIELD_MAX) => { const s = v == null ? '' : String(v); if (s.length > max || s.includes('\0')) throw refusal(400, 'upload_resume_bad', 'this upload\'s start is not one the hub takes'); return s; };
@@ -78,7 +81,7 @@ const keyOf = (r) => JSON.stringify([r.who, r.host, r.destDir, r.sessionId, r.up
 
 /** ORCH: the store. `dir()` → {dir} | {dir: null, why} (src/server/hub-tmp.js hubTmpDir); `freeBytes(dir)` → the bytes free there;
  *  `floorBytes` the floor; `F` fs.promises; `createWriteStream`, `now`, `log` handed in for the suite */
-function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(), pieceMax = PIECE_MAX, bound = BOUND, F = fs.promises, createWriteStream = fs.createWriteStream, log = () => { } }) {
+function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(), pieceMax = PIECE_MAX, bound = BOUND, idleMinMs = IDLE_MIN_MS, F = fs.promises, createWriteStream = fs.createWriteStream, log = () => { } }) {
   let index = null, loading = null;
   const notRead = new Map();   // id → { bytes, at } — a record that could not be read
   const busy = new Set();
@@ -139,9 +142,12 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
     const mine = [...m.values()].filter((e) => e.rec.who === want.who);
     const count = mine.length + notRead.size, bytes = mine.reduce((s, e) => s + e.rec.size, 0) + [...notRead.values()].reduce((s, x) => s + x.bytes, 0);
     if (count + 1 > bound.count || bytes + want.size > bound.bytes) {
-      const ages = [...mine.map((e) => ({ id: e.id, name: e.rec.name, at: e.rec.madeAt })), ...[...notRead.entries()].map(([id, x]) => ({ id, name: null, at: x.at }))].sort((a, z) => a.at - z.at);
-      const o = ages[0] || null;
-      throw refusal(409, 'upload_resume_bound', `this sign-in already holds ${count} unfinished upload(s) — remove one and go on`, { count, bytes, maxCount: bound.count, maxBytes: bound.bytes, oldest: o ? { id: o.id, name: o.name, ageMs: Math.max(0, now() - o.at) } : null });
+      // r8424 (4): the one offered is the one idle longest by its LAST piece, never one that received a piece within idleMinMs
+      const idle = [];
+      for (const e of mine) { let at = null; try { at = (await F.stat(partOf(d, e.id))).mtimeMs; } catch { at = null; } if (at != null && now() - at >= idleMinMs) idle.push({ id: e.id, name: e.rec.name, at }); }
+      for (const [nid, x] of notRead) if (now() - x.at >= idleMinMs) idle.push({ id: nid, name: null, at: x.at });
+      const o = idle.sort((a, z) => a.at - z.at)[0] || null;
+      throw refusal(409, 'upload_resume_bound', `this sign-in already holds ${count} unfinished upload(s) — remove one and go on`, { count, bytes, maxCount: bound.count, maxBytes: bound.bytes, oldest: o ? { id: o.id, name: o.name, idleMs: Math.max(0, now() - o.at) } : null });
     }
     const free = await freeBytes(d);
     if (free - want.size < floorBytes) throw refusal(507, 'upload_disk_floor', 'not enough room is left on the hub\'s disk for this file', { free, floor: floorBytes, need: want.size });
@@ -236,4 +242,4 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
   return { start, piece, status, finishBegin, cancel, _notRead: () => notRead.size };
 }
 
-module.exports = { PIECE_MAX, BOUND, REMOTE_WHOLE_MAX, linkCarryMost, createResume, startShape, recordShape, keyOf };
+module.exports = { PIECE_MAX, BOUND, IDLE_MIN_MS, REMOTE_WHOLE_MAX, linkCarryMost, createResume, startShape, recordShape, keyOf };

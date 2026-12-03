@@ -1523,7 +1523,8 @@ export default {
   "paused: no connection": "已暂停：没有连接",   // B-e0c3 (r8015 / r8019): an upload that survives a break
   "going on from {pct}%": "从 {pct}% 继续",
   "going on from {pct}% — this file was already partly sent": "从 {pct}% 继续——这个文件之前已发送了一部分",
-  "This sign-in already holds {count} unfinished uploads. The oldest, «{name}», was started {age} ago and never finished. Remove it and go on?": "这个登录已有 {count} 个未完成的上传。最早的「{name}」在 {age} 前开始，一直没有完成。移除它并继续吗？",
+  "This sign-in already holds {count} unfinished uploads. «{name}» has received nothing for {idle}. Remove it and go on?": "这个登录已有 {count} 个未完成的上传。「{name}」已经 {idle}没有收到任何内容。移除它并继续吗？",
+  "this file was already sent whole — being written": "这个文件之前已全部发送——正在写入",
   "This sign-in already holds {count} unfinished uploads; the oldest could not be read. Remove it and go on?": "这个登录已有 {count} 个未完成的上传；最早的那个无法读取。移除它并继续吗？",
   "Too many unfinished uploads": "未完成的上传太多",
   "Remove it and go on": "移除它并继续",

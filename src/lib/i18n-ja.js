@@ -1522,7 +1522,8 @@ export default {
   "paused: no connection": "一時停止：接続がありません",   // B-e0c3 (r8015 / r8019): an upload that survives a break
   "going on from {pct}%": "{pct}% から再開",
   "going on from {pct}% — this file was already partly sent": "{pct}% から再開 — このファイルは以前に一部送信済みです",
-  "This sign-in already holds {count} unfinished uploads. The oldest, «{name}», was started {age} ago and never finished. Remove it and go on?": "このサインインにはすでに未完了のアップロードが {count} 件あります。最も古い「{name}」は {age} 前に始まり、完了していません。それを削除して続けますか？",
+  "This sign-in already holds {count} unfinished uploads. «{name}» has received nothing for {idle}. Remove it and go on?": "このサインインには未完了のアップロードが {count} 件あります。「{name}」は {idle}何も受け取っていません。削除して続けますか？",
+  "this file was already sent whole — being written": "このファイルはすでに全部送信済みです — 書き込み中",
   "This sign-in already holds {count} unfinished uploads; the oldest could not be read. Remove it and go on?": "このサインインにはすでに未完了のアップロードが {count} 件あり、最も古いものは読み取れません。それを削除して続けますか？",
   "Too many unfinished uploads": "未完了のアップロードが多すぎます",
   "Remove it and go on": "削除して続ける",

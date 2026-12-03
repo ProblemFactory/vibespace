@@ -23,7 +23,7 @@ export function uploadLineWords(v) {
       : v.phase === 'working-out' && v.goingOn ? (v.goingOn.reload ? t('going on from {pct}% — this file was already partly sent', { pct: v.goingOn.pct }) : t('going on from {pct}%', { pct: v.goingOn.pct }))
     : v.phase === 'working-out' ? t('working it out…')
       : v.phase === 'stalled' ? t('no progress for {span}', { span: span(v.stallMs) })
-        : v.phase === 'writing' ? t('sent, being written…') : '';
+        : v.phase === 'writing' ? (v.goingOn && v.goingOn.reload ? t('this file was already sent whole — being written') : t('sent, being written…')) : '';   // r8424 (2): the hub held it all
   const join = (xs) => xs.filter(Boolean).join(' · ');
   return { one: join([again, files, pct, sizes, speed, tail]), l1: join([again, pct, speed, tail]), l2: join([files, sizes]) };
 }

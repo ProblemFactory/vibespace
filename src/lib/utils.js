@@ -1202,6 +1202,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
         const data = await resume.send(f, { destDir, host, sessionId, uploadDirSet, overwrite, preservePaths: !!preservePaths || _uploadName(f).includes('/'), name: _uploadName(f), base, signal, mark, finishId: (finishIds && finishIds.get(_uploadName(f))) || null,   // r8391 (3): a Retry of a finish still placing
           onBytes: (s, how, x) => { if (onBytes) onBytes(s, how, x); }, onState: (s) => { if (onState) onState(s, f); } });
         uploaded.push(...(data.files || []).map((x) => (data.keptWithConversation ? { ...x, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : x)));
+        if (data.cancelLate) { cancelled = true; break; }   // 主开发 r8361 (c) / r8424: a Cancel that came while the file was placed — it landed, and the batch is said cancelled with it
       } catch (e) {
         if (e && e.name === 'AbortError') { cancelled = true; break; }
         if (e && e.there) {   // its finish's answer lost, the upload gone: most likely placed — where, if this upload's mark knows it

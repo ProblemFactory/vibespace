@@ -117,7 +117,7 @@ try {
     `⑤ (r8078 (B): each file's own bytes ${JSON.stringify(UP.fileSentBytes(sizes, 3.5 * MB).map((x) => x / MB))} MB) four files of 1–4 MB, 3.5 MB sent: ${UP.filesSentOf(sizes, 3.5 * MB)} sent whole; the files done never fewer (3 then 1 → ${v5a.filesDone}), never past the batch (${v5b.filesDone} of ${v5b.files}); the whole batch's size ${v5b.total / MB} MB`);
 
   console.log('⑥ all sent, no answer');
-  const WRITING_LINE = "  if (p.sent >= p.total) return { ...base, phase: 'writing', pct: 100 };   // every byte sent (a batch of only empty files: at once, r8047 (4))\n";
+  const WRITING_LINE = "  if (p.sent >= p.total) return { ...base, phase: 'writing', pct: 100, goingOn: p.goingOn || null };   // r8424 (2): a reload that found the whole file says so   // every byte sent (a batch of only empty files: at once, r8047 (4))\n";
   const NO_WRITING = modelCopy([[WRITING_LINE, '']], 'its phase cut');
   const w6 = run(UP, { total: 5 * MB, samples: steady(MB, 5000), now: 5200 }).v, r6 = run(NO_WRITING, { total: 5 * MB, samples: steady(MB, 5000), now: 5200 }).v;
   ok(w6.phase === 'writing' && w6.etaMs === null && w6.speed === null && r6.pct === 100 && r6.etaMs > 0,
