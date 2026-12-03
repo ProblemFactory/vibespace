@@ -1364,6 +1364,36 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
     ok(n5Failures.length === 0,
       'N5: all 7 post-prepare paths (mo-inert, focus, click, strip-inert, select, move, replace) land 0 chars & 0 insertText events outside target',
       n5Failures);
+    // B-33da (the gate at 5f1b32dcb; 主开发 r8320): the REPLACED target — nothing landed in it, nothing typed anywhere — is the release's
+    // refusal and writes NO receipt (nothing left the vault). RED: the cure's check cut (a gone field read as «the value left»)
+    const replaceAtk = async (W) => {
+      fkStd.mode.preInsertDelayMs = 25;
+      fkStd.setDom(tidB, { url: 'https://shop.example.test/login', elements: attackModes.find((m) => m[0] === 'replace')[1] });
+      const r = await W.fillVaultField({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { targetId: tidB, target: '#trap', spec: 'shop.example.test#alice/password', facts: { conversationKeys: ['conv-r24'] } });
+      fkStd.mode.preInsertDelayMs = 0;
+      return { code: r.code, receipt: r.receipt || null, vals: fkStd.readDomValues(tidB) };
+    };
+    const rpl = await replaceAtk(wB);
+    ok(rpl.code === 'login_form_changed' && rpl.receipt === null && Object.values(rpl.vals).every((v) => !String(v || '').length),
+      'B-33da (r8320 (2)): the target REPLACED before anything landed in it — the release\'s refusal (nothing typed anywhere), and NO receipt: nothing left the vault', rpl);
+    {
+      const compileAs = (abs, src) => { const M = require('module'); const m = new M(abs, null); m.filename = abs; m.paths = M._nodeModulePaths(path.dirname(abs)); m._compile(src, abs); return m.exports; };
+      const LFP = path.join(REPO, 'src/server/browser-login-fill.js'), BDP = path.join(REPO, 'src/server/browser-dialogs.js');
+      const LFT = fs.readFileSync(LFP, 'utf8'), BDT = fs.readFileSync(BDP, 'utf8');
+      const CUT = "      if (fin && why === 'field_gone' && fin.landed === false) { try { wiped = await evalInWorld(send, ctxId, VERIFY_NOTHING_TYPED_EXPR); } catch { wiped = null; } }";
+      const REQ = "require('./browser-login-fill.js')";
+      const formed = LFT.split(CUT).length === 2 && BDT.split(REQ).length === 2;
+      let rplR = null;
+      if (formed) {
+        globalThis.__b33daRedLF = compileAs(LFP, LFT.replace(CUT, ''));
+        const DmR = compileAs(BDP, BDT.replace(REQ, 'globalThis.__b33daRedLF'));
+        const wBR = DmR.create({ keeper: skB, log: quiet, enableTimeoutMs: 400, holdersOf: () => holdersB, leaseCountOf: () => holdersB.filter((h) => !h.human).length, logins: logB, forYou: { add: (_pid, it) => { fyB.push(it); return `fy-${fyB.length}`; }, resolve() {} }, wipeMaxScanPositions: 1024, axMaxPayloadBytes: 4 * 1024 * 1024 });
+        wB.disarm('bp-r24', 'b33da-red');
+        await wBR.arm('bp-r24');
+        try { rplR = await replaceAtk(wBR); } finally { try { wBR.disarm('bp-r24', 'b33da-red-end'); } catch { } await wB.arm('bp-r24'); delete globalThis.__b33daRedLF; }
+      }
+      ok(formed && !!rplR && rplR.code === 'login_fill_unconfirmed', 'RED (the cure\'s check cut — a gone field read as «the value left», as 5f1b32dcb did): the replaced target answers «typed, not confirmed» — the leg above (and N5) is red on it', rplR);
+    }
 
     wB.shutdown();
   } finally {

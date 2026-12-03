@@ -1026,8 +1026,14 @@ function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, n
     window.vsFillTarget = null;
     window.vsFillTargetLast = el || null;   // B-33da: kept for the wipe's verify (verifyWipedExpr), nothing else
     if (!el || !el.isConnected || el.ownerDocument !== document) {
+      // B-33da (the gate at 5f1b32dcb, test-browser-login N5): a GONE field is told by its OWN value — a detached input keeps what
+      // landed in it: the value (or, for a split code, its first digit) ⇒ it landed and the page moved on; nothing ⇒ it never landed
+      // there (a target replaced before the insert). Then the detached node is wiped (a page's script may still hold it)
+      const landed = !!el && ${isSecret ? `(_sha256Hex(_vsFinSalt + ':' + valOfNode(el)) === _vsWantHash${splitOn ? ' || lenOfNode(el) > 0' : ''})` : `lenOfNode(el) === ${Number.isInteger(wantUserLen) && wantUserLen >= 0 ? wantUserLen : 0}`};
+      if (el) wipeNode(el);
       wipeNode(activeLeaf(document));
-      return { ok: false, code: 'field_gone' };
+      window.vsFillTargetLast = null;
+      return { ok: false, code: 'field_gone', landed };
     }
     ${splitOn ? `// B-33da (r8277 (2)): A CODE FIELD SPLIT INTO BOXES — the page's own spread and advance are the expected result of the ONE insert:
     // the GROUP is judged (the boxes, in order, together hold the value), never the focus
@@ -1144,6 +1150,26 @@ function verifyWipedExpr(split = false) {
     return { verified: true };
   })()`;
 }
+/** B-33da (the gate at 5f1b32dcb): NOTHING TYPED ANYWHERE — after the failed fill's wipe, no text control of the SAME document holds more
+ *  than it held at the arm (the arm's snapshot), and no node the fill touched holds text: a gone field where nothing landed is a true
+ *  refusal. Nothing written. */
+const VERIFY_NOTHING_TYPED_EXPR = `(() => {
+  ${NODE_HELPERS_SRC}
+  const snap = window.vsLoginSnap;
+  try {
+    if (window.vsLoginTouched instanceof Set) { for (const n of window.vsLoginTouched) { if (n && n.isConnected && lenOfNode(n) > 0) return { verified: false, why: 'touched_not_empty' }; } }
+    for (const node of collectControls(document)) {
+      if (!isTextControl(node)) continue;
+      const cur = lenOfNode(node);
+      if (cur <= 0) continue;
+      let base = 0;
+      if (snap && snap.wm && snap.wm.has(node)) base = snap.wm.get(node) || 0;
+      else if (snap && Array.isArray(snap.list)) { const hit = snap.list.find((x) => x && x.node === node); base = hit ? (hit.len || 0) : 0; }
+      if (cur > base) return { verified: false, why: 'typed_elsewhere' };
+    }
+  } catch { return { verified: false, why: 'unread' }; }
+  return { verified: true };
+})()`;
 /** B-33da (r8277 (1)): THE THIRD OUTCOME's words — the value LEFT the vault into the page and could not be checked; never «nothing was typed»
  *  and never «refused». Where the page stands is said by the dialogs layer (the same site, or another site by name). */
 const UNCONFIRMED_WORDS = 'the value was typed into the page, and the page moved the focus or moved on before it could be checked — it may have been used: read the page; do not ask a person to type it again on this word alone';
@@ -2147,10 +2173,14 @@ async function fillVaultElement({
       const why = !fin ? 'page_moved' : (fin.code || 'field_cleared');
       let wiped = null;
       try { await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR); } catch { /* the document may be gone */ }
+      if (fin && why === 'field_gone' && fin.landed === false) { try { wiped = await evalInWorld(send, ctxId, VERIFY_NOTHING_TYPED_EXPR); } catch { wiped = null; } }   // nothing landed in the gone field: a refusal only if nothing was typed anywhere
       if (fin && why !== 'field_gone') { try { wiped = await evalInWorld(send, ctxId, verifyWipedExpr(split)); } catch { wiped = null; } }
       if (!wiped || wiped.verified !== true) {
         return { ok: false, code: 'login_fill_unconfirmed', why: wiped && wiped.why ? wiped.why : why, error: UNCONFIRMED_WORDS, attemptedInsert, insLeft: true, contextId: ctxId };
       }
+      // r8320 (2): a gone field where NOTHING landed (and nothing typed anywhere) — the release's refusal and NO receipt (nothing left the
+      // vault into the page); a value that landed and was wiped, verified, keeps its receipt (filled-wiped)
+      const nothingLanded = !!(fin && why === 'field_gone' && fin.landed === false);
       return {
         ok: false,
         code: 'login_form_changed',
@@ -2158,7 +2188,7 @@ async function fillVaultElement({
           ? 'focus moved away from the target element during typing — wiped and refused'
           : `target element modified or cleared typed input (${why}) — wiped and refused`,
         attemptedInsert,
-        wipedVerified: true,
+        ...(nothingLanded ? {} : { wipedVerified: true }),
         contextId: ctxId,
       };
     }
