@@ -584,6 +584,7 @@ class MountManager {
     this._notify();
     if (this._restoreAsked) { this._restoreAsked = false; this.restore().catch(() => { }); }
     try { const r = this.clientSwapCheck(); if (r && typeof r.catch === 'function') r.catch(() => { }); } catch { }   // the census's MS2: the check the hold made wait
+    try { this.onBack?.({ id: null, name: 'the storage list' }, 'list-read'); } catch { }   // 主开发 r8170 (7): a run that waited for the list to read is judged now
   }
   /** the words a person reads while mounts.json is held (the storage list, a refused change) — null when it reads */
   unreadWords() { return this._hold.words(); }
@@ -1360,10 +1361,11 @@ class MountManager {
     // cache index JOINS it — never a second daemon, never a kill.
     if (this._starting?.has(id)) return 'starting';
     this._bumpGen(id);   // B-e783: a connect that really starts — a sweep or probe that walked meanwhile drops its verdict (a press on a mounted or starting record moves nothing)
+    this._markDown(m);   // 主开发 r8170 (1), its read: a connect that really starts begins a turn to live (signalled once, at its end)
     const myGen = this._mountGen.get(id);   // r9: this connect's own turn — the person's Unmount during its walk moves it
     // A row with its OWN mount (Gmail = a sync WORKER writing .eml files; CephFS = a native kernel mount) — not rclone.
     const prow = rowFor(this, m);
-    if (prow.mount) return prow.mount(id, this);
+    if (prow.mount) { const r = await prow.mount(id, this); if (m.desired === 'mounted' && !m.parked && this.isMounted(m)) this._backSignal(m, 'mounted'); return r; }   // r8170 (1), its read: a row with its OWN mount ends its turn here
     // A daemon ALREADY on this mountpoint with no mount yet (a server restart
     // mid-scan, a Connect after the old 5 s verdict) is ADOPTED and watched
     // like a fresh spawn: killing it restarted its scan from zero (the
@@ -1667,6 +1669,10 @@ class MountManager {
     const accErr = await this._accessErrorFor(m, mp, health);
     if (accErr) this._errors.set(id, accErr);
     this._notify();
+    // 主开发 r8170 (1): THE STORAGE's BACK AT EVERY TURN FROM NOT LIVE TO LIVE, whoever caused it — a person's Reconnect, the reconnect
+    // by itself, a sign-in mended and mounted again, the boot's restore: the mount answered its first check (every run waiting on a
+    // storage is judged again, once each — src/jobs.js storageBack). A parked record's back is its own (_unpark 'back')
+    if (!accErr && m.desired === 'mounted' && !m.parked && this.isMounted(m)) { (this._answeredOnce = this._answeredOnce || new Set()).add(m.id); this._backSignal(m, 'mounted'); }
     return this.isMounted(m);
   }
 
@@ -1823,6 +1829,12 @@ class MountManager {
    *  is not connected") — isMounted() lies, so recovery must key off the
    *  PROCESS (same exact-argv /proc scan as _killMountDaemon). */
   _bumpGen(id) { (this._mountGen || (this._mountGen = new Map())).set(id, ((this._mountGen.get(id)) || 0) + 1); }
+  /** 主开发 r8170 (1), its read: THE STORAGE's BACK, ONCE A TURN — a turn to live is MARKED where it begins (`_wentDown`: a connect that
+   *  really starts, the sweep finding the storage unmounted) and SIGNALLED where it ends (the mount's first check alive; a row with its OWN
+   *  mount mounted — CephFS, a sync worker: never through _afterMounted; or the sweep's first alive verdict while the mark stands — a first
+   *  check that did not answer leaves it to the sweep); the signal clears the mark */
+  _markDown(m) { if (m && m.id) (this._wentDown || (this._wentDown = new Set())).add(m.id); }
+  _backSignal(m, how) { if (m && m.id) this._wentDown?.delete(m.id); try { this.onBack?.(m, how); } catch { } }
   /** its follow: the person's Unmounts of a record, counted — moved by nothing else (a connect bumps its generation, never this) */
   _bumpWord(id) { (this._word || (this._word = new Map())).set(id, ((this._word.get(id)) || 0) + 1); }
 
@@ -2149,7 +2161,7 @@ class MountManager {
       // a hub before this one filed (r1 #9: the said-set lives in memory)
       const first = !(this._answeredOnce = this._answeredOnce || new Set()).has(m.id);
       if (first || this._killedSaid?.has(m.id)) { this._answeredOnce.add(m.id); this._killedSaid?.delete(m.id); try { this.onAnswered?.(m); } catch { } }
-      if (first && m.desired === 'mounted' && !m.parked) { try { this.onBack?.(m, 'answered'); } catch { } }   // 主开发 r7317 (5): THE storage's back — its first answer once mounted
+      if ((first || (was && was !== 'alive') || this._wentDown?.has(m.id)) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');   // 主开发 r7317 (5) / r8170 (1): THE storage's back — its first answer, EVERY alive verdict after one that was not, and the first while a turn's mark stands (its read)
       return v;
     }
     if (!(v.verdict === 'limited' && was === 'limited')) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» once an episode
@@ -2287,7 +2299,7 @@ class MountManager {
           // Self-heal: desired-but-dead (daemon crashed/OOM-killed, kernel
           // mount evicted, or a prior hang teardown) — auto-remount with
           // backoff. Auth/revoke errors wait for the USER instead of looping.
-          if (m.desired === 'mounted') await this._maybeAutoRemount(m);
+          if (m.desired === 'mounted') { this._markDown(m); await this._maybeAutoRemount(m); }   // r8170 (1), its read: a turn to live begins (its signal: the remount's end, or the sweep's first alive verdict)
           continue;
         }
         const mp = this.pathOf(m);
@@ -2462,7 +2474,7 @@ class MountManager {
     if (this._errors.get(m.id) === this._parkedWordsFor(m.id)) this._errors.delete(m.id);
     console.warn(`[mounts] ${m.id} park ended (${why})`);
     try { this.onUnpark?.(m, why); } catch (e) { console.warn(`[mounts] ${m.id}: the parked notice was not resolved: ${e.message}`); }
-    if (why === 'back') { try { this.onBack?.(m, 'back'); } catch { } }   // 主开发 r7317 (5): THE storage's back — a parked storage back by itself
+    if (why === 'back') this._backSignal(m, 'back');   // 主开发 r7317 (5): THE storage's back — a parked storage back by itself
   }
   /** B-af94: a row's words with their code — recorded beside `_errors` (a code is shown only while ITS words are the row's;
    *  a paramless sentence of ours is found by its words, src/mount-error-words.js codeOfWords). → the words */

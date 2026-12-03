@@ -245,7 +245,7 @@ function fail(res, e) {
       || code === 'machine-mismatch' || code === 'app-absent' || code === 'still-absent' || code === 'app-asked' || code === 'changed_outside' || code === 'lease' || code === 'storage_blocked' ? 409
       : code === 'agent_forbidden' || code === 'not_your_window' || code === 'remoteapp_door' ? 403 : code === 'not_live' ? 404 : code === 'bad_principal' || code === 'bad_mode' || code === 'share_local_only' || code === 'except_conflicts' ? 400 : code === 'store_unreadable' || code === 'except_unnamed' ? 409
       : code === 'no-engine' || code === 'xpra-ui-unavailable' || code === 'host_unavailable' || code === 'install_link_lost' || code === 'host-unreachable' || code === 'window_leases_unread' || code === 'window_reach_unread' ? 503 : code === 'install_timeout' ? 504 : 500;
-  res.status(D014_STATUS[code] || status).json({ error: String(e?.message || e), code, ...(e && e.plan ? { plan: e.plan } : {}), ...(e && e.remedy ? { remedy: e.remedy } : {}), ...(e && e.vnc ? { vnc: e.vnc, platform: e.platform || null } : {}) });
+  res.status(D014_STATUS[code] || status).json({ error: String(e?.message || e), code, ...(e && e.plan ? { plan: e.plan } : {}), ...(e && e.remedy ? { remedy: e.remedy } : {}), ...(e && e.vnc ? { vnc: e.vnc, platform: e.platform || null } : {}), ...(e && e.storage ? { storage: e.storage } : {}) });   // storage: 主开发 r8170 (10)
 }
 const ID_RE = /^[A-Za-z0-9._-]{1,80}$/;
 /** B-f276 slice window-targets (lane lg-recovery): the engine's lease of a window in an answer AFTER the act — null while the leases are

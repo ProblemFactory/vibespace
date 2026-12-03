@@ -349,6 +349,7 @@ class MachineMounts {
   _lifted(value, { setAside = null } = {}) {
     this._loadAnswer(value ? { state: 'data', value } : { state: 'missing', setAside }, { atLift: true });
     this._notify();
+    for (const f of listReadListeners) { try { f(); } catch { } }   // 主开发 r8170 (7), its read: a run held for this list is judged now
     this.restore().catch(() => { });
   }
   /** the words a person reads while machine-mounts.json is held (the mounts list, a refused change) */
@@ -1821,6 +1822,8 @@ class MachineMounts {
 let _pullDoor = null;
 const pullLiveListeners = new Set();   // B-fcc7 (read 6): told when a pull comes up (src/server/task-groups-wiring.js: the TASK.md writer)
 function onPullLive(f) { if (typeof f === 'function') pullLiveListeners.add(f); return () => pullLiveListeners.delete(f); }
+const listReadListeners = new Set();   // 主开发 r8170 (7), its read: told when machine-mounts.json reads again after a hold (src/server/mounts-plugins-wiring.js: the jobs held for it)
+function onListRead(f) { if (typeof f === 'function') listReadListeners.add(f); return () => listReadListeners.delete(f); }
 function registerPullDoor(get) { _pullDoor = typeof get === 'function' ? get : null; }
 /** The pull record whose folder holds p while it is not mounted (MachineMounts#shadowedBy), or null — never a throw. */
 function pullShadowOf(p, { writer = false } = {}) {
@@ -1855,4 +1858,4 @@ function pullShadowBody(s) {
 /** A file under a pull folder was removed or moved out (MachineMounts#touched) — never a throw. */
 function pullTouched(p) { if (!_pullDoor || !p) return; try { const mm = _pullDoor(); if (mm && typeof mm.touched === 'function') mm.touched(String(p)); } catch { } }
 
-module.exports = { MachineMounts, registerPullDoor, pullShadowOf, pullShadowOfReal, pullTouched, onPullLive, pullShadowBody, starterRealpath, PROOF_MS, PROOF_KEEP_MS, PROOF_KIDS_MAX };
+module.exports = { MachineMounts, registerPullDoor, pullShadowOf, pullShadowOfReal, pullTouched, onPullLive, onListRead, pullShadowBody, starterRealpath, PROOF_MS, PROOF_KEEP_MS, PROOF_KIDS_MAX };

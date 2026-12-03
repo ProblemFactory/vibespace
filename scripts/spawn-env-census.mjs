@@ -505,7 +505,6 @@ export const ROWS = Object.freeze([
   ['src/server/tls.js', 'bin', 'probe', 1, PROBE + ' (openssl / mkcert)'],
   ['src/sysinfo.js', 'bin', 'probe', 1, PROBE + " (runProgram — B-360d: sysctl / vm_stat 4 s, ps / df 8 s; the DEVICE AGENT's road only — the hub hands its starter (src/server/child-starter.js), whose small process starts them with serviceEnv)"],
   ['src/window-targets.js', 'python', 'default', 1, "runHelper's default; every caller hands the display env (x11Env over agentEnv)"],
-  ['src/server/cwd-wait.js', "'test'", 'probe', 1, PROBE + ' (4 s) — 主开发 r7317: THE one folder probe of every start door (missingAt), moved from src/ws-create.js'],
   ['src/ws-create.js', "'mkdir'", 'probe', 1, PROBE + ' (8 s)'],
   ['src/ws-create.js', "'git'", 'probe', 1, PROBE + ' (6 s)'],
   ['src/ws-handler.js', 'cmd', 'probe', 1, PROBE + " (execFileAsync, 20 s — its default env when a caller hands none: tar; the ssh callers hand hosts.sshEnv(), the SSH ROADS rule holds them)"],

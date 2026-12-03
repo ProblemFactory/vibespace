@@ -3626,6 +3626,7 @@ export default {
   "Show in Remote": "リモートで表示",
   "Not started: its folder is on {name}, which opens after the vault is unlocked — start it again then.": "開始していません：フォルダーは {name} 上にあり、ボールトのロックを解除すると開きます — 解除後にもう一度開始してください。",
   "Not started: its folder is on {name}, which is not connected right now — start it again once it is back.": "開始していません：フォルダーは {name} 上にあり、いまは接続されていません — 戻ったらもう一度開始してください。",
+  "Not started: its folder is on {name}, which is being connected right now — start it again in a moment.": "開始されませんでした：フォルダーは {name} 上にあり、いま接続中です —— 少ししてから、もう一度開始してください。", // 主开发 r8170 (10) (lane nl-mounts)
   "Waiting for {name} to come up before starting — this can take up to {s} s.": "{name} の準備ができるのを待ってから開始します — 最大 {s} 秒かかることがあります。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "セッションの作成に時間がかかっています——まだ進行中の可能性があります。タブを再読み込みすると中断されます",
   "Custom OAuth client id (optional)": "カスタム OAuth client id(任意)",
@@ -14409,6 +14410,10 @@ export default {
   "killed: the instance ran out of memory": "強制終了：インスタンス全体のメモリ不足",
   "{name}: parked — out of memory twice. Raise its bound or fix the job, then start it again": "{name}：停止中 — 2 回続けてメモリ上限超過。上限を上げるかジョブを直してから、もう一度開始してください",
   "{name}: not started — the instance’s memory budget for jobs ({budget}) is in use by other running jobs ({holders}). Stop one of them or lower this job’s memory bound, then start it again": "{name}：開始されませんでした — インスタンスのジョブ用メモリ予算（{budget}）がほかの実行中ジョブに使われています（{holders}）。どれかを止めるか、このジョブのメモリ上限を下げてから、もう一度開始してください",
+  "{name}: not started — its folder is on {storage}, which is not connected right now. Start it again once it is back.": "{name}：開始されませんでした —— フォルダーは {storage} 上にあり、いまは接続されていません。戻ってから、もう一度開始してください。", // 主开发 r8170 (3) (lane nl-mounts)
+  "{name}: not started — its folder is on {storage}, which opens after the vault is unlocked. Start it again then.": "{name}：開始されませんでした —— フォルダーは {storage} 上にあり、ボールトのロックを解除すると開きます。解除後にもう一度開始してください。", // 主开发 r8170 (3), its read (lane nl-mounts)
+  "{name}: not started — its folder is on {storage}, which is being connected right now. Start it again in a moment.": "{name}：開始されませんでした —— フォルダーは {storage} 上にあり、いま接続中です。少ししてから、もう一度開始してください。", // 主开发 r8170 (3), its read (lane nl-mounts)
+  "{name}: not started — VibeSpace cannot read its list of mounts right now, so its folder could not be checked. Start it again once the list reads.": "{name}：開始されませんでした —— VibeSpace はいまマウントの一覧を読めないため、フォルダーを確かめられませんでした。一覧が読めるようになってから、もう一度開始してください。", // 主开发 r8170 (3), its read (lane nl-mounts)
   "{name}: parked — not restarted {count} times in a row: the instance’s memory budget for jobs ({budget}) is in use by other running jobs ({holders}). Stop one of them or lower this job’s memory bound, then start it again": "{name}：停止中 — {count} 回続けて再起動できませんでした：インスタンスのジョブ用メモリ予算（{budget}）がほかの実行中ジョブに使われています（{holders}）。どれかを止めるか、このジョブのメモリ上限を下げてから、もう一度開始してください",
   "Background job {name} failed while its conversation was not running — exit {exit} ({cause}); failures since {since}: {count}": "バックグラウンドジョブ {name} は会話が動いていない間に失敗しました — 終了コード {exit}（{cause}）。{since} からの失敗回数：{count}",
   "Memory bound of a background job (MB)": "バックグラウンドジョブのメモリ上限（MB）",

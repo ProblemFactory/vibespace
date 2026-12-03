@@ -20,6 +20,7 @@ const { withoutNoticeHead } = require('./notification-senders.js'); // lane noti
 const textDigest = (t) => crypto.createHash('sha256').update(String(t)).digest('hex'); // a flood floor's memory of a text (verify r9)
 const { spawn, execFile } = require('child_process');
 const M = require('./job-model.js');
+const HELD_WAIT_MS = 5 * 60e3;   // 主开发 r8170 (7): how long an automatic start waits for an unread mounts list before its fire is skipped (others wait on, said)
 const { priorityArgv } = require('./spawn/line.js'); // PURE (B-460d): a job's wrapper starts with `nice -n 5` — the words of a start's priority
 const DW = require('./delivery-wake.js');   // the manager design's piece 7: which deliveries owe an ENDED owner a wake (PURE)
 const VJ = require('./vault-job.js'); // PURE (lane vault-job-road): a job's --vault values — the grammar, the verdict at every spawn, the fd plan, the frame
@@ -3119,10 +3120,10 @@ class JobManager {
       delete job._starting;
       if (!clear) { const pr = job._press; delete job._press; if (pr && pr.owed) this._tellNotStarted(job, run, pr.owed); return; }   // B-d8f4 (9): each presser answered «checked first» hears the refusal
       try { go(); delete job._press; } catch (e) {
-        if (e && e.code === 'memory-budget') {
+        if (e && (e.code === 'memory-budget' || e.code === 'storage_down')) {   // 主开发 r8170 (3): a press refused for its storage is never silent
           const pr = this._undoRefusedPress(job);
           if (pr) this._tellRefused(job, e, pr.by);
-          if (job.kind === 'service' && trigger !== 'manual') this._budgetLadder(job, e);
+          if (e.code === 'memory-budget' && job.kind === 'service' && trigger !== 'manual') this._budgetLadder(job, e);
           else if (!pr) this.d.log(`[jobs] ${trigger} start of ${job.id} refused:`, e.message);
         } else { delete job._press; this.d.log(`[jobs] ${trigger} start of ${job.id} refused:`, e.message); }
       }
@@ -3408,11 +3409,34 @@ class JobManager {
     const cwd = job && job.cmd && job.cmd.cwd;
     if (!cwd) return null;
     const CW = require('./server/cwd-wait.js'), w = CW.askNow(String(cwd));
-    if (!w) return null;
+    if (!w) { delete job._heldSince; return null; }
+    if (w.held) {
+      // 主开发 r8170 (7): THE MOUNTS LIST NOT READ — «not read» is never «fine»: a person's press is refused by name (start it again once it
+      // reads); an automatic start (a fire, a replay, a restart, a re-run) WAITS for the read — the list's read is the back signal
+      // (src/mounts.js _lifted → storageBack) — bounded: still unread after HELD_WAIT_MS, a fire's run is settled «skipped» and said (the
+      // next fire is judged afresh), any other start waits on, said once more
+      if (trigger === 'manual') throw Object.assign(new Error(CW.doorWords(w, cwd, 'the job was not started')), { code: 'storage_down', why: w.why, held: true });
+      const since = job._heldSince || (job._heldSince = now());
+      const fireRun = !!(fire || job.cronParent);
+      if (now() - since >= HELD_WAIT_MS) {
+        if (fireRun) { const why = `${CW.doorWords(w, cwd, 'this fire was skipped after its bound; the next one is judged again')}`; delete job._heldSince; delete job._heldSaidAgain; if (job.state === 'waiting') { this._settleWait(job, why); const parent = job.cronParent && this.jobs.get(job.cronParent); if (parent) this._storageSkipSaid(parent, why); return false; } throw Object.assign(new Error(why), { code: 'storage-skip', why: w.why }); }
+        if (!job._heldSaidAgain) { job._heldSaidAgain = true; this._touch(job, { what: `still waiting: ${CW.doorWords(w, cwd, 'the run waits')}` }); }
+      }
+      this._armHeldBound();
+      this._waitFor(job, 'storage', null, CW.doorWords(w, cwd, 'the run waits'));
+      return false;
+    }
+    delete job._heldSince; delete job._heldSaidAgain;
     if (fire) throw Object.assign(new Error(CW.doorWords(w, cwd, 'this fire was skipped; the next one is judged again')), { code: 'storage-skip', why: w.why });
     if (trigger === 'manual') throw Object.assign(new Error(CW.doorWords(w, cwd, 'the job was not started — start it again once it is back')), { code: 'storage_down', why: w.why, storage: { why: w.why, name: w.name || '' } });   // the page words it in the reader's language (src/lib/jobs-panel.js)
     this._waitFor(job, 'storage', null, CW.doorWords(w, cwd, w.why === 'vault_locked' ? 'the run waits and starts once the vault is unlocked' : 'the run waits and starts when it is back'));
     return false;
+  }
+  /** r8170 (7): ONE engine timer for the held list's bound (never a poll: it re-judges the waiting runs once, at the bound) */
+  _armHeldBound() {
+    if (this._heldBoundT) return;
+    this._heldBoundT = setTimeout(() => { this._heldBoundT = null; this.storageBack('the storage list\'s bound'); }, HELD_WAIT_MS + 50);
+    if (this._heldBoundT.unref) this._heldBoundT.unref();
   }
   /** 主开发 r7317 (5): THE STORAGE's BACK — its ONE signal (a parked storage back, a storage's first answer once mounted: the mounts'
    *  own hooks, src/server/mounts-plugins-wiring.js), never a poll: every run WAITING on a storage is judged again (one still refused
@@ -4543,14 +4567,14 @@ class JobManager {
    *  in its own conversation by the road that tells a job's owner (_deliverTo), naming NO holder (the count and the sum) — the
    *  answer it was given went untrue */
   _tellRefused(job, e, by) {
-    const told = new Set();
+    const told = new Set(), storage = !!(e && e.code === 'storage_down');   // 主开发 r8170 (3): the storage's refusal told the same way
     for (const c of by || []) {
       try {
-        if (c && c.isUser) { if (!told.has('person')) { told.add('person'); this._forYou(job, M.forYouCopy(job, 'refused-budget', this._budgetCopyParams(e))); } continue; }
+        if (c && c.isUser) { if (!told.has('person')) { told.add('person'); this._forYou(job, storage ? M.forYouCopy(job, 'refused-storage', { storage: (e.storage && e.storage.name) || '', why: e.held ? 'held' : (e.storage && e.storage.why) || e.why || 'mount_down' }) : M.forYouCopy(job, 'refused-budget', this._budgetCopyParams(e))); } continue; }
         const cid = c && c.conversationId;
         if (!cid || told.has(cid) || !M.canView(job, c)) continue;   // the presser must still VIEW the job (a control grant alone names nothing to it)
         told.add(cid);
-        const owner = M.isOwner(job, c), ev = { what: M.budgetLaterWords(e && e.budget, { id: job.id }), wake: 'result', at: now() };
+        const owner = M.isOwner(job, c), ev = { what: storage ? `not started: ${e.message}` : M.budgetLaterWords(e && e.budget, { id: job.id }), wake: 'result', at: now() };
         this._deliverTo(cid, job, ev, { subscriber: !owner, text: M.renderOwnerNotify(job, ev, { name: this.labelOf(job), ...(owner ? {} : { context: '' }) }) });
       } catch (err) { this.d.log(`[jobs] ${job.id}: the refusal's notice failed:`, err && err.message); }
     }
@@ -5010,6 +5034,13 @@ class JobManager {
   }
   /** B-8228: a fire DELIVERED covers a skipped slot owed its catch-up (what its skips said stays: once a day, MUST 1) */
   _cronDelivered(job) { delete job.missedSlot; if (job._catchingUp) job._caughtUp = true; }
+  /** 主开发 r7317 (5) / r8170 (7): A FIRE SKIPPED FOR ITS STORAGE, said on the CRON's own row — one alarm a stretch, the rest counted; it
+   *  counts nothing, owes no catch-up (a fire refused at once, _fireCron; a fire's run that waited out the list's bound, _storageGate) */
+  _storageSkipSaid(job, message) {
+    if (!job._storageSkips) { job._storageSkips = 1; this._touch(job, { what: `fire skipped — ${message}`, alarm: true }); }
+    else { job._storageSkips += 1; this._touch(job, { what: `fire skipped again (${job._storageSkips} in a row) — ${message}` }); }
+    this._save();
+  }
   /** B-8228: THE CATCH-UP OF A SKIPPED SLOT, once at a start → 'fired' (delivered: its slot lands with the start's one flush) | 'said'
    *  (not caught up, or not delivered — said by its own road) | 'due' (the regular slot is due now or within CATCH_UP_NEAR_MS: ITS
    *  fire is this start's one) */
@@ -5105,15 +5136,13 @@ class JobManager {
       // B-3992: the run's token reads what its CRON was given at create (the parent's grant, handed at every fire like notifyUser)
       if (M.mayReadOf(job)) child.mayRead = M.mayReadOf(job); else delete child.mayRead;
       delete child._untilCursor; delete child._untilHit; // fresh run, fresh scan
-      try { this._spawn(child, trigger, { fire: true }); delete job._budgetSkips; delete job._storageSkips; this._cronDelivered(job); }   // B-8228: delivered
+      try { this._spawn(child, trigger, { fire: true }); if (!(child.state === 'waiting' && child.waitFor === 'storage')) { delete job._budgetSkips; delete job._storageSkips; this._cronDelivered(job); } }   // B-8228: delivered — r8170 (7), its second read: a run that WAITS for an unread list is not (one alarm a stretch; its owed slot kept)
       catch (e) {
         if (e && e.code === 'storage-skip') {
           // 主开发 r7317 (5): THE FIRE IS SKIPPED AND SAID on the job's own row (one alarm a stretch, the rest counted) — never a For-you
           // item a fire (the storage's own item tells the person); it counts nothing, owes no catch-up: the next fire is judged afresh
           if (child && child.state === 'starting' && !(child.runs || []).length) this.jobs.delete(child.id);   // a run that never started leaves no record (the next fire makes its own)
-          if (!job._storageSkips) { job._storageSkips = 1; this._touch(job, { what: `fire skipped — ${e.message}`, alarm: true }); }
-          else { job._storageSkips += 1; this._touch(job, { what: `fire skipped again (${job._storageSkips} in a row) — ${e.message}` }); }
-          this._save();
+          this._storageSkipSaid(job, e.message);
           return;
         }
         if (!(e && e.code === 'memory-budget')) throw e;
@@ -5569,7 +5598,10 @@ class JobManager {
     }
     this.jobs.set(job.id, job);
     if (job.kind !== 'cron') {
-      try { this._spawn(job, 'manual'); } catch (e) { job.state = 'failed'; this._touch(job); return { error: `spawn failed: ${e.message}`, job: this.snapshot(job, { author: true }) }; }
+      try { this._spawn(job, 'manual'); } catch (e) {
+        if (e && e.code === 'storage_down') { this.jobs.delete(job.id); this.d.log(`[jobs] create of «${this.labelOf(job)}» refused: ${e.message}`); return { error: e.message, code: e.code, ...(e.storage ? { storage: e.storage } : {}), created: false }; }   // 主开发 r8170 (4): refused by name with its storage — nothing created
+        job.state = 'failed'; this._touch(job); return { error: `spawn failed: ${e.message}`, job: this.snapshot(job, { author: true }) };
+      }
     } else { job.nextFireAt = M.nextFire(job.schedule, now(), undefined, null); this._touch(job); } // a fresh schedule: no fire to remember (lane int361)
     this._save();
     const vaultWait = this._cronVaultWait(job); // lane vault-job-road r2: its fires would wait — said at once, beside «scheduled»
@@ -5693,7 +5725,7 @@ class JobManager {
       }
       // a press DEFERRED behind its last run's reap and refused later: undone, and every presser told (_startAfter's settle)
       joinPress();
-      try { this._startAfter(job, 'manual', () => job.desiredUp && !['up', 'starting'].includes(job.state), { caller }); } catch (e) { if (e && e.code === 'memory-budget') this._undoRefusedPress(job); else delete job._press; return { error: e.message, ...(e && e.code ? { code: e.code } : {}), ...(e && e.budget ? { budget: e.budget } : {}) }; }   // B-b14a
+      try { this._startAfter(job, 'manual', () => job.desiredUp && !['up', 'starting'].includes(job.state), { caller }); } catch (e) { if (e && (e.code === 'memory-budget' || e.code === 'storage_down')) this._undoRefusedPress(job); else delete job._press; return { error: e.message, ...(e && e.code ? { code: e.code } : {}), ...(e && e.budget ? { budget: e.budget } : {}), ...(e && e.storage ? { storage: e.storage } : {}) }; }   // 主开发 r8170 (3): the service's press carries its storage, undone   // B-b14a
       if (!job._starting) delete job._press;   // nothing pending: the press is settled (started, or refused above)
       this._save();
       if (['up', 'starting'].includes(job.state)) return { ok: true };
@@ -5716,7 +5748,7 @@ class JobManager {
       return { ok: true, after };
     }
     joinPress();
-    try { this._spawn(job, 'manual', { caller }); } catch (e) { if (e && e.code === 'memory-budget') this._undoRefusedPress(job); else delete job._press; return { error: e.message, ...(e && e.code ? { code: e.code } : {}), ...(e && e.budget ? { budget: e.budget } : {}), ...(e && e.storage ? { storage: e.storage } : {}) }; } // B-f8c7: the run-time vet's refusal is an answer · B-b14a: the budget's too
+    try { this._spawn(job, 'manual', { caller }); } catch (e) { if (e && (e.code === 'memory-budget' || e.code === 'storage_down')) this._undoRefusedPress(job); else delete job._press; return { error: e.message, ...(e && e.code ? { code: e.code } : {}), ...(e && e.budget ? { budget: e.budget } : {}), ...(e && e.storage ? { storage: e.storage } : {}) }; } // B-f8c7: the run-time vet's refusal is an answer · B-b14a: the budget's too
     delete job._press;
     this._save();
     return job.state === 'waiting' ? this._waitAnswer(job) : { ok: true }; // lane vault-job-road r2: a wait is said as one

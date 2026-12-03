@@ -37,6 +37,8 @@ export const noticeKeyTables = () => {
   const req = createRequire(import.meta.url), RT = req('../src/relay-token.js'), BL = req('../src/browser-login.js');
   return [
     { name: 'src/job-model.js FOR_YOU_WORDS', keys: Object.values(req('../src/job-model.js').FOR_YOU_WORDS) },
+    // 主开发 r8170 (3) (lane nl-mounts): the «refused-storage» copy in the words of its own cause
+    { name: 'src/job-model.js REFUSED_STORAGE_WORDS', keys: Object.values(req('../src/job-model.js').REFUSED_STORAGE_WORDS) },
     // lane frp-token-proof: the frp plugin's For-you words (the dropped login, the retirement) are constants in src/relay-token.js
     { name: 'src/relay-token.js DROPPED_TEXT / DROPPED_DETAIL / RETIRED_TEXT / RETIRED_DETAIL', keys: [RT.DROPPED_TEXT, ...Object.values(RT.DROPPED_DETAIL), RT.RETIRED_TEXT, RT.RETIRED_DETAIL] },
     // lane engine-spi-egress L1b r2: the For-you words of a refused OWNER's program (and its why) are constants in src/browser-builds.js

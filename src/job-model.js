@@ -1053,6 +1053,8 @@ const FOR_YOU_WORDS = Object.freeze({
   // B-b14a: a service whose automatic restarts the instance's memory budget refused, parked by its ladder — never «crash-looped»
   // B-b14a round wh9e7xe8i: a person's press answered «it starts once its last run is stopped», refused by the budget later
   'refused-budget': '{name}: not started — the instance’s memory budget for jobs ({budget}) is in use by other running jobs ({holders}). Stop one of them or lower this job’s memory bound, then start it again',
+  // 主开发 r8170 (3): a person's press answered «it starts once its last run is stopped», refused later because its folder's storage is down
+  'refused-storage': '{name}: not started — its folder is on {storage}, which is not connected right now. Start it again once it is back.',
   'parked-budget': '{name}: parked — not restarted {count} times in a row: the instance’s memory budget for jobs ({budget}) is in use by other running jobs ({holders}). Stop one of them or lower this job’s memory bound, then start it again',
   // B-2566 (主开发 r327/r339): a FAILURE of a job whose owner conversation is not running (ended, archived) reaches a PERSON by name — ONE
   // item a job (a cron's: its schedule's), renewed with its count while it is open, never once a failure; «what failed» is the engine's
@@ -1113,6 +1115,14 @@ const recordsErrorParam = (error) => {
 };
 const RECORDS_WHEN_UNKNOWN = 'at an unknown earlier time';
 const recordsWhenParam = (when) => (Number.isFinite(Number(when)) && Number(when) > 0 && when !== null && when !== '' ? { at: Number(when) } : { key: RECORDS_WHEN_UNKNOWN });
+/** 主开发 r8170 (3), its read: the «refused-storage» copy in the words of the refusal's OWN cause — a locked vault's storage, one being
+ *  connected (never «not connected»), the mounts list not read (no storage to name); any other cause: FOR_YOU_WORDS['refused-storage'].
+ *  A table of its own (FOR_YOU_WORDS holds one copy a kind); scripts/i18n-check.mjs reads it beside FOR_YOU_WORDS */
+const REFUSED_STORAGE_WORDS = Object.freeze({
+  vault_locked: '{name}: not started — its folder is on {storage}, which opens after the vault is unlocked. Start it again then.',
+  mount_starting: '{name}: not started — its folder is on {storage}, which is being connected right now. Start it again in a moment.',
+  held: '{name}: not started — VibeSpace cannot read its list of mounts right now, so its folder could not be checked. Start it again once the list reads.',
+});
 function forYouCopy(job, kind, opts = {}) {
   const c = forYouWords(job, kind, opts);
   if (!c.words) return c;
@@ -1121,7 +1131,7 @@ function forYouCopy(job, kind, opts = {}) {
   return c;
 }
 function forYouWords(job, kind, opts) {
-  const { text = null, cause = null, urgency = null, error = null, why = null, ifGone = null, file = null, store = null, note = null, when = null, until = null, exit = null, count = null, since = null, renew = false, budget = null, holders = null } = opts || {};
+  const { text = null, cause = null, urgency = null, error = null, why = null, ifGone = null, file = null, store = null, note = null, when = null, until = null, exit = null, count = null, since = null, renew = false, budget = null, holders = null, storage = null } = opts || {};
   if (opts && typeof opts === 'object' && Object.prototype.hasOwnProperty.call(opts, 'shape')) return { fact: null, words: null, urgency: null, copy: String(kind).slice(0, 24) === 'stray' ? 'stray' : 'shaped', refused: `a For-you copy carries the engine's own words — a shape handed to forYouCopy is refused (a filing outside the one door is journaled with its caller, never laundered through it)` };
   const name = String((job && (job.name || job.id)) || 'job');
   const tok = (v, n) => String(v == null || v === '' ? 'unknown' : v).toLowerCase().replace(/[^a-z0-9._()-]/g, '-').slice(0, n);
@@ -1132,6 +1142,7 @@ function forYouWords(job, kind, opts) {
   if (kind === 'doubt') return { fact: 'doubt', words: { key: FOR_YOU_WORDS.doubt, params: { name, why: String(why), ifGone: String(ifGone) } }, urgency: 'normal' };
   if (kind === 'parked-memory') return { fact: 'parked-memory', words: { key: FOR_YOU_WORDS['parked-memory'], params: { name } }, urgency: 'normal' };
   if (kind === 'refused-budget') return { fact: 'refused-budget', words: { key: FOR_YOU_WORDS['refused-budget'], params: { name, budget: String(budget || 'unknown'), holders: String(holders || 'unknown') } }, urgency: 'normal' };   // B-b14a round wh9e7xe8i
+  if (kind === 'refused-storage') { const key = (why && Object.prototype.hasOwnProperty.call(REFUSED_STORAGE_WORDS, why)) ? REFUSED_STORAGE_WORDS[why] : FOR_YOU_WORDS['refused-storage']; return { fact: 'refused-storage', words: { key, params: why === 'held' ? { name } : { name, storage: String(storage || 'its storage').slice(0, 120) } }, urgency: 'normal' }; }   // 主开发 r8170 (3); its read: the words of its own cause
   if (kind === 'parked-budget') return { fact: 'parked-budget', words: { key: FOR_YOU_WORDS['parked-budget'], params: { name, count: String(count == null ? SUPERVISE.failCap : count), budget: String(budget || 'unknown'), holders: String(holders || 'unknown') } }, urgency: 'normal' };   // B-b14a
   if (kind === 'fire') return { fact: 'fire', words: { key: FOR_YOU_WORDS.fire, params: { text: String(text || name) } }, urgency: urgency || 'normal' };
   if (kind === 'engine-failed') return { fact: 'engine-failed', words: { key: FOR_YOU_WORDS['engine-failed'], params: { error: String(error) } }, urgency: 'high' };
@@ -1478,6 +1489,6 @@ module.exports = { startedInJobLine /* B-2c5c (4c) */, boundInForceOf, boundRung
   MEMORY, MEMORY_CAUSES, RUN_CAUSES, awayFactsOf, MEMORY_RUNGS, MEMORY_PARK_TEXT, memoryValueVerdict, memoryMbOf, instanceCapOf, limitHolder, capWords, boundRecord, boundWords, leftRecord, leftRecordFault, leftWords, reachRecord, reachWords, runEndWords, memoryWords, memoryEndWhat, onMemoryEnd, bootEndCause,
   renderJobsDigest, renderJobsUpdate, fitDigest, jobLine,
   validatePanel, validateAnswers, nextInteractionSeq, answerVersionVerdict, CONTEXT_PAYLOAD_CAP, clip,
-  notifyEffective, notifyUserOf, spawnTaskOf, storedAction, renderOwnerNotify, renderNotifStash, FOR_YOU_WORDS, forYouCopy, mintedFor, jobIdOf, NO_ID, legacyCopyFact, labelVia,
+  notifyEffective, notifyUserOf, spawnTaskOf, storedAction, renderOwnerNotify, renderNotifStash, FOR_YOU_WORDS, REFUSED_STORAGE_WORDS, forYouCopy, mintedFor, jobIdOf, NO_ID, legacyCopyFact, labelVia,
   agentJobView,
 };

@@ -3626,6 +3626,7 @@ export default {
   "Show in Remote": "在远程中显示",
   "Not started: its folder is on {name}, which opens after the vault is unlocked — start it again then.": "未启动：它的文件夹在 {name} 上，需在解锁保险库后才能打开 —— 解锁后再启动它。",
   "Not started: its folder is on {name}, which is not connected right now — start it again once it is back.": "未启动：它的文件夹在 {name} 上，而它现在没有连接 —— 等它恢复后再启动。",
+  "Not started: its folder is on {name}, which is being connected right now — start it again in a moment.": "未启动：它的文件夹在 {name} 上，正在连接中 —— 稍后再启动。", // 主开发 r8170 (10) (lane nl-mounts)
   "Waiting for {name} to come up before starting — this can take up to {s} s.": "正在等待 {name} 就绪后再启动 — 最多可能需要 {s} 秒。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "创建会话耗时异常——它可能仍在进行中；刷新此标签页会放弃它",
   "Custom OAuth client id (optional)": "自定义 OAuth client id(可选)",
@@ -14410,6 +14411,10 @@ export default {
   "killed: the instance ran out of memory": "被终止：整个实例的内存耗尽",
   "{name}: parked — out of memory twice. Raise its bound or fix the job, then start it again": "{name}：已停住 — 连续两次内存超限。提高它的上限或修好任务，然后再启动它",
   "{name}: not started — the instance’s memory budget for jobs ({budget}) is in use by other running jobs ({holders}). Stop one of them or lower this job’s memory bound, then start it again": "{name}：未启动 — 实例给任务的内存预算（{budget}）正被其他运行中的任务占用（{holders}）。停掉其中一个，或调低此任务的内存上限，然后再启动它",
+  "{name}: not started — its folder is on {storage}, which is not connected right now. Start it again once it is back.": "{name}：未启动 —— 它的文件夹在 {storage} 上，而它现在没有连接。等它恢复后再启动。", // 主开发 r8170 (3) (lane nl-mounts)
+  "{name}: not started — its folder is on {storage}, which opens after the vault is unlocked. Start it again then.": "{name}：未启动 —— 它的文件夹在 {storage} 上，需在解锁保险库后才能打开。解锁后再启动它。", // 主开发 r8170 (3), its read (lane nl-mounts)
+  "{name}: not started — its folder is on {storage}, which is being connected right now. Start it again in a moment.": "{name}：未启动 —— 它的文件夹在 {storage} 上，正在连接中。稍后再启动它。", // 主开发 r8170 (3), its read (lane nl-mounts)
+  "{name}: not started — VibeSpace cannot read its list of mounts right now, so its folder could not be checked. Start it again once the list reads.": "{name}：未启动 —— VibeSpace 现在读不到它的挂载列表，无法检查它的文件夹。等列表能读取后再启动它。", // 主开发 r8170 (3), its read (lane nl-mounts)
   "{name}: parked — not restarted {count} times in a row: the instance’s memory budget for jobs ({budget}) is in use by other running jobs ({holders}). Stop one of them or lower this job’s memory bound, then start it again": "{name}：已停住 — 连续 {count} 次未能重启：实例给任务的内存预算（{budget}）正被其他运行中的任务占用（{holders}）。停掉其中一个，或调低此任务的内存上限，然后再启动它",
   "Background job {name} failed while its conversation was not running — exit {exit} ({cause}); failures since {since}: {count}": "后台任务 {name} 在它的对话未运行时失败了 — 退出码 {exit}（{cause}）；自 {since} 起失败 {count} 次",
   "Memory bound of a background job (MB)": "后台任务的内存上限（MB）",

@@ -12,10 +12,9 @@
 //     page's window says it resumes once the vault is unlocked, and it does — src/lib/session-lifecycle.js);
 //   { why: 'mount_starting', root, name } — that mount is being brought up (its connect / start in flight, or the unlock less
 //     than HEAL_MS ago and its restore not failed): `whenBack(cwd)` waits for it, bounded, and the folder is probed again;
-//   { why: 'mount_down', root, name } — the folder is MISSING under a recorded mount that is not up: refused by that code —
-//     never «gone», never recreated (an empty folder made there would shadow the mount);
-//   null — no recorded mount down on the path (or an existing folder under one that waits for nothing): the folder's own
-//     verdict stands.
+//   { why: 'mount_down', root, name } — the folder is under a recorded mount that is not up, MISSING OR STANDING (主开发 r8170 (2): a
+//     standing one is the bare mount point's own): refused by that code — never «gone», never recreated, never started in;
+//   null — no recorded mount down on the path: the folder's own verdict stands.
 // The managers register where the server wires them (src/server/mounts-plugins-wiring.js: the vault + the storage mounts;
 // src/server/dial-pairing.js: the hosts + the machine mounts) — before that, in a worker, and in a process with neither,
 // nothing waits. No fs of its own: the managers' answers (shadowedBy / list) only — its one child is the folder probe (missingAt, r7317).
@@ -86,7 +85,9 @@ function verdict(cwd, { missing = true, now = Date.now() } = {}) {
   const at = { root: d.root, name: d.name };
   if (f && f.state === 'locked' && d.sealed) return { why: 'vault_locked', ...at };
   if (d.busy || (f && f.state === 'unlocked' && !d.failed && Number(f.unlockedSince) > 0 && now - Number(f.unlockedSince) < HEAL_MS)) return { why: 'mount_starting', ...at };
-  return missing ? { why: 'mount_down', ...at } : null;
+  return { why: 'mount_down', ...at };   // 主开发 r8170 (2): a folder under a storage that is DOWN is refused whether it stands or not — a standing
+  // one is the bare mount point's own (an internal teardown waiting out its back-off, a refused sign-in): what starts there writes where the
+  // mount will hide it. The probing road (a conversation, a shell, a vault run, a desktop application) and the job's road answer alike.
 }
 
 /** Wait (bounded) while `cwd`'s mount is being brought up: true once the mount point is up, false when it stops waiting
@@ -107,24 +108,60 @@ async function whenBack(cwd, { ms = BACK_MS, now = () => Date.now(), sleep = (t)
  *  machine's own storage stays outside (its folders are that machine's; its starts are its own). scripts/test-start-door-census.mjs
  *  pins the sites and reds a fifth start with a folder that does not ask.
  *  `missingAt(cwd)`: the ONE folder probe — a child bounded at 4 s, never node fs (a wedged mount point holds a sync stat / a pool slot);
- *  a probe that fails is «not missing» (it never blocks a start by itself).
- *  `ask(cwd)`: the probe, then `verdict` — every door that may wait for a child.
+ *  a probe that fails is «not missing» (it never blocks a start by itself). r8170 (8): ONE probe child at a time (the asks queue behind it;
+ *  one past its bound is said, read «not read», and while it lives no probe starts; one its own timeout ended cools the line for
+ *  PROBE_COOL_MS — no child, «not read», said once); the service environment.
+ *  `ask(cwd)`: `verdict` — every door that may wait for a child; the probe only where its answer moves the verdict (a list not read).
  *  `askNow(cwd)`: a job's start, synchronous (its road has no await): no probe — a storage that is down on the path refuses WHETHER ITS
  *  FOLDER STANDS OR NOT (a standing folder there is the bare mount point's own: a run in it writes where the mount will hide it); a
- *  held mounts list refuses nothing here (a missing folder fails at the wrapper's own start, as before; nothing is made). */
-const missingAt = (cwd) => new Promise((resolve) => {
-  try { execFile('test', ['-d', String(cwd)], { timeout: 4000 }, (err) => resolve(!!err && err.code === 1)); } catch { resolve(false); }
-});
+ *  mounts list NOT READ is named for any folder (r8170 (7): the job's gate holds an automatic start for the read, refuses a press). */
+const PROBE_MS = 4000, PROBE_BOUND_MS = 4500, PROBE_COOL_MS = 30000;
+let slowAt = 0;   // its second read: the last probe its OWN timeout ended (a path that blocks until killed) — for PROBE_COOL_MS no probe starts
+let wedged = null;   // 主开发 r8170 (8): the ONE probe that outlived its bound (a path wedged in the kernel) — { cwd, at } — until its child ends
+let probeLine = Promise.resolve();   // its read (SHOULD 3): ONE probe child at a time — the asks queue (each bounded, so the line moves)
+function missingAt(cwd, opts = {}) {
+  const p = probeLine.then(() => probeOnce(cwd, opts));
+  probeLine = p.catch(() => false);
+  return p;
+}
+function probeOnce(cwd, { bound = PROBE_BOUND_MS, timeout = PROBE_MS, warn = (m) => console.warn(m) } = {}) {
+  if (wedged) return Promise.resolve(false);
+  if (slowAt && Date.now() - slowAt < PROBE_COOL_MS) return Promise.resolve(false);   // a path that blocked until its probe was killed: «not read», no child (the queue never holds a create for N × 4 s)   // one wedged probe at a time: «not read» (a probe failure never blocks a start by itself)
+  return new Promise((resolve) => {
+    let done = false, t = null;
+    const end = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v); };
+    let child = null;
+    try {
+      child = execFile('test', ['-d', String(cwd)], { timeout, env: require('../agent-env.js').serviceEnv(process.env) }, (err) => {
+        if (wedged && wedged.child === child) wedged = null;   // the wedged probe ended at last
+        if (err && err.killed && !done) { slowAt = Date.now(); try { warn(`[cwd-wait] the folder probe of ${String(cwd)} was ended by its own ${timeout} ms timeout — read as «not read»; for ${PROBE_COOL_MS / 1000} s no probe starts`); } catch { } }
+        end(!!err && err.code === 1);
+      });
+    } catch { end(false); return; }
+    t = setTimeout(() => {
+      if (done) return;
+      wedged = { child, cwd: String(cwd), at: Date.now() };
+      try { warn(`[cwd-wait] the folder probe of ${String(cwd)} did not end within ${bound} ms (a path wedged in the kernel?) — read as «not read»; no other probe starts until it ends`); } catch { }
+      end(false);
+    }, bound);
+    if (t && t.unref) t.unref();
+  });
+}
+const probeWedged = () => (wedged ? { cwd: wedged.cwd, at: wedged.at } : null);
 async function ask(cwd, { now } = {}) {
   if (!cwd) return null;
+  const p = String(cwd), w0 = verdict(p, now ? { missing: false, now } : { missing: false });
+  if (w0 || !heldListOf()) return w0;   // r8170 (8), its read: a storage's verdict needs no probe (2) — the probe is asked only while a list is not read
   let missing = false;
-  try { missing = await missingAt(cwd); } catch { }
-  return verdict(String(cwd), now ? { missing, now } : { missing });
+  try { missing = await missingAt(p); } catch { }
+  return verdict(p, now ? { missing, now } : { missing });
 }
 function askNow(cwd, { now } = {}) {
   if (!cwd) return null;
   const p = String(cwd);
-  return verdict(p, now ? { missing: !!downMountOf(p), now } : { missing: !!downMountOf(p) });
+  // r8170 (2): a down storage on the path refuses whether its folder stands or not; (7) a mounts list NOT READ is never «fine» — the
+  // verdict names it (held) for any folder: the job's gate waits for the read (an automatic start) or refuses by name (a press)
+  return verdict(p, now ? { missing: true, now } : { missing: true });
 }
 
 /** The refusal's words (the hub's own log and an older page; the page words it itself, src/lib/session-lifecycle.js). `doorWords(w, cwd,
@@ -138,4 +175,4 @@ const doorWords = (w, cwd, tail = null) => (!w ? ''
 const lockedWords = (cwd, w) => doorWords({ ...(w || {}), why: 'vault_locked' }, cwd);
 const downWords = (cwd, w) => doorWords({ ...(w || {}), why: 'mount_down' }, cwd);
 
-module.exports = { register, verdict, whenBack, missingAt, ask, askNow, doorWords, lockedWords, downWords, HEAL_MS, BACK_MS };
+module.exports = { register, verdict, whenBack, missingAt, probeWedged, ask, askNow, doorWords, lockedWords, downWords, HEAL_MS, BACK_MS, PROBE_MS, PROBE_BOUND_MS, PROBE_COOL_MS };

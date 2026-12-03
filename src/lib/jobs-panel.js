@@ -8,6 +8,7 @@ import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // 
 import { CLEARED_TEXT } from '../record-clear.js'; // PURE: a family of cleared jobs is named by the stored key — worded here
 import { grantByWords } from './wake-grant-rows.js'; // the manager design's piece 7: who allowed a job's grant, and when
 import { t } from './i18n.js';
+import { storageRefusalText } from './mount-page-verdicts.js'; // 主开发 r8170 (10): a start refused for its storage — the one page sentence
 import { showUnlock } from './vault-unlock.js'; // lane vault-job-approval: a job waiting for the vault offers the unlock
 import { takeBackJob } from './vault-job-row.js'; // …and its card's ✕ on an approved entry = the Vault row's (take back + stop)
 import { stampAt as when, clockOf, ago, stampAt, durationMark, markAgo } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
@@ -169,7 +170,7 @@ async function jobAction(app, j, act, refresh) {
   // 主开发 r7317 (5): a press on a job whose folder's storage is down — refused at once, in the reader's language, with the storage's door
   if (r?.error && r.code === 'storage_down' && r.storage) {
     const name = r.storage.name || '';
-    showToast(r.storage.why === 'vault_locked' ? t('Not started: its folder is on {name}, which opens after the vault is unlocked — start it again then.', { name }) : t('Not started: its folder is on {name}, which is not connected right now — start it again once it is back.', { name }), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(name) } });
+    showToast(storageRefusalText(r.storage, t), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(name) } });   // r8170 (10): one sentence, a storage being connected says so
     refresh?.();
     return;
   }
@@ -624,6 +625,7 @@ function openCreateDialog(app, onDone) {
     const body2 = { kind: schedule ? 'cron' : kind, name: f.name.value || 'job', context: f.ctx.value ? { payload: f.ctx.value } : null, access: { view: 'group', control: 'session' }, ...(schedule ? { schedule, action: { type: 'spawn-task', task } } : task) };
     const r = await fetchJson('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body2) });
     if (r?.error && r.code === 'memory-budget' && r.budget) r.error = budgetRefusalPersonWords(r.budget, t, { create: true });   // B-b14a: nothing was created
+    if (r?.error && r.code === 'storage_down' && r.storage) return showToast(storageRefusalText(r.storage, t), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(r.storage.name) } });   // 主开发 r8170 (4), its read: nothing was created
     if (r?.error) return showToast(r.error, { type: 'error' });
     close(); onDone?.();
   };

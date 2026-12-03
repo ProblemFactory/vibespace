@@ -30,3 +30,12 @@ export const remountToastText = (r, { t, saidText }) => {
   const now = r && r.said ? saidText(r.said) : fate ? t('Mounted again.') : t('Mounted');
   return fate ? `${now} ${fate}` : now;
 };
+/** 主开发 r7317 (5) / r8170 (10): A START REFUSED BECAUSE ITS FOLDER's STORAGE IS DOWN, in the reader's language — a job's press and a desktop
+ *  application's launch (src/lib/jobs-panel.js, src/lib/desktop-app-launcher.js): `storage` = { why, name } of the hub's refusal; a storage being
+ *  connected says so (never «not connected»); `t` = the page's translator (every sentence has its zh and ja rows) */
+export const storageRefusalText = (storage, t) => {
+  const name = String((storage && storage.name) || '');
+  return storage && storage.why === 'vault_locked' ? t('Not started: its folder is on {name}, which opens after the vault is unlocked — start it again then.', { name })
+    : storage && storage.why === 'mount_starting' ? t('Not started: its folder is on {name}, which is being connected right now — start it again in a moment.', { name })
+      : t('Not started: its folder is on {name}, which is not connected right now — start it again once it is back.', { name });
+};

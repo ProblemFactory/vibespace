@@ -723,6 +723,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (!p) throw namedError('exec-not-found', `${exec} not on PATH`);
     return p;
   }
+  /** 主开发 r7317 / r8170 (10): the gate's refusal as the named error — its storage rides to the page (a launch, a relaunch) */
+  const storageBlocked = (no) => { const e = namedError('storage_blocked', typeof no === 'string' ? no : no.words); if (no && typeof no === 'object' && no.storage) e.storage = no.storage; return e; };
   function resolveCwd(cwd) {
     if (!cwd) return null;
     const p = path.resolve(cwd);
@@ -797,10 +799,12 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       throw namedError('changed_outside', `this entry was changed outside VibeSpace and is not runnable: ${row.changed}`);
     }
     const execPath = resolveExec(row.exec);
-    const cwd = resolveCwd(row.cwd);
     // 主开发 r7317: THE START DOOR — the hub hands its own machine's launch a gate (src/server/desktop-app-keeper.js: the ONE verdict of
-    // src/server/cwd-wait.js); its refusal is said by name before anything starts; a paired machine is handed none
-    if (cwd && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwd); if (no) throw namedError('storage_blocked', no); }
+    // src/server/cwd-wait.js); its refusal is said by name before anything starts; a paired machine is handed none. Its second read: asked
+    // BEFORE the folder's own stat (resolveCwd) — a folder missing on a storage that is down is that storage's refusal, never «does not exist»
+    const cwdAsked = row.cwd ? path.resolve(String(row.cwd)) : null;
+    if (cwdAsked && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwdAsked); if (no) throw storageBlocked(no); }   // r8170 (10): its storage rides to the page
+    const cwd = resolveCwd(row.cwd);
     if (row.registered || row.flatpak) log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''}: ${AWD.commandLine({ exec: execPath, args: row.args, env: row.env, cwd })}`); // F4b: every launch of a home app journalled with its exact argv
     const id = opts.id || newId(); // a relaunch mints the successor's id first (the old record names it before it stops)
     // B-bfe6: a browser row gets its OWN profile dir (the app session's), its argv from the PURE model (profile flags,
@@ -1084,7 +1088,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  on its record (stop() MOVES the profile dir onto the successor's path once every part is gone), then bring the
    *  successor up on that profile. The seat carries exactly as for any other app.
    *  → { app, replaced } */
-  async function relaunch(id, body, { settings = null, onSuccessor = null } = {}) {
+  async function relaunch(id, body, { settings = null, onSuccessor = null, cwdGate = null } = {}) {   // cwdGate: 主开发 r8170 (5) — the launch's own gate (this machine's)
     refuseIfHeld('a relaunch');
     const rec = store.apps[id];
     if (!rec) throw namedError('not-found', `no desktop app ${id}`);
@@ -1098,8 +1102,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (rec.launchedBy) lopts.launchedBy = rec.launchedBy; // lane app-launch-singleton: and who started it
     if (rec.remoteapp) lopts.remoteappDoor = true; // lane remoteapp-r1a: the relaunch of a RemoteApp session a person started reconnects it
     if (settings) lopts.settings = settings;
+    if (typeof cwdGate === 'function') lopts.cwdGate = cwdGate;   // 主开发 r8170 (5): the successor's start asks the same gate as a launch
     // §7.9: a LibreOffice session relaunches the same way — its document is LOCKED by the running instance
     // (.~lock.<name>#: a successor started beside it would open "Document in use"), and its profile goes with it
+    // 主开发 r8170 (5), its read: the gate is asked BEFORE the app is asked to quit — a refusal leaves the running app as it was
+    if (typeof cwdGate === 'function' && rec.cwd) { const no = await cwdGate(rec.cwd); if (no) throw storageBlocked(no); }
     if (rec.browser || rec.office) {
       // B-04da ④: a LibreOffice session is ASKED to quit first (its own save prompt, in its window) — the successor is
       // minted only once it has; an app still asking leaves everything as it was (`app-asked`: the person answers the

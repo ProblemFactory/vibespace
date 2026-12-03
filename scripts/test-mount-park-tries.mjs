@@ -612,4 +612,86 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   ok(U.every((S) => V(S) === 'slow · wedged' && S.n.lsf === 2), `(L6) the profile refused / cut off / no profile: ${U.map(V).join(' | ')} — today's verdicts`);
 }
 
+// B-edbe's start doors, its round's MUST (主开发 r8170 (1)): THE STORAGE's BACK SIGNAL AT EVERY TURN FROM NOT LIVE TO LIVE, whoever caused it —
+// driven through the storage's OWN turns (the jobs' hook is never called by hand here): its first answer; parked, then a PERSON's Reconnect;
+// its program dead (not parked), then the reconnect BY ITSELF — each turn back signals once at least (src/jobs.js storageBack judges the
+// waiting runs, idempotent). RED (the release's two sites, in a copy): only the first answer in a hub's life — a Reconnect and a
+// reconnect signal nothing, so a run that waited «until it is back» waits for ever
+{
+  console.log('B-edbe start doors (r8170 (1)): the storage\'s back at EVERY turn to live, whoever caused it');
+  const turns = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), seen = []; R.mm.onBack = (m, how) => seen.push(how);
+    R.st.hung = false; await R.sweep();                                          // its first answer in this hub's life
+    const first = seen.length;
+    R.st.hung = true; R.at(1); await R.sweep(); R.at(1); await R.sweep();        // the listing hung twice: wedged ⇒ parked
+    const parked = !!R.rec().parked;
+    R.st.hung = false; const n1 = seen.length; await R.mm.mount('od', { via: 'person' });   // a PERSON's Reconnect
+    const reconnect = seen.length - n1;
+    await R.mm._livenessApply(R.rec(), R.mm.pathOf(R.rec()), { daemonAlive: false, now: R.clock.t });   // its program died (not parked)
+    const n2 = seen.length; await R.mm.mount('od', { via: 'auto' });            // the reconnect BY ITSELF
+    const auto = seen.length - n2;
+    return { first, parked, reconnect, auto, seen };
+  });
+  const g = await turns(MM, 'back-turns');
+  const NOBACK = copyMM(anchored(anchored(MOUNTS_SRC, "    if (!accErr && m.desired === 'mounted' && !m.parked && this.isMounted(m)) {", '    if (false) {', 'no back at a mount'),
+    "if ((first || (was && was !== 'alive') || this._wentDown?.has(m.id)) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');", "if (first && m.desired === 'mounted' && !m.parked) { try { this.onBack?.(m, 'answered'); } catch { } }", 'the first answer only'), 'noback');   // stale-pins: kept (the red rebuilds the release's line)
+  const r = await turns(NOBACK, 'back-turns-red');
+  ok(g.first === 1 && g.parked && g.reconnect >= 1 && g.auto >= 1 && r.first === 1 && r.parked && r.reconnect === 0 && r.auto === 0,
+    `r8170 (1): its first answer signals (${g.first}); parked, a person's Reconnect signals (${g.reconnect}); its program dead, the reconnect by itself signals (${g.auto}) — RED (the release's two sites, a copy): ${r.reconnect} / ${r.auto}`, { g, r });
+}
+
+// its read (MUST, 主开发 r8170 (1)): A TURN TO LIVE WITH NO «not alive» VERDICT BETWEEN — a row with its OWN mount (CephFS: its connect never
+// passes _afterMounted) whose kernel mount went away and came back by the sweep's OWN reconnect (the REAL connect road; only the kernel
+// mount's start is a stand-in) signals ONCE: the turn is marked where it began, signalled where it ended; the next alive verdict signals
+// nothing more. RED (the first cure's rule, a copy): nothing — a run that waited «until it is back» would wait for ever
+{
+  console.log('B-edbe start doors (r8170 (1), its read): a turn with no «not alive» verdict between — a row with its own mount');
+  const own = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), seen = []; R.mm.onBack = (m, how) => seen.push(how);
+    R.rec().type = 'cephfs'; R.mm._mountInner = M.prototype._mountInner;          // the REAL connect road (rowFor → the CephFS row's own mount)
+    R.mm._mountCephfs = async () => { R.st.mounted = true; return true; };         // the kernel mount's start: a stand-in (no sudo here)
+    R.st.hung = false; await R.sweep();                                           // its first answer
+    const first = seen.length;
+    R.st.mounted = false; R.at(1); await R.sweep();                               // the kernel mount gone: the sweep's own reconnect
+    const remount = seen.length - first, back = R.st.mounted;
+    R.at(1); await R.sweep();                                                     // alive — the turn already signalled
+    const after = seen.length - first - remount;
+    return { first, remount, after, back, seen };
+  });
+  const g = await own(MM, 'own-turn');
+  const NOMARK = copyMM(anchored(anchored(MOUNTS_SRC,
+    "    if (prow.mount) { const r = await prow.mount(id, this); if (m.desired === 'mounted' && !m.parked && this.isMounted(m)) this._backSignal(m, 'mounted'); return r; }", '    if (prow.mount) return prow.mount(id, this);', 'no back at an own mount'),   // stale-pins: kept (the release's line, in the red)
+    "if ((first || (was && was !== 'alive') || this._wentDown?.has(m.id)) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');", "if ((first || (was && was !== 'alive')) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');", 'no mark'), 'nomark');   // stale-pins: kept (the red rebuilds the first cure's lines)
+  const r = await own(NOMARK, 'own-turn-red');
+  ok(g.first === 1 && g.back && g.remount === 1 && g.after === 0 && r.first === 1 && r.back && r.remount + r.after === 0,
+    `r8170 (1), its read: a row with its own mount, gone and back by the sweep's reconnect with no «not alive» verdict between — signals once (${g.remount}), the next alive verdict nothing more (${g.after}) — RED (the first cure's rule, a copy): ${r.remount + r.after}`, { g, r });
+}
+
+// its second read: the MARK's own two sites — a remount whose first check got NO ANSWER (no signal there) leaves the turn to the sweep's
+// mark: the next alive verdict (its previous verdict «alive», never a «not alive» between) signals once, the one after nothing. RED (the
+// first cure's rule, a copy): nothing — the run waits for ever
+{
+  console.log('B-edbe start doors (r8170 (1), its second read): a remount whose first check got no answer — the sweep\'s mark ends the turn');
+  const unk = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), seen = []; R.mm.onBack = (m, how) => seen.push(how);
+    const probe0 = R.mm._probeMountpoint; let unknownOnce = false;
+    R.mm._probeMountpoint = async (mp, ms, verb) => (verb !== 'attr' && unknownOnce ? (unknownOnce = false, { health: 'unknown', ms }) : probe0(mp, ms, verb));
+    R.st.hung = false; await R.sweep();                                           // its first answer
+    const first = seen.length;
+    R.st.mounted = false; unknownOnce = true; R.at(1); await R.sweep();           // the program gone: the sweep's reconnect, its first check unanswered
+    const remount = seen.length - first, back = R.st.mounted, mounts = R.st.mounts;
+    R.at(1); await R.sweep();                                                     // the next sweep: alive — the turn's end
+    const next = seen.length - first - remount;
+    R.at(1); await R.sweep();                                                     // and the one after: nothing more
+    const after = seen.length - first - remount - next;
+    return { first, remount, next, after, back, mounts, seen };
+  });
+  const g = await unk(MM, 'unknown-turn');
+  const NOTERM = copyMM(anchored(MOUNTS_SRC, "if ((first || (was && was !== 'alive') || this._wentDown?.has(m.id)) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');",
+    "if ((first || (was && was !== 'alive')) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');", 'no mark term'), 'noterm');   // stale-pins: kept (the red rebuilds the first cure's line)
+  const r = await unk(NOTERM, 'unknown-turn-red');
+  ok(g.first === 1 && g.back && g.mounts === 1 && g.remount === 0 && g.next === 1 && g.after === 0 && r.first === 1 && r.back && r.remount === 0 && r.next === 0,
+    `r8170 (1), its second read: a remount whose first check got no answer signals nothing (${g.remount}); the sweep's next alive verdict ends the turn — once (${g.next}), then nothing (${g.after}) — RED (the first cure's rule, a copy): ${r.next}`, { g, r });
+}
+
 report();

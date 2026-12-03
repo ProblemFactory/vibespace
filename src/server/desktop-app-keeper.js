@@ -418,11 +418,14 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
   }
 
   // ── the machine's acts (device #0 in-process — zero hops; a paired machine through the desktop-serve op) ──
+  // 主开发 r7317 / r8170 (5)(10): THIS machine's ONE start gate of an app's folder (src/server/cwd-wait.js ask) — a launch AND a Scale ▸ relaunch;
+  // its refusal carries the storage ({ why, name }) so the page words it in the reader's language with its door (a held list: the hub's words)
+  const localCwdGate = async (cwd) => { const CW = require('./cwd-wait.js'), w = await CW.ask(String(cwd)); return w ? { words: CW.doorWords(w, String(cwd), 'the app was not started'), storage: w.held ? null : { why: w.why, name: w.name || '' } } : null; };
   async function launch(body, opts = {}) {
     const host = opts && opts.host;
     // 主开发 r7317: THE START DOOR — THIS machine's launch asks the ONE verdict of its folder (src/server/cwd-wait.js ask) through the
     // gate it hands the shared launch; a paired machine's launch hands none (its own storage stays outside, as for every remote start)
-    if (isLocalHost(host)) { const o = { ...opts }; delete o.host; o.cwdGate = async (cwd) => { const CW = require('./cwd-wait.js'), w = await CW.ask(String(cwd)); return w ? CW.doorWords(w, String(cwd), 'the app was not started') : null; }; return machine.launch(body, o); }
+    if (isLocalHost(host)) { const o = { ...opts }; delete o.host; o.cwdGate = localCwdGate; return machine.launch(body, o); }
     let r;
     try { r = await acc().call(host, 'launch', { body, settings: settingsForOp() }); }
     catch (e) {
@@ -522,7 +525,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
     }
     // ONE implementation (src/desktop-serve.js relaunch — the device's `relaunch` op runs it too): the successor
     // first, the seat carried between its record and the old session's stop, a browser's profile moved onto it (2.369.176)
-    return machine.relaunch(id, body, { onSuccessor: (nextId) => carrySeat(id, nextId) });
+    return machine.relaunch(id, body, { onSuccessor: (nextId) => carrySeat(id, nextId), cwdGate: localCwdGate });   // 主开发 r8170 (5): a relaunch passes the same gate as a launch
   }
 
   // ── the POLICY in the machine's tick (called exactly where the pre-extraction tick ran it) ──

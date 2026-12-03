@@ -77,6 +77,7 @@
 // ONE sentence in the device's language plus its way out ("Let an agent find another way"). Layer 1's banner (an
 // interrupted install → Repair) is a slot at the top, fed by the apps section's state (PURE appsBannerModel).
 import { t, resolveLang } from './i18n.js';
+import { storageRefusalText } from './mount-page-verdicts.js'; // 主开发 r8170 (10): a launch refused for its folder's storage — the jobs panel's one sentence
 import { storedNameWords } from './value-words.js'; // lane ui-language: the registered default variant «Open» worded at display
 import { techFold } from './plain-words.js'; // lane ui-plain-words: the probes' findings fold under the one sentence
 import { copyText, createModalShell, escHtml, fetchJson, showConfirmDialog, showContextMenu, showToast, uiScale, stateLanded } from './utils.js';
@@ -1124,6 +1125,7 @@ export async function showLaunchDialog(app, opts = {}) {
     const r = await fetchJson('/api/desktop/apps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, dpr: launchDpr(), uiScale: launchUiScale(), ...(scaleChoice != null ? { scaleChoice } : {}), ...(host !== 'local' ? { host } : {}), ...(share ? { share } : {}), ...(pin ? { pin: `${pin.w}x${pin.h}` } : {}) }) });
     runBtn.disabled = false;
     if (r && r.error && PIN_REFUSALS.has(r.code)) { sayPinRefusal(r); return null; }
+    if (r && r.error && r.code === 'storage_blocked' && r.storage) { showToast(storageRefusalText(r.storage, t), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(r.storage.name) } }); return null; }   // 主开发 r8170 (10): in the reader's language, with its door
     if (!r || r.error) { showToast(r?.error || t('Could not launch the application'), { type: 'error' }); return null; }
     if (r.attached) { close(); app.openDesktopApp(r.id); showToast(t('It was already running — its window is open')); return r; } // lane app-launch-singleton: the keeper found it running
     shareRow.remember(shareKey, share);
