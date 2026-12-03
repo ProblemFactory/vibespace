@@ -1756,10 +1756,10 @@ if (READING_TRUTH_FIVE_HOUR) {
     } };
   const GT = judgeAll(TODAY, SMALL), GM = judgeAll(TIME, SMALL), GD = judgeAll(D2F, worldsOf('stream', 2, [1]));   // a return (two moves) is where a member's own window is restated
   const retLeg = /stream · (\w)→(\w)→\1 /;
-  console.log(`  ITS REDS over ${SMALL.length} stream worlds of up to two moves — today's tree: ${GT.fails.length} failing statements (${famOf(GT.fails, retLeg)} on a return leg, ${famOf(GT.fails, /late after move/)} after a late reply); the time rule alone: ${GM.fails.length} (${famOf(GM.fails, /fresh @[1-9]/)} with a fresh window opened after a move); d2faa2d3e's judge over ${GD.worlds} worlds with a reset moved by one second: ${GD.fails.length} (${famOf(GD.fails, /jit 1( |$)/)} moved by one second)`);
+  console.log(`  ITS REDS over ${SMALL.length} stream worlds of up to two moves — today's tree: ${GT.fails.length} failing statements (${famOf(GT.fails, retLeg)} on a return leg, ${famOf(GT.fails, /late after move/)} after a late reply); the time rule alone: ${GM.fails.length} (${famOf(GM.fails, /fresh @[1-9]/)} with a fresh window opened after a move); d2faa2d3e's judge over ${GD.worlds} worlds with a reset moved by one second: ${GD.fails.length} (${famOf(GD.fails, / · jit 1(?!\d)/)} moved by one second)`);
   ok('FIVE-HOUR RED (r8681, today\'s tree): the generator names its return leg held and its late reply erasing what was known', famOf(GT.fails, retLeg) > 0 && famOf(GT.fails, /late after move/) > 0, J(GT.fails.slice(0, 3)));
   ok('FIVE-HOUR RED (r8681, the time rule alone): the generator names the fresh window opened right after a move held for its life', famOf(GM.fails, /fresh @[1-9]/) > 0, J(GM.fails.slice(0, 3)));
-  ok('FIVE-HOUR RED (r8710, d2faa2d3e\'s judge): the generator names a member\'s own window restated with its reset moved by one second held «near»', famOf(GD.fails, /jit 1( |$)/) > 0, J(GD.fails.slice(0, 3)));
+  ok('FIVE-HOUR RED (r8710, d2faa2d3e\'s judge): the generator names a member\'s own window restated with its reset moved by one second held «near»', famOf(GD.fails, / · jit 1(?!\d)/) > 0, J(GD.fails.slice(0, 3)));
 
   // THE REDS THROUGH THE REAL ROADS
   const ENG_SRC5 = read(ENG), TOOL_SRC = read('data/bin/vibespace-usage'), FO_SRC = read('src/five-hour-owner.js');
