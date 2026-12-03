@@ -574,7 +574,7 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
       `an agent that does not name 'gap-snap' (the release's) is asked nothing of the gap: the hub reads its own copy (${old.asked.length} asks; ${dev(gOld.fp) ? 'the device' : 'the copy'}), whose ceiling it snaps itself — an agent that names it is asked (${neu.asked.join(',')})`);
     ok(oldTip.asked.includes('gapInfo') && dev(gTip.fp), `RED (the tip 4b2e44171): the release's agent WAS asked the gap (${oldTip.asked.join(',')}) — its unsnapped ceiling met the hub's cut resident: a hole`);
     const AG = read('src/agentd/agentd.js');
-    ok(/'cli-level' \/\*[^*]*\*\/, 'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, 'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' right after \'cli-level\' (before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer)');
+    ok(/'cli-level' \/\*[^*]*\*\/, (?:'transcript-folds' \/\*[^*]*\*\/, )?'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, 'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' after \'cli-level\' (the train\'s \'transcript-folds\' first, 主开发 r8126), before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer');
   } finally { process.env.HOME = HOME0; }
 }
 
