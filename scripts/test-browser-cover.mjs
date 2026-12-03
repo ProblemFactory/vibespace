@@ -233,6 +233,31 @@ ok(rr.every((x) => x.stray.length === 0), '④ r7995 (3): THE READ ONLY READS �
   ok(made === 1 && closed === 2 && J(ways) === J(['early: a selector of two', 'a throw', 'past the bound']), `④ r8201 (4) + (7): two presses on one page make ONE isolated world (${made}); the read's session is closed on every way out — a read that judged, an early answer, a throw, the bound`, { made, closed, ways });
 }
 
+console.log('— ④b r8527: THE READ\'s OWN ASK LEDGER (row 2375: two scenes ended on the bound — the hub names the ask that did not come back)');
+{
+  const { EventEmitter } = require('node:events');
+  class StandWS extends EventEmitter { constructor() { super(); this.sent = []; } send(d) { this.sent.push(String(d)); } }
+  let clock = 1000;
+  const L = CR.askLedger(StandWS, 'TAB1', { now: () => clock });
+  const s1 = new L.WS('ws://stand-in', {});
+  const say = (ws, m) => ws.send(JSON.stringify(m)), answer = (ws, m, ms) => { clock += ms; ws.emit('message', Buffer.from(JSON.stringify(m))); };
+  say(s1, { id: 1, method: 'Target.attachToTarget', params: { targetId: 'TAB1', flatten: true } }); answer(s1, { id: 1, result: { sessionId: 'S1' } }, 3);
+  say(s1, { id: 2, method: 'Target.attachToTarget', params: { targetId: 'FRAME1', flatten: true } }); answer(s1, { id: 2, result: { sessionId: 'S2' } }, 2);
+  say(s1, { id: 3, method: 'Page.getLayoutMetrics', params: {}, sessionId: 'S1' }); answer(s1, { id: 3, result: {} }, 4);
+  say(s1, { id: 4, method: 'Accessibility.queryAXTree', params: { role: 'button' }, sessionId: 'S2' }); clock += 590;
+  s1.emit('message', JSON.stringify({ method: 'Page.frameNavigated', params: {} })); // an event: no ask of ours
+  const s2 = new L.WS('ws://stand-in', {}); // a second socket (the read's own after the ref's resolution): its ids are its own
+  say(s2, { id: 1, method: 'Target.attachToTarget', params: { targetId: 'TAB1', flatten: true } }); answer(s2, { id: 1, error: { message: 'gone' } }, 0);
+  const want = '1:Target.attachToTarget→tab on browser 3 ms · 1:Target.attachToTarget→frame on browser 2 ms · 1:Page.getLayoutMetrics on tab 4 ms · 1:Accessibility.queryAXTree on frame NO ANSWER (out 590 ms) · 2:Target.attachToTarget→tab on browser 0 ms (error)';
+  const passed = s1.sent.length === 4 && JSON.parse(s1.sent[3]).method === 'Accessibility.queryAXTree' && JSON.parse(s1.sent[3]).params.role === 'button';
+  ok(L.text() === want && passed, '④b r8527: the ledger writes every ask — its socket, its method, where it went (the browser; the tab or a frame by the attach that named the session) and its answer\'s time — and names the ask left unanswered; the bytes sent pass untouched', { got: L.text(), passed });
+  const none = CR.askLedger(null, 'TAB1');
+  const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+  const coverBody = dsrc.slice(dsrc.indexOf('  async function coverAt('), dsrc.indexOf('\n  }\n', dsrc.indexOf('  async function coverAt(')));
+  ok(none.WS === null && none.text() === '' && (coverBody.match(/WebSocketImpl: ledger\.WS,/g) || []).length === 2 && coverBody.indexOf("the read's asks — ") > 0 && coverBody.indexOf("the read's asks — ") < coverBody.indexOf(' — read in ${rec.ms} ms'),
+    '④b …and coverAt hands the ledger\'s socket to BOTH of the read\'s short sockets (the ref\'s resolution and the read), and says the asks of a read that could not judge BEFORE its read line (the box suite takes the last line as the read)', { n: (coverBody.match(/WebSocketImpl: ledger\.WS,/g) || []).length });
+}
+
 console.log('— ⑤ THE FAST TWIN of the box matrix (r8212 (c)): the generated scenes over stand-ins, the expected column COPIED from the box row');
 {
   const { coverScenes } = await import('./fixtures/cover-matrix.mjs');

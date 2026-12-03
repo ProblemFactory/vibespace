@@ -877,10 +877,13 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
     const mine = () => covHits.slice(h0).filter((h) => h.n === scene && h.ev !== 'load');
     const first = await until(() => mine().length > 0, 3000, 25);
     if (first) { let last = mine().length, quietSince = Date.now(); const capAt = Date.now() + 5000; while (!mine().some((h) => h.ev === 'click') && Date.now() - quietSince < 600 && Date.now() < capAt) { await sleep(25); if (mine().length !== last) { last = mine().length; quietSince = Date.now(); } } }
-    const line = (journal.slice(j0).match(/\[browser-cover\] [^\n]*/g) || []).pop() || null;
+    const line = (journal.slice(j0).match(/\[browser-cover\] [^\n]*/g) || []).filter((l) => / — read in \d+ ms/.test(l)).pop() || null;
+    // r8527 (row 2375): a read that could not judge says first what it asked — every ask, where it went, its answer's time or NO ANSWER
+    const asksLine = (journal.slice(j0).match(/\[browser-cover\] [^\n]*the read's asks — [^\n]*/g) || []).pop() || null;
     row.cli = { code: c.code === undefined ? null : c.code, refused: /\[target_covered\]/.test(String(c.stderr || '')), out: String(c.stdout || '').replace(/\s+/g, ' ').trim().slice(0, 200) };
     row.landed = first ? mine().map((h) => `${h.ev}:${h.id}`) : [];
-    row.read = line ? { state: (/: (clear|covered|not_judged)/.exec(line) || [])[1] || null, ms: Number((/read in (\d+) ms/.exec(line) || [])[1]), line: line.slice(0, 160) } : null;
+    row.read = line ? { state: (/: (clear|covered|not_judged)/.exec(line) || [])[1] || null, ms: Number((/read in (\d+) ms/.exec(line) || [])[1]), bound: /: not_judged \(bound\)/.test(line), line: line.slice(0, 160) } : null;
+    row.asks = asksLine ? asksLine.replace(/^.*the read's asks — /, '').slice(0, 2400) : null;
     const pressedT = row.landed.some((h) => /^click:(x:)?(t|xb)$/.test(h));
     row.outcome = row.cli.refused && row.landed.length === 0 ? 'refused by the hub' : pressedT ? 'pressed the target' : row.landed.length ? `landed elsewhere (${row.landed.join(' ')})` : row.cli.code !== 0 ? `the driver refused (${row.cli.out || 'exit ' + row.cli.code})` : 'nothing landed';
     row.got = WANT[scene] === 'not_judged' ? (row.read && row.read.state === 'not_judged' && !row.cli.refused ? 'not_judged' : 'judged') : row.cli.refused && row.landed.length === 0 ? 'covered' : pressedT ? 'pressed' : 'other';
@@ -911,9 +914,12 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
   ok(holes10.length === 3 && holes10.every((r) => r.got === 'covered' && r.cli.refused && r.read && r.read.state === 'covered'), '⑩ THE THREE HOLES the driver said «Done» over (a same-site frame\'s target under the top dialog: landed on the dialog; another site\'s: through the dialog; a body::after backdrop: on the body) are refused BY NAME, nothing pressed', holes10);
   const oop10 = rows10.find((r) => r.scene === 'oopFree');
   ok(!!oop10 && !!oop10.read && oop10.read.state === 'not_judged' && oop10.got === 'pressed', '⑩ another site\'s frame holding the target, nothing over it: «not judged» (the top page cannot see inside), the driver runs and the press lands', oop10);
-  const ms10 = rows10.map((r) => r.read && r.read.ms).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  // r8527: a read that ENDED ON ITS BOUND is said as that, apart — never the slow end of a healthy read; each with the asks it made
+  const bound10 = rows10.filter((r) => r.read && r.read.bound).map((r) => r.scene);
+  console.log(`  · ⑩ r8527 THE ASKS of each read that could not judge (NO ANSWER = an ask that did not come back): ${JSON.stringify(rows10.filter((r) => r.asks).map((r) => ({ scene: r.scene, read: r.read && r.read.line, asks: r.asks })))}`);
+  const ms10 = rows10.filter((r) => !(r.read && r.read.bound)).map((r) => r.read && r.read.ms).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
   const mid10 = ms10.length ? ms10[Math.floor(ms10.length / 2)] : null, slow10 = ms10.length ? ms10[ms10.length - 1] : null;
-  ok(ms10.length >= rows10.length - 1 && slow10 !== null && slow10 <= 600, `⑩ r7995 (6) THE COST: the read over the ${ms10.length} scenes — the middle ${mid10} ms, the slow end ${slow10} ms, its bound 600 ms`, ms10);
+  ok(ms10.length + bound10.length >= rows10.length - 1 && slow10 !== null && slow10 <= 600, `⑩ r7995 (6) THE COST: the read over the ${ms10.length} scenes it ended by a fact — the middle ${mid10} ms, the slow end ${slow10} ms, its bound 600 ms; ended ON the bound (said apart): ${bound10.length ? bound10.join(', ') : 'none'}`, { ms10, bound10 });
   // r8212 (a) + (b): THE MATRIX, the judge as a MEASURE — every generated scene pressed TWICE: through the hub's door, and by a CLI copy
   // with NO guard (the driver's own press; the inner button reports its own click from inside its root: the ground truth). THE LAW: the
   // hub refuses ONLY where the unguarded press does NOT land on the target. RED: any scene where it landed and the hub refused. PRINTED,

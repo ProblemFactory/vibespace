@@ -2001,10 +2001,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const out = (facts) => {
       const rec = CV.coverRecord(CV.coverVerdict(facts), now() - t0);
       // the journal says the read in CLOSED words only (r7995 (4)): its state, its reason or the cover's role, its time — the cost's measure
+      // r8527: a read that could not judge says first what it asked (its ledger: every ask, where it went, its answer's time or none)
+      if (rec && rec.state === 'not_judged' && ledger && ledger.asks.length) log.log?.(`[browser-cover] ${parentKey(t && t.browserKey) || '-'}: the read's asks — ${ledger.text()}`);
       if (rec) log.log?.(`[browser-cover] ${parentKey(t && t.browserKey) || '-'}: ${rec.state}${rec.role ? ' by ' + rec.role : ''}${rec.why ? ' (' + rec.why + ')' : ''} — read in ${rec.ms} ms${tabBy ? ` (the tab by ${tabBy === 'driver' ? 'the driver\'s own list' : 'the hub\'s own record'})` : ''}`);
       return rec && rec.state === 'covered' ? { ...rec, text: CV.coverText(rec.role) } : rec; // the refusal's own sentence rides the answer (the CLI loads no rules file for it)
     };
     const verb = String((argv && argv[0]) || ''), word = String((argv && argv[1]) || '');
+    let ledger = null; // r8527: the read's own ask ledger (made once the tab is known)
     let tabBy = null; // r8478 (2): which road named the tab — the journal says it beside the read's time (the cost, both numbers)
     if (CV.guardOf(verb) === 'unmeasured') return CV.coverRecord({ state: 'not_judged', why: 'unmeasured_verb' }, 0); // check / uncheck: said, not judged, until measured
     if (CV.guardOf(verb) !== 'guarded' || !word) return null;
@@ -2030,6 +2033,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (fm && (!fm.tid || !e || (fm.tid === e.targetId && fm.navSeq === (e.navSeq || 0)))) return out({ frameContext: true });
     if (fm) frameScoped.delete(parentKey(t.browserKey)); // the tab navigated (or another is the conversation's): the frame scope ended
     if (!e || !e.sid) return out({});
+    ledger = require('./browser-cover-read.js').askLedger(WebSocketImpl, e.targetId, { now });
     let entry = null, selector = null;
     if (/^@?e\d+$/.test(word)) {
       const key = word.startsWith('@') ? word : '@' + word;
@@ -2045,7 +2049,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       else return out({});
       entry = refs ? ((refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null) : null;
       if (!entry && specs && specs.has(key)) {
-        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
+        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
         entry = rr && rr.ok && rr.entry ? rr.entry : null;
       }
       if (!entry) return out({ timedOut: now() - t0 > boundMs });
@@ -2053,7 +2057,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     else return out({});
     const left = boundMs - (now() - t0);
     if (left <= 0) return out({ timedOut: true });
-    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left }).catch(() => null);
+    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left }).catch(() => null);
     if (!sess || !sess.ok) return out({ timedOut: !!(sess && sess.timedOut) });
     let facts = await require('./browser-cover-read.js').readCover({ send: sess.send, attach: sess.attachTarget, topFrameId: e.targetId, entry, selector, deadline: t0 + boundMs, now, worlds: worldsOf(e), close: sess.close });
     if (tabEpochOf(pid, t.browserKey).seq !== ep0) return out({}); // a tab mover came during the read: what it read may not be the driver's tab

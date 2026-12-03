@@ -151,4 +151,45 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
   }
 }
 
-module.exports = { readCover, RECT_FN, WORLD };
+/**
+ * r8527 (主开发, row 2375): THE READ's OWN ASK LEDGER — a socket class over the given one that writes down every CDP ask the read's short
+ * sockets send (the ref's resolution's and the read's own), by protocol method and by where it went (the browser; the tab; a frame in a
+ * process of its own, by the attach that named its session), with its answer's time, or none. A read that could not judge says it in the
+ * hub's own line, so an ask that never came back is NAMED by the hub, not guessed. Closed words only: method names, kinds, milliseconds.
+ */
+function askLedger(WSClass, tabTargetId = '', { now = Date.now, max = 48 } = {}) {
+  const asks = [];
+  let sockets = 0;
+  const tab = String(tabTargetId || '');
+  if (typeof WSClass !== 'function') return { WS: WSClass, asks, text: () => '' };
+  class LedgerWS extends WSClass {
+    constructor(...args) {
+      super(...args);
+      this._vsN = ++sockets; this._vsOpen = new Map(); this._vsSids = new Map();
+      this.on('message', (data) => {
+        let m = null;
+        try { m = JSON.parse(typeof data === 'string' ? data : String(data)); } catch { return; }
+        const a = m && m.id != null ? this._vsOpen.get(m.id) : null;
+        if (!a) return;
+        this._vsOpen.delete(m.id);
+        a.ms = Math.max(0, now() - a.at); a.err = !!m.error;
+        if (a.method === 'Target.attachToTarget' && m.result && m.result.sessionId) this._vsSids.set(String(m.result.sessionId), a.to || 'session');
+      });
+    }
+    send(data, ...rest) {
+      try {
+        const m = JSON.parse(String(data));
+        if (m && m.id != null && m.method && asks.length < max) {
+          const to = m.method === 'Target.attachToTarget' ? (String((m.params && m.params.targetId) || '') === tab ? 'tab' : 'frame') : null;
+          const a = { socket: this._vsN, method: String(m.method), on: m.sessionId ? (this._vsSids.get(String(m.sessionId)) || 'session') : 'browser', to, at: now(), ms: null, err: false };
+          this._vsOpen.set(m.id, a); asks.push(a);
+        }
+      } catch { /* not an ask of ours */ }
+      return super.send(data, ...rest);
+    }
+  }
+  const text = () => asks.map((a) => `${a.socket}:${a.method}${a.to ? '→' + a.to : ''} on ${a.on} ${a.ms == null ? `NO ANSWER (out ${Math.max(0, now() - a.at)} ms)` : a.ms + ' ms'}${a.err ? ' (error)' : ''}`).join(' · ');
+  return { WS: LedgerWS, asks, text };
+}
+
+module.exports = { readCover, askLedger, RECT_FN, WORLD };
