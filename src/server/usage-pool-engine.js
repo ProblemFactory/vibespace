@@ -2702,7 +2702,7 @@ function unknownRejection(session, ev, why) {
   const label = ev.kind === 'scoped' ? String(ev.scopedName || 'model cap').toLowerCase() : BUCKET_LABEL[ev.kind] || ev.kind;
   console.log(`[wall] ${session._webuiId}: a ${label} rejection is marked on no account — ${why}`);
   global.__vsEvent?.('wall-unknown', `${session._webuiId}:${label}`);
-  try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null }); } catch { }   // no slot stated: it was booked on no account
+  try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null, lane: arSignal.laneOf(ev) }); } catch { }   // no slot stated (it was booked on no account): its LANE instead, as the record states it (claude states none) — never nothing
 }
 const _unknownWalls = new Map();   // L2 r8297 (2): sid → {n, at} — refusals booked on no account IN A ROW (a placed wall or a normal turn ends the row) — IN MEMORY ONLY: a hub restart forgets the row, so one more try may follow a restart (r8387 (f), said in the line)
 // L1 (主开发 r8287 line 2 / r8298 (A)): A WALL BOOKED ON A MEMBER KEEPS ITS REQUEST AND THE MEMBER's PRE-WALL READING until the
