@@ -3535,6 +3535,13 @@ const egressFileFor = (name, lane) => {
  *  named rows'. The rows: the suites whose code reads the name (test-ci-gate §2i holds the two lists equal). */
 export const SIGNIN_ROWS = Object.freeze({ VIBESPACE_CI_OAT: Object.freeze(['test-chat-e2e']) });
 export const signinStripped = (name, env) => { for (const [k, rows] of Object.entries(SIGNIN_ROWS)) if (!rows.includes(name)) delete env[k]; return env; };
+// B-5139 (主开发 r8533, lane bl-ci): THE GATE's SCRATCH HUBS LISTEN ON THE LOOPBACK. server.js falls to every interface of the machine
+// when no host is named (the product's default for a person's server — not changed here), and most suites start their hub with
+// sign-in off: a hub with no sign-in on every interface gives a shell to whoever reaches its port. So the launcher hands each suite
+// HOST = the loopback when its own environment names none (a suite's server inherits it; src/home-verdict.js carries HOST as a row,
+// so a re-homed suite keeps it), the shared hub door (scripts/hub-boot.mjs) does the same, and a suite that truly needs every
+// interface names its host itself with its reason. test-architecture §57c counts the spawns that build their env from scratch.
+export const SUITE_HOST = '127.0.0.1';
 export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', lane = 1, inflight = new Set(), hang = null, egress = true, envOf = laneEnv } = {}) {   // envOf: the lane's base env (a seam: test-home-verdict drives the refusal through it)
   // r7531: the try's held processes, as its helper handed them (heldNote) — carried on the result for the retry's look
   const heldPath = hang && hang.dir ? heldFileOf(path.join(hang.dir, hangReportName(shortSha(sha), s.name, hang.attempt))) : '';
@@ -3555,6 +3562,7 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
       // B-9dd0's remainder (主开发 r1134): every row is read, the heavy tier too (its own process and, through the reader, its node children)
       egressOn = !!egress && egressArgv().length > 0; egressFile = egressOn ? egressFileFor(s.name, lane) : '';
       const env = signinStripped(s.name, { ...envOf(lane), VIBESPACE_SUITE_BUDGET_MS: String(budgetFor(s)) });   // r5710: a sign-in value to its named row alone
+      if (!env.HOST) env.HOST = SUITE_HOST;   // B-5139: a scratch hub listens on the loopback unless the suite's own environment names a host
       if (hr.armed) env.VIBESPACE_SUITE_HANG_REPORT = hr.file; else delete env.VIBESPACE_SUITE_HANG_REPORT; // never an outer run's file
       // unread ON PURPOSE = an EMPTY value, never an absent one: the reader in a suite that runs this one (test-ci-gate's plants)
       // leaves a child whose env names another file, or none on purpose, to that runner (egress-sampler.cjs carry())

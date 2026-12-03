@@ -12,9 +12,14 @@
 //     — READY after one re-boot, and the hub that answers is the new one. RED (no re-boot): NOT ready.
 //  ③ NEVER A HANG, NEVER A SILENT PASS: a holder that never lets go — NOT ready at the wait's bound, named; no re-boot left — NOT
 //     ready, named.
+//  ④ THE LOOPBACK BY DEFAULT (B-5139, 主开发 r8533, lane bl-ci): a stand-in hub booted through the door with an env that names no
+//     host answers on the loopback and REFUSES a connect on each of the machine's own non-loopback IPv4 addresses (read at run
+//     time, never printed; a machine with none: NOT FORMED, said). RED (the door's default removed): the same stand-in listens on
+//     every interface — each of those connects is answered.
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import './scratch.mjs';   // THE ORDER (r1857): scratch.mjs is the first import after node's own
@@ -98,6 +103,26 @@ console.log('③ never a hang, never a silent pass');
   const r2 = await hub2.ready({ ms: 20000 });
   ok(r2 === false && /re-boots spent/.test(String(hub2.notReady)), `③ no re-boot left: NOT READY, named — «${String(hub2.notReady).slice(0, 130)}»`, { r2, notReady: hub2.notReady });
   HB.endRooted(root2);
+}
+
+console.log('④ THE LOOPBACK BY DEFAULT (B-5139): a hub booted through the door listens on the loopback unless its env names a host');
+{
+  // the machine's own non-loopback IPv4 addresses, read at run time — NEVER printed (only their count): the stand-in binds as server.js
+  // does (`process.env.HOST || '0.0.0.0'`), and IPv4's every-interface bind is what the default replaces
+  const outer = Object.values(os.networkInterfaces()).flat().filter((a) => a && !a.internal && (a.family === 'IPv4' || a.family === 4)).map((a) => a.address);
+  const reach = (host, port) => new Promise((res) => { const c = net.connect({ host, port }); const done = (v) => { c.destroy(); res(v); }; c.once('connect', () => done('open')); c.once('error', (e) => done(e.code || 'error')); c.setTimeout(1500, () => done('no answer')); });
+  if (!outer.length) console.log("  ④ NOT FORMED: this machine has no non-loopback IPv4 address — the door's default is not judged here");
+  else {
+    const port = await freePort(), root = plantRoot(HB, 'hbport-loop', SAYS), hub = startIn(HB, root, port);
+    const r = await hub.ready({ ms: 5000 }), lo = await reach('127.0.0.1', port), out = await Promise.all(outer.map((a) => reach(a, port)));
+    ok(r === true && lo === 'open' && out.every((x) => x === 'ECONNREFUSED'), `④ a stand-in hub booted through the door (its env names no host) answers on the loopback (${lo}) and REFUSES a connect on each of the machine's own ${outer.length} non-loopback address(es) (${out.join(', ')})`);
+    hub.stop(); HB.endRooted(root);
+    const NODEF = await mutant('no-loopback-default', patch('HOST: env.HOST || HUB_HOST, ', ''));
+    const port2 = await freePort(), root2 = plantRoot(NODEF, 'hbport-loop-red', SAYS), hub2 = startIn(NODEF, root2, port2);
+    const r2 = await hub2.ready({ ms: 5000 }), out2 = await Promise.all(outer.map((a) => reach(a, port2)));
+    ok(r2 === true && out2.every((x) => x === 'open'), `④ RED (the door's loopback default removed): the same stand-in listens on every interface — a connect on each of the machine's own ${outer.length} non-loopback address(es) is ANSWERED (${out2.join(', ')})`);
+    hub2.stop(); NODEF.endRooted(root2);
+  }
 }
 
 report();

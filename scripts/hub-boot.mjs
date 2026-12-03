@@ -514,9 +514,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // file (a NEW port would leave them asking the old one: the road for the class's third time, with the product road — the hub choosing
 // its port and saying the one it bound — beside it).
 export const TAKEN_TRIES = 3, TAKEN_WAIT_MS = 10000;
+// B-5139 (主开发 r8533 — by the coordinator's word in this file of lane bl-windows'): a hub booted through the door listens on the
+// LOOPBACK unless its env names a host (server.js falls to every interface of the machine, and a suite's hub runs with sign-in off)
+export const HUB_HOST = '127.0.0.1';
 const ownLine = (port) => new RegExp(`running at http://localhost:${port}(?!\\d)`);
 const PORT_TAKEN = /EADDRINUSE|address already in use/;
-/** Is `port` free to bind on `host` (the hub's own HOST, 0.0.0.0 by default) — asked every 100 ms until `ms`; → the seconds waited, or null */
+/** Is `port` free to bind on `host` (the hub's own HOST: HUB_HOST, the loopback, by default) — asked every 100 ms until `ms`; → the seconds waited, or null */
 async function portLetGo(port, host, ms) {
   const t0 = Date.now();
   for (;;) {
@@ -550,7 +553,7 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   const spawnChild = () => {   // one start of the hub; a re-boot after «address in use» starts it again the same way, on the same port
     const fd = fs.openSync(logFile, 'a');
     childFrom = fs.fstatSync(fd).size; if (from == null) from = childFrom;
-    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...env, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
+    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...env, HOST: env.HOST || HUB_HOST, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
     finally { fs.closeSync(fd); }
     if (piped && child.stdio[3]) { const line = String(startLine); child.stdio[3].on('error', () => { }); child.stdio[3].write(line.endsWith('\n') ? line : line + '\n'); }
   };
@@ -562,7 +565,7 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   const rebootTaken = async () => {
     if (!PORT_TAKEN.test(childLog())) return false;
     if (reboots >= takenTries) { hub.notReady = `the hub ended on its own ${reboots + 1} times naming «address in use» on port ${port} — another process kept taking the port between its choosing and the hub's bind; booted nothing (${takenTries} re-boots spent)`; said(hub.notReady); return false; }
-    const waited = await portLetGo(Number(port), env.HOST || '0.0.0.0', takenWaitMs);
+    const waited = await portLetGo(Number(port), env.HOST || HUB_HOST, takenWaitMs);
     if (waited == null) { hub.notReady = `the hub ended on its own naming «address in use» on port ${port}, and the taker held the port past ${(takenWaitMs / 1000).toFixed(1)} s — booted nothing`; said(hub.notReady); return false; }
     reboots++;
     said(`the hub on port ${port} ended on its own naming «address in use» (the port was taken between its choosing and the hub's bind); the taker let go after ${waited.toFixed(1)} s — booting it again on the same port (re-boot ${reboots} of ${takenTries})`);

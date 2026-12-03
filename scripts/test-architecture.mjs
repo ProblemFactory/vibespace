@@ -3370,7 +3370,9 @@ await section(async () => {
       for (const m of text.matchAll(/\.\.\.\s*\(?\s*([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)) if (defsOf(m[1]).some((d) => carries(d, depth + 1))) return true;
       return false;
     };
-    const findings = []; let spawns = 0;
+    // §57c (B-5139): whether the env INHERITS (it reaches process.env, at any depth of its own variables) and whether it names HOST
+    const reaches = (text, re, depth = 0) => { if (re.test(text)) return true; if (depth > 4) return false; for (const m of text.matchAll(/\.\.\.\s*\(?\s*([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)) if (defsOf(m[1]).some((d) => reaches(d, re, depth + 1))) return true; return false; };
+    const findings = [], sites = []; let spawns = 0;
     for (const m of t.matchAll(SPAWN)) {
       if (isData(m.index)) continue;
       spawns++;
@@ -3381,10 +3383,11 @@ await section(async () => {
       let envText = null;
       if (e) { const k = e.index + e[0].length; if (opts[k] === '{') envText = walk(opts, k, false); else { const id = /^[A-Za-z_$][\w$]*/.exec(opts.slice(k)); if (id) envText = defsOf(id[0]).join('\n'); } }
       else if (/[{,]\s*env\s*[,}]/.test(opts)) envText = defsOf('env').join('\n');
+      sites.push({ line, inherits: envText === null || reaches(envText, /\bprocess\.env\b/), hostNamed: envText !== null && reaches(envText, /\bHOST\s*:/) });
       if (envText === null) findings.push(`line ${line}: names no env (inherits the machine-global :7/5901)`);
       else if (!carries(envText)) findings.push(`line ${line}: its env carries no vncEnv() names`);
     }
-    return { spawns, findings };
+    return { spawns, findings, sites };
   };
   // NO EXEMPTIONS: this file and test-fixture-isolation spell the shape only inside string literals (their controls),
   // which the census reads as data — asserted, so a real spawn added to either is judged like any other.
@@ -3394,10 +3397,45 @@ await section(async () => {
     ok(spelled > 0 && judge(src).spawns === 0, `§57 ${f} spells a server.js spawn ${spelled}× — only inside string literals (its controls), so it is out of scope by the rule, not by a list`);
   }
   const suites = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f)).sort();
-  const scope = [], bad = [];
-  for (const f of suites) { const r = judge(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (!r.spawns) continue; scope.push(f); for (const x of r.findings) bad.push(`${f} ${x}`); }
+  const scope = [], bad = [], sitesOf = new Map();
+  for (const f of suites) { const r = judge(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (!r.spawns) continue; scope.push(f); sitesOf.set(f, r.sites); for (const x of r.findings) bad.push(`${f} ${x}`); }
   ok(scope.length >= 50 && verdictOf(scope.includes('test-desktop-app-window.mjs')), `§57 census scope is non-vacuous (${scope.length} suites spawn server.js, the incident's suite among them)`);
   ok(bad.length === 0, `§57 every server.js spawn carries the per-run singleton-Desktop names${bad.length ? ' — ' + bad.join(' | ') : ''}`);
+  // §57c B-5139 (主开发 r8533, lane bl-ci): A SCRATCH SERVER LISTENS ON THE LOOPBACK. server.js falls to every interface of the machine
+  // when no HOST is named (the product's default for a person's server, unchanged); the gate's launcher (scripts/ci.mjs SUITE_HOST) and
+  // the shared hub door (scripts/hub-boot.mjs HUB_HOST) hand the loopback when none is named. A spawn whose env INHERITS (it reaches
+  // process.env) carries the launcher's HOST; a spawn whose env is BUILT FROM SCRATCH carries none unless it names HOST itself — so
+  // each such spawn names HOST (the loopback, or every interface with its reason in a comment), or its suite stands in LOOPBACK_DEBT,
+  // a named list that ONLY SHRINKS (a suite that leaves it is red until it is struck out).
+  {
+    const LOOPBACK_DEBT = Object.freeze([
+      'test-agents-overview.mjs',
+      'test-boot-keeps-version.mjs',
+      'test-browser-live-fit.mjs',
+      'test-browser-x-picture.mjs',
+      'test-claude-steer-chrome.mjs',
+      'test-desktop-reorder.mjs',
+      'test-desktop-vnc-fit.mjs',
+      'test-feedback-ui.mjs',
+      'test-incident.mjs',
+      'test-midturn-order-chrome.mjs',
+      'test-roster-reset-eta.mjs',
+      'test-stage-preview.mjs',
+      'test-vault-standing-request-chrome.mjs',
+      'test-window-menu.mjs',
+    ]);
+    const all = [...sitesOf].flatMap(([f, ss]) => ss.map((s) => ({ f, ...s }))), built = all.filter((s) => !s.inherits), open = built.filter((s) => !s.hostNamed);
+    const openFiles = [...new Set(open.map((s) => s.f))].sort(), notInDebt = open.filter((s) => !LOOPBACK_DEBT.includes(s.f)), struck = LOOPBACK_DEBT.filter((f) => !openFiles.includes(f));
+    console.log(`  §57c THE CENSUS: ${all.length} server.js spawns in ${scope.length} suites — ${all.length - built.length} inherit the launcher's HOST, ${built.length} build their env from scratch: ${built.length - open.length} name HOST, ${open.length} in ${openFiles.length} suites stand in the debt (${LOOPBACK_DEBT.length} named)`);
+    ok(notInDebt.length === 0, `§57c every server.js spawn built from scratch names HOST, or its suite stands in LOOPBACK_DEBT${notInDebt.length ? ' — NOT IN THE DEBT: ' + notInDebt.map((s) => `${s.f} line ${s.line}`).join(' | ') : ''}`);
+    ok(struck.length === 0, `§57c the debt only shrinks: a suite whose spawns all name HOST or inherit is struck from LOOPBACK_DEBT${struck.length ? ' — STRIKE: ' + struck.join(', ') : ''}`);
+    const site = (src) => judge(src).sites[0] || {};
+    const P1 = site("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: '/usr/bin', HOME: h, ...vncEnv() } });\n");
+    const P2 = site("const base = { ...process.env, ...vncEnv() };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...base, PORT: '1' } });\n");
+    const P3 = site("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '127.0.0.1', ...vncEnv() } });\n");
+    ok(P1.inherits === false && P1.hostNamed === false && P2.inherits === true && P3.inherits === false && P3.hostNamed === true,
+      '§57c PLANTED: an env built from scratch with no HOST is OPEN (it would stand in the debt); one that spreads process.env through its own variable inherits the launcher\'s HOST; one that names HOST is not open', { P1, P2, P3 });
+  }
   // §57b B-442c (2026-10-02, the 16:23 OOM that stopped the production service): A SUITE THAT BOOTS A SCRATCH SERVER ENDS WHAT
   // THAT SERVER STARTED — scratch.mjs endRootedProcesses (cwd / HOME / the daemon's own VIBESPACE_*_ROOT / argv), called by the
   // suite or by a scripts/ module it imports. The server's device daemon is setsid-detached by design and title-rewritten, so

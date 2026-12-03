@@ -178,6 +178,7 @@ const ENV_ROWS = Object.freeze([
   ...['LANG', 'LANGUAGE', 'TERM', 'NO_COLOR'].map((n) => R(n, 'word', 'the locale and the terminal: how text is read and drawn')),
   P('LC_', 'the locale categories'),
   R('TZ', 'zone', "the clock's zone: what a suite's own dates are printed in"),
+  R('HOST', 'word', "the address a suite's scratch hub listens on: the gate's launcher hands the loopback (B-5139, scripts/ci.mjs SUITE_HOST), so a re-homed suite keeps it"),
   ...['CI', 'NODE_ENV', 'UV_THREADPOOL_SIZE'].map((n) => R(n, 'word', 'a switch of the run itself (the CI, node)')),
   R('NO_UPDATE_NOTIFIER', 'word', 'npm asks no update check', 'npm (its update notifier)'),
   ...['GH_PIN_VERSION', 'SEGMENT_DOWNLOAD_TIMEOUT_MINS'].map((n) => R(n, 'word', 'set by the CI workflow for every step')),
