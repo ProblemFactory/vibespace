@@ -333,6 +333,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const pagerOf = (W, eng, { holdAt = 0, hold = null, failConv = null } = {}) => async (a, c, { before = null, beforeId = null, limit = 200 } = {}) => {
     W.pages++;
     (W.pagesBy = W.pagesBy || {})[c] = (W.pagesBy[c] || 0) + 1;   // r8656 (2): the pages read of each conversation
+    (W.pageSeq = W.pageSeq || []).push(c);   // and their order (who reads again after a restart: MAIN, or TAIL and the owed queue)
     if (failConv && c === failConv) { W.fails = (W.fails || 0) + 1; return { failed: true, error: 'EIO (a stand-in log that cannot be read)' }; }   // the form's follow (r8539 (1))
     if (hold && W.pages === holdAt) await hold;   // a page held until the leg releases it (r7334 N1: what is owed meanwhile)
     await new Promise((r) => setImmediate(r));   // a page is I/O: it yields the loop
@@ -1313,16 +1314,22 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     STAGE.now = `yield ${tag}: the second life`;
     const R2 = await rig(name, SIXY, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: { limit0: 4 } });
     const ended = await settle(() => { const k = R2.eng.autoView('pics').keep; return !!(k && k.pass === null); }, 4000);
-    const second = { ...(R2.W.pagesBy || {}) };
+    const second = { ...(R2.W.pagesBy || {}) }, seq2 = [...(R2.W.pageSeq || [])];
     stop(R2);
     const most = Math.max(0, ...Object.keys(first).map((c) => (first[c] || 0) + (second[c] || 0)));
-    return { placed, main1, first, second, ended, most };
+    return { placed, main1, first, second, seq2, ended, most };
   };
   const yd = await bounded('yieldScene own', yieldScene(copyOf([YQB], 'the queue bound at three'), 'own'));
-  ok(!yd.timedOut && yd.placed && !!yd.main1 && /\/y4$/.test(String(yd.main1.key || '')) && yd.ended && yd.most <= 2,
-    'r8656 (2): the pass YIELDED at half the queue with fewer records handed than a page — THE RECORD\'s PLACE WAS WRITTEN AT THE YIELD (it names the conversation it stood at); after a restart during the drain the pass ends, no conversation read more than twice', yd);
+  // the heavy read of b901c66d1 (lane bl-vault's placement): the restart OWES THE LOST QUEUE again (r7437 (2): the reducer's `start` folds
+  // the queue's shadow — y5's and y4's files, queued when the first life stopped — into `owed`, its own pass after the running one), so y5
+  // and y4 are read three times in all BY THE LAWS: the first life, the crash law's one TAIL read, the owed queue's pass. What the place
+  // written at the yield changes is WHO reads them again — never MAIN: the second life's FIRST read is y3 (MAIN goes on below the place)
+  const firstRead = Object.keys(yd.first || {});
+  ok(!yd.timedOut && yd.placed && !!yd.main1 && /\/y4$/.test(String(yd.main1.key || '')) && yd.ended && (yd.seq2 || [])[0] === 'y3'
+      && ['y3', 'y2', 'y1', 'y0'].every((c) => (yd.second || {})[c] === 1) && firstRead.every((c) => ((yd.second || {})[c] || 0) <= 2),
+    'r8656 (2): the pass YIELDED at half the queue with fewer records handed than a page — THE RECORD\'s PLACE WAS WRITTEN AT THE YIELD (it names the conversation it stood at); after a restart during the drain MAIN goes on BELOW it (the second life\'s first read y3, each later one once), and what the first life read is read again only by the crash law\'s one TAIL read and the lost queue\'s owed pass (r7437 (2)); the pass ends', yd);
   const ydR = await bounded('yieldScene red', yieldScene(copyOf([YQB, ['{ keepWriteLive(rec); break; }   // r8656 (2): its live place written before it yields', 'break;']], 'the yield writes nothing'), 'red'));
-  ok(!ydR.timedOut && !ydR.main1, 'RED (the yield writes nothing, as the form was taken): the record still holds the pass\'s start — a restart during the drain reads the same conversations again in MAIN — the leg above is red on it', ydR);
+  ok(!ydR.timedOut && !ydR.main1 && (ydR.seq2 || [])[0] === 'y5', 'RED (the yield writes nothing, as the form was taken): the record still holds the pass\'s start — a restart during the drain reads the same conversations again in MAIN (its first read y5) — the leg above is red on it', ydR);
   // (3) A FILE MET THE PACE IN USE (its turn counted from then), then left the queue with nothing charged by itself — a person opened it,
   // and at its turn the worker found it kept. THE QUEUE EMPTY, THE COUNT ENDS. Much later, the pace still in use, a NEW file arrives: it
   // waits its own eight refills, never goes at once on the old count. RED: the clear cut — the stale count lets the new file go at once
