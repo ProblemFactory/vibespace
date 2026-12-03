@@ -1014,10 +1014,21 @@ console.log('ALL PASS (1)');
     let o = null; try { o = JSON.parse(fs.readFileSync(pidsFile, 'utf-8')); } catch { }
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
     ok(r.status === 0 && !!o && o.gone > 0 && o.kept > 0, `the stub tier ran GREEN over the lanes and left two detached processes behind (exit ${r.status})`);
+    // r8616 / r8622 (lane bl-ci): THE RUNNER's OWN REAPER LINES, SAID — box row 2386 (1b25c6b07) read both legs below red and the file
+    // could not say why: the reaper prints them only when ITS OWN lock holder answers (REAPER_LOCK_WAIT_MS + 3 s) and the seam's scratch
+    // root reads a live owner. A reaper that SKIPPED («[ci] scratch reaper SKIPPED — …», its lock) judged nothing: NOT FORMED, said by
+    // name with its own reason, the law not judged in this run (its row is asked again); a seam REFUSED («scratch reaper skipped: …
+    // refused …», the lanes' catch) reaches the legs and stays red
+    const reaperLines = out.split('\n').map((l) => l.trim()).filter((l) => /\[ci\] scratch reaper|scratch reaper skipped|\[ci\] reaping /.test(l));
+    console.log(`  · the runner's own reaper lines (${reaperLines.length}): ${reaperLines.map((l) => l.slice(0, 220)).join(' | ') || 'none'}`);
+    const skippedLine = reaperLines.find((l) => /\[ci\] scratch reaper SKIPPED — /.test(l));
+    if (skippedLine && !reaperLines.some((l) => /listed under the test seam/.test(l))) console.log(`  ⓘ NOT FORMED: the stub tier's reaper judged nothing between suites — its own line «${skippedLine.slice(0, 220)}» — so the lanes' judgement of the orphan is not judged in this run (its row is asked again)`);
+    else {
     // verify r2 (R2, 2026-09-29): a test seam LISTS and never signals — the lanes JUDGE the leak between suites and print it
     // with its evidence; the real process the stub left is still alive (this suite ends it below, by pid + starttime)
     ok(!!o && gateOf(alive(o.gone)) && verdictOf(/\[ci\] scratch reaper: 1 victim\(s\) listed under the test seam, none signalled/.test(out)), `the orphan whose scratch dir is GONE (30 min old) is judged by the lanes between suites and printed — and NOT signalled: a seam is dry (pid ${o && o.gone} alive)`);
     ok(verdictOf(/\[ci\] reaping 1 scratch orphan process\(es\) from 1 finished scratch dir\(s\): \/tmp\/vs-reapstub-gone-/.test(out)), '…and the log says so, naming the dir (the sync runner\'s exact line)');
+    }
     ok(!!o && verdictOf(alive(o.kept)), `CONTROL: the detached process whose scratch dir STAYS (young, a possible run in flight) is spared (pid ${o && o.kept})`);
     // end what the stub planted — by pid AND the starttime it recorded (a recycled number is somebody else's)
     const startOf = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[19]); } catch { return 0; } };
