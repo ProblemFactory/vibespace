@@ -74,7 +74,14 @@ function create(ctx) {
   // reads the range on screen again; an account card is re-armed by its new total), ONE a wave however many accounts settle
   let wave = null;
   function pushWhole() { if (wave || typeof notify !== 'function') return; wave = setImmediate(() => { wave = null; try { notify(); } catch (e) { warn(`[channels] the push after an archive's change failed: ${(e && e.message) || e}`); } }); }
-  if (cold && typeof cold.onChange === 'function') cold.onChange((acctId) => { const r = recOf(acctId); if (r && stateOf(r) === 'ready') pushWhole(); });
+  if (cold && typeof cold.onChange === 'function') cold.onChange((acctId) => { const r = recOf(acctId); if (r && stateOf(r) === 'ready') refreshHeads(acctId, true); });
+  /** C4a (line 8): the account's kept heads filled again, then ONE whole push (always after a change of the live set; after a
+   *  short-heads refill only when the kept rows changed) */
+  function refreshHeads(acctId, always = false) {
+    if (!cold || typeof cold.fillHeads !== 'function') { if (always) pushWhole(); return; }
+    const was = JSON.stringify((cold.heads(acctId) || []).map((x) => x.key));
+    cold.fillHeads(acctId).then(() => { if (always || JSON.stringify((cold.heads(acctId) || []).map((x) => x.key)) !== was) pushWhole(); }, () => { if (always) pushWhole(); });
+  }
   const started = () => { if (!cold) return false; const s = cold.stats(); return !!(s.started && !s.stopped); };
   const recOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
   /** an archive stands behind this account's doors: the RECORD says so and the store is started (never the store's state alone) */
@@ -110,8 +117,10 @@ function create(ctx) {
         const v = await cold.ready(rec.id, { check: { next: (rec.archive && rec.archive.next) || 0 }, owner, linkedAt: Number(rec.linkedAt) || 0 });
         await shadowPass(rec.id);
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
+        if (typeof cold.fillHeads === 'function') { try { await cold.fillHeads(rec.id); } catch { } }   // C4a: the first screen's heads BEFORE the push (their own state)
+        if (acc.get(rec.id) !== mine) return { state: 'gone' };
         mine.verdict = v && v.verdict ? v.verdict : null; mine.passed = true; mine.state = 'ready';
-        pushWhole();   // C4a: the lists read again, the counts move — after the shadow pass
+        pushWhole();   // C4a: the lists read again, the counts move — after the shadow pass and the heads
         return { state: 'ready', verdict: mine.verdict };
       } catch (e) {
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
@@ -378,7 +387,7 @@ function create(ctx) {
 
   const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })),
     held: [...held].map(([id, m]) => ({ id, n: m.size, roads: [...new Set([...m.values()].map((h) => h.road))] })) });
-  return { coldDoors: { has, ownerOf, coldReady, coldState, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
+  return { coldDoors: { has, ownerOf, coldReady, coldState, refreshHeads, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

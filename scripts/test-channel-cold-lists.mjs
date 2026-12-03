@@ -19,6 +19,8 @@
 //   ⑦ THE WHOLE PUSH AND THE COUNTS: once the archive reads, ONE whole broadcast (after the shadow pass); the pure client store's card
 //      that ended at its hot rows pages on; the account's count is hot + live cold in ONE sum, its row says «archive» (pending: no
 //      number), unread and the badge stay hot. RED: a counts-only push — the card ends at its hot rows under the larger total
+//   ⑧ THE FIRST SCREEN's HEADS: an archived account's newest older threads KEPT (64 or 64 KB, a census row) and merged — the heads
+//      equal the same threads all hot; a kept head promoted stands once, as its hot row. RED: the release's heads (none kept)
 // Run: node scripts/test-channel-cold-lists.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -247,6 +249,28 @@ try {
     R.applyBroadcast(store1, w.e.digest({ keys: [] }));
     const l2 = store1.lists.get(R.accountList(A));
     ok(l2.total === 14 && l2.next === null, `RED (a counts-only push): the card's total says ${l2.total} over its 2 hot rows and no cursor — it never pages on until a reconnect`);
+  }
+  console.log('⑧ THE FIRST SCREEN\'s HEADS: the newest older threads kept and merged — the heads equal the same threads all hot');
+  {
+    const ARCH = Array.from({ length: 100 }, (_, i) => arch(i));
+    const HOT = Array.from({ length: 12 }, (_, j) => hotT(j, T0 - DAY - j * 4000 - 500));   // interleaved with the newest archived
+    const w = await world('heads', { archive: ARCH, hot: HOT });
+    await w.e.coldDoors.coldReady(w.rec());
+    const wh = await world('heads-h', { cold: false, hot: [...HOT, ...ARCH.map((a) => ({ id: a.id, title: a.title, lastAt: a.lastAt }))] });
+    const dm = w.e.digest({ scope: 'first' }), dh = wh.e.digest({ scope: 'first' });
+    const row = w.e.store.cold.cacheCensus().find((r) => r.name === 'channel cold heads');
+    const olderIn = dm.conversations.filter((v) => v.older).length;
+    ok(JSON.stringify(dm.heads[A]) === JSON.stringify(dh.heads[A]) && dm.heads[A].length === 30 && olderIn > 0 && row && row.count === 64 && row.bytes <= 64 * 1024,
+      `the account's 30 heads equal the all-hot engine's (${olderIn} of them older, drawn from the kept ${row && row.count} rows, ${row && row.bytes} bytes under ${64 * 1024})`);
+    await w.e.coldDoors.promote(w.rec(), 'arch_0');
+    const d2 = w.e.digest({ scope: 'first' });
+    const v0 = d2.conversations.find((v) => v.key === `${A}/arch_0`);
+    ok(d2.heads[A].filter((k) => k === `${A}/arch_0`).length === 1 && v0 && !v0.older, 'a kept head promoted: in the heads ONCE, as its hot row (the hot map tested at every use)');
+    const NOHEADS = anchored(ENG_SRC, '      const cv = coldHeadsOf(byId.get(id), ctx);', '      const cv = null;', 'the kept heads');
+    const wr = await world('heads-red', { archive: ARCH, hot: HOT, eng: MC.load(ENG_REL, NOHEADS, 'no-heads') });
+    await wr.e.coldDoors.coldReady(wr.rec());
+    const dr = wr.e.digest({ scope: 'first' });
+    ok(dr.heads[A].length === 12 && JSON.stringify(dr.heads[A]) !== JSON.stringify(dh.heads[A]), `RED (the release's heads, in a copy): the card's first screen holds its ${dr.heads[A].length} hot rows only — the newest older threads between them missing`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

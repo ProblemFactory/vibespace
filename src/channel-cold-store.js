@@ -43,6 +43,7 @@ const BOOT_MS = 30000;               // r8359 (2): a reader thread's own start �
 const KEYED = new Set(['manifest', 'rows', 'forget']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
 const READS_MAX = 4;                 // B-f37d C3 (主开发 r8393 (h)): an account's keyed cold reads in flight at once — the rest wait in memory
 const SLICE = 5000;                  // C3 (r8393 must 1): hot prints set again a slice — then a turn (m4: a slice under 7 ms on the quiet machine)
+const HEADS_MAX = 64, HEADS_MAX_BYTES = 64 * 1024;   // C4a (主开发 r8567 line 8): an account's kept heads — 64 rows or 64 KB, whichever first
 const PARSE_SLICE = 400;             // C4a (主开发 r8567): a list page's lines parsed a turn (2 x PAGE_MAX) — a longer tie run in slices, a turn between
 const OWED_MERGE_MAX = 4;            // r8142 (4): landed segments waiting for their merge (each up to 2 048 rows on the heap, in the tail) — past it a landing waits by name
 // the widest segment the format can build (an upper bound): a manifest naming a larger one has another shape — nothing is allocated for it
@@ -148,7 +149,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (!A) {
       A = { acct, folder: folderOf(acct), gen: null, tail: [], hot: new Set(), sinceMerge: null, verdict: null, listingOwed: false, manifest: null, want: null, onDisk: false,
         owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0, pending: 0,
-        reading: 0, waiters: [], promoting: new Set(), bornOverCold: 0, kept: null };   // kept: C4a's counts of the live generation (rows, dead, shadowed, live)
+        reading: 0, waiters: [], promoting: new Set(), bornOverCold: 0, kept: null, heads: null, headsFill: null };   // kept: C4a's counts of the live generation (rows, dead, shadowed, live)
       accts.set(acct, A);
     }
     return A;
@@ -473,6 +474,30 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const gen = A.gen;
     return { gen, ords: X.pageCandidates(gen, before, n).map((o) => ({ ord: o, lastAt: gen.A[o] })) };
   }
+  /** C4a (主开发 r8567 line 8): THE KEPT HEADS — the account's newest live cold rows (the first live ords of T, ONE read by ord), at most
+   *  HEADS_MAX or HEADS_MAX_BYTES, with the time below which they say nothing (floor). Their own state: a fill that fails leaves the
+   *  account READ (never part of ready's verdict), said once. One fill at a time an account → {rows, floor, bytes} | null */
+  function fillHeads(acct) {
+    const A = accts.get(acct);
+    if (!A || A.gone) return Promise.resolve(null);
+    if (A.headsFill) return A.headsFill;
+    const p = (async () => {
+      const c = candidates(acct, null, HEADS_MAX);
+      if (!c) return null;
+      const r = await linesAt(acct, c.gen, c.ords.slice(0, HEADS_MAX).map((o) => o.ord));
+      if (A.gone) return null;
+      const rows = [];
+      let bytes = 0;
+      for (const x of r.rows.sort((a, b) => (b.lastAt - a.lastAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) { const n = JSON.stringify(x).length; if (rows.length >= HEADS_MAX || bytes + n > HEADS_MAX_BYTES) break; rows.push(x); bytes += n; }
+      A.heads = { rows, floor: rows.length ? rows[rows.length - 1].lastAt : null, bytes, at: now() };
+      return A.heads;
+    })().catch((e) => { sayOnce(`heads:${acct}`, `[channels] an account's newest older threads could not be read for the first screen (${(e && e.code) || 'failed'}) — its card pages them instead`); return null; })
+      .finally(() => { if (A.headsFill === p) A.headsFill = null; });
+    A.headsFill = p;
+    return p;
+  }
+  /** C4a: the kept heads from memory (the caller tests each against the hot map: the hot row wins) — null when none are kept */
+  const heads = (acct) => { const A = accts.get(acct); return A && !A.gone && A.heads ? A.heads.rows : null; };
   /** C4a: a page's LINES BY ORD, from the generation the candidates named — the keyed road (it starts at once, a person's read is never
    *  behind a walk) through the account's slot of READS_MAX; each line PROVED by its print and answered on its own: a line that cannot
    *  be read, or that does not prove, is left out and COUNTED (unread), never the whole page; parsed PARSE_SLICE a turn → {rows, unread} */
@@ -543,7 +568,10 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const bytes = arraysBytes();   // THE SUM the one rule judges (r8142 (4))
     return [CB.cacheRow('channel cold arrays', { bytes, count, unit: 'archived threads (29 bytes each; a merge holds a second generation until its swap)', ceiling: arraysMaxBytes, kind: 'arraybuffers',
       basis: 'shared typed arrays, outside the heap figure — THE SUM of every account\'s (each live generation, a merge\'s second one until its swap, a build\'s while it is made) against ONE ceiling, PROVISIONAL under the owner\'s memory budget: about 51 MB at ten times the measured archive, twice that during a merge',
-      enforced: { by: ['src/channel-cold-store.js#mergeNext', 'src/channel-cold-store.js#ready'], when: 'before each merge and each build, against the sum: a merge past it is not built (its segment stays landed, absent from pages and counts, and the account\'s landings are refused cold-ceiling until it fits); a build past it is refused archive-over-ceiling and the next need asks again — said once each' } })];
+      enforced: { by: ['src/channel-cold-store.js#mergeNext', 'src/channel-cold-store.js#ready'], when: 'before each merge and each build, against the sum: a merge past it is not built (its segment stays landed, absent from pages and counts, and the account\'s landings are refused cold-ceiling until it fits); a build past it is refused archive-over-ceiling and the next need asks again — said once each' } }),
+      // C4a (主开发 r8567 line 8): THE KEPT HEADS — every account's newest older threads for the first screen, bounded an account
+      (() => { let hb = 0, hn = 0, na = 0; for (const A of accts.values()) if (A.heads && !A.gone) { hb += A.heads.bytes; hn += A.heads.rows.length; na++; } return CB.cacheRow('channel cold heads', { bytes: hb, count: hn, unit: 'kept older threads (the first screen\'s heads)', ceiling: Math.max(1, na) * HEADS_MAX_BYTES, kind: 'heap',
+        basis: `each account at most ${HEADS_MAX} rows or ${HEADS_MAX_BYTES / 1024} KB, whichever first — the newest live older threads, refilled at a change of the live set`, enforced: { by: ['src/channel-cold-store.js#fillHeads'], when: 'at each fill: rows past the count or the bytes are not kept' } }); })()];
   }
   const verdictOf = (acct) => { const A = accts.get(acct); return A ? answerOf(A) : null; };
   const stats = () => ({ started, stopped, reader: !!worker, accounts: accts.size, calls: calls.size });
@@ -552,7 +580,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
 
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, forgetAccount, verdictOf, cacheCensus, stats, genOf,
     holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
-    candidates, linesAt, onChange };   // + C4a's (the lists)
+    candidates, linesAt, onChange, fillHeads, heads };   // + C4a's (the lists)
   return api;
 }
 

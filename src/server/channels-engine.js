@@ -3578,7 +3578,7 @@ function create(deps = {}) {
       conversations.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
     } else if (scope !== 'accounts') { first = firstRead(byId, liveIx, ctx); conversations = first.conversations; }
     if (keys) attnPatch(keys, conversations, liveIx, byId, t);   // lane attention-predicate-shared: the kept attention rows the broadcast names
-    if (conversations) attention.note(conversations);   // lane decision-attention: the judge never holds a read up — it queues
+    if (conversations) attention.note(conversations.some((v) => v.older) ? conversations.filter((v) => !v.older) : conversations);   // lane decision-attention: the judge never holds a read up — it queues (B-f37d C4a: never an older row)
     // THE TOTALS are over EVERY conversation, partial or not (the rail badge
     // reads them off each broadcast) — KEPT, not re-summed (B-f32b): a partial
     // broadcast re-reads the rows touched since the last one; the kept facts re-sum on a whole-map touch or a minute
@@ -3882,7 +3882,12 @@ function create(deps = {}) {
     for (const { v } of tagged.slice(0, FO.ATTENTION_MAX)) out.set(v.key, v);
     const heads = {};
     // EVERY account has a head — an empty one too (a complete list the broadcast's new rows join)
-    for (const id of byId.keys()) heads[id] = (headRows.get(id) || []).map((en) => { const v = viewOf(en); out.set(v.key, v); return v.key; });
+    for (const id of byId.keys()) {
+      const hv = (headRows.get(id) || []).map(viewOf);
+      const cv = coldHeadsOf(byId.get(id), ctx);   // B-f37d C4a (主开发 r8567 line 8): a READY account's kept older heads (none: the release's)
+      const merged = cv ? [...hv, ...cv].sort(FO.pageOrder).slice(0, FO.HEAD_ROWS) : hv;
+      heads[id] = merged.map((v) => { out.set(v.key, v); return v.key; });
+    }
     // verify r1 (C): `cut` = the tagged rows this answer does NOT carry — a tagged row past the cut that rides as an
     // account's head is on the client's first screen already (the panel draws `held + cut`; it was counted twice)
     let carried = 0;
@@ -4027,6 +4032,18 @@ function create(deps = {}) {
     if (!cd || !cd.has(rec)) return view;
     const st = coldListState(cd, rec), k = st.state === 'ready' ? store.cold.counts(rec.id) : null;
     return { ...view, archive: { state: st.state, ...(k ? { archived: k.live } : {}), ...(st.code ? { code: st.code } : {}) } };
+  }
+  /** C4a (line 8): an archived READY account's kept older heads as rows (each tested against the hot map: the hot row wins) — null for
+   *  an account with none (the release's heads); kept rows fewer than the head while the account holds more ⇒ a refill (never awaited) */
+  function coldHeadsOf(rec, ctx) {
+    const cd = coldOf();
+    if (!rec || !cd || !cd.has(rec) || coldListState(cd, rec).state !== 'ready') return null;
+    const kept = store.cold.heads(rec.id);
+    if (!kept) return null;
+    const live = kept.filter((x) => !store.index.has(x.key));
+    const k = store.cold.counts(rec.id);
+    if (live.length < FO.HEAD_ROWS && k && k.live > live.length) cd.refreshHeads(rec.id);
+    return live.map((x) => coldView(rec, x, ctx));
   }
   /** THE ONE SYNCHRONOUS QUESTION (step two of the route): null | {answer} (ii) | {plan} (iii) */
   function rowsCold(args = {}, hot = null) {
