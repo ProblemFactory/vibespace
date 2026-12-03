@@ -23,6 +23,11 @@
 //      each form of the reply (the listing's line with the mark shown as ‹mark›, a refs entry, any other key), the listing's line
 //      shapes, a refs entry's keys, and the text form once. A measure: its reds are a premise that did not form and a reply it
 //      could not read; the function is written from its lines.
+//      r8239: the editable regions read by their text; a check box, a radio, a slider, a date, a colour, a field in an open shadow
+//      tree and one in a same-site frame added; each node's lines by its label and its refs entry printed.
+//   主开发 r8221 — THE SUITE ENDS WHAT IT STARTED: the keeper's driver daemon (its record's pid and start) and the lease session's
+//      (its own answer to `session info`, its start read in that turn) are recorded while the run holds them and ended in the
+//      finally — the keeper's own stop first, then each by its identity; «stood after it: N» is its own line, and N > 0 is red.
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -33,7 +38,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { endChild } from './lib/ends-by-identity.mjs';
+import { endChild, idOf, endId } from './lib/ends-by-identity.mjs';
 import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';   // r7358: THE PREMISE is ONE function — its fast twin reads the same over a FAKE driver
 
 const require = createRequire(import.meta.url);
@@ -58,6 +63,7 @@ const ROOT = scratch('peer-driver');
 fs.rmSync(ROOT, { recursive: true, force: true });
 const KH = path.join(ROOT, 'h'), KXD = path.join(ROOT, 'x'), KD = path.join(ROOT, 'data');
 for (const d of [KH, KXD, KD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const DAEMONS = [];   // 主开发 r8221: the driver daemons this run started, recorded by their identity (below), ended in the finally
 const kids = [];   // every child of this suite (its Xvfb, its xclip) — ended through the identity end
 const cleanup = () => { for (const c of kids) endChild(c, 'SIGKILL'); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 
@@ -81,15 +87,22 @@ const PAGE = `<!doctype html><title>peer measure</title><a id="next" href="/next
 addEventListener('scroll',()=>B('scroll','window'),{passive:true});setTimeout(()=>{document.getElementById('late').textContent='Ready';},700);document.getElementById('a').addEventListener('click',()=>{if(location.hash==='#ask')confirm('sure?');});</script>`;
 // ⑤ (主开发 r8192): every editable kind of node the tree may print a typed value for, each to hold its own mark — a text box, a
 // password box, a search box, a combo box (an input with a list) and a select, a spin button, a text area, an editable region
-// with the role and one without, a field whose NAME the page writes from what is typed, and a field with no label at all
+// with the role and one without, a field whose NAME the page writes from what is typed, and a field with no label at all; r8239 (iv):
+// a check box and a radio (their checked mark), a slider (its number), a date field, a colour field, a field in an open shadow
+// tree and a field in a frame of the same site
 const FIELDS = `<!doctype html><title>peer fields</title><form id="ff" onsubmit="return false">
 <label>Text <input id="t1"></label><label>Secret <input id="p1" type="password"></label><label>Search <input id="s1" type="search"></label>
 <label>Pick <input id="c1" list="dl"></label><datalist id="dl"><option value="alpha"><option value="beta"></datalist>
 <label>Choose <select id="c2"><option value="o1">one</option><option value="o2">two</option></select></label>
 <label>Count <input id="n1" type="number"></label><label>Notes <textarea id="ta"></textarea></label>
 <div id="er1" role="textbox" contenteditable="true" aria-label="Marked region"></div><div id="er2" contenteditable="true"></div>
-<input id="nm" aria-label="Name"><input id="bare"></form>
-<script>document.getElementById('nm').addEventListener('input',(e)=>e.target.setAttribute('aria-label','Name '+e.target.value));</script>`;
+<input id="nm" aria-label="Name"><input id="bare">
+<label>Agree <input id="cb" type="checkbox"></label><label>Plan A <input id="ra" type="radio" name="plan"></label><label>Plan B <input id="rb" type="radio" name="plan"></label>
+<label>Level <input id="sl" type="range" min="0" max="1000" value="0"></label><label>When <input id="dt" type="date"></label><label>Colour <input id="co" type="color"></label>
+<div id="host"></div><iframe id="fr" src="/frame-field" title="Framed form"></iframe></form>
+<script>document.getElementById('nm').addEventListener('input',(e)=>e.target.setAttribute('aria-label','Name '+e.target.value));
+document.getElementById('host').attachShadow({mode:'open'}).innerHTML='<label>Shadow <input id="sh"></label>';</script>`;
+const FRAME_FIELD = '<!doctype html><title>framed</title><label>Framed <input id="fi"></label>';   // ⑤ r8239 (iv): a field inside a frame of the same site
 // (#hollow, the empty group and #deep served «snapshot»'s compact and depth facts; kept for the unit that brings the tree back, r8087 (3))
 const LOGIN = `<!doctype html><title>peer login</title><form id="lf" method="post" action="/login-post"><input id="u" name="username" autocomplete="username"><input id="p" type="password" name="password" autocomplete="current-password"><button id="go" type="submit">Sign in</button></form>`;
 const srv = http.createServer((q, r) => {
@@ -103,6 +116,7 @@ const srv = http.createServer((q, r) => {
   if (q.url.startsWith('/soon-url')) { r.end('<!doctype html><title>soon</title><p id="s">soon</p><script>setTimeout(()=>{location.replace(\'/page\');},3000);</script>'); return; }
   if (q.url.startsWith('/soon-load')) { r.end('<!doctype html><title>soon</title><script>setTimeout(()=>{location.replace(\'/slow\');},800);</script>'); return; }
   if (q.url.startsWith('/fields')) { r.end(FIELDS); return; }   // ⑤
+  if (q.url.startsWith('/frame-field')) { r.end(FRAME_FIELD); return; }   // ⑤ r8239 (iv)
   if (q.url.startsWith('/slow')) { r.setHeader('cache-control', 'no-store'); r.end('<!doctype html><title>slow</title><p id="slow">slow</p><img src="/slow-img" alt="">'); return; }
   r.end(PAGE);
 });
@@ -132,6 +146,16 @@ try {
   const P0 = premiseLines({ L, rows: RUN_ROWS(ORIGIN), PV });
   for (const line of P0.lines) console.log(`  · ${line}`);
   ok(P0.refused.length === 0, 'the PREMISES the real run reads, said above before it uses them: the table admits every row it will drive', P0.refused);
+  // 主开发 r8221 — THE SUITE ENDS WHAT IT STARTED: each box row left TWO driver daemons (the bare agent-browser binary, LEFT at rows 2329,
+  // 2334, 2356). They are recorded HERE, while the run holds them, by facts of this run only: the keeper's own daemon by the keeper's
+  // record (its pid and its start time: a driver launch's record process IS that daemon), and the lease session's by its own answer
+  // to `session info` through this suite's own socket, its start read in that same turn — each born after this suite started.
+  // Never an environment, never a pattern. The finally ends them (the keeper's stop first, then each by its identity).
+  const SELF = idOf(process.pid), bornHere = (id) => !!(id && SELF && Number(id.starttime) >= Number(SELF.starttime));
+  const sinfo = await ab(['session', 'info']), spid = sinfo.json && sinfo.json.data && Number.isInteger(sinfo.json.data.pid) ? sinfo.json.data.pid : null;
+  const leaseId = spid ? idOf(spid) : null, keeperId = rec && rec.launch !== 'attach' && Number.isInteger(rec.pid) && rec.starttime != null ? { pid: rec.pid, starttime: rec.starttime } : null;
+  for (const [n, id] of [['the lease session', leaseId], ['the keeper', keeperId]]) if (id && bornHere(id)) DAEMONS.push({ n, id });
+  console.log(`  · the driver daemons this run holds: ${DAEMONS.map((d) => `${d.n}'s (pid ${d.id.pid})`).join(', ') || 'none recorded'}${spid && !leaseId ? ` — the lease session answered pid ${spid}, gone before its start was read` : ''}`);
   // ── ① (a) EVERY ROW THE TABLE ADMITS LANDS ON THE REAL DRIVER ──
   console.log('① (a) each row the table admits runs on the real driver and lands (its JSON answer and the server log agree)');
   const RUN = RUN_ROWS(ORIGIN);
@@ -235,20 +259,38 @@ try {
   console.log('⑤ the tree measured (unit (3), first leg): where each kind of typed value stands in each form of the driver\'s reply');
   await ab(['open', `${ORIGIN}/fields`]);
   const TAG = crypto.randomBytes(4).toString('hex');
-  const NODES = [   // [kind, selector, the mark it must hold]
-    ['text box', '#t1', `tmark${TAG}`], ['password box', '#p1', `pmark${TAG}`], ['search box', '#s1', `smark${TAG}`],
-    ['combo box (an input with a list)', '#c1', `cmark${TAG}`], ['spin button', '#n1', String(70000 + parseInt(TAG.slice(0, 4), 16))],
-    ['text area, two lines', '#ta', `amark${TAG}\nbmark${TAG}`], ['editable region with the role textbox', '#er1', `emark${TAG}`],
-    ['editable region with no role', '#er2', `umark${TAG}`], ['a field whose name the page writes from what is typed', '#nm', `nmark${TAG}`],
-    ['a field with no label', '#bare', `zmark${TAG}`],
+  // each node: kind, selector, the mark it must hold, HOW it is set — «fill» (the driver's own fill), «check» (a state: no typed word,
+  // its line read by its label), «own» (the suite's own write: a shadow tree's field and a frame's — the driver's selector is not
+  // trusted to pierce either — and a slider, a date and a colour, whose fill the driver may not take) — the suite's own READ of what it holds (r8239: an editable region has no value: its text), and its label
+  const rd = (sel) => `(() => { const e = document.querySelector('${sel}'); return e ? (e.isContentEditable ? e.textContent : String(e.value)) : null; })()`;
+  const SHADOW = "document.getElementById('host').shadowRoot.querySelector('#sh')", FRAMED = "document.getElementById('fr').contentDocument.querySelector('#fi')";
+  const NODES = [
+    { kind: 'text box', sel: '#t1', mark: `tmark${TAG}`, label: 'Text' }, { kind: 'password box', sel: '#p1', mark: `pmark${TAG}`, label: 'Secret' },
+    { kind: 'search box', sel: '#s1', mark: `smark${TAG}`, label: 'Search' }, { kind: 'combo box (an input with a list)', sel: '#c1', mark: `cmark${TAG}`, label: 'Pick' },
+    { kind: 'spin button', sel: '#n1', mark: String(70000 + parseInt(TAG.slice(0, 4), 16)), label: 'Count' },
+    { kind: 'text area, two lines', sel: '#ta', mark: `amark${TAG}\nbmark${TAG}`, label: 'Notes' },
+    { kind: 'editable region with the role textbox', sel: '#er1', mark: `emark${TAG}`, label: 'Marked region' }, { kind: 'editable region with no role', sel: '#er2', mark: `umark${TAG}`, label: null },
+    { kind: 'a field whose name the page writes from what is typed', sel: '#nm', mark: `nmark${TAG}`, label: 'Name' }, { kind: 'a field with no label', sel: '#bare', mark: `zmark${TAG}`, label: null },
+    { kind: 'check box (checked)', sel: '#cb', mark: 'true', how: 'check', read: "String(document.querySelector('#cb').checked)", label: 'Agree' },
+    { kind: 'radio (the second checked)', sel: '#rb', mark: 'true', how: 'check', read: "String(document.querySelector('#rb').checked)", label: 'Plan B' },
+    { kind: 'slider', sel: '#sl', mark: '731', how: 'own', at: "document.querySelector('#sl')", label: 'Level' },
+    { kind: 'date field', sel: '#dt', mark: '2031-04-05', how: 'own', at: "document.querySelector('#dt')", label: 'When' },
+    { kind: 'colour field', sel: '#co', mark: '#3c6e91', how: 'own', at: "document.querySelector('#co')", label: 'Colour' },
+    { kind: 'a field inside an open shadow tree', sel: '#sh', mark: `hmark${TAG}`, how: 'own', at: SHADOW, label: 'Shadow' },
+    { kind: 'a field inside a frame of the same site', sel: '#fi', mark: `fmark${TAG}`, how: 'own', at: FRAMED, label: 'Framed' },
   ];
-  for (const [, sel, mark] of NODES) await ab(['fill', sel, mark]);
+  await until(async () => /true/.test((await ab(['eval', `String(!!(document.getElementById('fr').contentDocument && ${FRAMED}))`])).out), 6000, 200);   // the frame's own page loaded
+  for (const nd of NODES) {
+    if (nd.how === 'check') await ab(['check', nd.sel]);
+    else if (nd.how === 'own') await ab(['eval', `(() => { const i = ${nd.at}; i.focus(); i.value = ${JSON.stringify(nd.mark)}; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return i.value; })()`]);
+    else await ab(['fill', nd.sel, nd.mark]);
+  }
   await ab(['select', '#c2', 'o2']);   // the select's chosen option is the page's own text («two»): measured for where it stands
-  const ownRead = await ab(['eval', `JSON.stringify(${JSON.stringify(NODES.map(([, sel]) => sel))}.map((s) => { const e = document.querySelector(s); return e ? ('value' in e ? e.value : e.innerText) : null; }))`]);   // the suite's own read of the page (never the table's)
+  const ownRead = await ab(['eval', `JSON.stringify([${NODES.map((nd) => nd.read || (nd.at ? `String(${nd.at}.value)` : rd(nd.sel))).join(', ')}])`]);   // the suite's own read of the page (never the table's)
   const held = (() => { try { const d = ownRead.json && ownRead.json.data; const v = d && (d.result ?? d); return JSON.parse(typeof v === 'string' ? v : JSON.stringify(v)); } catch { return null; } })();
-  const unformed = NODES.filter(([, , mark], i) => !(Array.isArray(held) && typeof held[i] === 'string' && mark.split('\n').every((m) => held[i].includes(m))));
-  ok(unformed.length === 0, `⑤ the premise: every node of the page holds its own mark (${NODES.length}; the suite's own read)${unformed.length ? ` — NOT FORMED for ${unformed.map(([k, sel]) => `${k} (${sel})`).join('; ')}` : ''}`, { held, out: String(ownRead.out || '').slice(0, 300) });
-  const MARKS = NODES.flatMap(([, , mark]) => mark.split('\n'));
+  const unformed = NODES.filter((nd, i) => !(Array.isArray(held) && typeof held[i] === 'string' && nd.mark.split('\n').every((m) => held[i].includes(m))));
+  ok(unformed.length === 0, `⑤ the premise: every node of the page holds its own mark (${NODES.length}; the suite's own read — an editable region by its text)${unformed.length ? ` — NOT FORMED for ${unformed.map((nd) => `${nd.kind} (${nd.sel})`).join('; ')}` : ''}`, { held, out: String(ownRead.out || '').slice(0, 300) });
+  const MARKS = NODES.filter((nd) => nd.how !== 'check').flatMap((nd) => nd.mark.split('\n'));
   const shown = (line) => MARKS.reduce((l, m) => l.split(m).join('‹mark›'), String(line)).trim().slice(0, 220);
   const pathsOf = (json, m) => { const hits = []; const walk = (v, at) => { if (typeof v === 'string') { if (v.includes(m)) hits.push(at || '(the whole reply)'); } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k); }; walk(json, ''); return hits; };
   const shapes = new Set(), refKeys = new Set();
@@ -261,10 +303,13 @@ try {
     console.log(`  · ⑤ MEASURE \`${f.join(' ')}\`: the reply's keys ${Object.keys(r.json).join(', ')} · data's ${Object.keys(data).join(', ')} · ${listing.split('\n').length} listing lines`);
     for (const l of listing.split('\n')) if (l.trim()) shapes.add(shown(l).replace(/"[^"]*"/g, '"…"').replace(/\[[^\]]*\]/g, '[…]').replace(/: .*$/, ': …').replace(/^(\s*)/, ''));
     if (data.refs && typeof data.refs === 'object') for (const v of Object.values(data.refs)) if (v && typeof v === 'object') for (const k of Object.keys(v)) refKeys.add(k);
-    for (const [kind, sel, mark] of NODES) {
-      const ms = mark.split('\n'), paths = [...new Set(ms.flatMap((m) => pathsOf(r.json, m)))];
+    for (const nd of NODES) {
+      const ms = nd.how === 'check' ? [] : nd.mark.split('\n'), paths = [...new Set(ms.flatMap((m) => pathsOf(r.json, m)))];
       const lines = listing.split('\n').filter((l) => ms.some((m) => l.includes(m))).map(shown);
-      console.log(`  · ⑤ MEASURE \`${f.join(' ')}\` — ${kind} (${sel}): ${paths.length ? `CARRIED at ${paths.join(', ')}${lines.length ? `; the listing's line${lines.length > 1 ? 's' : ''} «${lines.join('» «')}»` : ''}` : 'not carried'}`);
+      const byLabel = nd.label ? listing.split('\n').filter((l) => l.includes(`"${nd.label}`)).map(shown).slice(0, 4) : [];
+      const refId = ((listing.split('\n').find((l) => (ms.length && ms.some((m) => l.includes(m)) && /\[[^\]]*ref=/.test(l)) || (nd.label && l.includes(`"${nd.label}`) && /\[[^\]]*ref=/.test(l))) || '').match(/ref=(e\d+)/) || [])[1];
+      const entry = refId && data.refs && data.refs[refId] ? shown(JSON.stringify(data.refs[refId])) : null;
+      console.log(`  · ⑤ MEASURE \`${f.join(' ')}\` — ${nd.kind} (${nd.sel}): ${nd.how === 'check' ? 'a state, read by its label' : paths.length ? `CARRIED at ${paths.join(', ')}${lines.length ? `; the listing's line${lines.length > 1 ? 's' : ''} «${lines.join('» «')}»` : ''}` : 'not carried'}${byLabel.length ? `; by its label «${byLabel.join('» «')}»` : ''}${entry ? `; its refs entry ${refId} ${entry}` : ''}`);
     }
     const chosen = listing.split('\n').filter((l) => /\btwo\b/.test(l)).map(shown);
     console.log(`  · ⑤ MEASURE \`${f.join(' ')}\` — the select (#c2, its option «two» chosen): ${chosen.length ? `«${chosen.join('» «')}»` : 'its chosen option is not in the listing'}`);
@@ -326,7 +371,15 @@ try {
 } catch (e) {
   ok(false, 'the run did not throw', String((e && e.stack) || e));
 } finally {
+  // 主开发 r8221: the keeper's own stop first (the driver's close-all for its namespace, then its record's pid ended by identity),
+  // then every recorded daemon still standing, by its identity; what still stands after that is said and is red
+  try { await kk.stop(prof.id, { why: 'user' }); } catch { /* not running */ }
   try { kk.shutdown(); } catch { }
+  const alive = (id) => { const now = idOf(id.pid); return !!(now && String(now.starttime) === String(id.starttime)); };
+  for (const d of DAEMONS) if (alive(d.id)) endId(d.id, 'SIGTERM');
+  if (DAEMONS.some((d) => alive(d.id))) { await until(() => !DAEMONS.some((d) => alive(d.id)), 3000, 100); for (const d of DAEMONS) if (alive(d.id)) endId(d.id, 'SIGKILL'); await until(() => !DAEMONS.some((d) => alive(d.id)), 2000, 100); }
+  const stood = DAEMONS.filter((d) => alive(d.id));
+  ok(stood.length === 0, `the suite ended what it started: the ${DAEMONS.length} driver daemon(s) it recorded (${DAEMONS.map((d) => d.n).join(', ') || 'none'}) stand no more — stood after it: ${stood.length}`, stood.map((d) => `${d.n} pid ${d.id.pid}`));
   await new Promise((r) => srv.close(() => r()));
   cleanup();
 }
