@@ -308,6 +308,7 @@ try {
   {
     const w = await world('removal');
     await w.e.coldDoors.coldReady(w.rec());
+    await turns(8);   // C4a: the ready's whole push lands first (the product removes the record before it forgets; this leg keeps it standing)
     const man = path.join(w.dataDir, 'channels', A, 'cold', 'manifest.json');
     const had = w.e.store.cold.holds(A), before = fs.existsSync(man) ? fs.readFileSync(man) : null;
     await w.e.coldDoors.removed(A);
@@ -322,6 +323,7 @@ try {
     // read again, and a thread promoted before the removal opens again
     const w5 = await world('relink');
     await w5.e.coldDoors.coldReady(w5.rec());
+    await turns(8);
     const g1 = await w5.e.coldDoors.gate(w5.rec(), 'arch_1');
     await w5.e.store.index.update(() => { w5.e.store.index.touch(keyOf('arch_1')); delete w5.e.store.index.rows()[keyOf('arch_1')]; });   // the removal's own delete of its rows
     await w5.e.coldDoors.removed(A);
@@ -471,7 +473,7 @@ try {
   {
     const hintLeg = async (mod, tag) => {
       const w = await world(tag);
-      const d = mod.create({ store: w.e.store, adapterRecords: w.e.adapterRecords, notify: () => {}, log: quiet }).coldDoors;
+      const d = mod.create({ store: w.e.store, adapterRecords: w.e.adapterRecords, notify: () => {}, log: quiet, coldPassWaitMs: 150 }).coldDoors;   // the pass's short bound (each run waited the doors' 10 s: 20 s of the suite's 24, read alone)
       const real = w.e.store.cold.ready; let release; const gate = new Promise((z) => { release = z; });
       w.e.store.cold.ready = async (...x) => { await gate; return real(...x); };
       const c1 = await d.changedCold(w.rec(), ['arch_3'], { road: 'hints' });   // pending: held, kept on the hints road

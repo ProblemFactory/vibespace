@@ -255,8 +255,8 @@ try {
     const d1 = whole.length ? whole[0].digest : null, a1 = d1 ? d1.adapters.find((a) => a.id === A) : null;
     R.applyBroadcast(store0, d1);
     const l1 = store0.lists.get(R.accountList(A));
-    ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'pending' }) && d0.counts.byAdapter[A] === 2 && l0.next === null,
-      `while the archive is read: the account says ${JSON.stringify(a0.archive)} (no number), its count ${d0.counts.byAdapter[A]} (hot), its card whole at its hot rows (no cursor)`);
+    ok(JSON.stringify(a0.archive) === JSON.stringify({ state: 'pending' }) && d0.counts.byAdapter[A] === 2 && !l0.next && l0.total === 2,
+      `while the archive is read: the account says ${JSON.stringify(a0.archive)} (no number), its count ${d0.counts.byAdapter[A]} (hot), its card whole at its ${l0.keys.size} hot rows (cursor ${JSON.stringify(l0.next)}, total ${l0.total})`);
     ok(whole.length === 1 && JSON.stringify(a1.archive) === JSON.stringify({ state: 'ready', archived: 50 }) && d1.counts.byAdapter[A] === 52 && d1.counts.all === 52 && d1.unreadTotal === d0.unreadTotal && d1.needsMe === d0.needsMe && l1.total === 52 && !!l1.next,
       `once read: ONE whole broadcast (${whole.length}); the account says ${JSON.stringify(a1 && a1.archive)}, its count ${d1 && d1.counts.byAdapter[A]} in ONE sum (unread ${d1 && d1.unreadTotal} and the badge unmoved); the card re-armed by its total — it pages on`);
     // RED: a counts-only push (a partial broadcast carrying the new counts) leaves the card at its hot end under the larger total
@@ -343,7 +343,7 @@ try {
     const want = [0, 1, 2].map((j) => `${A}/hot_${j}`).concat(ARCH.filter((_, i) => i < 7 || i > 13).map((a) => `${A}/${a.id}`));
     ok(!g.m.failed && !g.m.unended && JSON.stringify([...g.m.keys].sort()) === JSON.stringify([...want].sort()) && g.m.keys.includes(`${A}/arch_29`) && g.k.live === 23 && g.m.totals[g.m.totals.length - 1] === 26 && g.torn.some((t) => t.seg === 1 && t.reason === 'missing'),
       `walked in pages of 4 to its end: ${g.m.keys.length} of the 26 readable threads (the oldest, arch_29, reached), none twice; the lost segment out of the count (live ${g.k.live}) and the total (${g.m.totals[g.m.totals.length - 1]}), torn in the manifest ${JSON.stringify(g.torn.map((t) => [t.seg, t.reason]))}`, { pages: g.m.pages, keys: g.m.keys.length, totals: g.m.totals });
-    const GUARD = anchored(ENG_SRC, '    if (last) {\n      const more =', '    if (last && page.length >= plan.n) {\n      const more =', 'the full-page guard');
+    const GUARD = anchored(anchored(ENG_SRC, '    if (last) {\n      const more =', '    if (last && page.length >= plan.n) {\n      const more =', 'the full-page guard'), '    } else {\n      // an EMPTY page', '    } else if (false) {\n      // an EMPTY page', 'no empty-page branch (before r8627)');
     const r = await leg('torn-walk-red', MC.load(ENG_REL, GUARD, 'full-page-guard'));
     ok(!r.m.keys.includes(`${A}/arch_29`) && r.m.keys.length < 26, `RED (the guard that asked «a full page», in a copy): the walk ends at the short page — ${r.m.keys.length} of 26 reached, every older thread after it lost to the list`);
   }
@@ -410,7 +410,7 @@ try {
         const out = await route(e, { view: 'all', adapter: null, q: '', before: next, limit: String(n), keys: null, conv: null }, hooks.between ? (c) => hooks.between(p, c) : null);
         if (!out.ok) return { failed: out.code, shown };
         for (const r of out.rows) shown.push(r.key);
-        if (out.total < new Set(shown).size) under++;
+        if (out.total < new Set(shown.filter((k) => !(hooks.gone && hooks.gone.has(k)))).size) under++;   // a removed thread shown before its removal is no total's debt
         if (!out.next) return { shown, pages: p + 1, under, repeat };
         const ck = `${out.next.lastAt}|${out.next.key}`;
         if (seen.has(ck)) return { shown, pages: p + 1, under, repeat: true };
@@ -461,7 +461,7 @@ try {
           if (loss.kind === 'promote') { await e.coldDoors.promote(recOf(lacct), lid); return; }
           const en = e.store.index.live()[loss.key];
           was = { ...en };
-          if (loss.kind === 'removed') await e.store.index.update((x) => { delete x.conversations[loss.key]; });
+          if (loss.kind === 'removed') { hooks.gone = new Set([loss.key]); await e.store.index.update((x) => { delete x.conversations[loss.key]; }); }
           else await e.store.index.update(() => { e.store.index.entry(lacct, lid).lastAt = at(1000); });   // new mail: the thread's time moves up
         };
       }
@@ -507,7 +507,7 @@ try {
     const NOCUT = anchored(ENG_SRC, '    const page = FO.mergePage(hot2.rows, views, before, plan.n).filter((r) => Number(r.lastAt) > cut);\n', '    const page = FO.mergePage(hot2.rows, views, before, plan.n);\n', 'the cut');
     const rc = await tableOf('sparse', LAYOUTS.sparse, MC.load(ENG_REL, NOCUT, 'no-cut'), { sizes: [2, 3], stopAtFirst: true });
     ok(rc.fails.length > 0, `RED (the merge with no cut, in a copy): ${rc.fails[0] ? `${rc.fails[0].world} — ${rc.fails[0].bad.slice(0, 2).join('; ')}` : 'no cell failed'}`);
-    const GUARD = anchored(ENG_SRC, '    if (last) {\n      const more = cut > -Infinity ||', '    if (last && page.length >= plan.n) {\n      const more = cut > -Infinity ||', 'the full-page guard');
+    const GUARD = anchored(anchored(ENG_SRC, '    if (last) {\n      const more = cut > -Infinity ||', '    if (last && page.length >= plan.n) {\n      const more = cut > -Infinity ||', 'the full-page guard'), '    } else {\n      // an EMPTY page', '    } else if (false) {\n      // an EMPTY page', 'no empty-page branch (before r8627)');
     const rg = await tableOf('sparse', LAYOUTS.sparse, MC.load(ENG_REL, GUARD, 'full-page-guard-13'), { sizes: [2, 3], stopAtFirst: true });
     ok(rg.fails.length > 0, `RED (the full-page guard of before, in a copy): ${rg.fails[0] ? `${rg.fails[0].world} — ${rg.fails[0].bad.slice(0, 2).join('; ')}` : 'no cell failed'}`);
   }
