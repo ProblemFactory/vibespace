@@ -22,6 +22,7 @@ const PERSON_MS = 20000;     // a person's door: its own deadline, under the sto
 const AGENT_READ_MS = 10000; // an agent's reading verb: under the CLI's own 15 s
 const AGENT_WRITE_MS = 25000;
 const PASS_WAIT_MS = 10000;  // a background pass waits this long for a PENDING ready, then holds (never for a failed one)
+const HELD_MAX = 2000;       // r8434: ids a background road HOLDS for an account (the adapter's own kept changed set is as long) — past it the walk offers them again
 const RETRY_MS = 60000;      // a FAILED ready is asked again by a background pass no sooner than this (a person's door asks at each need)
 
 /** THE CODE TABLE: every refusal a door can meet → its status and the words a person reads (never «No such conversation») */
@@ -37,6 +38,7 @@ const WORDS = Object.freeze({
   'cold-lost': [503, 'Part of this account\'s older mail could not be found'],
   'cold-torn': [503, 'Part of this account\'s older mail could not be read'],
   'cold-listing-owed': [503, 'This account\'s older mail is being listed again'],
+  'row-not-landed': [503, 'This conversation is not on disk yet; nothing was sent or changed'],   // r8434 (iii): a row a background road bore — never «this older thread»
   'cold-not-landed': [503, 'This older thread could not be opened now; nothing was sent or changed'],   // its OWN code (r8418 must 3): never the index's «Saved, but not on disk yet»
   'cold-pending': [503, 'This older thread is still being opened; nothing was sent or changed'],
 });
@@ -57,6 +59,10 @@ function create(ctx) {
   const { store, adapterRecords, log = console, notify } = ctx;
   const cold = store && store.cold;
   const inflight = new Map();   // key → its promote's promise; left only once store.index.landed(key)
+  // r8434 THE LAW: AN ID A BACKGROUND ROAD HOLDS IS NEVER LOST — every hold kept HERE, per account (bounded), with the road that
+  // offers it again: the account's next pass on the SAME road once the archive is no longer pending (the listing's page, the feed's
+  // births, the changed ids / hints); past HELD_MAX the account's listing walk offers it again (discoverSoon). No vendor call is added.
+  const held = new Map();      // account id → Map(id → { road, c (a listed / born conversation's facts) | null, at, passes })
   const leaving = new WeakSet(); // r8418 must 1: the RECORDS whose removal has begun — marked at its START, before its rows are deleted
   const acc = new Map();        // account id → { state: 'pending'|'ready'|'failed', p, owner, linkedAt, verdict, code, at, passed, bornWhileNotRead }
   const said = new Set();
@@ -166,7 +172,7 @@ function create(ctx) {
     if (hi) return hi;
     const f = await inFlight(key);
     if (f) return f;
-    if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('cold-not-landed');   // (b): a row a background road bore, not on disk yet
+    if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('row-not-landed');   // (b) / r8434 (iii): a row a background road bore, not on disk yet
     if (isLeaving(rec)) return refusal('cold-gone');
     const st = await coldReady(rec, { retry: true });
     if (st.state === 'gone') return refusal('cold-gone');
@@ -232,7 +238,7 @@ function create(ctx) {
         if (hi) return hi;
         const f = await inFlight(key);
         if (f) return f;
-        if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('cold-not-landed');
+        if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('row-not-landed');
         const st = await coldReady(rec, { retry: true });
         if (st.state === 'gone') return refusal('cold-gone');
         if (st.state === 'failed') return refusal(st.code);
@@ -267,21 +273,42 @@ function create(ctx) {
   }
   /** listed or feed-born conversations not hot → {rows: Map(id → cold row) to be born first, skipped: Set (a live cold copy whose line
    *  could not be read: stays cold, never born bare), notRead: the account's archive not read (hot-only: counted, said)} */
-  async function coldSplit(rec, convs) {
-    const out = { rows: new Map(), skipped: new Set(), state: 'none' };
-    const ids = convs.map((c) => String(c.id)).filter((id) => !store.index.has(keyOf(rec.id, id)));
-    if (!ids.length) return out;
+  async function coldSplit(rec, convs, { road = 'listing' } = {}) {
+    const out = { rows: new Map(), skipped: new Set(), state: 'none', extra: [], walk: false };
+    let ids = convs.map((c) => String(c.id)).filter((id) => !store.index.has(keyOf(rec.id, id)));
+    const kept = held.get(rec.id);
+    if (!ids.length && !(kept && [...kept.values()].some((h) => h.road === road))) return out;
     out.state = await passState(rec);
+    if (out.state === 'pending') {   // r8418 must 2 / r8434: HELD — kept, never born bare, offered again by this road's next pass
+      for (const c of convs) { const id = String(c.id); if (!store.index.has(keyOf(rec.id, id))) { out.skipped.add(id); if (!hold(rec, id, road, c)) out.walk = true; } }
+      notePending(rec, ids.length); return out;
+    }
+    // the archive no longer pending: this road's kept holds are OFFERED AGAIN now (born from a line, bare when failed, or held again)
+    for (const h of take(rec, road)) if (h.c && !convs.some((c) => String(c.id) === h.id) && !store.index.has(keyOf(rec.id, h.id))) { out.extra.push(h.c); ids.push(h.id); }
     if (out.state === 'failed') { noteNotRead(rec, ids.length); return out; }
-    if (out.state === 'pending') { for (const id of ids) out.skipped.add(id); notePending(rec, ids.length); return out; }   // r8418 must 2: HELD for the next pass, never born bare
     if (out.state !== 'ready') return out;
     const live = ids.filter((id) => { const pr = cold.probe(rec.id, id); return !!(pr && pr.live); });
     if (!live.length) return out;
     let rows = new Map();
     try { rows = await cold.lookupMany(rec.id, live); } catch { rows = new Map(); }
-    for (const id of live) { if (rows.has(id)) out.rows.set(id, rows.get(id)); else out.skipped.add(id); }
+    // a live copy whose line could not be read: SKIPPED (never born bare) and HELD on this road — offered again at its next pass (r8434)
+    const all = convs.concat(out.extra);
+    for (const id of live) { if (rows.has(id)) out.rows.set(id, rows.get(id)); else { out.skipped.add(id); if (!hold(rec, id, road, all.find((c) => String(c.id) === id) || null)) out.walk = true; } }
     return out;
   }
+  /** keep a held id (r8434) → false past HELD_MAX (the caller asks the listing's walk instead) */
+  function hold(rec, id, road, c) {
+    let m = held.get(rec.id); if (!m) held.set(rec.id, (m = new Map()));
+    const had = m.get(id);
+    if (had) { had.passes++; if (c && !had.c) had.c = c; return true; }
+    if (m.size >= HELD_MAX) { sayOnce(`held-max:${rec.id}`, `[channels] ${rec.id}: more than ${HELD_MAX} conversations wait for its older mail to be read — the rest are offered again by its listing walk`); return false; }
+    m.set(id, { id, road, c: c || null, at: Date.now(), passes: 1 });
+    return true;
+  }
+  /** this road's kept holds of the account, taken out to be offered again */
+  function take(rec, road) { const m = held.get(rec.id); if (!m) return []; const out = []; for (const [id, h] of m) if (h.road === road) { out.push(h); m.delete(id); } if (!m.size) held.delete(rec.id); return out; }
+  /** does the account keep holds on this road (its next pass offers them again even with nothing new) */
+  const holdsOn = (rec, road) => { const m = held.get(rec.id); return !!m && [...m.values()].some((h) => h.road === road); };
   function notePending(rec, n) {
     const a = acc.get(rec.id); if (a) a.heldWhilePending = (a.heldWhilePending || 0) + n;
     sayOnce(`pending:${rec.id}`, `[channels] ${rec.id}: listed conversations wait for the next pass while its older mail is still being read (C3)`);
@@ -291,12 +318,14 @@ function create(ctx) {
     sayOnce(`notread:${rec.id}`, `[channels] ${rec.id}: conversations were born while its older mail could not be read — each is one row once the archive reads again (C3)`);
   }
   /** the changed ids with no hot row → {promoted: ids born durable (due now), held: ids left in the adapter's set (neither due nor dropped)} */
-  async function changedCold(rec, ids) {
-    const out = { promoted: [], held: [] };
+  async function changedCold(rec, ids, { road = 'changed' } = {}) {
+    const out = { promoted: [], held: [], walk: false };
     const cand = ids.map(String).filter((id) => !store.index.has(keyOf(rec.id, id)));
-    if (!cand.length || !has(rec)) return out;   // has(): an account being removed is no archive (r8418 must 1)
+    const kept = held.get(rec.id);
+    if ((!cand.length && !(kept && [...kept.values()].some((h) => h.road === road))) || !has(rec)) return out;   // has(): an account being removed is no archive (r8418 must 1)
     const st = await passState(rec);
-    if (st === 'pending') { out.held.push(...cand); return out; }
+    if (st === 'pending') { for (const id of cand) { out.held.push(id); if (!hold(rec, id, road, null)) out.walk = true; } return out; }   // r8434: kept, offered again
+    for (const h of take(rec, road)) if (!cand.includes(h.id) && !store.index.has(keyOf(rec.id, h.id))) cand.push(h.id);   // this road's holds offered again
     if (st !== 'ready') return out;   // failed: as today (a changed id with no row is not due)
     const live = cand.filter((id) => { const pr = cold.probe(rec.id, id); return !!(pr && pr.live); });
     if (!live.length) return out;
@@ -304,8 +333,8 @@ function create(ctx) {
     try { rows = await cold.lookupMany(rec.id, live); } catch { rows = new Map(); }
     const born = [];
     await store.index.update(() => { for (const id of live) if (rows.has(id) && fill(rec, id, rows.get(id))) born.push(id); });
-    if (born.length && !(await store.index.durable())) { out.held.push(...live); return out; }   // roads 5-6: on disk before due
-    for (const id of live) (rows.has(id) || store.index.has(keyOf(rec.id, id)) ? out.promoted : out.held).push(id);
+    if (born.length && !(await store.index.durable())) { for (const id of live) { out.held.push(id); if (!store.index.has(keyOf(rec.id, id)) && !hold(rec, id, road, null)) out.walk = true; } return out; }   // roads 5-6: on disk before due
+    for (const id of live) { if (rows.has(id) || store.index.has(keyOf(rec.id, id))) out.promoted.push(id); else { out.held.push(id); if (!hold(rec, id, road, null)) out.walk = true; } }   // a line not read: HELD on this road (r8434)
     if (born.length) notify(born.map((id) => keyOf(rec.id, id)), { full: false });
     return out;
   }
@@ -320,7 +349,7 @@ function create(ctx) {
   /** a removal that FAILED half way, its record still standing: the mark lifted — the account's doors read its archive again */
   function removingFailed(acctId) { const rec = recOf(acctId); if (rec) leaving.delete(rec); acc.delete(acctId); }
   function removed(acctId) {
-    acc.delete(acctId);
+    acc.delete(acctId); held.delete(acctId);
     for (const k of [...inflight.keys()]) if (k.startsWith(`${acctId}/`)) inflight.delete(k);
     if (cold && typeof cold.forgetMemory === 'function') return cold.forgetMemory(acctId);
     return Promise.resolve({ forgotten: true });
@@ -330,8 +359,9 @@ function create(ctx) {
    *  start, whose ready and pass cover it; this stays for a family that one day reads again in place */
   async function reshadow() { for (const [id, a] of acc) if (a.state === 'ready') { try { await shadowPass(id); } catch { } } }
 
-  const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })) });
-  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, stats: coldStats } };
+  const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })),
+    held: [...held].map(([id, m]) => ({ id, n: m.size, roads: [...new Set([...m.values()].map((h) => h.road))] })) });
+  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

@@ -227,6 +227,7 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'cold-lost': return t('Part of this account\'s older mail could not be found');
     case 'cold-torn': return t('Part of this account\'s older mail could not be read');
     case 'cold-listing-owed': return t('This account\'s older mail is being listed again');
+    case 'row-not-landed': return t('This conversation is not on disk yet; nothing was sent or changed');   // r8434 (iii): a row a background road bore — never «this older thread»
     case 'cold-not-landed': return t('This older thread could not be opened now; nothing was sent or changed');
     default: return fallback || raw || t('Request failed');
   }

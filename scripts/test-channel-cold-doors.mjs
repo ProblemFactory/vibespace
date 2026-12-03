@@ -184,7 +184,7 @@ try {
     };
     const g = await two(CD);
     ok(g.hotNow && g.before.length === 0 && g.order.includes('second:true:true'), `a second door during the first one's durable wait WAITS (nothing answered before the line: ${JSON.stringify(g.before)}; then ${g.order.join(', ')})`);
-    const HOTFIRST = anchored(DOORS_SRC, "    const f = await inFlight(key);\n    if (f) return f;\n    if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('cold-not-landed');   // (b): a row a background road bore, not on disk yet\n",
+    const HOTFIRST = anchored(DOORS_SRC, "    const f = await inFlight(key);\n    if (f) return f;\n    if (store.index.has(key)) return (await landedNow(key)) ? { ok: true } : refusal('row-not-landed');   // (b) / r8434 (iii): a row a background road bore, not on disk yet\n",
       "    if (store.index.has(key)) return { ok: true };\n    const f = await inFlight(key);\n    if (f) return f;\n", 'hot first');
     const r = await two(MC.load(DOORS_REL, HOTFIRST, 'hot-first'));
     ok(r.before.some((x) => /^second:true:false/.test(x)), `RED (hot first, in a copy): the second door passes before the birth is on disk (${JSON.stringify(r.before)})`);
@@ -315,6 +315,120 @@ try {
     ok(!!g.threw && g.stands && g.has && !!r.threw && r.stands && !r.has, `a removal refused half way (${g.threw}): the record stands and its doors read the archive again (has ${g.has}); RED (the mark kept, in a copy): the account stays dark until a restart (has ${r.has})`);
   }
 
+  console.log('⑫ THE TABLE (主开发 r8434): every background road × every state of the archive × every kind of id — the REAL engine, a stand-in mail adapter (an authoritative history feed)');
+  {
+    const CH = require(path.join(REPO, 'src/channels/index.js')), FK = require(path.join(REPO, 'src/channels/fake.js'));
+    const { makeConversation } = require(path.join(REPO, 'src/channel-record.js'));
+    const M = 'mail0', HIST = Object.freeze({ via: 'history', authority: 'authoritative', scope: null, pagesPerPass: 1, perMin: 600 });
+    const ROADS = ['listing', 'feed', 'changed'], KINDS = ['hot', 'cold', 'new'], STATES = ['none', 'pending', 'failed', 'ready', 'unread'];
+    const idOf = (road, kind) => `${road}-${kind}`;
+    const conv = (id) => makeConversation({ id, vendorId: id, title: `Stand-in ${id}`, kind: 'group', participants: 'Ada', lastAt: T0 - 1000, standIn: true });
+    const modOf = (W) => ({ kind: 'mailx', caps: { ...FK.fakePoll.caps, receive: 'poll', pollInterval: { hot: 30, cold: 300, floor: 10 }, budget: { unit: 'request', default: 1e9, settingKey: null, metered: true }, changeFeed: HIST },
+      create() { return {
+        auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
+        async listConversations() { return { conversations: W.list.map(conv), cursor: null }; },
+        async convCaps() { return { read: 'yes', sendAs: [], why: 'read-only-mailbox', at: Date.now() }; },
+        async history(id, { anchor = null } = {}) { return { records: [], anchor, reachedAnchor: true, complete: true }; },
+        async older() { return { records: [], exhausted: true }; },
+        async fetchAttachment() { throw new CH.ChannelError('not-found', 'none'); },
+        // the feed: its births handed ONCE (a page's births never come back); its changed ids kept until read, as the adapter keeps them
+        changes: async () => ({ changed: [...W.changed], conversations: W.births.splice(0).map(conv), mustWalk: false }),
+      }; } });
+    /** one account in one state, two passes: the first in the state, the second once the archive reads (a hold offered again) */
+    async function cellsOf(state, engMod = null) {
+      const W = { list: KINDS.map((k) => idOf('listing', k)), births: KINDS.map((k) => idOf('feed', k)), changed: new Set(KINDS.map((k) => idOf('changed', k))) };
+      const dir = path.join(ROOT, `table-${state}-${engMod ? 'red' : 'g'}-${Math.random().toString(16).slice(2, 8)}`);
+      fs.mkdirSync(path.join(dir, 'channels'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: M, kind: 'mailx', label: M, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, identity: { ...OWN_ID }, linkedAt: T0 }] }));
+      const reg = CH.createChannelRegistry(); reg.register(modOf(W));
+      const e = (engMod || require(path.join(REPO, 'src/server/channels-engine.js'))).create({ dataDir: dir, registry: reg, env: {}, now: () => T0, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], deliver: null, log: quiet, censusTimer: () => ({ cancel() {} }) });
+      stores.push(e);
+      const rec = () => e.adapterRecords().adapters.find((r) => r.id === M);
+      await e.store.index.update(() => { for (const r of ROADS) Object.assign(e.store.index.entry(M, idOf(r, 'hot')), { title: `Hot ${r}`, named: true, listedAt: T0 - 1, lastAt: T0 - 5000 }); });
+      e.store.cold.start();
+      const cold = e.store.cold;
+      if (state !== 'none') {
+        await cold.ready(M, { owner: CD.ownerOf(rec()), linkedAt: T0 });
+        await cold.land(M, ROADS.map((r) => ({ id: idOf(r, 'cold'), title: `Archived ${r}`, participants: 'Ada', lastAt: T0 - 864e5 })));
+        await cold.settled(M);
+        await e.store.adapters.update(() => { rec().archive = { next: 1, rows: ROADS.length }; });
+      }
+      const realReady = cold.ready, realMany = cold.lookupMany;
+      let release = null;
+      if (state === 'pending') { const gate = new Promise((z) => { release = z; }); cold.ready = async (...x) => { await gate; return realReady(...x); }; await cold.forgetMemory(M); }
+      if (state === 'failed') { cold.ready = async () => { throw Object.assign(new Error('a read refused'), { code: 'archive-unreadable' }); }; await cold.forgetMemory(M); }
+      if (state === 'unread') cold.lookupMany = async (acct, ids) => { const m = await realMany(acct, ids); for (const id of ids) if (/-cold$/.test(id)) m.delete(id); return m; };   // one line of each cold copy not read
+      const look = () => Object.fromEntries(ROADS.flatMap((r) => KINDS.map((k) => { const en = e.store.index.live()[`${M}/${idOf(r, k)}`]; const h = (e.coldDoors.stats().held.find((x) => x.id === M) || { n: 0 });
+        return [idOf(r, k), !en ? (h.n && e.coldDoors.holdsOn(rec(), r === 'listing' ? 'listing' : r === 'feed' ? 'feed' : 'changed') ? 'held' : 'none') : k === 'hot' ? 'stands' : /^Archived /.test(en.title || '') ? 'line' : 'bare']; })));
+      await e.pass(M, { force: true });
+      const first = look();
+      // the archive reads again (pending released; a failed or unread one read whole now) — the next pass offers every hold again
+      cold.ready = realReady; cold.lookupMany = realMany; if (release) release();
+      await e.coldDoors.coldReady(rec(), { retry: true });
+      await e.pass(M, { force: true });
+      const second = look();
+      return { first, second };
+    }
+    // THE LAW, cell by cell: [after the first pass, after the next pass once the archive reads]
+    const LAW = {
+      none: { hot: ['stands', 'stands'], cold: ['bare', 'bare'], new: ['bare', 'bare'] },
+      pending: { hot: ['stands', 'stands'], cold: ['held', 'line'], new: ['held', 'bare'] },
+      failed: { hot: ['stands', 'stands'], cold: ['bare', 'bare'], new: ['bare', 'bare'] },
+      ready: { hot: ['stands', 'stands'], cold: ['line', 'line'], new: ['bare', 'bare'] },
+      unread: { hot: ['stands', 'stands'], cold: ['held', 'line'], new: ['bare', 'bare'] },
+    };
+    // the changed road births nothing new (as today: a changed id with no row is not a birth); its cold copy is promoted
+    const LAW_CHANGED = { none: ['none', 'none'], pending: ['held', 'line'], failed: ['none', 'none'], ready: ['line', 'line'], unread: ['held', 'line'] };
+    const want = (st, r, k) => (r === 'changed' && k !== 'hot' ? (k === 'cold' ? LAW_CHANGED[st] : ['none', 'none']) : LAW[st][k]);
+    const table = async (engMod, states = STATES) => { const out = {}; await Promise.all(states.map(async (st) => { out[st] = await cellsOf(st, engMod); })); return out; };   // the states side by side
+    const print = (tb) => Object.keys(tb).sort((x, y) => STATES.indexOf(x) - STATES.indexOf(y)).flatMap((st) => ROADS.flatMap((r) => KINDS.map((k) => { const id = idOf(r, k), got = [tb[st].first[id], tb[st].second[id]], w = want(st, r, k); return { st, r, k, got, want: w, eq: got[0] === w[0] && got[1] === w[1] }; })));
+    const g = print(await table());
+    for (const c of g) console.log(`   ${c.eq ? '=' : '≠'} ${c.st.padEnd(8)} ${c.r.padEnd(8)} ${c.k.padEnd(4)} now ${c.got[0].padEnd(6)} next pass ${c.got[1].padEnd(6)} — the law: ${c.want.join(' / ')}`);
+    ok(g.every((c) => c.eq), `THE TABLE: ${g.filter((c) => c.eq).length} of ${g.length} cells as the law demands (none born bare over a copy that stands; every hold offered again within one pass after the archive reads)`, g.filter((c) => !c.eq));
+    // THE NET (a birth by any other road) over each kind: a copy that stands is shadowed and counted; a new id adds nothing
+    {
+      const w = await world('table-net');
+      await w.e.coldDoors.coldReady(w.rec());
+      const n0 = w.e.store.cold.bornOverCold(A);
+      await w.e.store.index.update(() => { w.e.store.index.entry(A, 'arch_13'); w.e.store.index.entry(A, 'net-new'); });
+      ok(w.e.store.cold.bornOverCold(A) === n0 + 1 && w.e.store.cold.probe(A, 'arch_13').live === false && w.e.store.cold.probe(A, 'net-new').any === false,
+        'THE NET: a birth over a copy that stands hides it and is counted once; a new id has no copy to hide');
+    }
+    // THE REDS: e03429b02's listing (pending bears bare) and 810d2cb15's feed (a held birth never offered again), each as a copy
+    const ENGT = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+    const withDoors = (doorsText, tag) => MC.load('src/server/channels-engine.js', anchored(ENGT, "require('./channels-cold-doors.js')", `require(${JSON.stringify(MC.write(DOORS_REL, doorsText, `${tag}-doors`))})`, 'the doors copy'), tag);
+    const BARE = anchored(DOORS_SRC, "    if (out.state === 'pending') {   // r8418 must 2 / r8434: HELD — kept, never born bare, offered again by this road's next pass\n", "    if (out.state === 'pending') return out;\n    if (false) {\n", 'pending holds');
+    const NEVER = anchored(DOORS_SRC, "  function take(rec, road) { const m = held.get(rec.id); if (!m) return [];", "  function take(rec, road) { return []; const m = held.get(rec.id); if (!m) return [];", 'offered again');
+    const [rbT, rnT] = await Promise.all([table(withDoors(BARE, 'e03429b02-form'), ['pending']), table(withDoors(NEVER, '810d2cb15-form'), ['pending'])]);   // the reds' own state only
+    const rb = print(rbT), rn = print(rnT);
+    const bad = (tb, st, r, k) => { const c = tb.find((x) => x.st === st && x.r === r && x.k === k); return c && !c.eq ? `${c.got.join(' / ')}` : null; };
+    ok(!!bad(rb, 'pending', 'listing', 'cold'), `RED (e03429b02's form: pending bears bare): the listing's cold copy under a pending archive reads «${bad(rb, 'pending', 'listing', 'cold')}»`);
+    ok(!!bad(rn, 'pending', 'feed', 'new'), `RED (810d2cb15's form: a hold never offered again): the feed's new birth under a pending archive reads «${bad(rn, 'pending', 'feed', 'new')}» — no row after the archive reads`);
+  }
+
+  console.log('⑬ THE REMOVAL\'s MARK, WIRED (主开发 r8434 (i)): a promote\'s read held open across the REAL removal — no row. RED: the removal\'s call to the mark cut');
+  {
+    const realLeg = async (tag, eng) => {
+      const w = await world(tag, { eng });
+      await w.e.coldDoors.coldReady(w.rec());
+      const real = w.e.store.cold.lookup; let release; const held = new Promise((z) => { release = z; }); let entered; const inRead = new Promise((z) => { entered = z; });
+      w.e.store.cold.lookup = async (...x) => { entered(); await held; return real(...x); };
+      const gp = w.e.coldDoors.gate(w.rec(), 'arch_5');
+      await inRead;
+      const realRemoved = w.e.coldDoors.removed;
+      // the removal's middle: its rows deleted, the record still standing — the held read returns HERE, then the removal goes on
+      w.e.coldDoors.removed = async (id) => { release(); await gp; return realRemoved(id); };
+      let threw = null; try { await w.e.remove(A); } catch (e) { threw = (e && (e.code || e.message)) || 'thrown'; }
+      w.e.store.cold.lookup = real; w.e.coldDoors.removed = realRemoved;
+      return { threw, born: w.e.store.index.has(keyOf('arch_5')), r: await gp };
+    };
+    const g = await realLeg('remove-real');
+    const AUTHT = fs.readFileSync(path.join(REPO, 'src/server/channels-auth.js'), 'utf8'), ENGT2 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+    const CUT = MC.write('src/server/channels-auth.js', anchored(AUTHT, "    try { if (engineCtx.coldDoors) engineCtx.coldDoors.removing(rec.id); } catch { }\n", '', 'the mark\'s call'), 'mark-cut');
+    const rr = await realLeg('remove-real-red', MC.load('src/server/channels-engine.js', anchored(ENGT2, "require('./channels-auth.js')", `require(${JSON.stringify(CUT)})`, 'the auth copy'), 'eng-mark-cut'));
+    ok(!g.threw && !g.born && g.r && g.r.ok === false && rr.born, `the real removal with a promote's read held across its middle: no row (${g.r && g.r.code}); RED (the removal's call to the mark cut, in a copy): the row is born under the removal`);
+  }
+
   console.log('⑩ THE LISTING DOOR: a listed conversation over the archive is born from its cold line, never bare over it; (b) it is listed');
   {
     const probeW = await world('list-ids', { archive: false });
@@ -349,7 +463,7 @@ try {
       return w.e.store.index.has(keyOf(ids[0]));
     };
     const sg = await skipLeg('skip');
-    const NOSKIP = anchored(ENGSRC, "        for (const c of convs0) { const id = String(c.id); if (split && split.skipped.has(id)) continue; ", "        for (const c of convs0) { const id = String(c.id); ", 'the skip');
+    const NOSKIP = anchored(ENGSRC, "{ const id = String(c.id); if (split && split.skipped.has(id)) continue; const row = split && split.rows.get(id); if (row) coldOf().fill(rec, id, row); admitListed(rec, c, listedAt); }", "{ const id = String(c.id); const row = split && split.rows.get(id); if (row) coldOf().fill(rec, id, row); admitListed(rec, c, listedAt); }", 'the skip');
     const sr = await skipLeg('skip-red', MC.load('src/server/channels-engine.js', NOSKIP, 'no-skip'));
     ok(!sg && sr, `a listed thread whose cold line could not be read stays cold (hot: ${sg}); RED (the skip cut, in a copy): born bare (hot: ${sr})`);
   }

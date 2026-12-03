@@ -6605,6 +6605,7 @@ export default {
   "Part of this account's older mail could not be read": "这个账号的部分更早邮件无法读取",
   "This account's older mail is being listed again": "这个账号的更早邮件正在重新列出",
   "This older thread could not be opened now; nothing was sent or changed": "这个较早的会话现在打不开；没有发送或更改任何内容",
+  "This conversation is not on disk yet; nothing was sent or changed": "这个会话还没写到磁盘上；没有发送或更改任何内容",
   "Too many refreshes of this account are waiting — try again in a moment": "本账号等待中的刷新过多 —— 稍后再试",
   "The account changed while the refresh waited — refresh again": "刷新等待期间账号发生了变化 —— 请再刷新一次",
   "The server is restarting — refresh again in a moment": "服务器正在重启 —— 稍后再刷新",

@@ -2269,7 +2269,7 @@ async function coldGate(eng, s, id, key, res, { write = false } = {}) {
   // THE AGENT's FOUR CODES (the route's STATUS table, test-channels-agent-cli's census): «still being read» and «cannot be read now»
   // (503, retry-able, the CLI's refused set), the ceiling (507) and a removal (410); the door's own code rides `why`
   const c = (r && r.code) || 'archive-unreadable';
-  const code = ['cold-not-ready', 'archive-not-ready', 'cold-pending', 'not-durable'].includes(c) ? 'cold-pending' : (c === 'archive-over-ceiling' || c === 'cold-gone' ? c : 'archive-unreadable');
+  const code = ['cold-not-ready', 'archive-not-ready', 'cold-pending', 'cold-not-landed', 'row-not-landed'].includes(c) ? 'cold-pending' : (c === 'archive-over-ceiling' || c === 'cold-gone' || c === 'store-blocked' ? c : 'archive-unreadable');   // r8434 (ii)
   chanAnswer(res, { ok: false, code, why: c, error: (r && r.error) || 'the older mail of this account cannot be read now', retryAfterSec: (r && r.retryAfterSec) || null });
   return false;
 }

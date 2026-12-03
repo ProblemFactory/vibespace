@@ -6604,6 +6604,7 @@ export default {
   "Part of this account's older mail could not be read": "このアカウントの以前のメールの一部を読み込めませんでした",
   "This account's older mail is being listed again": "このアカウントの以前のメールを再度一覧にしています",
   "This older thread could not be opened now; nothing was sent or changed": "この以前のスレッドは今は開けません。何も送信・変更されていません",
+  "This conversation is not on disk yet; nothing was sent or changed": "この会話はまだディスクに書き込まれていません。何も送信・変更されていません",
   "Too many refreshes of this account are waiting — try again in a moment": "このアカウントの更新が多すぎて待機中です —— しばらくしてからもう一度",
   "The account changed while the refresh waited — refresh again": "更新の待機中にアカウントが変わりました —— もう一度更新してください",
   "The server is restarting — refresh again in a moment": "サーバーを再起動しています —— しばらくしてからもう一度更新してください",
