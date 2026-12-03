@@ -42,7 +42,7 @@ import { createRequire } from 'node:module';
 import { scratch, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
@@ -96,10 +96,11 @@ const holdNow = (force = false) => {
       const rec = reg.browsers && reg.browsers[l.profileId];
       if (!rec || !(Number(rec.pid) > 1)) continue;   // no browser of the profile runs: no conversation's daemon on it
       if (!rec.ns || !rec.socketDir) { held.leave(`the record of ${l.profileId} names no namespace or socket root: the lease of ${l.browserKey} was not asked`); continue; }
-      // its daemon is asked again once the one held is gone (a lease's daemon replaced under the same browser), and a lease that
-      // answered «none» a moment ago is not asked again within 3 s unless the leg is about to stop what it holds (force)
+      // a lease whose daemon was held is never asked again (主开发 r8679: alive it stays held; seen ended, nothing is asked of it — the
+      // end's ask by socket names any daemon of its session after it); one that answered «none» a moment ago is not asked again within
+      // 3 s unless the leg is about to stop what it holds (force), and only while its profile's browser runs
       const key = `${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
-      if (was && (was.id ? sameProcess(was.id) : (!force && Date.now() - was.at < 3000))) continue;
+      if (was && (was.id || (!force && Date.now() - was.at < 3000))) continue;
       try {
         const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: B.sessionNameFor(l.browserKey) }, roots: [ROOT, KXD], what: `the lease of ${l.browserKey} on ${l.profileId}` });
         leasesAsked.set(key, { id, at: Date.now() });
@@ -112,6 +113,9 @@ let endDone = null;
 /** the end: hold what lives now, end what is held by identity, then the shared narrowed end over both roots → the verdict */
 function endAll() {
   try { holdNow(); } catch { /* best effort */ }
+  // B-1279 (主开发 r8679 / r8685): the end asks the driver only where a daemon's own socket stands under the run's socket roots — a
+  // daemon a leg bore that no record or lease names is named by its socket; what its own asks bore is held; the verdict after it
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: kenv, roots: [ROOT, KXD] }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
   let ended = { signalled: [], hard: [] };
   try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const r of [ROOT, KXD]) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }

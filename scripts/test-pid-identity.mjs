@@ -919,6 +919,34 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     ok(census(plantText('for (const d of fs.' + "readdirSync('/pr" + "oc')) { }")).walks.length === 1, 'RED (a planted walk of the process table in a box suite) — counted');
     ok(census(plantText('fs.readFileSync(`/proc/${pid}/env' + 'iron`, ' + "'utf8');")).env.length === 1, 'RED (a planted environment read outside the helper) — counted');
     ok(census(plantText("ownEnvOf(id, { what: 'a measure no ruling named', values: ['X'] });")).strange.length === 1 && census(plantText('ownEnvOf(id, { values: [1] });')).unnamed.length === 1, 'RED (a fourth single-identity read no ruling named, and one with no name) — each counted');
+    // r8679 / r8685: THE END ASKS ONLY WHERE A DAEMON's OWN SOCKET STANDS. A stand-in driver that leaves a daemon behind for ANY command
+    // — its session ask included, which still answers «none» — over stand-in sockets (files: the seam) in the run's own folder. A leg
+    // stopped one session's daemon (its socket stays), and bore another that no record names. The end leaves nought; a planted copy of
+    // TODAY's end (one ask per named session, no socket read) leaves what its own ask bore and the unrecorded one: RED
+    const scene = (base) => {
+      const SR = path.join(KR, `sockroot-${base}`), daemons = new Map(); let next = base;
+      const sockOf = (e) => path.join(e.AGENT_BROWSER_SOCKET_DIR, 'namespaces', e.AGENT_BROWSER_NAMESPACE, 'run', `${e.AGENT_BROWSER_SESSION}.sock`);
+      const live = (id) => !!id && !!T.get(id.pid) && T.get(id.pid).state !== 'Z';
+      const driver = (b, args, x) => {   // ANY command: when no daemon of the session lives, it BEARS one (and that ask answers «none»)
+        const sp = sockOf(x.env), d = daemons.get(sp);
+        if (!live(d)) { fs.mkdirSync(path.dirname(sp), { recursive: true }); fs.writeFileSync(sp, ''); daemons.set(sp, put(next++, RUN0 + 50)); return { stdout: JSON.stringify({ success: true, data: { active: false } }), status: 0 }; }
+        return { stdout: JSON.stringify({ success: true, data: { active: true, pid: d.pid, socketDir: x.env.AGENT_BROWSER_SOCKET_DIR } }), status: 0 };
+      };
+      const E1 = { AGENT_BROWSER_SOCKET_DIR: SR, AGENT_BROWSER_NAMESPACE: 'vs-bp-0000a0a1', AGENT_BROWSER_SESSION: 'vs-bk-0000a0a1' }, E2 = { ...E1, AGENT_BROWSER_SESSION: 'vs-bk-0000a0a2' };
+      driver(null, ['open'], { env: E1 }); T.get(daemons.get(sockOf(E1)).pid).state = 'Z';   // a leg's daemon, stopped by the leg: its socket stays
+      driver(null, ['open'], { env: E2 });                                                 // a leg's daemon no record names, still running
+      return { driver, E1, standing: () => [...daemons.values()].filter(live).map((x) => x.pid) };
+    };
+    const sNew = scene(n(1000)), hNew = held(), soc = K.holdSocketDaemons(hNew, { bin: '/stand-in', roots: KR, ...q, run: sNew.driver, isSocket: (e) => e.isFile() });
+    K.endHeld(hNew, q);
+    const vNew = K.verdict(hNew), leftNew = sNew.standing();
+    const sOld = scene(n(1100)), hOld = held();
+    K.askDriverDaemon(hOld, { bin: '/stand-in', roots: KR, what: 'the lease of today\'s end', ...q, run: sOld.driver, env: sOld.E1 });   // TODAY's end: the named lease asked, then the end
+    K.endHeld(hOld, q);
+    const leftOld = sOld.standing();
+    ok(leftNew.length === 0 && vNew.standing.length === 0 && vNew.named >= 2 && soc.sockets === 2 && soc.again >= 1,
+      `r8679: the end asks only where a daemon's own socket stands — the unrecorded daemon named by its socket, the daemon its own ask bore asked again and held: it leaves nought (${JSON.stringify(soc)}, the run named ${vNew.named})`);
+    ok(leftOld.length === 2, `RED (today's end: one ask per named session, no socket read): what its own ask bore and the unrecorded daemon stand after it (${leftOld.length})`);
     const HS = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'keeper-record-ends.mjs'), 'utf8'), armAt = HS.indexOf('export function armSignalEnd'), armBody = armAt >= 0 ? HS.slice(armAt, HS.indexOf('\n}\n', armAt)) : '';
     ok(armBody.includes("for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'])") && armBody.includes('signalRoad()') && armBody.includes('process.exit(exitCode)') && armBody.includes('if (ran) return; ran = true;'),
       'r8537: armSignalEnd — the three signals run the SAME end once, under the shared signal road, print its verdict and exit (read in its own body: a signal is no leg in-process)');

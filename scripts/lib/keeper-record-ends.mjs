@@ -298,6 +298,43 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
   return id;
 }
 
+/** THE END's ASK, BY SOCKET (主开发 r8679 / r8685): every driver daemon whose OWN session socket stands under the run's roots
+ *  (<socket root>/namespaces/<ns>/run/<session>.sock, a socket, reached through no link) — whether or not a record or a lease names
+ *  it — asked by the driver's own launch-free answer (askDriverDaemon) for THAT session: the end asks only where a daemon's socket
+ *  stands, never about a session it has no socket of. The sockets are read again after the asks; a socket that appeared during them,
+ *  and a session that answered «none», are asked once more and held, so whatever the end's own asks bore is held and ends with the
+ *  rest. Each ask is bounded (timeoutMs, 3 s: inside the end's budget). The caller reads its verdict after this, its last ask.
+ *  `isSocket` and `run` are the legs' seams. → { sockets, asked, again } */
+export function holdSocketDaemons(held, { bin, env = {}, roots, timeoutMs = 3000, depth = 6, isSocket = (e) => e.isSocket(), ...opts } = {}) {
+  const o = optsOf(opts), rs = runRoots(roots, o);
+  const scan = () => {
+    const out = new Map();
+    const walk = (d, n) => {
+      let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      for (const e of es) {
+        if (!e.isDirectory()) continue;   // a link is no directory here: never followed
+        const q = path.join(d, e.name);
+        if (e.name === 'namespaces') {
+          let nss = []; try { nss = fs.readdirSync(q, { withFileTypes: true }); } catch { nss = []; }
+          for (const ns of nss) {
+            if (!ns.isDirectory()) continue;
+            const rd = path.join(q, ns.name, 'run'); let ss = []; try { ss = fs.readdirSync(rd, { withFileTypes: true }); } catch { ss = []; }
+            for (const x of ss) if (x.name.endsWith('.sock') && isSocket(x)) out.set(path.join(rd, x.name), { socketDir: d, ns: ns.name, session: x.name.slice(0, -5) });
+          }
+        } else if (n > 0) walk(q, n - 1);
+      }
+    };
+    for (const r of rs) walk(r, depth);
+    return out;
+  };
+  const ask = (x) => askDriverDaemon(held, { ...opts, bin, env: { ...env, AGENT_BROWSER_SOCKET_DIR: x.socketDir, AGENT_BROWSER_NAMESPACE: x.ns, AGENT_BROWSER_SESSION: x.session }, roots: rs, timeoutMs, what: `the session ${x.ns}/${x.session} whose own socket stands under the run` });
+  const first = scan(), none = [];
+  for (const [k, x] of first) if (!ask(x)) none.push(k);
+  const second = scan(), again = [...new Set([...none, ...[...second.keys()].filter((k) => !first.has(k))])].filter((k) => second.has(k));
+  for (const k of again) ask(second.get(k));
+  return { sockets: first.size, asked: first.size + again.length, again: again.length };
+}
+
 /** END WHAT IS HELD, by identity: SIGTERM (a daemon or a display part with its group), a bounded synchronous grace inside the road's
  *  budget, then SIGKILL to what is still the process held — identity read again at each signal — and a bounded wait (inside the
  *  road's budget) until each one given the hard signal is gone, so the verdict read next never counts a process still dying of it. `same(id, phase)` and `signal` are
