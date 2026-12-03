@@ -51,6 +51,13 @@ const world = (Mod, d, W, deliver = () => true) => {
 const MUT = mutantCopies('ar-record', REPO);
 const ARSRC = fs.readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 主开发 r8228 (THE TIER RULE: ten seconds alone): the red-control RUNS of the real-writer stall scenes — M's three copies (F1's two
+// guards removed; laneHeld's question removed; the tick's refusal never ended), M4's (the in-flight job not marked held), O's («written»
+// alone read as landed) and TC's (the lane's mark asked before the tick's bound) — run in the HEAVY TWIN, scripts/test-auto-resume-record-
+// stalls.mjs (this file with VS_AR_RECORD_STALLS=1: every leg, those six with them). The fast row runs every law's own leg and every
+// other red; a unit that touches the auto-resume record is handed the twin as its own heavy read (its ci.mjs row's reads)
+const STALLS = process.env.VS_AR_RECORD_STALLS === '1';
+if (!STALLS) console.log('(the red-control runs of the stall scenes M, M2, M4, O and TC run in the heavy twin test-auto-resume-record-stalls — r8228)');
 // r7512: THE REAL WRITE UNDER A PLACED CLOCK WAITS FOR ITS OWN END (the writer's exit form, deadline: Infinity) — never the real writer's
 // own wall-clock bound (a third of the grace, 200 ms in the legs of graceMs 600): only the leg's PLACED clock judges such a landing (T, TA, TB, M2, M4)
 const ownEnd = (o = {}) => ({ ...o, budgetMs: undefined, deadline: Infinity });
@@ -230,17 +237,21 @@ console.log('M. F1 (主开发 r4551): at most ONE bounded wait a tick');
   ok(m.t1.n === 0 && m.t1.flushes === 1 && m.t1.sent === 0 && m.t1.auth === 3 && m.t1.onceEach, 'M1 three due arms and a stalled writer: ONE bounded wait in the tick (one flush asked), nothing delivered, each spend hold given back once', m);
   ok(m.t2.n === 0 && m.t2.flushes === 0, 'N1 the next tick while the writer still reports that lane held: refused at once — no flush asked, no wait', m.t2);
   ok(m.n3 === 3 && m.f3 === 3 && m.sent === 3 && m.once, 'M2 the writer free again (r8102: on the leg\'s clock, each landing waiting for its own end): the next tick continues all three, each once — three landings asked', m);
-  // r8152 (1): M2's RED — the tick's refusal never ended (its per-tick reset removed): the writer free again, the next tick still refuses
-  const m2x = await stallRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    landingRefused = false;   // F1: each tick may wait once on a landing\n", '   ' + MARK('M2') + '\n', 'the tick\'s refusal never ended'), 'refusal-never-ends'));
-  redIf((m2x.plants3.M2 || 0) >= 3 && m2x.t1.held > 0, `the copy's site of the removed per-tick reset read ${m2x.plants3.M2 || 0} time(s) over the three ticks, the placed stall applied ${m2x.t1.held} time(s)`, m2x.n3 === 0 && m2x.sent === 0, 'RED CONTROL (the tick\'s refusal never ended — its per-tick reset removed): the writer free again, the next tick still refuses every due arm — nothing continued', m2x);
+  if (STALLS) {   // r8228: M2's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
+    // r8152 (1): M2's RED — the tick's refusal never ended (its per-tick reset removed): the writer free again, the next tick still refuses
+    const m2x = await stallRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    landingRefused = false;   // F1: each tick may wait once on a landing\n", '   ' + MARK('M2') + '\n', 'the tick\'s refusal never ended'), 'refusal-never-ends'));
+    redIf((m2x.plants3.M2 || 0) >= 3 && m2x.t1.held > 0, `the copy's site of the removed per-tick reset read ${m2x.plants3.M2 || 0} time(s) over the three ticks, the placed stall applied ${m2x.t1.held} time(s)`, m2x.n3 === 0 && m2x.sent === 0, 'RED CONTROL (the tick\'s refusal never ended — its per-tick reset removed): the writer free again, the next tick still refuses every due arm — nothing continued', m2x);
+  }
   ok(m.t2.said === 1, 'N3 the stall is said ONCE in the journal — by the landing that waited; the tick\'s other refusals and the next tick\'s (the lane still held) waited on nothing and say nothing again (r5209)', m.t2);
   ok(m.readsOnly === true, 'N2 laneHeld only READS: asked a hundred times while the lane is held, the writer\'s state is the same as before (no store, no lane, no wait changed)', m.readsOnly);
-  const both = anchored(anchored(anchored(anchored(ARSRC, "    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }", '', 'no tick bound (r6130: a third guard; the release had none)'), '...(budget != null ? { budgetMs: budget } : {})', '', 'the flush without the budget'), '    if (landingRefused) return false;\n', '   ' + MARK('M') + '\n', 'no per-tick refusal'), "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait\n", '', 'no lane question');
-  const mx = await stallRun(MUT.load('src/server/auto-resume.js', both, 'f1-off'));
-  redIf((mx.t1.plants.M || 0) >= 3 && mx.t1.held > 0, `the copy's site of the removed per-tick refusal read ${mx.t1.plants.M || 0} time(s) in the tick, the placed stall applied ${mx.t1.held} time(s)`, mx.t1.flushes === 3, 'RED CONTROL (F1\'s two guards removed): the tick waits once a due arm — three waits in a row — red', mx.t1);
-  const lq = anchored(ARSRC, "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait\n", '   ' + MARK('N') + '\n', 'no lane question');
-  const nx = await stallRun(MUT.load('src/server/auto-resume.js', lq, 'lane-question-off'));
-  redIf((nx.t2.plants.N || 0) - (nx.t1.plants.N || 0) > 0 && nx.t1.held > 0, `the copy's site of the removed lane question read ${(nx.t2.plants.N || 0) - (nx.t1.plants.N || 0)} time(s) in the next tick, the placed stall applied ${nx.t1.held} time(s)`, nx.t2.flushes === 1, 'RED CONTROL (laneHeld\'s question removed): the next tick waits its bound again on the same stalled job — red', nx.t2);
+  if (STALLS) {   // r8228: M's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
+    const both = anchored(anchored(anchored(anchored(ARSRC, "    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }", '', 'no tick bound (r6130: a third guard; the release had none)'), '...(budget != null ? { budgetMs: budget } : {})', '', 'the flush without the budget'), '    if (landingRefused) return false;\n', '   ' + MARK('M') + '\n', 'no per-tick refusal'), "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait\n", '', 'no lane question');
+    const mx = await stallRun(MUT.load('src/server/auto-resume.js', both, 'f1-off'));
+    redIf((mx.t1.plants.M || 0) >= 3 && mx.t1.held > 0, `the copy's site of the removed per-tick refusal read ${mx.t1.plants.M || 0} time(s) in the tick, the placed stall applied ${mx.t1.held} time(s)`, mx.t1.flushes === 3, 'RED CONTROL (F1\'s two guards removed): the tick waits once a due arm — three waits in a row — red', mx.t1);
+    const lq = anchored(ARSRC, "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait\n", '   ' + MARK('N') + '\n', 'no lane question');
+    const nx = await stallRun(MUT.load('src/server/auto-resume.js', lq, 'lane-question-off'));
+    redIf((nx.t2.plants.N || 0) - (nx.t1.plants.N || 0) > 0 && nx.t1.held > 0, `the copy's site of the removed lane question read ${(nx.t2.plants.N || 0) - (nx.t1.plants.N || 0)} time(s) in the next tick, the placed stall applied ${nx.t1.held} time(s)`, nx.t2.flushes === 1, 'RED CONTROL (laneHeld\'s question removed): the next tick waits its bound again on the same stalled job — red', nx.t2);
+  }
 }
 
 console.log('M3. the per-tick refusal ends at the next tick\'s start — a fact of the tick, never a clock of its own');
@@ -324,28 +335,30 @@ console.log('M4. r4812 M1: the stalled job is the FILE\'s OWN write, already in 
   };
   const m4 = await inflightRun(AR);
   ok(m4.n1 === 0 && m4.f1 === 1 && m4.n2 === 0 && m4.f2 === 0 && m4.n3 === 1 && m4.sent === 'q1', 'M4 the file\'s own write in flight when the tick comes: ONE wait, then every later landing is refused at once until THAT job settles (no flush asked); settled, the next tick (r8102: on the leg\'s clock) continues it once', m4);
-  const SWSRC = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8');
-  const SWx = MUT.write('src/store-writer.js', anchored(SWSRC, '{ held.add(l); l.heldBy = l.inflight; const s0 = stores.get(busy.name);', '{ held.add(l);' + MARK('M4') + ' const s0 = stores.get(busy.name);', 'in-flight job not marked'), 'inflight-unmarked');   // stale-pins: kept (the red copy plants the pre-cure form on purpose)
-  const SWm = require(SWx);
-  const redRun = async () => {   // the same scene over a writer made from the copy (the tip before this cure)
-    plantWindow(); const d = dirOf('m4x'), W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 1500, graceMs: 600 }); lives.push(W);
-    let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
-    const sessions = new Map([['q1', sess()], ['q2', sess()]]);
-    const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W }));
-    const resets = Date.now() + 60000;
-    hush(() => ar.armIfEnabled('q1', sessions.get('q1'), resets, '5h limit'));
-    f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
-    SAND.hold('auto-resume.json', 700);
-    hush(() => ar.armIfEnabled('q2', sessions.get('q2'), Date.now() + 3600e3, '5h limit')); W.durable(fileOf(d)).catch(() => { });
-    await waitFor(() => W.stats().some((x) => x.file === fileOf(d) && x.inflight), 5000, 'the file\'s own write to be in flight (red)');
-    hush(() => ar.tick(resets + AR.GRACE_MS + 1)); const f1 = flushes;
-    hush(() => ar.tick(resets + AR.GRACE_MS + 2)); const f2 = flushes - f1;
-    SAND.unhold('auto-resume.json');
-    await waitFor(() => !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalled write to settle (red)');
-    return { f1, f2, read: plantRead('M4'), held: applied('hold') };
-  };
-  const m4x = await redRun();
-  redIf(m4x.read > 0 && m4x.held > 0, `the writer copy's unmarked give-up read ${m4x.read} time(s), the placed hold applied ${m4x.held} time(s)`, m4x.f2 === 1, 'RED CONTROL (the in-flight job given up on not marked held — this unit\'s tip): the next tick waits its bound again — red', m4x);
+  if (STALLS) {   // r8228: M4's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
+    const SWSRC = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8');
+    const SWx = MUT.write('src/store-writer.js', anchored(SWSRC, '{ held.add(l); l.heldBy = l.inflight; const s0 = stores.get(busy.name);', '{ held.add(l);' + MARK('M4') + ' const s0 = stores.get(busy.name);', 'in-flight job not marked'), 'inflight-unmarked');   // stale-pins: kept (the red copy plants the pre-cure form on purpose)
+    const SWm = require(SWx);
+    const redRun = async () => {   // the same scene over a writer made from the copy (the tip before this cure)
+      plantWindow(); const d = dirOf('m4x'), W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 1500, graceMs: 600 }); lives.push(W);
+      let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
+      const sessions = new Map([['q1', sess()], ['q2', sess()]]);
+      const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W }));
+      const resets = Date.now() + 60000;
+      hush(() => ar.armIfEnabled('q1', sessions.get('q1'), resets, '5h limit'));
+      f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
+      SAND.hold('auto-resume.json', 700);
+      hush(() => ar.armIfEnabled('q2', sessions.get('q2'), Date.now() + 3600e3, '5h limit')); W.durable(fileOf(d)).catch(() => { });
+      await waitFor(() => W.stats().some((x) => x.file === fileOf(d) && x.inflight), 5000, 'the file\'s own write to be in flight (red)');
+      hush(() => ar.tick(resets + AR.GRACE_MS + 1)); const f1 = flushes;
+      hush(() => ar.tick(resets + AR.GRACE_MS + 2)); const f2 = flushes - f1;
+      SAND.unhold('auto-resume.json');
+      await waitFor(() => !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalled write to settle (red)');
+      return { f1, f2, read: plantRead('M4'), held: applied('hold') };
+    };
+    const m4x = await redRun();
+    redIf(m4x.read > 0 && m4x.held > 0, `the writer copy's unmarked give-up read ${m4x.read} time(s), the placed hold applied ${m4x.held} time(s)`, m4x.f2 === 1, 'RED CONTROL (the in-flight job given up on not marked held — this unit\'s tip): the next tick waits its bound again — red', m4x);
+  }
 }
 
 console.log('M6. r6087 PLACED AT WILL: a setup write that outlasts its bound leaves the lane held — the tick then waits on nothing');
@@ -476,9 +489,11 @@ console.log('O. r5209: LANDED is WRITTEN and NOT LEFT — an older job of the fi
   const o = await olderRun(AR);
   redIf(o.formed, `the scene: the older job parked behind the busy lane (${o.parked}); the leg's clock past the bound at the current version's write (${o.jumped}, the thread's holds applied ${o.holds}); the real writer answered written ${JSON.stringify(o.written)}, left ${JSON.stringify(o.left)}`,
     o.n === 0 && o.sent === 0 && o.auth === 1 && o.releasedOnce, 'O1 an older job of the file written and the CURRENT version left: NOT landed — nothing sent, the spend hold given back once', o);
-  const ox = await olderRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write') && !(r.left || []).some((x) => x && x.file === file);", "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write');" + MARK('O'), 'left unchecked'), 'left-unchecked'));   // stale-pins: kept (the red copy plants the lined tip's form on purpose)
-  redIf(ox.formed && ox.read > 0, `the copy's «written» alone read ${ox.read} time(s); the scene formed: written ${JSON.stringify(ox.written)}, left ${JSON.stringify(ox.left)}`,
-    ox.sent === 1, 'RED CONTROL (the lined tip d88407e80: «written» alone read as landed): the continue goes out while the current record is left unwritten — red', ox);
+  if (STALLS) {   // r8228: O's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
+    const ox = await olderRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write') && !(r.left || []).some((x) => x && x.file === file);", "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write');" + MARK('O'), 'left unchecked'), 'left-unchecked'));   // stale-pins: kept (the red copy plants the lined tip's form on purpose)
+    redIf(ox.formed && ox.read > 0, `the copy's «written» alone read ${ox.read} time(s); the scene formed: written ${JSON.stringify(ox.written)}, left ${JSON.stringify(ox.left)}`,
+      ox.sent === 1, 'RED CONTROL (the lined tip d88407e80: «written» alone read as landed): the continue goes out while the current record is left unwritten — red', ox);
+  }
   // r4784 on every push (a source pin; the heavy loop suite judges the line itself): the continue's journal line names no account
   ok(ARSRC.includes("${moved ? ' (landed on another account)' : ''} — continued immediately") && !/landed on \$\{/.test(ARSRC), 'O2 the continue\'s journal line names no account — «(landed on another account)», never a name (r4784)');
 }
@@ -618,9 +633,11 @@ console.log('T. r6130 (主开发): ONE TICK HOLDS THE LOOP FOR STORAGE AT MOST O
   const tc = await cutRun(AR);
   ok(tc.cutHeld === true && tc.holds >= 2, 'TC r6279 (the witness): the tick\'s second landing, given only the 40 ms left, gave up with its write in flight — the writer\'s own lane mark is really set', tc);
   ok(tc.afterTick.join() === 't1' && tc.fired === true && tc.bulkSent.length === 2 && tc.failed.length === 0, 'TC r6279: a lane held by a tick\'s cut landing refuses the tick\'s own third landing by the tick\'s word and nothing else — a pool\'s fire is delivered and a bulk resume delivers every row, each waiting its own bound (no shared flag)', tc);
-  const TCSRC = anchored(ARSRC, "    const W = writer();\n    const wNow = ", "    const W = writer();\n    if (typeof W.laneHeld === 'function' && W.laneHeld(file)) {" + MARK('TC') + " landingRefused = true; refusedWhy = 'lane-held'; return false; }\n    const wNow = ", 'the tip\'s order: the lane\'s mark asked before the tick\'s bound');   // stale-pins: kept (the red control plants the tip's order on purpose)
-  const tcx = await cutRun(MUT.load('src/server/auto-resume.js', TCSRC, 'lane-first'));
-  redIf(plantRead('TC') > 0 && tcx.cutHeld === true, `the copy's lane question refused ${plantRead('TC')} landing(s) on the cut write's mark (the mark really set: ${tcx.cutHeld})`, !(tcx.fired === true && tcx.bulkSent.length === 2), 'RED CONTROL (the tip b1efb2c31: the lane\'s mark asked before the tick\'s bound): the cut landing\'s mark sets the shared flag — the pool\'s fire or the bulk resume is refused after it', tcx);
+  if (STALLS) {   // r8228: TC's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
+    const TCSRC = anchored(ARSRC, "    const W = writer();\n    const wNow = ", "    const W = writer();\n    if (typeof W.laneHeld === 'function' && W.laneHeld(file)) {" + MARK('TC') + " landingRefused = true; refusedWhy = 'lane-held'; return false; }\n    const wNow = ", 'the tip\'s order: the lane\'s mark asked before the tick\'s bound');   // stale-pins: kept (the red control plants the tip's order on purpose)
+    const tcx = await cutRun(MUT.load('src/server/auto-resume.js', TCSRC, 'lane-first'));
+    redIf(plantRead('TC') > 0 && tcx.cutHeld === true, `the copy's lane question refused ${plantRead('TC')} landing(s) on the cut write's mark (the mark really set: ${tcx.cutHeld})`, !(tcx.fired === true && tcx.bulkSent.length === 2), 'RED CONTROL (the tip b1efb2c31: the lane\'s mark asked before the tick\'s bound): the cut landing\'s mark sets the shared flag — the pool\'s fire or the bulk resume is refused after it', tcx);
+  }
 }
 
 report();
