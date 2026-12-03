@@ -3731,6 +3731,8 @@ export default {
   "The API refused {model} — the lock still asks for it; unlock or pick another": "API 拒绝了 {model}——锁仍在要求它；请解锁或选择其他模型",
   "No transcript found for this agent.": "未找到该 agent 的转录。",
   "This agent’s log could not be read here: {why}": "这里无法读取该 agent 的日志：{why}",
+  "Only the newest part of this agent’s log is shown ({shown} MB of {total} MB) — the rest is too large to show here.": "只显示了该 agent 日志最新的一部分（{total} MB 中的 {shown} MB）——其余部分太大，无法在这里显示。",   // B-12e0 (主开发 r7937): the sub-agent viewer's read answered in part
+  "Records of this agent’s log not shown, each too large to show here: {n} ({mb} MB).": "该 agent 日志中有记录未显示，每条都太大，无法在这里显示：{n} 条（{mb} MB）。",   // B-12e0: lines longer than the reader takes in one step
   "its conversation id is not one the CLI gives (a UUID)": "它的对话 ID 不是 CLI 给出的形式（UUID）",
   "its agent id is not one the CLI gives (letters, digits, _ and -)": "它的 agent ID 不是 CLI 给出的形式（字母、数字、_ 和 -）",
   "no conversation was named for this agent": "没有为这个 agent 指明对话",

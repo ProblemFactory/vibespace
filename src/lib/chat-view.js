@@ -83,6 +83,17 @@ const SUBAGENT_REFUSED = {
   'meta-late': (v) => t('its meta file ({file}) did not answer within {s} s', { file: String(v.file || ''), s: String(v.s ?? '') }),
 };
 
+// B-12e0 (主开发 r7937): a sub-agent transcript the hub could not hold whole is shown IN PART — its newest part — and SAID here (the hub's
+// `loadPart`, src/server/subagent-transcript.js partSaid): never an empty viewer, never «no messages»; and the records never shown because
+// each alone is longer than the reader takes in one step
+function subagentPartWords(p) {
+  if (!p || typeof p !== 'object') return '';
+  const words = [];
+  if (p.why) words.push(t('Only the newest part of this agent’s log is shown ({shown} MB of {total} MB) — the rest is too large to show here.', { shown: String(p.shownMb ?? ''), total: String(p.totalMb ?? '') }));
+  if (p.skipped && Number(p.skipped.n) > 0) words.push(t('Records of this agent’s log not shown, each too large to show here: {n} ({mb} MB).', { n: String(p.skipped.n), mb: String(p.skipped.mb ?? '') }));
+  return words.join(' ');
+}
+
 // Agent-memory paths: the claude init frame's own `memory_paths` when the
 // session declared them, the per-backend BACKEND_META regexes otherwise
 // (agent-meta.js owns both halves — see isAgentMemoryPath). The PATH
@@ -313,6 +324,14 @@ function earlierNotShownText(ens) {
   return n > 0
     ? t("The first {n} records of this helper's log are not shown — open it again after it finishes.", { n: ens.partial ? `${n}+` : n })
     : t("Earlier records of this helper's log are not shown — open it again after it finishes.");
+}
+
+// B-12e0 (主开发 r8917, the train's law of record 2993): the log's ONE head line — what this view does not show of its log, said in the one
+// place the view says it: the hub's `earlierNotShown` (a helper's earlier records it could not read) and its `loadPart` (only the newest part
+// of a log too large to show here, subagentPartWords). The hub sends the two apart (the helper watch keeps them as a pair: one or the other),
+// so the line says one fact whole; never a second line, never a record row. '' when the view shows the whole log (the line is removed)
+function headLineText(msg) {
+  return [earlierNotShownText(msg && msg.earlierNotShown), subagentPartWords(msg && msg.loadPart)].filter(Boolean).join(' ');
 }
 
 class ChatView {
@@ -1136,9 +1155,10 @@ class ChatView {
           this._onOp(msg);
         } else if (msg.type === 'attached' && msg.sessionId === sessionId) {
           // H3 (the helper watch, 主开发 r7174): a READ-ONLY view (a helper's viewer) registers THIS handler, not the live one below —
-          // its log's HEAD LINE is drawn here from every attach answer (the hub's earlierNotShown; '' removes it), or a viewer never
-          // shows it (found by its pictures: test-helper-watch-chrome read the field on the page's socket and no head line drawn)
-          this.setHeadNote(earlierNotShownText(msg.earlierNotShown));
+          // its log's HEAD LINE is drawn here from every attach answer (the hub's earlierNotShown or loadPart, headLineText; '' removes
+          // it), or a viewer never shows it (found by its pictures: test-helper-watch-chrome read the field on the page's socket and no
+          // head line drawn)
+          this.setHeadNote(headLineText(msg));
         } else if (msg.type === 'browser-trace-appended') {
           this._browserTrace?.onAppended(msg); // a stopped conversation reviewed while its resume acts: the key matches
         } else if (msg.type === 'browser-trace-status') {
@@ -1490,9 +1510,9 @@ class ChatView {
         // attach, reattach) — _reattach compares against it to detect a
         // server restart (ID-space reset).
         this._lastAttachedAt = Date.now(); // clears the _reattach no-reply fallback
-        // H3 (主开发 r7174): the log's HEAD LINE from every attach of this view — set when the hub says the earlier part is not shown,
-        // cleared when an attach answers the whole log (a later open read the disk)
-        this.setHeadNote(earlierNotShownText(msg.earlierNotShown));
+        // H3 (主开发 r7174): the log's HEAD LINE from every attach of this view — set when the hub says the earlier part is not shown or
+        // answers only the newest part (B-12e0, headLineText), cleared when an attach answers the whole log (a later open read the disk)
+        this.setHeadNote(headLineText(msg));
         this._channelTouches?.onAttached(); // §26: the witness's ring is the server's (it survived a restart) — read it again
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
@@ -7204,8 +7224,9 @@ class ChatView {
         // from the view's own attached handler — every road draws it, above every record); nothing is appended here
         if (msg.messages?.length) {
           view.loadHistory(msg.messages, msg.totalCount, msg.isStreaming);
-        } else if (msg.earlierNotShown) {
-          // the head line says it (an empty kept part of a log whose earlier part is not shown is not «nothing found»)
+        } else if (headLineText(msg)) {
+          // the head line says it (an empty kept part of a log whose earlier part is not shown is not «nothing found»; B-12e0: nor the
+          // newest part of a log too large to show here whose records draw no card — never «no transcript»)
         } else {
           // An empty 'attached' is the server's "found nothing" — a live agent
           // whose buffer is gone, or a remote fetch that failed and degraded to

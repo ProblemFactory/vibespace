@@ -47,6 +47,58 @@ let _mergedSnap = null;
 function _dropMergedSnapLater(snap) { clearTimeout(snap.timer); snap.timer = setTimeout(() => { if (_mergedSnap === snap) _mergedSnap = null; }, 30000); if (snap.timer.unref) snap.timer.unref(); }
 function _dropPageSnapLater(snap) { clearTimeout(snap.timer); snap.timer = setTimeout(() => { if (_pageSnaps.get(snap.slot) === snap) _pageSnaps.delete(snap.slot); }, 30000); if (snap.timer.unref) snap.timer.unref(); }
 
+// B-12e0 (主开发 r7937): THE VIEWER's WHOLE READ IN BYTE PAGES. The sub-agent viewer's read (`whole`) was ONE string of the file: a
+// transcript of about 385 MiB or more with ONE character past U+00FF decodes two-byte as a whole, past the history lane's hard heap cap
+// in that one step — and that cap ends the WHOLE PROCESS (SIGABRT, «Reached heap limit»), never the worker (the probe's table, 2.369.430).
+// THE LAW: NO STEP OF THE VIEWER's READ HOLDS MORE THAN A PAGE OF TEXT. The file is read from its END backward, a page at a time; each page
+// begins at its first line start (the bytes before it are the next page's), decoded and parsed ALONE — so whatever ends the read early
+// holds the NEWEST part. A LINE LONGER THAN A PAGE is its own case: its start is found by its raw bytes (never decoded on the way), and it
+// is read ALONE as one step when it is at most WHOLE_LONG — the history lane's own bounded tail, what that worker already holds in one
+// step — else it is never decoded: counted and said (`skipped`, the viewer says it). Between pages the file must be the same one (dev,
+// ino) and not shorter, and every read by position must come back whole (主开发 r7299 (1)): else the snapshot is gone (asked once more).
+const WHOLE_PAGE = 4 * 1048576, WHOLE_LONG = 32 * 1048576;
+function _readAt(fd, buf, len, pos) { let got = 0; while (got < len) { const n = require('fs').readSync(fd, buf, got, len - got, pos + got); if (!(n > 0)) break; got += n; } return got; }
+/** the snapshot of one whole read: the file's identity and size at its first page (the read is of that instant; an append is not read) */
+function wholeOpen(fp) {
+  const fs = require('fs'), real = _codex().plainJsonlPath(fp), fd = fs.openSync(real, 'r');
+  try { const st = fs.fstatSync(fd); return { real, size: st.size, dev: st.dev, ino: st.ino, hi: st.size }; } finally { fs.closeSync(fd); }
+}
+/** ONE page of a whole read, newest first: the complete lines in [the page's first line start, hi), or the long line ending at hi —
+ *  → { records, skipped } and `W.hi` moved to where the next (older) page ends; null = the file is not the snapshot's (gone) */
+function wholePage(W, payload, dropSub) {
+  const fs = require('fs');
+  const page = payload.wholePage > 0 ? Math.floor(payload.wholePage) : WHOLE_PAGE, long = payload.wholeLong > 0 ? Math.floor(payload.wholeLong) : WHOLE_LONG;   // tests hand them small (codex.js _setWholePagesForTest)
+  const fd = fs.openSync(W.real, 'r');
+  try {
+    const st = fs.fstatSync(fd);
+    if (st.dev !== W.dev || st.ino !== W.ino || st.size < W.size) return null;
+    const hi = W.hi, lo = Math.max(0, hi - page), from = lo > 0 ? lo - 1 : 0;   // one byte before the page: is `lo` itself a line start?
+    const buf = Buffer.allocUnsafe(hi - from);
+    if (_readAt(fd, buf, buf.length, from) !== buf.length) return null;
+    let first = 0;   // the page's first line start (an index into buf)
+    if (lo > 0) { const nl = buf.indexOf(10); first = nl < 0 ? buf.length : nl + 1; }
+    const records = [];
+    const take = (text) => { for (const line of text.split('\n')) { const m = parseTailLine(line, dropSub); if (m !== undefined) records.push(m); } };
+    if (first < buf.length) { take(buf.toString('utf-8', first)); W.hi = from + first; return { records, skipped: null }; }
+    // THE LONG LINE: no line starts inside this page — the line that ends at `hi` began before it. Its start, by the raw bytes of the
+    // pages before (one page of bytes held at a time, nothing decoded)
+    let start = 0;
+    for (let pos = from; pos > 0;) {
+      const a = Math.max(0, pos - page), n = pos - a;
+      if (_readAt(fd, buf, n, a) !== n) return null;
+      const k = buf.lastIndexOf(10, n - 1);
+      if (k >= 0) { start = a + k + 1; break; }
+      pos = a;
+    }
+    W.hi = start;
+    if (hi - start > long) return { records, skipped: { n: 1, bytes: hi - start } };   // never decoded: said
+    const one = Buffer.allocUnsafe(hi - start);
+    if (_readAt(fd, one, one.length, start) !== one.length) return null;
+    take(one.toString('utf-8'));
+    return { records, skipped: null };
+  } finally { fs.closeSync(fd); }
+}
+
 /** one line of a bounded tail → its record, or undefined (blank, unparsable, or a subagent's record when `dropSub`) — boundedParsed's
  *  rule, shared by its pages (JSON.parse never answers undefined; a line `null` is a record unless `dropSub`, as it always was) */
 function parseTailLine(line, dropSub) {
@@ -93,13 +145,25 @@ function runOp(op, payload = {}) {
           const t = _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent });
           snap = { token, fp: payload.fp, slot, entry: t.entry, mode: t.mode, bytes: t.bytes, lines: null, timer: null };
         } else {
-          const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, whole: !!payload.whole });   // `whole`: the sub-agent viewer's read, the file entire
-          snap = { token, fp: payload.fp, slot, lines: content.split('\n'), timer: null };
+          if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };   // B-12e0: the sub-agent viewer's read, the file entire, in byte pages (below)
+          else {
+            const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false });
+            snap = { token, fp: payload.fp, slot, lines: content.split('\n'), timer: null };
+          }
         }
         _pageSnaps.set(slot, snap);
-        overCap('after the tail was read');
+        overCap(snap.whole ? 'before its first page' : 'after the tail was read');
       } else if (!snap || snap.token !== payload.token) {
         return { result: { gone: true } };
+      }
+      if (snap.whole) {   // B-12e0: ONE page of the whole read, newest first; `next` counts the bytes read from the END (the reader's own loop)
+        const W = snap.whole, drop = () => { clearTimeout(snap.timer); if (_pageSnaps.get(slot) === snap) _pageSnaps.delete(slot); };
+        if (Number(payload.start) !== W.size - W.hi) { drop(); return { result: { gone: true } }; }   // not this read's next page
+        const got = wholePage(W, payload, !!payload.dropSubagent);
+        if (!got) { drop(); return { result: { gone: true } }; }
+        overCap('after a page');
+        if (W.hi <= 0) drop(); else _dropPageSnapLater(snap);
+        return { result: { token: snap.token, total: W.size, next: W.size - W.hi, records: got.records, ...(got.skipped ? { skipped: got.skipped } : {}) } };
       }
       if (snap.entry) {   // the entry's pages: `count` records or `maxBytes` of their lines' bytes (from the line starts), at least one
         const E = snap.entry, start = Math.max(0, payload.start | 0), count = Math.max(1, payload.count | 0), total = E.messages.length;
@@ -215,7 +279,9 @@ function runOp(op, payload = {}) {
       // filtering here would ship less across the thread boundary — the caller
       // passes dropSubagent to keep the wire payload minimal.
       const { readJsonlBounded } = _codex();
-      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, whole: !!payload.whole });
+      // B-12e0: a WHOLE read is never one string (that road ended the process) — only boundedParsedPage reads it, in byte pages
+      if (payload.whole) throw Object.assign(new Error('a whole transcript is read only in pages (boundedParsedPage), never as one string'), { code: 'whole_in_pages' });
+      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false });
       const records = [];
       const dropSub = !!payload.dropSubagent;
       for (const line of content.split('\n')) { const msg = parseTailLine(line, dropSub); if (msg !== undefined) records.push(msg); }

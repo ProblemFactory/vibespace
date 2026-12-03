@@ -266,7 +266,7 @@ function setup(ctx) {
       if (!got.fp) return res.json({ messages: [], total: 0, meta: {} });
       const mm = createMessageManager('claude', `sub-agent-${agentId}`);
       await mm.convertHistoryAsync(got.records);
-      return res.json({ messages: mm.messages, total: mm.total, meta: got.meta || {} });
+      return res.json({ messages: mm.messages, total: mm.total, meta: got.meta || {}, ...(got.part ? { part: got.part } : {}) });   // B-12e0: the newest part only, said
     } catch (e) {
       return res.status(500).json({ error: `this agent's transcript read failed: ${(e && e.message) || e}` });
     }

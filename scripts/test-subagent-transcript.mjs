@@ -45,6 +45,15 @@
 //      records counted off the loop and told in ONE frame before its first live record (partial past the bound), never re-told; a
 //      re-armed helper keeps ≤ 2000 records; its view reads the earlier part from disk joined by uuid (records kept during that
 //      read fed before the view stands) or SAYS how many it does not show; the page's count and words; each with its red
+//   ⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937): NO STEP OF THE VIEWER's READ HOLDS MORE THAN A PAGE OF TEXT — the file read
+//      from its end a page at a time (the seams: a 4 KiB page, a 16 KiB long line) answers the release's records in file order; a line
+//      longer than a page is read ALONE up to the long bound, a longer one is never decoded and SAID (`loadPart.skipped`); past the
+//      reader's bound (a 64 KiB seam) or the worker's soft heap check after the first page, THE NEWEST PART is answered and said (the
+//      attach's `loadPart`, the route's `part`), never «no messages»; the soft check AT the first page stays the refusal by name; never
+//      a one-shot (the one-shot op refuses a whole read by name); a file replaced between pages is read again whole. Each with its RED:
+//      the release's one-string read (one step holding the whole file), a reader with no bound, a reader that refuses at the soft check
+//      after its first page, a reader whose whole read falls to the one-shot. The 400 MiB «✓» scene itself is the heavy row
+//      test-subagent-whole-heavy (machine 1 only, alone)
 // Run: node scripts/test-subagent-transcript.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -285,8 +294,9 @@ console.log('⑤ THE ROUTE\'S SAME — GET /api/subagent-messages through the he
   ok(ref2.code === 503 && /heap bound/.test(ref2.body.refused || '') && /could not be read here/.test(ref2.body.error || '') && wholeReads() === 0, `a pool that refuses: 503 by name, nothing read on the loop («${String(ref2.body.error || '').slice(0, 80)}»)`);
   // RED: the release's route, planted in a copy of the module
   const SRC = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf-8');
-  const a = SRC.indexOf("      const got = await require('../server/subagent-transcript').agentTranscript("), b = SRC.indexOf("      return res.json({ messages: mm.messages, total: mm.total, meta: got.meta || {} });", a);
-  const NEW_BODY = a >= 0 && b > a ? SRC.slice(a, b + "      return res.json({ messages: mm.messages, total: mm.total, meta: got.meta || {} });".length) : 'THE ROUTE THROUGH THE HELPER';
+  // the body ends at its answer line (B-12e0 added the part's facts to that line: its head is the anchor, the line taken whole)
+  const a = SRC.indexOf("      const got = await require('../server/subagent-transcript').agentTranscript("), b = SRC.indexOf("      return res.json({ messages: mm.messages, total: mm.total, meta: got.meta || {}", a), e = b > a ? SRC.indexOf('\n', b) : -1;
+  const NEW_BODY = a >= 0 && b > a && e > b ? SRC.slice(a, e) : 'THE ROUTE THROUGH THE HELPER';
   const OLD_BODY = `      const fsx = require('fs'); const subDirs = []; if (cwd) subDirs.push(path.join(projectsDir, cwdToProjectDir(String(cwd)), claudeSessionId, 'subagents')); /* stale-pins: kept — the release's route, planted as this leg's RED control */
       try { for (const dir of fsx.readdirSync(projectsDir)) { const sd = path.join(projectsDir, dir, claudeSessionId, 'subagents'); if (!subDirs.includes(sd)) subDirs.push(sd); } } catch {}
       const candidates = []; for (const sd of subDirs) { candidates.push(path.join(sd, \`agent-\${agentId}.jsonl\`)); let wfRuns = []; try { wfRuns = fsx.readdirSync(path.join(sd, 'workflows')); } catch {} for (const wf of wfRuns) candidates.push(path.join(sd, 'workflows', wf, \`agent-\${agentId}.jsonl\`)); }
@@ -1116,12 +1126,140 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
     // sent the field, the viewer drew no head line. RED: the read-only handler without its attached branch (the tip before the find)
     const roHandler = (src) => { const a = src.indexOf('    if (this._readOnly) {'), b = a >= 0 ? src.indexOf('      this.ws.onGlobal(this._handler);', a) : -1; return a >= 0 && b > a ? src.slice(a, b) : ''; };
     const RO_BRANCH = "        } else if (msg.type === 'attached' && msg.sessionId === sessionId) {";
-    const roDraws = (src) => { const h = roHandler(src); return h.includes(RO_BRANCH) && /\} else if \(msg\.type === 'attached' && msg\.sessionId === sessionId\) \{\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);/.test(h); };
-    const roRed = anchored(CV, /        \} else if \(msg\.type === 'attached' && msg\.sessionId === sessionId\) \{\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);\n/, '', 'the read-only view without its head line');
-    ok(/this\._lastAttachedAt = Date\.now\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);/.test(CV) && roDraws(CV) && !roDraws(roRed) && !CV.includes('view._renderers.appendSystem(notShown)'),   // stale-pins: kept — the absence check of the tip's append
+    const roDraws = (src) => { const h = roHandler(src); return h.includes(RO_BRANCH) && /\} else if \(msg\.type === 'attached' && msg\.sessionId === sessionId\) \{\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(headLineText\(msg\)\);/.test(h); };
+    const roRed = anchored(CV, /        \} else if \(msg\.type === 'attached' && msg\.sessionId === sessionId\) \{\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(headLineText\(msg\)\);\n/, '', 'the read-only view without its head line');
+    ok(/this\._lastAttachedAt = Date\.now\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(headLineText\(msg\)\);/.test(CV) && roDraws(CV) && !roDraws(roRed) && !CV.includes('view._renderers.appendSystem(notShown)'),   // stale-pins: kept — the absence check of the tip's append
       'every road draws it: the view\'s OWN attached handler sets the head line from every attach (the first open, a restored window, a re-attach after a restart), the LIVE handler and the READ-ONLY one a helper\'s viewer registers — nothing appends it into the list; RED: a read-only handler without its attached branch');
   }
   T._resetForTest();
+}
+
+console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no step holds more than a page; a transcript it cannot hold is answered in part, said');
+{
+  T._resetForTest();
+  const TW_PATH = path.join(REPO, 'src/transcript-worker.js'), TW = require(TW_PATH), CX_SRC = fs.readFileSync(path.join(REPO, 'src/adapters/codex.js'), 'utf-8');
+  const PAGE = 4096, LONG = 16384;
+  // a transcript of 2000 records of about 240 bytes, one of about 10 KB (longer than a page, under the long bound: read alone) and one of
+  // about 40 KB (past it: never decoded, said)
+  const W1 = 'e12e0000000000a1', fpW = path.join(SUB, `agent-${W1}.jsonl`);
+  const lines = Array.from({ length: 2000 }, (_, i) => J(rec(i, i === 120 ? 250 : i === 200 ? 1000 : 6)));
+  fs.writeFileSync(fpW, lines.join('\n') + '\n'); fs.writeFileSync(fpW.replace('.jsonl', '.meta.json'), J({ agentType: 'general-purpose', description: 'stand-in paged' }));
+  const longest = Buffer.byteLength(lines[200]) + 1, size = fs.statSync(fpW).size;
+  ok(Buffer.byteLength(lines[120]) > PAGE && Buffer.byteLength(lines[120]) < LONG && longest > LONG, `the stand-in: 2000 records (${size} bytes), one of ${Buffer.byteLength(lines[120])} bytes (over the ${PAGE}-byte page, under the ${LONG}-byte long bound) and one of ${longest - 1} (past it)`);
+  const parsed = (ls) => ls.map((l) => JSON.parse(l));
+  const read = async (C, fp, extra = {}) => { let part = null, why = null; const recs = await C.readJsonlBoundedParsedPagedAsync(fp, { tailOnly: false, whole: true, slot: 'subagent', note: false, onFail: (w) => { why = w; }, onPart: (x) => { part = x; }, ...extra }); return { recs, part, why }; };
+  CX._setWholePagesForTest({ page: PAGE, long: LONG });
+  try {
+    // (1) the reader, the REAL pool's workers: every record but the one past the long bound, in file order; the skipped one said
+    const s0 = CX.pagedReadStats(), a = await read(CX, fpW), s1 = CX.pagedReadStats();
+    const want = parsed(lines.filter((_, i) => i !== 200));
+    ok(Array.isArray(a.recs) && J(a.recs) === J(want) && s1.pages - s0.pages >= Math.floor((size - longest - Buffer.byteLength(lines[120])) / PAGE) && s1.oneShot === s0.oneShot,
+      `the whole read answers the release's records in file order but the one past the long bound (${(a.recs || []).length} of 2000) in ${s1.pages - s0.pages} pages of ${PAGE} bytes, no one-shot`);
+    ok(!!a.part && a.part.why === null && a.part.skipped && a.part.skipped.n === 1 && a.part.skipped.bytes === longest && a.part.totalBytes === size,
+      `the record past the long bound is never decoded and SAID: ${J(a.part)} (its ${longest} bytes)`);
+    // (2) THE LAW, counted: the largest text one step decoded (the worker's op run in place here, every decode of a buffer and every whole-file read seen)
+    const decodes = [];
+    const realToString = Buffer.prototype.toString, realRFS = fs.readFileSync;
+    const watch = (W) => async (fp) => {
+      decodes.length = 0;
+      Buffer.prototype.toString = function (enc, ...r) { const out = realToString.call(this, enc, ...r); if (typeof out === 'string' && out.length > 512) decodes.push(out.length); return out; };
+      fs.readFileSync = function (f, ...r) { const out = realRFS.call(this, f, ...r); if (typeof out === 'string' && String(f).endsWith('.jsonl')) decodes.push(out.length); return out; };
+      const got = []; let token = null, start = 0, total = Infinity;
+      try {
+        for (let k = 0; k < 10000 && start < total; k++) {
+          const r = W.runOp('boundedParsedPage', { fp, whole: true, tailOnly: false, start, count: 8192, maxBytes: 4 * 1048576, slot: 'subagent', wholePage: PAGE, wholeLong: LONG, ...(token ? { token } : {}) }).result;
+          if (!r || r.gone) break;
+          token = r.token; total = r.total; got.push(r.records); start = r.next > start ? r.next : Infinity;
+        }
+      } finally { Buffer.prototype.toString = realToString; fs.readFileSync = realRFS; }
+      return { max: decodes.length ? Math.max(...decodes) : 0, over: decodes.filter((n) => n > PAGE).length, n: got.flat().length };
+    };
+    const inPlace = await watch(TW)(fpW);
+    ok(inPlace.max <= LONG && inPlace.over === 1 && inPlace.max >= Buffer.byteLength(lines[120]),
+      `no step decodes more than a page — but the one long line read alone (the largest text one step held: ${inPlace.max} characters; ${inPlace.over} step over the ${PAGE}-byte page, the long line's own); the file is ${size} bytes`);
+    const TWrel = MUT.load('src/transcript-worker.js', anchored(fs.readFileSync(TW_PATH, 'utf-8'), '          if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };', "          if (payload.whole) snap = { token, fp: payload.fp, slot, lines: require('fs').readFileSync(payload.fp, 'utf-8').split('\\n'), timer: null };", 'the release one-string read'), 'one-string');
+    const rel = await watch(TWrel)(fpW);
+    ok(rel.max >= size - 1 && rel.n >= 1999, `RED CONTROL: the release's whole read holds the WHOLE file in one step (${rel.max} characters of ${size} bytes) — the leg above would be RED`);
+    // (3) the doors: the attach and the route say the record not shown; the cards are the release's for every other record
+    const fpRef = path.join(HOME, 'paged-ref.jsonl'); fs.writeFileSync(fpRef, lines.filter((_, i) => i !== 200).join('\n') + '\n');
+    const refA = await releaseCards(fpRef), refR = await releaseCards(fpRef, { attach: false, id: `sub-agent-${W1}` });
+    const H = hub(require(WSH_PATH)), at = await attachOf(H, W1), rr = await ASK(ROUTE, { claudeSessionId: SID, cwd: CWD, agentId: W1 });
+    ok(!!at.frame && J(at.frame.messages) === J(refA.messages) && at.frame.loadPart && at.frame.loadPart.why === null && J(at.frame.loadPart.skipped) === J({ n: 1, mb: 1 }) && !at.frame.loadRefused,
+      `the attach answers the release's cards of every other record and says the one not shown (${J(at.frame && at.frame.loadPart)})`);
+    ok(rr.code === 200 && J(rr.body.messages) === J(refR.messages) && rr.body.part && J(rr.body.part.skipped) === J({ n: 1, mb: 1 }), `the route the same (${rr.code}, ${J(rr.body.part)})`);
+    // (4) THE READER's BOUND (a 64 KiB seam): the NEWEST part answered and said — on the reader, the attach and the route
+    CX._setWholePagesForTest({ page: PAGE, long: LONG, max: 65536 });
+    T._resetForTest();
+    const b = await read(CX, fpW), K = (b.recs || []).length;
+    ok(K > 100 && K < 2000 && J(b.recs) === J(parsed(lines.slice(2000 - K))) && b.part && b.part.why === 'too-large' && b.part.shownBytes >= 65536 && b.part.shownBytes < size && b.part.totalBytes === size && !b.part.skipped,
+      `past the reader's bound the NEWEST ${K} records are answered, in file order, and said: ${J(b.part)}`);
+    const fpNew = path.join(HOME, 'paged-newest.jsonl'); fs.writeFileSync(fpNew, lines.slice(2000 - K).join('\n') + '\n');
+    const refN = await releaseCards(fpNew);
+    T._resetForTest();
+    const atB = await attachOf(H, W1), rrB = await ASK(ROUTE, { claudeSessionId: SID, cwd: CWD, agentId: W1 });
+    ok(!!atB.frame && atB.frame.messages.length > 0 && J(atB.frame.messages) === J(refN.messages) && atB.frame.loadPart && atB.frame.loadPart.why === 'too-large' && atB.frame.loadPart.totalMb >= atB.frame.loadPart.shownMb
+      && rrB.code === 200 && rrB.body.part && rrB.body.part.why === 'too-large' && rrB.body.messages.length > 0,
+      `the attach shows the newest part's cards and says the rest is too large (${J(atB.frame && atB.frame.loadPart)}); the route the same (${J(rrB.body.part)})`);
+    const MCnb = MUT.load('src/adapters/codex.js', anchored(CX_SRC, "        if (covered >= max) { ended = 'too-large'; break; }\n", '', 'the reader with no bound'), 'no-bound');
+    MCnb._setTranscriptPoolForTest(CX.transcriptPool()); MCnb._setWholePagesForTest({ page: PAGE, long: LONG, max: 65536 });
+    const nb = await read(MCnb, fpW);
+    ok(Array.isArray(nb.recs) && nb.recs.length === 1999 && (!nb.part || nb.part.why !== 'too-large'), `RED CONTROL: a reader with no bound hands the loop all ${(nb.recs || []).length} records, nothing said of a part — the leg above would be RED`);
+    // (5) THE WORKER's SOFT CHECK after the first page (placed: the third page refused by name, heap_bound): the newest part, said; AT the first page: the refusal by name
+    CX._setWholePagesForTest({ page: PAGE, long: LONG });
+    const real = CX.transcriptPool();
+    const placed = (at3, C = CX) => { let n = 0; const calls = []; C._setTranscriptPoolForTest({ inPlace: false, call: (op, pl, o) => { calls.push(op); if (op === 'boundedParsedPage' && pl.whole && ++n === at3) return Promise.reject(Object.assign(new Error("this history needs more memory than the history worker's 768 MB bound (801 MB after a page)"), { code: 'heap_bound' })); return real.call(op, pl, o); } }); return calls; };
+    try {
+      placed(3);
+      const c3 = await read(CX), K3 = (c3.recs || []).length;
+      ok(K3 > 0 && K3 < 100 && J(c3.recs) === J(parsed(lines.slice(2000 - K3))) && c3.part && c3.part.why === 'bound' && c3.part.shownBytes > 0,
+        `the soft heap check refusing at the third page: the NEWEST ${K3} records (the two pages read) answered and said (${J(c3.part)})`);
+      placed(1);
+      const c1 = await read(CX);
+      ok(c1.recs === null && /heap bound/.test(c1.why || '') && !c1.part, `…refusing AT the first page: the refusal by name, as before («${String(c1.why).slice(0, 90)}»)`);
+      const MCrf = MUT.load('src/adapters/codex.js', anchored(CX_SRC, "      if (code === 'heap_bound' && pages.length) ended = 'bound';   // the newest part is held: answered, said\n", "      if (false) ended = 'bound';\n", 'the reader refusing at the soft check'), 'refuses');
+      MCrf._setWholePagesForTest({ page: PAGE, long: LONG });
+      placed(3, MCrf);
+      const rf = await read(MCrf);
+      ok(rf.recs === null, `RED CONTROL: a reader that refuses at the soft check after its first page answers nothing (${rf.recs}) — an empty viewer: the leg above would be RED`);
+      // (6) NEVER A ONE-SHOT: every page failing (the worker failed): said by name, no one-shot asked; the one-shot op refuses a whole read by name
+      const failing = (C) => { const calls = []; C._setTranscriptPoolForTest({ inPlace: false, call: (op, pl, o) => { calls.push(op); if (op === 'boundedParsedPage') return Promise.reject(new Error('the worker ended (placed)')); return real.call(op, pl, o); } }); return calls; };
+      const calls6 = failing(CX);
+      const f6 = await read(CX);
+      let oneShotWord = null; try { TW.runOp('boundedParsed', { fp: fpW, tailOnly: false, whole: true }); } catch (e) { oneShotWord = e && e.code; }
+      ok(f6.recs === null && /history worker failed/.test(f6.why || '') && !calls6.includes('boundedParsed') && oneShotWord === 'whole_in_pages',
+        `a whole read whose pages fail is said by name («${String(f6.why).slice(0, 70)}»), no one-shot asked (${calls6.join(',')}); the one-shot op refuses a whole read by name (${oneShotWord})`);
+      const MCos = MUT.load('src/adapters/codex.js', anchored(CX_SRC, '  if (whole) return wholePagedAsync(pool, fp, { slot, dropSubagent, seen, said, onPart });', '', 'the whole read on the release road'), 'one-shot');
+      MCos._setWholePagesForTest({ page: PAGE, long: LONG });
+      const callsR = failing(MCos);
+      await read(MCos);
+      ok(callsR.includes('boundedParsed'), `RED CONTROL: the release's road falls to the one-shot read (${callsR.join(',')}) — the leg above would be RED`);
+      // (7) A FILE REPLACED between two pages: its snapshot gone, the read asked again from its end — the new file whole
+      const fpG = path.join(SUB, 'agent-e12e0000000000a2.jsonl'), linesG = lines.slice(0, 300);
+      fs.writeFileSync(fpG, lines.join('\n') + '\n');
+      let m = 0; CX._setTranscriptPoolForTest({ inPlace: false, call: (op, pl, o) => { if (op === 'boundedParsedPage' && pl.whole && ++m === 2) { const tmp = fpG + '.new'; fs.writeFileSync(tmp, linesG.join('\n') + '\n'); fs.renameSync(tmp, fpG); } return real.call(op, pl, o); } });
+      const g = await read(CX, fpG);
+      ok(J(g.recs) === J(parsed(linesG)) && !g.part, `a file replaced between two pages is read again from its end: the new file's ${(g.recs || []).length} records, whole`);
+    } finally { CX._setTranscriptPoolForTest(real); }
+    // (8) THE PAGE: the two sentences with zh / ja; a part whose newest records show no card is still said, never «no transcript»
+    const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
+    const dictOf = async (f) => (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default || {};
+    const ZHd = await dictOf('i18n-zh.js'), JAd = await dictOf('i18n-ja.js');
+    const KEYS = ['Only the newest part of this agent’s log is shown ({shown} MB of {total} MB) — the rest is too large to show here.', 'Records of this agent’s log not shown, each too large to show here: {n} ({mb} MB).'];
+    const missing = KEYS.filter((k) => !CV.includes(`t('${k}'`) || typeof ZHd[k] !== 'string' || typeof JAd[k] !== 'string');
+    // …said in the log's ONE head line (主开发 r8917, the train's law of record 2993): the view's headLineText, lifted from the shipped source
+    // with the words it calls, gives the part's words where the head line says what is not shown — never a record row, never a second line.
+    // RED: a head line without the part (the train's line as it stood before this unit)
+    const liftHead = (src) => {
+      const body = ['function subagentPartWords(', 'function earlierNotShownText(', 'function headLineText('].map((f) => { const a = src.indexOf(f), b = a >= 0 ? src.indexOf('\n}\n', a) : -1; return a >= 0 && b > a ? src.slice(a, b + 2) : null; });
+      return body.every(Boolean) ? new Function('t', `${body.join('\n')}\nreturn headLineText;`)((s, v) => String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m))) : null;
+    };
+    const headOf = (src) => { const f = liftHead(src); return f ? { part: f({ loadPart: { why: 'too-large', shownMb: 32, totalMb: 48 } }), whole: f({}), ens: f({ earlierNotShown: { n: 3 } }) } : null; };
+    const hd = headOf(CV), hdRed = headOf(anchored(CV, ', subagentPartWords(msg && msg.loadPart)]', ']', 'the head line without the part'));
+    const PART_SAID = /^Only the newest part of this agent’s log is shown \(32 MB of 48 MB\)/;
+    ok(!missing.length && !!hd && PART_SAID.test(hd.part) && hd.whole === '' && /^The first 3 records of this helper's log are not shown/.test(hd.ens)
+      && !!hdRed && !PART_SAID.test(hdRed.part) && /\} else if \(headLineText\(msg\)\) \{/.test(CV) && !CV.includes('appendSystem(partWords)'),
+      `the page's two sentences with zh / ja rows (${KEYS.map((k) => ZHd[k]).join(' | ')}), said in the log's one head line (${hd && hd.part.slice(0, 60)}…); a part with no card is said, never «no transcript»; RED CONTROL (a head line without the part): «${hdRed && hdRed.part}»${missing.length ? ' — MISSING: ' + missing.join(' / ') : ''}`);
+  } finally { CX._setWholePagesForTest({}); T._resetForTest(); }
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

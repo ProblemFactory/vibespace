@@ -299,6 +299,15 @@ async function readJudged(p) {
   const fh = await fsp.open(p, FSC.O_RDONLY | (FSC.O_NOFOLLOW || 0));
   try { return await fh.readFile('utf-8'); } finally { await fh.close().catch((e) => console.warn(`[subagent] a meta file's close failed (${path.basename(p)}): ${(e && e.message) || e}`)); }
 }
+// B-12e0: THE PART's FACTS as the page words them (src/lib/chat-view.js subagentPartWords, zh / ja): how much of the file is shown, of how
+// much, why the read ended early ('too-large': the hub's bound on what one viewer's read hands its loop; 'bound': the reading worker's
+// heap bound), and the records never shown because each alone is longer than the worker reads in one step — in MB, rounded up
+const MB = 1048576;
+function partSaid(p) {
+  const out = { shownMb: Math.ceil((Number(p.shownBytes) || 0) / MB), totalMb: Math.ceil((Number(p.totalBytes) || 0) / MB), why: p.why || null };
+  if (p.skipped && p.skipped.n > 0) out.skipped = { n: p.skipped.n, mb: Math.ceil((Number(p.skipped.bytes) || 0) / MB) };
+  return out;
+}
 const LATE = Symbol('late');
 function readAgentTranscript(fp, { reader = null, metaRead = null, metaBoundMs = META_BOUND_MS } = {}) {
   // r2865: ONLY a path this helper judged (findAgentTranscript's answer) — a third door cannot hand it another
@@ -309,10 +318,11 @@ function readAgentTranscript(fp, { reader = null, metaRead = null, metaBoundMs =
   const run = async () => {
     _stats.waiting--; _stats.inFlight++; _stats.maxInFlight = Math.max(_stats.maxInFlight, _stats.inFlight);
     try {
-      let why = null;
+      let why = null, part = null;
       const read = reader || require('../adapters/codex').readJsonlBoundedParsedPagedAsync;   // `reader`: a suite's seam
       // note: false — a refusal here says nothing of a conversation's history (as the artifact pass's helper read: row B-422c's word)
-      const records = await read(fp, { tailOnly: false, whole: true, slot: 'subagent', note: false, onFail: (w) => { why = w; } });
+      // B-12e0 (主开发 r7937): `part` — a transcript the read could not hold whole is answered IN PART (its newest part) and told so
+      const records = await read(fp, { tailOnly: false, whole: true, slot: 'subagent', note: false, onFail: (w) => { why = w; }, onPart: (p) => { part = p; } });
       if (!Array.isArray(records)) { _stats.refused++; return { refused: why || 'the transcript pool did not answer' }; }
       _stats.reads++;
       let meta = {}, timer = null;
@@ -325,7 +335,7 @@ function readAgentTranscript(fp, { reader = null, metaRead = null, metaBoundMs =
       clearTimeout(timer);
       if (text === LATE) { _stats.refused++; const file = path.basename(metaPath), s = metaBoundMs / 1000; return { refused: `its meta file (${file}) did not answer within ${s} s`, said: { code: 'meta-late', vars: { file, s } } }; }
       if (typeof text === 'string') try { meta = JSON.parse(text); } catch { }
-      return { records, meta };
+      return { records, meta, ...(part ? { part: partSaid(part) } : {}) };
     } finally { _stats.inFlight--; }
   };
   const p = _chain.then(run, run);
@@ -341,7 +351,7 @@ async function agentTranscript(opts = {}) {
   const found = await findAgentTranscript(opts);
   if (!found.fp) return found.aimed || found.unanswered ? { fp: null, refused: found.refused, said: found.said || null, aimed: !!found.aimed, unanswered: !!found.unanswered } : { fp: null };
   const got = await readAgentTranscript(found.fp, opts);
-  return got.refused ? { fp: found.fp, refused: got.refused, said: got.said || null } : { fp: found.fp, how: found.how, records: got.records, meta: got.meta };
+  return got.refused ? { fp: found.fp, refused: got.refused, said: got.said || null } : { fp: found.fp, how: found.how, records: got.records, meta: got.meta, ...(got.part ? { part: got.part } : {}) };
 }
 
 /** the place kept for this conversation and agent (the one asked, judged again at each ask), or null */

@@ -1810,7 +1810,7 @@ function registerWsHandler(wss, ctx) {
               // split and parsed the whole file HERE, on the hub's loop (11–119 ms an open at the stand-in's sizes). A pool that
               // refuses is SAID in the window (`loadRefused`) — never a read on the loop.
               const projectsDir = path.join(os.homedir(), '.claude', 'projects');
-              let rawMsgs = [], meta = {}, subFetchErr = null, refused = null, refusedSaid = null;
+              let rawMsgs = [], meta = {}, subFetchErr = null, refused = null, refusedSaid = null, part = null;   // part: B-12e0, the newest part only (said)
               const pulled = [];   // a remote parent's agent transcript, pulled into the local cache: asked first
               // REMOTE parent (2.191.0, remote workflow viewer's View Log):
               // pull the agent transcript into the local cache first — the
@@ -1845,7 +1845,7 @@ function registerWsHandler(wss, ctx) {
               }
               const got = aimed ? { fp: null, refused: aimedWords, said: aimedSaid } : await require('./server/subagent-transcript').agentTranscript({ claudeSessionId: claudeId, agentId, exactDir: path.join(projectsDir, cwdToProjectDir(cwd)), first: pulled, root: projectsDir });
               if (got.refused) { refused = got.refused; refusedSaid = got.said || null; }
-              else if (got.fp) { rawMsgs = got.records.filter((m) => m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result')); meta = got.meta || {}; }
+              else if (got.fp) { rawMsgs = got.records.filter((m) => m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result')); meta = got.meta || {}; part = got.part || null; }
               const subMM = new MessageManager(subId);
               await subMM.convertHistoryAsync(rawMsgs);
               // An empty log after a FAILED remote pull is a lie — tell the
@@ -1853,7 +1853,8 @@ function registerWsHandler(wss, ctx) {
               // with a retry instead of a blank read-only window.
               ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: subMM.messages, totalCount: subMM.total, meta,
                 ...(rawMsgs.length === 0 && subFetchErr ? { loadError: `Couldn’t load this agent’s log from the machine: ${subFetchErr}` } : {}),
-                ...(refused ? { loadRefused: refused, ...(refusedSaid ? { loadRefusedCode: refusedSaid } : {}) } : {}) }));
+                ...(refused ? { loadRefused: refused, ...(refusedSaid ? { loadRefusedCode: refusedSaid } : {}) } : {}),
+                ...(part ? { loadPart: part } : {}) }));   // B-12e0 (主开发 r7937): the newest part only — the page says the rest is too large to show here
             } else if (!found) ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: [], totalCount: 0 }));
             break;
           }

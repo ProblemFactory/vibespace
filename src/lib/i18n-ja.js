@@ -3731,6 +3731,8 @@ export default {
   "The API refused {model} — the lock still asks for it; unlock or pick another": "API が {model} を拒否しました——ロックは引き続きこのモデルを求めます。ロックを解除するか、別のモデルを選んでください",
   "No transcript found for this agent.": "このエージェントのトランスクリプトが見つかりません。",
   "This agent’s log could not be read here: {why}": "このエージェントのログをここで読み込めませんでした：{why}",
+  "Only the newest part of this agent’s log is shown ({shown} MB of {total} MB) — the rest is too large to show here.": "このエージェントのログは最新の部分だけを表示しています（{total} MB のうち {shown} MB）— 残りは大きすぎてここには表示できません。",   // B-12e0 (主开发 r7937): the sub-agent viewer's read answered in part
+  "Records of this agent’s log not shown, each too large to show here: {n} ({mb} MB).": "このエージェントのログで表示していない記録があります（1 件ずつが大きすぎてここには表示できません）：{n} 件（{mb} MB）。",   // B-12e0: lines longer than the reader takes in one step
   "its conversation id is not one the CLI gives (a UUID)": "その会話 ID は CLI が付ける形ではありません（UUID）",
   "its agent id is not one the CLI gives (letters, digits, _ and -)": "その agent ID は CLI が付ける形ではありません（英数字、_ と -）",
   "no conversation was named for this agent": "この agent の会話が指定されていません",

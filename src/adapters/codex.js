@@ -551,9 +551,9 @@ const JSONL_TAIL_BYTES = 32 * 1024 * 1024;
 function readJsonlBounded(fp, opts = {}) {
   fp = plainJsonlPath(fp); // zstd rollouts read through their materialized twin (S3)
   const stat = fs.statSync(fp);
-  // `whole` (lane lg-recovery, 主开发 r2374 — only the transcript worker's ops pass it, for the sub-agent viewer): the file ENTIRE,
-  // never the head + tail bound below (the viewer showed every line of a finished agent; the bound is the histories')
-  if (opts.whole || stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES) return fs.readFileSync(fp, 'utf-8');
+  // B-12e0 (主开发 r7937): no `whole` here any more — the sub-agent viewer's whole read was ONE string of the file, and a transcript of
+  // about 385 MiB with one character past U+00FF ended the hub there; it is read in byte pages now (transcript-worker.js wholePage)
+  if (stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES) return fs.readFileSync(fp, 'utf-8');
   const fd = fs.openSync(fp, 'r');
   try {
     const tailBuf = Buffer.alloc(JSONL_TAIL_BYTES);
@@ -1041,6 +1041,52 @@ async function readJsonlBoundedParsedAsync(fp, { tailOnly = true, dropSubagent =
   if (pool) { try { return await pool.call('boundedParsed', { fp, tailOnly, dropSubagent }); } catch {} }
   return null; // caller falls back to its own sync parse
 }
+// B-12e0 (主开发 r7937): THE VIEWER's WHOLE READ, BOUNDED TWICE. The worker reads the file in byte pages from its end (transcript-worker.js
+// wholePage: no step holds more than a page of text); the records come here a page at a time and are put back in file order. What THIS
+// loop is handed is bounded too — WHOLE_MAX_BYTES of the file, the newest — and the worker's soft heap check runs between pages. Either
+// one ending the read after its first page answers THE NEWEST PART, told by `onPart` (the viewer says the rest is too large to show
+// here: never an empty viewer, never «no messages»); the soft check refusing AT the first page is the refusal by name, as before. A
+// snapshot gone (the file replaced or shortened while it was read) is asked once more from the start; any other failure is said.
+const WHOLE_MAX_BYTES = 256 * 1048576;
+const _wholeSeam = { page: 0, long: 0, max: 0 };
+/** tests only: the whole read's page, its long line's bound (sent to the worker) and this loop's bound, handed small; zeros restore */
+function _setWholePagesForTest({ page = 0, long = 0, max = 0 } = {}) { _wholeSeam.page = page; _wholeSeam.long = long; _wholeSeam.max = max; }
+async function wholePagedAsync(pool, fp, { slot = '', dropSubagent = false, seen, said, onPart = null }) {
+  const max = _wholeSeam.max > 0 ? _wholeSeam.max : WHOLE_MAX_BYTES;
+  let why = null;
+  for (let tries = 0; tries < 2; tries++) {
+    let token = null, covered = 0, total = Infinity, gone = false, ended = null;
+    const pages = [], skipped = { n: 0, bytes: 0 };
+    try {
+      while (covered < total) {
+        if (covered >= max) { ended = 'too-large'; break; }
+        const r = await pool.call('boundedParsedPage', { fp, whole: true, start: covered, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(dropSubagent ? { dropSubagent: true } : {}), ...(_wholeSeam.page > 0 ? { wholePage: _wholeSeam.page } : {}), ...(_wholeSeam.long > 0 ? { wholeLong: _wholeSeam.long } : {}) });
+        if (!r || r.gone) { gone = true; _pagedStats.gone++; why = 'its snapshot was gone twice (the file was replaced or shortened while it was read)'; break; }
+        _pagedStats.pages++;
+        token = r.token; total = r.total;
+        pages.push(r.records);
+        if (r.skipped) { skipped.n += r.skipped.n; skipped.bytes += r.skipped.bytes; }
+        if (!(r.next > covered) && !(r.next >= r.total)) { why = 'a page of the whole read did not move'; return said(why); }   // never a loop that does not end (an empty file ends at its first page)
+        covered = r.next;
+      }
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'heap_bound' && pages.length) ended = 'bound';   // the newest part is held: answered, said
+      else {
+        seen(e, !token);
+        if (code === 'heap_bound') return said(`the history worker's heap bound (${HISTORY_HEAP_MB} MB): ${e.message}`);
+        return said(`the history worker failed (${(e && e.message) || e})`);
+      }
+    }
+    if (gone) continue;
+    const out = [];
+    for (let k = pages.length - 1; k >= 0; k--) for (const x of pages[k]) out.push(x);
+    if (ended || skipped.n) { try { onPart?.({ shownBytes: Math.min(covered, total), totalBytes: total, why: ended, skipped: skipped.n ? skipped : null }); } catch { } }
+    _pagedStats.reads++; poolAnswered(fp, 'boundedParsedPage');
+    return out;
+  }
+  return said(why);
+}
 /** readJsonlBoundedParsedAsync IN PAGES (lane resume-all-paced, L2 — measured: the reply's structured clone of 68 000 records held the
  *  MAIN loop ~100 ms at its deserialize): the worker reads the tail once and hands its records back a page at a time (≤ PAGE_LINES
  *  lines and ≤ PAGE_BYTES of their text) from one snapshot in the `history` lane's one worker, the loop free between pages. A
@@ -1054,10 +1100,13 @@ async function readJsonlBoundedParsedAsync(fp, { tailOnly = true, dropSubagent =
  *  worker's own line rule (slot 'warm').
  *  Row B-422c: `onFail(why, refusal)` — `refusal` = the reader's refusal by name when the POOL failed (closed, no worker, a deadline,
  *  a hung path, the lane's bound or wait; never on the device's in-place road), null when the op itself failed (the caller's own road).
- *  `whole` (lane lg-recovery, 主开发 r2374): the file ENTIRE, its one-shot too — the sub-agent viewer's read (slot 'subagent',
- *  src/server/subagent-transcript.js: a null is its refusal, never a read on the loop).
+ *  `whole` (lane lg-recovery, 主开发 r2374): the file ENTIRE — the sub-agent viewer's read (slot 'subagent',
+ *  src/server/subagent-transcript.js: a null is its refusal, never a read on the loop). B-12e0 (主开发 r7937): in BYTE PAGES, newest
+ *  first (wholePagedAsync below), never one string and never a one-shot; a read that ends early answers THE NEWEST PART and tells
+ *  `onPart({ shownBytes, totalBytes, why, skipped })` — `why` 'too-large' (WHOLE_MAX_BYTES) or 'bound' (the worker's soft heap
+ *  check after its first page), `skipped` { n, bytes } the lines longer than the worker reads alone (never decoded).
  *  → the records (or, with `entry`, { entry, mode, bytes }), or null */
-async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PAGE_LINES, onFail = null, slot = '', entry = false, dropSubagent = false, note = true, whole = false, lane = null } = {}) {   // note: false — a caller whose refusals say nothing of the file's history (the artifact pass's whole-file read) · B-80cb cure: `lane` — the claude warm's own (src/session-store.js pumpWarm: 'warm' / 'warm2'); unset = the history lane
+async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PAGE_LINES, onFail = null, slot = '', entry = false, dropSubagent = false, note = true, whole = false, lane = null, onPart = null } = {}) {   // note: false — a caller whose refusals say nothing of the file's history (the artifact pass's whole-file read) · B-80cb cure: `lane` — the claude warm's own (src/session-store.js pumpWarm: 'warm' / 'warm2'); unset = the history lane
   let refusal = null;   // the LAST pool failure on this road (a later op error clears it: then the op's failure is the answer)
   // ownCall: page 0 (it reads the FILE — later pages parse its snapshot in memory) is the history lane's own call; the one-shot runs in
   // the main pool. A pool refusal STAYS the road's answer through a later op error (never a sync parse of a refused file after it)
@@ -1071,6 +1120,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
     if (entry) { refusal.retryAt = nextReadAt(fp); refusal.readerGone = poolGone(); throw refusal; }
     return said('no transcript pool on this process');
   }
+  if (whole) return wholePagedAsync(pool, fp, { slot, dropSubagent, seen, said, onPart });   // B-12e0: in byte pages, never one string, never a one-shot
   let why = null;
   for (let tries = 0; tries < 2; tries++) {
     let token = null;   // set once page 0 answered: a page with it parses the snapshot in memory (seen in the catch below)
@@ -2169,7 +2219,7 @@ class CodexAdapter extends BackendAdapter {
 
 // transcriptPool: the pool itself (test-codex-attach-off-loop ⑤ reads its routing)
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
-  pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
+  pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
