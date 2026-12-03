@@ -414,8 +414,11 @@ console.log('\n§3 the route over the real engine');
     await until(() => wg.notices.some((n) => /Reset credit not used/.test(n)), 5000);
     const t3 = wg.eng._resetCreditTries.get(wg.A);
     ok('helper: a consume the app-server never answered (the 30 s wall, shortened here) ⇒ sent + unanswered ⇒ THE FLOOR, the person told it may still land', gateOf(t3) && t3.outcome === 'unanswered' && t3.sentAt > 0 && wg.call('GET', wg.A).body.code === 'cooldown' && verdictOf(wg.notices.some((n) => /no answer came back .* it may still land/.test(n))), JSON.stringify({ o: t3 && t3.outcome, n: wg.notices }));
-    ok('helper: …and the child was ended at the wall (no stub left running)', verdictOf(await until(() => !fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).some((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes(STUB) && fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes('STUB_MODE=hang-consume'); } catch { return false; } }), 4000)));
-    void rpc3;
+    // B-1279 (主开发 r8052): the stub that served THIS scene is known by its own log lines (its pid, its start and its mode — written by
+    // itself, scripts/codex-app-server-stub.mjs), never by a listing of the machine's processes that opens their environments
+    const h3Stubs = () => [...new Map(rpc3().filter((l) => l.mode === 'hang-consume' && l.pid && l.start).map((l) => [`${l.pid}:${l.start}`, l])).values()];
+    const stillAs = (l) => { try { const t = fs.readFileSync(`/proc/${l.pid}/stat`, 'latin1'), f = t.slice(t.lastIndexOf(')') + 2).split(' '); return f[19] === String(l.start) && f[0] !== 'Z'; } catch { return false; } };
+    ok('helper: …and the child was ended at the wall (no stub left running)', gateOf(h3Stubs().length > 0) && verdictOf(await until(() => !h3Stubs().some(stillAs), 4000)), h3Stubs());
     // H4 the vendor's `nothingToReset`: went out, spent nothing ⇒ no floor
     stubEnv('h4', { mode: 'nothing', readUsed: 100 }); // the window still spent: the vendor's word decides (a 0 % read would be the superseded path)
     const wz = world({ session: false, helper });

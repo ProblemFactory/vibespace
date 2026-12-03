@@ -5,7 +5,7 @@
 // ONE stub for every suite that drives a codex app-server client: the real wrapper (test-codex-protocol-drift),
 // the reset-credit helper process (test-reset-credit-ui, test-vendor-whitelist §8).
 //   writeStub(dir) → the path of an EXECUTABLE copy (a shebang + 0755: the helper spawns `<cmd> app-server`)
-// Its env: STUB_TABLE (the measured table) · STUB_LOG (one ndjson line per request, with the CODEX_HOME it ran
+// Its env: STUB_TABLE (the measured table) · STUB_LOG (one ndjson line per request — with its own pid, start and mode — and the CODEX_HOME it ran
 // under) · STUB_MODE answer | drop-first (the first consume of a key unanswered) | hang-consume (no consume is
 // ever answered) | nothing (consume ⇒ nothingToReset) | exit-on-consume (verify r2: the app-server DIES the moment
 // the consume arrives — sent, never answered) | hang-read (verify r4: no rateLimits/read is ever answered — a helper
@@ -21,6 +21,9 @@ export const STUB_SOURCE = `#!/usr/bin/env node
 const fs = require('fs');
 const T = JSON.parse(fs.readFileSync(process.env.STUB_TABLE, 'utf8'));
 const LOG = process.env.STUB_LOG, MODE = process.env.STUB_MODE || 'answer';
+// B-1279 (主开发 r8052): who served a line — its pid, its start (stat field 22 of its own process) and its mode, so a suite ends or
+// judges THIS stub by its identity, never by a listing of the machine's processes
+const ME = { pid: process.pid, start: (() => { try { const t = fs.readFileSync('/proc/self/stat', 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] || null; } catch { return null; } })(), mode: MODE };
 const READ_USED = Number(process.env.STUB_READ_USED || 100);
 // the CLI's own words, read off the measured table (never spelled here)
 const missingWords = (f) => T.wrapperMethods['account/rateLimitResetCredit/consume'].errorOnEmpty.message.replace(/\\\`[^\\\`]+\\\`/, '\\\`' + f + '\\\`');
@@ -30,7 +33,7 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 let b = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); if (!l.trim()) continue; let m; try { m = JSON.parse(l); } catch { continue; }
-  if (m.id === undefined || !m.method) { if (LOG && m.method) fs.appendFileSync(LOG, JSON.stringify({ method: m.method, notification: true, params: m.params || {}, verdict: T.clientNotifications.includes(m.method) ? 'ok' : 'unknown-notification', home: process.env.CODEX_HOME || null }) + '\\n'); continue; }
+  if (m.id === undefined || !m.method) { if (LOG && m.method) fs.appendFileSync(LOG, JSON.stringify({ ...ME, method: m.method, notification: true, params: m.params || {}, verdict: T.clientNotifications.includes(m.method) ? 'ok' : 'unknown-notification', home: process.env.CODEX_HOME || null }) + '\\n'); continue; }
   const row = T.clientRequests[m.method];
   const p = m.params || {};
   let verdict = 'ok', error = null;
@@ -38,7 +41,7 @@ process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >
   else { const miss = row.required.filter((f) => !(f in p) || p[f] === undefined || p[f] === null); if (miss.length) error = { code: -32600, message: missingWords(miss[0]) }; }
   if (!error && m.method === 'account/rateLimitResetCredit/consume' && p.idempotencyKey === '') error = { code: -32600, message: 'idempotencyKey must not be empty' };
   if (error) verdict = 'refused';
-  if (LOG) fs.appendFileSync(LOG, JSON.stringify({ id: m.id, method: m.method, params: p, verdict, error: error && error.message, home: process.env.CODEX_HOME || null, args: process.argv.slice(2) }) + '\\n');
+  if (LOG) fs.appendFileSync(LOG, JSON.stringify({ ...ME, id: m.id, method: m.method, params: p, verdict, error: error && error.message, home: process.env.CODEX_HOME || null, args: process.argv.slice(2) }) + '\\n');
   if (error) { out({ id: m.id, error }); continue; }
   let r = {};
   if (m.method === 'initialize') r = { userAgent: 'stub/' + T.codexVersion };

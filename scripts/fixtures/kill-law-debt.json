@@ -24,7 +24,7 @@
 "scripts/test-browser-builds-keeper.mjs": 2,
 "scripts/test-browser-cli-pin.mjs": 5,
 "scripts/test-browser-display.mjs": 4,
-"scripts/test-browser-ephemeral.mjs": 36,
+"scripts/test-browser-ephemeral.mjs": 35,
 "scripts/test-browser-front-tab.mjs": 2,
 "scripts/test-browser-handles.mjs": 2,
 "scripts/test-browser-housekeeping.mjs": 2,

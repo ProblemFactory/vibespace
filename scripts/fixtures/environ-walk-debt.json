@@ -5,7 +5,7 @@
 "scripts/test-app-display-secrets-chrome.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "", "kept": "a LEAK SCAN — it exists to find the run's planted key in any process of the box; r7707 (3): it opens nothing born before the run (bornSinceRun)"},
 "scripts/test-browser-continuity.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-environment-measure.mjs": {"n": 1, "box": "yes — a handed door's suite", "why": "already the narrowed form: the command line first (it names the run's own folder), then the environment"},
-"scripts/test-browser-ephemeral.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
+"scripts/test-browser-ephemeral.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-live-ui.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-passkey-chrome.mjs": {"n": 1, "box": "yes — a handed door's suite · the hotfix's box readers", "why": ""},
 "scripts/test-browser-profiles.mjs": {"n": 1, "box": "yes — a handed door's suite", "why": ""},
@@ -19,7 +19,6 @@
 "scripts/test-exit-forensics.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-hub-boot.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "the shared ender's own legs: stand-in process tables (no real stranger), and its own children"},
 "scripts/test-integration-toggle.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-reset-credit-ui.mjs": {"n": 1, "box": "yes — 2.369.429's box rows", "why": ""},
 "scripts/test-window-dialog.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-window-drag-ui.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-writer-sweep.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""}

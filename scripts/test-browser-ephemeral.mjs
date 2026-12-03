@@ -66,6 +66,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, deadPorts } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endId } from './lib/ends-by-identity.mjs';
 const [DEAD_CDP1, DEAD_CDP2, DEAD_CDP3] = await deadPorts(3); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const B = require('../src/browser-profiles.js');
@@ -1082,6 +1083,8 @@ const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--j
 const [a, b] = argv;
 const lockOf = (d) => { try { const t = fs.readlinkSync(path.join(d, 'SingletonLock')); const m = /^(.*)-(\\d+)$/.exec(t); return m ? { host: m[1], pid: Number(m[2]) } : null; } catch { return null; } };
 const chromeNow = () => { try { return Number(fs.readFileSync(f + '.chrome', 'utf8')) || null; } catch { return null; } };
+const helperNow = () => { try { return Number(fs.readFileSync(f + '.chrome.helper', 'utf8')) || null; } catch { return null; } };
+const startOf = (p) => { try { const t = fs.readFileSync('/proc/' + p + '/stat', 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] || null; } catch { return null; } };   // B-1279: the start a record carries (one pid's own stat)
 const uddOf = (pid) => { const k = '--user-' + 'data-dir='; try { const e = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\\0').find((x) => x.startsWith(k)); return e ? e.slice(k.length) : null; } catch { return null; } };
 const respawn = (s, by) => {
   const c0 = chromeNow();
@@ -1089,7 +1092,7 @@ const respawn = (s, by) => {
   process.kill(s.pid, 'SIGUSR2');
   let c1 = null;
   for (let i = 0; i < 300; i++) { pause(10); const n = chromeNow(); const d = n && n !== c0 && alive(n) ? uddOf(n) : null; const l = d ? lockOf(d) : null; if (l && l.pid === n) { c1 = n; break; } }
-  log('relaunches.log', { ns, sess, by, daemon: s.pid, from: c0, chrome: c1, dir: c1 ? uddOf(c1) : null });
+  log('relaunches.log', { ns, sess, by, daemon: s.pid, from: c0, chrome: c1, chromeStart: c1 ? startOf(c1) : null, dir: c1 ? uddOf(c1) : null });
 };
 const daemon = (by) => {
   let s = read();
@@ -1107,7 +1110,8 @@ const daemon = (by) => {
   for (let i = 0; i < 200 && !lockOf(dir); i++) pause(15);   // the real binary returns once its Chrome is up
   let chrome = chromeNow();
   s = { pid: c.pid, dir, chrome }; writeState(s);
-  log('launches.log', { ns, sess, by, dir, pid: c.pid, chrome, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, config: process.env.AGENT_BROWSER_CONFIG || null });
+  const helper = helperNow();
+  log('launches.log', { ns, sess, by, dir, pid: c.pid, start: startOf(c.pid), chrome, chromeStart: chrome ? startOf(chrome) : null, helper, helperStart: helper ? startOf(helper) : null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, config: process.env.AGENT_BROWSER_CONFIG || null });
   return s;
 };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
@@ -1127,11 +1131,16 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   const log6 = (n) => { try { return fs.readFileSync(path.join(ST6, n), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const clear6 = () => { for (const n of ['launches.log', 'refused.log', 'stream.log', 'cmds.log', 'relaunches.log', 'cdp.log', 'cdpfail.log', 'killed.log', 'die-armed', 'cdp-fail-armed', 'info-kill-armed']) { try { fs.unlinkSync(path.join(ST6, n)); } catch { } } };
   const arm6 = (n, on = true) => { const f = path.join(ST6, n); if (on) fs.writeFileSync(f, '1'); else { try { fs.unlinkSync(f); } catch { } } };
-  // every process this section starts carries ST6 in its environ (the fake's env) or R6 in its cmdline (a scrubbed chrome
-  // names its --user-data-dir under R6) — ended by that evidence on exit
-  const mine6 = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => pid !== process.pid && (() => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'latin1').includes(ST6) || fs.readFileSync(`/proc/${pid}/cmdline`, 'latin1').includes(R6); } catch { return false; } })());
-  const killAll6 = () => { for (const pid of mine6()) { try { process.kill(pid, 'SIGKILL'); } catch { } } };
-  process.on('exit', killAll6);
+  // B-1279 (主开发 r8052): every process this section starts is ended by the identity its own fake RECORDED when it started it
+  // (launches.log / relaunches.log: the daemon's pid and start — its process group holds its chrome and the helper — and each chrome's
+  // and helper's own), never by a listing of the machine's processes that opens their environments. Asked first at exit (prepended:
+  // before the scratch folder that holds the records is removed)
+  const ids6 = () => [...log6('launches.log'), ...log6('relaunches.log')].flatMap((r) => [
+    r.pid && r.start ? [{ pid: r.pid, starttime: r.start }, true] : null,
+    r.chrome && r.chromeStart ? [{ pid: r.chrome, starttime: r.chromeStart }, false] : null,
+    r.helper && r.helperStart ? [{ pid: r.helper, starttime: r.helperStart }, false] : null].filter(Boolean));
+  const killAll6 = () => { for (const [id, group] of ids6()) { try { endId(id, 'SIGKILL', { group }); } catch { } } };
+  process.prependListener('exit', killAll6);
   const waitGone = async (pid, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms && alive(pid)) await sleep(25); return !alive(pid); };
   const logs6 = [];
   const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, ...opts }); };
