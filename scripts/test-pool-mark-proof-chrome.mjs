@@ -33,7 +33,7 @@ const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok: okStrict, report, counts } = checker();
-const ok = (cond, name, detail) => okStrict(!!cond, name, detail);   // a page answer that threw ({ threw }) reads as a plain red, never a non-boolean
+const ok = (cond, name, detail) => { if (typeof name !== 'string') throw new TypeError(`ok(cond, name): the name is a ${typeof name} — the arguments are swapped`); return okStrict(!!cond, name, detail); };   // the swap guard; a page answer that threw ({ threw }) reads as a plain red, never a non-boolean
 let notJudged = 0;
 const skip = (m) => { notJudged++; console.log(`SKIP: ${m}`); };   // law 1: a plant never in force — counted in the closing line
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

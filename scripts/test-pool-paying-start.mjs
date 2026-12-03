@@ -150,6 +150,7 @@ let pinTip = null;   // 8a1ade3b7's pin block in a copy (scene 5 builds it; the 
     ['return null;', 'the move back fails closed: no family, or a lapsed default'],
     ['return fallbackDefaultTarget(poolId, cur) || poolWaitsRefusal(a);', 'r5525: the store heals a lapsed DEFAULT under «never» — a member that bills nothing, or the refusal by name'],
     ['return fallbackDefaultTarget(poolId, cur);', 'the lapsed-default guard, before the entry'],
+    ['return { proofTo: d && d.reason === \'proving\' && d.proving && d.proving.state === \'marked\' ? d.to : null };', "主开发 r8033 L3: the press's promise asks the entry's own decision (proofAsk) — whether this start takes the mark's one try; no placement, no reservation, no line"],
     ['return d.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));', "the entry: the pool waits by its own setting (B-87fd (1), r5472) — the free member usable soonest, else the start refused by name"],
     ['return cur;', "the entry's null: no family on a default that does not pay (the release)"],
     ['return null;', 'the move back: a proving pick is no place to come back to'],
