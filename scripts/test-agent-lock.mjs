@@ -380,9 +380,14 @@ console.log('§5 r8020 THE KILL LAW AT THE INSTALLER: a signal goes only to the 
     gateOf(TAKEOVER.includes('if ! seen_agent "$OLDPID" "$ROOT"; then') && TAKEOVER.includes('end_seen "$OLDPID" "$SEEN_START"'))
     && gateOf(SH.includes('        stop_sibling_agent "$N"\n') && KILLFNS.includes('elif ! seen_agent "$SP" "$HOME/.vibespace/$N"; then'))
     && verdictOf(!/\bkill (?:-9 )?"\$(?:OLDPID|SP)"/.test(SH) && !/^\s*pkill\b/m.test(SH)));
+  // r8037 (3): the words reach the person — the installer's OWN code for «left as is» is the one the hub's road turns into its words
+  const WIRING = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  ok('r8037 (3): «left as is» ends the installer with its own code 20, and the hub\'s graduation road reads that code: no rollback, the installer\'s last words thrown as the answer',
+    gateOf(KILLFNS.includes('  echo "$2"\n  exit 20\n}')) && gateOf(WIRING.includes('const LEFT_AS_IS = 20;') && WIRING.includes('if (!inst.ok && inst.code !== LEFT_AS_IS) { rollBack();'))
+    && verdictOf(/if \(inst\.code === LEFT_AS_IS\) \{[^\n]*throw Object\.assign\(new Error\('the pairing is written on the machine, but it kept its running agent — '/.test(WIRING)));
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-killlaw-')); roots.push(T);
   const file = (name, text) => { const f = path.join(T, name); fs.writeFileSync(f, text); return f; };
-  // the REAL twin reads the start of a process THIS suite made, in the tree's own form
+  // the REAL twin reads the start of a process THIS suite made, in the tree's own form (its /proc road)
   if (process.platform === 'linux') {
     const kid = spawnChild('sleep', ['30'], { stdio: 'ignore' });
     try {
@@ -391,7 +396,17 @@ console.log('§5 r8020 THE KILL LAW AT THE INSTALLER: a signal goes only to the 
       const want = PI.startToken(kid.pid);
       ok(`seen_start (the real twin) reads this suite's own child's start as the tree does (${r.stdout} vs ${want})`, gateOf(!!want) && r.stdout.split('|')[0] === want);
     } finally { try { kid.kill('SIGKILL'); } catch { } }
-  } else console.log('  ↷ the real-twin read runs on Linux (its /proc road); the stand-ins below run everywhere');
+  } else console.log('  ↷ the real-twin /proc read runs on Linux; the stand-ins below run everywhere');
+  // r8037 (6): THE MAC ROAD of the start's read, through the REAL twin's ps road: a made-up number at 2^22 and above has no /proc entry,
+  // and a stand-in `ps` answers its lstart — seen_start must leave the u-form token the tree's own reader gives
+  {
+    const Q = 4194306, LSTART = 'Wed Dec  2 10:00:00 2026';
+    const fK = file('k-mac.sh', KILLFNS);
+    const r = spawnSync('bash', ['-c', `set -euo pipefail; . ${JSON.stringify(fK)}; ps() { if [ "$*" = "-p ${Q} -o lstart=" ]; then echo "${LSTART}"; return 0; fi; return 1; }; seen_start ${Q}; printf '%s|%s' "$SEEN_START" "$SEEN_WHY"`], { encoding: 'utf8' });
+    const enoent = () => { throw Object.assign(new Error('no such file'), { code: 'ENOENT' }); };
+    const want = PI.startTokenOf(Q, { read: enoent, procfs: false, ps: () => ({ stdout: LSTART + '\n', status: 0 }) }).token;
+    ok(`r8037 (6): the Mac road — the real twin's ps road gives seen_start the tree's own u-form token (${r.stdout.split('|')[0]} vs ${want})`, gateOf(/^u/.test(want)) && r.stdout.split('|')[0] === want, { out: r.stdout, err: r.stderr });
+  }
   // STAND-INS — no real agent, no real signal: the process table is a folder ($TBL/<pid> = its start now; UNREAD; absent = gone),
   // kill / sleep / ps / root_of_pid / launchctl / systemctl are recorded or answered, never run. Made-up pids at 2^22 and above.
   const P = 4194305;
@@ -402,45 +417,74 @@ ps() { cat "$TBL/.cmd" 2>/dev/null || true; }
 root_of_pid() { :; }
 launchctl() { :; }; systemctl() { :; }
 `;
-  // a scene: its table, the agent's root (its lock naming P; a birth record when given), the road, and what the wait does
-  const scene = (tag, killfns, { start = 'l100', birth = null, onsleep = '', road = 'take-over' }) => {
+  // a scene: its table, the agent's root (its lock naming P unless `lock: false`; a birth record when given), the road, the wait's turn
+  const scene = (tag, killfns, { start = 'l100', birth = null, boot = '', onsleep = '', road = 'take-over', lock = true, takeover = TAKEOVER }) => {
     const D = path.join(T, tag); fs.mkdirSync(D, { recursive: true });
     const TBL = path.join(D, 'tbl'); fs.mkdirSync(TBL);
     if (start) fs.writeFileSync(path.join(TBL, String(P)), start);
     fs.writeFileSync(path.join(TBL, '.cmd'), `/usr/bin/node /x/agentd.js vibespace-device\n`);
     const H = path.join(D, 'home'), R = road === 'take-over' ? path.join(D, 'root') : path.join(H, '.vibespace', 'device@old');
-    fs.mkdirSync(path.join(R, 'state'), { recursive: true }); fs.writeFileSync(path.join(R, 'state', 'agentd.lock'), String(P));
-    if (birth) fs.writeFileSync(path.join(R, 'state', 'agentd.birth'), JSON.stringify({ pid: P, start: birth, boot: '' }));
-    const fF = file(`${tag}-fns.sh`, FNS), fK = file(`${tag}-k.sh`, killfns), fT = file(`${tag}-to.sh`, TAKEOVER);
+    fs.mkdirSync(path.join(R, 'state'), { recursive: true }); if (lock) fs.writeFileSync(path.join(R, 'state', 'agentd.lock'), String(P));
+    if (birth) fs.writeFileSync(path.join(R, 'state', 'agentd.birth'), JSON.stringify({ pid: P, start: birth, boot }));
+    const fF = file(`${tag}-fns.sh`, FNS), fK = file(`${tag}-k.sh`, killfns), fT = file(`${tag}-to.sh`, takeover);
     const call = road === 'take-over' ? `ROOT=${JSON.stringify(R)}; ALLOW=; take_over_agent` : 'stop_sibling_agent device@old';
     const r = spawnSync('bash', ['-c', `set -euo pipefail; HOME=${JSON.stringify(H)}; TBL=${JSON.stringify(TBL)}; . ${JSON.stringify(fF)}; . ${JSON.stringify(fK)}; . ${JSON.stringify(fT)}; ${STUBS}${onsleep}\n${call}; echo "RETURNED"`], { encoding: 'utf8' });
     const log = (() => { try { return fs.readFileSync(path.join(TBL, '.log'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } })();
     return { out: r.stdout, err: r.stderr, status: r.status, log, sent: log.filter((l) => !/^kill -0 /.test(l)), lock: fs.existsSync(path.join(R, 'state', 'agentd.lock')) };
   };
-  const HANDED = `onsleep() { if [ "$1" = 1 ]; then echo l999 > "$TBL/${P}"; fi; }\n`;   // the number handed to another process inside the wait
-  const ENDS = `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${P}"; fi; }\n`;           // the agent ends on its SIGTERM
+  const HANDED = `onsleep() { if [ "$1" = 1 ]; then echo l999 > "$TBL/${P}"; fi; }\n`;    // the number handed to another process inside the wait
+  const ENDS = `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${P}"; fi; }\n`;            // the agent ends on its SIGTERM
+  const UNREAD_LATER = `onsleep() { if [ "$1" = 1 ]; then echo UNREAD > "$TBL/${P}"; fi; }\n`;   // read at the check, NOT read at a later signal
+  const TRUTH = /the new pairing is written: an agent of 2\.170 or later takes it within about 30 s; an older agent keeps its old pairing until it is stopped[\s\S]*NOT run: the supervisor's unit, the check that the agent runs, and the retire of older installs — they run when this command is run again/;
   // TODAY's road (the red): no start read at the check, no record, the signals sent with no re-read
   const TODAY = KILLFNS
     .replace('  if ! vs_same_proc "$1" "$2" ""; then if [ "$VS_SAME_WHY" = unknown ]; then return 2; fi; return 1; fi\n', '')
     .replace('  if [ -z "$SEEN_START" ]; then if [ "$SEEN_WHY" != gone ]; then SEEN_WHY=not-read; fi; return 1; fi\n', '')
-    .replace('  if [ -n "$bs" ] && [ "$bs" != "$SEEN_START" ]; then SEEN_WHY=not-ours; SEEN_START=; return 1; fi\n', '');
-  ok('CONTROL: today\'s road is rebuilt from the block (its three checks taken away)', TODAY !== KILLFNS && TODAY.length < KILLFNS.length - 200);
+    .replace(/  if \[ -n "\$bs" \] && \[ "\$bs" != "\$SEEN_START" \]; then [^\n]*\n/, '');
+  ok('CONTROL: today\'s road is rebuilt from the block (its three checks taken away)', TODAY !== KILLFNS && TODAY.length < KILLFNS.length - 300);
   for (const road of ['take-over', 'retire']) {
     const a = scene(`${road}-handed`, KILLFNS, { onsleep: HANDED, road }), aR = scene(`${road}-handed-red`, TODAY, { onsleep: HANDED, road });
     ok(`${road} (a): the number handed to another process INSIDE the wait — SIGTERM to the agent seen, NO hard signal to the new holder; the agent taken as gone (${JSON.stringify(a.sent)})`,
       gateOf(a.sent.includes(`kill -TERM ${P}`)) && verdictOf(!a.sent.includes(`kill -KILL ${P}`)) && a.status === 0 && (road === 'retire' || a.lock === false), a);
     ok(`${road} RED (today's road): the hard signal LANDS on the number's new holder (${JSON.stringify(aR.sent)})`, aR.sent.includes(`kill -KILL ${P}`), aR);
     const b = scene(`${road}-birth`, KILLFNS, { birth: 'l555', road }), bR = scene(`${road}-birth-red`, TODAY, { birth: 'l555', road });
-    ok(`${road} (b): the agent's OWN birth record names another start — not ours: nothing sent (${JSON.stringify(b.sent)})`, b.sent.length === 0 && b.status === 0 && (road === 'retire' || /stale lock \(pid \d+ is not the daemon that started here: not-ours\)/.test(b.out)), b);
+    ok(`${road} (b): «NOT OURS» — the agent's OWN birth record names another start: nothing sent${road === 'take-over' ? ', the LOCK KEPT (two agents on one folder is worse), the install ended (20) with its own words' : ', its one line said'} (${JSON.stringify(b.sent)})`,
+      b.sent.length === 0 && (road === 'take-over'
+        ? b.status === 20 && b.lock === true && !/RETURNED/.test(b.out) && /is NOT the agent this folder's own record names \(another start\): nothing was stopped, the lock is kept/.test(b.out) && TRUTH.test(b.out) && /it may be another program that took the number/.test(b.out)
+        : b.status === 0 && /looks like its agent but is not the one its own record names — not stopped/.test(b.out)), b);
     ok(`${road} RED (today's road): the record unread, the signal sent (${JSON.stringify(bR.sent)})`, bR.sent.includes(`kill -TERM ${P}`), bR);
+    const f = scene(`${road}-form`, KILLFNS, { birth: 'uWed Dec 2 10:00:00 2026', road });
+    ok(`${road} (b'): a start read in ANOTHER FORM than the record's (a /proc read beside a ps record) is «not read», never «not ours»: nothing sent${road === 'take-over' ? ', the lock kept, the not-read words' : ''}`,
+      f.sent.length === 0 && (road === 'take-over' ? f.status === 20 && f.lock === true && /its start could not be read here/.test(f.out) && !/NOT the agent this folder's own record names/.test(f.out) : /its start could not be read here/.test(f.out)), f);
     const c = scene(`${road}-older`, KILLFNS, { onsleep: ENDS, road }), c2 = scene(`${road}-older-agrees`, KILLFNS, { birth: 'l100', onsleep: ENDS, road });
     ok(`${road} (c): an agent OLDER than 430 (no birth record) is still ended by the start captured at the check, and so is one whose record agrees (${JSON.stringify(c.sent)} · ${JSON.stringify(c2.sent)})`,
       gateOf(c.sent.join() === `kill -TERM ${P}`) && gateOf(c2.sent.join() === `kill -TERM ${P}`) && c.status === 0 && (road === 'retire' || (c.lock === false && c2.lock === false)), { c, c2 });
+    if (process.platform === 'linux') {
+      const g = scene(`${road}-boot`, KILLFNS, { birth: 'l555', boot: 'not-this-machine-boot', onsleep: ENDS, road });
+      ok(`${road} (c'): a birth record of ANOTHER BOOT is not this process's record — the start captured at the check is its identity, and it is ended (${JSON.stringify(g.sent)})`, g.sent.join() === `kill -TERM ${P}` && g.status === 0, g);
+    }
     const d = scene(`${road}-unread`, KILLFNS, { start: 'UNREAD', road }), dR = scene(`${road}-unread-red`, TODAY, { start: 'UNREAD', road });
-    const said = road === 'take-over' ? /is NOT stopped: its start could not be read here[\s\S]*no second daemon starts on this folder[\s\S]*kill 4194305/ : /was not stopped: its start could not be read here[^\n]*kill 4194305/;
-    ok(`${road} (d): the start NOT READ — not gone, not ours: nothing sent, said by name with the command a person can run${road === 'take-over' ? '; the pairing ends there (exit 0), its lock kept: no second agent on this folder' : ''}`,
-      d.sent.length === 0 && d.status === 0 && said.test(d.out) && (road === 'retire' || (d.lock === true && !/RETURNED/.test(d.out))), d);
+    ok(`${road} (d): the start NOT READ at the check — not gone, not ours: nothing sent, said by name with the command a person can run${road === 'take-over' ? '; the install ends (20) with the truth of the machine, its lock kept' : ''}`,
+      d.sent.length === 0 && (road === 'take-over'
+        ? d.status === 20 && d.lock === true && !/RETURNED/.test(d.out) && /is NOT stopped: its start could not be read here[\s\S]*its lock is kept/.test(d.out) && TRUTH.test(d.out) && /run this command again: kill 4194305/.test(d.out)
+        : d.status === 0 && /was not stopped: its start could not be read here[^\n]*kill 4194305/.test(d.out)), d);
     ok(`${road} RED (today's road): a start not read is signalled anyway (${JSON.stringify(dR.sent)})`, dR.sent.includes(`kill -TERM ${P}`), dR);
+    const e = scene(`${road}-unread-later`, KILLFNS, { onsleep: UNREAD_LATER, road });
+    ok(`${road} (e): the start read at the check, NOT read at a later signal — no hard signal${road === 'take-over' ? '; the lock kept; the install ends (20): it may have stopped, run the command again' : '; its line said'} (${JSON.stringify(e.sent)})`,
+      gateOf(e.sent.join() === `kill -TERM ${P}`) && (road === 'take-over'
+        ? e.status === 20 && e.lock === true && /its start could not be read again: it may have stopped, or still run \(nothing more was sent\); its lock is kept/.test(e.out) && TRUTH.test(e.out)
+        : /was not stopped further: its start could not be read again/.test(e.out)), e);
+    if (road === 'take-over') {
+      const NO_RC2 = TAKEOVER.replace(/        if \[ "\$rc" = 2 \]; then[^\n]*\n[^\n]*\n        fi\n/, '');
+      const eR = scene(`${road}-unread-later-red`, KILLFNS, { onsleep: UNREAD_LATER, road, takeover: NO_RC2 });
+      ok(`${road} RED (that branch taken away): it falls through to the lock's removal — a second agent could start (${eR.lock ? 'lock kept' : 'lock removed'})`, NO_RC2 !== TAKEOVER && eR.lock === false, eR);
+      // r8036: THE LAWFUL COVER for the removed line's scene — the lock lost, the agent alive: its OWN birth record names it by number AND start
+      const L = scene('cover', KILLFNS, { lock: false, birth: 'l100', onsleep: ENDS }), LR = scene('cover-red', KILLFNS.replace(/end_unlocked_agent\(\) \{ [^\n]*\n/, (m) => m + '  return 0\n'), { lock: false, birth: 'l100', onsleep: ENDS });
+      ok(`r8036 the lost lock, the agent alive — it is ended by its OWN birth record (number and start), never by a pattern (${JSON.stringify(L.sent)})`, gateOf(L.sent.join() === `kill -TERM ${P}`) && /an agent of this folder runs without its lock \(pid 4194305, by its own birth record\)/.test(L.out) && L.status === 0, L);
+      ok(`RED (no cover — the release): the lock lost, the agent alive, nothing ends it — two would run (${JSON.stringify(LR.sent)})`, LR.sent.length === 0 && LR.status === 0, LR);
+      const L2 = scene('cover-dead', KILLFNS, { lock: false, birth: 'l100', start: null });
+      ok('r8036: a record naming a dead number is left — nothing sent, nothing said', L2.sent.length === 0 && L2.status === 0 && !/without its lock/.test(L2.out), L2);
+    }
   }
 }
 for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { } }

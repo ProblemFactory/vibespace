@@ -5855,6 +5855,7 @@ await section(async () => {
     ['a bare process.kill(stamp.pid) planted into jobs.js', bare !== jt && red85(jf, bare), true],
     ['agentd kill without _childProven', noProof !== at && red85(af, noProof), true],
     ['an unlisted kill -0 in a shell string', red85('src/x.js', 'const s = `kill -0 "$P" && echo up`;\n'), true],
+    ['an unlisted dashless quoted signal to a variable (the release installer\'s own form, r8037)', red85('scripts/vibespace-agentd-install.sh', '        kill "$OLDPID" 2>/dev/null || true\n'), true],
     ['a comment naming process.kill(pid)', red85('src/x.js', '// process.kill(pid) alone is never enough\n'), false],
     // B-5ee1 (lane pid-identity-close): `unknown` is retired — a row of that kind is RED; a `legacy` row must name its retire date
     ['an `unknown` row (no recorded pid is signalled without its proof)', C.judgeCensus([['src/x.js', "process.kill(m.pid, 'SIGTERM');\n"]], [['src/x.js', "process.kill(m.pid, 'SIGTERM')", 'unknown', 'cmdline only', 'x']]).red.length > 0, true],

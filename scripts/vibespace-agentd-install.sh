@@ -509,12 +509,13 @@ birth_start_of() { # $1 = an agent's root, $2 = a pid → the start the agent's 
   printf '%s' "$bs"
 }
 seen_agent() { # $1 = the lock's pid, $2 = the agent's root → 0 with SEEN_START = the ONE process every signal may reach; else 1 with
-  # SEEN_WHY = gone (no such process now) | not-ours (its start differs from the agent's own birth record) | not-read
+  # SEEN_WHY = gone (no such process now) | not-ours (its start differs from the agent's own birth record, in the same form) | not-read
+  # (no start read now, or one read in another form than the record's)
   local bs
   seen_start "$1"
   if [ -z "$SEEN_START" ]; then if [ "$SEEN_WHY" != gone ]; then SEEN_WHY=not-read; fi; return 1; fi
   bs=$(birth_start_of "$2" "$1")
-  if [ -n "$bs" ] && [ "$bs" != "$SEEN_START" ]; then SEEN_WHY=not-ours; SEEN_START=; return 1; fi
+  if [ -n "$bs" ] && [ "$bs" != "$SEEN_START" ]; then if [ "${bs:0:1}" != "${SEEN_START:0:1}" ]; then SEEN_WHY=not-read; else SEEN_WHY=not-ours; fi; SEEN_START=; return 1; fi   # r8037: another FORM (a ps read beside a /proc record) is not read, never not ours
   SEEN_WHY=ok; return 0
 }
 signal_seen() { # $1 = pid, $2 = the start the check saw, $3 = TERM | KILL → 0 sent (it was still that process) · 1 not ours now (gone,
@@ -536,6 +537,35 @@ end_seen() { # $1 = pid, $2 = the start the check saw → SIGTERM, a wait (up to
   if [ "$VS_SAME_WHY" = unknown ]; then return 2; fi
   return 0
 }
+left_as_is() { # $1 = what was seen, $2 = what the person can do → THE RUNNING AGENT IS LEFT AS IS (主开发 r8036 / r8037): the words say the
+  # truth of the machine, and the install ENDS here with its own code (20) — the hub's road that runs the installer turns it into these words
+  echo "$1"
+  echo "  the new pairing is written: an agent of 2.170 or later takes it within about 30 s; an older agent keeps its old pairing until it is stopped"
+  if [ -n "${ALLOW:-}" ]; then echo "  (its allow list is read when it starts — it takes effect at its next start)"; fi
+  echo "  NOT run: the supervisor's unit, the check that the agent runs, and the retire of older installs — they run when this command is run again"
+  echo "$2"
+  exit 20
+}
+end_unlocked_agent() { # $1 = an agent's root whose lock names NO live agent → THE LAWFUL COVER (主开发 r8036): the agent's OWN birth record
+  # names one process by its number AND its start (on this boot) — while it is that process, it is ended by end_seen. A dead or reused
+  # number is left; an agent older than 2.369.430 has no record and is left, as it was in the release (no signal by a pattern, ever)
+  local f="$1/state/agentd.birth" b bp bs bb rc
+  [ -r "$f" ] || return 0
+  b=$(cat "$f" 2>/dev/null) || return 0
+  bp=$(printf '%s' "$b" | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')
+  bs=$(printf '%s' "$b" | sed -n 's/.*"start":"\([^"]*\)".*/\1/p')
+  bb=$(printf '%s' "$b" | sed -n 's/.*"boot":"\([^"]*\)".*/\1/p')
+  { [ -n "$bp" ] && [ -n "$bs" ]; } || return 0
+  if ! vs_same_proc "$bp" "$bs" "$bb"; then
+    if [ "$VS_SAME_WHY" = unknown ]; then left_as_is "→ this folder's own record names an agent (pid $bp) that the lock does not, and its start could not be read here: it is NOT stopped" "  if it still runs, stop it yourself, then run this command again: kill $bp"; fi
+    return 0
+  fi
+  echo "→ an agent of this folder runs without its lock (pid $bp, by its own birth record) — stopping it"
+  rc=0; end_seen "$bp" "$bs" || rc=$?
+  if [ "$rc" = 2 ]; then left_as_is "→ the agent (pid $bp) was sent the stop signal, but its start could not be read again: it may have stopped, or still run (nothing more was sent)" "  if it still runs, stop it yourself, then run this command again: kill $bp"; fi
+  if [ "$rc" = 3 ]; then echo "→ pid $bp won't die (often: stuck on a dead network mount) — a new agent may run beside it until it does; clear the stuck mount (or reboot) and re-run this command"; fi
+  return 0
+}
 stop_sibling_agent() { # $1 = a retired sibling's folder under ~/.vibespace → its detached agent (ppid 1) holding the sibling's lock is
   # stopped only when its command line names vibespace-device, it is an agent of THAT root (B-8475), and (r8020) only the process the
   # check saw: its start read at the check and again at every signal
@@ -550,7 +580,11 @@ stop_sibling_agent() { # $1 = a retired sibling's folder under ~/.vibespace → 
         if [ -n "$SR" ] && ! same_root "$SR" "$HOME/.vibespace/$N"; then
           echo "  ⚠ $N's lock names pid $SP, an agent of another root ($SR) — not stopped"
         elif ! seen_agent "$SP" "$HOME/.vibespace/$N"; then
-          if [ "$SEEN_WHY" = not-read ]; then echo "  ⚠ $N's agent (pid $SP) was not stopped: its start could not be read here, so it cannot be told from a process that took its number — stop it yourself: kill $SP"; fi
+          case "$SEEN_WHY" in
+            not-read) echo "  ⚠ $N's agent (pid $SP) was not stopped: its start could not be read here, so it cannot be told from a process that took its number — stop it yourself: kill $SP";;
+            not-ours) echo "  ⚠ $N's lock names pid $SP, which looks like its agent but is not the one its own record names — not stopped (if it is $N's agent, stop it yourself; it may be another program that took the number)";;
+            *) echo "  $N's agent (pid $SP) is gone — nothing to stop";;
+          esac
         else
           rc=0; end_seen "$SP" "$SEEN_START" || rc=$?
           if [ "$rc" = 2 ]; then echo "  ⚠ $N's agent (pid $SP) was not stopped further: its start could not be read again — stop it yourself: kill $SP"; fi
@@ -580,13 +614,14 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
         # r8020: its START at the check (the agent's own birth record agreeing where it stands) — the ONE process the signals below reach
         if ! seen_agent "$OLDPID" "$ROOT"; then
           if [ "$SEEN_WHY" = not-read ]; then
-            echo "→ the running daemon for this root (pid $OLDPID) is NOT stopped: its start could not be read here, so it cannot be told from a process that took its number"
-            echo "  the new pairing is saved and a running daemon adopts it within ~30s; its lock stands, so no second daemon starts on this folder"
-            echo "  to restart it now, stop it yourself and run this command again: kill $OLDPID"
-            exit 0
+            left_as_is "→ the running daemon for this root (pid $OLDPID) is NOT stopped: its start could not be read here, so it cannot be told from a process that took its number; its lock is kept" "  to restart it now, stop it yourself and run this command again: kill $OLDPID"
           fi
-          echo "→ stale lock (pid $OLDPID is not the daemon that started here: $SEEN_WHY) — clearing"
+          if [ "$SEEN_WHY" = not-ours ]; then   # r8036 (2): the lock is KEPT — two agents on one folder is worse than a lock that stands
+            left_as_is "→ pid $OLDPID holds this folder's lock and looks like its agent (its command line and its folder), but it is NOT the agent this folder's own record names (another start): nothing was stopped, the lock is kept" "  if pid $OLDPID is this folder's agent, stop it and run this command again — it may be another program that took the number: check its command line first"
+          fi
+          echo "→ pid $OLDPID is gone — clearing its lock"
           rm -f "$ROOT/state/agentd.lock"
+          end_unlocked_agent "$ROOT"
           return 0
         fi
         echo "→ replacing the running daemon for this root (pid $OLDPID)"
@@ -596,11 +631,8 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
         launchctl bootout "gui/$(id -u)/cc.vibespace.device.$KEY0" 2>/dev/null || true
         command -v systemctl >/dev/null 2>&1 && systemctl --user stop "vibespace-device-$KEY0.service" 2>/dev/null || true
         rc=0; end_seen "$OLDPID" "$SEEN_START" || rc=$?   # r8020: SIGTERM, the wait, SIGKILL — each only while it is still the process seen
-        if [ "$rc" = 2 ]; then
-          echo "→ the running daemon (pid $OLDPID) is NOT stopped further: its start could not be read again, so it cannot be told from a process that took its number"
-          echo "  the new pairing is saved and a running daemon adopts it within ~30s; its lock stands, so no second daemon starts on this folder"
-          echo "  to restart it now, stop it yourself and run this command again: kill $OLDPID"
-          exit 0
+        if [ "$rc" = 2 ]; then   # r8037 (2): after its supervisor was stopped and perhaps its SIGTERM — it may have stopped
+          left_as_is "→ the running daemon (pid $OLDPID) was sent the stop signal and its supervisor was stopped, but its start could not be read again: it may have stopped, or still run (nothing more was sent); its lock is kept" "  if it still runs, stop it yourself, then run this command again: kill $OLDPID"
         fi
         if [ "$rc" = 3 ]; then
           # unkillable (usually wedged in an uninterruptible syscall — a dead
@@ -621,11 +653,15 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
       *)
         echo "→ stale lock (pid $OLDPID is not our daemon) — clearing"
         rm -f "$ROOT/state/agentd.lock"
+        end_unlocked_agent "$ROOT"   # r8036: the lock named no agent — the agent's own record may name one
         ;;
     esac
   else
     rm -f "$ROOT/state/agentd.lock"
+    end_unlocked_agent "$ROOT"
   fi
+else
+  end_unlocked_agent "$ROOT"   # r8036: no lock at all — the agent's own record may name an agent of this folder running without it
 fi
 }
 take_over_agent

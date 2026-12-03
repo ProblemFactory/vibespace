@@ -18,7 +18,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { gitEnvFrom } from './git-env.mjs';
 
-export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bkill \$\{?[A-Za-z_]|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;   // B-0bd4 U1 (F): + the DASHLESS `kill $P` (a TERM by default) the ssh kill hid behind
+export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bkill \$\{?[A-Za-z_]|\bkill "\$\{?[A-Za-z_]|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;   // B-0bd4 U1 (F): + the DASHLESS `kill $P` (a TERM by default) the ssh kill hid behind
 const COMMENT = /^\s*(\/\/|\/?\*|#)/;
 const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-keeper', CI = 'scripts/ci.mjs', AG = 'src/agentd/agentd.js', IN = 'scripts/vibespace-agentd-install.sh';
 const RETIRE = 'retire 2026-12-01';
@@ -44,6 +44,8 @@ export const ROWS = [
   [IN, 'kill -0 "$P" 2>/dev/null || return 1', 'probe', 'daemon_up: the new agent\'s lock pid, alive? (reported only)', 'nothing'],
   [IN, 'stop it yourself and run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [IN, 'stop it yourself: kill $SP"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
+  [IN, 'stop it yourself, then run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read again after the stop signal (r8037): nothing more sent', 'a pid the person names'],
+  [IN, 'stop it yourself, then run this command again: kill $bp"', 'user', 'a command PRINTED for the person — the agent its own record names, its start not read (the lost-lock cover, r8036): nothing sent', 'a pid the person names', 12, 2],
   [CI, "process.kill(child.pid, 'SIGKILL'", 'handle', 'child.pid', 'a held gate child'],
   [CI, 'process.kill(-child.pid, sig)', 'handle', '-child.pid', "the heavy run's own build group (runBuildAsync, spawned detached) BEFORE its leader's exit is seen (`exitCode` and `signalCode` still null): the run's signal handler, its cleanup and the build's own 600 s bound — the leader is unreaped, the group is ours (主开发 r7553, lane bl-ci)"],
   [CI, 'process.kill(o.pid, sig)', 'starttime', 'sameProcess\\(o,', 'the reaper\'s victims (own copy: rows from the same /proc pass; a starttime-less row is never signalled, said — B-5ee1)'],

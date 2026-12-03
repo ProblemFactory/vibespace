@@ -600,12 +600,17 @@ async function graduateHostToDial(h, { serverUrl, viaRelay, by = 'system:graduat
       inst = await new Promise((resolve) => {
         const { execFile } = require('child_process');
         const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],
-          { env: hosts.sshEnv(), timeout: 300000, maxBuffer: 8 * 1024 * 1024 }, (err, so, se) => resolve({ ok: !err, out: String(so || '').slice(-3000), err: String(se || err?.message || '').slice(-1500) }));
+          { env: hosts.sshEnv(), timeout: 300000, maxBuffer: 8 * 1024 * 1024 }, (err, so, se) => resolve({ ok: !err, code: err && Number.isInteger(err.code) ? err.code : null, out: String(so || '').slice(-3000), err: String(se || err?.message || '').slice(-1500) }));
         if (child.stdin) { child.stdin.on('error', () => { }); child.stdin.end(inv.stdin); }   // ckpt61 cure 2: no stdin after a start that failed at once (execFile answers it)
       });
     } catch (e) { rollBack(); throw e; }
-    if (!inst.ok) { rollBack(); throw new Error('installer failed on the host — rolled back: ' + (inst.err || inst.out).slice(-600)); }
+    // 主开发 r8037 (3): the installer's OWN code 20 = it LEFT the machine's running agent as is (its start could not be read, or it is not the
+    // agent its own record names): the new pairing IS written on the machine — nothing is rolled back — and its own last words are the
+    // answer the person reads (exit 0 was taken for success here, and its words were dropped)
+    const LEFT_AS_IS = 20;
+    if (!inst.ok && inst.code !== LEFT_AS_IS) { rollBack(); throw new Error('installer failed on the host — rolled back: ' + (inst.err || inst.out).slice(-600)); }
     attempt.finish(); // the attempt ends here: no later rollback of it
+    if (inst.code === LEFT_AS_IS) { bcastAll({ type: 'hosts-updated' }); const at = inst.out.lastIndexOf('→'); throw Object.assign(new Error('the pairing is written on the machine, but it kept its running agent — ' + (at >= 0 ? inst.out.slice(at + 1) : inst.out).trim().slice(-1200)), { code: 'agent-left' }); }   // thrown, never «success»: the button's dialog and the automatic road's notice both carry these words
     // wait for the dial-in (installer verifies the daemon started; the dial
     // itself can lag a few seconds)
     let dialed = false;

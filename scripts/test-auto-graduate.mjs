@@ -41,7 +41,7 @@ ok(verdictOf(/catch \(e\)[\s\S]{0,200}serverNotice/.test(block)), 'a failed atte
 // the extracted function must keep the invariants the button path had
 const fn = srv.slice(srv.indexOf('async function graduateHostToDial'), srv.indexOf('app.post(\'/api/hosts/:id/graduate-dial\''));
 ok(verdictOf(/http_code[\s\S]{0,400}graduation aborted \(staying on ssh\)/.test(fn)), 'machine is asked whether it can reach us BEFORE installing');
-ok(gateOf(/const attempt = hosts\.beginGraduation\(h\.id, \{ dialRoot: root \}\);[\s\S]{0,200}const rollBack = \(\) => \{ attempt\.rollBack\(\);/.test(fn)) && verdictOf(/if \(!inst\.ok\) \{ rollBack\(\); throw new Error\('installer failed/.test(fn)), 'a failed installer rolls the record back (an upgrade this press made; lane lg-remote-hardening, unit 3\'s cure)');
+ok(gateOf(/const attempt = hosts\.beginGraduation\(h\.id, \{ dialRoot: root \}\);[\s\S]{0,200}const rollBack = \(\) => \{ attempt\.rollBack\(\);/.test(fn)) && verdictOf(/if \(!inst\.ok && inst\.code !== LEFT_AS_IS\) \{ rollBack\(\); throw new Error\('installer failed/.test(fn)) && gateOf(/const LEFT_AS_IS = 20;/.test(fn)), 'a failed installer rolls the record back (an upgrade this press made; lane lg-remote-hardening, unit 3\'s cure) — but for the installer\'s own «left as is» (20, 主开发 r8037: the pairing is written on the machine)');
 ok(verdictOf(fn.includes("require('../hosts.js').dialRootOf(base)")), 'dialRoot mirrors the installer derivation (B-2ca0 follow-up: ONE derivation, src/hosts.js dialRootOf — test-ssh-config-block ⑧ drives it against the installer\'s own sed / tr, an IPv6 base included)');
 
 // ssh must remain reachable as the rescue channel
