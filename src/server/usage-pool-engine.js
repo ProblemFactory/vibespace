@@ -3119,11 +3119,11 @@ function armCauseFor(v, demoted, armWall, evResetMs) {
     const dead = Array.isArray(v.rejector.deadBuckets) ? v.rejector.deadBuckets : [];
     const own = (demoted && Array.isArray(demoted.buckets) ? demoted.buckets : []).filter((b) => b && (b.label || b.unknownWindow)).sort((a, b) => (b.until || 0) - (a.until || 0))[0] || null;
     let ownWall = own && own.unknownWindow ? { label: null, unknownWindow: true, resetsAt: Number(own.until) || 0 }
-      : own ? { label: own.label, resetsAt: Number(own.until) || 0 }
+      : own ? { label: own.label, resetsAt: Number(own.until) || 0, ...(own.guess ? { guess: own.guess } : {}) }
       : armWall && armWall.bucket ? { label: armWall.bucket === 'scoped' ? (armWall.scopedName || 'model cap') : (BUCKET_LABEL[armWall.bucket] || armWall.bucket), resetsAt: Number(evResetMs) || 0 } : null;
     if (ownWall && !ownWall.unknownWindow) {
       const m = dead.find((b) => same(b.label, ownWall.label));
-      if (m) ownWall = { label: m.label, resetsAt: ownWall.resetsAt || m.resetsAt || 0 };
+      if (m) ownWall = { label: m.label, resetsAt: ownWall.resetsAt || m.resetsAt || 0, ...(ownWall.guess ? { guess: ownWall.guess } : {}) };
     }
     rejector = { id: v.rejector.id, name: v.rejector.name, ownWall, floor: dead.filter((b) => !(ownWall && same(b.label, ownWall.label))) };
   }
@@ -3431,9 +3431,15 @@ function laneIsProvisional(session, ev) {
   return unscoped.has(String(ev.rawType || ''));
 }
 /** Stash one provisional rejection for the rest of this turn. */
-function deferTurnLane(session, { key, resetsAt, rawType, utilization = null, windows = null, sigKey = null }) {
+function deferTurnLane(session, { key, resetsAt, rawType, utilization = null, windows = null, sigKey = null, banner = false }) {
   const list = (session._turnLaneDefer = session._turnLaneDefer || []);
-  if (list.some((d) => d.key === key)) return;    // the same member's wall, restated
+  // r8321 (2): THE ORDER OF ARRIVAL DOES NOT DECIDE — a «weekly» banner that came before its record waits here as a placeholder
+  // (`banner`); the record of the same member REPLACES it, so the record's own week decides (bannerLaneHit, resolveTurnLane)
+  const at0 = list.findIndex((d) => d.key === key);
+  if (at0 >= 0) {
+    if (!banner && list[at0].banner) list[at0] = { key, resetsAt: Number(resetsAt) || null, rawType: rawType || null, at: Date.now(), utilization: utilization == null ? null : Number(utilization), windows: windows && typeof windows === 'object' ? windows : null, sigKey: sigKey || null };
+    return;    // the same member's wall, restated
+  }
   // THE CAP DROPS A WALL, SO IT SAYS SO (r3). Past LANE_DEFER_MAX distinct
   // members in one turn this rejection gets no bucket mark at all — the same
   // harm the teardown settle fixes, one rung up. A silent bound is a wall
@@ -3446,7 +3452,7 @@ function deferTurnLane(session, { key, resetsAt, rawType, utilization = null, wi
   }
   // r8302: THE RECORD's OWN WINDOWS ARE KEPT — its `seven_day` window is the one fact that tells the plan week from a cap
   // (unscopedLaneVerdict); `sigKey` = the key its signal was raised on (`key` may be a proven re-file)
-  list.push({ key, resetsAt: Number(resetsAt) || null, rawType: rawType || null, at: Date.now(), utilization: utilization == null ? null : Number(utilization), windows: windows && typeof windows === 'object' ? windows : null, sigKey: sigKey || null });
+  list.push({ key, resetsAt: Number(resetsAt) || null, rawType: rawType || null, at: Date.now(), utilization: utilization == null ? null : Number(utilization), windows: windows && typeof windows === 'object' ? windows : null, sigKey: sigKey || null, ...(banner ? { banner: true } : {}) });
 }
 function pendingLaneDeferrals(session) {
   return (session && Array.isArray(session._turnLaneDefer)) ? session._turnLaneDefer : [];
@@ -3461,7 +3467,22 @@ function resolveTurnLane(session, verdict, why) {
   session._turnLaneDefer = [];
   const given = !!verdict && ((verdict.kind === 'scoped' && !!verdict.name) || verdict.kind === 'sevenDay');
   const fam = familyOfModel(sessionModelFor(session));
-  const each = list.map((d) => (given ? { d, verdict, why } : { d, ...unscopedLaneVerdict(session, d, why) }));
+  // r8321 (1): A BANNER's OWN PLACEHOLDER IS ATTRIBUTED BEFORE IT IS DECIDED — like the banner's own write: nothing under a hold,
+  // nothing on a pin this turn's record refuted, the member a proved re-file names (the verdict and its note keyed on THAT member)
+  const kept = [];
+  for (const d0 of list) {
+    let d = d0;
+    if (d.banner) {
+      const rq = session._turnWallRefuted, rf = session._turnWallRefile;
+      if (session._turnLedgerHeld) { console.log(`[wall] ${session._webuiId}: a weekly banner is marked on no account — ${heldWordsOf(session)}`); continue; }
+      if (rq && rq.from === d.key) { console.log(`[wall] ${session._webuiId}: a weekly banner is not marked on ${nameOf(d.key)} — this turn's rejection record proved the wall is not its (${rq.reason})`); continue; }
+      if (rf && rf.from === d.key && rf.to) d = { ...d, key: rf.to };
+      if (kept.some((x) => x.key === d.key) || list.some((x) => !x.banner && x.key === d.key)) continue;   // its record decides that member already
+    }
+    kept.push(d);
+  }
+  if (!kept.length) return;
+  const each = kept.map((d) => (given ? { d, verdict, why } : { d, ...unscopedLaneVerdict(session, d, why) }));
   // the SIGNALS first: demoteWalledAccount folds them at turn end, and a
   // provisional entry left saying 'sevenDay' is the false demotion itself
   for (const sig of (session._turnWallSigs || [])) {
@@ -3478,6 +3499,7 @@ function resolveTurnLane(session, verdict, why) {
       kind: scoped ? 'scoped' : 'sevenDay', scopedName,
       status: 'rejected', utilization: null,
       resetsAt: d.resetsAt || null, overage: {},
+      ...(scoped && v.guessed ? { guess: v.guessed === 'unnamed' ? 'unnamed' : 'cap' } : {}),   // r8321 (3): the mark says it is a guess
     };
     try {
       const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: d.key, identityIds: usageIdentityAccountIds(d.key), ownIds: rowOwnAccountIds(d.key), ev });   // r5302: the row's own account (identity is never copied from another)
@@ -3489,6 +3511,7 @@ function resolveTurnLane(session, verdict, why) {
   }
   maybePoolAutoSwitch(session); // the mark just landed — act on it in this tick
 }
+const heldWordsOf = (session) => (session && session._turnLedgerHeld && session._turnLedgerHeld.unknown) || LEDGER_HELD_WORDS;
 /** The banner of this same turn names the lane. Called from markLimitBanner. */
 function laneFromBanner(session, hit) {
   if (!pendingLaneDeferrals(session).length || !hit) return;
@@ -3535,7 +3558,9 @@ function otherFamilyRefusal(key, fam, now = Date.now()) {
 /** One decided unscoped refusal remembered: the member's family list (the second-refusal proof) and a guessed cap (the
  *  next reading answers it — noteGuessedCapRead). */
 function noteUnscopedRefusal(session, key, fam, v, resetsAt) {
-  if (!key || !fam || !v) return;
+  // r8321 (4): ONLY A GUESS is a later refusal's proof of the plan week — a cap PROVED (the member's own reading named it) proves
+  // nothing about the week, and a plan-week booking needs no proof of its own
+  if (!key || !fam || !v || !v.guessed) return;
   const now = Date.now();
   const until = Number(resetsAt) > 0 ? Number(resetsAt) * 1000 : now + 7 * 24 * 3600e3;
   const sid = (session && session._webuiId) || null;
@@ -3545,7 +3570,7 @@ function noteUnscopedRefusal(session, key, fam, v, resetsAt) {
   if (_unscopedRefusals.size > 512) _unscopedRefusals.delete(_unscopedRefusals.keys().next().value);
   if (v.kind === 'scoped' && v.guessed) {
     const lane = quotaModel.scopedLimitId(v.name);
-    _guessedCaps.set(key + '|' + lane, { key, cap: v.name, lane, family: fam, at: now, until });
+    _guessedCaps.set(key + '|' + lane, { key, cap: v.name, lane, family: fam, guess: v.guessed, at: now, until });
     if (_guessedCaps.size > 512) _guessedCaps.delete(_guessedCaps.keys().next().value);
   }
 }
@@ -3569,31 +3594,30 @@ function unscopedLaneVerdict(session, d, from) {
   const capName = cap.name || capWord(fam);
   const notes = (model && !String(model).toLowerCase().includes(fam) ? '; ' + UNSCOPED_CANNOT.oneCap(model, capName) : '') + '; ' + UNSCOPED_CANNOT.noFamily;
   const guess = (s) => ({ verdict: { kind: 'scoped', name: capName, guessed: 'unscoped' }, why: said(`${s} — the ${capName} cap only, guessed${notes}`) });
+  // r8321 (5): A FAMILY WITH NO CAP OF ITS OWN is never given an invented cap's name: what is known is said — refused for that model,
+  // no limit named; the member is kept off for that family until the record's reset (the mark's lane is the family's, `unnamed`)
+  const unnamed = (s) => ({ verdict: { kind: 'scoped', name: capName, guessed: 'unnamed' }, why: said(`${s} — refused for ${model || fam}, no limit named: kept off ${nameOf(key)} for ${fam} until the record's reset${notes}`) });
   // the member's OWN reading names the family's cap spent while its plan week is clearly alive ⇒ that cap, by evidence (no guess)
   const nowSec = Math.floor(Date.now() / 1000);
   const planLeft = bucketRemaining(cap.cache?.sevenDay, nowSec), capLeft = cap.own ? bucketRemaining(cap.own, nowSec) : null;
   const pct = (left) => (left == null ? 'unknown' : Math.round(100 - left) + '%');
   if (cap.own && planLeft != null && planLeft > 10 && capLeft != null && capLeft <= 1) return { verdict: { kind: 'scoped', name: cap.name }, why: said(`the plan week reads ${pct(planLeft)} used while this session's ${cap.name} cap reads ${pct(capLeft)}`) };
-  if (week != null) return guess(`${weekWords} — not the plan week`);   // stated under full: never the plan week, whatever the banner says
+  if (week != null) return (cap.name ? guess : unnamed)(`${weekWords} — not the plan week`);   // stated under full: never the plan week, whatever the banner says
   if (!cap.name) return plan(`${fam} has no cap of its own on ${nameOf(key)} — the plan week, by elimination`);
   const second = otherFamilyRefusal(key, fam);
   if (second) return plan(`a second unscoped refusal on ${nameOf(key)} inside its week, of another family (${second.family} at ${OF.when(second.at)}) — the plan week`);
-  return guess('the vendor did not scope it');
+  return (cap.name ? guess : unnamed)('the vendor did not scope it');
 }
-/** THE BANNER's OWN MARK (r8302): «weekly usage limit» names no model, so its mark goes through the one decision — what this
- *  turn's deferral decided for the same member, else decided here (the banner states no window of its own). A banner naming a
- *  model, or the 5-hour, comes back as it came. */
-function bannerLaneHit(session, hit, key) {
-  if (!hit || hit.kind !== 'sevenDay') return hit;
-  const sig = (session._turnWallSigs || []).find((s) => s && s.decided && s.key === key);
-  let v = sig ? sig.decided : null;
-  if (!v) {
-    const r = unscopedLaneVerdict(session, { key }, 'the banner says weekly usage limit');
-    v = r.verdict;
-    noteUnscopedRefusal(session, key, familyOfModel(sessionModelFor(session)), v, null);
-    console.log(`[wall] ${session._webuiId}: an unscoped weekly banner on ${nameOf(key)} → ${v.kind === 'scoped' ? 'the ' + v.name + ' model cap' : 'the plan weekly lane'} (${r.why})`);
-  }
-  return v.kind === 'scoped' ? { kind: 'scoped', name: v.name, ...(v.guessed ? { narrowed: v.guessed } : {}) } : hit;
+/** THE BANNER's OWN MARK (r8302 / r8321 (1)(2)): «weekly usage limit» names no model, so its mark is what the one decision gave this
+ *  turn's record of the same member (`key`, the member the mark lands on, or the pin its signal rode) — the verdict ONLY, nothing
+ *  noted here. No record decided yet (the banner came first) ⇒ { wait: true }: the banner marks nothing now and waits as a deferral
+ *  of its own, decided by the record's own week or the turn's settle. A banner naming a model, or the 5-hour, comes back as it came. */
+function bannerLaneHit(session, hit, key, pinKey = key) {
+  if (!hit || hit.kind !== 'sevenDay') return { hit };
+  const sig = (session._turnWallSigs || []).find((s) => s && s.decided && (s.key === key || s.key === pinKey));
+  if (!sig) return { wait: true };
+  const v = sig.decided;
+  return { hit: v.kind === 'scoped' ? { kind: 'scoped', name: v.name, ...(v.guessed ? { narrowed: v.guessed } : {}) } : hit };
 }
 // r8302 (6): A GUESSED CAP IS ANSWERED BY THE NEXT READING, AND THE ANSWER IS SAID. A reading of the member that states the
 // guessed cap's own window under the dead line lowers it (the merge, as for any reading); one that states the plan week used
@@ -3608,8 +3632,9 @@ function noteGuessedCapRead({ key, lanes } = {}) {
     if (!ids.has(g.key)) continue;
     const read = (lane) => lanes.find((x) => x && x.lane === lane && !x.refused && x.usedPct != null && Number(x.at) > g.at);
     const week = read('plan:7d'), cap = read(g.lane);
-    if (week && dead(week)) console.log(`[wall] ${nameOf(g.key)}: the ${g.cap} cap guessed from an unscoped refusal — a reading shows the plan week used up (${Math.round(week.usedPct)}%): the plan week is booked by it`);
-    else if (cap && !dead(cap)) console.log(`[wall] ${nameOf(g.key)}: the ${g.cap} cap guessed from an unscoped refusal — a reading shows it is not spent (${Math.round(cap.usedPct)}% used)`);
+    const what = g.guess === 'unnamed' ? `the mark keeping it off for ${g.family} (refused, no limit named)` : `the ${g.cap} cap guessed from an unscoped refusal`;   // r8321 (5): an unnamed mark is never called a cap
+    if (week && dead(week)) console.log(`[wall] ${nameOf(g.key)}: ${what} — a reading shows the plan week used up (${Math.round(week.usedPct)}%): the plan week is booked by it`);
+    else if (cap && !dead(cap)) console.log(`[wall] ${nameOf(g.key)}: ${what} — a reading shows it is not spent (${Math.round(cap.usedPct)}% used)`);
     else continue;
     _guessedCaps.delete(gk);
   }
@@ -4178,6 +4203,7 @@ function demoteWalledAccount(session, sigs) {
     const one = {
       kind, scopedName: kind === 'scoped' ? String(s.scopedName).toLowerCase() : null,
       resetsAtMs: Number(s.resetsAtMs) || 0, atMs: Number(s.at) || 0, guessed: !!s.guessed,
+      ...(kind === 'scoped' && s.decided && s.decided.guessed ? { capGuess: s.decided.guessed === 'unnamed' ? 'unnamed' : 'cap' } : {}),   // r8321 (3)
     };
     const tgt = wallTargetFor(session, poolId, one, member);
     if (!tgt.member) continue;                       // archived, with a reason, inside
@@ -4187,12 +4213,13 @@ function demoteWalledAccount(session, sigs) {
     b.resetsAtMs = Math.max(b.resetsAtMs, one.resetsAtMs);
     b.atMs = Math.max(b.atMs, one.atMs);
     b.guessed = !!(b.guessed && one.guessed); // one NAMED signal of the bucket makes it a stated wall
+    if (!one.capGuess) delete b.capGuess;     // r8321 (3): …and one signal that named the cap makes it no guess
     buckets.set(k, b);
   }
   const done = [];
   for (const b of buckets.values()) {
     const dest = b.dest;
-    const ev = { kind: b.kind, scopedName: b.scopedName, status: 'rejected', utilization: null, resetsAt: b.resetsAtMs > now ? Math.floor(b.resetsAtMs / 1000) : null, overage: {}, ...(b.guessed ? { guessed: true } : {}) };
+    const ev = { kind: b.kind, scopedName: b.scopedName, status: 'rejected', utilization: null, resetsAt: b.resetsAtMs > now ? Math.floor(b.resetsAtMs / 1000) : null, overage: {}, ...(b.guessed ? { guessed: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) };
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: dest.id, identityIds: usageIdentityAccountIds(dest.id), ownIds: rowOwnAccountIds(dest.id), ev, now, source: 'wall' });
     if (!r.ok) { console.warn(`[wall] demotion write failed for ${dest.name}: ${r.error || 'unknown'}`); continue; }
     // THE DEMOTION FOLLOWS THE WRITE. The incident's money half was this: the
@@ -4213,7 +4240,7 @@ function demoteWalledAccount(session, sigs) {
     const why = b.why || (slotMatch ? 'credential slot' : walls + '-walls');
     console.log(`[wall] demoted ${dest.name} ${label || 'window unknown'} until ${until ? new Date(until).toISOString() : 'unknown'} (${walls} walls / ${why})`);
     global.__vsEvent?.('wall-demote', `${dest.id}:${label || 'window-unknown'}:${why}`);
-    done.push({ label, until, ...(unknownWindow ? { unknownWindow: true } : {}) });
+    done.push({ label, until, ...(unknownWindow ? { unknownWindow: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) });   // r8321 (3): the armed line says a guess
   }
   // (the write's fresh fetchedAt busts the estimator memo by itself — estimateFor re-anchors on a newer rawCache)
   return { demoted: done.length > 0, reason: done.length ? 'demoted' : 'no-bucket', key: member.id, walls, slotMatch, buckets: done };
@@ -8501,9 +8528,6 @@ function markLimitBannerNow(session, text) {
     // the member's OWN legitimate wall among them. The turn-end pass reaches
     // the same destination by asking the same proof (wallAttributionFor).
     let key = pinKey;
-    // r8302: «weekly usage limit» NAMES NO MODEL — its own mark (applyHit, the refusal's lane, the signal) goes through the one
-    // decision, never the plan week by itself (the memo `_turnBannerLane` above keeps the banner's own words for a later rejection)
-    hit = bannerLaneHit(session, hit, pinKey);
     // B-f276 (主开发 r5109 M1): UNDER A HOLD NO ROAD MARKS AN ACCOUNT — the turn's held mark (its held rejection) or the ledger held
     // now: the banner writes no cache and asks no switch; only the conversation's own wall signal stays (no ring mark). r5188 (2): the
     // ledger held now is asked of a POOLED conversation only (pooledConversation, the record's own gate) — a login of its own reads no
@@ -8534,6 +8558,21 @@ function markLimitBannerNow(session, text) {
       maybePoolAutoSwitch(session);
       try { noteWallSignal(session, { bucket: hit.kind, scopedName: hit.kind === 'scoped' ? hit.name : null, key: pinKey, slot: !!slot.slotOk, guessed: !!hit.guessed }); } catch { }
       return;
+    }
+    // r8302 / r8321 (1)(2): «weekly usage limit» NAMES NO MODEL — its own mark (applyHit, the refusal's lane, the signal) is what the
+    // one decision gave this turn's record of the member the mark LANDS on (`key`, after the hold, the proved re-file and the refuted
+    // pin above — those write nothing here). No record yet (the banner came first): no mark now — the banner waits as a deferral of
+    // its own, its signal provisional, and the record's own week or the turn's settle decides it (the order of arrival never decides)
+    if (hit.kind === 'sevenDay') {
+      const lh = bannerLaneHit(session, hit, key, pinKey);
+      if (lh.wait) {
+        deferTurnLane(session, { key, resetsAt: null, rawType: 'banner', sigKey: pinKey, banner: true });
+        global.__vsEvent?.('rate-limit-lane-deferred', `${key}:banner`);
+        try { noteWallSignal(session, { bucket: 'sevenDay', scopedName: null, key: pinKey, slot: !!slot.slotOk, provisional: true }); } catch { }
+        maybePoolAutoSwitch(session);
+        return;
+      }
+      hit = lh.hit;
     }
     const nowSec = Math.floor(Date.now() / 1000);
     const bump = (b, fallbackResetSec) => ({
@@ -8606,7 +8645,9 @@ function markLimitBannerNow(session, text) {
     const bannerLanes = quotaModel.isLaneKey(bannerLane) ? [bannerLane] : [];
     // a GUESSED 5h bump is still a refusal's number (r5): its window stamped so (`refusalMarks`), told to no claim
     const bannerMarks = hit.kind === 'fiveHour' && hit.guessed ? ['plan:5h'] : [];
-    usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: cache, measuredAt: cache.fetchedAt, source: 'limit-banner', familyOf: familyOfScopedBucket, backend: 'claude', stated: bannerLanes, refused: bannerLanes, refusalMarks: bannerMarks });
+    // r8321 (3): a «weekly» banner the one decision narrowed to the family's cap books it BY A GUESS — its window says so
+    const bannerGuess = hit.kind === 'scoped' && hit.narrowed && bannerLanes.length ? { lanes: bannerLanes, guess: hit.narrowed === 'unnamed' ? 'unnamed' : 'cap' } : null;
+    usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: cache, measuredAt: cache.fetchedAt, source: 'limit-banner', familyOf: familyOfScopedBucket, backend: 'claude', stated: bannerLanes, refused: bannerLanes, refusalMarks: bannerMarks, guessMarks: bannerGuess });
     for (const id of ids) {
       if (id === key) continue;
       try {
@@ -8614,7 +8655,7 @@ function markLimitBannerNow(session, text) {
         if (!c2) continue; // never CREATE a sibling file here
         applyHit(c2, c2); // fetchedAt deliberately untouched
         delete c2.limits;
-        usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key: id, obj: c2, measuredAt: cache.fetchedAt, familyOf: familyOfScopedBucket, backend: 'claude', stated: bannerLanes, refused: bannerLanes, refusalMarks: bannerMarks });   // the twin's mark travels with the refusal (r4)
+        usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key: id, obj: c2, measuredAt: cache.fetchedAt, familyOf: familyOfScopedBucket, backend: 'claude', stated: bannerLanes, refused: bannerLanes, refusalMarks: bannerMarks, guessMarks: bannerGuess });   // the twin's mark travels with the refusal (r4)
       } catch {}
     }
     global.__vsEvent?.('usage-limit-banner-marked', `${key}:${hit.kind}`);
@@ -8624,6 +8665,7 @@ function markLimitBannerNow(session, text) {
     // parseLimitBanner gave the cache mark, and `key` is where that mark
     // landed (the wall's account, B-2c9b). Times come from quotaVerdict/probe.
     try { noteWallSignal(session, { bucket: hit.kind, scopedName: hit.kind === 'scoped' ? hit.name : null, key: pinKey, slot: !!slot.slotOk, guessed: !!hit.guessed }); } catch { }
+    if (hit.narrowed) { try { const sg = session._turnWallSigs, last = sg && sg[sg.length - 1]; if (last && last.bucket === 'scoped') last.decided = { kind: 'scoped', name: hit.name, guessed: hit.narrowed }; } catch { } }   // r8321 (3): the narrowed banner's signal is the same guess
   } catch (e) { console.warn('[usage] banner mark failed:', e.message); }
 }
 

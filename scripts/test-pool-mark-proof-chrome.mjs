@@ -19,6 +19,10 @@
 //   ⑥ 主开发 r8244 (3) A REFRESH THAT READ NOTHING — the toast in the page's words for a sign-in with no reading on demand and for a new
 //      Claude Code being checked: no route word, no code word, NOT the error colour — en and zh, a desk and a phone
 //   ⑦ …and THE MARK's DIALOG for such a member: a turn on it confirms the mark, no «refresh» named — en and zh, a desk and a phone
+//   ⑧ 主开发 r8321 (3) / r8329 A GUESSED LIMIT SAID WHERE A PERSON LOOKS — Anthropic refused without naming a limit and the hub booked the
+//      turn's family's own cap by a guess: the roster's usage cell (the REAL renderer over the REAL writer's own guessed mark: a dotted
+//      ring, a «guessed» note on the row, each one's words) and the strip's armed line, en and zh; the pool's notice in English (it is
+//      English on every page — one language a sentence, r8329). Their reds are in the fast suite (test-fable-cap-pool-storm §2c (3)).
 //   RED CONTROLS (law 1: each judged on a witness, a plant never in force is a named SKIP): ① the bar without the button's own row AND
 //   chat.css without its whole rules ⇒ at 390 px the button is cut, under a chip or folded; ② the stopped list's mapper as 22/n had it
 //   ⇒ the dialog draws no line. ③ and ④ have their reds in the fast suite (test-pool-mark-proof, r8033 L3 / L4: the 18/n promise, the
@@ -55,6 +59,23 @@ const sizeOf = (w) => (w <= 430 ? { w, phone: true, vw: w, vh: 844, dsf: 2 } : {
 
 // ── THE PRODUCT's FACTS (scripts/lib/mark-proof-scenes.mjs): the real engine, auto-resume, route and typing path ──
 const SC = await markProofScenes({ repo: REPO, root: path.join(ROOT, 'scenes') });
+// ⑧ the facts: Member W's stored reading as the REAL writer leaves it after a guessed Opus cap (the capture's own arguments: the lane
+// refused, `guessMarks`), the pool's REAL notice over it (Member P's week spent, an Opus conversation), and the armed status as
+// auto-resume pushes it (its cause's rejector wall carries `guess` — the fast suite's §2c (7) reads it off the real engine's arm)
+const G8 = (() => {
+  const UW = require(path.join(REPO, 'src/usage-cache-write.js'));
+  const dir = path.join(ROOT, 'guess-cache'); fs.mkdirSync(dir, { recursive: true });
+  const nowS = Math.floor(Date.now() / 1000), R = nowS + 5 * 86400 + 3 * 3600, R5 = nowS + 3 * 3600;
+  UW.writeCacheObject({ cacheDir: dir, key: 'acct-w', obj: { fetchedAt: Date.now(), source: 'rate-limit-event', fiveHour: { utilization: 0.12, resetsAt: R5 }, sevenDay: { utilization: 0.41, resetsAt: R }, scopedWeekly: [{ name: 'Opus', utilization: 1, status: 'limited', resetsAt: R }] },
+    measuredAt: Date.now(), backend: 'claude', stated: ['model:opus'], refused: ['model:opus'], guessMarks: { lanes: ['model:opus'], guess: 'cap' } });
+  const u = UW.readCacheObject(dir, 'acct-w');
+  const P = { fetchedAt: Date.now(), fiveHour: { utilization: 0.3, resetsAt: R5 }, sevenDay: { utilization: 1, status: 'limited', resetsAt: nowS + 86400 } };
+  const PA = require(path.join(REPO, 'src/account-pool-auto.js')), MF = require(path.join(REPO, 'src/model-family.js'));
+  const d = PA.decidePoolSwitch({ currentId: 'acct-p', members: [{ id: 'acct-p', name: 'Member P' }, { id: 'acct-w', name: 'Member W' }], readCache: (id) => MF.projectCacheForFamily(id === 'acct-w' ? u : P, 'opus'), nowSec: nowS, proactive: false, hot: true, explain: true });
+  const notice = PA.poolBlockedNotice(d, { poolName: 'Pool', currentName: 'Member P' });
+  const armed = { enabled: true, armed: true, resetsAt: R5 * 1000, cause: { scope: 'pool', soonest: { id: 'acct-p', name: 'Member P', bucket: { label: '5h', resetsAt: R5 * 1000 } }, rejector: { id: 'acct-w', name: 'Member W', ownWall: { label: 'opus', resetsAt: R * 1000, guess: 'cap' }, floor: [] } } };
+  return { u, notice, armed };
+})();
 if (SC.skip) { console.log(`SKIP: ${SC.skip}`); process.exit(0); }
 const row0 = SC.route.body && Array.isArray(SC.route.body.eligible) ? SC.route.body.eligible[0] : null;
 ok(!!SC.button.status && !!SC.button.status.markTry && SC.button.status.markTry.name === 'Home' && !SC.button.status.armed && !!SC.button.press && SC.button.press.code === 'off',
@@ -86,7 +107,23 @@ import { showToast, showConfirmDialog, usageDoorWords } from ${L('src/lib/utils.
 import { ChatRenderers } from ${L('src/lib/chat-renderers.js')};
 import { SettingsManager } from ${L('src/lib/settings.js')};
 import { t } from ${L('src/lib/i18n.js')};
+import { installManageAgents } from ${L('src/lib/manage-agents.js')};
 window.T = t;
+const caption = (host, mark, s) => { const d = document.createElement('div'); d.className = 'acct-guess-caption'; d.style.cssText = 'font-size:12px;line-height:16px;color:var(--text-secondary);padding:4px 10px;white-space:normal'; d.textContent = mark + ' ' + s; host.appendChild(d); };
+window.bootGuess = (u, width) => {   // ⑧ the roster's usage cell as Manage agents draws it (its tooltips written under it for the picture)
+  const host = hostOf(width);
+  class A { } installManageAgents(A, {}); const app = new A();
+  host.innerHTML = '<div class="acct-guess-row" style="display:flex;align-items:center;gap:12px;padding:8px 10px;background:var(--bg-secondary);border-radius:6px"><span style="font-weight:600;min-width:90px">Member W</span>' + app._acctUsageHtml(u, null) + '</div>';
+  const ring = host.querySelector('.acct-donut-guessed'), note = host.querySelector('.acct-usage-guess');
+  if (ring) caption(host, '◌', ring.getAttribute('title') || ''); if (note) caption(host, '▸', note.getAttribute('title') || '');
+  return { ring: ring ? ring.getAttribute('title') || '' : '', note: note ? note.textContent.trim() : '', noteTitle: note ? note.getAttribute('title') || '' : '', rings: host.querySelectorAll('.acct-usage-donut').length };
+};
+window.armedLine = () => {   // ⑧ the armed chip's words (its title), written under the strip for the picture
+  const c = window.sb && window.sb.element.querySelector('.chat-status-autoresume'), title = c ? (c.getAttribute('title') || '') : '';
+  if (title) caption(document.getElementById('host'), '⏵', title);
+  return title;
+};
+window.bootNotice = (text) => { showToast(text, { type: 'warning', duration: 600000 }); return text; };
 const appOf = async () => { const settings = new SettingsManager(); await settings.load();
   return { settings, isMobile: innerWidth <= 768, ws: { onGlobal: () => () => {}, offGlobal() {}, onStateChange() {}, offStateChange() {} }, wm: { windows: new Map(), createWindow: () => null, revealWindow() {} } }; };
 const hostOf = (width) => { const host = document.getElementById('host'); host.innerHTML = ''; host.style.width = width + 'px'; return host; };
@@ -324,6 +361,33 @@ try {
     ok(!!dn && dn.open && !/refresh/i.test(dn.text) && !/刷新/.test(dn.text) && dn.inView && (lang === 'en' ? /next turn of a conversation on it confirms/.test(dn.text) : /下一轮/.test(dn.text)),
       `${at}: the dialog says a turn on it confirms, names no refresh («${dn && dn.text.slice(0, 160)}»)`, dn);
     ok(await shot(`claim-dialog-no-demand-${lang}-${w}.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (claim-dialog-no-demand-${lang}-${w}.png)`);
+  }
+  // ⑧ 主开发 r8321 (3): a guessed limit said where a person looks — the row and its ring, the armed line (en, zh); the notice (en)
+  ok(!!G8.u && (G8.u.scopedWeekly || []).some((b) => /opus/i.test(b.name || '') && b.guess === 'cap'), '⑧ the REAL writer stored the guessed Opus cap with its `guess` mark', G8.u && G8.u.scopedWeekly);
+  for (const lang of LANGS) {
+    const S = sizeOf(1200), at = `⑧ ${lang}`;
+    const g = (await open(lang, S)) ? await ev(`window.bootGuess(${J(G8.u)}, 760)`) : null;
+    if (ok(!!g && g.rings >= 2, `${at}: the roster's usage cell drawn by the real renderer (${g && g.rings} rings)`, g)) {
+      const noteW = await T('guessed');
+      ok(g.note === noteW && (lang === 'en' ? /a guess — Anthropic refused without naming a limit/.test(g.ring) && /a guess — Anthropic refused/.test(g.noteTitle) : /推测——Anthropic 拒绝时没有指明限额/.test(g.ring) && /推测/.test(g.noteTitle)),
+        `${at}: the row says «${g.note}» and the ring says it is a guess («${g.ring.slice(0, 140)}»)`, g);
+      await ev('window.painted()');
+      ok(await shot(`guess-row-${lang}-1200.png`, await frameOf('#host')), `${at}: the row and its ring pictured (guess-row-${lang}-1200.png)`);
+    }
+    if (ok(await open(lang, S) && (await ev(`window.bootBar(${J(G8.armed)}, null, 1200)`)) === true, `${at}: the strip booted armed (auto-resume's own status shape, its rejector's wall a guess)`)) {
+      const line = await ev('window.painted().then(() => window.armedLine())');
+      ok(typeof line === 'string' && (lang === 'en' ? /Member W: its opus limit is a guess — Anthropic refused without naming a limit/.test(line) : /Member W：它的 opus 限额是推测/.test(line)),
+        `${at}: the armed line says the rejector's wall is a guess («${String(line).slice(0, 160)}»)`, line);
+      ok(await shot(`guess-armed-${lang}-1200.png`, await frameOf('#host')), `${at}: the armed line pictured (guess-armed-${lang}-1200.png)`);
+    }
+  }
+  {
+    const S = sizeOf(1200), at = '⑧ the notice (en)';
+    if (ok(await open('en', S) && typeof (await ev(`window.bootNotice(${J(G8.notice)})`)) === 'string', `${at}: the pool's own notice shown as the page shows a server notice`)) {
+      const tn = await ev('window.painted().then(() => window.toastNow())');
+      ok(!!tn && /Member W \(opus 0% until [^)]*— a guess: the refusal named no limit\)/i.test(tn.text) && tn.whole, `${at}: «${tn && tn.text.slice(0, 200)}» — the guess said in its English sentence, whole`, tn);
+      ok(await shot('guess-notice-en-1200.png', { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (guess-notice-en-1200.png)`);
+    }
   }
   // RED CONTROL ① — THE CURE TAKEN OUT (the bar without the button's own row AND chat.css without its whole rules): at 390 px the button
   // is cut, under a chip or folded

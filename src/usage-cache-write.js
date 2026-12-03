@@ -657,7 +657,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 /** r3136: { code, at } while the account's reading file did not answer (a reader asks it: unknown, never «no reading»), else null */
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
-function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
+function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
   if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key' };
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
@@ -780,6 +780,13 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   const statedKeys = [...new Set([...measuredLanes.map((x) => x.lane), ...refusedKeys, ...markKeys])];
   if (statedKeys.length) merged = quotaModel.markStated(merged, statedKeys, at);
   if (refusedKeys.length || markKeys.length) merged = quotaModel.markRefused(merged, [...new Set([...refusedKeys, ...markKeys])], at);   // the record's own mark (r3, MUST 2)
+  // r8321 (3): A GUESSED MARK SAYS SO — the lanes this write books by a guess carry it (`guessMarks` {lanes, guess}); a lane this write
+  // REFUSED by name, or a reading STATED, loses it (a lane the vendor named is no guess)
+  {
+    const gl = guessMarks && Array.isArray(guessMarks.lanes) ? guessMarks.lanes.filter((l) => quotaModel.isLaneKey(l)) : [];
+    const cleared = [...new Set([...refusedKeys, ...measuredLanes.filter((x) => x && !x.refused).map((x) => x.lane)])].filter((l) => !gl.includes(l));
+    if (gl.length || cleared.length) merged = quotaModel.markGuessed(merged, gl, cleared, at, guessMarks && guessMarks.guess);
+  }
   // B-37bc (a): a claude file's buckets carry each window's own instant (`stamps`), so a direct writer that spreads an
   // unrendered bucket forward (the shipped statusline) keeps when it was read — the one order reads it back on both sides
   // — the harness's own declared row says whose file this is (backend-caps `oauthUsage`: Claude's typed limits; no harness named

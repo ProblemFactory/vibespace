@@ -1099,6 +1099,10 @@ export class ChatStatusBar {
             ? t('{m}: {b} resets at {t}, but its {f} has {rem}% left (under the {line}% floor, counted as spent).', { m: r.name, b: r.ownWall.label, t: clock(r.ownWall.resetsAt), f: f.label, rem: Math.round(Number(f.remaining) || 0), line: f.line })
             : t('{m}: {b} resets at {t}.', { m: r.name, b: r.ownWall.label, t: clock(r.ownWall.resetsAt) }));
         }
+        // r8321 (3): the wall the rejector was booked on is a GUESS (its refusal named no limit) — said, never as a fact
+        if (r && r.name && r.ownWall && r.ownWall.label && r.ownWall.guess && r.id !== s.id) lines.push(r.ownWall.guess === 'unnamed'
+          ? t('{m}: refused for {b} without a named limit — kept off it for that model until its reset.', { m: r.name, b: r.ownWall.label })
+          : t('{m}: its {b} limit is a guess — Anthropic refused without naming a limit; other models still use it.', { m: r.name, b: r.ownWall.label }));
         lines.push(sb
           ? t('Earliest usable account: {m} ({b} resets at {t}). This session continues by itself then, or sooner if any account frees up. Click to cancel.', { m: s.name, b: sb.label, t: clock(sb.resetsAt || a.resetsAt) })
           : t('Earliest usable account: {m} (resets at {t}). This session continues by itself then, or sooner if any account frees up. Click to cancel.', { m: s.name, t: clock(a.resetsAt) }));

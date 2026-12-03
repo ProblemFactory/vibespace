@@ -11326,3 +11326,10 @@ Otherwise the turn's family's own cap is marked, guessed. A record whose own wee
 - A 5-hour refusal: every model.
 - A start that names no model reads the plan week only.
 **Legs.** test-fable-cap-pool-storm §2c (a)–(h), each with its red.
+**The round's cure (r8321).**
+- The banner's verdict is taken on the member its mark lands on, after the hold / re-file / refuted exits; nothing is noted where nothing is written.
+- A banner before its record waits as a deferral of its own (the record REPLACES it, its windows kept): the record's own week decides, whatever the order.
+- Only a guess is the second-refusal proof; a family with no cap of its own is never given a cap's name (`unnamed`).
+- The guess is stored on the mark (`guessedAt`, `guess`) and said in the ring, the row, the armed line and the notice.
+- Three more places where it cannot hold: a sub-agent of another family (judged on the main thread's family); a restart (the proof is in memory); the fixed list of capped families.
+**Legs.** test-fable-cap-pool-storm §2c (a)–(h) and (1)–(7), each with its red; test-pool-mark-proof-chrome ⑧ (the pictures).

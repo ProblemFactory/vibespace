@@ -316,7 +316,7 @@ function bucketRems(cache, nowSec) {
   // list that reads it, so this is safe by CONSTRUCTION rather than by that
   // argument, which is the point: the argument would have to be re-made by
   // every future reader of this field.
-  const push = (kind, b, label) => { const r = bucketRemaining(b, nowSec); if (r != null) out.push({ kind, remaining: r, label, resetsAt: bucketCounts(b) ? (Number(b?.resetsAt) || 0) : 0 }); };
+  const push = (kind, b, label) => { const r = bucketRemaining(b, nowSec); if (r != null) out.push({ kind, remaining: r, label, resetsAt: bucketCounts(b) ? (Number(b?.resetsAt) || 0) : 0, ...(b && (b.guess === 'cap' || b.guess === 'unnamed') ? { guess: b.guess } : {}) }); };   // r8321 (3): a guessed mark rides its row
   push('fiveHour', cache.fiveHour, '5h');
   push('weekly', cache.sevenDay, '7d');
   for (const b of Array.isArray(cache.scopedWeekly) ? cache.scopedWeekly : []) push('weekly', b, String(b?.name || 'model cap'));
@@ -882,7 +882,7 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
   // dropped unnamed and the notice blamed the spending limits. Each row: the member + its spent buckets + their resets.
   const quotaBlocked = [];  // [{id, name, buckets: [{label, remaining, resetsAt}]}]
   const rejectedMembers = []; // [{id, name}] — `exclude` (they just refused THIS conversation), named too
-  const spentOf = (m, brs) => ({ id: m.id, name: m.name, buckets: brs.filter(dead).map((b) => ({ label: b.label, remaining: Math.round(b.remaining), resetsAt: Number(b.resetsAt) || 0 })) });
+  const spentOf = (m, brs) => ({ id: m.id, name: m.name, buckets: brs.filter(dead).map((b) => ({ label: b.label, remaining: Math.round(b.remaining), resetsAt: Number(b.resetsAt) || 0, ...(b.guess ? { guess: b.guess } : {}) })) });
   const loginBlocked = []; // [{id, name, state, msLeft}] — named, never a silently short list
   const lapsedBlocked = []; // [{id, name, since}] — subscription inactive: never a candidate, named apart from logins
   const reserveBlocked = []; // [{id, name, remaining}] — held back by the reserve floor (D2)
@@ -1741,7 +1741,9 @@ function poolBlockedNotice(d, { poolName = '', currentName = 'the current member
   // bucket and when it resets, the members the pool cannot place with the store's reason, the ones that just refused
   // this conversation, and the candidates that were simply not better — the 12:56 notice named 2 of 13 others
   const at = (sec) => { try { return typeof when === 'function' ? when(sec * 1000) : resetAtText(sec); } catch { return resetAtText(sec); } };
-  const quotaOne = (m) => `${m.name || m.id} (${(m.buckets || []).map((b) => `${b.label} ${Math.round(b.remaining)}%${b.resetsAt ? ` until ${at(b.resetsAt)}` : ''}`).join(', ') || 'spent'})`;
+  // r8321 (3): a limit booked by a GUESS says so (English, like the rest of this sentence — 主开发 r8329)
+  const guessClause = (b) => (b.guess === 'unnamed' ? ' — refused for that model, no limit named' : b.guess ? ' — a guess: the refusal named no limit' : '');
+  const quotaOne = (m) => `${m.name || m.id} (${(m.buckets || []).map((b) => `${b.label} ${Math.round(b.remaining)}%${b.resetsAt ? ` until ${at(b.resetsAt)}` : ''}${guessClause(b)}`).join(', ') || 'spent'})`;
   const quotaNames = namesOf(d?.quotaBlocked, quotaOne);
   const quotaNote = quotaNames ? ` Out of quota: ${quotaNames}.` : '';
   const unplaceableNames = unplaceableClauses(d?.unplaceable);

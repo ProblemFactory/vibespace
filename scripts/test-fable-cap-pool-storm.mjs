@@ -551,17 +551,19 @@ console.log('— §2c an unscoped weekly refusal books the plan week only when i
 const WEEKLY_BANNER = "You've reached your weekly usage limit.";
 /** One unscoped weekly refusal of conversation `sid`: the record (its own `seven_day` window when `week` is a number, no
  *  window at all when null), the banner when given, the turn's end. */
-function playUnscoped(w, sid, { banner = WEEKLY_BANNER, week = 0.65, member = 'wmax', rawType = 'seven_day' } = {}) {
+function playUnscoped(w, sid, { banner = WEEKLY_BANNER, week = 0.65, member = 'wmax', rawType = 'seven_day', resetsAt = null, bannerFirst = false } = {}) {
   const { so } = mkStdout(w);
   const s = w.sessions.get(sid);
   s._normalizer = createMessageManager('claude', sid);
   const pty = mkPty();
   so.setupSessionPty(s, sid, pty);
-  const RESET = w.resets[member];
+  const RESET = resetsAt || w.resets[member];
   const cap = quiet();
+  const bannerRec = banner ? JSON.stringify({ type: 'assistant', message: { model: '<synthetic>', content: [{ type: 'text', text: banner }] } }) + '\n' : null;
+  if (bannerRec && bannerFirst) pty.data(bannerRec);
   pty.data(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: rawType, resetsAt: RESET, resets_at: RESET, overageStatus: 'rejected', isUsingOverage: false,
     ...(week == null ? {} : { unifiedWindows: { five_hour: { utilization: 0.03, resetsAt: w.nowSec + 3600 }, seven_day: { utilization: week, resetsAt: RESET } } }) } }) + '\n');
-  if (banner) pty.data(JSON.stringify({ type: 'assistant', message: { model: '<synthetic>', content: [{ type: 'text', text: banner }] } }) + '\n');
+  if (bannerRec && !bannerFirst) pty.data(bannerRec);
   pty.data(JSON.stringify({ type: 'result', subtype: 'success', session_id: 'cid-' + sid }) + '\n');
   return { lines: cap.done(), reset: RESET };
 }
@@ -602,6 +604,8 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
       lines.some((l) => /unscoped weekly rejection on Member W → the Opus model cap \(the banner says weekly usage limit: the record's own week reads 65% used — not the plan week — the Opus cap only, guessed; a start that names no model reads the plan week only/.test(l)), wallText(lines));
     ok('§2c (a) …and the SONNET conversation on the same member stays placed there (M serves every other model)',
       w.linkOf('sess-7') === 'wmax', w.linkOf('sess-7'));
+    ok('§2c (3) the stored mark SAYS it is a guess (r8321 (3)): the Opus bucket carries `guess: cap` — the row, the ring, the armed line and the pool notice read it',
+      capIn(c, /opus/i).guess === 'cap' && Number(capIn(c, /opus/i).guessedAt) > 0 && !(c.sevenDay && c.sevenDay.guess), JSON.stringify(capIn(c, /opus/i)));
     // (f) the conversation's own wall follows its lane
     const s6 = w.sessions.get('sess-6');
     ok('§2c (f) setup: the refused conversation\'s own wall is on Member W while it asks for Opus',
@@ -620,7 +624,7 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
     // REDS: (a) the banner taken as the plan week; (f) the member-wide wall; (b) no second-refusal proof
     const ra = redEngine('a', [
       ["resolveTurnLane(session, { kind: 'unscoped' }, 'the banner says weekly usage limit');", "resolveTurnLane(session, { kind: 'sevenDay' }, 'the banner says weekly usage limit'); // RED (a): the plan week by the banner"],
-      ['    hit = bannerLaneHit(session, hit, pinKey);\n', '    // RED (a): the banner marks the plan week by itself\n'],
+      ['      const lh = bannerLaneHit(session, hit, key, pinKey);\n', '      const lh = { hit };   // RED (a): the banner marks the plan week by itself\n'],
     ]);
     ok('§2c (a) RED: the patch hit the product source', ra.hit === true, ra.why || '');
     if (ra.hit) {
@@ -648,6 +652,169 @@ const redEngine = (tag, pairs) => mutate('src/server/usage-pool-engine.js', 'r83
       ok('§2c (b) RED: without the second-refusal proof the Sonnet refusal books only a guessed Sonnet cap — the plan week stays unbooked',
         !planBooked(cr) && capSpent(cr, /sonnet/i), JSON.stringify({ sevenDay: cr.sevenDay, scoped: cr.scopedWeekly }));
     }
+  }
+}
+{
+  // (3) THE GUESS SAID: the stored mark's red, and the pool's notice (English on every page — 主开发 r8329)
+  const mut3 = mutate('src/usage-cache-write.js', 'r8321-3', [['    if (gl.length || cleared.length) merged = quotaModel.markGuessed(', '    if (false) merged = quotaModel.markGuessed(']]);
+  ok('§2c (3) RED: the patch hit the writer', mut3.hit === true, mut3.why || '');
+  const A = sceneA();
+  if (A) {
+    const w = A.w;
+    // the notice: the pool's decision over Member P (current, its week spent) and Member W (its Opus cap guessed), for an Opus conversation
+    w.writeCache(w.id.personal, { ...w.readCache(w.id.personal), sevenDay: { utilization: 1, status: 'limited', resetsAt: w.resets.personal } });
+    const members = [{ id: w.id.personal, name: 'Member P' }, { id: w.id.wmax, name: 'Member W' }];
+    const d = decidePoolSwitch({ currentId: w.id.personal, members, readCache: (id) => projectCacheForFamily(w.readCache(id), 'opus'), nowSec: w.nowSec, proactive: false, hot: true, explain: true });
+    const text = poolBlockedNotice(d, { poolName: '全部', currentName: 'Member P' });
+    ok('§2c (3) the pool\'s notice says the guessed limit is a guess, in English like the rest of its sentence',
+      /Member W \(opus 0% until [^)]*— a guess: the refusal named no limit\)/i.test(text), text.slice(0, 400));
+  }
+  if (mut3.hit) {
+    // the writer's red: the resolve's own capture through a patched writer is out of reach of the engine copy, so the red drives
+    // the writer directly with the same arguments the capture hands it
+    const uw = mut3.mod, real = require(path.join(REPO, 'src/usage-cache-write.js'));
+    const leg = (W) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-fablestorm-guess-')); cleanup.push(dir);
+      const T = Date.now(), R = Math.floor(T / 1000) + 3 * 86400;
+      W.writeCacheObject({ cacheDir: dir, key: 'acct-g', obj: { fetchedAt: T, source: 'rate-limit-event', sevenDay: { utilization: 0.65, resetsAt: R }, scopedWeekly: [{ name: 'opus', utilization: 1, resetsAt: R, status: 'limited' }] }, measuredAt: T, backend: 'claude', stated: ['model:opus'], refused: ['model:opus'], guessMarks: { lanes: ['model:opus'], guess: 'cap' } });
+      const c = JSON.parse(fs.readFileSync(path.join(dir, 'acct-g.json'), 'utf8'));
+      return (c.scopedWeekly || []).find((b) => /opus/i.test(b.name || '')) || null;
+    };
+    const ok1 = leg(real), red1 = leg(uw);
+    ok('§2c (3) the writer stamps the guess on the refused cap (the same write the capture makes)', !!ok1 && ok1.guess === 'cap', JSON.stringify(ok1));
+    ok('§2c (3) RED: with no stamp the same write stores a guessed cap exactly like a stated one', !!red1 && !red1.guess, JSON.stringify(red1));
+  }
+}
+{
+  // (1) ATTRIBUTION: a banner whose record was REFUTED notes nothing, and books nothing later
+  const leg1 = (engineModule) => {
+    const w = mkWorld({ engineModule });
+    if (!w) return null;
+    // each member's OWN established window (the panel's) — what a stated reset is judged against
+    for (const tag of ['wmax', 'personal']) fs.writeFileSync(path.join(w.cacheDir, '.window-' + w.id[tag]), JSON.stringify({ sevenDay: w.resets[tag], fiveHour: w.nowSec + 2 * 3600, scoped: { fable: w.resets[tag] } }));
+    w.mkSession('sess-6', 'wmax', { _spawnModel: OPUS });
+    w.mkSession('sess-7', 'wmax', { _spawnModel: SONNET });
+    const r1 = playUnscoped(w, 'sess-6', { week: null, resetsAt: w.resets.personal });   // the record states ANOTHER member's week
+    const c1 = w.readCache(w.id.wmax);
+    const r2 = playUnscoped(w, 'sess-7', { week: null });
+    return { w, r1, c1, r2, c2: w.readCache(w.id.wmax) };
+  };
+  const L = leg1(engMod);
+  if (L) {
+    ok('§2c (1) setup: the Opus turn\'s record states another member\'s week — refused on Member W, nothing marked there',
+      L.r1.lines.some((l) => /refusing to mark Member W/.test(l)) && !capSpent(L.c1, /opus/i) && !planBooked(L.c1), wallText(L.r1.lines));
+    ok('§2c (1) …and no journal line of that turn speaks of a guess (none was written)', !L.r1.lines.some((l) => /guess/i.test(l)), wallText(L.r1.lines));
+    ok('§2c (1) a Sonnet refusal on Member W stating no week then books only its guessed Sonnet cap — the refuted banner is no second refusal',
+      !planBooked(L.c2) && capSpent(L.c2, /sonnet/i), JSON.stringify({ sevenDay: L.c2.sevenDay, scoped: L.c2.scopedWeekly }));
+  }
+  const r1m = redEngine('1', [['    let key = pinKey;\n', "    let key = pinKey; if (hit.kind === 'sevenDay') { const r0 = unscopedLaneVerdict(session, { key: pinKey }, 'the banner says weekly usage limit'); noteUnscopedRefusal(session, pinKey, familyOfModel(sessionModelFor(session)), r0.verdict, null); }   // RED (1): the banner's note before the exits\n"]]);
+  ok('§2c (1) RED: the patch hit the product source', r1m.hit === true, r1m.why || '');
+  if (r1m.hit) {
+    const R = leg1(r1m.mod);
+    ok('§2c (1) RED: a note taken before the refuted exit books the PLAN week on the Sonnet refusal (a member that refused nothing)', !!R && planBooked(R.c2), R ? JSON.stringify(R.c2.sevenDay) : 'no world');
+  }
+}
+{
+  // (2) THE ORDER OF ARRIVAL DOES NOT DECIDE: the banner FIRST, then the record whose own week reads 65 %
+  const leg2 = (engineModule) => {
+    const A = sceneA(engineModule);   // Member W: an Opus refusal, its cap guessed — a second family's refusal would be proof
+    if (!A) return null;
+    const r = playUnscoped(A.w, 'sess-7', { bannerFirst: true, week: 0.65 });
+    return { ...A, r2: r, c2: A.w.readCache(A.w.id.wmax) };
+  };
+  const L = leg2(engMod);
+  if (L) {
+    ok('§2c (2) the banner before its record: the record\'s own week (65 %) decides — the Sonnet cap, guessed; the plan week NOT booked',
+      !planBooked(L.c2) && capSpent(L.c2, /sonnet/i), JSON.stringify({ sevenDay: L.c2.sevenDay, scoped: L.c2.scopedWeekly }));
+    ok('§2c (2) …and it is said on the record\'s words', L.r2.lines.some((l) => /→ the Sonnet model cap \(the banner says weekly usage limit: the record's own week reads 65% used — not the plan week/.test(l)), wallText(L.r2.lines));
+  }
+  const r2m = redEngine('2', [['  if (!sig) return { wait: true };\n', "  if (!sig) { const r = unscopedLaneVerdict(session, { key }, 'the banner says weekly usage limit'); noteUnscopedRefusal(session, key, familyOfModel(sessionModelFor(session)), r.verdict, null); return { hit: r.verdict.kind === 'scoped' ? { kind: 'scoped', name: r.verdict.name } : hit }; }   // RED (2): the banner decides alone, before its record\n"]]);
+  ok('§2c (2) RED: the patch hit the product source', r2m.hit === true, r2m.why || '');
+  if (r2m.hit) {
+    const R = leg2(r2m.mod);
+    ok('§2c (2) RED: a banner deciding before its record books the PLAN week a second before the record says the week is under full', !!R && planBooked(R.c2), R ? JSON.stringify(R.c2.sevenDay) : 'no world');
+  }
+}
+{
+  // (4) ONLY A GUESS IS PROOF: an Opus refusal the member's own reading PROVED (its Opus cap spent) is no proof of the plan week
+  const leg4 = (engineModule) => {
+    const w = mkWorld({ sameDeadline: true, engineModule });
+    if (!w) return null;
+    w.writeCache(w.id.wmax, { ...w.readCache(w.id.wmax), scopedWeekly: [...(w.readCache(w.id.wmax).scopedWeekly || []), { name: 'Opus', utilization: 1, resetsAt: w.resets.wmax }] });
+    w.mkSession('sess-6', 'wmax', { _spawnModel: OPUS });
+    w.mkSession('sess-7', 'wmax', { _spawnModel: SONNET });
+    const r1 = playUnscoped(w, 'sess-6', { week: null });
+    playUnscoped(w, 'sess-7', { week: null });
+    return { w, r1, c: w.readCache(w.id.wmax) };
+  };
+  const L = leg4(engMod);
+  if (L) {
+    ok('§2c (4) setup: the Opus refusal is the Opus cap BY EVIDENCE (the member\'s own reading: Opus spent, the plan week alive) — no guess',
+      L.r1.lines.some((l) => /→ the Opus model cap \(the banner says weekly usage limit: the plan week reads 65% used while this session's Opus cap reads 100%/.test(l)), wallText(L.r1.lines));
+    ok('§2c (4) a Sonnet refusal stating no week then books its guessed Sonnet cap — a PROVED cap is no proof of the plan week',
+      !planBooked(L.c) && capSpent(L.c, /sonnet/i), JSON.stringify({ sevenDay: L.c.sevenDay, scoped: L.c.scopedWeekly }));
+  }
+  const r4m = redEngine('4', [['  if (!key || !fam || !v || !v.guessed) return;\n', '  if (!key || !fam || !v) return;   // RED (4): a proved cap counts as proof\n']]);
+  ok('§2c (4) RED: the patch hit the product source', r4m.hit === true, r4m.why || '');
+  if (r4m.hit) {
+    const R = leg4(r4m.mod);
+    ok('§2c (4) RED: counting the proved Opus cap books the PLAN week on the Sonnet refusal', !!R && planBooked(R.c), R ? JSON.stringify(R.c.sevenDay) : 'no world');
+  }
+}
+{
+  // (5) NO INVENTED CAP NAME: a Haiku turn (no Haiku cap anywhere) whose record reads its own week at 65 %
+  const leg5 = (engineModule) => {
+    const w = mkWorld({ sameDeadline: true, engineModule });
+    if (!w) return null;
+    w.mkSession('sess-6', 'wmax', { _spawnModel: 'claude-haiku-4-5' });
+    const r = playUnscoped(w, 'sess-6', { week: 0.65 });
+    return { w, r, c: w.readCache(w.id.wmax) };
+  };
+  const L = leg5(engMod);
+  if (L) {
+    ok('§2c (5) a family with no cap of its own, its record\'s week under full: never the plan week — kept off Member W for haiku, the mark `unnamed`',
+      !planBooked(L.c) && capSpent(L.c, /haiku/i) && capIn(L.c, /haiku/i).guess === 'unnamed', JSON.stringify({ sevenDay: L.c.sevenDay, scoped: L.c.scopedWeekly }));
+    ok('§2c (5) …and the words say what is known — refused for that model, no limit named — never a «Haiku cap»',
+      L.r.lines.some((l) => /refused for claude-haiku-4-5, no limit named: kept off Member W for haiku until the record's reset/.test(l)) && !L.r.lines.some((l) => /Haiku cap/.test(l)), wallText(L.r.lines));
+  }
+  const r5m = redEngine('5', [['  if (week != null) return (cap.name ? guess : unnamed)(', '  if (week != null) return (guess)(']]);
+  ok('§2c (5) RED: the patch hit the product source', r5m.hit === true, r5m.why || '');
+  if (r5m.hit) {
+    const R = leg5(r5m.mod);
+    ok('§2c (5) RED: without it the journal invents «the Haiku cap»', !!R && R.r.lines.some((l) => /the Haiku cap only, guessed/.test(l)), R ? wallText(R.r.lines) : 'no world');
+  }
+}
+{
+  // (7) A NEW START of another family is placed on the member — the start chooser itself asked (every other member's week spent)
+  const leg7 = async (engineModule) => {
+    const w = mkWorld({ sameDeadline: true, engineModule });
+    if (!w) return null;
+    for (const tag of ['personal', 'fish', 'pf', 'uci']) w.writeCache(w.id[tag], { ...w.readCache(w.id[tag]), sevenDay: { utilization: 1, status: 'limited', resetsAt: w.resets[tag] } });
+    w.mkSession('sess-6', 'wmax', { _spawnModel: OPUS });
+    playUnscoped(w, 'sess-6');
+    const idOf = (r) => (r && typeof r === 'object' ? (r.id || r.memberId || null) : r);
+    const q = quiet();
+    let sonnet = null, opus = null;
+    try { sonnet = idOf(await w.eng.poolChooserForModel(w.P, { model: SONNET })); opus = idOf(await w.eng.poolChooserForModel(w.P, { model: OPUS })); } finally { q.done(); }
+    const arm = w.arms.filter((a) => a.wall && a.wall.cause && a.wall.cause.rejector).pop() || null;
+    return { w, sonnet, opus, arm };
+  };
+  const L = await leg7(engMod);
+  if (L) {
+    ok('§2c (7) setup: the pool\'s default is still Member P (its week spent) — the chooser must MOVE a start to be on Member W', L.w.am.poolCurrent(L.w.P) === L.w.id.personal, String(L.w.am.poolCurrent(L.w.P)));
+    ok('§2c (7) a NEW Sonnet start is placed on Member W by the start chooser (its Opus cap guessed, every other member\'s week spent)', L.sonnet === L.w.id.wmax, String(L.sonnet));
+    ok('§2c (7) …while a new Opus start is not', L.opus !== L.w.id.wmax, String(L.opus));
+    const ow = L.arm && L.arm.wall.cause.rejector.ownWall;
+    ok('§2c (3) the armed wait\'s cause names the rejector\'s wall as a GUESS (what the armed line says)', !!ow && ow.guess === 'cap' && /opus/i.test(String(ow.label)), JSON.stringify(L.arm && L.arm.wall.cause));
+  }
+  const r7m = redEngine('7', [
+    ["resolveTurnLane(session, { kind: 'unscoped' }, 'the banner says weekly usage limit');", "resolveTurnLane(session, { kind: 'sevenDay' }, 'the banner says weekly usage limit'); // RED (7): the plan week by the banner"],
+    ['      const lh = bannerLaneHit(session, hit, key, pinKey);\n', "      const lh = { hit };   // RED (7): the banner marks the plan week by itself\n"],
+  ]);
+  ok('§2c (7) RED: the patch hit the product source', r7m.hit === true, r7m.why || '');
+  if (r7m.hit) {
+    const R = await leg7(r7m.mod);
+    ok('§2c (7) RED: with the plan week booked by the banner the Sonnet start finds no place on Member W', !!R && R.sonnet !== R.w.id.wmax, R ? String(R.sonnet) : 'no world');
   }
 }
 {

@@ -1469,6 +1469,9 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
    drawn as reset (nothing used) inside a FULL dashed ring in the muted colour, never the stale pre-reset arc; the words
    («reset <time> · unconfirmed — confirms when a session uses it») ride the tooltip / the stat beside the bar. */
 .usage-donut-unconfirmed, .acct-donut-unconfirmed { outline: 1.5px dashed var(--text-secondary); outline-offset: -1.5px; }
+/* r8321 (3): a limit booked by a guess (the refusal named no limit) — a dotted ring and a short «guessed» note on the row */
+.acct-donut-guessed { outline: 1.5px dotted var(--yellow); outline-offset: -1.5px; }
+.acct-usage-guess { font-size: 9px; line-height: 11px; color: var(--yellow); font-style: italic; text-align: right; white-space: nowrap; margin-right: 4px; }
 .acct-donut-eta.acct-donut-reset { display: inline-flex; align-items: center; height: 10px; color: var(--text-secondary); }
 .acct-donut-eta.acct-donut-reset svg { width: 8px; height: 8px; }
 .acct-mini-unconfirmed { border-bottom: 1px dashed currentColor; }

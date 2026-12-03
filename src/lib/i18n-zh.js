@@ -17554,4 +17554,10 @@ export default {
   "In the pool {pool}, conversations that would move to another account wait until then.": "在账号池 {pool} 中，要换到其他账号的对话会等到那时。",
   "In these pools, conversations that would move to another account wait until then: {pools}.": "在这些账号池中，要换到其他账号的对话会等到那时：{pools}。",
   "Update anyway": "仍然更新",
+  "{what}: a guess — Anthropic refused without naming a limit; other models still use this account, and its next reading settles it": "{what}：推测——Anthropic 拒绝时没有指明限额；其他模型仍可使用此账号，下一次读数会确认或解除",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "{what}: refused without a named limit — kept off this account for that model until its reset; other models still use it": "{what}：被拒绝但未指明限额——在重置前此账号不再用于该模型；其他模型仍可使用",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "this model": "此模型",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "guessed": "推测",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "{m}: its {b} limit is a guess — Anthropic refused without naming a limit; other models still use it.": "{m}：它的 {b} 限额是推测——Anthropic 拒绝时没有指明限额；其他模型仍可使用它。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "{m}: refused for {b} without a named limit — kept off it for that model until its reset.": "{m}：{b} 被拒绝但未指明限额——在重置前不再用于该模型。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
 };

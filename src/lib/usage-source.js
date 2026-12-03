@@ -250,6 +250,19 @@ export function bucketView(model, reading, est, nowMs, { readAt = null } = {}) {
   return { display, reading: zero, est: rolled ? est : null, unconfirmed: true };
 }
 
+/** A GUESSED MARK IN A PERSON's WORDS (主开发 r8321 (3), lane bl-accounts): Anthropic refused a request without naming its limit,
+ *  and the hub booked the turn's model family's own cap by a guess (`guess` 'cap'), or — a family with no cap of its own — kept
+ *  the account off for that model until the reset (`guess` 'unnamed'). The stored bucket carries `guess` (quota-model markGuessed);
+ *  a reading that states the lane ends it. `name` = the bucket's words (a cap's «Opus weekly limit»). → '' or the sentence */
+export function guessText(bucket, { t = fillParams, name = null } = {}) {
+  const g = bucket && bucket.guess;
+  if (g !== 'cap' && g !== 'unnamed') return '';
+  const what = String(name || (bucket && bucket.name) || '').trim() || t('this model');
+  return g === 'unnamed'
+    ? t('{what}: refused without a named limit — kept off this account for that model until its reset; other models still use it', { what })
+    : t('{what}: a guess — Anthropic refused without naming a limit; other models still use this account, and its next reading settles it', { what });
+}
+
 /** The instant a bucket reset, in this device's words: today ⇒ the time, else the date + time. */
 export function resetInstantText(ms, nowMs = Date.now(), { locale = undefined } = {}) {
   const d = new Date(Number(ms)), n = new Date(Number(nowMs));

@@ -17553,4 +17553,10 @@ export default {
   "In the pool {pool}, conversations that would move to another account wait until then.": "プール {pool} では、ほかのアカウントへ移る会話はそれまで待ちます。",
   "In these pools, conversations that would move to another account wait until then: {pools}.": "次のプールでは、ほかのアカウントへ移る会話はそれまで待ちます：{pools}。",
   "Update anyway": "それでも更新",
+  "{what}: a guess — Anthropic refused without naming a limit; other models still use this account, and its next reading settles it": "{what}：推測です——Anthropic は制限を示さずに拒否しました。ほかのモデルは引き続きこのアカウントを使えます。次の読み取りで確定または解除されます",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "{what}: refused without a named limit — kept off this account for that model until its reset; other models still use it": "{what}：制限を示さずに拒否されました——リセットまでこのアカウントはそのモデルに使われません。ほかのモデルは使えます",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "this model": "このモデル",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "guessed": "推測",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "{m}: its {b} limit is a guess — Anthropic refused without naming a limit; other models still use it.": "{m}：{b} の制限は推測です——Anthropic は制限を示さずに拒否しました。ほかのモデルは引き続き使えます。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
+  "{m}: refused for {b} without a named limit — kept off it for that model until its reset.": "{m}：{b} は制限を示さずに拒否されました——リセットまでそのモデルには使われません。",   // lane bl-accounts: a guessed limit said where a person looks (主开发 r8321 (3))
 };

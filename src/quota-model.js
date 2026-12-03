@@ -364,9 +364,9 @@ function lanesOfReading(obj) {
   const put = (lane, w, at, source, name, own = false) => {
     if (!isLaneKey(lane) || !w || typeof w !== 'object') return;
     const usedPct = laneUsedPct(w);
-    const refusedAt = posNum(w.refusedAt), statedAt = posNum(w.statedAt);
+    const refusedAt = posNum(w.refusedAt), statedAt = posNum(w.statedAt), guessedAt = posNum(w.guessedAt);
     const e = { lane, at: posNum(at), usedPct, resetsAt: laneResetSec(w), source: str(source), ...(name ? { name: String(name).slice(0, 60) } : {}), ...(own ? { own: true } : {}),
-      ...(refusedAt ? { refusedAt } : {}), ...(statedAt ? { statedAt } : {}),
+      ...(refusedAt ? { refusedAt } : {}), ...(statedAt ? { statedAt } : {}), ...(guessedAt ? { guessedAt, guess: guessKind(w.guess) } : {}),
       // a stored 100 % is a mark by what the record says of ITSELF (r5, above): a refusal's stamp no statement is newer than;
       // or no word of its own at all (the safe update)
       mark: refusedAt != null ? !(statedAt != null && statedAt > refusedAt) : (statedAt == null && !own && usedPct != null && usedPct >= 100) };
@@ -464,6 +464,29 @@ function markRefused(set, lanes, at) {
 /** THE WRITE PATH'S STATEMENT (r5): every window this write stated (or marked as a refusal) at 100 % or more carries
  *  `statedAt` — the record's own word that THIS tree wrote that number, so an honest full reading is told apart from a file
  *  written before the stamp (a window under 100 % is never a mark, so it carries nothing new). PURE: a fresh set. */
+/** A GUESSED MARK SAYS SO (主开发 r8321 (3), lane bl-accounts): the lanes a refusal that named no model was booked on BY A GUESS
+ *  carry `guessedAt` + `guess` on their window beside `refusedAt` — 'cap': the turn's family's own cap; 'unnamed': a family with
+ *  no cap of its own, no limit named (usage-pool-engine unscopedLaneVerdict). A lane in `cleared` loses them: a refusal that NAMED
+ *  it, or a reading that stated it, is no guess. `carryStamps` keeps them with an unchanged number. PURE: a fresh set. */
+const guessKind = (g) => (g === 'unnamed' ? 'unnamed' : 'cap');
+function markGuessed(set, lanes, cleared, at, guess = 'cap') {
+  const want = new Set((Array.isArray(lanes) ? lanes : []).filter(isLaneKey)), clear = new Set((Array.isArray(cleared) ? cleared : []).filter(isLaneKey));
+  const t = posNum(at);
+  if ((!want.size && !clear.size) || !set || !Array.isArray(set.limits)) return set;
+  const { cap } = laneNamer(set);
+  return { ...set, limits: set.limits.map((l) => {
+    if (!l || !Array.isArray(l.windows)) return l;
+    let moved = false;
+    const windows = l.windows.map((w) => {
+      if (!w) return w;
+      const k = l.scope === 'model' ? (isBudgetKind(w.kind) ? cap(String(l.limitId), l.name, laneResetSec(w)) : null) : laneOfLimit(l.limitId, w.kind);
+      if (k && want.has(k) && t) { moved = true; return { ...w, guessedAt: t, guess: guessKind(guess) }; }
+      if (k && clear.has(k) && (w.guessedAt != null || w.guess != null)) { moved = true; const { guessedAt: _g, guess: _k, ...rest } = w; return rest; }
+      return w;
+    });
+    return moved ? { ...l, windows } : l;
+  }) };
+}
 function markStated(set, lanes, at) {
   const want = new Set((Array.isArray(lanes) ? lanes : []).filter(isLaneKey));
   const t = posNum(at);
@@ -504,7 +527,7 @@ function carryStamps(prevObj, set) {
       const st = p.statedAt ?? (p.own ? p.at : null);
       if (st == null && p.refusedAt == null) return w;
       moved = true;
-      return { ...w, ...(st != null ? { statedAt: st } : {}), ...(p.refusedAt != null ? { refusedAt: p.refusedAt } : {}) };
+      return { ...w, ...(st != null ? { statedAt: st } : {}), ...(p.refusedAt != null ? { refusedAt: p.refusedAt } : {}), ...(p.guessedAt != null ? { guessedAt: p.guessedAt, guess: guessKind(p.guess) } : {}) };   // r8321 (3): the guess too
     });
     return moved ? { ...l, windows } : l;
   }) };
@@ -1553,6 +1576,7 @@ function toLegacyView(set, { nowSec = null, stamps = false } = {}) {
     // out spreads it forward as a MEASURED 100 % (the reset-seen rule, the held fall and carryStamps read the marks)
     if (stamps && posNum(w.refusedAt)) b.refusedAt = posNum(w.refusedAt);
     if (stamps && posNum(w.statedAt)) b.statedAt = posNum(w.statedAt);
+    if (stamps && posNum(w.guessedAt)) { b.guessedAt = posNum(w.guessedAt); b.guess = guessKind(w.guess); }   // r8321 (3): a guessed mark says so where a person looks
     return b;
   };
   // THE VIEW MAY NEVER BE MORE OPTIMISTIC THAN THE SET IT PROJECTS (r3).
@@ -1646,6 +1670,7 @@ function toLegacyView(set, { nowSec = null, stamps = false } = {}) {
     if (stamps && posNum(w.measuredAt)) e.measuredAt = posNum(w.measuredAt);   // B-37bc (a), as toBucket
     if (stamps && posNum(w.refusedAt)) e.refusedAt = posNum(w.refusedAt);       // …with its marks (round wcslt7dwl item 1)
     if (stamps && posNum(w.statedAt)) e.statedAt = posNum(w.statedAt);
+    if (stamps && posNum(w.guessedAt)) { e.guessedAt = posNum(w.guessedAt); e.guess = guessKind(w.guess); }   // r8321 (3), as toBucket
     scoped.push(e);
   }
   if (scoped.length) out.scopedWeekly = scoped;
@@ -1975,7 +2000,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

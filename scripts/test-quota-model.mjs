@@ -2658,8 +2658,8 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
     const KEY = '"{m}: its limit window is unknown (it has no 5-hour limit).": ';
     ok(gateOf(/限额窗口未知/.test(s)) && !/window unknown/.test(s) && !/的 7d /.test(s),
       `㉑7k a guessed wall on a «no 5h» member says in the card's words that its limit window is UNKNOWN — never the raw token, never a window it cannot know — ${JSON.stringify(s)}`);
-    ok(!/\? 'window unknown' :/.test(ENGk) && gateOf(/done\.push\(\{ label, until, \.\.\.\(unknownWindow \? \{ unknownWindow: true \} : \{\}\) \}\);/.test(ENGk)) && gateOf(/unknownWindow \? null : BUCKET_LABEL\[b\.kind\]/.test(ENGk)) && gateOf(/own && own\.unknownWindow \? \{ label: null, unknownWindow: true,/.test(ENGk))
-      && gateOf(CSB.includes("t('{m}: its limit window is unknown (it has no 5-hour limit).', { m: r.name })")) && gateOf(zhK.includes(KEY)) && verdictOf(jaK.includes(KEY)),
+    ok(!/\? 'window unknown' :/.test(ENGk) && /done\.push\(\{ label, until, \.\.\.\(unknownWindow \? \{ unknownWindow: true \} : \{\}\)(?:, \.\.\.\(b\.capGuess \? \{ guess: b\.capGuess \} : \{\}\))? \}\);/.test(ENGk) && /unknownWindow \? null : BUCKET_LABEL\[b\.kind\]/.test(ENGk) && /own && own\.unknownWindow \? \{ label: null, unknownWindow: true,/.test(ENGk)
+      && CSB.includes("t('{m}: its limit window is unknown (it has no 5-hour limit).', { m: r.name })") && zhK.includes(KEY) && jaK.includes(KEY),
       '㉑7k …the wall names no label (`unknownWindow`), the cause carries it, and the status bar says it through t() — zh + ja');
   }
   // ── r4: ONE RULE, TWO SPELLINGS — the shipped statusline mirrors quota-model's witness block byte for byte ──────
@@ -2787,7 +2787,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
   ok(gateOf(bGuess) && bGuess.kind === 'fiveHour' && bGuess.guessed === true && !ADP.parseLimitBanner("You've hit your session limit · resets 3am").guessed,
     '㉑6a an unknown-wording limit banner is a GUESSED 5h wall — a named one is not');
   const ENG = fs.readFileSync(path.join(ROOT, 'src/server/usage-pool-engine.js'), 'utf8');
-  ok(!/hit = \{ kind: 'sevenDay', guessed: true \}/.test(ENG) && /let hit = ClaudeCodeAdapter\.parseLimitBanner\(text\);/.test(ENG) && /function bannerLaneHit\(session, hit, key\) \{\s*\n\s*if \(!hit \|\| hit\.kind !== 'sevenDay'\) return hit;/.test(ENG) && /if \(hit\.kind === 'fiveHour'\) \{ if \(!\(hit\.guessed && tomb5h\(own\)\)\) cache\.fiveHour = bump\(cache\.fiveHour, 5 \* 3600\); \}/.test(ENG),
+  ok(!/hit = \{ kind: 'sevenDay', guessed: true \}/.test(ENG) && /let hit = ClaudeCodeAdapter\.parseLimitBanner\(text\);/.test(ENG) && /function bannerLaneHit\(session, hit, key, pinKey = key\) \{\s*\n\s*if \(!hit \|\| hit\.kind !== 'sevenDay'\) return \{ hit \};/.test(ENG) && /if \(hit\.kind === 'fiveHour'\) \{ if \(!\(hit\.guessed && tomb5h\(own\)\)\) cache\.fiveHour = bump\(cache\.fiveHour, 5 \* 3600\); \}/.test(ENG),
     '㉑6a …the engine keeps the base wall KIND for a guessed banner (never rewritten to the week — r3; r8302: the one re-assignment of `hit`, bannerLaneHit, takes a «weekly» banner only), and on a «no 5h» member it has no 5h window to mark (driven in test-fable-cap-pool-storm ㉑3e/㉑3f)');
   const UM = fs.readFileSync(path.join(ROOT, 'src/lib/usage-meter.js'), 'utf8');
   // lane usage-two-rings (owner 2026-11-05: «没有 5h 就显示 7d+fable») moved this pin: .367 drew a reading without a 5h window

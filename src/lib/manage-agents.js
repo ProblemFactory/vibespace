@@ -45,7 +45,7 @@ import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one con
 // like search-card.js): the menu can only offer what the server will run, and
 // a rejected candidate is NAMED here rather than silently missing.
 import { oraclesFor, rejectedFor, blockingRejectionsFor } from '../local-oracles.js';
-import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, resetInstantText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
+import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, resetInstantText, guessText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
 import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
@@ -2274,6 +2274,7 @@ export function installManageAgents(App, ctx = {}) {
         : pair.estPct != null
         ? `${escHtml(tipName || label)}: ${p}% · ${escHtml(t('est {pct}%', { pct: pair.estPct }))}${pair.rolled ? ' · ' + escHtml(t('window reset since last reading')) : ''}`
         : `${escHtml(tipName || label)}: ${p}%`) + escHtml(etaTip(x));
+      const guessW = guessText(x0, { t, name: tipName || label });   // r8321 (3): a guessed mark says so on its ring
       const eta = bucketEta(x, now);
       // 2026-09-16 (owner: 排版非常歪): a label-less column renders an EMPTY SLOT of
       // the label's height, so every donut sits at the same y whether or not
@@ -2288,7 +2289,7 @@ export function installManageAgents(App, ctx = {}) {
       const staleOf = (tt) => (lk && laneAts.get(lk) ? staleLaneAge(laneAts.get(lk), Math.max(0, ...laneAts.values()), now, { t: tt }) : '');
       const stale = staleOf(markT);
       const staleTip = stale ? ' · ' + escHtml(t('read {age} ago', { age: staleOf(t) })) : '';
-      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}"><span class="acct-usage-donut${pair.estPct != null ? ' acct-donut-est' : ''}${v.unconfirmed ? ' acct-donut-unconfirmed' : ''}${v.served ? ' acct-donut-served' : ''}" title="${tip}${staleTip}" style="background:${bg}"><span>${escHtml(label)}</span></span>${stale ? `<span class="acct-donut-age" aria-hidden="true">${escHtml(stale)}</span>` : ''}${etaHtml}</span>`;
+      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}"><span class="acct-usage-donut${pair.estPct != null ? ' acct-donut-est' : ''}${v.unconfirmed ? ' acct-donut-unconfirmed' : ''}${v.served ? ' acct-donut-served' : ''}${guessW ? ' acct-donut-guessed' : ''}" title="${tip}${staleTip}${guessW ? ' · ' + escHtml(guessW) : ''}" style="background:${bg}"><span>${escHtml(label)}</span></span>${stale ? `<span class="acct-donut-age" aria-hidden="true">${escHtml(stale)}</span>` : ''}${etaHtml}</span>`;
     };
     // an ON-DEMAND reading (onDemandUsageView) names its own windows; every other row is the 5h + 7d (+ scoped) view
     const wins = Array.isArray(u.windows) ? u.windows : null;
@@ -2355,13 +2356,16 @@ export function installManageAgents(App, ctx = {}) {
       const wEta = bucketEta(wx, now);
       if (wEta) etaTitle = `${wWords || wl} ${t('resets in {dur}', { dur: fmtEta(resetMs(wx)) })}`;
       // the cap ring's words when the reading has no cap figure (not read) — the narrow pill's tooltip says them too
-      const tip = [cap && cap.state !== 'read' ? cap.tip : '', buckets.map(([l, p, isE, , , un, words]) => `${words ? `${words}:` : l} ${isE ? t('est {pct}%', { pct: p }) : p + '%'}${un ? ` (${t('reset · unconfirmed')})` : ''}`).join(' · '), etaTitle, nextTip, unreadLine].filter(Boolean).join(' · ');
+      const tip = [cap && cap.state !== 'read' ? cap.tip : '', buckets.map(([l, p, isE, bx, , un, words]) => `${words ? `${words}:` : l} ${isE ? t('est {pct}%', { pct: p }) : p + '%'}${un ? ` (${t('reset · unconfirmed')})` : ''}${guessText(bx) ? ` (${t('guessed')})` : ''}`).join(' · '), etaTitle, nextTip, unreadLine].filter(Boolean).join(' · ');
       mini = `<span class="acct-usage-mini${wEst ? ' acct-mini-est' : ''}${wUn ? ' acct-mini-unconfirmed' : ''}" style="color:${wUn ? 'var(--text-secondary)' : wc}" title="${escHtml(tip)}">${allUn ? escHtml(t('reset · unconfirmed')) : `${escHtml(wl)} ${wp}%`}${wEta ? ' · ' + escHtml(wEta) : ''}${unreadWords ? ' · ' + escHtml(unreadWords[0]) : ''}</span>`;
     }
     // THE PROBE NOTE (acctProbeNote, lane auto-cli-oat-unprobeable): why this reading ages — never probed / the last probe's
     // failure; a failure older than the reading it would explain is not said
     const probeLine = probeNote && probeNote.text && !(probeNote.at && u.fetchedAt > probeNote.at) ? probeNote.text : '';
     const unreadHtml = unreadWords ? `<span class="acct-usage-notread" title="${escHtml(unreadLine)}">${escHtml(unreadWords[0])}</span>` : '';
+    // r8321 (3): A GUESSED MARK SAYS SO ON THE ROW — a short «guessed» beside the rings, each guessed limit's sentence in its title
+    const guessLines = buckets.map(([l, , , bx, , , words]) => guessText(bx, { t, name: words || l })).filter(Boolean);
+    const guessHtml = guessLines.length ? `<span class="acct-usage-guess" title="${escHtml(guessLines.join(' · '))}">${escHtml(t('guessed'))}</span>` : '';
     const ageTitle = [age != null ? t('Last refreshed {n} min ago', { n: age }) : '', etaTitle, probeLine, unreadLine].filter(Boolean).join(' · ');
     // PAID OVERAGE (design §1.4 + D3): this roster is where the owner picks a
     // switch target, and an overage member's donuts are the friendliest ones on
@@ -2374,7 +2378,7 @@ export function installManageAgents(App, ctx = {}) {
     // a window spent for it, so this row's donuts stay the friendliest ones here.
     const scc = spendControlChip(spendControlState(u), { t });
     const ovHtml = scc ? `<span class="acct-usage-overage" title="${escHtml(scc.tip)}">${escHtml(scc.label)}</span>` : '';
-    return `<span class="acct-usage">${parts.join('')}${unreadHtml}<span class="acct-usage-age" title="${escHtml(ageTitle)}"><span>${ageLabel}</span></span>${nextLabelHtml(next)}</span>${ovHtml}${mini}`;
+    return `<span class="acct-usage">${parts.join('')}${unreadHtml}${guessHtml}<span class="acct-usage-age" title="${escHtml(ageTitle)}"><span>${ageLabel}</span></span>${nextLabelHtml(next)}</span>${ovHtml}${mini}`;
   },
   // Re-spell every per-account countdown under `root` from its stamped instant
   // and re-mark the soon rows — the 30 s tick's body; the clock is a parameter
