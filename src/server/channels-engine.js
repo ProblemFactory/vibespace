@@ -134,6 +134,7 @@ const Drain = require('../channel-drain.js');
 const DiskFree = require('../disk-free.js');   // B-5ab4 step 3A: the by-itself floor (one rule, one reader)
 const WalkStep = require('../walk-step.js');   // B-5ab4 step 3A (主开发 r7394 / r7395): the earlier-messages walk's ONE writer, PURE
 const Budget = require('../channel-budget.js');   // lane gmail-quota-share: the per-account vendor budget is LEARNED from the vendor's refusals (AIMD, PURE)
+const Files = require('../channel-files.js');   // B-3774 (b): the api door's kept files' folder kind (API_KIND)
 const AA = require('../attachment-auto.js');   // B-5ab4 part B unit 2 (lane bl-vault): a stored message's files fetched by themselves — PURE judgement
 const HP = require('./channels-history-pager.js');   // B-5ab4 unit 2's form (主开发 r7755 / r7774 / r7779): the keep pass's account-wide reader of stored history, one conversation's page a step
 const ChannelSettings = require('../channel-settings.js');   // B-df40 part 3: the vendor budget / pace rows SETTING_BOUNDS derives
@@ -7195,15 +7196,18 @@ function create(deps = {}) {
   // in flight an account (one asked meanwhile is asked again after it); an answer that CHANGES the card's line is pushed (the cache
   // law); nothing kept reads null — no line.
   const autoTally = new Map(), autoTallyIn = new Map(), autoTallyFirst = new Set();
+  const apiTally = new Map();   // B-3774 (b) (主开发 r8076 (2)): the files AGENTS fetched through the account's api door — its own figure
   function autoTallyAsk(adapterId) {
     if (!store.files || typeof store.files.tallyOf !== 'function') return;
     if (autoTallyIn.has(adapterId)) { autoTallyIn.set(adapterId, 'again'); return; }
     autoTallyIn.set(adapterId, 'asked');
-    Promise.resolve().then(() => store.files.tallyOf(adapterId)).then((v) => {
-      const next = v && Number.isFinite(v.files) && Number.isFinite(v.bytes) && v.files > 0 ? { files: v.files, bytes: v.bytes } : null;
-      const was = autoTally.get(adapterId) || null;
+    Promise.resolve().then(() => Promise.all([store.files.tallyOf(adapterId), store.files.tallyOf(adapterId, { api: true })])).then(([v, va]) => {
+      const fig = (x) => (x && Number.isFinite(x.files) && Number.isFinite(x.bytes) && x.files > 0 ? { files: x.files, bytes: x.bytes } : null);
+      const next = fig(v), nextApi = fig(va);
+      const was = [autoTally.get(adapterId) || null, apiTally.get(adapterId) || null];
       if (next) autoTally.set(adapterId, next); else autoTally.delete(adapterId);
-      if (!stopped && JSON.stringify(was) !== JSON.stringify(next)) autoSay(adapterId);   // the card's kept line changed: said to every client
+      if (nextApi) apiTally.set(adapterId, nextApi); else apiTally.delete(adapterId);
+      if (!stopped && JSON.stringify(was) !== JSON.stringify([next, nextApi])) autoSay(adapterId);   // the card's kept lines changed: said to every client
     }, (e0) => log.warn(`[channels] ${adapterId}: the kept attachments could not be counted (${e0 && e0.message})`)).finally(() => {
       const again = autoTallyIn.get(adapterId) === 'again';
       autoTallyIn.delete(adapterId);
@@ -7219,7 +7223,41 @@ function create(deps = {}) {
    *  goes at once. The cache law kept (said by a push, never left unsaid), and a running pass's pace law kept. */
   const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };
   const autoCardKey = (id) => { const st = autoSt.get(id); return st ? JSON.stringify([st.paused, st.slowUntil > now() && st.waitCode !== 'pace' ? st.waitCode : null]) : '[null,null]'; };   // the pace's idle time has no words
-  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId), unread: (keepUnread.get(adapterId) || new Set()).size }; };   // unread: r8539 (1)
+  // ── B-3774 (b), lane lg-providers (主开发 r7855 / r8076): THE API DOOR's STREAMED READ, the engine's part — the person's size for files
+  //    fetched by themselves IS its bound (one call; Off = none); the body lands through the files door under the account's own `api-`
+  //    folder (the agent's conversation, the call's id): counted apart («fetched by agents»), never trimmed by the attachments' limit
+  //    nor in the sum it judges, gone with the account; the disk's floor is its room (asked before the first byte and every 64 MiB)
+  const apiStreamBound = () => AA.boundOf(autoSetting());
+  async function apiKeep(s) {
+    if (!store.files || typeof store.files.put !== 'function') return { ok: false, code: 'api_stream_unavailable', error: 'this hub keeps no files' };
+    let first = true, held = null;
+    const room = async () => { const n = first ? Number(s.stated) || 0 : 0; first = false; const h = await seamFloor({ need: n }); held = h || null; return !h; };
+    const spec = { account: String(s.cred), kind: Files.API_KIND, conv: String(s.conv), msg: String(s.id), msgAt: Number(s.at) > 0 ? Number(s.at) : now(), att: 'body', name: s.name, mime: s.mime, stated: Number(s.stated) > 0 ? Number(s.stated) : null };
+    let r;
+    try { r = await store.files.put({ ...spec, stream: s.stream, bound: s.bound, room }); } catch (e) { return { ok: false, code: 'api_stream_broken', error: String((e && /^api_/.test(String(e.code || '')) && e.message) || (e && e.code) || (e && e.message) || e).slice(0, 200) }; }   // the reason only (the door says the rest)
+    if (r && r.landed && !adapterRecords().adapters.some((x) => x.id === String(s.cred))) { await store.files.removeApi(String(s.cred)).catch(() => null); return { ok: false, code: 'api_stream_gone' }; }   // r8076 (1): it went with its account
+    if (r && r.landed) { autoTallyAsk(String(s.cred)); return { ok: true, bytes: r.bytes, file: r.file }; }
+    if (r && r.cut) return { ok: false, code: 'api_stream_too_large', received: r.cut.bytes };
+    if (r && r.held) return { ok: false, code: 'api_stream_disk', held };
+    if (r && r.gone) return { ok: false, code: 'api_stream_gone' };
+    return { ok: false, code: 'api_stream_broken', error: 'it did not land' };
+  }
+  /** The person's sweep: ONE conversation's agent files on account `cred` (a conversation that no longer exists). */
+  async function apiConvDrop(s) {
+    if (!store.files || typeof store.files.removeApiConv !== 'function') return { removed: false, code: 'unavailable' };
+    const r = await store.files.removeApiConv(String(s.cred), String(s.conv));
+    autoTallyAsk(String(s.cred));
+    return r;
+  }
+  /** A kept api file of `conv`'s call `id` on account `cred` (the agent's own) → {file, bytes, name, mime} or null. */
+  async function apiFileOf(s) {
+    if (!store.files || typeof store.files.get !== 'function') return null;
+    const spec = { account: String(s.cred), kind: Files.API_KIND, conv: String(s.conv), msg: String(s.id), msgAt: Number(s.at) > 0 ? Number(s.at) : null, att: 'body', name: s.name, mime: s.mime };
+    let g = null;
+    try { g = await store.files.get(spec); } catch { g = null; }
+    return g && g.file ? { file: g.file, bytes: Number(g.record && g.record.kept && g.record.kept.bytes) || 0, name: (g.record && g.record.name) || s.name, mime: (g.record && g.record.mime) || s.mime } : null;
+  }
+  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId), unread: (keepUnread.get(adapterId) || new Set()).size, agents: apiTally.get(adapterId) || null }; };   // unread: r8539 (1); agents: B-3774 (b), «fetched by agents», its own figure
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer
   const attRefused = new Map();    // same key -> {code, error, retryAfterSec, until} (a VENDOR's refusal, remembered)
   /** THE ONE WRITE of a remembered refusal (r7334's should): a fetch by itself adds its own «\0auto» keys beside a person's, and an entry
@@ -12714,6 +12752,13 @@ function create(deps = {}) {
     apiEntryOf: ['refused', 'sync', 'refused while paused (no allow row): one conversation’s raw-API entry (its windows)'],
     apiTierFor: ['refused', 'sync', 'refused while paused (no allow row): ACL.effectiveApi over apiGrants channels-engine.js:9510'],
     apiCredential: ['refused', 'sync', 'refused while paused (no allow row): the raw API src/server/channel-api.js reads no conversation — see the line: its vendor call is the agent’s own act under its grant'],
+    // B-3774 (b), lane lg-providers: the api door's streamed read — its bound (a setting), its keep and its sweep (the files door: refused
+    // while held, the door then keeps nothing), the agent's read of its own kept file (a record and a file, never a family), the record's existence
+    apiStreamBound: ['allow', 'sync', 'B-3774 (b): the size the person set for files fetched by themselves (a setting) — reads no family'],
+    apiKeep: ['refused', 'async', 'B-3774 (b): lands the body of a streamed read in the agents folder of the account (files.put) and asks the tally: refused while held — the door keeps nothing and cancels the body'],
+    apiFileOf: ['allow', 'async', 'B-3774 (b): the record and path of one kept api file (files.get, fs.promises) — never a family, never a vendor'],
+    apiConvDrop: ['refused', 'async', 'B-3774 (b): the orphans sweep of the person removes the api folder of one conversation: refused while held (the sweep counts it left)'],
+    apiAccountKnown: ['refused', 'sync', 'B-3774 (b): does the account RECORD still exist (adapters.json) — refused while held (the door then never says «removed»)'],
     apiAccounts: ['refused', 'sync', 'refused while paused (no allow row): adapters.json records declaring a raw-API row channels-engine.js:9554'],
     composeEach: ['refused', 'async', 'convFor + vendor adapter.prepareSend channels-outbound.js:958, then propose per recipient; def :951'],
     propose: ['refused', 'async', 'convFor index peek held ⇒ not-found today, vendor prepareSend + outbox create + sendNow channels-outbound.js:592'],
@@ -12845,6 +12890,8 @@ function create(deps = {}) {
     // override, the agent refresh, the three assignment grains, the migration
     conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, keptStates,
     walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
+    apiStreamBound, apiKeep, apiFileOf, apiConvDrop,   // B-3774 (b): the api door's streamed read (its engine part)
+    apiAccountKnown: (id) => adapterRecords().adapters.some((r) => r && r.id === String(id)),   // B-3774 (b): the RECORD exists (enabled or not) — «removed with its account» only when it does not
     attachmentsAuto, autoView,   // B-5ab4 part B unit 2 (lane bl-vault): the fetch by itself's door and its card (r7197 (f): no start door without a caller)
     // design 010: the vendor's own search (the owner's press / scroll), a hit in context, the agent's `--around`
     searchVendor, aroundOwner, readAroundFor, forgetSearchMemo,

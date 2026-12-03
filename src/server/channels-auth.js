@@ -1270,7 +1270,12 @@ function create(engineCtx) {
     try { await store.adapters.update((a) => { const i = a.adapters.indexOf(rec); if (i >= 0) a.adapters.splice(i, 1); }); }
     catch (e) { try { if (store.purgeNotBegun) store.purgeNotBegun(rec.id); } catch { } throw e; }
     const purged = await purgeIfDeclared(rec);   // r1542 (1): its answer reaches the person (remove())
-    return marked === false && purged && Array.isArray(purged.left) && purged.left.length ? { ...purged, markUnwritten: true } : purged;
+    // B-3774 (b), lane lg-providers (主开发 r8076 (1)): the files AGENTS fetched through this account's api door go WITH it — whatever its
+    // retention (a person who removes an account expects what came through its sign-in to go with it; the removal's words counted them)
+    let apiLeft = false;
+    if (store.files && typeof store.files.removeApi === 'function') { const ra = await store.files.removeApi(rec.id).catch((e) => ({ removed: false, code: (e && e.code) || 'failed' })); if (!ra.removed) { apiLeft = true; log.warn(`[channels] ${rec.id}: removed, but the files agents fetched through it could NOT be removed now (${ra.code})`); } }
+    const out = apiLeft ? { ...purged, apiLeft: true } : purged;
+    return marked === false && out && Array.isArray(out.left) && out.left.length ? { ...out, markUnwritten: true } : out;
     } catch (e) { if (adapterRecords().adapters.includes(rec)) { try { if (engineCtx.coldDoors) engineCtx.coldDoors.removingFailed(rec.id); } catch { } } throw e; }
   }
   /** design 012: THE SETUP REPORT an adapter writes into its record's state (`state.setup.probes` — the first real

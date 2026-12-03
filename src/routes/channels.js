@@ -221,6 +221,21 @@ const rawApi = () => { const e = engine(); if (!e || !e.rawApi) { const err = ne
 router.get('/api/channels/api', (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const e = engine(); res.json({ ...rawApi().ownerView(), cards: e && e.apiCards ? e.apiCards.records() : [] }); } catch (e) { fail(res, e); }
 });
+// B-3774 (b), lane lg-providers (主开发 r8076): the files AGENTS fetched for conversations that no longer exist — listed with the orphans
+// (the Settings row), removed only by the PERSON's own sweep, which acts on exactly the count and size it showed
+router.get('/api/channels/api/files/orphans', async (req, res) => {
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const o = await rawApi().apiOrphans(); res.json({ conversations: o.conversations, files: o.files, bytes: o.bytes, ...(o.why ? { why: o.why } : {}) }); } catch (e) { fail(res, e); }
+});
+router.post('/api/channels/api/files/orphans/remove', async (req, res) => {
+  try {
+    if (refuseAgentBearer(req, res, API_IS_OWNERS)) return;
+    const files = Number(req.body && req.body.files), bytes = Number(req.body && req.body.bytes);
+    if (!Number.isFinite(files) || !Number.isFinite(bytes)) return res.status(400).json({ error: 'name the count and the size you saw', code: 'bad_request' });
+    const r = await rawApi().removeApiOrphans({ files, bytes });
+    if (r.changed) return res.status(409).json({ error: 'what would be removed changed — look again', code: 'changed', now: r.now });
+    res.json(r);
+  } catch (e) { fail(res, e); }
+});
 router.put('/api/channels/api/:cred/grants', async (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = await rawApi().setTiers(String(req.params.cred), (req.body || {}).grants, { by: 'user', except: (req.body || {}).except, removeExcept: (req.body || {}).removeExcept }); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : r.code === 'except_unnamed' || r.code === 'except_conflicts' ? 409 : 400).json(r); } catch (e) { fail(res, e); }
 });

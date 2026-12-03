@@ -443,6 +443,7 @@ const ROUTES = {
   // credentials / docs / proposal / audit lines — no conversation store is read
   'POST /api/agent/channels/api': 'meta', 'GET /api/agent/channels/api/creds': 'meta', 'GET /api/agent/channels/api/docs': 'meta',
   'GET /api/agent/channels/api/proposals/:id': 'meta', 'GET /api/agent/channels/api/log': 'meta',
+  'GET /api/agent/channels/api/file': 'meta',   // B-3774 (b), lane lg-providers: the caller's own kept file of a streamed read — its bytes, by the attachment verb's road (like the attachment route)
   'POST /api/agent/channels/react': 'meta',            // lane channel-threads: msgCaller (the caller's identity + group ids) → a reaction PROPOSAL; no store's text
   'POST /api/agent/channels/recall': 'meta',           // lane channels-proposals-recall: msgCaller → a recall PROPOSAL (the user's own message quoted, belted); no store's text of the five kinds
   'GET /api/agent/channels/proposals': 'meta',         // lane channels-proposals-recall: msgCaller → the caller's own outbox rows (ids, states, a belted summary); no store's text of the five kinds

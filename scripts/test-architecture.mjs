@@ -3986,6 +3986,8 @@ await section(async () => {
     'GET /api/agent/channels/api/docs': 'prints the vendor\'s own reference URLs and the fence summary — no conversation is read, no vendor call',
     'GET /api/agent/channels/api/proposals/:id': 'the caller\'s own API proposal\'s outcome — its call row was recorded when the call was made',
     'GET /api/agent/channels/api/log': 'the caller\'s own audit lines — no conversation is read, no vendor call',
+    // B-3774 (b), lane lg-providers: the caller's OWN kept file of a streamed read (served by the attachment verb's road)
+    'GET /api/agent/channels/api/file': 'the caller\'s own kept file of a streamed read — its call row was recorded when the call was made; no conversation is read, no vendor call',
   };
   const handlers = (src) => [...src.matchAll(/^app\.(get|post|put|patch|delete)\('(\/api\/agent\/channels\/[^']*)'/gm)].map((m) => {
     const end = src.indexOf('\n});', m.index);
