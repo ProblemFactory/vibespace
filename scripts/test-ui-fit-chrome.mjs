@@ -361,10 +361,12 @@ try {
     } else check('C2: the System column opens (English)', false);
     if (enId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: enId });
   }
-  // r8648 THE MEASURE OF «WOULD FIT ON ONE LINE» COUNTS THE CONTROL's OWN BORDER (scripts/lib/fit-ladder.mjs oneLine): two planted doors
-  // in the page — the BORDER plant (its line one px wider than its content and padding: its own 8 px of border make it miss the line —
-  // a door wider than its line, it may wrap inside itself) and the SQUEEZE plant (a line with room for the whole door, a sibling squeezing
-  // it — a real fault). RED: the release's measure (the scroll width alone) calls the border plant «would fit» as well
+  // r8648 THE MEASURE OF «WOULD FIT ON ONE LINE» IS THE CONTROL's OWN ONE-LINE WIDTH, FREE OF ITS LINE, BORDER INCLUDED (scripts/lib/
+  // fit-ladder.mjs oneLine): two planted doors in the page — the BORDER plant (its line one px wider than its content and padding: its
+  // own 8 px of border make it miss the line — a door wider than its line, it may wrap inside itself) and the SQUEEZE plant (a line with
+  // room for the whole door, a sibling squeezing it — a real fault). RED, each alone: the release's measure (the scroll width) and the
+  // first cure's (the scroll width + the border: under max-width:100% that width is held to the door's own padding box) call the border
+  // plant «would fit» as well
   {
     const PLANT = `(() => {
       document.getElementById('zz-fit-plant')?.remove();
@@ -378,15 +380,19 @@ try {
       return { needA, needC };
     })()`;
     const OLD_ONE = "const oneLine = (b) => { const ws = b.style.whiteSpace; b.style.whiteSpace = 'nowrap'; const need = b.scrollWidth; b.style.whiteSpace = ws; return need; };";
-    const NEW_ONE = "const oneLine = (b) => { const ws = b.style.whiteSpace; b.style.whiteSpace = 'nowrap'; const need = b.scrollWidth; b.style.whiteSpace = ws; const k = cs(b); return need + (parseFloat(k.borderLeftWidth) || 0) + (parseFloat(k.borderRightWidth) || 0) + (parseFloat(k.marginLeft) || 0) + (parseFloat(k.marginRight) || 0); };";
+    const NEW_ONE = "const oneLine = (b) => { const s = b.style, keep = [s.whiteSpace, s.maxWidth, s.width, s.flex]; s.whiteSpace = 'nowrap'; s.maxWidth = 'none'; s.width = 'max-content'; s.flex = '0 0 auto'; const k = cs(b), need = b.getBoundingClientRect().width + (parseFloat(k.marginLeft) || 0) + (parseFloat(k.marginRight) || 0); [s.whiteSpace, s.maxWidth, s.width, s.flex] = keep; return need; };";
+    const BORDER_ONE = "const oneLine = (b) => { const ws = b.style.whiteSpace; b.style.whiteSpace = 'nowrap'; const need = b.scrollWidth; b.style.whiteSpace = ws; const k = cs(b); return need + (parseFloat(k.borderLeftWidth) || 0) + (parseFloat(k.borderRightWidth) || 0) + (parseFloat(k.marginLeft) || 0) + (parseFloat(k.marginRight) || 0); };";
     const planted = await evalJs(PLANT);
     const now = await evalJs(FIT_FACTS('#zz-fit-plant'));
     const oldSrc = FIT_FACTS('#zz-fit-plant'), red = oldSrc.includes(NEW_ONE) ? await evalJs(oldSrc.replace(NEW_ONE, OLD_ONE)) : null;
+    const red2 = oldSrc.includes(NEW_ONE) ? await evalJs(oldSrc.replace(NEW_ONE, BORDER_ONE)) : null;
     await evalJs(`document.getElementById('zz-fit-plant')?.remove(); true`);
     check(`① r8648 THE MEASURE: a door that misses its line by its OWN border alone is not «would fit» (it may wrap inside itself); a door a sibling squeezes on a line with room is (${JSON.stringify(now && now.wrapped)})`,
       !!now && JSON.stringify(now.wrapped) === JSON.stringify(['Squeeze plant door']), { planted, now });
     check(`① r8648 RED CONTROL (the release's measure, the scroll width alone): the border plant read as «would fit» too (${JSON.stringify(red && red.wrapped)})`,
       !!red && red.wrapped.includes('Border plant door') && red.wrapped.includes('Squeeze plant door'), red);
+    check(`① r8648 RED CONTROL (the first cure's measure, the scroll width + the border): the border plant read as «would fit» too (${JSON.stringify(red2 && red2.wrapped)})`,
+      !!red2 && red2.wrapped.includes('Border plant door') && red2.wrapped.includes('Squeeze plant door'), red2);
   }
   // r8648 THE PLUGINS COLUMN AT A 200 px SIDEBAR IN en AND ja (the walk above reads it in zh): it reads, the Voice row's door with it — the
   // pictures beside the walk's zh one (rail-plugins.200.png)
