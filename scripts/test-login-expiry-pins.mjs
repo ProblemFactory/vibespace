@@ -38,7 +38,7 @@ console.log('— §5 wiring');
   const ranks = eng.match(/rankPoolMembers\(\{[\s\S]*?\n?\s*\}\)/g) || [];
   ck(`every rankPoolMembers call in the engine passes readLogin (${ranks.length} call sites)`, ranks.length >= 2 && ranks.every((c) => /readLogin/.test(c)));
   ck('quotaVerdictFor cannot answer "usable" through a dead login', /loginUsable\(li\)/.test(eng) && /re-login needed/.test(eng));
-  ck('the auth-failure notice branches on the login STATE (loginWallPhrase) and quotes the deadline only once it has passed (keeping the old wording otherwise)', /\$\{loginWallPhrase\(li\)\}/.test(eng) && /li\.msLeft <= 0 && li\.refreshExpiresAt\)/.test(eng) && /is failing authentication/.test(eng));
+  ck('the auth-failure notice branches on the login STATE (loginWallPhrase) and quotes the deadline only once it has passed (keeping the old wording otherwise)', /\$\{loginWallPhrase\(li\)\}/.test(eng) && /li\.msLeft <= 0 && li\.refreshExpiresAt\)/.test(eng) && /authFailing: 'is failing authentication \(\{why\}\)'/.test(fs.readFileSync(path.join(REPO, 'src/account-pool-auto.js'), 'utf8')) && /said\(PNK\.authFailing, \{ why: whyNode \}\)/.test(eng));   // r8373: its words are a template now
   ck('NEGATIVE CONTROL: the rung-branched sentence that narrated a future deadline as a past expiry is gone from the engine', !/login session expired \(refresh token expired at/.test(eng));
   ck('the switch notice names the current member\'s login STATE too (a signed-out login is not "expired")', /from: nameOf\(currentId\), reason: d\.reason,/.test(eng) && /wall: d\.reason === 'login-expired' \? \(\(\) => \{ try \{ const l = accounts\.loginStateOf\(currentId, Date\.now\(\), \{ slot: true \}\); return l \? loginWallPhrase\(l\)/.test(eng) && /'login is signed out': SWITCH_KEYS\.poolSignedOut/.test(eng)); // B-9369: the state rides the builder's `wall`, a key per phrase. The SLOT reading (2026-10-13): a pooled member's token never reaches the pool
   ck('the "nowhere to go" notice reaches the pool-blocked branch for the login wall too', /d\.reason === 'all-logins-expired'\) \{/.test(eng));
@@ -46,7 +46,7 @@ console.log('— §5 wiring');
   // the STRING (it was composed inline here, so no test ever read it — and it
   // rendered the current member's dead login as a spent quota bucket). The
   // engine must CALL it and must not have grown a second copy.
-  ck('the engine composes the blocked notice through the PURE poolBlockedNotice', /poolBlockedNotice\(d, \{ poolName: a\.name, currentName: nameOf\(currentId\), when: \(ms\) => OF\.when\(ms, \{ now \}\) \}\)/.test(eng)
+  ck('the engine composes the blocked notice through the PURE poolBlockedNotice', /poolBlockedSaid\(d, \{ poolName: a\.name, currentName: nameOf\(currentId\) \}\), \{ level: 'warn', when: \(ms\) => OF\.when\(ms, \{ now \}\) \}\)/.test(eng)
     && /poolBlockedNotice,? .*= require\('\.\.\/account-pool-auto\.js'\)/.test(eng));
   // INTEGRATION r2: the twin check reads EXECUTABLE lines only. A comment must
   // stay free to quote the retired sentence — this repo's rule is "the comments
@@ -71,13 +71,13 @@ console.log('— §5 wiring');
   const apa = fs.readFileSync(path.join(REPO, 'src/account-pool-auto.js'), 'utf8');
   ck("the pure decision only claims 'all-logins-expired' when the login gate was the ONLY wall", /loginBlocked\.length && !quotaBlockedN\) \? 'all-logins-expired'/.test(apa) && /quotaBlockedN\+\+/.test(apa));
   // ROUND 2 phrasing + ROUND 3 placement, now both in the pure module.
-  ck('each blocked member states its OWN state in the notice (never one "expired or is about to" over the whole list)', /loginBlockedText\((?:d\?\.loginBlocked|loginList\.slice\(0, NOTICE_NAMES_MAX\))\)/.test(apa) && !/login session has expired or is about to/.test(apa));
-  ck('a MIXED wall (quota emptied the list AND someone needs a re-login) says both halves', /Also needing a re-login: \$\{loginNames\}/.test(apa) && /const also = !namedInWhy && loginNames/.test(apa));
+  ck('each blocked member states its OWN state in the notice (never one "expired or is about to" over the whole list)', /loginList\.slice\(0, NOTICE_NAMES_MAX\)\.map\(loginItemSaid\)/.test(apa) && !/login session has expired or is about to/.test(apa));
+  ck('a MIXED wall (quota emptied the list AND someone needs a re-login) says both halves', /also: 'Also needing a re-login: \{logins\}\.'/.test(apa) && /const also = !namedInWhy && logins \?/.test(apa));
   // ROUND 3: the current member's dead login is a named FIELD, and the quota
   // arrays never carry a login label again.
   ck("the current member's dead login is its own output, never an entry in deadBuckets", /fromLogin: loginWallPhrase\(login\(currentId\)\)/.test(apa)
     && !/deadBuckets: \[\s*\.\.\.\(readLogin/.test(apa));
-  ck('...and the notice gives it the re-login remedy instead of the quota one', /Re-login \$\{currentName\} in Manage Agents\./.test(apa) && /const curLoginWall = !!d\?\.fromLogin/.test(apa));
+  ck('...and the notice gives it the re-login remedy instead of the quota one', /fixLogin: 'Re-login \{cur\} in Manage Agents\.'/.test(apa) && /const curLoginWall = !!d\?\.fromLogin/.test(apa));
   ck('...and a hard-dead current member may fall back to the NEAR list (the escape is not a voluntary move)', /const usingScraps = !ranked\.length && hardDead && nearRanked\.length > 0/.test(apa));
 
   ck('a login-expired escape is exempt from the 180s dwell belt (dead login = hard death, and its fromRemaining is null)',

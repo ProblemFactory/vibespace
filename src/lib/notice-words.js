@@ -25,12 +25,33 @@ export function newPressMark(prefix = 'p') {
   return String(prefix).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 8) + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
-export function noticeWords(msg, t) {
+/** THE POOL's WORDS AS TEMPLATES (主开发 r8329 / r8373, lane bl-accounts): a param is a plain value, WORDS ({key, params, then} — said in
+ *  this language first, at any depth), a LIST ({list, more, sep} — each item said, joined by this language's own list words, «and N
+ *  more»), an INSTANT ({when, form} — `opts.when(ms, form)`, the page's own zone and words), a DURATION ({dur} — `opts.dur(ms)`), or the
+ *  vendor's OWN words ({quote} — never translated). Sentences join with a space, none after 。！？ (one language a sentence, r8329).
+ *  The server builds its English from the same tree (src/account-pool-auto.js enOfSaid), so the two cannot drift. */
+const joinSentences = (parts) => parts.filter((x) => x != null && x !== '').map(String).reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null) || '';
+export function noticeWords(msg, t, { when = null, dur = null } = {}) {
   const m = msg || {};
-  const said = (ps) => Object.fromEntries(Object.entries(ps || {}).map(([k, v]) => [k, v && typeof v === 'object' && typeof v.key === 'string' ? t(v.key, v.params || undefined) : v]));
+  const word = (v) => {
+    if (!v || typeof v !== 'object') return v;
+    if (v.quote != null) return String(v.quote);
+    if (v.dur != null) return typeof dur === 'function' ? dur(Number(v.dur)) : String(v.dur);
+    if (v.when != null) return typeof when === 'function' ? when(Number(v.when), v.form || null) : new Date(Number(v.when)).toISOString();
+    if (Array.isArray(v.list)) {
+      const shown = v.list.map((x) => String(word(x))).reduce((a, b) => (a === null ? b : t(v.sep === ';' ? '{a}; {b}' : '{a}, {b}', { a, b })), null) || '';
+      return Number(v.more) > 0 ? t('{shown} and {n} more', { shown, n: v.more }) : shown;
+    }
+    if (typeof v.key === 'string') return sayOne(v);
+    return v;
+  };
+  const params = (ps) => (ps && typeof ps === 'object' ? Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, word(v)])) : undefined);
+  function sayOne(x) {
+    const then = [].concat(x.then || []).filter((y) => y && typeof y.key === 'string' && y.key);
+    return joinSentences([t(x.key, params(x.params)), ...then.map(sayOne)]);
+  }
   if (!(m.i18n && typeof m.i18n.key === 'string' && m.i18n.key)) return m.text;
-  const then = [].concat(m.i18n.then || []).filter((x) => x && typeof x.key === 'string' && x.key);
-  return [t(m.i18n.key, said(m.i18n.params)), ...then.map((x) => t(x.key, said(x.params)))].join(' ');
+  return sayOne(m.i18n);
 }
 
 /** THE COMMAND SANDBOX CARD in the reader's language (lane lg-providers, 主开发 r5751 / r6248 / r6378 / r6384): the card an

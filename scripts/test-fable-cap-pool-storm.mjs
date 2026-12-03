@@ -95,15 +95,12 @@ const MASTER_NOTICE_PATCHES = [
     + '    liveBuckets: brs.filter((b) => b.remaining >= THRESH[b.kind].hard).map((b) => `${b.label} ${Math.round(b.remaining)}%`),',
   ],
   [
-    '  const what = dead && low ? `spent: ${dead}; nearly spent: ${low}`\n'
-    + '    : dead ? `spent: ${dead}`\n'
-    + '    : low ? `nearly spent: ${low}`\n'
-    + "    : 'out of quota';",
-    "  const what = dead ? `spent: ${dead}` : 'out of quota'; // PRE-FIX: only a HARD-dead bucket could be named",
+    '  const what = dead && low ? said(K.spentLow, { dead, low }) : dead ? said(K.spent, { dead }) : low ? said(K.low, { low }) : said(K.outOfQuota);',   // r8373: the said tree's own line
+    "  const what = dead ? said(K.spent, { dead }) : said(K.outOfQuota); // PRE-FIX: only a HARD-dead bucket could be named",
   ],
   [
-    "  const rest = (dead || low) && live ? ` (still available: ${live})` : '';",
-    "  const rest = live ? ` (still available: ${live})` : ''; // PRE-FIX: the live list rides even when nothing is spent",
+    '  const withRest = (dead || low) && live;',   // r8373: the said tree's own line
+    '  const withRest = live; // PRE-FIX: the live list rides even when nothing is spent',
   ],
 ];
 const quiet = () => {
@@ -989,7 +986,7 @@ console.log('— §3 a healthy current member is never "no member can serve it"'
       ok('§3 NEGATIVE CONTROL: …and the SENTENCE is the one the owner read — the CURRENT member\'s own healthy numbers, under "out of quota"',
         /no member can serve it — Member P is out of quota \(still available: /.test(sentence) && /Fable 40%/.test(sentence), sentence);
       ok('§3 …while the fixed sentence never contrasts "out of quota" with a list of what is available',
-        !/out of quota \(still available/.test(poolBlockedNotice(pre, { poolName: '全部', currentName: 'Member P' })),
+        !/out of quota \(still available/.test(poolBlockedNotice(pre, { poolName: '全部', currentName: 'Member P' })),   // stale-pins: kept (an ABSENCE check of the notice's own output)
         poolBlockedNotice(pre, { poolName: '全部', currentName: 'Member P' }));
       const now = decidePoolSwitch(args);
       ok('§3 …while the fixed rule answers `no-better`, which no surface renders',
@@ -1316,8 +1313,8 @@ console.log('— §6 (r2) a blocked pool names the bucket that blocked it');
   const mutR1 = mutate('src/account-pool-auto.js', 'bandsr1', [
     MASTER_NOTICE_PATCHES[0], MASTER_NOTICE_PATCHES[1],
     [
-      "  const rest = (dead || low) && live ? ` (still available: ${live})` : '';",
-      "  const rest = dead && live ? ` (still available: ${live})` : ''; // ROUND 1: only a HARD-dead bucket earned the contrast",
+      '  const withRest = (dead || low) && live;',   // r8373: the said tree's own line
+      '  const withRest = dead && live; // ROUND 1: only a HARD-dead bucket earned the contrast',
     ],
   ]);
   ok('§6 NEGATIVE CONTROL (round 1): the patch hit the product source', mutR1.hit === true, mutR1.why || '');

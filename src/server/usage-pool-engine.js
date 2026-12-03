@@ -86,7 +86,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
 // conversations (headless instances degrade to hot behavior until a client
 // appears — the switch itself never waits on a browser).
 const { orderProviderFields } = require('../sealed-orders.js'); // (lane pool-provider-latents, q-055 M1) the sealed order's provider fields — the device obeys the same file
-const { evalGateOpen, EVAL_GATE_MS, decidePoolSwitch, decidePinnedPlacement, soonestUsableMember, memberBills, rankPoolMembers, poolBlockedNotice, poolCheckingNotice, poolBlockedDetail, poolNoticeCut, poolCreditsNotice, conversationDisplayName, bucketRemaining, warmCache, cacheTtlSecFor, recordCacheFact, nowSecOf, crossProviderMode, providerLabel, providerKey, sameProvider, conversationInTurn, projectCacheAhead, projectionCrossing, PROJECTION_LEAD_SEC, SWITCH_THRESHOLD_PCT: POOL_HARD_PCT } = require('../account-pool-auto.js');
+const { evalGateOpen, EVAL_GATE_MS, decidePoolSwitch, decidePinnedPlacement, soonestUsableMember, memberBills, rankPoolMembers, poolBlockedNotice, poolCheckingNotice, poolBlockedDetail, poolNoticeCut, poolCreditsNotice, poolBlockedSaid, poolCreditsSaid, said, enOfSaid, i18nOfSaid, POOL_NOTICE_KEYS: PNK, conversationDisplayName, bucketRemaining, warmCache, cacheTtlSecFor, recordCacheFact, nowSecOf, crossProviderMode, providerLabel, providerKey, sameProvider, conversationInTurn, projectCacheAhead, projectionCrossing, PROJECTION_LEAD_SEC, SWITCH_THRESHOLD_PCT: POOL_HARD_PCT } = require('../account-pool-auto.js');
 const { requestInFlight } = require('../turn-state.js'); // PURE: is a request in flight (never a turn paused on the owner) — the prompt cache's in-flight fact (lane cache-warmth-tiles r3)
 const arSignal = require('../auto-resume-signal.js'); // PURE: the limit LANE a snapshot is about + the fresh-window edge
 const FO = require('../five-hour-owner.js'); // PURE: 主开发 r8681 — whose five-hour window it is (the statusline carries its law byte for byte)
@@ -543,7 +543,7 @@ async function pushSealedOrders(poolId) {
     // attribution has nothing else to go on. accounts.js stays the single
     // writer; the event already carries every field it needs.
     for (const ev of events) {
-      serverNotice('sealed-orders-' + ev.ts, `账号池 ${accounts.get(ev.poolId)?.name || ev.poolId} 在服务器离线期间因触限自动切换到 ${accounts.get(ev.to)?.name || ev.to}（sealed-orders 应急反射）`, { level: 'warn' });
+      sayPoolNotice('sealed-orders-' + ev.ts, said(PNK.sealed, { pool: accounts.get(ev.poolId)?.name || ev.poolId, to: accounts.get(ev.to)?.name || ev.to }), { level: 'warn' });   // r8373: its Chinese is now its zh row
       try { console.log('[sealed-orders] device-executed fallback switch:', JSON.stringify(ev)); } catch { }
       try { accounts.noteDeviceRepoint({ link: ev.link, poolId: ev.poolId, from: ev.from, to: ev.to, at: ev.ts, why: 'sealed-orders' }); } catch { }
     }
@@ -1159,8 +1159,13 @@ function creditsMemberIds(members) {
 // the same key discipline as every other pool notice (`_sentNotices` is a
 // per-boot Set, so the key carries the 6 h bucket or a recurrence is never
 // reported again).
-function noteCreditsParking(poolId, memberId, sentence, now) {
-  serverNotice(`pool-credits-${poolId}-${memberId}-${Math.floor(now / (6 * 3600e3))}`, sentence, { level: 'warn' });
+/** 主开发 r8329 / r8373 (lane bl-accounts): A POOL NOTICE FROM ITS SAID TREE — its English beside it (the journal, a page of an older
+ *  release) and its i18n (the page words the tree in its own language: src/lib/notice-words.js) */
+function sayPoolNotice(key, s, { level = null, when = null } = {}) {
+  return serverNotice(key, enOfSaid(s, { when }), { ...(level != null ? { level } : {}), i18n: i18nOfSaid(s) });
+}
+function noteCreditsParking(poolId, memberId, s, now) {
+  sayPoolNotice(`pool-credits-${poolId}-${memberId}-${Math.floor(now / (6 * 3600e3))}`, s, { level: 'warn' });
 }
 /** B-4373 unit A — is this a MEMBER-BOUND pool (backend-caps deriveMemberBound: no link, no default member)? No engine pass decides
  *  anything for one: its only decision is a new conversation's start (memberBoundPick); its conversations are bound to real accounts. */
@@ -9780,6 +9785,12 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const why = lapsed ? 'subscription inactive' : loginDead
       ? `${loginWallPhrase(li)}${(typeof li.msLeft === 'number' && li.msLeft <= 0 && li.refreshExpiresAt) ? ` (login session ended ${new Date(li.refreshExpiresAt).toISOString()})` : ''} — re-login needed`
       : info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}`;
+    // 主开发 r8373: THE SAME WHY AS THE PAGE's WORDS — the vendor's own message QUOTED, never translated; the instant a login ended
+    // is the page's to word (its own zone); this notice's English is the tree filled, as before
+    const whyNode = lapsed ? said(PNK.authLapsed) : loginDead
+      ? ((typeof li.msLeft === 'number' && li.msLeft <= 0 && li.refreshExpiresAt) ? said(PNK.authLoginEnded, { phrase: said(loginWallPhrase(li)), when: { when: Number(li.refreshExpiresAt), form: 'iso' } }) : said(PNK.authLogin, { phrase: said(loginWallPhrase(li)) }))
+      : { quote: info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}` };
+    const stateNode = loginDead ? whyNode : said(PNK.authFailing, { why: whyNode });
     if (!lapsed && !memberAuthFailed(memberId)) {
       _memberAuthFail.set(memberId, { at: now, reason: why, tok: credsTokenSig(memberId) });
       try { global.__vsEvent?.('pool-member-auth-failed', { detail: `${memberId}: ${why}` }); } catch { }
@@ -9791,8 +9802,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const alive = healthyPoolMembers(poolId).filter((m) => m.id !== memberId && sameProvider(poolProviderOf(a)(memberId), poolProviderOf(a)(m.id)));
     if (!alive.length) {
       if (lapsed) { console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} lapsed and no other member can take over`); return; } // the episode's For-you item already said it
-      serverNotice(`pool-authfail-stuck-${memberId}-${Math.floor(now / 3600000)}`,
-        `Pool "${a.name}": account ${memberName} ${loginDead ? why : `is failing authentication (${why})`} and no other member can take over — re-login or replace it in Manage Agents.`, { level: 'warn' });
+      sayPoolNotice(`pool-authfail-stuck-${memberId}-${Math.floor(now / 3600000)}`, said(PNK.authStuck, { pool: a.name, name: memberName, state: stateNode }), { level: 'warn' });
       return;
     }
     const sets = walkTierSets(alive), rc = poolReadCache(poolId), rl = poolReadLogin(), nowS = nowSecOf(now);
@@ -9808,7 +9818,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const to = waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo;
     if (!to) {
       const billsName = accounts.get(relTo)?.name || relTo;
-      if (now - (_authNoticeAt.get(memberId) || 0) > 60000) { _authNoticeAt.set(memberId, now); serverNotice(`pool-authfail-waits-${memberId}-${Math.floor(now / 3600000)}`, poolWaitsWords(a, `account ${memberName} ${loginDead ? why : `is failing authentication (${why})`}; the member it would move onto, ${billsName}, bills`, `it stays where it is and ${POOL_WAITS_UNARMED.replace('Pin it', 're-login it, pin it')}`), { level: 'warn' }); }
+      if (now - (_authNoticeAt.get(memberId) || 0) > 60000) { _authNoticeAt.set(memberId, now); sayPoolNotice(`pool-authfail-waits-${memberId}-${Math.floor(now / 3600000)}`, poolWaitsSaid(a, said(PNK.waitsAuthHead, { name: memberName, state: stateNode, bills: billsName }), said(PNK.waitsAuthTail)), { level: 'warn' }); }
       console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} — ${relTo}, the member it would move onto, bills, and this pool waits by its own setting`);
       return;
     }
@@ -9821,8 +9831,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     try { recordUsageAttribution({ claudeSessionId: session.claudeSessionId || session.backendSessionId, accountId: poolId }); } catch { }
     if (!lapsed && now - (_authNoticeAt.get(memberId) || 0) > 60000) {
       _authNoticeAt.set(memberId, now);
-      serverNotice(`pool-authfail-${memberId}-${now}`,
-        `Pool "${a.name}": account ${memberName} ${loginDead ? why : `is failing authentication (${why})`} — switched to ${toName}.`, { level: 'warn' });   // r5810: a notice never says a restart the door has not made — the door's own line says what it did
+      sayPoolNotice(`pool-authfail-${memberId}-${now}`, said(PNK.authSwitched, { pool: a.name, name: memberName, state: stateNode, to: toName }), { level: 'warn' });   // r5810: a notice never says a restart the door has not made — the door's own line says what it did
     }
     console.log(`[pool] auth-failure evict ${poolId}/${sid}: ${memberId} → ${to} (${why})`);
     if (!a.hot) {
@@ -9939,6 +9948,8 @@ function providerIn(a, session = null, model = null) {
  *  A record that could NOT be read (the accounts store held) answers «never»: the money side of a doubt, as the hub's other money rows
  *  do. The ONE reader every road asks (providerIn, the three walks). → 'allow' | 'never' */
 /** the waits' words (r5472 (c)): THIS POOL WAITS BY ITS OWN SETTING, and the door that changes it. `head` = what happened first */
+/** the pool's own wait as a said tree (poolWaitsWords' twin, 主开发 r8373) */
+const poolWaitsSaid = (a, head, tail) => said(PNK.waits, { pool: (a && a.name) || said(PNK.thePool), head, tail });
 function poolWaitsWords(a, head, tail = 'it goes on at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».') {
   return `Pool "${(a && a.name) || 'the pool'}": ${head} — every member that could take it bills, and this pool waits by its own setting rather than bill; ${tail}`;
 }
@@ -11492,7 +11503,7 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
       if (now - (_removedSaidAt.get(k) || 0) < 10 * 60e3) return;
       _removedSaidAt.set(k, now);
       console.log(`[pool] removed-member evict ${poolId}/${sid}: ${on} stays — ${d ? `no member can take over (${d.reason})` : 'nothing to move it to yet'}`);
-      if (d) { const nk = `pool-removed-stuck-${poolId}-${on}-${Math.floor(now / 3600e3)}`; serverNotice(nk, poolBlockedNotice(d, { poolName: a.name, currentName: nameOf(on), when: (ms) => OF.when(ms, { now }) }), { level: 'warn' }); journalPoolDetail(nk, a.name, d, nameOf(on), now); poolBlockedTodo(poolId, a.name, d, nameOf(on), now); }
+      if (d) { const nk = `pool-removed-stuck-${poolId}-${on}-${Math.floor(now / 3600e3)}`; sayPoolNotice(nk, poolBlockedSaid(d, { poolName: a.name, currentName: nameOf(on) }), { level: 'warn', when: (ms) => OF.when(ms, { now }) }); journalPoolDetail(nk, a.name, d, nameOf(on), now); poolBlockedTodo(poolId, a.name, d, nameOf(on), now); }
     };
     for (const [sid, s] of activeSessions) {
       if (s._accountId !== poolId || s.host) continue;
@@ -11890,7 +11901,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // PARKED ON CREDITS (B-ad05): this conversation's member serves past
         // its quota on pay-per-use billing — say so once per 6 h per (pool,
         // member); it is deliberately NOT in `noWay` (the member serves).
-        if (ds && ds.reason === 'on-credits') noteCreditsParking(poolId, curFor, poolCreditsNotice(ds, { poolName: a.name, memberName: nameOf(curFor) }), now);
+        if (ds && ds.reason === 'on-credits') noteCreditsParking(poolId, curFor, poolCreditsSaid(ds, { poolName: a.name, memberName: nameOf(curFor) }), now);
         // "there is nowhere for this conversation to go" is the state only the
         // USER can fix. The FACT is handed to auto-resume every time (it is
         // the ONLY source for the breaker's "no usable member left" clause —
@@ -11954,7 +11965,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // right (zero minutes was the alternative) but silence about it would
         // read as "it recovered", and it dies again shortly after. The clause is lastResortClause's (B-9369: both sentences, in the
         // page's language; a landing on the paying tier is NAMED too, B-87fd (1) r4711 (c))
-        if (ds.toCredits) noteCreditsParking(poolId, ds.to, poolCreditsNotice({ toCredits: ds.toCredits, toRemaining: ds.toRemaining }, { poolName: a.name, memberName: toName }), now);
+        if (ds.toCredits) noteCreditsParking(poolId, ds.to, poolCreditsSaid({ toCredits: ds.toCredits, toRemaining: ds.toRemaining }, { poolName: a.name, memberName: toName }), now);
         if (ds.reason === 'not-a-member' && !ds.pinExhausted) removedMemberNotice(poolId, sid, s2, curFor, ds.to, !a.hot); // the removed-member words, whoever sees the removal first
         else if (ds.reason === 'pin-return') pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); // back on the pinned member at its stop
         else if (ds.pinExhausted && ds.to === ds.pinned) pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); // the automatic rules landed it ON its pin (the most headroom when nobody settles): it is back on it — never "X is out of quota — running on X" (verify r2)
@@ -12023,13 +12034,13 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       // usable soonest (its followers then meet that member's wall, never the bill); with none it stays, said by the blocked notice
       if (d.reason === 'pool-waits') {
         // r5525 (small): with NOWHERE that bills nothing, the default stays and the pool SAYS so, once an hour (its new conversations are refused by name)
-        if (!d.holdTo && now - (_defaultWaitsSaidAt.get(poolId) || 0) > 3600e3) { _defaultWaitsSaidAt.set(poolId, now); serverNotice(`pool-default-waits-${poolId}-${Math.floor(now / 3600000)}`, poolWaitsWords(a, `its default account ${nameOf(currentId)} bills, and no member that bills nothing can take its new conversations`, `a new conversation is refused by name until one can, and ${POOL_WAITS_UNARMED}`), { level: 'warn' }); }
+        if (!d.holdTo && now - (_defaultWaitsSaidAt.get(poolId) || 0) > 3600e3) { _defaultWaitsSaidAt.set(poolId, now); sayPoolNotice(`pool-default-waits-${poolId}-${Math.floor(now / 3600000)}`, poolWaitsSaid(a, said(PNK.waitsDefaultHead, { name: nameOf(currentId) }), said(PNK.waitsDefaultTail)), { level: 'warn' }); }
         if (d.holdTo && d.holdTo !== currentId) { try { accounts.setPoolTarget(poolId, d.holdTo, { why: 'pool-waits' }); console.log(`[pool] the pool waits by its own setting ${poolId}/default: ${currentId} → ${d.holdTo} (every member that can serve bills — parked)`); } catch (e) { console.warn('[pool] pool-waits default park failed:', e.message); } }
         return;
       }
       // PARKED ON CREDITS (B-ad05): not "stuck" — the current member serves,
       // billed pay-per-use past its quota. ONE notice per (pool, member) per 6 h.
-      if (d.reason === 'on-credits') { noteCreditsParking(poolId, currentId, poolCreditsNotice(d, { poolName: a.name, memberName: nameOf(currentId) }), now); return; }
+      if (d.reason === 'on-credits') { noteCreditsParking(poolId, currentId, poolCreditsSaid(d, { poolName: a.name, memberName: nameOf(currentId) }), now); return; }
       // A pool sitting on a DEAD account with nowhere to go used to be
       // completely silent — the user found out by hitting a limit mid-turn
       // (real incident 2026-08-11). Say it, once per hour per pool: this is
@@ -12056,7 +12067,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         const nk = `pool-blocked-${poolId}-${d.reason}-${Math.floor(now / 3600000)}`;
         // the blocked notice says EVERYTHING it says, always (acceptance r1 law G1); a running check is an ADDITION under its OWN key
         // (G2: a FAIL five minutes later still raises the real warning — the hour's blocked key is never spent on the promise)
-        serverNotice(nk, poolBlockedNotice(d, { poolName: a.name, currentName: nameOf(currentId), when: (ms) => OF.when(ms, { now }) }), { level: 'warn' });
+        sayPoolNotice(nk, poolBlockedSaid(d, { poolName: a.name, currentName: nameOf(currentId) }), { level: 'warn', when: (ms) => OF.when(ms, { now }) });
         const ck = poolCheckingNotice(d, { poolName: a.name, servable: memberServable });
         if (ck) serverNotice(`pool-checking-${poolId}-${Math.floor(now / 3600000)}`, ck.text, { level: 'info', i18n: ck.i18n });
         journalPoolDetail(nk, a.name, d, nameOf(currentId), now);
@@ -12115,7 +12126,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     // its login deadline. Moving beats staying on a dead member, but the user
     // has to hear that the reprieve is short — otherwise the pool "recovers"
     // and dies again with no explanation. The clause is lastResortClause's (B-9369: in the page's language).
-    if (d.toCredits) noteCreditsParking(poolId, d.to, poolCreditsNotice({ toCredits: d.toCredits, toRemaining: d.toRemaining }, { poolName: a.name, memberName: d.toName || d.to }), now);
+    if (d.toCredits) noteCreditsParking(poolId, d.to, poolCreditsSaid({ toCredits: d.toCredits, toRemaining: d.toRemaining }, { poolName: a.name, memberName: d.toName || d.to }), now);
     // B-9369: the pool default's switch in the page's language — one table of keys (switchNoticeWords), the English its fill
     const dw = poolSwitchWords({ pool: a.name, target: d.toName, from: nameOf(currentId), reason: d.reason, priorityRank: d.priorityRank, hot,
       wall: d.reason === 'login-expired' ? (() => { try { const l = accounts.loginStateOf(currentId, Date.now(), { slot: true }); return l ? loginWallPhrase(l) : 'login session expired'; } catch { return 'login session expired'; } })() : undefined,

@@ -32,7 +32,7 @@
 // every decision below then behaves EXACTLY as it did before this input
 // existed. That is deliberate: a harness that cannot read a login deadline
 // must not have its members quietly demoted.
-const { loginUsable, loginSwitchTarget, loginRank, loginWallPhrase, loginBlockedText, loginBlockedPhrase } = require('./login-expiry.js');
+const { loginUsable, loginSwitchTarget, loginRank, loginWallPhrase, loginBlockedText, loginBlockedPhrase, loginAgeText } = require('./login-expiry.js');
 // ── A LAPSED SUBSCRIPTION (2026-10-08, owner: "UCI Max 订阅到期没续费，系统会自动排除它吗？续费后不想重新添加").
 // Production: the pool moved four conversations + its default ONTO a member whose subscription had been
 // canceled (its cached readings looked fine — a lapse leaves no reading), the first turn failed with the
@@ -1707,141 +1707,274 @@ function poolCheckingNotice(d, { poolName = '', servable = null } = {}) {
   const params = { pool: String(poolName || ''), v: cli, typ, n: String(n) };
   return { text: key.replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? params[k] : m)), i18n: { key, params }, promise };
 }
-function poolBlockedNotice(d, { poolName = '', currentName = 'the current member', when = null } = {}) {
+// ── THE POOL's WORDS AS TEMPLATES (主开发 r8329 / r8373, lane bl-accounts) ──────────────────────────────────────────────────
+// A pool notice is a SAID tree `{ key, params, then }`: `key` the English template (a t() key with zh and ja rows), each param a
+// plain value (a name, a number — said verbatim), a said node, a LIST `{ list, more, sep }`, an INSTANT `{ when: ms, form }`, a
+// DURATION `{ dur: ms }`, or the vendor's OWN WORDS `{ quote }` (never translated). The English the server sends beside it (the
+// journal, a page of an older release) is the SAME tree filled (enOfSaid) — so the two cannot drift; the page words the tree in its
+// own language (src/lib/notice-words.js noticeWords). The old string builders return that English, byte for byte as before.
+const said = (key, params = {}, then = null) => ({ key, params, ...(Array.isArray(then) && then.length ? { then } : {}) });
+const fillTpl = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
+const MORE_KEY = '{shown} and {n} more';
+function enOfSaid(x, { when = null } = {}) {
+  const go = (v) => enOfSaid(v, { when });
+  if (x == null) return '';
+  if (typeof x !== 'object') return String(x);
+  if (x.quote != null) return String(x.quote);
+  if (x.dur != null) return loginAgeText(Number(x.dur));
+  if (x.when != null) {
+    const ms = Number(x.when);
+    if (x.form === 'iso') return new Date(ms).toISOString();
+    try { return typeof when === 'function' ? when(ms) : resetAtText(Math.floor(ms / 1000)); } catch { return resetAtText(Math.floor(ms / 1000)); }
+  }
+  if (Array.isArray(x.list)) { const shown = x.list.map(go).join(x.sep === ';' ? '; ' : ', '); return x.more > 0 ? fillTpl(MORE_KEY, { shown, n: x.more }) : shown; }
+  if (typeof x.key === 'string') {
+    const p = {}; for (const [k, v] of Object.entries(x.params || {})) p[k] = go(v);
+    const head = fillTpl(x.key, p);
+    return Array.isArray(x.then) && x.then.length ? [head, ...x.then.map(go)].join(' ') : head;
+  }
+  return '';
+}
+/** the frame's `i18n` for a said tree (server.js serverNotice / notice-words noticeWords) */
+const i18nOfSaid = (s) => (s && typeof s.key === 'string' ? { key: s.key, params: s.params || {}, ...(Array.isArray(s.then) && s.then.length ? { then: s.then } : {}) } : null);
+/** a bounded list of members, as namesOf says it (its first NOTICE_NAMES_MAX, «and N more») → a LIST param, or null when empty */
+const listOf = (arr, fmt = (m) => m.name || m.id, sep = ',') => {
+  const all = Array.isArray(arr) ? arr : [];
+  if (!all.length) return null;
+  return { list: all.slice(0, NOTICE_NAMES_MAX).map(fmt), more: Math.max(0, all.length - NOTICE_NAMES_MAX), ...(sep === ';' ? { sep: ';' } : {}) };
+};
+// ONE MEMBER THE POOL CANNOT PLACE, by its store's code — unplaceableText's twin (the census holds the two equal, code by code)
+const UNPLACEABLE_KEYS = Object.freeze({
+  checking: 'Claude Code {cli} is being checked on this machine (about {typ} min{started}{late}) — it rejoins the pool when the check passes',
+  started: ', started {n} min ago',
+  late: ' — taking longer than usual',
+  fail: 'Claude Code {cli} uses long-lived tokens differently ({obs}) — re-login it to use it now',
+  cannotRun: 'VibeSpace could not check Claude Code {cli} on this machine (For you says why) — re-login it to use it now',
+  noFileCli: 'no credential file in its folder, and Claude Code {cli} is not in this VibeSpace\'s records yet — re-login, or a VibeSpace update places it',
+  tokenCli: 'long-lived token only, and Claude Code {cli} is not in this VibeSpace\'s records yet — re-login, or a VibeSpace update places it',
+  vaultLocked: 'the vault is locked — its long-lived token is kept and written to its folder once it opens (Unlock… at the top of the page; For you names what is waiting on it)',
+  noScopesChoose: 'its long-lived token has no subscription type yet — sign in once, or choose the type',
+  noScopes: 'its long-lived token has no subscription type yet — sign in once',
+  pending: 'long-lived token kept, not written to its folder yet — the hub writes it within a minute of starting',
+  notWritten: 'long-lived token only, not written to its folder{reason} — re-login',
+  reason: ' ({code})',
+  authFailed: 'refused by the vendor{ago} — retried after 10 min',
+  ago: ' {n} min ago',
+  lapsed: 'its subscription is inactive — it rejoins once it answers again',
+  heldOut: 'signed in, but left out of this decision',
+  oatExpired: 'its login and its long-lived token have both ended — re-login or re-mint the token',
+  oatMismatch: 'its long-lived token reads as another account\'s — re-mint it',
+  loggedOut: 'signed out (its login was wiped) — re-login',
+  expired: 'its login has expired — re-login',
+  noFile: 'no credential file in its folder — re-login',
+  unreadable: 'its login could not be read',
+  notSignedIn: 'not signed in — re-login',
+});
+function unplaceableSaid(why) {
+  const K = UNPLACEABLE_KEYS, w = why && typeof why === 'object' ? why : {};
+  const cli = typeof w.cli === 'string' && /^[0-9A-Za-z.+-]{1,40}$/.test(w.cli) ? w.cli : '?';
+  switch (w.code) {
+    case 'cli-unmeasured': {
+      const l = w.local && typeof w.local === 'object' ? w.local : null;
+      const typ = l && Number.isFinite(l.typicalMin) ? l.typicalMin : 5;
+      if (l && l.state === 'checking') return said(K.checking, { cli, typ, started: Number.isFinite(l.elapsedMin) && l.elapsedMin > 0 ? said(K.started, { n: l.elapsedMin }) : '', late: l.late ? said(K.late) : '' });
+      if (l && l.state === 'fail') return said(K.fail, { cli, obs: { quote: observationText(l.reason) } });
+      if (l && (l.state === 'cannot-run' || l.state === 'aborted')) return said(K.cannotRun, { cli });
+      return said(w.file === false ? K.noFileCli : K.tokenCli, { cli });
+    }
+    case 'vault-locked': return said(K.vaultLocked);
+    case 'oat-not-in-folder': if (w.reason === 'no-scopes') return said(w.choose ? K.noScopesChoose : K.noScopes);
+      return w.reason === 'pending' ? said(K.pending)
+        : said(K.notWritten, { reason: typeof w.reason === 'string' && /^[a-z-]{1,40}$/.test(w.reason) ? said(K.reason, { code: w.reason }) : '' });
+    case 'auth-failed': return said(K.authFailed, { ago: Number.isFinite(w.agoMin) ? said(K.ago, { n: w.agoMin }) : '' });
+    case 'lapsed': return said(K.lapsed);
+    case 'held-out': return said(K.heldOut);
+    case 'oat-expired': return said(K.oatExpired);
+    case 'oat-mismatch': return said(K.oatMismatch);
+    case 'logged-out': return said(K.loggedOut);
+    case 'expired': return said(K.expired);
+    case 'no-file': return said(K.noFile);
+    case 'unreadable': return said(K.unreadable);
+    default: return said(K.notSignedIn);
+  }
+}
+/** one reason said for MANY (unplaceableClauses' plural): the singular template made plural by the same PLURAL rows */
+const pluralSaid = (s) => (s && typeof s.key === 'string' ? { ...s, key: pluralOf(s.key) } : s);
+const UNPLACEABLE_ONE = '{name}: {why}', UNPLACEABLE_MANY = '{n} accounts: {why} ({names})';
+function unplaceableListSaid(list) {
+  const groups = new Map();
+  for (const m of Array.isArray(list) ? list : []) { const s = unplaceableSaid(m.why), w = enOfSaid(s); if (!groups.has(w)) groups.set(w, { s, ms: [] }); groups.get(w).ms.push(m); }
+  const parts = [...groups.values()].map(({ s, ms }) => (ms.length === 1 ? said(UNPLACEABLE_ONE, { name: ms[0].name || ms[0].id, why: s }) : said(UNPLACEABLE_MANY, { n: ms.length, why: pluralSaid(s), names: listOf(ms) })));
+  return parts.length ? { list: parts, more: 0, sep: ';' } : null;
+}
+// THE LOGIN WORDS of a member a re-login would bring back (login-expiry loginBlockedPhrase's twin, for the said tree)
+const LOGIN_KEYS = Object.freeze({
+  item: '{name} ({phrase})', expired: 'login expired', loggedOut: 'signed out', tokenEnds: 'long-lived token ends in {dur}', tokenEnding: 'long-lived token ending',
+  expires: 'login expires in {dur}', expiring: 'login expiring', aMember: 'a member',
+});
+function loginPhraseSaid(m) {
+  const K = LOGIN_KEYS, ms = m && m.msLeft;
+  if (m && m.state === 'expired') return said(K.expired);
+  if (m && m.state === 'logged-out') return said(K.loggedOut);
+  if (m && m.state === 'oat-only') return typeof ms === 'number' && ms > 0 ? said(K.tokenEnds, { dur: { dur: ms } }) : said(K.tokenEnding);
+  if (typeof ms === 'number' && ms > 0) return said(K.expires, { dur: { dur: ms } });
+  return said(K.expiring);
+}
+const loginItemSaid = (m) => said(LOGIN_KEYS.item, { name: (m && (m.name || m.id)) || said(LOGIN_KEYS.aMember), phrase: loginPhraseSaid(m) });
+// the current member's own dead login, as login-expiry loginWallPhrase says it (a node of its own: `d.fromLogin`)
+const LOGIN_WALL_PHRASES = Object.freeze(['login is signed out', 'login session expired', 'login session is unusable']);
+// THE BLOCKED NOTICE's templates (poolBlockedNotice's own sentences, one template each)
+const BLOCKED_KEYS = Object.freeze({
+  head: 'Pool "{pool}": {why}.',
+  notMemberHead: 'Pool "{pool}": {cur} is no longer a member of the pool and no member can take over its conversations — {others}.',
+  notMemberTail: 'Its conversations stop after their current turn and wait until a member can serve them — add a member to continue sooner.',
+  othersLogins: 'every other member needs a re-login — {logins}', othersLapsed: 'every other member\'s subscription is inactive — {names}',
+  othersRejected: 'every other member just refused this conversation', othersQuota: 'every other member is out of quota', othersQuotaLogins: 'every other member is out of quota or needs a re-login ({logins})',
+  curLogin: '{cur}\'s {phrase} — no member can take over', curLoginSpent: '{cur}\'s {phrase} — no member can take over (its quota is also spent: {dead})',
+  curLapsed: '{cur}\'s subscription is inactive — no member can take over',
+  loginWall: 'no member can take it — {logins}', lapsedWall: 'no member can take it — the other members\' subscriptions are inactive ({names})',
+  barsOnly: 'every other member is held back by your spending limits',
+  noMembers: 'no member can serve it — {cur} is {what}', noMembersRest: 'no member can serve it — {cur} is {what} (still available: {live})',
+  nowhere: 'nowhere better to go — {cur} is {what}', nowhereRest: 'nowhere better to go — {cur} is {what} (still available: {live})',
+  spentLow: 'spent: {dead}; nearly spent: {low}', spent: 'spent: {dead}', low: 'nearly spent: {low}', outOfQuota: 'out of quota',
+  alt: 'The best other member is at {pct}%.',
+  also: 'Also needing a re-login: {logins}.',
+  quota: 'Out of quota: {names}.', quotaItem: '{name} ({buckets})', quotaItemSpent: '{name} (spent)',
+  bucket: '{label} {pct}%', bucketUntil: '{label} {pct}% until {when}',
+  bucketGuess: '{bucket} — a guess: the refusal named no limit', bucketUnnamed: '{bucket} — refused for that model, no limit named',
+  unplaceable: 'The pool cannot place: {clauses}.',
+  authFailed: 'Refused by the vendor: {names}.', authItemAgo: '{name} ({n} min ago — retried after 10 min)', authItemNow: '{name} (just now — retried after 10 min)',
+  rejected: 'Just refused this conversation: {names}.',
+  heldApart: 'Held apart (another provider, or used only as a fallback): {names}.', providerItem: '{name} ({provider})', anotherProvider: 'another provider',
+  notBetter: 'No better than {cur}: {names}.', notBetterItem: '{name} ({pct}%)',
+  reserve: 'Held back by the {floor}% reserve floor: {names}.', reserveItem: '{name} ({pct}% weekly)',
+  paying: 'Skipped because they are billing paid overage: {names}.',
+  lapsedNote: 'Skipped because their subscription is inactive: {names}.',
+  credits: 'Held back because they bill pay-per-use past their quota (usage credits): {names} — the pool falls back to them only once {cur} is fully spent.',
+  waits: 'This pool waits by its own setting rather than bill: {names} would bill. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».',
+  model: 'Cannot serve {model}: {names} — their provider has no such model.', itsModel: 'its model',
+  cross: '{name} ({to}) can take it as {model} — a move to another provider restarts the conversation and waits for your OK in For you.',
+  fixLogin: 'Re-login {cur} in Manage Agents.',
+  fixLapsed: 'A member whose subscription is inactive rejoins by itself once it answers again — Re-check it in Manage Agents after renewing, or add a member.',
+  fixLogins: 'Re-login those accounts in Manage Agents.', fixBars: 'Adjust them in Settings → Spending, or add a member.',
+  fixQuota: 'Conversations on it will hit a limit until a window resets, you add a member, or you move them off the pool.',
+});
+/** THE BLOCKED NOTICE as a said tree — poolBlockedNotice is its English */
+function poolBlockedSaid(d, { poolName = '', currentName = 'the current member' } = {}) {
+  const K = BLOCKED_KEYS;
   const dead = (d?.deadBuckets || []).join(', ');
   const low = (d?.lowBuckets || []).join(', ');
   const live = (d?.liveBuckets || []).join(', ');
-  // THE TWO VOLUNTARY-MOVE BARS (D2/D3c). They are not quota walls and they do
-  // not heal on a timer: a reserve-floor member has quota the owner asked us
-  // to keep, an overage member is spending real money. Naming them is the
-  // difference between "out of quota" (which sends the user to wait for a
-  // reset) and the two settings that actually apply.
-  const held = namesOf(d?.reserveBlocked, (m) => `${m.name || m.id} (${Math.round(m.remaining)}% weekly)`);
-  const heldNote = held ? ` Held back by the ${d.reserveFloorPct}% reserve floor: ${held}.` : '';
-  const paying = namesOf(d?.overageBlocked);
-  const payNote = paying ? ` Skipped because they are billing paid overage: ${paying}.` : '';
-  // B-87fd (1), THE OWNER's SETTING (r5472 (c)): the members the pool's own «never» passed over — the pool WAITS by its own setting, and
-  // the door that changes it is named
-  const waitsNames = d?.waitsBySetting ? namesOf(d?.billingBlocked) : '';
-  const waitsNote = waitsNames ? ` This pool waits by its own setting rather than bill: ${waitsNames} would bill. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».` : '';
-  // USAGE CREDITS (B-ad05): held back while the current member still has
-  // quota — it is the last resort, and it bills pay-per-use once used.
-  const creditsNames = namesOf(d?.creditsHeld);
-  // A LAPSED SUBSCRIPTION (2026-10-08): skipped, said in words — never a silently short list
-  const lapsedNames = namesOf(d?.lapsedBlocked);
+  const held = listOf(d?.reserveBlocked, (m) => said(K.reserveItem, { name: m.name || m.id, pct: Math.round(m.remaining) }));
+  const heldNote = held ? said(K.reserve, { floor: d.reserveFloorPct, names: held }) : null;
+  const paying = listOf(d?.overageBlocked);
+  const payNote = paying ? said(K.paying, { names: paying }) : null;
+  const waitsNames = d?.waitsBySetting ? listOf(d?.billingBlocked) : null;
+  const waitsNote = waitsNames ? said(K.waits, { names: waitsNames }) : null;
+  const creditsNames = listOf(d?.creditsHeld);
+  const lapsedNames = listOf(d?.lapsedBlocked);
   const lapsedWall = d?.reason === 'all-lapsed';
-  const lapsedNote = lapsedNames && !lapsedWall ? ` Skipped because their subscription is inactive: ${lapsedNames}.` : '';
-  // THE PROVIDER (q-053 P0b): a member that cannot serve this conversation's model, and the OFFER the owner's card makes
-  const modelNames = namesOf(d?.modelBlocked, (m) => `${m.name || m.id} (${m.provider})`);
-  const modelNote = modelNames ? ` Cannot serve ${(d.modelBlocked[0] && d.modelBlocked[0].model) || 'its model'}: ${modelNames} — their provider has no such model.` : '';
+  const lapsedNote = lapsedNames && !lapsedWall ? said(K.lapsedNote, { names: lapsedNames }) : null;
+  const modelNames = listOf(d?.modelBlocked, (m) => said(K.providerItem, { name: m.name || m.id, provider: m.provider }));
+  const modelNote = modelNames ? said(K.model, { model: (d.modelBlocked[0] && d.modelBlocked[0].model) || said(K.itsModel), names: modelNames }) : null;
   const xo = d?.crossOffer;
-  const crossNote = xo ? ` ${xo.name || xo.id} (${xo.to}) can take it as ${xo.toModel} — a move to another provider restarts the conversation and waits for your OK in For you.` : '';
-  const creditsNote = creditsNames ? ` Held back because they bill pay-per-use past their quota (usage credits): ${creditsNames} — the pool falls back to them only once ${currentName} is fully spent.` : '';
-  // EVERY OTHER MEMBER IS NAMED WITH ITS WALL (lane pool-silent-members R2, inc-mvsjhna7): out of quota with the spent
-  // bucket and when it resets, the members the pool cannot place with the store's reason, the ones that just refused
-  // this conversation, and the candidates that were simply not better — the 12:56 notice named 2 of 13 others
-  const at = (sec) => { try { return typeof when === 'function' ? when(sec * 1000) : resetAtText(sec); } catch { return resetAtText(sec); } };
-  // r8321 (3): a limit booked by a GUESS says so (English, like the rest of this sentence — 主开发 r8329)
-  const guessClause = (b) => (b.guess === 'unnamed' ? ' — refused for that model, no limit named' : b.guess ? ' — a guess: the refusal named no limit' : '');
-  const quotaOne = (m) => `${m.name || m.id} (${(m.buckets || []).map((b) => `${b.label} ${Math.round(b.remaining)}%${b.resetsAt ? ` until ${at(b.resetsAt)}` : ''}${guessClause(b)}`).join(', ') || 'spent'})`;
-  const quotaNames = namesOf(d?.quotaBlocked, quotaOne);
-  const quotaNote = quotaNames ? ` Out of quota: ${quotaNames}.` : '';
-  const unplaceableNames = unplaceableClauses(d?.unplaceable);
-  const unplaceableNote = unplaceableNames ? ` The pool cannot place: ${unplaceableNames}.` : '';
-  const authFailedNames = namesOf(d?.authFailed, authFailedText);
-  const authFailedNote = authFailedNames ? ` Refused by the vendor: ${authFailedNames}.` : '';
-  const rejectedNames = namesOf(d?.rejectedMembers);
-  const rejectedNote = rejectedNames ? ` Just refused this conversation: ${rejectedNames}.` : '';
-  const heldApart = namesOf((d?.crossHeld || []).filter((m) => !(d?.crossOffer && d.crossOffer.id === m.id)), (m) => `${m.name || m.id} (${m.provider || 'another provider'})`);
-  const heldApartNote = heldApart ? ` Held apart (another provider, or used only as a fallback): ${heldApart}.` : '';
-  const notBetterNames = namesOf(d?.notBetter, (m) => `${m.name || m.id}${m.remaining != null ? ` (${Math.round(m.remaining)}%)` : ''}`);
-  const notBetterNote = notBetterNames ? ` No better than ${currentName}: ${notBetterNames}.` : '';
-  const named = `${quotaNote}${unplaceableNote}${authFailedNote}${rejectedNote}${heldApartNote}${notBetterNote}`;
-  // A bar is only the WHOLE story when nothing else emptied the list — the
-  // same rule 'all-logins-expired' earned in round 2: a quota-emptied list
-  // stays a quota sentence and the bars are named alongside it. …and «held back by your spending limits» is about
-  // EVERY OTHER member (R2): it is said only when every other member's own state is a bar — the reserve floor, paid
-  // overage, usage credits — never off the CURRENT member's buckets alone (12:56:40: three others were out of quota)
+  const crossNote = xo ? said(K.cross, { name: xo.name || xo.id, to: xo.to, model: xo.toModel }) : null;
+  const creditsNote = creditsNames ? said(K.credits, { names: creditsNames, cur: currentName }) : null;
+  const bucketOf = (b) => {
+    const base = said(b.resetsAt ? K.bucketUntil : K.bucket, { label: b.label, pct: Math.round(b.remaining), ...(b.resetsAt ? { when: { when: Number(b.resetsAt) * 1000 } } : {}) });
+    return b.guess === 'unnamed' ? said(K.bucketUnnamed, { bucket: base }) : b.guess ? said(K.bucketGuess, { bucket: base }) : base;
+  };
+  const quotaOne = (m) => ((m.buckets || []).length ? said(K.quotaItem, { name: m.name || m.id, buckets: { list: m.buckets.map(bucketOf), more: 0 } }) : said(K.quotaItemSpent, { name: m.name || m.id }));
+  const quotaNames = listOf(d?.quotaBlocked, quotaOne);
+  const quotaNote = quotaNames ? said(K.quota, { names: quotaNames }) : null;
+  const unplaceableClauses0 = unplaceableListSaid(d?.unplaceable);
+  const unplaceableNote = unplaceableClauses0 ? said(K.unplaceable, { clauses: unplaceableClauses0 }) : null;
+  const authFailed = listOf(d?.authFailed, (m) => (Number.isFinite(m.agoMin) ? said(K.authItemAgo, { name: m.name || m.id, n: m.agoMin }) : said(K.authItemNow, { name: m.name || m.id })));
+  const authFailedNote = authFailed ? said(K.authFailed, { names: authFailed }) : null;
+  const rejected = listOf(d?.rejectedMembers);
+  const rejectedNote = rejected ? said(K.rejected, { names: rejected }) : null;
+  const heldApart = listOf((d?.crossHeld || []).filter((m) => !(d?.crossOffer && d.crossOffer.id === m.id)), (m) => said(K.providerItem, { name: m.name || m.id, provider: m.provider || said(K.anotherProvider) }));
+  const heldApartNote = heldApart ? said(K.heldApart, { names: heldApart }) : null;
+  const notBetter = listOf(d?.notBetter, (m) => (m.remaining != null ? said(K.notBetterItem, { name: m.name || m.id, pct: Math.round(m.remaining) }) : (m.name || m.id)));
+  const notBetterNote = notBetter ? said(K.notBetter, { cur: currentName, names: notBetter }) : null;
+  const named = [quotaNote, unplaceableNote, authFailedNote, rejectedNote, heldApartNote, notBetterNote];
   const othersWalled = (d?.quotaBlocked || []).length + (d?.unplaceable || []).length + (d?.authFailed || []).length + (d?.rejectedMembers || []).length + (d?.loginBlocked || []).length
     + (d?.lapsedBlocked || []).length + (d?.modelBlocked || []).length + (d?.crossHeld || []).length + (d?.notBetter || []).length + (Number(d?.excluded) || 0);
   const barsOnly = !dead && !!(held || paying) && !othersWalled;
-  // NAME EVERY BUCKET THAT IS HOLDING THIS BACK, IN ITS OWN BAND (r2). A hot
-  // pool's refusal can be made entirely of buckets that are NEARLY spent —
-  // nothing under the hard floor at all — and round 1 left that sentence with
-  // no numbers in it whatsoever. `low` is empty on every cold decision, so
-  // this reads exactly as before wherever it read correctly before.
-  const what = dead && low ? `spent: ${dead}; nearly spent: ${low}`
-    : dead ? `spent: ${dead}`
-    : low ? `nearly spent: ${low}`
-    : 'out of quota';
-  // "out of quota (still available: 5h 100%, 7d 69%, Fable 45%)" is a
-  // CONTRADICTION about one member, and it is verbatim what the 2026-09-13
-  // storm printed about a member that was healthy on every bucket. The live
-  // list is only meaningful BESIDE a bucket that is holding us back — that
-  // contrast IS the nested model's point ("spent: Fable 0% (still available:
-  // 5h 100%, 7d 66%)"). With nothing spent and nothing low there is nothing to
-  // contrast it with, so the clause is dropped rather than allowed to argue
-  // with the sentence it decorates.
-  const rest = (dead || low) && live ? ` (still available: ${live})` : '';
+  const what = dead && low ? said(K.spentLow, { dead, low }) : dead ? said(K.spent, { dead }) : low ? said(K.low, { low }) : said(K.outOfQuota);
+  const withRest = (dead || low) && live;
   const loginList = Array.isArray(d?.loginBlocked) ? d.loginBlocked : [];
-  const loginNames = loginBlockedText(loginList.slice(0, NOTICE_NAMES_MAX)) + (loginList.length > NOTICE_NAMES_MAX ? ` and ${loginList.length - NOTICE_NAMES_MAX} more` : '');
-  // THE CURRENT MEMBER WAS REMOVED FROM THE POOL (2026-09-28) and nobody can take
-  // its conversations: that is the whole story — its quota and its login are
-  // about an account the owner took out, so neither is narrated as the wall.
+  const logins = loginList.length ? { list: loginList.slice(0, NOTICE_NAMES_MAX).map(loginItemSaid), more: Math.max(0, loginList.length - NOTICE_NAMES_MAX) } : null;
+  const keep = (xs) => xs.filter(Boolean);
   if (d?.notMember) {
-    const r0 = d.reason === 'removed-hold' ? d.blockedWhy : d.reason; // the hold keeps the sentence's own reason
-    const others = r0 === 'all-logins-expired' ? `every other member needs a re-login — ${loginNames}`
-      : r0 === 'all-lapsed' ? `every other member's subscription is inactive — ${lapsedNames}`
-      : r0 === 'all-rejected' ? 'every other member just refused this conversation'
-      : `every other member is out of quota${loginNames ? ` or needs a re-login (${loginNames})` : ''}`;
-    // (the owner's 全B, 2026-09-28: nothing keeps serving on the removed member — its conversations stop after
-    // their current turn and wait; the sentence says so instead of "keeps running")
-    return `Pool "${poolName}": ${currentName} is no longer a member of the pool and no member can take over its conversations — ${others}.${named}${heldNote}${payNote}${creditsNote}${waitsNote}${modelNote}${crossNote} Its conversations stop after their current turn and wait until a member can serve them — add a member to continue sooner.`;
+    const r0 = d.reason === 'removed-hold' ? d.blockedWhy : d.reason;
+    const others = r0 === 'all-logins-expired' ? said(K.othersLogins, { logins: logins || '' })
+      : r0 === 'all-lapsed' ? said(K.othersLapsed, { names: lapsedNames || '' })
+      : r0 === 'all-rejected' ? said(K.othersRejected)
+      : logins ? said(K.othersQuotaLogins, { logins }) : said(K.othersQuota);
+    return said(K.notMemberHead, { pool: poolName, cur: currentName, others }, keep([...named, heldNote, payNote, creditsNote, waitsNote, modelNote, crossNote, said(K.notMemberTail)]));
   }
-  const loginWall = d?.reason === 'all-logins-expired'; // the OTHER members
-  const curLapsedWall = !d?.fromLogin && !!d?.fromLapsed; // the CURRENT member's subscription is inactive
-  const curLoginWall = !!d?.fromLogin;                  // the CURRENT member
-  // Quota facts are about the CURRENT member, so under a login wall they are a
-  // side note ("its quota is also spent") and are dropped entirely when its
-  // quota is fine — "out of quota" would be a plain lie about a 90% member.
-  const alsoQuota = curLoginWall && dead ? ` (its quota is also spent: ${dead})` : '';
+  const loginWall = d?.reason === 'all-logins-expired';
+  const curLapsedWall = !d?.fromLogin && !!d?.fromLapsed;
+  const curLoginWall = !!d?.fromLogin;
   const why = curLoginWall
-    ? `${currentName}'s ${d.fromLogin} — no member can take over${alsoQuota}`
-    : curLapsedWall
-    ? `${currentName}'s subscription is inactive — no member can take over`
-    : loginWall
-    ? `no member can take it — ${loginNames}`
-    : lapsedWall
-    ? `no member can take it — the other members' subscriptions are inactive (${lapsedNames})`
-    : loginWall
-    ? `no member can take it — ${loginNames}`
-    : barsOnly
-    ? 'every other member is held back by your spending limits'
-    // the CURRENT member is named with its own buckets (lane pool-silent-members R2: «nearly spent: 5h 8%» named nobody)
-    : d?.reason === 'no-members'
-    ? `no member can serve it — ${currentName} is ${what}${rest}`
-    : `nowhere better to go — ${currentName} is ${what}${rest}`;
-  // Only meaningful for the quota walls: "the best other member is at N%" is
-  // not a reason to keep waiting when the wall is an expired login.
-  const alt = !loginWall && !curLoginWall && d?.bestRemaining != null ? ` The best other member is at ${Math.round(d.bestRemaining)}%.` : '';
-  // MIXED wall: the members that ALSO need a re-login, whenever `why` has not
-  // already listed them (round 2 — one login-blocked member used to claim the
-  // whole refusal and the bucket sentence was dropped). `why` lists them ONLY
-  // in the pure-'all-logins-expired' shape; when the current member's own
-  // login also died, `why` is about the current member, so the others still
-  // have to be named here or they vanish from the only notice about them.
+    ? said(dead ? K.curLoginSpent : K.curLogin, { cur: currentName, phrase: said(String(d.fromLogin)), ...(dead ? { dead } : {}) })
+    : curLapsedWall ? said(K.curLapsed, { cur: currentName })
+    : loginWall ? said(K.loginWall, { logins: logins || '' })
+    : lapsedWall ? said(K.lapsedWall, { names: lapsedNames || '' })
+    : barsOnly ? said(K.barsOnly)
+    : d?.reason === 'no-members' ? said(withRest ? K.noMembersRest : K.noMembers, { cur: currentName, what, ...(withRest ? { live } : {}) })
+    : said(withRest ? K.nowhereRest : K.nowhere, { cur: currentName, what, ...(withRest ? { live } : {}) });
+  const alt = !loginWall && !curLoginWall && d?.bestRemaining != null ? said(K.alt, { pct: Math.round(d.bestRemaining) }) : null;
   const namedInWhy = loginWall && !curLoginWall;
-  const also = !namedInWhy && loginNames ? ` Also needing a re-login: ${loginNames}.` : '';
-  const fix = curLoginWall
-    ? ` Re-login ${currentName} in Manage Agents.`
-    : curLapsedWall || lapsedWall
-    ? ' A member whose subscription is inactive rejoins by itself once it answers again — Re-check it in Manage Agents after renewing, or add a member.'
-    : loginWall
-    ? ' Re-login those accounts in Manage Agents.'
-    : barsOnly
-    ? ' Adjust them in Settings → Spending, or add a member.'
-    : ' Conversations on it will hit a limit until a window resets, you add a member, or you move them off the pool.';
-  return `Pool "${poolName}": ${why}.${alt}${also}${named}${heldNote}${payNote}${lapsedNote}${creditsNote}${waitsNote}${modelNote}${crossNote}${fix}`;
+  const also = !namedInWhy && logins ? said(K.also, { logins }) : null;
+  const fix = curLoginWall ? said(K.fixLogin, { cur: currentName })
+    : curLapsedWall || lapsedWall ? said(K.fixLapsed)
+    : loginWall ? said(K.fixLogins)
+    : barsOnly ? said(K.fixBars)
+    : said(K.fixQuota);
+  return said(K.head, { pool: poolName, why }, keep([alt, also, ...named, heldNote, payNote, lapsedNote, creditsNote, waitsNote, modelNote, crossNote, fix]));
+}
+// THE CREDITS NOTICE's templates
+const CREDITS_KEYS = Object.freeze({
+  head: 'Pool "{pool}" is running on {member}\'s usage credits — requests past its quota are billed pay-per-use; {why}. Move conversations off the pool, add a member, or exclude {member} from the pool in Manage Agents if you would rather it stopped.',
+  headState: 'Pool "{pool}" is running on {member}\'s usage credits — requests past its quota are billed pay-per-use ({member}: {state}); {why}. Move conversations off the pool, add a member, or exclude {member} from the pool in Manage Agents if you would rather it stopped.',
+  headStateRest: 'Pool "{pool}" is running on {member}\'s usage credits — requests past its quota are billed pay-per-use ({member}: {state} (still available: {live})); {why}. Move conversations off the pool, add a member, or exclude {member} from the pool in Manage Agents if you would rather it stopped.',
+  remaining: '{pct}% remaining', onlyLeft: 'it was the only member left', othersOut: 'every other member is out of quota',
+});
+function poolCreditsSaid(d, { poolName = '', memberName = 'the current member' } = {}) {
+  const K = CREDITS_KEYS, B = BLOCKED_KEYS;
+  const dead = (d?.deadBuckets || []).join(', '), low = (d?.lowBuckets || []).join(', '), live = (d?.liveBuckets || []).join(', ');
+  const state = dead && low ? said(B.spentLow, { dead, low }) : dead ? said(B.spent, { dead }) : low ? said(B.low, { low })
+    : d?.toRemaining != null ? said(K.remaining, { pct: Math.round(d.toRemaining) }) : null;
+  const rest = (dead || low) && live;
+  const why = d?.toCredits ? said(K.onlyLeft) : said(K.othersOut);
+  return state ? said(rest ? K.headStateRest : K.headState, { pool: poolName, member: memberName, state, ...(rest ? { live } : {}), why }) : said(K.head, { pool: poolName, member: memberName, why });
+}
+// THE ENGINE's OWN POOL NOTICES (usage-pool-engine): a member failing its sign-in, the pool's own wait, the offline reflex
+const POOL_NOTICE_KEYS = Object.freeze({
+  authStuck: 'Pool "{pool}": account {name} {state} and no other member can take over — re-login or replace it in Manage Agents.',
+  authSwitched: 'Pool "{pool}": account {name} {state} — switched to {to}.',
+  authFailing: 'is failing authentication ({why})', authLapsed: 'subscription inactive',
+  authLogin: '{phrase} — re-login needed', authLoginEnded: '{phrase} (login session ended {when}) — re-login needed',
+  waits: 'Pool "{pool}": {head} — every member that could take it bills, and this pool waits by its own setting rather than bill; {tail}', thePool: 'the pool',
+  waitsAuthHead: 'account {name} {state}; the member it would move onto, {bills}, bills',
+  waitsAuthTail: 'it stays where it is and nothing goes on by itself. re-login it, pin it to an account to go on now, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».',
+  waitsDefaultHead: 'its default account {name} bills, and no member that bills nothing can take its new conversations',
+  waitsDefaultTail: 'a new conversation is refused by name until one can, and nothing goes on by itself. Pin it to an account to go on now, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».',
+  sealed: 'Pool {pool} switched to {to} by itself while the server was offline, at a limit (the sealed-orders reflex)',
+});
+/** every template of the pool's notices (the census: each has its zh and ja rows) */
+function poolNoticeKeys() {
+  const base = [...Object.values(UNPLACEABLE_KEYS), ...Object.values(LOGIN_KEYS), ...Object.values(BLOCKED_KEYS), ...Object.values(CREDITS_KEYS), ...LOGIN_WALL_PHRASES, ...Object.values(POOL_NOTICE_KEYS), MORE_KEY, UNPLACEABLE_ONE, UNPLACEABLE_MANY, '{a}, {b}', '{a}; {b}'];
+  const plural = Object.values(UNPLACEABLE_KEYS).map(pluralOf).filter((k) => !base.includes(k));
+  return [...new Set([...base, ...plural])];
+}
+
+function poolBlockedNotice(d, { poolName = '', currentName = 'the current member', when = null } = {}) {
+  // 主开发 r8329 / r8373: THE ENGLISH OF THE SAID TREE (poolBlockedSaid above holds every clause and its history: each template is the
+  // sentence this function built, byte for byte) — the page words the same tree in its own language (src/lib/notice-words.js)
+  return enOfSaid(poolBlockedSaid(d, { poolName, currentName }), { when });
 }
 
 /** THE FULL ROSTER behind a blocked notice (acceptance r2): ONE LINE PER MEMBER — the current one first, then every other
@@ -1881,16 +2014,7 @@ function poolBlockedDetail(d, { currentName = 'the current member', when = null 
  * for, and the three ways out.
  */
 function poolCreditsNotice(d, { poolName = '', memberName = 'the current member' } = {}) {
-  const dead = (d?.deadBuckets || []).join(', ');
-  const low = (d?.lowBuckets || []).join(', ');
-  const live = (d?.liveBuckets || []).join(', ');
-  const state = dead && low ? `spent: ${dead}; nearly spent: ${low}`
-    : dead ? `spent: ${dead}`
-    : low ? `nearly spent: ${low}`
-    : d?.toRemaining != null ? `${Math.round(d.toRemaining)}% remaining` : '';
-  const rest = (dead || low) && live ? ` (still available: ${live})` : '';
-  const why = d?.toCredits ? 'it was the only member left' : 'every other member is out of quota';
-  return `Pool "${poolName}" is running on ${memberName}'s usage credits — requests past its quota are billed pay-per-use${state ? ` (${memberName}: ${state}${rest})` : ''}; ${why}. Move conversations off the pool, add a member, or exclude ${memberName} from the pool in Manage Agents if you would rather it stopped.`;
+  return enOfSaid(poolCreditsSaid(d, { poolName, memberName }));   // 主开发 r8329 / r8373: the English of its said tree
 }
 
 
@@ -2287,6 +2411,7 @@ function decideBoundMove({ members = [], limitId = null, walls = [], left = [], 
 
 module.exports = {
   decideBoundStart, decideBoundMove, // B-4373 unit A: the member-bound pool's two decisions (the memo's unit 1)
+  said, enOfSaid, i18nOfSaid, poolBlockedSaid, poolCreditsSaid, unplaceableSaid, poolNoticeKeys, BLOCKED_KEYS, POOL_NOTICE_KEYS,   // 主开发 r8329 / r8373: the pool's words as templates
   wallDoor, evalGateOpen, EVAL_GATE_MS,
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,

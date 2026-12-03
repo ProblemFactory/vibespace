@@ -22,6 +22,9 @@
 //      turn's family's own cap by a guess: the roster's usage cell (the REAL renderer over the REAL writer's own guessed mark: a dotted
 //      ring, a «guessed» note on the row, each one's words) and the strip's armed line, en and zh; the pool's notice in English (it is
 //      English on every page — one language a sentence, r8329). Their reds are in the fast suite (test-fable-cap-pool-storm §2c (3)).
+//   ⑨ 主开发 r8373 THE POOL's NOTICES IN THE PAGE's LANGUAGE — the blocked notice (with the guess) and a sign-in failure, each a REAL
+//      frame (account-pool-auto's said tree: its English beside its i18n) said by the page's own noticeWords as app.js says it, en and
+//      zh, a desk and a phone; zh says the WHOLE notice in Chinese, the vendor's words verbatim. Their reds: test-pool-auto (the census).
 //   RED CONTROL (law 1: judged on a witness — a plant never in force is named in the closing line, never a quiet pass): Ⓐ the renderer
 //   WITHOUT the cards' page-language reader (chat-renderers' facts chain with its markProofCardFacts call anchored out, in an esbuild
 //   copy; the planted counter is the witness) ⇒ the zh card folds or stays English. Ⓑ has no red here: the fast suite holds the start
@@ -74,8 +77,12 @@ const G8 = (() => {
   const PA = require(path.join(REPO, 'src/account-pool-auto.js')), MF = require(path.join(REPO, 'src/model-family.js'));
   const d = PA.decidePoolSwitch({ currentId: 'acct-p', members: [{ id: 'acct-p', name: 'Member P' }, { id: 'acct-w', name: 'Member W' }], readCache: (id) => MF.projectCacheForFamily(id === 'acct-w' ? u : P, 'opus'), nowSec: nowS, proactive: false, hot: true, explain: true });
   const notice = PA.poolBlockedNotice(d, { poolName: 'Pool', currentName: 'Member P' });
+  const S9 = PA.poolBlockedSaid(d, { poolName: 'Pool', currentName: 'Member P' });
+  const blockedFrame = { type: 'server-notice', key: 'pool-stuck-shot', level: 'warn', text: PA.enOfSaid(S9), i18n: PA.i18nOfSaid(S9) };
+  const K9 = PA.POOL_NOTICE_KEYS, A9 = PA.said(K9.authStuck, { pool: 'Pool', name: 'Member W', state: PA.said(K9.authFailing, { why: { quote: 'invalid_grant: token revoked' } }) });
+  const authFrame = { type: 'server-notice', key: 'pool-authfail-shot', level: 'warn', text: PA.enOfSaid(A9), i18n: PA.i18nOfSaid(A9) };
   const armed = { enabled: true, armed: true, resetsAt: R5 * 1000, cause: { scope: 'pool', soonest: { id: 'acct-p', name: 'Member P', bucket: { label: '5h', resetsAt: R5 * 1000 } }, rejector: { id: 'acct-w', name: 'Member W', ownWall: { label: 'opus', resetsAt: R * 1000, guess: 'cap' }, floor: [] } } };
-  return { u, notice, armed };
+  return { u, notice, armed, blockedFrame, authFrame };
 })();
 if (SC.skip) { console.log(`SKIP: ${SC.skip}`); process.exit(0); }
 // the engine's own English sentences (the card parser's templates, pinned equal to the engine's keys by the fast suite) and the start's
@@ -108,6 +115,8 @@ import { openSessionProps } from ${L('src/lib/session-props.js')};
 import { SettingsManager } from ${L('src/lib/settings.js')};
 import { t } from ${L('src/lib/i18n.js')};
 import { installManageAgents } from ${L('src/lib/manage-agents.js')};
+import { noticeWords } from ${L('src/lib/notice-words.js')};
+import { stampAt, durationMark } from ${L('src/lib/page-time.js')};
 window.T = t;
 const caption = (host, mark, s) => { const d = document.createElement('div'); d.className = 'acct-guess-caption'; d.style.cssText = 'font-size:12px;line-height:16px;color:var(--text-secondary);padding:4px 10px;white-space:normal'; d.textContent = mark + ' ' + s; host.appendChild(d); };
 window.bootGuess = (u, width) => {   // ⑧ the roster's usage cell as Manage agents draws it (its tooltips written under it for the picture)
@@ -124,6 +133,7 @@ window.armedLine = () => {   // ⑧ the armed chip's words (its title), written 
   return title;
 };
 window.bootNotice = (text) => { showToast(text, { type: 'warning', duration: 600000 }); return text; };
+window.bootFrame = (msg) => { const w = noticeWords(msg, t, { when: (ms, form) => stampAt(ms, form === 'iso' ? { full: true } : undefined), dur: (ms) => durationMark(ms) }); showToast(w, { type: 'warning', duration: 600000 }); return w; };   // ⑨ as app.js says a server-notice frame
 const appOf = async () => { const settings = new SettingsManager(); await settings.load();
   return { settings, isMobile: innerWidth <= 768, ws: { onGlobal: () => () => {}, offGlobal() {}, onStateChange() {}, offStateChange() {} }, wm: { windows: new Map(), createWindow: () => null, revealWindow() {} } }; };
 const hostOf = (width) => { const host = document.getElementById('host'); host.innerHTML = ''; host.style.width = width + 'px'; return host; };
@@ -332,6 +342,17 @@ try {
       ok(!!tn && /Member W \(opus 0% until [^)]*— a guess: the refusal named no limit\)/i.test(tn.text) && tn.whole, `${at}: «${tn && tn.text.slice(0, 200)}» — the guess said in its English sentence, whole`, tn);
       ok(await shot('guess-notice-en-1200.png', { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (guess-notice-en-1200.png)`);
     }
+  }
+  // ⑨ 主开发 r8373: the pool's notices in the page's language — the blocked notice with the guess, a sign-in failure: en and zh, a desk and a phone
+  for (const lang of LANGS) for (const w of [1200, 390]) for (const [tag, frame] of [['blocked', G8.blockedFrame], ['authfail', G8.authFrame]]) {
+    const S = sizeOf(w), at = `⑨ ${tag} ${lang} ${w} px`;
+    if (!ok(await open(lang, S) && typeof (await ev(`window.bootFrame(${J(frame)})`)) === 'string', `${at}: the frame said by the page's own noticeWords`)) continue;
+    const tn = await ev('window.painted().then(() => window.toastNow())');
+    const zhOk = lang !== 'zh' || (/^池“Pool”：/.test(tn && tn.text) && !/Pool "Pool"|Out of quota|no other member|re-login or replace/.test(tn && tn.text));   // stale-pins: kept (an ABSENCE check: no English clause in the Chinese)
+    const vendorOk = tag !== 'authfail' || /invalid_grant: token revoked/.test(tn && tn.text);
+    const guessOk = tag !== 'blocked' || (lang === 'zh' ? /推测/.test(tn && tn.text) : /a guess: the refusal named no limit/.test(tn && tn.text));
+    ok(!!tn && tn.whole && zhOk && vendorOk && guessOk && (lang !== 'en' || tag !== 'authfail' || tn.text === frame.text), `${at}: «${tn && tn.text.slice(0, 180)}» — one language, the guess said, the vendor's words verbatim, whole (an instant is the page's own words)`, tn);
+    ok(await shot(`notice-${tag}-${lang}-${w}.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (notice-${tag}-${lang}-${w}.png)`);
   }
   // RED CONTROL Ⓐ — the renderer without the cards' page-language reader: the zh «tries» card folds or stays English
   if (await open('zh', sizeOf(1200), { bundle: 'nofacts' }) && (await ev(`window.bootCard(${J(SC.cards.tries)}, 760)`)) === true) {

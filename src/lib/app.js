@@ -30,7 +30,7 @@ import { lateFocus } from './late-focus.js'; // B-c87d: a go-to that lands after
 import { askTails, withTails, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
-import { stampAt as when, clockOf } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
+import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { themeWord, modelOptions } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
 import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, notInReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords, registerSettingFacts } from './user-todos-row.js'; // the client's relative-time helper («5min ago»), in the device's words
@@ -475,7 +475,7 @@ class App {
         // a param may be WORDS (`{key, params}` — a row's label): said in this language before the sentence fills (lane setting-doors pick 2)
         // (r5539) `then` may be a list (the pool press's parts), and the notice of a press made ON THIS PAGE is said by that press's own
         // reply alone: its mark (the id the page sent, the notice's key) is taken here, never a timer — src/lib/notice-words.js
-        if (!takeOwnNotice(msg.key)) showToast(noticeWords(msg, t), { type: msg.level >= 2 ? 'error' : undefined });
+        if (!takeOwnNotice(msg.key)) showToast(noticeWords(msg, t, { when: (ms, form) => when(ms, form === 'iso' ? { full: true } : undefined), dur: (ms) => durationMark(ms) }), { type: msg.level >= 2 ? 'error' : undefined });   // r8373: an instant and a duration in this page's own words
       }
       if (msg.type === 'sysinfo-alert') {
         // Event-loop degradation (2.235.0): the "everything is slow but CPU
