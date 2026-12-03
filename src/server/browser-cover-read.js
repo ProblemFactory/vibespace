@@ -34,7 +34,9 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
     const lm0 = ok(await send('Page.getLayoutMetrics', {}));
     const lv0 = lm0 && (lm0.cssLayoutViewport || lm0.layoutViewport), vv0 = lm0 && (lm0.cssVisualViewport || lm0.visualViewport);
     if (!lv0) return facts;
-    if (Number(lv0.pageX) || Number(lv0.pageY) || (vv0 && ((vv0.scale != null && Number(vv0.scale) !== 1) || (vv0.zoom != null && Number(vv0.zoom) !== 1) || Number(vv0.offsetX) || Number(vv0.offsetY)))) return { ...facts, scrolled: true };
+    // (r8212: the visual viewport's `zoom` carries the device scale factor under zoom-for-DSF — a HiDPI screen is no zoom: not read here;
+    //  a page zoomed by CSS is box ⑩'s measured scene)
+    if (Number(lv0.pageX) || Number(lv0.pageY) || (vv0 && ((vv0.scale != null && Number(vv0.scale) !== 1) || Number(vv0.offsetX) || Number(vv0.offsetY)))) return { ...facts, scrolled: true };
     // 1. THE TARGET and the frame it stands in
     let bid = null, fid = top, kind = 'top';
     if (entry && Number.isInteger(Number(entry.backendNodeId)) && Number(entry.backendNodeId) > 0) {
@@ -56,19 +58,21 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
     // 2. THE TARGET's frame session (a frame in a process of its own: attached flat, released by the session's close)
     if (kind === 'oop') { fsess = attach ? await attach(fid) : null; if (!fsess || !fsess.send) return facts; frameSend = fsess.send; try { await frameSend('DOM.enable', {}); } catch { /* optional */ } }
     // r8201 (4): ONE isolated world a page — a kept one is used when it still answers, else one is made and kept
+    // r8212: the kept world's key carries the frame's own process kind (a same-site frame that moves to another site keeps its frame id)
+    const wkey = (frameId, s) => `${frameId}|${s === send ? 'top' : 'oop'}`;
     const world = async (s, frameId, fresh = false) => {
-      const kept = !fresh && worlds && typeof worlds.get === 'function' ? worlds.get(frameId) : null;
-      if (kept) return kept;
+      const kept = !fresh && worlds && typeof worlds.get === 'function' ? worlds.get(wkey(frameId, s)) : null;
+      if (kept) return { id: kept, kept: true };
       const w = ok(await s('Page.createIsolatedWorld', { frameId, worldName: WORLD, grantUniveralAccess: false }));
       const id = w && Number(w.executionContextId) > 0 ? Number(w.executionContextId) : null;
-      if (id && worlds && typeof worlds.set === 'function') worlds.set(frameId, id);
-      return id;
+      if (id && worlds && typeof worlds.set === 'function') worlds.set(wkey(frameId, s), id);
+      return { id, kept: false };
     };
     const resolveIn = async (s, frameId, backendNodeId) => {
       let c = await world(s, frameId);
-      let o = c ? ok(await s('DOM.resolveNode', { backendNodeId, executionContextId: c })) : null;
-      if (!(o && o.object && o.object.objectId) && worlds && worlds.get && worlds.get(frameId)) { c = await world(s, frameId, true); o = c ? ok(await s('DOM.resolveNode', { backendNodeId, executionContextId: c })) : null; } // a kept world gone: made again once
-      return { ctx: c, objectId: o && o.object && o.object.objectId ? o.object.objectId : null };
+      let o = c.id ? ok(await s('DOM.resolveNode', { backendNodeId, executionContextId: c.id })) : null;
+      if (!(o && o.object && o.object.objectId) && c.kept) { c = await world(s, frameId, true); o = c.id ? ok(await s('DOM.resolveNode', { backendNodeId, executionContextId: c.id })) : null; } // a KEPT world gone: made again once (a new one is never made twice)
+      return { ctx: c.id, objectId: o && o.object && o.object.objectId ? o.object.objectId : null };
     };
     const tr = await resolveIn(frameSend, fid, bid);
     const tctx = tr.ctx;
@@ -130,7 +134,15 @@ async function readCover({ send, attach = null, topFrameId = '', entry = null, s
     const wr = ok(await send('Runtime.callFunctionOn', { objectId: toid, functionDeclaration: CV.COVER_WALK_FN, arguments: [hitArg, { value: lx }, { value: ly }, { value: pseudo }], returnByValue: true }));
     const v = wr && wr.result && wr.result.value && typeof wr.result.value === 'object' ? wr.result.value : null;
     if (!v || (pseudo && v.owner !== true)) return facts;
-    facts.hit = { kind: 'same_frame', inside: v.inside === true, label: v.label === true, pseudo, pseudoOwnerInside: v.pseudoOwnerInside === true, dialog: v.dialog === true, ancestor: v.ancestor === true };
+    // r8212 (d): a pseudo-element owned by an ancestor — its OWN box against the target's (a backdrop lies wholly over it), by measure
+    let pseudoCoversTarget = false;
+    if (pseudo && v.pseudoOwnerAncestor === true) {
+      const pb = ok(await send('DOM.getBoxModel', { backendNodeId: hb }));
+      const pq = pb && pb.model && Array.isArray(pb.model.border) ? pb.model.border.map(Number) : null;
+      const tr0 = { x: origin.x + rect.x, y: origin.y + rect.y, w: rect.w, h: rect.h };
+      pseudoCoversTarget = !!(pq && pq.length === 8 && pq[0] <= tr0.x && pq[1] <= tr0.y && pq[4] >= tr0.x + tr0.w && pq[5] >= tr0.y + tr0.h);
+    }
+    facts.hit = { kind: 'same_frame', inside: v.inside === true, label: v.label === true, pseudo, pseudoOwnerInside: v.pseudoOwnerInside === true, pseudoOwnerAncestor: v.pseudoOwnerAncestor === true, pseudoCoversTarget, dialog: v.dialog === true, ancestor: v.ancestor === true, hostLight: v.hostLight === true };
     return facts;
   } catch {
     return facts;

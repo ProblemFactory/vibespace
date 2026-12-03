@@ -33,7 +33,7 @@ function guardOf(verb) {
 }
 
 const COVER_ROLES = Object.freeze(['dialog', 'element']);
-const NOT_JUDGED_WHYS = Object.freeze(['no_read', 'unmeasured_verb', 'frame_context', 'bound', 'unresolved', 'unplaced', 'out_of_view', 'no_hit', 'other_site_frame', 'not_watched', 'scrolled', 'ancestor']);
+const NOT_JUDGED_WHYS = Object.freeze(['no_read', 'unmeasured_verb', 'frame_context', 'bound', 'unresolved', 'unplaced', 'out_of_view', 'no_hit', 'other_site_frame', 'not_watched', 'scrolled', 'ancestor', 'host_light']);
 const STATES = Object.freeze(['clear', 'covered', 'not_judged']);
 
 /** THE VERDICT from the read's facts. `facts`:
@@ -59,25 +59,33 @@ function coverVerdict(facts) {
   if (h.kind === 'owner') return f.targetFrame === 'oop' ? nj('other_site_frame') : nj('no_hit');
   if (h.kind === 'other_frame') return covered();
   if (h.kind !== 'same_frame') return nj('no_hit');
-  if (h.pseudo === true) return h.pseudoOwnerInside === true ? { state: 'clear', role: null, why: null } : covered();
+  // r8212 (d): a pseudo-element owned by an ANCESTOR of the target (a backdrop, or a decoration) is told apart only by a measured fact —
+  // the pseudo's own box wholly over the target's box (a backdrop) ⇒ covered; else not judged. Owned by the target or inside ⇒ clear
+  if (h.pseudo === true) return h.pseudoOwnerInside === true ? { state: 'clear', role: null, why: null } : h.pseudoOwnerAncestor === true ? (h.pseudoCoversTarget === true ? covered() : nj('ancestor')) : covered();
   if (h.inside === true || h.label === true) return { state: 'clear', role: null, why: null };
   // r8201 (2): a hit that is an ANCESTOR of the target in the flat tree (a component's host, the target's own container) is a doubt,
   // never a cover — the press may well land inside
   if (h.ancestor === true) return nj('ancestor');
+  // r8212 (2): a hit in the LIGHT tree of a host on the target's own chain (a closed root's slotted element answers no slot) is a doubt
+  if (h.hostLight === true) return nj('host_light');
   return covered();
 }
 
 /** THE WALK, run ONCE in the watch's own isolated world of the hit's frame (r7995 (3): it reads only — no scroll, no focus, nothing
  *  the page can see). `this` = the target; `hit` = the hit node (null for a pseudo-element: its owner is the element at the point). It climbs the FLAT tree (r8201 (2)): a slotted
  *  node climbs to the slot it is assigned to (a component's button whose words are slotted text), else its parent, else a shadow root's host.
+ *  r8212: a pseudo-element's owner is asked of the TARGET's OWN ROOT (its shadow root, a closed one too); a hit in the light tree of a
+ *  host on the target's own chain is said (`hostLight`).
  *  → { inside, label, dialog, pseudoOwnerInside } — booleans only, never a value of the page (r7995 (4)). */
 const COVER_WALK_FN = [
   'function (hit, px, py, pseudo) {',
   '  const t = this;',
   '  const up = (n) => (n ? (n.assignedSlot ? n.assignedSlot : n.parentNode ? n.parentNode : (n.nodeType === 11 && n.host ? n.host : null)) : null);',
   '  const within = (a, n) => { for (let x = n, i = 0; x && i < 4096; x = up(x), i++) if (x === a) return true; return false; };',
+  '  const hosts = []; for (let x = t, i = 0; x && i < 4096; x = (x.parentNode || (x.nodeType === 11 ? x.host : null)), i++) if (x.nodeType === 11 && x.host) hosts.push(x.host);',
+  '  const lightWithin = (a, n) => { for (let x = n, i = 0; x && i < 4096; x = x.parentNode, i++) if (x === a) return true; return false; };',
   '  let h = hit;',
-  '  if (pseudo) { try { h = (t.ownerDocument || document).elementFromPoint(px, py); } catch (e) { h = null; } }',
+  '  if (pseudo) { try { const root = t.getRootNode ? t.getRootNode() : null; h = root && typeof root.elementFromPoint === \'function\' ? root.elementFromPoint(px, py) : (t.ownerDocument || document).elementFromPoint(px, py); } catch (e) { h = null; } }',
   '  const inside = !!h && within(t, h);',
   '  let label = false;',
   '  try { const ls = t.labels ? Array.from(t.labels) : []; label = !!h && ls.some((l) => within(l, h)); } catch (e) { label = false; }',
@@ -88,7 +96,8 @@ const COVER_WALK_FN = [
   "    if (ln === 'dialog' || r === 'dialog' || r === 'alertdialog' || m === 'true') { dialog = true; break; }",
   '  }',
   '  const ancestor = !!h && !inside && within(h, t);',
-  '  return { inside: pseudo ? false : inside, label: pseudo ? false : label, dialog, pseudoOwnerInside: pseudo ? inside : false, owner: !!h, ancestor: pseudo ? false : ancestor };',
+  '  const hostLight = !!h && !inside && hosts.some((H) => H !== h && lightWithin(H, h));',
+  '  return { inside: pseudo ? false : inside, label: pseudo ? false : label, dialog, pseudoOwnerInside: pseudo ? inside : false, pseudoOwnerAncestor: pseudo ? ancestor : false, owner: !!h, ancestor: pseudo ? false : ancestor, hostLight: pseudo ? false : hostLight };',
   '}',
 ].join('\n');
 

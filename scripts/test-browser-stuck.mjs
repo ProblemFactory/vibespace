@@ -1816,6 +1816,15 @@ try {
     const closed2 = await closedAgain();
     ok(f1.code === 0 && !/target_covered/.test(f1.out + f1.err) && clicks() === c0 + 3 && f2.code === 1 && /\[target_covered\]/.test(f2.err) && r.code === 1 && f3.code === 1 && /\[target_covered\]/.test(f3.err) && clicks() === c0 + 3 && !!closed2,
       '③v r8201 (5): the driver put in a frame by a `frame` verb that SUCCEEDED ⇒ a press is not judged and runs; `frame main` ends it ⇒ refused again; a FAILED `frame` verb marks nothing ⇒ refused; every read\'s session closed', { f1: f1.code, f2: f2.code, f3: f3.code, frameMissing: r.code, clicks: clicks() - c0, closed2 });
+    // r8212: the frame scope ENDS at a NAVIGATION of the tab (the watch's own navigation count) — waited for as a fact (the tab's own address)
+    setPlan({ click: { out: '✓ Done' }, frame: { out: '✓ Done' } });
+    r = await runCli(['frame', '#f']);
+    const nav2 = 'https://example.test/T1?after=frame';
+    ch.pageEvent('T1', 'Page.frameNavigated', { frame: { id: 'T1', loaderId: 'L-after-frame', url: nav2, securityOrigin: 'https://example.test', mimeType: 'text/html' }, type: 'Navigation' });
+    const navSeen = await until(() => (dialogs.ownTabs({ profileId: EPH, browserKey: KEY, ephemeral: true }) || []).some((x) => x.targetId === 'T1' && x.url === nav2), 5000, 25);
+    const f4 = await runCli(['click', '#t']);
+    setPlan({ click: { out: '✓ Done' } });
+    ok(r.code === 0 && !!navSeen && f4.code === 1 && /\[target_covered\]/.test(f4.err) && clicks() === c0 + 3, '③v r8212: the frame scope set by a `frame` verb ENDS at a navigation of the tab — the next covered press is refused again', { frame: r.code, navSeen: !!navSeen, f4: f4.code, clicks: clicks() - c0 });
     ch.cover = covered;
     const cliSrcV = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
     const coverNeedle = "  if (coverStand && coverStand.state === 'covered') {";

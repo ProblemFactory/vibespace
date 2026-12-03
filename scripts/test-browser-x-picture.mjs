@@ -43,6 +43,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { coverScenes, coverMatrixPage } from './fixtures/cover-matrix.mjs'; // row B-8b15 (主开发 r8212 (b)): the generated cover matrix
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNamesProgram, driverHome } from './scratch.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
@@ -208,6 +209,7 @@ const covPage = (n) => {
 const col = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/cov') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(covPage(u.searchParams.get('n') || '')); return; }
+  if (u.pathname === '/covm') { const sc = coverScenes().find((x) => x.name === u.searchParams.get('n')); res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(sc ? coverMatrixPage(sc) : '<!doctype html><title>no such scene</title>'); return; } // r8212: the matrix's pages
   if (u.pathname === '/covx' || u.pathname === '/covt') { const n = (u.searchParams.get('n') || '').replace(/[^A-Za-z]/g, ''); const body = u.pathname === '/covx' ? '<div id=xdlg role=dialog style="position:fixed;left:0;top:0;right:0;bottom:0;background:#fff">Consent</div>' : '<button id=t style="position:absolute;left:100px;top:100px;width:120px;height:50px;font-size:16px">Target</button>'; res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(`<!doctype html><meta name=vs-scene content="${u.pathname.slice(1)}:${n}"><body style="margin:0;background:#fff">${body}<script>['pointerdown','mousedown','click'].forEach((k)=>document.addEventListener(k,(e)=>{fetch('/covhit?n=${n}&ev='+k+'&id=x:'+encodeURIComponent((e.target&&(e.target.id||e.target.tagName))||''),{cache:'no-store'}).catch(()=>{});},true));${/^(oop|scrollFrame)/.test(n) ? `fetch('/covhit?n=${n}&ev=load&id=x:frame',{cache:'no-store'});` : ''}</` + 'script>'); return; }
   if (u.pathname === '/covhit') { covHits.push({ n: u.searchParams.get('n'), ev: u.searchParams.get('ev'), id: u.searchParams.get('id'), at: Date.now() }); res.statusCode = 204; res.end(); return; }
   if (u.pathname === '/hit' && req.method === 'POST') { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { hits.push({ pageAt: Number(b), seenAt: Date.now() }); res.statusCode = 204; res.end(); }); return; }
@@ -267,7 +269,7 @@ async function createSession(sname) {
   const envFile = await until(() => { for (const f of fs.readdirSync(ENVS)) { if (envBefore.has(f) || !f.endsWith('.env')) continue; let t = ''; try { t = fs.readFileSync(path.join(ENVS, f), 'utf8'); } catch { continue; } if (/^AGENT_BROWSER_SESSION=/m.test(t) && /^VIBESPACE_SESSION_TOKEN=/m.test(t)) return f; } return null; }, 20000, 100);
   const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
   const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
-  const vb = (args, timeout = 120000) => new Promise((resolve) => execFile(process.execPath, [path.join(INST, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ ok: !err, code: err ? err.code : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
+  const vb = (args, timeout = 120000, cli = path.join(INST, 'data/bin/vibespace-browser')) => new Promise((resolve) => execFile(process.execPath, [cli, ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ ok: !err, code: err ? err.code : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
   return { sessionId: created.sessionId, vb };
 }
 // the VIEWER
@@ -912,6 +914,63 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
   const ms10 = rows10.map((r) => r.read && r.read.ms).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
   const mid10 = ms10.length ? ms10[Math.floor(ms10.length / 2)] : null, slow10 = ms10.length ? ms10[ms10.length - 1] : null;
   ok(ms10.length >= rows10.length - 1 && slow10 !== null && slow10 <= 600, `⑩ r7995 (6) THE COST: the read over the ${ms10.length} scenes — the middle ${mid10} ms, the slow end ${slow10} ms, its bound 600 ms`, ms10);
+  // r8212 (a) + (b): THE MATRIX, the judge as a MEASURE — every generated scene pressed TWICE: through the hub's door, and by a CLI copy
+  // with NO guard (the driver's own press; the inner button reports its own click from inside its root: the ground truth). THE LAW: the
+  // hub refuses ONLY where the unguarded press does NOT land on the target. RED: any scene where it landed and the hub refused. PRINTED,
+  // not red: the scenes where it did not land and the hub said «not judged» — the holes left, by name. The browser's own hit at the
+  // target's centre is read too (a pierced document walk on the scene's profile: the node, or a pseudo-element's owner) for the fast twin
+  {
+    const CLI0 = fs.readFileSync(path.join(INST, 'data/bin/vibespace-browser'), 'utf8');
+    const DOOR = "  if (coverStand && coverStand.state === 'covered') {";
+    const NOGUARD = path.join(INST, 'data/bin/vibespace-browser-noguard');
+    const doorOnce = CLI0.split(DOOR).length === 2;
+    if (doorOnce) fs.writeFileSync(NOGUARD, CLI0.replace(DOOR, '  if (false) {'), { mode: 0o755 });
+    const pressOnce = async (sc, ref, cli) => {
+      const h0 = covHits.length, j0 = journal.length;
+      const c = cli ? await S10.vb(['click', '@' + ref], 120000, cli) : await S10.vb(['click', '@' + ref]);
+      const mine = () => covHits.slice(h0).filter((h) => h.n === sc.name && h.ev !== 'load');
+      const first = await until(() => mine().length > 0, 3000, 25);
+      if (first) { let last = mine().length, quietSince = Date.now(); const capAt = Date.now() + 5000; while (!mine().some((h) => h.ev === 'click') && Date.now() - quietSince < 600 && Date.now() < capAt) { await sleep(25); if (mine().length !== last) { last = mine().length; quietSince = Date.now(); } } }
+      const line = (journal.slice(j0).match(/\[browser-cover\] [^\n]*/g) || []).pop() || '';
+      return { code: c.code === undefined ? null : c.code, refused: /\[target_covered\]/.test(String(c.stderr || '')), onTarget: mine().some((h) => h.ev === 'click' && h.id === 't'), landed: mine().map((h) => `${h.ev}:${h.id}`), state: (/: (clear|covered|not_judged)(?: by \w+)?(?: \((\w+)\))?/.exec(line) || []).slice(1, 3).filter(Boolean).join(':') || null };
+    };
+    const hitOf = async (sc) => { // the browser's own node at the target's centre: id, a text's parent, a pseudo-element's owner
+      const Q = DIR10 ? await agentPage(DIR10, `/covm?n=${sc.name}`) : null;
+      if (!Q) return null;
+      try {
+        const d = await Q.call('DOM.getDocument', { depth: -1, pierce: true });
+        const idOf = (nd) => { const a = nd && Array.isArray(nd.attributes) ? nd.attributes : []; const i = a.indexOf('id'); return i >= 0 && i % 2 === 0 ? a[i + 1] : (nd ? String(nd.nodeName || '').toLowerCase() : null); };
+        const parentOf = new Map(), byB = new Map();
+        const walk = (nd, parent) => { if (!nd) return; byB.set(nd.backendNodeId, nd); if (parent) parentOf.set(nd.backendNodeId, parent); for (const k of nd.children || []) walk(k, nd); for (const k of nd.shadowRoots || []) walk(k, nd); for (const k of nd.pseudoElements || []) walk(k, nd); if (nd.contentDocument) walk(nd.contentDocument, nd); };
+        walk(d.result && d.result.root, null);
+        const loc = await Q.call('DOM.getNodeForLocation', { x: 160, y: 125, includeUserAgentShadowDOM: true, ignorePointerEventsNone: false });
+        const nd = loc && loc.result ? byB.get(loc.result.backendNodeId) : null;
+        if (!nd) return { none: true };
+        const par = parentOf.get(nd.backendNodeId);
+        return nd.pseudoType ? { pseudo: nd.pseudoType, owner: idOf(par) } : nd.nodeType === 3 ? { text: true, parent: idOf(par) } : { id: idOf(nd) };
+      } catch (e) { return { error: String(e && e.message).slice(0, 80) }; } finally { Q.close(); }
+    };
+    const MX = coverScenes(), mrows = [];
+    for (const sc of MX) {
+      const row = { scene: sc.name };
+      const o = await S10.vb(['open', `${ORIGIN}/covm?n=${sc.name}`]);
+      const loaded = await until(() => covHits.some((h) => h.n === sc.name && h.ev === 'load'), 15000, 100);
+      const sn = loaded ? await S10.vb(['snapshot', '-i']) : null;
+      const m = sn ? /button "Target"[^\n]*\[ref=(e\d+)\]/.exec(String(sn.stdout || '')) : null;
+      if (!o.ok || !loaded || !m || !doorOnce) { row.why = !doorOnce ? 'the CLI copy with no guard was not formed (its door not found once)' : !m ? `no ref of the target (${String((sn && (sn.stdout || sn.stderr)) || '').replace(/\s+/g, ' ').slice(0, 160)})` : 'the page did not load'; mrows.push(row); console.log(`  · ⑩m ${sc.name}: NOT FORMED — ${row.why}`); continue; }
+      row.hit = await hitOf(sc);
+      row.hub = await pressOnce(sc, m[1], null);
+      row.unguarded = await pressOnce(sc, m[1], NOGUARD);
+      row.red = row.unguarded.onTarget && row.hub.refused;
+      row.hole = !row.unguarded.onTarget && /^not_judged/.test(String(row.hub.state || ''));
+      mrows.push(row);
+      console.log(`  · ⑩m ${sc.name}: ${JSON.stringify(row)}`);
+    }
+    const formedM = mrows.filter((r) => r.hub), reds = formedM.filter((r) => r.red), holes = formedM.filter((r) => r.hole);
+    console.log(`  · ⑩m THE HOLES LEFT (the unguarded press did not land, the hub said «not judged»): ${holes.map((r) => r.scene + ' ' + r.hub.state).join(', ') || 'none'}`);
+    console.log(`  · ⑩m TRUTH ${JSON.stringify(formedM.map((r) => ({ name: r.scene, onTarget: r.unguarded.onTarget, hub: r.hub.state, refused: r.hub.refused, hit: r.hit })))}`);
+    ok(formedM.length === MX.length && reds.length === 0, `⑩m r8212 THE LAW over the generated matrix (${formedM.length} of ${MX.length} formed): the hub refused NO press that, unguarded, landed on the target${reds.length ? ' — RED: ' + reds.map((r) => r.scene).join(', ') : ''}; ${holes.length} hole(s) left, said by name above`, { reds, notFormed: mrows.filter((r) => !r.hub) });
+  }
   // THE STEPS WINDOW: a covered step beside a press that landed (the free target, pressed last above), en and zh
   const SHOTS10 = process.env.VS_UI_SHOTS_DIR || PNG0 || null;
   if (SHOTS10) fs.mkdirSync(SHOTS10, { recursive: true });

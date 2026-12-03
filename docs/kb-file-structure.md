@@ -17615,6 +17615,19 @@ The Design window replaced the Claude CLI's /design kit, and `data/design-kit/<c
 - (5) The driver's frame scope is marked only when the `frame` verb SUCCEEDED (its audit), and it ends at the tab's navigation.
 - (7) The read's short session is closed on every way out (readCover's own `finally`). The ref road's guard is PURE `refsFresh`.
 
+**THE SHORT ROUND's TURN (r8212) — THE JUDGE IS A MEASURE:**
+- THE LAW, checked by a machine: the hub refuses a press ONLY IF that same press, handed to the driver with no guard, does NOT land on the target (or lands through a cover a person sees over it).
+- Box ⑩m's GENERATED MATRIX (scripts/fixtures/cover-matrix.mjs, 30 scenes covering tree × words × decoration × cover) presses every scene twice:
+  - through the hub's door;
+  - with a CLI copy without the door (the driver's own press). The inner button reports its own click: the ground truth.
+  - RED: a refusal where the unguarded press landed. The holes left (did not land, «not judged») are printed by name. Its «TRUTH» line is copied into scripts/fixtures/cover-matrix-truth.json for the fast twin (test-browser-cover ⑤).
+- Two shapes cured:
+  - a pseudo-element's owner is asked of the TARGET's OWN ROOT (an icon on a component's inner button is inside it);
+  - a hit in the LIGHT tree of a host on the target's own chain (a closed root's slotted element answers no slot) is «not judged».
+- A pseudo-element owned by an ANCESTOR is «not judged» unless its own box (`DOM.getBoxModel` on the pseudo node) lies wholly over the target's: a backdrop is still refused.
+- The kept world's key carries the frame's process kind. A resolve makes at most one new world. The visual viewport's `zoom` (it carries the device scale factor) is not read.
+- **NOT MEASURED:** whether the DRIVER itself drops its frame scope at a navigation. The hub ends its mark there (the safe side for the hub's own read); a driver that kept its scope would press inside the old frame's place, which the hub then judges in the top document.
+
 ### src/browser-windows.js — PURE A WINDOW PER HOLDER (lane browser-windows, 2026-10-01, NEW)
 
 Imports nothing (CJS: keeper, mediator, bridge, bundle, suites). `WINDOWS_PROOF` = the dated, versioned measurement (scripts/measure-browser-windows.mjs; agent-browser 0.38.1 + Chrome 154.0.8037.57; headless + the hidden window; the real desktop named NOT measured) — every rule below stands on it: one daemon per conversation (nothing serializes two conversations), a background tab of a window paints nothing (0 fps, rAF 0, a click 4.6–5 s, a CDP press lands but nothing repaints), a window's foreground tab paints at 60 fps focused or not, a create names no window (a plain one lands in Chrome's last focused window), a page-opened tab lands in its opener's window. `ownWindowParams` (a lease's create → `newWindow:true, focus:false`; window / hidden / tab-type as written; never mutates), `windowCreateParams`, `instanceOf` (a browser run = its startedAt), `hasOwnWindow(lease, inst)` (`lease.windowIn`), `windowMates` (the leases a takeover of a window takes WITH it: nobody for an own window, the other old-run shared-window leases otherwise, everyone when no run is known — fail closed), lease labels (`withTabLabel`/`labelTargetOf`/`withLabelsOnRows`, ≤ 32, the binary labels only its own creates), `tabClickVerdict` (driving: front / switch; watching: watch / follow; never another's tab), `watchModeVerdict` + `WATCH_FIRST_FRAME_MS` 1000 / `WATCH_POLL_MS` 500 / `BACKGROUND_SILENCE_MS` 2000, `maxRunningOf` (browser.maxRunning, [1, 32], default CONCURRENT_CAP). In test-architecture's PURE set. Gates: test-browser-share-model (the tables + the proof), test-browser-windows, test-browser-mediation.

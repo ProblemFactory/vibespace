@@ -36,7 +36,7 @@ const SCENES = [
   ['shadowClosed', { ...base, targetFrame: 'top', hit: { kind: 'same_frame', inside: false, dialog: true } }, 'covered:dialog'],    // …its closed root
   ['xframeCover', { ...base, targetFrame: 'top', hit: { kind: 'other_frame', dialog: true } }, 'covered:dialog'],                   // div#xdlg inside a same-site frame over the target
   ['xframeTarget (HOLE, same site)', { ...base, targetFrame: 'child', hit: { kind: 'other_frame', dialog: true } }, 'covered:dialog'], // the top's dialog — the driver said Done, the press LANDED ON IT
-  ['pseudoCover (HOLE)', { ...base, targetFrame: 'top', hit: { kind: 'same_frame', pseudo: true, pseudoOwnerInside: false } }, 'covered:element'], // body::after — the driver said Done, the press landed on the body
+  ['pseudoCover (HOLE)', { ...base, targetFrame: 'top', hit: { kind: 'same_frame', pseudo: true, pseudoOwnerInside: false, pseudoOwnerAncestor: true, pseudoCoversTarget: true } }, 'covered:element'], // body::after, its own box wholly over the target (r8212 (d)) — the driver said Done, the press landed on the body
   ['oopFree', { ...base, targetFrame: 'oop', hit: { kind: 'owner' } }, 'not_judged:other_site_frame'],                                // iframe#f (the frame holding the target): never refused
   ['oopUnder (HOLE, another site)', { ...base, targetFrame: 'oop', hit: { kind: 'other_frame', dialog: true } }, 'covered:dialog'],  // the top's dialog — the driver said Done, the press went THROUGH it
   ['oopCover', { ...base, targetFrame: 'top', hit: { kind: 'same_frame', inside: false, dialog: false } }, 'covered:element'],       // iframe#xcov (another site's frame over the target)
@@ -44,7 +44,7 @@ const SCENES = [
 const say = (v) => (v.state === 'covered' ? `covered:${v.role}` : v.state === 'not_judged' ? `not_judged:${v.why}` : v.state);
 const got = SCENES.map(([n, f, want]) => ({ n, want, got: say(CV.coverVerdict(f)) }));
 ok(got.every((x) => x.got === x.want), `① the ONE rule (r8038) over the 13 measured scenes: covered where the top page's own hit is not the target, inside it, its label or the frame holding it — the three holes included; never a refusal inside another site's frame`, got.filter((x) => x.got !== x.want));
-const DOUBTS = [[{ ...base, scrolled: true }, 'scrolled'], [{ ...base, hit: { kind: 'same_frame', inside: false, ancestor: true, dialog: true } }, 'ancestor'], [{ frameContext: true, ...base }, 'frame_context'], [{ ...base, timedOut: true }, 'bound'], [{ resolved: false }, 'unresolved'], [{ resolved: true, placed: false }, 'unplaced'], [{ resolved: true, placed: true, inView: false }, 'out_of_view'], [{ ...base, hit: null }, 'no_hit'], [{ notWatched: true }, 'not_watched'], [null, 'no_read']];
+const DOUBTS = [[{ ...base, hit: { kind: 'same_frame', pseudo: true, pseudoOwnerInside: false, pseudoOwnerAncestor: true, pseudoCoversTarget: false } }, 'ancestor'], [{ ...base, hit: { kind: 'same_frame', inside: false, hostLight: true } }, 'host_light'], [{ ...base, scrolled: true }, 'scrolled'], [{ ...base, hit: { kind: 'same_frame', inside: false, ancestor: true, dialog: true } }, 'ancestor'], [{ frameContext: true, ...base }, 'frame_context'], [{ ...base, timedOut: true }, 'bound'], [{ resolved: false }, 'unresolved'], [{ resolved: true, placed: false }, 'unplaced'], [{ resolved: true, placed: true, inView: false }, 'out_of_view'], [{ ...base, hit: null }, 'no_hit'], [{ notWatched: true }, 'not_watched'], [null, 'no_read']];
 const dg = DOUBTS.map(([f, why]) => ({ why, got: say(CV.coverVerdict(f)) }));
 ok(dg.every((x) => x.got === `not_judged:${x.why}`), '① every doubt is «not judged» by its closed reason (r7995 (1): never refused on a doubt): a scrolled or zoomed top page until measured (r8201 (1)), a hit that is an ANCESTOR of the target (r8201 (2)), the driver in a frame, the bound, not resolved, not placed, out of view, no hit, not watched, no read', dg);
 ok(J(CV.PRESS_GUARDED) === J(['click', 'dblclick']) && CV.guardOf('check') === 'unmeasured' && CV.guardOf('uncheck') === 'unmeasured' && ['hover', 'focus', 'fill', 'type', 'select', 'scrollintoview', 'batch', 'open'].every((v) => CV.guardOf(v) === null),
@@ -53,7 +53,7 @@ ok(J(CV.PRESS_GUARDED) === J(['click', 'dblclick']) && CV.guardOf('check') === '
   const src = fs.readFileSync(path.join(REPO, 'src/browser-cover.js'), 'utf8');
   const M = mutantCopies('browser-cover', REPO);
   let red = anchored(src, "  if (h.kind === 'other_frame') return covered();\n", "  if (h.kind === 'other_frame') return { state: 'clear', role: null, why: null };\n", 'the driver: another frame never blocks');
-  red = anchored(red, "  if (h.pseudo === true) return h.pseudoOwnerInside === true ? { state: 'clear', role: null, why: null } : covered();\n", "  if (h.pseudo === true) return { state: 'clear', role: null, why: null };\n", 'the driver: an ancestor never blocks');
+  red = anchored(red, "  if (h.pseudo === true) return h.pseudoOwnerInside === true ? { state: 'clear', role: null, why: null } : h.pseudoOwnerAncestor === true ? (h.pseudoCoversTarget === true ? covered() : nj('ancestor')) : covered();\n", "  if (h.pseudo === true) return { state: 'clear', role: null, why: null };\n", 'the driver: an ancestor never blocks');
   const R = M.load('src/browser-cover.js', red, 'driver-rule');
   const holes = SCENES.filter(([n]) => /HOLE/.test(n)).map(([n, f]) => ({ n, got: say(R.coverVerdict(f)) }));
   ok(holes.length === 3 && holes.every((x) => x.got === 'clear'), `① RED (the driver's own rule, today's «Done»): the three holes pass as clear — ${holes.map((x) => x.n.split(' ')[0] + ' ' + x.got).join(', ')}`, holes);
@@ -118,6 +118,17 @@ console.log('— ③ the walk over a stand-in DOM (one function, booleans only)'
   const OLD = require('node:child_process').execFileSync('git', ['show', '168aba426:src/browser-cover.js'], { cwd: REPO, encoding: 'utf8' });
   const oldWalk = vm.runInNewContext('(' + mutantCopies('browser-cover-old', REPO).load('src/browser-cover.js', OLD, 'the walk of 168aba426').COVER_WALK_FN + ')', { Array, String });
   const oldSl = oldWalk.call(xbtn, xtxt, 5, 5, false);
+  // r8212 (1): an ICON drawn as a pseudo-element on the component's inner button — the document answers the HOST, the target's own
+  // root answers the button: clear. (2): a CLOSED root's slotted ELEMENT label — no slot is answered, the label lies in the host's
+  // light tree: a doubt, never a cover
+  const croot = { nodeType: 11, parentNode: null, host: null, at: null, elementFromPoint() { return this.at; } };
+  const ch = el('x-btn', dlg); croot.host = ch; const cbtn = el('button', croot, {}, { getRootNode: () => croot }); croot.at = cbtn;
+  doc.at = ch; const icon = W(cbtn, null, true);
+  const clabel = el('span', ch); // slotted under a CLOSED root: its assignedSlot is null
+  const closedLab = W(cbtn, clabel);
+  const vIcon = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', pseudo: true, ...icon } }), vClosed = CV.coverVerdict({ ...base, targetFrame: 'top', hit: { kind: 'same_frame', ...closedLab } });
+  ok(icon.pseudoOwnerInside === true && vIcon.state === 'clear' && closedLab.hostLight === true && vClosed.state === 'not_judged' && vClosed.why === 'host_light',
+    '③ r8212: an icon pseudo-element on a component\'s inner button is owned INSIDE it (asked of the target\'s own root, not the document that answers the host): clear; a CLOSED root\'s slotted label element (no slot answered) lies in the host\'s light tree: not judged, never covered', { icon, vIcon, closedLab, vClosed });
   ok(sl.inside === true && vSl.state === 'clear' && hostHit.ancestor === true && vHost.state === 'not_judged' && vHost.why === 'ancestor' && oldSl.inside === false && oldSl.dialog === true,
     `③ r8201 (2): a component's button whose words are SLOTTED — the walk climbs the flat tree (the text's slot is inside the button): clear; a hit on the host (an ancestor of the button) is a doubt, never a cover. RED: the walk of 168aba426 read the slotted text as outside the button, inside the site's dialog (covered by «a dialog»: an ordinary press refused)`, { sl, vSl, hostHit, vHost, oldSl });
 }
@@ -200,6 +211,55 @@ ok(rr.every((x) => x.stray.length === 0), '④ r7995 (3): THE READ ONLY READS �
   await CR.readCover({ send: async () => { throw new Error('the socket dropped'); }, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: Date.now() + 5000, close: async () => ways.push('a throw') }).catch(() => ways.push('threw'));
   await CR.readCover({ send: S.send, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: 0, close: async () => ways.push('past the bound') }).catch(() => ways.push('threw'));
   ok(made === 1 && closed === 2 && J(ways) === J(['early: a selector of two', 'a throw', 'past the bound']), `④ r8201 (4) + (7): two presses on one page make ONE isolated world (${made}); the read's session is closed on every way out — a read that judged, an early answer, a throw, the bound`, { made, closed, ways });
+}
+
+console.log('— ⑤ THE FAST TWIN of the box matrix (r8212 (c)): the generated scenes over stand-ins, the expected column COPIED from the box row');
+{
+  const { coverScenes } = await import('./fixtures/cover-matrix.mjs');
+  const TRUTH_FILE = path.join(REPO, 'scripts/fixtures/cover-matrix-truth.json'); // the box row's «⑩m TRUTH» line, copied (scene → the unguarded outcome, the hub's word, the browser's hit)
+  const truth = fs.existsSync(TRUTH_FILE) ? JSON.parse(fs.readFileSync(TRUTH_FILE, 'utf8')) : null;
+  const walk = vm.runInNewContext('(' + CV.COVER_WALK_FN + ')', { Array, String });
+  // a stand-in of a scene's tree, built as test-browser-x-picture's page builds it (ids as the page's), slots answered only by OPEN roots
+  const model = (sc) => {
+    const doc = { at: null, elementFromPoint() { return this.at; } }, ids = new Map();
+    const E = (name, parent, id = null, attrs = {}) => { const n = { nodeType: 1, localName: name, parentNode: parent, ownerDocument: doc, getAttribute: (k) => (k === 'id' ? id : (attrs[k] ?? null)), labels: null }; if (id) ids.set(id, n); return n; };
+    const T = (parent, slot = null) => ({ nodeType: 3, parentNode: parent, assignedSlot: slot });
+    const html = E('html', null, 'html'), body = E('body', html, 'body'), wrap = E('div', body, 'wrap'), lb = sc.deco === 'label' ? E('label', wrap, 'lb') : null, at = lb || wrap;
+    let t, root = null;
+    if (sc.tree === 'light') { t = E('button', at, 't'); if (lb) t.labels = [lb]; }
+    else {
+      const open = sc.tree !== 'closed', nested = sc.tree === 'nested' || sc.words === 'twoSlots';
+      const outer = nested ? E('x-wrap', at, 'xw') : null, rw = outer ? { nodeType: 11, parentNode: null, host: outer } : null;
+      const xb = E('x-btn', rw || at, 'xb'); root = { nodeType: 11, parentNode: null, host: xb, at: null, elementFromPoint() { return this.at; } };
+      const box = E('div', root, 'box'); t = E('button', box, 't'); t.getRootNode = () => root; if (sc.cover === 'inRoot') E('div', box, 'rc');
+      if (sc.words !== 'text') {
+        const sl = E('slot', t, 'sl'), sw = nested ? E('slot', xb, 'sw') : null; if (sw) sw.assignedSlot = open ? sl : null;
+        const host = outer || xb, into = open ? (sw || sl) : null;
+        if (sc.words === 'slotEl') { const lw = E('span', host, 'lw'); lw.assignedSlot = into; T(lw); } else ids.set('#text@' + (outer ? 'xw' : 'xb'), T(host, into));
+      }
+    }
+    if (sc.deco === 'childIcon') E('i', t, 'ic');
+    if (sc.deco === 'pseudoChild') E('span', t, 'pc');
+    if (sc.cover === 'sibling' || sc.cover === 'fixed') E('div', body, 'cov', sc.cover === 'fixed' ? { role: 'dialog', 'aria-modal': 'true' } : {});
+    return { doc, ids, t, root };
+  };
+  if (!truth) {
+    console.log(`  · ⑤ the expected column waits for the box row's «⑩m TRUTH» line (scripts/fixtures/cover-matrix-truth.json not yet copied) — ${coverScenes().length} scenes generated; judged once copied`);
+  } else {
+    const rows5 = [];
+    for (const sc of coverScenes()) {
+      const tr = truth.find((x) => x.name === sc.name); if (!tr || !tr.hit) { rows5.push({ n: sc.name, why: 'no truth row' }); continue; }
+      const M = model(sc), h = tr.hit;
+      const node = h.id ? M.ids.get(h.id) : h.text ? M.ids.get('#text@' + h.parent) || (M.ids.get(h.parent) ? { nodeType: 3, parentNode: M.ids.get(h.parent) } : null) : null;
+      const pseudo = !!h.pseudo, owner = pseudo ? M.ids.get(h.owner) : null;
+      if (pseudo) { M.doc.at = owner; if (M.root) M.root.at = owner; }
+      const wv = walk.call(M.t, pseudo ? null : node, 5, 5, pseudo);
+      const v = CV.coverVerdict({ resolved: true, placed: true, inView: true, targetFrame: 'top', hit: { kind: 'same_frame', pseudo, ...wv, pseudoCoversTarget: pseudo && h.owner === 'body' && sc.cover === 'backdrop' } });
+      rows5.push({ n: sc.name, onTarget: tr.onTarget, box: tr.hub, twin: v.state === 'covered' ? `covered:${v.role}` : v.state === 'not_judged' ? `not_judged:${v.why}` : v.state });
+    }
+    const judged = rows5.filter((r) => r.twin), lawBroken = judged.filter((r) => r.onTarget && /^covered/.test(r.twin)), differs = judged.filter((r) => String(r.box || '').split(':')[0] !== r.twin.split(':')[0]);
+    ok(judged.length === coverScenes().length && lawBroken.length === 0 && differs.length === 0, `⑤ the twin over the ${judged.length} generated scenes: the rule refuses none whose unguarded press landed on the target, and gives the box row's own word on each`, { lawBroken, differs, unjudged: rows5.filter((r) => !r.twin) });
+  }
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
