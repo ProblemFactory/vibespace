@@ -46,7 +46,7 @@ import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one con
 // a rejected candidate is NAMED here rather than silently missing.
 import { oraclesFor, rejectedFor, blockingRejectionsFor } from '../local-oracles.js';
 import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
-import { wallWords, groupWalls, staleLaneAge, markT } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
+import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
 import { THRESH } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
@@ -669,6 +669,7 @@ export function sayHostFoldUnjudged(hostId, r) {
  *  HELD, not adopted — the row asks in one plain sentence, with two presses named by what they do; answerable here, no dialog, no
  *  greyed control, no clock. A question kept across a restart (its «before» lost) says so. '' when nothing is asked */
 const reloginAnswering = new Set();   // the rows whose answer is out (one press at a time)
+const markTryAnswering = new Set();   // the owner's ruling of 2026-12-03: the rows whose mark-try press is out (one press at a time)
 export function reloginAskHtml(a) {
   const q = a && a.reloginAsk;
   if (!q) return '';
@@ -881,6 +882,17 @@ export function heldFiveHourHtml(u, nameOfKey = null) {
   const other = typeof named === 'string' && named && !named.includes('@') ? named : t('another account');
   const none = !(u.fiveHour && typeof u.fiveHour === 'object') && Number(u.fiveHourAbsent) > 0;
   return `<span class="acct-key-foreign acct-usage-foreign acct-five-hour-held">${escHtml(h.side === 'left' ? t('Five-hour figure not counted — stated by a conversation after it had moved to {other}', { other }) : none ? t('Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations state no five-hour limit', { other }) : t('Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations have not stated one since', { other }))}</span>`;
+}
+/** THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801): THE ROW SAYS WHAT THE RESET MARK's TRY DID, at once — one line under the
+ *  name (src/lib/account-wall-words.js markTryRowWords), and where the try failed, did not run or proved nothing, its TWO presses:
+ *  «Try again» (the same road, the person's own press) and «Undo the reset mark» (the claim's dismissal). `u.markTry` is the hub's
+ *  state of the account's one try (/api/usage). The vendor's words are escaped here like every quoted text. */
+export function markTryHtml(u, name, acctId) {
+  const w = u && u.markTry ? markTryRowWords(u.markTry, { t, name }) : null;
+  if (!w || !w.text) return '';
+  const kind = String(u.markTry.kind || '').replace(/[^a-z-]/g, '');
+  const presses = w.presses.map((p) => `<button type="button" class="btn-create acct-mark-try-act" data-mark-try="${escHtml(p.act)}" data-account="${escHtml(acctId)}" title="${escHtml(p.title)}">${escHtml(p.label)}</button>`).join('');
+  return `<span class="acct-key-foreign acct-mark-try acct-mark-try-${kind}">${escHtml(w.text)}${presses}</span>`;
 }
 export function windowUnknownHtml(wu) {
   const other = (Array.isArray(wu && wu.otherNames) ? wu.otherNames : []).find((n) => typeof n === 'string' && n) || t('another account');
@@ -4056,7 +4068,7 @@ export function installManageAgents(App, ctx = {}) {
       // modal AND panel; real screenshot report). Star stays direct: most-used.
       return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}" data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''}${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : isSub ? CROWN : KEY}</span>
-        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}</span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}${rowSnap && rowSnap.u ? markTryHtml(rowSnap.u, a.name, a.id) : ''}</span>
         <span class="acct-usage-cell"${usageStampAttrs}>${rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : isSub && !isPool && usageStamp && usageStamp.src === 'accounts' ? unreadUsageHtml() : ''}</span>
         <span class="acct-key-actions">
           <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>
@@ -4382,6 +4394,32 @@ export function installManageAgents(App, ctx = {}) {
             else if (r && r.refused) showToast(inPools ? t('{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it', { name }) : t('{name} answered, but the reading was refused as another account’s window — it stays inactive', { name }), { type: 'error' });
             else if (r && r.error && !r.lapsed) showToast(String(r.error), { type: 'error' }); // the ROUTE's own refusal (e.g. the refresh is Off in Settings — verify r2 ②), never a vendor's
             else showToast(inPools ? t('{name} still does not answer — the pool keeps skipping it', { name }) : t('{name} still does not answer — its subscription stays inactive', { name }), { type: 'error' });
+            refresh();
+          });
+        return;
+      }
+      // THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801): the row's two presses for the reset mark's try — «Try again» (the same road,
+      // the person's own press, minted at the route's door) and «Undo the reset mark» (the claim's dismissal); each said in words
+      const tryBtn = e.target.closest?.('[data-mark-try]');
+      if (tryBtn) {
+        e.stopPropagation();
+        const target = tryBtn.dataset.account || id, act = tryBtn.dataset.markTry === 'undo' ? 'undo' : 'retry';
+        const nm = ((accts.accounts || []).find((x) => x.id === target) || a)?.name || target;
+        if (markTryAnswering.has(target)) return;
+        markTryAnswering.add(target);
+        const url = `/api/accounts/${encodeURIComponent(target)}/reset-claim/${act === 'undo' ? 'dismiss' : 'try'}`;
+        fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+          .catch(() => null)
+          .then((r) => {
+            markTryAnswering.delete(target);
+            if (act === 'undo') {
+              if (r && r.ok) showToast(t('Your reset mark on {name} is undone: what it had not confirmed reads as its last reading again.', { name: nm }));
+              else showToast(t('Your reset mark on {name} could not be undone now — try again.', { name: nm }), { type: 'error' });
+            } else {
+              const w = r && r.test ? claimTestWords(r.test, { t }) : '';
+              if (w) showToast(w);
+              else showToast(t('The try on {name} could not start now — try again.', { name: nm }), { type: 'error' });
+            }
             refresh();
           });
         return;

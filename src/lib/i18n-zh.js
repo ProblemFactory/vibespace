@@ -16957,4 +16957,7 @@ export default {
   "Marking it reset continues \"{title}\" on it now — one turn tells.": "标记为已重置会立即在它上面继续「{title}」——跑一轮就知道。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the reset mark tried at once — the row and the dialog
   "Marking it reset continues \"{title}\" ({model}) on it now — one turn tells.": "标记为已重置会立即在它上面继续「{title}」（{model}）——跑一轮就知道。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the reset mark tried at once — the row and the dialog
   "No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.": "它所在的池现在没有停住的会话：池里的下一个新会话，或下一个停在限额上的会话，会去试它。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the reset mark tried at once — the row and the dialog
+  "Your reset mark on {name} is undone: what it had not confirmed reads as its last reading again.": "你对 {name} 的重置标记已撤销：它尚未确认的部分重新按上一次读数显示。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the row's two presses, said
+  "Your reset mark on {name} could not be undone now — try again.": "你对 {name} 的重置标记现在无法撤销——请再试一次。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the row's two presses, said
+  "The try on {name} could not start now — try again.": "在 {name} 上的尝试现在无法开始——请再试一次。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the row's two presses, said
 };

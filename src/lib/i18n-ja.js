@@ -16956,4 +16956,7 @@ export default {
   "Marking it reset continues \"{title}\" on it now — one turn tells.": "リセット済みとマークすると、「{title}」をすぐにそこで続けます — 1 ターンで分かります。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the reset mark tried at once — the row and the dialog
   "Marking it reset continues \"{title}\" ({model}) on it now — one turn tells.": "リセット済みとマークすると、「{title}」（{model}）をすぐにそこで続けます — 1 ターンで分かります。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the reset mark tried at once — the row and the dialog
   "No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.": "いまプールに止まっている会話はありません：プールの次の新しい会話、または次に制限で止まった会話が試します。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the reset mark tried at once — the row and the dialog
+  "Your reset mark on {name} is undone: what it had not confirmed reads as its last reading again.": "{name} へのリセットのマークを取り消しました：まだ確認されていなかった分は、前回の読み取りのとおりに戻ります。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the row's two presses, said
+  "Your reset mark on {name} could not be undone now — try again.": "{name} へのリセットのマークはいま取り消せませんでした — もう一度試してください。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the row's two presses, said
+  "The try on {name} could not start now — try again.": "{name} での試行はいま始められませんでした — もう一度試してください。",   // the owner's ruling of 2026-12-03 (主开发 r8794 / r8801, lane bl-accounts): the row's two presses, said
 };
