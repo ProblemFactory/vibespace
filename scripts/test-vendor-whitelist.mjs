@@ -1670,7 +1670,7 @@ console.log('§14 the Channels raw API: ONE fetch site, the host table, the gran
   const readersOf = (src) => { const out = new Set(); for (const m of src.matchAll(/(?:^|\n)  (?:async )?function (\w+)\([^)]*\) \{[\s\S]*?\n  \}(?=\n)/g)) if (/\b\w+\.(?:body\.getReader|arrayBuffer|text|json|blob)\(/.test(m[0])) out.add(m[1]); return out; };
   const readers0 = readersOf(src0), unnamed = [...readers0].filter((f) => !BODY_READERS[f]), unread = Object.keys(BODY_READERS).filter((f) => !readers0.has(f));
   ok(unnamed.length === 0 && unread.length === 0, `§14 the one fetch site's BODY READERS are named, each with its bound (${[...readers0].join(', ')})`, { unnamed, unread });
-  const plantedReader = src0.replace('    if (headT) clearTimeout(headT);\n', '    if (headT) clearTimeout(headT);\n    if (res.status === 299) await res.text();\n');
+  const plantedReader = src0.replace("    if (res.status === 429) c.rateLimited(Number(res.headers.get('retry-after')) || 30);\n", "    if (res.status === 429) c.rateLimited(Number(res.headers.get('retry-after')) || 30);\n    if (res.status === 299) await res.text();\n");
   ok(gateOf(plantedReader !== src0) && readersOf(plantedReader).has('run') && !BODY_READERS.run, '§14 CONTROL: a copy whose run reads the vendor\'s body itself (no row) is found as an unnamed reader', [...readersOf(plantedReader)]);
   // THE HOSTS ARE DERIVED FROM THE DECLARATIONS (never a second hand list): every adapter module's `api` row + the mounts'
   const chDir = path.join(REPO, 'src/channels');

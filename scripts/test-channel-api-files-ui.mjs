@@ -10,6 +10,8 @@
 //   ④ in en and zh, at 1280 px and 390 px (a phone): the account card — «Attachments kept» and «Fetched by agents», two lines on ONE card,
 //      each whole on the screen; its Remove… — the confirm COUNTS the agents' files BEFORE the press (Cancel: nothing went); Settings —
 //      «Files agents fetched for conversations that no longer exist» with its Remove… and its confirm (Cancel: nothing went)
+//      — Settings and its confirm judged ON TOP too (the element at their middle is theirs), opened after the boot's restore; on the
+//      phone its RED CONTROL: the Channels sheet opened over Settings is «covered» (cure 2's look: the sheet stood over Settings)
 //   ⑤ CONTROL: the bundle rebuilt without the card's agents line — the card shows one figure while the hub holds two (④'s card leg red)
 //   ⑥ the person's press: Settings' Remove… → Delete removes exactly the three (the files gone, the line empty, the card's line gone,
 //      the attachments kept)
@@ -24,6 +26,7 @@ import { freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, landing
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { loadPage } from './cdp-page-load.mjs';
 import { startChrome } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h): the launch and its wait
+import { buildClientBundle } from './client-bundle.mjs';   // THE ONE suite-built client bundle (test-ci-gate's census): the product's own esbuild arguments
 import { checker } from './lib/check.mjs';
 import { EXPECT, plantAgentsFiles } from './lib/api-files-plant.mjs';
 
@@ -39,7 +42,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const CAPS = require(path.join(repo, 'src/channel-caps.js'));
 // the zh words the page draws, from its own dictionary (a value's \' read as ' first — the i18n reader's trap)
 const ZH_SRC = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8');
-const zhOf = (k) => { const head = `\n  ${JSON.stringify(k)}: `; const at = ZH_SRC.indexOf(head); if (at < 0) throw new Error(`no zh entry for «${k}»`); const line = ZH_SRC.slice(at + head.length, ZH_SRC.indexOf('\n', at + head.length)).replace(/,\s*$/, ''); return JSON.parse(line.replace(/\\'/g, "'")); };
+const zhOf = (k) => { const head = `\n  ${JSON.stringify(k)}: `; const at = ZH_SRC.indexOf(head); if (at < 0) throw new Error(`no zh entry for «${k}»`); const rest = ZH_SRC.slice(at + head.length); const lit = /^"(?:[^"\\]|\\.)*"/.exec(rest); if (!lit) throw new Error(`the zh entry for «${k}» is no string literal`); return JSON.parse(lit[0].replace(/\\'/g, "'")); };   // its leading literal only: a line may carry a trailing comment
 const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m));
 const T = (lang) => (k, v) => fill(lang === 'zh' ? zhOf(k) : k, v);
 const mb1 = (b) => `${(b / 1048576).toFixed(b >= 10485760 ? 0 : 1)} MB`;   // Settings' own size words (settings-ui _renderKeptFiles)
@@ -61,7 +64,7 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin', 'scripts/fixtures']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${JSON.stringify(require(path.join(repo, 'package.json')).version)};\n`);
-const build = () => execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
+const build = () => buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') });   // the tree's src (or the control's patched copy of it)
 build();
 const PORT = await freePort(), CDP_PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
 const ENV = { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NODE_OPTIONS: `--require ${path.join(wt, 'scripts/fixtures/channels-vendor-stub.cjs')}`, VS_VENDOR_STUB_DIR: STUB };
@@ -69,7 +72,8 @@ const post = async (p, b) => { const r = await fetch(BASE + p, { method: 'POST',
 const getJson = async (p) => { try { const r = await fetch(BASE + p); return r.ok ? await r.json() : null; } catch { return null; } };
 const until = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch { /* not yet */ } await sleep(200); } return false; };
 const ended = async (h) => { h.stop({ signal: 'SIGTERM' }); return until(async () => !fs.existsSync(`/proc/${h.pid}`), 30000); };   // SIGTERM: the stores flush; this suite's own child
-const filesIn = (dir, pre) => { const out = []; const walk = (x) => { let ns = []; try { ns = fs.readdirSync(x, { withFileTypes: true }); } catch { return; } for (const n of ns) { const q = path.join(x, n.name); if (n.isDirectory()) walk(q); else if (/^f-[0-9a-f]{16}/.test(n.name)) out.push(q); } }; let tops = []; try { tops = fs.readdirSync(dir); } catch { /* none yet */ } for (const t of tops) if (t.startsWith(pre)) walk(path.join(dir, t)); return out; };
+// a kept file's own name only (its f-….record.json beside it is no file)
+const filesIn = (dir, pre) => { const out = []; const walk = (x) => { let ns = []; try { ns = fs.readdirSync(x, { withFileTypes: true }); } catch { return; } for (const n of ns) { const q = path.join(x, n.name); if (n.isDirectory()) walk(q); else if (/^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/.test(n.name)) out.push(q); } }; let tops = []; try { tops = fs.readdirSync(dir); } catch { /* none yet */ } for (const t of tops) if (t.startsWith(pre)) walk(path.join(dir, t)); return out; };
 
 console.log('① boot one: a Slack account through the product\'s own paste-back (the vendor stub answers; no call leaves the box)');
 let hub = startHub({ root, tree: wt, port: PORT, env: ENV, log: 'hub-one' });
@@ -130,6 +134,9 @@ const open = async (lang) => {   // the language is read at boot: set it, then t
 };
 // a line is WHOLE when it stands inside the screen and nothing of its words is cut (no overflow, no box wider than the screen)
 const WHOLE = `const whole = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5 && e.scrollWidth <= e.clientWidth + 1; };`;
+// cure 2's phone picture: a line is ON TOP when the element at its middle is the line itself (or inside it) — whole on the screen is not
+// seen when something covers it (the Channels sheet over Settings on a phone)
+const ON_TOP = `const onTop = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); };`;
 const CRED = JSON.stringify(cred);
 /** the account card, opened, its two lines read */
 const CARD = `(async () => { ${WHOLE}
@@ -138,6 +145,9 @@ const CARD = `(async () => { ${WHOLE}
   let kept = null;
   for (let i = 0; i < 160 && !(kept = document.querySelector(sel('data-chan-kept'))); i++) await new Promise((r) => setTimeout(r, 250));
   if (!kept) return { fail: 'the card drew no kept line' };
+  const part = kept.closest('.chan-part');   // the Accounts group the card sits in: folded by default — opened first, as a person does
+  if (part && part.classList.contains('chan-part-collapsed')) part.querySelector('.chan-part-head').click();
+  for (let i = 0; i < 40 && part && part.classList.contains('chan-part-collapsed'); i++) await new Promise((r) => setTimeout(r, 100));
   const sec = kept.closest('.chan-sec');
   if (sec.classList.contains('chan-collapsed')) sec.querySelector('.chan-sec-head').click();
   for (let i = 0; i < 40 && sec.classList.contains('chan-collapsed'); i++) await new Promise((r) => setTimeout(r, 100));   // the card OPEN (a fact), never a fixed wait
@@ -166,7 +176,9 @@ const REMOVE = (label) => `(async () => { ${WHOLE}
 })()`;
 const CANCEL = `(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.getClientRects().length && x.querySelector('.dialog-footer .btn-cancel')); if (!d) return false; d.querySelector('.dialog-footer .btn-cancel').click(); return true; })()`;
 /** Settings at the upload folder's row: the agents' orphans line with its Remove… */
-const SETTINGS = `(async () => { ${WHOLE}
+const SETTINGS = `(async () => { ${WHOLE} ${ON_TOP}
+  for (let i = 0; i < 80 && window.app.layoutManager && window.app.layoutManager._restoring; i++) await new Promise((z) => setTimeout(z, 250));
+  const restoring = !!(window.app.layoutManager && window.app.layoutManager._restoring);
   window.app._settingsUI.open({ focusKey: 'chat.uploadDir' });
   let line = null;
   for (let i = 0; i < 160; i++) { line = document.querySelector('[data-kept-api-orphans]'); if (line && line.textContent.trim()) break; await new Promise((z) => setTimeout(z, 250)); }
@@ -174,16 +186,29 @@ const SETTINGS = `(async () => { ${WHOLE}
   line.scrollIntoView({ block: 'center' });
   await new Promise((z) => requestAnimationFrame(() => requestAnimationFrame(z)));
   const b = line.querySelector('button');
-  return { text: line.textContent, button: b ? b.textContent : null, whole: whole(line), buttonWhole: whole(b) };
+  return { text: line.textContent, button: b ? b.textContent : null, whole: whole(line), buttonWhole: whole(b), top: onTop(line), buttonTop: onTop(b), sheetOpen: !!(window.app.sidebar && window.app.sidebar.isOpen), restoring };
 })()`;
-const SWEEP_OPEN = `(async () => { ${WHOLE}
+const SWEEP_OPEN = `(async () => { ${WHOLE} ${ON_TOP}
   const b = document.querySelector('[data-kept-api-orphans] button'); if (!b) return { fail: 'no Remove… on the line' };
   b.click();
   let dlg = null;
   for (let i = 0; i < 60 && !dlg; i++) { dlg = [...document.querySelectorAll('.dialog')].find((d) => d.getClientRects().length && d.querySelector('.dialog-footer .btn-create')); if (!dlg) await new Promise((z) => setTimeout(z, 100)); }
   if (!dlg) return { fail: 'no confirm opened' };
   await new Promise((z) => requestAnimationFrame(() => requestAnimationFrame(z)));
-  return { text: dlg.textContent, whole: whole(dlg) };
+  return { text: dlg.textContent, whole: whole(dlg), top: onTop(dlg) };
+})()`;
+// THE RED CONTROL of the judge (the phone): the Channels sheet opened over Settings — the same line is «covered», and on top again once
+// the sheet yields (each a fact, bounded; never a fixed wait)
+const COVERED = `(async () => { ${ON_TOP}
+  const sb = window.app.sidebar, line = document.querySelector('[data-kept-api-orphans]');
+  if (!sb || !line) return { fail: 'no sidebar or no line' };
+  sb.toggle(true);
+  for (let i = 0; i < 30 && onTop(line); i++) await new Promise((z) => setTimeout(z, 100));
+  const r = { open: !!sb.isOpen, top: onTop(line) };
+  sb.toggle(false);
+  for (let i = 0; i < 30 && !onTop(line); i++) await new Promise((z) => setTimeout(z, 100));
+  r.back = onTop(line);
+  return r;
 })()`;
 const CLOSE_SETTINGS = `(() => { for (const [id, w] of window.app.wm.windows || []) if (w && w.type === 'settings') window.app.wm.closeWindow(id); return true; })()`;
 
@@ -205,11 +230,16 @@ for (const lang of ['en', 'zh']) {
     ok(await evalJs(CANCEL), `${tag}: Cancel`);
     ok(await until(async () => !!(await acctOf()) && apiFiles().length === 3, 5000), `${tag}: after Cancel the account and its agents' files stand`);
     const s = await evalJs(SETTINGS);
-    ok(!s.fail && s.text.startsWith(W.orphans) && s.button === W.remove && s.whole === true && s.buttonWhole === true,
-      `${tag}: Settings — «${W.orphans}» with its «${s.button}», whole on the screen`, s);
+    ok(!s.fail && s.text.startsWith(W.orphans) && s.button === W.remove && s.whole === true && s.buttonWhole === true && s.top === true && s.buttonTop === true,
+      `${tag}: Settings — «${W.orphans}» with its «${s.button}», whole on the screen AND on top (nothing over it)`, s);
     await shot(`settings-${tag}`);
+    if (w === 'phone') {
+      const cov = await evalJs(COVERED);
+      ok(!cov.fail && cov.open === true && cov.top === false && cov.back === true,
+        `${tag}: RED CONTROL — with the Channels sheet opened over Settings the same judge says «covered» (the pictures before this cure), on top again once it yields`, cov);
+    }
     const sw = await evalJs(SWEEP_OPEN);
-    ok(!sw.fail && sw.text.includes(W.sweep) && sw.whole === true, `${tag}: its confirm — «${W.sweep}», whole on the screen`, sw);
+    ok(!sw.fail && sw.text.includes(W.sweep) && sw.whole === true && sw.top === true, `${tag}: its confirm — «${W.sweep}», whole on the screen and on top`, sw);
     await shot(`settings-remove-${tag}`);
     ok(await evalJs(CANCEL), `${tag}: Cancel`);
     ok(apiFiles().length === 3, `${tag}: after Cancel the three files stand (${apiFiles().length})`);

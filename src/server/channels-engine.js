@@ -7242,10 +7242,10 @@ function create(deps = {}) {
     if (r && r.gone) return { ok: false, code: 'api_stream_gone' };
     return { ok: false, code: 'api_stream_broken', error: 'it did not land' };
   }
-  /** The person's sweep: ONE conversation's agent files on account `cred` (a conversation that no longer exists). */
-  async function apiConvDrop(s) {
-    if (!store.files || typeof store.files.removeApiConv !== 'function') return { removed: false, code: 'unavailable' };
-    const r = await store.files.removeApiConv(String(s.cred), String(s.conv));
+  /** The person's sweep (r8367): ONE kept api file — the entry `id` of conversation `conv` on account `cred`, kept at `at` (its own folder). */
+  async function apiFileDrop(s) {
+    if (!store.files || typeof store.files.removeApiEntry !== 'function') return { removed: false, code: 'unavailable' };
+    const r = await store.files.removeApiEntry({ account: String(s.cred), conv: String(s.conv), msg: String(s.id), msgAt: Number(s.at) > 0 ? Number(s.at) : null });
     autoTallyAsk(String(s.cred));
     return r;
   }
@@ -12757,7 +12757,7 @@ function create(deps = {}) {
     apiStreamBound: ['allow', 'sync', 'B-3774 (b): the size the person set for files fetched by themselves (a setting) — reads no family'],
     apiKeep: ['refused', 'async', 'B-3774 (b): lands the body of a streamed read in the agents folder of the account (files.put) and asks the tally: refused while held — the door keeps nothing and cancels the body'],
     apiFileOf: ['allow', 'async', 'B-3774 (b): the record and path of one kept api file (files.get, fs.promises) — never a family, never a vendor'],
-    apiConvDrop: ['refused', 'async', 'B-3774 (b): the orphans sweep of the person removes the api folder of one conversation: refused while held (the sweep counts it left)'],
+    apiFileDrop: ['refused', 'async', 'B-3774 (b): the orphans sweep of the person removes one kept api file (its own folder): refused while held (the sweep counts it left)'],
     apiAccountKnown: ['refused', 'sync', 'B-3774 (b): does the account RECORD still exist (adapters.json) — refused while held (the door then never says «removed»)'],
     apiAccounts: ['refused', 'sync', 'refused while paused (no allow row): adapters.json records declaring a raw-API row channels-engine.js:9554'],
     composeEach: ['refused', 'async', 'convFor + vendor adapter.prepareSend channels-outbound.js:958, then propose per recipient; def :951'],
@@ -12890,7 +12890,7 @@ function create(deps = {}) {
     // override, the agent refresh, the three assignment grains, the migration
     conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, keptStates,
     walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
-    apiStreamBound, apiKeep, apiFileOf, apiConvDrop,   // B-3774 (b): the api door's streamed read (its engine part)
+    apiStreamBound, apiKeep, apiFileOf, apiFileDrop,   // B-3774 (b): the api door's streamed read (its engine part)
     apiAccountKnown: (id) => adapterRecords().adapters.some((r) => r && r.id === String(id)),   // B-3774 (b): the RECORD exists (enabled or not) — «removed with its account» only when it does not
     attachmentsAuto, autoView,   // B-5ab4 part B unit 2 (lane bl-vault): the fetch by itself's door and its card (r7197 (f): no start door without a caller)
     // design 010: the vendor's own search (the owner's press / scroll), a hit in context, the agent's `--around`

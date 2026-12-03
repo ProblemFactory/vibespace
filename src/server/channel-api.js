@@ -31,7 +31,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, knownConversations = null, streamIdleMs = null, streamHeadMs = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -286,12 +286,13 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
         if (!j.ok) { const { target, ...said } = j; if (kept && target) kept.target = target; return { ...said, status: res.status }; }
         hops++; seen.push(F.addressOf(j.req)); cur = j.req;
       }
-    } catch (e) { return { ok: false, code: (e && e.code && /^api_/.test(e.code)) ? e.code : 'api_vendor_unreachable', error: `the vendor could not be reached (${String((e && e.name === 'TimeoutError' ? 'timed out after 30 s' : e && e.message) || e).slice(0, 200)})` }; }
+    } catch (e) { if (stream && stream.signal && stream.signal.aborted) return { ok: false, code: 'api_stream_stopped', error: 'the asking call ended before the file came — nothing was kept' };   // r8367: a close during the wait for the head: «stopped», by name
+      return { ok: false, code: (e && e.code && /^api_/.test(e.code)) ? e.code : 'api_vendor_unreachable', error: `the vendor could not be reached (${String((e && e.name === 'TimeoutError' ? 'timed out after 30 s' : e && e.message) || e).slice(0, 200)})` }; }
     if (res.status === 429) c.rateLimited(Number(res.headers.get('retry-after')) || 30);
     if (stream && res.status >= 200 && res.status < 300) { if (headT) clearTimeout(headT); return streamOut(ctx, cred, c, cur, res, stream, token, t0, ac); }   // B-3774 (b): a 2xx body is KEPT, never read into the answer (its own idle bound from here)
     let b;
     try { b = await readBounded(res); }
-    catch (e) { return { ok: false, code: 'api_vendor_unreachable', status: res.status, error: `the vendor's answer stopped coming (${String((e && e.name === 'TimeoutError' ? e.message : e && e.message) || e).slice(0, 200)})` }; }   // r8348 (b): an answer that stops is ended by its deadline and said
+    catch (e) { if (stream && stream.signal && stream.signal.aborted) return { ...{ ok: false, code: 'api_stream_stopped', error: 'the asking call ended before the file came — nothing was kept' }, status: res.status }; return { ok: false, code: 'api_vendor_unreachable', status: res.status, error: `the vendor's answer stopped coming (${String((e && e.name === 'TimeoutError' ? e.message : e && e.message) || e).slice(0, 200)})` }; }   // r8348 (b): an answer that stops is ended by its deadline and said
     if (tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
     // the bearer itself never rides an answer — a vendor echo of the request is cut out of ANY body, binary too (verify r1 M5)
     const hdrs = F.responseHeaders(res.headers);
@@ -315,6 +316,10 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     const stated = Number(res.headers.get('content-length')) > 0 ? Number(res.headers.get('content-length')) : null;
     const cancel = () => { try { ac.abort(); } catch { } if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); };
     if (stated != null && stated > stream.bound) { cancel(); return { ...F.streamTooLarge(stream.bound, { stated }), status: res.status }; }   // the vendor's own length past the bound: not one byte read
+    // r8367: THE ONE JUDGE's id and link, taken at keep time from the SAME place the chat attachments take theirs (hubKnowledge.linkOf of the
+    // hub's own conversation id): the orphan verdict is later asked of chat-attachments' conversationVerdict with exactly these
+    let link = null;
+    if (stream.sess && conversations && typeof conversations.linkOf === 'function') { try { const l = await conversations.linkOf(stream.sess); link = l ? { backend: l.backend || null, tx: l.tx || null } : null; } catch { link = null; } }
     const named = F.keptNameOf(cur, res.headers);
     const name = beltValue(named.name), mime = beltValue(named.mime);   // the vendor's words (its file name, its type): belted once, here — the index, the answer and every sentence carry the belted form
     let revoked = false, stopped = false, overlong = false;
@@ -326,19 +331,21 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     // it comes ends it; the asking call's own end stops it (r8348 (a)); nothing is kept on any of these roads
     const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
     const stopP = stream.signal ? new Promise((z) => { if (stream.signal.aborted) z(STOP); else stream.signal.addEventListener('abort', () => z(STOP), { once: true }); }) : null;
+    const stopNow = () => { stopped = true; return Object.assign(new Error('the asking call ended before the file came'), { code: 'api_stream_stopped' }); };
     const next = async () => {
+      if (stream.signal && stream.signal.aborted) throw stopNow();   // a queued chunk never outruns the stop: the signal is read itself, each turn
       let it = null;
       const idle = new Promise((z) => { it = setTimeout(() => z(IDLE), IDLE_MS); });   // a live call's deadline holds its process (never unref'd)
       let r;
       try { r = await Promise.race([rd.read(), idle, ...(stopP ? [stopP] : [])]); } catch (e) { if (stream.signal && stream.signal.aborted) r = STOP; else throw e; } finally { clearTimeout(it); }
       if (r === IDLE) throw Object.assign(new Error(`the vendor sent nothing for ${Math.round(IDLE_MS / 1000)} s`), { code: 'api_stream_idle' });
-      if (r === STOP) { stopped = true; throw Object.assign(new Error('the asking call ended before the file came'), { code: 'api_stream_stopped' }); }
+      if (r === STOP || (stream.signal && stream.signal.aborted)) throw stopNow();
       return r;
     };
     // r8348 (d): AN EMPTY BODY KEEPS NO FILE — its first chunk is read before anything lands
     let first = null;
     if (rd) {
-      try { first = await next(); } catch (e) {
+      try { for (;;) { first = await next(); if (first.done || (first.value && first.value.length)) break; } } catch (e) {   // r8367: an empty first chunk reads on to the first bytes or the end
         cancel();
         if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
         return { ok: false, code: 'api_stream_broken', status: res.status, error: `the file broke off while it came (${String((e && e.message) || e).slice(0, 200)}) — nothing was kept, and it is not asked again by itself` };
@@ -377,7 +384,7 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
       if (code === 'api_stream_gone') return { ok: false, code, status: res.status, error: 'the account was removed while the file came — nothing was kept' };
       return { ok: false, code: 'api_stream_broken', status: res.status, error: `the file broke off while it came (${String((k && k.error) || 'it did not land').slice(0, 200)}) — nothing was kept, and it is not asked again by itself` };
     }
-    state.kept[stream.id] = { cred, conv: ctx.id, ...(stream.sess ? { sess: stream.sess } : {}), name, mime, bytes: k.bytes, at };   // r8348 must 1: the hub's OWN session key kept with the file — the orphans are judged by it
+    state.kept[stream.id] = { cred, conv: ctx.id, ...(stream.sess ? { sess: stream.sess, link } : {}), name, mime, bytes: k.bytes, at };   // r8348 / r8367: the hub's OWN conversation id and its link, kept with the file — the one judge reads them
     const ids = Object.keys(state.kept);
     if (ids.length > KEPT_INDEX_MAX) for (const id of ids.sort((a, b) => (state.kept[a].at || 0) - (state.kept[b].at || 0)).slice(0, ids.length - KEPT_INDEX_MAX)) delete state.kept[id];
     save();
@@ -404,29 +411,41 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
    *  records; one that cannot be read offers nothing) — listed with the orphans; an entry whose account is gone has no bytes left
    *  (they went with it) and is not counted. → {conversations, files, bytes, ids} */
   async function apiOrphans() {
-    const none = (why) => ({ conversations: 0, files: 0, bytes: 0, ids: [], ...(why ? { why } : {}) });
+    const none = (why) => ({ conversations: 0, files: 0, bytes: 0, ids: [], unchecked: 0, ...(why ? { why } : {}) });
     if (hold.held()) return none('held');
-    if (typeof knownConversations !== 'function') return none('unknown');
+    if (!conversations || typeof conversations.knownIds !== 'function') return none('unknown');
     let known;
-    try { known = await knownConversations(); } catch { return none('records-unreadable'); }
+    try { known = await conversations.knownIds(); } catch { return none('records-unreadable'); }   // THE SAFE SIDE: the records not read whole: nothing listed
     if (!(known instanceof Set)) return none('records-unreadable');
-    const ids = Object.keys(state.kept).filter((id) => { const e = state.kept[id]; return e && e.sess && !known.has(e.sess) && !accountGone(e.cred); });   // r8348 must 1: LIKE WITH LIKE — the hub's own session key against the hub's own sessions (live + records); an entry kept with no key is never listed
-    const convs = new Set(ids.map((id) => state.kept[id].conv));
-    return { conversations: convs.size, files: ids.length, bytes: ids.reduce((n, id) => n + (Number(state.kept[id].bytes) || 0), 0), ids };
+    // r8367: ONE JUDGE — chat-attachments' conversationVerdict, asked with the id and the link the file was kept with (an entry with neither
+    // is never listed); 'gone' is listed, 'unchecked' kept and counted
+    const judge = require('./chat-attachments.js').conversationVerdict;
+    const located = typeof conversations.located === 'function' ? conversations.located : async () => null;
+    const ids = []; let unchecked = 0;
+    for (const id of Object.keys(state.kept)) {
+      const e = state.kept[id];
+      if (!e || !e.sess || accountGone(e.cred)) continue;
+      const v = await judge(e.sess, { known, link: e.link || null, located });
+      if (v === 'gone') ids.push(id); else if (v === 'unchecked') unchecked++;
+    }
+    const convs = new Set(ids.map((id) => state.kept[id].sess));
+    return { conversations: convs.size, files: ids.length, bytes: ids.reduce((n, id) => n + (Number(state.kept[id].bytes) || 0), 0), ids, unchecked };
   }
   /** THE PERSON's SWEEP (a cookie door): acts only on exactly what it named ({files, bytes} as apiOrphans answered); else {changed} */
   async function removeApiOrphans({ files, bytes } = {}) {
     const o = await apiOrphans();
     if (o.files !== Number(files) || o.bytes !== Number(bytes)) return { changed: true, now: { conversations: o.conversations, files: o.files, bytes: o.bytes } };
-    const pairs = new Map();
-    for (const id of o.ids) { const e = state.kept[id]; pairs.set(`${e.cred}\u0000${e.conv}`, e); }
-    let left = 0;
-    for (const e of pairs.values()) { const r = await eng().apiConvDrop({ cred: e.cred, conv: e.conv }).catch(() => ({ removed: false })); if (!r || !r.removed) left++; }
-    let n = 0, b = 0;
-    for (const id of o.ids) { n++; b += Number(state.kept[id].bytes) || 0; delete state.kept[id]; }
+    let n = 0, b = 0, left = 0;
+    for (const id of o.ids) {   // r8367: one by one — each listed entry's OWN file (its message folder), never a conversation's folder
+      const e = state.kept[id];
+      const r = await eng().apiFileDrop({ cred: e.cred, conv: e.conv, id, at: e.at }).catch(() => ({ removed: false }));
+      if (!r || !r.removed) { left++; continue; }
+      n++; b += Number(e.bytes) || 0; delete state.kept[id];
+    }
     save({ act: true });
     return { conversations: o.conversations, files: n, bytes: b, ...(left ? { left } : {}) };
   }
+
   /** B-4e97: the ONE line a scope refusal adds — the vendor's own challenge names the scope, else the row's declaration for
    *  the host the call went to (the held token lacks every scope it lists); null when neither says so. */
   function scopeRefusalOf(c, req, challenge) {

@@ -136,7 +136,7 @@ function create({ app, dataDir, lineageOf = null, bcastAll = () => {}, now = () 
   // B-3774 (b) (主开发 r8076): the hub's knowledge of its conversations (src/server/chat-attachments.js hubKnowledge — its live sessions, its
   // records) — a kept api file of a conversation that no longer exists is listed with the orphans
   const apiKnowledge = require('./chat-attachments.js').hubKnowledge({ activeSessions: (typeof sessions === 'function' && sessions()) || new Map(), metaDir: path.join(dataDir, 'session-meta') });
-  channels.rawApi = createChannelApi({ dataDir, engine: channels, knownConversations: () => apiKnowledge.knownIds(), getMounts, now, notice: typeof serverNotice === 'function' ? serverNotice : null, broadcast: (msg) => { bcastAll(msg); if (channels.apiCards) channels.apiCards.onUpdate(msg); } });
+  channels.rawApi = createChannelApi({ dataDir, engine: channels, conversations: apiKnowledge, getMounts, now, notice: typeof serverNotice === 'function' ? serverNotice : null, broadcast: (msg) => { bcastAll(msg); if (channels.apiCards) channels.apiCards.onUpdate(msg); } });
   // B-2198 part 2: ONE card per proposal in the chat, the Outbox and For you; the next-turn receipt; the 24 h expiry + withdrawal
   channels.apiCards = createApiCards({ dataDir, api: () => channels.rawApi, userTodos, deliver, now, names: (adapterId, convId) => channels.conversationName(adapterId, convId), grantsUnread: () => (typeof channels.grantsUnread === 'function' ? channels.grantsUnread() : false) });
   // AGENT GROUPS (design §22): the SAME store (groups.json + the group logs
