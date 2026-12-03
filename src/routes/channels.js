@@ -830,7 +830,7 @@ router.get('/api/channels', async (req, res) => {
 /** design 008: EVERY OTHER ROW, paged — `?view=all|focus&adapter=&q=&limit=&beforeAt=&beforeKey=` (the cursor of the
  *  last row read), `?key=…` (repeated, ≤ 200 named rows) or `?conv=<id>` (one conversation id across accounts).
  *  `{rows, next, total}`; a bound broken is refused by name (400 bad-request), an unknown account 404. */
-router.get('/api/channels/rows', (req, res) => {
+router.get('/api/channels/rows', async (req, res) => {
   try {
     forHost(req);
     if (refuseAgentBearer(req, res, CHANNELS_LIST_IS_OWNERS)) return;
@@ -839,12 +839,18 @@ router.get('/api/channels/rows', (req, res) => {
     // `key=` repeated: the query parser hands an array — past 20 an OBJECT of them (its arrayLimit); both are the list
     const keyList = qy.key == null ? null : Array.isArray(qy.key) ? qy.key : typeof qy.key === 'object' ? Object.values(qy.key) : [qy.key];
     const before = qy.beforeKey != null || qy.beforeAt != null ? { lastAt: Number(one(qy.beforeAt)), key: one(qy.beforeKey) } : null;
-    const r = engine().rows({
+    const args = {
       view: qy.view == null ? 'all' : String(one(qy.view)), adapter: qy.adapter == null ? null : String(one(qy.adapter)), q: qy.q == null ? '' : String(one(qy.q)),
       before, limit: qy.limit == null ? null : one(qy.limit), keys: keyList ? keyList.map((k) => (typeof k === 'string' ? k : '')) : null, conv: qy.conv == null ? null : String(one(qy.conv)),
-    });
+    };
+    const eng = engine();
+    let r = eng.rows(args);   // FIRST, as the release: its refusal, its errors and its dark answer
     if (!r.ok) return res.status(r.code === 'not-found' ? 404 : 400).json({ error: r.error, code: r.code });
-    res.json({ rows: r.rows, next: r.next, total: r.total });
+    // B-f37d C4a (主开发 r8567): ONE synchronous question — does older mail bear on this answer; awaited only where a cold row reaches it
+    const c = typeof eng.rowsCold === 'function' ? eng.rowsCold(args, r) : null;
+    if (c) r = c.answer || await eng.rowsMerged(c.plan || c);
+    if (!r.ok) return res.status(r.status || 503).json({ error: r.error, code: r.code, ...(r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}), ...(r.archive ? { archive: r.archive } : {}) });
+    res.json({ rows: r.rows, next: r.next, total: r.total, ...(r.archive ? { archive: r.archive } : {}), ...(r.olderKeys ? { olderKeys: r.olderKeys } : {}) });
   } catch (e) { fail(res, e); }
 });
 

@@ -3987,6 +3987,145 @@ function create(deps = {}) {
     const page = FO.selectPage(only ? store.index.rowsOf(only) : Object.values(liveIx), { before, limit: n, keep });   // B-dfa4 cut 1: one account's card reads its own rows (keep() still tests the account)
     return { ok: true, rows: page.items.map(viewOf), next: page.next, total: page.total };
   }
+  // ── B-f37d C4a (lane hub-loop-stalls, 主开发 r8567 / r8585): THE LIST REACHES OLDER MAIL ──
+  // The route asks rows() FIRST — the release's answer, its refusal under a held index, its dark road. Then ONE synchronous question
+  // here, from memory: does an archive bear on this answer? (i) no archived account in scope ⇒ null: the release's reply, byte for
+  // byte; (ii) archived accounts in scope, no cold candidate on this page ⇒ today's ROWS, no await, no read, with next and total
+  // MERGED from memory; (iii) a candidate reaches the page ⇒ a plan the route awaits through rowsMerged, which reads its lines and
+  // takes the hot page AGAIN, merged in ONE synchronous turn (a key promoted meanwhile stands as its hot row in its own place).
+  // A cold row is coldRow's eight facts through rowView, marked older:true (never «archived»: that word names a group the owner
+  // archived), its pill the claim «older». An account not read (unread, pending, failed, held) answers the hot rows at once and
+  // says so in archive.accounts; the first list that meets one KICKS its read (never awaited; a failed one no sooner than RETRY_MS).
+  /** the archived accounts a list's scope holds (view=focus never reaches the archive) — null: none (the release's road) */
+  function coldScope({ view = 'all', adapter = null } = {}) {
+    const cd = coldOf();
+    if (!cd || view !== 'all') return null;
+    const only = adapter != null && adapter !== '' ? String(adapter) : null;
+    const out = adapterRecords().adapters.filter((rec) => (only ? rec.id === only : listedAccount(rec)) && cd.has(rec));
+    return out.length ? out : null;
+  }
+  /** an account's archive as a list reads it — kicked when nobody asked yet (never awaited) */
+  function coldListState(cd, rec) {
+    const st = cd.coldState(rec);
+    if (st.state === 'unread') { cd.coldReady(rec); return { state: 'pending' }; }
+    if (st.state === 'failed') { cd.coldReady(rec); return { state: 'failed', code: ChannelsColdDoors.WORDS[st.code] ? st.code : 'archive-unreadable' }; }   // the doors' own RETRY_MS
+    if (st.state === 'ready') { const k = st.verdict ? st.verdict.kind : null; if (k === 'held' || k === 'adoptable') return { state: 'held', code: k === 'held' ? 'cold-held' : 'cold-adoptable' }; }
+    return st.state === 'ready' ? { state: 'ready' } : { state: 'pending' };
+  }
+  const coldCodeOf = (st) => (st.state === 'pending' ? 'archive-not-ready' : st.code || 'archive-unreadable');
+  /** a cold row as the list draws it: the eight facts of the line through the same rowView, marked older */
+  function coldView(rec, x, ctx) {
+    const id = x.key.slice(rec.id.length + 1);
+    const en = { key: x.key, id, adapterId: rec.id, vendorId: x.vendorId, kind: x.kind, title: x.title, participants: x.participants, named: true, lastAt: x.lastAt, readAt: x.readAt, ...(x.app ? { app: true } : {}) };
+    return { ...rowView(rec, en, ctx), older: true, freshness: { state: 'older' } };
+  }
+  /** THE ONE SYNCHRONOUS QUESTION (step two of the route): null | {answer} (ii) | {plan} (iii) */
+  function rowsCold(args = {}, hot = null) {
+    if (!hot || !hot.ok || args.keys != null || args.conv != null) return null;
+    const scope = coldScope(args);
+    if (!scope) return null;
+    const cd = coldOf(), cold = store.cold, before = args.before || null;
+    const n = args.limit == null || args.limit === '' ? FO.PAGE_ROWS : Number(args.limit);
+    const accounts = [], ready = [];
+    for (const rec of scope) {
+      const st = coldListState(cd, rec);
+      if (st.state === 'ready') {
+        const c = cold.candidates(rec.id, before, n), k = cold.counts(rec.id);
+        if (c && k) { ready.push({ rec, c, live: k.live }); accounts.push({ id: rec.id, state: 'ready' }); continue; }
+        accounts.push({ id: rec.id, state: 'held', code: 'cold-held' });
+      } else accounts.push({ id: rec.id, state: st.state, code: coldCodeOf(st) });
+    }
+    // a FILTER does not search older mail here yet (C4b): the hot list, its own total, and said so
+    if (FO.queryOf(args.q)) return { answer: { ...hot, archive: { accounts, searched: false } } };
+    const rws = hot.rows, full = rws.length >= n, last = rws.length ? rws[rws.length - 1] : null;
+    const reaches = (o) => !full || o.lastAt >= Number(last.lastAt);   // a tie at the edge: its key decides once read
+    let reach = 0, liveCold = 0;
+    for (const a of ready) { liveCold += a.live; a.reach = a.c.ords.filter(reaches); reach += a.reach.length; }
+    const total = hot.total + liveCold;
+    if (!reach) {   // (ii): no cold row on this page — today's rows; next and total merged from memory
+      const after = ready.some((a) => a.c.ords.length > 0);   // every candidate is older than this page's last row
+      return { answer: { ...hot, total, next: hot.next || (after && last ? FO.pageCursor(last) : null), archive: { accounts } } };
+    }
+    return { plan: { args, hot, n, ready: ready.filter((a) => a.reach.length), all: ready, accounts } };
+  }
+  /** (iii): the lines read (the keyed road, bounded by a person's deadline), the hot page taken AGAIN, ONE synchronous merge */
+  async function rowsMerged(plan) {
+    const cold = store.cold, read = [];
+    let unread = 0, late = false, t = null;
+    const work = Promise.all(plan.ready.map(async (a) => { const r = await cold.linesAt(a.rec.id, a.c.gen, a.reach.map((o) => o.ord)); unread += r.unread; for (const x of r.rows) read.push({ rec: a.rec, x }); }));
+    try {
+      await Promise.race([work, new Promise((_, no) => { t = setTimeout(() => { late = true; no(Object.assign(new Error('late'), { code: 'archive-not-ready' })); }, ChannelsColdDoors.PERSON_MS); if (t.unref) t.unref(); })]);
+    } catch (e) {
+      work.catch(() => {});
+      const code = late ? 'archive-not-ready' : e && e.code === 'cold-gone' ? 'cold-gone' : 'archive-unreadable';
+      return { ...ChannelsColdDoors.refusal(code), archive: { accounts: plan.accounts } };
+    } finally { clearTimeout(t); }
+    const hot2 = rows(plan.args);   // THE HOT PAGE AGAIN (its own refusal if the index is held now)
+    if (!hot2.ok) return hot2;
+    const ctx = viewCtx(), before = plan.args.before || null;
+    const views = attention.walk(() => read.filter(({ x }) => !store.index.has(x.key)).map(({ rec, x }) => coldView(rec, x, ctx)));   // one walk: the judge's switch read once
+    const page = FO.mergePage(hot2.rows, views, before, plan.n);
+    const last = page.length ? page[page.length - 1] : null, cur = FO.pageCursor(last);
+    const inPage = new Set(page.map((r) => r.key));
+    let total = hot2.total;
+    for (const a of plan.all) { const k = cold.counts(a.rec.id); if (k) total += k.live; }
+    let more = false;
+    if (last && page.length >= plan.n) {
+      more = hot2.next != null || hot2.rows.some((r) => !inPage.has(r.key)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur))
+        || plan.all.some((a) => { const c = cold.candidates(a.rec.id, { lastAt: cur.lastAt, key: '￿' }, 1); return !!(c && c.ords.some((o) => o.lastAt < cur.lastAt)); });
+    }
+    return { ok: true, rows: page, next: more ? cur : null, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
+  }
+  /** conv= over the archive: a stored id with no hot row is asked of every archived account's probe (memory); a live copy is read
+   *  ONE by id; an account not read answers its code — never the miss — and is kicked. null: the release's answer */
+  function convCold(args = {}, hot = null) {
+    if (!hot || !hot.ok || args.conv == null || hot.total > 0) return null;
+    const cd = coldOf();
+    if (!cd) return null;
+    const recs = adapterRecords().adapters.filter((rec) => cd.has(rec));
+    if (!recs.length) return null;
+    const id = String(args.conv), live = [], notRead = [];
+    for (const rec of recs) {
+      const st = coldListState(cd, rec);
+      if (st.state !== 'ready') { notRead.push({ id: rec.id, state: st.state, code: coldCodeOf(st) }); continue; }
+      const pr = store.cold.probe(rec.id, id);
+      if (pr && pr.live) live.push(rec);
+    }
+    if (!live.length) return notRead.length ? { answer: { ...ChannelsColdDoors.refusal(coldCodeOf(notRead[0])), archive: { accounts: notRead } } } : null;
+    return { conv: { id, live, notRead } };
+  }
+  async function convMerged(plan) {
+    const ctx = viewCtx(), out = [];
+    for (const rec of plan.live) {
+      let x = null;
+      try { x = await store.cold.lookup(rec.id, plan.id); } catch (e) { return { ...ChannelsColdDoors.refusal(e && e.code === 'cold-gone' ? 'cold-gone' : 'archive-unreadable'), archive: { accounts: [{ id: rec.id, state: 'failed', code: 'archive-unreadable' }] } }; }
+      const key = `${rec.id}/${plan.id}`;
+      if (x && !store.index.has(key)) out.push(coldView(rec, { key, ...x }, ctx));
+    }
+    if (!out.length && plan.notRead.length) return { ...ChannelsColdDoors.refusal(coldCodeOf(plan.notRead[0])), archive: { accounts: plan.notRead } };
+    const page = FO.selectPage(out, { limit: FO.PAGE_MAX });
+    return { ok: true, rows: page.items, next: null, total: page.total, ...(plan.notRead.length ? { archive: { accounts: plan.notRead } } : {}) };
+  }
+  /** keys= over the archive: the release's rows, and ONE honest field — each asked key that is not hot but older ('older'), or whose
+   *  account's archive is not read (its code); a key in neither place stays absent. null: the release's answer */
+  function keysCold(args = {}, hot = null) {
+    if (!hot || !hot.ok || !Array.isArray(args.keys)) return null;
+    const cd = coldOf();
+    if (!cd) return null;
+    const byId = new Map(adapterRecords().adapters.map((r) => [r.id, r]));
+    const hotKeys = new Set(hot.rows.map((r) => r.key)), olderKeys = {}, states = new Map();
+    for (const k of new Set(args.keys)) {
+      if (typeof k !== 'string' || hotKeys.has(k) || store.index.has(k)) continue;
+      const i = k.indexOf('/'), rec = i > 0 ? byId.get(k.slice(0, i)) : null;
+      if (!rec || !cd.has(rec)) continue;
+      if (!states.has(rec.id)) states.set(rec.id, coldListState(cd, rec));
+      const st = states.get(rec.id);
+      if (st.state !== 'ready') { olderKeys[k] = coldCodeOf(st); continue; }
+      const pr = store.cold.probe(rec.id, k.slice(i + 1));
+      if (pr && pr.live) olderKeys[k] = 'older';
+    }
+    return states.size ? { answer: { ...hot, olderKeys } } : null;
+  }
   /** THE KEPT ROW FACTS (B-f32b, lane channel-index-copy): every partial broadcast (a window's watch, its mark-read)
    *  summed `unread` over all 50 274 rows of userW's index, and each account's census walked them all again. A row's
    *  facts that the clock does not move — listed / unlisted, unread, paused, overridden, being read, walked — are kept
@@ -12081,6 +12220,8 @@ function create(deps = {}) {
     censusIndexStats: ['refused', 'sync', 'refused while paused (no allow row): census-index work counters channels-engine.js:9625'],
     CENSUS_INDEX_PROOF: ['allow', 'const', 'a constant — answers the same held or not'],
     schedulerIndexed: ['refused', 'sync', 'refused while paused (no allow row): clockIndexed builds from an index read channels-engine.js:9626, 4311'],
+    rowsCold: ['refused', 'sync', 'B-f37d C4a: the list over older mail, its one synchronous question after rows() (index and archive memory read; while paused rows() refused first)'],
+    rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name)'],
     rows: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (rowsWalk pages an index read channels-engine.js:3269; held ⇒ an empty page)'],
     digestStats: ['refused', 'sync', 'refused while paused (no allow row): view counters channels-engine.js:9628'],
     liveMemSizes: ['refused', 'sync', 'refused while paused (no allow row): counts the live entrys memories channels-engine.js:9630'],
@@ -12342,6 +12483,8 @@ function create(deps = {}) {
     schedulerIndexed: (adapterId, t = now()) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId); return rec ? schedulerOf(rec, clockIndexed(rec, t)) : null; },
     // design 008: the paged read + the first read's view counter (the scale suite's bound)
     rows, digestStats: () => ({ ...viewStats }),
+    // B-f37d C4a: the list over older mail — the route's ONE synchronous question after rows(), and its awaited merges
+    rowsCold: (args, hot) => rowsCold(args, hot) || convCold(args, hot) || keysCold(args, hot), rowsMerged: (plan) => (plan && plan.conv ? convMerged(plan.conv) : rowsMerged(plan)),
     // verify r3: a READ-ONLY count of the per-account memories on the table above (the census leg + a diagnostic)
     keptAccountsOf: (adapterId) => ({ heads: firstKept.heads.has(adapterId), sums: rowKept.by.has(adapterId), negative: !!(rowKept.by.get(adapterId) && Object.values(rowKept.by.get(adapterId)).some((v) => v < 0)) }),   // r7461: a READ-ONLY look for the gates
     liveMemSizes: (adapterId) => { const e = live.get(adapterId); if (!e) return null; const out = {}; for (const [name, spec] of Object.entries(LIVE_MEMS)) { const top = e[name]; let n = 0; if (top) { if (spec.nested) { for (const m of top.values()) n += m.size; } else n = top.size; } out[name] = n; } for (const k of ['feedSeen', 'feedGroups', 'feedUnlisted']) if (e[k] && typeof e[k].size === 'number') out[k] = e[k].size; return out; },   // verify r2: + the change feed's bounded memories

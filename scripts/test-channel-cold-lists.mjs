@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+// test-channel-cold-lists — B-f37d C4a (lane hub-loop-stalls, 主开发 r8567 / r8585): THE LIST REACHES OLDER MAIL. FAST, in-process: the
+// real channels engine over its poll fake (VIBESPACE_CHANNELS_FAKE), the REAL router (src/routes/channels.js) on a loopback port, the
+// real cold store (C1b) started by the suite (C2 starts it in the product). Made-up threads only; the archive is LANDED by the store's
+// own land() and the hot rows are born by the index's own entry() — the record's check (rec.archive) and identity set by hand,
+// standing in for the walk's record write (C2) and consent.
+//   ① DARK: an engine with no store started and one with a store started and no record's archive answer every list form exactly as
+//      the route answers with no second step (the release's road): rows, an account's card, conv=, keys=, a filter — no new key
+//   ② THE MERGED WALK: pages walked end to end over hot and archived threads (ties across both, one thread promoted and shadowed)
+//      equal the pages of the same threads ALL HOT — the same keys, order, cursors and totals; none twice, none missing; the hot count
+//      an exact multiple of the page with every archived thread older (the page after it still comes); the true end answers null.
+//      RED: the route with no second step — the walk ends at the hot rows
+//   ③ THE STATES: an archive nobody asked for is KICKED by the list and said «pending»; a failed one said «failed» with its code;
+//      the hot rows answered at once either way
+//   ④ A STORED ID (conv=): an archived thread found (RED: no second step — the release's miss); under a pending archive the answer
+//      is its code, never the miss (RED: the not-read branch cut — the miss)
+//   ⑤ keys=: the release's rows and ONE honest field: an asked key that is older says so
+//   ⑥ A PROMOTE BETWEEN THE TWO STEPS: the thread stands on the page ONCE, as its hot row. RED: the hot page taken before the read
+// Run: node scripts/test-channel-cold-lists.mjs
+import './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { scratchDir, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const MC = mutantCopies('channel-cold-lists', REPO);
+const ROOT = scratchDir('channel-cold-lists');
+const express = require('express');
+const CD = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
+const ENG_REL = 'src/server/channels-engine.js', ROUTES_REL = 'src/routes/channels.js';
+const ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
+const quiet = { log() {}, warn() {}, error() {}, info() {} };
+const A = 'fake-poll', T0 = 1700000000000, DAY = 86400e3, OWN_ID = { email: 'userl@example.invalid' };
+const stores = [], servers = [];
+
+/** an engine over its own folder; `cold`: start the store; `archive`: threads landed in it and said so in the record */
+async function world(tag, { cold = true, archive = [], hot = [], eng = null } = {}) {
+  const ENG = eng || require(path.join(REPO, ENG_REL));
+  const dataDir = path.join(ROOT, tag);
+  const e = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => T0, log: quiet, censusTimer: () => ({ cancel() {} }), liveSessions: () => [] });
+  stores.push(e);
+  const rec = () => e.adapterRecords().adapters.find((r) => r.id === A);
+  await e.store.adapters.update(() => { const r = rec(); r.identity = { ...OWN_ID }; r.linkedAt = T0; });
+  if (cold) e.store.cold.start();
+  if (archive.length) {
+    await e.store.cold.ready(A, { owner: CD.ownerOf(rec()), linkedAt: T0 });
+    for (let i = 0; i < archive.length; i += 7) await e.store.cold.land(A, archive.slice(i, i + 7));
+    await e.store.cold.settled(A);
+    await e.store.adapters.update(() => { rec().archive = { next: Math.ceil(archive.length / 7), rows: archive.length }; });
+  }
+  if (hot.length) await e.store.index.update(() => { for (const h of hot) Object.assign(e.store.index.entry(A, h.id), { title: h.title, named: true, listedAt: T0 - 1, lastAt: h.lastAt }); });
+  return { e, rec };
+}
+/** the REAL router on a loopback port over this engine (a view of it when given: the route's own road with no second step) */
+async function serve(e) {
+  const routes = require(path.join(REPO, ROUTES_REL));
+  routes.setup({ getEngine: () => e });
+  const app = express(); app.use(express.json()); app.use(routes.router);
+  const s = await new Promise((z) => { const x = app.listen(0, '127.0.0.1', () => z(x)); }); servers.push(s);
+  const base = `http://127.0.0.1:${s.address().port}`;
+  // the router module is ONE (its setup names one engine): each ask names this server's engine again — asks are sequential
+  return async (url) => { routes.setup({ getEngine: () => e }); const r = await fetch(base + url); const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { j = null; } return { status: r.status, body: j, text }; };
+}
+/** the engine as the release's route met it: no second step (rowsCold absent) */
+const releaseView = (e) => new Proxy(e, { get: (t, k) => (k === 'rowsCold' || k === 'rowsMerged' ? undefined : t[k]) });
+/** a whole walk of one list: every page by its cursor until next is null → {keys, cursors, totals, pages} */
+async function walk(call, qs, max = 40) {
+  const keys = [], cursors = [], totals = [], older = [];
+  let next = null;
+  for (let p = 0; p < max; p++) {
+    const u = new URLSearchParams(qs);
+    if (next) { u.set('beforeAt', String(next.lastAt)); u.set('beforeKey', next.key); }
+    const r = await call(`/api/channels/rows?${u}`);
+    if (r.status !== 200) return { failed: r.status, body: r.body, keys, cursors, totals };
+    for (const row of r.body.rows) { keys.push(row.key); if (row.older) older.push(row.key); }
+    totals.push(r.body.total); cursors.push(r.body.next ? `${r.body.next.lastAt}|${r.body.next.key}` : null);
+    next = r.body.next;
+    if (!next) return { keys, cursors, totals, older, pages: p + 1 };
+  }
+  return { keys, cursors, totals, older, pages: max, unended: true };
+}
+const arch = (i, at = T0 - DAY - i * 1000) => ({ id: `arch_${i}`, title: `Made-up archived thread ${i}`, participants: 'userL, userW', lastAt: at });
+const hotT = (j, at) => ({ id: `hot_${j}`, title: `Made-up hot thread ${j}`, lastAt: at });
+
+try {
+  console.log('① DARK: no store started, or a store started and no record\'s archive — every list form as the release\'s route answers it');
+  {
+    const HOT = [hotT(0, T0 - 5000), hotT(1, T0 - 6000), hotT(2, T0 - 7000)];
+    const forms = ['/api/channels/rows', `/api/channels/rows?adapter=${A}&limit=2`, '/api/channels/rows?conv=hot_1', '/api/channels/rows?conv=nobody', `/api/channels/rows?key=${A}/hot_0&key=${A}/arch_1`, '/api/channels/rows?q=made-up'];
+    const bad = [];
+    for (const [tag, o] of [['dark-none', { cold: false }], ['dark-empty', { cold: true }]]) {
+      const w = await world(tag, { ...o, hot: HOT });
+      const now = await serve(w.e), rel = await serve(releaseView(w.e));
+      for (const f of forms) { const a = await now(f), b = await rel(f); if (a.status !== b.status || a.text !== b.text || /"archive"|"olderKeys"|"older"/.test(a.text)) bad.push({ tag, f, a: a.text.slice(0, 120), b: b.text.slice(0, 120) }); }
+      ok(w.e.rowsCold({}, w.e.rows({})) === null, `${tag}: the one synchronous question answers null — the release's road`);
+    }
+    ok(!bad.length, `${forms.length} list forms × 2 dark engines: byte for byte the release's route (no archive key, no olderKeys, no older row)`, bad.slice(0, 2));
+  }
+
+  console.log('② THE MERGED WALK equals the same threads all hot');
+  {
+    // 17 archived threads, 10 hot ones interleaved by time, one hot thread tied with an archived one, one archived thread promoted (hot, its copy shadowed)
+    const ARCH = Array.from({ length: 17 }, (_, i) => arch(i));
+    const HOT = [...Array.from({ length: 10 }, (_, j) => hotT(j, T0 - DAY - j * 1700 - 300)), hotT('tie', T0 - DAY - 5000)];
+    const promoted = { id: 'arch_9', title: 'Made-up archived thread 9', lastAt: ARCH[9].lastAt };
+    const wm = await world('walk-m', { archive: ARCH, hot: [...HOT, promoted] });
+    await wm.e.coldDoors.coldReady(wm.rec());
+    const allHot = [...HOT, ...ARCH.map((a) => ({ id: a.id, title: a.title, lastAt: a.lastAt }))];
+    const wh = await world('walk-h', { cold: false, hot: allHot });
+    const cm = await serve(wm.e);
+    const ch = await serve(wh.e);
+    const bad = [];
+    for (const qs of [{ limit: '4' }, { adapter: A, limit: '5' }, { limit: '60' }]) {
+      const m = await walk(cm, qs), h = await walk(ch, qs);
+      const same = !m.failed && !m.unended && JSON.stringify(m.keys) === JSON.stringify(h.keys) && JSON.stringify(m.cursors) === JSON.stringify(h.cursors) && JSON.stringify(m.totals) === JSON.stringify(h.totals) && new Set(m.keys).size === m.keys.length && m.keys.length === 28;
+      if (!same) bad.push({ qs, m: { n: m.keys.length, pages: m.pages, failed: m.failed, totals: m.totals.slice(0, 3) }, h: { n: h.keys.length, pages: h.pages, totals: h.totals.slice(0, 3) } });
+    }
+    const m4 = await walk(cm, { limit: '4' });
+    ok(!bad.length && m4.older.length === 16 && !m4.older.includes(`${A}/arch_9`), `three walks (pages of 4, an account's card by 5, one page of 60): keys, order, cursors and totals equal the all-hot walk — 28 threads, none twice; 16 drawn as older mail, the promoted one hot`, bad);
+    // the hot count an EXACT multiple of the page, every archived thread older: the page after the hot rows still comes
+    const HOT8 = Array.from({ length: 8 }, (_, j) => hotT(j, T0 - j * 1000));
+    const we = await world('walk-edge', { archive: ARCH, hot: HOT8 });
+    await we.e.coldDoors.coldReady(we.rec());
+    const ce = await serve(we.e), edge = await walk(ce, { limit: '4' });
+    const re = await walk(await serve(releaseView(we.e)), { limit: '4' });
+    ok(!edge.failed && edge.keys.length === 25 && edge.cursors[1] !== null && edge.cursors[edge.cursors.length - 1] === null && edge.totals.every((t) => t === 25),
+      `8 hot rows (two full pages) and every archived thread older: page 2 is all hot and still answers a cursor (merged from memory), the walk reaches all 25, the true end answers null; totals ${[...new Set(edge.totals)].join()}`);
+    ok(re.keys.length === 8 && re.cursors[1] === null, `RED (the route with no second step): the walk ends at the hot rows (${re.keys.length} of 25), under no cursor`);
+  }
+
+  console.log('③ THE STATES: the list kicks an archive nobody read and says «pending»; a failed one says «failed» — the hot rows at once');
+  {
+    const ARCH = Array.from({ length: 5 }, (_, i) => arch(i));
+    const wp = await world('state-p', { archive: ARCH, hot: [hotT(0, T0 - 1000)] });
+    const cold = wp.e.store.cold, real = cold.ready;
+    cold.ready = async (...x) => { await new Promise(() => {}); return real(...x); };   // a read that never ends
+    await cold.forgetMemory(A);
+    const before = wp.e.coldDoors.coldState(wp.rec()).state;
+    const cp = await serve(wp.e);
+    const r = await cp(`/api/channels/rows?adapter=${A}`);
+    const after = wp.e.coldDoors.coldState(wp.rec()).state;
+    ok(before === 'unread' && after === 'pending' && r.status === 200 && r.body.rows.length === 1 && r.body.total === 1 && r.body.archive && r.body.archive.accounts[0].state === 'pending',
+      `nobody asked: «${before}»; the list answers its hot row at once (total ${r.body.total}) and says ${JSON.stringify(r.body.archive)}; the read kicked: «${after}»`);
+    const wf = await world('state-f', { archive: ARCH, hot: [hotT(0, T0 - 1000)] });
+    wf.e.store.cold.ready = async () => { throw Object.assign(new Error('a read refused'), { code: 'archive-unreadable' }); };
+    await wf.e.store.cold.forgetMemory(A);
+    await wf.e.coldDoors.coldReady(wf.rec());
+    const rf = await (await serve(wf.e))(`/api/channels/rows?adapter=${A}`);
+    ok(rf.status === 200 && rf.body.rows.length === 1 && rf.body.archive.accounts[0].state === 'failed' && rf.body.archive.accounts[0].code === 'archive-unreadable',
+      `a failed archive: the hot row at once and ${JSON.stringify(rf.body.archive)} — never «being read» once failed`);
+  }
+
+  console.log('④ A STORED ID (conv=): an archived thread found; under a pending archive its code, never the miss');
+  {
+    const ARCH = Array.from({ length: 5 }, (_, i) => arch(i));
+    const w = await world('conv', { archive: ARCH });
+    await w.e.coldDoors.coldReady(w.rec());
+    const r = await (await serve(w.e))('/api/channels/rows?conv=arch_3');
+    const rr = await (await serve(releaseView(w.e)))('/api/channels/rows?conv=arch_3');
+    ok(r.status === 200 && r.body.rows.length === 1 && r.body.rows[0].key === `${A}/arch_3` && r.body.rows[0].older === true && r.body.rows[0].title === 'Made-up archived thread 3' && !w.e.store.index.has(`${A}/arch_3`),
+      `a chat card's stored id finds the archived thread «${r.body.rows[0] && r.body.rows[0].title}» (older, nothing born by the list)`);
+    ok(rr.status === 200 && rr.body.rows.length === 0, 'RED (the route with no second step): the release\'s miss — no row for a thread on disk');
+    const wp = await world('conv-p', { archive: ARCH });
+    wp.e.store.cold.ready = async () => { await new Promise(() => {}); };
+    await wp.e.store.cold.forgetMemory(A);
+    const p = await (await serve(wp.e))('/api/channels/rows?conv=arch_3');
+    ok(p.status === 503 && p.body.code === 'archive-not-ready' && /still being read/.test(p.body.error), `under a pending archive: ${p.status} «${p.body.code}» — ${p.body.error}`);
+    const CUT = anchored(ENG_SRC, "    if (!live.length) return notRead.length ? { answer: { ...ChannelsColdDoors.refusal(coldCodeOf(notRead[0])), archive: { accounts: notRead } } } : null;\n", '    if (!live.length) return null;\n', 'the not-read branch');
+    const wr = await world('conv-p-red', { archive: ARCH, eng: MC.load(ENG_REL, CUT, 'no-not-read') });
+    wr.e.store.cold.ready = async () => { await new Promise(() => {}); };
+    await wr.e.store.cold.forgetMemory(A);
+    const pr = await (await serve(wr.e))('/api/channels/rows?conv=arch_3');
+    ok(pr.status === 200 && pr.body.rows.length === 0, 'RED (the not-read branch cut, in a copy): an empty answer — the card would say «not in Channels any more» for a thread on disk');
+  }
+
+  console.log('⑤ keys=: the release\'s rows and ONE honest field');
+  {
+    const w = await world('keys', { archive: Array.from({ length: 5 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000)] });
+    await w.e.coldDoors.coldReady(w.rec());
+    const r = await (await serve(w.e))(`/api/channels/rows?key=${A}/hot_0&key=${A}/arch_2&key=${A}/nobody`);
+    ok(r.status === 200 && r.body.rows.length === 1 && r.body.rows[0].key === `${A}/hot_0` && JSON.stringify(r.body.olderKeys) === JSON.stringify({ [`${A}/arch_2`]: 'older' }),
+      `the hot row as the release answers it, and olderKeys ${JSON.stringify(r.body.olderKeys)} (a key in neither place stays absent)`);
+  }
+
+  console.log('⑥ A PROMOTE BETWEEN THE TWO STEPS: the thread on the page ONCE, as its hot row');
+  {
+    const ARCH = Array.from({ length: 6 }, (_, i) => arch(i));
+    const leg = async (tag, eng) => {
+      const w = await world(tag, { archive: ARCH, hot: [hotT(0, T0 - 1000)], eng });
+      await w.e.coldDoors.coldReady(w.rec());
+      const cold = w.e.store.cold, real = cold.linesAt;
+      let open = null, entered = null; const held = new Promise((z) => { open = z; }), inRead = new Promise((z) => { entered = z; });
+      cold.linesAt = async (...x) => { entered(); const r = await real(...x); await held; return r; };   // the page's read held open
+      const call = await serve(w.e);
+      const page = call(`/api/channels/rows?adapter=${A}&limit=10`);
+      await inRead;   // the route is between its two steps
+      const pr = await w.e.coldDoors.promote(w.rec(), 'arch_2');   // a card's link, between the two steps
+      open();
+      const r = await page;
+      const rows = r.body.rows.filter((x) => x.key === `${A}/arch_2`);
+      return { pr: pr && pr.ok, n: rows.length, older: rows.length ? !!rows[0].older : null, total: r.body.total };
+    };
+    const g = await leg('promote');
+    const STALE = anchored(ENG_SRC, '    const hot2 = rows(plan.args);', '    const hot2 = plan.hot;', 'the hot page again');
+    const r = await leg('promote-red', MC.load(ENG_REL, STALE, 'stale-hot'));
+    ok(g.pr && g.n === 1 && g.older === false && g.total === 7, `promoted during the read: on the page once, as its hot row (older ${g.older}; total ${g.total})`);
+    ok(r.pr && r.n === 0, 'RED (the hot page taken before the read, in a copy): the thread is on neither half — missing from the page');
+  }
+} catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
+finally {
+  for (const s of servers) { try { s.close(); } catch { } }
+  await Promise.all(stores.map(async (e) => { try { await e.stop?.(); } catch { } try { await e.store.cold.stop(); } catch { } }));
+}
+report();
