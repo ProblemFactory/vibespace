@@ -104,7 +104,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
@@ -191,6 +191,7 @@ function endAll() {
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }   // the hubs and the clients by their handles, after their trees were read
   try { holdNow(); } catch { /* best effort */ }   // what a hub recorded in its last moment, read once more
   let ended = { signalled: [], hard: [] };
+  try { holdSocketDaemons(runHeld, { bin: (() => { try { return F.binaryResolver('agent-browser', process.env)() || null; } catch { return null; } })(), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), roots: rootsNow().filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   try { ended = endHeld(runHeld); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const r of rootsNow()) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }
   return { ended, v: endVerdict(runHeld) };

@@ -32,7 +32,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, verdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const K = require('../src/server/browser-keeper.js'), BE = require('../src/server/browser-env.js');
@@ -75,7 +75,7 @@ const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, '
 const MY_START = (statOf(process.pid) || {}).st;
 // a red, a throw, a signal: this root's processes are ended by identity before the root itself is removed (scratch.mjs's
 // closer runs after every exit listener)
-process.on('exit', () => { try { for (const w of Object.values(W)) holdWorld(w); endHeld(held); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
+process.on('exit', () => { try { for (const w of Object.values(W)) holdWorld(w); try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch { /* the end asks what it can */ } endHeld(held); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 const isAlive = (id) => { if (!id || !Number.isInteger(id.pid) || id.st == null) return false; const s = statOf(id.pid); return !!s && s.st === id.st && s.state !== 'Z' && s.state !== 'X'; };
 const isZombie = (id) => { const s = id ? statOf(id.pid) : null; return !!s && s.st === id.st && s.state === 'Z'; };
@@ -320,6 +320,7 @@ if (Bw.closeEnv) await ab(['close', '--all'], Bw.closeEnv, 20000);
 pages.close();
 await sleep(2000); // the stops settle (Chrome's own exit) before the leftovers are counted
 for (const w of [L, C, Bw]) holdWorld(w);
+try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
 const ended = endHeld(held);
 try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
 const endV = verdict(held);

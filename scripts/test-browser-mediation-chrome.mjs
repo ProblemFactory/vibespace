@@ -103,7 +103,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_STORE, CHROME_QUIET, driverArgs, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, endHeld, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, ownEnvOf, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, ownEnvOf, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -286,7 +286,7 @@ function endAll() {
   clearInterval(holdTick);
   try { holdNow(); } catch { /* best effort */ }
   // the daemons this run's driver ran, by the DRIVER's own word over the socket folders this run owns — held with their trees
-  ASK_MS = 3000; holdDrivers();
+  try { holdSocketDaemons(runHeld, { bin: FACTS.binaryResolver('agent-browser', BASE_ENV)(), env: BASE_ENV, roots: [XDG0, SOCK3, ROOT, ...WORLD_ROOTS].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   let ended = { signalled: [], hard: [] };
   try { ended = endHeld(runHeld); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const p of procs) endChild(p, 'SIGKILL', { group: true }); // its own spawns, by the handle

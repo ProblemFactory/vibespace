@@ -47,7 +47,7 @@ import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME
 import { coverScenes, coverMatrixPage } from './fixtures/cover-matrix.mjs'; // row B-8b15 (主开发 r8212 (b)): the generated cover matrix (after the scratch import: §113)
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, verdict as endVerdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
@@ -102,6 +102,7 @@ function endAll() {
   for (const p of [...procs].reverse()) { try { p.kill('SIGKILL'); } catch { } }   // the viewers and the hub by their handles, after their trees were read
   try { holdHub(); } catch { /* best effort */ }   // what the hub recorded in its last moment, read once more
   let ended = { signalled: [], hard: [] };
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: envNoAb, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
   return { ended, v: endVerdict(held) };

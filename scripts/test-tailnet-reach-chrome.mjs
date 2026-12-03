@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, endHeld, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, endHeld, holdSocketDaemons, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -71,6 +71,7 @@ let legSock = null, endDone = null;
 const endAll = () => {
   for (const c of kids) holdKid(c, 'the suite\'s own child');
   let ended = { signalled: [], hard: [] };
+  try { holdSocketDaemons(runHeld, { bin: (() => { try { return require('../src/browser-facts.js').binaryResolver('agent-browser', process.env)() || null; } catch { return null; } })(), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), roots: [ROOT, legSock].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   try { ended = endHeld(runHeld); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const c of kids) endChild(c, 'SIGKILL');
   for (const r of [ROOT, legSock]) { if (r && fs.existsSync(r)) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } } }
