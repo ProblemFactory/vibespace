@@ -54,8 +54,8 @@ const VIEW_AT = 3000, LEAVE_AT = 20000; // the live view attaches 3 s after the 
 const ROOT = scratch('ephwired');
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
 // The hub keeper's daemons (its record in the hub's data folder and any world's own, tied by its socket folder under ROOT) with
-// their process groups, the browsers it recorded, and their own children read while they live (the crash handler is the browser's
-// child); the bare driver's daemon by the driver's own launch-free answer for its session. Held right after each launch (while the
+// their process groups, the browsers it recorded, and their own children read while they live (the product's own stop leaves no crash handler
+//  — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net)); the bare driver's daemon by the driver's own launch-free answer for its session. Held right after each launch (while the
 // browser lives) and again at the end; ended by identity, then the shared end.
 const held = createHeld();
 const storesOf = () => [path.join(ROOT, 'hub', 'data')].concat(fs.readdirSync(ROOT).map((n) => path.join(ROOT, n, 'data'))).filter((d, i, a) => a.indexOf(d) === i && fs.existsSync(path.join(d, 'browser-profiles.json')));

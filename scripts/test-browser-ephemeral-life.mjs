@@ -49,7 +49,7 @@ const CTL_FROM_MS = CTL_IDLE_MS - 2000, CTL_BY_MS = 2 * CTL_IDLE_MS;
 const ROOT = scratch('ephlife');
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
 // A world's processes: the keeper's daemon (its record in the world's data folder, tied by its socket folder under ROOT) with its
-// process group, the browser it recorded, and their own children read while they live (the crash handler is the browser's child,
+// process group, the browser it recorded, and their own children read while they live (the product's own stop leaves no crash handler — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net),
 // the CLI's own Xvfb the daemon's); the bare driver's daemon by the driver's own launch-free answer for its session. Each world is
 // held right after its launch (while its browser lives) and again at the end; what is held is ended by identity, then the shared end.
 const held = createHeld();

@@ -71,7 +71,7 @@ const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this 
 
 // ── identity: a pid is a process only with its start time; what the run holds is ended by it (the model: test-browser-ephemeral-life) ──
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
-// Its ONE Chrome by its own handle (held the moment it answers, with its own children read then: its helpers and its crash handler);
+// Its ONE Chrome by its own handle (held the moment it answers, with its own children read then: its helpers; a headless Chrome of the suite's own starts no crash handler: row 2370, 主开发 r8480);
 // each of the four sessions' daemons by the driver's own launch-free answer for that session's own pairs (the suite has no keeper:
 // it runs the driver CLI itself); what is held is ended by identity, then the shared narrowed end over ROOT.
 const held = createHeld();
@@ -101,7 +101,7 @@ let BROWSER_WS = null;
 for (let i = 0; i < 100 && !BROWSER_WS; i++) { try { BROWSER_WS = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json()).webSocketDebuggerUrl || null; } catch { await sleep(150); } }
 if (!ok(!!BROWSER_WS, 'the suite\'s ONE Chrome answers its DevTools endpoint (headless, CHROME_QUIET + CHROME_STORE, its own profile dir)', String(BROWSER_WS))) { report(); }
 holdChrome = () => { const id = chrome.exitCode === null && chrome.signalCode === null ? idOf(chrome.pid) : null; if (id) { held.add(id, 'the suite\'s own Chrome', 'its handle', { group: false }); held.addTree(id, 'the suite\'s own Chrome', 'its handle'); } };
-holdChrome();   // B-1279: the moment the run first holds its browser — its crash handler is among its children
+holdChrome();   // B-1279: the moment the run first holds its browser, its children read then (a headless Chrome of the suite's own starts no crash handler: row 2370, 主开发 r8480)
 
 // the browser socket: make, activate and close the trials' tabs (never through the driver)
 const bws = new WebSocket(BROWSER_WS, { maxPayload: 64 * 1024 * 1024 });
