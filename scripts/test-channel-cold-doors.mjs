@@ -297,6 +297,24 @@ try {
     ok(g1.ok && ad.verdict && ad.verdict.kind === 'adoptable' && ot.verdict && ot.verdict.kind === 'held' && g2.ok && w5.e.store.index.has(keyOf('arch_1')),
       `remove and link again: the same owner at another link «${ad.verdict && ad.verdict.kind}» (not served), another owner «${ot.verdict && ot.verdict.kind}»; the same link read afresh, a thread promoted before the removal opens again`);
   }
+  console.log('⑪ A REMOVAL THAT FAILS HALF WAY (主开发 r8425): the record stands, its mark lifted — its doors read the archive again');
+  {
+    const failLeg = async (tag, eng) => {
+      const w = await world(tag, { eng });
+      await w.e.coldDoors.coldReady(w.rec());
+      const real = w.e.store.index.update;
+      w.e.store.index.update = (fn, o) => (o && o.durable === true ? (w.e.store.index.update = real, Promise.reject(Object.assign(new Error('a refused write'), { code: 'store-blocked' }))) : real(fn, o));   // the removal's durable delete refused
+      let threw = null; try { await w.e.remove(A); } catch (e) { threw = (e && (e.code || e.message)) || 'thrown'; }
+      w.e.store.index.update = real;
+      return { threw, stands: !!w.rec(), has: w.e.coldDoors.has(w.rec()) };
+    };
+    const g = await failLeg('remove-fails');
+    const AUTHSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-auth.js'), 'utf8'), ENGSRC1 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+    const KEPT = MC.write('src/server/channels-auth.js', anchored(AUTHSRC, "try { if (engineCtx.coldDoors) engineCtx.coldDoors.removingFailed(rec.id); } catch { }", '', 'the lifted mark'), 'mark-kept');
+    const r = await failLeg('remove-fails-red', MC.load('src/server/channels-engine.js', anchored(ENGSRC1, "require('./channels-auth.js')", `require(${JSON.stringify(KEPT)})`, 'the auth copy'), 'eng-mark-kept'));
+    ok(!!g.threw && g.stands && g.has && !!r.threw && r.stands && !r.has, `a removal refused half way (${g.threw}): the record stands and its doors read the archive again (has ${g.has}); RED (the mark kept, in a copy): the account stays dark until a restart (has ${r.has})`);
+  }
+
   console.log('⑩ THE LISTING DOOR: a listed conversation over the archive is born from its cold line, never bare over it; (b) it is listed');
   {
     const probeW = await world('list-ids', { archive: false });

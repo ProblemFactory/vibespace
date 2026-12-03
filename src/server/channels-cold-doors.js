@@ -317,6 +317,8 @@ function create(ctx) {
   /** an account removed (every kind): the store's memory of it and this module's state dropped — nothing on disk */
   /** r8418 must 1: the removal BEGINS — marked before its rows are deleted: the fill, the door's «has» and the ready refuse it */
   function removing(acctId) { const rec = recOf(acctId); if (rec) leaving.add(rec); }
+  /** a removal that FAILED half way, its record still standing: the mark lifted — the account's doors read its archive again */
+  function removingFailed(acctId) { const rec = recOf(acctId); if (rec) leaving.delete(rec); acc.delete(acctId); }
   function removed(acctId) {
     acc.delete(acctId);
     for (const k of [...inflight.keys()]) if (k.startsWith(`${acctId}/`)) inflight.delete(k);
@@ -329,7 +331,7 @@ function create(ctx) {
   async function reshadow() { for (const [id, a] of acc) if (a.state === 'ready') { try { await shadowPass(id); } catch { } } }
 
   const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })) });
-  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removed, reshadow, quickPass, stats: coldStats } };
+  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

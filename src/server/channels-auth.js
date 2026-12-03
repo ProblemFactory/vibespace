@@ -1224,6 +1224,8 @@ function create(engineCtx) {
     if (!wr.ok) throw httpErr(500, wr.code || 'not_written', `the grants of ${rec.label || rec.id} could not be removed (${wr.error}) — nothing was removed`);
     // B-f37d C3 (r8418 must 1): the cold doors told the removal BEGINS — before its rows are deleted: no promote births a row of it
     try { if (engineCtx.coldDoors) engineCtx.coldDoors.removing(rec.id); } catch { }
+    // …and told again if the removal FAILS half way with the record still standing: the mark is lifted (its doors read again)
+    try {
     dropLive(rec.id, 'removed');
     paceCarry.delete(rec.id);   // R5: nothing left to charge
     retractUnsaved(rec);   // R5 verify r6: the unsaved-sign-in item goes with the record (the disk holds no record to lag behind)
@@ -1269,6 +1271,7 @@ function create(engineCtx) {
     catch (e) { try { if (store.purgeNotBegun) store.purgeNotBegun(rec.id); } catch { } throw e; }
     const purged = await purgeIfDeclared(rec);   // r1542 (1): its answer reaches the person (remove())
     return marked === false && purged && Array.isArray(purged.left) && purged.left.length ? { ...purged, markUnwritten: true } : purged;
+    } catch (e) { if (adapterRecords().adapters.includes(rec)) { try { if (engineCtx.coldDoors) engineCtx.coldDoors.removingFailed(rec.id); } catch { } } throw e; }
   }
   /** design 012: THE SETUP REPORT an adapter writes into its record's state (`state.setup.probes` — the first real
    *  install's answers, by name): a closed list of names, each value a short word, a boolean or a list of scope names. */
