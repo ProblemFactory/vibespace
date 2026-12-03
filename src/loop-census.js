@@ -99,6 +99,7 @@ const OWNERS = Object.freeze([
     rules: [name('account-(?:pool-auto|usage-routes|models|tails|display-facts|identity)|login-tie|run-reads|key-names|pool-pin-record|ndjson-lines'),   // ndjson-lines (row B-360d, at its move onto the .416 root: the helpers' list is held at 16 there): an ndjson file read by its lines in bounded reads through its CALLER's descriptor — its two callers money's (the OTel stash's replay, the ledger backfill); key-names (B-ee0a smalls): the default key name's ONE function, PURE; account-display-facts (B-360d): the accounts list's kept sign-in facts · pool-pin-record (lane lg-group-parents B-526c unit 2): the person's pool pin record
        but('usage-', 'walker'),
       name('archive-roll'),   // B-360d part 3 U2: the reading archive's roll (a rename to its day's shard)
+      name('five-hour-owner'),   // 主开发 r8681: whose five-hour window it is — the readings' PURE law (its memory is its CALLER's: the session, the statusline's slot state); the helpers' list is held at 16
       name('side-facts'),   // r6050 (lane hub-loop-stalls): a conversation's side file held in memory for the usage summary's codex rate limits and the stream wall's model (read off the loop)
       lead('quota|spend|auto-resume|auto-cli|reset-credit|reading|ledger|stash|provider|providers|model-providers|model-family|wait|park-step|record-lateness|slot-transitions|sealed-orders|window-stamp|weekly-lanes-unfold|plan-names|claude-plan-catalog|login-expiry|cost-segments|catalog-pricing|rate-limit-capture|otel-truth|stream-wall|queued-wakes|queued-file-for-you|conversation-deliver|refresh-note|fixture-ledger-purge|agy-turn-usage|cli-usage-door|door-reads|after-turn-read|stopped-by|bulk-resume|delivery-wake'),
       name(`codex-(?:${CODEX_MONEY})|oat-(?:file-sync|identity|identity-model|shape-routes)`), new RegExp(`^src/harnesses/(?:${QUOTA_HARNESS})\\.js$`)] },
@@ -171,7 +172,6 @@ const HELPERS = Object.freeze([
   ['src/fixture-guard.js', 'PURE: the one declaration of what a test fixture looks like'],
   ['src/client-swap-step.js', 'PURE, imports nothing: the client-swap rule (what was said, the client in force, who must act → the act) the channel accounts and the storage mounts share'],
   ['src/owner-mark.js', 'r1213: a temp folder\'s owner mark — written, read and judged per call on the folder its CALLER made (the sign-in card, the token mint); nothing kept'],
-  ['src/five-hour-owner.js', 'PURE, imports nothing (主开发 r8681): whose five-hour window it is — the judge over a memory its CALLER keeps (the session, the statusline\'s slot state); nothing at module level but constants'],
 ].map(([path, why]) => Object.freeze({ path, why })));
 const HELPER = 'helper';
 const HELPER_SET = new Set(HELPERS.map((h) => h.path));
