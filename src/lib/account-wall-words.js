@@ -115,6 +115,13 @@ export function notOnDiskWords(r, { t = id } = {}) {
  *  of 2026-11-18) · 'nobody' {m, proof} (none lands on it; m parked elsewhere; `proof`: a new conversation of its pool, or one that stops at a limit with Auto-continue on, takes the mark's one proof — 主开发 r6978 / r7397 (2)) · 'moved' / 'moved-later' {title, pool, n} (the oldest armed conversation moved here as the proof; n left on their waits — r7397 (1)) · 'off' {n, pool, proof} (conversations stopped with Auto-continue off: a person's Continue tries it — r7397 (2)) · 'other-limit' · 'overage-in-use' · 'overage-allowed' · 'paying-unknown' (a test that
  *  can bill proves nothing: r5474 / r5505) · 'checking' (a gate of this account's test still out: r5505 (4)) · 'refused' {why: the attended door's code} ·
  *  'not-pressed' (the continue could not start inside the press: NOTHING was sent). `when(ms)` words a time. No account name. */
+// 主开发 r8162: THE PRESS's WORDS JOIN AS THE PAGE's LANGUAGE SETS THEM — a Chinese or Japanese sentence closes with its own full stop
+// and sets no space after it (joinSaid), and one space stands only where a Latin letter or a digit meets a Chinese or Japanese character
+// (latinGaps: «已把 Home 的全部上限», «已把每周上限»). English is unchanged by both (its sentences end with «.», it has no such character).
+const CJK_CHAR = '\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff';
+const LATIN_THEN_CJK = new RegExp(`([A-Za-z0-9])([${CJK_CHAR}])`, 'g'), CJK_THEN_LATIN = new RegExp(`([${CJK_CHAR}])([A-Za-z0-9])`, 'g');
+export function latinGaps(s) { return String(s == null ? '' : s).replace(CJK_THEN_LATIN, '$1 $2').replace(LATIN_THEN_CJK, '$1 $2'); }
+export function joinSaid(...parts) { return parts.filter(Boolean).map(String).reduce((a, b) => (!a ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), ''); }
 export function claimTestWords(test, { t = id, when = clockOf, name = null } = {}) {
   const c = test && typeof test === 'object' ? String(test.code || '') : '';
   const n = Math.max(0, Math.floor(Number(test && test.n) || 0)), m = Math.max(0, Math.floor(Number(test && test.m) || 0));
@@ -139,7 +146,7 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null } = {
       // 主开发 r7633 MUST 3: never «now» while a gate can still refuse; the arm's real instant when it was not sent at the press
       const at = Number(test && test.at);
       const head = c === 'moved' ? t('«{title}» of pool «{pool}» moved to this account: its continue is checked there, then tried — one turn tells whether your reset holds.', { title, pool }) : Number.isFinite(at) && at > 0 ? t('«{title}» of pool «{pool}» moved to this account and continues there at {time}: one turn tells whether your reset holds.', { title, pool, time: when(at) }) : t('«{title}» of pool «{pool}» moved to this account; its continue waits its turn there: one turn tells whether your reset holds.', { title, pool });
-      return n > 1 ? `${head} ${t('The other {n} stopped conversations wait for that.', { n })}` : n === 1 ? `${head} ${t('The other stopped conversation waits for that.')}` : head;
+      return n > 1 ? joinSaid(head, t('The other {n} stopped conversations wait for that.', { n })) : n === 1 ? joinSaid(head, t('The other stopped conversation waits for that.')) : head;
     }
     // 主开发 r7397 (2): nobody's continue is owed — the conversations stopped with Auto-continue off wait for a person, and the press says
     // what will try this account
@@ -154,8 +161,7 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null } = {
       const go = n > 1 ? t('Send a message in one, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button }) : t('Send a message there, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button });
       // 主开发 r8033 (small): the start is the SAME one try as the door above, whichever comes first — never a second thing
       const start = test.proof === true ? (test.goes === true ? t('Or the next new conversation of the pool starts on this account: whichever comes first takes that same one try.') : t('The next new conversation of the pool starts on this account, as your mark\'s one try.')) : '';
-      const tail = [test.goes === true ? go : '', start].filter(Boolean).join(' ');
-      return tail ? `${head} ${tail}` : head;
+      return joinSaid(head, test.goes === true ? go : '', start);
     }
     case 'other-limit': return t('Nothing was sent: another limit of this account is still used up.');
     case 'quarantined': return n > 1 ? t('None of the {n} stopped conversations is tried now: this account refused them in the last minutes.', { n }) : t('The stopped conversation is not tried now: this account refused it in the last minutes.');
@@ -179,11 +185,11 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null } = {
 export function claimAnswerAsksRead(r) { return !!(r && r.refresh === true && !r.test); }
 export function claimAnsweredWords(r, { t = id, what = '', name = null, when = clockOf } = {}) {
   const disk = notOnDiskWords(r, { t });
-  if (r && r.wall) { const w = wallWords(r.wall, { t, name }); return { text: t('Marked {what} as reset — unconfirmed. It still cannot be used now: {why}', { what, why: w.text }), type: 'error', duration: 10000, door: w.door, disk }; }
+  if (r && r.wall) { const w = wallWords(r.wall, { t, name }); return { text: latinGaps(t('Marked {what} as reset — unconfirmed. It still cannot be used now: {why}', { what, why: w.text })), type: 'error', duration: 10000, door: w.door, disk }; }
   // B-9a24 U1: the press's one test said beside the mark (a refusal or nothing sent reads as an error); no test ⇒ the release's sentence
   const tw = r && r.test ? claimTestWords(r.test, { t, when, name }) : '';
-  if (tw) return { text: `${t('Marked {what} as reset — unconfirmed.', { what })} ${tw}`, type: /^(refused|not-pressed|other-limit|overage-in-use|overage-allowed|paying-unknown)$/.test(String(r.test.code)) ? 'error' : null, duration: 10000, door: null, disk };
-  return { text: t('Marked {what} as reset — unconfirmed until its next reading', { what }), type: null, duration: 7000, door: null, disk };
+  if (tw) return { text: joinSaid(latinGaps(t('Marked {what} as reset — unconfirmed.', { what })), tw), type: /^(refused|not-pressed|other-limit|overage-in-use|overage-allowed|paying-unknown)$/.test(String(r.test.code)) ? 'error' : null, duration: 10000, door: null, disk };
+  return { text: latinGaps(t('Marked {what} as reset — unconfirmed until its next reading', { what })), type: null, duration: 7000, door: null, disk };
 }
 
 /** A LANE OLDER THAN ITS SIBLINGS SAYS SO ON ITSELF (L3): its reading `readAt` is more than STALE_LANE_MS older than the
