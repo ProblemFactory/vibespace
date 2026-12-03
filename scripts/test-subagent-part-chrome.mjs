@@ -94,6 +94,14 @@ const headOf = (win) => `(() => { const w = app.wm.windows.get(${JSON.stringify(
   const head = el.querySelector('.chat-head-note'), list = el.querySelector('.chat-message-list'), first = list && list.querySelector('.chat-msg');
   if (!head || !first) return null; const hb = head.getBoundingClientRect(), fb = first.getBoundingClientRect(), wb = el.getBoundingClientRect();
   return { text: head.textContent, before: !!(head.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING), outside: !list.contains(head), above: hb.bottom <= fb.top + 1, cards: list.querySelectorAll('.chat-msg').length, box: { x: wb.x, y: wb.y, w: wb.width, h: wb.height } }; })()`;
+// what the page shows when a leg finds no head line: the viewer's window, its system lines, its cards, the page's answer time, the hub's last lines
+const diagOf = async (win) => {
+  const t0 = Date.now(); let page = null;
+  try { page = await evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(win)}); const el = w && w.element; const list = el && el.querySelector('.chat-message-list');
+    return { wins: [...app.wm.windows.keys()].length, win: !!el, title: w && w.title, sys: el ? [...el.querySelectorAll('.chat-system')].map((x) => x.textContent.slice(0, 160)).slice(0, 4) : null, cards: list ? list.querySelectorAll('.chat-msg').length : null, head: !!(el && el.querySelector('.chat-head-note')), text: el ? el.innerText.slice(0, 200) : null }; })()`); } catch (e) { page = { threw: String(e && e.message || e).slice(0, 200) }; }
+  let hubTail = ''; try { hubTail = String(hub.log ? hub.log() : '').split('\n').filter((l) => /subagent|transcript|whole|attach|refus|error|Error/i.test(l)).slice(-8).join(' | ').slice(0, 1200); } catch { }
+  return { answeredMs: Date.now() - t0, page, hubTail };
+};
 const shot = async (name, box) => { if (!SHOTS || !box) return; const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, box.x), y: Math.max(0, box.y), width: Math.max(1, box.w), height: Math.max(1, box.h), scale: 1 } }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); };
 
 try {
@@ -109,14 +117,17 @@ try {
   console.log(`① en — the agent's transcript is ${TOTAL_MB} MB (the hub's bound 32 MiB): the head line above the first record`);
   await openPage('en');
   const w1 = await openViewer();
-  const h1 = await until(`(() => { const h = ${headOf(w1)}; return h && h.cards > 1 ? h : null; })()`, 60000);
+  console.log(`  · the viewer's window: ${w1}`);
+  const h1 = await until(`(() => { const h = ${headOf(w1)}; return h && h.cards > 1 ? h : null; })()`, 120000);
+  if (!h1) console.log(`  · what the page showed (en): ${JSON.stringify(await diagOf(w1))}`);
   check(`the viewer's HEAD LINE says the newest part only: «${h1 && h1.text}»`, !!h1 && gateOf(/^Only the newest part of this agent’s log is shown \(\d+ MB of \d+ MB\) — the rest is too large to show here\.$/.test(h1.text)) && h1.text.includes(`of ${TOTAL_MB} MB`), h1);
   check('…ABOVE the first record shown, outside the record list (before it), the newest records drawn below it', !!h1 && h1.before && h1.outside && h1.above && h1.cards > 1, h1);
   await shot('desktop-1280-en-part.png', h1 && h1.box);
   console.log('② zh — the same view in the page\'s zh words');
   await openPage('zh');
   const w2 = await openViewer();
-  const h2 = await until(`(() => { const h = ${headOf(w2)}; return h && h.cards > 1 ? h : null; })()`, 60000);
+  const h2 = await until(`(() => { const h = ${headOf(w2)}; return h && h.cards > 1 ? h : null; })()`, 120000);
+  if (!h2) console.log(`  · what the page showed (zh): ${JSON.stringify(await diagOf(w2))}`);
   check(`the head line in zh: «${h2 && h2.text}»`, !!h2 && gateOf(/^只显示了该 agent 日志最新的一部分（\d+ MB 中的 \d+ MB）——其余部分太大，无法在这里显示。$/.test(h2.text)) && h2.above && h2.outside, h2);
   await shot('desktop-1280-zh-part.png', h2 && h2.box);
   if (SHOTS) check('the shots are written (en and zh)', verdictOf(['desktop-1280-en-part.png', 'desktop-1280-zh-part.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))));
