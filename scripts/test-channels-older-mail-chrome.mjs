@@ -7,12 +7,15 @@
 // mark until the first pictures; fake-push: 3 older threads under one mailbox, then the record names another one — the product HOLDS
 // them («cannot be read now»).
 //   ① the All list while fake-poll's older mail is read: its end row «Older mail is being read…»            picture 1 (en)
-//   ② the mark lifted: ONE whole push, the list reads again — older rows with the pill «older mail», the end row «The older mail of
-//      this account cannot be read now» (fake-push held)                                                   picture 2 (en), 6 (zh)
-//   ③ scrolled into the older mail: the list's end loads itself, page after page — no row twice           picture 3 (en)
-//   ④ a filter: the end row «Older mail is not searched here yet»                                          picture 4 (en), 7 (zh)
+//   ② the mark lifted: ONE whole push, the list reads again — older rows in All, the end row «The older mail of this account cannot
+//      be read now» (fake-push held); the account card opened (two presses): its rows wear the pill «older mail»
+//                                                                                                          pictures 2, 3 (en), 7, 8 (zh)
+//   ③ scrolled into the older mail: All's own end loads itself, page after page — no row twice             picture 4 (en)
+//   ④ a filter: the end row «Older mail is not searched here yet»                                          picture 5 (en), 9 (zh)
 //   ⑤ a stored id (the chat card's door: rows?conv= then openChannel): the archived thread opens as a window, born hot by C3's door
-//                                                                                                          picture 5 (en)
+//                                                                                                          picture 6 (en)
+// All's rows (.chan-groups .chan-grow) wear no freshness pill, hot or older (the release's look): the pill is the account card's rows'
+// (.chan-row) and the thread window's. All's older rows are told by key — the threads the preload landed (ARCHIVED_RE).
 // Shots: OLDER_MAIL_SHOTS, else the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder; <n>-<leg>-<lang>.png, the run's words beside them (run.log).
 // Requires google-chrome (SKIP without). Run: node scripts/test-channels-older-mail-chrome.mjs
 import { execSync } from 'node:child_process';
@@ -134,9 +137,23 @@ async function load(lang) {
   return false;
 }
 /** the Channels rail, its All list, then a wait (≤ 40 s) for a condition over the panel → the panel's facts */
-const FACTS = `(() => { const p = document.querySelector('.rail-panel-channels'); if (!p) return null; const rows = [...p.querySelectorAll('.chan-row')];
-  return { rows: rows.map((r) => r.dataset.conv), older: rows.filter((r) => { const c = r.querySelector('.chan-chip-tx'); return !!c && c.textContent === OLDER; }).map((r) => r.dataset.conv), notes: [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) }; })()`;
-const facts = (olderWord) => evaljs(FACTS.replace('OLDER', JSON.stringify(olderWord)));
+// `all`: All's own rows by key (.chan-groups .chan-grow); `older`: those of the landed threads; `pill`: the account cards' rows wearing the pill
+const FACTS = `(() => { const p = document.querySelector('.rail-panel-channels'); if (!p) return null; const all = [...p.querySelectorAll('.chan-groups .chan-grow')].map((r) => r.dataset.grow);
+  const pill = [...p.querySelectorAll('.chan-row')].filter((r) => { const c = r.querySelector('.chan-chip-tx'); return !!c && c.textContent === OLDER; }).map((r) => r.dataset.conv);
+  return { all, older: all.filter((k) => ARCHIVED.test(String(k))), pill, notes: [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) }; })()`;
+const ARCHIVED_RE = '/^fake-(poll|push)\\/(old|held)\\d+$/';   // the threads the preload landed (th(i) above)
+const facts = (olderWord) => evaljs(FACTS.replace('OLDER', () => JSON.stringify(olderWord)).replace('ARCHIVED', () => ARCHIVED_RE));
+/** the Accounts part and fake-poll's card opened (a person's two presses — the fold is the person's, kept) → its first row wearing the pill, centred */
+const openCard = (olderWord) => evaljs(`(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const p = document.querySelector('.rail-panel-channels');
+  const part = p && p.querySelector('.chan-part[data-part="accounts"]'); if (!part) return { part: false };
+  if (part.classList.contains('chan-part-collapsed')) part.querySelector('.chan-part-head').click();
+  const card = () => p.querySelector('.chan-sec.chan-account[data-adapter="fake-poll"]');
+  for (let i = 0; i < 40 && !card(); i++) await sleep(100);
+  if (!card()) return { part: true, card: false };
+  if (card().classList.contains('chan-collapsed')) card().querySelector('.chan-sec-head').click();
+  for (let i = 0; i < 40; i++) { const row = [...card().querySelectorAll('.chan-row')].find((r) => { const c = r.querySelector('.chan-chip-tx'); return !!c && c.textContent === ${JSON.stringify(olderWord)} && r.getClientRects().length > 0; });
+    if (row) { row.scrollIntoView({ block: 'center' }); return { part: true, card: true, row: row.dataset.conv }; } await sleep(100); }
+  return { part: true, card: true, row: null }; })()`);
 async function openAll() { return evaljs(`(async () => { const sb = window.app.sidebar; if (!sb._railEl) return false; sb._railGo('channels'); for (let i = 0; i < 80; i++) { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 250)); } return false; })()`); }
 async function waitFor(olderWord, cond, ms = 40000) { const t0 = Date.now(); let f = null; for (;;) { f = await facts(olderWord); if (f && cond(f)) return { ok: true, f }; if (Date.now() - t0 > ms) return { ok: false, f }; await sleep(250); } }
 const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', notSearched: 'Older mail is not searched here yet' } };
@@ -151,42 +168,38 @@ try {
   const r1 = await waitFor(W.en.older, (f) => f.notes.some((n) => n.includes(W.en.reading)));
   const acc1 = await api('/api/channels?scope=accounts');
   const fp1 = acc1.body && acc1.body.adapters ? acc1.body.adapters.find((a) => a.id === 'fake-poll') : null;
-  ok(r1.ok && r1.f.older.length === 0 && fp1 && fp1.archive && fp1.archive.state === 'pending', `the end row «${W.en.reading}» while the read is held (the account says ${JSON.stringify(fp1 && fp1.archive)}); no older row yet`, r1.f);
+  ok(r1.ok && r1.f.older.length === 0 && r1.f.pill.length === 0 && fp1 && fp1.archive && fp1.archive.state === 'pending', `the end row «${W.en.reading}» while the read is held (the account says ${JSON.stringify(fp1 && fp1.archive)}); no older row yet, in All or a card`, r1.f);
   await shot('1-being-read-en');
 
-  console.log('② the mark lifted: ONE whole push — the list reads again, older rows with their pill; fake-push held');
+  console.log('② the mark lifted: ONE whole push — the list reads again, older rows in All; the account card\'s rows wear the pill; fake-push held');
   fs.rmSync(HOLD, { force: true });
-  const r2 = await waitFor(W.en.older, (f) => f.older.length >= 20 && f.notes.some((n) => n.includes(W.en.cannot)));
+  const r2 = await waitFor(W.en.older, (f) => f.older.length >= 20 && f.pill.length >= 1 && f.notes.some((n) => n.includes(W.en.cannot)));
   const acc2 = await api('/api/channels?scope=accounts');
   const fp2 = acc2.body.adapters.find((a) => a.id === 'fake-poll'), fh2 = acc2.body.adapters.find((a) => a.id === 'fake-push');
   ok(r2.ok && fp2.archive && fp2.archive.state === 'ready' && fp2.archive.archived === 260 && fh2.archive && fh2.archive.state === 'held',
-    `no reload: ${r2.f && r2.f.older.length} older rows drawn with «${W.en.older}», the end row «${W.en.cannot}» (fake-push ${JSON.stringify(fh2.archive)}); fake-poll ${JSON.stringify(fp2.archive)}`, r2.f && { notes: r2.f.notes, older: r2.f.older.length });
+    `no reload: ${r2.f && r2.f.older.length} older rows in All, ${r2.f && r2.f.pill.length} rows of the account card with «${W.en.older}», the end row «${W.en.cannot}» (fake-push ${JSON.stringify(fh2.archive)}); fake-poll ${JSON.stringify(fp2.archive)}`, r2.f && { notes: r2.f.notes, older: r2.f.older.length, pill: r2.f.pill.length });
   await shot('2-older-rows-en');
+  const c2 = await openCard(W.en.older);
+  ok(!!(c2 && c2.row), `the Accounts part and fake-poll's card opened (two presses): its row ${c2 && c2.row} wears «${W.en.older}» on screen`, c2);
+  await shot('3-older-pill-en');
 
-  console.log('③ scrolled into the older mail: the end loads itself, page after page, no row twice');
-  // what the server answers for All's first page now (the list the panel re-reads after the push) — said beside the leg
-  const srv3 = await evaljs(`(async () => { const r = await fetch('/api/channels/rows?view=all&limit=60'); const j = await r.json(); return { status: r.status, rows: (j.rows || []).length, older: (j.rows || []).filter((x) => x.older).length, next: j.next || null, total: j.total, archive: j.archive || null, error: j.error || null }; })()`);
-  const end3 = await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const keys = p ? [...p.querySelectorAll('.chan-row')].map((r) => r.dataset.conv) : []; return { sentinel: !!(p && p.querySelector('.chan-list-end')), notes: p ? [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) : [], rows: keys.length, first: keys.slice(0, 4), last: keys.slice(-4) }; })()`);
-  const next3 = srv3 && srv3.next ? await evaljs(`(async () => { const r = await fetch('/api/channels/rows?view=all&limit=60&beforeAt=${srv3.next.lastAt}&beforeKey=' + encodeURIComponent(${JSON.stringify(srv3.next.key)})); const j = await r.json(); return { status: r.status, rows: (j.rows || []).length, first: (j.rows || []).slice(0, 2).map((x) => x.key), next: j.next || null }; })()`) : null;
-  say(`    the server's second page: ${JSON.stringify(next3)}; the page said: ${JSON.stringify(PAGE_SAYS.slice(-8))}`);
-  const hot3 = await evaljs(`(async () => { const ks = ['fake-poll/fake-poll-ops', 'fake-poll/fake-poll-announce', 'fake-push/fake-push-ops', 'fake-scan/fake-scan-ops']; const r = await fetch('/api/channels/rows?' + ks.map((k) => 'key=' + encodeURIComponent(k)).join('&')); const j = await r.json(); const all = await (await fetch('/api/channels/rows?view=all&limit=200')).json(); return { keyed: (j.rows || []).map((x) => ({ key: x.key, lastAt: x.lastAt, unlisted: x.unlisted })), allHot: (all.rows || []).filter((x) => !x.older).map((x) => x.key), allTotal: all.total }; })()`);
-  say(`    the hot rows by key and in All: ${JSON.stringify(hot3)}`);
-  say(`    the server's All page now: ${JSON.stringify(srv3)}; the panel's end: ${JSON.stringify(end3)}`);
-  let r3 = null;
-  for (let k = 0; k < 40; k++) {
-    await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const end = p && (p.querySelector('.chan-list-end') || [...p.querySelectorAll('.chan-row')].pop()); if (end) end.scrollIntoView({ block: 'end' }); return !!end; })()`);   // the list's end brought into view: its own sentinel reads the next page
+  console.log('③ scrolled into the older mail: All\'s own end loads itself, page after page, no row twice');
+  let r3 = await facts(W.en.older);
+  for (let k = 0; k < 60 && r3 && r3.older.length < 200; k++) {
+    const had = await evaljs(`(() => { const e = document.querySelector('.rail-panel-channels .chan-groups .chan-list-end'); if (e) e.scrollIntoView({ block: 'end' }); return !!e; })()`);   // All's own end brought into view: its sentinel reads the next page
+    if (!had) break;   // no end: All is whole
     await sleep(400);
     r3 = await facts(W.en.older);
-    if (r3 && r3.older.length >= 200) break;
   }
-  ok(!!r3 && r3.older.length >= 200 && new Set(r3.rows).size === r3.rows.length && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows read by scrolling (the oldest reached: old0199 ${r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.rows.length} rows, none twice`, { server: srv3, end: end3, second: next3, after: r3 && { first: r3.rows.slice(0, 4), last: r3.rows.slice(-4) }, page: PAGE_SAYS.slice(-8) });
-  await shot('3-scrolled-en');
+  const twice = r3 ? r3.all.length - new Set(r3.all).size : -1;
+  ok(!!r3 && r3.older.length >= 200 && twice === 0 && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows in All read by scrolling its own end (the oldest reached, old0199: ${!!r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.all.length} rows, ${twice} twice`, { first: r3 && r3.all.slice(0, 3), last: r3 && r3.all.slice(-3), page: PAGE_SAYS.slice(-8) });
+  await shot('4-scrolled-en');
 
   console.log('④ a filter: older mail is not searched here yet — said');
   ok(verdictOf(await filter('thread')), 'the filter took the words');
   const r4 = await waitFor(W.en.older, (f) => f.notes.some((n) => n.includes(W.en.notSearched)));
   ok(r4.ok, `the end row «${W.en.notSearched}» under the filter`, r4.f && r4.f.notes);
-  await shot('4-filter-en');
+  await shot('5-filter-en');
   await filter('');
 
   console.log('⑤ a stored id: the chat card\'s door (rows?conv=, then openChannel) opens the archived thread as a window');
@@ -195,18 +208,21 @@ try {
   const now5 = await api('/api/channels/rows?key=fake-poll/old0123');
   ok(!!(opened && opened.hit && opened.hit.older && opened.open) && now5.body && now5.body.rows && now5.body.rows.length === 1 && !now5.body.rows[0].older,
     `the stored id found its archived row (older ${opened && opened.hit && opened.hit.older}), its window opened, the thread born hot by the door (now ${now5.body && now5.body.rows ? now5.body.rows.length : 0} hot row)`, opened);
-  await shot('5-stored-id-opens-en');
+  await shot('6-stored-id-opens-en');
 
   console.log('⑥ the same in zh: the pill and the end rows in the page\'s language');
   ok(verdictOf(await load('zh')), 'the page loaded the app (zh)');
   ok(verdictOf(await openAll()), 'the Channels rail opened on its All list (zh)');
-  const r6 = await waitFor(W.zh.older, (f) => f.older.length >= 20 && f.notes.some((n) => n.includes(W.zh.cannot)));
-  ok(r6.ok && !!W.zh.older, `zh: ${r6.f && r6.f.older.length} older rows with «${W.zh.older}», the end row «${W.zh.cannot}»`, r6.f && r6.f.notes);
-  await shot('6-older-rows-zh');
+  const r6 = await waitFor(W.zh.older, (f) => f.older.length >= 20 && f.pill.length >= 1 && f.notes.some((n) => n.includes(W.zh.cannot)));
+  ok(r6.ok && !!W.zh.older, `zh: ${r6.f && r6.f.older.length} older rows in All, ${r6.f && r6.f.pill.length} card rows with «${W.zh.older}», the end row «${W.zh.cannot}»`, r6.f && r6.f.notes);
+  await shot('7-older-rows-zh');
+  const c6 = await openCard(W.zh.older);
+  ok(!!(c6 && c6.row), `zh: fake-poll's card open (the fold the person chose, kept): its row ${c6 && c6.row} wears «${W.zh.older}» on screen`, c6);
+  await shot('8-older-pill-zh');
   ok(verdictOf(await filter('thread')), 'the filter took the words (zh)');
   const r7 = await waitFor(W.zh.older, (f) => f.notes.some((n) => n.includes(W.zh.notSearched)));
   ok(r7.ok, `zh: the end row «${W.zh.notSearched}» under the filter`, r7.f && r7.f.notes);
-  await shot('7-filter-zh');
+  await shot('9-filter-zh');
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally { try { ws.close(); } catch { } }
 say(`pictures: ${SHOTS}`);
