@@ -15,6 +15,9 @@
 //   PRINTED, never judged (the found holders, named in the line — not this unit's): the index's write after a burst over every
 //   row; the per-account map rebuilt WHOLE in one turn (keysOf after a void); a rule whose row applies to the asker (its account
 //   judged per row); the store's own search over a logged account (its wanted set over the ids it is handed)
+//   ③ B-f37d C4a (lane hub-loop-stalls, 主开发 r8567 line 1): THE LIST OVER OLDER MAIL at the stand-in — 198 043 older threads LANDED by
+//      the store's own land() beside an account's 20 674 hot ones: the card's first page, a page deep in the older mail and the page at
+//      the hot end (rows(), the one question, the awaited merge), and the counts — each ≤ 50 ms a turn (the median of three)
 //   THE CLOCK IS THE BOX's (主开发 r4850, the tree's form of scripts/test-boot-resume-shape.mjs): on the hosted runner every leg that
 //   judges a time prints its reading and is a named skip; what is not a clock is judged everywhere (below, at HOSTED)
 // Run: node scripts/test-channel-walks-hold.mjs
@@ -226,6 +229,48 @@ console.log('PRINTED, never judged here: a rule whose row applies to the asker; 
     const r = await holdOf(() => eng.searchFor(ASKERS[an](), 'thread', { limit: 50 }));
     console.log(`  · found holder 3 (the store's own search, not this unit's): 50 logs in the biggest account — the search for «${an}»: longest turn ${r.turn} ms of ${r.total} ms`);
   }
+}
+// ═══ ③ B-f37d C4a: THE LIST OVER OLDER MAIL at the stand-in ═════════════════════════════════════════════════════════════
+console.log('③ B-f37d C4a (主开发 r8567 line 1): 198 043 older threads landed beside an account\'s 20 674 hot ones — each list turn ≤ 50 ms');
+{
+  const CD = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
+  const acct = A[1], recOf = () => eng.adapterRecords().adapters.find((r) => r.id === acct), COLD_N = 198043, SEG = 2048;
+  await eng.store.adapters.update(() => { const r = eng.store.adapters.live().adapters.find((x) => x.id === acct); r.identity = { email: 'userl@example.invalid' }; r.linkedAt = T; delete r.signinDead; });
+  eng.store.cold.start();
+  await eng.store.cold.ready(acct, { owner: CD.ownerOf(recOf()), linkedAt: T });
+  const t0 = Date.now();
+  let segs = 0;
+  for (let i = 0; i < COLD_N; i += SEG) {
+    const batch = [];
+    for (let j = i; j < Math.min(COLD_N, i + SEG); j++) batch.push({ id: `old${String(j).padStart(6, '0')}`, title: `[ops-${j % 97}] older thread ${j}`, participants: 'userL, userW', lastAt: T - 400e6 - j * 1000 });
+    await eng.store.cold.land(acct, batch); segs++;
+    await eng.store.cold.settled(acct);   // a merge a landing (the store's own bound: at most four owed)
+  }
+  await eng.store.adapters.update(() => { eng.store.adapters.live().adapters.find((x) => x.id === acct).archive = { next: segs, rows: COLD_N }; });
+  const rd = await eng.coldDoors.coldReady(recOf());
+  const k = eng.store.cold.counts(acct);
+  console.log(`  · landed by the product's own land(): ${COLD_N} older threads in ${segs} segments, ${Math.round((Date.now() - t0) / 100) / 10} s; the archive ${rd.state}, live ${k && k.live}`);
+  ok(rd.state === 'ready' && k && k.live === COLD_N, `③ the archive read: ${COLD_N} live older threads beside ${SIZES[1]} hot`);
+  const route = async (args) => { const r = eng.rows(args); const c = eng.rowsCold(args, r); return c && c.plan ? eng.rowsMerged(c.plan) : (c && c.answer) || r; };
+  const hotEnd = { lastAt: T - (SIZES[1] - 150) * 1000, key: `${acct}/c${String(SIZES[1] - 150).padStart(6, '0')}` };
+  const deep = { lastAt: T - 400e6 - 150000 * 1000, key: `${acct}/old150000` };
+  const LEGS = {
+    'the card\'s first page (200)': { adapter: acct, limit: 200 },
+    'the page at the hot end (the older mail reached)': { adapter: acct, limit: 200, before: hotEnd },
+    'a page deep in the older mail': { adapter: acct, limit: 200, before: deep },
+  };
+  for (const [ln, args] of Object.entries(LEGS)) {
+    const runs = [];
+    for (let i = 0; i < 3; i++) runs.push(await holdOf(() => route(args)));
+    const med = median(runs.map((r) => r.turn)), last = runs[2].out;
+    ok(runs.every((r) => r.err === null && r.out && r.out.ok !== false && Array.isArray(r.out.rows) && r.out.rows.length === 200), `③ ${ln}: answered ${last && last.rows ? last.rows.length : '?'} rows (${last && last.rows ? last.rows.filter((x) => x.older).length : 0} older), total ${last && last.total}`);
+    clock(med <= BOUND_MS, `③ ${ln}: longest turn ${runs.map((r) => r.turn).join(' / ')} ms (median ${med}; whole ask ${runs.map((r) => r.total).join(' / ')} ms) — ≤ ${BOUND_MS} ms`, LAW_WHY);
+  }
+  const cr = [];
+  for (let i = 0; i < 3; i++) cr.push(await holdOf(() => eng.digest({ scope: 'accounts' }).counts.byAdapter[acct]));
+  clock(median(cr.map((r) => r.turn)) <= BOUND_MS && cr[2].out === SIZES[1] + COLD_N, `③ the counts (the accounts' digest, every broadcast carries them): ${cr[2].out} in ONE sum, longest turn ${cr.map((r) => r.turn).join(' / ')} ms — ≤ ${BOUND_MS} ms (kept, never a walk of the flags)`, LAW_WHY);
+  const fr = await holdOf(() => eng.digest({ scope: 'first' }));
+  console.log(`  · PRINTED, never judged here (the release's first screen over every account, the kept heads merged): longest turn ${fr.turn} ms`);
 }
 console.log('JSON ' + JSON.stringify({ N, burst: burst.turn, table }));
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 1, label: 'B-360d walks hold ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
