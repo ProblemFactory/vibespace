@@ -42,8 +42,9 @@
 //     routing, the tier's model — RED: verify r2's N3 / N2b / N2c, a 3xx retry and a Sonnet-only serialized downgrade,
 //     each on a copy whose freeze is taken out (the sweep alone catches them); the freeze fails CLOSED on its own (N2b on
 //     the frozen client throws, nothing is sent); ⑪c learnDraft over the real engine on a block stored over 1 500 (F6);
-//     ⑪b RUNS IN THE HEAVY ROW test-rule-learning-sweep (B-7e49, 主开发 r8156, lane bl-ci: this file read 12 s alone): this file
-//     with RULE_LEARNING_SWEEP=1, every section AND ⑪b, moved verbatim (only guarded); the fast row skips ⑪b alone — ⑪ keeps the
+//     ⑪b's SWEEP AND ITS SEVEN REDs RUN IN THE HEAVY ROW test-rule-learning-sweep (B-7e49, 主开发 r8156, lane bl-ci: this file read
+//     12 s alone): this file with RULE_LEARNING_SWEEP=1, every section and the sweep, moved verbatim (only guarded); the freeze's own
+//     leg (the Sonnet tier, fails closed) stays in the fast row — and ⑪ keeps the
 //     wire law fast-gated, one answer of every kind (its 20 vendor answers and a hang) and its four REDs.
 //   ⑮ (+) the card: the cut row's 「太长——已截短」 + its own closed fold (F4), ONE header per kind (F5 — RED: the old
 //     single header), the stored-block line (F6), ticking an unproven rewording unticks its line and says so (G7).
@@ -524,8 +525,8 @@ async function wireLaw(client, e, cases = CASES) {
   }
 }
 
-if (RL_SWEEP) {   // B-7e49: ⑪b, the heavy row test-rule-learning-sweep's — moved verbatim; ⑪ above keeps one answer of every kind with its four REDs
-console.log('⑪b THE WIRE SWEEP (lane rule-learning-fix-r2 F1) — every status 300–599 + a reset / non-JSON / no choices / five 3xx redirects + a hang, on BOTH tiers: each ONE request, the routing deep-equal on the wire');
+if (RL_SWEEP) console.log('⑪b THE WIRE SWEEP (lane rule-learning-fix-r2 F1) — every status 300–599 + a reset / non-JSON / no choices / five 3xx redirects + a hang, on BOTH tiers: each ONE request, the routing deep-equal on the wire');
+else console.log('⑪b THE WIRE SWEEP — its sweep and seven REDs run in the heavy row test-rule-learning-sweep (B-7e49, 主开发 r8156); ⑪ above judges one answer of every kind with its four REDs; the freeze\'s own leg (the Sonnet tier) runs here');
 const SWEEP = [...Array.from({ length: 300 }, (_, i) => ({ status: 300 + i })), 'reset', 'nonjson', 'nochoice', 'half', ...[301, 302, 303, 307, 308].map((s) => ({ redirect: s })), 'hang'];
 const answerName = (b) => (typeof b === 'string' ? b : b.redirect ? `${b.redirect} → another origin` : `HTTP ${b.status}`);
 /** Every answer of SWEEP through `build(engine, timeoutMs)` (the REAL engine's own client by default) on each tier → {broke,
@@ -552,6 +553,7 @@ async function sweepLaw(build, { tiers = ['flash', 'sonnet'], first = false } = 
 }
 const clientOf = (Mod) => (e, t) => (Mod ? Mod.create({ integrations: ROW, ledger: e.ledger, baseUrl: `http://127.0.0.1:${OR}`, ...(t ? { timeoutMs: t } : {}), log: quiet }) : t ? TMC.create({ integrations: ROW, ledger: e.ledger, baseUrl: `http://127.0.0.1:${OR}`, timeoutMs: t, log: quiet }) : e.textModel);
 {
+  if (RL_SWEEP) {   // B-7e49: the sweep and six of its REDs (the mutant copies), the heavy row's
   const t0 = Date.now(), other0 = wire.filter((q) => q.srv === 'other').length;
   const s = await sweepLaw(clientOf(null));
   ok(s.broke.length === 0 && s.n === 2 * SWEEP.length, `${s.n} answers (${SWEEP.length} a tier × Flash + Sonnet: HTTP 300–599 · a reset · a non-JSON body · no choices · a half body · 301 / 302 / 303 / 307 / 308 to another origin · a hang) ⇒ each EXACTLY one request to OpenRouter, \`provider\` deep-equal to {zdr: true, data_collection: 'deny'}, the tier's model (${Date.now() - t0} ms)`, s.broke.slice(0, 4));
@@ -574,11 +576,13 @@ const clientOf = (Mod) => (e, t) => (Mod ? Mod.create({ integrations: ROW, ledge
     const r = await sweepLaw(clientOf(MCW.load('src/server/text-model-client.js', src, `sweep${++i}`)), { first: true, tiers: ['sonnet', 'flash'] });
     ok(r.broke.length > 0, `RED CONTROL (${name}): the sweep breaks at ${r.broke[0] ? `${r.broke[0].tier} · ${r.broke[0].answer} ⇒ ${r.broke[0].requests.join(' + ') || 'no request'}` : 'nothing'} (answer ${r.n})`, r.broke.slice(0, 1));
   }
+  }
   const FR = MCW.load('src/server/text-model-client.js', editAnchor(TM_SRC, SER, "    if (tier.key === 'sonnet') body.provider.data_collection = 'allow';\n" + SER, "src/server/text-model-client.js"), 'frozen-n2b');
   const eF = mkEng({ learnModel: 'sonnet' }); plan = ['ok']; const kF = wire.length;
   const thrown = await press(clientOf(FR)(eF, 0)).then(() => null, (err) => err);
   plan = [];
   ok(thrown instanceof TypeError && wire.length === kF, `the FREEZE on its own (verify r2's N2b on the shipped, frozen client): the write throws («${thrown && thrown.message}») — not one request leaves`, { thrown: thrown && thrown.message, requests: wire.length - kF });
+  if (RL_SWEEP) {   // B-7e49: the sweep's seventh RED (S5, a half body), the heavy row's
   // lane learn-card-untick — verify r3's S5 (R3-F2): the ONE call site in a loop, a second pass when the body read fails half
   // way — GREEN on every census (no new token) and on the sweep until it drove a half body; planted on the FROZEN client
   // (it writes nothing), so only the half-body answer can catch it
@@ -587,8 +591,8 @@ const clientOf = (Mod) => (e, t) => (Mod ? Mod.create({ integrations: ROW, ledge
     S5_RES, "      res = await sending;\n      status = res.status;\n      let half = false;\n      j = await res.json().catch((e) => { half = a === 0 && !!e && e.name === 'TypeError'; return null; });\n      if (!half) break;\n      }\n", "src/server/text-model-client.js") : null;
   const r5 = s5 && await sweepLaw(clientOf(MCW.load('src/server/text-model-client.js', s5, 'sweep-s5')), { first: true, tiers: ['sonnet', 'flash'] });
   ok(gateOf(r5) && r5.broke.length > 0 && r5.broke[0].answer === 'half', `RED CONTROL (verify r3 S5 — a retry through the ONE call site on a half body): the sweep breaks at ${r5 && r5.broke[0] ? `${r5.broke[0].tier} · ${r5.broke[0].answer} ⇒ ${r5.broke[0].requests.join(' + ')}` : 'nothing'} (answer ${r5 && r5.n})`, r5 && r5.broke.slice(0, 1));
+  }
 }
-} else console.log('⑪b THE WIRE SWEEP — run by the heavy row test-rule-learning-sweep (B-7e49, 主开发 r8156): ⑪ above judges one answer of every kind with its four REDs');
 
 console.log('⑪c THE STORED BLOCK THROUGH learnDraft (lane rule-learning-fix-r2 F6) — the real engine + attention module, a block stored over 1 500');
 {

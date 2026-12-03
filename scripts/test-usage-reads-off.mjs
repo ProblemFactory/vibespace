@@ -30,8 +30,8 @@
 //      failed-probe note (r4932 M1); the door reading the held view's value starts the program while held (M2).
 //   ⑥ ⑥b ⑦ THE AUTOMATIC READ's LADDER (r5806 laws A–C and its follows) and THE CONTINUE WHERE AN ACCOUNT CANNOT BILL (r5879): EACH
 //      LAW's OWN LEG, with its red, runs in this fast row. THE WORLD-LEVEL PROOFS (the counts a law makes over time and scale: L1's
-//      hour, L1d's day (a) and (b), L2's fifty conversations, each with its red) and THE VARIANTS of a law that keeps its own leg
-//      here (L5, L6, L10; ⑥b (f), (g); ⑦ (h), (i), (j), (m), (n)) run in the heavy row test-usage-reads-off-ladder:
+//      hour, L1d's day (a) and (b), L2's fifty conversations, each with its red) and ⑦ (m) and (n) (a stored record read by its
+//      kind, r6104 — the fast test-rate-limit-capture judges it) run in the heavy row test-usage-reads-off-ladder:
 //      this file with USAGE_READS_OFF_LADDER=1, sections ⑥, ⑥b and ⑦ whole. Moved VERBATIM by the tier rule (B-7e49, 主开发 r8156,
 //      lane bl-ci): their lines are unchanged, only guarded by LADDER.
 // Run: node scripts/test-usage-reads-off.mjs   (the heavy twin: node scripts/test-usage-reads-off-ladder.mjs)
@@ -483,7 +483,7 @@ async function roadsUnder(usage, n, worldOf, what0) {
 // ── ⑥ r5806 THE RELEASE's OWN READS, BOUNDED (the hotfix): each leg counts the stand-in program's STARTS; each RED is an anchored copy
 // of this engine that puts the release's shape back (witnessed by its plant) ──────────────────────────────────────────────────────────
 console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a hold with a time, one floor on disk');
-if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs — L1\'s hour, L1d\'s day (a) and (b), L2\'s fifty conversations — and the variants L5, L6, L10, each with its red, run in the heavy row test-usage-reads-off-ladder; each law keeps its own leg here');
+if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs — L1\'s hour, L1d\'s day (a) and (b), L2\'s fifty conversations, each with its red — run in the heavy row test-usage-reads-off-ladder; each law keeps its own leg here');
 {
   const EN = read('src/server/usage-pool-engine.js'), MC = mutantCopies('usage-reads-off-r5806', REPO);
   const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
@@ -560,7 +560,7 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
   if (lawA) { const v = holdOf(lawA); ok(v.reads === 1 && heldAt(v), `LAW A (one due tick of L1's scene): the gate refuses with no reset known and HOLDS the arm to after the account's next rung — ${v.reads} read, armed ${v.armed}, ${v.resetsAt && v.nextAt ? Math.round((v.resetsAt - v.nextAt) / 1e3) + ' s after the rung' : 'no rung'}`, v); stopTimers(lawA.w); }
   plantReset('H1'); const lawAr = await hour(m1, { steps: 1 });
   if (!lawAr || !plantRead('H1')) skip('RED CONTROL LAW A (the release\'s veto, one due tick): its plant was never read — not judged');
-  else { const v = holdOf(lawAr); ok(!heldAt(v), `RED LAW A: the release's veto schedules a probe and holds nothing — the arm is not held to after the rung (armed ${v.armed})`, v); stopTimers(lawAr.w); }
+  else { const v = holdOf(lawAr); ok(v.reads === 1 && v.nextAt !== null && !heldAt(v), `RED LAW A: the release's veto schedules the rung (${v.nextAt !== null ? 'a rung' : 'no rung'}, ${v.reads} read) and holds nothing — the arm is not held to after it (armed ${v.armed})`, v); stopTimers(lawAr.w); }
   // L9 — r5957: THE LADDER SILENCES ONLY ITS OWN CONVERSATIONS. Two conversations on one account: A held by the ladder (its rung has
   // read), B armed to a reset its own limit stated (not on the ladder): B's gate at its reset reads EXACTLY ONCE (its confirming read)
   const two = async (engine) => {
@@ -604,14 +604,12 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
       } finally { q.done(); }
     } finally { Date.now = realNow; }
   };
-  if (LADDER) {   // B-7e49: L10 and its red, the heavy row's (the own-conversations law's own leg here: L9 with its red)
   const l10 = await gaveUpTwo(engMod);
   if (l10) { ok(l10.given && !l10.bOn && l10.gateB === 1 && l10.gateA === 0, `L10: A's ladder given up, B armed to its own stated reset (not on it): B's gate reads exactly once (${l10.gateB}); A's two-hour re-check reads nothing (${l10.gateA})`, { given: l10.given, bOn: l10.bOn, gateB: l10.gateB, gateA: l10.gateA }); stopTimers(l10.w); }
   const m10 = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  if (own && L0.gaveUp) return { ok: false, why: 'gave-up' };", `  ${PLANT('H11')} if (L0 && L0.gaveUp) return { ok: false, why: 'gave-up' };   // RED CONTROL: the give-up keyed by the account alone (c200ae6b0)`, 'give-up by account'), 'h10');
   plantReset('H11'); const l10r = await gaveUpTwo(m10);
   if (!l10r || !plantRead('H11')) skip('RED CONTROL L10 (the give-up keyed by the account alone): its plant was never read — not judged');
   else { ok(l10r.gateB === 0, `RED L10: at c200ae6b0 one conversation's give-up refuses B's confirming read at its own stated reset (${l10r.gateB})`, l10r.gateB); stopTimers(l10r.w); }
-  }
   // L2 — FIFTY CONVERSATIONS AT ONE WALL ⇒ ONE READ A RUNG
   const fifty = async (engine) => {
     const w = world({ engine }); if (!w) return null;
@@ -683,7 +681,6 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
       return { rungBefore, rungAfter, gaveUp, w };
     } finally { console.log = o; console.warn = ow; }
   };
-  if (LADDER) {   // B-7e49: L5 and its red, the heavy row's (law B's own leg here: L4 with its red)
   const l5 = await slow(engMod);
   if (l5) { ok(l5.rungBefore === 2 && l5.rungAfter === 3 && l5.gaveUp === 1, `L5: a gate landing while a rung's read is out joins the standing ladder — the rung goes 2 → ${l5.rungAfter} (never back), and the give-up after its rungs is said ${l5.gaveUp}×`, l5); stopTimers(l5.w); }
   const m5 = MC.load('src/server/usage-pool-engine.js', anchored(anchored(EN, "  if (L && (L.timer || L.gaveUp || L.reading)) {", `  ${PLANT('H5')} if (L && (L.timer || L.gaveUp)) {   // RED CONTROL: a reading rung is no standing ladder (b7876fbd3)`, 'a reading rung not standing'),
@@ -691,7 +688,6 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
   plantReset('H5'); const l5r = await slow(m5);
   if (!l5r || !plantRead('H5')) skip('RED CONTROL L5 (a reading rung is no standing ladder): its plant was never read — not judged');
   else { ok(l5r.rungAfter !== 3, `RED L5: at b7876fbd3 the gate inside a slow read sets the ladder back to rung 1 — after it the rung is ${l5r.rungAfter}, not 3`, l5r); stopTimers(l5r.w); }
-  }
   // L6 — A STAMP THAT DOES NOT LAND STARTS NO READ (the data folder refuses the write; the real auto-resume's door). Its control: the
   // same scene with the folder writable starts ONE read (the leg can fail)
   const noLand = async (refuse) => {
@@ -699,12 +695,10 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
     const q = quiet();
     try { const s = w.mkSession('s-nd', { _autoResume: true }); if (refuse) fs.chmodSync(w.dataDir, 0o500); try { await w.eng.beforeAutoResumeFire('s-nd', s); await settle(100); } finally { if (refuse) fs.chmodSync(w.dataDir, 0o700); } return { asks: w.asks.length, w }; } finally { q.done(); }
   };
-  if (LADDER) {   // B-7e49: L6, the heavy row's (law C's own leg here: L3 with its red)
   if (typeof process.getuid === 'function' && process.getuid() === 0) skip('L6 (a stamp that does not land starts no read): run as root, a chmod cannot refuse the write — not judged');
   else {
     const l6 = await noLand(true), l6c = await noLand(false);
     if (l6 && l6c) { ok(l6.asks === 0 && l6c.asks === 1, `L6: a stamp that does not reach the disk (the data folder refuses it) starts no read (${l6.asks} asked); the same gate with the folder writable reads once (${l6c.asks})`, { refused: l6.asks, writable: l6c.asks }); stopTimers(l6.w); stopTimers(l6c.w); }
-  }
   }
   // L7 — A FILED READING WAKES A GIVEN-UP LADDER (r5811): the give-up holds until a filed reading changes the verdict
   const wake = async (engine) => {
@@ -784,7 +778,6 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the world-level proofs 
 // ── ⑥b THE LADDER-STATE FOLLOW (r5957 / r6022 / r6130): a stamp the tick's bound refuses, no reader no stamp, the read's bound, the
 // give-up's count, and the ladder resumed after a restart — each leg counts the usage door's asks; each RED an anchored copy on its plant
 console.log('— ⑥b the ladder-state follow: one bound a tick, no reader no stamp, a read that never answers, the ladder across a restart');
-if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the restart law\'s variants (f) and (g), with (g)\'s red, run in the heavy row test-usage-reads-off-ladder; its own leg (e) with its red runs here');
 {
   const EN = read('src/server/usage-pool-engine.js'), MC = mutantCopies('usage-reads-off-ladder-state', REPO);
   const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
@@ -833,12 +826,10 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the restart law\'s vari
   if (!rsr || !plantRead('LS2')) skip('RED CONTROL (e) (the ladder in memory only): its plant was never read — not judged');
   else { ok(rsr.gateReads === 1 && !rsr.resumed, `RED (e): with the ladder in memory only a restart reads again (${rsr.gateReads}) and starts a new ladder — about one read every 32 min for a hub restarted that often`, { gateReads: rsr.gateReads, rung: rsr.rung }); stopTimers(rsr.w); }
   // (f) AFTER THE GIVE-UP, ACROSS A RESTART: the given-up ladder resumes given up — its conversation's gate reads nothing
-  if (LADDER) {   // B-7e49: ⑥b (f), the heavy row's (the restart law's own leg here: (e) with its red)
   { const w = world({ realAr: true, probe: deadProbe }); if (w) { const q = quiet(); let reads = null;
       try { const s = w.mkSession('s-rg', { _autoResume: true }); w.eng._scheduleWallProbe(s, w.P, null, 4); require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(w.dataDir, 'auto-resume.json')]);
         w.eng._forgetLadders(); w.restartAr(); w.eng._forgetPreFireFloor?.(); const b = w.asks.length; await w.eng.beforeAutoResumeFire('s-rg', s); await settle(); reads = w.asks.length - b; } finally { q.done(); }
       ok(reads === 0, `(f) a given-up ladder resumes given up after a restart: its own conversation's gate reads nothing (${reads})`, reads); stopTimers(w); } }
-  }
   // (g) r6279 (1): A RESTART WHILE A RUNG's READ IS OUT — at the read's start the ladder is saved as it WILL stand if the read changes
   // nothing (the next rung at its time): the resumed ladder reads no sooner than that rung would have; its conversation's gate reads nothing
   const midReadRun = async (engine) => { const never = Object.assign(() => new Promise(() => { }), { refusal: () => null }); const w = world({ realAr: true, engine, probe: never }); if (!w) return null; const q = quiet();
@@ -849,14 +840,12 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the restart law\'s vari
       w.eng._forgetLadders(); w.restartAr(); w.eng._forgetPreFireFloor?.(); t += 61e3;   // the hub restarts while the read is out
       const before = w.asks.length; await w.eng.beforeAutoResumeFire('s-mr', s); await settle();
       const L2 = w.eng._ladderOf(w.M); return { started, gateReads: w.asks.length - before, resumed: !!(L2 && L2.resumed), rung: L2 ? L2.rung : null, readIn: L2 ? L2.nextAt - t : null, sinceRead: L2 ? L2.nextAt - t0 : null, w }; } finally { Date.now = realNow; q.done(); } };
-  if (LADDER) {   // B-7e49: ⑥b (g) and its red, the heavy row's (the restart law's own leg here: (e) with its red)
   const mr = await midReadRun(engMod);
   if (mr) { ok(mr.started === 1 && mr.gateReads === 0 && mr.resumed && mr.rung === 2 && mr.sinceRead >= 3600e3, `(g) r6279: a restart while rung 1's read is out resumes the ladder at rung 2, its read ${Math.round(mr.sinceRead / 60e3)} min after the one that was out (never sooner than rung 2 would have), and its own conversation's gate reads nothing (${mr.gateReads})`, { started: mr.started, gateReads: mr.gateReads, rung: mr.rung, readIn: mr.readIn, sinceRead: mr.sinceRead }); stopTimers(mr.w); }
   const mMR = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  { const nx = L.rung + 1; L.after = nx < WALL_PROBE_BACKOFF.length ? { rung: nx, nextAt: L.readAt + ladderReadBoundMs + WALL_PROBE_BACKOFF[nx] } : { gaveUp: true }; }", `  ${PLANT('LS3')}   // RED CONTROL: the rung's own past time saved at the read's start (the tip b1efb2c31)`, 'the read start saves the current rung'), 'ls3');
   plantReset('LS3'); const mrr = await midReadRun(mMR);
   if (!mrr || !plantRead('LS3')) skip('RED CONTROL (g) (the read start saves the current rung): its plant was never read — not judged');
   else { ok(mrr.rung === 1 && mrr.readIn <= 60e3, `RED (g): saved with the rung's own past time, a restart while its read is out reads the SAME rung again ${Math.round(mrr.readIn / 1e3)} s after the boot`, { rung: mrr.rung, readIn: mrr.readIn }); stopTimers(mrr.w); }
-  }
 }
 
 
@@ -864,7 +853,7 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the restart law\'s vari
 // recordRateLimitEvent and the turn's end — it files the overage record, the stop with its refusal time and the arm), each leg counts the
 // usage door's asks at the wall and at the continue's gate; each RED an anchored copy, judged on its plant ────────────────────────────────
 console.log('— ⑦ r5879: no read before a continue onto an account that cannot bill (a fact as young as the wall)');
-if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the variants (h) with its red, (i), (j), (m) and (n) run in the heavy row test-usage-reads-off-ladder; each law keeps its own leg here');
+if (!LADDER) console.log('  · B-7e49 (主开发 r8156): (m) and (n) — a stored record read by its kind, r6104, judged fast by test-rate-limit-capture — run in the heavy row test-usage-reads-off-ladder');
 {
   const EN = read('src/server/usage-pool-engine.js'), MC = mutantCopies('usage-reads-off-r5879', REPO);
   const deadProbe = Object.assign(async () => false, { refusal: () => null });
@@ -955,7 +944,6 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the variants (h) with i
   else { ok(Fr.atGate === 0, `RED (f): the skip taken on an old «disabled» record reads nothing before the continue (${Fr.atGate})`, Fr.atGate); stopTimers(Fr.w); }
   // (h) r6072 (2): ARMED TO THE RESET THIS REFUSAL STATED, a cached later block of another window beside it (the week, two days on); the
   // gate at that reset keeps its one read (the wall's own window does not hold the verdict alone: r6072 (1))
-  if (LADDER) {   // B-7e49: ⑦ (h) with its red, (i) and (j), the heavy row's (the try's own leg here: (d) with its red; a fact as young as the wall: (f) and (g) with theirs)
   const H = await tryScene(engMod, { wallOverage: DISABLED, cache: 'far-week' });
   if (H) { ok(H.armAt === H.wallReset && H.atGate === 1, `(h) the refused try is armed to the reset its own refusal stated (${H.armAt === H.wallReset ? 'that reset' : new Date(H.armAt || 0).toISOString()}), not the week's cached block two days on; at it the gate keeps its one read (${H.atGate})`, { armAt: H.armAt, wallReset: H.wallReset, atGate: H.atGate }); stopTimers(H.w); }
   const mH = MC.load('src/server/usage-pool-engine.js', anchored(EN, "    const target = tryTest ? evReset : (v.blockedUntil || evReset);", `    const target = (${PLANT('T7').slice(0, -1)}, v.blockedUntil || evReset);   /* RED CONTROL: armed to the cached block */`, 'cached block'), 't7');
@@ -966,7 +954,6 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the variants (h) with i
   const I = await tryScene(engMod, { plantOverage: { status: 'rejected', disabledReason: 'org_level_disabled', inUse: false } });
   const J = await tryScene(engMod, { wallOverage: DISABLED, oldStop: true });
   if (I && J) { ok(I.atGate === 1 && J.atGate === 1, `(i) a «disabled» record with no time ⇒ ${I.atGate} read; (j) a stop with no refusal time ⇒ ${J.atGate} read — «unknown» keeps the one read`, { i: I.atGate, j: J.atGate }); stopTimers(I.w); stopTimers(J.w); }
-  }
   // r6072 (2): THE CHIP's WORDS OF A REFUSED TRY ARE DRAWN ONCE — one sentence in the status bar, one row in each of zh / ja, from the
   // server's facet (cause.tried); no second drawing of them anywhere
   { const CSB = read('src/lib/chat-status-bar.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js'), K = 'Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.';
@@ -1005,7 +992,7 @@ if (!LADDER) console.log('  · B-7e49 (主开发 r8156): the variants (h) with i
   if (!Lr || !plantRead('T8')) skip('RED CONTROL (l) (the member before the switch judged): its plant was never read — not judged');
   else { ok(Lr.atGate === 0, `RED (l): judging the member before the switch, the continue onto a member that can be charged goes with no read (${Lr.atGate})`, Lr.atGate); stopTimers(Lr.w); }
   // (m) r6104 (2): a hub start loads a record with a stored EMPTY reason and a stamp — it reads as nothing: no skip (one read), never «disabled»
-  if (LADDER) {   // B-7e49: ⑦ (m) and (n), the heavy row's (a stored statement read by its kind: (b), (f) and (g) with their reds stay here)
+  if (LADDER) {   // B-7e49: ⑦ (m) and (n), the heavy row's (a stored record read by its kind, r6104: the fast test-rate-limit-capture judges it)
   const Mx = await tryScene(engMod, { plantOverage: { disabledReason: '', statusAt: Date.now(), inUse: false } });
   if (Mx) { ok(Mx.atGate === 1 && Mx.mode !== 'disabled', `(m) a stored EMPTY reason with a stamp reads as nothing: ${Mx.atGate} read before the continue, the record «${Mx.mode}» (never «disabled»)`, { atGate: Mx.atGate, mode: Mx.mode }); stopTimers(Mx.w); }
   // (n) r6104 (2): an event stating an ALLOWING status TOGETHER WITH a reason keeps the reason — and the read (the stated status is not the refusing one)
