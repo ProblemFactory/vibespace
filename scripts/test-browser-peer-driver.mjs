@@ -18,6 +18,11 @@
 //   awaited thing lands INSIDE the wait, by the server's own log); a measure whose own premise did not form says NOT FORMED, a red.
 //   主开发 r8087: box row 2329's ④ found «snapshot» carrying a filled text field's live value in every form — it left the table (refused
 //   by name, ④ says so); ④ reads green by derivation and ① (b) / (c) lost their snapshot rows (the tree's return is a unit of its own).
+//   ⑤ 主开发 r8192 — unit (3)'s FIRST LEG, the tree MEASURED before any function: the suite's OWN driver (never the table's road —
+//      «snapshot» is not in it) on its own page whose every editable node holds its own mark; it prints WHERE each mark stands in
+//      each form of the reply (the listing's line with the mark shown as ‹mark›, a refs entry, any other key), the listing's line
+//      shapes, a refs entry's keys, and the text form once. A measure: its reds are a premise that did not form and a reply it
+//      could not read; the function is written from its lines.
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -74,6 +79,17 @@ const PAGE = `<!doctype html><title>peer measure</title><a id="next" href="/next
 <input id="chk" type="checkbox"><input id="pw" type="password"><ul id="hollow"><li></li><li></li></ul><div role="group"></div><ul id="deep"><li><ul><li><button id="deepbtn">Deep</button></li></ul></li></ul><div id="late"></div><div style="height:2400px"></div><div id="bottom">Bottom</div>
 <script>const B=(t,id)=>fetch('/ev?t='+t+'&id='+encodeURIComponent(id||''));for(const t of ['click','dblclick','focusin','input','change','keydown','mouseover'])addEventListener(t,(e)=>B(t,e.target&&e.target.id),true);
 addEventListener('scroll',()=>B('scroll','window'),{passive:true});setTimeout(()=>{document.getElementById('late').textContent='Ready';},700);document.getElementById('a').addEventListener('click',()=>{if(location.hash==='#ask')confirm('sure?');});</script>`;
+// ⑤ (主开发 r8192): every editable kind of node the tree may print a typed value for, each to hold its own mark — a text box, a
+// password box, a search box, a combo box (an input with a list) and a select, a spin button, a text area, an editable region
+// with the role and one without, a field whose NAME the page writes from what is typed, and a field with no label at all
+const FIELDS = `<!doctype html><title>peer fields</title><form id="ff" onsubmit="return false">
+<label>Text <input id="t1"></label><label>Secret <input id="p1" type="password"></label><label>Search <input id="s1" type="search"></label>
+<label>Pick <input id="c1" list="dl"></label><datalist id="dl"><option value="alpha"><option value="beta"></datalist>
+<label>Choose <select id="c2"><option value="o1">one</option><option value="o2">two</option></select></label>
+<label>Count <input id="n1" type="number"></label><label>Notes <textarea id="ta"></textarea></label>
+<div id="er1" role="textbox" contenteditable="true" aria-label="Marked region"></div><div id="er2" contenteditable="true"></div>
+<input id="nm" aria-label="Name"><input id="bare"></form>
+<script>document.getElementById('nm').addEventListener('input',(e)=>e.target.setAttribute('aria-label','Name '+e.target.value));</script>`;
 // (#hollow, the empty group and #deep served «snapshot»'s compact and depth facts; kept for the unit that brings the tree back, r8087 (3))
 const LOGIN = `<!doctype html><title>peer login</title><form id="lf" method="post" action="/login-post"><input id="u" name="username" autocomplete="username"><input id="p" type="password" name="password" autocomplete="current-password"><button id="go" type="submit">Sign in</button></form>`;
 const srv = http.createServer((q, r) => {
@@ -86,6 +102,7 @@ const srv = http.createServer((q, r) => {
   if (q.url.startsWith('/next')) { r.end('<!doctype html><title>next</title><p id="n">next</p>'); return; }
   if (q.url.startsWith('/soon-url')) { r.end('<!doctype html><title>soon</title><p id="s">soon</p><script>setTimeout(()=>{location.replace(\'/page\');},3000);</script>'); return; }
   if (q.url.startsWith('/soon-load')) { r.end('<!doctype html><title>soon</title><script>setTimeout(()=>{location.replace(\'/slow\');},800);</script>'); return; }
+  if (q.url.startsWith('/fields')) { r.end(FIELDS); return; }   // ⑤
   if (q.url.startsWith('/slow')) { r.setHeader('cache-control', 'no-store'); r.end('<!doctype html><title>slow</title><p id="slow">slow</p><img src="/slow-img" alt="">'); return; }
   r.end(PAGE);
 });
@@ -212,6 +229,53 @@ try {
     console.log(`  · ④ MEASURE \`${argv.join(' ')}\`: ${!v.ok ? `refused by the table (${v.why})` : carries.length ? `CARRIES the live value of ${carries.join(' and ')}` : 'carries no field\'s live value'}`);
   }
   ok(carriers.length === 0, `④ no reading row the table admits carries a filled field's live value${carriers.length ? ` — EACH OF THESE IS TO BE CLOSED: ${carriers.join('; ')}` : ''}`, carriers);
+
+  // ── ⑤ 主开发 r8192 — UNIT (3)'s FIRST LEG: THE TREE MEASURED BEFORE ANY FUNCTION. «snapshot» is NOT in the table (r8087), so the
+  //    suite asks its OWN driver here (never the table's road), on its own page, every editable node holding its own mark ──
+  console.log('⑤ the tree measured (unit (3), first leg): where each kind of typed value stands in each form of the driver\'s reply');
+  await ab(['open', `${ORIGIN}/fields`]);
+  const TAG = crypto.randomBytes(4).toString('hex');
+  const NODES = [   // [kind, selector, the mark it must hold]
+    ['text box', '#t1', `tmark${TAG}`], ['password box', '#p1', `pmark${TAG}`], ['search box', '#s1', `smark${TAG}`],
+    ['combo box (an input with a list)', '#c1', `cmark${TAG}`], ['spin button', '#n1', String(70000 + parseInt(TAG.slice(0, 4), 16))],
+    ['text area, two lines', '#ta', `amark${TAG}\nbmark${TAG}`], ['editable region with the role textbox', '#er1', `emark${TAG}`],
+    ['editable region with no role', '#er2', `umark${TAG}`], ['a field whose name the page writes from what is typed', '#nm', `nmark${TAG}`],
+    ['a field with no label', '#bare', `zmark${TAG}`],
+  ];
+  for (const [, sel, mark] of NODES) await ab(['fill', sel, mark]);
+  await ab(['select', '#c2', 'o2']);   // the select's chosen option is the page's own text («two»): measured for where it stands
+  const ownRead = await ab(['eval', `JSON.stringify(${JSON.stringify(NODES.map(([, sel]) => sel))}.map((s) => { const e = document.querySelector(s); return e ? ('value' in e ? e.value : e.innerText) : null; }))`]);   // the suite's own read of the page (never the table's)
+  const held = (() => { try { const d = ownRead.json && ownRead.json.data; const v = d && (d.result ?? d); return JSON.parse(typeof v === 'string' ? v : JSON.stringify(v)); } catch { return null; } })();
+  const unformed = NODES.filter(([, , mark], i) => !(Array.isArray(held) && typeof held[i] === 'string' && mark.split('\n').every((m) => held[i].includes(m))));
+  ok(unformed.length === 0, `⑤ the premise: every node of the page holds its own mark (${NODES.length}; the suite's own read)${unformed.length ? ` — NOT FORMED for ${unformed.map(([k, sel]) => `${k} (${sel})`).join('; ')}` : ''}`, { held, out: String(ownRead.out || '').slice(0, 300) });
+  const MARKS = NODES.flatMap(([, , mark]) => mark.split('\n'));
+  const shown = (line) => MARKS.reduce((l, m) => l.split(m).join('‹mark›'), String(line)).trim().slice(0, 220);
+  const pathsOf = (json, m) => { const hits = []; const walk = (v, at) => { if (typeof v === 'string') { if (v.includes(m)) hits.push(at || '(the whole reply)'); } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k); }; walk(json, ''); return hits; };
+  const shapes = new Set(), refKeys = new Set();
+  const FORMS = [['snapshot'], ['snapshot', '-i'], ['snapshot', '-c'], ['snapshot', '-s', '#ff']];
+  let unreadable = 0;
+  for (const f of FORMS) {
+    const r = await ab(f);   // the suite's own call — the table refuses «snapshot» by name (④)
+    const data = r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null, listing = data && typeof data.snapshot === 'string' ? data.snapshot : null;
+    if (!listing) { unreadable++; console.log(`  · ⑤ MEASURE \`${f.join(' ')}\`: NOT READ — the reply is not the driver's JSON with a listing (${String(r.out || r.err || '').slice(0, 200)})`); continue; }
+    console.log(`  · ⑤ MEASURE \`${f.join(' ')}\`: the reply's keys ${Object.keys(r.json).join(', ')} · data's ${Object.keys(data).join(', ')} · ${listing.split('\n').length} listing lines`);
+    for (const l of listing.split('\n')) if (l.trim()) shapes.add(shown(l).replace(/"[^"]*"/g, '"…"').replace(/\[[^\]]*\]/g, '[…]').replace(/: .*$/, ': …').replace(/^(\s*)/, ''));
+    if (data.refs && typeof data.refs === 'object') for (const v of Object.values(data.refs)) if (v && typeof v === 'object') for (const k of Object.keys(v)) refKeys.add(k);
+    for (const [kind, sel, mark] of NODES) {
+      const ms = mark.split('\n'), paths = [...new Set(ms.flatMap((m) => pathsOf(r.json, m)))];
+      const lines = listing.split('\n').filter((l) => ms.some((m) => l.includes(m))).map(shown);
+      console.log(`  · ⑤ MEASURE \`${f.join(' ')}\` — ${kind} (${sel}): ${paths.length ? `CARRIED at ${paths.join(', ')}${lines.length ? `; the listing's line${lines.length > 1 ? 's' : ''} «${lines.join('» «')}»` : ''}` : 'not carried'}`);
+    }
+    const chosen = listing.split('\n').filter((l) => /\btwo\b/.test(l)).map(shown);
+    console.log(`  · ⑤ MEASURE \`${f.join(' ')}\` — the select (#c2, its option «two» chosen): ${chosen.length ? `«${chosen.join('» «')}»` : 'its chosen option is not in the listing'}`);
+  }
+  const textEnv = { ...kenv, ...penv }; delete textEnv.AGENT_BROWSER_JSON;
+  const tx = await new Promise((resolve) => execFile(REAL_AB, ['snapshot'], { env: textEnv, encoding: 'utf8', timeout: 30000 }, (err, out, er) => resolve(driverReply(err, out, er))));
+  const txLines = String(tx.out || '').split('\n').filter((l) => MARKS.some((m) => l.includes(m))).map(shown);
+  console.log(`  · ⑤ MEASURE \`snapshot\` in the TEXT form (no JSON setting): ${tx.ok ? `${String(tx.out).split('\n').length} lines; the marks stand on ${txLines.length}: «${txLines.join('» «')}»` : `no text answered (${String(tx.err).slice(0, 160)})`}`);
+  console.log(`  · ⑤ the listing's line shapes across the forms (a name, a bracket and a value each shown as …; ${shapes.size}): ${[...shapes].slice(0, 80).join(' | ')}`);
+  console.log(`  · ⑤ a refs entry's keys: ${[...refKeys].join(', ') || '(none)'}`);
+  ok(unreadable === 0, `⑤ every form of the measure (${FORMS.length}) read as the driver's JSON with a listing — the lines above are what the function is written from`, unreadable);
 
   // ── ② CHROME's OWN SAVED-LOGIN AUTOFILL (r6919 (b): the scratch profile's OWN «Login Data» only) ──
   console.log('② Chrome\'s own saved-login autofill on the keeper\'s launch');
