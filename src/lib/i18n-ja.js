@@ -17463,4 +17463,12 @@ export default {
   "Not fetched by itself (it failed {n} times) — fetched when you open it": "自動では取得しません（{n} 回失敗しました）— 開いたときに取得します",
   "Not fetched by itself (it was tried {n} times) — fetched when you open it": "自動では取得しません（{n} 回試しました）— 開いたときに取得します",   // B-5ab4 unit 2 (r7503 (3)): its tries counted a low disk's cut too   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
   "Not fetched by itself (the disk was low) — fetched when you open it": "自動では取得しません（ディスクの空きが不足しました）— 開いたときに取得します",   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
+  "Update {cli} now?": "今 {cli} を更新しますか？",   // B-27e2 (主开发 r8274): the Update press that would leave a pool with no account
+  "While the new version of {cli} is checked, for {about}, these accounts take no new conversation and no conversation moved from another account:": "新しい {cli} を確認している間（{about}）、これらのアカウントは新しい会話も、ほかのアカウントから移る会話も受け付けません：",
+  "about five minutes": "約 5 分",
+  "about a minute": "約 1 分",
+  "about {n} minutes": "約 {n} 分",
+  "In the pool {pool}, conversations that would move to another account wait until then.": "プール {pool} では、ほかのアカウントへ移る会話はそれまで待ちます。",
+  "In these pools, conversations that would move to another account wait until then: {pools}.": "次のプールでは、ほかのアカウントへ移る会話はそれまで待ちます：{pools}。",
+  "Update anyway": "それでも更新",
 };

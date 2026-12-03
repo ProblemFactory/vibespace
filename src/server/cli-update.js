@@ -73,7 +73,11 @@ function versionLineOf(id, p, { env = process.env, via = null } = {}) {
  *  @param {number} [o.uid] the person's account id (the link and its folder must be theirs — r5854 (3)) */
 function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (id) => require('../harnesses').get(id), starter, fsp = fs.promises, hubPath = process.env.PATH || '', planUpdate = P.planUpdate,
   shellNpm = shellNpmOf, broadcast = () => { }, baseEnv = process.env, home = os.homedir(), lateMs = LATE_MS, now = Date.now, log = (l) => console.log(l),
-  nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1, useMs = USE_MS, readMs = C.READ_MS } = {}) {
+  nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1, useMs = USE_MS, readMs = C.READ_MS,
+  // B-27e2: the CLI whose update the self-measure holds — read off its harness's own declared row: a harness that declares the
+  // long-lived token (its expirySweep: claude's) has accounts that wait for the new build's check — and that hold's preview (the
+  // self-measure's global: the accounts' answer and the last check's time; null where none is wired)
+  holdsOn = (backend) => { let h = null; try { h = harnessOf(backend); } catch { h = null; } return !!(h && typeof h.expirySweep === 'function'); }, holdPreview = () => (typeof global.__vsUpdateHoldPreview === 'function' ? global.__vsUpdateHoldPreview() : null) } = {}) {
   const running = new Map(), last = new Map();
   const tilde = (x) => (home && home.length > 1 ? String(x).split(home).join('~') : String(x));
   const readJson = async (f) => { try { return JSON.parse(await fsp.readFile(f, 'utf8')); } catch { return null; } };
@@ -285,6 +289,17 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     running.set(backend, { since, p: null });   // the slot, claimed BEFORE the plan (a second press meanwhile is refused)
     let pr = null; try { pr = await prepare(backend); } catch (e) { pr = { ok: false, outcome: 'failed', why: (e && e.message) || String(e) }; }
     if (!pr.ok) { running.delete(backend); return res.json(pr); }   // r5907 (1): a refusal is answered by the press itself — no «started», no push
+    // B-27e2 (主开发 r8274, the owner's word «A»): an update of claude holds every account that stands on the long-lived-token file
+    // while the new build is checked (law 2). Where that would leave some pool with NO account it can place, the FIRST press starts
+    // nothing: it answers who stops taking new conversations, about how long, and which pool is left with none; the SECOND press
+    // (the page's own dialog: `confirmHold`) goes ahead. Every other case starts at the first press, as before
+    if (holdsOn(backend) && !(req.body && req.body.confirmHold === true)) {
+      let pv = null; try { pv = holdPreview(); } catch { pv = null; }
+      if (pv && Array.isArray(pv.emptied) && pv.emptied.length) {
+        running.delete(backend);
+        return res.json({ ok: false, code: 'would-empty-pool', held: Array.isArray(pv.held) ? pv.held : [], emptied: pv.emptied, aboutMs: Number(pv.aboutMs) > 0 ? Number(pv.aboutMs) : null });
+      }
+    }
     start(backend, pr, since);
     res.json({ ok: true, started: true, since });
   });

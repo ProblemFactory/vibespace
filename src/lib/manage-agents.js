@@ -143,6 +143,28 @@ function keptFolderWords(r) {
   if (r && r.kept) return r.kept.pools > 0 ? t('Kept — a pool still reads that folder and could not be moved to another signed-in account') : t('Kept — the folder could not be deleted ({code})', { code: (r.kept.codes || []).join(', ') });
   return t('Nothing is owed for that folder any more');
 }
+/** B-27e2 (主开发 r8274, the owner's word «A»): the update door's FIRST answer where the update would leave some pool with no
+ *  account it can place while the new build is checked — ALL that waits (r8293 (b)): which accounts take no new conversation and
+ *  no conversation moved from another account, for about how long (the last measured check, else about five minutes), and in which
+ *  pool the conversations that would move to another account wait; the confirm is the second press. Plain words: no code word, no name
+ *  of a sign-in kind. → the tree's own confirm dialog's options */
+export function cliHoldWords(r, { cli = 'CLI' } = {}) {
+  const c = r && typeof r === 'object' ? r : {};
+  const names = (xs) => (Array.isArray(xs) ? xs : []).map((x) => String((x && (x.name || x.id)) || '')).filter(Boolean);
+  const mins = Number(c.aboutMs) > 0 ? Math.max(1, Math.round(Number(c.aboutMs) / 60e3)) : null;
+  const about = mins === null ? t('about five minutes') : mins === 1 ? t('about a minute') : t('about {n} minutes', { n: mins });
+  const pools = names(c.emptied);
+  return {
+    title: t('Update {cli} now?', { cli }),
+    message: [
+      t('While the new version of {cli} is checked, for {about}, these accounts take no new conversation and no conversation moved from another account:', { cli, about }),
+    ],
+    items: names(c.held),
+    tail: pools.length === 1 ? t('In the pool {pool}, conversations that would move to another account wait until then.', { pool: pools[0] }) : t('In these pools, conversations that would move to another account wait until then: {pools}.', { pools: pools.join(', ') }),
+    confirmText: t('Update anyway'),
+  };
+}
+
 /** 主开发 r5800 (THE CLI LOCATION LAW, applied to an update): the update door's answer (src/server/cli-update.js) in plain words —
  *  «updated to X» only when the copy the person's shell runs reads X (the door's re-read, never the package manager's own
  *  words); every refusal by name, with what a person can do; another machine's row with no updater of its own says why the hub
@@ -3128,8 +3150,18 @@ export function installManageAgents(App, ctx = {}) {
             if ((doorState.running || []).includes(b.key)) { updBtn.disabled = true; updBtn.textContent = t('Updating…'); }
             updBtn.onclick = async () => {
               updBtn.disabled = true; updBtn.textContent = t('Updating…');
-              let r = null;
-              try { r = await fetchJson('/api/cli-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: b.key }) }); } catch (e) { r = { error: String((e && e.message) || e) }; }
+              const press = async (confirmHold) => { try { return await fetchJson('/api/cli-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: b.key, ...(confirmHold ? { confirmHold: true } : {}) }) }); } catch (e) { return { error: String((e && e.message) || e) }; } };
+              let r = await press(false);
+              // B-27e2: the door started nothing — the update would leave a pool with no account for new conversations while the new
+              // build is checked; the tree's own dialog says who and for how long, and its confirm is the second press
+              if (r && r.code === 'would-empty-pool') {
+                const w = cliHoldWords(r, { cli: b.label });
+                const tail = document.createElement('p'); tail.className = 'dialog-hint'; tail.textContent = w.tail;   // the dialog's own hint style, no size of its own
+                const go = await showConfirmDialog({ title: w.title, message: w.message, items: w.items, extra: tail, confirmText: w.confirmText });
+                if (!go) { updBtn.disabled = false; updBtn.textContent = t('Update'); return; }
+                updBtn.disabled = true; updBtn.textContent = t('Updating…');
+                r = await press(true);
+              }
               if (r && r.started) { this._cliUpdatePressed = { ...(this._cliUpdatePressed || {}), [b.key]: r.since }; showToast(cliUpdateWords({ code: 'started' }, { cli: b.label }), { duration: 8000 }); return; }
               showToast(cliUpdateWords(r, { cli: b.label }), { duration: 15000 });
               this._cliRecheckDue = true; refresh();

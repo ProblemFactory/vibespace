@@ -373,6 +373,79 @@ console.log('— ⑤b THE ROUND\'S LEGS (r5855): the own updater through the doo
     'r5855 (7): a run past its bound keeps its slot until the child\'s end is known (a second press still refused meanwhile), then frees it; RED CONTROL: no wait for the end (lateMs 0) frees it at the bound\'s first signal', { heldMid, freedAfterEnd, freedEarly });
 }
 
+console.log('— ⑤c B-27e2 (主开发 r8274, the owner\'s word «A»): an update that would leave a pool with no account for new conversations — the FIRST press starts nothing and says it, the SECOND goes ahead');
+{
+  // the door over the suite's own stand-in road (the codex link), told that this CLI's update is held (holdsOn) and what the hold
+  // would leave (a stand-in preview: two accounts held, the pool named, the last check 271 s)
+  const HELD = [{ id: 'a1', name: 'Token A' }, { id: 'a2', name: 'Token B' }];
+  const previewOf = (emptied) => () => ({ held: HELD, emptied, aboutMs: 271000 });
+  const turns = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+  const runStarted = async (R) => { for (let i = 0; i < 300 && R.st.runs.length < 1; i++) await new Promise((r) => setTimeout(r, 10)); return R.st.runs.length; };   // the door's own reads first, then its ONE start (a fact, a counted 3 s)
+  const finish = async (R) => { R.release(); for (let i = 0; i < 200 && !R.pushed.length; i++) await new Promise((r) => setTimeout(r, 10)); };
+  // (1) A POOL LEFT WITH NONE: the first press starts nothing and answers who, how long and which pool; the slot is free; the second
+  // press (confirmHold, the page's own dialog) starts the update
+  {
+    const R = routeOf(fresh(), CU, { holdsOn: () => true, holdPreview: previewOf([{ id: 'p1', name: 'Pool One' }]) });
+    const first = await R.call('POST', '/api/cli-update', { backend: 'codex' }, PAGE);
+    await turns();
+    const mid = await R.call('GET', '/api/cli-update', {}, PAGE);
+    const runsAfterFirst = R.st.runs.length, pushedAfterFirst = R.pushed.length;
+    const bearer = await R.call('POST', '/api/cli-update', { backend: 'codex', confirmHold: true }, { ...PAGE, authorization: 'Bearer vsst_' + 'x'.repeat(8) });
+    const second = await R.call('POST', '/api/cli-update', { backend: 'codex', confirmHold: true }, PAGE);
+    const ran = await runStarted(R); await finish(R);
+    ok(first.status === 200 && first.ok === false && first.code === 'would-empty-pool' && JSON.stringify(first.held) === JSON.stringify(HELD) && first.emptied.length === 1 && first.emptied[0].name === 'Pool One' && first.aboutMs === 271000
+        && runsAfterFirst === 0 && pushedAfterFirst === 0 && mid.running.length === 0,
+      'THE FIRST PRESS, a pool left with none: NOTHING started (no run, the slot free, nothing pushed) — answered «would-empty-pool» with the accounts held, the pool left with none and the last check\'s time', { first, runsAfterFirst, running: mid.running });
+    ok(bearer.status === 403 && bearer.code === 'not-the-page' && second.status === 200 && second.started === true && ran === 1,
+      'THE SECOND PRESS (confirmHold, from the person\'s page) goes ahead — ONE start; the same press with a bearer is refused (the press stays the person\'s own page only)', { second, ran, bearer: bearer.status });
+  }
+  // (2) EVERY OTHER CASE STARTS AT THE FIRST PRESS: a pool that keeps another account; a preview that cannot be read; a CLI whose
+  // update holds nothing (the default: only claude's is held)
+  const startsAtOnce = async (extra) => { const R = routeOf(fresh(), CU, extra); const a = await R.call('POST', '/api/cli-update', { backend: 'codex' }, PAGE); const ran = await runStarted(R); await finish(R); return { a, ran }; };
+  const kept = await startsAtOnce({ holdsOn: () => true, holdPreview: previewOf([]) });
+  const unread = await startsAtOnce({ holdsOn: () => true, holdPreview: () => { throw new Error('a stand-in that cannot read'); } });
+  const notHeld = await startsAtOnce({ holdPreview: previewOf([{ id: 'p1', name: 'Pool One' }]) });   // the default holdsOn: codex's update holds nothing
+  ok([kept, unread, notHeld].every((x) => x.a.started === true && x.ran === 1),
+    'every other case starts at the FIRST press, as before: a pool that keeps another account, a preview that cannot be read (never a refusal for good), a CLI whose update the check does not hold (the default holds claude\'s only)', { kept: kept.a, unread: unread.a, notHeld: notHeld.a });
+  const realHarness = require(path.join(REPO, 'src/harnesses')).get;
+  ok(/holdsOn = \(backend\) => \{ let h = null; try \{ h = harnessOf\(backend\); \} catch \{ h = null; \} return !!\(h && typeof h\.expirySweep === 'function'\); \}, holdPreview = \(\) => \(typeof global\.__vsUpdateHoldPreview === 'function' \? global\.__vsUpdateHoldPreview\(\) : null\)/.test(CU_SRC)
+      && typeof realHarness('claude')?.expirySweep === 'function',
+    'the door\'s defaults: the hold is the update of a harness that DECLARES the long-lived token (its expirySweep: claude\'s row declares it), read off its row, never its id; its preview the self-measure\'s own global');
+  // (3) RED: the door as it stands — the check taken out — starts at the first press with a pool left with none
+  {
+    const i0 = CU_SRC.indexOf("    // B-27e2 (主开发 r8274, the owner's word «A»)"), i1 = CU_SRC.indexOf('\n    }\n', CU_SRC.indexOf("return res.json({ ok: false, code: 'would-empty-pool'", i0));
+    if (i0 < 0 || i1 < 0) throw new Error('ANCHOR GONE: the door\'s hold check — move the RED with the product lines (B-0d3e)');
+    const REL = M.load('src/server/cli-update.js', anchored(CU_SRC, CU_SRC.slice(i0, i1 + '\n    }\n'.length), '', 'the door as it stands'), 'no-hold-check');
+    const R = routeOf(fresh(), REL, { holdsOn: () => true, holdPreview: previewOf([{ id: 'p1', name: 'Pool One' }]) });
+    const a = await R.call('POST', '/api/cli-update', { backend: 'codex' }, PAGE); const ran = await runStarted(R); await finish(R);
+    ok(a.started === true && ran === 1, 'RED: the door as it stands STARTS at the first press though a pool is left with no account — the incident of 2026-12-02 (every conversation waited about four and a half minutes)', a);
+  }
+  // (4) THE WORDS (compiled from the page): who, about how long, which pool — plain, no code word, no name of a sign-in kind; zh and ja
+  {
+    const ma = read('src/lib/manage-agents.js');
+    const s0 = ma.indexOf('\nexport function cliHoldWords('), s1 = ma.indexOf('\n}\n', s0 + 1);
+    const body = s0 >= 0 && s1 > s0 ? ma.slice(s0 + 1, s1 + 2).replace(/^export /, '') : '';
+    const tt = (x, v = {}) => String(x).replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
+    let W = null; try { W = new Function('t', `${body}\nreturn cliHoldWords;`)(tt); } catch { W = null; }
+    const one = W ? W({ held: HELD, emptied: [{ name: 'Pool One' }], aboutMs: 271000 }, { cli: 'Claude Code' }) : null;
+    const two = W ? W({ held: HELD, emptied: [{ name: 'P1' }, { name: 'P2' }], aboutMs: null }, { cli: 'Claude Code' }) : null;
+    const text = (w) => (w ? [w.title, ...w.message, ...w.items, w.tail, w.confirmText].join(' | ') : '');
+    ok(!!one && one.title === 'Update Claude Code now?' && one.message[0] === 'While the new version of Claude Code is checked, for about 5 minutes, these accounts take no new conversation and no conversation moved from another account:' && JSON.stringify(one.items) === '["Token A","Token B"]'
+        && one.tail === 'In the pool Pool One, conversations that would move to another account wait until then.' && one.confirmText === 'Update anyway'
+        && /for about five minutes,/.test(two.message[0]) && two.tail === 'In these pools, conversations that would move to another account wait until then: P1, P2.'
+        && ![text(one), text(two)].some((x) => /token|oat|long-lived|sign-in|would-empty|\{\w+\}/i.test(x.replace(/Token [AB]/g, ''))),
+      'the words (compiled from the page), ALL that waits (r8293 (b)): which accounts take no new conversation and no conversation moved from another account, for about how long (the last check, else about five minutes), and in which pool the conversations that would move to another account wait — no code word, no name of a sign-in kind', { one: text(one), two: text(two) });
+    const keys = [...body.matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+    const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+    const missing = keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
+    ok(keys.length === 8 && missing.length === 0, `every sentence of the hold's words has its zh and ja entry (${keys.length})`, missing);
+    const p0 = ma.indexOf("if (r && r.code === 'would-empty-pool') {"), press = p0 >= 0 ? ma.slice(p0, ma.indexOf('r = await press(true);', p0) + 22) : '';
+    ok(/await showConfirmDialog\(\{ title: w\.title, message: w\.message, items: w\.items, extra: tail, confirmText: w\.confirmText \}\)/.test(press) && /if \(!go\) \{ updBtn\.disabled = false; updBtn\.textContent = t\('Update'\); return; \}/.test(press) && !/\bconfirm\(|window\.confirm/.test(press)
+        && /const tail = document\.createElement\('p'\); tail\.className = 'dialog-hint'; tail\.textContent = w\.tail;/.test(press) && !/tail\.style\./.test(press),
+      'the page: the door\'s first answer opens the tree\'s OWN dialog (never a native one); its tail in the dialog\'s own hint style (no size of its own, r8293 (b)); its confirm is the second press (confirmHold); its cancel leaves the button as it was — nothing greyed, nothing refused for good');
+  }
+}
+
 console.log('— ⑥ THE PAGE AND THE WIRING');
 {
   const ma = read('src/lib/manage-agents.js');

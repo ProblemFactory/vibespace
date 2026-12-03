@@ -17464,4 +17464,12 @@ export default {
   "Not fetched by itself (it failed {n} times) — fetched when you open it": "未自动下载（已失败 {n} 次）——打开时再下载",
   "Not fetched by itself (it was tried {n} times) — fetched when you open it": "未自动下载（已尝试 {n} 次）——打开时再下载",   // B-5ab4 unit 2 (r7503 (3)): its tries counted a low disk's cut too   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
   "Not fetched by itself (the disk was low) — fetched when you open it": "未自动下载（磁盘空间不足）——打开时再下载",   // B-5ab4 unit 2 (r7334): a file the fetch by itself gave up on
+  "Update {cli} now?": "现在更新 {cli}？",   // B-27e2 (主开发 r8274): the Update press that would leave a pool with no account
+  "While the new version of {cli} is checked, for {about}, these accounts take no new conversation and no conversation moved from another account:": "检查新版本 {cli} 期间（{about}），这些账号不接新对话，也不接从其他账号转来的对话：",
+  "about five minutes": "约五分钟",
+  "about a minute": "约一分钟",
+  "about {n} minutes": "约 {n} 分钟",
+  "In the pool {pool}, conversations that would move to another account wait until then.": "在账号池 {pool} 中，要换到其他账号的对话会等到那时。",
+  "In these pools, conversations that would move to another account wait until then: {pools}.": "在这些账号池中，要换到其他账号的对话会等到那时：{pools}。",
+  "Update anyway": "仍然更新",
 };

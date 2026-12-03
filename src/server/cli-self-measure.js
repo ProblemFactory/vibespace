@@ -134,6 +134,11 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   const lifeStart = now();
   // law G4: the live answer every reader of an arm's `checking` facet asks (auto-resume liveCause) — this run, still checking, or null
   global.__vsCliCheckingNow = () => (run && !run.settled ? { cli: run.cli, startedAt: run.startedAt } : null);
+  // B-27e2 (主开发 r8274): what a press of claude's Update would hold while its new build is checked — the update door asks it BEFORE
+  // it starts anything (src/server/cli-update.js): the accounts' preview and the last measured check's time to its gate (the newest
+  // PASS on this hub's ledger; null where it holds none — the page then says «about five minutes»)
+  const lastCheckMs = () => { let best = null; for (const byV of Object.values(ledger.binaries || {})) for (const r of Object.values(byV || {})) if (r && r.state === 'pass' && Number(r.gateMs) > 0 && (!best || (Number(r.endedAt) || 0) > (Number(best.endedAt) || 0))) best = r; return best ? Number(best.gateMs) : null; };
+  global.__vsUpdateHoldPreview = () => { const a = accounts(); if (!a || typeof a.updateHoldPreview !== 'function') return null; const p = a.updateHoldPreview(); return p ? { ...p, aboutMs: lastCheckMs() } : null; };
   let ledger = { schema: 1, binaries: {}, ckpt: {} }, read = false, loading = null;   // ckpt: B-437e U1's checkpoint pairs, beside the sign-in rows
   let readFail = null, readFailSaid = false; // law A: {code, at} of the last failed read — said ONCE per spell, retried no faster than the tick
   let run = null;           // {cli, sha, path, child, startedAt, gateAt, timer, attended, root, err}

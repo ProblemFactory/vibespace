@@ -951,5 +951,41 @@ console.log('§ the heavy census, pinned in a FAST suite (主开发 r1393): a li
   ok(!judgeHeavy(unmoved).ok, `RED CONTROL: the heavy census left at ${listeners - 1} while the module holds ${listeners} listeners — the pin reds (as it would have at 0c2513b59)`);
 }
 
+// ── B-27e2 (主开发 r8274, the owner's word «A»): WHAT AN UPDATE WOULD HOLD, asked by the update door BEFORE it starts anything ──
+console.log('B-27e2: what an update of claude would hold — the accounts that stand on the token file, the pools then left with none, the last check\'s time');
+{
+  const dir = path.join(tmp, 'hold-preview'); const h = await mkHub(dir);   // on 2.1.321 (the fixture names it): «Login X» signed in, three on their token file
+  const P1 = h.am.createPool({ name: 'Token pool' }).id; h.am.updatePool(P1, { members: h.ids.slice() });   // a pool of ONLY token-file members
+  // the preview reads ONLY the kept facts (r8293 (a)): the folders' snapshots are read off the loop — awaited here as the hub's
+  // own roster has them; and in the preview's turn NO sign-in file is read (the synchronous reader counted)
+  const kept = async () => { h.am.updateHoldPreview(); await h.am.displaySettled(); };
+  await kept();
+  const realRead = h.am._readAuthFor; let reads = 0; h.am._readAuthFor = function (...a) { reads++; return realRead.apply(this, a); };
+  const pv = h.am.updateHoldPreview(); const readsPreview = reads;
+  h.am.poolRoster(P1); const readsRoster = reads - readsPreview;
+  h.am._readAuthFor = realRead;
+  ok(readsPreview === 0 && readsRoster > 0, `r8293 (a): the preview reads NO sign-in file in its turn (${readsPreview}) — the facts the roster holds in memory; CONTROL: the roster's own synchronous road reads them (${readsRoster})`);
+  const names = (xs) => xs.map((x) => x.name).sort().join(',');
+  ok(placed(h) === 3 && names(pv.held) === 'Token A,Token B,Token C' && names(pv.emptied) === 'Token pool',
+    'the preview: the three accounts placeable now on their token file are the ones an update holds; the pool of only those is left with NONE; the pool that keeps «Login X» (a sign-in of its own) is not named', pv);
+  h.am.updatePool(P1, { members: [h.ids[0]] });
+  h.am.noteCliVersion('2.1.399 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: 'sha-399', identity: 'i-399' }); await h.am.oatFileSettled(); await kept();
+  const pv2 = h.am.updateHoldPreview();
+  ok(placed(h) === 0 && pv2.held.length === 0 && pv2.emptied.length === 0, 'a pool whose token-file members are ALREADY held (an unmeasured build stands) is not «left with none» by the update: nothing it can place now is taken', pv2);
+  // the global the door reads: the accounts' answer and the NEWEST PASS's time to its gate on this hub's ledger (null with none)
+  h.am.noteCliVersion('2.1.321 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: 'sha-321', identity: 'i-321' }); await h.am.oatFileSettled(); await kept();
+  const was = global.__vsUpdateHoldPreview;
+  const o0 = ORCH.create({ accounts: () => h.am, dataDir: path.join(tmp, 'hold-ledger-none'), forkFn: () => new FakeChild(), log: () => { }, event: () => { } });
+  await o0.tick(); const g0 = global.__vsUpdateHoldPreview(); o0.stop();
+  const dl = path.join(tmp, 'hold-ledger'); fs.mkdirSync(dl, { recursive: true });
+  const t0 = Date.now();
+  fs.writeFileSync(path.join(dl, 'cli-self-measure.json'), JSON.stringify({ schema: 1, binaries: { '2.1.300': { 'sha-300': { cli: '2.1.300', sha256: 'sha-300', state: 'pass', gateMs: 250000, endedAt: t0 - 9e6 } }, '2.1.335': { 'sha-335': { cli: '2.1.335', sha256: 'sha-335', state: 'pass', gateMs: 271000, endedAt: t0 - 1e6 }, 'sha-x': { cli: '2.1.335', sha256: 'sha-x', state: 'fail', gateMs: 400000, endedAt: t0 } } }, ckpt: {} }));
+  const o1 = ORCH.create({ accounts: () => h.am, dataDir: dl, forkFn: () => new FakeChild(), log: () => { }, event: () => { } });
+  await o1.tick(); const g1 = global.__vsUpdateHoldPreview(); o1.stop();
+  global.__vsUpdateHoldPreview = was;
+  ok(!!g0 && g0.aboutMs === null && names(g0.emptied) === 'Token pool' && !!g1 && g1.aboutMs === 271000 && names(g1.held) === 'Token A,Token B,Token C',
+    'the self-measure\'s global (the door\'s one source): the accounts\' preview, and the last measured check\'s time — the NEWEST PASS on the ledger (271 s), never a FAIL; null with none (the page then says about five minutes)', { g0, g1 });
+}
+
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

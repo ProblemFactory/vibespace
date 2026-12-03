@@ -2974,6 +2974,26 @@ class AccountManager {
       return { id: mid, name: this.get(mid)?.name || mid, placeable: !why, ...(why ? { why } : {}) };
     });
   }
+  /** B-27e2 (主开发 r8274, the owner's word «A»; r8293 (a)): what an UPDATE of the hub's claude CLI would hold while the new build is
+   *  checked — law 2: nothing is placed under a build without a PASS, so every member that stands on the long-lived-token file
+   *  waits for the new build's own check. → { held: [{id, name}] the members placeable NOW (by the kept facts) whose sign-in is that
+   *  file, emptied: [{id, name}] the pools that have a member they can place now and would then have NONE }. ONLY the facts the
+   *  roster already holds in memory (the display road: poolMembersShown, each folder's kept snapshot — a stale one is read again
+   *  off the loop, never in this turn): no file is read in the press's turn. A member whose folder was not read yet makes no
+   *  claim (it is counted as staying). The update door asks it before anything starts (src/server/cli-update.js). */
+  updateHoldPreview() {
+    const held = new Map(), emptied = [];
+    const onFile = (id) => { const x = this.get(id); const d = x ? this._displayOf(x) : null; return !!(d && d.state === 'read' && d.auth && d.auth.loggedIn && d.auth.oatFile); };
+    for (const p of this._state.accounts) {
+      if (this._acctType(p) !== 'pooled') continue;   // every pool: only a harness whose sign-in can be the token file has a member that stands on it
+      const now = this.poolMembersShown(p.id);
+      if (!now.length) continue;
+      const hit = now.filter((m) => onFile(m.id));
+      for (const m of hit) if (!held.has(m.id)) held.set(m.id, { id: m.id, name: m.name });
+      if (hit.length === now.length) emptied.push({ id: p.id, name: p.name || p.id });
+    }
+    return { held: [...held.values()], emptied };
+  }
   /** The members some pool LISTS that the hub's CLI keeps out because it was never measured with their token file
    *  (R1's For-you item, oat-file-sync) → [{id, name}], each once. */
   cliUnmeasuredMembers() {
