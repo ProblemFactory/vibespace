@@ -46,7 +46,8 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNamesProgram, driverHome, anchored } from './scratch.mjs';
 import { coverScenes, coverMatrixPage } from './fixtures/cover-matrix.mjs'; // row B-8b15 (主开发 r8212 (b)): the generated cover matrix (after the scratch import: §113)
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, verdict as endVerdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
@@ -70,23 +71,71 @@ const ROOT = scratch('xpicture');
 try { fs.rmSync(ROOT, { recursive: true }); } catch { }
 fs.mkdirSync(ROOT, { recursive: true });
 const procs = new Set();
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// - the hub (its handle) and its own tree, read while it lives; the viewer Chromes by their handles with their own children;
+// - the hub keeper's records (its data/browser-profiles.json, tied by the socket folder under ROOT — its HOME and XDG root are
+//   under it): each conversation's driver daemon with its process group, the browser it recorded, and their children read while
+//   they live (the product's own stop leaves no crash handler — lane bl-vault's row one, 主开发 r8502 (a child read while the browser lives is the net));
+// - the desktop keeper's records (data/desktop-apps.json: xpra and its Xvfb, by their recorded pids and starts, with their
+//   trees — K4), the VNC keeper's (data/vnc.json, this run's display and port) and each conversation's session meta
+//   (data/session-meta: wrapper, child, the session keeper as the wrapper's parent while it lives — K7).
+// Held every second while the hub lives (a browser the legs or the keeper end between two commands is held while it lived), after
+// every CLI command of the legs and every session made, and at the end: read BEFORE the hub is ended (by its handle:
+// nothing it runs can start another after), read once more, ended by identity, then the shared narrowed end over ROOT; the
+// suite's own verdict line counts what still stands (r8222 (3)).
+let hubSrv = null, endDone = null, holdTick = null;
+const saidOnce = new Set();
+const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
+const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
+const holdHub = () => {
+  for (const p of procs) holdKid(p, p === hubSrv ? 'the hub' : 'the suite\'s own child');
+  if (!hubSrv) return;
+  const data = [path.join(INST, 'data')], say = (e) => console.error(`  keeper-record-ends: ${e && e.message}`);
+  try { holdBrowserRecords(held, ROOT, data); } catch (e) { say(e); }
+  try { holdDesktopRecords(held, ROOT, data); } catch (e) { say(e); }
+  try { holdVncRecord(held, ROOT, data, { display: VNC.VIBESPACE_VNC_DISPLAY, port: VNC.VIBESPACE_VNC_PORT }); } catch (e) { say(e); }
+  try { holdSessionMetas(held, ROOT, data); } catch (e) { say(e); }
+};
+function endAll() {
+  if (holdTick) clearInterval(holdTick);
+  try { holdHub(); } catch { /* best effort */ }
+  for (const p of [...procs].reverse()) { try { p.kill('SIGKILL'); } catch { } }   // the viewers and the hub by their handles, after their trees were read
+  try { holdHub(); } catch { /* best effort */ }   // what the hub recorded in its last moment, read once more
+  let ended = { signalled: [], hard: [] };
+  try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
+  return { ended, v: endVerdict(held) };
+}
 function cleanup() {
-  for (const p of [...procs].reverse()) { try { p.kill('SIGKILL'); } catch { } }
+  if (!endDone) endDone = endAll();
   const spin = (ms) => { const x = Date.now(); while (Date.now() - x < ms) { /* synchronous: this runs inside 'exit' */ } };
-  // everything rooted in ROOT (the server's dtach sessions, the driver's daemons, the keeper's Chrome, xpra and its Xvfb —
-  // HOME and the XDG root are under it — and whatever carries ROOT only in its environment): killed by EVIDENCE, never a name
-  const sweep = () => {
-    let hit = []; try { hit = endRootedProcesses(ROOT); } catch { }
-    hit.push(...endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/')), 'SIGKILL')); // by identity
-    return hit;
-  };
-  const t0 = Date.now(); let quiet = 0;
-  while (Date.now() - t0 < 6000 && quiet < 2) { const hit = sweep(); quiet = hit.length ? 0 : quiet + 1; spin(hit.length ? 150 : 100); }
-  for (let i = 0; i < 4 && fs.existsSync(ROOT); i++) { try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } spin(250); sweep(); }
+  for (let i = 0; i < 4 && fs.existsSync(ROOT); i++) { try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } spin(250); try { endRootedProcesses(ROOT); } catch { } }
 }
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+/** B-1279 (主开发 r8502): THE PRODUCT's OWN CLOSING ROAD, while the hub lives — the hub's stop for every browser its keeper names (each
+ *  profile and each conversation's own browser: its list, then POST …/profiles/<id>/stop — the keeper's stop, why «user»), each
+ *  bounded; what did not stop is said. The held end by identity after it is the net. `call(method, path)` → { status, json }. */
+const hubStopAll = async (call) => {
+  const bounded = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => ({ status: 0, json: null, err: String(e && e.message) })), new Promise((r) => setTimeout(() => r({ status: 0, json: null, late: true }), ms))]);
+  const L = await bounded(call('GET', '/api/browser/profiles'), 10000), j = L && L.json;
+  if (!j) { console.log(`  · the hub's list of its browsers did not answer (${L && L.late ? 'no answer in 10 s' : (L && (L.err || `HTTP ${L.status}`))}): nothing stopped through it`); return 0; }
+  const ids = [...new Set([...(j.profiles || []).map((p) => p && p.id), ...(j.ephemerals || []).map((e) => e && e.profileId)])].filter((x) => /^bp-[0-9a-f]{8}$/.test(String(x || '')));
+  for (const id of ids) { const r = await bounded(call('POST', `/api/browser/profiles/${id}/stop`), 30000); if (!r || r.status !== 200) console.log(`  · the hub's stop of ${id}: ${r && r.late ? 'no answer in 30 s' : (r && (r.err || `HTTP ${r.status}`))}`); }
+  console.log(`  · the hub's own stop asked for ${ids.length} browser(s)`);
+  return ids.length;
+};
 const done = async () => {
+  // B-1279 (主开发 r8502): the product's own closing road first, while the hub lives; then the held end
+  if (!endDone && hubSrv) { try { await hubStopAll(api); } catch (e) { console.log(`  · the hub's stop could not be asked: ${e && e.message}`); } }
+  // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
+  if (!endDone) {
+    endDone = endAll();
+    console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
+    // B-737b: a run that started no process names none — its verdict is then said, never counted (a skipped run vouches for nothing)
+    if (endDone.v.named > 0) ok(endDone.v.standing.length === 0, `THE END's OWN VERDICT (B-1279, 主开发 r8222): ${endDone.v.line}`, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`));
+    else console.log('the end: the run named no process, so its verdict is said and not counted');
+  }
   console.log(`\n(${Math.round((Date.now() - T0) / 1000)} s)`);
   console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`);
   cleanup(); await sleep(1500); cleanup();
@@ -252,7 +301,8 @@ const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${BIN}:${p
 Object.assign(env, { PATH: NP ? NP.env.PATH : `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
 let journal = '';
 const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
-procs.add(srv);
+procs.add(srv); hubSrv = srv;
+holdTick = setInterval(() => { try { holdHub(); } catch { /* the next tick reads again */ } }, 1000); holdTick.unref();   // B-1279: the hub's records, read while what they name lives
 srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
 const booted = await until(() => journal.includes('Ready.'), 60000, 100);
 if (!ok(verdictOf(booted), 'the scratch server booted (its own data/, HOME, XDG root; the real driver on its PATH; xpra on this machine)', journal.slice(-800))) await done();
@@ -269,7 +319,8 @@ async function createSession(sname) {
   const envFile = await until(() => { for (const f of fs.readdirSync(ENVS)) { if (envBefore.has(f) || !f.endsWith('.env')) continue; let t = ''; try { t = fs.readFileSync(path.join(ENVS, f), 'utf8'); } catch { continue; } if (/^AGENT_BROWSER_SESSION=/m.test(t) && /^VIBESPACE_SESSION_TOKEN=/m.test(t)) return f; } return null; }, 20000, 100);
   const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
   const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
-  const vb = (args, timeout = 120000, cli = path.join(INST, 'data/bin/vibespace-browser')) => new Promise((resolve) => execFile(process.execPath, [cli, ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ ok: !err, code: err ? err.code : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
+  const vb = (args, timeout = 120000, cli = path.join(INST, 'data/bin/vibespace-browser')) => new Promise((resolve) => execFile(process.execPath, [cli, ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => { holdHub(); resolve({ ok: !err, code: err ? err.code : 0, stdout: String(stdout || ''), stderr: String(stderr || '') }); }));   // B-1279: held after every command
+  holdHub();   // B-1279: the session's wrapper and keeper, held while they live
   return { sessionId: created.sessionId, vb };
 }
 // the VIEWER
@@ -601,6 +652,9 @@ console.log('— ⑥ one person, one seat: the desktop window on the browser dis
       let agw = await until(async () => { const ws = await viewWins(); return (ws || []).find((x) => !known.has(x.wid) && x.kind !== 'popup' && /bxw ag/.test(String(x.title || ''))) || null; }, 15000, 200);
       await sleep(1500); // moved over his, drawn, the bridge's re-read done (a new top-level that is not his)
       if (agw) agw = (await viewWins() || []).find((x) => x.wid === agw.wid) || agw;
+      // 主开发 r8605 (row 2385): the view's own list never named the agent's window within the bound ⇒ the scene did NOT FORM — said by
+      // name with the view's list and the X stack read at the bound; nothing is judged on a null
+      const viewAtBound = agw ? null : await viewWins(), stackAtBound = agw ? null : await xstack();
       const A = await agentPage(DIR, '/ag');
       const arm = `(() => { window.__downs = 0; addEventListener('mousedown', (e) => { if (e.isTrusted) window.__downs++; }, true); return 1; })()`;
       await H.ev(arm); if (A) await A.ev(arm);
@@ -613,12 +667,14 @@ console.log('— ⑥ one person, one seat: the desktop window on the browser dis
       const hisDowns = await H.ev('window.__downs'), agDowns = A ? await A.ev('window.__downs') : null;
       const ix = (st, wid) => (st && agw ? st.indexOf(wid) : -1);
       raise = { his: me2.wid, ag: agw && agw.wid, hisRect: [me2.x, me2.y, me2.w, me2.h], agRect: agw && [agw.x, agw.y, agw.w, agw.h], page, drawnAt: at0, before: before && agw ? { his: ix(before, me2.wid), ag: ix(before, agw.wid) } : null, after: after && agw ? { his: ix(after, me2.wid), ag: ix(after, agw.wid) } : null, hisDowns, agDowns, stackBefore: before && before.slice(0, 6).map((x) => '0x' + x.toString(16)), stackAfter: after && after.slice(0, 6).map((x) => '0x' + x.toString(16)) };
+      if (!agw) Object.assign(raise, { notFormed: true, viewAtBound, stackAtBound });
       if (A) A.close();
       if (tid) await acall('Target.closeTarget', { targetId: tid });
       if (aws) aws.close();
       await until(async () => !((await viewWins()) || []).some((x) => agw && x.wid === agw.wid), 8000, 200);
     }
     const r = raise, B = r.before, Af = r.after;
+    if (r.notFormed) ok(false, 'r5 MAJOR A — NOT FORMED: the view\'s own list named no agent window within the leg\'s bound (15 s), so no raise is judged; the view\'s list and the X stack at the bound follow', JSON.stringify({ view: r.viewAtBound, xStack: r.stackAtBound })); else
     ok(!!B && !!Af && B.ag >= 0 && B.his >= 0 && B.ag < B.his && Af.his >= 0 && Af.his < Af.ag && r.hisDowns === 1 && r.agDowns === 0 && String(r.drawnAt) === String(r.his), `r5 MAJOR A — A REAL RAISE, READ OFF X: an agent's window (${r.ag}) mapped over his resting pointer is ON TOP in X (xwininfo, topmost first: ${JSON.stringify(r.stackBefore)}) and drawn UNDER his (the pane's hit: ${r.drawnAt}); his press there with no move raises HIS in X first (after: ${JSON.stringify(r.stackAfter)}) and lands in HIS page (his mousedowns ${r.hisDowns}, the agent page's ${r.agDowns})`, JSON.stringify(r));
   }
   ok(pk0 === 'pending' && pkCdp === 'pending', `MEASURED (the RED control of the raw fallback): the page waits in navigator.credentials.get and five of CDP's own clicks never reach Chrome's dialog (${pk0} → ${pkCdp})`);
