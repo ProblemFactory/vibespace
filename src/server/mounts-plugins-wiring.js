@@ -488,6 +488,7 @@ try {
 // whichever road it answered on. A dialRoot that is not the hub's OWN shape — `$HOME/.vibespace/device@<host>`, the one the
 // upgrade has written since dial-out began — is never put into a shell line (an imported `$HOME/.vibespace/..` would name the
 // home folder itself), and the answer says it was skipped.
+const DT = require('./dial-teardown.js');   // B-a40d's second place (主开发 r8749): the removal's ONE text and its ONE reading
 const DIAL_ROOT_RE = /^\$HOME\/\.vibespace\/device@[A-Za-z0-9][A-Za-z0-9.-]*$/;   // = src/hosts.js dialRootOk (B-2ca0's law, met at the move onto 6ce6b8124): the folder the graduation writes
 const skippedRootOf = (h) => (h && h.dialRoot && !DIAL_ROOT_RE.test(String(h.dialRoot)) ? String(h.dialRoot).slice(0, 120) : null);
 const hubPinRm = (h) => 'rm -f ' + ['$HOME/.vibespace/agentd', ...(h && DIAL_ROOT_RE.test(String(h.dialRoot || '')) ? [String(h.dialRoot)] : [])].map((r) => `"${r}/state/hub.pub"`).join(' ');
@@ -631,6 +632,7 @@ async function graduateHostToDial(h, { serverUrl, viaRelay, by = 'system:graduat
   return { success: true, dialedIn: dialed, base, deviceId: pair.deviceId, note: dialed ? 'dial link live — data-plane ops now prefer it (ssh stays as rescue)' : 'installed — daemon not dialed in yet; check again shortly or see the machine row' };
 }
 
+hosts.agentConversationsOf = (hostId) => DT.agentConversationsOn(activeSessions, hostId);   // r8749: the row's agentConversations — the dialog says them before the press
 app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
   try {
     const h = hosts.get(req.params.id);
@@ -638,7 +640,7 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
     const sshRun = (script, timeout = 30000, input = null) => new Promise((resolve) => {
       const { execFile } = require('child_process');
       const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],
-        { env: hosts.sshEnv(), timeout, maxBuffer: 4 * 1024 * 1024 }, (err, so, se) => resolve({ ok: !err, out: String(so || ''), err: String(se || err?.message || '') }));
+        { env: hosts.sshEnv(), timeout, maxBuffer: 4 * 1024 * 1024 }, (err, so, se) => resolve({ ok: !err, out: String(so || ''), err: String(se || err?.message || ''), timedOut: !!(err && err.killed) }));   // r8749: a run the deadline cut is «not confirmed»
       if (input != null && child.stdin) { child.stdin.on('error', () => { }); child.stdin.end(input); }   // B-8475: a script on stdin (`bash -s`); ckpt61 cure 2: none after a start that failed at once (execFile answers it)
       });
     if (req.body?.remove) {
@@ -646,23 +648,29 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
       // best-effort remote teardown, ALWAYS clear the record (dead host must
       // not hold the graduation hostage — the machine-mounts unmount lesson)
       const root = h.dialRoot || '';
+      let teardown = null;   // B-a40d's second place (主开发 r8747 / r8749): what the ONE run did on the machine — the page's words read it
       if (root && require('../hosts.js').dialRootOk(root)) {   // B-2ca0 follow-up (its reads): EXACTLY the folder the graduation writes — never `rm -rf "$HOME//"` / `"$HOME/.."`
-        const key = require('path').basename(root).replace(/[^A-Za-z0-9.-]/g, '-').replace(/-+$/, '');
-        // B-8475: a container's boot-hook block of this key leaves FIRST, in the same one call — the installer's OWN functions
-        // (a whole begin…end pair only, written through the hook's real file) on `bash -s` stdin, whatever the login shell is;
-        // an installer that cannot be read here costs only the drop (the record is ALWAYS cleared)
-        let hookDrop = '';
-        try {
-          const inst = await fs.promises.readFile(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8'); // off the loop (the checkout may sit on a network mount)
-          const h0 = inst.indexOf("# >>> B-8475 THE IMAGE'S USER BOOT HOOK"), h1 = inst.indexOf('# <<< B-8475 <<<');
-          if (key && h0 >= 0 && h1 > h0) hookDrop = `${inst.slice(h0, h1)}\ndrop_hook_block ${key} || true\n`;
-        } catch { }
-        const teardown = (`systemctl --user disable --now "vibespace-device-${key}.service" 2>/dev/null; ` +
-          `launchctl bootout "gui/$(id -u)/cc.vibespace.device.${key}" 2>/dev/null; ` +
-          `pkill -f "${root}/" 2>/dev/null; sleep 1; rm -rf "${root}"; echo VS_REMOVED`);
-        // one call; a host whose non-login PATH has no bash (the run never says VS_REMOVED) gets the teardown alone, as before
-        const ran = hookDrop ? await sshRun('bash -s', 30000, hookDrop + teardown + '\n') : null;
-        if (!ran || !String(ran.out || '').includes('VS_REMOVED')) await sshRun(teardown, 30000);
+        // ONE TEXT, ONE SEND (src/server/dial-teardown.js): the folder's NAME rides as the script's word (`set -- '<name>'`), never spliced
+        // into a command; the script's first act is its own guard; then the installer's OWN blocks (the boot hook's drop, the kill law, the
+        // teardown) — the agent ended by its birth record, each conversation by its meta, each only while it is that process; the unit's key
+        // made ON THE MACHINE from the name. An installer that cannot be read here sends NOTHING (the removal is «not run»: the record is
+        // still cleared); a run with no end line, no answer or cut by the deadline is «not run» too — never a second text, never a pattern
+        let made = { error: 'script' };
+        try { made = DT.teardownScript(await fs.promises.readFile(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8'), require('path').basename(root)); } catch { }   // off the loop (the checkout may sit on a network mount)
+        const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;
+        teardown = DT.teardownVerdict(ran, { error: made.error });
+        if (teardown.outcome === 'not-run') console.warn(`[graduate-dial] ${h.name}: the removal did not run on the machine (${teardown.why}) — its record is cleared; its agent may still run there`);
+        // what was LEFT reaches the person: each by the tree's own sentence, through the notice door (the kept and not-run words on the page)
+        const PI = require('../proc-identity.js');
+        const say = (key, w) => { try { if (typeof serverNotice === 'function') serverNotice(key, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } };
+        if (teardown.agent === 'left-not-read') say(`dial-remove-agent:${h.id}`, PI.notReadWords('vibespace-device', h.name));
+        if (teardown.agent === 'left-no-birth') say(`dial-remove-agent:${h.id}`, PI.noBirthWords('vibespace-device', h.name));
+        if (teardown.agent === 'left-differs') say(`dial-remove-agent:${h.id}`, PI.differsWords('vibespace-device', h.name, teardown.pid));
+        for (const x of teardown.left || []) {
+          if (x.pid === teardown.pid) continue;   // the agent's own number: said above
+          if (x.why === 'not-read') say(`dial-remove-left:${h.id}:${x.pid}`, PI.notReadWords(`pid ${x.pid}`, h.name));
+          if (x.why === 'no-birth') say(`dial-remove-left:${h.id}:${x.pid}`, PI.noBirthWords(`pid ${x.pid}`, h.name));
+        }
       }
       const devId = h.deviceId;
       hosts.ungraduateDial(h.id);
@@ -671,7 +679,7 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
       // 主开发 04:33Z (2a): «removed» only once hosts.json carries it — the record's save is QUEUED (the store writer's, B-48a4): the reply
       // waits for it, as the graduation road does, and says not-on-disk when it did not land (a restart before then brings the pairing back)
       if (typeof hosts.persisted === 'function' && !(await hosts.persisted())) return res.status(503).json({ error: 'the dial pairing is removed here, but hosts.json is not on disk yet — the hub keeps trying; a restart before it lands brings the pairing back: remove it again if it comes back', code: 'not_durable' });
-      return res.json({ success: true, removed: true, ...(root && !DIAL_ROOT_RE.test(root) ? { teardown: 'skipped', skipped: root.slice(0, 120) } : {}) }); // a root of another shape: the record is cleared, its agent was NOT torn down — said
+      return res.json({ success: true, removed: true, ...(teardown ? { teardown } : {}), ...(root && !DIAL_ROOT_RE.test(root) ? { teardown: 'skipped', skipped: root.slice(0, 120) } : {}) }); // a root of another shape: the record is cleared, its agent was NOT torn down — said; r8749: else what the ONE run did (done / kept / refused / not-run)
     }
     // lane-pairing ①: the chosen address (the pairing dialog's list) — judged by the ONE verdict before anything runs
     let serverUrl = req.body?.base ?? req.body?.serverUrl;

@@ -278,9 +278,9 @@ console.log('§4 B-8475 the image\'s user boot hook: the installer registers the
   // THE HUB'S SSH UNPAIR: the installer's own functions up to their end marker on `bash -s` stdin, then drop_hook_block KEY
   const MPW = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok('the ssh unpair ships the installer\'s functions (its own markers) on `bash -s` stdin and calls drop_hook_block with the key; its sshRun writes that stdin; no sed range on the hook',
-    gateOf(MPW.includes(`inst.indexOf(${JSON.stringify(B0)}), h1 = inst.indexOf('${B1}')`)) && gateOf(MPW.includes("hookDrop = `${inst.slice(h0, h1)}\\ndrop_hook_block ${key} || true\\n`;"))
-    && gateOf(MPW.includes("const ran = hookDrop ? await sshRun('bash -s', 30000, hookDrop + teardown + '\\n') : null;\n        if (!ran || !String(ran.out || '').includes('VS_REMOVED')) await sshRun(teardown, 30000);"))
-    && gateOf(MPW.includes("const inst = await fs.promises.readFile(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8');"))
+    gateOf(require(path.join(REPO, 'src/server/dial-teardown.js')).MARKS.hook.join() === [B0, B1].join()) && gateOf(fs.readFileSync(path.join(REPO, 'scripts/vibespace-agentd-install.sh'), 'utf8').includes('  drop_hook_block "$key" 1>&2 || true'))
+    && gateOf(MPW.includes("const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;"))   // B-a40d (r8749): ONE text, ONE send — §6
+    && gateOf(MPW.includes("made = DT.teardownScript(await fs.promises.readFile(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8'), require('path').basename(root));"))
     && gateOf(MPW.includes('if (input != null && child.stdin) { child.stdin.on(\'error\', () => { }); child.stdin.end(input); }')) && !/sed -i[^\n]*vibespace-device/.test(MPW));   // ckpt61 cure 2: the stdin guarded (none after a start that failed at once)
   const un = spawnSync('bash', ['-s'], { input: `${SH.slice(i0, i1)}\ndrop_hook_block device-b || true\necho TEARDOWN-RAN\n`, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: H } });
   const afterUn = fs.readFileSync(HOOK, 'utf8');
@@ -486,6 +486,117 @@ launchctl() { :; }; systemctl() { :; }
       ok('r8036: a record naming a dead number is left — nothing sent, nothing said', L2.sent.length === 0 && L2.status === 0 && !/without its lock/.test(L2.out), L2);
     }
   }
+}
+console.log('§6 B-a40d THE HUB\'s TEARDOWN (主开发 r8747 / r8749): ONE text, ONE send; its own guard first; the agent by its birth record, each conversation by its meta');
+{
+  const { spawnSync } = require('node:child_process');
+  const DT = require(path.join(REPO, 'src/server/dial-teardown.js'));
+  const SH = fs.readFileSync(path.join(REPO, 'scripts/vibespace-agentd-install.sh'), 'utf8');
+  const WIRING = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-teardown-')); roots.push(T);
+  const P = 4194320, C = P + 1, X = P + 2, UID = String(process.getuid ? process.getuid() : '');   // made-up pids at 2^22 and above: no live process carries one
+  // THE STAND-INS (§5's): the process table is a folder ($TBL/<pid> = its start now; UNREAD; absent = gone); kill and sleep are recorded,
+  // never run; systemctl, launchctl and drop_hook_block RECORD the words they were given. Defined after the product's blocks, before its call
+  const STUBS = `vs_same_proc() { local cur; cur=$(cat "$TBL/$1" 2>/dev/null || true); vs_sp_cur=; case "$cur" in '') VS_SAME_WHY=gone; return 1;; UNREAD) VS_SAME_WHY=unknown; return 1;; esac; vs_sp_cur=$cur; if [ "$cur" = "$2" ]; then VS_SAME_WHY=same; return 0; fi; VS_SAME_WHY=pid-recycled; return 1; }
+kill() { echo "kill $*" >> "$TBL/.log"; if [ "$1" = -0 ]; then [ -s "$TBL/$2" ]; fi; }
+sleep() { local n; n=$(( $(cat "$TBL/.slept" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$TBL/.slept"; if declare -F onsleep >/dev/null; then onsleep "$n"; fi; return 0; }
+systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchctl $*" >> "$TBL/.sup"; }; drop_hook_block() { echo "drop $*" >> "$TBL/.sup"; }
+`;
+  const CALL = '\nvs_hub_teardown "$1"\n';
+  const product = (word = 'device@a.b-c', inst = SH) => DT.teardownScript(inst, word).script || '';
+  ok('the ONE text: its word as `set -- \'<name>\'`, the guard before any function, the installer\'s three blocks, the call last — an odd word or a missing block makes NO text',
+    product().startsWith(`set -- 'device@a.b-c'\n${DT.GUARD}\n# >>> B-8475`) && product().endsWith(CALL) && product().split(CALL).length === 2
+    && !!DT.teardownScript(SH, '').error && !!DT.teardownScript(SH, 'device@a/..').error && !!DT.teardownScript(SH, "device@a'x").error && DT.teardownScript(SH.replace("# <<< B-a40d <<<", ''), 'device@a').error === 'script');
+  const run = (tag, { word = 'device@a.b-c', text = null, table = {}, birth = null, lock = null, metas = [], onsleep = '', link = false, env = null } = {}) => {
+    const D = path.join(T, tag), TBL = path.join(D, 'tbl'), H = path.join(D, 'home'), V = path.join(H, '.vibespace');
+    fs.mkdirSync(TBL, { recursive: true });
+    for (const [pid, st] of Object.entries(table)) fs.writeFileSync(path.join(TBL, String(pid)), st);
+    for (const [d, f] of [['device@b', 'keep'], ['tools', 'keep']]) { fs.mkdirSync(path.join(V, d), { recursive: true }); fs.writeFileSync(path.join(V, d, f), d); }
+    const R = link ? path.join(D, 'elsewhere') : path.join(V, 'device@a.b-c');
+    if (word !== null) {
+      fs.mkdirSync(path.join(R, 'state', 'sessions'), { recursive: true });
+      if (link) fs.symlinkSync(R, path.join(V, 'device@a.b-c'));
+      if (birth) fs.writeFileSync(path.join(R, 'state', 'agentd.birth'), JSON.stringify(birth));
+      if (lock) fs.writeFileSync(path.join(R, 'state', 'agentd.lock'), String(lock));
+      fs.writeFileSync(path.join(R, 'state', 'dial.json'), '{}'); fs.writeFileSync(path.join(R, 'state', 'token'), 'x');
+      metas.forEach((m, i) => fs.writeFileSync(path.join(R, 'state', 'sessions', `s${i}.json`), JSON.stringify(m)));
+    }
+    const t = (text ?? product()).replace(CALL, `\n${STUBS}${onsleep}${CALL}`);
+    const r = spawnSync('bash', ['-s'], { input: t, encoding: 'utf8', env: env || { PATH: process.env.PATH, HOME: H, TBL } });
+    const lines = (f) => { try { return fs.readFileSync(path.join(TBL, f), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+    const there = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+    return { out: r.stdout, err: r.stderr, status: r.status, end: DT.parseTeardownEnd(r.stdout), sent: lines('.log').filter((l) => !/^kill -0 /.test(l)), sup: lines('.sup'),
+      root: there(path.join(V, 'device@a.b-c')), target: there(R), vib: there(V), sib: there(path.join(V, 'device@b', 'keep')) && there(path.join(V, 'tools', 'keep')),
+      dial: there(path.join(R, 'state', 'dial.json')), token: there(path.join(R, 'state', 'token')), endLines: (r.stdout.match(/^VS_TEARDOWN /gm) || []).length };
+  };
+  // (1) THE GUARD, the script's first act: no word, an empty word, an odd word, no home — refused, nothing signalled, nothing removed
+  const setLine = /^set -- '[^']*'\n/;
+  for (const [tag, t] of [['no word', product().replace(setLine, '')], ['an empty word', product().replace(setLine, "set -- ''\n")], ['«..»', product().replace(setLine, "set -- '..'\n")],
+    ['«device@a/..»', product().replace(setLine, "set -- 'device@a/..'\n")], ['a word without @', product().replace(setLine, "set -- 'device-a'\n")], ['two @', product().replace(setLine, "set -- 'device@a@b'\n")]]) {
+    const g = run(`guard-${tag.replace(/\W+/g, '')}`, { text: t, table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P });
+    ok(`(1) the guard refuses ${tag}: one end line «refused why=word»; nothing signalled, no supervisor asked, the folder, .vibespace and its siblings all stand`,
+      !!g.end && g.end.outcome === 'refused' && g.end.why === 'word' && g.endLines === 1 && g.sent.length === 0 && g.sup.length === 0 && g.root && g.vib && g.sib, g);
+  }
+  const gh = run('guard-home', { env: { PATH: process.env.PATH, HOME: '', TBL: path.join(T, 'guard-home', 'tbl') }, table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P });
+  ok('(1) the guard refuses a run with no HOME: «refused why=home», nothing signalled or removed', !!gh.end && gh.end.outcome === 'refused' && gh.end.why === 'home' && gh.sent.length === 0 && gh.root && gh.sib, gh);
+  const red = run('guard-red', { text: product().replace(`${DT.GUARD}\n`, '').replace(setLine, "set -- ''\n") });
+  ok('RED (the guard taken away, an empty word): the PARENT goes — .vibespace, every device folder and the tools with it', red.vib === false && red.sib === false, red);
+  // the agent ended by its OWN birth record, a conversation by its meta, one whose meta says it ended skipped; the unit's key made ON THE MACHINE
+  const ENDS = `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${P}" "$TBL/${C}"; fi; }\n`;
+  const d = run('done', { table: { [P]: 'l100', [C]: 'l200', [X]: 'l300' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: ENDS,
+    metas: [{ childPid: C, startTime: 'l200', cmd: ['claude'] }, { childPid: X, startTime: 'l300', exited: 0 }] });
+  ok('done: the agent (its birth record) and the live conversation (its meta) each get ONE SIGTERM, no hard signal after they end; the ended conversation is neither signalled nor said; ONE end line «done … ended=2 … folder=removed»; the folder goes, its siblings stand',
+    !!d.end && d.end.outcome === 'done' && d.end.agent === 'ended' && d.end.pid === P && d.end.ended === 2 && d.end.folder === 'removed' && d.endLines === 1
+    && d.sent.slice().sort().join('|') === [`kill -TERM ${P}`, `kill -TERM ${C}`].sort().join('|') && !d.sent.some((l) => l.includes(String(X))) && !d.root && d.sib, d);
+  ok(`(2) the supervisors and the hook block are asked by the UNIT's key made on the machine from the folder's name (device@a.b-c → device-a.b-c): ${d.sup.join(' · ')}`,
+    d.sup.includes('systemctl --user disable --now vibespace-device-device-a.b-c.service') && d.sup.includes(`launchctl bootout gui/${UID}/cc.vibespace.device.device-a.b-c`) && d.sup.includes('drop device-a.b-c'), d.sup);
+  const KEYLINE = `  key=$(printf '%s' "$1" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')`;
+  ok('CONTROL: the line the key\'s red is rebuilt from is in the installer\'s teardown block', SH.includes(KEYLINE));
+  const dk = run('done-key-red', { text: product('device@a.b-c', SH.replace(KEYLINE, '  key=$1')), table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: ENDS });
+  ok('RED (2) (the folder\'s name handed as the unit\'s key): the supervisors are asked for units that do not exist (vibespace-device-device@a.b-c…) — silently', dk.sup.some((l) => l.includes('vibespace-device-device@a.b-c.service')), dk.sup);
+  // the release's pattern never reached a named agent: its title is set before its lock (agentd.js), and the title is its whole command line
+  const AG = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
+  ok('RED (the release: «pkill -f "<root>/"»): the agent sets its title BEFORE it takes its lock, so a pattern over command lines misses the very agent a removal must end; the route sends no pattern now',
+    AG.indexOf("process.title = 'vibespace-device'") > 0 && AG.indexOf("process.title = 'vibespace-device'") < AG.indexOf("fs.openSync(LOCK, 'wx')") && !/pkill|killall/.test(WIRING.slice(WIRING.indexOf("if (req.body?.remove) {"), WIRING.indexOf("return res.json({ success: true, removed: true"))));
+  // KEPT: what was not read or still stands — the folder stays under it; only the dial record and the sign-in file go
+  const k1 = run('kept-not-read', { table: { [P]: 'l100', [C]: 'UNREAD' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${P}"; fi; }\n`, metas: [{ childPid: C, startTime: 'l200' }] });
+  ok('kept: a conversation whose start is not read is LEFT and said («left=C:not-read»), never signalled; the folder is KEPT, its dial record and sign-in file gone (it can no longer dial)',
+    !!k1.end && k1.end.outcome === 'kept' && k1.end.agent === 'ended' && k1.end.left.length === 1 && k1.end.left[0].pid === C && k1.end.left[0].why === 'not-read' && k1.end.folder === 'kept'
+    && k1.sent.join() === `kill -TERM ${P}` && k1.root && !k1.dial && !k1.token, k1);
+  const k2 = run('kept-no-birth', { table: { [P]: 'l100' }, lock: P });
+  ok('kept: an agent no birth record names, whose lock\'s number answers, is LEFT — its number SAID («agent=left-no-birth pid=P»), never signalled; the folder kept, dial record and sign-in file gone',
+    !!k2.end && k2.end.outcome === 'kept' && k2.end.agent === 'left-no-birth' && k2.end.pid === P && k2.sent.length === 0 && k2.root && !k2.dial && !k2.token, k2);
+  const k3 = run('kept-stands', { table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P });
+  ok('kept: an agent still there after the ONE shared wait and the hard signal is LEFT «stands»: SIGTERM, at most 50 waits, SIGKILL only to it, the folder kept',
+    !!k3.end && k3.end.outcome === 'kept' && k3.end.agent === 'left-stands' && k3.sent.join('|') === `kill -TERM ${P}|kill -KILL ${P}` && k3.root, k3);
+  // the removal's rules: a link alone as a link; a folder that is not there is said so
+  const ln = run('link', { link: true, table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: ENDS });
+  ok('a folder that is a LINK: the agent ended through it, then the link ALONE goes (its target stands), said «folder=link-removed»', !!ln.end && ln.end.outcome === 'done' && ln.end.folder === 'link-removed' && !ln.root && ln.target && ln.sib, ln);
+  const ab = run('absent', { word: null });
+  ok('a folder that is not there: «done … folder=absent», nothing signalled, the siblings stand', !!ab.end && ab.end.outcome === 'done' && ab.end.folder === 'absent' && ab.sent.length === 0 && ab.sib, ab);
+  // (1) ONE SEND at the route; (3) never gated on the link; (4) the reading
+  const RM = WIRING.slice(WIRING.indexOf("if (req.body?.remove) {"), WIRING.indexOf("return res.json({ success: true, removed: true"));
+  ok('(1) the route sends ONE text ONCE: `bash -s` with the script dial-teardown.js makes (an installer that cannot be read sends nothing); no second send of any other text; (3) the teardown runs with no test of the link',
+    RM.split('sshRun(').length === 2 && RM.includes("const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;") && RM.includes("teardown = DT.teardownVerdict(ran, { error: made.error });") && !/dialLive|dialOnline/.test(RM), RM.length);
+  ok('RED (1) (today\'s fallback back in): a second send of the bare text counts two', (RM + "\n        if (!ran) await sshRun(teardown, 30000);").split('sshRun(').length === 3);
+  const V = (o, x) => DT.teardownVerdict(o, x || {});
+  ok('(4) the reading: no text ⇒ «not-run, script»; no end line ⇒ «not-run, no-end»; the deadline ⇒ «not-run, time» (never removed); a refusal ⇒ refused; kept and done read field by field, «clean» only for a done with nothing left',
+    V(null, { error: 'script' }).outcome === 'not-run' && V(null, { error: 'script' }).why === 'script' && V({ ok: true, out: 'hello\n' }).why === 'no-end' && V({ ok: false, out: '', timedOut: true }).why === 'time'
+    && V({ ok: true, out: 'VS_TEARDOWN refused why=home\n' }).outcome === 'refused'
+    && V({ ok: true, out: `x\nVS_TEARDOWN kept agent=ended pid=${P} ended=1 nleft=1 left=${C}:not-read folder=kept\n` }).left[0].pid === C && V({ ok: true, out: `VS_TEARDOWN kept agent=ended pid=${P} ended=1 nleft=1 left=${C}:not-read folder=kept` }).clean === false
+    && V({ ok: true, out: 'VS_TEARDOWN done agent=ended pid=1 ended=1 nleft=0 left= folder=removed\n' }).clean === true);
+  ok('(4) a line not whole is no end line: an extra word, a nine-pid list, a number past seven digits — each «not-run, no-end»',
+    V({ ok: true, out: 'VS_TEARDOWN done agent=ended pid=1 ended=1 nleft=0 left= folder=removed x\n' }).why === 'no-end'
+    && V({ ok: true, out: `VS_TEARDOWN kept agent=ended pid=1 ended=0 nleft=9 left=${Array.from({ length: 9 }, (_, i) => `${i + 1}:stands`).join(',')} folder=kept\n` }).why === 'no-end'
+    && V({ ok: true, out: 'VS_TEARDOWN kept agent=ended pid=12345678 ended=0 nleft=0 left= folder=kept\n' }).why === 'no-end');
+  // (4) / (5) the words: before the press, and each end (done, kept, not run), in en with their zh and ja rows
+  const SM = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8'), ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+  const KEYS = ['Removing dial-out stops the {n} conversation(s) running on "{name}" through it.', 'The removal did not run on "{name}" — its agent may still run there.',
+    'Dial-out removed from "{name}", but its folder on that machine was kept: {n} process(es) VibeSpace started there may still run ({pids}) — end them on that machine.',
+    'Dial-out removed from "{name}", but its folder on that machine could not be removed — remove it there by hand.'];
+  ok('(4) / (5) the page says the conversations it stops BEFORE the press, and each end in its own words (not run, kept, a folder not removed; the success words only for a clean run), each with its zh and ja rows',
+    KEYS.every((k) => SM.includes(`tr(${JSON.stringify(k).replace(/\\"/g, '"').replace(/^"|"$/g, "'")}`) || SM.includes(`tr('${k}'`)) && KEYS.every((k) => ZH.includes(`  ${JSON.stringify(k)}: `) && JA.includes(`  ${JSON.stringify(k)}: `))
+    && SM.includes("else if (td && td.outcome === 'kept')") && SM.includes("const nConv = Number(h.agentConversations) || 0;"));
 }
 for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { } }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

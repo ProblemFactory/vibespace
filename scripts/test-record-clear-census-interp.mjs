@@ -472,6 +472,7 @@ const I_RECV = {
   // lane owner-press-attended: the refused hand-over's toast (PURE stash-summary handOverRefusalWords — the route's code + the
   // 429 body's account name, cap and next free slot, never a notice's words); the handback verdict's `reason` is a spend
   // reason CODE (browser-handback | browser-handback-idle), compared, never shown
+  'src/server/mounts-plugins-wiring.js|w': ['words', 'Remove dial-out\'s notice for a process the teardown LEFT (B-a40d, 主开发 r8749): the tree\'s own sentence (proc-identity notReadWords / noBirthWords / differsWords: a program name or «pid N» and the machine\'s name, fixed sentences) — the source of a notice, never a copy of a record\'s text'],
   'src/lib/stash-strip.js|w': ['words', 'a PURE outcome\'s sentence (handOverRefusalWords: a refusal code + an account name, a cap, a time)'],
   'src/server/browser-handback.js|verdict': ['words', 'a PURE verdict\'s spend-reason CODE (announceVerdict: which reason the ladder is asked under)'],
   'src/lib/browser-trace-view.js|e': ['browser profile', 'a profile label'], 'src/lib/browser-trace-view.js|f': ['browser profile', 'a profile / its file'], 'src/lib/browser-trace-view.js|o': ['browser profile', 'an orphan profile dir'],

@@ -38,6 +38,9 @@ export const ROWS = [
   [IN, 'if [ -n "$OLDPID" ] && kill -0 "$OLDPID" 2>/dev/null; then', 'probe', 'the take-over: this root\'s lock pid, alive? (its stop is end_seen\'s)', 'nothing'],
   [IN, 'if [ -n "$SP" ] && kill -0 "$SP" 2>/dev/null; then', 'probe', 'the retire: a retired sibling\'s lock pid, alive? (its stop is end_seen\'s)', 'nothing'],
   [IN, 'kill -0 "$P" 2>/dev/null || return 1', 'probe', 'daemon_up: the new agent\'s lock pid, alive? (reported only)', 'nothing'],
+  [IN, '[ "$lp" != "$bp" ] && kill -0 "$lp" 2>/dev/null; then', 'probe', 'the hub\'s teardown (B-a40d, r8749): the lock\'s number of an agent no record proves, alive? (LEFT and said, never signalled)', 'nothing'],
+  [IN, '-ge 20 ]; then kill -0 "$cp" 2>/dev/null && {', 'probe', 'the hub\'s teardown: a conversation past the run\'s own budget, alive? (left «time» and said, never signalled)', 'nothing'],
+  [IN, 'if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && {', 'probe', 'the hub\'s teardown: a conversation whose meta has no start, alive? (left «no-birth» and said, never signalled)', 'nothing'],
   [IN, 'stop it yourself and run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [IN, 'stop it yourself: kill $SP"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [IN, 'stop it yourself, then run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read again after the stop signal (r8037): nothing more sent', 'a pid the person names'],
@@ -118,7 +121,6 @@ export const ROWS = [
   ['src/server/exit-hook.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],
   ['src/server/hub-port.js', "process.kill(process.pid, 'SIGTERM')", 'self', 'process.pid', 'itself'],   // the separation, M1 lane B, B2b: a piped hub whose link died or was refused ends through its own shutdown — never its own listener
   ['src/store-exit-keeper.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],   // lane hub-loop-stalls commit 2 r4 (MUST 2): the writer's exit keeper ends its own process at the exit's bound
-  ['src/server/mounts-plugins-wiring.js', 'pkill -f "${root}/"', 'scan', 'root', 'whatever runs out of the plugin root being removed (its own install path)'],
   // lane stream-mic-road: a Mac's Core Audio daemon BY NAME — restarted as root inside the virtual microphone's install / removal
   // (the plug-in loads only into a fresh coreaudiod: the probe's measured restart), after the owner's administrator password
   ['src/mic-install.js', "const RESTART_COREAUDIO = 'launchctl kickstart -kp system/com.apple.audio.coreaudiod || killall coreaudiod';", 'scan', 'coreaudiod', 'the Mac\'s Core Audio daemon, by its name at that moment (launchd\'s kickstart first)'],

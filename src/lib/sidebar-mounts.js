@@ -2759,6 +2759,9 @@ export function installSidebarMounts(Sidebar) {
           re.onclick = () => { close(); this._showGraduateDialog({ ...h, graduated: false }); };
           body.appendChild(re);
         }
+        // B-a40d's second place (主开发 r8747 (5) / r8749): BEFORE the press — the conversations the machine's agent holds stop with it, said first
+        const nConv = Number(h.agentConversations) || 0;
+        if (nConv > 0) { const wn = document.createElement('div'); wn.className = 'tiny'; wn.dataset.door = 'dial-remove-stops'; wn.style.cssText = 'margin:0 0 8px;color:var(--warn-text)'; wn.textContent = tr('Removing dial-out stops the {n} conversation(s) running on "{name}" through it.', { n: nConv, name: h.name }); body.appendChild(wn); }
         const rm = document.createElement('button'); rm.className = h.dialLive ? 'btn-create danger' : 'btn-cancel danger'; rm.textContent = tr('Remove dial-out (keep the ssh machine)');
         rm.onclick = async () => {
           rm.disabled = true; rm.textContent = tr('Removing…');
@@ -2766,7 +2769,16 @@ export function installSidebarMounts(Sidebar) {
             if (r && r.code === 'not_durable') { showToast(tr('Dial-out is removed from "{name}", but the change is not saved yet — VibeSpace keeps trying; if the hub restarts first, the machine shows its dial-out again.', { name: h.name }), { type: 'warn', duration: 12000 }); close(); this._refresh?.(); return; }
             if (!r) throw new Error(tr('server unreachable'));
             if (r?.error) throw new Error(r.error);
-            showToast(tr('Dial-out removed — "{name}" is a plain ssh machine again', { name: h.name })); close(); this._refresh?.();
+            // r8749: what the ONE run did on the machine (the route's `teardown`) — the success words only for a clean run
+            const td = r.teardown;
+            if (td === 'skipped' || (td && (td.outcome === 'not-run' || td.outcome === 'refused'))) showToast(tr('The removal did not run on "{name}" — its agent may still run there.', { name: h.name }), { type: 'warn', duration: 15000 });
+            else if (td && td.outcome === 'kept') {   // the numbers to end by hand: what was left, the agent's own only when IT was left
+              const pids = [...(/^left-/.test(String(td.agent || '')) && td.pid ? [td.pid] : []), ...(td.left || []).map((x) => x.pid)].filter((x, i, a) => a.indexOf(x) === i);
+              showToast(tr('Dial-out removed from "{name}", but its folder on that machine was kept: {n} process(es) VibeSpace started there may still run ({pids}) — end them on that machine.', { name: h.name, n: Math.max(pids.length, Number(td.nleft) || 0, 1), pids: pids.slice(0, 8).join(', ') || '?' }), { type: 'warn', duration: 15000 });
+            }
+            else if (td && td.outcome === 'done' && !td.clean) showToast(tr('Dial-out removed from "{name}", but its folder on that machine could not be removed — remove it there by hand.', { name: h.name }), { type: 'warn', duration: 15000 });
+            else showToast(tr('Dial-out removed — "{name}" is a plain ssh machine again', { name: h.name }));
+            close(); this._refresh?.();
           } catch (e) { rm.disabled = false; rm.textContent = tr('Remove dial-out (keep the ssh machine)'); showToast(e.message, { type: 'error' }); }
         };
         body.appendChild(rm);

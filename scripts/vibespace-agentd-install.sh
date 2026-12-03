@@ -595,6 +595,82 @@ stop_sibling_agent() { # $1 = a retired sibling's folder under ~/.vibespace → 
   fi
 }
 # <<< r8020 <<<
+# >>> B-a40d THE HUB'S TEARDOWN >>>
+# THE HUB's TEARDOWN OF A DIAL-OUT (row B-a40d's second place; 主开发 r8037 / r8747 / r8749; lane bl-windows). The hub sends ONE text, on
+# `bash -s`, ONCE (src/server/dial-teardown.js teardownScript): its first line `set -- '<the folder's name>'`, then its own GUARD (the word
+# has the folder name's shape and nothing else, HOME is set: else it refuses — nothing signalled, nothing removed), then this file's B-8475
+# and r8020 blocks and this one (functions only), then `vs_hub_teardown "$1"`. It ends, each only while it is still that process
+# (vs_same_proc, read again at every signal): the agent by its OWN birth record, each conversation it holds by its own meta (one whose
+# meta says it ended is skipped: neither judged nor said). Never by a pattern. ONE shared wait: SIGTERM to all, at most 5 s for all,
+# then SIGKILL to each still standing; nothing new is started past 20 s of its own budget. What no record proves, or what was not read,
+# differs or still stands, is LEFT and SAID; then the folder is KEPT (a live writer's folder is never removed under it) and only its dial
+# record and sign-in file go, so that it can no longer dial. Else the folder goes: never with a trailing slash or a glob; a link alone, as
+# a link; on its own file system where this machine's rm can be told so (--one-file-system); its presence is READ after and said. ONE end
+# line, the last: VS_TEARDOWN <done|kept> agent=<…> pid=<n|-> ended=<n> nleft=<n> left=<pid:why,… at most 8> folder=<…>
+vs_hub_teardown() { # $1 = the folder's name, guarded before this file's blocks → ONE end line
+  local root="$HOME/.vibespace/$1" key t0=$SECONDS terms="" rest="" left="" nleft=0 ended=0 agent=none apid=- b bp bs bb lp f cp cs id p w onefs="" kept="" fs
+  key=$(printf '%s' "$1" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')   # the installer's own rule (KEY, below): the unit's, the label's and the hook block's key
+  systemctl --user disable --now "vibespace-device-$key.service" >/dev/null 2>&1 || true
+  launchctl bootout "gui/$(id -u)/cc.vibespace.device.$key" >/dev/null 2>&1 || true
+  drop_hook_block "$key" 1>&2 || true
+  if [ ! -e "$root" ] && [ ! -L "$root" ]; then echo "VS_TEARDOWN done agent=none pid=- ended=0 nleft=0 left= folder=absent"; return 0; fi
+  # the agent, by its OWN birth record (pid, start, boot — written by the agent itself since 2.369.430)
+  b=; [ -r "$root/state/agentd.birth" ] && b=$(cat "$root/state/agentd.birth" 2>/dev/null)
+  bp=$(printf '%s' "$b" | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p' | head -1)
+  bs=$(printf '%s' "$b" | sed -n 's/.*"start":"\([^"]*\)".*/\1/p' | head -1)
+  bb=$(printf '%s' "$b" | sed -n 's/.*"boot":"\([^"]*\)".*/\1/p' | head -1)
+  lp=; [ -r "$root/state/agentd.lock" ] && lp=$(tr -cd '0-9' < "$root/state/agentd.lock" 2>/dev/null | cut -c1-7)
+  if [ -n "$bp" ] && [ -n "$bs" ]; then
+    if vs_same_proc "$bp" "$bs" "$bb"; then terms="$terms $bp=$bs"; agent=judged; apid=$bp
+    elif [ "$VS_SAME_WHY" = unknown ]; then agent=left-not-read; apid=$bp
+    else agent=gone; fi
+  fi
+  # no record names a live agent, yet its lock's number answers: an agent this run cannot prove — LEFT, its number SAID, never signalled
+  if { [ "$agent" = none ] || [ "$agent" = gone ]; } && [ -n "$lp" ] && [ "$lp" != "$bp" ] && kill -0 "$lp" 2>/dev/null; then
+    if [ -n "$bp" ]; then agent=left-differs; else agent=left-no-birth; fi; apid=$lp
+  fi
+  # each conversation the agent holds, by its own meta (childPid, startTime); one whose meta says it ended is skipped (writer-sweep's rule)
+  for f in "$root"/state/sessions/*.json; do
+    [ -e "$f" ] || continue
+    grep -q '"exited"' "$f" 2>/dev/null && continue
+    cp=$(sed -n 's/.*"childPid":\([0-9][0-9]*\).*/\1/p' "$f" | head -1); [ -n "$cp" ] || continue
+    cs=$(sed -n 's/.*"startTime":"\([^"]*\)".*/\1/p' "$f" | head -1)
+    if [ $((SECONDS - t0)) -ge 20 ]; then kill -0 "$cp" 2>/dev/null && { nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$cp:time"; }; continue; fi
+    if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && { nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$cp:no-birth"; }; continue; fi
+    if vs_same_proc "$cp" "$cs" ""; then terms="$terms $cp=$cs"
+    elif [ "$VS_SAME_WHY" = unknown ]; then nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$cp:not-read"; fi
+  done
+  # ONE shared wait: SIGTERM to every judged process, at most 5 s for all, then SIGKILL to each still standing — each only while it is that process
+  for id in $terms; do signal_seen "${id%%=*}" "${id#*=}" TERM || true; done
+  w=0; rest=$terms
+  while [ -n "$rest" ] && [ $w -lt 50 ] && [ $((SECONDS - t0)) -lt 20 ]; do
+    sleep 0.1; w=$((w+1)); p=; for id in $rest; do vs_same_proc "${id%%=*}" "${id#*=}" "" && p="$p $id"; done; rest=$p
+  done
+  for id in $rest; do signal_seen "${id%%=*}" "${id#*=}" KILL || true; done
+  [ -n "$rest" ] && sleep 1
+  for id in $terms; do
+    p=${id%%=*}
+    if vs_same_proc "$p" "${id#*=}" ""; then nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$p:stands"; [ "$p" = "$apid" ] && agent=left-stands
+    elif [ "$VS_SAME_WHY" = unknown ]; then nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$p:not-read"; [ "$p" = "$apid" ] && agent=left-not-read
+    else ended=$((ended+1)); [ "$p" = "$apid" ] && agent=ended; fi
+  done
+  left=${left#,}
+  case "$agent" in left-*) kept=1;; esac
+  [ "$nleft" -gt 0 ] && kept=1
+  if [ -n "$kept" ]; then
+    rm -f -- "$root/state/dial.json" "$root/state/token" 2>/dev/null || true   # it can no longer dial; the folder stays under whatever still runs
+    echo "VS_TEARDOWN kept agent=$agent pid=$apid ended=$ended nleft=$nleft left=$left folder=kept"; return 0
+  fi
+  # the removal: no trailing slash, no glob; a link alone as a link; on its own file system where this rm can be told so
+  if [ -L "$root" ]; then rm -f -- "$root" 2>/dev/null; fs=link-removed
+  else
+    if rm --help 2>&1 | grep -q -e '--one-file-system'; then onefs=--one-file-system; fi
+    rm -rf $onefs -- "$root" 2>/dev/null; fs=removed
+  fi
+  if [ -e "$root" ] || [ -L "$root" ]; then fs=still-there; fi   # its presence is READ, never an unconditional word
+  echo "VS_TEARDOWN done agent=$agent pid=$apid ended=$ended nleft=0 left= folder=$fs"
+}
+# <<< B-a40d <<<
 
 # TAKE OVER from a daemon already running for THIS root (re-pair / identity
 # rotation): an OLD daemon keeps its old in-memory identity and holds the
