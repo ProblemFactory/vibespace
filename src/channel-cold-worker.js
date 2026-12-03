@@ -109,6 +109,8 @@ const OPS = {
     for (const x of m.reads) { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); }
     return { lines: out };
   },
+  /** C3: a BATCH's lines (a listing page, a feed's births) — the keyed read's work, in the walks' line (a person's read goes ahead) */
+  async batch(m) { return OPS.rows(m); },
   /** the names blocks: every row whose names entry holds the query (lower-cased) — each segment proven whole first */
   async scan(m) {
     const hits = [], torn = [], q = String(m.query || '').toLowerCase();

@@ -41,6 +41,8 @@ const DEADLINE_MS = 30000;           // a reader STEP's bound (r8142 (2)): a key
                                      // never the wait in the reader's queue; past it 503, the thread ended through its handle, made again at the next need
 const BOOT_MS = 30000;               // r8359 (2): a reader thread's own start — not a step: its calls' bounds start when it says it is up
 const KEYED = new Set(['manifest', 'rows', 'forget']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
+const READS_MAX = 4;                 // B-f37d C3 (主开发 r8393 (h)): an account's keyed cold reads in flight at once — the rest wait in memory
+const SLICE = 5000;                  // C3 (r8393 must 1): hot prints set again a slice — then a turn (m4: a slice under 7 ms on the quiet machine)
 const OWED_MERGE_MAX = 4;            // r8142 (4): landed segments waiting for their merge (each up to 2 048 rows on the heap, in the tail) — past it a landing waits by name
 // the widest segment the format can build (an upper bound): a manifest naming a larger one has another shape — nothing is allocated for it
 const SEG_BYTES_MAX = F.HEAD_BYTES + 8 + F.MAX_ROWS * (24 + F.MAX_ENTRY + 1 + F.MAX_LINE + 1);
@@ -82,6 +84,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   const accts = new Map();
   let started = false, stopped = false, worker = null, seq = 1;
   const calls = new Map();
+  const turn = () => new Promise((z) => setImmediate(z));
 
   // ── THE READER: one thread, made at the first need after start(); ended through its own handle (never a pid) ──
   function ensureWorker() {
@@ -139,7 +142,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     let A = accts.get(acct);
     if (!A) {
       A = { acct, folder: folderOf(acct), gen: null, tail: [], hot: new Set(), sinceMerge: null, verdict: null, listingOwed: false, manifest: null, want: null, onDisk: false,
-        owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0, pending: 0 };
+        owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0, pending: 0,
+        reading: 0, waiters: [], promoting: new Set(), bornOverCold: 0 };
       accts.set(acct, A);
     }
     return A;
@@ -181,7 +185,9 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     // r8142 (7) / r8359 (1): AN ANSWER JUDGED WHILE THE OWNER WAS NOT KNOWN is read again once a need names the owner — whatever stands on
     // disk (a manifest naming its owner was HELD «not known», and that answer was kept until a restart); never while a landing, a merge
     // or an owed manifest write of the account is pending (the next need after it reads again)
-    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.pending && !A.merging && !A.owed) {
+    // C3 (主开发 r8393 must 2): and on ANOTHER owner or ANOTHER link than the one judged — the binding is judged again
+    const other = owner != null && (A.owner === null || String(owner) !== A.owner || (Number(linkedAt) || 0) !== A.linkedAt);
+    if (A.ready && A.readyDone && other && !A.pending && !A.merging && !A.owed) {
       A.ready = null; A.readyDone = false; A.verdict = null; A.gen = null; A.manifest = null; A.want = null; A.onDisk = false; A.tail = []; A.owedMerge = []; A.full = false; A.listingOwed = false;
     }
     if (A.ready) return A.ready;
@@ -235,7 +241,9 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         if (A.gone) throw goneErr();
         A.gen = b.gen;
       } finally { A.building = 0; }   // the build's reservation released only once its generation counts (the round's should: no window counted nowhere)
-      for (const pr of A.hot) X.shadow(A.gen, pr);   // the first generation: every hot print it holds, shadowed
+      // the first generation: every hot print the store holds, shadowed — IN SLICES (C3, r8393 must 1: a retried ready with a full set)
+      let k = 0;
+      for (const pr of [...A.hot]) { X.shadow(A.gen, pr); if (++k % SLICE === 0) { await turn(); if (A.gone) throw goneErr(); } }
       A.readyDone = true;
       return answerOf(A);
     })();
@@ -246,13 +254,31 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
 
   /** a HOT key (the hot index holds it): its print shadows every cold copy — F written here, by this thread alone; kept for the
    *  account's life (there is no unshadow, law (e)) → how many LIVE ords it shadowed now */
-  function shadow(acct, convId) {
+  function shadow(acct, convId, { pass = false } = {}) {
     const A = stateOf(acct);
     if (A.gone) return 0;
     const pr = F.printOf(acct, String(convId));
     A.hot.add(pr);
     if (A.sinceMerge) A.sinceMerge.add(pr);
-    return A.gen ? X.shadow(A.gen, pr) : 0;
+    const n = A.gen ? X.shadow(A.gen, pr) : 0;
+    // C3 (r8393 must 1): a birth over a LIVE cold copy by any road but a promote (a missed door, an older release's line) — counted, said once
+    if (n > 0 && !pass && !A.promoting.has(pr)) { A.bornOverCold++; sayOnce(`born-over:${acct}`, '[channels] a conversation was born over a copy in its account\'s cold archive by a road that did not read it (counted as bornOverCold)'); }
+    return n;
+  }
+  /** C3: does the store hold this account's state (one Map lookup; never MAKES a state — the net asks it for every birth) */
+  const holds = (acct) => { const A = accts.get(acct); return !!(A && !A.gone); };
+  /** C3: a promote of this key is in flight (its birth passes the net as a promote's, not «born over cold») */
+  function promoting(acct, convId, on) { const A = accts.get(acct); if (!A) return; const pr = F.printOf(acct, String(convId)); if (on) A.promoting.add(pr); else A.promoting.delete(pr); }
+  /** C3: a key's cold copy from MEMORY alone (no read, no await) → {any: a copy of its print stands (shadowed or not, the tail
+   *  included), live: one neither shadowed nor dead} | null while this account's archive is not read (no state or no arrays) */
+  function probe(acct, convId) {
+    const A = accts.get(acct);
+    if (!A || A.gone || !A.gen || !A.readyDone) return null;
+    const pr = F.printOf(acct, String(convId));
+    let any = false, live = false;
+    for (const t of A.tail) if (t.print === pr) { any = true; if (!A.hot.has(pr)) live = true; }
+    for (const o of X.lookup(A.gen, pr)) { any = true; if (!(A.gen.F[o] & (X.SHADOWED | X.DEAD))) live = true; }
+    return { any, live };
   }
 
   // ── THE LANDING ──
@@ -375,18 +401,44 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     return A;
   }
   const lineOf = (text) => { try { return JSON.parse(text); } catch { return null; } };
-  /** a key → its cold row (the eight facts), or null: the tail first, then the arrays; a shadowed copy is the hot index's */
-  async function lookup(acct, convId) {
+  /** C3 (r8393 (h)): at most READS_MAX keyed reads of one account in flight; the rest wait in memory (the caller's deadline bounds them) */
+  async function slot(A) { while (A.reading >= READS_MAX) await new Promise((z) => A.waiters.push(z)); A.reading++; }
+  function unslot(A) { A.reading--; const z = A.waiters.shift(); if (z) z(); }
+  /** a key → its cold row (the eight facts), or null: the tail first, then the arrays; a shadowed copy is the hot index's.
+   *  C3 (r8393 must 2): a caller that PROVED the key not hot (`notHot`) reads the key's ords whatever the shadow bit says — a stale
+   *  shadow or a print shared with a hot key never hides a thread on disk — and the id read proves it (the highest segment wins) */
+  async function lookup(acct, convId, { notHot = false } = {}) {
     const A = await readyOf(acct), id = String(convId);
     if (!A.gen) return null;
     const pr = F.printOf(acct, id);
-    for (let i = A.tail.length - 1; i >= 0; i--) if (A.tail[i].print === pr && A.tail[i].line.id === id && !A.hot.has(pr)) return F.coldRow(A.tail[i].line, { linkedAt: A.linkedAt });
-    const gen = A.gen, ords = X.lookup(gen, pr).filter((o) => !(gen.F[o] & X.SHADOWED));
+    for (let i = A.tail.length - 1; i >= 0; i--) if (A.tail[i].print === pr && A.tail[i].line.id === id && (notHot || !A.hot.has(pr))) return F.coldRow(A.tail[i].line, { linkedAt: A.linkedAt });
+    const gen = A.gen, ords = X.lookup(gen, pr).filter((o) => (notHot ? true : !(gen.F[o] & X.SHADOWED)));
     if (!ords.length) return null;
-    const r = await call('rows', { dir: A.folder, reads: ords.map((o) => X.lineAt(gen, o)) });
+    await slot(A);
+    let r;
+    try { r = await call('rows', { dir: A.folder, reads: ords.map((o) => X.lineAt(gen, o)) }); } finally { unslot(A); }
     if (A.gone || r.forgotten) throw goneErr();
-    for (const text of r.lines) { const l = lineOf(text); if (l && l.id === id) return F.coldRow(l, { linkedAt: A.linkedAt }); }
-    return null;
+    let row = null;
+    for (const text of r.lines) { const l = lineOf(text); if (l && l.id === id) row = F.coldRow(l, { linkedAt: A.linkedAt }); }   // the last read = the highest segment
+    return row;
+  }
+  /** C3 (r8393 (h)): a BATCH of keys (a listing page, a feed's births) → Map(id → cold row) in ONE reader call, in the walks' line (a
+   *  person's keyed read is never behind it); only keys the caller proved not hot; a key with no copy is absent from the map */
+  async function lookupMany(acct, ids) {
+    const A = await readyOf(acct), out = new Map();
+    if (!A.gen) return out;
+    const want = new Map(), reads = [];
+    for (const raw of ids) {
+      const id = String(raw), pr = F.printOf(acct, id);
+      for (const t of A.tail) if (t.print === pr && t.line.id === id) out.set(id, F.coldRow(t.line, { linkedAt: A.linkedAt }));
+      if (out.has(id)) continue;
+      for (const o of X.lookup(A.gen, pr)) { want.set(reads.length, id); reads.push(X.lineAt(A.gen, o)); }
+    }
+    if (!reads.length) return out;
+    const r = await call('batch', { dir: A.folder, reads });
+    if (A.gone || r.forgotten) throw goneErr();
+    r.lines.forEach((text, k) => { const l = lineOf(text), id = want.get(k); if (l && l.id === id) out.set(id, F.coldRow(l, { linkedAt: A.linkedAt })); });
+    return out;
   }
   /** a page by lastAt after a cursor ({lastAt, key} | null): the arrays' live candidates, read in ONE batch, each proven by its print */
   async function page(acct, before = null, n = 50) {
@@ -416,14 +468,28 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   // ── THE PURGE's HEAD (channel-store.js purgeOne, before its first removal) ──
   /** the account's arrays, tail and landing dropped; its landings refused; every cold file the writer holds forgotten; then the
    *  reader's own forget AWAITED (its queue drained, no descriptor open) → {forgotten, open} */
+  const dropMemory = (A) => { A.gone = true; A.gen = null; A.tail = []; A.owedMerge = []; A.sinceMerge = null; A.hot = new Set(); A.want = null; for (const z of A.waiters.splice(0)) z(); };
   function forgetAccount(acct) {
     const A = accts.get(acct), folder = A ? A.folder : folderOf(acct);
     accts.delete(acct);
-    if (A) { A.gone = true; A.gen = null; A.tail = []; A.owedMerge = []; A.sinceMerge = null; A.hot = new Set(); A.want = null; }
+    if (A) dropMemory(A);
     try { const Wr = W(); for (const x of Wr.stats()) if (String((x && x.file) || '').startsWith(folder + path.sep)) Wr.forget(x.file); } catch { }
     if (!worker) return Promise.resolve({ forgotten: true, open: 0 });
     return call('forget', { dir: folder }).then((r) => ({ forgotten: true, open: r.open, closeFailed: r.closeFailed || 0 }), (e) => ({ forgotten: false, code: e.code }));
   }
+
+  /** C3 (主开发 r8393 must 2): AN ACCOUNT's REMOVAL (every kind) reaches the store's MEMORY — its arrays, hot set, tail, owed merges and
+   *  kept ready answer dropped, the reader drained for its folder; NOTHING on disk and NO writer forget (a keeping kind's manifest may
+   *  be in flight: the purge's forgetAccount stays the purge's). A later ready of the same id judges the binding afresh. */
+  function forgetMemory(acct) {
+    const A = accts.get(acct), folder = A ? A.folder : folderOf(acct);
+    accts.delete(acct);
+    if (A) dropMemory(A);
+    if (!worker) return Promise.resolve({ forgotten: true, open: 0, memory: true });   // the memory only: nothing of the disk was asked
+    return call('forget', { dir: folder }).then((r) => ({ forgotten: true, open: r.open, memory: true }), (e) => ({ forgotten: false, code: e.code }));
+  }
+  /** C3: the births over a live cold copy by a road that did not read it, this process (THE NET's count) */
+  const bornOverCold = (acct) => { const A = accts.get(acct); return A ? A.bornOverCold : 0; };
 
   function start() { if (!stopped) started = true; return api; }
   /** the reader ended through its own handle (a hub's stop: never a wait on the thread) */
@@ -444,7 +510,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
 
-  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, forgetAccount, verdictOf, cacheCensus, stats, genOf };
+  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, forgetAccount, verdictOf, cacheCensus, stats, genOf,
+    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold };   // + C3's (the promote doors)
   return api;
 }
 

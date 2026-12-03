@@ -551,7 +551,7 @@ try {
         const s = storeAt(leg, {}, mod).start(); const v1 = await s.ready(ACCT); const v2 = await s.ready(ACCT, KNOWN);
         return { v1, v2, c: s.counts(ACCT) };
       };
-      const OLD = anchored(STORE_SRC, '    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.pending && !A.merging && !A.owed) {\n', '    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.onDisk) {\n', 'the re-read only with nothing on disk');
+      const OLD = anchored(STORE_SRC, '    if (A.ready && A.readyDone && other && !A.pending && !A.merging && !A.owed) {\n', '    if (A.ready && A.readyDone && A.owner === null && owner != null && !A.onDisk) {\n', 'the re-read only with nothing on disk');
       const [g, r] = await Promise.all([again('v'), again('v-red', storeCopy(OLD, 'owner-kept'))]);
       ok(g.v1.verdict && g.v1.verdict.kind === 'held' && g.v2.verdict === null && g.c && g.c.live === 3,
         `a ready before the owner is known: HELD («${g.v1.verdict && g.v1.verdict.why}»); the owner named, the archive is read again and counted (${g.c && g.c.live})`);

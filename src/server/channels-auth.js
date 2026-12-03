@@ -1242,6 +1242,9 @@ function create(engineCtx) {
       if (ix.accountAssignments) delete ix.accountAssignments[rec.id];
       if (ix.patternAssignments) for (const [id, pa] of Object.entries(ix.patternAssignments)) if (pa && pa.adapterId === rec.id) delete ix.patternAssignments[id];
     }, { durable: true });
+    // B-f37d C3 (主开发 r8393 must 2): THE REMOVAL REACHES THE COLD STORE's MEMORY, every kind — its arrays, hot set, tail and kept
+    // answer dropped, the reader drained; nothing on disk (a keeping kind keeps its archive) and no writer forget
+    try { if (engineCtx.coldDoors) await engineCtx.coldDoors.removed(rec.id); } catch { }
     // B-f37d A3: «A PURGE LEAVES NO BYTE» — a purging account's rows leave index.json ITSELF here, LANDED before its mark and its
     // record go, where the removal's own whole write landed before: the purge alone asks that whole write (`fold()`: index.json
     // written now without the rows, the journal folded into it). A crash after the journal line and before this landing leaves

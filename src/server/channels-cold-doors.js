@@ -1,0 +1,300 @@
+'use strict';
+// B-f37d C3 (lane hub-loop-stalls, 主开发 r8138 / r8393 / r8399): THE PROMOTE DOORS — every road where a conversation's NAME arrives
+// from outside and the row it needs may be a COLD thread of the account's archive (src/channel-cold-store.js, C1b).
+// DARK: an account HAS an archive only when its RECORD says so (rec.archive.next above zero — the walk's own record write, C2) AND the
+// store is started (C2). Otherwise every door here answers in the same turn as the release does: no await, no read, one lookup.
+// THE PROMOTE (memo F5; D1 «no tombstone»): ONE journaled birth of the release's row — entry() plus the cold line's facts, readAt the
+// LIVE record's linkedAt, no listedAt, app only when true, tracked deleted (admitListed's own fill) — inside ONE index update that writes
+// NOTHING when the key is already hot. The cold copy is never written.
+// THE SHADOW IS DERIVED (must 1): after EACH good ready of an account this module walks the account's hot keys in slices of 5 000 (the
+// unlisted ones too) and tells the store; the net (src/channel-store.js entry()) tells it of every later birth in the birth's own turn.
+// THE GATE IS A FACT OF THE KEY (D2): a key whose promote is in flight stays in `inflight` until store.index.landed(key). Every door asks
+// that table FIRST, so a second request during the first one's durable wait waits too. ONE rule for every route that needs a row.
+// AN ARCHIVE NOT READ (must 4, 主开发 r8399): PENDING holds — named() answers «cannot say» (true) for a key that is not hot, a background
+// pass waits a bounded time. FAILED runs hot-only AS TODAY — a key that is not hot is fresh and born by the net, counted «born while the
+// archive was not read» and said once on the card; the pass after the next good ready hides any cold copy under such a row.
+// «Skipped, stays cold» is the rule only where the archive IS read and one line of it could not be.
+// A REFUSAL IS NAMED (the code table): never «No such conversation» for a thread on disk.
+const crypto = require('crypto');
+
+const SLICE = 5000;          // hot keys told to the store a turn (m4: a slice under 7 ms on the quiet machine)
+const PERSON_MS = 20000;     // a person's door: its own deadline, under the store's (ready 30 s, a read 30 s) and the journal's 60 s
+const AGENT_READ_MS = 10000; // an agent's reading verb: under the CLI's own 15 s
+const AGENT_WRITE_MS = 25000;
+const PASS_WAIT_MS = 10000;  // a background pass waits this long for a PENDING ready, then holds (never for a failed one)
+const RETRY_MS = 60000;      // a FAILED ready is asked again by a background pass no sooner than this (a person's door asks at each need)
+
+/** THE CODE TABLE: every refusal a door can meet → its status and the words a person reads (never «No such conversation») */
+const WORDS = Object.freeze({
+  'cold-not-ready': [503, 'The older mail of this account is still being read — try again in a moment'],
+  'archive-not-ready': [503, 'The older mail of this account is still being read — try again in a moment'],
+  'archive-unreadable': [503, 'The older mail of this account cannot be read now'],
+  'cold-reader-ended': [503, 'The older mail of this account cannot be read now — try again'],
+  'archive-over-ceiling': [507, 'Too much older mail is held in memory now: this account\'s older mail is not read'],
+  'cold-gone': [410, 'This account is being removed'],
+  'held': [503, 'This account\'s older mail is held'],
+  'adoptable': [503, 'This account\'s older mail waits until older mail is switched on for it'],
+  'lost': [503, 'Part of this account\'s older mail could not be found'],
+  'torn': [503, 'Part of this account\'s older mail could not be read'],
+  'listing-owed': [503, 'This account\'s older mail is being listed again'],
+  'not-durable': [503, 'This older thread could not be opened now; nothing was sent or changed'],
+  'cold-pending': [503, 'This older thread is still being opened; nothing was sent or changed'],
+});
+const refusal = (code, extra = {}) => { const w = WORDS[code] || WORDS['archive-unreadable']; return { ok: false, status: w[0], code: WORDS[code] ? code : 'archive-unreadable', error: extra.why ? `${w[1]} (${extra.why})` : w[1], retryAfterSec: w[0] === 503 ? 5 : null }; };
+
+/** the archive's OWNER: 16 hex of sha1 over the record's mailbox identity (its keys sorted), or null when the record holds none */
+function ownerOf(rec) {
+  const id = rec && rec.identity;
+  if (!id || typeof id !== 'object') return null;
+  const parts = Object.keys(id).sort().filter((k) => id[k] != null && String(id[k]) !== '').map((k) => `${k}=${String(id[k])}`);
+  return parts.length ? crypto.createHash('sha1').update(parts.join('\n')).digest('hex').slice(0, 16) : null;
+}
+/** does the RECORD say an archive exists (its check: next above zero) — read from memory; a record with none is the release's */
+const archiveOf = (rec) => { const a = rec && rec.archive; return !!(a && typeof a === 'object' && Number.isSafeInteger(a.next) && a.next > 0); };
+const AGENT_BEARER = /^Bearer\s+(vsst_|jbt_)/i;
+
+function create(ctx) {
+  const { store, adapterRecords, log = console, notify } = ctx;
+  const cold = store && store.cold;
+  const inflight = new Map();   // key → its promote's promise; left only once store.index.landed(key)
+  const acc = new Map();        // account id → { state: 'pending'|'ready'|'failed', p, owner, linkedAt, verdict, code, at, passed, bornWhileNotRead }
+  const said = new Set();
+  const warn = (line) => { try { (log.warn || log.log || console.warn).call(log, line); } catch { } };
+  const sayOnce = (k, line) => { if (said.has(k)) return; said.add(k); warn(line); };
+  const turn = () => new Promise((z) => setImmediate(z));
+  const started = () => { if (!cold) return false; const s = cold.stats(); return !!(s.started && !s.stopped); };
+  const recOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
+  /** an archive stands behind this account's doors: the RECORD says so and the store is started (never the store's state alone) */
+  const has = (rec) => !!rec && archiveOf(rec) && started();
+  const keyOf = (acct, id) => `${acct}/${id}`;
+
+  // ── THE READY OF AN ACCOUNT, and its shadow pass ──
+  async function shadowPass(acct) {
+    const keys = store.index.keysOf(acct), live = store.index.live();
+    for (let i = 0; i < keys.length; i += SLICE) {
+      for (const k of keys.slice(i, i + SLICE)) { const en = live[k]; if (en && en.adapterId === acct) cold.shadow(acct, String(en.id), { pass: true }); }
+      if (i + SLICE < keys.length) await turn();
+    }
+  }
+  /** kick the account's ready with the RECORD's three facts (never bare), then its shadow pass — a promise that NEVER rejects */
+  function coldReady(rec, { retry = false } = {}) {
+    const owner = ownerOf(rec), linkedAt = Number(rec.linkedAt) || 0;
+    let a = acc.get(rec.id);
+    const same = a && a.owner === owner && a.linkedAt === linkedAt;
+    if (a && same && (a.state === 'pending' || a.state === 'ready')) return a.p;
+    if (a && same && a.state === 'failed' && !retry && Date.now() - a.at < RETRY_MS) return a.p;
+    const prev = a;
+    a = { state: 'pending', p: null, owner, linkedAt, verdict: null, code: null, at: Date.now(), passed: false, bornWhileNotRead: prev ? prev.bornWhileNotRead : 0 };
+    acc.set(rec.id, a);
+    const mine = a;
+    a.p = (async () => {
+      try {
+        if (typeof ctx.ensureLinked === 'function') await ctx.ensureLinked(rec);
+        const v = await cold.ready(rec.id, { check: { next: rec.archive.next }, owner, linkedAt: Number(rec.linkedAt) || 0 });
+        await shadowPass(rec.id);
+        if (acc.get(rec.id) !== mine) return { state: 'gone' };
+        mine.verdict = v && v.verdict ? v.verdict : null; mine.passed = true; mine.state = 'ready';
+        return { state: 'ready', verdict: mine.verdict };
+      } catch (e) {
+        if (acc.get(rec.id) !== mine) return { state: 'gone' };
+        mine.state = 'failed'; mine.code = (e && e.code) || 'archive-unreadable'; mine.at = Date.now();
+        sayOnce(`failed:${rec.id}:${mine.code}`, `[channels] ${rec.id}: its older mail could not be read (${mine.code}) — the account runs as before it had an archive until it can (C3)`);
+        return { state: 'failed', code: mine.code };
+      }
+    })();
+    return a.p;
+  }
+  const bounded = (p, ms, onLate) => { let t = null; const late = new Promise((z) => { t = setTimeout(() => z(onLate), ms); if (t.unref) t.unref(); }); return Promise.race([p, late]).finally(() => clearTimeout(t)); };
+  const stateOf = (rec) => { const a = acc.get(rec.id); return a && a.owner === ownerOf(rec) && a.linkedAt === (Number(rec.linkedAt) || 0) ? a.state : null; };
+
+  // ── THE PROMOTE ──
+  /** INSIDE an index update: the release's birth with the cold line's facts — nothing when the key is already hot → was it born */
+  function fill(rec, id, row) {
+    const key = keyOf(rec.id, id);
+    if (store.index.has(key)) return false;
+    if (!recOf(rec.id)) return false;   // the straddle: the account was removed while the line was read
+    cold.promoting(rec.id, id, true);
+    let en;
+    try { en = store.index.entry(rec.id, id); } finally { cold.promoting(rec.id, id, false); }
+    en.vendorId = row.vendorId; en.kind = row.kind; en.title = row.title; en.participants = row.participants; en.named = true;
+    if (row.app === true) en.app = true; else if (en.app) delete en.app;
+    if (row.lastAt && (!en.lastAt || row.lastAt > en.lastAt)) en.lastAt = row.lastAt;
+    en.readAt = Number(rec.linkedAt) || 0;   // (c): the LIVE record's, never the store's
+    if (en.unlistedAt) delete en.unlistedAt;
+    if ('tracked' in en) delete en.tracked;
+    return true;
+  }
+  /** a key proved not hot → its cold row read and born, DURABLE → {ok} | a refusal; joined by key; the key leaves `inflight` once landed */
+  function promote(rec, id) {
+    const key = keyOf(rec.id, id);
+    const had = inflight.get(key);
+    if (had) return had;
+    const p = (async () => {
+      const row = await cold.lookup(rec.id, id, { notHot: true });
+      if (!row) return { ok: false, code: 'not-cold' };
+      if (typeof ctx.ensureLinked === 'function') await ctx.ensureLinked(rec);
+      let born = false;
+      await store.index.update(() => { born = fill(rec, id, row); });
+      if (!(await store.index.durable())) return refusal('not-durable');
+      if (born) notify([key], { full: false });   // (e): the open pages are told, once, by the key
+      return { ok: true, born };
+    })().catch((e) => (e && e.code === 'not-cold' ? { ok: false, code: 'not-cold' } : refusal(e && e.code ? String(e.code) : 'archive-unreadable')));
+    inflight.set(key, p);
+    p.then(() => { if (store.index.landed(key) || !store.index.has(key)) inflight.delete(key); });
+    return p;
+  }
+  /** the door's FIRST question: a promote of this key in flight → its answer once its line is on disk */
+  async function inFlight(key) {
+    const p = inflight.get(key);
+    if (!p) return null;
+    const r = await p;
+    if (store.index.landed(key)) { inflight.delete(key); return { ok: true }; }
+    if (r && r.ok === false && r.code !== 'not-cold') return r;
+    if (!store.index.has(key)) { inflight.delete(key); return null; }
+    return (await store.index.durable()) && store.index.landed(key) ? (inflight.delete(key), { ok: true }) : refusal('not-durable');
+  }
+  /** a key that is not hot, behind a door that needs its row → {ok} (born durable, or unknown: the handler answers as today) | refusal */
+  async function gate(rec, id) {
+    const key = keyOf(rec.id, id);
+    const f = await inFlight(key);
+    if (f) return f;
+    if (store.index.has(key)) return { ok: true };
+    const st = await coldReady(rec, { retry: true });
+    if (st.state === 'failed') return refusal(st.code);
+    if (st.state !== 'ready') return refusal('cold-pending');
+    const r = await promote(rec, id);
+    if (r.ok) return { ok: true };
+    if (r.code !== 'not-cold') return r;
+    // UNKNOWN: no cold copy — a standing verdict of the store is said by name; with none it is today's unknown (the handler's 404)
+    const v = cold.verdictOf(rec.id);
+    if (v && v.verdict) return refusal(v.verdict.kind, { why: v.verdict.why });
+    if (v && v.torn && v.torn.length) return refusal('torn');
+    if (v && v.listingOwed) return refusal('listing-owed');
+    return { ok: true, unknown: true };
+  }
+
+  // ── THE PERSON's DOOR (must 3: 27 routes carry it; touches and around need no row) ──
+  /** express middleware, a plain function: every road ends with next() or its own answer; it catches everything */
+  function needsRow(req, res, next) {
+    let key = null;
+    try {
+      const adapterId = req.params && req.params.adapterId, convId = req.params && req.params.convId;
+      if (!adapterId || !convId) return next();
+      const auth = String((req.headers && req.headers.authorization) || '');
+      if (AGENT_BEARER.test(auth)) return next();   // a bearer: its handler answers as today (the route's own wrapper passes a press bearer first)
+      key = keyOf(adapterId, convId);
+      if (!inflight.has(key) && store.index.has(key)) return next();   // hot, nothing in flight: the same turn
+      const rec = recOf(adapterId);
+      if (!inflight.has(key) && !has(rec)) return next();               // no archive: the release's road
+      bounded(gate(rec || { id: adapterId }, String(convId)), PERSON_MS, refusal('cold-pending')).then((r) => {
+        if (res.headersSent) return;
+        if (r && r.ok) return next();
+        if (r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
+        res.status(r.status || 503).json({ error: r.error, code: r.code });
+      }, () => { if (!res.headersSent) res.status(503).json(refusal('archive-unreadable')); });
+    } catch (e) { next(); }
+  }
+
+  // ── THE AGENTS' RESOLVER (f): reach first, no wait and no read for an agent the account cannot reach ──
+  /** before an agent verb's engine call on (adapterId, convId) → {ok} | {ok:false, status, code, error} (the uniform not-found: code
+   *  'not_found', as the release's convFor road answers) */
+  async function forAgent(actx, adapterId, convId, { write = false } = {}) {
+    try {
+      const key = keyOf(adapterId, convId);
+      if (!inflight.has(key) && store.index.has(key)) return { ok: true };
+      const rec = recOf(adapterId);
+      if (!inflight.has(key) && !has(rec)) return { ok: true };
+      // what needs no line: no account reach, no rule on the account, no grant by this key → the uniform not-found AT ONCE
+      if (typeof ctx.coldMayReach === 'function' && !ctx.coldMayReach(actx, rec, key)) return { ok: true, unknown: true };
+      const budget = write ? AGENT_WRITE_MS : AGENT_READ_MS;
+      return await bounded((async () => {
+        const f = await inFlight(key);
+        if (f) return f;
+        if (store.index.has(key)) return { ok: true };
+        const st = await coldReady(rec, { retry: true });
+        if (st.state === 'failed') return refusal(st.code);
+        if (st.state !== 'ready') return refusal('cold-pending');
+        const row = await cold.lookup(rec.id, String(convId), { notHot: true });
+        if (!row) return { ok: true, unknown: true };   // the engine's own uniform not-found follows
+        // reach judged on the COLD LINE (account grain, rule grain over its title and participants, the grants asked by key)
+        if (typeof ctx.coldReachOf === 'function' && !ctx.coldReachOf(actx, rec, key, String(convId), row)) return { ok: true, unknown: true };
+        const r = await promote(rec, String(convId));
+        return r.ok ? { ok: true } : (r.code === 'not-cold' ? { ok: true, unknown: true } : r);
+      })(), budget, refusal('cold-pending'));
+    } catch (e) { return refusal('archive-unreadable'); }
+  }
+
+  // ── THE BACKGROUND ROADS (must 4) ──
+  /** is it named (a): the hot row answers by its own mark (the engine asks it first); here only a key with NO hot row — PENDING:
+   *  «cannot say» (true: the id stays in the adapter's changed set); FAILED or no archive: false (as today); READ: a live cold copy */
+  function namedCold(rec, id) {
+    if (!has(rec)) return false;
+    const st = stateOf(rec);
+    if (st === null) { coldReady(rec); return true; }   // kicked now: pending
+    if (st === 'pending') return true;
+    if (st === 'failed') return false;
+    const pr = cold.probe(rec.id, String(id));
+    return !!(pr && pr.live);
+  }
+  /** a background pass's view of the account: 'none' (no archive), 'failed' (hot-only), 'pending' (hold), 'ready' */
+  async function passState(rec) {
+    if (!has(rec)) return 'none';
+    const st = await bounded(coldReady(rec), PASS_WAIT_MS, { state: 'pending' });
+    return st.state === 'gone' ? 'none' : st.state;
+  }
+  /** listed or feed-born conversations not hot → {rows: Map(id → cold row) to be born first, skipped: Set (a live cold copy whose line
+   *  could not be read: stays cold, never born bare), notRead: the account's archive not read (hot-only: counted, said)} */
+  async function coldSplit(rec, convs) {
+    const out = { rows: new Map(), skipped: new Set(), state: 'none' };
+    const ids = convs.map((c) => String(c.id)).filter((id) => !store.index.has(keyOf(rec.id, id)));
+    if (!ids.length) return out;
+    out.state = await passState(rec);
+    if (out.state === 'failed') { noteNotRead(rec, ids.length); return out; }
+    if (out.state !== 'ready') return out;
+    const live = ids.filter((id) => { const pr = cold.probe(rec.id, id); return !!(pr && pr.live); });
+    if (!live.length) return out;
+    let rows = new Map();
+    try { rows = await cold.lookupMany(rec.id, live); } catch { rows = new Map(); }
+    for (const id of live) { if (rows.has(id)) out.rows.set(id, rows.get(id)); else out.skipped.add(id); }
+    return out;
+  }
+  function noteNotRead(rec, n) {
+    const a = acc.get(rec.id); if (a) a.bornWhileNotRead += n;
+    sayOnce(`notread:${rec.id}`, `[channels] ${rec.id}: conversations were born while its older mail could not be read — each is one row once the archive reads again (C3)`);
+  }
+  /** the changed ids with no hot row → {promoted: ids born durable (due now), held: ids left in the adapter's set (neither due nor dropped)} */
+  async function changedCold(rec, ids) {
+    const out = { promoted: [], held: [] };
+    const cand = ids.map(String).filter((id) => !store.index.has(keyOf(rec.id, id)));
+    if (!cand.length || !has(rec)) return out;
+    const st = await passState(rec);
+    if (st === 'pending') { out.held.push(...cand); return out; }
+    if (st !== 'ready') return out;   // failed: as today (a changed id with no row is not due)
+    const live = cand.filter((id) => { const pr = cold.probe(rec.id, id); return !!(pr && pr.live); });
+    if (!live.length) return out;
+    let rows = new Map();
+    try { rows = await cold.lookupMany(rec.id, live); } catch { rows = new Map(); }
+    const born = [];
+    await store.index.update(() => { for (const id of live) if (rows.has(id) && fill(rec, id, rows.get(id))) born.push(id); });
+    if (born.length && !(await store.index.durable())) { out.held.push(...live); return out; }   // roads 5-6: on disk before due
+    for (const id of live) (rows.has(id) || store.index.has(keyOf(rec.id, id)) ? out.promoted : out.held).push(id);
+    if (born.length) notify(born.map((id) => keyOf(rec.id, id)), { full: false });
+    return out;
+  }
+
+  // ── THE REMOVAL (must 2) ──
+  /** an account removed (every kind): the store's memory of it and this module's state dropped — nothing on disk */
+  function removed(acctId) {
+    acc.delete(acctId);
+    for (const k of [...inflight.keys()]) if (k.startsWith(`${acctId}/`)) inflight.delete(k);
+    if (cold && typeof cold.forgetMemory === 'function') return cold.forgetMemory(acctId);
+    return Promise.resolve({ forgotten: true });
+  }
+  /** the index family read after being held: every account read again by the pass (its hot keys told once more) */
+  async function reshadow() { for (const [id, a] of acc) if (a.state === 'ready') { try { await shadowPass(id); } catch { } } }
+
+  const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, passed: a.passed })) });
+  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, removed, reshadow, stats: coldStats } };
+}
+
+module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

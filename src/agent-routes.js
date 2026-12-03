@@ -2258,6 +2258,17 @@ app.post('/api/agent/channels/connect', (req, res) => {
   if (r && r.ok) touchChannel(id, [{ op: 'connect', adapterId: r.kind, kind: r.kind, account: r.label, icon: r.glyph }]);   // §26: the row IS the Connect card
   chanAnswer(res, r);
 });
+// B-f37d C3 (主开发 r8393 (f)): THE AGENTS' COLD RESOLVER — directly before an engine call on a conversation key: a cold thread the
+// agent may reach is born first (durable, joined by key); an agent the account cannot reach meets the uniform not-found at once (no
+// wait, no read); a refusal is named (503 with Retry-After), never a bare failure
+async function coldGate(eng, s, id, key, res, { write = false } = {}) {
+  if (!eng || !eng.coldDoors || typeof eng.coldDoors.forAgent !== 'function' || !key) return true;
+  const r = await eng.coldDoors.forAgent(channelPrincipal(s, id), key.adapterId, key.convId, { write });
+  if (r && r.ok) return true;
+  if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
+  res.status((r && r.status) || 503).json({ error: (r && r.error) || 'the older mail of this account cannot be read now', code: (r && r.code) || 'archive-unreadable' });
+  return false;
+}
 app.get('/api/agent/channels/read', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -2267,6 +2278,7 @@ app.get('/api/agent/channels/read', async (req, res) => {
   const [s, id] = hit;
   const key = splitConvKey(req.query.conv);
   if (!key) return res.status(400).json({ error: 'conv is required (<adapter>/<conversation id>, as vibespace-channels list prints it)', code: 'bad-request' });
+  if (!(await coldGate(eng, s, id, key, res))) return;
   const since = req.query.since !== undefined && req.query.since !== '' ? Number(req.query.since) : null;
   // design 010: `around=<msg>` = the vendor's history around a found message (two requests, the agents' share) — printed,
   // never stored; reach is asked before and after the await by the engine
@@ -2316,6 +2328,7 @@ app.get('/api/agent/channels/attachment', async (req, res) => {
   const msg = typeof req.query.msg === 'string' ? req.query.msg.slice(0, 512) : '';
   const att = typeof req.query.id === 'string' ? req.query.id.slice(0, 512) : '';
   if (!key || !msg || !att) return res.status(400).json({ error: 'conv, msg and id are required (vibespace-channels read prints all three on each attachment line)', code: 'bad-request' });
+  if (!(await coldGate(eng, s, id, key, res))) return;
   let r, fh = null;
   try {
     r = await eng.attachment(key.adapterId, key.convId, att, { msg, by: 'agent', principal: channelPrincipal(s, id) });
@@ -2351,6 +2364,7 @@ app.post('/api/agent/channels/:adapterId/:convId/refresh', async (req, res) => {
   const eng = channelsEngine();
   if (!eng || typeof eng.agentRefresh !== 'function') return res.status(503).json({ error: 'Channels are not available on this instance', code: 'unavailable' });
   const [s, id] = hit;
+  if (!(await coldGate(eng, s, id, { adapterId: String(req.params.adapterId), convId: String(req.params.convId) }, res))) return;
   try {
     const r = await eng.agentRefresh(channelPrincipal(s, id), String(req.params.adapterId), String(req.params.convId));
     if (r && r.ok) touchChannel(id, [{ op: 'refresh', adapterId: String(req.params.adapterId), convId: String(req.params.convId), title: r.conversation && r.conversation.title, count: r.appended || 0 }]);
@@ -2397,6 +2411,7 @@ app.post('/api/agent/channels/reply', async (req, res) => {
   // verify r3: …and its OWN id — a pending fork still carries its parent's (FORK_PENDING)
   const ownR = ownConversationIdOf(s);
   if (!ownR.cid) return res.status(409).json({ error: ownR.why, code: 'bad-member' });
+  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;
   const cidR = ownR.cid;
   const ctxR = channelPrincipal(s, id);
   // lane channel-threads (spec §5.2): `inThread` rides to the validator — a reply INTO a thread, refused BY NAME where not offered;
@@ -2441,6 +2456,7 @@ app.post('/api/agent/channels/react', async (req, res) => {
   // the drafter is the conversation's OWN id (the reply rule: no `webui:` placeholder, no pending fork's borrowed id)
   const ownX = ownConversationIdOf(s);
   if (!ownX.cid) return res.status(409).json({ error: ownX.why, code: 'bad-member' });
+  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;
   try {
     const r = await eng.proposeReaction(channelPrincipal(s, id), key.adapterId, key.convId, { msg: b.msg, key: b.key, op: b.op === 'remove' ? 'remove' : 'add', why: b.why });
     if (r && r.ok && r.proposal) touchChannel(id, [{ op: 'react', adapterId: key.adapterId, convId: key.convId, title: r.proposal.title, account: r.proposal.adapterLabel, proposalId: r.proposal.id, glyph: (r.proposal.reaction && (r.proposal.reaction.glyph || `:${r.proposal.reaction.key}:`)) || null }]);
@@ -2456,6 +2472,7 @@ app.post('/api/agent/channels/:adapterId/:convId/thread/:msg/refresh', async (re
   const eng = channelsEngine();
   if (!eng || typeof eng.agentThreadRefresh !== 'function') return res.status(503).json({ error: 'Channels are not available on this instance', code: 'unavailable' });
   const [s, id] = hit;
+  if (!(await coldGate(eng, s, id, { adapterId: String(req.params.adapterId), convId: String(req.params.convId) }, res))) return;
   try {
     const r = await eng.agentThreadRefresh(channelPrincipal(s, id), String(req.params.adapterId), String(req.params.convId), String(req.params.msg));
     if (r && r.ok) touchChannel(id, [{ op: 'refresh', adapterId: String(req.params.adapterId), convId: String(req.params.convId), title: r.conversation && r.conversation.title, count: r.appended || 0 }]);
@@ -2638,6 +2655,7 @@ app.post('/api/agent/channels/recall', async (req, res) => {
   // the drafter is the conversation's OWN id (the reply rule: no `webui:` placeholder, no pending fork's borrowed id)
   const ownV = ownConversationIdOf(s);
   if (!ownV.cid) return res.status(409).json({ error: ownV.why, code: 'bad-member' });
+  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;
   try {
     const r = await eng.proposeRecall(channelPrincipal(s, id), key.adapterId, key.convId, { msg: b.msg.trim(), why: typeof b.why === 'string' ? b.why : null });
     if (r && r.ok && r.proposal) touchChannel(id, [{ op: 'recall', adapterId: key.adapterId, convId: key.convId, title: r.proposal.title, account: r.proposal.adapterLabel, proposalId: r.proposal.id }]);
@@ -2661,6 +2679,7 @@ app.post('/api/agent/channels/request', async (req, res) => {
   // no id yet as a `webui:` placeholder nobody ever matches. The same refusal reply / compose / withdraw give.
   const ownQ = ownConversationIdOf(s);
   if (!ownQ.cid) return res.status(409).json({ error: ownQ.why, code: 'bad-member' });
+  if (!(await coldGate(eng, s, id, key, res, { write: true }))) return;
   try {
     const r = await eng.request(channelPrincipal(s, id), key.adapterId, key.convId, b.why);
     if (r && r.ok) touchChannel(id, [{ op: 'request', adapterId: key.adapterId, convId: key.convId }]);   // §26 (B-099e)
@@ -2687,6 +2706,7 @@ const watchVerb = async (verb, req, res) => {
   // the same rule as `request`: a row names its principal — a pending fork (its parent's id) or an id-less session never writes one
   const ownQ = ownConversationIdOf(s);
   if (!ownQ.cid) { res.status(409).json({ error: ownQ.why, code: 'bad-member' }); return null; }
+  if (!(await coldGate(eng, s, id, splitConvKey(b.target), res, { write: true }))) return null;   // a target naming a conversation (an account names none)
   try {
     const ctx = channelPrincipal(s, id);
     const r = verb === 'watch'

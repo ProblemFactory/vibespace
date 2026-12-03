@@ -727,7 +727,23 @@ function create(engineCtx) {
    *  own rows apply to a composed message). */
   function effectiveForAccount(adapterId) { return F.effectiveGrants({ account: accountGrainOf(adapterId) }, {}, { accountKeys: accountGrantKeys(adapterId) }); }
   /** The account-scope grants (reach to the WHOLE account). */
-  function accountScopeGrants(adapterId) { return CG.accountGrants(adapterId); }   // lane grants-unify: the account's rows
+  function accountScopeGrants(adapterId) { return CG.accountGrants(adapterId); }
+  /** B-f37d C3 (主开发 r8393 (f)): may an agent reach a COLD key at all, WITHOUT its line — its account grain, any rule of the account
+   *  (a rule's match needs the line), a grant row by the key. False = the uniform not-found at once: no wait, no read, no birth */
+  function coldMayReach(ctx, rec, key) {
+    if (!ctx || ctx.kind === 'user') return true;
+    const lv = accountReachOf(ctx, rec.id, CG.generation()).level;
+    if (ACL.canSee(lv) || ACL.canRequest(lv)) return true;
+    return patternsOf(rec.id).length > 0 || CG.hasConversationRows(key);
+  }
+  /** C3: the agent's reach judged on the COLD LINE, as on the row the promote would birth (account grain, rule grain over its
+   *  title and participants, the grants asked by key) → may it see or request it */
+  function coldReachOf(ctx, rec, key, convId, row) {
+    if (!ctx || ctx.kind === 'user') return true;
+    const en = { key, id: String(convId), adapterId: rec.id, vendorId: row.vendorId, kind: row.kind, title: row.title, participants: row.participants, named: true, lastAt: row.lastAt, access: [], watchers: [], reachEntries: [], filterId: null, policy: null };
+    const lv = reachFor(ctx, rec, en).level;
+    return ACL.canSee(lv) || ACL.canRequest(lv);
+  }   // lane grants-unify: the account's rows
   /**
    * THE AGENT'S SEARCH (R4): the owner's search (`search`, off the event
    * loop, byte-capped) over every account the caller can see anything of —
@@ -3807,6 +3823,7 @@ function create(engineCtx) {
   }
 
   return {
+    coldMayReach, coldReachOf,   // B-f37d C3: the agents' reach on a cold key
     mayUseFor,   // unit what-it-may-use
     policyFor, policyRequiresReview, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal,
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets,

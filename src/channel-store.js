@@ -1758,6 +1758,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         readAt: 0, createdAt: now(),
       };
       rowCount++;   // B-f37d A1: the kept row count — a birth
+      // B-f37d C3 (主开发 r8393 must 1): THE NET — every birth of an account whose cold archive the store holds is told to it HERE, in
+      // the birth's own turn (its print shadows every cold copy); an account it does not hold costs one Map lookup
+      if (cold.holds(adapterId)) cold.shadow(adapterId, convId);
       if (curTouch) (curTouch.born || (curTouch.born = new Set())).add(key);   // A1 follow (r6968 (3)): counted here — the act's end skips it
     }
     touchKey(key);

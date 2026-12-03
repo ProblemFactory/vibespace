@@ -189,6 +189,7 @@ const { searchRowOf } = require('../channels/index.js');   // design 010: the ve
 const SR = require('../channel-search.js');   // design 010 (PURE): the merge, the refusal table, the snippet bound
 // lane dc-channels-seams (rv-channels-core C11): the three families `create()` composes over ONE context object (the composition root)
 const ChannelsAccess = require('./channels-access.js');
+const ChannelsColdDoors = require('./channels-cold-doors.js');   // B-f37d C3: the promote doors (dark until a record says an archive exists)
 const GM = require('../grant-model.js'); // PURE: THE grant model (lane grants-unify — the round-robin's members are its answer)
 const ChannelsGrants = require('./channels-grants.js'); // ORCH: the channel doors' rows in THE grants store (lane grants-unify)
 const ChannelsOutbound = require('./channels-outbound.js');
@@ -967,7 +968,7 @@ function create(deps = {}) {
       // `pace` (lane R5): the adapter AWAITS it before every request it sends
       // (drain rule 18's bucket, the SAME one the pass's `wait` reads) and
       // then meters it — the per-second shape is enforced call by call.
-      const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => store.peopleWrite(rec.id, m), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, fn) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); return !!(en && en.named === true); }, held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
+      const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => store.peopleWrite(rec.id, m), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, fn) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); if (en) return en.named === true; const cd = coldOf(); return !!(cd && cd.namedCold(rec, String(convId))); },   /* B-f37d C3 (a): a hot row answers by its own mark; only a key with none asks the archive */ held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
         // lane webhook-l1-server: the account's OWN data directory (data/channels/<id>/), the channels secret-box, a stored
         // record by its vendor id, an instance setting — handed to every adapter, read by the ones that need them
         ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => (store.index.entry(rec.id, String(convId), { create: false }) ? await findStored(rec.id, String(convId), String(vendorId)) : null), setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
@@ -1771,8 +1772,12 @@ function create(deps = {}) {
         continue;
       }
       const listedAt = now();
+      // B-f37d C3: a listed conversation over the account's archive is born from its cold line first, then refreshed by admitListed;
+      // a live copy whose line could not be read stays cold (never born bare); an archive not read runs as today (failed) or holds
+      const convs0 = page.conversations || [], split = coldOf() ? await coldOf().coldSplit(rec, convs0) : null;
+      if (outlived(rec, e)) return { pages, complete: false };
       await store.index.update(() => {
-        for (const c of page.conversations || []) admitListed(rec, c, listedAt);
+        for (const c of convs0) { const id = String(c.id); if (split && split.skipped.has(id)) continue; const row = split && split.rows.get(id); if (row) coldOf().fill(rec, id, row); admitListed(rec, c, listedAt); }
       });
       d.cursor = page.cursor || null;
       pages++;
@@ -1838,6 +1843,8 @@ function create(deps = {}) {
     if ('tracked' in en) delete en.tracked;   // a pre-2026-09-26 row: the field gates nothing any more
   }
   /** The account's link instant (unread counts start there), stamped once. */
+  /** B-f37d C3: the promote doors, read lazily — the adapters' callbacks and the background roads are made before the doors */
+  function coldOf() { try { return engineCtx.coldDoors || null; } catch { return null; } }
   async function ensureLinked(rec) {
     if (Number(rec.linkedAt) > 0) return;
     await store.adapters.update(() => { if (!(Number(rec.linkedAt) > 0)) rec.linkedAt = now(); });
@@ -2404,8 +2411,13 @@ function create(deps = {}) {
     }
     if (outlived(rec, e)) return { skip: 'account-changed' };
     const changed = Array.isArray(page && page.changed) ? page.changed.map(String) : [];
-    const births = (Array.isArray(page && page.conversations) ? page.conversations : []).filter((c) => c && c.id && !store.index.has(`${rec.id}/${c.id}`));
-    if (births.length) { await ensureLinked(rec); await store.index.update(() => { for (const c of births) admitListed(rec, c, t); }); }
+    let births = (Array.isArray(page && page.conversations) ? page.conversations : []).filter((c) => c && c.id && !store.index.has(`${rec.id}/${c.id}`));
+    // B-f37d C3: a birth over the account's archive is born from its cold line first; a copy whose line could not be read stays cold
+    const split = births.length && coldOf() ? await coldOf().coldSplit(rec, births) : null;
+    if (outlived(rec, e)) return { skip: 'account-changed' };
+    if (split && split.skipped.size) births = births.filter((c) => !split.skipped.has(String(c.id)));
+    if (births.length) { await ensureLinked(rec); await store.index.update(() => { for (const c of births) { const row = split && split.rows.get(String(c.id)); if (row) coldOf().fill(rec, String(c.id), row); admitListed(rec, c, t); } }); }
+    if (split && split.rows.size) await store.index.durable();   // roads 5-6: a promote's line on disk before its key is due
     if (page && page.mustWalk && !e.disc.cursor) e.discoverSoon = true;
     f.lastOkAt = now(); f.lastHits = changed.length; f.strikes = 0; f.strikeWhy = null; f.backoffUntil = null; f.backoffWhy = null;
     if (!cursorHeld) f.carrying = { since: f.lastOkAt };
@@ -2418,6 +2430,9 @@ function create(deps = {}) {
       log.log(`[channels] ${rec.id}: the change feed resumed after ${mins} min — ${pages} history page${pages === 1 ? '' : 's'}, ${changed.length} conversation${changed.length === 1 ? '' : 's'} touched, 0 per-row reads`);
     } else if (gap.verdict === 'catch-up') f.lastCatchUp = { at: t, gapMs: gap.gapMs, pages, touched: 0, walked: true };   // B-2f6c: a gap that ended in a reseed (the history was gone) is said too — every conversation is checked
     await store.adapters.update(() => {}, { paced: true });
+    // B-f37d C3: a changed id with no hot row over the account's archive is promoted (durable) and then due; one whose archive is
+    // still being read stays in the adapter's set (neither due nor dropped); a failed archive runs as today
+    if (coldOf() && changed.length) { await coldOf().changedCold(rec, changed.filter((id) => !store.index.has(`${rec.id}/${id}`))); if (outlived(rec, e)) return { skip: 'account-changed' }; }
     const due = [];
     for (const id of changed) {
       const en = store.index.peek(`${rec.id}/${id}`);
@@ -3305,6 +3320,8 @@ function create(deps = {}) {
     }
     // The adapter's HINTS: conversations the vendor says changed become due
     // now; one we have never discovered asks for a discovery soon.
+    // B-f37d C3: a hinted conversation over the account's archive is promoted and made due AFTER this pass (no await added here)
+    if (hints.size && coldOf()) { const hinted = [...hints].filter((id) => !store.index.has(`${rec.id}/${id}`)); if (hinted.length) coldOf().changedCold(rec, hinted).then((cc) => { for (const id of cc.promoted) e.dueNow.add(`${rec.id}/${id}`); }, () => { }); }
     if (hints.size) {
       const liveIx = store.index.live();
       for (const id of hints) { const k = `${rec.id}/${id}`; if (liveIx[k]) e.dueNow.add(k); else e.discoverSoon = true; }
@@ -11398,6 +11415,8 @@ function create(deps = {}) {
     setEnabled, setAccountPolicy, setSenderHonesty, setOptions,
     connectOffer, connectOffers, connectTaught, consentChainOf,
   } = Object.assign(engineCtx, ChannelsAuth.create(engineCtx));
+  // B-f37d C3 (lane hub-loop-stalls, 主开发 r8138 / r8393 / r8399): THE PROMOTE DOORS — made last, they read access's reach and auth's records
+  const { coldDoors } = Object.assign(engineCtx, ChannelsColdDoors.create(Object.assign(engineCtx, { ensureLinked })));
 
   const EXPIRY_SWEEP_MS = 60e3;
   let lastExpirySweep = 0;
@@ -12216,6 +12235,7 @@ function create(deps = {}) {
     pausedState: () => (indexHeld() ? { code: 'store-blocked', error: pausedWords(), held: store.heldOf(CHAN_FAMILIES) } : null),
     startDamagedEmpty: async (file) => (typeof store.startDamagedEmpty === 'function' ? store.startDamagedEmpty(file) : { ok: true, state: 'none' }),   // B-f276 1b: the damaged door   // B-f276 A2: the pause, asked by the routes and the raw API
     store, registry, digest, notify, pass, refreshConvCaps, markRead, messages, messagesAsync,
+    coldDoors,   // B-f37d C3: the promote doors (the person's needsRow, the agents' forAgent)
     noteHandedOver,   // lane owner-press-attended: a hand-over delivered a held wake's block — the row's «last wake held» clears
     retryConvCaps,   // lane gmail-reply-known: the owner's Retry on a refused send row
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's

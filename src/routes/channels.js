@@ -99,6 +99,18 @@ function forHost(req) {
   return null; // device #0
 }
 
+/** B-f37d C3 (主开发 r8393 must 3 / D2): THE PERSON's DOOR of the 27 routes that need the conversation's ROW — a COLD thread of the
+ *  account's archive is born first, durable (one rule, by key). GET touches and GET around carry none: they need no row (touches
+ *  answers any key; around's own law stores nothing). A bearer passes to its handler, which answers it as today; with no engine or
+ *  no archive the door calls next() in the same turn. */
+function needsRow(req, res, next) {
+  if (isAgentBearer(req) || pressBearer(req.headers)) return next();
+  let e = null;
+  try { e = ctx && ctx.getEngine && ctx.getEngine(); } catch { e = null; }
+  if (!e || !e.coldDoors || typeof e.coldDoors.needsRow !== 'function') return next();
+  return e.coldDoors.needsRow(req, res, next);
+}
+
 function engine() {
   const e = ctx && ctx.getEngine && ctx.getEngine();
   if (!e) { const err = new Error('Channels are not available on this instance'); err.status = 503; err.code = 'unavailable'; throw err; }
@@ -999,7 +1011,7 @@ router.get('/api/channels/reach-requests/:id', (req, res) => {
 /** OPEN — ONE conversation's FULL view (2026-09-26: the digest rows are slim;
  *  the window's bar, the editors and the reach dialog read this) + its
  *  adapter row. Never a full digest per request. */
-router.get('/api/channels/:adapterId/:convId', (req, res) => {
+router.get('/api/channels/:adapterId/:convId', needsRow, (req, res) => {
   try {
     forHost(req);
     const eng = engine();
@@ -1033,7 +1045,7 @@ router.patch('/api/channels/:adapterId/authors/:id', async (req, res) => {
     res.json(r);
   } catch (e) { fail(res, e); }
 });
-router.get('/api/channels/:adapterId/:convId/messages', async (req, res) => {   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the page read off the loop
+router.get('/api/channels/:adapterId/:convId/messages', needsRow, async (req, res) => {   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the page read off the loop
   try {
     forHost(req);
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
@@ -1050,7 +1062,7 @@ router.get('/api/channels/:adapterId/:convId/messages', async (req, res) => {   
 
 /** MARK-READ. `at` is optional; the engine re-derives `unread` from the log —
  *  and 404s on an id it does not hold, rather than minting a row for it. */
-router.post('/api/channels/:adapterId/:convId/read', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/read', needsRow, async (req, res) => {
   try {
     forHost(req);
     const at = Number(req.body && req.body.at);
@@ -1075,7 +1087,7 @@ function readerAnswer(res, r) {
   return res.status(status).json({ ...(r && typeof r === 'object' ? r : {}), error: (r && r.error) || 'refused', code });
 }
 /** THE REFRESH OVERRIDE ("Refresh every ▸"): `{every: 30|60|300|900|'paused'|null}`. */
-router.put('/api/channels/:adapterId/:convId/refresh', async (req, res) => {
+router.put('/api/channels/:adapterId/:convId/refresh', needsRow, async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
@@ -1085,23 +1097,23 @@ router.put('/api/channels/:adapterId/:convId/refresh', async (req, res) => {
 });
 /** REFRESH NOW (the owner's "Refresh now"): one conversation, charged to
  *  the account's vendor budget — refused by name when it is spent. */
-router.post('/api/channels/:adapterId/:convId/refresh', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/refresh', needsRow, async (req, res) => {
   try { forHost(req); readerAnswer(res, await engine().refresh(req.params.adapterId, req.params.convId, { origin: 'refresh' })); } catch (e) { fail(res, e); }
 });
 /** THE WINDOW'S HEARTBEAT: open ⇒ hot (90 s per beat); a stale conversation
  *  is fetched at once. */
-router.post('/api/channels/:adapterId/:convId/watch', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/watch', needsRow, async (req, res) => {
   try { forHost(req); readerAnswer(res, await engine().watch(req.params.adapterId, req.params.convId)); } catch (e) { fail(res, e); }
 });
 /** THE OWNER'S Retry on a send row the vendor refused to resolve (lane gmail-reply-known): asked now, exempt from
  *  the account's back-off, one flight per conversation. */
-router.post('/api/channels/:adapterId/:convId/caps', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/caps', needsRow, async (req, res) => {
   try { forHost(req); readerAnswer(res, await engine().retryConvCaps(req.params.adapterId, req.params.convId)); } catch (e) { fail(res, e); }
 });
 /** HISTORY ON DEMAND: `{before, beforeId, limit}` — the local page, topped
  *  up from the vendor past the log's start (`exhausted` / `vendorHasNoOlder`
  *  said honestly). */
-router.post('/api/channels/:adapterId/:convId/older', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/older', needsRow, async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
@@ -1137,7 +1149,7 @@ router.get('/api/channels/:adapterId/:convId/around', async (req, res) => {
 });
 /** ONE THREAD (spec §9): the root + its replies from the LOCAL log — never a vendor call. `msg` = the root's
  *  vendorId (a reply's id answers its thread); a message the log does not hold answers `thread-not-loaded`. */
-router.get('/api/channels/:adapterId/:convId/thread/:msg', (req, res) => {
+router.get('/api/channels/:adapterId/:convId/thread/:msg', needsRow, (req, res) => {
   try {
     forHost(req);
     const before = req.query.before ? Number(req.query.before) : null;
@@ -1145,11 +1157,11 @@ router.get('/api/channels/:adapterId/:convId/thread/:msg', (req, res) => {
   } catch (e) { fail(res, e); }
 });
 /** THE THREAD WALK (drain rule 20a): the pane's open / its beat — paced, metered, a per-thread floor. */
-router.post('/api/channels/:adapterId/:convId/thread/:msg/refresh', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/thread/:msg/refresh', needsRow, async (req, res) => {
   try { forHost(req); answerRx(res, await engine().threadRefresh(req.params.adapterId, req.params.convId, req.params.msg)); } catch (e) { fail(res, e); }
 });
 /** A thread's older replies (the rule-19 belt): the local page, one walk past its start. */
-router.post('/api/channels/:adapterId/:convId/thread/:msg/older', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/thread/:msg/older', needsRow, async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
@@ -1158,7 +1170,7 @@ router.post('/api/channels/:adapterId/:convId/thread/:msg/older', async (req, re
   } catch (e) { fail(res, e); }
 });
 /** The LOCAL reaction fold for ≤ 50 messages + when each list was last fetched — never a vendor call. */
-router.get('/api/channels/:adapterId/:convId/reactions', (req, res) => {
+router.get('/api/channels/:adapterId/:convId/reactions', needsRow, (req, res) => {
   try {
     forHost(req);
     const ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -1167,7 +1179,7 @@ router.get('/api/channels/:adapterId/:convId/reactions', (req, res) => {
 });
 /** THE TRICKLE (drain rule 20b): the open window's visible rows, ≤ 20 ids — one flight per message, the floor,
  *  the per-minute ceiling, the budget; `{asked, refused:[{id, code}], floorMs}`. */
-router.post('/api/channels/:adapterId/:convId/reactions/refresh', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/reactions/refresh', needsRow, async (req, res) => {
   try {
     forHost(req);
     const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : null;
@@ -1176,7 +1188,7 @@ router.post('/api/channels/:adapterId/:convId/reactions/refresh', async (req, re
   } catch (e) { fail(res, e); }
 });
 /** ADD a reaction AS THE USER (like `/send`: the owner's own act, direct) → the folded list. */
-router.post('/api/channels/:adapterId/:convId/messages/:msg/reactions', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/messages/:msg/reactions', needsRow, async (req, res) => {
   try {
     forHost(req);
     const key = req.body && typeof req.body.key === 'string' ? req.body.key : '';
@@ -1185,14 +1197,14 @@ router.post('/api/channels/:adapterId/:convId/messages/:msg/reactions', async (r
   } catch (e) { fail(res, e); }
 });
 /** REMOVE OUR reaction → the folded list (`reaction-not-mine` when none of ours is there). */
-router.delete('/api/channels/:adapterId/:convId/messages/:msg/reactions/:key', async (req, res) => {
+router.delete('/api/channels/:adapterId/:convId/messages/:msg/reactions/:key', needsRow, async (req, res) => {
   try { forHost(req); answerRx(res, await engine().unreact(req.params.adapterId, req.params.convId, req.params.msg, req.params.key, { by: 'user' })); } catch (e) { fail(res, e); }
 });
 /** A MESSAGE'S FACTS (lane message-facts, B-f066): the folded list for `?msg=` — a side hit is free; a message stored
  *  before its facts makes ONE metered read of its whole thread (single-flight, the budget, refusals by name; `all` = every
  *  message of the thread it filled). The OWNER's Details click only — an agent token is refused by name (an agent's
  *  read prints what is stored, it never spends the account's budget on a backfill). */
-router.get('/api/channels/:adapterId/:convId/facts', async (req, res) => {
+router.get('/api/channels/:adapterId/:convId/facts', needsRow, async (req, res) => {
   try {
     forHost(req);
     if (refuseAgentBearer(req, res, 'a message\'s details are read by the owner\'s window — an agent reads them with `vibespace-channels read`')) return;
@@ -1232,7 +1244,7 @@ router.get('/api/channels/outbox/:id/attachment/:n', async (req, res) => {
     res.end(r.data);
   } catch (e) { fail(res, e); }
 });
-router.get('/api/channels/:adapterId/:convId/attachment/:id', async (req, res) => {
+router.get('/api/channels/:adapterId/:convId/attachment/:id', needsRow, async (req, res) => {
   try {
     forHost(req);
     // R3 (§23): `retry=1` = the person's Retry on a refused picture — it skips the REMEMBERED refusal
@@ -1275,7 +1287,7 @@ function answer(res, r) {
 /** ASSIGN — `{assignment}` (§7.3) or `{assignment:null}` to unassign.
  *  `estimateAtSet` may ride along (the editor's live estimate at the moment
  *  the user committed to a rate; the panel shows it beside the measurement). */
-router.put('/api/channels/:adapterId/:convId/assignment', async (req, res) => {
+router.put('/api/channels/:adapterId/:convId/assignment', needsRow, async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
@@ -1287,7 +1299,7 @@ router.put('/api/channels/:adapterId/:convId/assignment', async (req, res) => {
 });
 /** R4: GRANT ACCESS / NOTIFY on ONE conversation — the same two operations
  *  as the account and a rule (`{access:[…]}` / `{watchers:[…]}`). */
-router.put('/api/channels/:adapterId/:convId/access', async (req, res) => {
+router.put('/api/channels/:adapterId/:convId/access', needsRow, async (req, res) => {
   try {
     forHost(req);
     const list = listOf(req.body, 'access');
@@ -1296,7 +1308,7 @@ router.put('/api/channels/:adapterId/:convId/access', async (req, res) => {
     answer(res, await engine().setAccess(req.params.adapterId, { kind: 'conversation', convId: req.params.convId }, list, { base: req.body.base, ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });
-router.put('/api/channels/:adapterId/:convId/watchers', async (req, res) => {
+router.put('/api/channels/:adapterId/:convId/watchers', needsRow, async (req, res) => {
   try {
     forHost(req);
     const list = listOf(req.body, 'watchers');
@@ -1307,7 +1319,7 @@ router.put('/api/channels/:adapterId/:convId/watchers', async (req, res) => {
 });
 /** FILTER — `{filter:{match, rules[]}}` or `{filter:null}`; `estimate` may
  *  ride along and is stored on the filter as `estimateAtSet`. */
-router.put('/api/channels/:adapterId/:convId/filter', async (req, res) => {
+router.put('/api/channels/:adapterId/:convId/filter', needsRow, async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
@@ -1320,7 +1332,7 @@ router.put('/api/channels/:adapterId/:convId/filter', async (req, res) => {
  *  history, SERVER-SIDE; answers `{estimate:{matched, total, matchedPerDay,
  *  totalPerDay, windowDays, sampled, truncated}}`. The client never sees the
  *  corpus (§10.2). */
-router.post('/api/channels/:adapterId/:convId/estimate', (req, res) => {
+router.post('/api/channels/:adapterId/:convId/estimate', needsRow, (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
@@ -1329,7 +1341,7 @@ router.post('/api/channels/:adapterId/:convId/estimate', (req, res) => {
 });
 
 /** THE RULE PREVIEW over ONE conversation (lane notify-rules-r2): `{rule}` → as the account route, scoped to it. */
-router.post('/api/channels/:adapterId/:convId/rules/preview', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/rules/preview', needsRow, async (req, res) => {
   try {
     forHost(req);
     if (refuseAgentBearer(req, res, RULE_PREVIEW_IS_OWNERS)) return;
@@ -1378,7 +1390,7 @@ router.get('/api/channels/outbox', (req, res) => {
  *  where the send STARTS A TURN (the adapter's `sendStartsTurn`) and goes out
  *  now, `expectWakes` must echo it (`409 wake-count-mismatch`) and, auth off,
  *  the owner's pace applies (`429 rate-floor`, nothing created). */
-router.post('/api/channels/:adapterId/:convId/propose', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/propose', needsRow, async (req, res) => {
   try {
     if (refuseAgentBearer(req, res, PRESS_IS_OWNERS)) return;
     forHost(req);
@@ -1393,7 +1405,7 @@ router.post('/api/channels/:adapterId/:convId/propose', async (req, res) => {
  *  drafts). Same answer shape as /propose; `409 send-not-available` + `why`
  *  when sending as the user is not offered here. Lane owner-composer-attach: it carries the owner's
  *  files (`attachments`, the agents' shape) and refuses an agent's bearer first (an agent drafts). */
-router.post('/api/channels/:adapterId/:convId/send', async (req, res) => {
+router.post('/api/channels/:adapterId/:convId/send', needsRow, async (req, res) => {
   try {
     forHost(req);
     if (refuseAgentBearer(req, res, OWN_SEND_IS_OWNERS)) return;
@@ -1474,7 +1486,7 @@ router.post('/api/channels/outbox/:id/reconcile', async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 /** POLICY — `{mode:'direct'|'review'|null}` (null = the adapter's default). */
-router.put('/api/channels/:adapterId/:convId/policy', async (req, res) => {
+router.put('/api/channels/:adapterId/:convId/policy', needsRow, async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
@@ -1485,7 +1497,7 @@ router.put('/api/channels/:adapterId/:convId/policy', async (req, res) => {
 /** REACH — `{principal:{kind,id,name?}, level:'hidden'|'requestable'|'visible'|null}`
  *  writes (or with `null` removes) the USER-origin grant for that principal
  *  on this conversation; the assignment's and a request's rows are separate. */
-router.put('/api/channels/:adapterId/:convId/reach', async (req, res) => {
+router.put('/api/channels/:adapterId/:convId/reach', needsRow, async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
