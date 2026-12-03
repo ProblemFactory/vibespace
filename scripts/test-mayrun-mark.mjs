@@ -240,7 +240,10 @@ console.log('③ the rank: a newer restart\'s copy never turns the mark into «a
   ok(ranked.stopReason === 'may-run' && ranked.mayRun && ranked.mayRun.pid === PID, '③ the mark stands over a NEWER restart\'s copy of the same conversation (it ranks as an end)', ranked);
   const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
   const RK = 'const endRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 1 : 0);';
-  const BRx = mutantCopies('mayrun-rank', REPO).load('src/server/boot-restore.js', anchored(brSrc, RK, 'const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);', 'rank-of-an-end-only'), 'rank-of-an-end-only');   // stale-pins: kept — today's rank, planted by this RED on purpose
+  // 主开发 r8310: since the train's union the mark ranks in BOTH ranks (endRank and keepRank, src/server/boot-restore.js): today's
+  // rank «an end on purpose only» takes it out of both, or the copy still keeps the mark and the control cannot go red
+  const KR = "const keepRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);";
+  const BRx = mutantCopies('mayrun-rank', REPO).load('src/server/boot-restore.js', anchored(anchored(brSrc, RK, 'const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);', 'rank-of-an-end-only'), KR, "const keepRank = (m) => (m && m.stopReason === STOP_ENDED ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);", 'keep-rank-of-an-end-only'), 'rank-of-an-end-only');   // stale-pins: kept — today's rank, planted by this RED on purpose
   const unranked = (await mkBoot(BRx, M3).stoppedSessions()).find((r) => r.backendSessionId === CIDR) || {};
   ok(unranked.stopReason === 'dead-socket-at-boot', 'RED: today\'s rank (an end on purpose only) — the newer restart copy wins, the mark is forgotten and a delivery may wake it', unranked);
   mkBoot(BR, META);   // the running instance again (the registration names the last created)
