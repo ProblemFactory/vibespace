@@ -137,12 +137,6 @@ function tokenKubeconfig(minified, token) {
 
 // ── STEP open and watch: THE THREE MEASURES, from the kit's own read-only watch ──────────────────────────────────────────────────────
 const PRESETS_READ_MAX = 65536;
-/** the presets Secret's last write, by the server's own clock (its managed fields' times) → ms | null */
-function lastWriteOf(secret) {
-  const mf = secret && secret.metadata && Array.isArray(secret.metadata.managedFields) ? secret.metadata.managedFields : [];
-  const t = mf.map((x) => Date.parse(x && x.time)).filter(Number.isFinite);
-  return t.length ? Math.max(...t) : null;
-}
 /** the fleet file the POD reads (one bounded exec read of the mounted file) → the target's id it shows, or null */
 function seenIdOf(text) {
   if (typeof text !== 'string' || text.length > PRESETS_READ_MAX) return null;
@@ -172,7 +166,7 @@ const minutes = (ms) => Math.round(ms / 6000) / 10, seconds = (ms) => Math.round
 /** the three measures → rows («measured» or «not seen», each with its own clocks named) */
 function measureRows({ targetSetAt = null, targetSeenAt = null, pollMs = 10000, pressAt = null, releasedAt = null, stopAt = null, backAt = null, pageSaid = null }) {
   const out = [];
-  out.push(row('(a) a changed target reaching the pod', targetSetAt !== null && targetSeenAt !== null ? 'measured' : 'not seen', targetSetAt !== null && targetSeenAt !== null ? `${minutes(Math.max(0, targetSeenAt - targetSetAt))} min (from the presets' last write, the server's clock, to the first read in the pod that showed the id; one read every ${pollMs / 1000} s)` : `${targetSetAt === null ? 'the presets\' last write was not read' : 'the pod never showed the id within the watch'}`));
+  out.push(row('(a) a changed target reaching the pod', targetSetAt !== null && targetSeenAt !== null ? 'measured' : 'not seen', targetSetAt !== null && targetSeenAt !== null ? `${minutes(Math.max(0, targetSeenAt - targetSetAt))} min (from the open's end — it writes the target last — to the first read in the pod that showed the id, both by the kit's clock; one read every ${pollMs / 1000} s)` : `${targetSetAt === null ? 'the open did not end' : 'the pod never showed the id within the watch'}`));
   out.push(row('(b) a press to the stop', pressAt !== null && stopAt !== null ? 'measured' : 'not seen', pressAt !== null && stopAt !== null ? `${seconds(stopAt - pressAt)} s (the press: the pod's flag, the pod's clock; the stop: the old pod's delete asked — its deletionTimestamp less its grace — the server's clock)${releasedAt !== null ? `; the service's «released» line ${seconds(releasedAt - pressAt)} s after the press` : ''}` : `${pressAt === null ? 'no press of a person was read from the flag' : 'the old pod was never seen stopping'}`));
   out.push(row('(c) a rebuild', stopAt !== null && backAt !== null ? 'measured' : 'not seen', stopAt !== null && backAt !== null ? `${minutes(backAt - stopAt)} min (the old pod's delete to the new pod Ready, built for the target; the server's clock)` : 'the new pod was never seen Ready within the watch'));
   out.push(row('the page said it was restarting BEFORE it stopped (a person\'s eyes)', pageSaid === 'yes' ? AS_EXPECTED : pageSaid === 'no' ? DIFFERS : 'not answered', pageSaid === null ? 'no answer' : `the owner answered «${pageSaid}»`));
@@ -224,5 +218,5 @@ function summaryLines(text, own = null) {
 }
 
 module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
-  proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, lastWriteOf, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf,
+  proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };
