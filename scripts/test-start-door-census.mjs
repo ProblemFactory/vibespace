@@ -98,6 +98,7 @@ const ROWS = [
   ['src/server/boot-restore.js', 1, 'exempt', 'the readopt of a REMOTE conversation: its local dtach runs ssh in the hub\'s home; the program runs on the other machine'],
   ['src/server/cli-models-door.js', 1, 'exempt', 'an agent CLI asked for its models in its own folder (the door\'s cwdOf: the CLI\'s home)'],
   ['src/server/cli-usage-door.js', 1, 'exempt', 'the same for its usage'],
+  ['src/server/connection-engine.js', 1, 'exempt', 'a Connection\'s sign-in child (the person\'s press, record 2964): its folder is the hub\'s own HOME (homeOf: env.HOME), never a folder a person names nor one of a storage that can be down or parked — it asks no gate (主开发 r8573, lane nl-mounts)'],
   ['src/server/ops-routes.js', 1, 'exempt', SELF + ' (the checkout: the update\'s own script)'],
   ['src/ws-create.js', 1, 'asks', 'a conversation and a SHELL: the preflight asks the one verdict before the spawn (②)'],
 ];
