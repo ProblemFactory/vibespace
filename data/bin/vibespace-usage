@@ -578,6 +578,52 @@ function keepTornAside(f, buf) {
   return null;
 }
 function readSlotState(f) { try { return JSON.parse(fs.readFileSync(f, 'utf-8')); } catch { return null; } }
+// 主开发 r8681: WHOSE FIVE-HOUR WINDOW IS IT — src/five-hour-owner.js's law, copied BYTE FOR BYTE (this tool cannot require src/;
+// test-reading-truth compares the two blocks). The conversation's memory of the windows it stated lives in its slot state (`fh`)
+// ── the five-hour owner law (byte-identical in data/bin/vibespace-usage) ──
+const FIVE_HOUR_MS = 18000 * 1000;
+// THE SNAP (主开发 r8635): a five-hour reset «opens at the account's first request in the block and then snaps to the clock» (the corpus
+// note in src/reading-lag.js); the note names no size, and the coarsest step its corpus shows is `resetsAt mod 1800`: thirty minutes
+const FIVE_HOUR_RESET_SNAP_MS = 1800 * 1000;
+const FIVE_HOUR_OWNERS_MAX = 16;
+/** A conversation's memory: `complete` = every statement since its program began was seen here; `since` = when the memory began (ms);
+ *  `owners` = [[reset (s), member key], …] — the member each window was FIRST stated on as that member's own */
+function fiveHourMemory(complete, since) { return { complete: !!complete, since: Number(since) || 0, owners: [] }; }
+/** THE JUDGE → { held, why, from, remember }. st = { key, r5 (s), movedAt (ms, or null: the conversation's last move onto `key`),
+ *  moveHeld (the ledger could not be read), offAt (ms: a reply filed on `key` after the conversation LEFT it, else 0), now (ms) }.
+ *  why — written: own · new · unmoved · after-move; held: carried · near · off · unread · unknown. `remember`: the caller records the
+ *  window as first stated on `key` (rememberFiveHour) */
+function judgeFiveHour(mem, st) {
+  const r5 = Number(st.r5) > 0 ? Number(st.r5) : null;
+  const start = r5 != null ? r5 * 1000 - FIVE_HOUR_MS : null;
+  const owners = mem && Array.isArray(mem.owners) ? mem.owners : [];
+  const near = r5 != null ? owners.filter((o) => Math.abs(Number(o[0]) - r5) * 1000 <= FIVE_HOUR_RESET_SNAP_MS) : [];
+  // a window the conversation stated before is judged by where it FIRST stated it: its own there, carried anywhere else. A different
+  // window within one snap of one it stated cannot be told from it: held, whoever's it is (the cost of two windows within one snap)
+  if (near.some((o) => Number(o[0]) === r5 && o[1] === st.key)) return { held: false, why: 'own', from: null, remember: false };
+  const same = near.find((o) => Number(o[0]) === r5);
+  if (same) return { held: true, why: 'carried', from: same[1], remember: false };
+  if (near.length) return { held: true, why: 'near', from: near[0][1], remember: false };
+  // a reply filed on a member the conversation LEFT (the request rule's second form): a window begun after that move, or within one
+  // snap of it, was not heard there
+  if (Number(st.offAt) > 0 && (start == null || start > Number(st.offAt) - FIVE_HOUR_RESET_SNAP_MS)) return { held: true, why: 'off', from: null, remember: false };
+  // a reset never stated is a NEW window — the member's, at once — when the conversation's whole past was seen
+  if (mem && mem.complete) return { held: false, why: 'new', from: null, remember: r5 != null };
+  // it knows nothing of its own past: a window begun after its memory began was seen whole — new; else the move-and-snap rule
+  if (start != null && start > (Number(mem && mem.since) || 0) + FIVE_HOUR_RESET_SNAP_MS) return { held: false, why: 'new', from: null, remember: true };
+  if (st.moveHeld) return { held: true, why: 'unread', from: null, remember: false };
+  if (st.movedAt == null) return { held: false, why: 'unmoved', from: null, remember: r5 != null };
+  if (start != null ? start > Number(st.movedAt) + FIVE_HOUR_RESET_SNAP_MS : Number(st.now) - Number(st.movedAt) > FIVE_HOUR_MS + FIVE_HOUR_RESET_SNAP_MS) return { held: false, why: 'after-move', from: null, remember: r5 != null };
+  return { held: true, why: 'unknown', from: null, remember: false };
+}
+/** Records `key` as the member the conversation first stated the window with reset `r5` on; a window past its reset is forgotten */
+function rememberFiveHour(mem, r5, key, now) {
+  if (!mem || !(Number(r5) > 0) || !key) return;
+  const owners = (Array.isArray(mem.owners) ? mem.owners : []).filter((o) => Number(o[0]) * 1000 + FIVE_HOUR_RESET_SNAP_MS > Number(now));
+  if (!owners.some((o) => Number(o[0]) === Number(r5) && o[1] === String(key))) owners.push([Number(r5), String(key)]);
+  mem.owners = owners.slice(-FIVE_HOUR_OWNERS_MAX);
+}
+// ── end of the five-hour owner law ──
 function writeSlotState(f, st, fresh, prev = null) {
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
@@ -588,7 +634,7 @@ function writeSlotState(f, st, fresh, prev = null) {
       const all = fs.readdirSync(CACHE_DIR).filter((n) => n.startsWith('.slot-'));
       if (all.length > SLOT_STATE_MAX) {
         const byAge = all.map((n) => ({ n, t: (() => { try { return fs.statSync(path.join(CACHE_DIR, n)).mtimeMs; } catch { return 0; } })() })).sort((a, b) => a.t - b.t);
-        for (const e of byAge.slice(0, all.length - SLOT_STATE_MAX)) { try { fs.unlinkSync(path.join(CACHE_DIR, e.n)); } catch {} }
+        for (const e of byAge.filter((x) => x.t < Date.now() - FIVE_HOUR_MS - FIVE_HOUR_RESET_SNAP_MS).slice(0, all.length - SLOT_STATE_MAX)) { try { fs.unlinkSync(path.join(CACHE_DIR, e.n)); } catch {} }   // r8681: never a state younger than one window and a snap (its memory may still place a window)
       }
     }
     // B-bcb8 unit D (主开发 r5211 / r5214): WHAT IT HOLDS (its key, fingerprint, window: the guard's memory) takes its name only after
@@ -610,12 +656,18 @@ function writeUsage(p) {
   if (!rl) return; // absent for API-key sessions / before the first API response
   let key = accountKey().replace(/[^\w.-]/g, '_');
   let moveOnto = null;   // 主开发 r8606 / r8615: this conversation's last move onto `key` (the slot state's own memory of it)
+  let fhVerdict = null;   // 主开发 r8681: the law's verdict on this render's five-hour window
   if (process.env.VIBESPACE_ACCOUNT_LINK) {
     const sf = slotStateFile(p);
     if (sf) {
       const fp = rlFingerprint(rl);
       const win = windowOf(rl);
       const st = readSlotState(sf);
+      // 主开发 r8681: THE CONVERSATION's MEMORY of the windows it stated, kept in its slot state. A conversation with no state yet starts
+      // with its whole past seen; a state that could not be read, or one written before this law, knows nothing of it
+      let stateThere = false; if (!st) { try { stateThere = fs.existsSync(sf); } catch { stateThere = true; } }
+      const fh = st && st.fh && Array.isArray(st.fh.owners) ? st.fh : fiveHourMemory(!st && !stateThere, Date.now());
+      const r5Now = Number(rl.five_hour && rl.five_hour.resets_at) || 0;
       // The state is updated on every OBSERVATION, not only on every write:
       // the throttle below skips most renders, and a payload seen (but not
       // written) under the old target is still evidence about which
@@ -631,17 +683,24 @@ function writeUsage(p) {
           repointAgeMs: repointAgeMs(),
         });
         if (d.shadowed) {
-          writeSlotState(sf, { key: st.key, fp, win, at: Number(st.at) || Date.now() }, false, st);
+          // these numbers are the PREVIOUS member's (the shadow's own verdict): a window first stated here is that member's
+          if (r5Now > 0) { const v = judgeFiveHour(fh, { key: st.key, r5: r5Now, movedAt: null, offAt: 0, now: Date.now() }); if (v.remember) rememberFiveHour(fh, r5Now, st.key, Date.now()); }
+          writeSlotState(sf, { key: st.key, fp, win, at: Number(st.at) || Date.now(), fh }, false, st);
           return; // these numbers are the PREVIOUS slot's — leave them there
         }
       }
       // 主开发 r8606 / r8615: THE MOVE ONTO THIS MEMBER, by this tool's own facts — the member it last saw this conversation on, and
       // the link's own re-point instant (repointAgeMs: the pool re-mints the link) — kept until the conversation moves again
-      // r8641: `from5` — the five-hour reset this tool last SAW on the member it left (its slot state's window there; 0 = that window had
-      // no five-hour part; absent = unknown): the reset tells a carried window from the fresh one the moved conversation opens here
-      const moved = st && st.key && st.key !== key ? { movedAt: (() => { const a = repointAgeMs(); return a != null ? Date.now() - a : Date.now(); })(), from: st.key, ...(st.win && typeof st.win === 'object' ? { from5: Number(st.win.fiveHour) > 0 ? Number(st.win.fiveHour) : 0 } : {}) }
-        : (st && st.key === key && Number(st.movedAt) > 0 ? { movedAt: Number(st.movedAt), from: st.from || null, ...(st.from5 != null ? { from5: Number(st.from5) } : {}) } : {});
-      writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved }, !st, st);
+      const moved = st && st.key && st.key !== key ? { movedAt: (() => { const a = repointAgeMs(); return a != null ? Date.now() - a : Date.now(); })(), from: st.key }
+        : (st && st.key === key && Number(st.movedAt) > 0 ? { movedAt: Number(st.movedAt), from: st.from || null } : {});
+      if (r5Now > 0) {
+        // 主开发 r8681: THE LAW decides. Knowing nothing of its own past, the move it cannot see is the link's last re-point
+        const age = moved.movedAt || fh.complete ? null : repointAgeMs();
+        const movedAt = moved.movedAt ? Number(moved.movedAt) : fh.complete ? null : (age != null ? Date.now() - age : Date.now());
+        fhVerdict = judgeFiveHour(fh, { key, r5: r5Now, movedAt, offAt: 0, now: Date.now() });
+        if (fhVerdict.remember) rememberFiveHour(fh, r5Now, key, Date.now());
+      }
+      writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved, fh }, !st, st);
       if (moved.movedAt) moveOnto = moved;
     }
   }
@@ -689,24 +748,13 @@ function writeUsage(p) {
   // five_hour say «no 5h limit» (r4; the witness block above, mirrored from src/quota-model.js).
   let fiveHour = win(rl.five_hour);
   const sevenDay = win(rl.seven_day);
-  // 主开发 r8606 / r8615: A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN — one that BEGAN (its reset − 5 h) before this
-  // conversation's move onto the member may be the window the program heard on the member it came from: it is KEPT APART (never
-  // written, no witness either way) and left beside the reading as `heldFiveHour` for the row; the week and the caps are written
+  // 主开发 r8606 → r8681: A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN — one this conversation is CARRYING (it
+  // first stated it on another member), or one it cannot place (it knows nothing of its own past), is KEPT APART: never written, no
+  // witness either way, left beside the reading as `heldFiveHour` for the row; the week and the caps are written
   let held5 = null;
-  // 主开发 r8635 — THE SNAP, the engine's twin (src/server/usage-pool-engine.js): placed only MORE than one snap after the move
-  const FIVE_HOUR_RESET_SNAP_MS = 1800 * 1000;
-  if (fiveHour && moveOnto) {
-    const r5 = Number(rl.five_hour && rl.five_hour.resets_at) || 0, began = r5 > 0 ? (r5 - 18000) * 1000 : null;
-    // 主开发 r8641: held when the stated reset agrees within one snap with the one last seen on the member it left; its own when it
-    // differs, or when that member's last window had none; nothing known there ⇒ the move-and-snap rule (r8635)
-    const k5 = moveOnto.from5 == null ? null : Number(moveOnto.from5);
-    const carried = k5 === 0 ? false
-      : k5 > 0 && r5 > 0 ? Math.abs(r5 - k5) * 1000 <= FIVE_HOUR_RESET_SNAP_MS
-      : (began != null ? began <= moveOnto.movedAt + FIVE_HOUR_RESET_SNAP_MS : Date.now() - moveOnto.movedAt <= 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS);
-    if (carried) {
-      held5 = { u: Number(rl.five_hour.used_percentage) / 100, resetsAt: r5 || null, from: moveOnto.from || null, at: Date.now(), by: 'statusline' };
-      fiveHour = null;
-    }
+  if (fiveHour && fhVerdict && fhVerdict.held) {
+    held5 = { u: Number(rl.five_hour.used_percentage) / 100, resetsAt: Number(rl.five_hour.resets_at) || null, from: fhVerdict.from || (moveOnto && moveOnto.from) || null, at: Date.now(), by: 'statusline' };
+    fiveHour = null;
   }
   let prev = null, tornKept = null;
   // r3136 (the store census, form 3 item 2): «NOT THERE» IS TOLD FROM «THE READ FAILED» AND FROM «THE BYTES DO NOT PARSE» — the

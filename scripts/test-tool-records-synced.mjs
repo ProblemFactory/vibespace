@@ -174,7 +174,7 @@ const usRun = (text, rs, { prev, next, sync = null, fresh = false }) => {
   }
   {
     const d = freshDir('usage-red-bin'), cli = path.join(d, 'vibespace-usage');
-    fs.writeFileSync(cli, anchored(US, 'writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved }, !st, st);', 'writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved }, !st);', 'the main caller without the state read before'));   // stale-pins: kept (the release's lines, the RED's copy)
+    fs.writeFileSync(cli, anchored(US, 'writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved, fh }, !st, st);', 'writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved, fh }, !st);', 'the main caller without the state read before'));   // stale-pins: kept (the release's lines, the RED's copy)
     fs.copyFileSync(path.join(REPO, 'src/fd-close.js'), path.join(d, 'fd-close.js'));
     const x = await usageScene(cli, 'red', READINGS);
     ok(x.syncs.join() === '1,1,1' && !!x.state && x.state.key === 'sub-acct-a', `RED (the main caller without the state read before, in a copy): every render asks a sync (${x.syncs.join(', ')}) — the copy ran: its state landed`, x);
