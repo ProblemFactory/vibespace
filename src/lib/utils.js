@@ -1120,13 +1120,7 @@ export async function collectDroppedFiles(dt) {
  *  «Load failed», and they reached a person as an upload's reason): `upload_no_answer`, worded by fsErrorText in the reader's
  *  language. */
 export const UPLOAD_NO_ANSWER = 'the connection ended before the hub answered — the file may not have arrived; upload it again';
-/** r8059 (A): a file THIS DEVICE could not read (moved or deleted since it was picked, a folder handed as a file) fails its send the
- *  same way as a lost connection — told apart BY A FACT: after a single file's send got no answer, the page reads that file's first
- *  byte (nothing is asked of the hub). It fails: the file's own sentence (`upload_file_unreadable`, said as «couldn't be read»); it
- *  reads: the connection's. Never one said as the other. */
-export const UPLOAD_FILE_UNREADABLE = 'this file could not be read on this device — it may have been moved or deleted since it was picked';
-const firstByteReads = async (f) => { try { if (!f || typeof f.slice !== 'function') return true; await f.slice(0, 1).arrayBuffer(); return true; } catch { return false; } };
-const noAnswerWhy = async (f, e) => (e && e.code === 'upload_no_answer' && !(await firstByteReads(f)) ? Object.assign(new Error(UPLOAD_FILE_UNREADABLE), { code: 'upload_file_unreadable' }) : e);
+
 export function postWithProgress(url, body, onBytes = null) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
@@ -1182,6 +1176,13 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
   // proxy's 504, a cut connection — `afterUnknown` from the caller, or this chunk's own) may be this upload's own earlier placing: it is
   // `there`, never «not uploaded» (nothing was replaced either way — without the word the hub replaces nothing)
   const uploaded = [], failed = [], there = [];
+  // r8059 (A): a file THIS DEVICE could not read (moved or deleted since it was picked, a folder handed as a file) fails its send the
+  // same way as a lost connection — told apart BY A FACT: after a single file's send got no answer, the page reads that file's first
+  // byte (nothing is asked of the hub). It fails: the file's own sentence (`upload_file_unreadable`, said as «couldn't be read»); it
+  // reads: the connection's. Never one said as the other. (Inside this function: three suites run its own text alone.)
+  const UNREADABLE = 'this file could not be read on this device — it may have been moved or deleted since it was picked';
+  const firstByteReads = async (f) => { try { if (!f || typeof f.slice !== 'function') return true; await f.slice(0, 1).arrayBuffer(); return true; } catch { return false; } };
+  const noAnswerWhy = async (f, e) => (e && e.code === 'upload_no_answer' && !(await firstByteReads(f)) ? Object.assign(new Error(UNREADABLE), { code: 'upload_file_unreadable' }) : e);
   const refusedOf = (f, err, unknown) => { const row = { name: _uploadName(f), error: err.message, ...(err.code ? { code: err.code, params: err.params } : {}) }; (unknown && !overwrite && err.code === 'upload_target_stands' ? there : failed).push(row); };
   const _t0 = performance.now();
   const _totalBytes = list.reduce((s2, f) => s2 + (f.size || 0), 0);

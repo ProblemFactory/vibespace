@@ -133,10 +133,9 @@ try {
   const fnText = (text, head) => { const a = text.indexOf(head), z = text.indexOf('\n}\n', a); if (a < 0 || z < 0) throw new Error(`not found: ${head}`); return text.slice(a, z + 2).replace(/^export (async )?function/, (m, x) => `${x || ''}function`); };
   const nameLine = (U.match(/^const _uploadName = .*$/m) || [''])[0];
   const noAnswerLine = (U.match(/^export const UPLOAD_NO_ANSWER = .*$/m) || [''])[0].replace(/^export /, '');
-  const fileLines = ['export const UPLOAD_FILE_UNREADABLE = ', 'const firstByteReads = ', 'const noAnswerWhy = '].map((h) => { const l = U.split('\n').find((x) => x.startsWith(h)); if (!l) throw new Error(`not found: ${h}`); return l.replace(/^export /, ''); });
-  const FILE_WORDS = (/^const UPLOAD_FILE_UNREADABLE = '([^'\\]*)';/.exec(fileLines[0]) || [])[1];
+  const FILE_WORDS = (/^  const UNREADABLE = '([^'\\]*)';/m.exec(U) || [])[1];   // inside uploadFilesBatched: its own text holds the read and the words
   const CUT_WORDS = (/^const UPLOAD_NO_ANSWER = '([^'\\]*)';/.exec(noAnswerLine) || [])[1];   // the tree's own sentence, as the file spells it
-  const SENDER = [nameLine, noAnswerLine, ...fileLines, fnText(U, 'export function postWithProgress('), fnText(U, 'export async function uploadFilesBatched(')].join('\n');
+  const SENDER = [nameLine, noAnswerLine, fnText(U, 'export function postWithProgress('), fnText(U, 'export async function uploadFilesBatched(')].join('\n');
   const ZERO_REPLY = anchored(SENDER, "    x.onerror = () => reject(Object.assign(new TypeError(UPLOAD_NO_ANSWER), { code: 'upload_no_answer' }));\n", '    x.onerror = () => resolve({ ok: false, status: 0, json: async () => ({}) });\n', 'a cut answered as a status-0 reply');
   const WIDE_OK = anchored(SENDER, 'x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300,', 'x.onload = () => resolve({ ok: x.status >= 200 && x.status < 400,', 'the ok range widened');
   const reqOf = (method, url, fd, sizeOf) => { const names = JSON.parse(fd.get('fileNames')); return { method, url, fields: [...fd.entries()].map(([k, v]) => [k, String(v)]), names, bytes: names.reduce((s, n) => s + sizeOf(n), 0) }; };
