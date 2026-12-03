@@ -32,11 +32,16 @@
 //      addTree reads a parent's children only while that parent is still the identity handed.
 //  (11) THE PROCESS TABLE is a seam (r8285 (a)): REAL_PROC (this machine's /proc) by default; a suite's fast legs hand a stand-in
 //      table ({ idOf, state, ppid, children, runStart, bootId, self }) and judge every law above in-process.
+//  (12) THE FENCE's FAMILIES (主开发 r8537), one line here for every suite: withoutSession (the seven session names a program is
+//      never handed), boundedStop (an awaited product stop with the suite's own 30 s, said when it runs out), ownProcesses (THE ONE
+//      READ-ONLY READER of a leg's measure: command lines and stat only, the run's own paths or lineage, no start in its rows, paced),
+//      armSignalEnd (the signals run the same end under the road's deadline and print the verdict) and verdictJudged (a run that
+//      named nothing while a real driver ran is red, not said).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { endId, idOf, graceOnRoad } from './ends-by-identity.mjs';
+import { endId, idOf, graceOnRoad, signalRoad } from './ends-by-identity.mjs';
 
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../../src/fixture-guard.js');
@@ -315,6 +320,79 @@ export function endHeld(held, { graceMs = 1500, same = (id) => sameIn(held.proc 
   const untilGone = Date.now() + graceOnRoad(1000);
   while (hard.some((id) => sameIn(held.proc || REAL_PROC, id)) && Date.now() < untilGone) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } catch { break; } }
   return { signalled: termed, hard, left: held.left };
+}
+
+/** THE SEVEN NAMES (主开发 r8537 F4): what a program a suite starts is never handed from the session the suite runs in — its bus,
+ *  its displays, its runtime and temp folders (the siblings' hand-written scrub, ONE line here). → a copy of `env` without them */
+export const SESSION_NAMES = Object.freeze(['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR']);
+export function withoutSession(env = {}) { const o = { ...env }; for (const k of SESSION_NAMES) delete o[k]; return o; }
+
+/** A PRODUCT STOP THE SUITE AWAITS, with the suite's OWN bound (主开发 r8537 F3: the model end's 30 s): its outcome, and a bound that
+ *  ran out or a stop that failed SAID by name — the identity end follows either way. → { ok, value } | { ok: false, late } | { ok: false, error } */
+export async function boundedStop(promise, what, { ms = 30000, say = sayDefault } = {}) {
+  let t = null;
+  const late = new Promise((r) => { t = setTimeout(() => r({ ok: false, late: true }), ms); });
+  const out = await Promise.race([Promise.resolve(promise).then((value) => ({ ok: true, value }), (e) => ({ ok: false, error: String((e && e.message) || e) })), late]);
+  clearTimeout(t);
+  if (out.late) say(`keeper-record-ends: ${what} did not answer within ${Math.round(ms / 1000)} s — the identity end follows`);
+  else if (!out.ok) say(`keeper-record-ends: ${what} failed (${out.error}) — the identity end follows`);
+  return out;
+}
+
+/** THE ONE READ-ONLY READER (主开发 r8537 F2): a leg's own MEASURE of the run's own processes — never an end. (i) command lines and
+ *  stat only, NEVER an environment; (ii) a process counts only when its command line holds `needle` — a string that names a path under
+ *  one of the run's own roots (refused by name otherwise), or when it descends (children lists) from a pid the caller hands as its
+ *  own (`under`) — either way never one whose command line holds `without`; (iii) no stranger's arguments leave it: a row is { pid, comm }; (iv) a row carries NO start, so
+ *  nothing it returns can feed a signal (endId refuses an identity with no start); (v) paced: the same question again inside 200 ms
+ *  first waits out the fifth of a second (a synchronous wait), then reads afresh — never faster than five reads a second of one
+ *  question, and never an answer older than the question. → [{ pid, comm }] */
+const PACE_MS = 200, paced = new Map(), PACE_CELL = new Int32Array(new SharedArrayBuffer(4));
+export function ownProcesses({ roots, needle = null, without = null, under = null, procRoot = '/proc', ...opts } = {}) {
+  const o = optsOf(opts), rs = runRoots(roots, o);
+  if (needle != null && !rs.some((r) => String(needle).includes(r + '/') || String(needle).trim().endsWith(r))) throw notOwn(`keeper-record-ends: ownProcesses refuses ${JSON.stringify(String(needle).slice(0, 120))} — it names no path under ${rs.join(' or ')}`);
+  if (needle == null && !(Array.isArray(under) && under.length)) throw notOwn('keeper-record-ends: ownProcesses needs a needle under a root, or pids of the run\'s own (under)');
+  const key = JSON.stringify([rs, needle, without, under, procRoot]), last = paced.get(key), wait = last == null ? 0 : PACE_MS - (Date.now() - last);
+  if (wait > 0) Atomics.wait(PACE_CELL, 0, 0, Math.min(wait, PACE_MS));
+  const st = (pid) => { try { const t = fs.readFileSync(path.join(procRoot, String(pid), 'stat'), 'latin1'); return { comm: t.slice(t.indexOf('(') + 1, t.lastIndexOf(')')), state: t.slice(t.lastIndexOf(')') + 2).split(' ')[0] }; } catch { return null; } };
+  const rows = [];
+  if (needle != null) {
+    let ds = []; try { ds = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)); } catch { ds = []; }
+    for (const d of ds) {
+      let c = ''; try { c = ' ' + fs.readFileSync(path.join(procRoot, d, 'cmdline'), 'utf8').replace(/\0/g, ' ') + ' '; } catch { continue; }
+      if (!c.includes(needle) || (without != null && c.includes(without))) continue;
+      const x = st(d); if (x && x.state !== 'Z') rows.push({ pid: Number(d), comm: x.comm });
+    }
+  } else {
+    const kidsOf = (pid) => { const out = new Set(); let ts = []; try { ts = fs.readdirSync(path.join(procRoot, String(pid), 'task')); } catch { return []; } for (const t of ts) { try { for (const c of fs.readFileSync(path.join(procRoot, String(pid), 'task', t, 'children'), 'utf8').trim().split(/\s+/).filter(Boolean)) out.add(Number(c)); } catch { } } return [...out]; };
+    const q = under.map(Number), seen = new Set();
+    const kept = (pid) => { if (without == null) return true; try { return !(' ' + fs.readFileSync(path.join(procRoot, String(pid), 'cmdline'), 'utf8').replace(/\0/g, ' ') + ' ').includes(without); } catch { return false; } };
+    while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); const y = st(x); if (y && y.state !== 'Z' && kept(x)) rows.push({ pid: x, comm: y.comm }); for (const c of kidsOf(x)) q.push(c); }
+  }
+  paced.set(key, Date.now());
+  return rows;
+}
+
+/** THE SIGNAL ROAD (主开发 r8537): SIGINT, SIGTERM and SIGHUP run the suite's SAME end (`endAll`, synchronous) once, under the shared
+ *  signal deadline (signalRoad: every grace inside it), print its verdict line, and exit 130 */
+export function armSignalEnd(endAll, { exitCode = 130, say = (m) => { try { process.stdout.write(m + '\n'); } catch { } } } = {}) {
+  let ran = false;
+  const on = (sig) => {
+    if (ran) return; ran = true;
+    try { signalRoad(); } catch { /* the road is the shared module's */ }
+    let r = null; try { r = endAll(); } catch (e) { say(`the end on ${sig}: ${e && e.message}`); }
+    const line = r && (r.line || (r.v && r.v.line));
+    if (line) say(`the end on ${sig}: ${line}`);
+    process.exit(exitCode);
+  };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => on(sig));
+}
+
+/** THE VERDICT's COUNT (主开发 r8537): what the run named is judged (M above nought red); a run that named NOTHING while a real driver
+ *  ran is red too (a hold that failed is no green); one that ran no driver says it. → { judged, pass, text } */
+export function verdictJudged(v, { ranDriver = false } = {}) {
+  if (v.named > 0) return { judged: true, pass: v.standing.length === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222): ${v.line}` };
+  if (ranDriver) return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537): ${v.line} — it named NOTHING while a real driver ran` };
+  return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
 }
 
 /** THE SUITE's OWN VERDICT of its end: what the run named, and what of it still stands */

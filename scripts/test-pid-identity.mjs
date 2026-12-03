@@ -832,6 +832,50 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const idx = K.askDriverDaemon(ha, { bin: '/stand-in', roots: KR, what: 'session s-out', ...q, run: answer({ active: true, pid: da.pid, socketDir: os.tmpdir() }) });
     ok(!!ida && ida.pid === da.pid && ha.ids.has(da.pid) && idd === null && idn === null && ido === null && idx === null && ha.left.some((x) => /session s-deaf: the driver did not answer \(ETIMEDOUT\)/.test(x.why)) && ha.left.some((x) => /session s-old: the pid the driver named was not born since this run/.test(x.why)) && ha.left.some((x) => /session s-out: its daemon's socket folder .* is not under/.test(x.why)),
       'law 8: the driver ASKED — its answer naming a daemon (socket folder under the root, born since the run) is held; a driver that does not answer, a daemon older than the run, a socket folder outside: left and said; no daemon: nothing');
+    // ── THE FENCE's FAMILIES (主开发 r8537), one line of the helper each, judged in-process
+    // F4: the seven session names a program is never handed
+    const sess = K.withoutSession({ PATH: '/bin', HOME: '/h', DISPLAY: ':0', WAYLAND_DISPLAY: 'w', XDG_SESSION_TYPE: 'x11', DBUS_SESSION_BUS_ADDRESS: 'unix:x', XAUTHORITY: '/a', TMPDIR: '/t', XDG_RUNTIME_DIR: '/r' });
+    ok(JSON.stringify(Object.keys(sess).sort()) === JSON.stringify(['HOME', 'PATH']) && K.SESSION_NAMES.length === 7, 'r8537 F4: withoutSession drops the seven session names (bus, displays, runtime and temp folders) and keeps the rest');
+    // F3: an awaited product stop with the suite's own bound, said when it runs out or fails
+    const saidStop = [], sq = { say: (m) => saidStop.push(m) };
+    const bLate = await K.boundedStop(new Promise(() => { }), 'the stand-in stop', { ...sq, ms: 40 });
+    const bFail = await K.boundedStop(Promise.reject(new Error('refused')), 'the failing stop', sq);
+    const bOk = await K.boundedStop(Promise.resolve('stopped'), 'the answering stop', sq);
+    ok(bLate.late === true && bFail.ok === false && bOk.ok === true && bOk.value === 'stopped' && saidStop.some((m) => /the stand-in stop did not answer within 0 s/.test(m)) && saidStop.some((m) => /the failing stop failed \(refused\)/.test(m)) && saidStop.length === 2,
+      'r8537 F3: boundedStop — a stop that never answers is cut at the suite\'s own bound and SAID, a failing one is said, an answering one returns its value');
+    // F2: THE ONE READ-ONLY READER, over a stand-in /proc of this run's own folder
+    const FP = path.join(KR, 'fakeproc'), fproc = (pid, comm, cmd, { state = 'S', kids = [] } = {}) => {
+      fs.mkdirSync(path.join(FP, String(pid), 'task', String(pid)), { recursive: true });
+      const argv = cmd.split(' '); fs.writeFileSync(path.join(FP, String(pid), 'cmdline'), argv.join('\0'));   // the word list written with NULs, as /proc keeps an argv
+      fs.writeFileSync(path.join(FP, String(pid), 'stat'), `${pid} (${comm}) ${state} 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 12345 0 0`);
+      fs.writeFileSync(path.join(FP, String(pid), 'task', String(pid), 'children'), kids.join(' '));
+    };
+    const DIR_A = path.join(KR, 'a-profile');
+    fproc(n(60), 'chrome', `/usr/bin/chrome --user-data-dir=${DIR_A} about:blank`, { kids: [n(62)] });
+    fproc(n(61), 'chrome', `/usr/bin/chrome --type=renderer --user-data-dir=${DIR_A}`);
+    fproc(n(62), 'chrome', `/usr/bin/chrome --type=gpu-process`);
+    fproc(n(63), 'chrome', `/usr/bin/chrome --user-data-dir=/elsewhere/profile about:blank`);
+    fproc(n(64), 'chrome', `/usr/bin/chrome --user-data-dir=${DIR_A} about:blank`, { state: 'Z' });
+    const tRd = Date.now(), rd = K.ownProcesses({ roots: KR, needle: ` --user-data-dir=${DIR_A} `, without: ' --type=', procRoot: FP });
+    const rdUnder = K.ownProcesses({ roots: KR, under: [n(60)], procRoot: FP });
+    const rdUnderMain = K.ownProcesses({ roots: KR, under: [n(60)], without: ' --type=', procRoot: FP });
+    fproc(n(60), 'chrome', `/usr/bin/chrome --user-data-dir=${DIR_A} about:blank`, { state: 'Z', kids: [n(62)] });   // it ends between the two questions
+    const again = K.ownProcesses({ roots: KR, needle: ` --user-data-dir=${DIR_A} `, without: ' --type=', procRoot: FP }), pacedMs = Date.now() - tRd;
+    let refusedOut = null; try { K.ownProcesses({ roots: KR, needle: ' --user-data-dir=/elsewhere/profile ', procRoot: FP }); } catch (e) { refusedOut = e && e.code; }
+    ok(rd.length === 1 && rd[0].pid === n(60) && rd[0].comm === 'chrome' && Object.keys(rd[0]).join() === 'pid,comm' && JSON.stringify(rdUnder.map((x) => x.pid)) === JSON.stringify([n(60), n(62)]) && JSON.stringify(rdUnderMain.map((x) => x.pid)) === JSON.stringify([n(60)]) && again.length === 0 && pacedMs >= 190 && refusedOut === 'not-own-root',
+      'r8537 F2: THE ONE READ-ONLY READER — the run\'s own path in a command line (a helper and a zombie left out), lineage from the run\'s own pid (a helper left out there too when `without` is asked), rows of {pid, comm} with NO start (nothing it returns can feed a signal), the same question inside 200 ms answered AFRESH after the fifth of a second (the Chrome that ended in between is gone from it), and a needle naming no path under the run\'s roots REFUSED by name');
+    const pRd = plant('reader', "  if (needle != null && !rs.some((r) => String(needle).includes(r + '/') || String(needle).trim().endsWith(r))) throw notOwn(", "  if (false) throw notOwn(");
+    const KRd = await import(pathToFileURL(pRd).href);
+    let plantedOut = null; try { plantedOut = KRd.ownProcesses({ roots: KR, needle: ' --user-data-dir=/elsewhere/profile ', procRoot: FP }).length; } catch (e) { plantedOut = e && e.code; }
+    ok(plantedOut === 1, 'RED (planted copy, the root rule taken out): the stranger\'s Chrome on another folder IS read — the root rule is what keeps the reader to the run\'s own');
+    // the verdict's count: a run that named nothing while a real driver ran is red, not said
+    const vNone = K.verdict(held());
+    const j1 = K.verdictJudged(vNone, { ranDriver: true }), j2 = K.verdictJudged(vNone, { ranDriver: false }), j3 = K.verdictJudged(vimm), j4 = K.verdictJudged(v1);
+    ok(j1.judged && !j1.pass && /named NOTHING while a real driver ran/.test(j1.text) && !j2.judged && j3.judged && !j3.pass && j4.judged && j4.pass,
+      'r8537: verdictJudged — nothing named while a real driver ran is RED; nothing named with no driver is said; a standing process is red; nought standing passes');
+    const HS = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'keeper-record-ends.mjs'), 'utf8'), armAt = HS.indexOf('export function armSignalEnd'), armBody = armAt >= 0 ? HS.slice(armAt, HS.indexOf('\n}\n', armAt)) : '';
+    ok(armBody.includes("for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'])") && armBody.includes('signalRoad()') && armBody.includes('process.exit(exitCode)') && armBody.includes('if (ran) return; ran = true;'),
+      'r8537: armSignalEnd — the three signals run the SAME end once, under the shared signal road, print its verdict and exit (read in its own body: a signal is no leg in-process)');
     // THE PINS, both ways: every name a reader reads is its own writer's — a field the writer drops or renames is red
     const KW = fs.readFileSync(path.join(REPO, 'src', 'server', 'browser-keeper.js'), 'utf8');
     const pinOf = (w) => {
