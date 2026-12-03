@@ -1891,5 +1891,57 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   ok('TURN-WALL L1 RED CONTROL: the patch hit the engine', !!mL1);
   if (mL1) { const r = await legL1(mL1); ok('TURN-WALL L1 RED CONTROL: never asking the record\'s window books Member A', r.MA && !r.MC, J({ MA: r.MA, MC: r.MC })); }
 }
+console.log('TURN-WALL L1 — the take-back is the SAME request with NO move since (r8298 (A)); a moved reading with its member\'s window is written there (r8298 (B))');
+{
+  const ENG_SRC = read(ENG);
+  const mutTW = (a, b, tag) => (ENG_SRC.split(a).length === 2 ? require(MUT.write(ENG, ENG_SRC.split(a).join(b), tag)) : null);
+  const said = (fn) => { const o = console.log, w = console.warn, out = []; console.log = (...a) => out.push(a.join(' ')); console.warn = (...a) => out.push(a.join(' ')); try { fn(); } finally { console.log = o; console.warn = w; } return out; };
+  const rej5 = (W) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: nowRT5(W), resets_at: nowRT5(W), overageStatus: 'rejected', isUsingOverage: false } });
+  const five = (W, id) => { const b = W.readCache(id)?.fiveHour; return !!b && b.utilization === 1 && b.status === 'limited'; };
+  const readMC = (W, u) => said(() => W.eng.recordRateLimitEvent(W.session, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: u, resetsAt: W.R7MC } }));
+  // (b) the same request, no move: the wall on Member A is taken back by the reading that names Member C's week
+  const legB = async (engMod, { moveBetween = false, newRequest = false } = {}) => {
+    const W = mkWorld(engMod); W.out(); await sleep(3);
+    said(() => W.eng.recordRateLimitEvent(W.session, rej5(W)));
+    const booked = five(W, W.MA);
+    await sleep(3);
+    if (moveBetween) { W.move(W.MB); await sleep(3); }
+    if (newRequest) { W.out(); await sleep(3); }
+    const ls = readMC(W, 0.4);
+    const end = said(() => W.eng.noteTurnEnd(W.session, { type: 'result' }));
+    return { W, booked, ls, end, MA: five(W, W.MA), walled: [...W.eng.sessionWalledMembers(W.session._webuiId)] };
+  };
+  const b = await legB(realEng);
+  ok('TURN-WALL (b) the same request\'s reading names Member C\'s week, the link not moved: the wall on Member A is TAKEN BACK (its 5-hour reading back), said; the turn end books nothing and keeps no conversation wall on it',
+    b.booked && !b.MA && b.ls.some((l) => /the wall on Member A taken back — the same request's reading names Member C's week and the link has not moved since/.test(l)) && !b.walled.includes(b.W.MA) && !b.end.some((l) => /demoted Member A/.test(l)),
+    J({ booked: b.booked, MA: b.MA, walled: b.walled, ls: b.ls.filter((l) => /\[wall\]|\[usage\]/.test(l)), end: b.end.filter((l) => /\[wall\]/.test(l)) }));
+  const b2 = await legB(realEng, { moveBetween: true });
+  ok('TURN-WALL (b\') r8298\'s scene — the link moved to Member B between the wall and the reading: the wall on Member A STANDS (the reading is the new link\'s)',
+    b2.booked && b2.MA && !b2.ls.some((l) => /taken back/.test(l)), J({ MA: b2.MA, ls: b2.ls.filter((l) => /\[wall\]|\[usage\]/.test(l)) }));
+  const mB = mutTW("      if (own ? r.sessionId === sid : !r.sessionId) return false;   // r8298 (A): the link moved since the wall — the reading is the new member's\n", '      if (false) return false;   // RED (b\'): the request\'s instant alone\n', 'tw-tie-no-move');
+  ok('TURN-WALL (b\') RED CONTROL: the patch hit the engine', !!mB);
+  if (mB) { const r = await legB(mB, { moveBetween: true }); ok('TURN-WALL (b\') RED CONTROL: tied by the request alone, the reading after the move lifts a TRUE wall', r.booked && !r.MA, J({ MA: r.MA })); }
+  // (c) a reading of an EARLIER request takes back nothing: the tie is the request, not the time
+  const c = await legB(realEng, { newRequest: true });
+  ok('TURN-WALL (c) a reading of a LATER request (another reqAt) naming Member C\'s week takes back nothing', c.booked && c.MA && !c.ls.some((l) => /taken back/.test(l)), J({ MA: c.MA }));
+  const mC = mutTW('  if (!wb || wb.key !== key || !(Number(reqAt) > 0) || wb.reqAt !== Number(reqAt)) return false;\n', '  if (!wb || wb.key !== key || Date.now() - wb.bookedAt > 60000) return false;   // RED (c): a time-window tie\n', 'tw-tie-time');
+  ok('TURN-WALL (c) RED CONTROL: the patch hit the engine', !!mC);
+  if (mC) { const r = await legB(mC, { newRequest: true }); ok('TURN-WALL (c) RED CONTROL: a time-window tie takes the wall back on another request\'s reading', r.booked && !r.MA, J({ MA: r.MA })); }
+  // (B) a reading stamped Member A after the link moved to Member C, its window Member C's exactly: WRITTEN to Member C
+  const legBB = async (engMod, to) => {
+    const W = mkWorld(engMod); W.out(); await sleep(3); W.move(W[to]); await sleep(3);
+    const before = { MA: W.u7(W.MA), MB: W.u7(W.MB), MC: W.u7(W.MC) };
+    const ls = readMC(W, 0.37);
+    return { W, before, ls, MA: W.u7(W.MA), MB: W.u7(W.MB), MC: W.u7(W.MC) };
+  };
+  const bb = await legBB(realEng, 'MC');
+  ok('TURN-WALL (B) a reading stamped Member A, arriving after the link moved to Member C with Member C\'s window exactly, is WRITTEN to Member C, said',
+    bb.MC === 0.37 && bb.MA === bb.before.MA && bb.ls.some((l) => /a reading stamped .* arrived after the link moved to Member C, its window Member C's exactly — written there/.test(l)), J({ before: bb.before, MA: bb.MA, MC: bb.MC, ls: bb.ls.filter((l) => /\[usage\]/.test(l)) }));
+  const bb2 = await legBB(realEng, 'MB');
+  ok('TURN-WALL (B) …the other way: the link moved to Member B, the window Member C\'s: archived as before (no member is written)', bb2.MC === bb2.before.MC && bb2.MB === bb2.before.MB && bb2.MA === bb2.before.MA, J({ before: bb2.before, MA: bb2.MA, MB: bb2.MB, MC: bb2.MC }));
+  const mBB = mutTW('    if (linkNow && linkNow === d.key) {\n', '    if (false) {   // RED (B): archived as before\n', 'tw-moved-archived');
+  ok('TURN-WALL (B) RED CONTROL: the patch hit the engine', !!mBB);
+  if (mBB) { const r = await legBB(mBB, 'MC'); ok('TURN-WALL (B) RED CONTROL: archived as before, Member C\'s own reading is lost', r.MC === r.before.MC, J({ MC: r.MC })); }
+}
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${typeof globalThis.__rtSkipped === 'number' && globalThis.__rtSkipped ? `, ${globalThis.__rtSkipped} skipped — the release's history is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);

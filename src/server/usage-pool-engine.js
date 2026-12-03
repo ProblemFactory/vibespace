@@ -2187,7 +2187,7 @@ function establishedWindowsOf(hk) {
   for (const k of Object.keys(all)) if (windowHarnessOf(k) === hk) out[k] = all[k];
   return out;
 }
-function guardReadingTarget(key, readingWindow, { session = null, what = 'reading', entry = null, noRefile = false, verdictTo = null } = {}) {
+function guardReadingTarget(key, readingWindow, { session = null, what = 'reading', entry = null, noRefile = false, verdictTo = null, slot = null } = {}) {
   const hk = windowHarnessOf(key);
   if (!windowStampsWritten(hk)) return key;   // (B) r5534: no guard for a harness whose stamps nothing writes
   let d;
@@ -2200,6 +2200,18 @@ function guardReadingTarget(key, readingWindow, { session = null, what = 'readin
   // fact against it, and neither is guessed away — the reading is archived, named, and nothing is written
   // (B) r5471 / r5534 — A RE-FILE IS AN ARCHIVE, NEVER ANOTHER ROW: a reading is filed under the row whose sign-in produced it, or
   // under none. Its row re-anchors by its own K readings (a validated slot feeds its ring: the archive below carries the verdict there)
+  // r8298 (B), 主开发 r8302 YES (lane bl-accounts): A READING STAMPED ON THE MEMBER ITS REQUEST LEFT ON, arriving after the conversation's
+  // link MOVED (the request slot's `movedAt`) to the very member its window names — the hub's fact (the link now) and the vendor's (the
+  // window) agree: it is WRITTEN to that member (the CLI took the new link on a later request the hub had not seen leave). A window that
+  // names a member the link is NOT on stays archived, as before.
+  if (d.action === 'refile' && noRefile && session && slot && slot.movedAt && d.key) {
+    let linkNow = null; try { linkNow = wallSlotFor(session).key; } catch { }
+    if (linkNow && linkNow === d.key) {
+      console.log(`[usage] ${what}: a reading stamped ${rowWordOf(key)} arrived after the link moved to ${nameOf(d.key)}, its window ${nameOf(d.key)}'s exactly — written there (${d.reason})`);
+      global.__vsEvent?.('usage-reading-moved-written', `${key}→${d.key}:${what}`);
+      return d.key;
+    }
+  }
   if (d.action === 'refile') d = { ...d, action: 'archive', reason: noRefile ? `the reading and its request disagree — its window names ${personNameOf(d.key)}, its request went out on ${rowWordOf(key)} (${d.reason})` : `its window names ${personNameOf(d.key)}'s account, not ${rowWordOf(key)}'s — never filed under another row (${d.reason})` };
   const sid = session?._webuiId || session?.claudeSessionId || '-';
   // B-6a92: the verdict handed BACK to the caller that asks for it (`verdictTo`) — the account(s) whose window this reading names
@@ -2686,6 +2698,50 @@ function unknownRejection(session, ev, why) {
   try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null, slot: false }); } catch { }
 }
 const _unknownWalls = new Map();   // L2 r8297 (2): sid → {n, at} — refusals booked on no account IN A ROW (a placed wall or a normal turn ends the row)
+// L1 (主开发 r8287 line 2 / r8298 (A)): A WALL BOOKED ON A MEMBER KEEPS ITS REQUEST AND THE MEMBER's PRE-WALL READING until the
+// conversation's next request — the one road that takes it back (takeBackWall) asks both
+const _wallBefore = new Map();    // sid → { key, reqAt, bookedAt, cache }
+function noteWallBefore(session, key) {
+  try {
+    const sid = session && session._webuiId, ra = Number(session && session._lastRequestOutAt) || 0;
+    if (!sid || !key || !(ra > 0)) return;
+    const p = _wallBefore.get(sid);
+    if (p && p.reqAt === ra && p.key === key) return;   // the same wall's next record: the copy before the FIRST one stands
+    let cache = null; try { cache = readRawUsageCache(key); } catch { }
+    _wallBefore.set(sid, { key, reqAt: ra, bookedAt: Date.now(), cache });
+    if (_wallBefore.size > 512) _wallBefore.delete(_wallBefore.keys().next().value);
+  } catch { }
+}
+/** L1 (主开发 r8287 line 4, r8298 (A)): THE TAKE-BACK. A wall booked on `key` and a reading of the SAME request (its `reqAt`) whose window
+ *  names another member's week, the conversation's link NOT MOVED since the wall was booked: the program held that other sign-in, so
+ *  the wall is not `key`'s. One call: the conversation's own wall and the ring mark on it go, its pre-wall reading is back, this turn's
+ *  signals on it stand down (`takenBack`) and the turn's banner and demotion do not book it again (`_turnWallRefuted`); said once.
+ *  It books NOBODY from the reading (that member's own readings or walls do). A move since the wall ⇒ the reading is the new link's:
+ *  nothing is taken back (r8298's scene). → true when taken back */
+function takeBackWall(session, key, names, reqAt) {
+  const sid = session && session._webuiId, wb = sid ? _wallBefore.get(sid) : null;
+  if (!wb || wb.key !== key || !(Number(reqAt) > 0) || wb.reqAt !== Number(reqAt)) return false;
+  try {
+    const poolId = session._accountId, own = sessionHasOwnLink(poolId, sid), rows = slotTransitions.all();
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r.at <= wb.bookedAt) break;
+      if (r.poolId && r.poolId !== poolId) continue;
+      if (!r.from || r.from === r.to) continue;
+      if (own ? r.sessionId === sid : !r.sessionId) return false;   // r8298 (A): the link moved since the wall — the reading is the new member's
+    }
+  } catch { return false; }
+  _wallBefore.delete(sid);
+  try { const m = _sessionWalls.get(sid); if (m) m.delete(key); const ml = _sessionWallLanes.get(sid); if (ml) ml.delete(key); } catch { }
+  try { const ring = _wallRing.get(key); if (ring) _wallRing.set(key, ring.filter((e) => e.sid !== sid)); } catch { }
+  if (wb.cache) { try { usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: { ...wb.cache }, replace: true, source: 'wall-take-back' }); } catch (e) { console.warn('[wall] take-back write failed:', e.message); } }
+  for (const s of (session._turnWallSigs || [])) if (s && s.key === key) { s.key = null; s.takenBack = true; }
+  const who = (names || []).map((n) => nameOf(n)).join(', ') || 'another member';
+  try { session._turnWallRefuted = { from: key, reason: `taken back: the same request's reading names ${who}'s week`, at: Date.now() }; } catch { }
+  console.log(`[wall] ${sid}: the wall on ${nameOf(key)} taken back — the same request's reading names ${who}'s week and the link has not moved since (the program held that sign-in)`);
+  global.__vsEvent?.('wall-taken-back', `${key}`);
+  return true;
+}
 /** THE identity a quota READING is attributed to — ONE function for every
  *  value producer (rate_limit_event readings, limit-banner marks, the codex
  *  rate_limits_updated snapshot, and any future one). It is `wallSlotFor`'s
@@ -3232,7 +3288,8 @@ function noteWallSignal(session, sig = {}) {
   // (see resolveTurnLane below), and the entry is REWRITTEN in place.
   // r8302, where the unscoped law cannot hold (said once a turn): a 5-hour refusal is every model's
   if (sig.bucket === 'fiveHour' && !sigs.some((s) => s && s.bucket === 'fiveHour')) console.log(`[wall] ${session._webuiId}: a 5-hour ${sig.guessed ? 'wall guessed from a banner of unknown wording' : 'refusal'}${key && !session._turnLedgerHeld && !ledgerHeldNow() ? ' on ' + nameOf(key) : ''} — ${UNSCOPED_CANNOT.fiveHour}`);   // the held time names no account (B-f276)
-  sigs.push({ at: Date.now(), resetsAtMs: Number(sig.resetsAtMs) || 0, bucket: sig.bucket || null, scopedName: sig.scopedName || null, key, slot: !!sig.slot, lane: sig.lane || null, provisional: !!sig.provisional, ...(sig.guessed ? { guessed: true } : {}) });
+  const reqAt0 = Number(session._lastRequestOutAt) || 0;   // L1 (r8287 line 2): the signal's request — the take-back's tie
+  sigs.push({ at: Date.now(), resetsAtMs: Number(sig.resetsAtMs) || 0, ...(reqAt0 > 0 ? { reqAt: reqAt0 } : {}), bucket: sig.bucket || null, scopedName: sig.scopedName || null, key, slot: !!sig.slot, lane: sig.lane || null, provisional: !!sig.provisional, ...(sig.guessed ? { guessed: true } : {}) });
   session._turnWorkAfterSig = 0;
 }
 // ── A LATE RECORD IS NOT A LIVE FACT (lane-hot-switch, 2026-09-30) ───────────
@@ -4183,7 +4240,10 @@ function archiveWall(session, pinned, b, d, reason, moment = 'wall') {
   return { member: null, why: null };
 }
 
-function demoteWalledAccount(session, sigs) {
+function demoteWalledAccount(session, sigs0) {
+  // L1 (r8287 line 4): a signal whose wall was TAKEN BACK stands down — the turn's own judgement of the others is unchanged
+  const sigs = (sigs0 || []).filter((x) => !(x && x.takenBack));
+  if ((sigs0 || []).length && !sigs.length) { console.log(`[wall] ${session._webuiId}: every wall of this turn was taken back — no demotion, no conversation wall`); return { demoted: false, reason: 'taken-back' }; }
   const poolId = session._accountId;
   const a = poolId && accounts.get(poolId);
   if (!a || a.type !== 'pooled') return { demoted: false, reason: 'not-pooled' };
@@ -6112,15 +6172,21 @@ function recordRateLimitEventNow(session, msg) {
     // row's window is seen by the check of the same reading — ONE call, three exits (archived, re-filed, written)
     const postCheck = () => { if (win) { try { oatIdentity.onReading(slotKey, { window: win, at: Date.now() - (Number(liveFactVerdict(session, msg).lateMs) || 0), viaToken: () => road().viaToken, gen: () => road().gen, eligible: witness, sid: session._webuiId || null }); } catch { } } };
     const gEntry = { ev, slot, witness }, gSaid = {};   // B-6a92: the guard hands its verdict back on gSaid (whose window it named); its archived copy carries it
+    let redirected = false;   // r8298 (B): a reading the guard wrote to the member the link moved to (its window that member's exactly)
     if (win) {
-      const target = guardReadingTarget(key, win, { session, what: 'rate-limit-event:' + ev.kind, entry: gEntry, verdictTo: gSaid, noRefile: !!(slot && slot.slotReason === 'request-stamped') });
+      const target = guardReadingTarget(key, win, { session, what: 'rate-limit-event:' + ev.kind, entry: gEntry, verdictTo: gSaid, noRefile: !!(slot && slot.slotReason === 'request-stamped'), slot });
       const names = (gSaid.verdict && gSaid.verdict.names) || [];   // B-6a92: whose window the guard found this reading to name
       if (!target) {                             // archived with a reason — never written where it provably does not belong
+        // L1 (r8287 line 4 / r8298 (A)): the same request's reading names another member's week, no move since the wall ⇒ the wall is
+        // taken back, and THIS reading feeds no ring of the member it was stamped on (it was never that member's)
+        if (names.length && slot && slot.slotReason === 'request-stamped' && takeBackWall(session, slotKey, names, slot.reqAt)) { postCheck(); return; }
         if (witness && witness.ok) noteApiDerivedWindow(slotKey, witnessEv, session, { outcome: 'archived', producer: producer(), names });
         postCheck();
         return;
       }
-      // (B) r5534: the guard never answers another row — no re-file, so no re-pin of the turn onto another account
+      // (B) r5534: the guard never answers another row by a GUESS — no re-file, so no re-pin of the turn onto another account. r8298 (B):
+      // the one answer of another row is a fact pair — the link MOVED to that member after the request, and the window is its own
+      if (target !== key) { redirected = true; key = target; }
       try { session._lastReadingFp = { key, fp }; } catch { }
     }
     // A REJECTION IS WRITTEN THE INSTANT IT ARRIVES, so the attribution rule
@@ -6149,6 +6215,7 @@ function recordRateLimitEventNow(session, msg) {
         } else if (rv.several) { unknownRejection(session, ev, rv.why); return; }
         else if (slot && slot.unknown && !rv.agrees) { unknownRejection(session, ev, slot.unknown); return; }
       }
+      if (writeKey) noteWallBefore(session, writeKey);   // L1: its request and the member's pre-wall reading (the take-back's)
       if (!writeKey) {
         // archived with a reason, inside. The SESSION is still blocked whoever
         // owns the bucket, so the session-scoped half below still runs — we
@@ -6223,7 +6290,7 @@ function recordRateLimitEventNow(session, msg) {
     // filed on a slot-VALIDATED link, not re-filed by the guard and eligible
     // as a witness, is ONE candidate for the ring the panel probe is checked
     // against — K agreeing candidates make it the witness.
-    if (r.wroteReading && ev.status !== 'rejected' && win && witness && witness.ok) noteApiDerivedWindow(writeKey, witnessEv, session, { outcome: 'write', producer: producer() });
+    if (r.wroteReading && ev.status !== 'rejected' && win && witness && witness.ok && !redirected) noteApiDerivedWindow(writeKey, witnessEv, session, { outcome: 'write', producer: producer() });
     postCheck();
     // a reading busts the estimator memo via fetchedAt and becomes an anchor
     // at the next sweep; exhaustion acts NOW (banner parity)
