@@ -6,7 +6,6 @@
 "scripts/test-browser-continuity.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-environment-measure.mjs": {"n": 1, "box": "yes — a handed door's suite", "why": "already the narrowed form: the command line first (it names the run's own folder), then the environment"},
 "scripts/test-browser-ephemeral.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-browser-human-ui.mjs": {"n": 1, "box": "yes — a handed door's suite · the hotfix's box readers", "why": ""},
 "scripts/test-browser-live-input.mjs": {"n": 1, "box": "yes — 2.369.429's box rows · a handed door's suite · the hotfix's box readers", "why": ""},
 "scripts/test-browser-live-ui.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-live.mjs": {"n": 8, "box": "yes — a handed door's suite · the hotfix's box readers", "why": ""},
