@@ -171,6 +171,7 @@ const HELPERS = Object.freeze([
   ['src/fixture-guard.js', 'PURE: the one declaration of what a test fixture looks like'],
   ['src/client-swap-step.js', 'PURE, imports nothing: the client-swap rule (what was said, the client in force, who must act → the act) the channel accounts and the storage mounts share'],
   ['src/owner-mark.js', 'r1213: a temp folder\'s owner mark — written, read and judged per call on the folder its CALLER made (the sign-in card, the token mint); nothing kept'],
+  ['src/five-hour-owner.js', 'PURE, imports nothing (主开发 r8681): whose five-hour window it is — the judge over a memory its CALLER keeps (the session, the statusline\'s slot state); nothing at module level but constants'],
 ].map(([path, why]) => Object.freeze({ path, why })));
 const HELPER = 'helper';
 const HELPER_SET = new Set(HELPERS.map((h) => h.path));
