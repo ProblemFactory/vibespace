@@ -194,7 +194,7 @@ function getOAuthToken(callback) {
   return token;
 }
 
-function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, heldFiveHourFor = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
+function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, markTryRowFor = null, markTryWithdrawn = null, heldFiveHourFor = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
 const https = require('https');
 function readUsageCache() {
   try {
@@ -1861,6 +1861,32 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
   res.json(body);
   }, notDurable);   // the wait itself failed: nothing says it is on disk
 });
+// THE OWNER's RULING OF 2026-12-03 (主开发 r8801 (2) / r8808 (5)): THE ROW's TWO PRESSES for the reset mark's try. «Try again» = the SAME
+// road as the mark's own press (claimPressTest on the lanes still marked), minted at THIS door; «Undo the reset mark» = the store's withdraw
+// (the mark's remaining parts and its try off: the account reads its latest reading), on disk before the answer. Both: a person's own page
+// only — any Bearer and any page the strict verdict refuses are turned away by name (pressOf)
+app.post('/api/accounts/:id/reset-claim/try', (req, res) => {
+  if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
+  const press = pressOf(req, 'POST /api/accounts/:id/reset-claim/try');   // the door's press (test-spend-paths §2b reads a door's `press` const as its mint)
+  if (!press) return res.status(403).json({ error: 'a person\'s own press on this page only', code: 'not-pressed' });
+  const key = String(req.params.id || '');
+  { const w = typeof resetClaims.unreadWords === 'function' ? resetClaims.unreadWords() : null; if (w) return res.status(503).json({ ok: false, code: 'reset_claims_unread', error: w }); }
+  const c = resetClaims.get(key);
+  if (!c || !Object.keys(c.lanes || {}).length) return res.status(409).json({ ok: false, code: 'no-mark', error: 'this account carries no reset mark to try' });
+  let test = null;
+  try { test = typeof claimPressTest === 'function' ? claimPressTest(key, Object.keys(c.lanes), { pressed: press }) : null; } catch (e) { console.warn(`[reset-claim] the try again threw: ${e && e.message}`); }
+  res.json({ ok: !!test, ...(test ? { test } : { code: 'no-try' }) });
+});
+app.post('/api/accounts/:id/reset-claim/withdraw', (req, res) => {
+  if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
+  if (!pressOf(req, 'POST /api/accounts/:id/reset-claim/withdraw')) return res.status(403).json({ error: 'a person\'s own press on this page only', code: 'not-pressed' });
+  const key = String(req.params.id || '');
+  { const w = typeof resetClaims.unreadWords === 'function' ? resetClaims.unreadWords() : null; if (w) return res.status(503).json({ ok: false, code: 'reset_claims_unread', error: w }); }
+  const ok = resetClaims.withdraw(key);
+  try { if (typeof markTryWithdrawn === 'function') markTryWithdrawn(key); } catch { }
+  const notDurable = () => res.status(503).json({ ok, code: 'not-durable', error: NOT_DURABLE_WORDS });
+  (ok ? resetClaims.persisted() : Promise.resolve(true)).then((durable) => (durable === false ? notDurable() : res.json({ ok })), notDurable);
+});
 app.post('/api/accounts/:id/reset-claim/dismiss', (req, res) => {
   if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
   const lane = req.body && typeof req.body.lane === 'string' ? req.body.lane.slice(0, 80) : null;
@@ -1946,6 +1972,9 @@ function usageAnswer(req, res) {
   // memory (no file is read on a poll) — rides beside its reading as `heldFiveHour`; the row draws it as doubt and nothing counts it.
   // The statusline's own held figure rides inside the reading it wrote (the same field, `by: 'statusline'`); the stream's is newer
   for (const id of new Set([...Object.keys(viewedAccounts), ...subIds])) {
+    // THE OWNER's RULING OF 2026-12-03: the row's line for the reset mark's try (src/lib/account-wall-words.js markTryRowWords)
+    let mt = null; try { mt = typeof markTryRowFor === 'function' ? markTryRowFor(id) : null; } catch { mt = null; }
+    if (mt) accountsOut[id] = { ...(accountsOut[id] && typeof accountsOut[id] === 'object' ? accountsOut[id] : {}), markTry: mt };
     let h = null; try { h = typeof heldFiveHourFor === 'function' ? heldFiveHourFor(id) : null; } catch { h = null; }
     if (h) accountsOut[id] = { ...(accountsOut[id] && typeof accountsOut[id] === 'object' ? accountsOut[id] : {}), heldFiveHour: { u: h.u, resetsAt: h.resetsAt, from: h.from || null, fromName: h.fromName || null, ...(h.side === 'left' ? { side: 'left' } : {}), at: h.at, by: 'stream' } };
   }

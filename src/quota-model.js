@@ -580,7 +580,8 @@ function withResetClaim(obj, claim) {
     if (r == null) return w;
     const ms = r > 1e12, atSec = Math.floor(t / 1000) - RESET_GRACE_SEC; // landed at once, by the one inequality (resetLanded)
     if ((ms ? r / 1000 : r) <= atSec) return w;
-    return { ...w, resetsAt: ms ? atSec * 1000 : atSec, claimedAt: t };
+    const sv = posNum(lanes[lane] && lanes[lane].servedAt);   // 主开发 r8808 (10): a part a served try confirmed — no figure is known
+    return { ...w, resetsAt: ms ? atSec * 1000 : atSec, claimedAt: t, ...(sv ? { servedAt: sv } : {}) };
   };
   const { cap } = laneNamer(obj);
   const out = { ...obj };

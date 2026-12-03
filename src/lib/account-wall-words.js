@@ -83,6 +83,8 @@ export function outcomeText(o, { t = id, name = null, capName = null } = {}) {
   const who = name || t('This account');
   if (o.state === 'reset-seen') return t('{name}: {what} has been reset — a reading shows it ({before}% → {after}%)', { name: who, what, before: Math.round(o.before), after: Math.round(o.usedPct) });
   if (o.state === 'fall-unconfirmed') return t('{name}: {what} fell from {before}% to {after}% in one reading — not confirmed yet; it counts as {before}% until a reading confirms it', { name: who, what, before: Math.round(o.before), after: Math.round(o.usedPct) });
+  if (o.state === 'served') return t('{name}: the reset you marked for {what} is confirmed — a conversation ran on it', { name: who, what });   // 主开发 r8808 (10)
+  if (o.state === 'contradicted' && o.refused) return t('{name}: the reset you marked for {what} is not confirmed — it refused a turn', { name: who, what });   // r8808 (10): a refusal states no number
   if (o.state === 'contradicted') return t('{name}: the reset you marked for {what} is not confirmed — its reading still says {pct}% used', { name: who, what, pct: Math.round(o.usedPct) });
   if (o.state === 'confirmed') return t('{name}: the reset you marked for {what} is confirmed by its reading ({pct}% used)', { name: who, what, pct: Math.round(o.usedPct) });
   return '';
@@ -93,7 +95,7 @@ export function claimConfirmWords({ t = id, name = null, lane = null, capName = 
   const what = lane ? laneWords(lane, { t, capName }) : t('every limit of {name}', { name: name || t('this account') });
   return {
     title: lane ? t('Did you reset {what} on Anthropic’s site?', { what }) : t('Did you reset {name} on Anthropic’s site?', { name: name || t('this account') }),
-    message: t('VibeSpace marks {what} as reset — unconfirmed — and, if a stopped conversation waits on this account, checks it and continues ONE now as a test. The next reading (a refresh of this account, or the test\'s own) confirms or corrects the mark; a wrong mark ends at that reading.', { what }),
+    message: `${t('VibeSpace marks {what} as reset.', { what })} ${markTryDialogWords({ name: name || t('this account'), model: lane && String(lane).startsWith('model:') ? (capName || null) : null }, { t })}`,   // 主开发 r8808 (9): the try, said before the press
     confirmText: t('Mark as reset'),
   };
 }
@@ -118,6 +120,10 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
   const n = Math.max(0, Math.floor(Number(test && test.n) || 0)), m = Math.max(0, Math.floor(Number(test && test.m) || 0));
   const cap = String((test && test.cap) || '').slice(0, 60);
   switch (c) {
+    // THE OWNER's RULING OF 2026-12-03 (主开发 r8808): the press's one try — the conversation that went (named only now), none waiting, or not sent
+    case 'moved': return `${t('"{title}" continues on it now — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) })}${test && test.payingUnknown ? ' ' + t('Whether a turn there could be billed past its quota is not known.') : ''}`;
+    case 'waiting': return t('No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.');
+    case 'not-sent': { const why = MARK_TRY_NOT_RUN[String((test && test.why) || '')]; return why ? t('Your reset mark was not tried: {why}.', { why: t(why) }) : t('Your reset mark was not tried: it could not be sent.'); }
     case 'tried': return n > 1 ? t('One of {n} stopped conversations is being checked on it, then tried; the others continue once a reading confirms the reset.', { n }) : t('The stopped conversation waiting on it is being checked, then tried.');
     case 'out': return t('A continue on this account was recorded at {at} and has not answered. If nothing has started by {until}, mark it again.', { at: when(test.at), until: when(test.until) });
     case 'checking': return t('A stopped conversation on this account is being checked now; nothing more is sent until that check answers.');
@@ -163,19 +169,15 @@ export function staleLaneAge(readAt, freshestAt, nowMs = Date.now(), { t = id } 
   return min < 120 ? t('{n}m', { n: min }) : min < 48 * 60 ? t('{n}h', { n: Math.round(min / 60) }) : t('{n}d', { n: Math.round(min / 1440) });
 }
 
-/** THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801): A RESET MARK IS TRIED AT ONCE by one conversation, and the account's row says
- *  what that try did — WITHOUT waiting for a reading. PURE: `state` → { text, presses: [{ act, label, title }] }, or null for no state.
- *  `state.kind`:
- *   'trying' {title}           its continue is out on the marked account (the press sent it): one turn tells; no press
- *   'waiting' {}               no conversation stood stopped: the next new conversation of its pool, or the next one stopped at a limit,
- *                              takes the try (r8801 (1)); no press
- *   'served' {title, at}       that model answered on that account after the mark: every marked limit is confirmed; no press
- *   'failed' {at, words}       a request was REALLY refused there (the vendor's own words, bounded here; the page escapes them): «the last
- *                              use of this account failed» — said ONLY for a refusal (r8801 (2)); presses: Try again · Undo the reset mark
- *   'not-run' {why}            the try did not go (r8801 (2): never «failed»): its reason by code; presses: Try again · Undo the reset mark
- *   'not-proven' {why}         a turn ran but proved nothing (another model answered, or it moved off the account); presses: the same two
- *  The undo's own words are TRUE (r8801 (3)): it takes the mark off what is still unconfirmed; a limit a reading has settled stays as that
- *  reading states. `when(ms)` words a time in the page's clock. */
+/** THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801 / r8808 / r8810): THE ROW SAYS WHAT THE RESET MARK's TRY DID, AT ONCE — one line under
+ *  the name, and its press. PURE: `state` → { text, presses: [{ act, label, title }] } | null. `state.kind` — FOUR OUTCOMES, FOUR SENTENCES:
+ *   'failed' {at, words, partsStand}   a request of a MARKED part was REALLY refused there (the store's own outcome, the vendor's words): «the
+ *                                      last use failed» — its press: «Undo the reset mark» while a part still stands, else «Dismiss» (the refusal
+ *                                      already ended the mark: the account shows its latest reading) — never a button that does nothing
+ *   'refused-other' {at, limit, words} a part the mark did NOT name refused it: said as that; «Try again» (the mark is not spent)
+ *   'not-run' {why}                    the try did not go (never «failed»): its reason; «Try again» (not spent)
+ *   'no-answer' {why}                  it ran but proves nothing (another model, a moved link, the answer lost to a restart): «Try again»
+ *  and the states with no press: 'trying' {title}, 'waiting', 'served' {title, at}. `when(ms)` words a time in the page's clock. */
 const MARK_TRY_NOT_RUN = Object.freeze({
   breaker: 'the conversation was tried on it in the last minutes',
   spend: 'the spend control held the turn',
@@ -184,48 +186,62 @@ const MARK_TRY_NOT_RUN = Object.freeze({
   'other-limit': 'another of its limits is used up',
   paying: 'a turn there could be paid for',
   'not-pressed': 'it could not start inside your press',
+  settled: 'a reading answered your reset mark first',
+  moved: 'the conversation moved to another account first',
+  pinned: 'it was pinned to an account since',
+  'not-durable': 'its record could not be written',
 });
-const MARK_TRY_NOT_PROVEN = Object.freeze({
+const MARK_TRY_NO_ANSWER = Object.freeze({
   fallback: 'the turn was answered by another model',
   moved: 'the conversation moved to another account during the turn',
+  unproven: 'its turn ended with nothing that shows the limit served it',
+  lost: 'its answer was not seen in time',
+  restart: 'the hub restarted before its answer',
+  gone: 'its conversation ended before its answer',
 });
 export const MARK_TRY_WORDS = Object.freeze({
   trying: 'Trying {name} now: "{title}" continues on it — you marked it reset; one turn tells.',
   waiting: 'You marked {name} reset: the next new conversation of its pool, or the next one stopped at a limit, tries it.',
   served: '{name} served "{title}" at {when}: your reset mark is confirmed.',
   failed: 'The last use of {name} failed ({when}): «{words}»',
+  refusedOther: '{name} refused on {limit} ({when}): «{words}» — your reset mark was not tried on it.',
+  refusedOtherAny: '{name} refused on a limit your reset mark did not name ({when}): «{words}» — your reset mark was not tried on it.',
   notRun: 'Your reset mark on {name} was not tried: {why}.',
   notRunOther: 'Your reset mark on {name} was not tried: it could not be sent.',
-  notProven: 'The try on {name} did not confirm your reset mark: {why}.',
+  noAnswer: 'The try on {name} gave no answer: {why}.',
   retry: 'Try again',
   retryTitle: 'Continues one waiting conversation on {name} now, as your own press — one turn tells.',
   undo: 'Undo the reset mark',
-  undoTitle: 'Takes your reset mark off the limits not yet confirmed. A limit a reading has already settled stays as that reading states.',
+  undoTitle: 'Removes your reset mark on the parts not yet confirmed: the account shows its latest reading. A limit a reading has already settled stays as that reading states.',
+  dismiss: 'Dismiss',
+  dismissTitle: 'Clears this line: the mark is already ended, and the account shows its latest reading.',
 });
 export function markTryRowWords(state, { t = id, name = null, when = clockOf } = {}) {
   const k = state && typeof state === 'object' ? String(state.kind || '') : '';
   const nm = String(name || '').slice(0, 80), W = MARK_TRY_WORDS;
-  const presses = () => [{ act: 'retry', label: t(W.retry), title: t(W.retryTitle, { name: nm }) }, { act: 'undo', label: t(W.undo), title: t(W.undoTitle) }];
+  const retry = () => [{ act: 'retry', label: t(W.retry), title: t(W.retryTitle, { name: nm }) }];
   const title = String((state && state.title) || '').slice(0, 120);
+  const vendor = String((state && state.words) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const at = () => when(Number(state.at) || Date.now());
   switch (k) {
     case 'trying': return { text: t(W.trying, { name: nm, title }), presses: [] };
     case 'waiting': return { text: t(W.waiting, { name: nm }), presses: [] };
-    case 'served': return { text: t(W.served, { name: nm, title, when: when(Number(state.at) || Date.now()) }), presses: [] };
-    case 'failed': return { text: t(W.failed, { name: nm, when: when(Number(state.at) || Date.now()), words: String(state.words || '').replace(/\s+/g, ' ').trim().slice(0, 200) }), presses: presses() };
-    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: presses() }; }
-    case 'not-proven': { const why = MARK_TRY_NOT_PROVEN[String(state.why || '')] || MARK_TRY_NOT_PROVEN.moved; return { text: t(W.notProven, { name: nm, why: t(why) }), presses: presses() }; }
+    case 'served': return { text: t(W.served, { name: nm, title, when: at() }), presses: [] };
+    case 'failed': return { text: t(W.failed, { name: nm, when: at(), words: vendor }), presses: state.partsStand ? [{ act: 'undo', label: t(W.undo), title: t(W.undoTitle) }] : [{ act: 'dismiss', label: t(W.dismiss), title: t(W.dismissTitle) }] };
+    case 'refused-other': return { text: state.limit ? t(W.refusedOther, { name: nm, when: at(), words: vendor, limit: laneWords(String(state.limit), { t }) }) : t(W.refusedOtherAny, { name: nm, when: at(), words: vendor }), presses: retry() };
+    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: retry() }; }
+    case 'no-answer': { const why = MARK_TRY_NO_ANSWER[String(state.why || '')] || MARK_TRY_NO_ANSWER.lost; return { text: t(W.noAnswer, { name: nm, why: t(why) }), presses: retry() }; }
     default: return null;
   }
 }
-/** THE MARK's DIALOG, BEFORE THE PRESS (主开发 r8794 (1), r8801 (1)): what the press will do, said before it — a conversation it continues now
- *  ({title}), or none standing stopped (the next start or the next wall takes the try). `model` names a cap's model when a cap is marked. */
+/** THE MARK's DIALOG, BEFORE THE PRESS (主开发 r8808 (9)): what the press will do — WITHOUT a title (the page has asked the hub nothing yet; the
+ *  press's answer names the conversation that went). `model` names a marked cap's model. */
 export const MARK_TRY_DIALOG = Object.freeze({
-  now: 'Marking it reset continues "{title}" on it now — one turn tells.',
-  nowCap: 'Marking it reset continues "{title}" ({model}) on it now — one turn tells.',
-  none: 'No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.',
+  now: 'Marking it reset continues the conversation that has waited longest at a limit on {name} now — one turn tells.',
+  nowCap: 'Marking it reset continues the conversation that has waited longest at a limit on {name} now — a {model} conversation, for its {model} cap; one turn tells.',
+  none: 'If none is waiting, the next new conversation of its pool, or the next one stopped at a limit, tries it.',
 });
-export function markTryDialogWords({ title = null, model = null } = {}, { t = id } = {}) {
-  const tt = String(title || '').slice(0, 120), md = String(model || '').slice(0, 40);
-  if (!tt) return t(MARK_TRY_DIALOG.none);
-  return md ? t(MARK_TRY_DIALOG.nowCap, { title: tt, model: md }) : t(MARK_TRY_DIALOG.now, { title: tt });
+export function markTryDialogWords({ name = null, model = null } = {}, { t = id } = {}) {
+  const nm = String(name || '').slice(0, 80), md = String(model || '').slice(0, 40);
+  return `${md ? t(MARK_TRY_DIALOG.nowCap, { name: nm, model: md }) : t(MARK_TRY_DIALOG.now, { name: nm })} ${t(MARK_TRY_DIALOG.none)}`;
 }

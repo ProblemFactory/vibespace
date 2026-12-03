@@ -245,6 +245,8 @@ export function bucketView(model, reading, est, nowMs, { readAt = null } = {}) {
   // re-bases a claimed lane at the claim — its burn since, never the pre-claim anchor's number)
   const rolled = !!est && (sec(est.resetsAt) > sec(reading.resetsAt) || Number(est.claimedAt) > 0) && Math.round((Number(est.utilization) || 0) * 100) > 0;
   const zero = { ...reading, utilization: 0, ...(reading.usedPercent != null ? { usedPercent: 0 } : {}) };
+  // 主开发 r8808 (10): a part a SERVED try confirmed — reset, a conversation ran on it; never «unconfirmed», never a number nobody read
+  if (Number(reading.servedAt) > 0) return { display, reading: zero, est: null, unconfirmed: false, served: Number(reading.servedAt) };
   return { display, reading: zero, est: rolled ? est : null, unconfirmed: true };
 }
 

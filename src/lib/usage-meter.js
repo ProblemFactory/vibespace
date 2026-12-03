@@ -195,7 +195,7 @@ export function installUsageMeter(App, ctx = {}) {
       // B-d7c4: no read follows because the usage read's door refuses (the settings could not be read): the answer's code, named in the person's words
       if (!r.refresh && r.refreshRefused) { const why = usageDoorWords(r.refreshRefused); if (why) showToast(why, { duration: 9000 }); }
     } catch (e) { console.warn('[usage] the reset mark\'s answer could not be worded', e); }
-    if (r.refresh) {   // the refresh the dialog promised: what it answered is said (r4), never dropped
+    if (r.refresh && !(r.test && r.test.code === 'moved')) {   // the refresh the dialog promised: what it answered is said (r4), never dropped — none while the mark's try is out (主开发 r8808 (3): no reading ends the mark before its try)
       let rr = null; try { rr = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: key }) }); } catch (e) { rr = { error: String((e && e.message) || e) }; }
       // 主开发 r6988: a read that did NOT run is SAID, with its reason and when — never dropped (a throttled answer carries no error; a null
       // answer is no answer at all)

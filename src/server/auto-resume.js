@@ -843,13 +843,16 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (r.last && now - (r.last.at || 0) < FIRE_PENDING_MS) return { why: 'pending', until: (r.last.at || now) + FIRE_PENDING_MS };
     return null;
   }
-  function stoppedRows(now = Date.now()) {
+  function stoppedRows(now = Date.now(), markTry = null) {
     const rows = [];
     for (const [id, s] of activeSessions) {
       if (!s || s.isTmuxView || !normalizeStoppedBy(s._stoppedBy)) continue;
       const ident = identityFor(id, s);
       let verdict = null;
-      try { verdict = wallVerdict ? wallVerdict(id, s) : null; } catch { verdict = null; }
+      // THE OWNER's RULING OF 2026-12-03 (主开发 r8808 (1)): the reset mark's try — for ITS one id the walled check reads the verdict with the
+      // try's marked parts laid on (the engine's own reader for that call); every other row reads the pool's verdict as before
+      const own = markTry && String(markTry.sid) === String(id) && typeof markTry.verdict === 'function' ? markTry.verdict : null;
+      try { verdict = own ? own() : wallVerdict ? wallVerdict(id, s) : null; } catch { verdict = null; }
       rows.push({ id, name: s.name || null, stoppedBy: s._stoppedBy, live: true, streaming: !!s._isStreaming, canResume: !!verbFor(s), quarantined: quarantinedUntil(id, ident ? ident.key : null, now), verdict, identity: ident });
     }
     return rows;
@@ -859,8 +862,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const ACCOUNT_REFUSALS = new Set(['overage-in-use', 'identity-cannot-serve', 'spend-control-reached']);
   /** A conversation left stopped because the press is refused on ITS account — the row names the account and the rule. */
   const accountSkip = (e, r) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'account-refused', until: null, reason: String((r && r.why) || 'refused').slice(0, 60), member: String((r && r.identity && (r.identity.name || r.identity.key)) || '').slice(0, 80) || null });
-  function stoppedPlan(now = Date.now()) {
-    const rows = stoppedRows(now);
+  function stoppedPlan(now = Date.now(), markTry = null) {
+    const rows = stoppedRows(now, markTry);
     const plan = planBatch(rows, { now });
     const byId = new Map(rows.map((r) => [r.id, r]));
     plan.eligible = plan.eligible.map((e) => ({ ...e, identity: byId.get(e.id) ? byId.get(e.id).identity : null }));
@@ -896,7 +899,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   /** THE BATCH. `limit` = at most this many, earliest stops first (the dialog sends none); `ids` narrows to the rows the
    *  dialog showed; `pressed` = the press its door minted (write-origin pressOf). Returns the batch record at once (refused /
    *  nothing to do ⇒ already `done`); the paced continues run after it and fill it in. */
-  function resumeBatch({ limit = null, ids = null, pressed = null } = {}) {
+  function resumeBatch({ limit = null, ids = null, pressed = null, markTry = null } = {}) {   // markTry: the reset mark's try — { sid, member, verdict } (主开发 r8808 (1))
     if (batchRunning) return { ok: false, why: 'in-flight', batchId: batchRunning };
     // THE PERSON'S OWN ACT (the owner's ruling 2026-11-18, B): the press starts all N, ATTENDED — none counted against the
     // unattended caps, no stamp; every slot still asked before each continue (paid overage refused by name). A batch no door
@@ -904,7 +907,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (hold.held()) return { ok: false, why: 'held', code: 'auto_resume_unread', error: hold.words() };   // r3004: N automatic continues on a guess — they wait; r4812 REQUIRED 1: a person's press too — refused up front by name, the hold's own words (no row can land its record while the file is unread)
     const paid = reasonOf(pressed);
     const now = Date.now();
-    const plan = stoppedPlan(now);
+    const plan = stoppedPlan(now, markTry);
+    if (markTry) ids = [String(markTry.sid)];   // the try is ONE conversation: its own id, nothing else of the batch
     let take = plan.eligible;
     if (Array.isArray(ids)) { const want = new Set(ids.map(String)); take = take.filter((e) => want.has(e.id)); }
     const k = limit === null || limit === undefined || limit === '' ? take.length : Math.max(0, Math.floor(Number(limit)) || 0);

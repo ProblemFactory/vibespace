@@ -45,7 +45,7 @@ import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one con
 // like search-card.js): the menu can only offer what the server will run, and
 // a rejected candidate is NAMED here rather than silently missing.
 import { oraclesFor, rejectedFor, blockingRejectionsFor } from '../local-oracles.js';
-import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
+import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, resetInstantText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
 import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
@@ -2245,7 +2245,8 @@ export function installManageAgents(App, ctx = {}) {
       const bg = pair.estPct != null && pair.estPct > pair.darkPct
         ? `conic-gradient(${c} ${Math.round(p * 3.6)}deg, ${light} ${Math.round(p * 3.6)}deg ${Math.round(pair.estPct * 3.6)}deg, var(--bg-input) ${Math.round(pair.estPct * 3.6)}deg)`
         : `conic-gradient(${c} ${Math.round(p * 3.6)}deg, var(--bg-input) ${Math.round(p * 3.6)}deg)`;
-      const tip = (v.unconfirmed ? `${escHtml(tipName || label)}: ${escHtml(unconfirmedText(v, { t, nowMs: now }))}${pair.estPct != null ? ' · ' + escHtml(t('est {pct}%', { pct: pair.estPct })) : ''}`
+      const tip = (v.served ? `${escHtml(tipName || label)}: ${escHtml(t('reset — a conversation ran on it at {time}; its figure shows at its next reading', { time: resetInstantText(v.served, now) }))}`   // 主开发 r8808 (10)
+        : v.unconfirmed ? `${escHtml(tipName || label)}: ${escHtml(unconfirmedText(v, { t, nowMs: now }))}${pair.estPct != null ? ' · ' + escHtml(t('est {pct}%', { pct: pair.estPct })) : ''}`
         : typeof x?.tip === 'string' ? escHtml(x.tip) // an on-demand window says itself (onDemandUsageView)
         : pair.estPct != null
         ? `${escHtml(tipName || label)}: ${p}% · ${escHtml(t('est {pct}%', { pct: pair.estPct }))}${pair.rolled ? ' · ' + escHtml(t('window reset since last reading')) : ''}`
@@ -2255,7 +2256,7 @@ export function installManageAgents(App, ctx = {}) {
       // the label's height, so every donut sits at the same y whether or not
       // its bucket names a deadline (the min-height alone kept the ROW height
       // equal while the donut floated above an empty gap).
-      const etaHtml = v.unconfirmed ? `<span class="acct-donut-eta acct-donut-reset" aria-hidden="true">${UI_ICONS.refresh}</span>`
+      const etaHtml = v.unconfirmed || v.served ? `<span class="acct-donut-eta acct-donut-reset" aria-hidden="true">${UI_ICONS.refresh}</span>`
         : eta ? `<span class="acct-donut-eta" style="color:${eff >= 80 ? c : 'var(--text-secondary)'}">${escHtml(eta)}</span>` : '<span class="acct-donut-eta-slot" aria-hidden="true"></span>';
       // L3 (lane account-reset-door): a lane whose own reading is far older than the row's freshest says so ON ITSELF
       const lk = laneOfDonut(x0);
@@ -2264,7 +2265,7 @@ export function installManageAgents(App, ctx = {}) {
       const staleOf = (tt) => (lk && laneAts.get(lk) ? staleLaneAge(laneAts.get(lk), Math.max(0, ...laneAts.values()), now, { t: tt }) : '');
       const stale = staleOf(markT);
       const staleTip = stale ? ' · ' + escHtml(t('read {age} ago', { age: staleOf(t) })) : '';
-      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}"><span class="acct-usage-donut${pair.estPct != null ? ' acct-donut-est' : ''}${v.unconfirmed ? ' acct-donut-unconfirmed' : ''}" title="${tip}${staleTip}" style="background:${bg}"><span>${escHtml(label)}</span></span>${stale ? `<span class="acct-donut-age" aria-hidden="true">${escHtml(stale)}</span>` : ''}${etaHtml}</span>`;
+      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}"><span class="acct-usage-donut${pair.estPct != null ? ' acct-donut-est' : ''}${v.unconfirmed ? ' acct-donut-unconfirmed' : ''}${v.served ? ' acct-donut-served' : ''}" title="${tip}${staleTip}" style="background:${bg}"><span>${escHtml(label)}</span></span>${stale ? `<span class="acct-donut-age" aria-hidden="true">${escHtml(stale)}</span>` : ''}${etaHtml}</span>`;
     };
     // an ON-DEMAND reading (onDemandUsageView) names its own windows; every other row is the 5h + 7d (+ scoped) view
     const wins = Array.isArray(u.windows) ? u.windows : null;
@@ -4403,18 +4404,20 @@ export function installManageAgents(App, ctx = {}) {
       const tryBtn = e.target.closest?.('[data-mark-try]');
       if (tryBtn) {
         e.stopPropagation();
-        const target = tryBtn.dataset.account || id, act = tryBtn.dataset.markTry === 'undo' ? 'undo' : 'retry';
+        const target = tryBtn.dataset.account || id, act = ['undo', 'dismiss'].includes(tryBtn.dataset.markTry) ? tryBtn.dataset.markTry : 'retry';
         const nm = ((accts.accounts || []).find((x) => x.id === target) || a)?.name || target;
         if (markTryAnswering.has(target)) return;
         markTryAnswering.add(target);
-        const url = `/api/accounts/${encodeURIComponent(target)}/reset-claim/${act === 'undo' ? 'dismiss' : 'try'}`;
+        const url = `/api/accounts/${encodeURIComponent(target)}/reset-claim/${act === 'undo' ? 'withdraw' : act === 'dismiss' ? 'dismiss' : 'try'}`;   // 主开发 r8808 (5): the undo is the store's withdraw
         fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
           .catch(() => null)
           .then((r) => {
             markTryAnswering.delete(target);
             if (act === 'undo') {
-              if (r && r.ok) showToast(t('Your reset mark on {name} is undone: what it had not confirmed reads as its last reading again.', { name: nm }));
+              if (r && r.ok) showToast(t('Your reset mark on {name} is withdrawn: the account shows its latest reading.', { name: nm }));
               else showToast(t('Your reset mark on {name} could not be undone now — try again.', { name: nm }), { type: 'error' });
+            } else if (act === 'dismiss') {
+              if (!(r && r.ok)) showToast(t('Your reset mark on {name} could not be undone now — try again.', { name: nm }), { type: 'error' });
             } else {
               const w = r && r.test ? claimTestWords(r.test, { t }) : '';
               if (w) showToast(w);
