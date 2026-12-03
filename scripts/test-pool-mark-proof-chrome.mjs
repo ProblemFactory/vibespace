@@ -25,7 +25,7 @@ import './scratch.mjs';   // FIRST (§113): the scenes write data dirs — the r
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { freePort, scratch, ONBOARDED_SOURCE, CHROME_QUIET, anchored } from './scratch.mjs';
+import { freePort, scratch, ONBOARDED_SOURCE, CHROME_QUIET, anchored, stillPresser } from './scratch.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { checker } from './lib/check.mjs';   // THE ONE assertion helper (B-1747): the condition FIRST, a boolean
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
@@ -121,15 +121,16 @@ window.bootSecond = async (reply, next, width) => {
   const what = laneWords('plan:7d', { t });
   const said = claimAnsweredWords({ ok: true, test: reply }, { t, what, name: 'Home' });   // the usage meter's own words for the press's answer
   await window.bootBar(null, { source: 'pooled', name: 'Pool', poolTarget: next }, width);   // the NEXT conversation's strip: where its start went
+  document.getElementById('host').style.marginTop = Math.round(innerHeight * 0.55) + 'px';   // the strip stands LOW, above the input, as in a chat window: its doors open upward onto the page
   showToast(said.text, { ...(said.type ? { type: said.type } : {}), duration: 600000 });
   return said.text;
 };
-window.doorAt = () => { const d = window.sb.element.querySelector('.chat-status-settings'); if (!d) return null; const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 window.second = () => {
   const toasts = [...document.querySelectorAll('#global-toasts .global-toast-body')], toast = toasts[toasts.length - 1] || null, pill = document.querySelector('.chat-status-settings-row[data-row="billing"] .chat-status-settings-value');
   const tr = toast ? toast.getBoundingClientRect() : null;
   return { toast: toast ? toast.textContent.replace(/\\s+/g, ' ').trim() : '', toastWhole: !!toast && toast.scrollHeight <= toast.clientHeight + 1 && toast.scrollWidth <= toast.clientWidth + 1 && tr.right <= innerWidth + 0.5 && tr.bottom <= innerHeight + 0.5,
-    pill: pill ? pill.textContent.replace(/\\s+/g, ' ').trim() : '', pillTip: pill && pill.parentElement ? (pill.parentElement.title || '') : '' };
+    pill: pill ? pill.textContent.replace(/\\s+/g, ' ').trim() : '', pillTip: pill && pill.parentElement ? (pill.parentElement.title || '') : '',
+    pillShown: (() => { const row = pill && pill.closest('.chat-status-settings-row'), q = row ? row.getBoundingClientRect() : null; return !!q && q.width > 0 && q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth; })() };
 };
 window.bootCard = async (card, words, width) => {
   const app = await appOf(), host = hostOf(width);
@@ -215,6 +216,7 @@ const shot = async (name, clip) => {
   const f = path.join(SHOTS, name); fs.writeFileSync(f, Buffer.from(d, 'base64')); pictures.push(f);
   return true;
 };
+const press = stillPresser({ evalJs: ev, cdp: send });   // THE still door (test-still-press ⑤): every press of this suite goes through it
 const frameOf = (sel, m = 6) => ev(`(() => { const r = document.querySelector(${J(sel)}).getBoundingClientRect(); return { x: Math.max(0, r.left - ${m}), y: Math.max(0, r.top - ${m}), width: Math.min(innerWidth, r.width + ${2 * m}), height: r.height + ${2 * m} }; })()`);
 const T = (k, p = {}) => ev(`T(${J(k)}, ${J(p)})`);
 const KEY_BUTTON = 'Continue on {account}: your reset mark\'s one try', KEY_LINE = '«{name}» goes to {account} first: your reset mark\'s one try.';
@@ -246,13 +248,13 @@ try {
       if (ok(await open(lang, S) && typeof (await ev(`window.bootSecond(${J(SC.second.reply)}, ${J(SC.second.next)}, 1200)`)) === 'string', `${at}: the second press's answer said as the usage meter says it, the next conversation's strip drawn`)) {
         const promise = await T('The next new conversation of the pool starts on this account, as your mark\'s one try.'), promise2 = await T('Or the next new conversation of the pool starts on this account: whichever comes first takes that same one try.');
         const old = await T('No stopped conversation is waiting on this account right now. The next new conversation of its pool starts on it, and with Auto-continue on, the next one that stops at a limit moves there: one turn tells whether your reset holds; if it is refused, you are told.');
-        // a real press on the strip's «Conversation settings» door (CDP mouse at its middle): its «Who pays» row names the next start's account
-        const at2 = await ev('window.painted().then(() => window.doorAt())');
-        if (at2 && typeof at2.x === 'number') { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at2.x, y: at2.y }); await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at2.x, y: at2.y, button: 'left', clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at2.x, y: at2.y, button: 'left', clickCount: 1 }); }
+        // a real press on the strip's «Conversation settings» door through THE still door (scratch.mjs stillPresser: measured, still, pressed,
+        // its landing checked): its «Who pays» row names the next start's account
+        ok(await press('.chat-status-settings'), `${at}: a real press on the strip's «Conversation settings» door through the still door`, press.last);
         await until('!!document.querySelector(\'.chat-status-settings-row[data-row="billing"]\')', `the «Who pays» row in the opened door (${at})`);
         const s2 = await ev('window.painted().then(() => window.second())');
         ok(!!s2 && !!s2.toast && !s2.toast.includes(promise) && !s2.toast.includes(promise2) && !s2.toast.includes(old) && s2.toastWhole, `${at}: the toast promises no start («${s2 && s2.toast}»), read whole`, s2);
-        ok(!!s2 && s2.pill.includes(SC.second.next) && !s2.pill.includes('Home'), `${at}: the next conversation's «Who pays» (its strip's door, pressed) says where its start went («${s2 && s2.pill}»)`, s2);
+        ok(!!s2 && s2.pill.includes(SC.second.next) && !s2.pill.includes('Home') && s2.pillShown, `${at}: the next conversation's «Who pays» (its strip's door, pressed) says where its start went, on the page («${s2 && s2.pill}»)`, s2);
         ok(await shot(`marktry-second-press-${lang}-1200.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: the toast and the strip pictured (marktry-second-press-${lang}-1200.png)`);
       } }
     // ④ L4 THE TYPED CARD
