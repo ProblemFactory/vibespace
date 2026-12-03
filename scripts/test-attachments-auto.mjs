@@ -306,7 +306,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
         auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
         async listConversations() { meter(1); return { conversations: [REC.makeConversation({ id: 'room', title: 'Room', kind: 'group', lastAt: W.recs[W.recs.length - 1].at }), ...(W.room2 ? [REC.makeConversation({ id: 'room2', title: 'Room 2', kind: 'group', lastAt: W.recs[W.recs.length - 1].at })] : [])], cursor: null, complete: true }; },   // `room2`: a leg's second room whose history waits on its gate (a pass held open)
         async convCaps() { meter(1); return { read: 'yes', sendAs: [], why: 'read-only-mailbox', at: Date.now() }; },
-        async history(convId) { meter(1); if (convId === 'room2' && W.room2) { W.room2Reached = true; await W.room2; return { records: [], anchor: null, reachedAnchor: true, complete: true }; } if (W.historySay === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 30 } }); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },   // `historySay` 429: a leg's vendor wait
+        async history(convId) { meter(1); if (convId === 'room' && W.roomEmpty) return { records: [], anchor: null, reachedAnchor: true, complete: true }; if (convId === 'room2' && W.room2) { W.room2Reached = true; await W.room2; return { records: [], anchor: null, reachedAnchor: true, complete: true }; } if (W.historySay === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 30 } }); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },   // `historySay` 429: a leg's vendor wait
         async older() { meter(1); return { records: [], exhausted: true }; },
         async fetchAttachment(id, { attachmentId, streamed: asked = false } = {}) {
           if (W.pace && !W.unpaced && typeof deps.pace === 'function') { W.pacing = (W.pacing || 0) + 1; await deps.pace(1); }   // a declared pace: the fetch is paced as Slack's (the pace, then the meter); `unpaced` = the poll fake's shape (a red)
@@ -1172,17 +1172,20 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(!odR.timedOut && JSON.stringify(odR.order) === '["auto","read"]', 'RED (the stand-in\'s fetch metered unpaced — the poll fake\'s shape, no real adapter\'s): the fetch by itself spends AHEAD of the read that waited — the order rests on the adapter\'s own pace line', odR);
   // r8208: THE CARD's PUSH RIDES THE PASS THAT RUNS — a pass held open (its second room's history waits); the account's files are handed
   // while it runs and the fetch by itself pauses (the floor's seam holds: this engine has no real readers): no broadcast of the card's own
+  // (the form's gate at caab64e05: the pass's FIRST room handed the files itself, so the card turned before the count began and the red
+  // pushed outside it — the first room now hands nothing (`roomEmpty`): the card turns INSIDE the counted window, after the scene's hand)
   // while the pass runs; its end's broadcast carries the card as a WHOLE digest. RED (the push at once while a pass runs, as the form read
   // before): an account-level broadcast of its own inside the pass (test-channels-census-pace's sixth, in a pass bounded at five)
   const rideScene = async (E0, tag) => {
     let release = null;
     const gate = new Promise((r) => { release = r; });
     const rfiles = [{ name: 'r0.pdf', stated: 1 * MB, real: 16 }, { name: 'r1.pdf', stated: 1 * MB, real: 16 }];
-    const R = await rig(`form-ride-${tag}`, rfiles, { E0, pass: false, onWorld: (W) => { W.room2 = gate; } });
+    const R = await rig(`form-ride-${tag}`, rfiles, { E0, pass: false, onWorld: (W) => { W.room2 = gate; W.roomEmpty = true; } });
     STAGE.now = `ride ${tag}: the pass held`;
     const p = R.eng.pass('pics', { force: true });
     const reached = await settle(() => !!R.W.room2Reached, 3000);   // the pass runs, held at its second room
     const n0 = R.bc.length;
+    const before = (R.eng.autoView('pics').paused || {}).why || null;   // the card BEFORE the hand: nothing paused yet (the turn is counted inside)
     const recs = R.W.recs.map((m) => REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} }));
     R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the files handed while the pass runs
     const paused = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'unread', 2000);
@@ -1193,15 +1196,15 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     STAGE.now = `ride ${tag}: the pass's end`;
     await p;
     const after = R.bc.slice(n0).filter((m) => m && m.type === 'channels-updated');
-    const out = { reached, paused, during: during.length, ownPush, after: after.length, wholeAfter: after.filter((m) => m.partial === false).length, cardSaid: (R.eng.autoView('pics').paused || {}).why || null };
+    const out = { reached, before, paused, during: during.length, ownPush, after: after.length, wholeAfter: after.filter((m) => m.partial === false).length, cardSaid: (R.eng.autoView('pics').paused || {}).why || null };
     stop(R);
     return out;
   };
   const rd8 = await bounded('rideScene own', rideScene(ENG, 'own'));
-  ok(!rd8.timedOut && rd8.reached && rd8.paused && rd8.ownPush === 0 && rd8.wholeAfter >= 1 && rd8.cardSaid === 'unread',
+  ok(!rd8.timedOut && rd8.reached && rd8.before === null && rd8.paused && rd8.ownPush === 0 && rd8.wholeAfter >= 1 && rd8.cardSaid === 'unread',
     'r8208: THE CARD\'s PUSH RIDES THE PASS THAT RUNS — the card turned «paused» while a pass of the account ran: no broadcast of its own inside the pass; the pass\'s own end said it, as a whole digest (the card account-level) — the pace law of a running pass kept, the cache law kept (said by a push)', rd8);
   const rd8R = await bounded('rideScene red', rideScene(copyOf([['  const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };', '  const autoSay = (id) => { notify([]); };']], 'the card pushed at once while a pass runs'), 'red'));
-  ok(!rd8R.timedOut && rd8R.ownPush >= 1, `RED (the card pushed at once while a pass runs, as the form read before): ${rd8R.ownPush} account-level broadcast(s) of its own inside the running pass — test-channels-census-pace's sixth`, rd8R);
+  ok(!rd8R.timedOut && rd8R.before === null && rd8R.ownPush >= 1, `RED (the card pushed at once while a pass runs, as the form read before): ${rd8R.ownPush} account-level broadcast(s) of its own inside the running pass — test-channels-census-pace's sixth`, rd8R);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor
