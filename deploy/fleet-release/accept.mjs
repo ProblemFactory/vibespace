@@ -132,6 +132,10 @@ async function stepStage(o, run) {
     first: true,
     plan: [`  WRITE bind the fence to the test namespace: ValidatingAdmissionPolicyBinding ${bn} (the policy ${O.POLICY}; selected by the namespace's own name label ${A.NAME_LABEL}=${o.namespace}; the people's binding untouched)`],
     act: () => {
+      // 主开发 r8680 (2): what stands under that name, read at the stage's OWN moment — other content (one that came after a clean read)
+      // is refused before any apply, never merged over
+      const at = A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding at the stage' }), bind, o.namespace);
+      if (at.verdict === A.DIFFERS) return [{ name: 'the fence bound to the test namespace', verdict: A.DIFFERS, words: `REFUSED before any apply: ${at.words}` }];
       const r = run('kubectl', A.testBindingArgv(o.namespace).apply, { input: JSON.stringify(bind), act: 'bind the fence to the test namespace' });
       const back = A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' }), bind, o.namespace);
       return [{ name: 'the fence bound to the test namespace', verdict: r.ok && back.verdict === A.AS_TREE ? A.AS_EXPECTED : A.DIFFERS, words: r.ok ? back.words : A.wordsOf(r.stderr || r.stdout, 200) }];

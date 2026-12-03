@@ -129,8 +129,21 @@ function testBindingOf(admission, ns) {
   if (!b) return null;
   return { apiVersion: b.apiVersion, kind: b.kind, metadata: { name: testBindingName(ns) }, spec: { ...b.spec, matchResources: { namespaceSelector: { matchLabels: { [NAME_LABEL]: ns } } } } };
 }
-/** what a binding DOES: its policy, its actions, its selector — two bindings that do the same are equal, whatever else they carry */
-const bindingSpecOf = (b) => { const sp = (b && b.spec) || {}; return JSON.stringify({ policyName: sp.policyName, actions: [...(sp.validationActions || [])].sort(), selector: ((sp.matchResources || {}).namespaceSelector) || null }); };
+/** what a binding DOES — THE WHOLE of it (主开发 r8680 (1)): its policy, its parameter reference, its actions, and everything it matches
+ *  (namespace and object selectors, resource rules and exclusions, the match policy, any other key), each field's API default filled on
+ *  both sides (matchPolicy Equivalent; an absent selector or rule list empty), keys in one order — a binding that does LESS, or more,
+ *  is never equal */
+const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x);
+const selectorOf = (x) => ({ matchLabels: (x && x.matchLabels) || {}, matchExpressions: (x && x.matchExpressions) || [], ...Object.fromEntries(Object.entries(x || {}).filter(([k]) => k !== 'matchLabels' && k !== 'matchExpressions')) });
+function bindingSpecOf(b) {
+  const sp = (b && b.spec) || {}, mr = sp.matchResources || {};
+  const known = ['namespaceSelector', 'objectSelector', 'resourceRules', 'excludeResourceRules', 'matchPolicy'];
+  return JSON.stringify(canon({
+    ...Object.fromEntries(Object.entries(sp).filter(([k]) => !['policyName', 'paramRef', 'validationActions', 'matchResources'].includes(k))),
+    policyName: sp.policyName || null, paramRef: sp.paramRef || null, validationActions: [...(sp.validationActions || [])].sort(),
+    matchResources: { ...Object.fromEntries(Object.entries(mr).filter(([k]) => !known.includes(k))), namespaceSelector: selectorOf(mr.namespaceSelector), objectSelector: selectorOf(mr.objectSelector), resourceRules: mr.resourceRules || [], excludeResourceRules: mr.excludeResourceRules || [], matchPolicy: mr.matchPolicy || 'Equivalent' },
+  }));
+}
 /** THE READ's row for the test binding (a get -o json answer): absent — not bound yet, the stage binds it (expected, no STOP); present and
  *  equal to what the tree renders — as the tree says; present with other content — a STOP */
 function testBindingRow(answer, rendered, ns) {
