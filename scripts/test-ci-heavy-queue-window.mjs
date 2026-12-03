@@ -99,7 +99,7 @@ const TAKE_CALL = "          takeLock(lockPath, JSON.stringify({ pid: process.pi
 const TWO_STEPS = "          const fd = fs.openSync(lockPath, 'wx');\n          " + stallOn('VS_QUEUE_STALL_LOCK') + "   // PLANTED: between the create and the write\n"
   + "          fs.writeSync(fd, JSON.stringify({ pid: process.pid, sha, root: repo, cmd: LOCK_CMD, ticket: ticket ? ticket.name : null, startedAt: Date.now() }) + '\\n');\n          fs.closeSync(fd);\n";
 const DEAD_LINE = '        const dead = !pidStillRunning(holder);\n';
-const STEAL_LINE = '        if (dead) { if (stealDead(lockPath, holder)) continue; holder = readJson(lockPath); }   // a steal that was wrong is undone (r571)\n';
+const STEAL_LINE = '        if (dead) { if (stealDead(lockPath, holder)) continue; look = lockLook(lockPath); holder = look.holder; }   // a steal that was wrong is undone (r571)\n';   // the waiter's one read (r8385)
 const UNLINK_STEAL = '        if (dead) { try { fs.unlinkSync(lockPath); continue; } catch { } }   // today\'s steal: check, then act\n';
 const DEADLINE = '              if (Date.now() >= deadline) return { ok: false, timedOut: true, gaveBack: true, holder: readJson(lockPath) };\n';
 const FRESH = /( {10}takeLock\(lockPath, [^\n]*\n)[ \t]*\/\/ THE FRESH LOOK AFTER THE TAKE[\s\S]*?\n {10}if \(ticket\) \{\n {12}const fresh = machineQueue\(lockPath, \{ staleMs \}\);\n[\s\S]*?\n {10}\}\n( {10}drop\(\);\n)/;

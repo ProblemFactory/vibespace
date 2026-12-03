@@ -5074,6 +5074,11 @@ export function machineTmpDir() {
 export const defaultLockPath = () => path.join(machineTmpDir(), `vibespace-ci-heavy-${typeof process.getuid === 'function' ? process.getuid() : 'u'}.lock`);
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { } };
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
+// THE WAITER's LOOK AT THE LOCK: ONE read, two facts from it (主开发 r8377 / r8385, lane bl-ci) — `gone`, the file is not there, and
+// `holder`, its record (null when its text does not parse: a record that cannot be read). The waiter used to read the record and THEN
+// ask whether the file exists: a take landing between the two reads (the lock appears whole, by link) was said as «a holder whose
+// record cannot be read» for one poll — test-ci-heavy-queue's box-zone red at load 56 (763726006-20261203055007-both).
+const lockLook = (p) => { let text; try { text = fs.readFileSync(p, 'utf8'); } catch (e) { return { holder: null, gone: !!e && e.code === 'ENOENT' }; } try { const holder = JSON.parse(text); return { holder: holder && typeof holder === 'object' ? holder : null, gone: false }; } catch { return { holder: null, gone: false }; } };
 
 // THE FAIR QUEUE (lane ci-heavy-queue, 2026-11-10). The lock is one O_EXCL file; with nothing else, after a release the waiter whose
 // next try lands first wins — a 3-s waiter lost every hand-off to a private claimer polling at 50 ms (measured 2026-11-10: the train's
@@ -5181,7 +5186,7 @@ export function acquireMachineLock(lockPath, { waitMs, sha, onWait, onGiveBack, 
       let at = ticket ? q.findIndex((t) => t.name === ticket.name) : 0;
       if (ticket && at < 0) { ticket = takeTicket(lockPath, sha); q = ticket ? machineQueue(lockPath, { staleMs }) : []; at = ticket ? q.findIndex((t) => t.name === ticket.name) : 0; }   // ours vanished (reaped while we were frozen): back in line, at the back, never a free try
       const head = !ticket || at === 0;
-      let holder = null;
+      let holder = null, look = null;
       if (head) {
         try {
           takeLock(lockPath, JSON.stringify({ pid: process.pid, sha, root: repo, cmd: LOCK_CMD, ticket: ticket ? ticket.name : null, startedAt: Date.now() }) + '\n');   // ONE step: never an empty lock (r518)
@@ -5215,14 +5220,14 @@ export function acquireMachineLock(lockPath, { waitMs, sha, onWait, onGiveBack, 
         } catch (e) {
           if (e.code !== 'EEXIST') return { ok: false, error: e };
         }
-        holder = readJson(lockPath);
+        look = lockLook(lockPath); holder = look.holder;
         // A holder that is gone (reboot, SIGKILL, recycled pid) leaves a file
         // behind; stealing it is the only way the tier ever runs again.
         const dead = !pidStillRunning(holder);
-        if (dead) { if (stealDead(lockPath, holder)) continue; holder = readJson(lockPath); }   // a steal that was wrong is undone (r571)
-      } else holder = readJson(lockPath);
+        if (dead) { if (stealDead(lockPath, holder)) continue; look = lockLook(lockPath); holder = look.holder; }   // a steal that was wrong is undone (r571)
+      } else { look = lockLook(lockPath); holder = look.holder; }
       if (Date.now() >= deadline) return { ok: false, timedOut: true, holder };
-      const free = !holder && !fs.existsSync(lockPath);   // no holder at all: the turn is the waiter's ahead of us, not a holder's
+      const free = look.gone;   // no lock file at all: the turn is the waiter's ahead of us, not a holder's — judged on the SAME read as `holder`
       const key = free ? 'free' : holder ? `pid ${holder.pid}` : 'unreadable';
       if (onWait && key !== lastKey) onWait(holder, ticket ? `place ${at + 1} of ${q.length} in the queue` : 'no queue (its directory cannot be used)', free);
       lastKey = key;

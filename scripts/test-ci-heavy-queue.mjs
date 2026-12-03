@@ -172,6 +172,7 @@ async function frozenHead(ciUrl, { placeFirst = false } = {}) {
     r.once = lines(log).filter((l) => / W1 got /.test(l)).length === 1;
     const waits = lines(log).filter((l) => / W[13] wait /.test(l));
     r.freeSaid = waits.some((l) => / W[13] wait - .* FREE$/.test(l)) && !waits.some((l) => / W[13] wait - /.test(l) && !/ FREE$/.test(l));
+    r.waits = waits.map((l) => l.split(' ').slice(1).join(' '));   // r8385: the wait lines judged, said by the leg (its time stamp cut)
   } else { try { process.kill(W1.pid, 'SIGCONT'); } catch { } }
   for (const k of [W1, W2, W3, H]) { try { process.kill(k.pid, 'SIGCONT'); } catch { } try { process.kill(k.pid, 'SIGKILL'); } catch { } }
   return r;
@@ -234,7 +235,7 @@ console.log('§2 reaping');
   // THE BOX'S HOLD IS SAID BY NAME (r234): a pause past the scene's own bound is the box, never «a wrong order»
   if (r.paused > W1_STALE) ok(false, `…the box held W3 for ${r.paused} ms, past the scene's own bound (W1's staleness ${W1_STALE} ms = 4 × the scene's longest pause ${PAUSE_MAX} ms) — the order (${r.order}) is not judged; tickets judged: ${(r.judged || []).join(' · ')}`);
   else ok(r.pidsRise && r.rejoined && r.noFreeTry && r.order === 'H,W2,W3,W1' && r.once, `…woken while the lock is FREE and W3 (older ticket, alive) is ahead, it takes NOTHING and rejoins at the BACK: served H, W2, W3, W1 (${r.order}) — by ticket time, not by pid (W1's is the lowest), never a free try, ONCE · W3 paused ${r.paused} ms (W1's staleness ${W1_STALE} ms, derived: 4 × ${PAUSE_MAX}) · tickets judged: ${(r.judged || []).join(' · ')}`);
-  ok(r.freeSaid, '…and a waiter behind the frozen head says the lock is FREE and it waits for the waiter ahead — never «a holder whose record cannot be read»');
+  ok(r.freeSaid, `…and a waiter behind the frozen head says the lock is FREE and it waits for the waiter ahead — never «a holder whose record cannot be read» (the W1 / W3 wait lines judged: ${(r.waits || []).join(' | ') || 'none'})`);
   // THE PLACED PID SHAPE (r6145 / r6226) — a PLANT WITNESS that judges nothing of the queue: the box's shape formed at will (formed AGAIN
   // when it did not form — at most PLACE_TRIES, each said), torn down unjudged; the act judged on a line that rose. A placement that never
   // formed in its tries is the suite's RED by name; an early W3 whose ticket never joined is a RED with its facts — never a skip
@@ -335,6 +336,30 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   ok(SRC.split(LIVE).length === 2, 'the alive-AND-polling test of a ticket is ONE line (the mutant asks only «alive»)');
   const r = await frozenHead(pathToFileURL(M.write('scripts/ci.mjs', SRC.replace(LIVE, '    if (rec && pidStillRunning(rec)) { out.push({ name, file, rec }); continue; }\n'), 'nolife')).href);
   ok(!r.served, `CONTROL: without the polling test a frozen head blocks the free lock for everyone (the next waiter not served in ${BOUND} ms) — §2's leg is the one that reds`); }
+// THE WAITER's ONE READ (主开发 r8377 / r8385, lane bl-ci): a waiter that is NOT the head (a live older ticket ahead) looks at a FREE lock
+// and a take lands right after its look — PLANTED in a copy, once, as the lock file a live holder writes. With ONE read (lockLook)
+// the look says FREE and the next poll names the holder; with the old TWO reads (the record, then the file's existence) the take
+// lands between them and the waiter says «a holder whose record cannot be read» — §2's frozen-head leg is the one that reds
+{ const ONE = '      } else { look = lockLook(lockPath); holder = look.holder; }\n', FREE_AT = '      const free = look.gone;';
+  ok(SRC.split(ONE).length === 2 && SRC.split(FREE_AT).length === 2, 'the waiter\'s look is ONE read (lockLook) and free is judged on it — one line each');
+  const planted = async (src, tag) => {
+    const d = scratch('plant-' + tag), lock = path.join(d, 'lock'), log = path.join(d, 'log');
+    const ahead = spawn('sleep', ['30'], { stdio: 'ignore' }); kids.push(ahead);   // (sleep sums its arguments: a tag word would make it exit at once)
+    fs.mkdirSync(ticketDirOf(lock));
+    fs.writeFileSync(path.join(ticketDirOf(lock), `${String(Date.now() - 60000).padStart(15, '0')}-${ahead.pid}`), JSON.stringify({ pid: ahead.pid, cmd: 'sleep', startedAt: Date.now() - 60000 }));
+    const rec = JSON.stringify({ pid: ahead.pid, sha: 'planted take', cmd: 'sleep', startedAt: Date.now() }) + '\n';
+    const url = pathToFileURL(M.write('scripts/ci.mjs', src(rec), tag)).href;
+    const Wp = waiter(url, lock, 'W', log, { poll: POLL, headPoll: POLL });
+    const named = await until(() => lines(log).some((l) => new RegExp(` W wait ${ahead.pid} `).test(l)), 5000);
+    const waits = lines(log).filter((l) => / W wait /.test(l)).map((l) => l.split(' ').slice(1).join(' '));
+    try { process.kill(Wp.pid, 'SIGKILL'); } catch { } ahead.kill('SIGKILL'); await until(() => exited(Wp.child) && exited(ahead));
+    return { named, waits, planted: fs.existsSync(lock), free: waits.some((l) => /^W wait - .* FREE$/.test(l)), unreadable: waits.some((l) => /^W wait - /.test(l) && !/ FREE$/.test(l)) };
+  };
+  const PLANT = (cond, rec) => `if (${cond} && !globalThis.__vsPlantedTake) { globalThis.__vsPlantedTake = 1; fs.writeFileSync(lockPath, ${JSON.stringify(rec)}); } /* PLANTED: a take right after the look */`;
+  const one = await planted((rec) => SRC.replace(ONE, `      } else { look = lockLook(lockPath); holder = look.holder; ${PLANT('look.gone', rec)} }\n`), 'oneread');
+  ok(one.planted && one.named && one.free && !one.unreadable, `a take that lands right after the waiter's ONE read: the look says FREE, the next poll names the holder — never «a holder whose record cannot be read» (${one.waits.join(' | ') || 'no wait line'})`);
+  const two = await planted((rec) => SRC.replace(ONE, `      } else { holder = readJson(lockPath); ${PLANT('!holder', rec)} }\n`).replace(FREE_AT, '      const free = !holder && !fs.existsSync(lockPath);'), 'tworeads');   // stale-pins: kept — the red puts the old two reads back on purpose
+  ok(two.planted && two.unreadable, `CONTROL: the old TWO reads (the record, then the file's existence) with the same take planted between them say «a holder whose record cannot be read» — the frozen-head leg of §2 is the one that reds (${two.waits.join(' | ') || 'no wait line'})`); }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '§7 ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 
 console.log('§8 THE BUILD STAMP');
