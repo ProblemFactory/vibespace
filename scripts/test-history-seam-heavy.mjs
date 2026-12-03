@@ -108,9 +108,10 @@ const oldOp = async (method, dref, params = {}) => { oldAgent.asked.push(method)
   if (method === 'fullTurnmap') { const g = await devSvc.gapInfo(ref); return { turns: g.fp ? await devSvc.fullTurnmap(ref, g.fp) : [], ...(g.gap ? { ...g.gap, tailStartLine: unsnappedLine() } : {}) }; }
   throw new Error(`the release's agent answers no op ${method} here`); };
 const oldHosts = { fetchTranscript: async () => FP, deviceBounded: async () => ({ transcriptOp: oldOp, connect: async () => ({ info: { capabilities: ['transcript-op'] } }) }) };
-const routesD = require(M.write('src/routes/sessions.js', fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), 'device-road'));
+// two UNPATCHED copies of the route, one a road: each its own module (its own setup's hosts), deliberately the file's bytes ({ same: true })
+const routesD = require(M.write('src/routes/sessions.js', fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), 'device-road', { same: true }));
 routesD.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-d'), PERMISSION_MODES: [], hosts: devHosts, serverSetting: () => undefined });
-const routesO = require(M.write('src/routes/sessions.js', fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), 'old-agent-road'));
+const routesO = require(M.write('src/routes/sessions.js', fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), 'old-agent-road', { same: true }));
 routesO.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-o'), PERMISSION_MODES: [], hosts: oldHosts, serverSetting: () => undefined });
 // …and its RED: the tip 4b2e44171's hub, which asked every agent the gap (a route over a copy of the service without the word's gate)
 const TSX = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
