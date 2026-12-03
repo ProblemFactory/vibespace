@@ -252,6 +252,8 @@ export const MARK_SINKS = [
   ['src/lib/account-wall-words.js', 'if (t === markT) return durationMark(', 'a ring\'s stale-lane mark (the roster, the usage meter — hotfix 2.369.401)'],
   ['src/lib/manage-agents.js', 'const ageLabel = age != null && age > 5 ? durationMark(', 'the roster row\'s age (hotfix 2.369.401)'],
   ['src/lib/session-lifecycle.js', 'const ageTxt = age != null && age > 5 ? escHtml(durationMark(', 'the account-switch menu\'s age (hotfix 2.369.401)'],
+  ['src/lib/app.js', "dur: (ms) => durationMark(ms) }), { type: msg.level >= 2 ? 'error' : undefined });", 'the hub page\'s one notice door: a duration inside a pool notice, in the page\'s marks (主开发 r8373)'],
+  ['src/lib/chat-renderers.js', 'dur: (ms) => durationMark(ms) }) || rawText;', 'a peer card\'s keyed words: a duration inside the armed card, in the page\'s marks (主开发 r8373)'],
 ];
 /** PURE: the mark findings over (the tree's mark-calling lines, a file → its source lines). */
 export function markFindings(markLines, linesOf, sinks = MARK_SINKS) {

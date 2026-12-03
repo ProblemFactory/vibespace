@@ -1666,6 +1666,30 @@ const PLURAL = [['its long-lived token has no subscription type yet', 'their lon
   ['its long-lived token reads as another account\'s — re-mint it', 'their long-lived tokens read as another account\'s — re-mint them'],
   ['its login has expired', 'their logins have expired'], ['its login could not be read', 'their logins could not be read']];
 const pluralOf = (w) => { let s = String(w); for (const [a, b] of PLURAL) if (s.includes(a)) s = s.split(a).join(b); return s; };
+// 主开发 r8373 (the notices unit's first gate, test-architecture §78): THE PLURALS SAID LITERALLY — pluralOf turns a reason into its
+// sentence for many at run time, and the page's dictionaries carry those sentences as keys: each is named here word for word, so
+// the dead-text census sees it used (test-pool-auto holds this list equal to unplaceablePluralsOf, both ways)
+const UNPLACEABLE_PLURALS = Object.freeze([
+  'Claude Code {cli} is being checked on this machine (about {typ} min{started}{late}) — they rejoin the pool when the check passes',
+  'Claude Code {cli} uses long-lived tokens differently ({obs}) — re-login one to use it now',
+  'VibeSpace could not check Claude Code {cli} on this machine (For you says why) — re-login one to use it now',
+  'long-lived tokens kept, not written to their folders yet — the hub writes it within a minute of starting',
+  'long-lived tokens only, and Claude Code {cli} is not in this VibeSpace\'s records yet — re-login, or a VibeSpace update places them',
+  'long-lived tokens only, not written to their folders{reason} — re-login',
+  'no credential file in their folders — re-login',
+  'no credential file in their folders, and Claude Code {cli} is not in this VibeSpace\'s records yet — re-login, or a VibeSpace update places them',
+  'signed out (their logins were wiped) — re-login',
+  'the vault is locked — their long-lived tokens are kept and written to their folders once it opens (Unlock… at the top of the page; For you names what is waiting on it)',
+  'their logins and long-lived tokens have both ended — re-login or re-mint the token',
+  'their logins could not be read',
+  'their logins have expired — re-login',
+  'their long-lived tokens have no subscription type yet — sign in once',
+  'their long-lived tokens have no subscription type yet — sign in once, or choose the type',
+  'their long-lived tokens read as another account\'s — re-mint them',
+  'their subscriptions are inactive — each rejoins once it answers again',
+]);
+/** the reasons' sentences for many, as pluralOf makes them (UNPLACEABLE_PLURALS's twin) */
+const unplaceablePluralsOf = () => [...new Set(Object.values(UNPLACEABLE_KEYS).filter((v) => pluralOf(v) !== v).map(pluralOf))];
 function unplaceableClauses(list) {
   const groups = new Map();
   for (const m of Array.isArray(list) ? list : []) { const w = unplaceableText(m.why); if (!groups.has(w)) groups.set(w, []); groups.get(w).push(m); }
@@ -1967,7 +1991,7 @@ const POOL_NOTICE_KEYS = Object.freeze({
 /** every template of the pool's notices (the census: each has its zh and ja rows) */
 function poolNoticeKeys() {
   const base = [...Object.values(UNPLACEABLE_KEYS), ...Object.values(LOGIN_KEYS), ...Object.values(BLOCKED_KEYS), ...Object.values(CREDITS_KEYS), ...LOGIN_WALL_PHRASES, ...Object.values(POOL_NOTICE_KEYS), MORE_KEY, UNPLACEABLE_ONE, UNPLACEABLE_MANY, '{a}, {b}', '{a}; {b}'];
-  const plural = Object.values(UNPLACEABLE_KEYS).map(pluralOf).filter((k) => !base.includes(k));
+  const plural = UNPLACEABLE_PLURALS.filter((k) => !base.includes(k));   // r8373: the literal list (its twin, unplaceablePluralsOf, is tested equal)
   return [...new Set([...base, ...plural])];
 }
 
@@ -2411,7 +2435,7 @@ function decideBoundMove({ members = [], limitId = null, walls = [], left = [], 
 
 module.exports = {
   decideBoundStart, decideBoundMove, // B-4373 unit A: the member-bound pool's two decisions (the memo's unit 1)
-  said, enOfSaid, i18nOfSaid, poolBlockedSaid, poolCreditsSaid, unplaceableSaid, poolNoticeKeys, BLOCKED_KEYS, POOL_NOTICE_KEYS,   // 主开发 r8329 / r8373: the pool's words as templates
+  said, enOfSaid, i18nOfSaid, poolBlockedSaid, poolCreditsSaid, unplaceableSaid, poolNoticeKeys, BLOCKED_KEYS, POOL_NOTICE_KEYS, UNPLACEABLE_PLURALS, unplaceablePluralsOf,   // 主开发 r8329 / r8373: the pool's words as templates
   wallDoor, evalGateOpen, EVAL_GATE_MS,
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,

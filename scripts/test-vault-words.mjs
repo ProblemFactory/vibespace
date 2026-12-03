@@ -173,7 +173,8 @@ const ROWS = {
   'src/lib/vault-window.js': [['The vault is locked — Unlock… shows what it holds', 'person', 'the Vault window\'s own note (its header\'s Unlock… is the door)']],
   'src/lib/machine-desktop.js': [['The vault is locked — unlock it to sign in automatically', 'person', 'the machine desktop\'s sign-in form and toast — the owner\'s own words (test-desktop-signin pins them) WITH the two facts beside them', { count: 2, with: TAIL }]],
   'src/lib/account-wall-words.js': [['The vault is locked — ', 'person', 'lane account-reset-door: ⟳ / Refresh all / a reset claim refused by a locked vault — ONE sentence per cause with its count, its Unlock… door in the toast itself', { count: 2 }]],
-  'src/account-pool-auto.js': [['the vault is locked — its long-lived token is kept', 'person', 'the pool notice\'s reason for a member whose long-lived token the locked vault keeps out of its folder (lane pool-silent-members acceptance r2: never «re-login»)']],
+  'src/account-pool-auto.js': [['the vault is locked — its long-lived token is kept', 'person', 'the pool notice\'s reason for a member whose long-lived token the locked vault keeps out of its folder (lane pool-silent-members acceptance r2: never «re-login»)', { count: 2 }],
+    ['the vault is locked — their long-lived tokens are kept', 'person', 'the same reason said for many (UNPLACEABLE_PLURALS, 主开发 r8373: the plural sentence named literally)']],
   'src/accounts.js': [['the stored keys open after the owner unlocks it', 'both', 'an account key the locked vault keeps closed — a person\'s dialog and an agent\'s CLI read it']],
   'src/server/channels-engine.js': [
     ['this account\'s sign-in opens after the owner unlocks it on this instance', 'both', 'a refresh of an account the locked vault keeps closed'],

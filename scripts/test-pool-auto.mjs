@@ -4811,6 +4811,8 @@ console.log('— the pool\'s notices in the page\'s language (r8373)');
     { code: 'expired' }, { code: 'no-file' }, { code: 'unreadable' }, { code: '??' }];
   const twin = WHYS.filter((w) => APA.enOfSaid(APA.unplaceableSaid(w)) !== APA.unplaceableText(w));
   ck(`r8373 the store's reasons: each of ${WHYS.length} codes says the same words through the tree as unplaceableText${twin.length ? ' — differ: ' + JSON.stringify(twin[0]) : ''}`, twin.length === 0);
+  { const lit = [...APA.UNPLACEABLE_PLURALS].sort(), made = APA.unplaceablePluralsOf().sort();
+    ck(`r8373 THE PLURALS SAID LITERALLY: the ${lit.length} sentences for many the dictionaries carry are exactly the ones pluralOf makes of the reasons`, lit.length > 10 && JSON.stringify(lit) === JSON.stringify(made)); }
   // the vendor's own words stay verbatim and quoted, in a sentence of the page's language
   const K = APA.POOL_NOTICE_KEYS;
   const auth = APA.said(K.authStuck, { pool: 'Pool', name: 'Member E', state: APA.said(K.authFailing, { why: { quote: 'invalid_grant: token revoked' } }) });

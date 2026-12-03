@@ -126,7 +126,7 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
       i18n: { key: 'Pool "{pool}": {n} conversation(s) pinned to {member} by one press.', params: { pool: 'Team', n: 6, member: 'Member B' },
         then: [{ key: '{n} move there now.', params: { n: 5 } }, { key: '{n} wait until it can serve them: {why}.', params: { n: 1, why: { key: 'out of quota' } } }] } };
     ok(NW.noticeWords(frame, tEn) === 'Pool "Team": 6 conversation(s) pinned to Member B by one press. 5 move there now. 1 wait until it can serve them: out of quota.'
-      && NW.noticeWords(frame, tZh) === '账号池「Team」：一次操作把 6 个对话固定到 Member B。 5 个现在就移过去。 1 个等到它能服务时再移：额度用完。',
+      && NW.noticeWords(frame, tZh) === '账号池「Team」：一次操作把 6 个对话固定到 Member B。5 个现在就移过去。1 个等到它能服务时再移：额度用完。',   // r8329: no space after 。
       'the pool press\'s notice in the page\'s words: the head, then ONLY its parts (a list of `then` sentences, a why said as words) — en, zh', [NW.noticeWords(frame, tEn), NW.noticeWords(frame, tZh)]);
     ok(NW.noticeWords({ text: 'plain English', i18n: null }, tZh) === 'plain English' && NW.noticeWords({ text: 'x', i18n: { key: 'it was refused', then: { key: 'Pin them here' } } }, tEn) === 'it was refused Pin them here',
       'a notice with no key says its English; a single `then` object (the older form) is still one sentence after the head');
@@ -135,7 +135,7 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
     for (let i = 0; i < 70; i++) NW.markOwnNotice('k' + i);
     ok(NW.takeOwnNotice('k0') === false && NW.takeOwnNotice('k69') === true && verdictOf(/^pa[a-z0-9]{8,}$/.test(NW.newPressMark('pa'))), 'at most 64 marks are kept (the oldest goes); a fresh mark is letters and digits after its prefix');
     const APP = fs2.readFileSync(path.resolve('src/lib/app.js'), 'utf8'), MAS = fs2.readFileSync(path.resolve('src/lib/manage-agents.js'), 'utf8');
-    ok(gateOf(APP.includes("if (!takeOwnNotice(msg.key)) showToast(noticeWords(msg, t), { type: msg.level >= 2 ? 'error' : undefined });")) && !APP.includes('const said = (ps) =>'),   // stale-pins: kept — an ABSENCE check: the old inline words left app.js for notice-words.js
+    ok(gateOf(APP.includes("if (!takeOwnNotice(msg.key)) showToast(noticeWords(msg, t, { when: (ms, form) => when(ms, form === 'iso' ? { full: true } : undefined), dur: (ms) => durationMark(ms) }), { type: msg.level >= 2 ? 'error' : undefined });")) && !APP.includes('const said = (ps) =>'),   // stale-pins: kept — an ABSENCE check: the old inline words left app.js for notice-words.js
       'the hub page\'s one notice door words every notice through noticeWords and skips the notice of its own press (its mark taken)');
     const pa = MAS.indexOf("const press = newPressMark('pa'); markOwnNotice('pool-pin-all-' + press);"), pf = MAS.indexOf("body: JSON.stringify({ memberId, press })");
     const ca = MAS.indexOf("const press = newPressMark('pc'); markOwnNotice('pool-pin-clear-' + press);"), cf = MAS.indexOf("body: JSON.stringify({ memberId, clear: true, press })");

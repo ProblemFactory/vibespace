@@ -493,13 +493,13 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     w.s1._autoResume = true;
     ar.armIfEnabled('cx1', w.s1, Date.now() + 3600e3, 'usage limit');
     await new Promise((r) => setTimeout(r, 30));
-    ok('R7 the auto-resume ARM card carries {resetCredit: {available, mode, accountKey}} from the engine', notes.length === 1 && JSON.stringify(notes[0].extra) === JSON.stringify({ resetCredit: { available: 3, mode: 'off', accountKey: w.A } }), JSON.stringify(notes));
+    ok('R7 the auto-resume ARM card carries {resetCredit: {available, mode, accountKey}} from the engine', notes.length === 1 && JSON.stringify(notes[0].extra && notes[0].extra.resetCredit) === JSON.stringify({ available: 3, mode: 'off', accountKey: w.A }) && !!(notes[0].extra.i18n && notes[0].extra.i18n.key), JSON.stringify(notes));   // r8373: the card also carries its keyed words
     ar.disarm?.('cx1');
     const notes2 = notes.length;
     const ar2 = mkAr(null);
     ar2.armIfEnabled('cx1', w.s1, Date.now() + 7200e3, 'usage limit');
     await new Promise((r) => setTimeout(r, 30));
-    ok('R7 NEGATIVE CONTROL: without the offer dep the arm card carries nothing (the leg sees the wiring)', notes.length === notes2 + 1 && notes[notes.length - 1].extra === undefined, JSON.stringify(notes.slice(notes2)));
+    ok('R7 NEGATIVE CONTROL: without the offer dep the arm card carries nothing (the leg sees the wiring)', notes.length === notes2 + 1 && !(notes[notes.length - 1].extra && notes[notes.length - 1].extra.resetCredit), JSON.stringify(notes.slice(notes2)));   // r8373: its keyed words only
     ar.stop?.(); ar2.stop?.();
   }
   // ── §R r2 (2026-09-22 verifier findings, each reproduced on this real engine
