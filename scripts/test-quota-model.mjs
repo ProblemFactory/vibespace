@@ -3796,8 +3796,9 @@ console.log('㉔c r3285: a typed wall is kept ahead, the unknown ends at the fir
     'r8387 (g) keepRefusals (PURE): a stated refusal with its reset ahead stands against a replace (no word: after 0) and against an OLDER word — that window kept whole, every other lane as written');
   ok(k.newer.kept.length === 0 && uk(k.newer.set, '5h') === 20 && k.stated.kept.length === 0,
     'r8387 (g) keepRefusals: …a word measured AFTER the refusal lowers it, and so does any write once a statement newer than the refusal stands on it');
+  const { anchored: anQ } = await import('./scratch.mjs');   // every red's edit anchored (test-suite-files-parse)
   const QSRC = fs.readFileSync(path.join(ROOT, 'src/quota-model.js'), 'utf8'), KEEP = '    if (Number(after) > ra) continue;';
-  const Qr = QSRC.split(KEEP).length === 2 ? require(MUTC.write('src/quota-model.js', QSRC.split(KEEP).join('    /* RED r8387 (g): no word is newer */'), 'r8387g', { esm: false })) : null;
+  const Qr = require(MUTC.write('src/quota-model.js', anQ(QSRC, KEEP, '    /* RED r8387 (g): no word is newer */', 'r8387 (g) no word is newer'), 'r8387g', { esm: false }));
   ok(!!Qr, 'r8387 (g) RED CONTROL: the patch hit the model');
   if (Qr) { const r = keepCase(Qr); ok(r.newer.kept.join() === 'plan:5h', 'r8387 (g) RED CONTROL: without the word\'s instant a NEWER reading cannot lower a refusal either — the rule is the instant, not the refusal alone'); }
   const pre = plan(10, 40, RA - 600e3), cur = QM.markRefused(QM.markRefused(plan(100, 100, RA), ['plan:5h'], RA), ['plan:7d'], RA + 2000);
@@ -3805,7 +3806,7 @@ console.log('㉔c r3285: a typed wall is kept ahead, the unknown ends at the fir
   ok(uk(pb, '5h') === 10 && uk(pb, '7d') === 100 && uk(none, '5h') === null && uk(none, '7d') === 100,
     'r8387 (a) putBackLanes (PURE): only the named lane takes its pre-wall window back (none before ⇒ it leaves the set); a refusal on another lane stays as stored');
   const PUT = '      if (!k || !want.has(k)) { windows.push(w); continue; }';
-  const Qp = QSRC.split(PUT).length === 2 ? require(MUTC.write('src/quota-model.js', QSRC.split(PUT).join('      if (false) { windows.push(w); continue; }   /* RED r8387 (a): every lane taken */'), 'r8387a', { esm: false })) : null;
+  const Qp = require(MUTC.write('src/quota-model.js', anQ(QSRC, PUT, '      if (false) { windows.push(w); continue; }   /* RED r8387 (a): every lane taken */', 'r8387 (a) every lane taken'), 'r8387a', { esm: false }));
   ok(!!Qp, 'r8387 (a) RED CONTROL: the patch hit the model');
   if (Qp) { const r = Qp.putBackLanes(cur, pre, ['plan:5h']); ok(uk(r, '7d') !== 100, 'r8387 (a) RED CONTROL: a put-back that takes every lane erases the 7-day refusal written since'); }
 }

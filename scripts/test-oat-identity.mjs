@@ -737,7 +737,9 @@ const hookCensus = (src) => {
     // + P3: law 3's record held whole (nothing in it but what fell unconfirmed) — not written, the check run
     && /if \(!statesALane\(held\.ev\)\) \{ postCheck\(\); return; \}/.test(src)
     // + 主开发 r8606 (the five-hour hotfix): a record whose one lane was a five-hour part kept apart — not written, the check run
-    && /if \(h5\) \{ ev = h5\.ev; if \(!statesALane\(ev\)\) \{ postCheck\(\); return; \} \}/.test(src);
+    && /if \(h5\) \{ ev = h5\.ev; if \(!statesALane\(ev\)\) \{ postCheck\(\); return; \} \}/.test(src)
+    // + the turn-wall unit (主开发 r8287 line 4 / r8298 (A)): the same request's reading names another member's week — the wall taken back, the check run
+    && /takeBackWall\(session, slotKey, names, slot\.reqAt\)\) \{ postCheck\(\); return; \}/.test(src);
   return { calls: calls.length, rekey: rekey.length, shapeOk, handsOver, guardNext: /if \(win\) \{\n\s+const target = guardReadingTarget\(key, win, /.test(before), runs, after };
 };
 {

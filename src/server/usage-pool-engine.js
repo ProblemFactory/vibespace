@@ -2665,7 +2665,7 @@ function rejectionStampFor(session, at = Date.now()) {
     if (un && un.member) return { unknown: `its last switch (to ${nameOf(un.member)}, ${OF.when(un.at)}) may not have reached the program — the sign-in file's time could not be bumped` };
     const t0 = Number(session._turnStartedAt) || Number(session._lastRequestOutAt) || 0;
     if (!(t0 > 0) || t0 > at) return null;
-    let rows; try { rows = slotTransitions.all(); } catch { return null; }   // a held ledger is the held roads' own (wallRecordTarget)
+    let rows; try { rows = slotTransitions.all(); } catch (e) { if (!isLedgerHeld(e)) console.warn('[wall] the refusal\'s stamp: the slot ledger could not be read:', e.message); return null; }   // HELD: no stamp of its own — the wall's held road (wallRecordTarget) books the refusal on no account
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
       if (r.at > at) continue;
@@ -2702,7 +2702,7 @@ function unknownRejection(session, ev, why) {
   const label = ev.kind === 'scoped' ? String(ev.scopedName || 'model cap').toLowerCase() : BUCKET_LABEL[ev.kind] || ev.kind;
   console.log(`[wall] ${session._webuiId}: a ${label} rejection is marked on no account — ${why}`);
   global.__vsEvent?.('wall-unknown', `${session._webuiId}:${label}`);
-  try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null, slot: false }); } catch { }
+  try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null }); } catch { }   // no slot stated: it was booked on no account
 }
 const _unknownWalls = new Map();   // L2 r8297 (2): sid → {n, at} — refusals booked on no account IN A ROW (a placed wall or a normal turn ends the row) — IN MEMORY ONLY: a hub restart forgets the row, so one more try may follow a restart (r8387 (f), said in the line)
 // L1 (主开发 r8287 line 2 / r8298 (A)): A WALL BOOKED ON A MEMBER KEEPS ITS REQUEST AND THE MEMBER's PRE-WALL READING until the
@@ -2772,7 +2772,7 @@ function takeBackWall(session, key, names, reqAt) {
       if (!r.from || r.from === r.to) continue;
       if (own ? r.sessionId === sid : !r.sessionId) return false;   // r8298 (A): the link moved since the wall — the reading is the new member's
     }
-  } catch { return false; }
+  } catch (e) { if (!isLedgerHeld(e)) console.warn('[wall] take-back: the slot ledger could not be read:', e.message); return false; }   // HELD: no move can be proven absent — nothing is taken back
   _wallBefore.delete(sid);
   try { const m = _sessionWalls.get(sid); if (m) m.delete(key); const ml = _sessionWallLanes.get(sid); if (ml) ml.delete(key); } catch { }
   try { const ring = _wallRing.get(key); if (ring) _wallRing.set(key, ring.filter((e) => e.sid !== sid)); } catch { }

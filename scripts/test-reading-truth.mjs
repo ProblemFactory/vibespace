@@ -1805,7 +1805,7 @@ if (READING_TRUTH_FIVE_HOUR) {
 console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or booked on no account');
 {
   const ENG_SRC = read(ENG);
-  const mutTW = (a, b, tag) => (ENG_SRC.split(a).length === 2 ? require(MUT.write(ENG, ENG_SRC.split(a).join(b), tag)) : null);
+  const mutTW = (a, b, tag) => require(MUT.write(ENG, anchored(ENG_SRC, a, b, tag), tag));   // every red's edit anchored (test-suite-files-parse)
   const said = (fn) => { const o = console.log, w = console.warn, out = []; console.log = (...a) => out.push(a.join(' ')); console.warn = (...a) => out.push(a.join(' ')); try { fn(); } finally { console.log = o; console.warn = w; } return out; };
   const rej5 = (W, extra = {}) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: nowRT5(W), resets_at: nowRT5(W), overageStatus: 'rejected', isUsingOverage: false, ...extra } });
   const five = (W, id) => { const b = W.readCache(id)?.fiveHour; return !!b && b.utilization === 1 && b.status === 'limited'; };
@@ -1950,7 +1950,7 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
 console.log('TURN-WALL L1 — the take-back is the SAME request with NO move since (r8298 (A)); a moved reading with its member\'s window is written there (r8298 (B))');
 {
   const ENG_SRC = read(ENG);
-  const mutTW = (a, b, tag) => (ENG_SRC.split(a).length === 2 ? require(MUT.write(ENG, ENG_SRC.split(a).join(b), tag)) : null);
+  const mutTW = (a, b, tag) => require(MUT.write(ENG, anchored(ENG_SRC, a, b, tag), tag));   // every red's edit anchored (test-suite-files-parse)
   const said = (fn) => { const o = console.log, w = console.warn, out = []; console.log = (...a) => out.push(a.join(' ')); console.warn = (...a) => out.push(a.join(' ')); try { fn(); } finally { console.log = o; console.warn = w; } return out; };
   const rej5 = (W) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: nowRT5(W), resets_at: nowRT5(W), overageStatus: 'rejected', isUsingOverage: false } });
   const five = (W, id) => { const b = W.readCache(id)?.fiveHour; return !!b && b.utilization === 1 && b.status === 'limited'; };
@@ -1987,12 +1987,12 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   const legBB = async (engMod, to) => {
     const W = mkWorld(engMod); W.out(); await sleep(3); W.move(W[to]); await sleep(3);
     const before = { MA: W.u7(W.MA), MB: W.u7(W.MB), MC: W.u7(W.MC) };
-    const ls = readMC(W, 0.37);
+    const ls = readMC(W, 0.57);   // a RISE over Member C's stored 50 %: law 3 (heldFallOf) holds a FALL read by a conversation the pool re-pointed inside the shadow time
     return { W, before, ls, MA: W.u7(W.MA), MB: W.u7(W.MB), MC: W.u7(W.MC) };
   };
   const bb = await legBB(realEng, 'MC');
   ok('TURN-WALL (B) a reading stamped Member A, arriving after the link moved to Member C with Member C\'s window exactly, is WRITTEN to Member C, said',
-    bb.MC === 0.37 && bb.MA === bb.before.MA && bb.ls.some((l) => /a reading stamped .* arrived after the link moved to Member C, its window Member C's exactly — written there/.test(l)), J({ before: bb.before, MA: bb.MA, MC: bb.MC, ls: bb.ls.filter((l) => /\[usage\]/.test(l)) }));
+    bb.MC === 0.57 && bb.MA === bb.before.MA && bb.ls.some((l) => /a reading stamped .* arrived after the link moved to Member C, its window Member C's exactly — written there/.test(l)), J({ before: bb.before, MA: bb.MA, MC: bb.MC, ls: bb.ls.filter((l) => /\[usage\]/.test(l)) }));
   const bb2 = await legBB(realEng, 'MB');
   ok('TURN-WALL (B) …the other way: the link moved to Member B, the window Member C\'s: archived as before (no member is written)', bb2.MC === bb2.before.MC && bb2.MB === bb2.before.MB && bb2.MA === bb2.before.MA, J({ before: bb2.before, MA: bb2.MA, MB: bb2.MB, MC: bb2.MC }));
   const mBB = mutTW('    if (linkNow && linkNow === d.key) {\n', '    if (false) {   // RED (B): archived as before\n', 'tw-moved-archived');

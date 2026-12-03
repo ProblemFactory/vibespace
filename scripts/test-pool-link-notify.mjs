@@ -161,7 +161,7 @@ console.log('§4 the writer census');
   const methodAt = (i) => { for (let j = i; j >= 0; j--) { const m = /^  (?:async )?([A-Za-z_$][\w$]*)\([^)]*\)? *\{?\s*$/.exec(lines[j]) || /^  (?:async )?([A-Za-z_$][\w$]*)\(.*\) \{$/.exec(lines[j]); if (m && !/^(if|for|while|switch|catch|return)$/.test(m[1])) return m[1]; } return null; };
   const bodyOf = (name) => { const i = lines.findIndex((l) => new RegExp('^  (?:async )?' + name + '\\(').test(l)); if (i < 0) return ''; const out = []; for (let j = i; j < lines.length; j++) { out.push(lines[j]); if (j > i && /^  \}\s*$/.test(lines[j])) break; } return out.join('\n'); };
   const sites = [];
-  lines.forEach((l, i) => { if (/repointPoolSymlink\(/.test(l) && !/^\s*(const|let|var)\b.*require/.test(l)) sites.push({ line: i + 1, method: methodAt(i) }); });
+  lines.forEach((l, i) => { if (/repointPoolSymlink\(/.test(l) && !/^\s*(const|let|var)\b[^=]*=\s*require\([^)]*\)\s*;?\s*$/.test(l)) sites.push({ line: i + 1, method: methodAt(i) }); });   // a whole-line import is skipped; `const bumped = require(…).repointPoolSymlink(…)` (the turn-wall unit) is a re-point
   // a helper that does not notify itself is fine only when EVERY caller of it does (named, with its reason)
   const VIA_CALLER = { _healPoolsAfterRemoval: ['remove', '_retryKeptRow'] };   // B-e381 (r4680): the kept folder's retry heals by the removal's own road and tells every page itself
   const notifies = (name) => /this\._notify(Links)?\(\)/.test(bodyOf(name));

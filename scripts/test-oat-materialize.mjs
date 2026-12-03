@@ -460,7 +460,9 @@ const P = amP.createPool({ name: 'Pool' }).id;
   // (B-4373 unit A, 主开发 r6755 / r6758 — the memo's law (1): setPoolTarget + ONE refusal at its head — a MEMBER-BOUND pool (a pool of a harness
   // whose conversation lives in one account's own store) is refused by name before anything is read or written; for every other pool the
   // function is the release's byte for byte below that line — the slot, the link and the ledger unchanged)
-  const PIN = { ensureSessionPoolLink: 'b7f49c7bb8ea09e2', _memberSignIn: '19070c53aea36534', _noteSlot: 'f7c6d00977b723ab', setPoolTarget: '0a8e540709c17fa8', repointPoolSymlink: '90eae116e782737a' };   // setPoolTarget was 'd5e1be9cf1471633' before B-4373 unit A
+  // (the turn-wall unit, 主开发 r8287 L2 / r8297 (1): repointPoolSymlink returns the bump's outcome `{ bumped }`, and ensureSessionPoolLink /
+  // setPoolTarget keep a failed one by `_linkBumpNote` — the slot, the link and the ledger unchanged; the stamp reads it)
+  const PIN = { ensureSessionPoolLink: '64f24dfd41c3ee85', _memberSignIn: '19070c53aea36534', _noteSlot: 'f7c6d00977b723ab', setPoolTarget: '51beaf756a12122c', repointPoolSymlink: 'aae3b9b6e9c56e93' };   // the turn-wall unit's (r8287 L2) on B-4373 unit A's setPoolTarget: setPoolTarget was '0a8e540709c17fa8' (unit A), 'd5e1be9cf1471633' before it
   const now = { ensureSessionPoolLink: h(fnText(src, 'ensureSessionPoolLink')), _memberSignIn: h(fnText(src, '_memberSignIn')), _noteSlot: h(fnText(src, '_noteSlot')), setPoolTarget: h(fnText(src, 'setPoolTarget')), repointPoolSymlink: h(fnTop(mat, 'repointPoolSymlink')) };
   ok(JSON.stringify(now) === JSON.stringify(PIN), 'THE SLOT LAW (invariant 3): ensureSessionPoolLink / _memberSignIn / _noteSlot / setPoolTarget / repointPoolSymlink are byte-identical to their pins (sha pins)', now);
   const mutated = h(fnText(src.replace("const from = this.poolCurrentFor(poolId, sessKey);", "const from = this.poolCurrentFor(poolId, sessKey) ;"), 'ensureSessionPoolLink'));

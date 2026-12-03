@@ -185,6 +185,8 @@ console.log('⑤ the callers: every call of the three doors answers the held ref
   const SITES = [   // [file, the function holding the call, what it answers while held]
     ['src/server/usage-pool-engine.js', 'function requestSlotFor(', 'held: the reading is filed nowhere'],
     ['src/server/usage-pool-engine.js', 'function lastMoveOnto(', 'held: no move can be shown — the record\'s five-hour part is kept apart (主开发 r8606, the five-hour hotfix)'],
+    ['src/server/usage-pool-engine.js', 'function rejectionStampFor(', 'held: no stamp of its own — the wall\'s held road (wallRecordTarget) books the refusal on no account (the turn-wall unit)'],
+    ['src/server/usage-pool-engine.js', 'function takeBackWall(', 'held: no move can be proven absent — nothing is taken back (the turn-wall unit)'],
     ['src/server/usage-pool-engine.js', 'function lastRepointRow(', 'held: inside a shadow — no witness, no panel ask, falls held'],
     ['src/server/usage-pool-engine.js', 'function wallAttributionFor(', 'held: the rejection archived on no account'],
     ['src/server/usage-pool-engine.js', 'function applyCrossMove(', 'held: the move\'s undo cannot tell who wrote the link last — it leaves the link as it is, said (B-87fd r6083 (d))'],

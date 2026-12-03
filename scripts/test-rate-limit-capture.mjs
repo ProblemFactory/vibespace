@@ -187,7 +187,7 @@ fs.rmSync(dir, { recursive: true, force: true });
   // credentials produced it), so the pin allows the extra arguments while still
   // requiring the two resolvers and the same rejected/allowed split.
   ok(verdictOf(/const slot = ev\.status === 'rejected' \? rejectionSlotFor\(session\) : readingSlotFor\(session[^;]*\);/.test(eng)), '⑥ rate_limit_event: rejection AND reading both resolve a credential slot (turn-pinned twins)');
-  ok(gateOf(/const target = guardReadingTarget\(key, win, \{ session/.test(eng)) && verdictOf(/if \(!target\) \{[\s\S]{0,400}?\n\s*return;\n\s*\}/.test(eng)), '⑥ …and a READING is checked against the target\'s own established window before it is written (guardReadingTarget — the VALUE half; an archived one feeds only the slot\'s witness ring, then returns)');
+  ok(gateOf(/const target = guardReadingTarget\(key, win, \{ session/.test(eng)) && verdictOf(/if \(!target\) \{[\s\S]{0,1200}?\n\s*return;\n\s*\}/.test(eng))   /* the turn-wall unit's take-back (r8298 (A)) sits first in the branch */, '⑥ …and a READING is checked against the target\'s own established window before it is written (guardReadingTarget — the VALUE half; an archived one feeds only the slot\'s witness ring, then returns)');
   // 2026-09-09 r2: a REJECTION is judged too, by its own rule. It cannot go
   // through `guardReadingTarget` (that one judges by the weekly window a
   // reading carries, and a rejection deliberately hands it no `win` at all) —
