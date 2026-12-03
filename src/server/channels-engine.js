@@ -11381,7 +11381,6 @@ function create(deps = {}) {
   // ══════════════════════════════════════════════════════════════════════════
   let coldDoorsLate = null;   // B-f37d C3: the promote doors, made last (they read access's reach and auth's records)
   const engineCtx = {
-    get coldDoors() { return coldDoorsLate; },   // §79: a family (auth) reads it through a getter of the root
     agentTitle, agentId, agentEnvelope, KEY_FILE, CUSTOM_KEY, PENDING_FLOW_TTL_MS, DUPLICATE_FIELDS, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY,
     RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos, serverSetting, broadcast, deliver, integrations, mountClients,
     fetchFn, store, box, flows, signState, consentRowOf, consentDepsOf, agentsWanted, resolveIntegration, rowOf, live, paceCarry, BOOT_ID,
@@ -11399,6 +11398,7 @@ function create(deps = {}) {
     autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)
     get stopped() { return stopped; },
     get timer() { return timer; },
+    get coldDoors() { return coldDoorsLate; },   // B-f37d C3 (§79): a family (auth) reads the promote doors through a getter of the root
   };
   const {
     mayUseFor,   // unit what-it-may-use (channels-access)
@@ -11424,7 +11424,7 @@ function create(deps = {}) {
     connectOffer, connectOffers, connectTaught, consentChainOf,
   } = Object.assign(engineCtx, ChannelsAuth.create(engineCtx));
   // B-f37d C3 (lane hub-loop-stalls, 主开发 r8138 / r8393 / r8399): THE PROMOTE DOORS — made last, they read access's reach and auth's records
-  const { coldDoors } = ChannelsColdDoors.create(Object.assign(engineCtx, { ensureLinked }));
+  const { coldDoors } = ChannelsColdDoors.create(Object.assign(engineCtx, { ensureLinked, coldPassWaitMs: deps.coldPassWaitMs }));   // coldPassWaitMs: a suite's bound on a pending ready (absent: the doors' PASS_WAIT_MS)
   coldDoorsLate = coldDoors;
 
   const EXPIRY_SWEEP_MS = 60e3;
@@ -12175,7 +12175,7 @@ function create(deps = {}) {
     judgedRoadFor: ['refused', 'sync', 'refused while paused (no allow row): decision-road state of a filter, no index channels-engine.js:8211'],
     heldPass: ['paused', 'async', 'heldTimers look → onFresh / noteRecall channels-engine.js:5636; timer 5631; no-op answer a count'],
     membershipChanged: ['paused', 'async', 'the rosterChanged hook channels-wiring.js:235 → rosterPass (B-4f57: the roster-listed account’s births, returns and departures, one index update) + heldDigestPass + heldPass channels-engine.js:9669; returns a Promise'],
-    coldDoors: ['allow', 'const', 'B-f37d C3: the promote doors — an object; each of its doors asks the index\'s hold itself (a held index answers store-blocked in its own words)'],
+    coldDoors: ['allow', 'const', 'B-f37d C3: the promote doors — an object; each of its doors asks the hold of the index itself (a held index answers store-blocked in its own words)'],
     rosterPass: ['paused', 'async', 'B-4f57: the roster-listed account listed by the roster’s change — admitListed / unlistedAt inside one index.update; coalesced, no timer; held ⇒ the walk lists later; no-op answer a count'],
     onFresh: ['paused', 'async', 'the hit funnel: match + wake + index ledger writes channels-engine.js:8228, 8244; pass / push work'],
     carryParked: ['paused', 'sync', 'agent-routes.js:2177 turn hook answer ignored: reads live, starts billedWake stashes channels-engine.js:8542; no-op answer 0'],

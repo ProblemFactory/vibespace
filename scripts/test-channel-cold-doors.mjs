@@ -359,7 +359,7 @@ try {
       fs.writeFileSync(path.join(dir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: M, kind: 'mailx', label: M, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, identity: { ...OWN_ID }, linkedAt: T0 }] }));
       const reg = CH.createChannelRegistry(); reg.register(modOf(W));
       let clk = T0;
-      const e = (engMod || require(path.join(REPO, 'src/server/channels-engine.js'))).create({ dataDir: dir, registry: reg, env: {}, now: () => clk, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], deliver: null, log: quiet, censusTimer: () => ({ cancel() {} }) });
+      const e = (engMod || require(path.join(REPO, 'src/server/channels-engine.js'))).create({ dataDir: dir, registry: reg, env: {}, now: () => clk, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], deliver: null, log: quiet, censusTimer: () => ({ cancel() {} }), coldPassWaitMs: 150 });
       stores.push(e);
       const rec = () => e.adapterRecords().adapters.find((r) => r.id === M);
       await e.store.index.update(() => { for (const r of ROADS) Object.assign(e.store.index.entry(M, idOf(r, 'hot')), { title: `Hot ${r}`, named: true, listedAt: T0 - 1, lastAt: T0 - 5000 }); });
@@ -376,6 +376,7 @@ try {
       if (state === 'pending') { const gate = new Promise((z) => { release = z; }); cold.ready = async (...x) => { await gate; return realReady(...x); }; await cold.forgetMemory(M); }
       if (state === 'failed') { cold.ready = async () => { throw Object.assign(new Error('a read refused'), { code: 'archive-unreadable' }); }; await cold.forgetMemory(M); }
       if (state === 'unread') cold.lookupMany = async (acct, ids) => { const m = await realMany(acct, ids); for (const id of ids) if (/-cold$/.test(id)) m.delete(id); return m; };   // one line of each cold copy not read
+      if (state === 'ready' || state === 'unread') await e.coldDoors.coldReady(rec());   // read before the pass: the short bound never meets a ready archive
       const look = () => { const ids = new Set(e.coldDoors.heldIds(M)); return Object.fromEntries(ROADS.flatMap((r) => KINDS.map((k) => { const id = idOf(r, k), en = e.store.index.live()[`${M}/${id}`];
         return [id, !en ? (ids.has(id) ? 'held' : 'none') : k === 'hot' ? 'stands' : /^Archived /.test(en.title || '') ? 'line' : 'bare']; }))); };
       await e.pass(M, { force: true });
@@ -397,7 +398,8 @@ try {
       unread: { hot: ['stands', 'stands'], cold: ['held', 'line'], new: ['bare', 'bare'] },
     };
     // the changed road births nothing new (as today: a changed id with no row is not a birth); its cold copy is promoted
-    const LAW_CHANGED = { none: ['none', 'none'], pending: ['held', 'line'], failed: ['none', 'none'], ready: ['line', 'line'], unread: ['held', 'line'] };
+    // failed: no hold (hot-only), but the adapter keeps a changed id until it is read — offered again once the archive reads, its copy promoted
+    const LAW_CHANGED = { none: ['none', 'none'], pending: ['held', 'line'], failed: ['none', 'line'], ready: ['line', 'line'], unread: ['held', 'line'] };
     const want = (st, r, k) => (r === 'changed' && k !== 'hot' ? (k === 'cold' ? LAW_CHANGED[st] : st === 'pending' ? ['held', 'none'] : ['none', 'none']) : LAW[st][k]);
     const table = async (engMod, states = STATES) => { const out = {}; await Promise.all(states.map(async (st) => { out[st] = await cellsOf(st, engMod); })); return out; };   // the states side by side
     const print = (tb) => Object.keys(tb).sort((x, y) => STATES.indexOf(x) - STATES.indexOf(y)).flatMap((st) => ROADS.flatMap((r) => KINDS.map((k) => { const id = idOf(r, k), got = [tb[st].first[id], tb[st].second[id]], w = want(st, r, k); return { st, r, k, got, want: w, eq: got[0] === w[0] && got[1] === w[1] }; })));
