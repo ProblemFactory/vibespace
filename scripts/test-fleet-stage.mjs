@@ -532,7 +532,12 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const b0 = acts(KW).length, rd = kit(KW, 'read');
   scene('the kit\'s «read»: the read-first list, judged', rd);
   const rr = section(KW, 'read');
-  ok(rd.code === 0 && rr.length === 10 && rr.every((r) => [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && kubeWrites(acts(KW).slice(b0)).length === 0 && writes(acts(KW).slice(b0)).length === 0, 'read: every row of the read-first list is read and judged «as the tree says» (the fence\'s own refusal waits for the open\'s proofs) — and nothing is written', rr.map((r) => `${r[0]}: ${r[1]}`));
+  // what the read WROTE: every write verb, a server dry run apart. The read proves the access rule's refusal and a changed object's
+  // conflict by two server dry runs (a patch and a replace); they write nothing (the heavy read at 314e7e979 counted the dry-run
+  // patch as a write by `writes`, which knows no dry run)
+  const realWrites = (as) => [...kubeWrites(as), ...writes(as)].filter((a) => !a.argv.includes('--dry-run=server'));
+  const rdActs = acts(KW).slice(b0), rdDry = rdActs.filter((a) => a.prog === 'kubectl' && a.argv.includes('--dry-run=server')).map((a) => a.argv[0]);
+  ok(rd.code === 0 && rr.length === 10 && rr.every((r) => [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && realWrites(rdActs).length === 0 && rdDry.includes('patch') && rdDry.includes('replace'), `read: every row of the read-first list is read and judged «as the tree says» (the fence's own refusal waits for the open's proofs) — and nothing is written (its two probes are server dry runs: ${rdDry.join(', ')})`, { rows: rr.map((r) => `${r[0]}: ${r[1]}`), writes: realWrites(rdActs).map((a) => a.argv.slice(0, 3).join(' ')) });
   ok(/^\| the access rule's refusal \| as the tree says \| .*User "system:serviceaccount:rollout-system:releaser" cannot patch resource "deployments"/m.test(reportOf(KW)) && /^\| the can-i table \| as the tree says \| the platform's default rows only \|$/m.test(reportOf(KW)) && /Conflict/.test(verdictOf(rr, 'a changed object') === A_.AS_TREE ? reportOf(KW) : ''), 'the server\'s own WORDS are kept, word for word (the access rule\'s refusal naming the service; a changed object\'s conflict)');
   // stage — the plan whole, the typed second word, the writes on exactly that plan
   const st = kit(KW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
@@ -606,6 +611,10 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const LK = kitWorld({}, ['src/fleet-accept-plan.js', "users: [{ name: 'k7-releaser', user: { token: token.trim() } }]", "users: [...(minified.users || []), { name: 'k7-releaser', user: { token: token.trim() } }]"]);
   kit(LK, 'read'); kit(LK, 'token-proofs', { input: 'yes\n' });
   ok(stateOf(LK).ownerLeaked === true, 'RED: a token file that copied the owner\'s own user is seen by the stand-in (the law above bites)');
+  // RED: a read whose refusal probe is a REAL patch (its --dry-run=server cut): the read writes, and the stand-in records it
+  const RW = kitWorld({}, ['src/fleet-accept-plan.js', "'--dry-run=server', as, '-o', 'name'],", "as, '-o', 'name'],"]);
+  const rw0 = acts(RW).length; kit(RW, 'read');
+  ok(realWrites(acts(RW).slice(rw0)).some((a) => a.argv[0] === 'patch'), 'RED: a read whose refusal probe is a real patch writes — the stand-in records it (the «nothing is written» law above bites)');
 }
 
 report();
