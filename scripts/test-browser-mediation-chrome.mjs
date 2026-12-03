@@ -224,6 +224,7 @@ function ownDaemon(d, roots) {
  *  namespace in it and each name its files carry (`<session>.sock` and its siblings; the namespace's own name too) is asked with
  *  `session info --json` under that root (launch-free: the one call that never starts or restarts a daemon, src/browser-verbs.js).
  *  An answer counts only when its socket folder lies under `roots` and its pid's start is no earlier than this run's own. → ids */
+let ASK_MS = 15000;   // B-1279 (主开发 r8677): one driver ask's bound — 15 s in the legs, 3 s once the run's end begins
 function driverDaemonsUnder(roots, env = BASE_ENV) {
   let bin = null; try { bin = FACTS.binaryResolver('agent-browser', env)(); } catch { }
   if (!bin) return [];
@@ -238,7 +239,7 @@ function driverDaemonsUnder(roots, env = BASE_ENV) {
       for (const d of [path.join(nd, ns, 'run'), path.join(nd, ns)]) { let fsn = []; try { fsn = fs.readdirSync(d); } catch { } for (const f of fsn) { const b = f.replace(/\.[^.]*$/, ''); if (b) names.add(b); } }
       for (const sn of names) {
         const e = { ...env, HOME, AGENT_BROWSER_SOCKET_DIR: path.dirname(nd), AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: sn, AGENT_BROWSER_JSON: '1' };
-        let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: e, encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
+        let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: e, encoding: 'utf8', timeout: ASK_MS, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
         let a = null; try { const j = JSON.parse(String(out).trim().split('\n').pop()); a = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
         const id = ownDaemon(a, roots); if (id && !ids.some((x) => x.pid === id.pid)) ids.push(id);
       }
@@ -285,7 +286,7 @@ function endAll() {
   clearInterval(holdTick);
   try { holdNow(); } catch { /* best effort */ }
   // the daemons this run's driver ran, by the DRIVER's own word over the socket folders this run owns — held with their trees
-  holdDrivers();
+  ASK_MS = 3000; holdDrivers();
   let ended = { signalled: [], hard: [] };
   try { ended = endHeld(runHeld); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const p of procs) endChild(p, 'SIGKILL', { group: true }); // its own spawns, by the handle
@@ -1418,8 +1419,9 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
       // (detach, dropChild and the orphan sweep drop or check the lease); a retire of a record its conversation still holds keeps the
       // record AND its browser now (nothing of a carried conversation is ended) — the retire then joins the detach's own (single flight)
       const preB = recordedIds(kk);   // B-1279: the identities its keeper recorded, read before its end
-      try { kk.detach({ profileId: eph.profileId, browserKey: KEYB, by: 'user' }); } catch { }
-      try { await kk.retireEphemeral(eph.profileId, 'test'); } catch { }
+      // B-1279 (主开发 r8677): the product's closing road — the detach said when it fails, the retire with the suite's own bound (30 s), said
+      try { kk.detach({ profileId: eph.profileId, browserKey: KEYB, by: 'user' }); } catch (e) { console.log(`  · the conversation's detach from ${eph.profileId} failed (${e && e.message}) — the identity end follows`); }
+      await boundedStop(kk.retireEphemeral(eph.profileId, 'test'), `the keeper's retire of ${eph.profileId}`);
       LDB.shutdown();
       await sleep(600);
       const leftB = standingIn(KR, preB).map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });
