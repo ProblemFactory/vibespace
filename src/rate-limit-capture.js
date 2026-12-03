@@ -500,7 +500,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
         delete c2.limits; // the sibling's own limits are rebuilt from its own (now updated) view
         // THE STAMP TRAVELS WITH THE REFUSAL (r4): the identity's twin is told what THIS event stated and refused — the same
         // lanes, the same quota — so its window carries the mark too, never a «measured» 100 %
-        usageWrite.writeCacheObject({ cacheDir, key: id, obj: c2, measuredAt: now, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks });
+        usageWrite.writeCacheObject({ cacheDir, key: id, obj: c2, measuredAt: now, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks, ownAfter });   // r8387 (b): the identity's twin takes the same floor (its word is the same request's)
       } catch { }
     }
     return { ok: true, dead, wroteReading: reading, lanes: lanes.map((l) => (l.kind === 'scoped' ? 'scoped:' + l.scopedName : l.kind)), modelCapLane: ev.modelCapLane || null };

@@ -3776,5 +3776,39 @@ console.log('㉔c r3285: a typed wall is kept ahead, the unknown ends at the fir
   }
 }
 
+// ═══ r8387 (g) / (a), lane bl-accounts — THE KEEP RULE (L3) AND THE TAKE-BACK's PUT-BACK, PURE ═══════════════════════════════════════
+{
+  const nowS = Math.floor(Date.now() / 1000), RA = Date.now() - 60e3;
+  const plan = (u5, u7, m, Q = QM) => Q.makeLimitSet({ identity: 'sub-keep', fetchedAt: m, source: 'test', limits: [Q.makeLimit({ limitId: 'plan', scope: 'plan', windows: [Q.makeWindow({ kind: '5h', usedPct: u5, resetsAt: nowS + 3600, measuredAt: m }), Q.makeWindow({ kind: '7d', usedPct: u7, resetsAt: nowS + 5 * 86400, measuredAt: m })] })] });
+  const uk = (s, kind) => { for (const l of (s && s.limits) || []) for (const w of (l && l.windows) || []) if (w && w.kind === kind) return w.usedPct; return null; };
+  const keepCase = (Q) => {
+    const refused = Q.markRefused(plan(100, 40, RA - 1000, Q), ['plan:5h'], RA);
+    const low = plan(20, 41, Date.now(), Q);
+    return {
+      replace: Q.keepRefusals(refused, low, { after: 0 }),
+      older: Q.keepRefusals(refused, low, { after: RA - 5000 }),
+      newer: Q.keepRefusals(refused, low, { after: RA + 5000 }),
+      stated: Q.keepRefusals(Q.markStated(refused, ['plan:5h'], RA + 1000), low, { after: 0 }),
+    };
+  };
+  const k = keepCase(QM);
+  ok(k.replace.kept.join() === 'plan:5h' && uk(k.replace.set, '5h') === 100 && uk(k.replace.set, '7d') === 41 && k.older.kept.join() === 'plan:5h' && uk(k.older.set, '5h') === 100,
+    'r8387 (g) keepRefusals (PURE): a stated refusal with its reset ahead stands against a replace (no word: after 0) and against an OLDER word — that window kept whole, every other lane as written');
+  ok(k.newer.kept.length === 0 && uk(k.newer.set, '5h') === 20 && k.stated.kept.length === 0,
+    'r8387 (g) keepRefusals: …a word measured AFTER the refusal lowers it, and so does any write once a statement newer than the refusal stands on it');
+  const QSRC = fs.readFileSync(path.join(ROOT, 'src/quota-model.js'), 'utf8'), KEEP = '    if (Number(after) > ra) continue;';
+  const Qr = QSRC.split(KEEP).length === 2 ? require(MUTC.write('src/quota-model.js', QSRC.split(KEEP).join('    /* RED r8387 (g): no word is newer */'), 'r8387g', { esm: false })) : null;
+  ok(!!Qr, 'r8387 (g) RED CONTROL: the patch hit the model');
+  if (Qr) { const r = keepCase(Qr); ok(r.newer.kept.join() === 'plan:5h', 'r8387 (g) RED CONTROL: without the word\'s instant a NEWER reading cannot lower a refusal either — the rule is the instant, not the refusal alone'); }
+  const pre = plan(10, 40, RA - 600e3), cur = QM.markRefused(QM.markRefused(plan(100, 100, RA), ['plan:5h'], RA), ['plan:7d'], RA + 2000);
+  const pb = QM.putBackLanes(cur, pre, ['plan:5h']), none = QM.putBackLanes(cur, null, ['plan:5h']);
+  ok(uk(pb, '5h') === 10 && uk(pb, '7d') === 100 && uk(none, '5h') === null && uk(none, '7d') === 100,
+    'r8387 (a) putBackLanes (PURE): only the named lane takes its pre-wall window back (none before ⇒ it leaves the set); a refusal on another lane stays as stored');
+  const PUT = '      if (!k || !want.has(k)) { windows.push(w); continue; }';
+  const Qp = QSRC.split(PUT).length === 2 ? require(MUTC.write('src/quota-model.js', QSRC.split(PUT).join('      if (false) { windows.push(w); continue; }   /* RED r8387 (a): every lane taken */'), 'r8387a', { esm: false })) : null;
+  ok(!!Qp, 'r8387 (a) RED CONTROL: the patch hit the model');
+  if (Qp) { const r = Qp.putBackLanes(cur, pre, ['plan:5h']); ok(uk(r, '7d') !== 100, 'r8387 (a) RED CONTROL: a put-back that takes every lane erases the 7-day refusal written since'); }
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

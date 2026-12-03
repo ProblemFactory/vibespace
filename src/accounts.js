@@ -3142,7 +3142,9 @@ class AccountManager {
    *  sign-in only when the file's time it sees through the link CHANGED (account-material repointPoolSymlink, measured 2.1.281); a bump
    *  that failed leaves the program on the member before while the link names `memberId`. Kept per link (`poolId|sessKey`, the pool
    *  default's as `poolId|`) until a good bump of that link or a reading written on that member confirms it; the engine's rejection
-   *  stamp reads it (UNKNOWN: booked on no account). In memory — a restart starts every program again. */
+   *  stamp reads it (UNKNOWN: booked on no account). IN MEMORY ONLY (r8387 (f)): a hub restart forgets it, while the conversations a restart
+   *  does not end (dtach, daemon) keep their programs — one that may still hold the member before is vouched for again after a restart,
+   *  until a refusal's own window or a reading says otherwise. A failed bump reaches only the journal (the line above). */
   _linkBumpNote(poolId, sessKey, memberId, r) {
     const k = `${poolId}|${sessKey || ''}`;
     if (!this._linkUnconfirmedMap) this._linkUnconfirmedMap = new Map();

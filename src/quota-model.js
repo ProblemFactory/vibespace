@@ -505,6 +505,34 @@ function keepRefusals(prevSet, set, { nowSec = Math.floor(Date.now() / 1000), af
   }) };
   return { set: kept.length ? out : set, kept };
 }
+/** r8387 (a), lane bl-accounts: A TAKE-BACK PUTS BACK ONLY ITS OWN WALL's WINDOWS — each lane in `lanes` takes its window from `before`
+ *  (the reading before the wall), or leaves the set when `before` had none; every other window stays exactly as `set` holds it. PURE. */
+function putBackLanes(set, before, lanes) {
+  const want = new Set((Array.isArray(lanes) ? lanes : []).filter(isLaneKey));
+  if (!want.size || !set || !Array.isArray(set.limits)) return set;
+  const laneOf = (namer, l, w) => (l.scope === 'model' ? (isBudgetKind(w.kind) ? namer(String(l.limitId), l.name, laneResetSec(w)) : null) : laneOfLimit(l.limitId, w.kind));
+  const was = new Map();
+  if (before && Array.isArray(before.limits)) {
+    const { cap: capB } = laneNamer(before);
+    for (const l of before.limits) for (const w of (l && Array.isArray(l.windows) ? l.windows : [])) { const k = w ? laneOf(capB, l, w) : null; if (k && want.has(k) && !was.has(k)) was.set(k, w); }
+  }
+  const { cap } = laneNamer(set);
+  const limits = [];
+  for (const l of set.limits) {
+    if (!l || !Array.isArray(l.windows)) { limits.push(l); continue; }
+    let moved = false;
+    const windows = [];
+    for (const w of l.windows) {
+      const k = w ? laneOf(cap, l, w) : null;
+      if (!k || !want.has(k)) { windows.push(w); continue; }
+      moved = true;
+      if (was.has(k)) windows.push({ ...was.get(k) });
+    }
+    if (!moved) limits.push(l);
+    else if (windows.length) limits.push({ ...l, windows });
+  }
+  return { ...set, limits };
+}
 function markGuessed(set, lanes, cleared, at, guess = 'cap') {
   const want = new Set((Array.isArray(lanes) ? lanes : []).filter(isLaneKey)), clear = new Set((Array.isArray(cleared) ? cleared : []).filter(isLaneKey));
   const t = posNum(at);
@@ -2036,7 +2064,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

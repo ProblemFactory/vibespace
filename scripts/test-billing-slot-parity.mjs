@@ -95,6 +95,8 @@ export const ROWS = Object.freeze([
   ['readingSlotFor', 'src/server/usage-pool-engine.js', 'writeCodexReading', 'readings', 1],
   ['rejectionSlotFor', 'src/server/usage-pool-engine.js', 'markLimitBannerNow', 'readings', 1],
   ['rejectionSlotFor', 'src/server/usage-pool-engine.js', 'recordRateLimitEventNow', 'readings', 1],
+  ['wallSlotFor', 'src/server/usage-pool-engine.js', 'guardReadingTarget', 'readings', 1],   // r8298 (B) / 主开发 r8302 (r8387 MUST 2): the link NOW, once per moved reading — written to the member the link moved to only when its window is that member's
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'rejectionStampFor', 'readings', 1],   // L2 (r8387 MUST 2): a process that holds its member has nothing to judge — the refusal's stamp stands
   ['requestSlotFor', 'src/server/usage-pool-engine.js', 'noteTurnAsk', 'readings', 1],
   ['requestSlotFor', 'src/server/usage-pool-engine.js', 'turnAskedFamily', 'readings', 1],
   ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'probeUsageForAccountKey', 'readings', 1],

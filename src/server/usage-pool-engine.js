@@ -911,6 +911,9 @@ function paceContinue(id, member, kind, why, cause) {
   const ar = getAutoResume();
   let stamp = null; try { stamp = ar && typeof ar.armStamp === 'function' ? ar.armStamp(id) : null; } catch { stamp = null; }
   if (stamp == null) return false;
+  // r8387 (d): A STOP BOOKED ON NO ACCOUNT HAS ONE TRY, AT THE TIME ITS REFUSAL STATED (else a person's Continue) — no move and no wake of
+  // the pool queues a continue for it while its row is open (_unknownWalls: a turn that completes or a wall placed on an account ends it)
+  { const uw = _unknownWalls.get(id); if (uw) { if (!uw.said) { uw.said = true; console.log(`[auto-resume] ${id}: no continue queued on the pool's ${kind} — its stop was a refusal booked on no account (its one try is at the time the refusal stated, else a person's Continue)`); } return false; } }
   { const s0 = activeSessions.get(id); if (s0 && s0._arFiring) return false; }   // its continue is in flight now: nothing to queue (attemptFire's own interlock)
   // the breaker refuses it now: the release's fire was refused at once — and SAID (r6432 (1)) through the fire road's own naming (the
   // journal line; once a window the conversation's own line), by THIS one judgement (r6465): sayRefusal hands the road this verdict, so
@@ -2639,8 +2642,8 @@ function rejectionSlotFor(session) {
   // L2 (主开发 r8287 / r8297 (1)): THE STAMP CARRIES WHETHER THE HUB CAN VOUCH FOR IT — `unknown` (the why) when the link moved while the
   // turn's requests were out, or its last switch may not have reached the program; the rejection road then judges the record's own
   // window first and books on no account when nothing agrees with the stamp (the key stays: the conversation's own wall still needs it)
-  const st = rejectionStampFor(session);
-  return st && st.unknown ? { ...wallSlotFor(session), unknown: st.unknown } : wallSlotFor(session);
+  const st = rejectionStampFor(session), w = wallSlotFor(session);   // r8387 MUST 2: ONE read of the link (its census rows: one each)
+  return st && st.unknown ? { ...w, unknown: st.unknown } : w;
 }
 /** L2 (主开发 r8287 L2 / r8297 (1), lane bl-accounts): CAN THE HUB NAME THE SIGN-IN A REFUSED REQUEST USED? The stamp is the link, and a
  *  running claude takes a re-pointed link on its NEXT request (backend-caps, measured 2.1.281 / .321 / .322) — so the link names it only
@@ -2697,10 +2700,10 @@ function unknownRejection(session, ev, why) {
   global.__vsEvent?.('wall-unknown', `${session._webuiId}:${label}`);
   try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null, slot: false }); } catch { }
 }
-const _unknownWalls = new Map();   // L2 r8297 (2): sid → {n, at} — refusals booked on no account IN A ROW (a placed wall or a normal turn ends the row)
+const _unknownWalls = new Map();   // L2 r8297 (2): sid → {n, at} — refusals booked on no account IN A ROW (a placed wall or a normal turn ends the row) — IN MEMORY ONLY: a hub restart forgets the row, so one more try may follow a restart (r8387 (f), said in the line)
 // L1 (主开发 r8287 line 2 / r8298 (A)): A WALL BOOKED ON A MEMBER KEEPS ITS REQUEST AND THE MEMBER's PRE-WALL READING until the
 // conversation's next request — the one road that takes it back (takeBackWall) asks both
-const _wallBefore = new Map();    // sid → { key, reqAt, bookedAt, cache }
+const _wallBefore = new Map();    // sid → { key, reqAt, bookedAt, cache, marks } — IN MEMORY ONLY: a hub restart forgets it, and no wall is taken back across one (r8387 (f))
 function noteWallBefore(session, key) {
   try {
     const sid = session && session._webuiId, ra = Number(session && session._lastRequestOutAt) || 0;
@@ -2708,13 +2711,25 @@ function noteWallBefore(session, key) {
     const p = _wallBefore.get(sid);
     if (p && p.reqAt === ra && p.key === key) return;   // the same wall's next record: the copy before the FIRST one stands
     let cache = null; try { cache = readRawUsageCache(key); } catch { }
-    _wallBefore.set(sid, { key, reqAt: ra, bookedAt: Date.now(), cache });
+    _wallBefore.set(sid, { key, reqAt: ra, bookedAt: Date.now(), cache, marks: [] });
     if (_wallBefore.size > 512) _wallBefore.delete(_wallBefore.keys().next().value);
+  } catch { }
+}
+/** r8387 (a): THE INSTANTS THIS WALL's OWN WRITES STAMPED — a refusal's `refusedAt` is its write's own instant: the booking, its lane's
+ *  settle, its banner and its demotion, each for the same request — so the take-back puts back those windows and no other */
+function noteWallWrite(session, key, at) {
+  try {
+    const sid = session && session._webuiId, wb = sid ? _wallBefore.get(sid) : null, t = Number(at) || 0;
+    if (!wb || !key || wb.key !== key || !(t > 0) || wb.reqAt !== (Number(session._lastRequestOutAt) || 0)) return;
+    const m = (wb.marks = wb.marks || []);
+    if (!m.includes(t)) m.push(t);
+    if (m.length > 16) m.shift();
   } catch { }
 }
 /** L1 (主开发 r8287 line 4, r8298 (A)): THE TAKE-BACK. A wall booked on `key` and a reading of the SAME request (its `reqAt`) whose window
  *  names another member's week, the conversation's link NOT MOVED since the wall was booked: the program held that other sign-in, so
- *  the wall is not `key`'s. One call: the conversation's own wall and the ring mark on it go, its pre-wall reading is back, this turn's
+ *  the wall is not `key`'s. One call: the conversation's own wall and the ring mark on it go, the windows its own writes refused take their pre-wall reading back
+ *  (r8387 (a): a refusal written on that member since stands), this turn's
  *  signals on it stand down (`takenBack`) and the turn's banner and demotion do not book it again (`_turnWallRefuted`); said once.
  *  It books NOBODY from the reading (that member's own readings or walls do). A move since the wall ⇒ the reading is the new link's:
  *  nothing is taken back (r8298's scene). → true when taken back */
@@ -2725,7 +2740,7 @@ function takeBackWall(session, key, names, reqAt) {
     const poolId = session._accountId, own = sessionHasOwnLink(poolId, sid), rows = slotTransitions.all();
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
-      if (r.at <= wb.bookedAt) break;
+      if (r.at < wb.bookedAt) break;   // r8387 MUST 4: a move AT the booking's own millisecond is a move — the wall stands (the safe side)
       if (r.poolId && r.poolId !== poolId) continue;
       if (!r.from || r.from === r.to) continue;
       if (own ? r.sessionId === sid : !r.sessionId) return false;   // r8298 (A): the link moved since the wall — the reading is the new member's
@@ -2734,13 +2749,32 @@ function takeBackWall(session, key, names, reqAt) {
   _wallBefore.delete(sid);
   try { const m = _sessionWalls.get(sid); if (m) m.delete(key); const ml = _sessionWallLanes.get(sid); if (ml) ml.delete(key); } catch { }
   try { const ring = _wallRing.get(key); if (ring) _wallRing.set(key, ring.filter((e) => e.sid !== sid)); } catch { }
-  if (wb.cache) { try { usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: { ...wb.cache }, replace: true, source: 'wall-take-back' }); } catch (e) { console.warn('[wall] take-back write failed:', e.message); } }
+  const put = putBackWallWindows(key, wb);   // r8387 (a): ONLY the windows this wall's own writes refused — anything written on it since stands
   for (const s of (session._turnWallSigs || [])) if (s && s.key === key) { s.key = null; s.takenBack = true; }
   const who = (names || []).map((n) => nameOf(n)).join(', ') || 'another member';
   try { session._turnWallRefuted = { from: key, reason: `taken back: the same request's reading names ${who}'s week`, at: Date.now() }; } catch { }
-  console.log(`[wall] ${sid}: the wall on ${nameOf(key)} taken back — the same request's reading names ${who}'s week and the link has not moved since (the program held that sign-in)`);
+  console.log(`[wall] ${sid}: the wall on ${nameOf(key)} taken back — the same request's reading names ${who}'s week and the link has not moved since (the program held that sign-in); ${put.length ? 'its own windows put back: ' + put.join(', ') : 'none of its windows put back (a refusal written on it since stands)'}`);
   global.__vsEvent?.('wall-taken-back', `${key}`);
   return true;
+}
+/** r8387 (a): THE TAKE-BACK's WRITE — the lanes whose refusal stamp is one of this wall's own writes (`marks`) take the window the
+ *  member's reading had before the wall (none before ⇒ the lane leaves the record); every other window — a refusal or a reading written
+ *  on it since, by anyone — stays as stored. → the lanes put back */
+function putBackWallWindows(key, wb) {
+  const marks = new Set(((wb && wb.marks) || []).map(Number));
+  if (!marks.size) return [];
+  let cur = null; try { cur = readRawUsageCache(key); } catch { cur = null; }
+  if (!cur) return [];
+  let lanes = [];
+  try { lanes = [...new Set(quotaModel.lanesOfReading(cur).filter((x) => x && x.refusedAt != null && marks.has(Number(x.refusedAt))).map((x) => x.lane))]; } catch { lanes = []; }
+  if (!lanes.length) return [];
+  try {
+    const lift = (o) => usageWrite.liftCacheObject(o, { identity: key, familyOf: familyOfScopedBucket });
+    const set = quotaModel.putBackLanes(lift(cur), wb.cache ? lift(wb.cache) : null, lanes);
+    const w = usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: { ...cur }, set, replace: true, source: 'wall-take-back', familyOf: familyOfScopedBucket });
+    if (!w || !w.ok) { console.warn(`[wall] take-back write refused for ${nameOf(key)}: ${(w && w.why) || 'unknown'}`); return []; }
+  } catch (e) { console.warn('[wall] take-back write failed:', e.message); return []; }
+  return lanes;
 }
 /** THE identity a quota READING is attributed to — ONE function for every
  *  value producer (rate_limit_event readings, limit-banner marks, the codex
@@ -3619,8 +3653,8 @@ function resolveTurnLane(session, verdict, why) {
       ...(scoped && v.guessed ? { guess: v.guessed === 'unnamed' ? 'unnamed' : 'cap' } : {}),   // r8321 (3): the mark says it is a guess
     };
     try {
-      const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: d.key, identityIds: usageIdentityAccountIds(d.key), ownIds: rowOwnAccountIds(d.key), ev });   // r5302: the row's own account (identity is never copied from another)
-      if (!r.ok) console.warn(`[wall] lane write failed for ${nameOf(d.key)}: ${r.error || 'unknown'}`);
+      const tL = Date.now(), r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: d.key, identityIds: usageIdentityAccountIds(d.key), ownIds: rowOwnAccountIds(d.key), ev, now: tL });   // r5302: the row's own account (identity is never copied from another)
+      if (!r.ok) console.warn(`[wall] lane write failed for ${nameOf(d.key)}: ${r.error || 'unknown'}`); else noteWallWrite(session, d.key, tL);   // r8387 (a): the settled lane's mark is this wall's own
     } catch (e) { console.warn('[wall] lane write failed:', e.message); }
     if (!given) noteUnscopedRefusal(session, d.key, fam, v, d.resetsAt);
     console.log(`[wall] ${session._webuiId}: unscoped weekly rejection on ${nameOf(d.key)} → ${scoped ? 'the ' + v.name + ' model cap' : 'the plan weekly lane'} (${w})`);
@@ -3838,8 +3872,9 @@ function noteTurnRunning(session) { try { clearStoppedBy(session, 'a turn starte
  *  marked, no switch asked, its end no demotion). Called at the turn's own start, never a backlog's: claude's init when the PARSE
  *  takes it first (session-brain; a device-first init never clears: the parse, which runs the turn's end, may not have reached the
  *  turn before's end — 主开发 r5363), codex's task_started, an ACP prompt_start. Never noteTurnRunning: a claude turn's first output
- *  says that, and it comes AFTER the rejection whose mark it would clear. */
-function noteTurnStart(session) { if (session && session._turnLedgerHeld) session._turnLedgerHeld = null; }
+ *  says that, and it comes AFTER the rejection whose mark it would clear. r8387 (c): …and a take-back's mark (`_turnWallRefuted`) that a
+ *  reading AFTER the turn before's end set — it is that turn's, never this one's (its banner and walls are judged afresh). */
+function noteTurnStart(session) { if (session && session._turnLedgerHeld) session._turnLedgerHeld = null; if (session && session._turnWallRefuted) session._turnWallRefuted = null; }
 /** A TYPED error on the turn's main thread (claude: the assistant record's `error`; codex: task_failed's
  *  codexErrorInfo, `final` — its task_failed IS the turn's end). The turn's LAST one is what its end reads; a later
  *  record without one clears it (a retried error the turn got past is not why it stopped). */
@@ -4343,6 +4378,7 @@ function demoteWalledAccount(session, sigs0) {
     const ev = { kind: b.kind, scopedName: b.scopedName, status: 'rejected', utilization: null, resetsAt: b.resetsAtMs > now ? Math.floor(b.resetsAtMs / 1000) : null, overage: {}, ...(b.guessed ? { guessed: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) };
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: dest.id, identityIds: usageIdentityAccountIds(dest.id), ownIds: rowOwnAccountIds(dest.id), ev, now, source: 'wall' });
     if (!r.ok) { console.warn(`[wall] demotion write failed for ${dest.name}: ${r.error || 'unknown'}`); continue; }
+    noteWallWrite(session, dest.id, now);   // r8387 (a): the demotion's mark is this wall's own
     // THE DEMOTION FOLLOWS THE WRITE. The incident's money half was this: the
     // pinned member was held out of the pool for three hours on somebody
     // else's wall, so re-filing the numbers while leaving the demotion behind
@@ -4407,7 +4443,8 @@ function onWalledTurn(session, sigs, said = null) {
   try {
     const stated = Math.max(0, ...(sigs || []).map((s2) => (s2 && s2.resetsAtMs) || 0));
     const resetsAt = stated || 0;   // U1 cure: the stated reset or none — the verdict's blockedUntil can be the engine's own bounded guess
-    const memberId = (demoted && demoted.key) || ((sigs || []).find((s2) => s2 && s2.key) || {}).key || null;
+    // r8387 (e): a refusal booked on NO account names none in the person's stop line (the demotion's key is only the link's member)
+    const memberId = session._turnLedgerHeld && session._turnLedgerHeld.unknown ? null : (demoted && demoted.key) || ((sigs || []).find((s2) => s2 && s2.key) || {}).key || null;
     // the wall's lane / bucket / scoped name — the SAME choice the at-wall arm below makes (armWall), so a switch turned ON later
     // arms exactly the wait the wall would have armed (a watch it can open early needs the bucket)
     const wSig = (sigs || []).filter((s2) => s2 && s2.bucket).sort((x, y) => (y.resetsAtMs || 0) - (x.resetsAtMs || 0))[0] || null;
@@ -6273,11 +6310,14 @@ function recordRateLimitEventNow(session, msg) {
     const h5 = ev.status !== 'rejected' ? heldFiveHourOf(session, writeKey, ev, Date.now(), slot) : null;
     if (h5) { ev = h5.ev; if (!statesALane(ev)) { postCheck(); return; } }
     const own5h = !h5 && !!fiveHourPartOf(ev);   // the member's own figure (or its five-hour refusal) speaks: a held claim on it ends
-    // L3: a reading stamped on its request's member speaks as of the instant that request left (never older than it claims)
-    const ownAfter = ev.status !== 'rejected' && slot && slot.slotReason === 'request-stamped' && !redirected && Number(slot.reqAt) > 0 ? Number(slot.reqAt) : null;
-    const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
+    // L3: a reading stamped on its request's member speaks as of the instant that request left (never older than it claims). r8387 MUST 3:
+    // a reading (B) wrote to the member the link MOVED to speaks as of the move — its request ran there, so it left after it — never as the newest word
+    const ownAfter = ev.status !== 'rejected' && slot && slot.slotReason === 'request-stamped' && Number(slot.reqAt) > 0 ? (redirected ? (Number(slot.movedAt) > 0 ? Number(slot.movedAt) : null) : Number(slot.reqAt)) : null;
+    const tW = Date.now();   // r8387 (a): the write's own instant — a refusal it books is this wall's own (noteWallWrite)
+    const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, now: tW, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }
     if (own5h && r.ok && _heldFiveHour.has(writeKey)) _heldFiveHour.delete(writeKey);
+    if (ev.status === 'rejected' && r.ok) noteWallWrite(session, writeKey, tW);   // r8387 (a)
     if (ev.status !== 'rejected' && r.ok && r.wroteReading) { try { accounts.confirmLink && accounts.confirmLink(session._accountId, session._webuiId, writeKey); } catch { } }   // L2: the program reached that member
     // THE LANE DECISION IS SAID, like resolveTurnLane says its own: a model-cap
     // rejection names the cap it marked (or the placeholder) and which rung
@@ -8706,6 +8746,7 @@ function markLimitBannerNow(session, text) {
     // r8321 (3): a «weekly» banner the one decision narrowed to the family's cap books it BY A GUESS — its window says so
     const bannerGuess = hit.kind === 'scoped' && hit.narrowed && bannerLanes.length ? { lanes: bannerLanes, guess: hit.narrowed === 'unnamed' ? 'unnamed' : 'cap' } : null;
     usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: cache, measuredAt: cache.fetchedAt, source: 'limit-banner', familyOf: familyOfScopedBucket, backend: 'claude', stated: bannerLanes, refused: bannerLanes, refusalMarks: bannerMarks, guessMarks: bannerGuess });
+    noteWallWrite(session, key, cache.fetchedAt);   // r8387 (a): the banner's mark is this wall's own
     for (const id of ids) {
       if (id === key) continue;
       try {
@@ -12137,6 +12178,7 @@ function maybeStopOnFallback(session, id, from, to) {
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
     noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind,
+    _paceContinue: paceContinue,   // r8387 (d): the one queue's door, for the leg that asks it after a stop booked on no account
     _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first

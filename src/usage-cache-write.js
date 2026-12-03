@@ -789,10 +789,16 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   }
   // L3 (主开发 r8287 line 8, lane bl-accounts): A STATED REFUSAL WITH ITS RESET AHEAD IS NEVER WRITTEN OVER BY ANYTHING OLDER — the word of
   // this write is its measurement (`ownAfter`: the instant its request left, a stream reading's own; else `at`); a replace road (the
-  // identity repair's raw fallback and scoped strip, a migration) is no newer word at all — only the take-back of a wall lowers one
+  // identity repair and its scoped strip, a migration) is no newer word at all — only the take-back of a wall lowers one (its own windows).
+  // r8387 MUST 1: judged against the STORED record on every road — a replace merges over nothing (`prevSet` is empty there), so its
+  // stored refusals are lifted here. A lane the write drops altogether is that road's own judgment (the strip of a cap proven another
+  // account's); the repair's raw fallback (reading-repair: only when this writer refuses — a stored file it cannot read, or the repair's
+  // object malformed) writes the legacy shape and is NOT bound
   if (storedObj) {
     const after = replace ? (source === 'wall-take-back' ? Infinity : 0) : (Number(ownAfter) > 0 ? Number(ownAfter) : Number(at) || 0);
-    const kr = quotaModel.keepRefusals(prevSet, merged, { nowSec: Math.floor(Date.now() / 1000), after });
+    let keepFrom = prevSet;
+    if (replace && after !== Infinity) { try { keepFrom = liftCacheObject(storedObj, { identity: key, backend, familyOf }); if (!quotaModel.validateLimitSet(keepFrom).ok) keepFrom = null; } catch { keepFrom = null; } }
+    const kr = keepFrom ? quotaModel.keepRefusals(keepFrom, merged, { nowSec: Math.floor(Date.now() / 1000), after }) : { set: merged, kept: [] };
     if (kr.kept.length) { merged = kr.set; try { console.log(`[usage-write] ${key}: a stated refusal stands (${kr.kept.join(', ')}) — ${replace ? 'a replace' : 'a word older than the refusal'} does not lower it`); } catch { } }
   }
   // B-37bc (a): a claude file's buckets carry each window's own instant (`stamps`), so a direct writer that spreads an

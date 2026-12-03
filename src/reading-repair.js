@@ -89,6 +89,8 @@ function _writeCacheAtomic(cacheDir, key, obj, ownTomb = null) {
   delete obj.limits; // the repaired object states the whole truth about this file
   _keepOwnAbsence(cacheDir, key, obj, ownTomb);
   const r = _usageWrite.writeCacheObject({ cacheDir, key, obj, replace: true, familyOf: _familyOf, source: obj.source || null });
+  // L3 (主开发 r8387 MUST 1): this raw fallback runs only when the writer refuses (a stored file it cannot read, or this object malformed) —
+  // it writes the legacy shape and is NOT bound by the keep rule (a stated refusal is not carried here; said in the turn-wall line)
   if (!r.ok) { const f = _usageWrite.cacheFileFor(cacheDir, key), text = JSON.stringify(obj); _writeAtomic(f, text); _usageWrite.noteWritten(f, text, { replace: true }); } // a repair that cannot write is worse than one that writes a legacy shape (B-360d U3: the folder's kept reply takes it at once)
   return r.ok;
 }
