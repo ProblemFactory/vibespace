@@ -5746,6 +5746,9 @@ export default {
   "no after frame (the stream ended first)": "没有操作后画面(流先结束了)",
   "no before frame (the first action after the stream opened)": "没有操作前画面(流打开后的第一个操作)",
   "After (nothing repainted)": "操作后(页面未重绘)",
+  "Covered by a dialog — not pressed": "被对话框挡住——未点击",   // row B-8b15 (主开发 r8038): a press refused as covered, on its step
+  "Covered by another element — not pressed": "被另一个元素挡住——未点击",
+  "Not judged whether the target was covered": "未判断目标是否被挡住",
   "Action": "操作",
   "Page": "页面",
   "Profile": "配置",

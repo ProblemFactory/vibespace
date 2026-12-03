@@ -1048,6 +1048,20 @@ async function runPage(c) {
     await call('POST', '/api/agent/browser/audit', { profile: dlg.profileId, verb: words0[0] || null, ok: false, ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}) }, { soft: true }).catch(() => null);
     process.exit(1);
   }
+  // row B-8b15 (主开发 r8038): THE PRESS's TARGET IS COVERED at its click point — the hub read the top page's own hit before the driver
+  // ran: refused BY NAME, nothing pressed; the step says «covered» (the audit carries it). «Not judged» runs as today (the audit below
+  // carries it too). The sentence is the hub's own (its answer); an older hub sends none: nothing is judged here
+  const coverStand = dlg && dlg.cover && typeof dlg.cover === 'object' ? dlg.cover : null;
+  if (coverStand && coverStand.state === 'covered') {
+    const role = coverStand.role === 'dialog' ? 'dialog' : 'element';
+    const text = String(coverStand.text || 'The target is covered at its click point: deal with what covers it first, then press again. Nothing was pressed.').slice(0, 400);
+    if (wantsJson) console.log(JSON.stringify({ success: false, data: null, code: 'target_covered', cover: { role }, error: text }));
+    else console.log(text);
+    for (const h of head) console.error(h);
+    console.error('[target_covered]');
+    await call('POST', '/api/agent/browser/audit', { profile: dlg.profileId, verb: words0[0] || null, ok: false, cover: { state: 'covered', role, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null }, target: String(words0[1] || '').slice(0, 200), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}) }, { soft: true }).catch(() => null);
+    process.exit(1);
+  }
   // lane browser-x-in-window (B2): CHROME'S OWN DIALOG stands on your browser window — its sign-in sheet, or a dialog window of
   // its own (the X road: the server read it off the display) — a page verb is answered `dialog_open` BY NAME at once and never
   // handed to the browser CLI; the ways out run (the page-busy set). `dialog status` names it; accept / dismiss cannot answer
@@ -1309,7 +1323,7 @@ async function runPage(c) {
     const daemonSaw = DS && dlg && dlg.watched && !dialogVerb && !dialogHit ? DS.daemonDialogLine(outText + '\n' + errText) : null;
     // lane tailnet-names r2: a failed navigation's own network error (Chrome's net::ERR_*) — the audit's words follow its cause
     const navErr = navVerb && navUrl && code !== 0 ? ((/net::(ERR_[A-Z0-9_]+)/.exec(outText + '\n' + errText) || [])[1] || null) : null;
-    try { au = await call('POST', '/api/agent/browser/audit', { profile: profileId, verb: words[0] || null, ...(daemonSaw ? { daemonSaw: { type: daemonSaw.type } } : {}), ok: code === 0 && !dialogHit && !loopHit && !shotCut && !passkeyHit && !promptHit, ...(navUrl ? { url: navUrl } : {}), ...(navErr ? { netError: navErr } : {}), ...(vpSet && code === 0 ? { viewport: { argv: rest, ran: true, handle: handle || '' } } : {}), ...(tabAck ? { tab: { new: true, targetId: tabAck.targetId } } : {}), ...(words[0] === 'tab' ? { tabArgv: rest.slice(0, 12).map(String) } : {}), ...(words[0] === 'batch' && Array.isArray(batchVerbs) && batchVerbs.includes('tab') ? { tabVerb: 'batch' } : {}), ...(tabSwitchAck ? { tab: { switched: true, targetId: tabSwitchAck.targetId } } : {}), ...(snapshotRefs !== null ? { snapshotRefs } : {}), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}), ...(r.kind === 'child' && r.handle ? { handle: r.handle } : {}), ...(timedOut && !loopHit && !shotCut ? { timedOut: true } : {}), ...(dialogHit ? { dialog: true } : {}), ...(loopHit ? { loop: 'cut' } : shotCut ? { loop: true } : {}), ...(nav ? { nav } : {}), ...(needScrub && scrubCapOk ? { output: { out: outText, err: errText } } : {}) }, { soft: true, ...(needScrub && scrubCapOk ? { ms: AUDIT_SCRUB_WAIT_MS } : {}) }); } catch { au = null; }
+    try { au = await call('POST', '/api/agent/browser/audit', { profile: profileId, verb: words[0] || null, ...(daemonSaw ? { daemonSaw: { type: daemonSaw.type } } : {}), ...(coverStand && coverStand.state !== 'covered' ? { cover: { state: String(coverStand.state || '').slice(0, 16), why: coverStand.why ? String(coverStand.why).slice(0, 32) : null, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null } } : {}), /* row B-8b15: the read's word for the step (not judged / clear) and its time */ ok: code === 0 && !dialogHit && !loopHit && !shotCut && !passkeyHit && !promptHit, ...(navUrl ? { url: navUrl } : {}), ...(navErr ? { netError: navErr } : {}), ...(vpSet && code === 0 ? { viewport: { argv: rest, ran: true, handle: handle || '' } } : {}), ...(tabAck ? { tab: { new: true, targetId: tabAck.targetId } } : {}), ...(words[0] === 'tab' ? { tabArgv: rest.slice(0, 12).map(String) } : {}), ...(words[0] === 'batch' && Array.isArray(batchVerbs) && batchVerbs.includes('tab') ? { tabVerb: 'batch' } : {}), ...(tabSwitchAck ? { tab: { switched: true, targetId: tabSwitchAck.targetId } } : {}), ...(snapshotRefs !== null ? { snapshotRefs } : {}), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}), ...(r.kind === 'child' && r.handle ? { handle: r.handle } : {}), ...(timedOut && !loopHit && !shotCut ? { timedOut: true } : {}), ...(dialogHit ? { dialog: true } : {}), ...(loopHit ? { loop: 'cut' } : shotCut ? { loop: true } : {}), ...(nav ? { nav } : {}), ...(needScrub && scrubCapOk ? { output: { out: outText, err: errText } } : {}) }, { soft: true, ...(needScrub && scrubCapOk ? { ms: AUDIT_SCRUB_WAIT_MS } : {}) }); } catch { au = null; }
     if (needScrub) {
       // row B-360d (主开发 r4528 (1)): an output the hub's scrub WORKER could not answer (lost, silent past its bound, past its ceiling or
       // its work bound) says what happened and what to do — never that a sign-in fill is live; the code stays the existing one

@@ -5745,6 +5745,9 @@ export default {
   "no after frame (the stream ended first)": "操作後のフレームなし(ストリームが先に終了)",
   "no before frame (the first action after the stream opened)": "操作前のフレームなし(ストリーム開始後の最初の操作)",
   "After (nothing repainted)": "操作後(再描画なし)",
+  "Covered by a dialog — not pressed": "ダイアログに覆われています — 押していません",   // row B-8b15 (主开発 r8038): a press refused as covered, on its step
+  "Covered by another element — not pressed": "別の要素に覆われています — 押していません",
+  "Not judged whether the target was covered": "対象が覆われているかは判断していません",
   "Action": "操作",
   "Page": "ページ",
   "Profile": "プロファイル",

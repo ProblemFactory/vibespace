@@ -532,6 +532,8 @@ function fakeChrome() {
       // lane browser-shared-profile-freeze: a page holding its main thread never answers Runtime.evaluate (`silent`); a close
       // destroys the tab and says so to every client — or is accepted and NOT done (`closeKeeps`: Chrome's busy page, measured)
       if (m.method === 'Runtime.evaluate' && m.sessionId) { const s = sessions.get(m.sessionId); if (s && (api.silentAll || api.silent.has(s.targetId))) return; }
+      // row B-8b15 ③v: the cover read's own methods (a short session's), answered in a scene's shape while `cover` is set
+      if (typeof api.cover === 'function' && m.sessionId) { const o = api.cover(m); if (o) { api.coverCalls.push(m.method); return reply(o); } }
       if (m.method === 'Target.closeTarget') { const id = m.params && m.params.targetId; if (!targets.has(id)) return reply({ error: { code: -32602, message: 'No target with given id found' } }); api.closed.push(id); if (api.closeKeeps.has(id)) return reply({ result: { success: true } }); targets.delete(id); reply({ result: { success: true } }); for (const c of wss.clients) c.send(JSON.stringify({ method: 'Target.targetDestroyed', params: { targetId: id } })); return; }
       if (m.method === 'Page.handleJavaScriptDialog') {
         const s = sessions.get(m.sessionId); const t = s && targets.get(s.targetId);
@@ -555,7 +557,7 @@ function fakeChrome() {
     for (const [sid, s] of sessions) if (s.targetId === targetId && s.enabled && s.ws.readyState === 1) s.ws.send(JSON.stringify({ sessionId: sid, method: 'Page.javascriptDialogOpening', params }));
   }
   const pageEvent = (targetId, method, params) => { for (const [sid, s] of sessions) if (s.targetId === targetId && s.enabled && s.ws.readyState === 1) s.ws.send(JSON.stringify({ sessionId: sid, method, params })); }; // verify r1 A7: navigation events
-  const api = { srv, wss, addTab, emit, pageEvent, handled, events, targets, sessions, handleDelayMs: 0, onAnswered: null, failHandle: false, enableGate: null, silent: new Set(), silentAll: false, closeKeeps: new Set(), closed: [],
+  const api = { srv, wss, addTab, emit, pageEvent, handled, events, targets, sessions, handleDelayMs: 0, onAnswered: null, failHandle: false, cover: null, coverCalls: [] /* row B-8b15 ③v */, enableGate: null, silent: new Set(), silentAll: false, closeKeeps: new Set(), closed: [],
     async listen() { const p = await freePort(); await new Promise((r) => srv.listen(p, '127.0.0.1', r)); this.port = p; this.url = `ws://127.0.0.1:${p}/devtools/browser/fake`; return this; },
     async close() { for (const c of wss.clients) { try { c.terminate(); } catch { } } await new Promise((r) => srv.close(() => r())); },
     closeSockets() { for (const c of wss.clients) { try { c.terminate(); } catch { } } } };
@@ -1755,6 +1757,53 @@ try {
     r = await runCli(['eval', '1+1'], { cli: noBusy });
     ok(gateOf(cliSrc.includes(busyNeedle)) && evals() === 1 && !/page_busy/.test(r.out + r.err), '③p CONTROL: a CLI copy without the page-busy door spawns the browser CLI on the silent page (it would wait there — the base) — the legs above can go red', r.out + r.err);
     ch.silentAll = false;
+  }
+  // ③v ROW B-8b15 (主开发 r8038): A PRESS ON A COVERED TARGET IS REFUSED BY NAME BEFORE THE DRIVER RUNS — the REAL route and CLI and
+  // watch: the hub's read (a short session of its own on the stand-in, answered in a scene's shape) says the top page's own hit at the
+  // target's centre is a dialog ⇒ `[target_covered]`, its sentence, the browser CLI never spawned; the hit is the target ⇒ the press runs;
+  // a doubt (a selector of two elements) ⇒ not judged, the press runs as today. CONTROL: a CLI copy without the door presses through.
+  {
+    console.log('③v row B-8b15: a covered press refused by name before the driver; a clear one runs; a doubt runs as today');
+    for (const id of [...ch.targets.keys()].filter((x) => x !== 'T1')) { ch.targets.delete(id); for (const c of ch.wss.clients) c.send(JSON.stringify({ method: 'Target.targetDestroyed', params: { targetId: id } })); }
+    await sleep(300);
+    const CVv = require('../src/browser-cover.js'), CRv = require('../src/server/browser-cover-read.js');
+    const coverAns = (sc) => (m) => {
+      const p = m.params || {};
+      switch (m.method) {
+        case 'DOM.getDocument': return { result: { root: { nodeId: 1 } } };
+        case 'DOM.querySelectorAll': return { result: { nodeIds: sc.qsa || [5] } };
+        case 'DOM.describeNode': return p.nodeId ? { result: { node: { backendNodeId: 50 } } } : { result: { node: { nodeName: 'DIV' } } };
+        case 'Page.createIsolatedWorld': return { result: { executionContextId: 11 } };
+        case 'DOM.resolveNode': return { result: { object: { objectId: 'o-' + p.backendNodeId } } };
+        case 'Runtime.callFunctionOn': return p.functionDeclaration === CRv.RECT_FN ? { result: { result: { value: { x: 100, y: 100, w: 120, h: 50, vw: 1280, vh: 800 } } } } : p.functionDeclaration === CVv.COVER_WALK_FN ? { result: { result: { value: sc.walk } } } : null;
+        case 'DOM.getNodeForLocation': return { result: { backendNodeId: sc.hitBid, frameId: 'T1' } };
+        default: return null;
+      }
+    };
+    const covered = coverAns({ hitBid: 70, walk: { inside: false, label: false, dialog: true, pseudoOwnerInside: false, owner: true } });
+    setPlan({ click: { out: '✓ Done' } });
+    const clicks = () => realCalls().filter((c) => c.verb === 'click' && c.start).length;
+    ch.cover = covered; ch.coverCalls.length = 0;
+    const c0 = clicks();
+    let r = await runCli(['click', '#t']);
+    ok(r.code === 1 && gateOf(/\[target_covered\]/.test(r.err)) && gateOf(/The target is covered at its click point by a dialog: dismiss it or deal with it first, then press again\. Nothing was pressed\./.test(r.out)) && verdictOf(clicks() === c0) && ch.coverCalls.includes('DOM.getNodeForLocation'),
+      '③v the top page\'s own hit at the target\'s centre is a dialog ⇒ refused BY NAME before the driver runs: [target_covered], the closed sentence, the browser CLI never spawned', { code: r.code, out: r.out.slice(0, 300), err: r.err.slice(-300), clicks: clicks() - c0, reads: ch.coverCalls });
+    r = await runCli(['click', '#t', '--json']);
+    let j = null; try { j = JSON.parse(r.out.trim().split('\n').pop()); } catch { j = null; }
+    ok(r.code === 1 && !!j && j.success === false && j.code === 'target_covered' && j.cover && j.cover.role === 'dialog' && clicks() === c0, '③v …and `--json` answers { code: target_covered, cover: { role: dialog } } (no page value)', j);
+    ch.cover = coverAns({ hitBid: 50, walk: { inside: true, label: false, dialog: false, pseudoOwnerInside: false, owner: true } });
+    r = await runCli(['click', '#t']);
+    ok(r.code === 0 && gateOf(/✓ Done/.test(r.out)) && clicks() === c0 + 1, '③v the hit is the target ⇒ the press runs (the driver\'s own answer)', { code: r.code, out: r.out.slice(0, 200) });
+    ch.cover = coverAns({ qsa: [5, 6], hitBid: 70, walk: { inside: false, label: false, dialog: true, pseudoOwnerInside: false, owner: true } });
+    r = await runCli(['click', '.b']);
+    ok(r.code === 0 && clicks() === c0 + 2 && !/target_covered/.test(r.out + r.err), '③v a doubt (a selector of two elements: the driver\'s pick is not known) ⇒ not judged, the press runs as today', { code: r.code, out: r.out.slice(0, 200) });
+    ch.cover = covered;
+    const cliSrcV = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
+    const coverNeedle = "  if (coverStand && coverStand.state === 'covered') {";
+    const noCover = MUT.write('data/bin/vibespace-browser', editAnchor(cliSrcV, coverNeedle, '  if (false) {', 'data/bin/vibespace-browser'), 'no-cover-door');
+    r = await runCli(['click', '#t'], { cli: noCover });
+    ok(gateOf(cliSrcV.includes(coverNeedle)) && verdictOf(clicks() === c0 + 3) && !/target_covered/.test(r.out + r.err), '③v CONTROL: a CLI copy without the door hands the covered press to the driver (today\'s road: the press goes where the cover is)', { code: r.code, clicks: clicks() - c0 });
+    ch.cover = null;
   }
 } finally {
   await new Promise((r) => apiSrv.close(() => r()));

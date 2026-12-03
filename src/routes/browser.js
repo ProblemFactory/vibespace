@@ -1942,6 +1942,8 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
   try {
     // the owner's ruling (2026-09-27): a verb refused while the user drives goes on the handback's re-run list (its NAME only)
     const verb = require('../browser-profiles.js').auditVerbOf(Array.isArray(req.body?.argv) ? req.body.argv.map(String) : []);
+    // row B-8b15: the driver's `frame <x>` moves its selector and snapshot scope — a press is not judged until `frame main`
+    if (verb === 'frame' && ctx.dialogs && typeof ctx.dialogs.noteFrameVerb === 'function') { try { ctx.dialogs.noteFrameVerb(f.browserKey, req.body.argv.map(String)); } catch { /* optional */ } }
     // B-21cc (r2849 (2)): a tab verb of the conversation (any but a list; a batch holding one) moves the tab its driver is on — a
     // mover at its START, before the binary runs (the audit is its end)
     if (ctx.dialogs && typeof ctx.dialogs.moveTab === 'function') {
@@ -1984,7 +1986,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
         // B-9584 U3 follow (主开发 r2932 (1)): the record rides as the AGENT's view here too — every agent door through the one view
         // (its census: test-browser-environment-dialog ⑥, by a request)
         const dcE = require('../browser-daemon-check.js').daemonCheckOf(f.session, e.browser); // B-346d U2b: the daemon the CLI checks before it runs the driver
-        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : pairs, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), ...(dcE ? { daemon: dcE } : {}), lease: e.lease, created: e.created, ...(e.startNote ? { notKept: { text: require('../browser-kept.js').startNoteText(e.startNote) } } : {}), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
+        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : pairs, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), ...(dcE ? { daemon: dcE } : {}), lease: e.lease, created: e.created, ...(e.startNote ? { notKept: { text: require('../browser-kept.js').startNoteText(e.startNote) } } : {}), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
       }
       stampActive(f, '');
       return send({ ok: true, kind: 'none', shared, handle: null, env: [], ...envBasis(f, { k, pairs: f.session._browserEnv, ephemeral: !shared }), handles: v.handles, pinTab: false, at: resolvedAt });
@@ -2003,7 +2005,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
         if (await liveFillRefusal(res, k, f, e.profile && e.profile.id, req, verb)) return;
         // verify r2 (D6): a helper's browser keeps nothing — said ONCE, in its own first answer (the CLI prints the note)
         // r2932 (1): a helper's record rides as the agent's view too
-        return send({ ok: true, kind: 'child', handle: v.handle, env: isServerVaultFill ? [] : env.pairs, unset: env.unset, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs: childPairs })), handles: v.handles, pinTab: false, profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(e.browser, resolvedAt), ...(e.created ? { notKept: { text: require('../browser-kept.js').helperNotKeptText() } } : {}) });
+        return send({ ok: true, kind: 'child', handle: v.handle, env: isServerVaultFill ? [] : env.pairs, unset: env.unset, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs: childPairs })), handles: v.handles, pinTab: false, profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...(e.created ? { notKept: { text: require('../browser-kept.js').helperNotKeptText() } } : {}) });
       }
       return send({ ok: true, kind: 'child', handle: v.handle, env: env.pairs, unset: env.unset, ...envBasis(f, { k, pairs: childPairs }), handles: v.handles, pinTab: false, at: resolvedAt });
     }
@@ -2017,7 +2019,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
     stampActive(f, v.attachment.profileId); // the command RUNS on this attachment: that is what the chip calls "last used"
     // r2: an attachment's daemon lives under the keeper's own root (its pairs never carry SOCKET_DIR), whatever the session's spawn pairs say
     const dcA = require('../browser-daemon-check.js').daemonCheckOf(f.session, r.browser); // B-346d U2b: the daemon the CLI checks before it runs the driver
-    send({ ok: true, kind: 'attachment', handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(dcA ? { daemon: dcA } : {}), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: !!v.attachment.isDefault, at: resolvedAt, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(r.browser, resolvedAt) });
+    send({ ok: true, kind: 'attachment', handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(dcA ? { daemon: dcA } : {}), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: !!v.attachment.isDefault, at: resolvedAt, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(r.browser, resolvedAt) });
   } catch (e) { fail(res, e); }
 });
 /** lane jobs-browser (B-dbc1): a job's command runs in its OWNER conversation's pinned / default profile (the owner's set,
@@ -2037,7 +2039,7 @@ async function resolveForJob(req, res, k, f) {
     if (!v.ok) return failVerdict(res, v);
     if (await liveFillRefusal(res, k, f, r.profile && r.profile.id, req, verb)) return;
     const at = typeof k.clock === 'function' ? k.clock() : Date.now();
-    res.json({ ok: true, kind: 'attachment', job: true, handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: true, at, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(r.browser, at) });
+    res.json({ ok: true, kind: 'attachment', job: true, handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: true, at, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(r.browser, at) });
   } catch (e) { fail(res, e); }
 }
 /** lane browser-resume B (§3.9): what a start did with the conversation's KEPT browser, as the agent's answer — ONE field
@@ -2158,6 +2160,10 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     { const v0 = String(req.body?.verb || '');
       const moves = v0 === 'tab' ? (Array.isArray(req.body?.tabArgv) ? tabArgvMoves(req.body.tabArgv) : typeof req.body?.tabVerb === 'string' ? tabArgvMoves(['tab', ...(req.body.tabVerb ? [req.body.tabVerb] : [])]) : true) : (v0 === 'batch' && req.body?.tabVerb === 'batch');
       if (moves && ctx.dialogs && typeof ctx.dialogs.moveTab === 'function') { try { ctx.dialogs.moveTab('tab-verb', { browserKey: f.browserKey }); } catch { /* optional */ } } }
+    // row B-8b15 (主开发 r8038): a press the CLI REFUSED as covered (nothing ran) — its step is written by the hub (the taps only)
+    if (profileId && req.body?.cover && typeof req.body.cover === 'object' && req.body.cover.state === 'covered') {
+      try { const tC = dialogTargetFor(k, f, profileId); if (tC.ok) ctx.traceCoverAct?.({ sessionId: f.sessionId, profileId: tC.ephemeral ? null : tC.profileId, verb: String(req.body?.verb || ''), target: typeof req.body?.target === 'string' ? req.body.target.slice(0, 200) : '', cover: req.body.cover }); } catch { /* optional */ }
+    }
     if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
       try { const t0 = dialogTargetFor(k, f, profileId); if (t0.ok) ctx.dialogs.noteActiveTab(t0, tabTid); } catch { /* optional */ }
     }
@@ -2313,7 +2319,7 @@ async function liveFillRefusal(res, k, f, profileId, req, verb) {
 /** `{dialog: {watched, open, text, notes, stuck}}` for a resolve / audit answer ({} without a watch). A resolve ARMS the
  *  watch first (bounded — it must be on the tab before the verb can open a dialog) and marks the verb running; an
  *  audit ends it and notes its outcome. Notes are told ONCE (consumed here). Never throws. */
-async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, outcome = null, ended = false, verb = null, bind = null, saw = null } = {}) {
+async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, outcome = null, ended = false, verb = null, bind = null, saw = null, argv = null } = {}) {
   const D = ctx.dialogs;
   // int347 (the alert race): the verb's OWN daemon printed a page dialog ⇒ the watch's fact of it is AWAITED (its open /
   // close event, bounded) before the fact is read — never raced: an alert it accepted was told to the NEXT verb, and this
@@ -2353,6 +2359,14 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
       let cur = null; if (!t.ephemeral) { try { const l = (k.leasesFor(f.browserKey) || []).find((x) => x && x.profileId === t.profileId); cur = l && l.targetId ? String(l.targetId) : null; } catch { cur = null; } }
       try { pageBusy = require('../browser-stuck.js').pageBusyVerdict(await D.pageAnswers(t, { targets: cur ? [cur] : null })); } catch { pageBusy = null; }
     }
+    // row B-8b15 (主开发 r8038): A PRESS ON A COVERED TARGET — the top page's own hit at the target's centre, read before the driver runs
+    // (bounded, on a short session of its own); covered ⇒ the CLI refuses it by name; any doubt ⇒ «not judged», the driver runs as today
+    let cover = null;
+    if (arm && verb && Array.isArray(argv) && !fct.open && !fct.loop && !pkStands && !fct.prompt && !native && !pageBusy && typeof D.coverAt === 'function') {
+      try { cover = await D.coverAt(t, { argv }); } catch { cover = null; }
+      // a press NOT judged carries the note to its step (the recorder puts it on the driver's next command of the verb)
+      if (cover && cover.state === 'not_judged') { try { ctx.traceCoverNote?.({ sessionId: f.sessionId, profileId: t.ephemeral ? null : t.profileId, verb, cover }); } catch { /* optional */ } }
+    }
     // verify r1 A7: a timeout while the watch saw a navigation start on this conversation's tab and not commit is the
     // NETWORK's (a slow site) — never evidence of a hung page (three of them branded a browser "not responding" whose
     // next `open` answered in 96 ms)
@@ -2369,7 +2383,7 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
     const scrubOut = !!((arm || started) && typeof D.hasScrubSecrets === 'function' && D.hasScrubSecrets(t.profileId));
     const fencedTabs = (arm || started) && verb && typeof D.fencedTargetsFor === 'function' ? D.fencedTargetsFor(t) : [];
     const checkActiveTabFence = !!(fencedTabs.held || (fencedTabs.length && !require('../browser-login.js').liveFillVerdict({ verb, origin: fencedTabs[0].origin }).ok));   // round wm6qxcqcw (3): held ⇒ checked
-    return { ...(scrubOut ? { scrubOutput: true } : {}), ...(checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: { watched: fct.watched, profileId: t.profileId, passkey: fct.passkey || null /* lane browser-passkey */, prompt: fct.prompt || null /* lane browser-ui-prompts */, open: fct.open, text: fct.text || '', notes: fct.notes, stuck: stuck ? stuck.text : null, blind: !!fct.blind, unattributed: !!fct.unattributed, loading: loading ? require('../browser-stuck.js').loadingText(loading, { now: loading.at }) : null, loop: loop || null, loopShared: !!fresh.loopShared, ...(bound ? { tabBound: { ok: !!bound.ok, code: bound.code || null } } : {}), ...(pageBusy ? { pageBusy } : {}), ...(native ? { native } : {}) } };
+    return { ...(scrubOut ? { scrubOutput: true } : {}), ...(checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: { watched: fct.watched, profileId: t.profileId, passkey: fct.passkey || null /* lane browser-passkey */, prompt: fct.prompt || null /* lane browser-ui-prompts */, open: fct.open, text: fct.text || '', notes: fct.notes, stuck: stuck ? stuck.text : null, blind: !!fct.blind, unattributed: !!fct.unattributed, loading: loading ? require('../browser-stuck.js').loadingText(loading, { now: loading.at }) : null, loop: loop || null, loopShared: !!fresh.loopShared, ...(bound ? { tabBound: { ok: !!bound.ok, code: bound.code || null } } : {}), ...(pageBusy ? { pageBusy } : {}), ...(native ? { native } : {}), ...(cover ? { cover } : {}) } };
   } catch (e) { console.warn(`[browser-dialog] ${f.browserKey}: the dialog fact was not read — ${e && e.message}`); return {}; }
 }
 /** The CLI's long-poll while its verb runs: answers at the first HELD dialog in this conversation's scope (the event),

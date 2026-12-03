@@ -180,7 +180,7 @@ function tabName({ title = '', url = '' } = {}) {
 }
 
 function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.now,
-  enableTimeoutMs = ST.ENABLE_TIMEOUT_MS, connectTimeoutMs = 3000, callTimeoutMs = 5000, pageAnswerMs = ST.PAGE_ANSWER_MS, closeGoneMs = 2000 /* lane browser-shared-profile-freeze */, captureTimeoutMs = ST.LOOP_SCREENSHOT_MS, quietMs = ST.LOOP_QUIET_MS, reEnableMs = RE_ENABLE_MS, // verify r1: the quiet rule is a clock a fast gate shortens (lane browser-held-not-hung: the re-ask too)
+  enableTimeoutMs = ST.ENABLE_TIMEOUT_MS, connectTimeoutMs = 3000, callTimeoutMs = 5000, pageAnswerMs = ST.PAGE_ANSWER_MS, coverReadMs = 600 /* row B-8b15: the cover read's bound, measured on the box leg */, closeGoneMs = 2000 /* lane browser-shared-profile-freeze */, captureTimeoutMs = ST.LOOP_SCREENSHOT_MS, quietMs = ST.LOOP_QUIET_MS, reEnableMs = RE_ENABLE_MS, // verify r1: the quiet rule is a clock a fast gate shortens (lane browser-held-not-hung: the re-ask too)
   tabsOf = null, holdersOf = null, leaseCountOf = null, labelOf = null, notice = null, withdraw = null, forYou = null, rearmMs = REARM_MS /* lane passkey-browse-yourself */,
   promptAskMs = ST.PROMPT_ASK_MS, authHoldMaxMs = ST.AUTH_HOLD_MAX_MS,
   boundScale = 1, // r4176 (c): a fast gate's seam — every call bound of this watch × this, so a leg judges the product's own lines in milliseconds
@@ -1964,6 +1964,63 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       });
     });
     return { asked: true, boundMs, pages };
+  }
+  // ── Row B-8b15 (主开发 r7994 / r7995 / r8038): A PRESS ON A COVERED TARGET IS REFUSED BY NAME BEFORE THE DRIVER RUNS ──
+  // The read runs at a guarded press verb's START (/resolve), on a SHORT CDP session of its own (the fill's rule: never this standing
+  // socket), bounded; every doubt is «not judged» and the driver runs as today (r7995 (1)). The tab is the one the watch trusts for
+  // this conversation (rememberedTabOf: its only tab, or its last ack's with no mover after it); a ref only from the newest snapshot of
+  // THAT tab, not navigated since; a mover during the read ⇒ not judged. A conversation whose driver was put in a frame (`frame <x>`,
+  // until `frame main`) is not judged: the hub cannot know the driver's scope.
+  const frameScoped = new Map(); // browserKey → true while its driver stands in a frame
+  function noteFrameVerb(browserKey, argv) {
+    const bk = parentKey(browserKey); if (!bk || !Array.isArray(argv) || String(argv[0] || '') !== 'frame') return;
+    if (String(argv[1] || '') === 'main') frameScoped.delete(bk); else frameScoped.set(bk, true);
+  }
+  async function coverAt(t, { argv = [], boundMs = coverReadMs } = {}) {
+    const CV = require('../browser-cover.js');
+    const t0 = now();
+    const out = (facts) => {
+      const rec = CV.coverRecord(CV.coverVerdict(facts), now() - t0);
+      // the journal says the read in CLOSED words only (r7995 (4)): its state, its reason or the cover's role, its time — the cost's measure
+      if (rec) log.log?.(`[browser-cover] ${parentKey(t && t.browserKey) || '-'}: ${rec.state}${rec.role ? ' by ' + rec.role : ''}${rec.why ? ' (' + rec.why + ')' : ''} — read in ${rec.ms} ms`);
+      return rec && rec.state === 'covered' ? { ...rec, text: CV.coverText(rec.role) } : rec; // the refusal's own sentence rides the answer (the CLI loads no rules file for it)
+    };
+    const verb = String((argv && argv[0]) || ''), word = String((argv && argv[1]) || '');
+    if (CV.guardOf(verb) === 'unmeasured') return CV.coverRecord({ state: 'not_judged', why: 'unmeasured_verb' }, 0); // check / uncheck: said, not judged, until measured
+    if (CV.guardOf(verb) !== 'guarded' || !word) return null;
+    const pid = String((t && t.profileId) || '');
+    const w = watches.get(pid);
+    if (!w || w.state !== 'open') return out({ notWatched: true });
+    if (frameScoped.get(parentKey(t.browserKey))) return out({ frameContext: true });
+    const ep0 = tabEpochOf(pid, t.browserKey).seq;
+    const tid = rememberedTabOf(t);
+    const e = tid ? w.targets.get(tid) : null;
+    if (!e || !e.sid) return out({});
+    let entry = null, selector = null;
+    if (/^@?e\d+$/.test(word)) {
+      const key = word.startsWith('@') ? word : '@' + word;
+      const s = snapSlots.get(slotKeyOf(pid, t.browserKey));
+      const refs = e.snapshotRefs;
+      if (!s || s.unknown || s.tid !== e.targetId || !refs || refs.seq !== s.seq || (refs.navSeq ?? 0) !== (e.navSeq || 0)) return out({});
+      entry = (refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null;
+      if (!entry && refs.specs && refs.specs.has(key)) {
+        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl, targetId: e.targetId, parsedRef: refs.specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
+        entry = rr && rr.ok && rr.entry ? rr.entry : null;
+      }
+      if (!entry) return out({ timedOut: now() - t0 > boundMs });
+    } else if (!word.startsWith('-')) selector = word;
+    else return out({});
+    const left = boundMs - (now() - t0);
+    if (left <= 0) return out({ timedOut: true });
+    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left }).catch(() => null);
+    if (!sess || !sess.ok) return out({ timedOut: !!(sess && sess.timedOut) });
+    let facts;
+    try {
+      facts = await require('./browser-cover-read.js').readCover({ send: sess.send, attach: sess.attachTarget, topFrameId: e.targetId, entry, selector, deadline: t0 + boundMs, now });
+    } finally { try { await sess.close?.(); } catch { /* best effort */ } }
+    if (tabEpochOf(pid, t.browserKey).seq !== ep0) return out({}); // a tab mover came during the read: what it read may not be the driver's tab
+    if (now() - t0 > boundMs) facts = { ...facts, timedOut: true };
+    return out(facts);
   }
   /** `screenshot` while a loop stands: `Page.captureScreenshot` on the looping tab through this socket, bounded (measured:
    *  a page that navigates away before it paints has no frame to take — the capture then never answers). → `{ok, data}` |
@@ -6229,6 +6286,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   try { keeper?.mediator?.()?.setLoginFence?.({ liveFillTarget: liveFillOnTarget, allowVerbInFlight, noteActiveTarget, scrubText, scrubCdpFrame, scrubCdpFrameAsync, fillEpochOf, isCredRequestId, bodyCarriesCred, hasActiveFillOnProfile, hasPostLiftGuard, recheckPostLift, navShowsValue, filledBoxLookDue, lookAtFilledBox: lookAtFilledBoxOn }); } catch { /* optional */ }
   return { arm, disarm, factFor, openOn, stuckForKey, pageStuckMap, waitForOpen, waitSettled /* int347: the alert race */, answer, noteOutcome, resetOutcomes, verbStarted, verbEnded, verbRunning, scopeFor, onChange, setTabsOf, stats, bindTab, orphansOf, // verify r4 #1: the `tab new` ack binds
     ownsTab, pickTab, stopTab, closeTab, captureTab, noteCut, busyFor, // lane site-reset: a looping tab never disables the browser
+    coverAt, noteFrameVerb, // row B-8b15 (主开发 r8038): the press's target read before the driver runs; the driver's frame scope
     pageAnswers, // lane browser-shared-profile-freeze: the verb's own tab asked first, bounded (a silent page answered page_busy by name)
     ownTabs, clearSite, // lane site-reset step 2: one site's stored login, cleared
     passkeyIn, cancelPasskey, // lane browser-passkey: a page waiting for a passkey, named and cancellable

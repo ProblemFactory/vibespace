@@ -51,6 +51,7 @@ import { cliRowWords, cliOfferLabel, cliConfirmWords, cliOutcomeWords } from './
 import { UI_ICONS } from './icons.js';
 import { memoryText } from '../runaway-guard.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): a Task Group's title / membership moved
+import { stepWord } from '../browser-cover.js'; // row B-8b15 (主开发 r8038): a press refused as covered / not judged, said on its step
 import { stuckWords, unresponsiveWords } from '../browser-stuck.js'; // lane browser-stuck: a profile row whose page waits on a dialog / does not respond
 import { frameUrl, bytesText, traceSummary, timelineLabel, positionText, overlayGeometry, traceWindowFor, unionWindow, assignEntriesToWindows, armGapFor, EPHEMERAL_SCOPE, TRACE_BYTES_PER_PROFILE, foldFits, visibleEntries, isFitEntry, fitCount } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 2026-09-27: the live view's session dividers + Sessions list (PURE)
@@ -100,10 +101,16 @@ export function clockText(at) { const d = new Date(Number(at) || 0); return `${S
 /** The one-line status of an entry. */
 export function statusText(e) {
   if (!e) return '';
-  if (e.ok === false) return t('failed') + (e.error ? `: ${String(e.error)}` : '');
-  if (e.ok === true) return t('ok') + (Number.isFinite(e.durationMs) ? ` · ${Math.round(e.durationMs)} ms` : '');
-  return t('no result');
+  // row B-8b15 (主开发 r8038): a press the hub refused as covered says so in its own words (nothing was pressed — never «failed»); a
+  // press the hub did not judge carries that note beside its outcome
+  const cw = stepWord(e.cover);
+  if (e.cover && e.cover.state === 'covered') return t(cw);
+  const note = cw ? ` · ${t(cw)}` : '';
+  if (e.ok === false) return t('failed') + (e.error ? `: ${String(e.error)}` : '') + note;
+  if (e.ok === true) return t('ok') + (Number.isFinite(e.durationMs) ? ` · ${Math.round(e.durationMs)} ms` : '') + note;
+  return t('no result') + note;
 }
+const coveredClass = (e) => (e && e.cover && e.cover.state === 'covered' ? ' covered' : ''); // row B-8b15: drawn apart from a press that landed
 /** The retention sentence every surface repeats (§6.4: the UI says so). */
 /** 2026-09-27 (the owner: "按照容量，每个浏览器 profile 最多保留 1GB 记录"): by SIZE only — the limit the server
  *  answered (`limit`, the setting), else the 1 GiB default; the oldest frames go first, every action list stays. */
@@ -153,7 +160,7 @@ export function renderTraceStrip(container, entries, { onOpen = null, max = STRI
   const shown = rows.slice(Math.max(0, rows.length - max));
   for (const r of shown) {
     const e = r.kind === 'fits' ? r.last : r.entry;
-    const b = el('button', 'browser-trace-thumb' + (e.ok === false ? ' failed' : '') + (r.kind === 'fits' || r.fit ? ' fits' : ''));
+    const b = el('button', 'browser-trace-thumb' + (e.ok === false ? ' failed' : '') + coveredClass(e) + (r.kind === 'fits' || r.fit ? ' fits' : ''));
     b.type = 'button';
     b.dataset.traceId = e.id;
     b.title = r.kind === 'fits' ? fitRowTitle(r) : `${clockText(e.at)} · ${timelineLabel(e)} · ${statusText(e)}`;
@@ -179,7 +186,7 @@ export function drawOverlay(pane, img, entry, which) {
     // the img is `width:100%; height:auto` inside the pane — the picture IS the box, offset by the img's position in the pane
     const g = overlayGeometry({ position: entry.position, frame, drawn: { left: img.offsetLeft, top: img.offsetTop, width: img.clientWidth, height: img.clientHeight } });
     if (!g) return;
-    const o = el('div', 'browser-trace-overlay ' + g.shape);
+    const o = el('div', 'browser-trace-overlay ' + g.shape + coveredClass(entry)); // row B-8b15: a covered press's mark is drawn apart
     o.style.left = `${g.left}px`; o.style.top = `${g.top}px`;
     if (g.shape === 'rect') { o.style.width = `${g.width}px`; o.style.height = `${g.height}px`; }
     pane.appendChild(o);
@@ -411,7 +418,7 @@ export function createCardTraceLoader(view) {
         continue;
       }
       const e = r.entry;
-      const row = el('div', 'browser-trace-row' + (e.ok === false ? ' failed' : '') + (r.fit ? ' fits' : ''));
+      const row = el('div', 'browser-trace-row' + (e.ok === false ? ' failed' : '') + coveredClass(e) + (r.fit ? ' fits' : ''));
       const top = el('div', 'browser-trace-row-top');
       top.appendChild(el('span', 'browser-trace-row-time', clockText(e.at)));
       top.appendChild(el('code', 'browser-trace-row-cmd', String(e.text || e.action || '')));
@@ -512,7 +519,7 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null 
   }
   const openList = () => visibleEntries(foldFits(st.entries, { expand: st.showFits }));
   function rowFor(e) {
-    const row = el('button', 'browser-live-trace-row' + (e.ok === false ? ' failed' : '') + (isFitEntry(e) ? ' fits' : '')); row.type = 'button'; row.dataset.traceId = e.id;
+    const row = el('button', 'browser-live-trace-row' + (e.ok === false ? ' failed' : '') + coveredClass(e) + (isFitEntry(e) ? ' fits' : '')); row.type = 'button'; row.dataset.traceId = e.id;
     const which = e.after ? 'after' : (e.before ? 'before' : null);
     const thumb = el('span', 'browser-live-trace-thumb');
     if (which) { const img = el('img', 'browser-trace-thumb-img'); img.alt = ''; img.loading = 'lazy'; img.draggable = false; img.src = frameUrl(e.id, which) + (isFitEntry(e) && e.n > 1 ? `?v=${e.n}` : ''); thumb.appendChild(img); }

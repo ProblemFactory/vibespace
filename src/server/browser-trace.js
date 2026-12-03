@@ -444,6 +444,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'tap-end') { tp.ended = true; for (const p of [...tp.pending.values()]) finalizeNow(tp, p, 'the stream ended'); if (taps.get(tp.key) === tp) taps.delete(tp.key); for (const t of tp.timers) clearTimeout(t); return; }
     if (msg.type === 'url' && typeof msg.url === 'string') { tp.lastUrl = msg.url; return; }
+    // row B-8b15 (主开发 r8038): a press the hub did not judge — its note waits for the driver's next command of that verb (≤ 15 s)
+    if (msg.type === 'cover-note') { tp.coverNote = { action: String(msg.action || '').toLowerCase(), cover: msg.cover && typeof msg.cover === 'object' ? msg.cover : null, at: now() }; return; }
     if (msg.type === 'frame') {
       const rec = { at: now(), seq: Number.isFinite(msg.seq) ? msg.seq : tp.frames.length ? (tp.frames[tp.frames.length - 1].seq || 0) + 1 : 1, meta: T.frameMeta(msg, pageOf(msg, relay)), data: typeof msg.data === 'string' ? msg.data : '' };
       tp.frames.push(rec);
@@ -460,7 +462,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       // lane trace-fits: the traced command BEFORE this one (a fit folds into its run only when that is the run's own last fit)
       const prevCmd = tp.lastCmd;
       tp.lastCmd = { id: msg.id, action: String(msg.action || '').toLowerCase(), at: now() };
-      tp.pending.set(msg.id, { id: msg.id, command: msg, at: now(), before, kind: T.classifyAction(msg.action), resultAt: 0, result: null, since: [], afterDone: false, after: null, afterSame: false, box: null, boxWhy: null, boxDone: false, url: tp.lastUrl, prevCmd });
+      // row B-8b15: the step's cover — the hub's own refused step carries it; a driver's press takes the waiting note of its verb
+      const noteFits = !!(tp.coverNote && tp.coverNote.action === tp.lastCmd.action && now() - tp.coverNote.at <= 15000);
+      const coverNow = msg.cover && typeof msg.cover === 'object' ? msg.cover : noteFits ? tp.coverNote.cover : null;
+      if (noteFits) tp.coverNote = null;
+      tp.pending.set(msg.id, { cover: coverNow, id: msg.id, command: msg, at: now(), before, kind: T.classifyAction(msg.action), resultAt: 0, result: null, since: [], afterDone: false, after: null, afterSame: false, box: null, boxWhy: null, boxDone: false, url: tp.lastUrl, prevCmd });
       return;
     }
     if (msg.type === 'result') {
@@ -545,7 +551,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     }
     const before = writeFrame(p.before, 'before');
     const after = p.afterSame && p.after === p.before ? (before ? { ...before, file: before.file } : null) : writeFrame(p.after, 'after');
-    const entry = T.entryFor({ id, at: p.at, sessionId: tp.sessionId, browserKey: tp.browserKey, profileId: tp.profileId, browserSession: bs ? bs.id : null, command: p.command, result: p.result, position, before, after, afterSame: p.afterSame, url: tp.lastUrl || p.url || null, holder: tp.human ? 'user' : null, job: typeof keeper?.jobOf === 'function' ? keeper.jobOf(tp.browserKey) : null });
+    const entry = T.entryFor({ cover: p.cover || null, id, at: p.at, sessionId: tp.sessionId, browserKey: tp.browserKey, profileId: tp.profileId, browserSession: bs ? bs.id : null, command: p.command, result: p.result, position, before, after, afterSame: p.afterSame, url: tp.lastUrl || p.url || null, holder: tp.human ? 'user' : null, job: typeof keeper?.jobOf === 'function' ? keeper.jobOf(tp.browserKey) : null });
     if (bs) { if (!isFit) bs.count++; bs.lastAt = Math.max(bs.lastAt || 0, entry.at); } // a session counts the agent's actions; a fit rides beside
     try { fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(entry), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] entry write failed: ${e && e.message}`); }
     appendIndex(scope, entry);

@@ -1649,6 +1649,9 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       traceDialogAct: (act) => browserStream?.tapDialogAct?.(act),
       // row B-1202 (主开发 r7635): the tab the CLI reported is the conversation's tab — the live view's bridge follows it (its own `tab <id>`)
       agentTab: (q) => (browserStream && typeof browserStream.noteAgentTab === 'function' ? browserStream.noteAgentTab(q) : null),
+      // row B-8b15 (主开发 r8038): a press refused as covered is a step of its own; a press not judged carries the note to its step
+      traceCoverAct: (q) => browserStream?.tapCoverAct?.(q),
+      traceCoverNote: (q) => browserStream?.tapCoverNote?.(q),
       // lane launch-picture-size: a conversation's FIXED picture size (the agent's `size`, the user's Pin size… in the live window)
       browserFixed: (q) => (browserStream && typeof browserStream.setFixed === 'function' ? browserStream.setFixed(q) : { ok: false, code: 'unavailable', error: 'the live view is not available on this server' }),
       // lane browser-viewport-answer: a pin rules an agent's raw `set viewport|device` (judged before it runs); the set answers with the page's size + one trace row

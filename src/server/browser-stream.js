@@ -473,6 +473,32 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     return n;
   }
 
+  /** Row B-8b15 (主开发 r8038): A PRESS REFUSED AS COVERED never reaches the driver, so the stream mirrors nothing — the hub writes its
+   *  step itself, in the stream mirror's command/result shape, to the TAPS only (the recorder), as the agent's own dialog answer is
+   *  written: the press's own words (`click @e14`), failed, with the cover's closed record (its role) on the step. */
+  let coverActSeq = 0;
+  const coverOf = (c) => (c && typeof c === 'object' && ['covered', 'not_judged', 'clear'].includes(c.state) ? { state: c.state, role: c.state === 'covered' ? (c.role === 'dialog' ? 'dialog' : 'element') : null, why: c.why ? String(c.why).slice(0, 32) : null, ms: Number.isFinite(Number(c.ms)) ? Math.round(Number(c.ms)) : null } : null);
+  const tapsOf = (sessionId, profileId) => { const out = []; for (const r of relays.values()) { if (r.sessionId !== sessionId || (r.target.profileId || null) !== (profileId || null) || r.target.child || r.target.kind === 'child') continue; for (const fn of [...r.taps]) out.push([fn, r]); } return out; };
+  function tapCoverAct({ sessionId, profileId = null, verb, target = '', cover = null } = {}) {
+    const c = coverOf(cover); const v = String(verb || '');
+    if (!c || c.state !== 'covered' || !['click', 'dblclick'].includes(v)) return 0;
+    const id = `r-vs-cover-${++coverActSeq}`; const t = now();
+    const cmd = { type: 'command', action: v, id, params: { action: v, id, selector: String(target || '').slice(0, 200) }, cover: c, timestamp: t };
+    const res = { type: 'result', action: v, id, success: false, error: 'covered — not pressed', duration_ms: 0, timestamp: t };
+    let n = 0;
+    for (const [fn, r] of tapsOf(sessionId, profileId)) { try { fn(cmd, JSON.stringify(cmd), r); fn(res, JSON.stringify(res), r); n++; } catch { /* a tap's own failure */ } }
+    return n;
+  }
+  /** …and a press the read did NOT judge (a doubt, a frame of another site, a verb not measured): ONE note to the taps at /resolve —
+   *  the recorder puts it on the driver's NEXT command of that verb (the step then says «not judged»). */
+  function tapCoverNote({ sessionId, profileId = null, verb, cover = null } = {}) {
+    const c = coverOf(cover); if (!c || c.state !== 'not_judged') return 0;
+    const rec = { type: 'cover-note', action: String(verb || ''), cover: c, timestamp: now() };
+    let n = 0;
+    for (const [fn, r] of tapsOf(sessionId, profileId)) { try { fn(rec, JSON.stringify(rec), r); n++; } catch { /* a tap's own failure */ } }
+    return n;
+  }
+
   /** The live session behind a webui id, and the facts the target needs. */
   function sessionFacts(id) {
     const s = activeSessions.get?.(id) || null;
@@ -2135,6 +2161,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   return { handleUpgrade, closeForSession, viewerCount, stats, shutdown, setFixed, STREAM_PATH: S.STREAM_PATH, _relays: relays, _fitStates: fitStates,
     viewportRuling, agentViewport, // lane browser-viewport-answer: a pin rules an agent's raw set; the set answers with the page's size + one trace row
     tap, tapHuman, broadcastTo, TAP_FPS, viewerAlive, // P5: the recorder's seam (+ BROWSE YOURSELF: the user's own relay)
+    tapCoverAct, tapCoverNote, // row B-8b15 (主开发 r8038): a refused press's step, a not-judged press's note — the recorder's taps only
     activeTargetsFor, tapDialogAct, // lane browser-stuck: the watch's scope (the tab each relay shows) + the agent's dialog act on the trace
     noteAgentTab, // row B-1202: the tab the CLI reported — the view follows it by the session's own tab verb
     xSeat, xSeatWhy, xScope, askXScope, onXSeats: (fn) => { if (typeof fn === 'function') xSeatListeners.add(fn); return () => xSeatListeners.delete(fn); } }; // lane browser-x-in-window: the desktop bridge's seat for an X picture's socket, and its refresh; lane desktop-x-seat-browser r2: why it watches, the input seat's reach

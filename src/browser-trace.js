@@ -325,7 +325,7 @@ function afterFramePick({ resultAt, frames = [], beforeSeq = null, now, settleMs
   return { pick: 'wait' };
 }
 /** The record. `before` / `after` are `{file, bytes, ...frameMeta, at}` or null. */
-function entryFor({ id, at, sessionId = null, browserKey = null, profileId = null, browserSession = null, command, result = null, position, before = null, after = null, afterSame = false, url = null, holder = null, job = null } = {}) {
+function entryFor({ cover = null, id, at, sessionId = null, browserKey = null, profileId = null, browserSession = null, command, result = null, position, before = null, after = null, afterSame = false, url = null, holder = null, job = null } = {}) {
   const action = String(command && command.action || '');
   const params = redactParams(action, command && command.params);
   // BROWSE YOURSELF (B-6ae8, the owner 3): the USER's own act (his browsing window's input, or a command of his address row)
@@ -348,6 +348,9 @@ function entryFor({ id, at, sessionId = null, browserKey = null, profileId = nul
     before: before ? { ...before } : null, after: after ? { ...after } : null, afterSame: !!afterSame,
     // (the page URL the entry names — its credentials cut like the params': verify r1 H2)
     url: typeof url === 'string' ? withoutUrlSecrets(url).slice(0, 2000) : null,
+    // row B-8b15 (主开发 r8038): the press's cover, CLOSED — «covered» with its role (the hub refused it; nothing was pressed) or «not
+    // judged» with its reason word; a clear press says nothing. Never a page's value
+    ...(cover && typeof cover === 'object' && (cover.state === 'covered' || cover.state === 'not_judged') ? { cover: { state: cover.state, role: cover.state === 'covered' ? (cover.role === 'dialog' ? 'dialog' : 'element') : null, why: cover.state === 'not_judged' && /^[a-z_]{1,32}$/.test(String(cover.why || '')) ? String(cover.why) : null, ms: Number.isFinite(Number(cover.ms)) ? Math.max(0, Math.round(Number(cover.ms))) : null } } : {}),
   };
 }
 function isEntryId(v) { return ENTRY_ID_RE.test(String(v || '')); }

@@ -17564,6 +17564,49 @@ Reads the two texts against the modules they describe (the cut table's "drift vs
 ### Migration 2026-10-design-kit-removed (src/server/migrations.js, lane design-docs-removal)
 The Design window replaced the Claude CLI's /design kit, and `data/design-kit/<cliVersion>/` (the CLI's skill text, seeding helper and editor payload, extracted at runtime by the retired module) is read by nothing. `removeDesignKit(dir)`: `lstat` first — ENOENT ⇒ `{removed:false, why:'absent'}`; a symlink or a file at the root is UNLINKED, never followed; a directory is counted (versions = its subdirectories, files + bytes over ≤ 4 levels, by `lstat`, a failing count never keeps the files) then `rmSync(recursive)` (links inside go as links). The report `{removed, kind, versions, files, bytes}` rides the ledger. It DELETES rather than archives — the one exception to archive-then-strip, said in its note: the content is the CLI vendor's, and keeping a copy is the thing to stop. A refusal (a permission) FAILS the run: not recorded, the `migration-failed:` server notice, retried next boot. `data/published-pages/` is never read — the three canvases published through the kit stay on `/p/<id>`. Not covered: the kit copies a remote host mirrored into `~/.vibespace/design-kit/` (no device migration; inert files). Gate: test-migrations (the kit's shape with a link inside pointing out, a look-alike neighbour, the published canvases; absent; a root symlink; a read-only version dir failing then finishing next boot; run-at-most-once).
 
+### src/browser-cover.js + src/server/browser-cover-read.js — A PRESS ON A COVERED TARGET IS REFUSED BY NAME (row B-8b15, 主开发 r7994 / r7995 / r8038, NEW)
+
+**THE MEASURE** (rows 2314 / 2319 / 2321, a probe never lined; agent-browser 0.38.2, Google Chrome 154.0.8037.57, the X display):
+- The driver refuses by itself (exit 1, «Element … is covered by <…> at its click point …») in seven covered scenes:
+  - a full dialog, the centre covered, a same-origin frame;
+  - a cover in an open or a closed shadow root (it names the host);
+  - a cover that is a frame of another origin or another site (it names the frame).
+- It says «Done» over a cover in three:
+  - the target in a frame of the SAME site under the top page's dialog: the press LANDED ON THE DIALOG;
+  - the target in a frame of ANOTHER site (its own process) under the top page's dialog: the press went THROUGH the dialog to the target;
+  - a backdrop drawn as `body::after`: the press landed on the body.
+- The browser's own hit (`DOM.getNodeForLocation` on the TOP page's session, pointer-events honoured) names the cover in every covered scene.
+- Over a frame in its own process, the top page's hit is the `<iframe>` element itself.
+- A frame's target is placed in the top page by its owner's content box plus its centre in the frame (row 2321: (45,61) + (160,125) = (205,186), where the press landed).
+- 127.0.0.1 on another port is the SAME site (one process); `idp.localhost` is another site, and a suite's Chrome must map that name (scripts/scratch.mjs chromeNames).
+
+**THE RULE (r8038), PURE `coverVerdict`:** at a guarded press's start (/resolve), the top page's own hit at the target's centre.
+- The hit is the target, inside it (composed, through shadow roots), its label, or a pseudo-element of the target or inside it ⇒ clear, the driver runs.
+- The hit is the frame in its own process that holds the target ⇒ «not judged» inside it.
+- Anything else ⇒ REFUSED BY NAME (`target_covered`), nothing pressed. The agent's sentence names the cover by a closed word («a dialog» / «another element») and the way out. It never says where a press would land, and never carries a page's value.
+- Every doubt ⇒ «not judged», and the driver runs as today: the target not resolved (a ref not of the newest snapshot of the conversation's trusted tab, a selector that is not exactly one element of the top document) or not placed (a frame in a frame, a turned or scaled frame), out of view, the read past its bound (600 ms, measured on the box leg), a tab mover during the read, the driver put in a frame (`frame <x>` until `frame main`).
+
+**THE VERBS (r7995 (5)):**
+- Guarded: click and dblclick.
+- check / uncheck: said «not judged» until the box leg measures a covered box.
+- Not guarded: hover and focus press nothing; fill and type send keys; select sets options by script; scrollintoview moves the page; a batch is not looked into.
+
+**THE READ** (src/server/browser-dialogs.js `coverAt` → src/server/browser-cover-read.js `readCover`): on a SHORT CDP session of its own, never the watch's standing socket (the fill's rule: `openShortCdpSession`, exported for this). It reads only: DOM reads, an isolated world of its own, two evaluated functions (the rect, `COVER_WALK_FN`).
+
+**THE ROADS:**
+- The hub's local and mediated browsers are read.
+- **OPEN GAP (r7995 (7)): a paired machine's browser runs there, and the hub cannot watch it.** Its presses are «not judged», and the driver's own check is the only one there: the three holes remain. No row now.
+
+**THE STEP:**
+- A refused press never reaches the driver. The CLI's audit carries `cover` and the target word, and the hub writes the step itself to the recorder's taps (`tapCoverAct`): «Covered by a dialog — not pressed», its mark dashed at the target's box.
+- A press not judged carries a note from /resolve to the driver's next command of that verb (`tapCoverNote`): «Not judged whether the target was covered».
+- Words in en / zh / ja.
+
+**LEGS:**
+- scripts/test-browser-cover.mjs (fast): the rule over the 13 scenes, with the driver's rule as the red; the placement; the walk; the read over a CDP stand-in (reads only, bounded).
+- scripts/test-browser-stuck.mjs ③v (heavy): the route and the CLI.
+- scripts/test-browser-x-picture.mjs ⑩ (box): the real driver.
+
 ### src/browser-windows.js — PURE A WINDOW PER HOLDER (lane browser-windows, 2026-10-01, NEW)
 
 Imports nothing (CJS: keeper, mediator, bridge, bundle, suites). `WINDOWS_PROOF` = the dated, versioned measurement (scripts/measure-browser-windows.mjs; agent-browser 0.38.1 + Chrome 154.0.8037.57; headless + the hidden window; the real desktop named NOT measured) — every rule below stands on it: one daemon per conversation (nothing serializes two conversations), a background tab of a window paints nothing (0 fps, rAF 0, a click 4.6–5 s, a CDP press lands but nothing repaints), a window's foreground tab paints at 60 fps focused or not, a create names no window (a plain one lands in Chrome's last focused window), a page-opened tab lands in its opener's window. `ownWindowParams` (a lease's create → `newWindow:true, focus:false`; window / hidden / tab-type as written; never mutates), `windowCreateParams`, `instanceOf` (a browser run = its startedAt), `hasOwnWindow(lease, inst)` (`lease.windowIn`), `windowMates` (the leases a takeover of a window takes WITH it: nobody for an own window, the other old-run shared-window leases otherwise, everyone when no run is known — fail closed), lease labels (`withTabLabel`/`labelTargetOf`/`withLabelsOnRows`, ≤ 32, the binary labels only its own creates), `tabClickVerdict` (driving: front / switch; watching: watch / follow; never another's tab), `watchModeVerdict` + `WATCH_FIRST_FRAME_MS` 1000 / `WATCH_POLL_MS` 500 / `BACKGROUND_SILENCE_MS` 2000, `maxRunningOf` (browser.maxRunning, [1, 32], default CONCURRENT_CAP). In test-architecture's PURE set. Gates: test-browser-share-model (the tables + the proof), test-browser-windows, test-browser-mediation.

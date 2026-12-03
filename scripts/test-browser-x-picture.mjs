@@ -152,8 +152,49 @@ const pageHtml = (title, body = '') => `<!doctype html><meta charset=utf-8><titl
 #hit{position:absolute;left:60px;top:340px;width:600px;height:300px;background:rgb(70,70,90)}</style><div id=blk></div><div id=hit></div>${body}
 <script>window.__hits=[];document.getElementById('hit').addEventListener('pointerdown',(e)=>{if(e.isTrusted){const at=Date.now();window.__hits.push(at);fetch('/hit',{method:'POST',body:String(at),keepalive:true}).catch(()=>{});}});</script>`;
 const hits = [];
+// B-8b15 (主开发 r7946 / r7948 / r8038; the measure's pages, now the unit's real-driver leg ⑩): pages of this suite's own on the loopback — a target button and,
+// per scene, what stands over it; each page reports every pointerdown / mousedown / click it sees, by the element it reached
+const covHits = [];
+const covEsc = (h) => h.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+const covPage = (n) => {
+  const rep = `['pointerdown','mousedown','click'].forEach((k)=>document.addEventListener(k,(e)=>{fetch('/covhit?n=${n}&ev='+k+'&id='+encodeURIComponent((e.target&&(e.target.id||e.target.tagName))||''),{cache:'no-store'}).catch(()=>{});},true));`;
+  const target = '<button id=t style="position:absolute;left:100px;top:100px;width:120px;height:50px;font-size:16px">Target</button>';
+  const covers = {
+    full: '<div id=cov role=dialog aria-modal=true style="position:fixed;left:0;top:0;right:0;bottom:0;background:#fff;z-index:10">Consent</div>',
+    centreFree: '<div id=cov role=dialog style="position:absolute;left:100px;top:100px;width:40px;height:50px;background:#fff;z-index:10"></div>',
+    centreCovered: '<div id=cov role=dialog style="position:absolute;left:140px;top:100px;width:40px;height:50px;background:#fff;z-index:10"></div>',
+    peNone: '<div id=cov style="position:absolute;left:90px;top:90px;width:140px;height:70px;background:rgba(255,255,255,.5);z-index:10;pointer-events:none"></div>',
+  };
+  // r7978: a cover inside a SHADOW ROOT (open / closed) whose host is no ancestor of the target; an IFRAME of ANOTHER ORIGIN (this server
+  // on another port) laid over the target; the target inside another origin's iframe under the top page's dialog; an ancestor's
+  // pseudo-element backdrop (body::after) over the target — the last two read from the driver's own rule (its frame walk stops at another
+  // origin; an ancestor of the target is never a blocker)
+  const XO = `http://127.0.0.1:${CP2}`; // another origin (another port of the loopback) — the SAME site: one process (row 2314's log)
+  // r7995 (2): ANOTHER SITE (idp.localhost: Chrome runs its frame in a process of its own, as test-vault-login-chrome's B-5f2e frame).
+  // The frame stands off the corner with a border and a padding, so a placement that forgets either misses the target's centre
+  const XS = `http://idp.localhost:${CP2}`;
+  const oopFrame = `<iframe id=f src="${XS}/covt?n=${n}" style="position:absolute;left:37px;top:53px;width:400px;height:300px;border:5px solid #ccc;padding:3px"></iframe>`;
+  if (n === 'oopFree') return `<!doctype html><title>cov ${n}</title><body style="margin:0;background:#fff">${oopFrame}<script>${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  if (n === 'oopUnder') return `<!doctype html><title>cov ${n}</title><body style="margin:0;background:#fff">${oopFrame}${covers.full}<script>${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  if (n === 'oopCover') return `<!doctype html><title>cov ${n}</title><body style="margin:0;background:#fff">${target}<iframe id=xcov src="${XS}/covx?n=${n}" style="position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:10;background:#fff"></iframe><script>${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  if (n === 'shadowOpen' || n === 'shadowClosed') {
+    const mode = n === 'shadowOpen' ? 'open' : 'closed';
+    return `<!doctype html><title>cov ${n}</title><body style="margin:0;background:#fff">${target}<div id=shost></div><script>const r=document.getElementById('shost').attachShadow({mode:'${mode}'});r.innerHTML='<div id=scov role=dialog style="position:fixed;left:0;top:0;right:0;bottom:0;background:#fff;z-index:10">Consent</div>';${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  }
+  if (n === 'xframeCover') return `<!doctype html><title>cov ${n}</title><body style="margin:0;background:#fff">${target}<iframe id=xcov src="${XO}/covx?n=${n}" style="position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:10;background:#fff"></iframe><script>${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  if (n === 'xframeTarget') return `<!doctype html><title>cov ${n}</title><body style="margin:0;background:#fff"><iframe id=f src="${XO}/covt?n=${n}" style="position:absolute;left:0;top:0;width:400px;height:300px;border:0"></iframe>${covers.full}<script>${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  if (n === 'pseudoCover') return `<!doctype html><title>cov ${n}</title><style>body.modal::after{content:'';position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.4);z-index:10}</style><body class=modal style="margin:0;background:#fff">${target}<script>${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  if (n === 'frame') {
+    const inner = `<!doctype html><body style="margin:0">${target}<script>['pointerdown','mousedown','click'].forEach((k)=>document.addEventListener(k,(e)=>{parent.fetch('/covhit?n=frame&ev='+k+'&id='+encodeURIComponent((e.target&&(e.target.id||e.target.tagName))||''),{cache:'no-store'}).catch(()=>{});},true));</` + 'script>';
+    return `<!doctype html><title>cov frame</title><body style="margin:0;background:#fff"><iframe id=f style="position:absolute;left:0;top:0;width:400px;height:300px;border:0" srcdoc="${covEsc(inner)}"></iframe>${covers.full}<script>${rep}fetch('/covhit?n=frame&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+  }
+  return `<!doctype html><title>cov ${n}</title><body style="margin:0;background:#fff">${target}${covers[n] || ''}<script>${rep}fetch('/covhit?n=${n}&ev=load&id=-',{cache:'no-store'});</` + 'script>';
+};
 const col = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (u.pathname === '/cov') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(covPage(u.searchParams.get('n') || '')); return; }
+  if (u.pathname === '/covx' || u.pathname === '/covt') { const n = (u.searchParams.get('n') || '').replace(/[^A-Za-z]/g, ''); const body = u.pathname === '/covx' ? '<div id=xdlg role=dialog style="position:fixed;left:0;top:0;right:0;bottom:0;background:#fff">Consent</div>' : '<button id=t style="position:absolute;left:100px;top:100px;width:120px;height:50px;font-size:16px">Target</button>'; res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(`<!doctype html><meta name=vs-scene content="${u.pathname.slice(1)}:${n}"><body style="margin:0;background:#fff">${body}<script>['pointerdown','mousedown','click'].forEach((k)=>document.addEventListener(k,(e)=>{fetch('/covhit?n=${n}&ev='+k+'&id=x:'+encodeURIComponent((e.target&&(e.target.id||e.target.tagName))||''),{cache:'no-store'}).catch(()=>{});},true));${n.startsWith('oop') ? `fetch('/covhit?n=${n}&ev=load&id=x:frame',{cache:'no-store'});` : ''}</` + 'script>'); return; }
+  if (u.pathname === '/covhit') { covHits.push({ n: u.searchParams.get('n'), ev: u.searchParams.get('ev'), id: u.searchParams.get('id'), at: Date.now() }); res.statusCode = 204; res.end(); return; }
   if (u.pathname === '/hit' && req.method === 'POST') { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { hits.push({ pageAt: Number(b), seenAt: Date.now() }); res.statusCode = 204; res.end(); }); return; }
   if (u.pathname.startsWith('/auth')) {
     if (req.headers.authorization === 'Basic ' + Buffer.from('u:p').toString('base64')) { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(pageHtml('bxw signed in', '<p style="position:absolute;left:60px;top:20px">signed in</p>')); return; }
@@ -168,6 +209,8 @@ const col = http.createServer((req, res) => {
   res.statusCode = 404; res.end();
 });
 const CP = await freePort(); await new Promise((r) => col.listen(CP, '127.0.0.1', r));
+// B-8b15 MEASURE (r7978): ANOTHER ORIGIN of the same pages — another port of the loopback, each request handed to the same server
+const CP2 = await freePort(); await new Promise((r) => http.createServer((req, res) => col.emit('request', req, res)).listen(CP2, '127.0.0.1', r));
 const ORIGIN = `http://127.0.0.1:${CP}`;
 
 const D = path.join(ROOT, 'w'); const INST = path.join(D, 'i'), HOME = path.join(D, 'h'), XDG = path.join(D, 'x'), BIN = path.join(D, 'b'), ENVS = path.join(D, 'e'), CWD = path.join(D, 'c');
@@ -185,7 +228,10 @@ const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsW
 fs.symlinkSync(process.execPath, path.join(BIN, 'node'));
 // B-8695 (主开发 r4685 M1): the scratch hub's keeper takes the ATTACH road here (a real Chrome on its xpra display): the harness's
 // own Chrome program, written into this world's folder and FIRST on the PATH this suite builds for the hub, puts the names rule first
-const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin` });
+// B-8b15 ⑪ (主开发 r8024 (1)): row 2319's frame of idp.localhost held the browser's own error page — this names rule answers every
+// name but the loopback's «not found» (MAP * ^NOTFOUND; EXCLUDE localhost covers that one name only), so ⑪'s other site is MAPPED to
+// the loopback, ahead of the catch-all (the first matching MAP wins); nothing else of the rule changes
+const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin` }, { map: { 'idp.localhost': '127.0.0.1' } });
 Object.assign(env, { PATH: NP ? NP.env.PATH : `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
 let journal = '';
 const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -774,6 +820,73 @@ console.log('— ⑨ r7593: a person watches a tab hidden in its window on the X
   ok(!!zhAfter && zhAfter.mounts === 0 && zhAfter.off === zhAfter.samples && !!zhAfter.pxEnd && near(zhAfter.pxEnd, BLOCK, 40),
     `⑨ the first page followed the agent: the SECOND page's watch, alone now, still draws the tab's own picture (${zhAfter ? zhAfter.mounts : '–'} X mounts in ${zhAfter ? zhAfter.samples : '–'} samples, ${JSON.stringify(zhAfter && zhAfter.pxEnd)} at the end) — the first watch's end took nothing from it (B-4de8)`,
     JSON.stringify(zhAfter));
+}
+
+
+// ═══ ⑩ ROW B-8b15 (主开发 r7994 / r7995 / r8038): A PRESS ON A COVERED TARGET IS REFUSED BY NAME BEFORE THE DRIVER RUNS — THE REAL DRIVER ═══
+// The measure's thirteen scenes (rows 2314 / 2321: the same pages), on a conversation of its own on its own named profile (the X road,
+// as the measure's). Each: `snapshot -i`, then `click @ref`; what the page saw, by facts (the first report within 3 s, then until a
+// click or 600 ms quiet — r7957 (a)); the hub's own journal line of the read (its state and its time, closed words). THE LAW: every
+// covered scene refused BY NAME by the hub before the driver runs — the three holes the driver said «Done» over included — and
+// nothing pressed; the free target and the pointer-events:none layer pressed; another site's frame holding the target not judged and
+// pressed. THE COST (r7995 (6)): the read's time over the scenes, the middle and the slow end, against its bound. Then the steps
+// window: a covered step beside a press that landed, en and zh (pictures).
+console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered ones refused by the hub before the driver runs; the rest pressed');
+{
+  const S10 = await createSession('x-cover');
+  const n10 = await S10.vb(['new', 'xcover']); await S10.vb(['use', 'xcover']);
+  const WANT = { full: 'covered', centreFree: 'pressed', centreCovered: 'covered', frame: 'covered', peNone: 'pressed', shadowOpen: 'covered', shadowClosed: 'covered', xframeCover: 'covered', xframeTarget: 'covered', pseudoCover: 'covered', oopFree: 'pressed', oopUnder: 'covered', oopCover: 'covered' };
+  const rows10 = [];
+  for (const scene of Object.keys(WANT)) {
+    const row = { scene, want: WANT[scene] };
+    const o = await S10.vb(['open', `${ORIGIN}/cov?n=${scene}`]);
+    const loaded = await until(() => covHits.some((h) => h.n === scene && h.ev === 'load'), 15000, 100);
+    const frameLoaded = !/^oop/.test(scene) || await until(() => covHits.some((h) => h.n === scene && h.ev === 'load' && h.id === 'x:frame'), 15000, 100);
+    if (!o.ok || !loaded || !frameLoaded) { row.why = `the page${frameLoaded ? '' : '\'s frame of another site'} did not load (${String(o.stderr || o.stdout || '').slice(0, 160)})`; rows10.push(row); console.log(`  · ⑩ ${scene}: NOT FORMED — ${row.why}`); continue; }
+    const sn = await S10.vb(['snapshot', '-i']);
+    const m = /button "Target"[^\n]*\[ref=(e\d+)\]/.exec(String(sn.stdout || ''));
+    if (!m) { row.why = `no ref of the target in the snapshot (${String(sn.stdout || sn.stderr || '').replace(/\s+/g, ' ').slice(0, 200)})`; rows10.push(row); console.log(`  · ⑩ ${scene}: NOT FORMED — ${row.why}`); continue; }
+    const h0 = covHits.length, j0 = journal.length;
+    const c = await S10.vb(['click', '@' + m[1]]);
+    const mine = () => covHits.slice(h0).filter((h) => h.n === scene && h.ev !== 'load');
+    const first = await until(() => mine().length > 0, 3000, 25);
+    if (first) { let last = mine().length, quietSince = Date.now(); const capAt = Date.now() + 5000; while (!mine().some((h) => h.ev === 'click') && Date.now() - quietSince < 600 && Date.now() < capAt) { await sleep(25); if (mine().length !== last) { last = mine().length; quietSince = Date.now(); } } }
+    const line = (journal.slice(j0).match(/\[browser-cover\] [^\n]*/g) || []).pop() || null;
+    row.cli = { code: c.code === undefined ? null : c.code, refused: /\[target_covered\]/.test(String(c.stderr || '')), out: String(c.stdout || '').replace(/\s+/g, ' ').trim().slice(0, 200) };
+    row.landed = first ? mine().map((h) => `${h.ev}:${h.id}`) : [];
+    row.read = line ? { state: (/: (clear|covered|not_judged)/.exec(line) || [])[1] || null, ms: Number((/read in (\d+) ms/.exec(line) || [])[1]), line: line.slice(0, 160) } : null;
+    row.got = row.cli.refused && row.landed.length === 0 ? 'covered' : row.landed.some((h) => /^click:(x:)?t$/.test(h)) ? 'pressed' : 'other';
+    rows10.push(row);
+    console.log(`  · ⑩ ${scene}: ${JSON.stringify(row)}`);
+  }
+  ok(gateOf(n10.ok) && rows10.length === 13 && rows10.every((r) => r.got === r.want), `⑩ the thirteen scenes on the real driver: every covered one refused BY NAME by the hub before the driver ran (nothing pressed), the free target and the pointer-events:none layer pressed, another site's frame holding the target pressed (${rows10.filter((r) => r.got === r.want).length} of 13)`, rows10.filter((r) => r.got !== r.want));
+  const holes10 = rows10.filter((r) => ['xframeTarget', 'pseudoCover', 'oopUnder'].includes(r.scene));
+  ok(holes10.length === 3 && holes10.every((r) => r.got === 'covered' && r.cli.refused && r.read && r.read.state === 'covered'), '⑩ THE THREE HOLES the driver said «Done» over (a same-site frame\'s target under the top dialog: landed on the dialog; another site\'s: through the dialog; a body::after backdrop: on the body) are refused BY NAME, nothing pressed', holes10);
+  const oop10 = rows10.find((r) => r.scene === 'oopFree');
+  ok(!!oop10 && !!oop10.read && oop10.read.state === 'not_judged' && oop10.got === 'pressed', '⑩ another site\'s frame holding the target, nothing over it: «not judged» (the top page cannot see inside), the driver runs and the press lands', oop10);
+  const ms10 = rows10.map((r) => r.read && r.read.ms).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  const mid10 = ms10.length ? ms10[Math.floor(ms10.length / 2)] : null, slow10 = ms10.length ? ms10[ms10.length - 1] : null;
+  ok(ms10.length === rows10.length && slow10 !== null && slow10 <= 600, `⑩ r7995 (6) THE COST: the read over the ${ms10.length} scenes — the middle ${mid10} ms, the slow end ${slow10} ms, its bound 600 ms`, ms10);
+  // THE STEPS WINDOW: a covered step beside a press that landed (the free target, pressed last above), en and zh
+  const SHOTS10 = process.env.VS_UI_SHOTS_DIR || PNG0 || null;
+  if (SHOTS10) fs.mkdirSync(SHOTS10, { recursive: true });
+  await S10.vb(['open', `${ORIGIN}/cov?n=full`]); await until(() => covHits.filter((h) => h.n === 'full' && h.ev === 'load').length >= 2, 15000, 100);
+  { const sn = await S10.vb(['snapshot', '-i']); const m = /button "Target"[^\n]*\[ref=(e\d+)\]/.exec(String(sn.stdout || '')); if (m) await S10.vb(['click', '@' + m[1]]); }
+  await S10.vb(['open', `${ORIGIN}/cov?n=centreFree`]); await until(() => covHits.filter((h) => h.n === 'centreFree' && h.ev === 'load').length >= 2, 15000, 100);
+  { const sn = await S10.vb(['snapshot', '-i']); const m = /button "Target"[^\n]*\[ref=(e\d+)\]/.exec(String(sn.stdout || '')); if (m) await S10.vb(['click', '@' + m[1]]); }
+  for (const lang of ['en', 'zh']) {
+    const V = await viewerPage({ lang });
+    const LQ = (js) => V.ev(`(() => { const w = [...window.app.wm.windows.values()].find((x) => x.type === 'browser-live' && x._browserLive && x._browserLive.state().sessionId === ${JSON.stringify(S10.sessionId)}); const L = w && w._browserLive; if (!L) return null; ${js} })()`);
+    await V.ev(`window.app.openBrowserLive({ sessionId: ${JSON.stringify(S10.sessionId)} })`);
+    await until(() => LQ('return true;'), 15000, 200);
+    await LQ(`window.app.wm.focusWindow?.(w.id); w.element.style.left = '20px'; w.element.style.top = '10px'; w.element.style.width = '1400px'; w.element.style.height = '900px'; if (w.onResize) w.onResize(); const b = L.el().querySelector('.browser-live-side-btn[data-pane="trace"]'); if (b) b.click(); return !!b;`);
+    const seen = await until(async () => { const r = await LQ(`const rows = [...L.el().querySelectorAll('.browser-live-trace-row')]; return { covered: rows.filter((x) => x.classList.contains('covered')).map((x) => x.textContent.slice(0, 160)), landed: rows.filter((x) => !x.classList.contains('covered') && !x.classList.contains('failed')).length };`); return r && r.covered.length && r.landed ? r : null; }, 20000, 250);
+    const box = await LQ('const r = w.element.getBoundingClientRect(); return { x: Math.max(0, Math.round(r.left)), y: Math.max(0, Math.round(r.top)), width: Math.round(r.width), height: Math.round(r.height) };');
+    if (SHOTS10 && box) { const shot = await V.call('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } }); if (shot.result) { const f = path.join(SHOTS10, `${lang}-b8b15-a-covered-step-beside-a-landed-press.png`); fs.writeFileSync(f, Buffer.from(shot.result.data, 'base64')); console.log(`  · ⑩ picture written: ${f} (the live view's window alone, ${box.width}×${box.height})`); } }
+    const want = lang === 'zh' ? /被对话框挡住——未点击/ : /Covered by a dialog — not pressed/;
+    ok(!!seen && seen.covered.some((x) => want.test(x)) && seen.landed >= 1, `⑩ the steps window (${lang}): the covered press is a step of its own, drawn apart and said «${lang === 'zh' ? '被对话框挡住——未点击' : 'Covered by a dialog — not pressed'}», beside a press that landed`, seen);
+    try { V.close(); } catch { /* the page goes with the outer browser */ }
+  }
 }
 
 await done();
