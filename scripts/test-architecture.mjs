@@ -3406,7 +3406,6 @@ await section(async () => {
   // names HOST itself, or its file stands in LOOPBACK_DEBT — a named list that ONLY SHRINKS (a file that leaves it is red until struck).
   {
     const LOOPBACK_DEBT = Object.freeze([
-      'test-boot-keeps-version.mjs',   // three boots whose env is built from scratch (PATH, HOME and the Desktop names): the launcher's HOST reaches none
       'xpra-window-boot.mjs',          // spawnCopy(name, cwd, env): its env is the caller's (srvEnv, which names every interface itself) — a parameter the reader does not follow
     ]);
     const files = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.endsWith('.mjs')).sort();
@@ -3424,11 +3423,12 @@ await section(async () => {
       loop: one("const env = {};\nfor (const [k, v] of Object.entries(process.env)) if (k !== 'X') env[k] = v;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...env, PORT: '1' } });\n"),
       builder: one("const envFor = (h) => { const home = h; return { ...process.env, HOME: home }; };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: envFor('x') });\n"),
       named: one("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '127.0.0.1', ...vncEnv() } });\n"),
+      empty: one("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '', ...vncEnv() } });\n"),
       nobus: one("const { DBUS_SESSION_BUS_ADDRESS: _b, ...envNoBus } = process.env;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...envNoBus, PORT: '1' } });\n"),
       retname: one("const envFor = (x) => { const e = { ...process.env, PORT: x }; return e; };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: envFor('1') });\n"),
     };
-    ok(P.scratch.inherits === false && !P.scratch.host && P.rest.inherits === true && P.loop.inherits === true && P.builder.inherits === true && P.named.inherits === false && P.named.host === true && P.nobus.inherits === true && P.retname.inherits === true,
-      '§57c PLANTED: an env built from scratch (a field read of process.env is no inheritance) is OPEN; a rest of process.env, a copy loop over it and a local builder that returns it (or a name of its own that holds it) carry it whole, and so does a rest of process.env whose name the «no HOME» shapes know (envNoBus); an env that names HOST is not open', P);
+    ok(P.scratch.inherits === false && !P.scratch.host && P.rest.inherits === true && P.loop.inherits === true && P.builder.inherits === true && P.named.inherits === false && P.named.host === true && P.empty.host === false && P.nobus.inherits === true && P.retname.inherits === true,
+      '§57c PLANTED: an env built from scratch (a field read of process.env is no inheritance) is OPEN; a rest of process.env, a copy loop over it and a local builder that returns it (or a name of its own that holds it) carry it whole, and so does a rest of process.env whose name the «no HOME» shapes know (envNoBus); an env that names HOST is not open, and an EMPTY HOST is no host (the server reads it as every interface)', P);
   }
   // §57d B-5139 (主开发 r8706, lane bl-ci): THE INTERFACE READERS. A script whose CODE reads the machine's own interfaces
   // (networkInterfaces — a read in a string, a regex or a comment is a pin's, not a read) may reach a hub by them, where a hub that
@@ -3451,13 +3451,14 @@ await section(async () => {
     const srcOf = (f) => fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8');
     const readers = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.endsWith('.mjs')).sort().filter((f) => readsIfaces(srcOf(f)));
     const noRow = readers.filter((f) => !IFACE_ROWS[f]), struck = Object.keys(IFACE_ROWS).filter((f) => !readers.includes(f));
-    const ownHostUntrue = Object.entries(IFACE_ROWS).filter(([f, why]) => /^names its own host/.test(why) && readers.includes(f) && !/\bHOST\s*:\s*['"]/.test(srcOf(f))).map(([f]) => f);
+    // r8768: an «own host» row holds only on the EVERY-INTERFACE word itself (HOST: '0.0.0.0' or '::') — the loopback named would make the row untrue
+    const ownHostUntrue = Object.entries(IFACE_ROWS).filter(([f, why]) => /^names its own host/.test(why) && readers.includes(f) && !/\bHOST\s*:\s*['"](?:0\.0\.0\.0|::)['"]/.test(srcOf(f))).map(([f]) => f);
     const kinds = { own: 0, none: 0, owed: 0 };
     for (const f of readers) { const w = IFACE_ROWS[f] || ''; if (/^names its own host/.test(w)) kinds.own++; else if (/^reaches no hub/.test(w)) kinds.none++; else if (/^OWED/.test(w)) kinds.owed++; }
     console.log(`  §57d THE INTERFACE READERS: ${readers.length} scripts read the machine's own interfaces in code — ${kinds.own} name their own host, ${kinds.none} reach no hub by them, ${kinds.owed} owed to another lane's cure`);
     ok(noRow.length === 0, `§57d every script that reads the machine's interfaces in its code has a row (how it reaches its hub)${noRow.length ? ' — NO ROW: ' + noRow.join(', ') : ''}`);
     ok(struck.length === 0, `§57d a row whose script reads no interface is struck${struck.length ? ' — STRIKE: ' + struck.join(', ') : ''}`);
-    ok(ownHostUntrue.length === 0, `§57d a row that says «names its own host» holds by its script's text (HOST named)${ownHostUntrue.length ? ' — UNTRUE: ' + ownHostUntrue.join(', ') : ''}`);
+    ok(ownHostUntrue.length === 0, `§57d a row that says «names its own host» holds by its script's text (HOST: '0.0.0.0' named — the loopback named would make the row untrue)${ownHostUntrue.length ? ' — UNTRUE: ' + ownHostUntrue.join(', ') : ''}`);
     ok(readsIfaces("const ip = Object.values(os.networkInterfaces()).flat();\n") && !readsIfaces("// os.networkInterfaces() in a comment\nconst pin = /interfaces: os\\.networkInterfaces\\(\\)/;\nconst s = 'os.networkInterfaces(';\n"),
       '§57d PLANTED: a read in code is a reader; the same words in a comment, a regex or a string (a pin of the product\'s source) are not');
   }

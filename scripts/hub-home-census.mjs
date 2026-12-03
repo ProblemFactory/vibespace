@@ -265,7 +265,7 @@ function envHost(s, e, at, depth = 0) {
     if (d.rhs === '{}') {   // built by the statements after it: a copy loop over process.env, Object.assign(e, …), e.HOST = …
       const n = e.replace(/\$/g, '\\$'), after = s.slice(d.at);
       const copied = new RegExp(`Object\\.entries\\(\\s*process\\.env\\s*\\)[^\\n;]*?\\b${n}\\s*\\[`).test(after) || new RegExp(`Object\\.assign\\(\\s*${n}\\s*,\\s*process\\.env\\b`).test(after);
-      const named = new RegExp(`\\b${n}\\.HOST\\s*=(?!=)|Object\\.assign\\(\\s*${n}\\s*,\\s*\\{[^;]*?\\bHOST\\s*:`).test(after);
+      const named = new RegExp(`\\b${n}\\.HOST\\s*=(?!=)(?!\\s*(?:''|""|undefined\\b|null\\b))|Object\\.assign\\(\\s*${n}\\s*,\\s*\\{[^;]*?\\bHOST\\s*:(?!\\s*(?:''|""|undefined\\b|null\\b))`).test(after);   // r8768: an empty host is no host
       return { inherits: copied, host: named };
     }
     return envHost(s, d.rhs, d.at, depth + 1);
@@ -294,7 +294,8 @@ function envHost(s, e, at, depth = 0) {
     let inherits = false, host = false;
     for (const part of splitTop(e.slice(1, -1))) {
       if (part.startsWith('...')) { const r = envHost(s, part.slice(3), at, depth + 1); if (r.inherits === true) inherits = true; else if (r.inherits === null && inherits !== true) inherits = null; if (r.host) host = true; continue; }
-      if (/^(?:HOST|'HOST'|"HOST")\s*(?::|$)/.test(part)) host = true;
+      // r8768: an EMPTY host is no host — server.js reads `process.env.HOST || '0.0.0.0'`, so '' is every interface
+      if (/^(?:HOST|'HOST'|"HOST")\s*(?::|$)/.test(part) && !/^(?:HOST|'HOST'|"HOST")\s*:\s*(?:''|""|``|undefined|null)\s*$/.test(part)) host = true;
     }
     return { inherits, host };
   }
