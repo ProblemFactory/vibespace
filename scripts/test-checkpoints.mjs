@@ -45,6 +45,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = 'b06f36e90'; // 2.369.407 — no checkpoints row, no door
@@ -1219,6 +1220,27 @@ say('— §10 the person\'s goal press behind the same fence (r2682)');
   const unfenced = liftGoal(anchored(read('src/ws-handler.js'), "            if (fenced) { try { ws.send(JSON.stringify({ type: 'error', code: 'rewind-out', scope: 'goal', sessionId: data.sessionId, left: fenced.left, error: fenced.error, message: fenced.error })); } catch { } break; }\n", '', 'checkpoints: the goal case unfenced'));
   const u = press(unfenced, { goal: 'ship it' }, { out: now });
   ok(u.typed.length === 1 && u.goal === 'ship it', 'RED CONTROL (the goal case unfenced): a person\'s /goal goes to the CLI while a rewind is out');
+}
+
+// THE ONE END (E4, 主开发 r8146 / r8154 (2)): a transcript that ENDS on a rewound row — the CLI's last-prompt `rewound: true` naming the
+// person's second ask — converted by BOTH roads: the sync `convertHistory` and the async `convertHistoryAsync` that every page and every
+// attach rebuild runs. One end: the cut it stood for stands on both (the taken cards marked, ONE notice with its count).
+// RED: a copy of the message manager as it was (the sync road flushed the row itself; the async road's end never did)
+{
+  const rowsE = () => [REC.person('first ask', U(1)), REC.said('reply one', U(2)), REC.person('second ask', U(3)), REC.said('reply two', U(4)), REC.anchor({ leafUuid: U(2), rewound: true, cutUuid: U(3) })];
+  const shape = (mm) => JSON.stringify(mm.messages.map((m) => ({ id: m.id, rewound: m.rewound || null, notice: m.noticeKind || null, taken: m.content && m.content[0] && m.content[0].rewindData ? m.content[0].rewindData.taken : null })));
+  const sync = createMessageManager('claude', 'cp-end'); sync.convertHistory(rowsE());
+  const asy = createMessageManager('claude', 'cp-end'); await asy.convertHistoryAsync(rowsE());
+  ok(struck(sync).length === 2 && notices(sync).length === 1 && struck(asy).length === 2 && notices(asy).length === 1 && shape(asy) === shape(sync),
+    `THE ONE END: a transcript ending on a rewound row — the async road (every page, every attach rebuild) draws the cut the sync road draws: ${struck(asy).length} cards taken back, ${notices(asy).length} notice, card for card the same`, shape(asy));
+  const MC = mutantCopies('checkpoints-one-end', REPO);
+  const SRC = read('src/message-manager.js');
+  const ONE = "    this._finishHistory();   // E4 (主开发 r8146 / r8154 (2)): ONE END for both conversions (below)\n";
+  const OWN = SRC.slice(SRC.indexOf("  /** E4 (主开发 r8146 / r8154 (2)): ONE END for both conversions — this sync"), SRC.indexOf("    this._finalizeStreaming(false);\n  }\n", SRC.indexOf("  _finishHistory() {")) + "    this._finalizeStreaming(false);\n  }\n".length);
+  const before = anchored(anchored(SRC, ONE, "    if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands\n    // Finalize any trailing streaming text\n    this._finalizeStreaming(false);\n", 'the sync road\'s own end, as it was'), OWN, '', 'no shared end');
+  const OLD = require(MC.write('src/message-manager.js', before, 'two-ends'));
+  const asyR = new OLD.MessageManager('cp-end'); await asyR.convertHistoryAsync(rowsE());
+  ok(OWN.length > 200 && struck(asyR).length === 0 && notices(asyR).length === 0, `RED (the two ends as they were): the async road leaves the transcript's last rewind UNMARKED — ${struck(asyR).length} taken, ${notices(asyR).length} notice, while the sync road marks 2`);
 }
 
 say(failed ? `\n${failed} FAILED (${passed} passed${skipped ? `, ${skipped} skipped` : ''})` : `\nALL PASS (${passed}${skipped ? `; ${skipped} red control SKIPPED — not in this clone` : ''})`);

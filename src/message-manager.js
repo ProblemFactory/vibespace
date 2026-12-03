@@ -845,10 +845,15 @@ class MessageManager extends MessageWindow {
       catch (e) { console.error('[normalizer] record skipped during history rebuild:', e.message); }
     }
     this._live = wasLive;
-    if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands
-    // Finalize any trailing streaming text
-    this._finalizeStreaming(false);
+    this._finishHistory();   // E4 (主开发 r8146 / r8154 (2)): ONE END for both conversions (below)
     return this.messages;
+  }
+  /** E4 (主开发 r8146 / r8154 (2)): ONE END for both conversions — this sync `convertHistory` and the window's `convertHistoryAsync`
+   *  (src/message-window.js, the road of every page and every attach rebuild) close the same way: a transcript that ENDED on a
+   *  rewind's row stands (its pending cut flushed — the async road left it unmarked), then any trailing streaming text */
+  _finishHistory() {
+    if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands
+    this._finalizeStreaming(false);
   }
 
   /**

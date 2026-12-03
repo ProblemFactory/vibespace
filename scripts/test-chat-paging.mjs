@@ -1068,6 +1068,7 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // own door and removed after — said as a plant): its history window says «not loaded» with the machine's cause, never the empty
 // sentence (its red: test-history-seam §11). 主开发 r8097 (L1): while a window's «not loaded» line stands over an empty window it
 // ALONE speaks — the wheel at the top draws no retry row and says no «No earlier messages», and nothing is probed for it.
+// (d) 主开发 r8154 (2): THE ONE END — a transcript that ENDS on a rewound row: its cut is drawn by the window's own (async) load.
 console.log('§4i E1: a cause at the top, never a false end — a failed older page says its cause with Retry; a history not loaded says so in its line alone (en + zh, 1280 and 390)');
 {
   const shots = process.env.VS_UI_SHOTS_DIR || '';
@@ -1117,6 +1118,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       pos: v._posIndicator ? { drawn: !v._posIndicator.classList.contains('hidden') && getComputedStyle(v._posIndicator).visibility !== 'hidden', text: v._posIndicator.textContent } : null,
       overlap: (() => { const a = v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected ? v._historyNotLoadedEl.getBoundingClientRect() : null, b = pill ? pill.getBoundingClientRect() : null; return !!(a && b && a.width && b.width && a.bottom > b.top + 1 && b.bottom > a.top + 1 && a.right > b.left && b.right > a.left); })(),
       said: !!v._noEarlierSaid,
+      rewoundCards: list.querySelectorAll('.chat-msg-rewound').length,
+      rewindNote: [...list.querySelectorAll('.chat-msg')].map((e) => (e.textContent || '').trim()).find((x) => x.includes('\u21b6')) || null,
       ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
       row: pill ? { text: pill.firstChild && pill.firstChild.nodeType === 3 ? pill.firstChild.textContent : pill.textContent, kind: st.dataset.kind, retry: link ? link.textContent : null, at: r && r.width ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null } : null,
       pt: lr.width && lr.height ? { x: Math.round(lr.left + lr.width / 2), y: Math.round(lr.top + Math.min(lr.height / 2, 200)) } : null };
@@ -1176,7 +1179,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   const POS_UNMARKED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v || !v._posIndicator) return null; const c = v._container, had = c.classList.contains('chat-history-row-on'); c.classList.remove('chat-history-row-on'); const p = v._posIndicator, drawn = !p.classList.contains('hidden') && getComputedStyle(p).visibility !== 'hidden'; if (had) c.classList.add('chat-history-row-on'); return drawn; })()`;
   // a PLANT for the seat's scene: the page's own drawer shows a pill while the «not loaded» line stands (no road draws the retry row there now)
   const PLANT_PILL = (sid, on) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v) return 0; if (${on ? 'true' : 'false'}) v._showHistoryStatus('a planted status pill (the seat scene)', { kind: 'info' }); else v._hideHistoryStatus(); return 1; })()`;
-  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
+  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
     // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
@@ -1259,6 +1262,32 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         !!f && f.said === true && !f.row && f.probeFailed === null && !f.armed && typeof f.nl === 'string', sayRow(f));
       await shoot(SIDC, `${no}-machine-silent-${lang}-${width}.png`);
       await closeView(SIDC);
+    }
+    // (d) 主开发 r8154 (2): THE ONE END — a history window over a transcript that ENDS on a rewound row (the CLI's last-prompt
+    // `rewound: true` naming the person's second ask, the file's last line). The window's own load runs the async conversion; the cut
+    // that row stood for is drawn: the two cards it took back marked, its notice with the count (RED: test-checkpoints' one-end leg —
+    // the async road as it was left that tail unmarked)
+    const SIDD = fixtureSid('e1d'), FD = path.join(PROJ, `${SIDD}.jsonl`);
+    {
+      let t = Date.now() - 86400e3;
+      const tsd = () => new Date((t += 10e3)).toISOString(), ud = (n) => `e1d00000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+      const rows = [
+        { type: 'user', uuid: ud(1), timestamp: tsd(), promptSource: 'sdk', message: { role: 'user', content: [{ type: 'text', text: 'first ask' }] } },
+        { type: 'assistant', uuid: ud(2), timestamp: tsd(), message: { id: 'msg_e1d2', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: 'reply one' }] } },
+        { type: 'user', uuid: ud(3), timestamp: tsd(), promptSource: 'sdk', message: { role: 'user', content: [{ type: 'text', text: 'second ask' }] } },
+        { type: 'assistant', uuid: ud(4), timestamp: tsd(), message: { id: 'msg_e1d4', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: 'reply two' }] } },
+        { type: 'last-prompt', lastPrompt: 'second ask', explicit: true, sessionId: SIDD, leafUuid: ud(2), rewound: true, cutUuid: ud(3) },
+      ];
+      fs.writeFileSync(FD, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    }
+    const TAKEN = { en: /taken back/, zh: /收回/ };
+    for (const [lang, no] of [['en', '13'], ['zh', '14']]) {
+      if (!(await stage(lang, 1280, 800, false))) continue;
+      const o = await open(SIDD, `rewound tail ${lang}`, (x) => x.cards >= 3, `§4i (d) ${lang}: the window drew its cards`);
+      check(`§4i (d) ${lang}: a transcript that ENDS on a rewound row — the cut it stood for is drawn: ${o && o.rewoundCards} cards marked taken back, its notice «${o && o.rewindNote}» (主开发 r8154 (2); RED: test-checkpoints, the async road as it was)`,
+        !!o && o.rewoundCards === 2 && typeof o.rewindNote === 'string' && /2/.test(o.rewindNote) && TAKEN[lang].test(o.rewindNote), sayRow(o));
+      await shoot(SIDD, `${no}-rewound-tail-${lang}-1280.png`);
+      await closeView(SIDD);
     }
   } finally {
     if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed
