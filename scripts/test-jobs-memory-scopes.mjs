@@ -65,6 +65,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { stopScenes } from './lib/stop-scenes.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const M = require('../src/job-model.js');
@@ -114,8 +115,8 @@ const realOf = (cmd) => String(spawnSync('sh', ['-c', `command -v ${cmd}`], { en
 // THE INSTANCE every leg runs on unless it names its own: no memory.max (a host that caps nothing) — the suite's own cgroup
 // may carry one (env.sh's scope: 24 GiB), and the cap would then lower an owner's 0; leg ⑥ names an 8 GiB instance
 const NO_LIMIT = (() => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-jobs-mem-nolimit-')); fs.writeFileSync(path.join(d, 'memory.max'), 'max\n'); dirs.push(d); return d; })();
-const engineIn = (dir) => (extra = {}) => {
-  const E = new JobManager({ dataDir: dir, broadcast: () => { }, notifyUser: (n) => said.push({ ...n, text: String(n.words.key).replace(/\{(\w+)\}/g, (m, k) => (n.words.params && n.words.params[k] !== undefined ? String(n.words.params[k]) : m)), i18n: { text: n.words } }), log: (...a) => logs.push(a.join(' ')), memoryUnitPrefix: PREFIX, memoryLimitDir: NO_LIMIT, ...extra });
+const engineIn = (dir, JM = JobManager) => (extra = {}) => {   // JM: a control's copy of the engine (r8131 (l))
+  const E = new JM({ dataDir: dir, broadcast: () => { }, notifyUser: (n) => said.push({ ...n, text: String(n.words.key).replace(/\{(\w+)\}/g, (m, k) => (n.words.params && n.words.params[k] !== undefined ? String(n.words.params[k]) : m)), i18n: { text: n.words } }), log: (...a) => logs.push(a.join(' ')), memoryUnitPrefix: PREFIX, memoryLimitDir: NO_LIMIT, ...extra });
   E.init();
   for (const t of E._timers) clearInterval(t); // the suite drives the sweep itself (no 5 s tick)
   E._timers = [];
@@ -1272,6 +1273,32 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l)): THE ENGINE\'s CL
       stopEngine(E);
       return { road, kept, cp: cp > 1, spareSeen, mark, said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/) };
     };
+    // THE DEADLINE's LAST LOOK (主开发 r8452: nothing escapes the hard end by being spared): K stands 0.6 s, so the first walk lists C under it
+    // (spared); K ends, the late walk passes (C is spared, not late); on the leg's word, given once both walks have run, C forks D and ends.
+    // D must meet the clear's kill. RED: a copy of the engine without the last look — D is left running
+    const escape = async (tag, JM) => {
+      const dir = scratch(), f = (n) => path.join(dir, n), go = f('go'), K = f('k.sh');
+      fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap '( while [ ! -e ${go} ]; do sleep 0.05; done; sleep 300 & echo $! > ${f('d.pid')} ) & echo $! > ${f('c.pid')}; sleep 0.6; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
+      const E = engineIn(dir, JM)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 3000 } });
+      let walks = 0; const wm = E._walkMarked.bind(E); E._walkMarked = (o) => wm(o).then((r) => { walks++; return r; });
+      const j = E.jobs.get(E.create({ kind: 'service', name: `clear-escape-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
+      await settle(E, j);
+      E.stop(j);
+      const clearing = E._clearing && E._clearing.get(lastRun(j));
+      const formed = await fact(() => walks >= 2 && !alive(pidIn(f('k.pid'))) && alive(pidIn(f('c.pid'))), `㊿L escape ${tag}: both walks run, K ended, C still waiting`);
+      fs.writeFileSync(go, '');
+      await fact(() => pidIn(f('d.pid')) > 1, `㊿L escape ${tag}: D forked`);
+      await clearing;
+      const dp = pidIn(f('d.pid')), dAlive = dp > 1 && alive(dp);
+      for (const p of [dp, pidIn(f('c.pid')), pidIn(f('k.pid'))]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir) || (id && p === dp)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }
+      stopEngine(E);
+      return { tag, formed, d: dp > 1, dAlive };
+    };
+    const MCm = mutantCopies('e212l-last-look', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+    const NO_LAST = MCm.load('src/jobs.js', anchored(JSRC, /\n {8}if \(spared\.size\) \{ const all3 = await scan\(\)[^\n]*\n/, '\n', 'a clear without its last look')).JobManager;
+    const [X, Xr] = await Promise.all([escape('cure', JobManager), escape('red', NO_LAST)]);
+    ok(X.formed && X.d && !X.dAlive, 'THE DEADLINE\'s LAST LOOK (r8452): what a spared cleanup forked after the late walk (D) met the clear\'s kill — nothing escapes the hard end by being spared', X);
+    ok(Xr.formed && Xr.d && Xr.dAlive, 'RED (a clear without its last look): D is LEFT RUNNING past the clear (the law above bites)', Xr);
     const G = await one('group');
     ok(G.kept && G.cp && G.spareSeen && G.mark && G.said, `the group road (the rlimit rung): the clear\'s walk listed C under K whose SIGTERM landed — C spared, its work done (its mark), the clear\'s line says «N left to finish within the grace» (C and what C and K\'s loop started: the listing\'s own rule)`, G);
     if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its PURE leg is test-jobs-memory §1c (r8131 (l))');

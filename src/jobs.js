@@ -3084,7 +3084,11 @@ class JobManager {
       if (late.length) spare(late, walkPoll(all2));
       const lateOther = late.filter((id) => !spared.has(id.pid));
       for (const id of lateOther) sent.set(id.pid, id);
-      { let sp = [...spared.values()].filter((id) => PI.aliveIdentity(id) === true); while (sp.length && now() < until) { await pause(50); sp = sp.filter((id) => PI.aliveIdentity(id) === true); } for (const id of sp) sparedEnd.add(keyOf(id)); live.push(...sp); }
+      { let sp = [...spared.values()].filter((id) => PI.aliveIdentity(id) === true); while (sp.length && now() < until) { await pause(50); sp = sp.filter((id) => PI.aliveIdentity(id) === true); } for (const id of sp) sparedEnd.add(keyOf(id)); live.push(...sp);
+        // THE DEADLINE's LAST LOOK (nothing escapes the hard end by being spared): what the spared forked while they waited — after the
+        // late walk — is met by the same kill; one more walk, only when something was spared, its own rows judged by the same rule
+        if (spared.size) { const all3 = await scan(), last = all3.filter((id) => !sent.has(id.pid) && !spared.has(id.pid) && !hubsL(id.pid) && !live.some((x) => x.pid === id.pid) && PI.aliveIdentity(id) === true); if (last.length) { spare(last, walkPoll(all3)); for (const id of last) { if (spared.has(id.pid)) sparedEnd.add(keyOf(id)); else sent.set(id.pid, id); } live.push(...last); } }
+      }
       live.push(...lateOther.filter((id) => PI.aliveIdentity(id) === true));
       n = sent.size + spared.size;
       if (live.length) { force = true; for (const id of live) PI.signalIdentity(id, 'SIGKILL'); }
