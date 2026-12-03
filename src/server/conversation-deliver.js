@@ -222,6 +222,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // U5's follow (主开发 r7045): the ONE «not on disk» sentence — one message or a batch (`many`), and the retry park's road (`parkKeeps`:
   // the park still holds the copy on disk until the list lands — never «lost»)
   const notOnDiskWhy = ({ many = false, parkKeeps = false } = {}) => {
+    if (stashInFlight && !isHeld() && !parkKeeps) return `not on disk yet — the queue's write is still in flight on a slow storage and lands by itself; ${many ? 'they are' : 'this one is'} lost only if VibeSpace crashes before it lands`;   // r8169 (4)
     const cause = isHeld() ? 'the list of messages waiting for conversations could not be read' : `the queue could not be saved to disk (${(lastWriteError && lastWriteError.message) || 'write failed'})`;
     if (parkKeeps) return `not in the list's file yet — ${cause}; the retry park keeps it on disk until the list lands (a restart delivers it again, never loses it)`;
     if (isHeld()) return `taken, not on disk: ${cause} — ${many ? 'they are' : 'this one is'} lost if VibeSpace restarts before that list reads again (unless that conversation's next turn takes ${many ? 'them' : 'it'} first)`;
@@ -263,7 +264,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (liftingNow) return;
     setImmediate(() => { for (const fn of landListeners) { try { fn(); } catch (err) { log('[deliver] a landing listener failed:', err && err.message); } } });
   };
-  let lastWriteError = null;
+  let lastWriteError = null, stashInFlight = false;   // stashInFlight: the last door's write was left at its bound still IN FLIGHT (r8169 (4))
   const STASH_RETRY_MS = 30 * 1000;   // the retry park's own clock (its file is not the writer's)
   /** the list's bytes, made when the writer TAKES them (memory is the truth: a burst of changes is ONE write). HELD: refused — nothing is
    *  written over a file that could not be read (r3720); the lift writes */
@@ -274,6 +275,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the writer's answer for a write of the list: LANDED — the refs of THOSE bytes are the list's word, its waiters hear it; FAILED — said,
    *  owed: the writer writes it again on its own clock (an empty queue too: a stale file would re-deliver at boot) */
   const stashWritten = (ok, err) => {
+    stashInFlight = false;   // r8169 (4): the write in flight answered (landed, or failed)
     if (ok) { lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); runAfterWrite(); return; }
     landingOwed = true;
     if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err), code: (err && err.code) || null }; log('[deliver] stash persist failed:', lastWriteError.message); }   // the thread's answer carries its code alone
@@ -282,7 +284,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** HANDED: the list's next write (urgent, no debounce) — the loop never waits. → false while HELD (memory keeps it; the lift writes) */
   function handStash() {   // a declaration: the timed-store census reads its site by name (test-architecture §72)
     if (!stashHold.writable('a write of the messages waiting for conversations')) { landingOwed = true; return false; }   // HELD: never over a file that could not be read — what comes is kept in memory (r3720); the lift writes
-    SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true });
+    SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true, memory: true });   // memory: its producer keeps the refs of what it made — the owed() door never runs it
     return true;
   }
   /** A DOOR THAT ANSWERS «stored» AT ONCE: handed, then the writer's synchronous flush of the list on its answer lane (bounded). → landed
@@ -291,7 +293,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!handStash()) return false;
     let r = null;
     try { r = SW().flushSync([stashFile], { waitedBy }); } catch (e) { stashWritten(false, e); return false; }
-    const landed = !!r && !r.deferred && !(r.left || []).some((x) => x.file === stashFile);
+    const left = r && !r.deferred ? (r.left || []).find((x) => x.file === stashFile) : null;
+    const landed = !!r && !r.deferred && !left;
+    // r8169 (4): NOT LANDED AT THE BOUND ≠ FAILED — its bytes still in flight (held by the storage, or behind the lane's held write) may
+    // land by themselves; only a write that failed (or whose bytes could not be made) is no write at all
+    stashInFlight = !landed && !!left && !/^(?:the write failed|its bytes could not be made)/.test(String(left.why || ''));
     if (!landed) landingOwed = true;
     return landed;
   };
@@ -410,8 +416,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // STAYS in memory (delivered at the next turn while this process lives; the file is retried on its own clock)
     // and the caller relays the truth; an entry WITH a ref has one (the card) and is taken back (r4).
     // r3720: HELD, a ref'd entry is TAKEN into memory like the rest (its producer is told «not on disk»); only a failed write of a list that reads takes it back
+    // r8169 (4): at the bound with the list's write still IN FLIGHT the entry is KEPT and answered «not on disk yet» (those bytes may land:
+    // taken back, a crash after that landing would deliver it and the producer's own retry again — twice); only a FAILED write takes it back
     const stored = flush();
-    if (!stored && entry.ref && !stashHold.held()) {
+    if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {
       q.splice(0, q.length, ...before);   // the take-back: the entry out, whatever the cap dropped back in its place
       if (!q.length) delete stash[cid];
       stashChanged(cid);

@@ -1232,7 +1232,7 @@
   "verdict": "sync",
   "why": "a producer is told stored or not: the list's synchronous flush before the answer",
   "at": "src/server/conversation-deliver.js:try { r = SW().flushSync([stashFile], { waitedBy }); }",
-  "branch": "    if (!stored && entry.ref && !stashHold.held()) {",
+  "branch": "    if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {",
   "stops": "a ref'd entry taken back and refused by name"
  },
  {

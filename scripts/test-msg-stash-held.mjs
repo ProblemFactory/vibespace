@@ -282,7 +282,7 @@ console.log('§6 the round wozyl97qk: the stop while held (the truth), the reser
   const g = run();
   ok(g.back === 1 && g.backs === 1 && g.inMemory === 1, `the hand-back while held: DONE — the words taken into memory with their ref (${g.inMemory}), the frame handed back`, g);
   const SRC3 = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
-  const REFUSE = M.load('src/server/conversation-deliver.js', anchored(SRC3, '    if (!stored && entry.ref && !stashHold.held()) {', '    if (!stored && entry.ref) {', 'refd-refused-while-held'), 'refd-refused-while-held');   // stale-pins: kept — the hold's refusal of a ref'd entry, planted back as the RED
+  const REFUSE = M.load('src/server/conversation-deliver.js', anchored(SRC3, '    if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {', '    if (!stored && entry.ref) {', 'refd-refused-while-held'), 'refd-refused-while-held');   // stale-pins: kept — the hold's refusal of a ref'd entry, planted back as the RED
   const r = run(REFUSE);
   ok(r.inMemory === 0 && r.back === 1, 'RED: a ref\'d entry refused while held — the hand-back drops the words the wrapper gave up (in no store)', r);
 }

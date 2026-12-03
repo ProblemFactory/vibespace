@@ -643,9 +643,9 @@ async function durableLeg(ladderMod, name) {
   // failed write its sender was told "queued" and it vanished at the next restart with one log line)
   ok(d.refOnDisk && d.peerOnDisk === 2, 'every entry is on disk the moment stashFor returns — the receipt AND the peer\'s (2 on disk)', JSON.stringify(d));
   const dsrcV3 = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf-8');
-  const LINE = '    const stored = flush();\n    if (!stored && entry.ref && !stashHold.held()) {';
+  const LINE = '    const stored = flush();\n    if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {';   // r8169 (4): a write still in flight takes nothing back
   ok(dsrcV3.split(LINE).length === 2, 'the durable-first line is present once (the control debounces every entry)');
-  const dc = await durableLeg(MV3.load('src/server/conversation-deliver.js', editAnchor(dsrcV3, LINE, '    handStash(); const stored = true;   // the copy: handed, not waited for — «stored» told before the landing\n    if (!stored && entry.ref && !stashHold.held()) {', "src/server/conversation-deliver.js"), 'stash-debounced'), 'v3-durable-ctl');
+  const dc = await durableLeg(MV3.load('src/server/conversation-deliver.js', editAnchor(dsrcV3, LINE, '    handStash(); const stored = true;   // the copy: handed, not waited for — «stored» told before the landing\n    if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {', "src/server/conversation-deliver.js"), 'stash-debounced'), 'v3-durable-ctl');
   ok(!dc.refOnDisk && dc.peerOnDisk === 0, 'CONTROL: a ladder that debounces every entry has nothing on disk when the producer records "stashed" — the leg would go red');
   // verify r4 (2026-09-27): …AND WHEN THAT WRITE FAILS THE PRODUCER IS TOLD — a full disk at the decision (the write
   // threw, was logged, the entry stayed in memory) left the outbox saying `stashed`; the next boot's reconcile found
@@ -673,7 +673,7 @@ async function durableLeg(ladderMod, name) {
     ok(!u.threw && !u.stashed && u.refused === 'stash-failed' && u.held === 0 && u.fate0 === 'undelivered' && u.gone === 0 && u.fate1 === 'undelivered' && /could not be stored/.test(u.why), `a stash write that FAILS: the entry is taken back (0 held), the receipt is \`undelivered\` by name (stash-failed), the decision still lands, and the next boot's reconcile reads nothing as handed (${JSON.stringify(u)})`);
     // the .195 merge: the take-back restores the queue EXACTLY (`before`) — the cap (channel-jump's capUnclaimed) may drop from
     // anywhere between claimed entries, so an unshift of what it dropped would re-order the queue
-    const THROW = "    if (!stored && entry.ref && !stashHold.held()) {\n      q.splice(0, q.length, ...before);";
+    const THROW = "    if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {\n      q.splice(0, q.length, ...before);";
     ok(dsrcV3.split(THROW).length === 2, 'the take-back line is present once (the control keeps the entry and says stashed)');
     const uc = await unwritableLeg(MV3.load('src/server/conversation-deliver.js', editAnchor(editAnchor(dsrcV3, THROW, "    if (false) {\n      q.splice(0, q.length, ...before);", "src/server/conversation-deliver.js"), "    if (!stored) { const why", "    if (false) { const why", "src/server/conversation-deliver.js"), 'stash-write-ignored'), ENG, 'v4-unwritable-ctl');
     ok(uc.stashed && uc.held === 1 && uc.fate0 === 'waiting' && uc.gone === 1 && uc.fate1 === 'handed', `CONTROL: a ladder that says "stashed" over a failed write is read as "handed with an earlier message" at the next boot (${JSON.stringify(uc)}) — the leg would go red`);

@@ -33,6 +33,7 @@
 //   D3 the claim's wait is BOUNDED (100 ms here, 3 s in the hub): held past it, the post goes on, said once. RED: an unbounded wait
 //   D4 a step waiting on the list's landing (U1's law 4) runs at the landing of the state owed AT ITS CALL — never at an older write
 //      still in flight. RED: the next landing, whatever it holds (a copy let go there is in neither file at a kill)
+//   D5 (r8169 (4)) a ref'd entry whose write is still IN FLIGHT at its door's bound is KEPT, said «not on disk yet». RED: taken back
 // SAID, NOT A LEG: a fallen park entry gets a NEW id in the list, so the list landed + the park's leave not yet + a kill = twice (the
 // release's own window); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
@@ -77,9 +78,9 @@ const cidOf = (n) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let seq = 0;
 const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d; };
 /** one process's delivery over `dataDir` (the REAL modules, or copies): the list, the park and the hand-over memory */
-function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined } = {}) {
+function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = undefined } = {}) {
   const c = { now: T0 };
-  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
+  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } }, ...(graceMs ? { graceMs } : {}) });   // graceMs: the sync bound a third of it
   const retryClock = { now: () => c.now, setTimeout: () => ({}), clearTimeout: () => { } };
   const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [];
   const deliver = D.create({
@@ -247,7 +248,7 @@ console.log('H3 a later hand-over delivered the restored originals from memory �
 
 // ── U3b (主开发 r7856 / r7888): THE DRAIN AND THE HAND-OVER PRESS LEAVE THE LOOP ─────────────────────────────────────────────
 // the U3b lines, word for word (the red copies plant the release's road back, their witness marked)
-const HAND_U3B = "    SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true });\n    return true;";
+const HAND_U3B = "    SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true, memory: true });   // memory: its producer keeps the refs of what it made — the owed() door never runs it\n    return true;";
 const CLAIM_WAIT_U3B = "      await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims\n";
 const CLAIM_BOUND_U3B = "    try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }";
 const LANDED_U3B = "    SW().afterLanding(stashFile, () => { setImmediate(() => { try { fn(false); } catch (err) { log('[deliver] a step waiting on the list\\'s landing threw:', err && err.message); } }); }, { what: 'a copy leaving its file at the list\\'s landing', timeoutMs: null });";
@@ -317,7 +318,7 @@ console.log('D4 a step waiting on the list\'s landing runs at the landing of the
     const dir = dirOf(tag), C = cidOf(25), Q = cidOf(26), r = rig(dir, { D });
     try {
       stashThree(r, C, 'drained'); stashThree(r, Q, 'kept');
-      STAND.clearApplied(STASH); STAND.holdSeq(STASH, [300, 0]);   // PLACED: the next write of the list held 300 ms, the one after it not
+      STAND.clearApplied(STASH); STAND.holdSeq(STASH, [300, 300]);   // PLACED: the next two writes of the list held 300 ms each (the round's should: the red's read never races the second landing)
       r.deliver.drainStash(C);   // an older write, handed: in flight, held
       for (let k = 0; k < 400 && !STAND.applied(STASH).includes('hold'); k++) await sleep(5);
       const rel = r.deliver.claimStash(Q, r.deliver.stashEntries(Q), 'ho-d4');   // a NEWER state owed (handed: waits behind the older)
@@ -333,6 +334,30 @@ console.log('D4 a step waiting on the list\'s landing runs at the landing of the
   PLANTS.clear();
   const d4x = await run(copyOf(DP, [[LANDED_U3B, "    " + MARK('D4') + "stashLandWaiters.push(fn);"]], 'the next landing, whatever it holds'), 'd4x');
   redIf((PLANTS.get('D4') || 0) > 0, `the copy's wait ran ${PLANTS.get('D4') || 0} time(s)`, d4x.ran === 1 && d4x.at && d4x.at.file.stamped === 0, `D4 RED CONTROL (the next landing, whatever it holds): the step ran at the older write's landing — the file held no stamp (${d4x.at && d4x.at.file.stamped} of 3): a copy let go there is in neither file at a kill`, d4x);
+}
+
+const KEEP_U3B = "    if (!stored && entry.ref && !stashHold.held() && !stashInFlight) {";
+console.log('D5 a ref\'d entry whose write is still IN FLIGHT at its door\'s bound is kept and said «not on disk yet» — never taken back (r8169 (4))');
+{
+  const run = async (D, tag) => {
+    const dir = dirOf(tag), C = cidOf(27), r = rig(dir, { D, graceMs: 600 });   // the sync bound 200 ms
+    try {
+      r.deliver.stashFor(C, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up first entry' });   // lands: no hold yet
+      STAND.clearApplied(STASH); STAND.hold(STASH, 800);   // PLACED: the list's next writes held 800 ms by its storage, past the 200 ms bound
+      let a = null, threw = null;
+      try { a = r.deliver.stashFor(C, { source: 'channel-receipt', kind: 'notification', fromName: 'a made-up outbox', text: 'a made-up receipt', ref: 'p-d5' }); } catch (e) { threw = String(e && e.message); }
+      const inMemory = r.deliver.stashEntries(C).some((e) => e && e.ref === 'p-d5');
+      STAND.unhold(STASH);
+      await r.deliver.whenStashOnDisk({ timeoutMs: 8000 });
+      return { applied: STAND.applied(STASH).includes('hold'), stored: a ? a.stored : null, why: (a && a.why) || '', threw, inMemory, onDiskNow: onDisk(dir, STASH, C, 'a made-up receipt') };
+    } finally { STAND.unhold(STASH); kill(r); }
+  };
+  const d5 = await run(DELIVER, 'd5');
+  ok(d5.applied && d5.stored === false && /^not on disk yet — the queue's write is still in flight on a slow storage and lands by itself/.test(d5.why) && !d5.threw && d5.inMemory && d5.onDiskNow === 1,
+    `D5 THE BOUND, ITS WRITE STILL IN FLIGHT: the receipt kept (in memory ${d5.inMemory}, then on disk ${d5.onDiskNow}), answered «${d5.why.slice(0, 70)}…»`, d5);
+  PLANTS.clear();
+  const d5x = await run(copyOf(DP, [[KEEP_U3B, "    " + MARK('D5') + "if (!stored && entry.ref && !stashHold.held()) {"]], 'the take-back at the bound'), 'd5x');
+  redIf((PLANTS.get('D5') || 0) > 0, `the copy's take-back ran ${PLANTS.get('D5') || 0} time(s)`, d5x.applied && !!d5x.threw && !d5x.inMemory, `D5 RED CONTROL (267f627f1: taken back at the bound though its bytes were in flight): «${d5x.threw}», gone from memory`, d5x);
 }
 
 report();

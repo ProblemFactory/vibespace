@@ -554,40 +554,52 @@ parentPort.on('message', (m) => {
       } finally { try { w.stop(); } catch { } }
     };
     const ONE_CLASS = M12.load('src/store-writer.js', anchored(srcW, 'const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : LW);', 'const laneOf = (p) => (p && p.append ? LA : LW);', 'one lane for every whole write: no answer lane'), 'one-class');
-    const NO_BOUND = M12.load('src/store-writer.js', anchored(srcW, '  function laneMark(s, p) { if (s.onS && p && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p) p.onS = true; return p; }', '  function laneMark(s, p) { if (s.onS && p) p.onS = true; return p; }', 'the answer lane with no size bound'), 'no-bound');
+    const NO_BOUND = M12.load('src/store-writer.js', anchored(srcW, '  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }', '  function laneMark(s, p) { if (s.onS && p) p.onS = true; return p; }', 'the answer lane with no size bound'), 'no-bound');
     const [a1q, a0q, abq] = await Promise.all([answerLane(SW, 'answer'), answerLane(ONE_CLASS, 'one-class'), answerLane(NO_BOUND, 'no-bound')]);
     ok(a1q.left.length === 0 && a1q.written.includes('msg-stash.write') && a1q.stashEnded && !a1q.bigEnded && a1q.disk === '{"a-made-up-conversation":[]}' && a1q.lane === 'S',
       `⑫ (q) r7888 THE ANSWER LANE: a large store's write HELD on the writer thread; the stash's synchronous flush landed on the answer lane while it still stood (left ${a1q.left.length}, the stash's job ended, big.json's not; lane ${a1q.lane})`, a1q);
     ok(a0q.left.includes('msg-stash.write') && !a0q.stashBegun && !a0q.bigEnded, `⑫ (q) RED (one lane for every whole write): the stash's flush waited behind the held write and was left at its bound, its own job never begun (${JSON.stringify(a0q.left)})`, a0q);
     ok(a1q.hugeLanded && a1q.hugeLane === 'W' && a1q.boundSaid === 1, `⑫ (q) THE BOUND: the stash's write past 1 MiB went to the writer thread, said once (lane ${a1q.hugeLane}, ${a1q.boundSaid} line)`, a1q);
     ok(abq.hugeLane === 'S' && abq.boundSaid === 0, `⑫ (q) RED (no bound): the write past 1 MiB stayed on the answer lane, nothing said (lane ${abq.hugeLane})`, abq);
-    // (q2) 主开发 r8104 (U3b's find) — A HUNG WRITE OF ANOTHER STORE NEVER HOLDS AN ANSWERING DOOR. A store of the answer lane whose write
-    // is HELD by its storage (PLACED: the stand-in holds hung.json's job until <dir>/release — a parked storage); the stash's synchronous
-    // flush meets it, sidelines that thread past 1 s from its start and LANDS on a fresh thread while the held write still stands (counts:
-    // nothing left, the stash's job ended, hung.json's not; said once by the hung store's name; its file still fenced). Released, the held
-    // write's own answer settles its store (its bytes on disk). RED: no sideline — the flush is left at its bound behind the hung write.
+    // (q2) 主开发 r8104 (U3b's find) — A HUNG WRITE OF ANOTHER STORE NEVER HOLDS AN ANSWERING DOOR, on a PLACED CLOCK (the writer's own `now`,
+    // set by the leg: r8169's should — the sideline's moment a fact, never a race). A store of the answer lane whose write is HELD by its
+    // storage (PLACED: the stand-in holds hung.json's job — until <dir>/release, at most holdTurns); the clock set 1.5 s past that job's
+    // start, then frozen; the stash's synchronous flush meets it, SIDELINES that thread and lands on a fresh one while the held write still
+    // stands (counts: nothing left, the stash's job ended, hung.json's not; said once by the hung store's name). THE FENCE (r8169's should):
+    // hung.json changed again while sidelined is never written a second time beside it — one job of that file at a time; released, the held
+    // write answers and its NEWER state follows (the file's last bytes the newer). RED no sideline: the flush ends only after the hung write
+    // ended. RED no sidelined fence (holder blind to a sidelined job): a second job of hung.json begins while the first still hangs.
     const sideScene = async (SWx, tag) => {
-      const dir = scene(`q2-${tag}`, { hold: 'whole', holdName: 'hung.json' }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
-      const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
+      const dir = scene(`q2-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns: 400 }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
+      let T = 0; const clock = () => T;
+      const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: clock });
       try {
-        w.dirty(hung, { name: 'hung.write', produce: () => '{"hung":1}', debounceMs: 0, urgent: true, answers: true });
+        let v = 1; const produce = () => `{"hung":${v}}`;
+        w.dirty(hung, { name: 'hung.write', produce, debounceMs: 0, urgent: true, answers: true });
         await until(() => fs.existsSync(path.join(dir, 'held')), 'the answering store\'s write held by its storage');
+        T = 1500;   // PLACED: 1.5 s past the held job's start, frozen
         w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"a-made-up-conversation":[]}', urgent: true });
-        const r = w.flushSync([stash], { budgetMs: 1800, waitedBy: 'the suite' });   // a BOUND (the red's road returns at it), never a measure
+        const r = w.flushSync([stash], { budgetMs: 60000, waitedBy: 'the suite' });   // the frozen clock: no bound reached — the flush ends when its write ends
         const e0 = evs(dir);
         const out = { left: r.left.map((x) => x.name), stashEnded: e0.some((e) => e.ev === 'end' && e.name === 'msg-stash.json'), hungEnded: e0.some((e) => e.ev === 'end' && e.name === 'hung.json'),
-          said: said.filter((l) => /hung\.write's write has been in flight/.test(l)).length, hungFenced: w.pending(hung) };
+          said: said.filter((l) => /hung\.write's write has been in flight/.test(l)).length };
+        v = 2; w.dirty(hung, { name: 'hung.write', produce, debounceMs: 0, urgent: true, answers: true });   // changed again while sidelined
+        await timerTurns(4);
+        out.hungBegunWhileHeld = evs(dir).filter((e) => e.ev === 'begin' && e.name === 'hung.json').length;
         fs.writeFileSync(path.join(dir, 'release'), '1');
         await until(() => !w.pending(hung) && !w.pending(stash), 'both answered after the release');
         out.hungDisk = fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null;
+        out.order = evs(dir).filter((e) => e.name === 'hung.json').map((e) => e.ev).join(' ');
         return out;
       } finally { try { w.stop(); } catch { } }
     };
-    const NO_SIDELINE = M12.load('src/store-writer.js', anchored(srcW, "      sidelineFor(l, s, deadline, waitedBy);   // r8104: never behind ANOTHER store's hung write on the answer lane\n", '', 'a door behind another store\'s hung write'), 'no-sideline');
-    const [s1q, s0q] = await Promise.all([sideScene(SW, 'side'), sideScene(NO_SIDELINE, 'no-side')]);
-    ok(s1q.left.length === 0 && s1q.stashEnded && !s1q.hungEnded && s1q.said === 1 && s1q.hungFenced && s1q.hungDisk === '{"hung":1}',
-      `⑫ (q2) r8104 A HUNG WRITE OF ANOTHER STORE: the stash's flush landed on a fresh thread while hung.json's write still stood (left ${s1q.left.length}, said ${s1q.said}, hung.json fenced ${s1q.hungFenced}); released, hung.json's own answer settled it`, s1q);
-    ok(s0q.left.includes('msg-stash.write') && !s0q.stashEnded && !s0q.hungEnded, `⑫ (q2) RED (no sideline): the stash's flush waited behind the hung write and was left at its bound (${JSON.stringify(s0q.left)})`, s0q);
+    const NO_SIDELINE = M12.load('src/store-writer.js', anchored(srcW, '      sidelineFor(l, s, deadline, waitedBy);   // r8104: never behind ANOTHER store\'s hung write on the answer lane\n', '', 'a door behind another store\'s hung write'), 'no-sideline');
+    const NO_SIDE_FENCE = M12.load('src/store-writer.js', anchored(srcW, 'const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === file)) || null;', 'const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file)) || null;', 'a sidelined job unfenced'), 'no-side-fence');
+    const [s1q, s0q, sfq] = await Promise.all([sideScene(SW, 'side'), sideScene(NO_SIDELINE, 'no-side'), sideScene(NO_SIDE_FENCE, 'no-fence')]);
+    ok(s1q.left.length === 0 && s1q.stashEnded && !s1q.hungEnded && s1q.said === 1 && s1q.hungBegunWhileHeld === 1 && s1q.hungDisk === '{"hung":2}' && s1q.order === 'begin end begin end',
+      `⑫ (q2) r8104 A HUNG WRITE OF ANOTHER STORE (a placed clock): the stash's flush landed on a fresh thread while hung.json's write still stood (said ${s1q.said}); hung.json changed again stayed fenced (${s1q.hungBegunWhileHeld} job while it hung), then its newer state followed (${s1q.order}: ${s1q.hungDisk})`, s1q);
+    ok(s0q.stashEnded && s0q.hungEnded && s0q.said === 0, `⑫ (q2) RED (no sideline): the stash's flush ended only after the hung write had ended (${JSON.stringify(s0q)})`, s0q);
+    ok(sfq.hungBegunWhileHeld === 2, `⑫ (q2) RED (no sidelined fence): a second job of hung.json began while the first still hung (${sfq.hungBegunWhileHeld} begun)`, sfq);
     // (q3) 主开发 r8158 — THE WRITER's OWN OUTCOME FOR A WRITE HELD PAST ITS BOUND (its callers act on these fields). A store's write, posted
     // by its own synchronous flush, is HELD by its storage (PLACED: the stand-in holds held.json's job until <dir>/release); the flush's bound
     // of 1 s runs on a PLACED CLOCK (the writer's own `now`, 100 ms a read — never a real write raced against a real bound). The answer
@@ -614,6 +626,81 @@ parentPort.on('message', (m) => {
     ok(!h1q.written.includes('held.write') && h1q.left.length === 1 && /^held\.write: its write was still held by the storage at the bound \(\d+\.\d s\)$/.test(h1q.left[0]) && h1q.laneHeld === true && h1q.pending === true && !h1q.ended && h1q.disk === '{"held":1}' && h1q.laneHeldAfter === false,
       `⑫ (q3) r8158 A WRITE HELD PAST ITS BOUND (a placed clock): written names nothing of it, left «${h1q.left[0]}», the lane held (${h1q.laneHeld}), the store owed (${h1q.pending}); released, it landed and the lane is free`, h1q);
     ok(h0q.written.includes('held.write') && h0q.left.length === 0, `⑫ (q3) RED (a held write reported as written): written ${JSON.stringify(h0q.written)}, left ${h0q.left.length}`, h0q);
+    // a store of the answer lane whose write is HELD (placed) and SIDELINED by the stash's flush, on the placed clock (as (q2))
+    const sidelineOne = async (w, dir, setT, hungOf) => {
+      const hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json');
+      w.dirty(hung, { name: 'hung.write', produce: () => '{"hung":1}', debounceMs: 0, urgent: true, answers: true });
+      await until(() => fs.existsSync(path.join(dir, 'held')), 'the answering store\'s write held by its storage');
+      setT(1500);
+      w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"a-made-up-conversation":[]}', urgent: true });
+      w.flushSync([stash], { budgetMs: 60000, waitedBy: 'the suite' });
+      return { hung, sidelined: !evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json') };
+    };
+    // (q4) 主开发 r8169 (1), THE MUST — THE EXIT WAITS FOR A SIDELINED WRITE. hung.json's write sidelined and still held (PLACED: the stand-in
+    // holds it 1 s and lets it go by itself — during the exit's flush, which blocks the loop); the exit begins and its flush runs: it settles
+    // the sidelined job through that job's own cells, and the bytes are ON DISK when exitFlush returns. RED (267f627f1, the tip the round
+    // read): the exit walks only the lanes' in-flight place — hung.json is not on disk when it returns.
+    const exitScene = async (SWx, tag) => {
+      const dir = scene(`q4-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns: 200 });
+      let T = 0; const w = SWx.create({ log: quiet, workerPath: STAND, now: () => T });
+      try {
+        const o = await sidelineOne(w, dir, (t) => { T = t; });
+        w.beginExit(); w.exitFlush();
+        return { sidelined: o.sidelined, disk: fs.existsSync(o.hung) ? fs.readFileSync(o.hung, 'utf8') : null };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const EXIT_BLIND = M12.load('src/store-writer.js', anchored(srcW, '    if (exiting) for (const l of LANES) for (const side of [...(l.sidelined || [])]) {', '    if (false) for (const l of LANES) for (const side of [...(l.sidelined || [])]) {', 'the exit blind to a sidelined write'), 'exit-blind');
+    // (q5) r8169 (2) — AN UNLINK IS NEVER UNDONE BY A RENAME THAT LANDS AFTER IT: hung.json's store FORGOTTEN by its owner while its write hangs
+    // on a sidelined thread; released, the write lands — and the file goes again (on that thread, fenced till then). RED (267f627f1): the
+    // landed write leaves the file its owner removed.
+    const forgotScene = async (SWx, tag) => {
+      const dir = scene(`q5-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns: 2000 });
+      let T = 0; const w = SWx.create({ log: quiet, workerPath: STAND, now: () => T });
+      try {
+        const o = await sidelineOne(w, dir, (t) => { T = t; });
+        w.forget(o.hung);   // the owner removes the store (its file was never there yet)
+        fs.writeFileSync(path.join(dir, 'release'), '1');
+        await until(() => !w.pending(o.hung) && evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json'), 'the sidelined write answered');
+        return { sidelined: o.sidelined, there: fs.existsSync(o.hung), unlinked: evs(dir).some((e) => e.ev === 'end' && e.kind === 'unlink') };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const FORGOT_BACK = M12.load('src/store-writer.js', anchored(srcW, '    if (s0 && s0.forgotten && !m.err && !f.append) {\n      const id = ++seq;', '    if (false) {\n      const id = ++seq;', 'a forgotten store\'s file put back'), 'forgot-back');
+    // (q6) r8169 (3) — A JOB THAT ALREADY ENDED IS SETTLED, NEVER SIDELINED: hung.json's write released and ENDED on its thread while the loop
+    // was busy (the leg waits for its bytes synchronously, no loop turn: its answer still queued); the placed clock past 1 s; the stash's
+    // flush reads the lane's cells first and settles it — nothing sidelined, nothing said. RED: the cells not read — sidelined for nothing.
+    const endedScene = async (SWx, tag) => {
+      const dir = scene(`q6-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns: 2000 }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
+      let T = 0; const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: () => T });
+      try {
+        w.dirty(hung, { name: 'hung.write', produce: () => '{"hung":1}', debounceMs: 0, urgent: true, answers: true });
+        await until(() => fs.existsSync(path.join(dir, 'held')), 'the write held');
+        fs.writeFileSync(path.join(dir, 'release'), '1');
+        const nap = new Int32Array(new SharedArrayBuffer(4));
+        for (let k = 0; k < 1600 && !fs.existsSync(hung); k++) Atomics.wait(nap, 0, 0, 5);   // SYNCHRONOUS: its bytes landed, the loop never turned
+        Atomics.wait(nap, 0, 0, 30);   // its cells set right after its rename
+        T = 1500;
+        w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"a-made-up-conversation":[]}', urgent: true });
+        const r = w.flushSync([stash], { budgetMs: 60000, waitedBy: 'the suite' });
+        return { landedFirst: fs.existsSync(hung), left: r.left.length, said: said.filter((l) => /hung\.write's write has been in flight/.test(l)).length };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const NO_CELLS = M12.load('src/store-writer.js', anchored(srcW, '    if (settleInflight(l, now(), waitedBy)) return;   // r8169 (3): a job that already ENDED (its answer still queued) is settled, never sidelined\n', '', 'the cells not read before a sideline'), 'no-cells');
+    const [xq1, xq0, fq1, fq0, eq1, eq0] = await Promise.all([exitScene(SW, 'exit'), exitScene(EXIT_BLIND, 'exit-red'), forgotScene(SW, 'forgot'), forgotScene(FORGOT_BACK, 'forgot-red'), endedScene(SW, 'ended'), endedScene(NO_CELLS, 'ended-red')]);
+    ok(xq1.sidelined && xq1.disk === '{"hung":1}', `⑫ (q4) r8169 (1) THE EXIT WAITS FOR A SIDELINED WRITE: sidelined (${xq1.sidelined}) and held when the exit began; on disk when exitFlush returned (${xq1.disk})`, xq1);
+    ok(xq0.sidelined && xq0.disk === null, `⑫ (q4) RED (267f627f1: the exit blind to a sidelined write): not on disk when exitFlush returned`, xq0);
+    ok(fq1.sidelined && fq1.unlinked && !fq1.there, `⑫ (q5) r8169 (2) A FORGOTTEN STORE's SIDELINED WRITE: it landed and its file went again (unlinked ${fq1.unlinked}; there ${fq1.there})`, fq1);
+    ok(fq0.sidelined && !fq0.unlinked && fq0.there, `⑫ (q5) RED (267f627f1): the landed write left the file its owner removed (there ${fq0.there})`, fq0);
+    ok(eq1.landedFirst && eq1.left === 0 && eq1.said === 0, `⑫ (q6) r8169 (3) A JOB THAT ALREADY ENDED: settled from the lane's cells, never sidelined (said ${eq1.said})`, eq1);
+    ok(eq0.landedFirst && eq0.said === 1, `⑫ (q6) RED (the cells not read): an ended job sidelined for nothing (said ${eq0.said})`, eq0);
+    // (q7) the round's should — THE ANSWER LANE's NAMES ARE STORES: every code name in ANSWERING is a store's own dirty() name in src (a
+    // misspelt one would leave its store on W silently). RED: a planted misspelt name is caught.
+    {
+      const names = [...((/const ANSWERING = new Set\(\[([\s\S]*?)\]\);/.exec(srcW) || [, ''])[1]).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+      const texts = ['src', 'src/server'].flatMap((d) => fs.readdirSync(path.join(REPO, d)).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(REPO, d, f), 'utf8'))).join('\n');
+      const unnamed = (list) => list.filter((n) => !texts.includes(`name: '${n}'`));
+      ok(names.length >= 29 && unnamed(names).length === 0, `⑫ (q7) every one of the ${names.length} names of the answer lane is a store's own name in src (${JSON.stringify(unnamed(names))})`);
+      ok(unnamed([...names, 'accounts.wirte']).join() === 'accounts.wirte', '⑫ (q7) RED: a planted misspelt name is caught');
+    }
   } finally { fs.rmSync(T12, { recursive: true, force: true }); }
 })();
 

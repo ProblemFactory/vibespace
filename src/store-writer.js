@@ -184,7 +184,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     say(`[store-write] ${s.name} is ${mbOf(size)}, over the answer lane's ${mbOf(SMALL_LANE_MAX)} — written on the writer thread from now on (a synchronous flush of it may wait behind a large write there)`);
   }
   /** r7888: the job takes its store's lane, marked where its bytes are made (a job over the bound takes the store off the answer lane) */
-  function laneMark(s, p) { if (s.onS && p && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p) p.onS = true; return p; }
+  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append or a rewrite (a copy of ranges) keeps the append lane
   /** 主开发 r8104 (U3b's find) — WHAT BOUNDS ONE STORE's FAILING WRITE FROM HOLDING ANOTHER's. A write that FAILS (a folder gone, a full disk,
    *  a refused folder) ends its job at once and its store backs off (1 s … 60 s): it never takes a turn while in its backoff. A write that
    *  HANGS (a parked storage: the kernel never answers its open, write or rename) held its lane's one thread for as long as the kernel did,
@@ -196,6 +196,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  once a sideline, by the hung store's name */
   function sidelineFor(l, s, deadline, waitedBy) {
     if (l !== LS || !l.inflight || l.inflight.name === s.file || l.inflight.unlink) return;
+    if (settleInflight(l, now(), waitedBy)) return;   // r8169 (3): a job that already ENDED (its answer still queued) is settled, never sidelined
     const at = l.inflight.startedAt + SIDELINE_AFTER_MS;
     if (now() < at && settleInflight(l, Math.min(deadline, at), waitedBy)) return;   // it landed within the bound: nothing to do
     if (l.inflight && l.inflight.name !== s.file && now() < deadline) sideline(l);
@@ -203,7 +204,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function sideline(l) {
     const f = l.inflight, w = l.worker;
     if (!f || !w || l.feed || (l.sidelined || []).length >= SIDELINE_MAX) return false;
-    const side = { worker: w, S: l.S, inflight: f };
+    const side = { worker: w, S: l.S, posted: l.posted, inflight: f };   // r8169 (1): its own cells and count — the exit settles it through them
     (l.sidelined || (l.sidelined = [])).push(side);
     w.removeAllListeners('message'); w.removeAllListeners('error'); w.removeAllListeners('exit');
     w.on('message', (m) => sideAnswer(l, side, m));
@@ -216,14 +217,47 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   function sideAnswer(l, side, m) {
     if (m && m.ev === 'written' && m.own && m.file) { const s0 = stores.get(m.file); if (s0) s0.own = m.own; }
-    if (!m || m.ev !== 'written' || !side.inflight || m.id !== side.inflight.id) return;
+    if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);   // as onMessage (the round's should)
+    if (m && m.ev === 'folder' && m.file) { folderReply(path.dirname(m.file), m.dev || null, m.found || null); return; }
+    if (!m || !side.inflight || m.id !== side.inflight.id) return;
+    if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); const s0 = stores.get(f.name); if (s0 && s0.forgotten) stores.delete(f.name); schedule(); return; }
+    if (m.ev !== 'written') return;
     const f = side.inflight; side.inflight = null;
-    l.sidelined = (l.sidelined || []).filter((x) => x !== side);
     const s0 = stores.get(f.name);
     if (s0) finish(s0, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land);
+    // r8169 (2): AN UNLINK IS NEVER UNDONE BY A RENAME THAT LANDS AFTER IT — a store forgotten while its write hung on this thread: its file
+    // goes again, on this same thread, the file fenced (the sidelined entry holds it) until the unlink's answer
+    if (s0 && s0.forgotten && !m.err && !f.append) {
+      const id = ++seq; side.inflight = { id, name: f.name, unlink: true, startedAt: now() }; side.posted++;
+      try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return; }
+      catch { side.inflight = null; try { fs.unlinkSync(f.name); } catch { } }
+    }
+    sideOver(l, side);
     if (s0 && s0.forgotten) stores.delete(f.name);
-    try { side.worker.removeAllListeners('exit'); side.worker.terminate(); } catch { }
     schedule();
+  }
+  /** a sidelined thread whose job is over: out of the lane's list, ended */
+  function sideOver(l, side) { l.sidelined = (l.sidelined || []).filter((x) => x !== side); try { side.worker.removeAllListeners('exit'); side.worker.terminate(); } catch { } }
+  /** r8169 (1), THE MUST: THE EXIT WAITS FOR A SIDELINED WRITE — through the job's OWN cells (its thread's count), as settleInflight waits for
+   *  a lane's job in flight: blocking, until `deadline` (the exit's: as long as it takes, E1). Landed: its store settled (a forgotten store's
+   *  file goes again, here — the exit's own road); failed: its failure said; still held at the deadline: false */
+  function settleSide(l, side, deadline, waitedBy = 'the exit') {
+    const f = side.inflight, S = side.S;
+    if (!f) return true;
+    if (!S) return false;
+    while (Atomics.load(S, 1) < side.posted) {
+      const rest = deadline - now();
+      if (rest <= 0) return false;
+      Atomics.wait(S, 1, Atomics.load(S, 1), Math.min(rest, 50));
+    }
+    side.inflight = null;
+    const s0 = stores.get(f.name), failed = Atomics.load(S, 2) === 2, cells = { S };
+    if (f.unlink) { sideOver(l, side); if (s0 && s0.forgotten) stores.delete(f.name); return true; }
+    if (s0) { const o = jobOwn(cells); if (o) s0.own = o; finish(s0, failed ? { code: jobErrorCode(cells) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as, f.land); }
+    if (s0 && s0.forgotten && !failed && !f.append) { try { fs.unlinkSync(f.name); } catch { } }   // (2) on the exit's road
+    sideOver(l, side);
+    if (s0 && s0.forgotten) stores.delete(f.name);
+    return true;
   }
   /** a sidelined thread that ended before its answer: its job is owed again as a lost thread's is (requeueInflight's rule) */
   function sideEnded(l, side) {
@@ -928,6 +962,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       if (!settleInflight(l, deadline, waitedBy)) { held.add(l); l.heldBy = l.inflight; const s0 = stores.get(busy.name);   // r4812 M1: the job given up on IN FLIGHT is held too (laneHeld)
         left.push({ name: s0 ? s0.name : busy.name, file: busy.name, why: `its write was still held by the storage after ${((now() - busy.startedAt) / 1000).toFixed(1)} s` }); }
     }
+    // r8169 (1): at the EXIT, every sidelined job is settled through its own cells first (as the in-flight ones above) — its store's last
+    // change, whose door said «saved, it finishes by itself», is on disk before the process ends
+    if (exiting) for (const l of LANES) for (const side of [...(l.sidelined || [])]) {
+      const f0 = side.inflight;
+      if (!f0 || (names && !names.includes(f0.name))) continue;
+      if (!settleSide(l, side, deadline, waitedBy)) { const s0 = stores.get(f0.name); left.push({ name: s0 ? s0.name : f0.name, file: f0.name, why: `its write was still held by the storage after ${((now() - f0.startedAt) / 1000).toFixed(1)} s (a sidelined thread)` }); }
+    }
     // the jobs MADE and waiting for a lane (their bytes are this turn's or older): written next, in the order they were made
     for (const l of LANES) for (const j of l.parked.filter((x) => (!names || names.includes(x.s.file)) && (!only || only(x.s)))) {   // the exit's rank-0 pass: its own list only (r1388 (5))
       if (folderHeld(j.s)) { if (!left.some((x) => x.file === j.s.file)) left.push({ name: j.s.name, file: j.s.file, why: heldWhy(j.s) }); continue; }   // r5999 M1: kept parked, never written here
@@ -1010,7 +1051,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!KS) return;
     try {
       const owed = [...stores.values()].filter((s) => s.dirty && s.produce).map((s) => s.name);
-      const fly = LANES.filter((l) => l.inflight && !l.inflight.unlink).map((l) => (stores.get(l.inflight.name) || {}).name || 'a write');
+      const fly = [...LANES.filter((l) => l.inflight && !l.inflight.unlink).map((l) => l.inflight), ...LANES.flatMap((l) => (l.sidelined || []).map((x) => x.inflight).filter((f) => f && !f.unlink))].map((f) => (stores.get(f.name) || {}).name || 'a write');   // r8169: a sidelined write in flight is named too
       const text = P.exitSummary({ written: exitWritten, owed, inflight: fly.length ? fly.join(' + ') : null });
       KI[1] = new TextEncoder().encodeInto(text.length > 1500 ? text.slice(0, 1500) + '…' : text, new Uint8Array(KS, 64)).written;
     } catch { }
