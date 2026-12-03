@@ -204,6 +204,18 @@ function pureLegs(TT, tag = '') {
       && TT.tabRowModel({ tabs: tb, owners: { [T(3)]: 'other' }, viewer: { human: false } }).rows.find((r) => r.targetId === T(3)).mark === 'Another conversation’s' && gateOf(anon.rows.some((r) => r.targetId === T(1))) && !anon.rows.some((r) => r.targetId === T(2)) && gateOf(TT.BLANK_URL_RE.test('chrome://newtab/')) && !TT.BLANK_URL_RE.test('https://x.example/'),
       'accept-fixes-strip F8: another conversation\'s tab says WHOSE by name (≤ 24, the full words in its tip), "Another conversation’s" only when no name is known; a blank tab nobody holds is not drawn — the agent\'s blank tab and the tab on show are', mm.rows.map((r) => r.targetId.slice(0, 2) + ':' + r.mark));
   }
+  { // row B-1202 (主开发 r8099 (b)): a tab the hub has NOT JUDGED yet says NO owner (absent is lawful), never «Nobody’s» — the new
+    // window's blank tab between its tabs record and the owners' judgement; a tab the hub judged nobody's still says so.
+    // RED: the release's mark (every tab without the hub's word drawn «Nobody’s»)
+    const ub = [{ targetId: T(81), title: '', url: 'about:blank', active: true }, { targetId: T(82), title: 'P', url: 'https://p.example/' }];
+    const un = (Tm) => { const m = Tm.tabRowModel({ tabs: ub, owners: { [T(82)]: 'orphan' }, viewer: { human: false } }); const by = Object.fromEntries(m.rows.map((r) => [r.targetId, r])); return { blank: by[T(81)] ? { mark: by[T(81)].mark, tip: by[T(81)].markTip } : null, judged: by[T(82)] ? by[T(82)].mark : null }; };
+    const u0 = un(TT);
+    const JUDGED_LINE = "  const judgedOf = (x) => OWNER_WORDS.includes(str(ow[idKey(x.targetId)] || ow[str(x.targetId)])); // row B-1202 (r8099 (b)): the hub's word is in\n";
+    const Tun = M.load('src/browser-tabs.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/browser-tabs.js'), 'utf8'), JUDGED_LINE, '  const judgedOf = () => true;\n', 'src/browser-tabs.js'), 'b1202-unjudged-nobody');
+    const uR = un(Tun);
+    leg(!!u0.blank && u0.blank.mark === '' && u0.blank.tip === '' && u0.judged === 'Nobody’s' && !!uR.blank && uR.blank.mark === 'Nobody’s',
+      'row B-1202 (r8099 (b)): a tab the hub has not judged yet (the new window\'s blank tab before the owners\' record) says no owner — never «Nobody’s»; a tab judged nobody\'s still says it. RED: the release\'s mark says «Nobody’s» over it', { u0, uR });
+  }
   // the handback sentence
   const s1 = TT.userActsSentence([{ kind: 'tab-close', title: 'Cart', url: 'https://shop.example/cart' }, { kind: 'tab-switch', title: 'Docs', url: 'https://d.example/' }, { kind: 'tab-close', title: '', url: 'https://x.example/' }]);
   leg(s1 === 'While driving, the user closed 2 of your tabs (“Cart — https://shop.example/cart”, “https://x.example/”) and switched your current tab to “Docs — https://d.example/”.' && TT.userActsSentence([]) === '' && TT.userActsSentence([{ kind: 'x' }]) === '', 'the handback sentence names what the user closed and where he left the agent', s1);

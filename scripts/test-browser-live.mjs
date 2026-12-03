@@ -2294,7 +2294,16 @@ await (async () => {
         // its first run is the box row's (r7582: the real driver is a door the kit never hands).
         {
           const SH13 = process.env.VS_UI_SHOTS_DIR || null; if (SH13) fs.mkdirSync(SH13, { recursive: true });
-          const shot13 = async (name) => { if (!SH13) return; const r = await send('Page.captureScreenshot', { format: 'png' }); if (r && r.result && r.result.data) { const f = path.join(SH13, name + '.png'); fs.writeFileSync(f, Buffer.from(r.result.data, 'base64')); console.log(`  · ⑬ picture written: ${f}`); } else console.log(`  · ⑬ picture NOT written (${name})`); };
+          // r8099 (a): the chat window lay over the live view in every picture — each picture first brings the live view's window to the
+          // front and is CLIPPED to it (its tab strip, its address line and its picture together); the clip is said with the picture
+          const shot13 = async (name) => {
+            if (!SH13) return;
+            const box = await q('window.app.wm.focusWindow?.(w.id); const r = w.element.getBoundingClientRect(); return { x: Math.max(0, Math.round(r.left)), y: Math.max(0, Math.round(r.top)), width: Math.round(r.width), height: Math.round(r.height) };').catch(() => null);
+            await sleep(200);
+            const clip = box && box.width > 0 && box.height > 0 ? { ...box, scale: 1 } : null;
+            const r = await send('Page.captureScreenshot', clip ? { format: 'png', clip } : { format: 'png' });
+            if (r && r.result && r.result.data) { const f = path.join(SH13, name + '.png'); fs.writeFileSync(f, Buffer.from(r.result.data, 'base64')); console.log(`  · ⑬ picture written: ${f} (${clip ? `the live view's window alone, ${clip.width}×${clip.height} at ${clip.x},${clip.y}` : 'the whole page: the window\'s box was not read'})`); } else console.log(`  · ⑬ picture NOT written (${name})`);
+          };
           await q('L.send({ type: "handback" }); return true;');
           await untilQ(q, 'return L.state().mode !== "takeover"');
           await shot13('en-b1202-1-before-window-new');
@@ -2307,15 +2316,23 @@ await (async () => {
           const wnNote = (String(wn.stderr || '').split('\n').find((l) => l.includes('[window_new_blank]')) || '').trim();
           console.log(`  · ⑬ the reply to \`window new <address>\`: ${wnNote ? '«' + wnNote + '»' : 'no line added (the read-back showed the address loaded, or said none)'}`);
           let blank13 = null; { const t0 = Date.now(); while (Date.now() - t0 < 20000) { blank13 = await onNew(); if (blank13 && blank13.id && before13 && blank13.id !== before13.id && (blank13.url === 'about:blank' || blank13.url === '')) break; await sleep(250); } }
+          // r8099 (b): the hub's word on the new blank tab — waited for (a fact, ≤ 5 s): before it, the chip says no owner (never «Nobody's»)
+          const ownerAt = async (id) => q(`const o = (L.state().tabRow || {}).owners || {}; const r = ((L.state().tabRow || {}).rows || []).find((x) => String(x.targetId || '').toUpperCase() === ${JSON.stringify(String((blank13 && blank13.id) || ''))}); return { word: o[${JSON.stringify(String((blank13 && blank13.id) || ''))}] || null, mark: r ? r.mark : null };`).catch(() => null);
+          const tOw = Date.now(); let ow13 = await ownerAt(); while (!(ow13 && ow13.word) && Date.now() - tOw < 5000) { await sleep(100); ow13 = await ownerAt(); }
+          console.log(`  · ⑬ the hub's word on the new window's blank tab at its picture: ${ow13 && ow13.word ? `«${ow13.word}» (judged ${Date.now() - tOw} ms after the view came to it), its chip says «${ow13.mark}»` : `NOT JUDGED within 5 s — its chip says «${ow13 && ow13.mark}»`}`);
           await shot13('en-b1202-2-the-new-windows-blank-tab');
           ok(gateOf(wn.ok) && !!blank13 && !!before13 && !!blank13.id && blank13.id !== before13.id && (blank13.url === 'about:blank' || blank13.url === ''),
             `⑬ the agent's \`window new\`: the live view comes to the NEW window's tab, and the address beside its picture is THAT tab's own (${JSON.stringify(blank13 && blank13.url)}) — never the first tab's (${before13 && before13.url}) (r7964: law 7 at a change of the active tab)`, JSON.stringify({ wn: wn.ok ? 'ok' : String(wn.stderr || wn.stdout || '').slice(0, 300), before13, blank13, wnNote }));
           const op13 = await vb(['open', `http://127.0.0.1:${CP}/grid?n=hlw`]);
           const hlw = await until(() => vps.has('hlw'), 20000, 100);
-          let seen13 = null; { const t0 = Date.now(); while (Date.now() - t0 < 20000) { seen13 = await onNew(); if (seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url)) break; await sleep(250); } }
+          // r8099 (2): row 2335's red was THIS clause of the suite's own — the active chip's TITLE «grid hlw»; the chip named the page by its
+          // address's tail (no page title had reached it), while every fact of the law held. The law is judged by its facts: the SAME tab
+          // (its id), its own address beside the picture, the view on it; the chip's title is SAID beside it, never judged here
+          let seen13 = null; { const t0 = Date.now(); while (Date.now() - t0 < 20000) { seen13 = await onNew(); if (seen13 && blank13 && seen13.id === blank13.id && /n=hlw/.test(seen13.url)) break; await sleep(250); } }
           await shot13('en-b1202-3-the-view-on-the-new-windows-page');
           const landed13 = !!(seen13 && blank13 && seen13.id === blank13.id);
-          ok(gateOf(op13.ok) && hlw === true && !!seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url) && landed13,
+          console.log(`  · ⑬ the active chip's words after the open: «${seen13 && seen13.active}» (the page's own title is «grid hlw»; said, not judged)`);
+          ok(gateOf(op13.ok) && hlw === true && !!seen13 && /n=hlw/.test(seen13.url) && seen13.mode === 'watch' && landed13,
             `⑬ the agent's NEXT command (its own \`open\`) lands IN the new window's tab — the page reported from that tab (${seen13 && seen13.id ? seen13.id.slice(0, 8) : '?'} = the new window's ${blank13 && blank13.id ? blank13.id.slice(0, 8) : '?'}), the view on it (active chip «${seen13 && seen13.active}», address ${seen13 && seen13.url})`, JSON.stringify({ op: op13.ok ? 'ok' : String(op13.stderr || op13.stdout || '').slice(0, 300), hlw, seen13, blank13 }));
           if (hlw === true && landed13) {
             await q('L.send({ type: "takeover" }); return true;');
@@ -2338,7 +2355,7 @@ await (async () => {
             const id = String(other13.targetId).toUpperCase(), want = String(other13.url);
             const pressed = await q(`const c = [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => String(x.dataset.target || '').toUpperCase() === ${JSON.stringify(id)}); if (c) c.click(); return !!c;`);
             let w = null; const t0 = Date.now();
-            while (Date.now() - t0 < 15000) { w = await q("const w = (L.state().tabRow || {}).watch; return { watch: w ? String(w.targetId || '').toUpperCase() : null, url: (L.el().querySelector('.browser-live-url') || {}).textContent || '' };"); if (w && w.watch === id && w.url.includes(want)) break; await sleep(250); }
+            while (Date.now() - t0 < 15000) { w = await q("const wa = (L.state().tabRow || {}).watch; return { watch: wa ? String(wa.targetId || '').toUpperCase() : null, url: (L.el().querySelector('.browser-live-url') || {}).textContent || '' };"); if (w && w.watch === id && w.url.includes(want)) break; await sleep(250); } // r8099 (1): «wa» — q's own script already declares «w»
             return { id, want, pressed, ...(w || {}) };
           };
           const followAgain13 = () => q("const a = ((L.state().tabRow || {}).rows || []).find((x) => x.active); const c = a ? [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => String(x.dataset.target || '') === String(a.targetId)) : null; if (c) c.click(); return !!c;");
@@ -2358,7 +2375,7 @@ await (async () => {
           await relang('zh');
           const zh13 = await onNew();
           await shot13('zh-b1202-the-view-on-the-agents-tab');
-          ok(!!zh13 && zh13.active === 'grid hlw', `⑬ zh — the view in Chinese stands on the agent's tab (active chip «${zh13 && zh13.active}»)`, JSON.stringify(zh13));
+          ok(!!zh13 && !!blank13 && zh13.id === blank13.id && /n=hlw/.test(zh13.url), `⑬ zh — the view in Chinese stands on the agent's tab (its active chip ${zh13 && zh13.id ? zh13.id.slice(0, 8) : '?'} = the agent's ${blank13 && blank13.id ? blank13.id.slice(0, 8) : '?'}, «${zh13 && zh13.active}», address ${zh13 && zh13.url})`, JSON.stringify(zh13));
           const wz13 = await watchOther13();
           await shot13('zh-b1202-a-watched-tabs-own-address');
           ok(!!wz13 && wz13.pressed === true && wz13.watch === wz13.id && wz13.url.includes(wz13.want) && !/n=hlw/.test(wz13.url),

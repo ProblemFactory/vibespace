@@ -306,6 +306,7 @@ function tabRowModel({ tabs = [], owners = {}, viewer = {}, driving = false, med
   const human = !!(viewer && viewer.human);
   const ow = isObj(owners) ? owners : {};
   const wordOf = (x) => { const w = str(ow[idKey(x.targetId)] || ow[str(x.targetId)]); return OWNER_WORDS.includes(w) ? w : 'orphan'; };
+  const judgedOf = (x) => OWNER_WORDS.includes(str(ow[idKey(x.targetId)] || ow[str(x.targetId)])); // row B-1202 (r8099 (b)): the hub's word is in
   const tt = isObj(titles) ? titles : {}, nm = isObj(names) ? names : {};
   // B-e674 unit 1: the hub's verdict on the front of this view's window — a FOREIGN front tab is always drawn (even a blank
   // nobody holds), marked, and its tip says whose it is
@@ -332,7 +333,9 @@ function tabRowModel({ tabs = [], owners = {}, viewer = {}, driving = false, med
     const mw = madeText(isObj(made) ? made[idKey(x.targetId)] : null, owner, tIn); // B-e674 unit 2: the birth stamp, named
     return {
       targetId: idKey(x.targetId), tabId: str(x.tabId), title: twin.has(plain[i]) ? chipTitleTail(x.title, x.url) : plain[i], tip: full === url ? full : `${full} — ${url}`, url, host: hostOf(x.url), active: !!x.active, owner,
-      mark: ownerMarkText(owner, { human, name: nameOfHolder(nm[idKey(x.targetId)]) }, tIn) + (mw.mark ? ' · ' + mw.mark : ''), markTip: (mw.tip ? mw.tip + '\n' : '') + ownerTipText(owner, { human, name: nameOfHolder(nm[idKey(x.targetId)]) }, tIn),
+      // row B-1202 (主开发 r8099 (b)): a tab the hub has NOT JUDGED yet says no owner (absent is lawful), never «Nobody's» — a new
+      // window's blank tab read «Nobody's» between its tabs record and the owners' judgement while the CLI said it is the session's tab
+      mark: (judgedOf(x) ? ownerMarkText(owner, { human, name: nameOfHolder(nm[idKey(x.targetId)]) }, tIn) + (mw.mark ? ' · ' + mw.mark : '') : (mw.mark || '')), markTip: (mw.tip ? mw.tip + (judgedOf(x) ? '\n' : '') : '') + (judgedOf(x) ? ownerTipText(owner, { human, name: nameOfHolder(nm[idKey(x.targetId)]) }, tIn) : ''),
       // accept-fixes F4: the tab the agent is WORKING ON says so on its chip (never only a border) — apart from the one
       // this view watches (the dashed chip)
       here: owner === 'agent' && !!x.active, hereText: owner === 'agent' && x.active ? t('The agent is here') : '',

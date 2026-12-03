@@ -664,7 +664,7 @@ try {
         fs.rmSync(path.join(AB, 'window-new-loads'), { force: true });
         ok(rbL.code === 0 && !rbL.err.includes('[window_new_blank]'), 'row B-1202 (r7964): `window new` whose read-back shows the address LOADED — nothing is added to the reply (judged by the read-back, never assumed of the driver)', { code: rbL.code, err: rbL.err.slice(0, 300) });
         // ITS RED: the release's JSON road (the answer's targetId, else nothing) — `window new`'s tab is never reported: nothing recorded, nothing bound
-        const JSON_ROAD = "  if (wantsJson) { const tid = lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)); if (tid) return Promise.resolve({ targetId: tid, via: 'json' }); }\n";
+        const JSON_ROAD = "  if (wantsJson) { const hit = lastJson(outText, (j) => (j && j.data && idOf(j.data.targetId) ? { targetId: idOf(j.data.targetId), url: typeof j.data.url === 'string' ? j.data.url : null } : null)); if (hit) return Promise.resolve({ ...hit, via: 'json' }); }\n"; // r7964: the read-back carries the tab's address too
         const binW = MUT.write('data/bin/vibespace-browser', editAnchor(editAnchor(cliSrcU, "const tabFenced = r.kind === 'attachment' && !r.mediated;", 'const tabFenced = false;', 'data/bin/vibespace-browser'), JSON_ROAD, "  if (wantsJson) return Promise.resolve(lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)) ? { targetId: lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)), via: 'json' } : null);\n", 'data/bin/vibespace-browser'), 'b1202-json-no-readback', { esm: false });
         const o1W = fake.opens().length, a1W = agentTabSeen.length; const s2 = spyW();
         rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win2', '--json'], { bin: binW });
