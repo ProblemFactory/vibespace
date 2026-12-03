@@ -2743,7 +2743,7 @@ app.get('/api/agent/channels/watches', (req, res) => {
 const rawApi = () => { const c = channelsEngine(); return c && c.rawApi ? c.rawApi : null; };
 // lane inline-receipts-compose-api: the API proposals' cards (src/server/channel-api-cards.js) — `collect` = the CLI waiting on one
 const apiCardsOf = () => { const c = channelsEngine(); return c && c.apiCards && typeof c.apiCards.collect === 'function' ? c.apiCards : null; };
-const API_STATUS = Object.freeze({ api_unread: 503, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
+const API_STATUS = Object.freeze({ api_unread: 503, api_stream_head: 400, api_stream_empty: 502, api_stream_stopped: 409, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
 const apiAnswer = (res, r) => {
   const { touch, ...out } = r || {};
   if (out.ok) return res.json(out);
@@ -2762,7 +2762,11 @@ app.post('/api/agent/channels/api', async (req, res) => {
   if (typeof b.bodyBase64 === 'string') body = Buffer.from(b.bodyBase64, 'base64');
   else if (typeof b.body === 'string') body = b.body;
   let r;
-  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true }); }   // B-3774 (b): `stream` — a read kept as a file
+  // B-3774 (b) / r8348: a streamed read carries the hub's own session key (the orphans' judge) and STOPS when this call's connection closes
+  // before its answer (the agent's turn interrupted): nothing is kept for a caller who is gone
+  const stop = b.stream === true ? new AbortController() : null;
+  if (stop) res.on('close', () => { if (!res.writableFinished) stop.abort(); });
+  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true, ...(stop ? { sess: id, signal: stop.signal } : {}) }); }   // B-3774 (b): `stream` — a read kept as a file
   catch (e) { return chanFail(res, e); }
   if (r && r.touch) touchChannel(id, [r.touch]);
   // lane inline-receipts-compose-api: `collect` (`api … --wait`) on a call that filed a proposal = the CLI waits on it now —
@@ -2785,7 +2789,7 @@ app.get('/api/agent/channels/api/file', async (req, res) => {
   if (!cred || !kid) return res.status(400).json({ error: 'cred and id are required (the streamed call\'s answer names both)', code: 'bad-request' });
   let kf, fh = null;
   try {
-    kf = await api.keptFileOf(channelPrincipal(s, id), cred, kid);
+    kf = await api.keptFileOf(channelPrincipal(s, id), cred, kid, { sess: id });   // r8348: its principal id, or the hub's own session key it was kept under
     if (!kf || !kf.ok) return res.status(kf && kf.code === 'api_file_removed_with_account' ? 410 : kf && kf.code === 'api_file_gone' ? 410 : API_STATUS[kf && kf.code] || 404).json({ ...(kf || {}), error: (kf && kf.error) || 'not found', code: (kf && kf.code) || 'not-found' });
     try { fh = await require('fs').promises.open(kf.file, 'r'); } catch { return res.status(410).json({ ok: false, code: 'api_file_gone', error: `«${kf.name}» left this hub while it was served` }); }
     const size = (await fh.stat()).size;

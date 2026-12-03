@@ -31,7 +31,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, knownConversations = null, streamIdleMs = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, knownConversations = null, streamIdleMs = null, streamHeadMs = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -262,8 +262,13 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
   async function run(ctx, cred, c, req, kept = null, stream = null) {
     const t0 = now();
     const ac = stream ? new AbortController() : null;   // B-3774 (b): the streamed read's own signal — its head within the call's 30 s
-    const headT = ac ? setTimeout(() => ac.abort(Object.assign(new Error('timed out after 30 s'), { name: 'TimeoutError' })), F.TIMEOUT_MS) : null;
+    // r8348 (b): NO CALL WITHOUT A DEADLINE — the head's bound stands over every road of a streamed ask but the kept body (which has its
+    // own idle bound): the redirects, the token, and a vendor's ERROR answer read below; cleared in the finally
+    const headT = ac ? setTimeout(() => ac.abort(Object.assign(new Error(`timed out after ${Math.round(HEAD_MS / 1000)} s`), { name: 'TimeoutError' })), HEAD_MS) : null;
     if (headT && headT.unref) headT.unref();
+    // r8348 (a): A STOP STOPS IT — the asking call's own connection closed (the agent's turn interrupted): the stream ends, nothing kept
+    if (ac && stream.signal) { if (stream.signal.aborted) ac.abort(); else stream.signal.addEventListener('abort', () => { try { ac.abort(Object.assign(new Error('the asking call ended'), { code: 'api_stream_stopped' })); } catch { } }, { once: true }); }
+    try {
     let token;
     try { token = await c.bearer(); } catch (e) { return { ok: false, code: 'api_cred_expired', error: `the credential cannot be used now (${String((e && e.message) || e).slice(0, 200)}) — the user re-authorizes it in Channels` }; }
     if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();   // the revoke may have landed while the token was read
@@ -282,10 +287,11 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
         hops++; seen.push(F.addressOf(j.req)); cur = j.req;
       }
     } catch (e) { return { ok: false, code: (e && e.code && /^api_/.test(e.code)) ? e.code : 'api_vendor_unreachable', error: `the vendor could not be reached (${String((e && e.name === 'TimeoutError' ? 'timed out after 30 s' : e && e.message) || e).slice(0, 200)})` }; }
-    if (headT) clearTimeout(headT);
     if (res.status === 429) c.rateLimited(Number(res.headers.get('retry-after')) || 30);
-    if (stream && res.status >= 200 && res.status < 300) return streamOut(ctx, cred, c, cur, res, stream, token, t0, ac);   // B-3774 (b): a 2xx body is KEPT, never read into the answer
-    const b = await readBounded(res);
+    if (stream && res.status >= 200 && res.status < 300) { if (headT) clearTimeout(headT); return streamOut(ctx, cred, c, cur, res, stream, token, t0, ac); }   // B-3774 (b): a 2xx body is KEPT, never read into the answer (its own idle bound from here)
+    let b;
+    try { b = await readBounded(res); }
+    catch (e) { return { ok: false, code: 'api_vendor_unreachable', status: res.status, error: `the vendor's answer stopped coming (${String((e && e.name === 'TimeoutError' ? e.message : e && e.message) || e).slice(0, 200)})` }; }   // r8348 (b): an answer that stops is ended by its deadline and said
     if (tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
     // the bearer itself never rides an answer — a vendor echo of the request is cut out of ANY body, binary too (verify r1 M5)
     const hdrs = F.responseHeaders(res.headers);
@@ -294,11 +300,14 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     // (the bearer never rides an answer — not even inside a vendor's echo of it in scope=)
     const scopeSays = res.status === 403 ? scopeRefusalOf(c, cur, String(res.headers.get('www-authenticate') || '').split(token).join(REDACTED)) : null;
     return { ok: true, status: res.status, headers: beltValue(hdrs), ...beltBody(scrubToken(b.body, token), res.headers.get('content-type')), bytes: b.bytes, truncated: b.truncated, ms: now() - t0, ...(scopeSays ? { scopeSays } : {}) };
+    } finally { if (headT) clearTimeout(headT); }   // r8348 (b): the head's timer never outlives its call
   }
   // ── B-3774 (b), lane lg-providers (主开发 r7855 / r8076): THE STREAMED READ's body — piped into the files door (never whole in
   //    memory, never text toward the model); ONE call: cut, broken, refused or revoked keeps nothing and is never asked again by itself
   const KEPT_INDEX_MAX = 5000;
   const IDLE_MS = Number(streamIdleMs) > 0 ? Number(streamIdleMs) : F.STREAM_IDLE_MS;   // a constructor value (a suite's short bound), never an env knob
+  const HEAD_MS = Number(streamHeadMs) > 0 ? Number(streamHeadMs) : F.TIMEOUT_MS;   // the streamed ask's head deadline (30 s; a suite's short bound)
+  const STOP = Symbol('stop');
   const IDLE = Symbol('idle');
   async function streamOut(ctx, cred, c, cur, res, stream, token, t0, ac) {
     const hdrs = F.responseHeaders(res.headers);
@@ -308,22 +317,49 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     if (stated != null && stated > stream.bound) { cancel(); return { ...F.streamTooLarge(stream.bound, { stated }), status: res.status }; }   // the vendor's own length past the bound: not one byte read
     const named = F.keptNameOf(cur, res.headers);
     const name = beltValue(named.name), mime = beltValue(named.mime);   // the vendor's words (its file name, its type): belted once, here — the index, the answer and every sentence carry the belted form
-    let revoked = false;
+    let revoked = false, stopped = false, overlong = false;
+    // r8348 (c): A BODY LONGER THAN IT DECLARED is cut and nothing kept — where the vendor's length is the body's own (no content-encoding:
+    // a decoded gzip body is honestly longer than its stated, compressed length; the person's size bounds it there)
+    const enc = String(res.headers.get('content-encoding') || '').trim();
+    const statedBinds = stated != null && (!enc || /^identity$/i.test(enc));
     // the body, chunk by chunk: a chunk that does not come within its IDLE bound breaks it (a deadline, never a retry); a revoke while
-    // it comes ends it (nothing kept)
+    // it comes ends it; the asking call's own end stops it (r8348 (a)); nothing is kept on any of these roads
+    const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
+    const stopP = stream.signal ? new Promise((z) => { if (stream.signal.aborted) z(STOP); else stream.signal.addEventListener('abort', () => z(STOP), { once: true }); }) : null;
+    const next = async () => {
+      let it = null;
+      const idle = new Promise((z) => { it = setTimeout(() => z(IDLE), IDLE_MS); });   // a live call's deadline holds its process (never unref'd)
+      let r;
+      try { r = await Promise.race([rd.read(), idle, ...(stopP ? [stopP] : [])]); } catch (e) { if (stream.signal && stream.signal.aborted) r = STOP; else throw e; } finally { clearTimeout(it); }
+      if (r === IDLE) throw Object.assign(new Error(`the vendor sent nothing for ${Math.round(IDLE_MS / 1000)} s`), { code: 'api_stream_idle' });
+      if (r === STOP) { stopped = true; throw Object.assign(new Error('the asking call ended before the file came'), { code: 'api_stream_stopped' }); }
+      return r;
+    };
+    // r8348 (d): AN EMPTY BODY KEEPS NO FILE — its first chunk is read before anything lands
+    let first = null;
+    if (rd) {
+      try { first = await next(); } catch (e) {
+        cancel();
+        if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
+        return { ok: false, code: 'api_stream_broken', status: res.status, error: `the file broke off while it came (${String((e && e.message) || e).slice(0, 200)}) — nothing was kept, and it is not asked again by itself` };
+      }
+      if (first.done || !(first.value && first.value.length)) { cancel(); return { ok: false, code: 'api_stream_empty', status: res.status, error: 'the vendor answered with no body — nothing was kept' }; }
+    }
+    let got = 0;
+    const take = (v) => {
+      if (tierNow(ctx, cred).tier === 'none') { revoked = true; throw Object.assign(new Error('the access was taken back while the file came'), { code: 'api_not_granted' }); }
+      got += v.length;
+      if (statedBinds && got > stated) { overlong = true; throw Object.assign(new Error(`the vendor sent more than the ${stated} bytes it declared`), { code: 'api_stream_overlong' }); }
+      return Buffer.from(v);
+    };
     async function* body() {
-      if (!res.body || typeof res.body.getReader !== 'function') { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield ab; return; }
-      const rd = res.body.getReader();
+      if (!rd) { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield take(ab); return; }
       try {
+        yield take(first.value);
         for (;;) {
-          let it = null;
-          const idle = new Promise((z) => { it = setTimeout(() => z(IDLE), IDLE_MS); });   // a live call's deadline holds its process (never unref'd)
-          const r = await Promise.race([rd.read(), idle]);
-          clearTimeout(it);
-          if (r === IDLE) throw Object.assign(new Error(`the vendor sent nothing for ${Math.round(IDLE_MS / 1000)} s`), { code: 'api_stream_idle' });
+          const r = await next();
           if (r.done) return;
-          if (tierNow(ctx, cred).tier === 'none') { revoked = true; throw Object.assign(new Error('the access was taken back while the file came'), { code: 'api_not_granted' }); }
-          if (r.value && r.value.length) yield Buffer.from(r.value);
+          if (r.value && r.value.length) yield take(r.value);
         }
       } finally { try { await rd.cancel(); } catch { } try { ac.abort(); } catch { } }
     }
@@ -333,6 +369,7 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     catch (e) { k = { ok: false, code: 'api_stream_broken', error: String((e && e.message) || e).slice(0, 200) }; }
     if (!k || !k.ok) cancel();   // a keep that never read the body (refused while held) leaves no socket reading
     if (revoked || tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
+    if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
     if (!k || !k.ok) {
       const code = (k && k.code) || 'api_stream_broken';
       if (code === 'api_stream_too_large') return { ...F.streamTooLarge(stream.bound, { received: k.received }), status: res.status };
@@ -340,7 +377,7 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
       if (code === 'api_stream_gone') return { ok: false, code, status: res.status, error: 'the account was removed while the file came — nothing was kept' };
       return { ok: false, code: 'api_stream_broken', status: res.status, error: `the file broke off while it came (${String((k && k.error) || 'it did not land').slice(0, 200)}) — nothing was kept, and it is not asked again by itself` };
     }
-    state.kept[stream.id] = { cred, conv: ctx.id, name, mime, bytes: k.bytes, at };
+    state.kept[stream.id] = { cred, conv: ctx.id, ...(stream.sess ? { sess: stream.sess } : {}), name, mime, bytes: k.bytes, at };   // r8348 must 1: the hub's OWN session key kept with the file — the orphans are judged by it
     const ids = Object.keys(state.kept);
     if (ids.length > KEPT_INDEX_MAX) for (const id of ids.sort((a, b) => (state.kept[a].at || 0) - (state.kept[b].at || 0)).slice(0, ids.length - KEPT_INDEX_MAX)) delete state.kept[id];
     save();
@@ -350,11 +387,11 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
    *  after the last; another conversation's id, an unknown one: the uniform not-found; one whose account was removed: SAID by name
    *  (主开发 r8076 (1)) — never «not found», never an empty read. */
   const accountGone = (cred) => { const e = eng(); try { return e && typeof e.apiAccountKnown === 'function' ? !e.apiAccountKnown(String(cred)) : !allCreds().some((x) => x.id === String(cred)); } catch { return false; } };   // a record that cannot be read now is never «removed»
-  async function keptFileOf(ctx, cred, id) {
+  async function keptFileOf(ctx, cred, id, { sess = null } = {}) {
     if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
     if (hold.held()) return heldRefusal();   // the door's own record unread: said by name (api_unread), never «not found»
     const e0 = state.kept[String(id || '')];
-    if (!e0 || e0.conv !== ctx.id || e0.cred !== String(cred)) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };
+    if (!e0 || e0.cred !== String(cred) || !(e0.conv === ctx.id || (sess && e0.sess === String(sess)))) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };   // its principal id, or the hub's own session key it was kept under (r8348)
     if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };
     let f = null;
     try { f = await eng().apiFileOf({ cred: e0.cred, conv: e0.conv, id: String(id), at: e0.at, name: e0.name, mime: e0.mime }); } catch { f = null; }
@@ -373,7 +410,7 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     let known;
     try { known = await knownConversations(); } catch { return none('records-unreadable'); }
     if (!(known instanceof Set)) return none('records-unreadable');
-    const ids = Object.keys(state.kept).filter((id) => { const e = state.kept[id]; return e && !known.has(e.conv) && !accountGone(e.cred); });
+    const ids = Object.keys(state.kept).filter((id) => { const e = state.kept[id]; return e && e.sess && !known.has(e.sess) && !accountGone(e.cred); });   // r8348 must 1: LIKE WITH LIKE — the hub's own session key against the hub's own sessions (live + records); an entry kept with no key is never listed
     const convs = new Set(ids.map((id) => state.kept[id].conv));
     return { conversations: convs.size, files: ids.length, bytes: ids.reduce((n, id) => n + (Number(state.kept[id].bytes) || 0), 0), ids };
   }
@@ -582,7 +619,7 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     let streamBound = null;
     if (streamAsk) {
       try { streamBound = Number(eng() && typeof eng().apiStreamBound === 'function' ? eng().apiStreamBound() : 0); } catch { streamBound = 0; }
-      const sr = (c.source === 'mount' ? { ok: false, code: 'api_stream_mount', error: 'a streamed read keeps its file under a connected Channels account, and a storage mount\'s lent sign-in belongs to no such account — nothing was sent; ask it without --stream (its answer then comes in the reply)' } : null) || F.streamRefusal(cls, streamBound) || (vd.ok && vd.action === 'propose' ? { ok: false, code: 'api_stream_needs_approval', error: 'this read waits for the user\'s approval, and a streamed read is never filed as a proposal — nothing was sent; ask it without --stream (its answer then comes in the reply)' } : null);
+      const sr = (req.method === 'HEAD' ? { ok: false, code: 'api_stream_head', error: 'a HEAD answer has no body to keep as a file — nothing was sent; ask it without --stream' } : null) || (c.source === 'mount' ? { ok: false, code: 'api_stream_mount', error: 'a streamed read keeps its file under a connected Channels account, and a storage mount\'s lent sign-in belongs to no such account — nothing was sent; ask it without --stream (its answer then comes in the reply)' } : null) || F.streamRefusal(cls, streamBound) || (vd.ok && vd.action === 'propose' ? { ok: false, code: 'api_stream_needs_approval', error: 'this read waits for the user\'s approval, and a streamed read is never filed as a proposal — nothing was sent; ask it without --stream (its answer then comes in the reply)' } : null);
       if (sr) { line(req, { verdict: 'refused', code: sr.code }); return { ...sr, touch }; }
     }
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, touch }; }
@@ -627,7 +664,8 @@ function create({ dataDir, engine, knownConversations = null, streamIdleMs = nul
     const g = c.gate();
     if (g) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ...g, code: 'api_budget', touch }; }
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
-    const r = await run(ctx, cred, c, req, null, streamAsk ? { bound: streamBound, id: newId() } : null);
+    // r8348: the stream carries the hub's own session key (the orphans' judge) and the asking call's stop
+    const r = await run(ctx, cred, c, req, null, streamAsk ? { bound: streamBound, id: newId(), sess: typeof input.sess === 'string' && input.sess ? input.sess.slice(0, 200) : null, signal: input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null } : null);
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
     if (underHour && sentOf(r)) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted; r5982 (e): an ended window's count leaves
     line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so

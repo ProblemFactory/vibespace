@@ -20,9 +20,9 @@ export const PLANT = Object.freeze({
     Object.freeze({ conv: 'C0PLAN0001', msg: '1764720060.000200', att: 'F0PLAN0002', name: 'budget.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 2 * MB }),
   ]),
   agents: Object.freeze([
-    Object.freeze({ agent: 'plant-agent-0001', path: '/api/files.info', name: 'q3-report.pdf', mime: 'application/pdf', bytes: 2 * MB }),
-    Object.freeze({ agent: 'plant-agent-0001', path: '/api/files.info', name: 'roadmap.csv', mime: 'text/csv', bytes: 3 * MB }),
-    Object.freeze({ agent: 'plant-agent-0002', path: '/api/files.info', name: 'notes.txt', mime: 'text/plain', bytes: 1 * MB }),
+    Object.freeze({ agent: 'plant-agent-0001', sess: 'sess-9001-1764720000000', path: '/api/files.info', name: 'q3-report.pdf', mime: 'application/pdf', bytes: 2 * MB }),
+    Object.freeze({ agent: 'plant-agent-0001', sess: 'sess-9001-1764720000000', path: '/api/files.info', name: 'roadmap.csv', mime: 'text/csv', bytes: 3 * MB }),
+    Object.freeze({ agent: 'plant-agent-0002', sess: 'sess-9002-1764720000000', path: '/api/files.info', name: 'notes.txt', mime: 'text/plain', bytes: 1 * MB }),
   ]),
 });
 export const EXPECT = Object.freeze({
@@ -69,7 +69,7 @@ export async function plantAgentsFiles({ tree, dataDir, cred, kind, writer, eng 
       const kept = [];
       for (const f of plant.agents) {
         next = () => new Response(stream(f.bytes), { status: 200, headers: { 'content-type': f.mime, 'content-disposition': `attachment; filename="${f.name}"` } });
-        const r = await door.call(who(f.agent), { cred: String(cred), method: 'GET', path: f.path, query: [['file', 'F0PLANT']], stream: true });
+        const r = await door.call(who(f.agent), { cred: String(cred), method: 'GET', path: f.path, query: [['file', 'F0PLANT']], stream: true, sess: f.sess });   // as the route asks: the hub's own session key (none of these lives on the booted hub)
         if (!r || !r.ok || !r.kept) throw new Error(`the plant's streamed read of «${f.name}» did not keep it: ${r && r.code} ${r && r.error}`);
         kept.push(r.kept);
       }
