@@ -123,10 +123,10 @@ const answer = () => evalJs(`(() => { const d = [...document.querySelectorAll('.
 const toast = (starts, { timeout = 30000 } = {}) => until(`(() => { const t = [...document.querySelectorAll('#global-toasts .global-toast')].map((x) => ({ body: ((x.querySelector('.global-toast-body') || x).textContent || '').trim(), error: x.classList.contains('global-toast-error') })).find((x) => ${J(starts)}.some((s) => x.body.startsWith(s))); return t || null; })()`, { timeout });
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const WORDS = {
-  en: { title: 'Overwrite?', yes: 'Overwrite', merge: 'files with the same name are replaced; every other file in it stays', done: ['Pasted ', 'Cancelled'], pasted: 'Pasted 1 items', failed: 'Pasted 0, failed 1 — ',
+  en: { title: 'Overwrite?', yes: 'Overwrite', merge: 'files with the same name are replaced; every other file in it stays', done: ['Pasted ', 'Cancelled'], pasted: 'Pasted 1 item', failed: 'Pasted 0, failed 1 — ',
     kindFile: 'site is a file, not a folder — nothing was replaced', kindFolder: 'photos is a folder, not a file — nothing was replaced',
     denied: (dest) => new RegExp(`^Pasted 0, failed 1 — landed ([01]) of 2 in ${esc(dest)}: b\\.jpg: permission denied$`), copying: 'Copying big…', head: 'Copying', rowCancelled: 'Cancelled', late: 'mid had already finished — there was nothing to cancel',
-    copyingOne: 'Copying one.bin…', uncarried: 'Pasted 1 items — the Cancel came while one.bin was being written in one piece and could not stop it — it has landed', finishedSaid: 'had already finished',
+    copyingOne: 'Copying one.bin…', uncarried: 'Pasted 1 item — the Cancel came while one.bin was being written in one piece and could not stop it — it has landed', finishedSaid: 'had already finished',
     cancel: (dest) => new RegExp(`^Cancelled: landed (\\d+) of (\\d+) in ${esc(dest)} — stopped at (f\\d{5}\\.txt)$`) },
   zh: { title: '要覆盖吗？', yes: '覆盖', merge: '同名文件被替换，文件夹里的其他文件保持不变', done: ['已粘贴', '已取消'], pasted: '已粘贴 1 个项目', failed: '已粘贴 0 个，失败 1 个 — ',
     kindFile: 'site 是文件，不是文件夹——什么都没有替换', kindFolder: 'photos 是文件夹，不是文件——什么都没有替换',

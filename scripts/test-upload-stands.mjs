@@ -412,7 +412,7 @@ console.log('㉑ the paste run for real (r7421)');
     if (!m || !u) return null;
     const posted = [], toasts = [], asked = []; let moved = 0, refreshes = 0, n = 0;
     const fetch = async (url, o) => { const body = JSON.parse(o.body); posted.push(body.dest); const a = answers[Math.min(n++, answers.length - 1)] || { status: 200, json: {} }; return { ok: a.status === 200, status: a.status, json: async () => a.json || {} }; };
-    const ctx = vm.createContext({ fetch, t: tw, showToast: (msg) => toasts.push(msg), showConfirmDialog: async (o) => { asked.push(o.message); return confirm; }, standsWords: (ns) => `STANDS:${ns.join(',')}`, notPastedWords: (ns) => `NOT:${ns.join(',')}`, overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: (x) => String(x), clipboardMoved: () => { moved++; }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
+    const ctx = vm.createContext({ fetch, t: tw, showToast: (msg) => toasts.push(msg), showConfirmDialog: async (o) => { asked.push(o.message); return confirm; }, standsWords: (ns) => `STANDS:${ns.join(',')}`, notPastedWords: (ns) => `NOT:${ns.join(',')}`, fsErrorText: (d) => d.error, fsNoteText: (x) => String(x), clipboardMoved: () => { moved++; }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
     const paste = vm.runInContext('(async function ' + m.slice('async '.length) + ')', ctx), uniq = vm.runInContext('(function ' + u + ')', ctx);
     const ex = { app: { _fileClipboard: clipNow }, items, currentPath, _here: () => at, _trackTransferOp: async () => ({ ok: true }), refresh: () => { refreshes++; }, _uniqueName: uniq };
     await paste.call(ex, at, clip);
@@ -424,7 +424,7 @@ console.log('㉑ the paste run for real (r7421)');
   // the Copy is made DURING the send: the stand-in's clipboard is replaced while the fetch waits
   const runA = async (text) => { const m0 = objMethod(text, 'async _paste(at = null, clipAt = null)'); if (!m0) return null;
     const done = new WeakSet(); let ex = null;
-    const ctx = vm.createContext({ fetch: async () => { ex.app._fileClipboard = COPYA; return { ok: true, status: 200, json: async () => ({}) }; }, t: tw, showToast: () => { }, showConfirmDialog: async () => false, standsWords: (ns) => ns.join(), notPastedWords: (ns) => ns.join(), overwriteSays: () => 'merged', fsErrorText: (d) => d.error, fsNoteText: String, clipboardMoved: () => { }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
+    const ctx = vm.createContext({ fetch: async () => { ex.app._fileClipboard = COPYA; return { ok: true, status: 200, json: async () => ({}) }; }, t: tw, showToast: () => { }, showConfirmDialog: async () => false, standsWords: (ns) => ns.join(), notPastedWords: (ns) => ns.join(), fsErrorText: (d) => d.error, fsNoteText: String, clipboardMoved: () => { }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
     const paste = vm.runInContext('(async function ' + m0.slice('async '.length) + ')', ctx);
     ex = { app: { _fileClipboard: CUTA }, items: [], currentPath: '/w/b', _here: () => hereOf('/w/b'), _trackTransferOp: async () => ({ ok: true }), refresh: () => { }, _uniqueName: () => '' };
     await paste.call(ex, hereOf('/w/b'), CUTA);
