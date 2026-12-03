@@ -70,6 +70,9 @@ const pair = (x) => ({ at: x.at, key: x.key });
 function startPlace(start) { const s = num(start); return { v: PLACE_V, start: s, ceil: { at: s, key: HIGH }, phase: 'main', main: null, tail: null, msg: null }; }
 
 /** A kept place, or null when it is not one this pager wrote (the caller starts the pass again: nothing is lost by a start). */
+/** 主开发 r8656 (1): a byte cursor kept on the message boundary — { off, ino, dev, size }, all whole numbers; anything else is dropped (the
+ *  next page is read by time) */
+const offOk = (o) => !!o && typeof o === 'object' && [o.off, o.ino, o.dev, o.size].every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) && o.off < o.size;
 function placeRead(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== PLACE_V) return null;
   if (typeof raw.start !== 'number' || !Number.isFinite(raw.start) || !pairOk(raw.ceil)) return null;
@@ -79,7 +82,7 @@ function placeRead(raw) {
   const m = raw.msg;
   let msg;
   if (m === null || m === 'end') msg = m;
-  else if (m && typeof m === 'object' && typeof m.at === 'number' && Number.isFinite(m.at) && typeof m.id === 'string') msg = { at: m.at, id: m.id };
+  else if (m && typeof m === 'object' && typeof m.at === 'number' && Number.isFinite(m.at) && typeof m.id === 'string') msg = { at: m.at, id: m.id, ...(offOk(m.off) ? { off: { off: m.off.off, ino: m.off.ino, dev: m.off.dev, size: m.off.size } } : {}) };   // r8656 (1): the page's byte cursor rides along
   else return null;
   if (cur === null && msg !== null) return null;   // a cursor with no conversation
   return { v: PLACE_V, start: raw.start, ceil: pair(raw.ceil), phase: raw.phase, main: raw.main ? pair(raw.main) : null, tail: raw.tail, msg };
@@ -125,8 +128,14 @@ const sameCursor = (a, b) => !!a && !!b && a.start === b.start && a.phase === b.
  *  «changed» (ECHANGED): answered as a failure — the step says «not read», the place stands, and the conversation is asked again at the
  *  pass's next kick; never a page of a file that went. A settled answer still `stale` reads the same way. */
 function coldPageOf(store) {
-  return async (adapterId, convId, { before = null, beforeId = null, limit = PAGE } = {}) => {
+  return async (adapterId, convId, { before = null, beforeId = null, limit = PAGE, cursor = null } = {}) => {
     try {
+      // r8656 (1): THE DEEP PAGE — the store's keep page reads from the page's byte cursor while its log is the very one it was taken from
+      // (else by time from the end, as before); the answer carries the cursor of its own oldest line
+      if (typeof store.readKeepPageSettled === 'function') {
+        const k = await store.readKeepPageSettled(adapterId, convId, { before, beforeId, limit, cursor });
+        return k && !k.stale && Array.isArray(k.records) ? { records: k.records, cursor: k.cursor || null, road: k.road } : { failed: true, error: 'ECHANGED' };
+      }
       const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: true });
       return r && !r.stale && Array.isArray(r.records) ? { records: r.records } : { failed: true, error: 'ECHANGED' };
     } catch (e) { return { failed: true, error: (e && (e.code || e.message)) || String(e) }; }
@@ -297,7 +306,7 @@ function createHistoryPager({ index, pageOf, page = PAGE, scanSlice = SCAN_SLICE
       const to = sp.to === undefined || sp.to === null ? null : num(sp.to);
       const bAt = p.msg ? p.msg.at : from, beforeId = p.msg ? p.msg.id : (from === null ? null : HIGH);
       let pg;
-      try { pg = await pageOf(id, convId, { before: bAt, beforeId, limit: page }); } catch (e) { pg = { failed: true, error: (e && (e.code || e.message)) || String(e) }; }
+      try { pg = await pageOf(id, convId, { before: bAt, beforeId, limit: page, cursor: p.msg && p.msg.off ? p.msg.off : null }); } catch (e) { pg = { failed: true, error: (e && (e.code || e.message)) || String(e) }; }
       if (!pg || pg.failed || !Array.isArray(pg.records)) {
         // the form's follow (主开发 r8539 (1)): ONE unreadable log never stops the account's pass for ever — a conversation whose page
         // fails FAIL_PASS_BY times in a row is PASSED BY (its place to its end, nothing of it handed) and said `unread`; a failure
@@ -314,7 +323,7 @@ function createHistoryPager({ index, pageOf, page = PAGE, scanSlice = SCAN_SLICE
       stats.pages++;
       const recs = pg.records, oldest = recs[0];
       const handed = to === null ? recs : recs.filter((r) => num(r && r.at) >= to);
-      let msg = recs.length < page || !oldest || (to !== null && num(oldest.at) < to) ? 'end' : { at: num(oldest.at), id: String(oldest.vendorId == null ? '' : oldest.vendorId) };
+      let msg = recs.length < page || !oldest || (to !== null && num(oldest.at) < to) ? 'end' : { at: num(oldest.at), id: String(oldest.vendorId == null ? '' : oldest.vendorId), ...(offOk(pg.cursor) ? { off: { off: pg.cursor.off, ino: pg.cursor.ino, dev: pg.cursor.dev, size: pg.cursor.size } } : {}) };   // r8656 (1): the cursor of that oldest line
       if (msg !== 'end' && p.msg && msg.at === p.msg.at && msg.id === p.msg.id) msg = 'end';   // a reader that did not move: never asked again
       a.ref = lowerCeil({ ...p, msg }, a.ref.ceil);
       return { records: handed, convId, place: a.ref, done: false };

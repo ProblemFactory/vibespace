@@ -2180,6 +2180,84 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return again;
   }
 
+  /** 主开发 r8656 (1), THE DEEP PAGE: the keep pass's page by a BYTE CURSOR — the newest `limit` records ordering before
+   *  (before, beforeId), COLD, and the CURSOR of the page's oldest line ({ off, ino, dev, size }: its byte offset in the log as it
+   *  stood). Given the cursor of the page before, the walk STARTS AT ITS OFFSET: no newer line is read or parsed again, so a pass over
+   *  a conversation of N records parses about N lines, never the N² / 400 of the read by time from the end. It is trusted ONLY while
+   *  the log is the very one it was taken from: the same inode and device, the same size (nothing appended, nothing cut), a newline
+   *  right before the offset, and the line AT the offset the boundary record itself (its time and its id). Any other log — rewritten,
+   *  torn, grown since — is read BY TIME from its end, exactly as readTailAsync reads it (the same windows, the same stop rule): a page
+   *  is never read from a stale offset. → { records, cursor, road: 'cursor' | 'time', whole } (`stale` when a rename landed meanwhile) */
+  const KEEP_CURSOR_WINDOW = 256 * 1024;   // r8656 (1): the cursor road's window — a page of 200 records is far under it
+  async function readKeepPageAsync(adapterId, convId, { limit = 200, before = null, beforeId = null, cursor = null, windowBytes = TAIL_BYTES } = {}) {
+    const fp = logPath(adapterId, convId);
+    const want = Math.max(1, limit);
+    const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
+    let fh;
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], cursor: null, road: 'time', whole: true }; throw e; }
+    try {
+      const st = await fh.stat();
+      let end = st.size, road = 'time';
+      const c = cursor && typeof cursor === 'object' ? cursor : null;
+      if (c && before !== null && Number.isInteger(c.off) && c.off >= 0 && c.off < st.size && c.ino === st.ino && c.dev === st.dev && c.size === st.size) {
+        const from = c.off > 0 ? c.off - 1 : 0;
+        const head = Buffer.allocUnsafe(Math.min(64 * 1024 + 1, st.size - from));
+        await readExactly(fh, head, head.length, from);   // within the size it stood at: a shorter read is a log cut under the handle (R4)
+        const h = head, lead = c.off > 0 ? 1 : 0;
+        const nl = h.indexOf(0x0a, lead);
+        let r0 = null;
+        if ((lead === 0 || h[0] === 0x0a) && nl >= 0) { try { r0 = JSON.parse(h.toString('utf-8', lead, nl)); } catch { r0 = null; } }
+        if (r0 && Number(r0.at) === Number(before) && String(r0.vendorId == null ? '' : r0.vendorId) === String(beforeId == null ? '' : beforeId)) { end = c.off; road = 'cursor'; }
+      }
+      const hits = [];
+      let carry = Buffer.alloc(0);
+      // the cursor's road reads smaller windows and parses its lines from the NEWEST back, stopping at the page (on the log the cursor
+      // was taken from, the newest `want` lines before the boundary ARE the page); the road by time keeps readTailAsync's rule whole
+      const step = road === 'cursor' ? Math.min(win, KEEP_CURSOR_WINDOW) : win;
+      while (end > 0 && hits.length < want) {
+        const start = Math.max(0, end - step);
+        const buf = Buffer.allocUnsafe(end - start);
+        await readExactly(fh, buf, buf.length, start);
+        let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
+        let base = start;
+        if (start > 0) {
+          const nl = chunk.indexOf(0x0a);
+          if (nl < 0) { carry = chunk; end = start; continue; }   // a line longer than the window: carried whole
+          carry = chunk.subarray(0, nl); chunk = chunk.subarray(nl + 1); base = start + nl + 1;
+        } else carry = Buffer.alloc(0);
+        const lines = [];
+        for (let a = 0, i = chunk.indexOf(0x0a); ; i = chunk.indexOf(0x0a, a)) {
+          const b = i < 0 ? chunk.length : i;
+          if (b > a) lines.push([a, b]);
+          if (i < 0) break;
+          a = i + 1;
+        }
+        for (let k = lines.length - 1; k >= 0; k--) {
+          if (road === 'cursor' && hits.length >= want) break;
+          const [a, b] = lines[k];
+          let r = null; try { r = JSON.parse(chunk.toString('utf-8', a, b)); } catch { r = null; }
+          if (r && (before === null || ordersBefore(r, before, beforeId))) hits.push({ r, so: base + a });
+        }
+        end = start;
+      }
+      const stale = !(await sameFile(fh, fp));
+      if (stale) return { records: [], cursor: null, road, whole: false, stale: true };
+      hits.sort((x, y) => cmpRecord(x.r, y.r));
+      const tp = hits.slice(-want);
+      const oldest = tp[0];
+      return { records: coldRecords(tp.map((x) => x.r)), cursor: oldest ? { off: oldest.so, ino: st.ino, dev: st.dev, size: st.size } : null, road, whole: end <= 0 };
+    } finally { try { await fh.close(); } catch (e) { warn(`[channels] ${adapterId}/${convId}: the keep page's log could not be closed (${(e && e.code) || 'error'})`); } }   // a read handle: said, never under an empty catch
+  }
+  /** r8656 (1): the keep page from the file that stands — at most two reads (as readTailSettled); a log replaced under both throws
+   *  «changed» (ECHANGED), never a page of a file that went */
+  async function readKeepPageSettled(adapterId, convId, opts = {}) {
+    let r;
+    try { r = await readKeepPageAsync(adapterId, convId, opts); } catch (e) { if (!e || e.code !== 'ECHANGED') throw e; r = { stale: true }; }
+    if (!r.stale) return r;
+    const again = await readKeepPageAsync(adapterId, convId, { ...opts, cursor: null });
+    if (again.stale) throw logChanged();
+    return again;
+  }
   /** row B-5ab4 unit one follow (主开发 r6617 R3): THE KEPT COUNT of a log's newlines — counted ONCE (a pass off the loop), then moved
    *  by the bytes appended since (the store appends at the end: only the bytes past the size it was counted at are read). A log whose
    *  inode moved, that shrank, or whose last bytes before that size are not the ones counted (a rewrite, a trim, a prepend, a
@@ -4833,6 +4911,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     findRecord, rewriteRecords, lruFlush, trimAsync,
     rewriteRecordsAsync,   // row B-5ab4 unit 2b cure (主开发 r6814): the webhook clear off the loop
     readTailSettled,   // the chain's follow (主开发 r6836 (1)): a page read from the file that stands (the person's window)
+    readKeepPageAsync, readKeepPageSettled,   // 主开发 r8656 (1): the keep pass's page by a byte cursor (the deep page), cold
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
     logBytes,    // B-5ab4 step 3A U2: one account's message logs' size on disk, off the loop (the card's line)
     rewriteTake,   // r5834 (1): the one pace of the unasked synced rewrites (the engine's retention trim takes it)

@@ -38,6 +38,8 @@
 //      is read at a later step; every record still handed once. RED: the throw taken as an empty page (its records lost)
 //   ⑱ the form's follow (主开发 r8539 (1)): ONE UNREADABLE LOG — a conversation whose page fails three times in a row is PASSED BY
 //      («unread», its cause and count); the pass goes on and hands every other record once. RED: no pass-by (the pass stands for ever)
+//   ⑲ 主开发 r8656 (1): THE DEEP PAGE — the keep page by its byte cursor hands the read by time's records at about N parses (by time
+//      ≥ 10 × N); a rewritten, torn or grown log is read by time. RED: the cursor trusted without its checks (a stale offset)
 // Per-pid scratch (scripts/scratch.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -125,7 +127,7 @@ sec('① newest first by the kept lastAt, every stored record once, ONE page of 
   if (R1) { const b1 = { place: R1.startPlace(T + 60000) }; const r1 = await pass(mk1(R1), {}, b1, { mod: R1 }); ok(JSON.stringify(r1.order) !== JSON.stringify(ORDER1), 'RED CONTROL (the order by key alone): not newest first — the order leg above is red on it', r1.order.join(' ')); }
   const R2 = mutant('a cursor without its id', [['beforeId = p.msg ? p.msg.id : (from === null ? null : HIGH);', 'beforeId = p.msg ? null : (from === null ? null : HIGH);']]);
   if (R2) { const b2 = { place: R2.startPlace(T + 60000) }; const r2 = await pass(mk1(R2), {}, b2, { mod: R2 }); const lost = ALL1.filter((x) => !r2.got.includes(x)); ok(lost.length > 0, `RED CONTROL (a cursor without its id): the records of one time across a page's edge are lost (${lost.join(', ')}) — the completeness leg above is red on it`); }
-  const R3 = mutant('a page asked unbounded', [['{ before: bAt, beforeId, limit: page }', '{ before: bAt, beforeId, limit: Infinity }']]);
+  const R3 = mutant('a page asked unbounded', [['{ before: bAt, beforeId, limit: page, cursor:', '{ before: bAt, beforeId, limit: Infinity, cursor:']]);
   if (R3) { const io3 = { calls: [], answered: [] }, b3 = { place: R3.startPlace(T + 60000) }; await pass(mk1(R3, io3), {}, b3, { page: io3, mod: R3 }); ok(io3.answered.some((n) => n > 4), `RED CONTROL (a page asked unbounded): a step takes a whole log (${Math.max(...io3.answered)} records in one page) — the page leg above is red on it`); }
 }
 
@@ -153,7 +155,7 @@ sec('③ resumable: the place through JSON, a NEW pager — it goes on where it 
   const all = [...first.got, ...rest.got].sort();
   ok(!!io.calls[0] && io.calls[0].conv === 'c02' && !rest.got.includes('c01|a1'), 'the new pager reads c02 below its cursor first — c01 (the newest) is not read again', JSON.stringify(io.calls[0]));
   ok(JSON.stringify(all) === JSON.stringify(ALL1), `the two halves hand every stored record ONCE (${all.length} of ${ALL1.length})`, all.join(' '));
-  const R = mutant('a place read without its cursor', [['msg = { at: m.at, id: m.id };', 'msg = null;']]);
+  const R = mutant('a place read without its cursor', [['msg = { at: m.at, id: m.id, ...(offOk(m.off) ? { off: { off: m.off.off, ino: m.off.ino, dev: m.off.dev, size: m.off.size } } : {}) };', 'msg = null;']]);
   if (R) { const b = { place: kept }; const rr = await pass(mk1(R), {}, b, { mod: R, max: 40 });   /* bounded: without its cursor the copy reads c02's newest page again at every step */ const twice = [...first.got, ...rr.got].length - new Set([...first.got, ...rr.got]).size; ok(twice > 0, `RED CONTROL (a place read without its in-conversation cursor): c02's records read before the restart are handed again (${twice} twice) — the resume leg above is red on it`); }
 }
 
@@ -470,7 +472,7 @@ sec('⑯ r7830: the pass reads cold — a whole pass over 1 000 conversations le
   };
   const cr = await coldRun(HP, 'own');
   ok(cr.done && cr.pages === N16 && cr.hotSide === 0, `r7830: a WHOLE PASS through the product's reader (coldPageOf, the cold settled read) over ${cr.pages} conversations — the 500 hot conversations' next reads read ${cr.hotSide} bytes of their side files on the loop: the poll's hot places stand as the pass found them`, cr);
-  const RC = mutant('a pass read warm', [['      const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: true });', '      const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: false });']]);
+  const RC = mutant('a pass read warm', [["      if (typeof store.readKeepPageSettled === 'function') {", '      if (false) {'], ['      const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: true });', '      const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: false });']]);   // r8656: the keep page (cold) cut too
   if (RC) { const crR = await coldRun(RC, 'red'); ok(crR.done && crR.hotSide > 0, `RED CONTROL (the same reader without «cold»: the release's road through the patches): the hot places pushed out — their next reads read ${crR.hotSide} bytes on the loop — the leg above is red on it`, crR); }
 }
 
@@ -511,6 +513,59 @@ sec('⑱ the form\'s follow (主开发 r8539 (1)): ONE unreadable log — passed
     '…and the pass GOES ON to its end: every other conversation\'s records handed once, none of the unreadable one\'s', `${o.r.got.length} of ${ALL1.length - c03.length}`);
   const RE = mutant('no pass-by: a failed read keeps the place for ever', [['const FAIL_PASS_BY = 3;', 'const FAIL_PASS_BY = Infinity;']]);
   if (RE) { const e = await run(RE, 60); ok(!e.r.done && e.tries > 3, 'RED CONTROL (the pass as the form was taken: a failed read keeps the place for ever): the pass never ends and no conversation after it is read — the leg above is red on it', { done: e.r.done, tries: e.tries, got: e.r.got.length }); }
+}
+
+sec('⑲ THE DEEP PAGE (主开发 r8656 (1)): the keep page by its byte cursor — the read by time\'s records at a fraction of its parsing; a rewritten, torn or grown log is read by time, never from a stale offset');
+{
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const N9 = 3000, P9 = 50;
+  const recs9 = Array.from({ length: N9 }, (_, i) => ({ vendorId: `n${String(i).padStart(5, '0')}`, at: T + i }));
+  const ALL9 = idsOf([{ id: 'deep', recs: recs9 }]);
+  const counting = async (fn) => { const P0 = JSON.parse; let n = 0; JSON.parse = function (...x) { n++; return P0.apply(this, x); }; try { const r = await fn(); return { r, n }; } finally { JSON.parse = P0; } };
+  const deepStore = async (CSmod, tag) => { const st = CSmod.createChannelStore({ dir: path.join(ROOT, `deep-${tag}`), log: quiet }); stores.push(st); await plant(st, [{ id: 'deep', lastAt: T + N9 - 1, recs: recs9 }]); return st; };
+  /** one pass over the deep conversation; `edit(st, step)` may change its log after a step; the road of every page kept */
+  const deepPass = async (st, { byTime = false, edit = null } = {}) => {
+    const roads = [];
+    const cold = HP.coldPageOf(byTime ? { readTailSettled: (...a) => st.readTailSettled(...a) } : st);   // by time: a store that has no keep page
+    const pageOf = async (a, c, o) => { const r = await cold(a, c, o); roads.push(r.road || 'time'); return r; };
+    const pager = HP.createHistoryPager({ index: st.index, pageOf, page: P9 });
+    const box = { place: HP.startPlace(T + N9 + 1000) };
+    let steps = 0;
+    const { r, n } = await counting(() => pass(pager, {}, box, { onStep: async () => { steps++; if (edit) await edit(st, steps); } }));
+    return { got: r.got, done: r.done, roads, parsed: n };
+  };
+  // (a) PARITY and COST on an ordered log: the same records in the same order, the cursor's road parsing about N
+  const S9 = await deepStore(CS, 'parity');
+  const byCur = await deepPass(S9), byTimeRun = await deepPass(S9, { byTime: true });
+  ok(byCur.done && byTimeRun.done && JSON.stringify(byCur.got) === JSON.stringify(byTimeRun.got) && JSON.stringify([...byCur.got].sort()) === JSON.stringify(ALL9),
+    'the cursor\'s pass hands EXACTLY the read by time\'s records, in its order — every stored record once', { cur: byCur.got.length, time: byTimeRun.got.length });
+  ok(byCur.roads.filter((x) => x === 'cursor').length >= Math.floor(N9 / P9) - 2 && byCur.parsed <= 3 * N9 && byTimeRun.parsed >= 10 * N9,
+    `THE COST: ${N9} records in pages of ${P9} — by its cursor ${byCur.parsed} records parsed (its first page has no cursor: one window by time, here the whole log) (${(byCur.parsed / N9).toFixed(2)} × N), by time from the end ${byTimeRun.parsed} (${(byTimeRun.parsed / N9).toFixed(1)} × N)`, { cursorPages: byCur.roads.filter((x) => x === 'cursor').length, pages: byCur.roads.length });
+  // (b) A REWRITTEN LOG (an older record prepended through a new file: its inode and every offset move) after the fifth page: the next
+  // page is read BY TIME, and the pass still hands every record once, the prepended one with them
+  const first = { vendorId: 'n_first', at: T - 5, text: 't n_first', author: { id: 'p1', name: 'P' } };
+  const prepend = (st, step) => { if (step !== 5) return; const fp = st.logPath(A, 'deep'); const old = fs.readFileSync(fp); fs.writeFileSync(fp + '.rw', Buffer.concat([Buffer.from(JSON.stringify(first) + '\n'), old])); fs.renameSync(fp + '.rw', fp); };
+  const rw = await deepPass(await deepStore(CS, 'rewrite'), { edit: prepend });
+  const want9 = [...ALL9, 'deep|n_first'].sort();
+  ok(rw.done && rw.roads[5] === 'time' && JSON.stringify([...rw.got].sort()) === JSON.stringify(want9) && new Set(rw.got).size === rw.got.length,
+    'a log REWRITTEN since the cursor was taken: its next page is read by time (never from the stale offset), and every record is handed once — the prepended one with them', { road6: rw.roads[5], got: rw.got.length });
+  const M9 = mutantCopies('history-pager-deep', REPO);
+  let CSR = null;
+  try { CSR = M9.load('src/channel-store.js', anchored(anchored(fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8'),
+    'c.off < st.size && c.ino === st.ino && c.dev === st.dev && c.size === st.size) {', 'c.off < st.size) {', 'a cursor trusted on any log'),
+    "        if (r0 && Number(r0.at) === Number(before) && String(r0.vendorId == null ? '' : r0.vendorId) === String(beforeId == null ? '' : beforeId)) { end = c.off; road = 'cursor'; }",
+    "        { end = c.off; road = 'cursor'; }", 'a cursor trusted without its line'), 'deep-stale-offset'); } catch (e) { ok(false, `ANCHOR of the red control «a stale offset»: ${e.message}`); }
+  if (CSR) {
+    const rwR = await deepPass(await deepStore(CSR, 'rewrite-red'), { edit: prepend });
+    ok(JSON.stringify([...rwR.got].sort()) !== JSON.stringify(want9), 'RED CONTROL (the cursor trusted without its checks): after the rewrite the page is read from the STALE offset and the pass\'s records are wrong — the leg above is red on it', { got: rwR.got.length, road6: rwR.roads[5] });
+  }
+  // (c) A TORN LOG (cut to its first half after the fifth page) and (d) A GROWN LOG (a newer record appended): read by time, no throw
+  const tear = (st, step) => { if (step !== 5) return; const fp = st.logPath(A, 'deep'); fs.truncateSync(fp, Math.floor(fs.statSync(fp).size / 2)); };
+  const tr = await deepPass(await deepStore(CS, 'torn'), { edit: tear });
+  ok(tr.done && tr.roads[5] === 'time' && new Set(tr.got).size === tr.got.length && tr.got.length < N9, 'a log TORN since the cursor was taken (cut to half): its next page is read by time, the pass ends, nothing handed twice', { road6: tr.roads[5], got: tr.got.length });
+  const grow = (st, step) => { if (step !== 5) return; st.appendRecords(A, 'deep', [{ vendorId: 'n_late', at: T + N9 + 10, text: 't n_late', author: { id: 'p1', name: 'P' } }]); };
+  const gr = await deepPass(await deepStore(CS, 'grown'), { edit: grow });
+  ok(gr.done && gr.roads[5] === 'time' && ALL9.every((x) => gr.got.includes(x)) && new Set(gr.got).size === gr.got.length, 'a log GROWN since the cursor was taken (a record appended): its next page is read by time, every record before it handed once', { road6: gr.roads[5], got: gr.got.length });
 }
 
 for (const st of stores) { try { st.close(); } catch { } }

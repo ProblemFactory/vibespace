@@ -6646,7 +6646,8 @@ function create(deps = {}) {
       // r7437 (1): EVERY TURN OF THIS LOOP EITHER AWAITS OR LEAVES — an account that is switched off or gone is not READY (its one queue
       // object stays for a re-enable; the re-enable itself kicks this worker, r7503 (3)), so no turn reaches «continue» before a wait
       const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });
-      if (!ready.length) { const waits = [...autoSt.values()].flatMap((x) => [x.slowUntil, x.lowUntil]).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
+      if (!ready.length) { for (const [id, e0] of live) if (e0 && e0.autoPaceFrom != null && !autoQOf(id).length && !autoAsideOf(id).length && !autoInflight.has(id)) e0.autoPaceFrom = null;   // r8656 (3): the queue empty — the turn's count starts again at the next file
+        const waits = [...autoSt.values()].flatMap((x) => [x.slowUntil, x.lowUntil]).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
       for (const id of ready) {
         const rec = autoRecOf(id), st = autoStOf(id);
         if (!rec || rec.enabled === false) continue;
@@ -6749,7 +6750,7 @@ function create(deps = {}) {
   async function autoKeep() {
     for (const rec of adapterRecords().adapters) {
       for (;;) {
-        if (stopped || AA.boundOf(autoSetting()) === 0 || autoQOf(rec.id).length >= autoQMax / 2) break;   // behind live work: the queue's shadow asks again under half (a pass never hands into a full queue); the size Off: the pass reads nothing (a raise owes it again)
+        if (stopped || AA.boundOf(autoSetting()) === 0 || autoQOf(rec.id).length >= autoQMax / 2) { keepWriteLive(rec); break; }   // r8656 (2): its live place written before it yields   // behind live work: the queue's shadow asks again under half (a pass never hands into a full queue); the size Off: the pass reads nothing (a raise owes it again)
         let st = AA.keepRead(rec.autoKeep);
         if (!st || !st.pass) { st = keepEvent(rec, { t: 'take', place: HP.startPlace(now()) }); if (st && st.pass && st.pass.place) { keepLive.set(rec.id, st.pass.place); keepHanded.set(rec.id, 0); keepUnread.delete(rec.id); keepPager.forget(rec.id); } }
         if (!st || !st.pass) break;
@@ -6759,7 +6760,7 @@ function create(deps = {}) {
         const place = kept && live && live.start === kept.start ? HP.nextPlace(kept, live) : kept || HP.startPlace(now());
         keepLive.set(rec.id, place);
         const r = await keepPager.step(rec.id, { from: st.pass.from, to: st.pass.to }, place);
-        if (stopped) break;
+        if (stopped) { keepWriteLive(rec); break; }   // r8656 (2): the place as it stood before this step (its page not handed)
         const lowered = keepLive.get(rec.id);   // a touch during the step lowered its ceiling
         const next = HP.nextPlace(lowered && lowered.start === place.start ? lowered : place, r.place);
         keepLive.set(rec.id, next);
@@ -6777,6 +6778,17 @@ function create(deps = {}) {
         }
       }
     }
+  }
+  /** 主开发 r8656 (2): THE PLACE AT A YIELD AND AT A STOP — a pass that yields (half the queue, the size Off) or stops writes its LIVE
+   *  place when records were handed since its last write, so a restart during a long drain reads no page twice (the record's place
+   *  moved only every page of records or at the end before). The pass must still be this one: keepStep's own `page` (samePass). */
+  function keepWriteLive(rec) {
+    const live = keepLive.get(rec.id);
+    if (!live || !((keepHanded.get(rec.id) || 0) > 0)) return;
+    const st = AA.keepRead(rec.autoKeep);
+    if (!st || !st.pass) return;
+    keepHanded.set(rec.id, 0);
+    keepEvent(rec, { t: 'page', place: live, done: false });
   }
   // r7774: THE TOUCH HOOK — a row of an account whose pass runs that rose past the place lowers the pass's ceiling IN MEMORY (written
   // with the next page). Constant work on the loop: a lookup, compares, one place replaced — never a scan, never a write it waits for

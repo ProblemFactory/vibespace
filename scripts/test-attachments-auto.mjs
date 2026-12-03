@@ -332,6 +332,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
    *  oldest first — read from the store's own sync reader, a page yielding the loop as I/O does; `hold` holds the `holdAt`-th page */
   const pagerOf = (W, eng, { holdAt = 0, hold = null, failConv = null } = {}) => async (a, c, { before = null, beforeId = null, limit = 200 } = {}) => {
     W.pages++;
+    (W.pagesBy = W.pagesBy || {})[c] = (W.pagesBy[c] || 0) + 1;   // r8656 (2): the pages read of each conversation
     if (failConv && c === failConv) { W.fails = (W.fails || 0) + 1; return { failed: true, error: 'EIO (a stand-in log that cannot be read)' }; }   // the form's follow (r8539 (1))
     if (hold && W.pages === holdAt) await hold;   // a page held until the leg releases it (r7334 N1: what is owed meanwhile)
     await new Promise((r) => setImmediate(r));   // a page is I/O: it yields the loop
@@ -1289,6 +1290,71 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(kr.off === 0 && JSON.stringify(kr.calls) === '["f0","f1","f2"]' && kr.keep && kr.keep.v === 3, 'THE KEEP PASS ON THE REAL PAGER (r7755): stored while Off, nothing fetched; the raise owes the whole history and the pass — the account-wide pager over the store\'s own reader — fetches all three', kr);
   const krR = await keepRealScene(copyOf([['  const keepPager = autoReal || typeof autoSeams.pageOf === \'function\' ? HP.createHistoryPager(', '  const keepPager = false ? HP.createHistoryPager(']], 'no pager'), 'red');
   ok(krR.calls.length === 0, 'RED (no pager: the keep pass never runs): the files stored while Off are never fetched — the leg above is red on it', krR);
+  // ── 主开发 r8656: THE PLACE AT A YIELD (2) and THE PACE's START CLEARED (3) ──
+  // (2) a pass over SIX one-message conversations, its place written each page of FOUR records; the queue's bound at three, so the pass
+  // YIELDS after two conversations handed (half the queue: fewer records than a page). With the cure THE RECORD's PLACE IS WRITTEN AT THE
+  // YIELD — it names the conversation the pass stood at — so a restart during that drain resumes after it (the crash law then reads those
+  // conversations once more in TAIL, and never a third time). RED: the yield writes nothing — the record still holds the pass's start,
+  // and every restart during the drain reads the same conversations again in MAIN
+  const YQB = ['  const autoQMax = AA.QUEUE_MAX;', '  const autoQMax = 3;'];
+  const SIXY = Array.from({ length: 6 }, (_, i) => ({ name: `y${i}.pdf`, stated: 1 * MB, real: 16 }));
+  const plantY = async (eng) => { for (let i = 0; i < 6; i++) eng.store.appendRecords('pics', `y${i}`, [{ vendorId: `ym${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada' }, text: `y${i}`, attachments: [{ id: `f${i}`, name: `y${i}.pdf`, mime: 'application/pdf', bytes: 1 * MB }] }]); await eng.store.index.update(() => { for (let i = 0; i < 6; i++) { const en = eng.store.index.entry('pics', `y${i}`); en.lastAt = Date.UTC(2026, 10, 30, 12, 0, i); } }); };
+  const yieldScene = async (E0, tag) => {
+    const name = `form-yield-${tag}`;
+    STAGE.now = `yield ${tag}: the first life`;
+    const R1 = await rig(name, SIXY, { E0, pass: false, pager: { limit0: 4 } });
+    await plantY(R1.eng);
+    R1.eng.attachmentsAuto('pics', 'y5', R1.eng.store.readTail('pics', 'y5', { limit: 5 }), { by: 'live' });   // the first hand: the whole history owed once — its pass taken
+    await settle(() => Object.keys(R1.W.pagesBy || {}).length >= 2 && R1.eng.autoView('pics').queued >= 2, 3000);
+    const placed = await settle(() => { const k = R1.keepOf(); return !!(k && k.pass && k.pass.place && k.pass.place.main); }, 1500);   // the record's own file
+    const k1 = R1.keepOf(), main1 = k1 && k1.pass && k1.pass.place ? k1.pass.place.main : null;
+    const first = { ...(R1.W.pagesBy || {}) };
+    stop(R1);
+    STAGE.now = `yield ${tag}: the second life`;
+    const R2 = await rig(name, SIXY, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: { limit0: 4 } });
+    const ended = await settle(() => { const k = R2.eng.autoView('pics').keep; return !!(k && k.pass === null); }, 4000);
+    const second = { ...(R2.W.pagesBy || {}) };
+    stop(R2);
+    const most = Math.max(0, ...Object.keys(first).map((c) => (first[c] || 0) + (second[c] || 0)));
+    return { placed, main1, first, second, ended, most };
+  };
+  const yd = await bounded('yieldScene own', yieldScene(copyOf([YQB], 'the queue bound at three'), 'own'));
+  ok(!yd.timedOut && yd.placed && !!yd.main1 && /\/y4$/.test(String(yd.main1.key || '')) && yd.ended && yd.most <= 2,
+    'r8656 (2): the pass YIELDED at half the queue with fewer records handed than a page — THE RECORD\'s PLACE WAS WRITTEN AT THE YIELD (it names the conversation it stood at); after a restart during the drain the pass ends, no conversation read more than twice', yd);
+  const ydR = await bounded('yieldScene red', yieldScene(copyOf([YQB, ['{ keepWriteLive(rec); break; }   // r8656 (2): its live place written before it yields', 'break;']], 'the yield writes nothing'), 'red'));
+  ok(!ydR.timedOut && !ydR.main1, 'RED (the yield writes nothing, as the form was taken): the record still holds the pass\'s start — a restart during the drain reads the same conversations again in MAIN — the leg above is red on it', ydR);
+  // (3) A FILE MET THE PACE IN USE (its turn counted from then), then left the queue with nothing charged by itself — a person opened it,
+  // and at its turn the worker found it kept. THE QUEUE EMPTY, THE COUNT ENDS. Much later, the pace still in use, a NEW file arrives: it
+  // waits its own eight refills, never goes at once on the old count. RED: the clear cut — the stale count lets the new file go at once
+  const staleScene = async (E0, tag) => {
+    const pc = { t: 0 }, clock = { skew: 0 };
+    const R = await rig(`form-pace-stale-${tag}`, [{ name: 's0.pdf', stated: 1 * MB, real: 16 }], { E0, real: true, clock, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
+    const busy = async () => { pc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); await new Promise((r) => setTimeout(r, 6)); };
+    await R.W.deps.pace(3); R.W.deps.meter(3);   // the bucket below full (never idle while the reader spends each refill)
+    STAGE.now = `stale ${tag}: the first file meets the busy pace`;
+    for (let i = 0; i < 3; i++) await busy();
+    STAGE.now = `stale ${tag}: a person opens it`;
+    const opened = await R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });   // a person's open: the pace as a read, at once (units in the bucket)
+    STAGE.now = `stale ${tag}: its turn, found kept`;
+    while (pc.t < 9600) await busy();   // past its eight refills: the worker picks it, finds it kept — nothing charged by itself
+    const emptied = await settle(() => R.eng.autoView('pics').queued === 0, 2000);
+    STAGE.now = `stale ${tag}: a new file`;
+    const calls0 = R.W.calls.length;
+    R.W.recs.push({ vendorId: 'm1', at: Date.UTC(2026, 10, 30, 12, 0, 1), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 's1.pdf', attachments: [{ id: 'f1', name: 's1.pdf', mime: 'application/pdf', bytes: 1 * MB }] });
+    R.W.script.f1 = { name: 's1.pdf', stated: 1 * MB, real: 16 };
+    const rec1 = REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: 'm1', at: Date.UTC(2026, 10, 30, 12, 0, 1), author: { id: 'u1', name: 'Ada' }, text: 's1.pdf', attachments: [{ id: 'f1', name: 's1.pdf', mime: 'application/pdf', bytes: 1 * MB }], threadKey: 'room', raw: {} });
+    R.eng.store.appendRecords('pics', 'room', [rec1]);
+    R.eng.attachmentsAuto('pics', 'room', [rec1], { by: 'live' });
+    for (let i = 0; i < 2; i++) await busy();   // two steps of the busy pace: far less than eight refills
+    await new Promise((r) => setTimeout(r, 120));
+    const out = { opened: !!(opened && opened.ok), emptied, newFetched: R.W.calls.slice(calls0).filter((x) => x === 'f1').length };
+    stop(R);
+    return out;
+  };
+  const sc = await bounded('staleScene own', staleScene(ENG, 'own'));
+  ok(!sc.timedOut && sc.opened && sc.emptied && sc.newFetched === 0, 'r8656 (3): the queue emptied with nothing charged by itself (a person opened the file), so the turn\'s count ended: a NEW file meeting the busy pace waits its own eight refills — not fetched two steps after it', sc);
+  const scR = await bounded('staleScene red', staleScene(copyOf([['for (const [id, e0] of live) if (e0 && e0.autoPaceFrom != null && !autoQOf(id).length && !autoAsideOf(id).length && !autoInflight.has(id)) e0.autoPaceFrom = null;', '']], 'the pace\'s start never cleared'), 'red'));
+  ok(!scR.timedOut && scR.newFetched === 1, 'RED (the count never cleared, as the form was taken): the new file goes at once on the old count — the leg above is red on it', scR);
   } else console.log('  · ⑥ THE FORM (the real readers, the pace, the floor, the card\'s ride, the keep pass on the real pager): in its heavy twin, scripts/test-attachments-auto-form.mjs');
   console.log('⑥ THE FORM\'s FOLLOW (主开发 r8539): an unreadable log passed by and said on the card; a cached file never waits on the disk\'s read');
   // (1) ONE UNREADABLE LOG never stops the account's keep pass: the pager passes its conversation by after three failed reads in a row
