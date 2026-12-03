@@ -282,6 +282,11 @@ const notShownAttach = (data, session) => !!(data && data.shown === false && ses
 
 // row B-422c (r1243): the time the page asks again, said as a DELAY too (`retryIn`, ms from the hub's now) — a page's clock is not
 // the hub's; the page counts from its own now when the frame lands
+// STAGE B (主开发 r8028, REQUIRED): a join of the conversation's rebuild in flight that runs out of its rounds (another page's rebuilds
+// kept coming) never takes the rebuild still in flight as its own answer — the answer says the cause in words (the reader's «busy»
+// words; the page asks again by its one re-ask decision) under no epoch (no later resume keeps what it drew), and ONE line is traced
+const SETTLE_SPENT = 'rebuild_in_flight';
+const settleSpent = (sid, road) => { try { console.warn(`[ws] ${sid}: ${road}: its history was still being rebuilt after 8 joins — answered «not loaded yet» (${SETTLE_SPENT}); the page asks again`); } catch { } return SETTLE_SPENT; };
 const withRetryIn = (info) => (info ? { ...info, retryIn: Number(info.retryAt) ? Math.max(0, info.retryAt - Date.now()) : null } : null);
 let _historyReadableOff = null;   // the one listener of this process (a later registration — a test's next scene — replaces it)
 // r1461 (2): the VIEW windows waiting on a history (a stopped conversation, View History — not in activeSessions): history id → the
@@ -1909,6 +1914,7 @@ function registerWsHandler(wss, ctx) {
               // the first history load, so pre-resume history renders and the
               // pagination/search machinery has a real file to work on.
               let hidden = notShownAttach(data, session);   // STAGE B: a window not on screen, its history not loaded — the ring alone
+              let settleSaid = null;   // r8028: set when a join ran out of its rounds — the answer then says so (settleSpent)
               // STAGE B, THE LAW (主开发 r7927 (1)): an attach's answer is built only from a SETTLED history — every attach, hidden or shown,
               // joins a rebuild of its conversation in flight before it reads anything of it (another page's full rebuild swaps its new
               // normalizer and epoch in at once and converts later: a hidden attach answered from it kept a half-built piece as the whole);
@@ -1987,8 +1993,9 @@ function registerWsHandler(wss, ctx) {
                   if (session._rebuildPromise) {   // only when one is in flight: no step of this road changes otherwise
                     for (let j = 0; session._rebuildPromise && j < 8; j++) { try { await session._rebuildPromise; } catch { } }
                     if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                    if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the shown load');   // r8028: rounds spent — never the rebuild in flight as its own reply
                   }
-                  if (!session._historyLoaded) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
+                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
                 // A kill / CLI exit can land during the (now non-blocking)
@@ -2007,6 +2014,17 @@ function registerWsHandler(wss, ctx) {
               // (master's storm frame, one open conversation after another). It reads off the loop first, acked while it waits; a reader
               // that has read already (the first attach above) answers at once.
               if (sm !== reSm) await readOffLoop(sm, { label: data.sessionId, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } });
+              // STAGE B, THE LAW (主开发 r8028 (1)): THE ANSWER IS BUILT FROM A SETTLED HISTORY AT THE MOMENT IT IS BUILT. Every await of this
+              // road above (the kept load, the remote fetch, the reader's door, a rebuild, the read off the loop just above) let another
+              // page's full rebuild swap its new history and epoch in at once and convert later; here, after the LAST await and before the
+              // answer, a rebuild of this conversation in flight is joined (bounded, as the shown road's rounds) — from here to the send
+              // nothing awaits, so the answer's history and epoch are the settled ones (a hidden attach whose joined rebuild loaded the
+              // history is answered with it; one that is still not loaded, with what stands)
+              if (session._rebuildPromise && !settleSaid) {
+                for (let j = 0; session._rebuildPromise && j < 8; j++) { try { await session._rebuildPromise; } catch { } }
+                if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the answer');
+              }
               // Recover goal state from wrapper meta (populated by thread/goal/get on startup)
               if (!session._goal) {
                 const wMeta = sm.wrapperMeta?.() || {};
@@ -2149,7 +2167,7 @@ function registerWsHandler(wss, ctx) {
               // the reader's one rule (finalWordFor). A VIEW carries it too
               if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile gets no answer text built
               if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4686: AGAIN after the waits above — a newer attach that came meanwhile answers; this one builds and sends nothing
-              const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, mode: 'chat', ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: session._historyLoaded ? null : (session._historyNotLoaded || null), historyNotLoadedInfo: session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
+              const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, mode: 'chat', ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: settleSaid || (session._historyLoaded ? null : (session._historyNotLoaded || null)), historyNotLoadedInfo: settleSaid ? { readerCause: 'busy' } : session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
                 totalCount, chatStatus, isStreaming, streamingLabel, streamingKind: isStreaming ? (session._streamingKind || null) : null, autoResume: autoResume?.statusFor?.(data.sessionId) || null, outputStyle: session._outputStyle || null, worktree: !!session._worktree, worktreePath: session._worktreePath || null, spawnOrigin: { model: session._modelOrigin || null, effort: session._effortOrigin || null }, taskState: sm.taskState(), pendingPermissions: pendingPerms,
                 // The input queue as the normalizer knows it (the wrapper's
                 // queue_changed replays through the buffer on a rebuild) —
@@ -2189,7 +2207,7 @@ function registerWsHandler(wss, ctx) {
                 pendingAsks: chipAsksOf(session),
                 // lane door-healthy-chat: the kinds of record the harness added (never drawn in the chat — the bar's quiet chip)
                 recordKinds: (() => { try { return session._normalizer?.addedKinds?.() || []; } catch { return []; } })(),
-                normEpoch: session._normEpoch || 0,
+                normEpoch: settleSaid ? 0 : (session._normEpoch || 0),   // r8028: rounds spent — no epoch (the next attach takes a whole slab)
                 remoteState: session._vaultWait ? { state: 'vault-locked', at: session._vaultWait } : session._remoteState || (session._bareRemote ? { state: 'unprotected' } : null),   // lane vault-e2e-password-fix-r2: waiting for the vault
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again

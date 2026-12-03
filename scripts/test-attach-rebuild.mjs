@@ -422,7 +422,7 @@ const strip = (msgs) => JSON.stringify(msgs.map((m) => ({ ...m, ts: undefined })
       const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
       ok(gateOf(/const \{ broadcastToSession \} = require\('\.\/src\/server\/session-broadcast\.js'\)\.createSessionBroadcast\(\);/.test(srv)) && !/function broadcastToSession\(/.test(srv), 'wiring: server.js\'s broadcastToSession IS the module\'s (no second copy)');
       const norm = fs.readFileSync(path.join(REPO, 'src/normalizers.js'), 'utf8');
-      ok(verdictOf(/session\._normEpoch = Date\.now\(\);[\s\S]{0,400}if \(session\._opRing\) session\._opRing\.reset\(\);/.test(norm)), 'wiring: rebuildHistory resets the ring beside the epoch');
+      ok(verdictOf(/session\._normEpoch = Math\.max\(Date\.now\(\), \(Number\(session\._normEpoch\) \|\| 0\) \+ 1\);[\s\S]{0,700}if \(session\._opRing\) session\._opRing\.reset\(\);/.test(norm)), 'wiring: rebuildHistory resets the ring beside the epoch');
     }
   }
 }
@@ -972,10 +972,15 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     const { createSessionBroadcast } = require(path.join(REPO, 'src/server/session-broadcast.js'));
     // a seam message is a whole turn — its answer and its result (a live assistant record with no result after it is a STREAM: the next
     // one replaces its text, as the CLI's partials do)
-    const seamRec = (k) => [{ type: 'assistant', uuid: `seam-${k}`, timestamp: new Date(1788700000000 + k * 1000).toISOString(), message: { id: `msg_seam_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `seam message ${k}` }] } },
+    // (r8028: the second is a STREAMING turn — two partial records of ONE message id, then its full text, then its result: the stream rule
+    // edits the one card, drawn once with its final words)
+    const seamRec = (k, streamed = k === 2) => [
+      ...(streamed ? [`seam mes`, `seam message ${k} (so f`].map((text, i) => ({ type: 'assistant', uuid: `seam-${k}-p${i}`, timestamp: new Date(1788700000000 + k * 1000 + i).toISOString(), message: { id: `msg_seam_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text }] } })) : []),
+      { type: 'assistant', uuid: `seam-${k}`, timestamp: new Date(1788700000100 + k * 1000).toISOString(), message: { id: `msg_seam_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `seam message ${k}` }] } },
       { type: 'result', subtype: 'success', timestamp: new Date(1788700000500 + k * 1000).toISOString(), duration_ms: 10, total_cost_usd: 0 }];
-    const rigS = (WSHx, tag) => {
-      const sid = `seam-${tag}`, transcript = makeRecords(6), RING = 10, cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0 };
+    const rigS = (WSHx, tag, { host = null } = {}) => {
+      const sid = `seam-${tag}`, transcript = makeRecords(6), RING = 10, cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0, fetches: 0 }, doors = {};   // doors: holds the WALK places at the reader's awaits (r8028)
+      const atDoor = async (name) => { const g = doors[name]; if (g && !g.used) { g.used = true; g.entered = true; await g.p; } };
       let readGate = null;
       const handed = (arr, kind) => { kinds.set(arr, kind); return arr; };
       const reader = (s0, id, opts) => {
@@ -983,18 +988,20 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         if (ringOnly) cnt.ring++; else cnt.full++;
         return { _read: false,
           raw() { if (ringOnly) { cnt.ringRaws++; return handed(transcript.slice(-RING), 'ring'); } return handed(transcript.slice(), 'full'); },   // the ring: the newest records alone
-          async rawAsync() { if (ringOnly || this._read) return []; cnt.reads++; this._read = true; const g = readGate; if (g) { g.entered = true; await g.p; } return []; },
+          async rawAsync() { if (ringOnly) { await atDoor('reader'); return []; } if (this._read) return []; cnt.reads++; this._read = true; const g = readGate; if (g) { g.entered = true; await g.p; } return []; },
+          async loadWrapperMeta() { if (ringOnly) await atDoor('side'); },   // the real readers' side-file read (src/attach-read.js readSideFile, bounded 5 s)
           chatStatus: () => ({ model: ringOnly ? 'model-of-the-ring' : 'model-of-the-transcript' }), wrapperMeta: () => ({}), activePendingPermissions: () => ({}), taskState: () => null, isStreaming: false, notLoaded: null, fromStart: true };
       };
       const sessions = new Map(), BC = createSessionBroadcast({ event() { }, log: { warn() { } } });
       const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
-        broadcastActiveSessions() { }, broadcastToSession: BC.broadcastToSession, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+        broadcastActiveSessions() { }, broadcastToSession: BC.broadcastToSession, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader,
+        ...(host ? { hosts: { fetchTranscript: async () => { cnt.fetches++; await atDoor('fetch'); } } } : {}) }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
       const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
       WSHx.registerWsHandler(wss, ctx);
-      const session = { backend: 'claude', mode: 'chat', claudeSessionId: 'cl-' + sid, cwd: '/srv/stand-in', buffer: '', name: sid, clients: new Map(), _normalizer: createMessageManager('claude', sid), _historyLoaded: false, _normEpoch: 1 };
+      const session = { backend: 'claude', mode: 'chat', claudeSessionId: 'cl-' + sid, cwd: '/srv/stand-in', buffer: '', name: sid, clients: new Map(), _normalizer: createMessageManager('claude', sid), _historyLoaded: false, _normEpoch: 1, ...(host ? { host } : {}) };
       session._normalizer.onOp((op) => BC.broadcastToSession(session, sid, { type: 'msg', sessionId: sid, ...op }));   // as boot-restore wires it (the rebuild carries the listener over)
       sessions.set(sid, session);
-      const say = (recs) => { for (const rec of [].concat(recs)) { transcript.push(rec); feedLive(session, rec); } };   // the CLI writes it to the transcript AND the hub takes it live
+      const say = (recs) => { for (const rec of [].concat(recs)) { if (!/-p\d+$/.test(rec.uuid || '')) transcript.push(rec); feedLive(session, rec); } };   // the CLI writes it to the transcript AND the hub takes it live (a stream's partial records never reach the transcript)
       const connect = () => { const h = {}, frames = []; const sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock); return { sock, h, frames }; };
       let aid = 0;
       const attach = (c, { shown = true, since = null } = {}) => { const id = ++aid; c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: id, caps: SHOW_CAPS, ...(shown ? {} : { shown: false }), ...(since ? { sinceSeq: since.seq, sinceEpoch: since.epoch } : {}) })); return id; };
@@ -1013,20 +1020,21 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           if (f.type === 'attached') { if (f.slab === 'held') { for (const x of f.replay || []) add(x); } else view = (f.messages || []).slice(); seq = f.opSeq; epoch = f.normEpoch; cause = f.historyNotLoaded || null; }
           else if (f.type === 'msg') add(f);
         }
-        const ids = (view || []).map((m) => m.id), at = (k) => (view || []).map((m, i) => (JSON.stringify(m.content || '').includes(`seam message ${k}`) ? i : -1)).filter((i) => i >= 0);
+        const ids = (view || []).map((m) => m.id), at = (k) => (view || []).map((m, i) => (Array.isArray(m.content) && m.content.some((b) => b && b.text === `seam message ${k}`) ? i : -1)).filter((i) => i >= 0);   // the FINAL words exactly
         return { ids, n: ids.length, seq, epoch, cause, twice, at };
       };
       const whole = () => session._normalizer.messages.map((m) => m.id);
       const settled = () => until(() => !session._rebuildPromise, 8000);
-      return { sid, session, sessions, cnt, say, connect, attach, answer, gateRead, witness, page, whole, settled, RING };
+      return { sid, session, sessions, cnt, doors, say, connect, attach, answer, gateRead, witness, page, whole, settled, RING };
     };
     const seamOk = (pg) => [1, 2, 3].every((k) => pg.at(k).length === 1) && pg.at(1)[0] < pg.at(2)[0] && pg.at(2)[0] < pg.at(3)[0] && pg.twice.length === 0;
     const wshText = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
     const TOP = ['\n              if (session._rebuildPromise) {\n', '\n              if (false) {   // RED: no join at the top\n'];
-    const LOOP = [['for (let j = 0; session._rebuildPromise && j < 8; j++)', 'for (let j = 0; false; j++)   /* RED: no join at the rebuild call */'], ['if (!session._historyLoaded) await rebuildHistory(session, data.sessionId, sm.raw(),', 'await rebuildHistory(session, data.sessionId, sm.raw(),']];
+    const LOOP = [['\n                    for (let j = 0; session._rebuildPromise && j < 8; j++)', '\n                    for (let j = 0; false; j++)   /* RED: no join at the rebuild call */'], ['if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(),', 'await rebuildHistory(session, data.sessionId, sm.raw(),']];
+    const SETTLE = ['              if (session._rebuildPromise && !settleSaid) {\n', '              if (false) {   // RED: no settle before the answer (r8028)\n'];
     const CAUSE = ['if (hidden && !session._historyNotLoaded) {', "if (hidden && session._historyNotLoaded !== 'not_shown') {   // RED: the ring rebuild over another page's cause"];
     const MODEL = ['if (!chatStatus.fromRing) session._transcriptModel =', 'session._transcriptModel =   /* RED: the ring writes the model */'];
-    const a3f = copy('stage-b-a3f787d25', [TOP, ...LOOP, CAUSE, MODEL]), noTop = copy('stage-b-no-top-join', [TOP]), noLoop = copy('stage-b-no-call-join', LOOP);
+    const a3f = copy('stage-b-a3f787d25', [TOP, ...LOOP, CAUSE, MODEL, SETTLE]), noLoop = copy('stage-b-no-call-join', LOOP);   // (r8028: the settle before the answer now catches M1 too — its red is a3f787d25's form; the walk's red pins the settle alone)
 
     // M1 — TWO PAGES: page C's window off-screen (its ring rebuild, not_shown); page A SHOWS it (a full rebuild, HELD in the chain); page
     // B attaches it hidden during the hold. The law: B joins and is answered from the settled history; B's LATER SHOW (its cheap ask,
@@ -1119,12 +1127,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       return { hiddenModel, shownModel, cause: qa.historyNotLoaded || null, kept: S.session._historyNotLoaded, infoKept: S.session._historyNotLoadedInfo === info, ringRaws: S.cnt.ringRaws };
     };
     try {
-      const g1 = await m1(WSH, 'm1'), r1 = await m1(a3f, 'm1-a3f'), r1p = await m1(noTop, 'm1-no-top');
+      const g1 = await m1(WSH, 'm1'), r1 = await m1(a3f, 'm1-a3f');
       ok(g1.cOk && g1.formed && g1.joins >= 1 && !g1.bDuring && g1.done && g1.first.cause === null && g1.first.n === g1.whole && g1.ready && g1.shown && g1.second.held && g1.page.cause === null && g1.same && g1.page.twice === 0 && g1.whole > 10,
         `STAGE B M1 (two pages, a full rebuild HELD in the chain): the hidden attach of page B JOINED it (${g1.joins} join) and was answered from the settled history (${g1.first.n} of ${g1.whole} messages, no cause); B's later show (its ask, then its re-attach by seq) holds the whole history, once, in order`, JSON.stringify(g1));
       ok(r1.formed && r1.bDuring && r1.first.cause === 'not_shown' && r1.first.n < r1.whole && r1.first.epoch === r1.epoch && r1.second.held && r1.page.cause === null && r1.page.n < r1.whole
-        && r1p.formed && r1p.bDuring && r1p.page.n < r1p.whole && r1p.page.cause === null,
-        `RED (the attach as a3f787d25 had it; and a copy without the join at the top alone): page B was answered DURING the hold from the half-built history under the NEW epoch (${r1.first.n} messages, not_shown); its later show resumed by seq («held», no slab) — ${r1.page.n} of ${r1.whole} messages, the line gone: short and unmarked`, JSON.stringify({ r1, r1p }));
+
+        `RED (the attach as a3f787d25 had it): page B was answered DURING the hold from the half-built history under the NEW epoch (${r1.first.n} messages, not_shown); its later show resumed by seq («held», no slab) — ${r1.page.n} of ${r1.whole} messages, the line gone: short and unmarked`, JSON.stringify({ r1 }));
       const g2 = await m2(WSH, 'm2-top', 'top'), r2 = await m2(a3f, 'm2-top-a3f', 'top');
       ok(g2.formed && g2.joins >= 1 && g2.fullIn && g2.answered && g2.cause === null && g2.loaded && g2.same && g2.whole > g2.ring && g2.seam,
         `STAGE B M2 (top) + THE SEAM: a SHOWN attach arriving while its window's RING rebuild is held in the chain joined it, then loaded the history itself (its own read and rebuild, held in its turn) — answered with no cause, the whole history (${g2.n} of ${g2.whole}); the message between the hidden attach and the shown load, the turn streamed during the load and the one after it each drawn ONCE, in order (at ${JSON.stringify(g2.at)})`, JSON.stringify(g2));
@@ -1142,6 +1150,74 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         'STAGE B (r7927, required): a hidden attach of a conversation whose cause another page waits on (the reader restarting, its retry time) makes no ring rebuild over it — answered with that cause, the cause and its time kept', JSON.stringify(sm));
       ok(rsm.hiddenModel === 'model-of-the-ring' && rsm.cause === 'not_shown' && rsm.kept === 'not_shown' && rsm.ringRaws === 1,
         `RED (a3f787d25's attach): the ring wrote the model («${rsm.hiddenModel}») and the ring rebuild put not_shown over the reader's cause`, JSON.stringify(rsm));
+      // THE WALK (主开发 r8028 (1)): EVERY AWAITED DOOR OF THE HIDDEN ATTACH ROAD — the kept load, the reader's door, the side-file read, the
+      // remote fetch, the load line. At each: page A has SHOWN the window (its read held); the door's hold is placed; page B attaches it
+      // HIDDEN; A's read ends INSIDE B's wait, so A's full rebuild swaps its new history and epoch in and converts (held in the chain);
+      // then the door opens, then the rebuild. B's later show (its ask, then its re-attach by seq and epoch) holds the whole history,
+      // once, in order. A door the hidden road does not await is SAID so (B answered before A's rebuild began). RED: the tip as it stood
+      // (f61c48f0e — the join at the top only, no settle before the answer)
+      const doorGate = () => { let r; const p = new Promise((x) => { r = x; }); return { entered: false, used: false, p, open: () => r() }; };
+      const walk = async (WSHx, tag, door) => {
+        LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+        const R = rigS(WSHx, tag, { host: door === 'remote-fetch' ? 'stand-in-host' : null }), C = R.connect(), A = R.connect(), B = R.connect(), d = doorGate();
+        let occupy = null;
+        try {
+          if (door !== 'reader') { const c1 = R.attach(C, { shown: false }); await until(() => !!R.answer(C, c1)); }   // the conversation already says not_shown (the reader's door is a first hidden attach's)
+          const g = R.gateRead(), a1 = R.attach(A);
+          const aRead = await until(() => g.entered);
+          if (door === 'kept-load') R.session._keptLoad = { then: (ok_, no) => { d.entered = true; return d.p.then(ok_, no); } };
+          else if (door === 'reader') R.doors.reader = d;
+          else if (door === 'side-file') R.doors.side = d;
+          else if (door === 'remote-fetch') R.doors.fetch = d;
+          else if (door === 'load-line') occupy = await LLQ.enter('walk-another-conversation');   // the line full: a slot-taker would wait
+          const b1 = R.attach(B, { shown: false });
+          await until(() => d.entered || !!R.answer(B, b1));
+          const waits = d.entered && !R.answer(B, b1);
+          const h = placeHold('full');
+          g.open();
+          const inside = await until(() => h.entered);   // A's full rebuild began (and stands, held) while B waited at the door
+          const W = R.witness();
+          d.open(); if (occupy) { occupy.leave(); occupy = null; }
+          await until(() => !!R.answer(B, b1) || W.joins >= 1);
+          const bEarly = !!R.answer(B, b1);
+          h.open();
+          const both = await until(() => !!R.answer(A, a1) && !!R.answer(B, b1));
+          const bf = R.answer(B, b1) || {};
+          B.h.message(JSON.stringify({ type: 'history-ask', sessionId: R.sid }));
+          const ready = await until(() => B.frames.some((f) => f.type === 'history-ready' && f.sessionId === R.sid));
+          const pb = R.page(B), b2 = R.attach(B, { since: { seq: pb.seq, epoch: pb.epoch } });
+          const shown = await until(() => !!R.answer(B, b2));
+          const pg = R.page(B), wh = R.whole();
+          return { door, aRead, waits, inside, joins: W.joins, bEarly, both, ready, shown, first: { cause: bf.historyNotLoaded || null, n: (bf.messages || []).length }, page: { n: pg.n, cause: pg.cause, twice: pg.twice.length }, same: JSON.stringify(pg.ids) === JSON.stringify(wh), whole: wh.length, fetches: R.cnt.fetches };
+        } finally { d.open(); if (occupy) occupy.leave(); openAll(); await R.settled(); }
+      };
+      const DOORS = [['kept-load', true], ['reader', true], ['side-file', true], ['remote-fetch', false], ['load-line', false]];
+      const walked = [];
+      for (const [door] of DOORS) walked.push(await walk(WSH, 'walk-' + door, door));
+      const wOk = (w, awaited) => w.aRead && w.inside && w.waits === awaited && w.both && w.ready && w.shown && w.page.cause === null && w.same && w.page.twice === 0 && w.whole > 10;
+      ok(DOORS.every(([door, awaited], i) => wOk(walked[i], awaited)),
+        `STAGE B (r8028 (1)), THE WALK: at each awaited door of the hidden attach road (${DOORS.filter(([, a]) => a).map(([d]) => d).join(', ')}) page A's full rebuild began inside B's wait — B's later show holds the whole history, once, in order; the remote fetch and the load line are not doors of the hidden road (B answered before A's rebuild began: ${walked.filter((w) => !w.waits).map((w) => w.door).join(', ')}) and its show holds it whole too`,
+        JSON.stringify(walked));
+      const noSettle = copy('stage-b-no-settle', [['              if (session._rebuildPromise && !settleSaid) {\n', '              if (false) {   // RED: the tip as it stood — no settle before the answer\n']]);
+      const redSide = await walk(noSettle, 'walk-red-side', 'side-file');
+      ok(redSide.waits && redSide.inside && redSide.bEarly && redSide.first.cause === 'not_shown' && redSide.page.n < redSide.whole && redSide.page.cause === null,
+        `RED (the tip as it stood, f61c48f0e — the join at the top only): at the side-file read B was answered from the half-built history under A's new epoch (${redSide.first.n} messages, not_shown); its later show resumed «held» — ${redSide.page.n} of ${redSide.whole}, the line gone: short and unmarked`, JSON.stringify(redSide));
+      // THE EPOCH MOVES AT EVERY REBUILD (r8028, found by the walk): a ring rebuild and a full one in the same millisecond shared one epoch
+      // (Date.now()), so a page answered under the first resumed «held» across the second and kept its slab. Two rebuilds with the clock
+      // held still: two epochs. RED: the release's line (a copy of src/normalizers.js)
+      const twoInOneMs = async (NZx) => {
+        const realNow = Date.now, t0 = realNow(); Date.now = () => t0;
+        try {
+          const s = { backend: 'claude', _normalizer: NZx.createMessageManager('claude', 'ep'), _historyLoaded: false };
+          await NZx.rebuildHistory(s, 'ep', makeRecords(1)); const e1 = s._normEpoch;
+          s._historyLoaded = false; await NZx.rebuildHistory(s, 'ep', makeRecords(1));
+          return { e1, e2: s._normEpoch };
+        } finally { Date.now = realNow; }
+      };
+      const NZsrc = fs.readFileSync(path.join(REPO, 'src/normalizers.js'), 'utf8');
+      const ep = await twoInOneMs(require(path.join(REPO, 'src/normalizers.js')));
+      const epRed = await twoInOneMs(MC.load('src/normalizers.js', anchored(NZsrc, '  session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);', '  session._normEpoch = Date.now();   // RED: the release', 'r8028 red: the epoch'), 'epoch-release'));
+      ok(ep.e2 > ep.e1 && epRed.e2 === epRed.e1, `STAGE B (r8028): two rebuilds in one millisecond take two epochs (${ep.e1} → ${ep.e2}); RED (the release's Date.now()): one epoch twice (${epRed.e1} = ${epRed.e2})`, JSON.stringify({ ep, epRed }));
     } finally { openAll(); MessageWindow.prototype.convertHistoryAsync = realConvert; H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
 
     // ONE NAME A CONVERSATION (r7927, required): the view road (src/transcript-service.js view()) enters the hub's load line under the

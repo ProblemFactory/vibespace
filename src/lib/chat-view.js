@@ -3261,7 +3261,13 @@ class ChatView {
       this._tickCollab(); // the ages went stale while hidden — repaint on the first frame back
       this._scheduleAxSync('resume'); // the band is re-derived once the geometry is real again (a suspended view skips the pass)
       this._askOwedChips(); // B-360d: the chip reads owed while it was hidden are asked now, one per name
-      if (this._historyNotShown) this._showHistoryNow();   // STAGE B: its one ask
+      if (this._historyNotShown) { this._askOwedAtShow = false; this._showHistoryNow(); }   // STAGE B: its one ask
+      else if (this._askOwedAtShow) {   // r8028 (2): a re-ask the window ended while hidden (any cause): its show asks ONCE, AT ONCE, its line true
+        this._askOwedAtShow = false;
+        const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
+        if (inner) inner.textContent = t('Loading its saved history…');
+        this._askHistory();
+      }
       // The settle carries the re-tail timer's slack (see reTail below): the
       // scroll handler must not be free to decide in the gap BETWEEN the
       // window expiring and the re-tail running.
@@ -3957,7 +3963,7 @@ class ChatView {
   }
   /** the history loaded (an answer carried it): no more asks, the line gone */
   _historyLoadedNow(msg = null) {
-    this._historyNotShown = false; this._historyShowAsked = false;   // STAGE B: the kept-back history is here
+    this._historyNotShown = false; this._historyShowAsked = false; this._askOwedAtShow = false;   // STAGE B: the kept-back history is here
     this._reaskEvent({ type: 'loaded' });
     try { this._historyReadyOff?.(); } catch { } this._historyReadyOff = null;
     // B-a60e (主开发 r2439 (2)): IT ENDS — a rollout this page said «not known yet» that a whole walk then found ABSENT: the line's words
@@ -3991,9 +3997,13 @@ class ChatView {
    *  line's words changes; `history-ready` ⇒ the reload. ITS OWN answer only (one socket carries every window's frames) */
   _askHistory() {
     if (this._disposed || !this.ws?.request) return;
-    // r7927 (4): the cheap ask READS the transcript — a window kept back «not shown» that is hidden again asks nothing: the re-ask is
-    // cancelled and its show asks again (_applySuspend → _showHistoryNow)
-    if (this._reask && this._reask.code === 'not_shown' && this._suspended) { this._historyShowAsked = false; this._reaskEvent({ type: 'loaded' }); return; }
+    // THE LAW (主开发 r8028 (2)): A WINDOW NOT ON SCREEN ASKS THE HUB NOTHING THAT READS A TRANSCRIPT, WHATEVER CAUSE STANDS (the cheap ask
+    // reads it; the reload re-attaches hidden and meets the same stale cause): its re-ask ENDS here, and ITS SHOW ASKS ONCE, AT ONCE
+    // (_applySuspend → _showHistoryNow for «not shown», else this ask) — a shown window never waits for a tick under a stale cause
+    if (this._reask && this._reask.code && this._suspended) { this._historyShowAsked = false; this._askOwedAtShow = true; this._reaskEvent({ type: 'loaded' }); return; }
+    // r8028 (REQUIRED): a DISPLAYED window kept back «not shown» asks by the SHOWN RE-ATTACH (one read, inside the hub's load line) —
+    // never the cheap ask and then the reload (two reads, one outside the line)
+    if (this._reask && this._reask.code === 'not_shown' && this._historyNotShown && !this._readOnly) { this._historyShowAsked = false; this._showHistoryNow(); return; }
     const spec = this._viewSpecNow();
     if (this._readOnly && !spec) return;
     const ask = spec
@@ -7528,8 +7538,14 @@ class ChatView {
       // the epoch path's reset, once — and the flag clears there.
       // STAGE B, THE LAW (主开发 r7927 (4)): an answer that says the hub KEPT THE HISTORY BACK (`not_shown`: the ring slab is all it holds)
       // is the truth as well — the catch-up below would fetch the messages past the window from the history road, which reads the
-      // conversation's whole transcript while it is not loaded, for a window nobody sees. Rebuilt from the slab, nothing fetched
-      if ((this._seqPoisoned || msg.historyNotLoaded === 'not_shown') && Array.isArray(msg.messages)) {
+      // conversation's whole transcript while it is not loaded, for a window nobody sees. Rebuilt from the slab, nothing fetched — BY THE
+      // STAGGER the epoch road uses (r8028: at a reconnect every hidden window would otherwise re-render in one tick)
+      if (msg.historyNotLoaded === 'not_shown' && Array.isArray(msg.messages) && !this._seqPoisoned) {
+        try { this._trace('reattach:ring', { n: msg.messages.length, total: msg.totalCount }); } catch { }
+        this._armViewReset(msg);
+        return;
+      }
+      if (this._seqPoisoned && Array.isArray(msg.messages)) {
         try { this._trace('reattach:heal', { n: msg.messages.length, total: msg.totalCount }); } catch { }
         this._fullViewReset(msg);
         return;

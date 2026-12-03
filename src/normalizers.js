@@ -752,7 +752,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });
   if (typeof mm.setHelperAskedAt === 'function') mm.setHelperAskedAt(session._helperAskedAt || null); // verify r3: a rebuilt ask keeps its real arrival (the 60 s inbox clock survives the restart)
   session._normalizer = mm;
-  session._normEpoch = Date.now();
+  session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);   // r8028: it MOVES at every rebuild — two in one millisecond never share one (a resume by seq would keep the first's slab)
   mm.artifactSlab = slabOf(records); // lane artifacts-settle-position: a rebuild's deliverable card lands inside THIS slab or nowhere
   // …and the op ring dies with the epoch (perf lane chunk D): its frames carry
   // the OLD normalizer's ids; a client resuming by seq names the old epoch and
