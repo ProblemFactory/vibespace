@@ -723,8 +723,8 @@ console.log('⑩ B-3767 — the upload\'s temp folder is THIS hub\'s own (src/se
       await HT0.sweepHubTmp({ dataDir: dataX, tmpRoot: SR, uid: uidX });
       ok(gateOf(htSrc.includes(JUDGE)) && !there(victim2), `CONTROL B-3767 unit 2: without the purpose judgment the sweep deletes through the planted link (red): ${there(victim2) ? 'kept' : 'deleted'}`);
       const filesSrc = fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8');
-      ok(gateOf(/sweepOwnTmp\(\); upload\.array\('files'\)/.test(filesSrc)) && (filesSrc.match(/\n\s+sweepOwnTmp\(\);\n/g) || []).length === 2,
-        'B-3767 unit 2: the roads that write into the root ask the sweep (upload, temp file, paste) — throttled, never awaited');
+      ok(gateOf(/sweepOwnTmp\(\); upload\.array\('files'\)/.test(filesSrc)) && (filesSrc.match(/\n\s+sweepOwnTmp\(\);\n/g) || []).length === 3,
+        'B-3767 unit 2: the roads that write into the root ask the sweep (upload, temp file, paste; B-e0c3: the resume\'s start, its staging folder a purpose of the root) — throttled, never awaited');
     }
     // B-5527 (主开发 r590 — one release after B-3767): THE PASTE SWEEP'S LEGACY LEG IS RETIRED. It deleted claude-paste-* files older
     // than a day BY NAME PREFIX over the SHARED temp folder, which reached a sibling scratch hub's files. A paste through the REAL route

@@ -253,7 +253,7 @@ console.log('⑥ a save-and-close editor closes — and the CLI hears «done» �
   const CE = fs.readFileSync(path.join(REPO, 'src/lib/code-editor.js'), 'utf8'), CI = fs.readFileSync(path.join(REPO, 'src/lib/chat-input.js'), 'utf8');
   ok(CE.includes("this.winInfo.onCloseRequest = (o) => (typeof prevAsk === 'function' && prevAsk(o) === false ? false : doors.onCloseRequest());") && CE.includes('      if (doors) doors.onClose();\n')
     && CE.includes('text: () => this.editorView.state.doc.toString(), signal: () => this.onSaveAndClose()') && CE.includes("confirmDiscard: () => showConfirmDialog({ title: t('Close without saving?')") && !CE.includes('this.save().then(() => this.onSaveAndClose())')   // stale-pins: kept — the release's «save, then done» must stay GONE
-    && CI.includes('const words = uploadOutcomeWords(uploaded, failed, { t, fsErrorText });') && !CI.includes("couldn't be read (e.g. {name})"),
+    && CI.includes('const words = thereOnly ? thereWords : uploadOutcomeWords(uploaded, failed, { t, fsErrorText });') && !CI.includes("couldn't be read (e.g. {name})"),
     'WIRED: the editor window asks saveCloseDoors at the ✕ and at its close (the release\'s «save, then done» is gone); the composer words its upload through uploadOutcomeWords');
   // RED CONTROL: the release's close — no veto, and «done» after any save
   const REL6 = anchored(anchored(DOORS_SRC,

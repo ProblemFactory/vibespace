@@ -677,15 +677,19 @@ export class ChatInput {
       // (its round's S: a folder upload's `there` rows name its TOP, as a landed folder upload's paths do — never each file's path)
       const there = [...(res.there || []).filter((f) => f.path).map((f) => ({ name: f.name, path: f.path })),   // B-e0c3 (11): where the hub says it placed them
         ...[...new Set((res.there || []).filter((f) => !f.path).map((f) => String(f.name).split('/')[0]))].map((n) => ({ name: n, path: (destDir.endsWith('/') ? destDir : destDir + '/') + n }))];
-      if (there.length) showToast(t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }), { duration: 8000 });
+      // B-e0c3 (its pictures' read, ⑤): a batch whose every file is THERE (a finish's answer lost, the hub had placed it) ends its line with
+      // those words — never «Upload failed — no files could be read» beside a toast that says they are there
+      const thereOnly = !uploaded.length && !failed.length && there.length > 0;
+      const thereWords = there.length ? t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }) : '';
+      if (there.length && !thereOnly) showToast(thereWords, { duration: 8000 });
       if (uploaded.length || there.length) this._insertUploadedPaths(destDir, [...uploaded, ...there], upAt);
       const kept = uploaded.find((f) => f && f.keptDir);   // lane chat-attachments-persist: said, never silent
       if (kept) showToast(t('Kept with this conversation in {dir} — {from} is a temporary folder', { dir: kept.keptDir, from: kept.keptFrom }), { duration: 8000 });
       // B-3767: nothing landed — the server's own reason, by name; B-3b03 follow-up (a MUST of its round's point 5): a failure the hub
       // REFUSED by name is said in its words (the reader's language), never «couldn't be read» (src/lib/refusal-doors.js)
-      const words = uploadOutcomeWords(uploaded, failed, { t, fsErrorText });
+      const words = thereOnly ? thereWords : uploadOutcomeWords(uploaded, failed, { t, fsErrorText });
       const said = res.cancelled ? (uploaded.length ? t('Upload cancelled — {n} file(s) had landed before it', { n: uploaded.length }) : t('Upload cancelled')) : words;   // B-e0c3: a Cancel is no failure
-      this._uploadEnd(batch, said, !!said && !res.cancelled);
+      this._uploadEnd(batch, said, !!said && !res.cancelled && !thereOnly);
     } catch (e) {
       stopTick();
       this._uploadEnd(batch, t('Upload failed: {msg}', { msg: e.message }), true);
