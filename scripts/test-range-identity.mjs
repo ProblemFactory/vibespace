@@ -1,0 +1,288 @@
+#!/usr/bin/env node
+// test-range-identity.mjs — E4 «RANGE CARDS» (lane lg-rewind; 主开发 r8146 / r8154 — the ten lines' second form §3 / §5 / §9): THE
+// IDENTITY SUITE. A range of a conversation's disk records must draw the cards the WHOLE conversion of the same records draws there,
+// card for card, on what a person sees (§3: its id — the page's drop never takes a real card —, what it draws, its turnIndex, a tool
+// card's status and result, a task card's status, summary and end, the rewound mark, a notice's kind; the cards' order). Its STAND-IN
+// CONVERSATIONS are made up and written at run time in this run's scratch home, each carrying classes stage 1 answers for:
+//   A «runs and results»  a message's run longer than a range (split across ranges: E1's exit), a message id that recurs far below its
+//                         first run, a far result (the call in one range, its result many lines below)
+//   B «turns»             the 12-card look (the person's word queued again mid-turn: drawn once), a peer's message id delivered twice
+//                         (drawn once), an auto-resume continue
+//   C «the control»       plain turns, every result beside its call
+// THE READER UNDER TEST is, until stage 1's range op lands, E1's slab — src/transcript-service.js gapSlabAt's local road, replicated
+// here line for line and pinned by its lines (§5): every class is RED there (this suite's red control), and a range from line 0 with
+// nothing far equals the whole (its green control). Stage 1 adds the range op to READERS: it must then be equal on every range of
+// every stand-in at three byte bounds, and on every witness.
+// A whole card's LINE (the record that minted it) is read by watching the manager mint: its per-record feed and its id mint are
+// wrapped on the INSTANCE (never the module); a tool card's id names its call, whose line is the record carrying it. A card minted
+// outside any record (a hub-only card: an `s<seq>` id) has no line and is never compared by id (§3's «not held»).
+import './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { scratch } from './scratch.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HOME = scratch('range-identity');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;   // BEFORE the tree's modules load
+let pass = 0, fail = 0;
+const ok = (c, n, extra) => {
+  if (typeof c !== 'boolean') throw new TypeError(`ok(cond, name): the condition of «${n}» is a ${typeof c}, not a boolean`);
+  if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n); if (extra !== undefined) console.log('    ' + JSON.stringify(extra).slice(0, 2000)); }
+};
+const J = (x) => JSON.stringify(x);
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+
+const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+const SEAM = require(path.join(REPO, 'src/history-seam.js'));
+const { isSubagentMessage } = require(path.join(REPO, 'src/session-store.js'));
+
+// ── the stand-ins' records (made-up ids keep the minted shapes: a uuid's body hex, never a placeholder's run of zeros) ──
+const PREFIX = 'e4e40000-0000-4000-8000-0000000b0001';   // the hub session id both conversions mint with (the route's own prefix)
+const SID = 'e4e40000-0000-4000-8000-0000000a0001';      // the conversation (its threadId)
+const T0 = Date.UTC(2026, 11, 1, 9);
+const iso = (k) => new Date(T0 + k * 1000).toISOString();
+const U = (n) => `e4e40000-0000-4000-8000-${(0x100000 + n).toString(16).padStart(12, '0')}`;
+const CONT = 'You can continue now. Continue the task you were working on when the usage limit was reached; do not repeat work that is already complete.';
+const text = (t) => ({ type: 'text', text: t });
+const think = (t) => ({ type: 'thinking', thinking: t, signature: 'c2lnbmF0dXJl' });
+const call = (id, cmd) => ({ type: 'tool_use', id, name: 'Bash', input: { command: cmd } });
+function maker() {
+  const recs = [], mark = {};
+  let n = 0, prev = null;
+  const put = (o, name) => { if (name) mark[name] = recs.length; recs.push(o); prev = o.uuid; return recs.length - 1; };
+  const base = () => ({ parentUuid: prev, isSidechain: false, uuid: U(++n), timestamp: iso(n), sessionId: SID });
+  return {
+    recs, mark,
+    person: (t, name) => put({ ...base(), type: 'user', promptSource: 'sdk', message: { role: 'user', content: t } }, name),
+    said: (mid, block, name) => put({ ...base(), type: 'assistant', message: { id: mid, type: 'message', role: 'assistant', model: 'claude-sonnet-4-5', content: [block] } }, name),
+    result: (toolId, t, name) => put({ ...base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: toolId, type: 'tool_result', content: t }] } }, name),
+    queued: (prompt, origin, name) => put({ ...base(), type: 'attachment', attachment: { type: 'queued_command', prompt, ...(origin ? { origin } : {}) } }, name),
+  };
+}
+function convA() {
+  const c = maker();
+  c.person('first ask: list the files', 'p1');
+  c.said('msg_e4a0000001', think('looking at the folder'), 'r1'); c.said('msg_e4a0000001', text('I will list them.')); c.said('msg_e4a0000001', call('toolu_e4a0000001', 'ls -la'));
+  c.result('toolu_e4a0000001', 'a.txt b.txt');
+  c.said('msg_e4a0000002', text('Two files.'));
+  c.person('second ask: count the lines', 'p2');
+  c.said('msg_e4a0000003', text('Counting.')); c.said('msg_e4a0000003', call('toolu_e4a00000fa', 'wc -l *'), 'farCall');
+  for (let i = 0; i < 6; i++) { c.person(`a side question ${i}`); c.said(`msg_e4a00001${i}0`, text(`a side answer ${i} ${'·'.repeat(40)}`)); }
+  c.result('toolu_e4a00000fa', '12 a.txt\n30 b.txt', 'farResult');
+  c.said('msg_e4a0000004', text('Twelve and thirty.'));
+  c.person('third ask: a long one', 'p3');
+  c.said('msg_e4a0000005', text('step 0 of a long answer'), 'longRun');
+  for (let i = 1; i < 40; i++) c.said('msg_e4a0000005', i % 4 === 0 ? call(`toolu_e4a00002${String(i).padStart(2, '0')}`, `echo ${i}`) : text(`step ${i} of a long answer ${'-'.repeat(60)}`), i === 20 ? 'longMid' : undefined);
+  c.mark.longEnd = c.recs.length;
+  for (let i = 4; i < 40; i += 4) c.result(`toolu_e4a00002${String(i).padStart(2, '0')}`, `${i}`);
+  c.person('fourth ask', 'p4');
+  c.said('msg_e4a0000001', text('a record of the first message written again'), 'recur'); c.said('msg_e4a0000001', text('and its second block again'));
+  c.said('msg_e4a0000006', text('Done.'), 'end');
+  return c;
+}
+function convB() {
+  const c = maker();
+  c.person('continue', 'p1');
+  c.said('msg_e4b0000001', text('Going on.'), 'r1'); c.said('msg_e4b0000001', call('toolu_e4b0000001', 'make'));
+  c.result('toolu_e4b0000001', 'built');
+  c.queued([text('continue')], null, 'dedup');   // the person typed the same word again mid-turn: the whole draws it once (the 12-card look)
+  c.said('msg_e4b0000002', text('Still going.'));
+  const PEER = { kind: 'peer', msg_id: 'pm-e4b0000001', name: 'lane-x' };
+  c.queued('a note from a peer', PEER, 'peer1');
+  c.said('msg_e4b0000003', text('Noted.'));
+  for (let i = 0; i < 8; i++) { c.person(`filler ask ${i}`); c.said(`msg_e4b00001${i}0`, text(`filler answer ${i}`)); }   // 16 cards: past the 12-card look
+  c.queued('a note from a peer', PEER, 'peer2');   // delivered twice: its message id says it was drawn
+  c.said('msg_e4b0000004', text('Already seen.'));
+  c.person(CONT, 'cont');
+  c.said('msg_e4b0000005', text('Continuing after the limit.'));
+  c.person('last ask', 'p9'); c.said('msg_e4b0000006', text('Last answer.'), 'end');
+  return c;
+}
+function convC() {
+  const c = maker();
+  for (let i = 0; i < 8; i++) {
+    c.person(`plain ask ${i}`, `p${i}`);
+    c.said(`msg_e4c00000${i}0`, text(`plain answer ${i}`)); c.said(`msg_e4c00000${i}0`, call(`toolu_e4c00000${i}0`, `echo ${i}`));
+    c.result(`toolu_e4c00000${i}0`, `${i}`);
+    c.said(`msg_e4c00000${i}1`, text(`done ${i}`));
+  }
+  return c;
+}
+function written(name, c) {
+  const fp = path.join(HOME, `${name}.jsonl`);
+  fs.writeFileSync(fp, c.recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const L = fs.readFileSync(fp, 'utf8').split('\n'); if (L[L.length - 1] === '') L.pop();
+  return { name, fp, L, mark: c.mark };
+}
+
+// ── THE WHOLE: one manager over every record (the hub's own conversion), each card's minting line watched ──
+const HUB_ONLY = /:s\d+(?:\.\d+)?$/;
+function wholeOf(L) {
+  const recs = L.map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r));
+  const lineOf = new Map(recs.map((r, k) => [r, k]));
+  const mm = createMessageManager('claude', PREFIX, { threadId: SID });
+  const born = new Map(); let cur = -1;
+  const feed = mm._processMessage, mint = mm._nextId;
+  mm._processMessage = function (msg, emit) { const was = cur; if (lineOf.has(msg)) cur = lineOf.get(msg); try { return feed.call(this, msg, emit); } finally { cur = was; } };
+  mm._nextId = function () { const id = mint.call(this); if (!born.has(id)) born.set(id, cur); return id; };
+  mm.convertHistory(recs);
+  recs.forEach((r, k) => { const c = r && r.message && Array.isArray(r.message.content) ? r.message.content : []; for (const b of c) if (b && b.type === 'tool_use' && typeof b.id === 'string') { const id = `${PREFIX}:t:${b.id}`; if (!born.has(id)) born.set(id, k); } });
+  return { cards: mm.messages.slice(), born };
+}
+const wholeIn = (W, from, to) => W.cards.filter((m) => { const k = W.born.get(m.id); return Number.isInteger(k) && k >= from && k < to && !HUB_ONLY.test(m.id); });
+const bornAt = (W, k) => W.cards.filter((m) => W.born.get(m.id) === k);
+
+// ── TODAY's READER: E1's slab (src/transcript-service.js gapSlabAt, the local road — its lines pinned in §5) ──
+function e1Slab(L, fromLine, toLine) {
+  let records = [];
+  for (let k = fromLine; k < toLine; k++) { const t = L[k].trim(); if (!t) continue; try { const rec = JSON.parse(t); rec.__line = k; records.push(rec); } catch { } }   // the reader's own records: each carries its line
+  records = records.filter((rec) => !isSubagentMessage(rec));
+  let from = fromLine, runCut = null;
+  const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);
+  if (fromLine > 0 && records.length) {
+    const lead = SEAM.leadingRun(records);
+    if (lead.whole) runCut = { key: lead.key, line: fromLine };
+    else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }
+  }
+  const mm = createMessageManager('claude', PREFIX, { threadId: SID });
+  mm.convertHistory(records);
+  let messages = mm.tail(mm.total);
+  if (runCut) messages = messages.map((m) => { const id = SEAM.exitId(m.id, PREFIX, runCut.key, runCut.line); return id === m.id ? m : { ...m, id }; });
+  return { messages: messages.filter((m) => !HUB_ONLY.test(m.id)), from, to: toLine, runCut };
+}
+// stage 1 adds { name: 'the range op', read: <its reader>, equal: true } — judged on the same ranges and witnesses
+const READERS = [{ name: 'E1\'s slab (today)', read: e1Slab, equal: false }];
+
+// ── THE COMPARISON on what a person sees (§3) ──
+const FIELDS = ['role', 'status', 'turnIndex', 'rewound', 'noticeKind', 'originKind', 'peerFrom', 'content', 'taskInfo'];
+const taskView = (t) => (t && typeof t === 'object' ? { status: t.status ?? null, summary: t.summary ?? null, end: t.endTime ?? t.endedAt ?? null } : t);
+const view = (m) => { const o = {}; for (const f of FIELDS) { const v = m[f]; if (v !== undefined && v !== null) o[f] = f === 'taskInfo' ? taskView(v) : v; } return o; };
+function compare(wholeCards, rangeCards) {
+  const W = new Map(wholeCards.map((m) => [m.id, m])), R = new Map(rangeCards.map((m) => [m.id, m]));
+  const diffs = [];
+  for (const [id, m] of W) {
+    if (!R.has(id)) { diffs.push({ kind: 'missing', id }); continue; }
+    const a = view(m), b = view(R.get(id));
+    for (const f of FIELDS) if (J(a[f]) !== J(b[f])) diffs.push({ kind: 'field', id, field: f, whole: a[f] ?? null, range: b[f] ?? null });
+  }
+  for (const id of R.keys()) if (!W.has(id)) diffs.push({ kind: 'extra', id });
+  const wo = wholeCards.map((m) => m.id).filter((id) => R.has(id)), ro = rangeCards.map((m) => m.id).filter((id) => W.has(id));
+  if (J(wo) !== J(ro)) diffs.push({ kind: 'order', whole: wo, range: ro });
+  return diffs;
+}
+const kindsOf = (diffs) => { const o = {}; for (const d of diffs) { const k = d.kind === 'field' ? `field:${d.field}` : d.kind; o[k] = (o[k] || 0) + 1; } return o; };
+
+const A = written('a-runs-and-results', convA()), B = written('b-turns', convB()), C = written('c-control', convC());
+for (const S of [A, B, C]) S.W = wholeOf(S.L);
+
+console.log('§1 the stand-ins, written at run time — each class formed in the WHOLE conversion');
+{
+  const far = A.W.cards.find((m) => m.id === `${PREFIX}:t:toolu_e4a00000fa`);
+  ok(!!far && far.status !== 'pending' && A.mark.farResult - A.mark.farCall >= 12,
+    `A: the far call's card is answered in the whole (${far && far.status}) — its result ${A.mark.farResult - A.mark.farCall} lines below its call`, far && view(far));
+  const longBytes = A.L.slice(A.mark.longRun, A.mark.longEnd).reduce((s, l) => s + Buffer.byteLength(l) + 1, 0);
+  ok(A.mark.longEnd - A.mark.longRun === 40 && longBytes > Math.ceil(fs.statSync(A.fp).size / 9),
+    `A: one message's run of 40 lines (${longBytes} bytes) is longer than the smallest range bound (${Math.ceil(fs.statSync(A.fp).size / 9)} bytes)`);
+  ok(A.mark.recur - A.mark.r1 > 60 && SEAM.runKeyOf(JSON.parse(A.L[A.mark.recur])) === SEAM.runKeyOf(JSON.parse(A.L[A.mark.r1])),
+    `A: the first message's id recurs ${A.mark.recur - A.mark.r1} lines below its first run (lines ${A.mark.r1} and ${A.mark.recur})`);
+  const dedupCards = bornAt(B.W, B.mark.dedup), peer1 = bornAt(B.W, B.mark.peer1), peer2 = bornAt(B.W, B.mark.peer2), cont = bornAt(B.W, B.mark.cont);
+  ok(dedupCards.length === 0 && peer1.length === 1 && peer1[0].peerFrom === 'lane-x' && peer2.length === 0,
+    `B: the whole draws the queued «continue» nowhere (the person's card is within 12), the peer's first delivery once (from ${peer1[0] && peer1[0].peerFrom}) and its second nowhere (its message id was drawn); the auto-resume continue (line ${B.mark.cont}) as the whole draws it: ${cont.length} card(s)${cont[0] ? `, turn ${cont[0].turnIndex}` : ''}`,
+    { dedup: dedupCards.map(view), peer1: peer1.map(view), peer2: peer2.map(view) });
+  const calls = C.W.cards.filter((m) => m.role === 'tool');
+  ok(calls.length === 8 && calls.every((m) => m.status !== 'pending'), `C: eight calls, each answered beside it (${[...new Set(calls.map((m) => m.status))].join(', ')})`);
+  ok([A, B, C].every((S) => S.W.cards.every((m) => HUB_ONLY.test(m.id) || Number.isInteger(S.W.born.get(m.id)) && S.W.born.get(m.id) >= 0)),
+    `every record-made card of the three wholes has its minting line (${A.W.cards.length} + ${B.W.cards.length} + ${C.W.cards.length} cards)`,
+    [A, B, C].flatMap((S) => S.W.cards.filter((m) => !HUB_ONLY.test(m.id) && !(S.W.born.get(m.id) >= 0)).map((m) => `${S.name} ${m.id}`)));
+}
+
+console.log('§2 the comparison judges what a person sees');
+{
+  const w = wholeIn(C.W, 0, C.L.length);
+  const same = compare(w, w);
+  const moved = w.map((m, i) => (i === 3 ? { ...m, turnIndex: (m.turnIndex || 0) + 1 } : m));
+  const lost = w.filter((_, i) => i !== 5), swapped = [w[1], w[0], ...w.slice(2)];
+  ok(same.length === 0 && J(kindsOf(compare(w, moved))) === J({ 'field:turnIndex': 1 }) && J(kindsOf(compare(w, lost))) === J({ missing: 1 }) && kindsOf(compare(w, swapped)).order === 1,
+    'CONTROLS: the whole against itself is equal; one turn number moved, one card lost and two cards swapped are each one difference of its kind');
+}
+
+console.log('§3 the witnesses — one range a class; E1\'s slab is RED on each (the red control), equal from line 0 with nothing far (the green)');
+const WITNESSES = [
+  { cls: 'a far result', S: A, from: A.mark.p2, to: A.mark.farResult, red: (d) => d.some((x) => x.kind === 'field' && x.field === 'status' && x.id === `${PREFIX}:t:toolu_e4a00000fa` && x.range === 'pending') },
+  { cls: 'a run longer than a range (E1\'s exit)', S: A, from: A.mark.longMid, to: A.mark.longMid + 8, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000005')) },
+  { cls: 'a message id that recurs', S: A, from: A.mark.p4, to: A.L.length, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000001')) },
+  { cls: 'the 12-card look', S: B, from: B.mark.r1, to: B.mark.peer1, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.dedup]).uuid}`) },
+  { cls: 'a peer\'s message id twice', S: B, from: B.mark.peer2, to: B.L.length, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.peer2]).uuid}`) },
+  { cls: 'the turns below the first range', S: C, from: C.mark.p4, to: C.L.length, red: (d) => d.length > 0 && d.every((x) => x.kind === 'field' && x.field === 'turnIndex') },
+];
+for (const R of READERS) {
+  for (const w of WITNESSES) {
+    const got = R.read(w.S.L, w.from, w.to), diffs = compare(wholeIn(w.S.W, got.from, got.to), got.messages);
+    if (R.equal) ok(diffs.length === 0, `${R.name} — ${w.cls} (${w.S.name} lines ${got.from}–${got.to}): every card equals the whole's`, diffs.slice(0, 6));
+    else ok(w.red(diffs), `${R.name} is RED on ${w.cls} (${w.S.name}, asked ${w.from}–${w.to}, answered ${got.from}–${got.to}${got.runCut ? ', inside one message' : ''}): ${J(kindsOf(diffs))}`, diffs.slice(0, 6));
+  }
+  const g = R.read(C.L, 0, C.mark.p4), gd = compare(wholeIn(C.W, g.from, g.to), g.messages);
+  ok(gd.length === 0 && g.messages.length > 10, `${R.name} from line 0 with nothing far (C, lines 0–${C.mark.p4}): its ${g.messages.length} cards equal the whole's (the green control)`, gd.slice(0, 6));
+}
+
+console.log('§4 every range of each stand-in, at three byte bounds (pairs of run starts, from the end down, as the page reads)');
+function runStarts(L) {
+  const out = []; let prev;
+  L.forEach((l, k) => { const key = SEAM.runKeyOf(JSON.parse(l)); if (k === 0 || key === null || key !== prev) out.push(k); prev = key; });
+  return out;
+}
+function rangesAt(L, starts, S) {
+  const pre = [0]; for (const l of L) pre.push(pre[pre.length - 1] + Buffer.byteLength(l) + 1);
+  const out = []; let b = L.length;
+  while (b > 0) {
+    let a = 0;
+    for (let i = starts.length - 1; i >= 0; i--) { const s = starts[i]; if (s < b && pre[b] - pre[s] >= S) { a = s; break; } }
+    out.push([a, b]); b = a;
+  }
+  return out.reverse();
+}
+for (const R of READERS) {
+  const tally = [];
+  let shapeOk = true, n = 0;
+  for (const St of [A, B, C]) {
+    const starts = runStarts(St.L), size = fs.statSync(St.fp).size;
+    for (const div of [9, 5, 3]) {
+      const S = Math.ceil(size / div), rs = rangesAt(St.L, starts, S);
+      shapeOk = shapeOk && rs.length >= 2 && rs[0][0] === 0 && rs[rs.length - 1][1] === St.L.length && rs.every(([a, b], i) => a < b && starts.includes(a) && (i === 0 || rs[i - 1][1] === a));
+      const all = [];
+      for (const [a, b] of rs) { const got = R.read(St.L, a, b); all.push(...compare(wholeIn(St.W, got.from, got.to), got.messages)); n++; }
+      tally.push({ at: `${St.name} /${div}`, ranges: rs.length, diffs: all.length, kinds: kindsOf(all) });
+    }
+  }
+  console.log('    ' + tally.map((t) => `${t.at}: ${t.ranges} ranges, ${t.diffs} differences ${J(t.kinds)}`).join('\n    '));
+  ok(shapeOk && n >= 18, `the ranges cover each file from line 0 to its end, each starting at a run start (${n} ranges over three stand-ins and three bounds)`);
+  if (R.equal) ok(tally.every((t) => t.diffs === 0), `${R.name}: every range of every stand-in at every bound equals the whole`, tally.filter((t) => t.diffs));
+  else ok(tally.every((t) => t.diffs > 0), `${R.name} differs from the whole at every bound of every stand-in (the red control, its kinds counted above)`, tally.filter((t) => !t.diffs));
+}
+
+console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gapSlabAt, its lines pinned)');
+{
+  const TS = read('src/transcript-service.js');
+  const i = TS.indexOf('  async function gapSlabAt('), body = i < 0 ? '' : TS.slice(i, TS.indexOf('\n  async function ', i + 10));
+  const lines = [
+    'records = records.filter((rec) => !isSubagentMessage(rec));',
+    'const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);',
+    'const lead = SEAM.leadingRun(records);',
+    'if (lead.whole) runCut = { key: lead.key, line: fromLine };',
+    'else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }',
+    'const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId });',
+    'let messages = mm.tail(mm.total);',
+    'for (const x of exits) id = SEAM.exitId(id, prefix, x.key, x.line);',
+  ];
+  const missing = lines.filter((l) => !body.includes(l));
+  const CX = read('src/adapters/codex.js');
+  ok(body.length > 0 && missing.length === 0 && /rec\.__line = curLine; records\.push\(rec\);/.test(CX),
+    `the slab's ${lines.length} lines stand in gapSlabAt as replicated here, and the reader tags each record with its line (codex.js)`, missing);
+}
+
+console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
+process.exit(fail ? 1 : 0);
