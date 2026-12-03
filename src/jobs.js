@@ -3042,6 +3042,8 @@ class JobManager {
     const poll = (ps) => { const lst = PI.clearPoll(ps, { known, readStat: (p) => PI.statRest(p), bootId: PI.bootIdOf(), heard }); if (firstListed) spare(lst.ids, lst); for (const id of lst.ids) seenK.add(keyOf(id)); firstListed = true; term(lst.ids); };   // one poll: what first appears under one that heard is spared, the rest hear SIGTERM
     let n = 0, force = false, blind = false, seen = null;
     const sparedEnd = new Set();   // B-e212's second road: of the spared, what the deadline's kill met
+    // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it
+    const endedSaid = (s) => `${require('./server/marked-walk.js').endedWords(s.ended)}${s.again === 'read' ? '; its record\'s own processes read again' : s.again ? `; a second read of its record's own ${s.again === 'deadline' ? 'was ended at its bound too' : 'did not answer either'}` : ''}`;
     if (scope && scope.dir) {
       // round 6: a read past its bound is no reason to skip the grace — SIGTERM BLIND to what the run recorded (the wrapper names
       // a kept scope's processes too), the read retried through the grace, what it then lists SIGTERMed as it appears
@@ -3070,9 +3072,18 @@ class JobManager {
         if (!st || st.bootId !== PI.bootIdOf()) return [];
         const anchored = recorded.some((id) => PI.aliveIdentity(id) === true);
         // round 8: the job's own candidates first (what the record names, and their children), the bound on the rest
-        const found = await this._walkMarked({ pgid: anchored ? st.pid : 0, since: Number(st.starttime) || 0, mark: `VIBESPACE_JOB_ID=${job.id}`, first: recorded.map((id) => id.pid) });
+        const ask = (o) => this._walkMarked({ pgid: anchored ? st.pid : 0, since: Number(st.starttime) || 0, mark: `VIBESPACE_JOB_ID=${job.id}`, first: recorded.map((id) => id.pid), ...o });
+        let found = await ask({});
+        // 主开发 r8607 (4): an ENDED walk read no row at all, not even the record's own children, so a child forked after the record
+        // would outlive the Stop. The clear asks ONCE more, for the record's own candidates alone (its pids and their children: what
+        // membersOf reads first), bounded and off the loop as the walk is, and signals what it finds by identity. That read is still a
+        // cut (the rest unread), stamped, with the next start held as today; if it is ended too, both are said by name
+        // (主开发 r8642 (B): on this road the FIRST walk and its second read come BEFORE any soft signal — the record's own children are read
+        // while their parent stands, never after a SIGTERM that ended it)
+        if (found.ended) { const again = await ask({ firstOnly: true }); again.endedFirst = found.ended; found = again; }
         if (found.scan) seen = { ...found.scan, cut: !!(found.scan.cut || (seen && seen.cut)) }; // round 7: what it could not read, said
         if (found.ended) seen = { scanned: 0, total: 0, ...(seen || {}), cut: true, ended: found.ended };   // B-d8f4 (9): an ended walk proves nothing — said as a cut
+        if (found.endedFirst) seen = { ...seen, cut: true, ended: found.endedFirst, again: found.ended || 'read' };   // r8607 (4): the first read ended; what the second answered
         return found;
       };
       // 主开发 r8458 MUST 1: THE FIRST LISTING BEFORE ANY SIGNAL, as the wrapper's own table; then the soft signal to the recorded and the
@@ -3080,7 +3091,7 @@ class JobManager {
       { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }   // the grace runs from the first soft signal (r8477 (2))
       // round 10: the first walk's answer is known NOW — a cut one stamped at once (the start that asked answers its refusal in
       // its own tick, never «ok»), a finished one lifts an older stamp; the clear's end keeps it (said with what it then knew)
-      if (seen && seen.cut && seen.ended) l.cut = { at: now(), why: `${require('./server/marked-walk.js').endedWords(seen.ended)}${sent.size ? `; ${sent.size} found and stopped` : ''}` };   // B-d8f4 (9)
+      if (seen && seen.cut && seen.ended) l.cut = { at: now(), why: `${endedSaid(seen)}${sent.size ? `; ${sent.size} found and stopped` : ''}` };   // B-d8f4 (9)
       else if (seen && seen.cut) l.cut = { at: now(), why: `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running${sent.size ? `; ${sent.size} found and stopped` : ''}` };
       else delete l.cut;
       let live = [...sent.values()];
@@ -3124,7 +3135,7 @@ class JobManager {
     // hub's loop 91 % stalled). A later decision (a start, the person's stop, a boot) walks once more; a finished walk ends it
     run._clearSent = (run._clearSent || 0) + n; n = run._clearSent;
     if (seen && seen.cut) {
-      if (!l.cut) l.cut = { at: now(), why: `${seen.ended ? require('./server/marked-walk.js').endedWords(seen.ended) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`}${n ? `; ${n} found and stopped` : ''}` }; // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)
+      if (!l.cut) l.cut = { at: now(), why: `${seen.ended ? endedSaid(seen) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`}${n ? `; ${n} found and stopped` : ''}` }; // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)
       this._dirty = true;
       return;
     }

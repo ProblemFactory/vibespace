@@ -242,9 +242,11 @@ function signalIdentity(identity, signal, opts = {}) {
  * matters: the job's OWN candidates first — `first` (the pids its record names) and their children (/proc/<pid>/task/<pid>/
  * children), at most 256, outside the bound — then the rest, newest pid first. An unreadable environ is told by its OWNER (the
  * real uid of /proc/<pid>/status): `others` of other users (never ours to read), the rest ours (not dumpable, in uninterruptible sleep, or inside an exec — B-d8f4 r2215).
+ * 主开发 r8607 (4): `firstOnly` reads the candidates ALONE — the second read of a service's clear whose walk was ended at its bound;
+ * the rest unread, so it answers as a cut (it proves nothing of the rest).
  */
 const MEMBERS_ROWS = 4096, MEMBERS_MS = 250;
-function membersOf({ pgid = 0, since = 0, mark = '', first = [], maxRows = MEMBERS_ROWS, maxMs = MEMBERS_MS } = {}, opts) {
+function membersOf({ pgid = 0, since = 0, mark = '', first = [], firstOnly = false, maxRows = MEMBERS_ROWS, maxMs = MEMBERS_MS } = {}, opts) {
   const root = rootOf(opts), out = [];
   let ents = [];
   try { ents = fs.readdirSync(root); } catch (err) { out.scan = { scanned: 0, total: 0, unreadable: 0, others: 0, ending: 0, cut: false, unread: (err && err.code) || 'error' }; return out; }   // B-d8f4 (10): the listing failed — the caller says so, with its errno
@@ -281,7 +283,7 @@ function membersOf({ pgid = 0, since = 0, mark = '', first = [], maxRows = MEMBE
   const t1 = Date.now(); // the bound is the rest's
   for (const e of pids) {
     if (cand.has(e)) continue;
-    if (rest >= maxRows || Date.now() - t1 > maxMs) { cut = true; break; }
+    if (firstOnly || rest >= maxRows || Date.now() - t1 > maxMs) { cut = true; break; }   // 主开发 r8607 (4): `firstOnly` — the job's own candidates alone (the rest unread: a cut)
     rest++; check(e);
   }
   // B-d8f4 (主开发 r2215): THE SECOND READ — at the walk's end, INSIDE its own bound, of ONLY those read unread for a moment; what it then

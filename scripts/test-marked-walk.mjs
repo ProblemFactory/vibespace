@@ -8,7 +8,9 @@
 //   §2 the press answers at once: the forced end returns while its walk is still out; the mark's kill lands when the walk answers;
 //   §3 an ENDED walk is said (its deadline), nothing from it signalled, the stop goes on — RED: the words cut;
 //   §4 the REAL child on a placed /proc answers what membersOf answers on it (the same function), and its one line carries pids, start
-//      times and parents only (主开发 r8131 (l)) — a planted environment value never in it.
+//      times and parents only (主开发 r8131 (l)) — a planted environment value never in it. 主开发 r8607 (4): `firstOnly` reads the record's own candidates ALONE (RED: past them).
+//   §6 (r8607 (4)) a service clear whose walk ENDED asks once more for the record's own: a child of a recorded process found and signalled,
+//      stamped as a cut — RED: the ended walk left as today, the child never signalled.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -119,6 +121,19 @@ try {
     okP(!w.ended && same && w.rows.length === 1 && w.rows[0].pid === 7001, 'the child answers what membersOf answers on the same placed /proc (the same function: the D-state one never read, one started before the bound never its)', { child: w.rows, here: mine.map((r) => [Number(r.pid), Number(r.starttime)]), ended: w.ended });
     const parsed = (() => { try { return JSON.parse(line.trim()); } catch { return null; } })();
     okP(!!parsed && !line.includes(SECRETISH) && parsed.rows.every((x) => Array.isArray(x) && x.length === 3 && x.every(Number.isFinite)), 'its one line carries pids, start times and parents ONLY — three numbers a row (主开发 r8131 (l): the parent read in the same stat read); the planted environment value is nowhere in it', { line: line.trim().slice(0, 200) });
+    // 主开发 r8607 (4): `firstOnly` — the job's own candidates ALONE (a service clear's second read after its walk was ended): the
+    // recorded pid 7005 and its child 7006 carry the mark, and so does 7001 outside them. The full walk finds all three; the
+    // candidates' read finds 7005 and 7006 alone and says it CUT (the rest unread). The real child takes the flag LAST and answers the same
+    put(7005, { env: [MARK] }); put(7006, { env: [MARK] }); fs.mkdirSync(path.join(root, '7005/task/7005'), { recursive: true }); fs.writeFileSync(path.join(root, '7005/task/7005/children'), '7006 ');
+    const pidsOf = (rows) => rows.map((r) => Number(r.pid)).sort((a, b) => a - b).join(',');
+    const full = PI.membersOf({ mark: MARK, since: 1000, first: [7005] }, { procRoot: root }), only = PI.membersOf({ mark: MARK, since: 1000, first: [7005], firstOnly: true }, { procRoot: root });
+    const S1 = CS.createChildStarter(); let args1 = [];
+    const w1 = await MW.walkMarked({ mark: MARK, since: 1000, first: [7005], firstOnly: true, procRoot: root, runImpl: (c, a, o) => { args1 = [...a]; return S1.run(c, a, o); } });
+    try { S1.closePipe(); } catch { }
+    okP(pidsOf(full) === '7001,7005,7006' && pidsOf(only) === '7005,7006' && !!only.scan && only.scan.cut === true && !w1.ended && pidsOf(w1.rows) === '7005,7006' && !!w1.scan && w1.scan.cut === true && args1[args1.length - 1] === '--first-only', 'r8607 (4) THE CANDIDATES ALONE: membersOf {firstOnly} reads the record\'s own pid and its child, never 7001 marked outside them, and says it CUT (the rest unread); the real child takes --first-only LAST and answers the same', { full: pidsOf(full), only: pidsOf(only), child: pidsOf(w1.rows), cut: w1.scan && w1.scan.cut, last: args1[args1.length - 1] });
+    const PIx = MC.load('src/proc-identity.js', anchored(fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8'), '    if (firstOnly || rest >= maxRows', '    if (rest >= maxRows', 'red-first-only-reads-all'), 'red-first-only-reads-all');
+    const allX = PIx.membersOf({ mark: MARK, since: 1000, first: [7005], firstOnly: true }, { procRoot: root });
+    okP(pidsOf(allX) === '7001,7005,7006', 'RED (the option read past the candidates): 7001, marked outside the record\'s own, is found — the candidates-alone read bites', { found: pidsOf(allX) });
   }
   console.log('§5 the kill law across the hand-over: the REAL identity signal refuses a pid reused while the walk ran');
   {
@@ -148,7 +163,7 @@ try {
 
   // a kept service run — what the service clear walks for: its pid.json on this boot, one recorded pid, its scope none
   const KEPT = 4194311;
-  const keptSvc = (Mod, tag, { alive = () => false } = {}) => {
+  const keptSvc = (Mod, tag, { alive = () => false, live = new Set() } = {}) => {
     const { jm, job, logs } = engine(Mod, tag);
     const run = job.runs[0], ctl = jm._ctlDir(job, run.startedAt); fs.mkdirSync(ctl, { recursive: true });
     fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: WRAPPER, starttime: 1, bootId: PI.bootIdOf(), startedAt: run.startedAt }));
@@ -156,7 +171,7 @@ try {
     Object.assign(run, { endedAt: run.startedAt + 1000, cause: 'ok', left: { n: 1, kept: true, pids: [[KEPT, 9]], boot: PI.bootIdOf() } });
     jm.jobs.set(job.id, job); jm._runScope = () => null; jm._graceMs = () => 60;
     const keep2 = {}; for (const k of ['aliveIdentity', 'signalIdentity', 'keptOut', 'pgidOf', 'treeOf']) keep2[k] = PI[k];
-    const stub = () => { PI.aliveIdentity = (id) => (id && id.pid === KEPT ? alive() : false); PI.signalIdentity = (id, sig) => { sent.push(`${id.pid}:${sig}`); return { ok: true }; }; PI.keptOut = () => []; PI.pgidOf = () => 0; PI.treeOf = () => []; };
+    const stub = () => { PI.aliveIdentity = (id) => (id && (id.pid === KEPT ? alive() : live.has(id.pid))); PI.signalIdentity = (id, sig) => { sent.push(`${id.pid}:${sig}`); return { ok: true }; }; PI.keptOut = () => []; PI.pgidOf = () => 0; PI.treeOf = () => []; };
     return { jm, job, run, logs, stub, unstub: () => Object.assign(PI, keep2) };
   };
   const ENDED = { started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '', stderr: '' };
@@ -168,11 +183,12 @@ try {
       let goes = null; try { goes = await s.jm._clearBefore(s.job, s.run, 'manual'); } finally { s.unstub(); }
       const l = s.run.left, reply = s.jm._cutOf(s.run) ? s.jm._doorWords(s.job, s.run, s.jm._cutOf(s.run)) : '';
       try { s.jm.shutdown(); } catch { }
-      return { goes, cut: l.cut || null, gone: !!l.gone, reply, said: s.jm.events.filter((e) => e.jobId === s.job.id).map((e) => e.what).join(' | ') };
+      return { goes, cut: l.cut || null, gone: !!l.gone, reply, said: s.jm.events.filter((e) => e.jobId === s.job.id).map((e) => e.what).join(' | '), asks: runs.map((r) => (r.args[r.args.length - 1] === '--first-only' ? 'first-only' : 'walk')) };
     };
+    const BOTH = `${MW.endedWords('deadline')}; a second read of its record's own was ended at its bound too`;   // 主开发 r8607 (4): the second read, ended too — said by name
     const c = await clearEnded(realJM, 'clear-ended');
-    okP(c.goes === false && !c.gone && !!c.cut && c.cut.why === MW.endedWords('deadline') && /^cannot prove the previous run is gone \(its walk for what carries its mark was ended at its 3 s bound\) — not restarted/.test(c.reply) && c.said.includes(c.reply), 'r2228 (3): the clear\'s kept walk ENDED at its bound proves nothing — the start refused, stamped and said in the ended walk\'s own words; the next press\'s reply is those words', c);
-    const cutX = MC.load('src/jobs.js', anchored(JSRC, '        if (found.ended) seen = { scanned: 0, total: 0, ...(seen || {}), cut: true, ended: found.ended };', '        /* MUTANT: an ended walk read as «nothing left» */', 'red-clear-ended-cut'), 'red-clear-ended-cut');
+    okP(c.goes === false && !c.gone && !!c.cut && c.cut.why === BOTH && c.reply.startsWith(`cannot prove the previous run is gone (${BOTH}) — not restarted`) && c.said.includes(c.reply) && c.asks.join() === 'walk,first-only', 'r2228 (3): the clear\'s kept walk ENDED at its bound proves nothing — the start refused, stamped and said in the ended walk\'s own words; the next press\'s reply is those words', c);
+    const cutX = MC.load('src/jobs.js', anchored(JSRC, "        if (found.ended) seen = { scanned: 0, total: 0, ...(seen || {}), cut: true, ended: found.ended };   // B-d8f4 (9): an ended walk proves nothing — said as a cut\n        if (found.endedFirst) seen = { ...seen, cut: true, ended: found.endedFirst, again: found.ended || 'read' };   // r8607 (4): the first read ended; what the second answered\n", '        /* MUTANT: an ended walk read as «nothing left» (both reads) */\n', 'red-clear-ended-cut'), 'red-clear-ended-cut');
     const cx = await clearEnded(cutX, 'clear-ended-red');
     okP(cx.goes === true && cx.gone && !cx.cut, 'RED: the ended check cut — an ended walk reads as «nothing left»: `gone`, and the start goes', cx);
     // r2228 (1): the FIRST walk finishes, something lives through the grace, the LATE walk is ended: its own words, never «could not check 0 of N»
@@ -183,10 +199,28 @@ try {
       return { walks: k, why: (s.run.left.cut && s.run.left.cut.why) || '', sent: [...sent] };
     };
     const le = await lateEnded(realJM, 'late-ended');
-    okP(le.walks === 2 && le.why === `${MW.endedWords('deadline')}; 1 found and stopped` && !/could not check 0 of/.test(le.why) && le.sent.includes(`${KEPT}:SIGKILL`), 'r2228 (1): a LATE walk ended at its bound (the first one finished; something outlived the grace) is stamped in its OWN words — never «could not check 0 of N»', le);
-    const oldWords = MC.load('src/jobs.js', anchored(JSRC, "${seen.ended ? require('./server/marked-walk.js').endedWords(seen.ended) : `could not check", "${false ? '' : `could not check", 'red-late-words'), 'red-late-words');
+    okP(le.walks === 3 && le.why === `${BOTH}; 1 found and stopped` && !/could not check 0 of/.test(le.why) && le.sent.includes(`${KEPT}:SIGKILL`), 'r2228 (1): a LATE walk ended at its bound (the first one finished; something outlived the grace) is stamped in its OWN words — never «could not check 0 of N»', le);
+    const oldWords = MC.load('src/jobs.js', anchored(JSRC, "${seen.ended ? endedSaid(seen) : `could not check", "${false ? '' : `could not check", 'red-late-words'), 'red-late-words');
     const lx = await lateEnded(oldWords, 'late-ended-red');
     okP(/^could not check 0 of 3 processes/.test(lx.why), 'RED: the late walk\'s ended words cut — «could not check 0 of 3 processes»: zero unchecked, yet refused', lx);
+    // 主开发 r8607 (4), THE HOLE: the first walk is ENDED (no row at all) while the record's KEPT stands, and so does its CHILD, forked
+    // after the record and in no row of it. The clear asks ONCE more, for the record's own candidates alone; it finds the child and
+    // signals it by identity (SIGTERM, then the hard end at the deadline). That read is still a cut: stamped, the next start held.
+    // RED (the ended walk left as today: no second read): the child is never signalled and outlives the Stop
+    const CHILD = 4194313;
+    const holeEnded = async (Mod, tag) => {
+      const s = keptSvc(Mod, tag, { alive: () => true, live: new Set([CHILD]) });
+      answer = (args) => Promise.resolve(args[args.length - 1] === '--first-only' ? rowsLine([[KEPT, 9], [CHILD, 11]]) : ENDED); runs.length = 0; sent.length = 0; s.stub();
+      try { await s.jm._clearKept(s.job, s.run); } finally { s.unstub(); }
+      const why = (s.run.left.cut && s.run.left.cut.why) || '', held = !!s.jm._cutOf(s.run);
+      try { s.jm.shutdown(); } catch { }
+      return { why, held, sent: [...sent], asks: runs.map((r) => (r.args[r.args.length - 1] === '--first-only' ? 'first-only' : 'walk')) };
+    };
+    const h = await holeEnded(realJM, 'hole-ended');
+    okP(h.sent.includes(`${CHILD}:SIGTERM`) && h.sent.includes(`${CHILD}:SIGKILL`) && h.held && h.why === `${MW.endedWords('deadline')}; its record's own processes read again; 2 found and stopped` && h.asks[0] === 'walk' && h.asks[1] === 'first-only', 'r8607 (4) THE CELL — group road · born after the record (a child of a recorded process) · its walk ENDED: the second read of the record\'s own finds it, SIGTERM then the hard end, by identity; stamped as a cut (the next start held), said «its record\'s own processes read again» — the release: never signalled', h);
+    const noAgain = MC.load('src/jobs.js', anchored(JSRC, '        if (found.ended) { const again = await ask({ firstOnly: true }); again.endedFirst = found.ended; found = again; }\n', '', 'red-ended-left-as-today'), 'red-ended-left-as-today');
+    const hx = await holeEnded(noAgain, 'hole-ended-red');
+    okP(!hx.sent.some((x) => x.startsWith(`${CHILD}:`)) && hx.asks.every((a) => a === 'walk'), 'RED (the ended walk left as today: no second read): the child forked after the record is never signalled and outlives the Stop', hx);
   }
 
   console.log('§7 the refusal told to its presser: only a presser that can still VIEW the job');

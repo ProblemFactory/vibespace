@@ -8,7 +8,7 @@
  * newest pid first, a D-state process never read. It is ENDED at a deadline; a walk that was ended, or that the starter could not
  * answer, is said by the caller and the stop goes on with what was found. It hands back PIDS, START TIMES AND PARENTS ONLY (numbers; the parent read in the same stat read — 主开发 r8131 (l)) — never an
  * environment's value, in no log and no message (the child prints no more; this side keeps no more).
- * walkMarked({mark, since, pgid, first, deadlineMs, procRoot, runImpl}) → Promise<{rows: [{pid, starttime, ppid?}], scan, ended}> (ppid: the
+ * walkMarked({mark, since, pgid, first, firstOnly, deadlineMs, procRoot, runImpl}) → Promise<{rows: [{pid, starttime, ppid?}], scan, ended}> (ppid: the
  *   parent read in the same stat read — 主开发 r8131 (l))
  *   ended: null (it answered) · 'deadline' (ended at its bound) · 'unknown' (the starter could not say) · 'no answer'
  */
@@ -21,11 +21,11 @@ const ROWS_MAX = 4096;      // membersOf's own row bound — never more handed b
 let standIn = null;   // a suite's stand-in for the starter's run of this walk (setRunImpl) — null in the product
 /** a SUITE's seam: hand every walk of this process a stand-in for the starter's run (the same call, the same answer); null = the starter */
 function setRunImpl(fn) { standIn = typeof fn === 'function' ? fn : null; }
-function walkMarked({ mark = '', since = 0, pgid = 0, first = [], deadlineMs = DEADLINE_MS, procRoot = null, runImpl = null } = {}) {
+function walkMarked({ mark = '', since = 0, pgid = 0, first = [], firstOnly = false, deadlineMs = DEADLINE_MS, procRoot = null, runImpl = null } = {}) {
   const run = runImpl || standIn || ((c, a, o) => require('./child-starter.js').childStarter().run(c, a, o));
   // the arguments: the mark (a job id and a run's start — never a secret, never a person's text), numbers, pids — and a suite's stand-in root
   const firsts = (Array.isArray(first) ? first : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 256).join(',');
-  const args = ['--max-old-space-size=64', WALKER, String(mark), String(Number(since) || 0), String(Number(pgid) || 0), firsts, ...(typeof procRoot === 'string' && procRoot ? [procRoot] : [])];
+  const args = ['--max-old-space-size=64', WALKER, String(mark), String(Number(since) || 0), String(Number(pgid) || 0), firsts, ...(typeof procRoot === 'string' && procRoot ? [procRoot] : []), ...(firstOnly ? ['--first-only'] : [])];   // 主开发 r8607 (4): the candidates alone, the flag LAST (a stand-in reading the fixed places reads them unchanged)
   let p;
   try { p = Promise.resolve(run(process.execPath, args, { timeoutMs: deadlineMs, capture: true, maxBuffer: 1 << 20, wholeEnv: true, env: { PATH: process.env.PATH || '/usr/bin:/bin' } })); }
   catch { return Promise.resolve({ rows: [], scan: null, ended: 'unknown' }); }
