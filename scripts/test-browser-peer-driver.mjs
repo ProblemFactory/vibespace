@@ -16,6 +16,8 @@
 //      Meta+v) are MEASURED there (box row 2236: Control+v PASTED) and every one that pastes must be refused BY NAME by the table.
 //   主开发 r8057 (6): a wait word starts where its fact is NOT yet true and is judged by a fact that FAILS if the driver ignored it (the
 //   awaited thing lands INSIDE the wait, by the server's own log); a measure whose own premise did not form says NOT FORMED, a red.
+//   主开发 r8087: box row 2329's ④ found «snapshot» carrying a filled text field's live value in every form — it left the table (refused
+//   by name, ④ says so); ④ reads green by derivation and ① (b) / (c) lost their snapshot rows (the tree's return is a unit of its own).
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -72,6 +74,7 @@ const PAGE = `<!doctype html><title>peer measure</title><a id="next" href="/next
 <input id="chk" type="checkbox"><input id="pw" type="password"><ul id="hollow"><li></li><li></li></ul><div role="group"></div><ul id="deep"><li><ul><li><button id="deepbtn">Deep</button></li></ul></li></ul><div id="late"></div><div style="height:2400px"></div><div id="bottom">Bottom</div>
 <script>const B=(t,id)=>fetch('/ev?t='+t+'&id='+encodeURIComponent(id||''));for(const t of ['click','dblclick','focusin','input','change','keydown','mouseover'])addEventListener(t,(e)=>B(t,e.target&&e.target.id),true);
 addEventListener('scroll',()=>B('scroll','window'),{passive:true});setTimeout(()=>{document.getElementById('late').textContent='Ready';},700);document.getElementById('a').addEventListener('click',()=>{if(location.hash==='#ask')confirm('sure?');});</script>`;
+// (#hollow, the empty group and #deep served «snapshot»'s compact and depth facts; kept for the unit that brings the tree back, r8087 (3))
 const LOGIN = `<!doctype html><title>peer login</title><form id="lf" method="post" action="/login-post"><input id="u" name="username" autocomplete="username"><input id="p" type="password" name="password" autocomplete="current-password"><button id="go" type="submit">Sign in</button></form>`;
 const srv = http.createServer((q, r) => {
   LOG.push({ m: q.method, u: q.url, at: Date.now() });
@@ -163,19 +166,14 @@ try {
   // ── ① (b) THE PLACEMENTS: where peerVerdict admits a placement, the driver takes the same word ──
   console.log('① (b) each flag the table carries, placed anywhere: the driver takes the word peerVerdict takes');
   await ab(['open', `${ORIGIN}/page`]);
-  const scoped = (out) => /Alpha/.test(out) && !/Beta/.test(out);   // snapshot scoped to #a
-  const PLACE = [
-    ['snapshot -s before the verb', ['-s', '#a', 'snapshot'], (r) => scoped(r.out)],
-    ['snapshot -s after the verb', ['snapshot', '-s', '#a'], (r) => scoped(r.out)],
-    ['snapshot --selector=', ['snapshot', '--selector=#a'], (r) => scoped(r.out)],
-    ['snapshot -i before -s', ['snapshot', '-i', '-s', '#a'], (r) => r.ok],
+  const PLACE = [   // «snapshot»'s four placements left with its row (主开发 r8087)
     ['wait --text before the verb', ['--text', 'Ready', 'wait'], (r) => r.ok],
     ['wait --text after the positional', ['wait', '200', '--text', 'Ready'], (r, ms) => r.ok && ms >= 450],
     ['wait --text=', ['wait', '--text=Ready'], (r) => r.ok],
     ['wait --url between', ['wait', '--url', '**/page'], (r) => r.ok],
   ];
-  // r7748 (b): the two equals forms the driver read otherwise (box row 2236) are refused by the table — «as two words»
-  ok(['snapshot --selector=#a', 'wait --text=Ready'].every((c) => { const v = PV.peerVerdict(c.split(' ')); return !v.ok && /two words/.test(v.why); }), '① (b) the equals forms the driver read otherwise (box row 2236: the whole page; a 25 s timeout) are refused by the table, «as two words»');
+  // r7748 (b): the equals forms the driver read otherwise (box row 2236) are refused by the table — «as two words»
+  ok(['wait --text=Ready', 'wait --url=**/page'].every((c) => { const v = PV.peerVerdict(c.split(' ')); return !v.ok && /two words/.test(v.why); }), '① (b) the equals forms are refused by the table, «as two words» (box row 2236: «wait --text=Ready» waited out its 25 s; «snapshot --selector=#a», which answered the whole page, left the table with its row, r8087)');
   for (const [name, argv, took] of PLACE) {
     const v = PV.peerVerdict(argv);
     if (!v.ok) { console.log(`  · ① (b) ${name}: the table refuses \`${argv.join(' ')}\` (${v.why}) — nothing to compare`); continue; }
@@ -186,20 +184,12 @@ try {
 
   // ── ① (c) 主开发 r7818 (3): EVERY FLAG THE TABLE CARRIES, driven on the real driver and judged by its OWN fact ──
   console.log('① (c) every flag the table carries, driven, each judged by what it did');
-  await ab(['open', `${ORIGIN}/page`]); await sleep(900);
-  const base = await ab(['snapshot']);
-  const FLAG_FACT = {
-    interactive: (r) => r.ok && /Alpha/.test(base.out) && !/Alpha/.test(r.out),   // interactive elements only: the static «Alpha» gone
-    compact: (r) => r.ok && r.out.length < base.out.length,                        // r8057 (6): SHORTER than the whole tree (the page's empty list and group are dropped) — the same length if the flag were ignored
-    depth: (r) => r.ok && /Deep/.test(base.out) && !/Deep/.test(r.out),             // the button five levels down is cut at depth 1
-    scoped: (r) => r.ok && scoped(r.out),
-    ...WAIT_FACT,                                                                    // text, url, load: the wait facts of ① (a), each from its FROM state
-  };
+  const FLAG_FACT = WAIT_FACT;   // text, url, load — each from its FROM state; «snapshot»'s four facts left with its rows (主开发 r8087)
   for (const [name, argv, kind] of FLAG_ROWS) {
     const v = PV.peerVerdict(argv);
     const st = FROM[kind] ? await fromState(kind) : null;
     const t1 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v), t2 = Date.now(), ms = t2 - t1;
-    ok(v.ok && (!st || st.formed) && (await FLAG_FACT[kind](r, ms, t1, t2)), `① (c) ${name}: the table admits it and the driver did what the flag says (${kind})${st && !st.formed ? ' — NOT FORMED (its starting state, said above)' : ''}`, { ms, len: String(r.out || '').length, wholeLen: base.out.length, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
+    ok(v.ok && (!st || st.formed) && (await FLAG_FACT[kind](r, ms, t1, t2)), `① (c) ${name}: the table admits it and the driver did what the flag says (${kind})${st && !st.formed ? ' — NOT FORMED (its starting state, said above)' : ''}`, { ms, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
   }
 
   // ── ④ 主开发 r7818 (1) — A LINKED ASKER NEVER READS THE VALUE OF A FORM FIELD: «get value» left the table; every OTHER reading row is
@@ -207,6 +197,8 @@ try {
   console.log('④ a form field\'s live value: every reading row the table admits, measured on filled fields');
   const gv = PV.peerVerdict(['get', 'value', '#f']);
   ok(!gv.ok && gv.why === PV.FIELD_WHY, `④ the table refuses \`get value\` BY NAME — «${PV.FIELD_WHY}»`, gv);
+  const sn = PV.peerVerdict(['snapshot']), sni = PV.peerVerdict(['snapshot', '-i']);
+  ok(!sn.ok && sn.why === '`snapshot` — ' + PV.NEVER.snapshot && !sni.ok && sni.why === sn.why, `④ the table refuses «snapshot» BY NAME, every flag form with it — box row 2329 found the page's tree carrying a filled text field's live value (主开发 r8087): «${PV.NEVER.snapshot}»`, [sn, sni]);
   await ab(['open', `${ORIGIN}/page`]);
   const FM = `field-mark-${crypto.randomBytes(5).toString('hex')}`, PM = `pass-mark-${crypto.randomBytes(5).toString('hex')}`;
   await ab(['fill', '#f', FM]); await ab(['fill', '#pw', PM]);

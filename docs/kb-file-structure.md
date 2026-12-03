@@ -19066,6 +19066,11 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   (`LOCAL_WHY`). A word with the web shape that the parser cannot read is refused by name too (`UNPARSED_WHY`, «not an address a
   browser can open»). It is an accident guard, no wall: a name that resolves there, a redirect and a page's own request are
   outside a table's reach.
+- **«snapshot» is not in the table (主开发 r8087).** The measure found the page's tree carrying a filled text field's live
+  value in every form it ran (box row 2329) — so the row left, every flag form with it, refused BY NAME (NEVER.snapshot: «the
+  page's tree carries what is typed in its text fields — it is not sent through a linked VibeSpace until those values are taken
+  out»). It comes back only through a unit of its own that takes the values out of the tree. The table at every commit admits no
+  row that carries a field's value.
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:

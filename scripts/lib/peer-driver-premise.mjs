@@ -26,7 +26,7 @@ export async function keeperLaunch({ kk, profileId, browserKey }) {
  *  VERB — box row 2078 fell on its first row, whose argv was the address alone: the peer table refused it, never the driver. */
 export const RUN_ROWS = (origin) => [
     ['open', ['open', `${origin}/page`], null], ['tab new', ['tab', 'new', `${origin}/next`], null], ['tab list', ['tab', 'list'], null],
-    ['open (back on the page)', ['open', `${origin}/page`], null], ['snapshot', ['snapshot', '-i'], null], ['read', ['read'], null],
+    ['open (back on the page)', ['open', `${origin}/page`], null], ['read', ['read'], null],   // «snapshot» left the table (主开发 r8087)
     ['get text', ['get', 'text', '#a'], null], ['get html', ['get', 'html', '#a'], null],
     ['get attr', ['get', 'attr', '#f', 'id'], null], ['get title', ['get', 'title'], null], ['get url', ['get', 'url'], null], ['get count', ['get', 'count', 'div'], null],
     ['is visible', ['is', 'visible', '#a'], null], ['is enabled', ['is', 'enabled', '#f'], null], ['is checked', ['is', 'checked', '#chk'], null],
@@ -38,12 +38,9 @@ export const RUN_ROWS = (origin) => [
     ['back', ['back'], null], ['forward', ['forward'], null], ['reload', ['reload'], null],
 ];
 /** 主开发 r7818 (3): EVERY flag the table carries, driven on the real driver and judged by its OWN fact (the heavy suite's ① (c));
- *  the fast twin pins that this set is the table's whole flag set. [name, argv, the fact's kind] */
+ *  the fast twin pins that this set is the table's whole flag set. [name, argv, the fact's kind] — «snapshot»'s eight flag rows left
+ *  with its row (主开发 r8087; box row 2329's two depth reds are placed in the unit that brings the tree back). */
 export const FLAG_ROWS = [
-    ['snapshot -i', ['snapshot', '-i'], 'interactive'], ['snapshot --interactive', ['snapshot', '--interactive'], 'interactive'],
-    ['snapshot -c', ['snapshot', '-c'], 'compact'], ['snapshot --compact', ['snapshot', '--compact'], 'compact'],
-    ['snapshot -d 1', ['snapshot', '-d', '1'], 'depth'], ['snapshot --depth 1', ['snapshot', '--depth', '1'], 'depth'],
-    ['snapshot -s #a', ['snapshot', '-s', '#a'], 'scoped'], ['snapshot --selector #a', ['snapshot', '--selector', '#a'], 'scoped'],
     ['wait --text Ready', ['wait', '--text', 'Ready'], 'text'], ['wait --url **/page', ['wait', '--url', '**/page'], 'url'], ['wait --load load', ['wait', '--load', 'load'], 'load'],
 ];
 /** 主开发 r7818 (1) + r8057 (5): THE READING ROWS ARE THE TABLE's, never typed — every verb and sub src/browser-peer-verbs.js ROWS

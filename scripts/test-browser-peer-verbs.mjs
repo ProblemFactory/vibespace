@@ -2,7 +2,7 @@
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
 // THE COMMANDS A LINKED VIBESPACE MAY SEND (row B-98ea unit 1 commit 1, lane lg-vault-file, 主开发 r6912 / r6919) — src/browser-peer-verbs.js,
 // PURE, an ALLOW-LIST of (verb, noun, flags), DEFAULT REFUSE. Fast, in-process:
-//   ① every allowed row of the first unit is TAKEN (open / tab new with a web address, snapshot / read / get / is, click and its kin,
+//   ① every allowed row of the first unit is TAKEN (open / tab new with a web address, read / get / is, click and its kin,
 //      type, fill, press one key, keyboard type, back / forward / reload, dialog accept|dismiss, wait with its own forms)
 //   ② every NEVER verb is refused BY NAME (a script, sign-in data, a file, the clipboard, batch, the owner's prompts, pointer commands)
 //   ③ FLAGS ANYWHERE: every refused flag — a launch, identity, raw-CDP, output or unknown one — is refused at EVERY place (before the
@@ -30,19 +30,20 @@ const takes = (argv) => PV.peerVerdict(argv).ok === true;
 
 console.log('① every allowed row of the first unit is TAKEN');
 {
-  const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list', 'snapshot', 'snapshot -i', 'snapshot -i -c -d 3', 'snapshot --selector main',
+  const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list',
     'read', 'get text @e3', 'get attr @e3 href', 'get title', 'get url', 'get count li', 'is visible @e2', 'is checked #agree', 'click @e7', 'dblclick @e7', 'hover @e7', 'focus @e7', 'check @e7', 'uncheck @e7',
     'scrollintoview @e7', 'select #size M', 'scroll down 400', 'scroll', 'type @e4 hello', 'fill @e4 a.person@example.test', 'press Enter', 'press a', 'keyboard type hello', 'back', 'forward', 'reload',
     'dialog accept', 'dialog accept yes', 'dialog dismiss', 'wait 1500', 'wait #done', 'wait --text Ready', 'wait --url https://shop.example.test/done', 'wait --load networkidle', 'wait --load load'];
   const bad = ALLOWED.filter((c) => !takes(W(c)));
   ok(bad.length === 0, `${ALLOWED.length} allowed commands are taken`, bad.map((c) => [c, PV.peerVerdict(W(c)).why]));
-  ok(Object.keys(PV.ROWS).length === 24 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs), the list a side states (offeredVerbs)`);
+  ok(Object.keys(PV.ROWS).length === 23 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs), the list a side states (offeredVerbs)`);
 }
 
 console.log('② every NEVER verb is refused by name');
 {
   const NEVER = ['eval document.cookie', 'cookies', 'storage local', 'state save x', 'network requests', 'clipboard read', 'set viewport 1 1', 'upload @e1 x.txt', 'download @e1 x', 'pdf out.pdf',
-    'screenshot', 'batch', 'passkey status', 'permission geolocation allow', 'answer 1 2', 'surfaces', 'site-reset shop.example.test', 'mouse move 1 1', 'drag @e1 @e2', 'console', 'errors'];
+    'screenshot', 'batch', 'passkey status', 'permission geolocation allow', 'answer 1 2', 'surfaces', 'site-reset shop.example.test', 'mouse move 1 1', 'drag @e1 @e2', 'console', 'errors',
+    'snapshot', 'snapshot -i -c -d 3'];
   const wrong = NEVER.map((c) => [c, PV.peerVerdict(W(c))]).filter(([c, v]) => v.ok || v.code !== 'peer_verb_refused' || !v.why.includes(PV.NEVER[W(c)[0]]));
   ok(wrong.length === 0, `${NEVER.length} never-verbs are refused, each with its own reason`, wrong);
   const unknown = ['connect 9222', 'session list', 'profiles', 'install', 'chat hello', 'webmcp', 'login x', 'frame main', 'window new', 'find text x', 'highlight @e1', 'close', 'a11y'];
@@ -52,13 +53,13 @@ console.log('② every NEVER verb is refused by name');
 console.log('③ FLAGS ANYWHERE: a refused flag is refused at every place; the row\'s own flags pass with their arity only');
 {
   const REFUSED = ['--headed', '--json', '--session', '--cdp', '--init-script', '--enable', '--executable-path', '--profile', '--args', '--proxy', '--config', '--allow-file-access', '--zz-unknown', '-x', '--'];
-  const places = (f) => [`${f} click @e1`, `click ${f} @e1`, `click @e1 ${f}`, `click @e1 ${f}=1`, `open ${f} https://shop.example.test/`, `open https://shop.example.test/ ${f}`, `snapshot ${f}`, `wait ${f} 100`];
+  const places = (f) => [`${f} click @e1`, `click ${f} @e1`, `click @e1 ${f}`, `click @e1 ${f}=1`, `open ${f} https://shop.example.test/`, `open https://shop.example.test/ ${f}`, `get text @e1 ${f}`, `wait ${f} 100`];
   const leaks = REFUSED.flatMap((f) => places(f).filter((c) => !c.includes('=1') || f !== '--').filter((c) => takes(W(c))));
   ok(leaks.length === 0, `${REFUSED.length} refused flags × ${places('--x').length} places: none passes`, leaks);
   const launch = PV.peerVerdict(W('click @e1 --executable-path'));
   ok(!launch.ok && /which browser runs or how it starts/.test(launch.why), 'a launch flag (the driver\'s own list) is named as the owner\'s decision', launch);
-  ok(!takes(W('snapshot -d')) && !takes(W('snapshot -d -i')) && !takes(W('snapshot -i=1')) && !takes(W('wait --text')) && !takes(W('wait --load nope')) && takes(W('wait --text Ready')) && !takes(W('wait --text=Ready')),
-    'a value flag needs its value (not a flag), a flag of no value takes none, --load names a load state; its value is the NEXT word (r7748 (b): never «--flag=value»)');
+  ok(!takes(W('wait --text')) && !takes(W('wait --url --text Ready')) && !takes(W('wait --load nope')) && takes(W('wait --text Ready')) && !takes(W('wait --text=Ready')),
+    'a value flag needs its value (not a flag), --load names a load state; its value is the NEXT word (r7748 (b): never «--flag=value»; the table has no word flag since «snapshot» left it, r8087)');
   ok(!takes(W('-i snapshot')) && !takes(W('--json get title')), 'no flag stands before the verb');
 }
 
@@ -96,7 +97,7 @@ console.log('⑥ 主开发 r7748 — a paste is refused BY NAME; a value flag is
   const val = (verb, f) => (verb === 'wait' && f === '--load' ? 'load' : /depth|^-d$/.test(f) ? '2' : verb === 'wait' && f === '--url' ? '**/page' : verb === 'wait' ? 'Ready' : '#a');
   const eqTaken = VALUE.filter(([verb, f]) => { const v = PV.peerVerdict([verb, `${f}=${val(verb, f)}`]); return v.ok || !/two words/.test(v.why); });
   const splitRefused = VALUE.filter(([verb, f]) => !takes([verb, f, val(verb, f)]));
-  ok(VALUE.length >= 7 && eqTaken.length === 0 && splitRefused.length === 0, `(b) every value flag of the table (${VALUE.map(([v, f]) => `${v} ${f}`).join(', ')}) is refused in its «=» form, «as two words», and taken as two words`, { eqTaken, splitRefused });
+  ok(VALUE.length >= 3 && eqTaken.length === 0 && splitRefused.length === 0, `(b) every value flag of the table (${VALUE.map(([v, f]) => `${v} ${f}`).join(', ')}) is refused in its «=» form, «as two words», and taken as two words`, { eqTaken, splitRefused });
   const M2 = mutantCopies('peer-verbs-r7748', REPO);
   try {
     const s = src('src/browser-peer-verbs.js');
@@ -106,7 +107,7 @@ console.log('⑥ 主开发 r7748 — a paste is refused BY NAME; a value flag is
     const MP = M2.load('src/browser-peer-verbs.js', noPaste, 'r7748-no-paste'), ME = M2.load('src/browser-peer-verbs.js', noEq, 'r7748-no-equals');
     const mp = PASTE.filter((c) => MP.peerVerdict(W(c)).why !== MP.PASTE_WHY);
     ok(mp.length > 0, `RED (the table without the paste line): ${mp.length} paste form(s) are no longer refused by name — the leg above reads each`, mp.slice(0, 4));
-    ok(ME.peerVerdict(W('snapshot --selector=#a')).ok && ME.peerVerdict(W('wait --text=Ready')).ok, 'RED (the table without the two-words line): the two equals forms the driver read otherwise are admitted again');
+    ok(ME.peerVerdict(W('wait --url=**/page')).ok && ME.peerVerdict(W('wait --text=Ready')).ok, 'RED (the table without the two-words line): the equals forms are admitted again (box row 2236: the driver read «wait --text=Ready» otherwise)');
   } finally { try { fs.rmSync(M2.dir, { recursive: true, force: true }); } catch { } }
 }
 
@@ -115,6 +116,12 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
   const gv = PV.peerVerdict(W('get value #f')), gvRef = PV.peerVerdict(W('get value @e4'));
   ok(!gv.ok && gv.why === PV.FIELD_WHY && !gvRef.ok && gvRef.why === PV.FIELD_WHY && !Object.prototype.hasOwnProperty.call(PV.ROWS.get.sub, 'value'),
     `(1) «get value» left the table and is refused BY NAME — «${PV.FIELD_WHY}»`, [gv, gvRef]);
+  // 主开发 r8087 (1): box row 2329 found the page's tree carrying a filled text field's live value in every snapshot form it ran —
+  // «snapshot» left the table, refused BY NAME with its own reason, every flag form with it
+  const SNAP = ['snapshot', 'snapshot -i', 'snapshot --interactive', 'snapshot -c', 'snapshot --compact', 'snapshot -d 1', 'snapshot --depth 1', 'snapshot -s #a', 'snapshot --selector #a', 'snapshot -i -c -d 3', 'snapshot --selector=#a'];
+  const snapBad = SNAP.filter((c) => { const v = PV.peerVerdict(W(c)); return v.ok || v.why !== `\`snapshot\` — ${PV.NEVER.snapshot}`; });
+  ok(snapBad.length === 0 && !Object.prototype.hasOwnProperty.call(PV.ROWS, 'snapshot') && /what is typed in its text fields/.test(PV.NEVER.snapshot) && !PV.offeredVerbs().includes('snapshot'),
+    `(1) «snapshot» left the table: every form (${SNAP.length}: plain, each flag, a value flag, the equals form) is refused BY NAME — «${PV.NEVER.snapshot}»`, snapBad);
   const LOCAL = ['http://localhost/', 'http://LOCALHOST/json', 'http://localhost./', 'https://a.localhost/x', 'http://127.0.0.1/', 'http://127.1/', 'http://2130706433/',
     'http://0x7f.1/', 'http://0x7f000001/', 'http://0177.0.0.1/', 'http://127.0.0.1./', 'http://0/', 'http://0.0.0.0/', 'http://[::1]/', 'http://[0:0:0:0:0:0:0:1]/', 'http://[::ffff:127.0.0.1]/',
     'http://[::ffff:7f00:1]/', 'http://[::127.0.0.1]/', 'http://169.254.169.254/latest/', 'http://[fe80::1]/', 'http://10.0.0.1/', 'http://172.16.5.4/', 'http://192.168.1.1/', 'http://[fd00::1]/', 'http://100.64.0.1/'];
@@ -150,6 +157,12 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
   const M3 = mutantCopies('peer-verbs-r7818', REPO);
   try {
     const s0 = src('src/browser-peer-verbs.js');
+    // r8087 (1): the release's row admitted — the table with «snapshot» back in ROWS and out of NEVER takes every form again
+    const snapBack = anchored(anchored(s0, "  snapshot: 'the page\\'s tree carries what is typed in its text fields — it is not sent through a linked VibeSpace until those values are taken out',\n", '', 'r8087-snapshot-out-of-never'),
+      "  read: { args: [] },\n", "  snapshot: { args: [], flags: { '-i': 0, '--interactive': 0, '-c': 0, '--compact': 0, '-d': 1, '--depth': 1, '-s': 1, '--selector': 1 } },\n  read: { args: [] },\n", 'r8087-snapshot-row-back');
+    const MS = M3.load('src/browser-peer-verbs.js', snapBack, 'r8087-snapshot-back');
+    const snapTaken = SNAP.filter((c) => MS.peerVerdict(W(c)).ok);
+    ok(snapTaken.length === SNAP.length - 1, `RED (the release's row): with «snapshot» back in the table ${snapTaken.length} of the ${SNAP.length} forms are admitted again (all but the equals form, refused «as two words») — the leg above reads each`, snapTaken);
     const noGuard = anchored(s0, "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : localHost(w) ? LOCAL_WHY : null;", "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : null;", 'r7818-no-guard');
     const MG = M3.load('src/browser-peer-verbs.js', noGuard, 'r7818-no-guard');
     const leak = LOCAL.filter((u) => MG.peerVerdict(['open', u]).ok);

@@ -4,7 +4,7 @@
  * int359/board/cross-instance-profiles/memo-1.md «THE VERB TABLE»): an ALLOW-LIST of (verb, noun, flags), DEFAULT REFUSE, judged on
  * BOTH hubs — the asking side refuses locally, the profile's side judges again and never trusts the other's check.
  *
- *   · TEXT VERBS ONLY in the first unit: open and tab new (a web address, NO flag), snapshot / read / get / is, click and its kin,
+ *   · TEXT VERBS ONLY in the first unit: open and tab new (a web address, NO flag), read / get / is (snapshot left: 主开发 r8087), click and its kin,
  *     type, fill (never `--vault`), press (a key, no modifier form — a paste chord refused BY NAME, 主开发 r7748), keyboard type, back, forward,
  *     reload, dialog accept|dismiss (the holder's own tab's JavaScript dialog), wait (a duration, a selector, --text / --url / --load).
  *   · FLAGS ANYWHERE: the driver reads its global flags wherever they stand (src/browser-verbs.js, «0.32.0 reads global flags
@@ -15,7 +15,8 @@
  *     batch, `fill --vault`, passkey, permission, answer, surfaces, site-reset, mouse, drag, console, errors, a path-shaped word.
  *
  *   · 主开发 r7818 (row B-98ea commit 3): a FORM FIELD's VALUE never crosses (`get value` left the table — a browser may have
- *     filled a saved sign-in into the field); an address whose host is THIS machine's own network (localhost, a loopback,
+ *     filled a saved sign-in into the field) — nor does «snapshot» (主开发 r8087: the page's tree carries a text field's live value,
+ *     box row 2329), refused BY NAME until the values are taken out; an address whose host is THIS machine's own network (localhost, a loopback,
  *     link-local or private literal, in every written form) is refused BY NAME — an ACCIDENT GUARD, no wall (a name that resolves
  *     there, a redirect and a page's own request are outside a table's reach). 主开发 r8057: so is an address no public site has
  *     (the same list's documentation, benchmark, multicast and reserved ranges), and an address the table cannot parse.
@@ -42,7 +43,6 @@ const SEL = 'sel', TEXT = 'text', URL_ = 'url';
 const ROWS = Object.freeze({
   open: { args: [URL_] },
   tab: { sub: { new: { args: [URL_] }, list: { args: [] } } },
-  snapshot: { args: [], flags: { '-i': 0, '--interactive': 0, '-c': 0, '--compact': 0, '-d': 1, '--depth': 1, '-s': 1, '--selector': 1 } },
   read: { args: [] },
   get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] }, title: { args: [] }, url: { args: [] }, count: { args: [SEL] } } },
   is: { sub: { visible: { args: [SEL] }, enabled: { args: [SEL] }, checked: { args: [SEL] } } },
@@ -70,11 +70,16 @@ const NEVER = Object.freeze({
   keydown: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)', keyup: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)',   // 主开发 r7748 (a)
   mouse: 'pointer commands are not offered through a linked VibeSpace yet', drag: 'pointer commands are not offered through a linked VibeSpace yet',
   console: 'the page\'s console is not offered through a linked VibeSpace', errors: 'the page\'s console is not offered through a linked VibeSpace',
+  // 主开发 r8087 (1): the measure (scripts/test-browser-peer-driver.mjs ④, box row 2329) found the page's tree CARRYING the live value
+  // of a filled text field, in every form it ran (plain, -i, --interactive, -c, --compact) — so the row left the table, every flag
+  // form with it, until a unit of its own takes the values out of the tree (TEN LINES first)
+  snapshot: 'the page\'s tree carries what is typed in its text fields — it is not sent through a linked VibeSpace until those values are taken out',
 });
 const NOT_OFFERED = 'not offered through a linked VibeSpace';
 /** 主开发 r7818 (1) — THE LAW: A LINKED ASKER NEVER READS THE VALUE OF A FORM FIELD. On a person's profile the browser fills a saved
  *  sign-in into its fields; `get value` would hand it over, so it left the table and is refused BY NAME. (Which other reading row
- *  carries a field's LIVE value on the real driver is measured — scripts/test-browser-peer-driver.mjs ④ — and each that can is closed.) */
+ *  carries a field's LIVE value on the real driver is measured — scripts/test-browser-peer-driver.mjs ④ — and each that can is closed:
+ *  box row 2329 found «snapshot», which left the table by r8087 (NEVER).) */
 const FIELD_WHY = 'a form field\'s value is never read through a linked VibeSpace — the browser may have filled a saved sign-in into it';
 const GET_NEVER = Object.freeze({ value: FIELD_WHY });
 /** 主开发 r7818 (2) — THE ACCIDENT GUARD (whatever the owner rules on the fence): an address whose host, AS WRITTEN, is the holder
