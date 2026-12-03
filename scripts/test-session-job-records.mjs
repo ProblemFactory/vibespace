@@ -327,7 +327,7 @@ async function removedInFlight(modPath, tag) {
 }
 
 console.log('— ③ an end\'s record: the store writer, on disk when keepEnded answers —');
-const ENDED_NEW = /  let why = null, landed = false;\n  try \{ landed = [^\n]*\n  if \(!landed\) \{[^\n]*console\.warn\(`\[end\] [^\n]*kept nothing`\); return null; \}\n/;   // keepEnded's own block by its [end] line (B-882d's keepExitedAfterError holds the same two lines with [exit])
+const ENDED_NEW = /  let why = null, landed = false;\n  try \{ landed = [^\n]*\n  if \(!landed\) \{[^\n]*console\.warn\(`\$\{said\} could not be written[^\n]*kept nothing`\); return null; \}\n/;   // keepEnded's own landing by its journal line: since record 3064 (B-0bd4 U2) keepEnded lands through landKept, the ONE landing it shares with keepMayRun, which says the record's own name («${said}» — «[end] …: its ended record» for an end); the two lines that open it stand three times (B-882d's exit record and its start mark open with them too) — only landKept's line says «${said} could not be written … kept nothing» (主开发 r8289, lane nl-mounts)
 const ENDED_RELEASE = '  const tmp = `${file}.${process.pid}.tmp`;\n  try { await fs.promises.writeFile(tmp, JSON.stringify(kept)); await fs.promises.rename(tmp, file); }\n  catch (e) { fs.unlink(tmp, () => { }); console.warn(`[end] ${sockFile}: its ended record could not be written (${e.message}) — kept nothing`); return null; }\n';
 const END_META = (n) => ({ webuiSessionId: `sess-end-${n}`, backend: 'antigravity', mode: 'chat', backendSessionId: UUID(100 + n), name: `Ended ${n}`, cwd: '/srv/u/kiln' });
 async function ended(modPath, tag, { place = false } = {}) {
