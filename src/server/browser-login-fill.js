@@ -2214,9 +2214,9 @@ async function fillVaultElement({
       return {
         ok: false,
         code: 'login_form_changed',
-        // r8331: the VERIFIED refusal says what happened (typed, not kept, empty now, the page may have read it); a gone field where
-        // nothing landed keeps the release's words (nothing left the vault)
-        error: nothingLanded ? `target element modified or cleared typed input (${why}) — wiped and refused` : wipedWords(why),
+        // r8331: the VERIFIED refusal says what happened (typed, not kept, empty now, the page may have read it). r8346: where NOTHING
+        // landed (the target gone before the insert reached it; the witness saw none; nothing typed anywhere) its words say that too
+        error: nothingLanded ? `the target field was gone before anything landed in it (${why}) — nothing was typed` : wipedWords(why),
         attemptedInsert,
         ...(nothingLanded ? {} : { wipedVerified: true }),
         contextId: ctxId,

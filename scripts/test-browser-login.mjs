@@ -1371,11 +1371,11 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
       fkStd.setDom(tidB, { url: 'https://shop.example.test/login', elements: attackModes.find((m) => m[0] === 'replace')[1] });
       const r = await W.fillVaultField({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { targetId: tidB, target: '#trap', spec: 'shop.example.test#alice/password', facts: { conversationKeys: ['conv-r24'] } });
       fkStd.mode.preInsertDelayMs = 0;
-      return { code: r.code, receipt: r.receipt || null, vals: fkStd.readDomValues(tidB) };
+      return { code: r.code, error: String(r.error || '').slice(0, 200), receipt: r.receipt || null, vals: fkStd.readDomValues(tidB) };
     };
     const rpl = await replaceAtk(wB);
-    ok(rpl.code === 'login_form_changed' && rpl.receipt === null && Object.values(rpl.vals).every((v) => !String(v || '').length),
-      'B-33da (r8320 (2)): the target REPLACED before anything landed in it — the release\'s refusal (nothing typed anywhere), and NO receipt: nothing left the vault', rpl);
+    ok(rpl.code === 'login_form_changed' && /gone before anything landed/.test(rpl.error) && /nothing was typed/.test(rpl.error) && !/wiped and refused/.test(rpl.error) && rpl.receipt === null && Object.values(rpl.vals).every((v) => !String(v || '').length),
+      'B-33da (r8320 (2), r8346): the target REPLACED before anything landed in it — the refusal, its words true (the target was gone before anything landed; nothing was typed), and NO receipt: nothing left the vault', rpl);
     {
       const compileAs = (abs, src) => { const M = require('module'); const m = new M(abs, null); m.filename = abs; m.paths = M._nodeModulePaths(path.dirname(abs)); m._compile(src, abs); return m.exports; };
       const LFP = path.join(REPO, 'src/server/browser-login-fill.js'), BDP = path.join(REPO, 'src/server/browser-dialogs.js');
