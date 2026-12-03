@@ -38,17 +38,14 @@ const START = /\b(?:spawn|execFile|fork|exec|spawnSync|execFileSync|execSync|spa
 // paren and across lines, carries a `cwd` KEY of an object literal: `cwd:` or the shorthand (`{ cwd }`, `, cwd,`). Comments and string
 // contents are blanked first (positions kept), so neither a comment nor a string's words count, and a git argv's `'-C', cwd` is no key.
 // (The lane's replica of this rule, read-only: nl-mounts/work/startcensus.py — the same steps.)
-const blankOut = (t) => {
-  const o = t.split(''); const n = t.length;
-  for (let i = 0; i < n;) {
-    const c = t[i];
-    if (c === '/' && t[i + 1] === '/') { while (i < n && t[i] !== '\n') o[i++] = ' '; continue; }
-    if (c === '/' && t[i + 1] === '*') { while (i < n && !(t[i] === '*' && t[i + 1] === '/')) { if (t[i] !== '\n') o[i] = ' '; i++; } if (i < n) { o[i] = ' '; o[i + 1] = ' '; i += 2; } continue; }
-    if (c === "'" || c === '"' || c === '`') { const q = c; i++; while (i < n && t[i] !== q) { if (t[i] === '\\') { o[i] = ' '; i++; } if (i < n && t[i] !== '\n') o[i] = ' '; i++; } i++; continue; }
-    i++;
-  }
-  return o.join('');
-};
+// (lane nl-mounts, its own find at the line: the character loop over every file read 7.5 s on the box) ONE native expression, the
+// same tokens as before: a line comment and a block comment blanked whole (an open one to the end), a string's contents blanked between
+// its kept quotes (an escape with its character; an unclosed string to the end); newlines kept, so every position stays
+const blankOut = (t) => String(t).replace(/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|`(?:\\[\s\S]|[^`\\])*(?:`|$)/g, (m) => {
+  if (m[0] === '/') return m.replace(/[^\n]/g, ' ');
+  const closed = m.length > 1 && m[m.length - 1] === m[0] && !/\\$/.test(m.slice(0, -1).replace(/\\[\s\S]/g, ''));
+  return m[0] + (closed ? m.slice(1, -1) : m.slice(1)).replace(/[^\n]/g, ' ') + (closed ? m[0] : '');
+});
 const argsAt = (b, i) => { let d = 0; for (let j = i; j < Math.min(b.length, i + 6000); j++) { if (b[j] === '(') d++; else if (b[j] === ')' && --d === 0) return b.slice(i, j + 1); } return b.slice(i, i + 6000); };
 const hasCwdKey = (a) => {
   for (const m of a.matchAll(/\bcwd\b/g)) {
@@ -102,12 +99,14 @@ const ROWS = [
   ['src/server/ops-routes.js', 1, 'exempt', SELF + ' (the checkout: the update\'s own script)'],
   ['src/ws-create.js', 1, 'asks', 'a conversation and a SHELL: the preflight asks the one verdict before the spawn (②)'],
 ];
-const tracked = () => String(spawnSync('git', ['ls-files', '-z', 'server.js', 'src', 'data/bin'], { cwd: ROOT, encoding: 'utf8' }).stdout || '').split('\0').filter((f) => f && (/\.js$/.test(f) || f.startsWith('data/bin/')));
+let TRACKED = null;   // one listing a run (the planted censuses read the same tree)
+const tracked = () => TRACKED || (TRACKED = String(spawnSync('git', ['ls-files', '-z', 'server.js', 'src', 'data/bin'], { cwd: ROOT, encoding: 'utf8' }).stdout || '').split('\0').filter((f) => f && (/\.js$/.test(f) || f.startsWith('data/bin/'))));
+const COUNTS = new Map();   // each tracked file read and counted ONCE a run — a planted census counts only its planted file anew
+const countOf = (f) => { if (!COUNTS.has(f)) { let text = null; try { text = fs.readFileSync(path.join(ROOT, f), 'utf8'); } catch { } COUNTS.set(f, text == null ? 0 : startsIn(text)); } return COUNTS.get(f); };
 const census = (patch = {}) => {
   const by = new Map();
   for (const f of [...new Set([...tracked(), ...Object.keys(patch)])]) {
-    let text = patch[f]; if (text === undefined) { try { text = fs.readFileSync(path.join(ROOT, f), 'utf8'); } catch { continue; } }
-    const n = startsIn(text); if (n) by.set(f, n);
+    const n = patch[f] !== undefined ? startsIn(patch[f]) : countOf(f); if (n) by.set(f, n);
   }
   const rows = new Map(ROWS.map((r) => [r[0], r]));
   return { by, unrowed: [...by].filter(([f]) => !rows.has(f)).map(([f, n]) => `${f} ×${n}`), moved: [...rows].filter(([f, r]) => (by.get(f) || 0) !== r[1]).map(([f, r]) => `${f} ${r[1]} → ${by.get(f) || 0}`) };
