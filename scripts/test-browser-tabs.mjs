@@ -468,9 +468,14 @@ let work, NS, HUK, hisTab, aTab, bTab, aNew;
   // `tab <id>` under ITS session (nothing moves: the tab it is on)
   { const nF = cmds().length;
     const fH = await k.agentTabFollow({ target: { kind: 'human', key: HUK, profileId: work.id }, targetId: aPop });
-    const mp = k.createProfile({ label: 'Mediated follow', sharing: 'instance' }, { owner: { kind: 'instance', id: null } });
+    // the mediated profile is made by the product's own create on a keeper that HAS a mediator (a stand-in of the mediator's shape, as
+    // test-browser-human's), in a folder of its own: this world's keeper has none, and refuses that create by name (sharing_refused)
+    const medStand = { available: () => true, port: () => 1, list: () => [], grantFor: async () => { throw new Error('no grant is asked in this leg'); }, repoint() { }, revoke() { }, interrupt: () => ({ aborted: [] }), urlFor: () => null, creditInput: () => null, admitTarget() { }, interruptionOf: () => null, shutdown() { } };
+    const km = mkKeeper(K, { dataDir: path.join(ROOT, 'data-b1202-med'), mediator: medStand });
+    const mp = km.createProfile({ label: 'Mediated follow', sharing: 'instance' }, { owner: { kind: 'instance', id: null } });
     const TM = { kind: 'attachment', profileId: mp.id, sessionName: 'vs-' + KA };
-    const fM = await k.agentTabFollow({ target: TM, targetId: aPop }), fbM = k.agentTabFollowable({ target: TM }), fbA = k.agentTabFollowable({ target: T_A });
+    const fM = await km.agentTabFollow({ target: TM, targetId: aPop }), fbM = km.agentTabFollowable({ target: TM }), fbA = k.agentTabFollowable({ target: T_A });
+    try { km.shutdown(); } catch { }
     const fYou = await k.agentTabFollow({ target: T_A, targetId: hisTab });
     const fB = await k.agentTabFollow({ target: T_A, targetId: bTab });
     const fNone = await k.agentTabFollow({ target: T_A, targetId: 'E'.repeat(32) });
