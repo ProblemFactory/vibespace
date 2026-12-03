@@ -87,11 +87,11 @@ async function serve(o = {}) {
   const dataDir = newDir();
   if (o.flag) fs.writeFileSync(path.join(dataDir, ENG.FILE_NAME), JSON.stringify(o.flag));
   const presets = o.presets || presetsOf(o);
-  const pushes = [];
+  const pushes = [], looks = { n: 0 };
   const app = express(); app.use(express.json());
-  const eng = (o.mod || ENG).create({ app, dataDir, presets, env: o.env || { ...CLUSTER_ENV }, appVersion: '2.400.0', broadcast: (m) => pushes.push(m), log: { log() {}, warn() {}, error() {} }, now: () => clock.t,
+  const eng = (o.mod || ENG).create({ app, dataDir, presets, ...(o.kind ? { kind: o.kind } : {}), env: o.env || { ...CLUSTER_ENV }, appVersion: '2.400.0', broadcast: (m) => pushes.push(m), log: { log() {}, warn() {}, error() {} }, now: () => clock.t,
     writer, readStamp: () => Promise.resolve({ version: '9.9.8' }), callLimits: { timeoutMs: 2000, retryMs: 30, jitterMs: 0 },
-    quietSource: () => facts.now, upAt: 'upAt' in o ? o.upAt : NOW0 - 3 * H, quietLimits: { tickMs: o.tickMs || 15, announceMs: 40 } });
+    quietSource: () => { looks.n++; return facts.now; }, upAt: 'upAt' in o ? o.upAt : NOW0 - 3 * H, quietLimits: { tickMs: o.tickMs || 15, announceMs: o.announceMs || 40 } });
   const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const port = srv.address().port;
   const call = (method, p, body, headers = {}) => new Promise((resolve, reject) => {
@@ -101,14 +101,15 @@ async function serve(o = {}) {
     });
     req.on('error', reject); if (data) req.write(data); req.end();
   });
-  const s = { eng, pushes, writer, clock, facts, presets, view: () => eng.view(), post: (p, body = { id: T.id }) => call('POST', p, body, PAGE), postAs: (p, body, h) => call('POST', p, body, h),
+  const s = { eng, pushes, looks, writer, clock, facts, presets, view: () => eng.view(), post: (p, body = { id: T.id }) => call('POST', p, body, PAGE), postAs: (p, body, h) => call('POST', p, body, h),
     close: () => new Promise((r) => { eng.stop(); srv.close(() => r()); }) };
   opened.push(s);
   await eng.ready;
   return s;
 }
-/** the road open: 48 h after the first notice (the deadline is a day ahead) */
-const openRoad = (s) => { s.clock.t = NOW0 + 48 * H + 1000; s.presets.poke(); };
+/** the road open: 48 h after the first notice (the deadline is a day ahead). 主开发 r8207 (1): NO poke — nothing settles the engine at
+ *  the opening; its own look (armed since the notice with a road stood) finds it */
+const openRoad = (s) => { s.clock.t = NOW0 + 48 * H + 1000; };
 
 // ═══ ① THE PURE RULE ═══
 console.log('① the PURE rule (src/pod-update-model.js)');
@@ -156,16 +157,20 @@ console.log('② overdue → announced → the quiet wish through the same call'
   ok(s.pushes.some((p) => p.state === 'announced') && s.pushes.some((p) => p.state === 'waiting' && p.variant === 'quiet'), 'every open page was told: announced, then the quiet wish', s.pushes.map((p) => `${p.state}/${p.variant}`));
   await s.close();
 }
-{
+// the announcement LONG (ten minutes, as the product's): only the cancel can bring the strip back before its end (the round's should)
+for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, "    if (n.state === 'announced' && !q) { endAnnounce(); return; }   // ANY activity cancels the announcement\n", '', 'U7 the cancel'), 'puq-no-cancel')]]) {
   const svc = await serviceOf({ state: 'held' });   // a pod WITH the release road (no road: no announcement at all, the leg below ④); the ceiling holds, nothing released
-  const s = await serve({ road: svc.road });
+  const s = await serve({ road: svc.road, mod, announceMs: 600000 });
   openRoad(s);
   await until(() => s.view().state === 'announced', 3000);
   s.facts.now = { ...ALL_HELD(), stamps: { person: s.clock.t, terminal: 0 } };   // a person came back
-  const back = await until(() => s.view().state === 'overdue', 3000);
-  const fl = flagOn(s.writer);
-  ok(back && !(fl && fl.wish), 'ANY activity cancels the announcement: back to overdue, no wish raised', { v: s.view(), fl });
-  ok(s.view().quietRoad.why === 'person', 'and the strip says why, in one closed word', s.view().quietRoad);
+  const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  const back = s.view().state === 'overdue', fl = flagOn(s.writer);
+  if (label === 'RED') ok(!back && s.view().state === 'announced', 'RED CONTROL: without the cancel the announcement stands with the person back (three looks later)', s.view());
+  else {
+    ok(back && !(fl && fl.wish), 'ANY activity cancels the announcement: back to overdue at the next look, no wish raised', { v: s.view(), fl });
+    ok(s.view().quietRoad.why === 'person', 'and the strip says why, in one closed word', s.view().quietRoad);
+  }
   await s.close();
 }
 {
@@ -178,7 +183,7 @@ console.log('② overdue → announced → the quiet wish through the same call'
   ok(r.status === 200 && fl && fl.laterUntil === s.clock.t + 24 * H && s.view().state === 'overdue' && s.view().quietRoad.laterUntil === fl.laterUntil, '«Not now»: the road off for 24 hours (the flag carries it), the strip says until when', { r, fl, v: s.view() });
   await sleep(120);
   ok(s.view().state === 'overdue', 'while «Not now» holds, a quiet pod is not announced again');
-  s.clock.t += 24 * H + 1000; s.presets.poke();
+  s.clock.t += 24 * H + 1000;   // no poke: the look finds it
   ok(await until(() => s.view().state === 'announced', 3000), 'after the 24 hours it is announced again at a quiet time');
   await s.close();
 }
@@ -188,7 +193,7 @@ console.log('③ the ceiling holds a quiet wish like a press: quiet judged LIVE 
 for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, "    if (flag && flag.wish && flag.wish.by === 'quiet') lookNow();   // U7 (r7875 (3)): a quiet wish held by the ceiling is judged LIVE at every retry\n", '', 'U7 the live look at a retry'), 'puq-no-relook')]]) {
   const svc = await serviceOf({ state: 'held' });
   const s = await serve({ road: svc.road, mod, tickMs: 600000 });   // the coarse look far away: only the retry's own live look can see the person back
-  openRoad(s);
+  openRoad(s); s.eng.lookNow(); s.presets.poke();   // the coarse tick is far: ONE look and a settle by hand open the road here
   await until(() => svc.asked === 1, 3000);
   s.facts.now = { ...ALL_HELD(), stamps: { person: s.clock.t, terminal: 0 } };   // the person is back before the retry
   await sleep(200);
@@ -209,14 +214,22 @@ console.log('④ past the service\'s end, or refused closed: nothing promises «
   ok(v.state === 'overdue' && v.variant === 'ended' && v.quietRoad.byItself === false && svc.asked === 0, 'past the deadline + 7 days: overdue, variant ended, byItself false, no announcement, no call', v);
   await s.close();
 }
-{
+// 主开发 r8207 (3): the service's «closed» is KEPT for its target — a person's activity takes the quiet wish down and the pod still
+// promises nothing, is never announced again, and calls no second time
+for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, 'serviceEnd: refusedEnd, ', '', 'r8207 (3) the kept refusal'), 'puq-refusal-forgotten')]]) {
   const svc = await serviceOf({ state: 'refused', code: 'closed' });
-  const s = await serve({ road: svc.road });
+  const s = await serve({ road: svc.road, mod });
   openRoad(s);
   await until(() => svc.asked === 1, 3000);
-  await sleep(100);
-  const v = s.view();
-  ok(v.state === 'waiting' || (v.state === 'overdue' && v.variant === 'ended'), 'the service answered refused, closed: what the pod reads it from (its own answer)', v);
+  await until(() => s.view().release && s.view().release.state === 'refused', 3000);
+  s.facts.now = { ...ALL_HELD(), stamps: { person: s.clock.t, terminal: 0 } };   // a person types
+  await until(() => !(flagOn(s.writer) || {}).wish, 3000);
+  s.facts.now = ALL_HELD();   // and goes away: quiet again two hours later
+  s.clock.t += 2 * H + 60000;
+  const n0 = s.looks.n, p0 = s.pushes.length; await until(() => s.looks.n >= n0 + 4, 3000); await sleep(80);
+  const v = s.view(), again = s.pushes.slice(p0).some((x) => x.state === 'announced');
+  if (label === 'RED') ok(v.variant !== 'ended' && (again || svc.asked > 1 || v.quietRoad.byItself === true), 'RED CONTROL: a refusal forgotten at the next activity promises «by itself» again (and announces, and calls)', { v, again, asked: svc.asked });
+  else ok(v.state === 'overdue' && v.variant === 'ended' && v.quietRoad.byItself === false && !again && svc.asked === 1, 'refused, closed (the pod reads it from ITS OWN call\'s answer): KEPT past a person\'s activity — overdue by the administrator\'s hand, nothing promised, never announced again, one call only', { v, again, asked: svc.asked });
   await s.close();
 }
 
@@ -227,6 +240,169 @@ console.log('④ past the service\'s end, or refused closed: nothing promises «
   const v = s.view(), fl = flagOn(s.writer);
   ok(v.state === 'overdue' && v.variant === 'by-hand' && v.quietRoad.byItself === false && !s.pushes.some((p) => p.state === 'announced') && !(fl && fl.wish), 'no release road: overdue by the administrator\'s hand — never announced, no quiet wish lands, nothing promised «by itself»', { v, fl, pushes: s.pushes.map((p) => `${p.state}/${p.variant}`) });
   await s.close();
+}
+
+// ═══ ④b THE ROUND's MUSTS (主开发 r8207): the look armed with the road, two hours of LOOKS, released, a pause ═══
+console.log('④b the look runs while a notice with a road stands; two hours of looks; released holds; a pause takes a quiet wish down');
+for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, "  const lookOn = (n) => roadOpenNotice(n) || (n.state === 'asked' && (() => { const v = POD.viewOf(factsOf(flag)); return !!(v.quietRoad && v.quietRoad.byItself === true); })());", '  const lookOn = (n) => roadOpenNotice(n);', 'r8207 (1) the asked look'), 'puq-no-asked-look')]]) {
+  const svc = await serviceOf({ state: 'held' });
+  const s = await serve({ road: svc.road, mod });
+  await sleep(40);
+  openRoad(s);   // the hub runs straight through the opening: nothing pokes
+  const got = await until(() => s.view().state === 'announced', label === 'RED' ? 400 : 3000);
+  if (label === 'RED') ok(!got, 'RED CONTROL: a look armed only once the road is open never finds the opening of a hub that runs through it', s.view());
+  else ok(got, 'r8207 (1): a hub that runs THROUGH the opening, no settle, no poke — its own look finds it and announces', s.view());
+  await s.close();
+}
+for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, "      brokenAt = now(); brokenWhy = 'watch';\n", '', 'r8207 (2) the first look is a break'), 'puq-no-seed')]]) {
+  const svc = await serviceOf({ state: 'held' });
+  // the road already open at the start (the notice first shown three days ago), every fact held, the hub up three hours
+  const s = await serve({ road: svc.road, mod, flag: { v: 1, targetId: T.id, firstShownAt: NOW0 - 72 * H, wish: null } });
+  await sleep(60);
+  const v0 = s.view();
+  if (label === 'RED') { ok(v0.state === 'announced' || v0.quietRoad.quiet === true, 'RED CONTROL: a first look with no history reads QUIET at once', v0); await s.close(); continue; }
+  ok(v0.state === 'overdue' && v0.quietRoad.quiet === false && v0.quietRoad.why === 'watch' && v0.quietRoad.since === NOW0, 'r8207 (2): every fact held at the FIRST look — not quiet: two hours of LOOKS are owed (its word: watch, since the look began)', v0.quietRoad);
+  s.clock.t = NOW0 + 2 * H - 60000; const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  ok(s.view().state === 'overdue' && s.view().quietRoad.why === 'watch', 'still not quiet a minute before the two hours of looks', s.view().quietRoad);
+  s.clock.t = NOW0 + 2 * H + 1000;
+  ok(await until(() => s.view().state === 'announced', 3000), 'two hours of looks later: announced', s.view());
+  await s.close();
+}
+{
+  const svc = await serviceOf({ state: 'held' });
+  const s = await serve({ road: svc.road });
+  s.clock.t = NOW0 + 47 * H;
+  const r = await s.post('/api/pod-update/active', { id: T.id, unsaved: false });   // a press on the page while it still says «asked»
+  openRoad(s);
+  const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  ok(r.status === 200 && s.view().state === 'overdue' && s.view().quietRoad.why === 'page', 'r8207 (2): a page\'s activity is recorded whenever a target stands — a press an hour before the opening keeps it from being quiet', s.view().quietRoad);
+  await s.close();
+}
+for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, '!released && ', '', 'r8207 (5) released holds'), 'puq-released-down')]]) {
+  const svc = await serviceOf({ state: 'released' });
+  const s = await serve({ road: svc.road, mod });
+  openRoad(s);
+  await until(() => s.view().release && s.view().release.state === 'released', 3000);
+  s.facts.now = { ...ALL_HELD(), stamps: { person: s.clock.t, terminal: 0 } };   // a person comes back after the service let it go
+  const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000); await sleep(40);
+  const fl = flagOn(s.writer), v = s.view();
+  if (label === 'RED') ok(!(fl && fl.wish), 'RED CONTROL: a released wish taken down by the person\'s return says nothing is coming', { fl, v });
+  else ok(!!(fl && fl.wish && fl.wish.by === 'quiet') && v.state === 'waiting' && v.release && v.release.state === 'released', 'r8207 (5): once the service answered «released» the wish stays and the strip says the restart is coming now', { fl, v });
+  await s.close();
+}
+{
+  const svc = await serviceOf({ state: 'held' });
+  const s = await serve({ road: svc.road });
+  openRoad(s);
+  await until(() => (flagOn(s.writer) || {}).wish, 3000);
+  s.presets.set({ podUpdate: { ...T, paused: true } });
+  await until(() => !(flagOn(s.writer) || {}).wish, 3000);
+  const v = s.view();
+  ok(!(flagOn(s.writer) || {}).wish && v.state === 'overdue' && v.variant === 'paused' && v.quietRoad.byItself === false, 'r8207 (9): a quiet wish whose target is paused meanwhile is taken DOWN — never drawn as «restarts now»', v);
+  await s.close();
+}
+{
+  const late = { kind: 'cluster', target: T, store: 'read', app: '2.400.0', road: 'call', wish: null, now: NOW0, firstShownAt: { targetId: T.id, at: Date.parse(T.deadline) + 6 * 24 * H } };
+  const ontime = { ...late, firstShownAt: { targetId: T.id, at: NOW0 } };
+  ok(POD.viewOf(late).quietRoad.byItself === false && POD.viewOf(ontime).quietRoad.byItself === true, 'r8207 (9): the promise before the opening only where the road can still open before the service\'s end (a notice first shown six days past the deadline promises nothing)', { late: POD.viewOf(late).quietRoad, ontime: POD.viewOf(ontime).quietRoad });
+}
+{
+  const svc = await serviceOf({ state: 'held' });
+  const s = await serve({ road: svc.road, announceMs: 600000 });
+  openRoad(s);
+  await until(() => s.view().state === 'announced', 3000);
+  const KEY = 'a1b2c3d4e5f60718';
+  await s.post('/api/pod-update/active', { id: T.id, unsaved: true, page: KEY, auto: true });   // the page's own repeat: no press
+  const v1 = s.view();
+  ok(v1.state === 'overdue' && v1.quietRoad.why === 'unsaved' && v1.quietRoad.since === null, 'r8207 (9): a page that SAYS it holds unsaved work cancels the announcement (its own repeat moves no activity stamp: the word is «unsaved», not «someone used it»)', v1.quietRoad);
+  s.clock.t += 9 * 60000; let n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  ok(s.view().quietRoad.why === 'unsaved' && s.view().quietRoad.since === null, 'nine minutes on with no repeat: still «unsaved» this moment (two missed repeats are owed)', s.view().quietRoad);
+  await s.post('/api/pod-update/active', { id: T.id, unsaved: true, page: KEY, auto: true });
+  s.clock.t += 12 * 60000; n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  ok(s.view().quietRoad.since !== null, 'a page that stopped saying it (closed) is forgotten after two missed repeats (no fact broken this moment; the strip still names the last break within the two hours)', s.view().quietRoad);
+  await s.post('/api/pod-update/active', { id: T.id, unsaved: true, page: KEY, auto: true });
+  await s.post('/api/pod-update/active', { id: T.id, unsaved: false, page: KEY, auto: true });
+  n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  ok(s.view().quietRoad.since !== null, 'and a page that says «saved» is forgotten at once', s.view().quietRoad);
+  await s.close();
+}
+{
+  const s = await serve({ kind: 'local' });   // not of the cluster kind
+  await sleep(80);
+  ok(s.looks.n === 0 && s.view().state === 'none', 'dark elsewhere: an instance not of the cluster kind arms no look at all (no timer, no read)', { looks: s.looks.n, v: s.view() });
+  await s.close();
+}
+
+// ═══ ⑥ THE REAL GATHERER (主开发 r8207 (4) / (6) / (8) / (10)): stand-in sessions, rows and jobs ═══
+console.log('⑥ the gatherer itself: every fact both ways, every unknown, each field pinned to its real maker');
+{
+  const QF_REL = 'src/server/pod-update-quiet-facts.js', QF_SRC = fs.readFileSync(path.join(REPO, QF_REL), 'utf8');
+  const QF = require(path.join(REPO, QF_REL));
+  const N = NOW0;
+  const CHAT = { turn: 'idle', asks: 0, heldPrompts: 0, handover: false, background: [], timers: [], goal: 'none', continue: { armed: false }, browser: null, mode: 'chat', host: null };
+  const NOTERM = { kick() {}, seen: () => null };
+  const lookOf = (row, sess = {}, o = {}, G = QF) => G.gather({ sessions: new Map([['a', { backend: 'claude', mode: row.mode || 'chat', ...sess }]]), rowOf: () => row, jobs: { jobs: new Map() }, transfersRunning: () => false, selfUpdating: () => false, terminals: NOTERM, now: N, ...o }).look;
+  const base = lookOf(CHAT);
+  const HELD = POD.QUIET_FACTS.filter((k) => k !== 'unsaved');
+  ok(HELD.every((k) => base[k] === true), 'an idle chat conversation, no task, no transfer, no update, no hours stated: every fact HELD (the page adds «unsaved»)', base);
+  const CASES = [
+    ['a turn running', { turn: 'running' }, {}, 'turn', false], ['compacting', {}, { _streamingKind: 'compacting' }, 'turn', false], ['the turn unknown', { turn: null }, {}, 'turn', null],
+    ['waiting on the person', { turn: 'waiting' }, {}, 'waiting', false], ['an open ask', { asks: 2 }, {}, 'waiting', false], ['the asks unknown (For you unread)', { asks: null }, {}, 'waiting', null],
+    ['a held prompt', { heldPrompts: 1 }, {}, 'queue', false], ['a hand-over in flight', { handover: true }, {}, 'queue', false], ['held prompts unknown', { heldPrompts: null }, {}, 'queue', null], ['the hand-over unknown', { handover: undefined }, {}, 'queue', null],
+    ['background work', { background: [{ id: 'b' }] }, {}, 'cli', false], ['a timer', { timers: [1] }, {}, 'cli', false], ['an active goal', { goal: 'active' }, {}, 'cli', false], ['an armed auto-continue', { continue: { armed: true } }, {}, 'cli', false],
+    ['the background unknown', { background: null }, {}, 'cli', null], ['the goal unknown', { goal: undefined }, {}, 'cli', null], ['the continue unknown', { continue: undefined }, {}, 'cli', null],
+    ['a person drives the agent browser', { browser: { drivenBy: 'person', viewers: 0, personBrowsing: false } }, {}, 'browser', false], ['a person watches it', { browser: { drivenBy: null, viewers: 1, personBrowsing: false } }, {}, 'browser', false],
+    ['a person browses in its profile', { browser: { drivenBy: null, viewers: 0, personBrowsing: true } }, {}, 'browser', false], ['the browser unknown', { browser: { known: false } }, {}, 'browser', null],
+    ['r8207 (8): a TERMINAL-mode conversation\'s browser driven by a person', { mode: 'terminal', browser: { drivenBy: 'person', viewers: 0, personBrowsing: false } }, { mode: 'terminal' }, 'browser', false],
+    ['a paired machine\'s running turn (the restart does not end it)', { turn: 'running', host: 'box' }, { host: 'box' }, 'turn', true],
+  ];
+  const bad = CASES.map(([n, rp, sp, k, want]) => [n, lookOf({ ...CHAT, ...rp }, sp)[k], want]).filter(([, got, want]) => got !== want);
+  ok(bad.length === 0, `${CASES.length} cases of a conversation's row, each fact both ways and every absent value UNKNOWN (r8207 (6))`, bad);
+  const SH = { backend: 'shell', mode: 'terminal', _childPid: 4242 }, TROW = { mode: 'terminal', browser: null };
+  const term = (seen, sess = SH) => lookOf(TROW, sess, { terminals: { kick() {}, seen: () => seen } }).terminal;
+  const tb = [['a program running under the shell', term({ busy: true, at: N }), false], ['the shell idle (read this look)', term({ busy: false, at: N }), true],
+    ['a read older than two looks', term({ busy: false, at: N - QF.TERM_KEEP_MS - 1 }), null], ['a read that could not be made', term({ busy: null, at: N }), null], ['never read yet', term(null), null],
+    ['an agent\'s own terminal screen (its background work cannot be read)', term(null, { backend: 'claude', mode: 'terminal' }), null], ['a paired machine\'s shell', term({ busy: true, at: N }, { ...SH, host: 'box' }), true]].filter(([, got, want]) => got !== want);
+  ok(tb.length === 0, 'r8207 (4): a SHELL TERMINAL with a program running under it is NOT quiet; unreadable or stale is unknown; an agent\'s terminal screen unknown; a paired machine\'s does not count', tb);
+  const QR = M.load(QF_REL, anchored(QF_SRC, "          else if (t.busy === true) no('terminal');\n", '', 'r8207 (4) the busy shell'), 'puq-gather-busy');
+  ok(lookOf(TROW, SH, { terminals: { kick() {}, seen: () => ({ busy: true, at: N }) } }, QR).terminal === true, 'RED CONTROL: a gatherer that does not judge the shell reads a silent build as quiet');
+  const asked = [];
+  const sess = new Map([['s1', { ...SH }], ['s2', { ...SH, _childPid: 4343 }], ['s3', { ...SH, _childPid: 4444 }], ['s4', { backend: 'shell', mode: 'terminal' }], ['c', { backend: 'claude', mode: 'chat', _childPid: 99 }]]);
+  await QF.refreshTerminals(sess, { readChildren: (pid) => { asked.push(pid); return pid === 4242 ? [5000] : pid === 4343 ? [] : new Promise(() => {}); }, now: () => N, readMs: 50 });
+  const seenOf = (id) => QF.terminalSeen(id) && QF.terminalSeen(id).busy;
+  ok(JSON.stringify(asked.sort()) === JSON.stringify([4242, 4343, 4444]) && seenOf('s1') === true && seenOf('s2') === false && seenOf('s3') === null && seenOf('s4') === null && QF.terminalSeen('c') === null,
+    'the terminals\' pass (off the loop, bounded): only shell terminals are read, by their own program\'s pid; children ⇒ busy, none ⇒ idle, a read past its bound or no pid ⇒ unknown', { asked, s1: seenOf('s1'), s2: seenOf('s2'), s3: seenOf('s3'), s4: seenOf('s4') });
+  const job = (j) => lookOf(CHAT, {}, { jobs: { jobs: new Map([['j', j]]) } });
+  const jb = [['a task running', job({ kind: 'task', state: 'running' }).task, false], ['a service running (starts again by itself)', job({ kind: 'service', state: 'running' }).task, true], ['a task done', job({ kind: 'task', state: 'done' }).task, true],
+    ['a schedule due in 10 minutes', job({ kind: 'schedule', nextFireAt: N + 10 * 60000 }).schedule, false], ['a schedule due in 40 minutes', job({ kind: 'schedule', nextFireAt: N + 40 * 60000 }).schedule, true],
+    ['no jobs handle', lookOf(CHAT, {}, { jobs: null }).task, null]].filter(([, got, want]) => got !== want);
+  ok(jb.length === 0, 'tasks and schedules both ways; no jobs handle ⇒ unknown', jb);
+  const one = (o) => lookOf(CHAT, {}, o);
+  const xb = [['a transfer running', one({ transfersRunning: () => true }).transfer, false], ['none', one({ transfersRunning: () => false }).transfer, true], ['unknown', one({ transfersRunning: () => null }).transfer, null],
+    ['a transfer read that threw', one({ transfersRunning: () => { throw new Error('x'); } }).transfer, null], ['no transfer handle', one({ transfersRunning: undefined }).transfer, null],
+    ['an update running', one({ selfUpdating: () => true }).updating, false], ['no update', one({ selfUpdating: () => false }).updating, true], ['no update handle', one({ selfUpdating: undefined }).updating, null],
+    ['no working hours stated (a named choice: held)', one({ offHours: { tz: '' }, hoursVerdict: () => ({ state: 'inside' }) }).hours, true], ['inside the stated hours', one({ offHours: { tz: 'UTC' }, hoursVerdict: () => ({ state: 'inside' }) }).hours, false],
+    ['outside them', one({ offHours: { tz: 'UTC' }, hoursVerdict: () => ({ state: 'outside' }) }).hours, true], ['hours not readable', one({ offHours: { tz: 'Mars/Base' }, hoursVerdict: () => ({ state: 'unparseable' }) }).hours, null]].filter(([, got, want]) => got !== want);
+  ok(xb.length === 0, 'a transfer, an update and the stated hours, both ways; every absent handle unknown', xb);
+  const none = QF.gather({ now: N }).look;
+  ok(['waiting', 'turn', 'queue', 'cli', 'terminal', 'browser', 'task', 'schedule', 'transfer', 'updating'].every((k) => none[k] === null), 'no source handed at all: every fact UNKNOWN — never quiet', none);
+  const st = QF.gather({ sessions: new Map([['a', { _userInputAt: N - 5, _draftEditAt: N - 3, _lastPtyDataAt: N - 7 }]]), rowOf: () => CHAT, terminals: NOTERM, now: N }).stamps;
+  ok(st.person === N - 3 && st.terminal === N - 7, 'the stamps: a person\'s input or draft, a terminal\'s byte (the latest of each)', st);
+  // EACH FIELD's NAME PINNED TO ITS REAL MAKER: the row's (src/server/conversation-facts.js liveRow and browserOf) and the session's
+  const CFS = fs.readFileSync(path.join(REPO, 'src/server/conversation-facts.js'), 'utf8');
+  const made = (f) => new RegExp(`(?:\\br\\.${f}\\s*=[^=]|[{,(]\\s*${f}\\s*[:,}])`).test(CFS);
+  const ROWF = ['turn', 'asks', 'heldPrompts', 'handover', 'background', 'timers', 'goal', 'continue', 'browser', 'mode', 'host', 'drivenBy', 'viewers', 'personBrowsing', 'known'];
+  ok(ROWF.every(made), `the ${ROWF.length} row fields the gatherer reads are each MADE by the row's maker (a renamed field would read as held)`, ROWF.filter((f) => !made(f)));
+  const SESSF = { _userInputAt: ['src/server/user-input.js', 'src/ws-handler.js'], _draftEditAt: ['src/ws-handler.js'], _lastPtyDataAt: ['src/server/session-stdout.js'], _streamingKind: ['src/server/stdout/claude-stream-json.js'], _childPid: ['src/server/webui-pids.js'], isTmuxView: ['src/ws-handler.js'] };
+  const sessBad = Object.entries(SESSF).filter(([f, files]) => !files.some((x) => new RegExp(`(?:\\.${f}\\s*=[^=]|[{,]\\s*${f}\\s*:)`).test(fs.readFileSync(path.join(REPO, x), 'utf8'))));
+  ok(sessBad.length === 0, 'and the session fields: each set by its maker (the input, the draft, the pty bytes, the stream\'s kind, the pid pass, the tmux view)', sessBad);
+  // the wiring's source: the clock and the stated hours read AT EACH LOOK (inside the registered function), the transfers of every kind
+  const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  const reg = (/register\(\(\) => require\('\.\/pod-update-quiet-facts\.js'\)\.gather\(\{([\s\S]*?)\n\}\)\);/.exec(WIRE) || [])[1] || '';
+  ok(/\bnow: Date\.now\(\)/.test(reg) && /serverSetting\(k\)/.test(reg) && /channels\.offHoursTz/.test(reg) && /fetchesInFlight/.test(reg) && /transfersRunning/.test(reg), 'the wiring\'s source builds the clock and the stated hours INSIDE the registered function (read at every look, never once) and reads every transfer kind', reg.slice(0, 200));
+  const OPS = fs.readFileSync(path.join(REPO, 'src/server/ops-routes.js'), 'utf8');
+  const sun = (/function selfUpdatingNow\(\) \{([^\n]*)\}/.exec(OPS) || [])[1] || '';
+  ok(/exitCode === null/.test(sun) && /signalCode === null/.test(sun) && !/kill/.test(sun), 'r8207 (7): «updating» ends when the update\'s child has ended — its own exit state, no signal sent', sun);
 }
 
 // ═══ ⑤ THE BACK STRIP, THE DOORS, THE WORDS, THE LAWS ═══

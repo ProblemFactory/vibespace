@@ -17262,6 +17262,8 @@ export default {
   "After {date} it restarts by itself at a quiet time.": "{date} 之后，它会在空闲时自行重启。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "After {date}, the first time nobody has used this pod for 2 hours, it restarts by itself and comes back locked.": "{date} 之后，在第一次连续 2 小时没有人使用这个 pod 时，它会自行重启，重启后处于锁定状态。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "the hub started less than two hours ago": "hub 启动还不到两小时",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.": "这个 pod 的更新已到期。它会在第一次连续 2 小时没有任何运行、也没有人使用时自行重启。现在不空闲：{why}。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
+  "it has been watched for less than two hours": "观察还不到两小时",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
   "a conversation is waiting for an answer": "有对话在等待回答",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "a conversation is working": "有对话正在工作",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "a message is waiting to be handed to a conversation": "有消息正等待交给对话",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)

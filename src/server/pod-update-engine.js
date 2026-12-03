@@ -96,7 +96,14 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   const QF = require('./pod-update-quiet-facts.js');
   const qLimits = { tickMs: POD.QUIET_TICK_MS, announceMs: POD.ANNOUNCE_MS, ...(quietLimits && typeof quietLimits === 'object' ? quietLimits : {}) };
   const hubUpAt = Number.isSafeInteger(upAt) ? upAt : now() - Math.round(process.uptime() * 1000);
-  let brokenAt = 0, brokenWhy = null, quiet = null, pageAt = 0, unsavedAt = 0, announce = null, announceTimer = null, tick = null;
+  let brokenAt = 0, brokenWhy = null, quiet = null, pageAt = 0, announce = null, announceTimer = null, tick = null;
+  // 主开发 r8207 (9): «a page holds unsaved work» for as long as the page SAYS so — each page (its own key) repeats it every five
+  // minutes while it holds the work; a page that stopped saying it (closed) is forgotten after two missed repeats. Memory only.
+  const unsavedPages = new Map();   // page key → the last time it said «unsaved»
+  const UNSAVED_KEEP_MS = 2 * POD.PING_MS + 60000, PAGES_MAX = 64, PAGE_KEY_RE = /^[0-9a-f]{16}$/;
+  // 主开发 r8207 (3): the service's «closed» / «gone» KEPT for the target it named — no take-down, withdraw or drop forgets it; a new
+  // target or a start reads anew (memory only)
+  let refusedEnd = null;
   let readyResolve; const ready = new Promise((r) => { readyResolve = r; });
   const readyCheck = () => { if (stampDone && storeDone) readyResolve(); };
 
@@ -112,7 +119,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     wish: fl && fl.wish ? { targetId: fl.targetId, by: fl.wish.by, at: fl.wish.at } : null,
     firstShownAt: fl && fl.firstShownAt != null ? { targetId: fl.targetId, at: fl.firstShownAt } : null,
     // U7: the clock (the road opens on it), the last quiet verdict, the announcement, «Not now», the quiet restart's done and its ack
-    now: now(), quiet, announce, laterUntil: fl ? fl.laterUntil : null, doneAt: fl ? fl.doneAt : null, doneBy: fl ? fl.doneBy : null, ackAt: fl ? fl.ackAt : null,
+    now: now(), quiet, announce, serviceEnd: refusedEnd, laterUntil: fl ? fl.laterUntil : null, doneAt: fl ? fl.doneAt : null, doneBy: fl ? fl.doneBy : null, ackAt: fl ? fl.ackAt : null,
   });
   const view = () => POD.viewOf(factsOf(flag));
   function push() {
@@ -159,6 +166,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       }
       if (next !== flag && hold.writable('a pod update record change')) { flag = POD.parseFlag(POD.flagBytes(next)); try { ask(); } catch (e) { log.warn('[pod-update] its record could not be asked for:', e && e.message); } }
     }
+    { const tn = targetNow(); if (refusedEnd && (!tn || tn.id !== refusedEnd.targetId)) refusedEnd = null; }   // r8207 (3): another target reads anew
     roadSettle();
     syncTick();   // U7: the look first (its first verdict is taken as the road opens) …
     roadStep();   // … then the quiet road's step on it
@@ -260,6 +268,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     if (stopped || seq !== callSeq) return;
     const state = reply ? reply.state : 'unreached';
     release = { targetId, state, ...(reply && reply.code ? { code: reply.code } : {}), at: now() };
+    if (state === 'refused' && reply && (reply.code === 'closed' || reply.code === 'gone')) refusedEnd = { targetId, code: reply.code };   // r8207 (3): kept
     push();
     if (state === 'held' || state === 'unreached') arm('retry', targetId, limits.retryMs + Math.floor(limits.random() * limits.jitterMs));
     else if (state === 'maybe') armLate(targetId);
@@ -326,7 +335,8 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     let g = null;
     try { g = typeof quietSource === 'function' ? quietSource() : QF.current(); } catch { g = null; }
     const look = { ...(g && g.look && typeof g.look === 'object' ? g.look : {}) };
-    look.unsaved = unsavedAt && n - unsavedAt < 2 * POD.PING_MS ? false : look.unsaved !== false;   // a page said «unsaved» within two pings
+    for (const [k, at] of unsavedPages) if (n - at >= UNSAVED_KEEP_MS || at > n) unsavedPages.delete(k);   // a page that stopped saying it
+    look.unsaved = unsavedPages.size === 0;   // r8207 (9): held only while no page says it holds unsaved work
     const stamps = { ...(g && g.stamps && typeof g.stamps === 'object' ? g.stamps : {}), page: pageAt };
     const broken = POD.QUIET_FACTS.find((k) => look[k] !== true);
     if (broken) { brokenAt = n; brokenWhy = look[broken] === false ? broken : 'unknown'; }
@@ -334,12 +344,18 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     return quiet;
   }
   const roadOpenNotice = (n) => (n.state === 'overdue' && n.variant === null) || n.state === 'announced' || n.variant === 'quiet';   // paused, ended, by-hand: nothing to look for (a change of the presets settles again)
-  /** ONE coarse unref'd look every five minutes — only while the road is open (overdue, announced, a quiet wish standing) */
+  /** 主开发 r8207 (1): the look runs while a notice stands that HAS a road — before the opening too (asked, the road able to go by
+   *  itself), so a hub that runs straight through the opening finds it at its next look; nothing else opens the road */
+  const lookOn = (n) => roadOpenNotice(n) || (n.state === 'asked' && (() => { const v = POD.viewOf(factsOf(flag)); return !!(v.quietRoad && v.quietRoad.byItself === true); })());
+  /** ONE coarse unref'd look every five minutes — only while a notice with a road stands (asked with its road, overdue, announced, a
+   *  quiet wish standing). r8207 (2): TWO HOURS OF LOOKS — the moment the look starts is a break (its closed word: watch), so the first
+   *  quiet verdict needs two hours of looks, never a history nobody looked at */
   function syncTick() {
-    const on = !stopped && instanceKind === 'cluster' && store === 'read' && roadOpenNotice(POD.noticeOf(factsOf(flag)));
+    const on = !stopped && instanceKind === 'cluster' && store === 'read' && lookOn(POD.noticeOf(factsOf(flag)));
     if (on && !tick) {
+      brokenAt = now(); brokenWhy = 'watch';
       lookNow();
-      tick = setInterval(() => { try { lookNow(); roadStep(); push(); } catch (e) { log.warn('[pod-update] the quiet look failed:', e && e.message); } }, qLimits.tickMs);
+      tick = setInterval(() => { try { lookNow(); roadStep(); syncTick(); push(); } catch (e) { log.warn('[pod-update] the quiet look failed:', e && e.message); } }, qLimits.tickMs);
       if (tick && typeof tick.unref === 'function') tick.unref();
     } else if (!on && tick) { clearInterval(tick); tick = null; }
   }
@@ -352,7 +368,8 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     if (!t) { endAnnounce(); return; }
     const q = !!(quiet && quiet.quiet === true);
     const w = flag && flag.targetId === t.id ? flag.wish : null;
-    if (w && w.by === 'quiet' && (!q || roadOf() !== 'call' || !(landedHere && landedHere.at === w.at))) { takeDown(); return; }   // the first activity, the road gone, or a wish of a hub before this one
+    const released = !!(release && release.targetId === t.id && release.state === 'released');   // r8207 (5): the service let it go — the restart is coming now
+    if (w && w.by === 'quiet' && !released && (!q || roadOf() !== 'call' || t.paused || !(landedHere && landedHere.at === w.at))) { takeDown(); return; }   // the first activity, the road gone, a pause, or a wish of a hub before this one
     const n = POD.noticeOf(factsOf(flag));
     if (n.state === 'announced' && !q) { endAnnounce(); return; }   // ANY activity cancels the announcement
     if (n.state === 'overdue' && n.variant === null && q && !announce && !(Number.isSafeInteger(flag && flag.laterUntil) && flag.laterUntil > now())) {
@@ -455,16 +472,19 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       return res.json(view());
     });
   }
-  /** a page's activity ping (one in five minutes, while the road is open only): memory only, nothing written */
+  /** a page's activity ping: memory only, nothing written. r8207 (2): recorded WHENEVER a target stands (asked too), so the look's
+   *  two hours see a person's page; `auto` (the page's own repeat of «unsaved», never a press) moves no activity stamp */
   function active(req, res) {
     const v = verdictOf(req);
     if (v) return refuse(res, ...v);
     const g = gateOf(req);
     if (Array.isArray(g)) return refuse(res, ...g);
-    if (!roadOpenNotice(g.notice)) return res.json({ ok: true });
-    pageAt = now();
-    if (req.body && req.body.unsaved === true) unsavedAt = pageAt;
-    lookNow(); roadStep(); push();
+    if (!['asked', 'overdue', 'announced', 'waiting'].includes(g.notice.state)) return res.json({ ok: true });
+    const b = req.body || {}, n = now(), key = typeof b.page === 'string' && PAGE_KEY_RE.test(b.page) ? b.page : 'page';
+    if (b.auto !== true) pageAt = n;
+    if (b.unsaved === true) { unsavedPages.delete(key); unsavedPages.set(key, n); if (unsavedPages.size > PAGES_MAX) unsavedPages.delete(unsavedPages.keys().next().value); }
+    else if (b.unsaved === false) unsavedPages.delete(key);
+    if (tick) { lookNow(); roadStep(); push(); }
     return res.json({ ok: true });
   }
   /** the back strip's [OK]: the person read «updated on {date}» */

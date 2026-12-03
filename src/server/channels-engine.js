@@ -12393,6 +12393,7 @@ function create(deps = {}) {
     threadRead, threadRefresh, threadOlder, reactionsRead, reactionsRefresh, react, unreact, emojiSet, emojiImage, avatarImage, migrateThreads, setReactionPolicy, proposeReaction, readThreadFor, agentThreadRefresh,
     withView: (adapterId, convId, records, o = {}) => withView(adapterRecords().adapters.find((r) => r.id === adapterId) || null, records, { ...o, convId }),
     reactionsFor: (adapterId, convId, ids) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId); return rec ? reactionsFor(rec, convId, ids) : new Map(); },
+    fetchesInFlight: () => attInflight.size + thFlights.size,   // U7 (主开发 r8207 (10)): an attachment's fetch or a thread's walk in flight — the pod update's quiet rule reads it (memory only)
     rxStateOf: (adapterId) => { const e = live.get(adapterId); return e ? { reserved: Drain.rxMinuteAt(e.rxMinute, now()).n, calls: (e.rxCalls || []).filter((x) => now() - x < 60e3).length } : null; },
     appendSides: (adapterId, convId, sides) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId); return rec ? appendSides(rec, convId, sides) : { appended: 0 }; },
   });

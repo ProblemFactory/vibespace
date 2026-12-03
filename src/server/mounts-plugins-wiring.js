@@ -345,7 +345,14 @@ const wakeDoor = (changes, by) => (jobsWiring && typeof jobsWiring.setWakeGrants
 // the jobs and the settings; the engine (made earlier: src/server/integrations-wiring.js) reads them through the registry, memory only
 require('./pod-update-quiet-facts.js').register(() => require('./pod-update-quiet-facts.js').gather({
   sessions: activeSessions, rowOf: (id) => listFacts.rowOf(id), jobs: () => (getJobs ? getJobs() : null),
-  transfersRunning: () => { const f = require('../routes/files.js'); return typeof f.transfersRunning === 'function' ? f.transfersRunning() : null; },
+  // a transfer in flight of every kind (r8207 (10)): the explorer's ops, uploads and downloads (files.js), a channel attachment's fetch
+  // and a thread's walk (the channels engine; none on this instance ⇒ nothing fetches) — true | false | null (unknown)
+  transfersRunning: () => {
+    const f = require('../routes/files.js'), c = (() => { try { return getChannels(); } catch { return undefined; } })();
+    const files = typeof f.transfersRunning === 'function' ? f.transfersRunning() : null;
+    const chan = c == null ? 0 : typeof c.fetchesInFlight === 'function' ? c.fetchesInFlight() : null;
+    return files === true || (Number.isFinite(chan) && chan > 0) ? true : files === false && chan === 0 ? false : null;
+  },
   selfUpdating: () => require('./ops-routes.js').selfUpdatingNow(),
   offHours: (() => { const r = (k) => { try { return serverSetting(k); } catch { return undefined; } }; const tz = r('channels.offHoursTz'); return { enabled: r('channels.guardOffHours') !== false, tz: typeof tz === 'string' ? tz.trim() : '', start: r('channels.offHoursStart') || '09:00', end: r('channels.offHoursEnd') || '18:00' }; })(),
   hoursVerdict: (g, at) => require('../channel-policy.js').offHoursVerdict(g, at),

@@ -328,8 +328,9 @@ app.get('/api/changelog-diff', async (req, res) => {
 
   return { versionInfo, maintState };
 }
-/** U7: an in-place update the hub started is running — the quiet rule's «updating» fact, from memory: the record is set when its
- *  child starts and cleared when it exits (this file's own handlers), so no signal is sent to ask (§85: no new probe site) */
+/** U7: an in-place update the hub started is running — the quiet rule's «updating» fact, from memory: the route's record of the
+ *  child it started, and THAT CHILD's own exit state (主开发 r8207 (7): a failed update that leaves the hub running ends the fact
+ *  when its child ends — exitCode / signalCode, no signal sent: §85 has no new probe site) */
 let selfUpdateRef = () => null;
-function selfUpdatingNow() { return selfUpdateRef() != null; }
+function selfUpdatingNow() { const u = selfUpdateRef(); return !!(u && u.child && u.child.exitCode === null && u.child.signalCode === null); }
 module.exports = { create, selfUpdatingNow };

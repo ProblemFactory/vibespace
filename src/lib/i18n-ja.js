@@ -17261,6 +17261,8 @@ export default {
   "After {date} it restarts by itself at a quiet time.": "{date} 以降、静かな時間に自動的に再起動します。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "After {date}, the first time nobody has used this pod for 2 hours, it restarts by itself and comes back locked.": "{date} 以降、この pod が 2 時間誰にも使われなかった最初の時点で自動的に再起動し、ロックされた状態で戻ります。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "the hub started less than two hours ago": "ハブの起動から 2 時間たっていません",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.": "この pod の更新は期限を過ぎています。何も実行されず、誰も使っていない状態が 2 時間続いた最初の時点で、自動的に再起動します。いまは静かではありません：{why}。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
+  "it has been watched for less than two hours": "見守りを始めてから 2 時間たっていません",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
   "a conversation is waiting for an answer": "会話が返答を待っています",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "a conversation is working": "会話が作業中です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "a message is waiting to be handed to a conversation": "会話に渡されるのを待っているメッセージがあります",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)

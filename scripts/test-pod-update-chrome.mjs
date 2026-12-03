@@ -596,7 +596,9 @@ console.log('⑳ U7 THE QUIET RULE — every state of the quiet road drawn, en /
   const SCENES = [
     ['1-asked-promise', drawn('asked', { quietRoad: { openAt: open0, byItself: true } }), /restarts by itself at a quiet time/],
     ['2-overdue', drawn('overdue', { quietRoad: QR({ quiet: true }) }), /is due\. It restarts by itself the first time/],
-    ['3-overdue-not-quiet', drawn('overdue', { quietRoad: QR({ why: 'waiting' }) }), /has not been quiet since .+: a conversation is waiting for an answer/],
+    ['3-overdue-not-quiet', drawn('overdue', { quietRoad: QR({ why: 'waiting', since: open0 + 600000 }) }), /has not been quiet since .+: a conversation is waiting for an answer/],
+    ['3b-overdue-not-quiet-now', drawn('overdue', { quietRoad: QR({ why: 'waiting' }) }), /It is not quiet now: a conversation is waiting for an answer/],
+    ['3c-overdue-watched', drawn('overdue', { quietRoad: QR({ why: 'watch', since: open0 }) }), /has not been quiet since .+: it has been watched for less than two hours/],
     ['4-overdue-later', drawn('overdue', { quietRoad: QR({ laterUntil: open0 + 86400000 }) }), /put off until/],
     ['5-overdue-ended', drawn('overdue', { variant: 'ended', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],
     ['5b-overdue-no-road', drawn('overdue', { variant: 'by-hand', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],

@@ -199,7 +199,8 @@ function viewOf(facts) {
   const body = { ok: true, state: n.state, variant: n.variant, target, wish, firstShownAt };
   // U7: the quiet road's facts, in OVERDUE, ANNOUNCED and a quiet wish's waiting — what the strip says, never a count or a name
   // before the road opens (asked): only WHEN it opens and whether it can go by itself — what the strip's promise may say (r7875 (4))
-  if (n.state === 'asked') body.quietRoad = { openAt: roadOpenAt(t, facts.firstShownAt), byItself: !t.paused && facts.road === 'call' };
+  // the promise only where the road can still open BEFORE the service's end (主开发 r8207 (9): a pod that first shows the notice late)
+  if (n.state === 'asked') { const open = roadOpenAt(t, facts.firstShownAt); body.quietRoad = { openAt: open, byItself: !t.paused && facts.road === 'call' && open !== null && open <= Date.parse(t.deadline) + SERVICE_END_MS && !endedOf(facts, t) }; }
   if (n.state === 'overdue' || n.state === 'announced' || n.variant === 'quiet') {
     const q = isObj(facts.quiet) ? facts.quiet : null, a = facts.announce;
     body.quietRoad = {
@@ -276,6 +277,7 @@ const QUIET_STAMPS = Object.freeze(['person', 'terminal', 'page']);
 /** WHY a pod is not quiet: ONE closed word each (the page words it by key, en / zh / ja) */
 const QUIET_WHY = Object.freeze({
   up: 'the hub started less than two hours ago',   // ui-words: a closed word — the page words it by key through t() with its zh and ja rows
+  watch: 'it has been watched for less than two hours',   // ui-words: idem (主开发 r8207 (2): two hours of LOOKS — the first look is a break)
   waiting: 'a conversation is waiting for an answer',   // ui-words: idem
   turn: 'a conversation is working',   // ui-words: idem
   queue: 'a message is waiting to be handed to a conversation',   // ui-words: idem
@@ -301,10 +303,13 @@ function roadOpenAt(target, firstShownAt) {
   return s === null ? null : Math.max(Date.parse(t.deadline), s + ROAD_FLOOR_MS);
 }
 /** the service NO LONGER RELEASES (r7875 (2)): its own answer said so (refused, closed or gone, for this target), or it is past its
- *  end (the deadline + 7 days). Then nothing promises «by itself»: the administrator does the update. */
+ *  end (the deadline + 7 days). Then nothing promises «by itself»: the administrator does the update. `serviceEnd` (主开发 r8207 (3))
+ *  is that answer KEPT by the hub for the target it named — a later act that drops the call's state (an activity taking the quiet wish
+ *  down, a withdraw) never forgets it; a new target, or a start, reads anew (memory only) */
 function endedOf(f, t) {
-  const r = f && f.release;
+  const r = f && f.release, e = f && f.serviceEnd;
   if (isObj(r) && r.targetId === t.id && r.state === 'refused' && (r.code === 'closed' || r.code === 'gone')) return true;
+  if (isObj(e) && e.targetId === t.id && (e.code === 'closed' || e.code === 'gone')) return true;
   return f && f.road === 'call' && Number.isSafeInteger(f.now) && f.now > Date.parse(t.deadline) + SERVICE_END_MS;
 }
 /** THE QUIET VERDICT (PURE). q = {upAt, brokenAt, brokenWhy, look: {fact: true|false|null}, stamps: {person, terminal, page}}:

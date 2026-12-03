@@ -62,6 +62,7 @@ const W = Object.freeze({
 const Q = Object.freeze({
   overdue: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours.",
   overdueNot: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It has not been quiet since {date}: {why}.",
+  overdueNow: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.",
   overdueLater: "This pod's update is due. It is put off until {date}; after that it restarts by itself at a quiet time.",
   overdueEnded: "This pod's update is due. The administrator does the restart; it does not happen by itself.",
   overduePaused: "This pod's update is due. The administrator has paused updates for now.",
@@ -76,7 +77,7 @@ const Q = Object.freeze({
 /** WHY a pod is not quiet: ONE closed word each — EQUAL to src/pod-update-model.js QUIET_WHY (a leg holds them equal; copied, not
  *  required, so the page's bundle carries no model) */
 const QUIET_WHY_WORDS = Object.freeze({
-  up: 'the hub started less than two hours ago', waiting: 'a conversation is waiting for an answer', turn: 'a conversation is working',
+  up: 'the hub started less than two hours ago', watch: 'it has been watched for less than two hours', waiting: 'a conversation is waiting for an answer', turn: 'a conversation is working',
   queue: 'a message is waiting to be handed to a conversation', cli: 'a conversation has work of its own running', task: 'a task is running',
   schedule: 'a schedule is due soon', terminal: 'a terminal is busy', person: 'someone used this pod', page: 'someone used this pod',
   unsaved: 'a page holds unsaved work', browser: 'a browser is in use', transfer: 'a file transfer is running',
@@ -211,7 +212,8 @@ function draw() {
     if (body.variant === 'ended' || body.variant === 'by-hand') parts.push(t(Q.overdueEnded));   // past the service's end, or no release road at all: the administrator's hand
     else if (body.variant === 'paused') parts.push(t(Q.overduePaused));
     else if (q.laterUntil) parts.push(t(Q.overdueLater, { date: stampMs(q.laterUntil) }));
-    else if (q.quiet !== true && QUIET_WHY_WORDS[q.why]) parts.push(t(Q.overdueNot, { date: stampMs(q.openAt), why: t(QUIET_WHY_WORDS[q.why]) }));
+    // r8207 (9): the TRUE time — since the last break the look saw (or «not quiet now» while a fact is broken this moment)
+    else if (q.quiet !== true && QUIET_WHY_WORDS[q.why]) parts.push(Number.isFinite(q.since) ? t(Q.overdueNot, { date: stampMs(q.since), why: t(QUIET_WHY_WORDS[q.why]) }) : t(Q.overdueNow, { why: t(QUIET_WHY_WORDS[q.why]) }));
     else parts.push(t(Q.overdue));
     button = [t(W.whatItDoes), () => openCostDialog()];   // the same button (memo state 4)
   } else if (st === 'announced') {   // U7: memo state 5
@@ -243,7 +245,7 @@ function draw() {
   strip.dataset.state = view || st;
 }
 
-function take(b) { body = b && b.ok === true ? b : { ok: true, state: 'none' }; said = ''; if (!view) draw(); }
+function take(b) { const was = stateOf(body); body = b && b.ok === true ? b : { ok: true, state: 'none' }; said = ''; if (!view) draw(); if (stateOf(body) === 'announced' && was !== 'announced') ping(true); }   // r8207 (9): a page holding work answers an announcement
 /** 主开发 r7213 THE NEWEST READ WINS: the hub pushes every change it makes, on ONE ordered socket, so a push that came while a
  *  request was out is at least as new as that request's own answer (made at some moment of it) — the answer is then NOT drawn,
  *  and the later pushes (already on their way) carry the rest. A press's reply made while the hub was asking, arriving after
@@ -372,18 +374,29 @@ async function gone() {
   location.reload();
 }
 
-// U7: THE PING — a person's key or pointer press while the road is open, at most one in five minutes (at once in an announcement)
-let pingAt = 0, pingState = '';
+// U7: THE PING — a person's key or pointer press while a target stands (asked, overdue, announced, a quiet wish: 主开发 r8207 (2)), at
+// most one in five minutes (at once on a new state). r8207 (9): a page that holds unsaved work SAYS so every five minutes (`auto`: no
+// activity stamp) and when an announcement arrives; it says «no more» once the work is saved. The hub forgets a page that stopped
+// saying it (closed) after two missed repeats; the text itself stays in its tab (the progress view never reloads a page holding work)
+const PAGE_KEY = (() => { try { const a = new Uint8Array(8); window.crypto.getRandomValues(a); return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join(''); } catch { return ''; } })();
+let pingAt = 0, pingState = '', heldSaid = false;
+const pingable = (b) => { const st = stateOf(b); return st === 'asked' || st === 'overdue' || st === 'announced' || (st === 'waiting' && !!b && b.variant === 'quiet'); };
+const holdsWork = () => !!(app && typeof app._pageHoldsWork === 'function' && app._pageHoldsWork());
+function ping(auto) {
+  const unsaved = holdsWork();
+  if (auto && !unsaved && !heldSaid) return;   // the page's own repeat: nothing to say
+  heldSaid = unsaved;
+  fetchJson('/api/pod-update/active', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: body && body.target && body.target.id, unsaved, ...(PAGE_KEY ? { page: PAGE_KEY } : {}), ...(auto ? { auto: true } : {}) }) }).catch(() => {});
+}
 function pingOnPress(e) {
   if (!e || e.isTrusted !== true) return;   // a person's press only
-  const st = stateOf(body), quietWish = st === 'waiting' && body && body.variant === 'quiet';
-  if (!(st === 'overdue' || st === 'announced' || quietWish)) { pingState = st; return; }
+  const st = stateOf(body);
+  if (!pingable(body)) { pingState = st; return; }
   const n = Date.now(), first = st !== pingState;
   pingState = st;
   if (!first && n - pingAt < PING_MS) return;
   pingAt = n;
-  const unsaved = !!(app && typeof app._pageHoldsWork === 'function' && app._pageHoldsWork());
-  fetchJson('/api/pod-update/active', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: body && body.target && body.target.id, unsaved }) }).catch(() => {});
+  ping(false);
 }
 
 /** app.js's ONE init line: the first read, the push, the socket's fall and return. Nothing stored on the page. */
@@ -392,6 +405,7 @@ export function initPodUpdate(a) {
   read();
   document.addEventListener('keydown', pingOnPress, { capture: true, passive: true });   // U7: the ping (memory on the hub only)
   document.addEventListener('pointerdown', pingOnPress, { capture: true, passive: true });
+  setInterval(() => { if (pingable(body)) ping(true); }, PING_MS);   // r8207 (9): unsaved work said for as long as the page holds it
   a?.ws?.onGlobal?.((m) => { if (m && m.type === 'pod-update') { const { type, ...b } = m; pushes++; take(b); } });
   a?.ws?.onStateChange?.((connected) => {
     if (!connected) { if (stateOf(body) === 'waiting') gone(); return; }
