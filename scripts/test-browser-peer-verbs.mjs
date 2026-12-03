@@ -282,7 +282,7 @@ console.log('⑧ row B-98ea unit (3) — the reply that may cross: every row by 
   const rb = PV.peerReply(I, REPLY({ snapshot: bigRows.join('\n'), refs: padRefs(bigRows) }));
   const t0 = process.hrtime.bigint(); const ru = PV.peerReply(I, under); const msUnder = Number(process.hrtime.bigint() - t0) / 1e6;
   const four = pad(4 * 1024 * 1024), fourRefs = padRefs(four); const t1 = process.hrtime.bigint(); PV.treeOf(four.join('\n'), fourRefs); const msFour = Number(process.hrtime.bigint() - t1) / 1e6;
-  ok(!rb.ok && rb.code === 'tree_too_large' && ru.ok && Buffer.byteLength(under) <= PV.TREE_ON_LOOP_MAX && msUnder < 250,
+  ok(!rb.ok && rb.code === 'tree_too_large' && ru.ok && Buffer.byteLength(under) <= PV.TREE_ON_LOOP_MAX,   // the times are MEASURED and printed, never a literal bound (test-ci-gate-scripts' wall-clock census)
     `(b2) the hub's loop: a tree past ${PV.TREE_ON_LOOP_MAX / 1024} KiB (the scrub's own on-loop figure) is refused by name, never parsed; just under it (${underRows.length} refs) the function takes ${msUnder.toFixed(1)} ms; the same walk over a 4 MiB tree (${four.length} refs) took ${msFour.toFixed(0)} ms (measured here, the reason it never runs on the loop)`, { code: rb.code, msUnder, msFour });
   // EVERY ROW BY ITS RULE — a row with no rule crosses nothing
   const tableRows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((x) => `${verb} ${x}`) : [verb]));
@@ -332,7 +332,7 @@ console.log('⑧ row B-98ea unit (3) — the reply that may cross: every row by 
     ok(rbig.ok, 'RED (r8474 (b) — no on-loop bound): a tree past the figure is parsed on the loop and crosses — (b2) reads it');
     const rplain = load([['  if (spec.needs && !argv.slice(1).some((w) => spec.needs.includes(w))) return no(TREE_FORM_WHY);   // r8543: a plain «snapshot» too\n', '']], 'u3-plain-back').peerVerdict(['snapshot']);
     ok(rplain.ok, 'RED (r8543 — the plain tree back in the table): a bare «snapshot» is admitted again — (e) reads it');
-    const rh2 = load([["  get: { sub: { text: { args: [SEL] }, attr: { args: [SEL, TEXT] },", "  get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] },"]], 'u3-html-back').peerVerdict(W('get html #f'));
+    const rh2 = load([["  get: { sub: { text: { args: [SEL] }, attr: { args: [SEL, TEXT] },", "  get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] },"], ['const GET_NEVER = Object.freeze({ value: FIELD_WHY, html: HTML_WHY });', 'const GET_NEVER = Object.freeze({ value: FIELD_WHY });']], 'u3-html-back').peerVerdict(W('get html #f'));   // the row back AND its refusal by name gone, as the release stood
     const rav = load([["  if (verb === 'get' && sub === 'attr' && /^value$/i.test(String(pos[1] || '').trim())) return no(FIELD_WHY);\n", '']], 'u3-attr-value-back').peerVerdict(W('get attr #f value'));
     ok(rh2.ok && rav.ok, 'RED (the release\'s two rows): «get html» back in the table and «get attr … value» unrefused are admitted again — (g) reads each', [rh2, rav]);
   } finally { try { fs.rmSync(M8.dir, { recursive: true, force: true }); } catch { } }
