@@ -5075,10 +5075,11 @@ export const defaultLockPath = () => path.join(machineTmpDir(), `vibespace-ci-he
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { } };
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 // THE WAITER's LOOK AT THE LOCK: ONE read, two facts from it (主开发 r8377 / r8385, lane bl-ci) — `gone`, the file is not there, and
-// `holder`, its record (null when its text does not parse: a record that cannot be read). The waiter used to read the record and THEN
+// `holder`, its record AS PARSED — the very value readJson gives, so the steal's sameLockRecord still matches what it judged (null when
+// the text does not parse: a record that cannot be read). The waiter used to read the record and THEN
 // ask whether the file exists: a take landing between the two reads (the lock appears whole, by link) was said as «a holder whose
 // record cannot be read» for one poll — test-ci-heavy-queue's box-zone red at load 56 (763726006-20261203055007-both).
-const lockLook = (p) => { let text; try { text = fs.readFileSync(p, 'utf8'); } catch (e) { return { holder: null, gone: !!e && e.code === 'ENOENT' }; } try { const holder = JSON.parse(text); return { holder: holder && typeof holder === 'object' ? holder : null, gone: false }; } catch { return { holder: null, gone: false }; } };
+const lockLook = (p) => { let text; try { text = fs.readFileSync(p, 'utf8'); } catch (e) { return { holder: null, gone: !!e && e.code === 'ENOENT' }; } try { return { holder: JSON.parse(text), gone: false }; } catch { return { holder: null, gone: false }; } };
 
 // THE FAIR QUEUE (lane ci-heavy-queue, 2026-11-10). The lock is one O_EXCL file; with nothing else, after a release the waiter whose
 // next try lands first wins — a 3-s waiter lost every hand-off to a private claimer polling at 50 ms (measured 2026-11-10: the train's

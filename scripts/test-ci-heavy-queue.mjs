@@ -352,7 +352,7 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
     const Wp = waiter(url, lock, 'W', log, { poll: POLL, headPoll: POLL });
     const named = await until(() => lines(log).some((l) => new RegExp(` W wait ${ahead.pid} `).test(l)), 5000);
     const waits = lines(log).filter((l) => / W wait /.test(l)).map((l) => l.split(' ').slice(1).join(' '));
-    try { process.kill(Wp.pid, 'SIGKILL'); } catch { } ahead.kill('SIGKILL'); await until(() => exited(Wp.child) && exited(ahead));
+    try { Wp.child.kill('SIGKILL'); } catch { } ahead.kill('SIGKILL'); await until(() => exited(Wp.child) && exited(ahead));   // by the child's own handle
     return { named, waits, planted: fs.existsSync(lock), free: waits.some((l) => /^W wait - .* FREE$/.test(l)), unreadable: waits.some((l) => /^W wait - /.test(l) && !/ FREE$/.test(l)) };
   };
   const PLANT = (cond, rec) => `if (${cond} && !globalThis.__vsPlantedTake) { globalThis.__vsPlantedTake = 1; fs.writeFileSync(lockPath, ${JSON.stringify(rec)}); } /* PLANTED: a take right after the look */`;
@@ -360,6 +360,17 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   ok(one.planted && one.named && one.free && !one.unreadable, `a take that lands right after the waiter's ONE read: the look says FREE, the next poll names the holder — never «a holder whose record cannot be read» (${one.waits.join(' | ') || 'no wait line'})`);
   const two = await planted((rec) => SRC.replace(ONE, `      } else { holder = readJson(lockPath); ${PLANT('!holder', rec)} }\n`).replace(FREE_AT, '      const free = !holder && !fs.existsSync(lockPath);'), 'tworeads');   // stale-pins: kept — the red puts the old two reads back on purpose
   ok(two.planted && two.unreadable, `CONTROL: the old TWO reads (the record, then the file's existence) with the same take planted between them say «a holder whose record cannot be read» — the frozen-head leg of §2 is the one that reds (${two.waits.join(' | ') || 'no wait line'})`); }
+// …AND THE LOOK HANDS THE STEAL WHAT IT READ (the fresh reader of r8385's cure): a lock file holding a bare value (a pid written by
+// `echo $$ >`, no record) is judged dead and stolen as before — the look's holder is the parsed value itself, the one the steal's
+// sameLockRecord compares against the file it moved aside. RED: a look that turns a value that is not an object into null never steals it
+{ const PARSE = 'try { return { holder: JSON.parse(text), gone: false }; }';
+  ok(SRC.split(PARSE).length === 2, 'the look\'s holder is the parsed value itself — one place');
+  const bare = (aml, tag, waitMs) => { const d = scratch('bare-' + tag), lock = path.join(d, 'lock'); fs.writeFileSync(lock, '999999\n'); const r = aml(lock, { waitMs, sha: 'bare', headPollMs: 20 }); if (r.ok) r.release(); return r; };
+  const real = bare(acquireMachineLock, 'real', 3000);
+  ok(real.ok === true, `a lock file holding a bare dead pid (999999, no record) is judged dead and STOLEN as before — the waiter takes it (${real.ok ? 'taken' : real.timedOut ? 'timed out' : 'error ' + (real.error && real.error.code)})`);
+  const { acquireMachineLock: amlObj } = await import(pathToFileURL(M.write('scripts/ci.mjs', SRC.replace(PARSE, "try { const h = JSON.parse(text); return { holder: h && typeof h === 'object' ? h : null, gone: false }; }"), 'lookobject')).href);
+  const red = bare(amlObj, 'red', 600);
+  ok(!red.ok && red.timedOut === true, `CONTROL: a look that turns a value that is not an object into null — the steal compares null with the moved file's 999999 and gives it back every turn: the lock is never taken (${red.ok ? 'taken' : red.timedOut ? 'timed out at its 600 ms' : 'error'})`); }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '§7 ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 
 console.log('§8 THE BUILD STAMP');
