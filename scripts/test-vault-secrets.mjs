@@ -1144,7 +1144,7 @@ console.log('⑫ A FOLDER THAT WAITS IS NOT GONE (B-864f) — a session folder o
   CW.register({ vault: v, mounts, getHosts: () => ({ get: (id) => HOSTS[id] || null }), getMachineMounts: () => ({ list: () => [...pulls, { id: 'p-ssh', dir: 'pull', hostId: 'h-ssh', mountpoint: sshPull, live: false }] }) });
   const at = (root, ...p) => path.join(root, ...p);
   const why = (cwd, o) => (CW.verdict(cwd, o) || { why: null }).why;
-  ok(why(at(sealedAt, 'proj'), { missing: false }) === null && why(at(sealedAt, 'proj')) === 'mount_down' && why(at(d, 'elsewhere')) === null && why(sealedAt + '-other/x') === null, 'a vault NOT SET UP: an existing folder waits for nothing; a MISSING one under a recorded mount that is down is mount_down (never «gone»); no mount on the path (or a prefix only) ⇒ null');
+  ok(why(at(sealedAt, 'proj'), { missing: false }) === 'mount_down' && why(at(sealedAt, 'proj')) === 'mount_down' && why(at(d, 'elsewhere')) === null && why(sealedAt + '-other/x') === null, 'a vault NOT SET UP: a folder under a recorded mount that is down is mount_down STANDING OR NOT (主开发 r8170 (2): a standing one is the bare mount point\'s own), never «gone»; no mount on the path (or a prefix only) ⇒ null');
   // the reader table (r3230): mounts.json HELD (its memory empty because unread) — a MISSING folder is mount_down by the list's words,
   // never «gone» and never made (it may sit on a mount point that is not up); an existing folder waits for nothing. RED CONTROL: the
   // held branch cut (in a copy) — the missing folder reads null, and the create's recreate road would make it under the mount point
@@ -1179,11 +1179,11 @@ console.log('⑫ A FOLDER THAT WAITS IS NOT GONE (B-864f) — a session folder o
     let mw = null;
     if (CWm) { CWm.register({ vault: v, mounts, getHosts: () => ({ get: (id) => HOSTS[id] || null }), getMachineMounts: () => ({ list: () => [{ id: 'p-ssh', dir: 'pull', hostId: 'h-ssh', mountpoint: sshPull, live: false }] }) }); mw = (CWm.verdict(at(sshPull, 'src'), { missing: false }) || { why: null }).why; }
     delete globalThis.__cwHosts;
-    ok(!!(CWm && mw === null), 'RED control: a pull sealed only on a dial machine (the cure\'s first, refuted shape) ⇒ an ssh machine\'s bare mount point while locked reads null — the agent would start in the empty folder', mw);
+    ok(!!(CWm && mw === 'mount_down'), 'RED control: a pull sealed only on a dial machine (the cure\'s first, refuted shape) ⇒ an ssh machine\'s bare mount point while locked reads «mount_down», not vault_locked — the person told the machine is away instead of to unlock the vault (since 主开发 r8170 (2) nothing starts there either way)', mw);
   }
   { const wf = mounts.waitFacts(mounts._state.mounts[0]), lr = mounts.list().find((x) => x.id === 'm-team') || {};
     ok(wf.keyCode === KF.VAULT_LOCKED && wf.keyCode === (lr.keyFile && lr.keyFile.code) && wf.connecting === !!lr.connecting && wf.starting === !!lr.starting && (wf.error || null) === (lr.error || null), 'the by-id wait facts (MountManager.waitFacts — one row, never list() every 500 ms) agree with the REAL list row', { wf, lr: { keyFile: lr.keyFile, connecting: lr.connecting, starting: lr.starting, error: lr.error } }); }
-  ok(why(at(openAt, 'x'), { missing: false }) === null && why(at(openAt, 'x')) === 'mount_down', 'LOCKED, a mount that needs NO secret: it waits for nothing of the vault — an existing folder ⇒ null, a missing one ⇒ mount_down');
+  ok(why(at(openAt, 'x'), { missing: false }) === 'mount_down' && why(at(openAt, 'x')) === 'mount_down', 'LOCKED, a mount that needs NO secret: it waits for nothing of the vault — a folder under it, standing or not, is mount_down (主开发 r8170 (2)), never vault_locked');
   mounts._state.mounts[0].desired = 'unmounted';
   ok(why(at(sealedAt, 'proj')) === null, 'a storage row the person UNMOUNTED waits for nothing (the folder\'s own verdict)');
   mounts._state.mounts[0].desired = 'mounted';
@@ -1193,7 +1193,7 @@ console.log('⑫ A FOLDER THAT WAITS IS NOT GONE (B-864f) — a session folder o
   mounts._errors.set('m-team', 'the mount failed: AccessDenied');
   ok(why(at(sealedAt, 'proj'), { now: t0 + 5e3 }) === 'mount_down', 'a mount whose restore already FAILED is not «starting» inside the heal window ⇒ mount_down at once');
   mounts._errors.delete('m-team');
-  ok(why(at(sealedAt, 'proj'), { now: t0 + CW.HEAL_MS + 1 }) === 'mount_down' && why(at(sealedAt, 'proj'), { missing: false, now: t0 + CW.HEAL_MS + 1 }) === null, 'the heal window over, still down ⇒ a missing folder mount_down, an existing one its own verdict');
+  ok(why(at(sealedAt, 'proj'), { now: t0 + CW.HEAL_MS + 1 }) === 'mount_down' && why(at(sealedAt, 'proj'), { missing: false, now: t0 + CW.HEAL_MS + 1 }) === 'mount_down', 'the heal window over, still down ⇒ mount_down, the folder standing or not (主开发 r8170 (2))');
   mounts._connecting = new Set(['m-team']);
   ok(why(at(sealedAt, 'proj'), { now: t0 + CW.HEAL_MS + 1 }) === 'mount_starting', 'its connect in flight ⇒ mount_starting whenever it is');
   mounts._connecting = new Set();

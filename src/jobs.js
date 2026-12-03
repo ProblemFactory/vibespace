@@ -4570,7 +4570,7 @@ class JobManager {
     const told = new Set(), storage = !!(e && e.code === 'storage_down');   // 主开发 r8170 (3): the storage's refusal told the same way
     for (const c of by || []) {
       try {
-        if (c && c.isUser) { if (!told.has('person')) { told.add('person'); this._forYou(job, storage ? M.forYouCopy(job, 'refused-storage', { storage: (e.storage && e.storage.name) || '', why: e.held ? 'held' : (e.storage && e.storage.why) || e.why || 'mount_down' }) : M.forYouCopy(job, 'refused-budget', this._budgetCopyParams(e))); } continue; }
+        if (c && c.isUser) { if (!told.has('person')) { told.add('person'); this._forYou(job, M.forYouCopy(job, storage ? 'refused-storage' : 'refused-budget', storage ? { storage: (e.storage && e.storage.name) || '', why: e.held ? 'held' : (e.storage && e.storage.why) || e.why || 'mount_down' } : this._budgetCopyParams(e))); } continue; }
         const cid = c && c.conversationId;
         if (!cid || told.has(cid) || !M.canView(job, c)) continue;   // the presser must still VIEW the job (a control grant alone names nothing to it)
         told.add(cid);

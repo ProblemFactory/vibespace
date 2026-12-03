@@ -230,6 +230,11 @@
   "why": "skipped fire said; nothing follows"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager._storageSkipSaid · _save()",
+  "verdict": "none",
+  "why": "a fire skipped for its storage said on the cron's row (r8170 (7)); nothing follows"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._undoRefusedPress · _save()",
   "verdict": "none",
   "why": "refused start undone; nothing follows"

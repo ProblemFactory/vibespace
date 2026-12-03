@@ -1119,7 +1119,7 @@ const recordsWhenParam = (when) => (Number.isFinite(Number(when)) && Number(when
  *  connected (never «not connected»), the mounts list not read (no storage to name); any other cause: FOR_YOU_WORDS['refused-storage'].
  *  A table of its own (FOR_YOU_WORDS holds one copy a kind); scripts/i18n-check.mjs reads it beside FOR_YOU_WORDS */
 const REFUSED_STORAGE_WORDS = Object.freeze({
-  vault_locked: '{name}: not started — its folder is on {storage}, which opens after the vault is unlocked. Start it again then.',
+  vault_locked: '{name}: not started — its folder is on {storage}, which opens after the vault is unlocked (Unlock… at the top of the page). Start it again then.',
   mount_starting: '{name}: not started — its folder is on {storage}, which is being connected right now. Start it again in a moment.',
   held: '{name}: not started — VibeSpace cannot read its list of mounts right now, so its folder could not be checked. Start it again once the list reads.',
 });

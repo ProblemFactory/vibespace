@@ -1150,8 +1150,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
       r = await post(true);
     }
     relaunching = false;
-    if (r && r.error && r.code === 'storage_blocked' && r.storage) { relaunchPress = null; showToast(storageRefusalText(r.storage, t), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(r.storage.name) } }); return; }   // 主开发 r8170 (5)(10): a relaunch refused for its folder's storage, in the reader's language
-    if (!r || r.error || !r.app || !r.app.id) { relaunchPress = null; showToast(r?.error || t('Could not relaunch the app'), { type: 'error' }); return; } // B-a52d: the press ends with its answer — a refusal or a lost one leaves nothing for a later relaunch
+    if (!r || r.error || !r.app || !r.app.id) { relaunchPress = null; if (r && r.code === 'storage_blocked' && r.storage) showToast(storageRefusalText(r.storage, t), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(r.storage.name) } }); else showToast(r?.error || t('Could not relaunch the app'), { type: 'error' }); return; }   // 主开发 r8170 (5)(10): a relaunch refused for its folder's storage, in the reader's language with its door // B-a52d: the press ends with its answer — a refusal or a lost one leaves nothing for a later relaunch
     showToast(t('{app} relaunched at {scale}×', { app: name, scale: r.app.scale }), { duration: 3500 });
     // B-92aa (r1635, int361's row 104: «the ORDER IS NAMED»): the fit planned ONCE, so the NEW connection's first map takes the
     // planned pane — final whenever the window's resize lands (a loaded box landed it after the map: a stale map, then a refit).
