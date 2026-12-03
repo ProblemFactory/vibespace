@@ -422,9 +422,15 @@ console.log('— (k) r4703 / r4739, the hung-mount class: the FIRST silent read 
     const hang = new Promise((res) => { release = res; }), settles = [];
     // a PLACED hang: the first index read of the pass, and every later ask of THAT file, waits until the suite releases it (a hung mount);
     // the read's bound, shortened for the suite, says it silent
+    // r8392 / r8397 (lane bl-windows): EVERY OTHER read of the data folder answers in THE SAME TURN (PLACED: the disk answering — its bytes
+    // read synchronously inside a microtask), and after the release the formerly hung file answers the same way. The leg's 40 ms bound then
+    // races only the placed hang, which never answers, and placed answers, which always win — never a loaded machine's REAL read (the box
+    // zone at ffa064fb8: after the release the next pass's real index read outran the 40 ms, went silent again, and the pass removed nothing)
+    const syncRead = fs.readFileSync;
     fs.promises.readFile = function (...a) {
       const f = String(a[0]);
       if (f.startsWith(W.DATA) && f.endsWith(R.INDEX_FILE)) { asked += 1; if (!released && (hungFile === null || f === hungFile)) { hungFile = f; hungAsks += 1; const q = hang.then(() => orig.apply(fs.promises, a)); settles.push(q); return q; } }
+      if (f.startsWith(W.DATA)) return Promise.resolve().then(() => syncRead.apply(fs, a));
       return orig.apply(fs.promises, a);
     };
     // the read's bound is an unref'd timer and the placed hang holds no handle: a ref'd interval keeps the process up while it runs
