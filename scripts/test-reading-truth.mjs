@@ -85,7 +85,7 @@ function mkWorld(engMod = realEng, { autoResume = null } = {}) {
   const u7 = (id) => readCache(id)?.sevenDay?.utilization;
   // the stream's own roads, driven as the parse drives them
   const W = {
-    root, am, eng, session, P, MA, MB, MC, R7, R7MC, readCache, u7, archive, s2,
+    root, am, eng, session, P, MA, MB, MC, R7, R7MC, R5, readCache, u7, archive, s2,
     outcomesOf: (id) => RC.outcomesOf(id),
     unmovedReading: (u, r7 = R7) => { s2._isStreaming = true; s2._turnState = 'running'; TS.noteRequestSent(s2, Date.now()); quiet(() => eng.recordRateLimitEvent(s2, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: u, resetsAt: r7 } })); },
     out: () => { session._isStreaming = true; session._turnState = 'running'; TS.noteRequestSent(session, Date.now()); },   // a request leaves (the prompt's echo or a tool result)
@@ -104,6 +104,7 @@ function mkWorld(engMod = realEng, { autoResume = null } = {}) {
   };
   return W;
 }
+const nowRT5 = (W) => Number(W.R5 || 0);   // the 5-hour reset every world states (mkWorld's R5)
 const probe = mkWorld();
 if (!probe) { console.log('  · SKIP (pooled accounts are unsupported here)'); console.log('\nALL PASS (0)'); process.exit(0); }
 
@@ -1796,5 +1797,99 @@ if (READING_TRUTH_FIVE_HOUR) {
   ok('FIVE-HOUR RED (r8681, the statusline remembers nothing): back on X, X\'s own window is held', r8[2] !== 'RX on X: written', J(r8));
 }
 
+// ═══ THE TURN-WALL UNIT, L2 (主开发 r8287 L2 / r8297 (1)(2), lane bl-accounts): WHICH SIGN-IN A REFUSED REQUEST USED ══════════════════
+// The stamp is the link, and a running claude takes a re-pointed link on its NEXT request: the link names a refused request's sign-in
+// only when it did not move while the turn's requests were out, and when its last switch reached the program. Otherwise the refusal is
+// booked on NO account (unless its own window names one), the conversation stopped with the vendor's words, ONE try at the stated time,
+// never a loop. L1: the record's own window names exactly one other member ⇒ that member's wall.
+console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or booked on no account');
+{
+  const ENG_SRC = read(ENG);
+  const mutTW = (a, b, tag) => (ENG_SRC.split(a).length === 2 ? require(MUT.write(ENG, ENG_SRC.split(a).join(b), tag)) : null);
+  const said = (fn) => { const o = console.log, w = console.warn, out = []; console.log = (...a) => out.push(a.join(' ')); console.warn = (...a) => out.push(a.join(' ')); try { fn(); } finally { console.log = o; console.warn = w; } return out; };
+  const rej5 = (W, extra = {}) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: nowRT5(W), resets_at: nowRT5(W), overageStatus: 'rejected', isUsingOverage: false, ...extra } });
+  const five = (W, id) => { const b = W.readCache(id)?.fiveHour; return !!b && b.utilization === 1 && b.status === 'limited'; };
+  // (d) a switch between the request leaving and the rejection arriving ⇒ no account
+  const legD = async (engMod) => {
+    const W = mkWorld(engMod); W.out(); await sleep(3); W.move(W.MB); await sleep(3);
+    const ls = said(() => W.eng.recordRateLimitEvent(W.session, rej5(W)));
+    return { W, ls, MA: five(W, W.MA), MB: five(W, W.MB) };
+  };
+  const d = await legD(realEng);
+  ok('TURN-WALL (d) a switch while the request was out: the 5-hour refusal is booked on NO account (neither the member the request left on nor the one the link names now), and said',
+    !d.MA && !d.MB && d.ls.some((l) => /rejection is marked on no account — the conversation's link moved \(Member A → Member B at /.test(l)) && !!(d.W.session._turnLedgerHeld && d.W.session._turnLedgerHeld.unknown), J({ MA: d.MA, MB: d.MB, ls: d.ls.filter((l) => /\[wall\]/.test(l)) }));
+  const mD = mutTW('  const st = rejectionStampFor(session);\n', '  const st = null;   // RED (d): the link at arrival names it\n', 'tw-no-stamp');
+  ok('TURN-WALL (d) RED CONTROL: the patch hit the engine', !!mD);
+  if (mD) { const r = await legD(mD); ok('TURN-WALL (d) RED CONTROL: without the stamp the link at arrival books the member the pool moved TO', r.MB && !r.MA, J({ MA: r.MA, MB: r.MB })); }
+  // (d') several requests in flight and NO move ⇒ the stamped member, as before; (a) the rejection before any switch is that member's own
+  const legD2 = async (engMod) => {
+    const W = mkWorld(engMod); W.out(); await sleep(3); W.out(); await sleep(3);
+    const ls = said(() => W.eng.recordRateLimitEvent(W.session, rej5(W)));
+    await sleep(3); W.move(W.MB);   // the pool's switch comes AFTER the refusal (r8298's record: R0 + 1 s)
+    return { W, ls, MA: five(W, W.MA), MB: five(W, W.MB) };
+  };
+  const d2 = await legD2(realEng);
+  ok('TURN-WALL (d\') several requests in flight, no move: the refusal is the stamped member\'s own (booked on Member A, as before) — and a switch AFTER it moves nothing back (r8298: the refusal was M\'s own)',
+    d2.MA && !d2.MB && !d2.ls.some((l) => /marked on no account/.test(l)), J({ MA: d2.MA, MB: d2.MB, ls: d2.ls.filter((l) => /\[wall\]/.test(l)) }));
+  const mD2 = mutTW('    if (!(t0 > 0) || t0 > at) return null;\n', "    if (!(t0 > 0) || t0 > at) return null;\n    return { unknown: 'RED (d\\'): a request in flight is never vouched for' };\n", 'tw-inflight-unknown');
+  ok('TURN-WALL (d\') RED CONTROL: the patch hit the engine', !!mD2);
+  if (mD2) { const r = await legD2(mD2); ok('TURN-WALL (d\') RED CONTROL: a stamp that calls every request in flight unknown books Member A\'s own refusal on no account', !r.MA && r.ls.some((l) => /marked on no account/.test(l)), J({ MA: r.MA })); }
+  // (f) a swallowed bump: kept, said; the next refusal on that link is booked on no account; a reading written there confirms it
+  const legF = async (engMod) => {
+    const W = mkWorld(engMod);
+    const orig = fs.utimesSync;
+    fs.utimesSync = () => { throw Object.assign(new Error('EPERM — a stand-in for a bump that failed'), { code: 'EPERM' }); };
+    let warn; try { warn = said(() => W.move(W.MB)); } finally { fs.utimesSync = orig; }
+    const kept = W.am.linkUnconfirmed(W.P, W.session._webuiId);
+    await sleep(3); W.out(); await sleep(3);   // the next request leaves AFTER the move: no move in its span
+    const ls = said(() => W.eng.recordRateLimitEvent(W.session, rej5(W)));
+    const first = { MB: five(W, W.MB), ls };
+    W.result(); await sleep(3); W.out(); await sleep(3); W.reading(0.3); await sleep(3);   // a reading of the next turn, written on Member B
+    const confirmed = W.am.linkUnconfirmed(W.P, W.session._webuiId);
+    W.result(); await sleep(3); W.out(); await sleep(3);
+    said(() => W.eng.recordRateLimitEvent(W.session, rej5(W)));
+    return { W, warn, kept, first, confirmed, after: five(W, W.MB) };
+  };
+  const f = await legF(realEng);
+  ok('TURN-WALL (f) a failed bump is KEPT and said (never swallowed): the switch may not have reached the running program',
+    !!f.kept && f.kept.member === f.W.MB && f.warn.some((l) => /may not reach the running program — its sign-in file's time could not be bumped/.test(l)), J({ kept: f.kept, warn: f.warn }));
+  ok('TURN-WALL (f) …the next refusal on that link is booked on no account (the program may still hold Member A), said with the why',
+    !f.first.MB && f.first.ls.some((l) => /marked on no account — its last switch \(to Member B, /.test(l)), J({ MB: f.first.MB, ls: f.first.ls.filter((l) => /\[wall\]/.test(l)) }));
+  ok('TURN-WALL (f) …and a reading written on Member B confirms the switch: the next refusal is Member B\'s own', f.confirmed === null && f.after, J({ confirmed: f.confirmed, after: f.after }));
+  const mF = mutTW('    const un = accounts.linkUnconfirmed ? accounts.linkUnconfirmed(poolId, own ? sid : null) : null;\n', '    const un = null;   // RED (f): the swallow\n', 'tw-swallow');
+  ok('TURN-WALL (f) RED CONTROL: the patch hit the engine', !!mF);
+  if (mF) { const r = await legF(mF); ok('TURN-WALL (f) RED CONTROL: with the bump\'s failure unread, the refusal is booked on Member B at once', r.first.MB, J({ MB: r.first.MB })); }
+  // (g) NO LOOP: the first refusal booked on no account arms ONE try at its stated time; a second in a row stops it for a person
+  const legG = async (engMod) => {
+    const arms = [];
+    const ar = { armIfEnabled: (sid, s, until, why) => { arms.push({ until, why }); return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => true, armStamp: () => 1, fireNow() { }, refreshStatus() { } };
+    const W = mkWorld(engMod, { autoResume: ar });
+    W.out(); await sleep(3); W.move(W.MB); await sleep(3);
+    const l1 = said(() => { W.eng.recordRateLimitEvent(W.session, rej5(W)); W.eng.noteTurnEnd(W.session, { type: 'result' }); });
+    const n1 = arms.length;
+    await sleep(3); W.out(); await sleep(3); W.move(W.MC); await sleep(3);
+    const l2 = said(() => { W.eng.recordRateLimitEvent(W.session, rej5(W)); W.eng.noteTurnEnd(W.session, { type: 'result' }); });
+    return { W, arms, n1, l1, l2 };
+  };
+  const g = await legG(realEng);
+  ok('TURN-WALL (g) a refusal booked on no account: ONE try, at the time the refusal stated — never a near continue',
+    g.n1 === 1 && g.arms[0].until === nowRT5(g.W) * 1000 && /one try at the time the refusal stated/.test(g.arms[0].why), J({ arms: g.arms, l1: g.l1.filter((l) => /\[wall\]/.test(l)) }));
+  ok('TURN-WALL (g) …a SECOND such refusal in a row arms nothing: stopped for a person, said', g.arms.length === 1 && g.l2.some((l) => /stopped for a person — two refusals in a row the hub could not place on an account/.test(l)), J({ arms: g.arms, l2: g.l2.filter((l) => /\[wall\]/.test(l)) }));
+  const mG = mutTW('    if (!unk) _unknownWalls.delete(id);\n    else {\n', '    if (true) _unknownWalls.delete(id);   // RED (g): no rule after a refusal booked on no account\n    else if (false) {\n', 'tw-loop');
+  ok('TURN-WALL (g) RED CONTROL: the patch hit the engine', !!mG);
+  if (mG) { const r = await legG(mG); ok('TURN-WALL (g) RED CONTROL: without the rule the conversation is armed again after each refusal the hub could not place (the loop)', r.arms.length >= 2 || (r.arms[0] && r.arms[0].until !== nowRT5(r.W) * 1000), J(r.arms)); }
+  // L1: the record's OWN window names exactly one other member of the pool ⇒ that member's wall
+  const legL1 = async (engMod) => {
+    const W = mkWorld(engMod); W.out(); await sleep(3);
+    const ls = said(() => W.eng.recordRateLimitEvent(W.session, rej5(W, { unifiedWindows: { five_hour: { utilization: 1, resets_at: nowRT5(W) }, seven_day: { utilization: 0.4, resets_at: W.R7MC } } })));
+    return { W, ls, MA: five(W, W.MA), MC: five(W, W.MC) };
+  };
+  const l1 = await legL1(realEng);
+  ok('TURN-WALL L1 a 5-hour refusal stamped Member A whose OWN window states Member C\'s week is booked on Member C, said',
+    l1.MC && !l1.MA && l1.ls.some((l) => /rejection's own window names Member C's week, not Member A's — booked there/.test(l)), J({ MA: l1.MA, MC: l1.MC, ls: l1.ls.filter((l) => /\[wall\]/.test(l)) }));
+  const mL1 = mutTW('        if (rv.other) {\n', '        if (false) {   // RED (L1): the record\'s own window is never asked\n', 'tw-no-window');
+  ok('TURN-WALL L1 RED CONTROL: the patch hit the engine', !!mL1);
+  if (mL1) { const r = await legL1(mL1); ok('TURN-WALL L1 RED CONTROL: never asking the record\'s window books Member A', r.MA && !r.MC, J({ MA: r.MA, MC: r.MC })); }
+}
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${typeof globalThis.__rtSkipped === 'number' && globalThis.__rtSkipped ? `, ${globalThis.__rtSkipped} skipped — the release's history is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);

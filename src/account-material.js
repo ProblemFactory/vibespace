@@ -58,7 +58,10 @@ function repointPoolSymlink(linkPath, targetDir, credsPath = null) {
   const tmp = linkPath + '.swap-' + crypto.randomBytes(4).toString('hex');
   fs.symlinkSync(targetDir, tmp);
   fs.renameSync(tmp, linkPath);
-  if (credsPath) { try { const now = Date.now() / 1000; fs.utimesSync(credsPath, now, now); } catch { } }
+  // L2 (主开发 r8287 / r8297, lane bl-accounts): THE BUMP's OUTCOME IS RETURNED, never swallowed — a bump that failed leaves the running
+  // program on the sign-in it held while the link names another (accounts keeps it: linkUnconfirmed)
+  if (credsPath) { try { const now = Date.now() / 1000; fs.utimesSync(credsPath, now, now); } catch { return { bumped: false }; } return { bumped: true }; }
+  return { bumped: null };
 }
 
 /** Write `bytes` to `dest` atomically, 0600, never through a half-written file.

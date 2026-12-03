@@ -2624,8 +2624,68 @@ function rejectionSlotFor(session) {
     const first = ((session && session._turnWallSigs) || []).find((s) => s && s.key);
     if (first) return { key: first.key, slotOk: !!first.slot, slotReason: 'turn-pinned' };
   } catch { }
-  return wallSlotFor(session);
+  // L2 (主开发 r8287 / r8297 (1)): THE STAMP CARRIES WHETHER THE HUB CAN VOUCH FOR IT — `unknown` (the why) when the link moved while the
+  // turn's requests were out, or its last switch may not have reached the program; the rejection road then judges the record's own
+  // window first and books on no account when nothing agrees with the stamp (the key stays: the conversation's own wall still needs it)
+  const st = rejectionStampFor(session);
+  return st && st.unknown ? { ...wallSlotFor(session), unknown: st.unknown } : wallSlotFor(session);
 }
+/** L2 (主开发 r8287 L2 / r8297 (1), lane bl-accounts): CAN THE HUB NAME THE SIGN-IN A REFUSED REQUEST USED? The stamp is the link, and a
+ *  running claude takes a re-pointed link on its NEXT request (backend-caps, measured 2.1.281 / .321 / .322) — so the link names it only
+ *  when it did not move while the turn's requests were out: from the OLDEST request still in flight (the hub cannot tell which are: the
+ *  span's start `_turnStartedAt`, turn-state's own; else the last request-out) to the refusal. Several requests in flight and no move:
+ *  the stamped member, as before. UNKNOWN also when the link's last switch may not have reached the program (accounts.linkUnconfirmed: its
+ *  bump failed). No pool, or a process that holds its member: nothing to judge. → null | { unknown: <why> } */
+function rejectionStampFor(session, at = Date.now()) {
+  try {
+    const poolId = (session && session._accountId) || null;
+    if (!pooledConversation(session) || heldPoolMemberFor(session, poolId)) return null;
+    const sid = session._webuiId || null;
+    const own = sessionHasOwnLink(poolId, sid);
+    const un = accounts.linkUnconfirmed ? accounts.linkUnconfirmed(poolId, own ? sid : null) : null;
+    if (un && un.member) return { unknown: `its last switch (to ${nameOf(un.member)}, ${OF.when(un.at)}) may not have reached the program — the sign-in file's time could not be bumped` };
+    const t0 = Number(session._turnStartedAt) || Number(session._lastRequestOutAt) || 0;
+    if (!(t0 > 0) || t0 > at) return null;
+    let rows; try { rows = slotTransitions.all(); } catch { return null; }   // a held ledger is the held roads' own (wallRecordTarget)
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r.at > at) continue;
+      if (r.at <= t0) break;
+      if (r.poolId && r.poolId !== poolId) continue;
+      if (!r.from || r.from === r.to) continue;
+      if (own ? r.sessionId === sid : !r.sessionId) return { unknown: `the conversation's link moved (${nameOf(r.from)} → ${nameOf(r.to)} at ${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
+    }
+  } catch { }
+  return null;
+}
+/** L1 (主开发 r8287 L1 line 3): the refused record's OWN window, judged like a reading's — exactly one OTHER member of the pool named
+ *  (`other`), several (`several`), the stamped member's own (`agrees`), or nothing that decides ({}). */
+function rejectionWindowVerdict(session, key, rwin) {
+  try {
+    if (!rwin || !key || !pooledConversation(session)) return {};
+    const hk = windowHarnessOf(key);
+    if (!windowStampsWritten(hk)) return {};
+    const windows = establishedWindowsOf(hk);
+    const d = readingLag.decideReadingTarget({ key, readingWindow: rwin, windows, groupOf: windowGroupOf });
+    if (d.action === 'write') return { agrees: !!windows[key] && readingLag.compareWindows(rwin, windows[key]) === 'agree' };
+    if (d.action === 'refile') {
+      let member = false; try { member = accounts.isPoolMember(session._accountId, d.key); } catch { }
+      return member ? { other: d.key, why: d.reason } : {};
+    }
+    const names = Array.isArray(d.matched) ? d.matched : [];
+    return names.length > 1 ? { several: names, why: `its own window names ${names.length} accounts — no single owner can be proven (${d.reason})` } : {};
+  } catch { return {}; }
+}
+/** L2: A REJECTION BOOKED ON NO ACCOUNT — the turn carries it (`_turnLedgerHeld` with its why: every held road of the turn says it, the
+ *  banner marks nothing, the turn end judges no account, the conversation keeps its own wall), said once; its signal rides with no key */
+function unknownRejection(session, ev, why) {
+  try { session._turnLedgerHeld = { at: Date.now(), unknown: String(why || 'the sign-in is not known').slice(0, 300) }; } catch { }
+  const label = ev.kind === 'scoped' ? String(ev.scopedName || 'model cap').toLowerCase() : BUCKET_LABEL[ev.kind] || ev.kind;
+  console.log(`[wall] ${session._webuiId}: a ${label} rejection is marked on no account — ${why}`);
+  global.__vsEvent?.('wall-unknown', `${session._webuiId}:${label}`);
+  try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null, slot: false }); } catch { }
+}
+const _unknownWalls = new Map();   // L2 r8297 (2): sid → {n, at} — refusals booked on no account IN A ROW (a placed wall or a normal turn ends the row)
 /** THE identity a quota READING is attributed to — ONE function for every
  *  value producer (rate_limit_event readings, limit-banner marks, the codex
  *  rate_limits_updated snapshot, and any future one). It is `wallSlotFor`'s
@@ -3807,6 +3867,7 @@ function noteTurnEnd(session, rec = null) {
     return;
   }
   clearRefile();
+  _unknownWalls.delete(session._webuiId);   // L2 r8297 (2): a turn that completed ends a row of refusals booked on no account
   maybePoolAutoSwitch(session, { stop: true }); // the per-turn pool evaluation this boundary always ran — and the FIRST STOP a soft-deferred move waits for
   // a normally-completed turn is sufficient proof the session is not blocked —
   // and it is WORK (the default classification), so it is one of the only two
@@ -4163,7 +4224,7 @@ function demoteWalledAccount(session, sigs) {
   if (session._turnLedgerHeld || (onPin.length && onPin.includes('held') && !onPin.includes('write'))) {   // the turn's held mark too: a signal with no stated reset answers «write» before the ledger is asked
     const sigLanes = new Set(sigs.filter((x) => x && (!x.key || ids.has(x.key))).map((x) => wallLaneOf(x.bucket || 'fiveHour', x.scopedName, !!x.guessed)));
     noteSessionWall(session._webuiId, member.id, now, sigLanes.size === 1 ? [...sigLanes][0] : null);
-    console.log(`[wall] ${session._webuiId}: a walled turn is not judged on any account — the slot ledger (slot-transitions.jsonl) could not be read — no move is read from it until it reads again (the conversation keeps its own wall; no account is marked)`);
+    console.log(`[wall] ${session._webuiId}: a walled turn is not judged on any account — ${heldWordsOf(session)} (the conversation keeps its own wall; no account is marked)`);
     return { demoted: false, reason: 'ledger-held', key: member.id, walls };
   }
   if (onPin.length && !onPin.includes('write')) {
@@ -4296,6 +4357,22 @@ function onWalledTurn(session, sigs, said = null) {
   try {
     const ar = getAutoResume();
     if (!ar?.armIfEnabled) return;
+    // L2, r8297 (2): NO LOOP AFTER A REFUSAL BOOKED ON NO ACCOUNT — nothing the hub holds says where a next try would be served: the stop
+    // is the vendor's words (above), its next try ONE turn at the time the refusal stated (else a person's Continue), and a second such
+    // refusal in a row stops it for a person — never a third by itself. A placed wall or a normal turn ends the row.
+    const unk = session._turnLedgerHeld && session._turnLedgerHeld.unknown;
+    if (!unk) _unknownWalls.delete(id);
+    else {
+      const n = ((_unknownWalls.get(id) || {}).n || 0) + 1;
+      _unknownWalls.set(id, { n, at: Date.now() });
+      if (_unknownWalls.size > 512) _unknownWalls.delete(_unknownWalls.keys().next().value);
+      const stated = Math.max(0, ...(sigs || []).map((s2) => (s2 && s2.resetsAtMs) || 0));
+      if (n === 1 && stated > Date.now()) {
+        ar.armIfEnabled(id, session, stated, 'one try at the time the refusal stated — it was booked on no account', { lane: null, bucket: null, scopedName: null });
+        console.log(`[wall] ${id}: a refusal booked on no account — ONE try at the time it stated (${new Date(stated).toISOString()}); a second such refusal in a row stops it for a person`);
+      } else console.log(`[wall] ${id}: stopped for a person — ${n >= 2 ? 'two refusals in a row the hub could not place on an account' : 'a refusal booked on no account states no time; its next try is a person\'s Continue'}`);
+      return;
+    }
     const v = quotaVerdictFor(scope, { model, session });
     console.log(`[wall] ${id}: walled turn (scope ${scope}${demoted?.demoted ? `, demoted ${demoted.key}` : ''}) → ${v.usable === true ? 'usable via ' + (v.via || '?') : v.usable === false ? 'blocked until ' + (v.blockedUntil ? new Date(v.blockedUntil).toISOString() : 'unknown') : 'no data'}`);
     // WHICH WALL this arm is about (2026-09-08), for the fresh-window edge: the
@@ -6059,6 +6136,19 @@ function recordRateLimitEventNow(session, msg) {
     let writeKey = key;
     if (ev.status === 'rejected') {
       writeKey = wallRecordTarget(session, key, ev);
+      // L1 + L2 (主开发 r8287 / r8297 / r8298, lane bl-accounts): WHERE TODAY's ROAD BOOKS THE STAMPED MEMBER, the record's OWN window and
+      // the stamp judge it first — its window names exactly one other member of the pool ⇒ that member's wall (the turn's banner follows
+      // the proof); several ⇒ nobody's; a stamp the hub cannot vouch for and a window that does not agree with it ⇒ nobody's
+      if (writeKey && writeKey === key && pooledConversation(session)) {
+        const rv = rejectionWindowVerdict(session, key, readingLag.windowOf(ev.windows ? lanesSnapshot(ev, { named: true }) : ev));
+        if (rv.other) {
+          console.log(`[wall] ${session._webuiId}: ${BUCKET_LABEL[ev.kind] || ev.kind} rejection's own window names ${nameOf(rv.other)}'s week, not ${nameOf(key)}'s — booked there (${rv.why})`);
+          global.__vsEvent?.('wall-record-window', `${key}→${rv.other}`);
+          try { session._turnWallRefile = { from: key, to: rv.other, at: Date.now() }; } catch { }
+          writeKey = rv.other; key = rv.other;
+        } else if (rv.several) { unknownRejection(session, ev, rv.why); return; }
+        else if (slot && slot.unknown && !rv.agrees) { unknownRejection(session, ev, slot.unknown); return; }
+      }
       if (!writeKey) {
         // archived with a reason, inside. The SESSION is still blocked whoever
         // owns the bucket, so the session-scoped half below still runs — we
@@ -6119,6 +6209,7 @@ function recordRateLimitEventNow(session, msg) {
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, hint: capHint, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }
     if (own5h && r.ok && _heldFiveHour.has(writeKey)) _heldFiveHour.delete(writeKey);
+    if (ev.status !== 'rejected' && r.ok && r.wroteReading) { try { accounts.confirmLink && accounts.confirmLink(session._accountId, session._webuiId, writeKey); } catch { } }   // L2: the program reached that member
     // THE LANE DECISION IS SAID, like resolveTurnLane says its own: a model-cap
     // rejection names the cap it marked (or the placeholder) and which rung
     // decided, so the journal can be read back against the pool's next move.
@@ -8416,6 +8507,7 @@ function markLimitBannerNow(session, text) {
     { const nmFact = noMemberNow(session); if (nmFact) { noMemberDropped(session, 'wall', nmFact); return; } }   // B-87fd (3) (A), r6434 (b): a banner for a conversation with no member; r6464 3.: the held member first
     const slot = rejectionSlotFor(session);
     const pinKey = slot.key || readingSlotFor(session).key || usageCacheKeyFor(session);
+    if (slot.unknown && !session._turnLedgerHeld) { try { session._turnLedgerHeld = { at: Date.now(), unknown: slot.unknown }; } catch { } }   // L2: the stamp cannot be vouched for — the held road below says why
     // …but the WRITE follows a re-file this turn PROVED (wallRecordTarget). The
     // banner states no time, so it has no window of its own to be judged by —
     // and it is the same wall, so leaving it on the refuted member marks two
@@ -8432,7 +8524,7 @@ function markLimitBannerNow(session, text) {
     if (session._turnLedgerHeld || (pooledConversation(session) && ledgerHeldNow())) {
       try { session._turnLedgerHeld = session._turnLedgerHeld || { at: Date.now() }; } catch { }
       const hl = hit.kind === 'scoped' ? String(hit.name || '').toLowerCase() : BUCKET_LABEL[hit.kind] || hit.kind;
-      console.log(`[wall] ${session._webuiId}: a ${hl} banner is marked on no account — the slot ledger (slot-transitions.jsonl) could not be read — no move is read from it until it reads again`);
+      console.log(`[wall] ${session._webuiId}: a ${hl} banner is marked on no account — ${heldWordsOf(session)}`);
       try { noteWallSignal(session, { bucket: hit.kind, scopedName: hit.kind === 'scoped' ? hit.name : null, key: pinKey, slot: !!slot.slotOk, guessed: !!hit.guessed }); } catch { }
       return;
     }

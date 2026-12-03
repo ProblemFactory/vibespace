@@ -3132,10 +3132,32 @@ class AccountManager {
     const link = this.sessionPoolLinkPath(poolId, sessKey);
     const from = this.poolCurrentFor(poolId, sessKey); // read BEFORE the re-point — the ledger records a transition, not a state
     fs.mkdirSync(path.dirname(link), { recursive: true });
-    require('./account-material.js').repointPoolSymlink(link, signIn.dir, signIn.bump);
+    const bumped = require('./account-material.js').repointPoolSymlink(link, signIn.dir, signIn.bump);
+    this._linkBumpNote(poolId, sessKey, memberId, bumped);   // L2: a failed bump is kept, not swallowed
     this._noteSlot({ sessionId: sessKey, poolId, from, to: memberId, why });
     this._notifyLinks(); // the payload's auth.poolTarget just changed — every client caches it (lane badge-stale)
     return link;
+  }
+  /** L2 (主开发 r8287 / r8297 (1), lane bl-accounts): A SWITCH THAT MAY NOT HAVE REACHED THE PROGRAM. A running claude re-reads its
+   *  sign-in only when the file's time it sees through the link CHANGED (account-material repointPoolSymlink, measured 2.1.281); a bump
+   *  that failed leaves the program on the member before while the link names `memberId`. Kept per link (`poolId|sessKey`, the pool
+   *  default's as `poolId|`) until a good bump of that link or a reading written on that member confirms it; the engine's rejection
+   *  stamp reads it (UNKNOWN: booked on no account). In memory — a restart starts every program again. */
+  _linkBumpNote(poolId, sessKey, memberId, r) {
+    const k = `${poolId}|${sessKey || ''}`;
+    if (!this._linkUnconfirmedMap) this._linkUnconfirmedMap = new Map();
+    if (r && r.bumped === false) {
+      this._linkUnconfirmedMap.set(k, { member: memberId, at: Date.now() });
+      if (this._linkUnconfirmedMap.size > 512) this._linkUnconfirmedMap.delete(this._linkUnconfirmedMap.keys().next().value);
+      console.warn(`[pool] ${sessKey ? 'conversation ' + sessKey : 'pool default'}: the switch to ${this.get(memberId)?.name || memberId} may not reach the running program — its sign-in file's time could not be bumped (kept until a reading on it confirms)`);
+    } else if (r && r.bumped === true) this._linkUnconfirmedMap.delete(k);
+  }
+  /** The unconfirmed switch of a conversation's own link (`sessKey`) or, with none given, of the pool default's link → {member, at} | null */
+  linkUnconfirmed(poolId, sessKey = null) { return (this._linkUnconfirmedMap && this._linkUnconfirmedMap.get(`${poolId}|${sessKey || ''}`)) || null; }
+  /** A reading written on `memberId` for this conversation confirms the switch that named it (both of its links) */
+  confirmLink(poolId, sessKey, memberId) {
+    const m = this._linkUnconfirmedMap; if (!m || !m.size) return;
+    for (const k of [`${poolId}|${sessKey || ''}`, `${poolId}|`]) { const e = m.get(k); if (e && e.member === memberId) m.delete(k); }
   }
   /** Append one credential re-point to the transition ledger. Never throws —
    *  a missing record degrades a later attribution to "unknown", it must never
@@ -3375,7 +3397,8 @@ class AccountManager {
     const mat = require('./account-material.js');
     const bump = this._credsOf(be).bumpFile;
     const fromDefault = this.poolCurrent(id); // BEFORE the re-point
-    mat.repointPoolSymlink(this._poolLinkDir(a), this._poolMemberDir(a, subId), bump ? path.join(this._acctDir(be, subId), bump) : null);
+    const bumped = mat.repointPoolSymlink(this._poolLinkDir(a), this._poolMemberDir(a, subId), bump ? path.join(this._acctDir(be, subId), bump) : null);
+    this._linkBumpNote(id, null, subId, bumped);   // L2: the pool default's link, the same
     this._displaySeedPool(a, subId);   // B-360d: the switch — the pool's row shows its new member at once, never the old identity
     // sessionId null = the POOL DEFAULT moved; it decides for every session
     // that has no link of its own, so the ledger's slotAt() falls back to it.
