@@ -176,6 +176,7 @@ ok(TABLE.rows.every((c) => LIVE_CODES.has(c)), 'every row of the table names a c
 
 // ①b THE ENDING (r3123): every code of the tree ending in unread / unreadable, whatever its status — classed by groups, each with its why
 const LEFT_ALONE = [
+  ['own', 'row B-f37d C1b / C3: an account\'s cold archive whose read failed — a keyed door refuses it 503 by its own words (C3\'s code table), an agent the same through chanAnswer; no list is held', ['archive-unreadable']],
   ['own', 'row B-2565 U1: the declared connections — the owner\'s routes answer store_unreadable with the hold\'s own words, never a generic list sentence', ['connections_unread']],
   ['not', 'B-4373 unit A: a member-bound pool\'s pick basis (account-pool-auto decideBoundStart — a window whose stated reset passed with no reading since); a state word, never a held list', ['lifted-unread']],
   ['own', 'row B-98ea lane B: the asking side\'s copies of its links (src/server/browser-peer-client.js) — the store\'s own hold words its refusal (hold.words)', ['peer_links_unread']],
