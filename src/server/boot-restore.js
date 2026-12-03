@@ -673,7 +673,14 @@ const poolStop = (m) => !!(m && m.endedBy && typeof m.endedBy === 'object' && m.
 // boot's dead socket, the pool's restart): its count and its start mark keep the one start at most once — a restart's record in its
 // place reads «restart» and starts it again. An end on purpose stands over it, as over a restart's
 const keepRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);
-const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && poolStop(b) && newerStop(b, a));
+// 主开发 r8294 (B-882d's rank, lane nl-mounts): …EXCEPT A NEWER EXIT AFTER THE VENDOR's ERROR over an OLDER MAY-RUN MARK — that exit was
+// written at the end of a run admitted over the mark, so the mark's doubt was settled when that run began; kept under it, the
+// conversation would read «may still run there» for good and its waiting delivery would never start it. A NEWER mark over an older
+// exit after the error stands (the mark's own doubt is the later fact); an end on purpose stands over it as before
+const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && newerStop(exit, mark));
+const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && poolStop(b) && newerStop(b, a)) && !mayRunSettled(a, b);
+/** the earlier record that stands over an exit after the vendor's error, named as what it is (the journal's words) */
+const standsAs = (m) => (m && m.stopReason === STOP_MAY_RUN ? 'a mark that its program may still run on its machine' : 'an end on purpose');
 /** r7701 (2): the winner of a meeting of two records of one conversation — a DEAD run's record of the vendor's error (the boot's retire)
  *  carries the other's count, raised, written through the store writer (said when it cannot be) */
 function carryAfterError(winner, otherMeta) {
@@ -699,7 +706,7 @@ function keepStopped(sockFile, meta, id) {
   const k = keptKey(sockFile, meta, id), was = keptStopped.get(k);
   if (was && was.sockFile !== sockFile) {
     // (主开发 r6083 (b)) …in BOTH orders: the pool's record already kept stays over an OLDER person's copy read after it
-    if (outranks(was.meta, meta) || (poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || (keepRank(was.meta) === keepRank(meta) && newerStop(was.meta, meta))) { dropLoser(carryAfterError(was, meta), was.sockFile, sockFile); return sockFile; }
+    if (outranks(was.meta, meta) || (poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || mayRunSettled(meta, was.meta) || (keepRank(was.meta) === keepRank(meta) && newerStop(was.meta, meta))) { dropLoser(carryAfterError(was, meta), was.sockFile, sockFile); return sockFile; }   // r8294: the newer exit kept over an older mark read after it, in both orders
     const won = { sockFile, meta, id };
     dropLoser(carryAfterError(won, was.meta), sockFile, was.sockFile);
     keptStopped.set(k, won);
@@ -758,7 +765,8 @@ function endedRecordOf(meta, endedBy, endFacts = null, now = Date.now()) {
  *  conversation ALREADY holds such a record — it was started from it and ended again before any turn of it ended well (a turn that
  *  did consumes it, consumeKeptOf), whatever its exit: it may not be started by a delivery again. The count = the earlier record's
  *  + 1; an earlier count not stated is NOT KNOWN (the new record states none). THE STORE WRITER, awaited to its landing; a record
- *  that could not be written, or that an earlier record outranks (an end on purpose), keeps nothing new and says so. → record | null */
+ *  that could not be written, or that an earlier record outranks (an end on purpose; a may-run mark not older than it — 主开发 r8294), keeps
+ *  nothing new and says so, naming that record as what it is. → record | null */
 async function keepExitedAfterError(sockFile, session, id, afterError) {
   const meta = keptMetaOfSession(session || {}, id);
   const rid = resumeIdOf(meta);
@@ -773,12 +781,12 @@ async function keepExitedAfterError(sockFile, session, id, afterError) {
   const words = fact || { error: prior.error, code: null, again: 'no-turn' };   // ended AGAIN with no turn ended well and no fact: the earlier words stand
   const kept = exitedAfterErrorRecordOf(meta, words, prevCount === null ? null : prevCount + 1);
   // r7701 (5): «does an earlier record outrank this» is asked BEFORE the write — an end on purpose is never written over, whatever its socket
-  if (was && outranks(was.meta, kept)) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (an end on purpose) — that one stands, nothing written`); return null; }
+  if (was && outranks(was.meta, kept)) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(was.meta)}) — that one stands, nothing written`); return null; }
   const file = keptFile(sockFile);
   let why = null, landed = false;
   try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
   if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[exit] ${sockFile}: its record of an exit after the vendor's error could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
-  if (keepStopped(sockFile, kept, rid) === sockFile) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (an end on purpose) — that one stands`); return null; }
+  if (keepStopped(sockFile, kept, rid) === sockFile) { const st = keptStopped.get(`${meta.backend || 'claude'}:${rid}`); console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(st && st.meta)}) — that one stands`); return null; }
   return kept;
 }
 /** B-882d (主开发 r7701 (2)) — AT MOST ONCE, WHATEVER HAPPENS TO THE HUB: the wake road MARKS the kept record of an exit after the vendor's

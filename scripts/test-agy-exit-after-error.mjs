@@ -621,5 +621,53 @@ console.log('⑩ r7934: the re-probe\'s read has a bound and reads no meta on th
   ok(BR_SRC.split('deadFactsNow = ').length - 1 === 3 && BR_SRC.includes('the said lines, the timers\n  deadFactsNow = null;'), 'r7934 (6), hygiene: the boot\'s map of the dead runs\' facts is set by its restore and cleared at the restore\'s end (finish) — no retire reads it after its boot (today none would: the re-probe hands its own facts)');
 }
 
+console.log('⑪ 主开发 r8294: an OLDER may-run mark and a NEWER exit after the vendor\'s error — the newer stands; a NEWER mark over an older exit — the mark stands');
+{
+  const BRM = require(path.join(REPO, BR_REL));
+  // the union's rank (a3ee0421e): the mark at 2 over the exit at 1, no exception — the defect, a copy
+  const UNION = MUT.load(BR_REL, anchored(anchored(BR_SRC, ' && !mayRunSettled(a, b);\n', ';\n', 'the union\'s outrank'), ' || mayRunSettled(meta, was.meta) || ', ' || ', 'the union\'s meeting'), 'union-rank');
+  // too wide (a copy): the exit after the error over ANY mark, older or newer
+  const WIDE = MUT.load(BR_REL, anchored(BR_SRC, "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR && newerStop(exit, mark));", "const mayRunSettled = (mark, exit) => !!(mark && exit && mark.stopReason === STOP_MAY_RUN && exit.stopReason === STOP_EXITED_AFTER_ERROR);", 'any mark'), 'wide-rank');
+  const markRec = (s, at) => ({ ...BRM.keptMetaOfSession(s, 'sess-m'), status: 'stopped', stoppedAt: at, stopReason: 'may-run', mayRun: { pid: 4242, why: 'no-birth', at, host: 'pc-2', machine: 'pc-2' } });
+  const exitRec = (s, at) => ({ ...BRM.keptMetaOfSession(s, 'sess-x'), status: 'stopped', stoppedAt: at, stopReason: 'exited-after-error', afterError: { error: ERR.error, code: '3', count: 1 } });
+  // (a) an OLDER mark on disk, then THIS hub keeps a NEWER exit after the vendor's error: the exit stands — count 1, the ONE start owed
+  const olderMark = async (BRx, tag) => {
+    const d = path.join(DIR, tag), h = hub(BRx, d), s0 = sessionOf();
+    fs.writeFileSync(path.join(d, 'meta', s0.sockName + '.json.stopped'), JSON.stringify(markRec(s0, 2)));
+    const warned = []; const w0 = console.warn; console.warn = (...a) => warned.push(a.join(' '));
+    const s1 = sessionOf(); let got; try { got = await h.br.keepExitedAfterError(s1.sockName, s1, `sess-${seq}`, ERR); } finally { console.warn = w0; }
+    const r = await h.br.keptRecordOf(KEY), rule = r && D.endedRule(D.endedHow(r.meta));
+    return { got: !!got, reason: r && r.meta.stopReason, count: r && r.meta.afterError ? r.meta.afterError.count : null, rule: rule && rule.rule, start: !!(rule && rule.ok), said: warned.find((l) => /outranks its exit after the vendor/.test(l)) || '' };
+  };
+  const a = await olderMark(BRM, 'mark-older'), ar = await olderMark(UNION, 'mark-older-red');
+  ok(a.got && a.reason === 'exited-after-error' && a.count === 1 && a.start && a.rule === 'after-error-once' && !a.said
+    && !ar.got && ar.reason === 'may-run' && !ar.start && /a mark that its program may still run on its machine/.test(ar.said) && !/an end on purpose/.test(ar.said),
+    `r8294 (a): an OLDER may-run mark, a NEWER exit after the vendor's error — the newer stands (count ${a.count}: the ONE start by a waiting delivery still owed, «${a.rule}») — RED (the union's rank, a copy): the mark stands, nothing written, the journal naming it as what it is («${ar.said.slice(0, 160)}»)`, { a, ar });
+  // (b) the other way round: an OLDER exit after the error on disk, then a NEWER mark kept: the mark stands
+  const newerMark = async (BRx, tag) => {
+    const d = path.join(DIR, tag), h = hub(BRx, d), s0 = sessionOf();
+    fs.writeFileSync(path.join(d, 'meta', s0.sockName + '.json.stopped'), JSON.stringify(exitRec(s0, 2)));
+    const s1 = sessionOf(); const got = await quietly(() => h.br.keepMayRun(s1.sockName, BRM.keptMetaOfSession(s1, `sess-${seq}`), { pid: 4243, why: 'no-birth' }));
+    const r = await h.br.keptRecordOf(KEY);
+    return { got: !!got, reason: r && r.meta.stopReason, start: !!(r && D.endedRule(D.endedHow(r.meta)).ok) };
+  };
+  const b = await newerMark(BRM, 'mark-newer'), br = await newerMark(WIDE, 'mark-newer-red');
+  ok(b.got && b.reason === 'may-run' && !b.start && br.reason === 'exited-after-error',
+    `r8294 (b): an OLDER exit after the vendor's error, a NEWER may-run mark — the mark stands (no start) — RED (too wide, a copy: the exit over any mark): «${br.reason}» stands`, { b, br });
+  // (c) THE BOOT's MEETING (two copies on disk, one load — written in either order; the directory hands them as it will): the newer exit
+  // stands over the older mark — the meeting's rule asked in both orders (outranks, and the clause for a newer exit already kept)
+  const boot = async (BRx, tag, first) => {
+    const d = path.join(DIR, tag), META = path.join(d, 'meta'); fs.mkdirSync(META, { recursive: true });
+    const sm = sessionOf(), sx = sessionOf();
+    const files = [[sm.sockName, markRec(sm, 2)], [sx.sockName, exitRec(sx, 5)]];
+    for (const [sock, rec] of (first === 'exit' ? files.reverse() : files)) fs.writeFileSync(path.join(META, sock + '.json.stopped'), JSON.stringify(rec));
+    const h = hub(BRx, d); const r = await quietly(() => h.br.keptRecordOf(KEY));
+    return r && r.meta.stopReason;
+  };
+  const c1 = await boot(BRM, 'meet-1', 'mark'), c2 = await boot(BRM, 'meet-2', 'exit'), c1r = await boot(UNION, 'meet-1-red', 'mark'), c2r = await boot(UNION, 'meet-2-red', 'exit');
+  ok(c1 === 'exited-after-error' && c2 === 'exited-after-error' && c1r === 'may-run' && c2r === 'may-run',
+    `r8294 (c): the boot's meeting of the two copies — the newer exit stands over the older mark in both orders (${c1} / ${c2}) — RED (the union's rank, a copy): ${c1r} / ${c2r}`, { c1, c2, c1r, c2r });
+}
+
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
 process.exit(counts.fail ? 1 : 0);
