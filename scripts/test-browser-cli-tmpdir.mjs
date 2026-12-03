@@ -41,7 +41,6 @@ export const TABLE = Object.freeze({
   // inherits
   'scripts/measure-shared-profile-freeze.mjs': ['inherits', 'kenv ← BASE_ENV, a copy of process.env (a measure, no tier)'],
   'scripts/test-browser-hidden-paint.mjs': ['inherits', 'kenv ← BASE_ENV, a copy of process.env'],
-  'scripts/test-browser-human-ui.mjs': ['inherits', 'env is a copy of process.env'],
   'scripts/test-browser-live-fit.mjs': ['inherits', 'baseEnv is a copy of process.env'],
   'scripts/test-browser-live-input.mjs': ['inherits', 'env is a copy of process.env'],
   'scripts/test-browser-live-ui.mjs': ['inherits', 'the agent session\'s real env (sessionEnvOf, /proc environ)'],

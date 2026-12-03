@@ -51,7 +51,7 @@ import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, driverArgs, chromeNamesProgram } from './scratch.mjs';
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, sameProcess, tiedUnder, SESSION_NAMES } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -84,6 +84,7 @@ const procs = new Set();
 // another after), read once more, ended by identity, then the shared narrowed end over ROOT; the suite's own verdict line
 // counts what still stands (r8222 (3)).
 let hubSrv = null, endDone = null, holdTick = null, hubEndedBy = null;   // B-1279 (主开发 r8537 F5): a leg that ends the hub itself names itself in hubEndedBy
+const hubLives = () => !!hubSrv && !hubEndedBy && hubSrv.exitCode === null && hubSrv.signalCode === null;   // B-1279 (主开发 r8677): a hub the suite still holds, alive
 const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
 const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
@@ -96,9 +97,35 @@ const holdHub = () => {
   try { holdVncRecord(held, ROOT, data, { display: VNC.VIBESPACE_VNC_DISPLAY, port: VNC.VIBESPACE_VNC_PORT }); } catch (e) { say(e); }
   try { holdSessionMetas(held, ROOT, data); } catch (e) { say(e); }
 };
+// B-1279 (主开发 r8677): each conversation's OWN driver daemon — the shipped CLI the suite runs starts the real driver, which runs the
+// conversation's own session daemon on a named profile (its session name in the profile's namespace, idle 0): in no hub tree, no
+// keeper record, no session meta. Named by the DRIVER's own launch-free word (askDriverDaemon) for each lease the hub's store names on
+// a browser that runs (the store through no link), after each CLI command and at the end, as the sibling test-browser-live-input does.
+// A lease already held is asked again only once its daemon is gone; one that answered «none» not again within 3 s unless forced
+const BPL = require('../src/browser-profiles.js'), leasesAsked = new Map();
+const holdLeases = (force = false, timeoutMs = 15000) => {
+  if (!REAL_AB || !hubSrv) return;
+  const store = path.join(INST, 'data', 'browser-profiles.json');
+  if (!fs.existsSync(store)) return;
+  if (!tiedUnder(store, ROOT)) { held.leave(`the store ${store} is a link or reached through one (refused by name): its leases were not asked`); return; }
+  let reg = null; try { reg = JSON.parse(fs.readFileSync(store, 'utf8')); } catch { reg = null; }
+  if (!reg || !Array.isArray(reg.leases)) { held.leave(`the store ${store} has no leases list: its conversations' daemons were not asked`); return; }
+  for (const l of reg.leases) {
+    const rec = l && reg.browsers && reg.browsers[l.profileId];
+    if (!l || !l.browserKey || !rec || !(Number(rec.pid) > 1)) continue;   // no browser of the profile runs: no conversation's daemon on it
+    if (!rec.ns || !rec.socketDir) { held.leave(`the record of ${l.profileId} names no namespace or socket root: the lease of ${l.browserKey} was not asked`); continue; }
+    const key = `${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
+    if (was && (was.id ? sameProcess(was.id) : (!force && Date.now() - was.at < 3000))) continue;
+    try {
+      const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...env, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: BPL.sessionNameFor(l.browserKey) }, roots: [ROOT], timeoutMs, what: `the lease of ${l.browserKey} on ${l.profileId}` });
+      leasesAsked.set(key, { id, at: Date.now() });
+    } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+  }
+};
 function endAll() {
   if (holdTick) clearInterval(holdTick);
   try { holdHub(); } catch { /* best effort */ }
+  try { holdLeases(true, 3000); } catch (e) { console.error(`  the leases' ask: ${e && e.message}`); }   // B-1279 (主开发 r8677): each driver ask bounded at 3 s here (the end's own budget)
   for (const p of [...procs].reverse()) { try { p.kill('SIGKILL'); } catch { } }   // the suite's Chromes and the hub by their handles, after their trees were read
   try { holdHub(); } catch { /* best effort */ }   // what the hub recorded in its last moment, read once more
   let ended = { signalled: [], hard: [] };
@@ -127,8 +154,9 @@ const hubStopAll = async (call) => {
 };
 const done = async () => {
   // B-1279 (主开发 r8502): the product's own closing road first, while the hub lives; then the held end
-  // B-1279 (主开发 r8537 F5): asked only of the hub the suite still holds — never of a port a hub it ended once listened on
-  if (!endDone && hubSrv && !hubEndedBy) { try { await hubStopAll(api); } catch (e) { console.log(`  · the hub's stop could not be asked: ${e && e.message}`); } }
+  // B-1279 (主开发 r8537 F5 / r8677): asked only of the hub the suite still holds alive — never of a port a hub it ended (or that died) once listened on
+  if (!endDone && hubLives()) { try { await hubStopAll(api); } catch (e) { console.log(`  · the hub's stop could not be asked: ${e && e.message}`); } }
+  else if (!endDone && hubSrv && !hubEndedBy) console.log(`  · the hub ended by itself (exit ${hubSrv.exitCode}, signal ${hubSrv.signalCode}): no stop is asked of its port — the identity end by its own records is the road`);
   else if (!endDone && hubEndedBy) console.log(`  · the hub was ended by ${hubEndedBy} (its own measure): no stop is asked of its port — the identity end by the hub's own records, read while it lived, is the road for what it named`);
   // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
   if (!endDone) {
@@ -239,6 +267,7 @@ const innerUrl = (n) => `http://127.0.0.1:${CP}/q?n=${encodeURIComponent(n)}`;
 const innerUntil = (n, pred, ms = 6000) => until(() => { const r = reports.get(n); return r && pred(r) ? r : null; }, ms, 40);
 const PORT = await freePort();
 const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'].includes(k)) env[k] = v;
+for (const k of SESSION_NAMES) delete env[k]; env.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(env.TMPDIR, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8677) with B-2241: none of the session's seven names, the run's own temp folder (its runtime folder and bus word below)
 fs.symlinkSync(process.execPath, path.join(BIN, 'node')); // node by itself (never the whole directory it lives in — it may hold other agent CLIs)
 // B-8695 (主开发 r4685 M1): the scratch hub's keeper takes the ATTACH road here (a real Chrome on its xpra display): the harness's
 // own Chrome program, written into this world's folder and FIRST on the PATH this suite builds for the hub, puts the names rule first
@@ -252,6 +281,14 @@ srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { 
 const booted = await until(() => journal.includes('Ready.'), 60000, 100);
 if (!ok(verdictOf(booted), 'the scratch server booted (its own data/, HOME, XDG root; the real agent-browser on its PATH)', journal.slice(-800))) await done();
 const api = async (method, p, body) => { const res = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; };
+// B-1279 (主开发 r8677): a closing ask of the product goes only to the hub the suite still holds alive, with the suite's own bound (30 s),
+// said when it runs out, fails or answers other than 200; after a leg ended the hub it is not asked, and that is said
+const hubAsk = async (method, p, what) => {
+  if (!hubLives()) { console.log(`  · ${what}: not asked — the hub ${hubEndedBy ? 'was ended by ' + hubEndedBy : 'no longer runs'}; the identity end by its own records is the road`); return null; }
+  const r = await boundedStop(api(method, p), what);
+  if (r.ok && r.value && r.value.status !== 200) console.log(`  · ${what}: answered ${r.value.status}`);
+  return r;
+};
 const wsMain = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
 const msgs = []; wsMain.on('message', (d) => { try { msgs.push(JSON.parse(d)); } catch { } });
 await new Promise((r, e) => { wsMain.on('open', r); wsMain.on('error', e); });
@@ -264,7 +301,7 @@ async function createSession(sname) {
   const envFile = await until(() => { for (const f of fs.readdirSync(ENVS)) { if (envBefore.has(f) || !f.endsWith('.env')) continue; let t = ''; try { t = fs.readFileSync(path.join(ENVS, f), 'utf8'); } catch { continue; } if (/^AGENT_BROWSER_SESSION=/m.test(t) && /^VIBESPACE_SESSION_TOKEN=/m.test(t)) return f; } return null; }, 15000, 100);
   const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
   const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
-  const vb = (args, timeout = 120000) => new Promise((resolve) => execFile(process.execPath, [path.join(INST, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => { holdHub(); resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') }); }));   // B-1279: held after every command
+  const vb = (args, timeout = 120000) => new Promise((resolve) => execFile(process.execPath, [path.join(INST, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => { holdHub(); try { holdLeases(); } catch { /* the next command asks again */ } resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') }); }));   // B-1279: held after every command, the conversation's own daemon with it (主开发 r8677)
   holdHub();   // B-1279: the session's wrapper and keeper, held while they live
   return { sessionId: created.sessionId, vb };
 }
@@ -592,7 +629,7 @@ else {
         try { fs.mkdirSync(process.env.B56D_SHOT_DIR, { recursive: true }); const shot = await AX.call('Page.captureScreenshot', { format: 'png' }); const f = path.join(process.env.B56D_SHOT_DIR, 'b56d-display-road-sheet.png'); fs.writeFileSync(f, Buffer.from(shot.result.data, 'base64')); ok(fs.statSync(f).size > 0, `(c) PICTURE of the person's window: ${f}`); } catch (e) { ok(false, `(c) the picture was asked (B56D_SHOT_DIR) and not taken: ${e && e.message}`); }
       } else console.log('    PICTURE: not asked (B56D_SHOT_DIR unset)');
     }
-    try { await api('POST', `/api/browser/browse/${HM.humanKeyFor(PIDX)}/quit`); } catch { }
+    await hubAsk('POST', `/api/browser/browse/${HM.humanKeyFor(PIDX)}/quit`, `the hub's quit of ${HM.humanKeyFor(PIDX)}`);
   }
   try { AX && AX.close(); } catch { }
   console.log('— (g1) the DRIVER road: «alone» started HEADLESS on purpose (the hub\'s browser.headed false for its launch) ⇒ the screencast and VibeSpace\'s form');
@@ -731,10 +768,10 @@ else {
       const rl = gateRl ? await innerUntil('rl-0', () => true, 30000) : null;
       ok(before === false && !!rl, 'law 8: the hub\'s socket to Chrome ENDS while the page\'s request is paused (the hub held, then killed) — Chrome releases the request by itself and the page loads', JSON.stringify({ before, rl }));
     }
-    try { await api('POST', `/api/browser/browse/${HM.humanKeyFor(PID2)}/quit`); } catch { }
+    await hubAsk('POST', `/api/browser/browse/${HM.humanKeyFor(PID2)}/quit`, `the hub's quit of ${HM.humanKeyFor(PID2)}`);
   }
   try { A.close(); } catch { }
 }
-try { await api('POST', `/api/browser/browse/${HK}/close`); } catch { }
+await hubAsk('POST', `/api/browser/browse/${HK}/close`, `the hub's close of ${HK}`);
 try { wsMain.close(); } catch { } try { bws.close(); } catch { } outer.close(); col.close(); col2.close();
 await done();
