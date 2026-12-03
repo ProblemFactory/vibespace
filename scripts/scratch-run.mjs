@@ -177,8 +177,8 @@ export const SCRATCH_ROOT_RE = /^\/tmp\/vs-[A-Za-z0-9._-]+/;   // the built-in s
 // path segment (`/srv/lanes/wt-accept-*/.rev-*`) — and the reaper judges a process naming one exactly as one naming /tmp/vs-*: its
 // run record, its owner (owner-gone), its directory (dir-gone) — never the record-less name rule: an acceptance in flight looks
 // exactly like its stray, so a configured root with no record is spared and said. Unset (the default, every runner): nothing changes.
-// Never the directory sweep's units (a root here is a worktree's folder, removed by whoever made it) and never a test seam's
-// table root (procRootSeam keeps /tmp/vs-*), never the deleted-cwd stat (a configured root may sit on a slow mount). A pattern that
+// Never the directory sweep's units (a root here is a worktree's folder, removed by whoever made it) and, since r8781, a test seam's
+// table root too (procRootSeam: the box's private temp folder nests a suite's scratch root; a seam lists and never signals), never the deleted-cwd stat (a configured root may sit on a slow mount). A pattern that
 // is not absolute, has an empty, `.` or `..` segment, fewer than three segments, no `*` in its last segment, no two-character
 // name before that `*` or a character outside the name set is refused and said, once per value; a root that is, holds or lies
 // inside the home, the checkout or the gate's cwd is never a root.

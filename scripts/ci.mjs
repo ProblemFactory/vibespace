@@ -2500,15 +2500,19 @@ export function procRootSeam() {
   // verify r2 (R1): the REAL path is what is judged — `path.resolve` is lexical, so a symlink under /tmp/vs-* to a table
   // elsewhere (the lane HOME, a checkout's data/) and a symlinked component were both "under a scratch root" by name
   let p; try { p = fs.realpathSync(v); } catch { p = path.resolve(v); }
-  const m = SCRATCH_ROOT_RE.exec(p);
-  if (!m || PRODUCT_ROOT_RE.test(m[0])) throw new Error(`VIBESPACE_CI_REAP_PROCFS=${v} refused${p !== path.resolve(v) ? ` (it resolves to ${p})` : ''}: a fake process table is judged only under a /tmp/vs-* scratch root (src/fixture-guard.js) — nothing is judged, nothing signalled`);
+  // r8781 (box row 2436, lane bl-ci): the table's root is the REAPER's OWN — /tmp/vs-<name>, or a root its configured scratch roots
+  // name (VIBESPACE_CI_SCRATCH_ROOTS, scratchRootOf: never the home, the checkout or the cwd). The box hands each row a private temp
+  // folder, so a suite's scratch root is NESTED there (/tmp/r<row>-…/tmp/vs-…) and the built-in shape alone refused its table. The
+  // variable gains no power by it: the reaper already judges and removes under those roots; a seam lists and never signals
+  const root = scratchRootOf(p);
+  if (!root || PRODUCT_ROOT_RE.test(root)) throw new Error(`VIBESPACE_CI_REAP_PROCFS=${v} refused${p !== path.resolve(v) ? ` (it resolves to ${p})` : ''}: a fake process table is judged only under a /tmp/vs-* scratch root or one the reaper's configured scratch roots (${SCRATCH_ROOTS_ENV}) name (src/fixture-guard.js) — nothing is judged, nothing signalled`);
   let st = null; try { st = fs.statSync(p); } catch { }
   if (!st || !st.isDirectory()) throw new Error(`VIBESPACE_CI_REAP_PROCFS=${v} refused: not a directory — a seam naming a table that is not there is a misconfiguration, never "nothing to reap"`);
   // verify r2 (R1): a seam is a LIVE test's — the scratch root it sits under must have a live owner (its run record, judged
   // on the real kernel); a table a finished run left behind (root still there, its owner dead or never recorded) was
   // accepted and a real tier under it judged nothing but that stale table
-  const own = seamOwner(m[0]);
-  if (!own.alive) throw new Error(`VIBESPACE_CI_REAP_PROCFS=${v} refused: its scratch root ${m[0]} has no live owner (${own.why}) — a seam is a live test's; a table a finished run left behind judges nothing`);
+  const own = seamOwner(root);
+  if (!own.alive) throw new Error(`VIBESPACE_CI_REAP_PROCFS=${v} refused: its scratch root ${root} has no live owner (${own.why}) — a seam is a live test's; a table a finished run left behind judges nothing`);
   return p;
 }
 const seamOwner = (root) => { const rec = readRunRecord(root); return rec ? runOwnerState(rec) : { alive: false, why: 'no run record' }; };

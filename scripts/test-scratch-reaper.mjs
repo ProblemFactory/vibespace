@@ -27,7 +27,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { judgeScratch, scratchOrphans, reapScratchOrphans, reapScratchOrphansAsync, reapByHand, acquireReaperLock, acquireReaperLockAsync, verdictReport, scratchRootClaims, SCRATCH_ROOT_RE, REAPER_LOCK_WAIT_MS, defaultReaperLockPath, dirSweepPacer, sweepDirsNow } from './ci.mjs';
+import { judgeScratch, scratchOrphans, reapScratchOrphans, reapScratchOrphansAsync, reapByHand, acquireReaperLock, acquireReaperLockAsync, verdictReport, scratchRootClaims, SCRATCH_ROOT_RE, REAPER_LOCK_WAIT_MS, defaultReaperLockPath, dirSweepPacer, sweepDirsNow, procRootSeam } from './ci.mjs';
 import { sweepDue, sweepPaceLine, sweepScratchDirs, SWEEP_PACE } from './scratch-sweep.mjs';
 import { scratch, scratchDir, scratchHome, stampScratchRun, readRunRecord, runOwnerState, RUN_RECORD, endDaemonsOf, endDaemonsAndWait, endRootedProcesses } from './scratch.mjs';
 import { procStat, procUid, machineBootId, makeRunRecord, procBootMs, procBornMs } from './scratch-run.mjs';
@@ -306,6 +306,33 @@ console.log('\n§3 --reap --dry-run prints the verdict per candidate with its ev
   const thrown = (f) => { try { f(); return null; } catch (e) { return e.message; } };
   const refusedOut = withSeam(outside, () => thrown(() => reapScratchOrphans({ lockPath: LOCK_SEAM, log: () => { throw new Error('logged'); } })));
   ok(verdictOf(/^VIBESPACE_CI_REAP_PROCFS=\/var\/tmp\/vs-reaper-seam-.* refused: a fake process table is judged only under a \/tmp\/vs-\* scratch root/.test(refusedOut || '')), `a seam OUTSIDE a scratch root is REFUSED before anything is judged, logged or locked (${refusedOut})`);
+  // r8781 (box row 2436, lane bl-ci): A TABLE UNDER A ROOT THE REAPER's OWN CONFIGURED SCRATCH ROOTS NAME. The box hands each row a
+  // private temp folder, so a suite's scratch root is NESTED there (/tmp/r<row>-…/tmp/vs-…): named by VIBESPACE_CI_SCRATCH_ROOTS
+  // (`<that folder>/vs-*`), the table is judged as one under /tmp/vs-* is (its root's record, its live owner); not named, the same
+  // table is refused by name. RED: a launcher copy whose seam reads the built-in shape alone refuses it even when named
+  {
+    const cfgBase = fs.mkdtempSync('/var/tmp/vs-reaper-cfg-');   // not the reaper's /tmp/vs-* shape: only the variable names it; ended in this block's finally
+    try {
+    const nestRoot = path.join(cfgBase, 'tmp', 'vs-seam-nested'); fs.mkdirSync(nestRoot, { recursive: true }); stampScratchRun(nestRoot);
+    const nestTable = seamTable(path.join(nestRoot, 'proc'), { pid: 4999997, cwd: R.other, born: OLD });
+    const PAT = path.join(cfgBase, 'tmp', 'vs-*');
+    const withRoots = (v, f) => { const prev = process.env.VIBESPACE_CI_SCRATCH_ROOTS; if (v == null) delete process.env.VIBESPACE_CI_SCRATCH_ROOTS; else process.env.VIBESPACE_CI_SCRATCH_ROOTS = v; try { return f(); } finally { if (prev === undefined) delete process.env.VIBESPACE_CI_SCRATCH_ROOTS; else process.env.VIBESPACE_CI_SCRATCH_ROOTS = prev; } };
+    const seamOf = (fn) => { try { return { table: fn() }; } catch (e) { return { refused: e.message }; } };
+    const named = withRoots(PAT, () => withSeam(nestTable, () => seamOf(procRootSeam)));
+    const unnamed = withRoots(null, () => withSeam(nestTable, () => seamOf(procRootSeam)));
+    ok(named.table === fs.realpathSync(nestTable) && /refused: a fake process table is judged only under a \/tmp\/vs-\* scratch root or one the reaper's configured scratch roots/.test(unnamed.refused || ''),
+      `a table under a NESTED root that the reaper's own configured scratch roots name (VIBESPACE_CI_SCRATCH_ROOTS=<a private temp folder>/vs-*) is judged; not named, the same table is refused by name (${unnamed.refused ? unnamed.refused.slice(0, 120) : 'not refused'})`, { named, unnamed });
+    const MS = mutantCopies('scratch-reaper-seam-roots', REPO), CISRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf8');
+    const NEW = '  const root = scratchRootOf(p);\n';
+    if (CISRC.split(NEW).length !== 2) ok(false, 'the seam takes its root from scratchRootOf in ONE line (the red copy cuts it)');
+    else {
+      const CIR = await import(pathToFileURL(MS.write('scripts/ci.mjs', CISRC.replace(NEW, '  const root = (SCRATCH_ROOT_RE.exec(p) || [null])[0];   /* the copy: the built-in shape alone */\n'), 'builtin-only')).href);
+      const red = withRoots(PAT, () => withSeam(nestTable, () => seamOf(CIR.procRootSeam)));
+      ok(!red.table && /refused/.test(red.refused || ''), `RED CONTROL: a copy whose seam reads the built-in /tmp/vs-* shape alone refuses the named nested table — box row 2436's red (${(red.refused || '').slice(0, 100)})`, red);
+    }
+    for (const r of copiesCensus(MS.files, MS.dir, REPO, { minCopies: 1 })) ok(r.pass, r.name, r.detail);
+    } finally { fs.rmSync(cfgBase, { recursive: true, force: true }); }
+  }
   // verify r2 (R1): a seam is judged by its REAL path — a symlink under this suite's root to the outside table, and a symlinked component
   const seamLink = path.join(MAIN, 'seam-link'); fs.symlinkSync(outside, seamLink);
   const refusedLink = withSeam(seamLink, () => thrown(() => reapScratchOrphans({ lockPath: LOCK_SEAM })));
@@ -683,7 +710,7 @@ const listed = (mod, pid, opts) => (mod && mod.judgeScratch ? mod.judgeScratch(o
   ok(listed(c5, 530, { procRoot: F.root, now: NOW, self: 999999 }) === false && listed(c5, 520, { procRoot: F.root, now: NOW, self: 999999 }) === true,
     'CONTROL (starttime ignored): a copy that trusts the pid alone reads the REUSED pid as the owner and spares its orphan — the reuse leg can go red');
   // (6) verify r1 K7: the seam taken as given ⇒ a table anywhere is judged (the incident: a real `--reap` over a table under the lane HOME)
-  const c6 = await copy('seam-as-given', [["  const m = SCRATCH_ROOT_RE.exec(p);\n  if (!m || PRODUCT_ROOT_RE.test(m[0])) throw", "  const m = SCRATCH_ROOT_RE.exec(p);\n  if (false) throw"], ["  const own = seamOwner(m[0]);\n  if (!own.alive) throw", "  const own = { alive: true, why: 'control' };\n  if (!own.alive) throw"]]);   // (a table outside the shape has no scratch root to own it: the owner rule is neutralised with the shape rule)
+  const c6 = await copy('seam-as-given', [["  const root = scratchRootOf(p);\n  if (!root || PRODUCT_ROOT_RE.test(root)) throw", "  const root = scratchRootOf(p);\n  if (false) throw"], ["  const own = seamOwner(root);\n  if (!own.alive) throw", "  const own = { alive: true, why: 'control' };\n  if (!own.alive) throw"]]);   // r8781: the seam's root from scratchRootOf (the reaper's own roots)   // (a table outside the shape has no scratch root to own it: the owner rule is neutralised with the shape rule)
   const outsideTable = made.find((d) => /^\/var\/tmp\/vs-reaper-seam-/.test(d));
   const c6lines = []; const c6code = c6 && !c6.missing ? (() => { const prev = process.env.VIBESPACE_CI_REAP_PROCFS; process.env.VIBESPACE_CI_REAP_PROCFS = outsideTable; try { return c6.reapByHand({ dryRun: true, now: NOW, self: 999999, log: (m) => c6lines.push(m) }); } finally { if (prev === undefined) delete process.env.VIBESPACE_CI_REAP_PROCFS; else process.env.VIBESPACE_CI_REAP_PROCFS = prev; } })() : null;
   ok(c6code === 0 && gateOf(c6lines.some((l) => /pid 4999999 .*scratch dir gone/.test(l))) && !c6lines.some((l) => /refused/.test(l)), `CONTROL (the seam taken as given): a copy that skips the scratch-root check judges the table under /var/tmp and lists its pid as a victim — the refusal leg can go red (${JSON.stringify(c6.missing || c6lines.slice(0, 2))})`);
@@ -743,7 +770,7 @@ const listed = (mod, pid, opts) => (mod && mod.judgeScratch ? mod.judgeScratch(o
   const c14lines = []; const c14code = c14 && !c14.missing ? (() => { const prev = process.env.VIBESPACE_CI_REAP_PROCFS; process.env.VIBESPACE_CI_REAP_PROCFS = path.join(MAIN, 'seam-link'); try { return c14.reapByHand({ dryRun: true, now: NOW, self: 999999, log: (m) => c14lines.push(m) }); } finally { if (prev === undefined) delete process.env.VIBESPACE_CI_REAP_PROCFS; else process.env.VIBESPACE_CI_REAP_PROCFS = prev; } })() : null;
   ok(c14code === 0 && gateOf(c14lines.some((l) => /pid 4999999 .*scratch dir gone/.test(l))) && !c14lines.some((l) => /refused/.test(l)), `CONTROL (the seam's path taken lexically): a copy that never resolves the symlink judges the table under /var/tmp through ${path.join(MAIN, 'seam-link')} — the symlink leg can go red (${JSON.stringify((c14 && c14.missing) || c14lines.slice(0, 1))})`);
   // (15) verify r2 R1: the seam's root owner not asked ⇒ a finished run's stale table is accepted
-  const c15 = await copy('seam-owner-unasked', [["  const own = seamOwner(m[0]);\n  if (!own.alive) throw", "  const own = { alive: true, why: 'control' };\n  if (!own.alive) throw"]]);
+  const c15 = await copy('seam-owner-unasked', [["  const own = seamOwner(root);\n  if (!own.alive) throw", "  const own = { alive: true, why: 'control' };\n  if (!own.alive) throw"]]);   // r8781: the seam's root from scratchRootOf
   const c15lines = []; const c15code = c15 && !c15.missing ? (() => { const prev = process.env.VIBESPACE_CI_REAP_PROCFS; process.env.VIBESPACE_CI_REAP_PROCFS = path.join(sib('staleseam'), 'procfs'); try { return c15.reapByHand({ dryRun: true, now: NOW, self: 999999, log: (m) => c15lines.push(m) }); } finally { if (prev === undefined) delete process.env.VIBESPACE_CI_REAP_PROCFS; else process.env.VIBESPACE_CI_REAP_PROCFS = prev; } })() : null;
   ok(c15code === 0 && gateOf(c15lines.some((l) => /pid 4999989 .*scratch dir gone/.test(l))) && !c15lines.some((l) => /refused/.test(l)), `CONTROL (the seam's owner unasked): a copy that never reads the root's record judges the finished run's table — the stale-seam leg can go red (${JSON.stringify((c15 && c15.missing) || c15lines.slice(0, 1))})`);
   // (16) verify r2 R4: no normalization ⇒ "<gone>/../<live>" is read as the gone root and its process convicted after the floor
