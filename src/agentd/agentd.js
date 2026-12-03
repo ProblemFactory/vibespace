@@ -2785,6 +2785,9 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               else if (m === 'gapSlab') {
                 const g = await svc.gapInfo(ref);
                 if (!g.fp) result = { messages: [] };
+                // E1 (主开发 r8097): a hub that asks the RUN-SNAPPED slab (`snap`) gets the hub's own: its lines start at a run start and
+                // it answers the lines it really covers (src/transcript-service.js gapSlabAt); an older hub's ask gets the release's slab
+                else if (msg.params?.snap) { const sl = await svc.gapSlabAt(ref, g.fp, Number(msg.params?.fromLine) || 0, Number(msg.params?.toLine) || 0, { prefix: 'gap', snapEnd: !!msg.params?.snapEnd, totalLines: Number(msg.params?.totalLines) || Infinity, cutKey: typeof msg.params?.cutKey === 'string' ? msg.params.cutKey : null }); result = { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut }; }
                 else result = { messages: await svc.gapSlab(ref, g.fp, Number(msg.params?.fromLine) || 0, Number(msg.params?.toLine) || 0) };
               }
               else if (m === 'searchFull') {

@@ -204,6 +204,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       backendSessionId: r.sessionId,
       claudeSessionId: r.backend === 'claude' ? r.sessionId : null,
       cwd: r.cwd,
+      host: r.host || '',   // r8097 (3): the machine whose «did not answer» note this load reads
       buffer: '',
     };
   }
@@ -398,17 +399,17 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  truthiness and passes it back), so the whole family switches atomically
    *  or not at all. Streaming search over the device degrades to ONE batch
    *  (no streaming op yet): matches still arrive as NDJSON, just together. */
-  async function gapInfo(ref, { ceil = null } = {}) {   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
+  async function gapInfo(ref, { ceil = null, press = false } = {}) {   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
     const r = norm(ref);
     const viaDev = await tryDevice(r, 'gapInfo', {});
     if (viaDev && viaDev.hasFile) return { gap: viaDev.gap, fp: DEVICE_HANDLE + r.host, hostFetchError: null };
     if (viaDev && viaDev.hasFile === false) return { gap: null, fp: null, hostFetchError: null };
-    const hostFetchError = await refreshRemote(r, { throttled: true });
+    const hostFetchError = await refreshRemote(r, { throttled: !press });   // r8097 (1): the throttle is for what the page asks by itself — a person's press asks the machine
     const fp = await localTranscriptPathAsync(r);
     // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
     // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
-    const unanswered = !hostFetchError && r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId) || null; } catch { return null; } })() : null;
-    if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null) };
+    const unanswered = r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } })() : null;   // r8097 (2)(3): its cause, that machine's
+    if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
     let gap = null, refused = null, unreadable = null;
     try { gap = await jsonlGapInfoAsync(fp, ceil); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
     return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
@@ -444,9 +445,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
   async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null } = {}) {
     if (isDeviceHandle(fp)) {
-      const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine });
+      // r8097: the machine's agent reads the RUN-SNAPPED slab (`snap`: its lines start at a run start, as the hub's), and answers the
+      // lines it really covers; an older agent answers the release's lines, as asked
+      const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) });
       if (!viaDev) throw deviceRefusal();
-      return { messages: viaDev.messages || [], fromLine, toLine, runCut: null };   // a device slab: the release's lines (no stamp there)
+      return { messages: viaDev.messages || [], fromLine: Number.isFinite(viaDev.fromLine) ? viaDev.fromLine : fromLine, toLine: Number.isFinite(viaDev.toLine) ? viaDev.toLine : toLine, runCut: viaDev.runCut || null };
     }
     let records = [];
     try { records = await readJsonlLineRangeAsync(fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }

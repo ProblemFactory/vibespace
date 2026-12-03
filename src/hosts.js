@@ -247,6 +247,16 @@ const SSH_BASE_OPTS = [
  *  travels as a CODE the fallback re-throws, never as a message nobody reads. */
 const SLOT_MOVED = 'ESLOTMOVED';
 const slotMovedError = (msg) => Object.assign(new Error(msg), { code: SLOT_MOVED });
+// 主开发 r8097 (2): ONLY A TRANSPORT's FAILURE IS «THE MACHINE DID NOT ANSWER». The hub's own write of the copy failing (a full or
+// read-only disk, a folder it may not write) is the hub's — `unwritten`; a copy that could not be taken whole (past the fetch cap, a
+// cache slot that moved) could not be read — `unreadable`; anything else is the transport's — `unreachable`
+const HUB_WRITE_CODES = new Set(['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EPERM', 'EIO', 'EMFILE', 'ENFILE']);
+const HUB_FILE_CALLS = /^(open|write|writev|pwrite|rename|mkdir|ftruncate|fsync|fdatasync|close|copyfile|unlink|utime|futime|symlink|link)$/;
+function fetchFailCause(e) {
+  if (e && (e.code === SLOT_MOVED || /^remote transcript too large/.test(String(e.message || '')))) return 'unreadable';
+  if (e && HUB_WRITE_CODES.has(e.code) && typeof e.syscall === 'string' && HUB_FILE_CALLS.test(e.syscall)) return 'unwritten';
+  return 'unreachable';
+}
 /** How many bytes the LAST fetch of a remote-transcript slot stamped (B-7638
  *  round 5) — ONE definition, because the delta legality test and the error
  *  that explains a refusal must not be able to disagree about it. */
@@ -1162,6 +1172,7 @@ class HostManager {
     this._state.hosts = this._state.hosts.filter(x => x.id !== id);
     this._noteRemoved(id);   // (B-f276 family unit 2: the removal is written with the list — no kept copy keeps anything of it)
     this._discoveryCache.delete(id);
+    try { for (const hx of require('./harnesses').list()) hx?.store?.forgetUnanswered?.(id); } catch { }   // r8097 (3): its «did not answer» notes go with it
     try { const DMx = require('./agentd/client.js').DeviceManager; if (h.deviceId) DMx.dropHelloFolds('dev:' + h.deviceId); DMx.dropHelloFolds('host:' + id); } catch {}   // B-0194: what its hello folds owe said, then they go (both names) — memory only: at once (the restack's meeting; the files wait for the landing below)
     this._save();
     this._reachChanged('remove');
@@ -2907,10 +2918,10 @@ class HostManager {
     // 主开发 r7942 (E1's law, one more door): a fetch that FAILED with nothing kept here — the machine did not answer, or its copy
     // could not be taken whole — is noted on the harness's store, so the history window's load answers «not loaded» with that cause,
     // never nought messages; any answer of the machine (a copy, the one kept, none there) forgets it
-    const noteUn = typeof h.store.noteUnanswered === 'function' ? (cause) => { try { h.store.noteUnanswered(sessionId, cause); } catch { } } : () => { };
+    const noteUn = typeof h.store.noteUnanswered === 'function' ? (cause) => { try { h.store.noteUnanswered(sessionId, cause, id); } catch { } } : () => { };   // r8097 (3): that machine's note
     let r;
     try { r = await this._fetchRemoteByFind(id, rf.findExpr, path.join(id, rf.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root }); }
-    catch (e) { noteUn(e && (e.code === SLOT_MOVED || /^remote transcript too large/.test(String(e.message || ''))) ? 'unreadable' : 'unreachable'); throw e; }
+    catch (e) { noteUn(fetchFailCause(e)); throw e; }
     noteUn(null);
     if (typeof r === 'string' && r && typeof h.store.noteFetched === 'function') { try { h.store.noteFetched(sessionId, r); } catch { } }   // B-a60e remainder: the copy just written is known to its finder at once
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
@@ -4502,4 +4513,4 @@ HostManager.prototype.bootstrap = function (id, onEvent) {
   });
 };
 
-module.exports = { HostManager, lastKnownRows, staleSessions, NO_SECOND_WALK, PASSIVE_PEEK_SH, passiveOfPeek, passiveLeftOfPeek, USAGE_HARVEST_LIMITS, usageScanBound, codexOpenRolloutsShell, killPidShell, installAgentdScript, installAgentdAnswer, feedStdin, sshRefusal, unreachableError, refusalBody, parseSshG, configVerdict, sshRecordRefusal, sshPortOf, dialRootOk, dialRootOf };
+module.exports = { HostManager, fetchFailCause, lastKnownRows, staleSessions, NO_SECOND_WALK, PASSIVE_PEEK_SH, passiveOfPeek, passiveLeftOfPeek, USAGE_HARVEST_LIMITS, usageScanBound, codexOpenRolloutsShell, killPidShell, installAgentdScript, installAgentdAnswer, feedStdin, sshRefusal, unreachableError, refusalBody, parseSshG, configVerdict, sshRecordRefusal, sshPortOf, dialRootOk, dialRootOf };

@@ -205,7 +205,7 @@ class ChatSearch {
       // streaming search silently returned nothing (the last of the five
       // gap-endpoint callers to be threaded; the other four were fixed in the
       // same release).
-      const url = `/api/session-history-gap?backend=${encodeURIComponent(backend || 'claude')}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&search=${encodeURIComponent(q)}&stream=1${host ? `&host=${encodeURIComponent(host)}` : ''}`;
+      const url = `/api/session-history-gap?backend=${encodeURIComponent(backend || 'claude')}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&search=${encodeURIComponent(q)}&stream=1&press=1${host ? `&host=${encodeURIComponent(host)}` : ''}`;   // r8097 (1): a search is a person's ask
       const res = await fetch(url, { signal: ac.signal });
       if (!res.ok) { let j = null; try { j = await res.json(); } catch { j = null; } failed = (j && typeof j.code === 'string' && j.code) || 'unknown'; throw Object.assign(new Error('search refused'), { name: 'SearchRefused' }); }   // E1: a refusal is said, never «No results»
       const reader = res.body.getReader();

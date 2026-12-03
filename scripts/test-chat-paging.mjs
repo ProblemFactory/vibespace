@@ -1066,8 +1066,9 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // words, a probe latched or answered, older cards landed). The reds live in the unit's legs (test-history-seam §8, test-history-seam-heavy ④).
 // (c) 主开发 r7942: a conversation on a PAIRED MACHINE THAT DOES NOT ANSWER (a dial machine that never dials, added through the hub's
 // own door and removed after — said as a plant): its history window says «not loaded» with the machine's cause, never the empty
-// sentence; its probe fails by the same cause (its red: test-history-seam §11).
-console.log('§4i E1: a cause at the top, never a false end — a failed older page and a failed probe each say their cause with Retry (en + zh, 1280 and 390)');
+// sentence (its red: test-history-seam §11). 主开发 r8097 (L1): while a window's «not loaded» line stands over an empty window it
+// ALONE speaks — the wheel at the top draws no retry row and says no «No earlier messages», and nothing is probed for it.
+console.log('§4i E1: a cause at the top, never a false end — a failed older page says its cause with Retry; a history not loaded says so in its line alone (en + zh, 1280 and 390)');
 {
   const shots = process.env.VS_UI_SHOTS_DIR || '';
   const shotDir = shots ? path.join(shots, 'history-seam') : '';
@@ -1096,14 +1097,12 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     console.log(`  §4i transcript: ${n} records, ${(fs.statSync(FA).size / 1048576).toFixed(1)} MB (two copies)`);
   }
   const SLAB = { en: "Couldn't load earlier messages: this conversation's saved history could not be read", zh: '无法加载更早的消息：这个会话保存的历史无法读取' };
-  const PROBE = { en: "Could not check for earlier messages: this conversation's saved history could not be read", zh: '无法检查是否有更早的消息：这个会话保存的历史无法读取' };
   const NONE = ['No earlier messages', '没有更早的消息'], RETRY = { en: 'Retry', zh: '重试' };
   // r7885: the window's own load of the unreadable copy says «not loaded» with its cause (src/lib/reader-words.js), never the empty sentence
   const NOTLOADED = { en: "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at ", zh: '这个会话保存的历史无法读取，所以尚未加载（或未全部加载）。将于 ' };
   const EMPTY = ["No messages in this session's transcript yet.", '此会话的记录中还没有消息。'];
   // r7942: a conversation whose machine did not answer — the line and the probe's row in that cause's words
   const UNREACH = { en: 'The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at ', zh: '运行这个会话的机器没有响应，所以它保存的历史尚未加载。将于 ' };
-  const PROBE_FAR = { en: 'Could not check for earlier messages: the machine this conversation runs on did not answer', zh: '无法检查是否有更早的消息：运行这个会话的机器没有响应' };
   // the view's state, read off the page: its cards, its window, the probe's latch, the status row (its words, its Retry and where it is)
   const STATE = (sid) => `(() => {
     const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
@@ -1117,6 +1116,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       empty: [...list.querySelectorAll('.chat-system')].some((x) => ${JSON.stringify(EMPTY)}.includes((x.textContent || '').trim())),
       pos: v._posIndicator ? { drawn: !v._posIndicator.classList.contains('hidden') && getComputedStyle(v._posIndicator).visibility !== 'hidden', text: v._posIndicator.textContent } : null,
       overlap: (() => { const a = v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected ? v._historyNotLoadedEl.getBoundingClientRect() : null, b = pill ? pill.getBoundingClientRect() : null; return !!(a && b && a.width && b.width && a.bottom > b.top + 1 && b.bottom > a.top + 1 && a.right > b.left && b.right > a.left); })(),
+      said: !!v._noEarlierSaid,
       ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
       row: pill ? { text: pill.firstChild && pill.firstChild.nodeType === 3 ? pill.firstChild.textContent : pill.textContent, kind: st.dataset.kind, retry: link ? link.textContent : null, at: r && r.width ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null } : null,
       pt: lr.width && lr.height ? { x: Math.round(lr.left + lr.width / 2), y: Math.round(lr.top + Math.min(lr.height / 2, 200)) } : null };
@@ -1174,7 +1174,9 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   const UNSEATED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; const st = v && v._historyStatus; if (!st) return null; st.classList.remove('chat-history-status-below'); const a = v._historyNotLoadedEl.getBoundingClientRect(), b = st.querySelector('.chat-system').getBoundingClientRect(); const o = a.bottom > b.top + 1 && b.bottom > a.top + 1 && a.right > b.left && b.right > a.left; v._seatHistoryStatus(); return o; })()`;
   // the RED of r8035: the view's row mark taken away — the position pill is drawn under the row
   const POS_UNMARKED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v || !v._posIndicator) return null; const c = v._container, had = c.classList.contains('chat-history-row-on'); c.classList.remove('chat-history-row-on'); const p = v._posIndicator, drawn = !p.classList.contains('hidden') && getComputedStyle(p).visibility !== 'hidden'; if (had) c.classList.add('chat-history-row-on'); return drawn; })()`;
-  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
+  // a PLANT for the seat's scene: the page's own drawer shows a pill while the «not loaded» line stands (no road draws the retry row there now)
+  const PLANT_PILL = (sid, on) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v) return 0; if (${on ? 'true' : 'false'}) v._showHistoryStatus('a planted status pill (the seat scene)', { kind: 'info' }); else v._hideHistoryStatus(); return 1; })()`;
+  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
     // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
@@ -1183,6 +1185,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       const o = await open(SIDA, `seam A ${lang}`, (x) => x.cards > 0 && (x.armed || !!x.probeFailed), `§4i (a) ${lang}: the view open and its probe answered`);
       check(`§4i (a) ${lang}: the view opened over the resident (${o && o.cards} cards, window ${o && o.ws}..${o && o.total}) and its probe ANSWERED — a gap, its sentinel installed`, !!o && o.armed && !o.probeFailed, sayRow(o));
       fs.chmodSync(FA, 0o000);   // THE PLANT (a): the transcript made unreadable after the probe answered
+      let aFormed = false; try { fs.closeSync(fs.openSync(FA, 'r')); } catch (e) { aFormed = e.code === 'EACCES'; }   // 主开发 r8097 (4): a plant that cannot form is SAID
+      if (!aFormed) { console.log(`  ⊘ SKIP §4i (a) ${lang}: NOT FORMED — this runner reads every mode (the unreadable transcript cannot be planted); (a) is not judged`); fs.chmodSync(FA, 0o600); await closeView(SIDA); continue; }
       const f = await wheelUntil(SIDA, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (a) ${lang}: the older page's failure said`);
       check(`§4i (a) ${lang}: the wheel up past the resident's top (${f && f.notches} notches) asked the older page — its read failed and the row SAYS its cause: «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}»; no older card drawn`,
         !!f && !!f.row && f.row.text === SLAB[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && f.gapCards === 0 && !NONE.includes(f.row.text), sayRow(f));
@@ -1201,39 +1205,43 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       }
       await closeView(SIDA);
     }
-    // (b) A FAILED PROBE — a copy NEVER read by this hub (a copy read once leaves its line index in the hub: a probe after it answers
-    // from that, not from the file), made unreadable before its first open: its probe's read fails and latches its cause; the wheel up
-    // at the window's top draws the retry row with the PROBE's sentence, never «No earlier messages»; the window's own LOAD says «not
-    // loaded» with its cause, never «No messages … yet» (主开发 r7885: the probe runs on that road); at the end the plant lifted, Retry
-    // probes again and it answers, and the window's own re-ask loads the history
+    // (b) A HISTORY NOT LOADED — a copy NEVER read by this hub, made unreadable before its first open: the window's own LOAD says «not
+    // loaded» with its cause, never «No messages … yet» (主开发 r7885); the line ALONE speaks (r8097 L1): the wheel up at the window's top
+    // draws no retry row and says no «No earlier messages», and nothing is probed for it; a pill the page's own drawer shows meanwhile
+    // sits below the line (a PLANT, en 1280); at the end the plant lifted, the window's own re-ask loads the history, which probes
     fs.chmodSync(FB, 0o000);   // THE PLANT (b): the copy made unreadable before it is ever opened
-    const SCENES = [['en', 1280, 800, false, '4'], ['zh', 1280, 800, false, '5'], ['en', 390, 844, true, '6'], ['zh', 390, 844, true, '7']];
+    let bFormed = false; try { fs.closeSync(fs.openSync(FB, 'r')); } catch (e) { bFormed = e.code === 'EACCES'; }   // 主开发 r8097 (4): a plant that cannot form is SAID
+    if (!bFormed) console.log('  ⊘ SKIP §4i (b): NOT FORMED — this runner reads every mode (the unreadable copy cannot be planted); (b) is not judged');
+    const SCENES = bFormed ? [['en', 1280, 800, false, '4'], ['zh', 1280, 800, false, '5'], ['en', 390, 844, true, '6'], ['zh', 390, 844, true, '7']] : [];
     for (const [lang, width, height, mobile, no] of SCENES) {
       if (!(await stage(lang, width, height, mobile))) continue;
-      const o = await open(SIDB, `seam B ${lang} ${width}`, (x) => !!x.probeFailed || x.armed, `§4i (b) ${lang} ${width}: the probe ended`);
-      check(`§4i (b) ${lang} ${width}: the view opened (${o && o.cards} cards drawn) and its probe FAILED — latched by its cause «${o && o.probeFailed}»`, !!o && o.probeFailed === 'transcript-unreadable' && !o.armed, sayRow(o));
+      const o = await open(SIDB, `seam B ${lang} ${width}`, (x) => typeof x.nl === 'string' || x.empty, `§4i (b) ${lang} ${width}: the window's load said`);
       check(`§4i (b) ${lang} ${width}: the window's LOAD says its history is not loaded, with its cause — «${o && o.nl}» — never «${EMPTY[lang === 'en' ? 0 : 1]}» (主开发 r7885)`, !!o && typeof o.nl === 'string' && o.nl.startsWith(NOTLOADED[lang]) && o.empty === false, sayRow(o));
-      const f = await wheelUntil(SIDB, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (b) ${lang} ${width}: the retry row`);
-      check(`§4i (b) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches) draws the retry row with the PROBE's cause — «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}» — never «${NONE[lang === 'en' ? 0 : 1]}»`,
-        !!f && !!f.row && f.row.text === PROBE[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && !NONE.includes(f.row.text), sayRow(f));
-      const red = await evaljs(UNSEATED(SIDB));
-      check(`§4i (b) ${lang} ${width}: the row sits BELOW the window's «not loaded» line, never over its words (RED: the pill at the stylesheet's own top covers the line — ${red})`, !!f && f.overlap === false && red === true, sayRow(f));
-      await shoot(SIDB, `${no}-probe-failed-${lang}-${width}.png`);
+      const f = await wheelUntil(SIDB, (x) => x.said === true, 60000, `§4i (b) ${lang} ${width}: the top reached and judged`);
+      check(`§4i (b) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches): the «not loaded» line ALONE speaks (主开发 r8097 L1) — no retry row, no «${NONE[lang === 'en' ? 0 : 1]}», nothing probed for it`,
+        !!f && f.said === true && !f.row && f.probeFailed === null && !f.armed && typeof f.nl === 'string', sayRow(f));
+      if (no === '4') {   // THE SEAT, measured with a PLANT (the page's own drawer shows a pill while the line stands)
+        await evaljs(PLANT_PILL(SIDB, true));
+        const sp = await until(SIDB, (x) => !!x.row, 10000, '§4i (b) en 1280: the planted pill drawn');
+        const red = await evaljs(UNSEATED(SIDB));
+        check(`§4i (b) en 1280: a pill drawn while the «not loaded» line stands sits BELOW it, never over its words (a PLANT; RED: at the stylesheet's own top it covers the line — ${red})`, !!sp && sp.overlap === false && red === true, sayRow(sp));
+        await evaljs(PLANT_PILL(SIDB, false));
+      }
+      await shoot(SIDB, `${no}-not-loaded-${lang}-${width}.png`);
       if (no === '7') {
         fs.chmodSync(FB, 0o600);   // the plant lifted
-        await SP(RETRY_OF(SIDB));
-        const g = await until(SIDB, (x) => x.armed && !x.probeFailed, 60000, '§4i (b): the probe after Retry');
-        check('§4i (b) zh 390: the transcript readable again, a press on Retry probes again and it ANSWERS (a gap, its sentinel installed) — the cause cleared', !!g && g.armed && !g.probeFailed, sayRow(g));
         const h = await until(SIDB, (x) => x.cards > 10 && x.nl === null && x.empty === false, 180000, '§4i (b): the history loaded by the window\'s own re-ask');
-        check(`§4i (b) zh 390: the window's own re-ask (its back-off) LOADS the history once readable — ${h && h.cards} cards, the «not loaded» line gone`, !!h && h.cards > 10 && h.nl === null && h.empty === false, sayRow(h));
-        await shoot(SIDB, '8-probe-retried-zh-390.png');
+        check(`§4i (b) zh 390: the transcript readable again, the window's own re-ask (its back-off) LOADS the history — ${h && h.cards} cards, the «not loaded» line gone`, !!h && h.cards > 10 && h.nl === null && h.empty === false, sayRow(h));
+        const g = await until(SIDB, (x) => x.armed && !x.probeFailed, 60000, '§4i (b): the loaded history probed');
+        check('§4i (b) zh 390: the loaded history probes as every load does, and it ANSWERS (a gap, its sentinel installed)', !!g && g.armed && !g.probeFailed, sayRow(g));
+        await shoot(SIDB, '8-loaded-after-lift-zh-390.png');
       }
       await closeView(SIDB);
     }
     // (c) 主开发 r7942 — A CONVERSATION ON A PAIRED MACHINE THAT DOES NOT ANSWER: a dial machine that never dials, added through the
     // hub's own door (POST /api/hosts — THE PLANT, said as a plant), the conversation nowhere on this hub. Its history window, opened
-    // with that machine named (the stopped row's View), says «not loaded» with the machine's cause — never «No messages … yet»; its
-    // probe fails by the same cause and the wheel at the top draws the row with it
+    // with that machine named (the stopped row's View), says «not loaded» with the machine's cause — never «No messages … yet»; the
+    // line alone speaks (r8097 L1): the wheel at the top draws no row
     const SIDC = fixtureSid('e1c');
     const add = await evaljs(`fetch('/api/hosts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transport: 'dial', deviceId: 'e1-far-box', name: 'far box' }) }).then((r) => r.json()).catch((e) => ({ error: String(e) }))`);
     farHost = add && typeof add.id === 'string' ? add.id : null;
@@ -1242,15 +1250,13 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     for (const [lang, width, height, mobile, no] of FAR_SCENES) {
       if (!(await stage(lang, width, height, mobile))) continue;
       await evaljs(`(() => { window.app.viewSession(${JSON.stringify(SIDC)}, ${JSON.stringify(CWD)}, ${JSON.stringify(`far ${lang} ${width}`)}, { hostId: ${JSON.stringify(farHost)} }); return 1; })()`);
-      const o = await until(SIDC, (x) => x.open && !x.probing && (!!x.probeFailed || x.armed) && (x.nl !== null || x.empty), 120000, `§4i (c) ${lang} ${width}: the window loaded and its probe ended`);
+      const o = await until(SIDC, (x) => x.open && !x.probing && (x.nl !== null || x.empty), 120000, `§4i (c) ${lang} ${width}: the window's load said`);
       await evaljs(FRONT(SIDC, desk));
-      check(`§4i (c) ${lang} ${width}: the window's LOAD says its history is not loaded, with the machine's cause — «${o && o.nl}» — never «${EMPTY[lang === 'en' ? 0 : 1]}»; its probe latched «${o && o.probeFailed}»`,
-        !!o && typeof o.nl === 'string' && o.nl.startsWith(UNREACH[lang]) && o.empty === false && o.probeFailed === 'device-unreachable', sayRow(o));
-      const f = await wheelUntil(SIDC, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (c) ${lang} ${width}: the retry row`);
-      check(`§4i (c) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches) draws the retry row with the machine's cause — «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}» — never «${NONE[lang === 'en' ? 0 : 1]}»`,
-        !!f && !!f.row && f.row.text === PROBE_FAR[lang] && f.row.retry === RETRY[lang] && !NONE.includes(f.row.text), sayRow(f));
-      const red = await evaljs(UNSEATED(SIDC));
-      check(`§4i (c) ${lang} ${width}: the row sits BELOW the window's «not loaded» line, never over its words (RED: the pill at the stylesheet's own top covers the line — ${red})`, !!f && f.overlap === false && red === true, sayRow(f));
+      check(`§4i (c) ${lang} ${width}: the window's LOAD says its history is not loaded, with the machine's cause — «${o && o.nl}» — never «${EMPTY[lang === 'en' ? 0 : 1]}»`,
+        !!o && typeof o.nl === 'string' && o.nl.startsWith(UNREACH[lang]) && o.empty === false, sayRow(o));
+      const f = await wheelUntil(SIDC, (x) => x.said === true, 60000, `§4i (c) ${lang} ${width}: the top reached and judged`);
+      check(`§4i (c) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches): the «not loaded» line ALONE speaks (主开发 r8097 L1) — no retry row, no «${NONE[lang === 'en' ? 0 : 1]}», nothing probed for it`,
+        !!f && f.said === true && !f.row && f.probeFailed === null && !f.armed && typeof f.nl === 'string', sayRow(f));
       await shoot(SIDC, `${no}-machine-silent-${lang}-${width}.png`);
       await closeView(SIDC);
     }

@@ -3175,7 +3175,7 @@ class ChatView {
     if (retry) {
       const link = document.createElement('span');
       link.textContent = t('Retry');
-      link.style.cssText = 'cursor:pointer;text-decoration:underline;';
+      link.style.cssText = 'cursor:pointer;text-decoration:underline;white-space:nowrap;flex:none;';   // 主开发 r8097 (L2): the word stays whole (zh «重试» broke in two at 390)
       link.onclick = () => { this._hideHistoryStatus(); retry(); };
       pill.appendChild(link);
     }
@@ -3892,6 +3892,10 @@ class ChatView {
     if (host) q.set('host', host);
     return q.toString();
   }
+  /** E1 (主开发 r8097 (A)): the page's hub session id on every ask whose CEILING is the stamp — the probe, the «info» ask and every
+   *  older page (the first ask too: the cursor starts at the stamp's line — a live window's, or a history window's own kept at its
+   *  attach). A jump's whole-file read takes no ceiling and keeps the release's ids. */
+  _gapSidQ() { return this.sessionId ? `&sid=${encodeURIComponent(this.sessionId)}` : ''; }
 
   // Gap fetch with an explicit ok/fail verdict. `.then(r=>r.json()).catch(()=>null)`
   // collapsed "server said there is no more history" and "the request failed"
@@ -3966,6 +3970,8 @@ class ChatView {
     if (info && info.notKnownYet && !info.storageHung) words = info.notKnownYet === 'folder' ? t('A folder of its saved history cannot be read.') : t('Its saved history is not known yet — it fills in here by itself.');   // r2873 (d): a folder that can never be listed is said, never promised for ever   // B-a60e (主开发 r2439 (3)): the rollout index has not found it YET — one more cause at this door, its own words; r2743: the storage's cause FIRST when both hold (the table says it, with its time)
     else words = readerLineWords(info, this._clockOf(at));   // r3077: in the words of the cause it has; the page asks again by itself
     this._historyTryOut = false; this._historyLineSay(words, { press: true });   // the line stands: only its words change (no row added, none moved) — r8031: with its press
+    // 主开发 r8097 (L1) + r8396: ONE LINE, ONE PRESS — while this line stands with its «Try now» it alone speaks: no retry row under it,
+    // no «No earlier messages» (_noEarlier), nothing probed for it; the history that loads probes as every load does (loadHistory)
   }
   /** THE «NOT LOADED» LINE's WORDS (主开发 r8031): written into the line that stands (no row added, none moved), else a new line; and, for
    *  a DISPLAYED window on a cause the re-ask waits on, ONE small press «Try now» inside it (a thing is answerable where it appears) */
@@ -4120,7 +4126,7 @@ class ChatView {
   // Fetch the full-file user-turn map (TIME coordinates) and switch the
   // minimap to full-extent mode so the scrollbar reflects the entire session,
   // not just the loaded head+tail window.
-  async _initGapMinimap() {
+  async _initGapMinimap({ press = false } = {}) {   // r8097 (1): `press` — a person's Retry: the hub asks the machine (never its throttle)
     // NEVER for subagent viewers (2.233.2, real report "agent日志前面有好多
     // 父会话历史"): _getSessionIds() resolves a sub- viewer to its PARENT
     // session, so the gap probe hits the parent's huge transcript, installs
@@ -4133,7 +4139,7 @@ class ChatView {
     try {
       const base = this._gapQueryBase();
       if (!base) return;
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1`);
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1${this._gapSidQ()}${press ? '&press=1' : ''}`);
       // A FAILED probe must not latch: _gapMinimapActive stays false, so the
       // next caller re-probes instead of leaving a huge session without its
       // whole-conversation minimap + seek sentinel forever.
@@ -4700,10 +4706,14 @@ class ChatView {
     if (this._wheelCarryDir === 'up') this._clearWheelCarry('noEarlier');
     if (!atEdge || this._noEarlierSaid || this._historyInFlight) return;
     this._noEarlierSaid = true;
-    this._trace('noEarlier', { st: Math.round(this._messageList?.scrollTop || 0), ws: this._windowStart, total: this._total, probeFailed: this._gapProbeFailed ? 1 : 0 });
+    const lineOnly = !!(this._historyNotLoadedEl && this._historyNotLoadedEl.isConnected) && !(this._messages && this._messages.length);
+    this._trace('noEarlier', { st: Math.round(this._messageList?.scrollTop || 0), ws: this._windowStart, total: this._total, probeFailed: this._gapProbeFailed ? 1 : 0, lineOnly: lineOnly ? 1 : 0 });
+    // 主开发 r8097 (L1): a window whose history is NOT LOADED says so in its line, and nothing else: there is no history above it for
+    // «earlier» to mean anything — no retry row (one line, one press: the line's own, and the page's re-ask), no «No earlier messages»
+    if (lineOnly) return;
     // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
     // row with its cause (a code word's own sentence), and Retry probes again
-    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap(); } }); return; }
+    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
     this._showHistoryStatus(t('No earlier messages'), { kind: 'info', autoHideMs: 2500 });
   }
 
@@ -9287,6 +9297,7 @@ class ChatView {
     try { this.app?._reconnectQueue?.cancel(this); } catch { } // a disposed view never takes its reconnect slot (perf ⑤b)
     try { this._cvReleaseIO?.disconnect(); } catch { }
     try { this._cvSlabIO?.disconnect(); } catch { }
+    try { this._seatRo?.disconnect(); } catch { } this._seatRo = null;   // 主开发 r8097 (5): the observer on the «not loaded» line ends with the view
     try { this._stopGapSettle?.('disposed'); } catch { }   // 主开发 r2251: no observer outlives the view
     // B-360d (A) r1374: a HISTORY window (its id `view-…`) tells the server it is gone, so its tail's hold ends with it
     try { const vid = this._viewHoldId || (String(this.sessionId || '').startsWith('view-') ? this.sessionId : null); if (vid) this.ws?.send?.({ type: 'view-close', sessionId: vid }); } catch { }

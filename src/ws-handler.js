@@ -1693,7 +1693,7 @@ function registerWsHandler(wss, ctx) {
             const bsid = data.backendSessionId || data.claudeSessionId;
             if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid); } catch { } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
             try { const warm = harnessOf(data.backend || 'claude').store?.warmTranscript; if (warm) await warm(bsid, data.cwd || '', { remote: !!data.host }); } catch { }
-            sm = createSessionMessages({ backend: data.backend || 'claude', backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid, cwd: data.cwd || '', buffer: '' });
+            sm = createSessionMessages({ backend: data.backend || 'claude', backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid, cwd: data.cwd || '', host: data.host || '', buffer: '' });
             viewHid = SSH.getHistorySessionId({ backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid });
           } else break;
           await readOffLoop(sm, { label: `history-ask ${data.sessionId}`, wanted: current, bulk: live ? BULK.isBulk(live) : false });   // the mark read through its one place (never consumed here)
@@ -2314,6 +2314,7 @@ function registerWsHandler(wss, ctx) {
               sourceKind: data.sourceKind || '',
               parentThreadId: data.parentThreadId || null,
               cwd: data.cwd || '',
+              host: data.host || '',   // r8097 (3): the machine whose «did not answer» note this load reads
               buffer: '',
             });
             // THE FOURTH READER SITE (found by the S9-remainder browser leg,
@@ -2328,6 +2329,7 @@ function registerWsHandler(wss, ctx) {
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); } }
             const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
             await require('./transcript-service.js').gatedRead({ host: data.host || null, conv: backendSessionId }, () => convertWithCards(mm, sm.raw(), browserCardsFor({ conversationId: backendSessionId }), { artifacts: artifactDeriveOpts({ backend: data.backend || 'claude', cwd: data.cwd || '' }) })); // lane artifacts-model: its deliverable cards, derived at the read // view-only replay of a dead session — same loop-friendly slicing (boot replay opens N of these at once); its browser-session cards by time (2026-09-27)
+            if (!data.host) { try { require('./session-store').noteViewStamp(data.sessionId, backendSessionId, sm._residentStart || null); } catch { } }   // r8097: this window's own stamp — its older reads end at ITS resident's start
             try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // B-9ff2's remainder (r1296 (2)): a STOPPED conversation's waiting late Allows — the agent never said
             if (sm.notLoaded) _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId);   // r1461 (2): this view waits on it — told at its readable
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',

@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -463,7 +463,7 @@ export function installChatSeek(ChatView) {
         const b = this._gapBounds;
         let tailStartLine = b?.tailStartLine;
         if (!Number.isFinite(tailStartLine)) {
-          const info = await this._gapFetch(`/api/session-history-gap?${base}&info=1`);
+          const info = await this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}`);   // r8097 (A): the stamp from the first ask
           // Failure here used to look identical to "this session has no gap":
           // the button was REMOVED and earlier history became unreachable.
           if (!info.ok) { failed(); return; }
@@ -491,10 +491,9 @@ export function installChatSeek(ChatView) {
       // tail that no longer starts at 0 (verifier r1)
       const epoch = markerEl._gapEpoch || 0;
       this._trace?.('gapUp:req', { cursor: markerEl._gapCursor, via, whole: whole ? 1 : 0 });
-      // E1 (主开发 r7068): the hub session id rides the ask — the hub mints the slab's ids in this conversation's own form (and
-      // answers the release's when it is not this conversation's), so a card the page already holds is dropped below by id
-      const sidQ = this.sessionId ? `&sid=${encodeURIComponent(this.sessionId)}` : '';
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&endLine=${markerEl._gapCursor}&count=2000${whole}${sidQ}`);
+      // E1 (主开发 r7068): the hub session id rides the ask (the probe and the «info» ask too since r8097 (A)) — the hub mints the slab's
+      // ids in this conversation's own form (and the release's when it is not this conversation's); a person's press asks the machine
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&endLine=${markerEl._gapCursor}&count=2000${whole}${this._gapSidQ()}${auto ? '' : '&press=1'}`);
       if ((markerEl._gapEpoch || 0) !== epoch) { this._trace?.('gapUp:stale', { epoch, now: markerEl._gapEpoch }); return; }
       // THE incident this whole function was hardened for: `.catch(()=>null)`
       // made a transient failure (server restart mid-scroll, remote slab
@@ -537,11 +536,10 @@ export function installChatSeek(ChatView) {
         // drawn again (the release inserted every card: no id check)
         const held = new Set((this._messages || []).map((m) => m && m.id).filter(Boolean));
         for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) held.add(g.dataset.gapId);
-        for (const msg of msgs) {
-          if (msg && msg.id && held.has(msg.id)) continue;
+        for (const msg of slabCardsToDraw(msgs, held)) {   // r8097: in the conversation's own id form only (src/lib/history-causes.js)
           const el = this._renderGapMsg(msg);
           if (!el) continue;
-          if (msg && msg.id) { el.dataset.gapId = msg.id; held.add(msg.id); }
+          if (msg && msg.id) el.dataset.gapId = msg.id;
           this._messageList.insertBefore(el, insRef);
           inserted.push(el);
           if (!firstInserted) firstInserted = el;

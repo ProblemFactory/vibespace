@@ -1400,6 +1400,43 @@ async function transcriptWorkerCall(op, payload, whenRefused = () => null) {
   try { return await poolRead(op, payload); } catch (e) { return whenRefused(e); }
 }
 
+// 主开发 r8097: THE UNSTAMPED CEILING KEEPS THE RESIDENT's RUN RULE. A reader that carries no stamp (a history window's first
+// ask, a host ask, a paired machine's own agent, an older page) gets the ceiling of the CURRENT size: the line a load at this size
+// begins its resident with. That resident handed its leading records of one message to the slab below (src/history-seam.js
+// leadCut); this ceiling moves past those same records, read FORWARD from the line (a window doubled until the rule decides; the
+// exit and a held call read to the end), so the first older slab ends where that resident starts. Memoised by file, size and line.
+const _snapMemo = new Map();   // plain path → { ino, size, line, at: { line, runCut } } (bounded)
+function _snapUnstamped(fp, stat, offsets, totalLines, line) {
+  if (line >= totalLines) return { line, runCut: null };
+  const hit = _snapMemo.get(fp);
+  if (hit && hit.ino === stat.ino && hit.size === stat.size && hit.line === line) return hit.at;
+  const SEAM = require('../history-seam');
+  const from = offsets[line];
+  let at = { line, runCut: null };
+  const fd = fs.openSync(fp, 'r');
+  try {
+    for (let to = Math.min(stat.size, from + 65536); ; to = Math.min(stat.size, from + (to - from) * 2)) {
+      const buf = _preadAll(fd, from, to);
+      const step = _jsonlLineStepper(buf, from, true);   // the history parse's own rule (dropSubagent), its own parse
+      step.step(Infinity);
+      const got = step.finish();
+      const complete = from + buf.length >= stat.size;
+      const records = got.records.slice();
+      if (complete && got.partial !== undefined) records.push(got.partial);   // the tail read keeps the unfinished line too
+      const cut = SEAM.leadCut(records, { complete });
+      if (!cut.undecided) {
+        if (cut.k) { const byte = cut.k < got.starts.length ? got.starts[cut.k] : got.end; let l = line; while (l < totalLines && offsets[l] < byte) l++; at = { line: l, runCut: null }; }
+        else at = { line, runCut: cut.runCut };
+        break;
+      }
+      if (complete || buf.length < to - from) break;   // (a short read: the file moved under it — the line as it stands)
+    }
+  } finally { fs.closeSync(fd); }
+  _snapMemo.delete(fp); _snapMemo.set(fp, { ino: stat.ino, size: stat.size, line, at });
+  while (_snapMemo.size > 64) _snapMemo.delete(_snapMemo.keys().next().value);
+  return at;
+}
+
 function jsonlGapInfo(fp, ceil = null) {
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
@@ -1418,7 +1455,9 @@ function jsonlGapInfo(fp, ceil = null) {
   // the tail nor any slab; the stamp's line is the first at or after its byte (the resident's first kept line)
   if (stamped) { tailStartLine = 0; while (tailStartLine < totalLines && offsets[tailStartLine] < ceil.byte) tailStartLine++; }
   else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;
-  return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current' };
+  let runCut = null;
+  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file
+  return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current', ...(runCut ? { runCut } : {}) };
 }
 
 // Full-file user-turn scan for a whole-conversation minimap. Streams the file

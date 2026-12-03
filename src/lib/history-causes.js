@@ -8,6 +8,7 @@ import { t } from './i18n.js';
 export function probeFailedWords(code) {
   if (code === 'device-unreachable') return t('Could not check for earlier messages: the machine this conversation runs on did not answer');
   if (code === 'transcript-unreadable') return t('Could not check for earlier messages: this conversation\'s saved history could not be read');
+  if (code === 'copy-unwritten') return t('Could not check for earlier messages: this hub could not save its copy of this conversation\'s history');   // r8097 (2)
   return t('Could not check for earlier messages');
 }
 
@@ -15,6 +16,7 @@ export function probeFailedWords(code) {
 export function slabFailedWords(code) {
   if (code === 'device-unreachable') return t('Couldn\'t load earlier messages: the machine this conversation runs on did not answer');
   if (code === 'transcript-unreadable') return t('Couldn\'t load earlier messages: this conversation\'s saved history could not be read');
+  if (code === 'copy-unwritten') return t('Couldn\'t load earlier messages: this hub could not save its copy of this conversation\'s history');
   return t('Couldn\'t load earlier messages');
 }
 
@@ -22,5 +24,22 @@ export function slabFailedWords(code) {
 export function searchFailedWords(code) {
   if (code === 'device-unreachable') return t('The search could not finish: the machine this conversation runs on did not answer — press Enter to try again');
   if (code === 'transcript-unreadable') return t('The search could not finish: this conversation\'s saved history could not be read — press Enter to try again');
+  if (code === 'copy-unwritten') return t('The search could not finish: this hub could not save its copy of this conversation\'s history — press Enter to try again');
   return t('The search could not finish — press Enter to try again');
+}
+
+/** E1 (主开发 r7068 / r8097): ONE ID A CARD — in the conversation's OWN id form only. A slab card whose id the page already holds (its
+ *  window, a slab drawn before) is not drawn again when the hub minted it in this conversation's form (its hub session id: the ids
+ *  the window's own cards carry). The release's `gap:` ids are drawn as the release drew them: a reader that carries no stamp (a
+ *  paired machine's slabs are the release's lines) may mint one id for two parts of a message, and dropping either would drop a
+ *  REAL card. `held` (a Set) is grown by what is drawn. PURE but for its two arguments. */
+export function slabCardsToDraw(msgs, held) {
+  const out = [];
+  for (const msg of Array.isArray(msgs) ? msgs : []) {
+    const id = msg && msg.id ? String(msg.id) : '';
+    if (id && !id.startsWith('gap:') && held.has(id)) continue;
+    out.push(msg);
+    if (id) held.add(id);
+  }
+  return out;
 }

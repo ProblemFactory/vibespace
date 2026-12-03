@@ -22,6 +22,11 @@
 //   §11 ONE MORE DOOR (主开发 r7942): a conversation whose MACHINE DID NOT ANSWER (no copy here) — the real fetch (hosts.fetchTranscript
 //      over a stand-in transport) notes it, the real load says «not loaded» with `unreachable`, the gap family's throttled fetch reads
 //      the note (red: the release's fetch — nought messages; the release's gap info — «no gap» on a Retry)
+//   §12 主开发 r8097: THE ONE CUT RULE on the file — a reader that carries NO stamp meets its resident at the same line (the unstamped
+//      ceiling keeps the run rule), over three shapes of transcript, by id and by what each card draws (red: d1c14f8f1's ceiling —
+//      the records the resident handed on are in no slab); hold (d) for real: an open ask at the tail's top is never moved out
+//   §13 the route's decision (src/history-seam.js seamOfAsk) on every arm, a history window's own stamp; the rebuild's stamp line
+//   §14 the page's drop of a card it holds — in the conversation's own id form only (src/lib/history-causes.js slabCardsToDraw)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -44,7 +49,7 @@ const { createTranscriptService } = require(path.join(REPO, 'src/transcript-serv
 const TAIL = 64 * 1024, HEAD = 4 * 1024;
 const CODEX_SRC = read('src/adapters/codex.js');
 const SMALL = require(MB.write('src/adapters/codex.js', anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'the readers\' bounds, small'), 'small-bounds'));
-const RELEASE_EDGE = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), '  else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;\n', '  else while (tailStartLine < totalLines && offsets[tailStartLine] < tailStartByte) tailStartLine++;\n', 'the release\'s edge'), 'release-edge'));
+const RELEASE_EDGE = require(MB.write('src/adapters/codex.js', anchored(anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), '  else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;\n', '  else while (tailStartLine < totalLines && offsets[tailStartLine] < tailStartByte) tailStartLine++;\n', 'the release\'s edge'), "  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file\n", '', 'the release: no snap'), 'release-edge'));
 
 // ── made-up transcripts ──
 let uN = 100, tN = 1788550000000;
@@ -166,7 +171,7 @@ console.log('§2 the resident starts at a run start (src/session-store.js _seamC
   ok(R.stamp.skipped > 0 && SEAM.runKeyOf(first) !== SEAM.runKeyOf(before) && R.sm._display.length <= R.records.length, `a tail cut inside a message: its ${R.stamp.skipped} leading records of that message are not handed on — the resident begins at a run start`);
   ok(R.entry.messages.length === R.records.length + R.stamp.skipped && R.entry.messages.slice(R.stamp.skipped).every((r, i) => r === R.records[i]), 'the shared tail array is never touched (a filtered copy); the kept records are the tail\'s, in order');
   const waits = R.entry.messages.slice(0, R.stamp.skipped).filter((r) => r.type !== 'assistant');
-  ok(waits.length === 0, `r7092 (d): only assistant records of one message were skipped — nothing that waits for a person (an ask, a permission, a queued message) is among them (${waits.length})`);
+  ok(waits.length === 0, `r7092 (d): only assistant records of one message were skipped (${waits.length} others) — the real hold is §12 (an open ask at the tail's top)`);
 }
 
 console.log('§3 parity: the resident + every older slab = the whole conversion');
@@ -268,7 +273,7 @@ console.log('§8 the landing and the page');
   const words = [...read('src/lib/history-causes.js').matchAll(/t\('((?:[^'\\]|\\.)*)'\)/g)].map((x) => x[1].replace(/\\'/g, "'"));
   const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1].replace(/\\'/g, "'")), JSON.parse(x[2].replace(/\\'/g, "'"))); return out; };
   const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
-  ok(words.length === 9 && words.every((w) => ZH.has(w) && JA.has(w)) && words.every((w) => !/\{/.test(w)), `every cause sentence (${words.length}) is whole in en, zh and ja, with no slot a raw error could fill`, words.filter((w) => !ZH.has(w) || !JA.has(w)).join(' | '));
+  ok(words.length === 12 && words.every((w) => ZH.has(w) && JA.has(w)) && words.every((w) => !/\{/.test(w)), `every cause sentence (${words.length}) is whole in en, zh and ja, with no slot a raw error could fill`, words.filter((w) => !ZH.has(w) || !JA.has(w)).join(' | '));
 }
 
 console.log('§9 a short read is never taken for the whole (主开发 r7299 (1); lane lg-store-writes\' find): the slab\'s line range counts its read');
@@ -318,7 +323,9 @@ console.log('§10 the window\'s own load of a transcript that cannot be read (�
   try {
     fs.chmodSync(fp, 0o000);   // THE PLANT: the transcript there and unreadable
     let refused = null; try { fs.closeSync(fs.openSync(fp, 'r')); refused = 'opened'; } catch (e) { refused = e.code || 'threw'; }
-    ok(refused === 'EACCES', `the plant formed: the transcript is there and its open answers ${refused} (a runner that reads every mode cannot plant it: NOT FORMED, said)`);
+    const formed = refused === 'EACCES';   // 主开发 r8097 (4): a plant that cannot form (a runner that reads every mode) is SAID, never a red
+    if (!formed) console.log(`  ⊘ SKIP §10's unreadable transcript: NOT FORMED — its open answered ${refused} (this runner reads every mode); the legs on it are not judged`);
+    if (formed) {
     console.warn = (...a) => { warns.push(a.map(String).join(' ')); };
     const a = load(SS), b = load(SS);
     console.warn = w0;
@@ -327,6 +334,7 @@ console.log('§10 the window\'s own load of a transcript that cannot be read (�
     ok(b.notLoaded === 'transcript_reader_restarting' && b.cause === 'unreadable' && told.length === 1 && told[0].includes('EACCES'), `a second load says the same; the journal was told the raw code ONCE (${told.length}: ${told[0] || 'none'})`, warns);
     const r = load(RELEASE);
     ok(r.n === 0 && r.notLoaded === null, `RED (the release's catch): nought messages and no «not loaded» — the page then says «No messages in this session's transcript yet.» (${JSON.stringify(r)})`, r);
+    }
     fs.chmodSync(fp, 0o600);   // the plant lifted
     const c = load(SS);
     ok(c.n > 0 && c.notLoaded === null, `the transcript readable again: the next load (the page's own re-ask) carries its ${c.n} records, untagged`, c);
@@ -344,9 +352,13 @@ console.log('§10 the window\'s own load of a transcript that cannot be read (�
   const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1].replace(/\\'/g, "'")), JSON.parse(x[2].replace(/\\'/g, "'"))); return out; };   // a JS escape (\') read as §8 reads it
   const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
   ok([LINE, ASK].every((w) => ZH.has(w) && JA.has(w)) && [ZH, JA].every((d) => d.get(LINE).includes('{time}')), 'both sentences whole in zh and ja (the line keeps its time)');
-  // THE PROBE ON THAT ROAD: every road that says «not loaded» draws its line through _sayHistoryNotLoaded, which probes once it is drawn
+  // 主开发 r8097 (L1): ONE LINE, ONE PRESS — the line drawn, nothing is probed for it, and the top of an empty window says nothing
   const cv = read('src/lib/chat-view.js'), body = cv.slice(cv.indexOf('  _sayHistoryNotLoaded(code, '), cv.indexOf('  _historyLoadedNow(msg = null) {'));
-  ok(/this\._historyNotLoadedEl = this\._renderers\.appendSystem\(words\);\n(?:\s*\/\/.*\n)*\s*if \(this\._canPaginate && !this\._gapProbeFailed\) this\._initGapMinimap\(\);\n\s*\}\n/.test(body), 'the line drawn ⇒ the probe runs (a window that can paginate; a latched cause is asked again by its Retry)');
+  const noEarlier = cv.slice(cv.indexOf('  _noEarlier(atEdge) {'), cv.indexOf('  noteHistoryInFlight(on) {'));
+  ok(!/_initGapMinimap/.test(body) && /const lineOnly = !!\(this\._historyNotLoadedEl && this\._historyNotLoadedEl\.isConnected\) && !\(this\._messages && this\._messages\.length\);/.test(noEarlier) && noEarlier.indexOf('if (lineOnly) return;') > 0 && noEarlier.indexOf('if (lineOnly) return;') < noEarlier.indexOf('this._showHistoryStatus('),
+    'r8097 (L1): the «not loaded» line alone speaks — nothing is probed for it, and the top of an empty window draws no retry row and says no «No earlier messages»');
+  ok(/link\.style\.cssText = 'cursor:pointer;text-decoration:underline;white-space:nowrap;flex:none;';/.test(cv) && /try \{ this\._seatRo\?\.disconnect\(\); \} catch \{ \} this\._seatRo = null;   \/\/ 主开发 r8097 \(5\)/.test(cv),
+    'r8097 (L2) the Retry word never wraps; (5) the observer on the line ends with the view');
   const show = cv.slice(cv.indexOf('  _showHistoryStatus(text, '), cv.indexOf('  _hideHistoryStatus() {')), css = read('public/chat.css');
   const hide = cv.slice(cv.indexOf('  _hideHistoryStatus() {'), cv.indexOf('  _seatHistoryStatus() {'));
   ok(/this\._container\.classList\.toggle\('chat-history-row-on', !!retry\);/.test(show) && /this\._container\?\.classList\.remove\('chat-history-row-on'\);/.test(hide) && /\.chat-view\.chat-history-row-on \.chat-pos-indicator \{ visibility: hidden; \}/.test(css), 'r8035: while a retry row shows the position pill behind it is not drawn; it comes back when the row leaves — the scene measures it, with its red');
@@ -360,7 +372,7 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
   const HOME0 = process.env.HOME, home = path.join(ROOT, 'home11'), cwd = path.join(ROOT, 'cwd11');
   fs.mkdirSync(path.join(home, '.claude', 'projects', 'seam-far'), { recursive: true }); fs.mkdirSync(cwd, { recursive: true });
   const HSRC = read('src/hosts.js'), { HostManager } = require(path.join(REPO, 'src/hosts.js'));
-  const NOTE = "    catch (e) { noteUn(e && (e.code === SLOT_MOVED || /^remote transcript too large/.test(String(e.message || ''))) ? 'unreadable' : 'unreachable'); throw e; }\n    noteUn(null);\n";
+  const NOTE = "    catch (e) { noteUn(fetchFailCause(e)); throw e; }\n    noteUn(null);\n";
   const RELH = require(MB.write('src/hosts.js', anchored(HSRC, NOTE, '    catch (e) { throw e; }\n', 'the fetch: the release\'s (nothing noted)'))).HostManager;
   const machine = (answer) => ({ calls: 0, convIndex: { note() { } }, async _fetchRemoteByFind() { this.calls++; return answer(); } });
   const DOWN = () => { throw Object.assign(new Error('ssh: connect to host far.example port 22: Connection refused'), { code: 255 }); };
@@ -372,11 +384,11 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
   try {
     const down = machine(DOWN);
     const f1 = await fetchVia(HostManager, down, sid);
-    ok(f1.startsWith('threw: ssh: connect') && down.calls === 1 && SS.hostUnansweredOf(sid) === 'unreachable', `the plant formed: the machine did not answer the real fetch (${f1}) — the caller's catch keeps its words for the journal; the harness's store noted «${SS.hostUnansweredOf(sid)}»`);
+    ok(f1.startsWith('threw: ssh: connect') && down.calls === 1 && SS.hostUnansweredOf(sid, 'host-far') === 'unreachable', `the plant formed: the machine did not answer the real fetch (${f1}) — the caller's catch keeps its words for the journal; the harness's store noted «${SS.hostUnansweredOf(sid, 'host-far')}» for that machine`);
     const a = load(sid);
     ok(a.n === 0 && a.notLoaded === 'transcript_reader_restarting' && a.cause === 'unreachable', `the window's load answers «not loaded» with its cause «unreachable» (${JSON.stringify(a)}) — the page draws its line, asks again by itself, and probes`, a);
     const fr = await fetchVia(RELH, machine(DOWN), sidRed), r = load(sidRed);
-    ok(fr.startsWith('threw:') && SS.hostUnansweredOf(sidRed) === null && r.n === 0 && r.notLoaded === null, `RED (the release's fetch, nothing noted): nought messages and no «not loaded» — the page then says «No messages in this session's transcript yet.» (${JSON.stringify(r)})`, r);
+    ok(fr.startsWith('threw:') && SS.hostUnansweredOf(sidRed, 'host-far') === null && r.n === 0 && r.notLoaded === null, `RED (the release's fetch, nothing noted): nought messages and no «not loaded» — the page then says «No messages in this session's transcript yet.» (${JSON.stringify(r)})`, r);
     const big = await fetchVia(HostManager, machine(() => { throw new Error('remote transcript too large (80MB)'); }), sidBig);
     ok(big.startsWith('threw: remote transcript too large') && load(sidBig).cause === 'unreadable', 'a copy that could not be taken whole (past the fetch cap) is said as a history that could not be read');
     // THE GAP FAMILY: its own fetch is throttled (one a 10 s per conversation) — a Retry soon after reads the note, never «no gap»
@@ -392,7 +404,32 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
     ok(typeof h1.hostFetchError === 'string' && h2.hostFetchError === null && h2.fp === null, `RED (the release's gap info): the Retry within the throttle answers «no gap» (${JSON.stringify(h2)}) — the route's {gap: null}, read by the page as the conversation's start`, h2);
     // THE MACHINE ANSWERS: none there (its find found nothing) — the note forgotten, the waiting page told; the empty sentence is true now
     const g = await fetchVia(HostManager, machine(() => null), sid), e = load(sid);
-    ok(g === 'answered' && SS.hostUnansweredOf(sid) === null && told.includes(sid) && e.n === 0 && e.notLoaded === null, `the machine answers (none there): the note forgotten, the page waiting on it told (history-ready), and the load is nought messages, untagged — true now (${JSON.stringify(e)})`, { told, e });
+    ok(g === 'answered' && SS.hostUnansweredOf(sid, 'host-far') === null && told.includes(sid) && e.n === 0 && e.notLoaded === null, `the machine answers (none there): the note forgotten, the page waiting on it told (history-ready), and the load is nought messages, untagged — true now (${JSON.stringify(e)})`, { told, e });
+    // r8097 (1): A PERSON's RETRY IS ATTENDED — inside the throttle the page's own ask reads the note; a person's press asks the machine
+    const mP = machine(DOWN), svcP = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: viaHub(HostManager, mP) });
+    const refP = { backend: 'claude', sessionId: sidBig, cwd, host: 'host-far' };
+    await svcP.gapInfo(refP); const p1 = mP.calls; await svcP.gapInfo(refP); const p2 = mP.calls; const gp = await svcP.gapInfo(refP, { press: true }); const p3 = mP.calls;
+    const RELP = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), "await refreshRemote(r, { throttled: !press });", 'await refreshRemote(r, { throttled: true });', 'd1c14f8f1: every ask throttled'), 'press-red'));
+    const mR = machine(DOWN), svcPR = RELP.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: viaHub(HostManager, mR) });
+    await svcPR.gapInfo(refP); const q1 = mR.calls; await svcPR.gapInfo(refP, { press: true }); const q2 = mR.calls;
+    ok(p2 === p1 && p3 === p1 + 1 && typeof gp.hostFetchError === 'string' && q2 === q1, `r8097 (1): inside the throttle the page's own ask asks nothing (${p2 - p1}); a person's PRESS asks the machine (${p3 - p2}) — RED (d1c14f8f1: every ask throttled): the press asked nothing (${q2 - q1})`);
+    // r8097 (2): ONLY A TRANSPORT's FAILURE IS «THE MACHINE DID NOT ANSWER» — the hub's own write of the copy failing is the hub's
+    const sidW = '5e0000aa-0000-4000-8000-0000000000b4';
+    const DISK = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC', syscall: 'write', errno: -28 }); };
+    const fw = await fetchVia(HostManager, machine(DISK), sidW), w = load(sidW);
+    const HM2 = require(path.join(REPO, 'src/hosts.js'));
+    const RELC = require(MB.write('src/hosts.js', anchored(HSRC, "  if (e && HUB_WRITE_CODES.has(e.code) && typeof e.syscall === 'string' && HUB_FILE_CALLS.test(e.syscall)) return 'unwritten';\n", '', 'd1c14f8f1: every failure the machine\'s'), 'cause-red'));
+    const svcW = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: viaHub(HostManager, machine(DISK)) });
+    const gw = await svcW.gapInfo({ backend: 'claude', sessionId: sidW, cwd, host: 'host-far' }, { press: true });
+    ok(fw.startsWith('threw: ENOSPC') && w.cause === 'unwritten' && gw.hostFetchCause === 'unwritten' && HM2.fetchFailCause({ code: 'ECONNREFUSED', syscall: 'connect' }) === 'unreachable' && HM2.fetchFailCause(Object.assign(new Error('x'), { code: 'EACCES', syscall: 'spawn ssh' })) === 'unreachable' && RELC.fetchFailCause({ code: 'ENOSPC', syscall: 'write' }) === 'unreachable',
+      `r8097 (2): the hub's own write failing (ENOSPC on a write) is noted «${w.cause}» and the gap family says «${gw.hostFetchCause}» — a refused connection or a transport that would not start is the machine's — RED (d1c14f8f1): the full disk was «the machine did not answer»`);
+    // r8097 (3): the note's key is the machine AND the conversation; the machine's removal forgets its notes
+    const sidK = '5e0000aa-0000-4000-8000-0000000000b5';
+    SS.noteHostUnanswered(sidK, 'unreachable', 'host-a');
+    const kOther = SS.hostUnansweredOf(sidK, 'host-b'), kLoad = (() => { const sm = new SS.SessionMessages({ cwd, backend: 'claude', buffer: '', backendSessionId: sidK, claudeSessionId: sidK, host: 'host-b' }, 'history-seam'); sm.raw(); return sm.notLoaded; })();
+    SS.forgetHostUnanswered('host-a');
+    ok(kOther === null && kLoad === null && SS.hostUnansweredOf(sidK, 'host-a') === null && /try \{ for \(const hx of require\('\.\/harnesses'\)\.list\(\)\) hx\?\.store\?\.forgetUnanswered\?\.\(id\); \} catch \{ \}/.test(HSRC.slice(HSRC.indexOf('  remove(id) {'), HSRC.indexOf('  remove(id) {') + 2400)),
+      'r8097 (3): one machine\'s note says nothing of the same conversation on another machine; a removed machine\'s notes are forgotten (src/hosts.js remove asks every harness)');
   } finally { off(); process.env.HOME = HOME0; }
   // THE PAGE's WORDS, THE HUB's RE-ASK, THE HARNESS's HOOKS
   const RW = await import(pathToFileURL(path.join(REPO, 'src/lib/reader-words.js')).href);
@@ -405,7 +442,107 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
   ok(/const bsid = data\.backendSessionId \|\| data\.claudeSessionId;\n\s*if \(data\.host && hosts\) \{ try \{ await hosts\.fetchTranscript\(data\.host, data\.backend \|\| 'claude', bsid\); \} catch \{ \} \}/.test(askCase), 'a view\'s re-ask asks its machine again before it reads (its note follows the answer: never «ready» while the machine does not answer)');
   const CL = require(path.join(REPO, 'src/harnesses/claude.js'));
   const st = (CL.store || (CL.default && CL.default.store) || {});
-  ok(st.noteUnanswered === SS.noteHostUnanswered && st.hostUnanswered === SS.hostUnansweredOf, 'the claude harness hands the fetch its note and the gap family its read (the descriptor\'s two hooks)');
+  ok(st.noteUnanswered === SS.noteHostUnanswered && st.hostUnanswered === SS.hostUnansweredOf && st.forgetUnanswered === SS.forgetHostUnanswered, 'the claude harness hands the fetch its note, the gap family its read and the removal its forgetting (the descriptor\'s three hooks)');
+  const RT = read('src/routes/sessions.js'), PG = read('src/lib/chat-view-seek.js'), SR = read('src/lib/chat-search.js');
+  ok(/press: req\.query\.press === '1'/.test(RT) && /&fullturnmap=1\$\{this\._gapSidQ\(\)\}\$\{press \? '&press=1' : ''\}/.test(cv) && /&info=1\$\{this\._gapSidQ\(\)\}/.test(PG) && /&count=2000\$\{whole\}\$\{this\._gapSidQ\(\)\}/.test(PG) && /_gapSidQ\(\) \{ return this\.sessionId \? `&sid=\$\{encodeURIComponent\(this\.sessionId\)\}` : ''; \}/.test(cv) && /this\._initGapMinimap\(\{ press: true \}\)/.test(cv) && /\$\{auto \? '' : '&press=1'\}/.test(PG) && /&stream=1&press=1/.test(SR) && /hostFetchCause === 'unwritten' \? 'copy-unwritten'/.test(RT),
+    'r8097 (A)(1)(2): the page\'s id rides the probe, the «info» ask and every older page (the stamp from the first ask); its presses say so (the probe\'s Retry, an older page\'s Retry, a search); the route takes the press and says the noted cause by its code');
+}
+
+console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader with no stamp meets its resident at the same line');
+{
+  // THE SHAPES, written at run time: (A) uniform runs (the §3 file); (B) runs of 2..7 lines, sub-agent records INSIDE runs (the
+  // history parse drops them), a blank and an unparseable line, system lines between turns; (C) an OPEN ASK at the tail's top
+  const lines = (fp) => fs.readFileSync(fp, 'utf8').split('\n');
+  const readable = (fp) => lines(fp).map((l) => l.trim()).filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((r) => !(r.parent_tool_use_id || r.isSidechain));
+  const writeRaw = (rows) => { const fp = path.join(ROOT, `t${++fN}.jsonl`); fs.writeFileSync(fp, rows.join('\n') + '\n'); return fp; };
+  /** pad with short system lines until the small tail begins INSIDE a run (its first record continues the line above's run) */
+  /** pad with short system lines until the small tail's leading records of one message are CUT by the rule (k > 0) */
+  const insideRun = (fp) => { for (let k = 0; k < 800; k++) { const e = SMALL.readJsonlTail(fp, null, { dropSubagent: true }).entry;
+      if (e.spanStart > 0 && SEAM.leadCut(e.messages).k > 0) return fp;
+      append(fp, [{ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'x'.repeat(37) }]); } return null; };
+  const shapeB = () => { const rows = []; for (let i = 0; i < 70; i++) { const n = 2 + (i % 6), mid = `msg_b${i}`, tus = [];
+      rows.push(JSON.stringify(userRec(i)));
+      for (let k = 0; k < n; k++) { const kind = k === n - 1 ? 'text' : k % 2 ? 'tool_use' : 'thinking'; const block = kind === 'thinking' ? { type: 'thinking', thinking: `b ${mid}/${k} ${PAD(200)}` } : kind === 'tool_use' ? { type: 'tool_use', id: `toolu_${mid}_${k}`, name: 'Bash', input: { command: `ls ${k}` } } : { type: 'text', text: `answer ${mid} ${PAD(150)}` };
+        if (kind === 'tool_use') tus.push(block.id);
+        rows.push(JSON.stringify({ type: 'assistant', uuid: uid(), timestamp: ts(), message: { id: mid, role: 'assistant', model: 'claude-x', content: [block] } }));
+        if (i % 5 === 0 && k === 0) rows.push(JSON.stringify({ type: 'assistant', isSidechain: true, uuid: uid(), timestamp: ts(), message: { id: `side_${i}`, role: 'assistant', content: [{ type: 'text', text: 'sub' }] } }));
+        if (i % 7 === 0 && k === 0) rows.push('', '{not json');
+      }
+      for (const tu of tus) rows.push(JSON.stringify(resultRec(tu)));
+      if (i % 3 === 0) rows.push(JSON.stringify({ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: `between ${i}` }));
+    } return insideRun(writeRaw(rows)); };
+  const shapeC = (answered) => { const rows = conversation(60, 4, answered ? 'ca' : 'co').map((r) => JSON.stringify(r));   // past the head + tail bound
+    for (let k = 0; k < 4; k++) rows.push(JSON.stringify({ type: 'assistant', uuid: uid(), timestamp: ts(), message: { id: answered ? 'msg_asked' : 'msg_ask', role: 'assistant', model: 'claude-x', content: [k < 3 ? { type: 'thinking', thinking: `weighing ${k} ${PAD(300)}` } : { type: 'tool_use', id: answered ? 'toolu_asked' : 'toolu_ask', name: 'AskUserQuestion', input: { question: 'which one?' } }] } }));
+    if (answered) rows.push(JSON.stringify(resultRec('toolu_asked')));
+    const fp = writeRaw(rows);
+    for (let k = 0; k < 1500; k++) { const e = SMALL.readJsonlTail(fp, null, { dropSubagent: true }).entry; const m0 = e.messages[0];
+      if (e.spanStart > 0 && SEAM.runKeyOf(m0) === (answered ? 'm:msg_asked' : 'm:msg_ask') && !(m0.message.content[0].type === 'tool_use')) return fp;   // the tail begins inside the ask's run, the call still ahead
+      append(fp, [{ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'x'.repeat(37) }]); }
+    return null; };
+  // what a card DRAWS: its role and its blocks' own words (never a pairing state, which is E4's)
+  const drawn = (m) => JSON.stringify({ role: m.role, content: (m.content || []).map((b) => ({ type: b && b.type, text: b && b.text, name: b && b.name, input: b && b.input })) });
+  const NOSNAP = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), "  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file\n", '', 'd1c14f8f1: no snap'), 'no-file-snap'));
+  const shapes = [['A uniform runs', midRunFile(90)], ['B mixed runs, sub-agent and broken lines', shapeB()], ['C an open ask at the tail\'s top', shapeC(false)]];
+  for (const [name, fp] of shapes) {
+    if (!fp) { ok(false, `PLANT ${name}: the tail could not be made to begin inside a run`); continue; }
+    const id = `seam-12-${name[0]}`, R = residentOf(fp, id);
+    const whole = convert('S', readable(fp)), wholeIds = idsOf(whole), wholeDrawn = whole.map(drawn);
+    const gS = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte }), gU = SMALL.jsonlGapInfo(fp), gN = NOSNAP.jsonlGapInfo(fp);
+    const walk = async (g) => { const slabs = await slabsDown(svc, fp, g.tailStartLine, 50, g.runCut || R.stamp.runCut ? { cutKey: g.runCut || R.stamp.runCut } : {}); const cards = [...slabs.flatMap((x) => x.messages), ...convert('S', R.records)]; return { cards, ids: idsOf(cards), drawn: cards.map(drawn), first: slabs.length ? slabs[0].fromLine : 0 }; };
+    const S = await walk(gS), U = await walk(gU), N = await walk(gN);
+    const exitIds = !!R.stamp.runCut;   // the held exit mints its run's slab cards apart (@L) — by what they draw it is the whole
+    ok(gU.tailStartLine === gS.tailStartLine && gU.ceiling === 'current' && (gU.runCut || null) === (R.stamp.runCut || null), `§12 ${name}: with NO stamp the ceiling is the resident's own first line (${gU.tailStartLine} = the stamp's ${gS.tailStartLine}; ${R.stamp.skipped} records handed on${R.stamp.held ? ', the ask HELD' : ''})`, JSON.stringify({ gU, stamp: R.stamp }));
+    ok((exitIds || JSON.stringify(S.ids) === JSON.stringify(wholeIds)) && JSON.stringify(S.drawn) === JSON.stringify(wholeDrawn) && (exitIds || JSON.stringify(U.ids) === JSON.stringify(wholeIds)) && JSON.stringify(U.drawn) === JSON.stringify(wholeDrawn) && S.first === 0 && U.first === 0,
+      `§12 ${name}: resident + slabs to line 0 = the whole conversion (${wholeIds.length} cards) — with the stamp AND with none, ${exitIds ? 'by what each card draws (the held run\'s slab cards minted apart)' : 'by id and by what each card draws'}`, JSON.stringify({ S: S.drawn.length, U: U.drawn.length, whole: wholeDrawn.length }));
+    if (R.stamp.skipped) ok(gN.tailStartLine < gU.tailStartLine && N.drawn.length === wholeDrawn.length - R.stamp.skipped, `§12 ${name}: RED (d1c14f8f1's unstamped ceiling, line ${gN.tailStartLine}): the ${R.stamp.skipped} records the resident handed on are in NO slab — ${N.drawn.length} of ${wholeDrawn.length} cards`);
+  }
+  // HOLD (d), FOR REAL: an OPEN ask at the tail's top is never moved out of the resident; the same run ANSWERED is cut as any run
+  const Cfp = shapes[2][1], CA = shapeC(true);
+  if (Cfp && CA) {
+    const RC = residentOf(Cfp, 'seam-12-held'), RA = residentOf(CA, 'seam-12-asked');
+    const askIn = RC.records.some((r) => SEAM.toolUseIdsOf(r).includes('toolu_ask'));
+    const rel = SEAM.leadingRun(RC.entry.messages), relMoves = RC.entry.messages.slice(0, rel.whole ? 0 : rel.n).some((r) => SEAM.toolUseIdsOf(r).includes('toolu_ask'));
+    ok(RC.stamp.skipped === 0 && RC.stamp.held === true && RC.stamp.runCut === 'm:msg_ask' && askIn && RA.stamp.skipped > 0 && !RA.stamp.held,
+      `§12 hold (d): an OPEN ask at the tail's top stays in the resident (nothing cut, its run named «${RC.stamp.runCut}» for the slab below); the same run ANSWERED is cut (${RA.stamp.skipped} records handed on)`, JSON.stringify({ held: RC.stamp, asked: RA.stamp }));
+    ok(relMoves, 'RED (the rule at d1c14f8f1: the leading run alone): the open ask would have been handed to the slab — out of the window a person answers it in');
+  }
+}
+
+console.log('§13 the route\'s decision on every arm; a history window\'s own stamp; the rebuild\'s stamp line');
+{
+  const st = { ino: 7, byte: 500, runCut: null };
+  const live = { claudeSessionId: 'conv-1', _residentStart: st }, other = { claudeSessionId: 'conv-2', _residentStart: st };
+  const A = (o) => SEAM.seamOfAsk(o);
+  const own = A({ sid: 'hub-1', conv: 'conv-1', active: live }), foreign = A({ sid: 'hub-2', conv: 'conv-1', active: other }), unknown = A({ sid: 'nobody', conv: 'conv-1' });
+  const hostOwn = A({ sid: 'hub-1', host: 'box', conv: 'conv-1', active: live }), view = A({ sid: 'view-conv-1', conv: 'conv-1', view: { conv: 'conv-1', stamp: st } }), viewOther = A({ sid: 'view-conv-2', conv: 'conv-1', view: { conv: 'conv-2', stamp: st } });
+  ok(own.prefix === 'hub-1' && own.stamp === st && foreign.prefix === 'gap' && !foreign.stamp && unknown.prefix === 'gap' && !unknown.stamp && hostOwn.prefix === 'gap' && !hostOwn.stamp && view.prefix === 'gap' && view.stamp === st && viewOther.prefix === 'gap' && !viewOther.stamp,
+    'the route\'s decision: its own live session → its ids and its stamp; another conversation\'s session or none → the release\'s ids, no stamp; a HOST ask → no stamp (its file is the machine\'s); a history window of THIS conversation → the release\'s ids with ITS stamp; of another → none');
+  const SEAMR = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), "  if (sid && view && view.conv === conv) return { prefix: 'gap', stamp: stampOf(view.stamp), by: 'view' };\n", '', 'd1c14f8f1: no window stamp'), 'no-view-stamp'));
+  ok(!SEAMR.seamOfAsk({ sid: 'view-conv-1', conv: 'conv-1', view: { conv: 'conv-1', stamp: st } }).stamp, 'RED (d1c14f8f1): a history window had no stamp — after the conversation grew its older reads offered what its resident holds');
+  SS.noteViewStamp('view-conv-1', 'conv-1', st);
+  const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js');
+  ok(SS.viewStampOf('view-conv-1').stamp === st && /require\('\.\.\/history-seam'\)\.seamOfAsk\(\{ sid, host: req\.query\.host \|\| '', conv: resolvedSessionId, active, view \}\)/.test(RT) && /const view = sid && !active \? require\('\.\.\/session-store'\)\.viewStampOf\(sid\) : null;/.test(RT)
+    && /if \(!data\.host\) \{ try \{ require\('\.\/session-store'\)\.noteViewStamp\(data\.sessionId, backendSessionId, sm\._residentStart \|\| null\); \} catch \{ \} \}/.test(WS),
+    'the route asks THIS decision with the session, the host and the history window\'s stamp the hub kept at that window\'s attach');
+  // THE REBUILD's ONE LINE: a real rebuild carries the resident's stamp to the session (deleted → every session falls back to «current»)
+  const NZ = read('src/normalizers.js'), LINE = "  session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild\n";
+  const R = residentOf(midRunFile(60), 'seam-13-rb');
+  const rebuild = (mod) => { const session = { backend: 'claude', claudeSessionId: 'seam-13-rb', cwd: '/tmp', buffer: '' }; let p; try { p = mod.rebuildHistory(session, 'hub-rb', R.records); } catch { p = null; } if (p && typeof p.catch === 'function') p.catch(() => { }); return session._residentStart || null; };
+  const got = rebuild(require(path.join(REPO, 'src/normalizers.js'))), gone = rebuild(require(MB.write('src/normalizers.js', anchored(NZ, LINE, '', 'the stamp line deleted'), 'no-stamp-line')));
+  ok(!!got && got.byte === R.stamp.byte && got.skipped === R.stamp.skipped && gone === null, `the rebuild carries the resident's stamp to the session (byte ${got && got.byte}) — RED (its one line deleted): ${gone === null ? 'no stamp: every older read falls back to the current ceiling' : 'a stamp'}`);
+}
+
+console.log('§14 the page\'s drop of a card it holds — in the conversation\'s own id form only');
+{
+  const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
+  const held = new Set(['hub-1:m:X', 'hub-1:u:1']);
+  const a = HC.slabCardsToDraw([{ id: 'hub-1:m:X' }, { id: 'hub-1:m:Y' }, { id: 'gap:m:Z' }], held), b = HC.slabCardsToDraw([{ id: 'gap:m:Z' }, { id: 'hub-1:m:Y' }], held);
+  const relDrop = (msgs, h) => msgs.filter((m) => !(m.id && h.has(m.id)));   // d1c14f8f1's loop: every held id dropped
+  const h2 = new Set(['gap:m:Z']);
+  ok(a.map((m) => m.id).join() === 'hub-1:m:Y,gap:m:Z' && b.map((m) => m.id).join() === 'gap:m:Z' && relDrop([{ id: 'gap:m:Z' }], h2).length === 0,
+    'a slab card in this conversation\'s own form that the page holds is not drawn again (hub-1:m:X; a second slab\'s hub-1:m:Y) — a `gap:` card is drawn every time (a paired machine\'s slabs, or a reader with no stamp, may mint one id for two parts of a message) — RED (d1c14f8f1: every held id dropped): the second gap:m:Z, a REAL card, was dropped');
+  const PG = read('src/lib/chat-view-seek.js');
+  ok(/for \(const msg of slabCardsToDraw\(msgs, held\)\) \{/.test(PG) && !/if \(msg && msg\.id && held\.has\(msg\.id\)\) continue;/.test(PG), 'the page draws an older slab through that rule (src/lib/chat-view-seek.js)');
 }
 
 report();

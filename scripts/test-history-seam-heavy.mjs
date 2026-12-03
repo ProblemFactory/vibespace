@@ -1,11 +1,16 @@
 #!/usr/bin/env node
-// E1 «THE SEAM TELLS THE TRUTH» — THE HEAVY TWIN (主开发 r7068 / r7081): the REAL 32 MiB tail bound, the REAL route
+// E1 «THE SEAM TELLS THE TRUTH» — THE HEAVY TWIN (主开发 r7068 / r7081 / r8097): the REAL 32 MiB tail bound, the REAL route
 // (/api/session-history-gap, src/routes/sessions.js) over a ~40 MiB MADE-UP claude transcript written at run time under a scratch
-// HOME: loaded (the session store's own parse stamps the resident start), grown by ~2 MiB while open, then paged older by the route
-// down to line 0 as the page asks (endLine = the cursor, the answer's fromLine moves it), with the page's `sid`.
-//   ① every older card once, none the hub holds, and the resident + the slabs = the whole conversion by id and in order
-//   ② RED: the same walk with no `sid` (the release's ceiling at the CURRENT size) offers lines the hub holds
-//   ③ r7081 (d): a `sid` of ANOTHER conversation, or of none, is never an error — the release's `gap:` ids, never that session's
+// HOME, its tail made to begin INSIDE a message (the resident hands that message's leading records to the slab below).
+//   ① 主开发 r8097: PARITY TO LINE NOUGHT ON EVERY ROAD, each with NO growth and with growth (~2 MiB appended after the loads):
+//      a LIVE window by the page's own asks (the probe first, with its id — src/lib/chat-view.js _gapSidQ), a HISTORY window
+//      (its own stamp, kept at its attach), a HOST ask, THE DEVICE's ROAD (a paired machine's agent answering the hub's transcript
+//      ops by its own dispatch), an OLDER page's ask with no id: resident + slabs = the whole conversion, by id and by what each card
+//      draws. With growth a reader that carries NO stamp (host, device, older page) loses nothing; it repeats only the lines between
+//      its resident's start and the current ceiling (the release's overlap: it cannot name its start). RED: d1c14f8f1's first
+//      ceiling (the line after size − TAIL, no run rule) — the records the resident handed on are in no slab
+//   ② r7081 (d): a `sid` of ANOTHER conversation, or of none, is never an error — the release's `gap:` ids, never that session's
+//   ③ an unreadable transcript (a planted mode 000; NOT FORMED said on a runner that reads every mode) is a cause, never «no gap»
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,65 +46,128 @@ const turn = (i) => {
 const write = (from, to, flag) => { const fd = fs.openSync(FP, flag); try { for (let i = from; i < to; i++) fs.writeSync(fd, turn(i).map((r) => JSON.stringify(r)).join('\n') + '\n'); } finally { fs.closeSync(fd); } };
 let n = 0; write(0, 1, 'w'); n = 1;
 while (fs.statSync(FP).size < 40 * 1048576) { write(n, n + 200, 'a'); n += 200; }
+// THE TAIL BEGINS INSIDE A MESSAGE: short system lines appended until the tail's first line (after size − TAIL's first '\n') is an
+// assistant record — its message's leading records then go to the slab below (src/history-seam.js leadCut)
+const TAILB = 32 * 1048576;
+const firstTailRec = () => { const size = fs.statSync(FP).size, fd = fs.openSync(FP, 'r'); try { const buf = Buffer.alloc(65536); const nr = fs.readSync(fd, buf, 0, buf.length, size - TAILB); const t = buf.toString('utf8', 0, nr); const nl = t.indexOf('\n'); return JSON.parse(t.slice(nl + 1, t.indexOf('\n', nl + 1))); } finally { fs.closeSync(fd); } };
+for (let k = 0; k < 400 && firstTailRec().type !== 'assistant'; k++) fs.appendFileSync(FP, JSON.stringify({ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'pad' }) + '\n');
 const SS = require(path.join(REPO, 'src/session-store.js'));
 const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
-const session = { backend: 'claude', claudeSessionId: SID, cwd: CWD };
+const { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
+const { rebuildHistory } = require(path.join(REPO, 'src/normalizers.js'));
+const { mutantCopies } = await import('./mutant-copy.mjs');
+const M = mutantCopies('history-seam-heavy', REPO);
+const readable = () => fs.readFileSync(FP, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((r) => !(r.parent_tool_use_id || r.isSidechain));
+const cardsOf = (prefix, recs) => { const mm = new MessageManager(prefix); mm.convertHistory(recs); return mm.tail(mm.total); };
+const keyOf = (id) => { const t = String(id); return t.slice(t.indexOf(':') + 1); };   // the id without the minting reader's prefix
+const drawn = (m) => JSON.stringify({ role: m.role, content: (m.content || []).map((b) => ({ type: b && b.type, text: b && b.text, name: b && b.name, input: b && b.input })) });
+// THE LOADS (before any growth): the live window's (its rebuild carries the stamp), a history window's (its stamp kept as the hub's
+// view attach keeps it), a host conversation's (the hub's copy), the device's own (the agent's transcript service)
+const session = { backend: 'claude', claudeSessionId: SID, cwd: CWD, buffer: '' };
 const other = { backend: 'claude', claudeSessionId: 'ffffffff-1111-4222-8333-444444444444', cwd: CWD, _residentStart: { ino: 1, byte: 0 } };
-const sm = new SS.SessionMessages(session, 'hub-1', {});
-const resident = sm.raw();
-session._residentStart = SS.residentStartOf(resident);   // what rebuildHistory carries (src/normalizers.js)
-ok(!!session._residentStart && session._residentStart.byte > 0, `the load stamped its resident start (byte ${session._residentStart && session._residentStart.byte} of ${fs.statSync(FP).size}; ${resident.length} resident records)`);
-write(n, n + 20, 'a'); n += 20;   // the conversation grew while open (~2 MiB)
+const liveRecs = new SS.SessionMessages(session, 'hub-1', {}).raw();
+{ let p = null; try { p = rebuildHistory(session, 'hub-1', liveRecs); } catch (e) { console.log(`  (the live rebuild threw: ${e && e.message})`); } if (p && typeof p.catch === 'function') await p.catch(() => { }); }   // the stamp rides the REAL rebuild (src/normalizers.js)
+const VIEW = `view-${SID}`, smV = new SS.SessionMessages({ backend: 'claude', backendSessionId: SID, claudeSessionId: SID, cwd: CWD, buffer: '' }, undefined, {}), viewRecs = smV.raw();
+SS.noteViewStamp(VIEW, SID, smV._residentStart || null);
+const hostRecs = new SS.SessionMessages({ backend: 'claude', backendSessionId: SID, claudeSessionId: SID, cwd: CWD, host: 'box', buffer: '' }, undefined, {}).raw();
+const devSvc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+const devCards = await (async () => { const v = await devSvc.view({ backend: 'claude', sessionId: SID, cwd: CWD }); return v.mm.tail(v.mm.total); })();
+const stamp = session._residentStart;
+ok(!!stamp && stamp.byte > 0 && stamp.skipped > 0 && !!smV._residentStart && smV._residentStart.byte === stamp.byte, `the loads stamped their resident start inside a message (byte ${stamp && stamp.byte} of ${fs.statSync(FP).size}; ${stamp && stamp.skipped} records handed to the slab below; the live rebuild's stamp = the history window's)`, JSON.stringify(stamp));
+const WHOLE0 = readable();   // the conversion every road must make whole (the file as loaded)
+const wholeKeys = cardsOf('W', WHOLE0).map((m) => keyOf(m.id)), wholeDrawn = cardsOf('W', WHOLE0).map(drawn);
+const RES = { live: cardsOf('hub-1', liveRecs), view: cardsOf(VIEW, viewRecs), host: cardsOf('host', hostRecs), device: devCards, older: cardsOf('hub-1', liveRecs) };
 
 const activeSessions = new Map([['hub-1', session], ['hub-other', other]]);
 const routes = require(path.join(REPO, 'src/routes/sessions.js'));
 routes.setup({ activeSessions, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
+// THE DEVICE's ROAD: a second route whose hub reaches a paired machine — the agent answers the hub's transcript ops by its OWN dispatch
+// (src/agentd/agentd.js `transcript-op`: gapInfo, gapSlab — the run-snapped slab when the hub asks `snap` — fullTurnmap), over its own
+// transcript service
+const AGENT = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
+const agentOp = async (method, dref, params = {}) => {
+  const ref = { backend: dref.backend, sessionId: dref.sessionId, cwd: dref.cwd };
+  if (method === 'gapInfo') { const g = await devSvc.gapInfo(ref); return { gap: g.gap, hasFile: !!g.fp }; }
+  if (method === 'gapSlab') { const g = await devSvc.gapInfo(ref); if (!g.fp) return { messages: [] };
+    if (params.snap) { const sl = await devSvc.gapSlabAt(ref, g.fp, Number(params.fromLine) || 0, Number(params.toLine) || 0, { prefix: 'gap', snapEnd: !!params.snapEnd, totalLines: Number(params.totalLines) || Infinity, cutKey: typeof params.cutKey === 'string' ? params.cutKey : null }); return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut }; }
+    return { messages: await devSvc.gapSlab(ref, g.fp, Number(params.fromLine) || 0, Number(params.toLine) || 0) }; }
+  if (method === 'fullTurnmap') { const g = await devSvc.gapInfo(ref); return { turns: g.fp ? await devSvc.fullTurnmap(ref, g.fp) : [], ...(g.gap || {}) }; }
+  throw new Error(`the agent answers no op ${method} here`);
+};
+ok(AGENT.includes("else if (msg.params?.snap) { const sl = await svc.gapSlabAt(ref, g.fp, Number(msg.params?.fromLine) || 0, Number(msg.params?.toLine) || 0, { prefix: 'gap', snapEnd: !!msg.params?.snapEnd, totalLines: Number(msg.params?.totalLines) || Infinity, cutKey: typeof msg.params?.cutKey === 'string' ? msg.params.cutKey : null }); result = { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut }; }"),
+  'the device road\'s agent here answers as src/agentd/agentd.js answers a hub that asks the run-snapped slab (its arm, word for word)');
+const devHosts = { deviceBounded: async () => ({ transcriptOp: agentOp, connect: async () => ({ info: { capabilities: ['transcript-op'] } }) }) };
+const routesD = require(M.write('src/routes/sessions.js', fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), 'device-road'));
+routesD.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-d'), PERMISSION_MODES: [], hosts: devHosts, serverSetting: () => undefined });
 const express = require('express');
 const app = express(); app.use(routes.router);
 const server = http.createServer(app); await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}/api/session-history-gap?backend=claude&claudeSessionId=${SID}&cwd=${encodeURIComponent(CWD)}`;
-const get = async (q) => { const r = await fetch(base + q); return { status: r.status, json: await r.json().catch(() => null) }; };
-const walk = async (sidQ) => {
-  const info = await get(`&info=1${sidQ}`);
-  let cursor = info.json && info.json.gap ? info.json.gap.tailStartLine : 0;
+const appD = express(); appD.use(routesD.router);
+const serverD = http.createServer(appD); await new Promise((r) => serverD.listen(0, '127.0.0.1', r));
+const baseOf = (srv) => `http://127.0.0.1:${srv.address().port}/api/session-history-gap?backend=claude&backendSessionId=${SID}&cwd=${encodeURIComponent(CWD)}`;
+const base = baseOf(server), baseD = baseOf(serverD);
+const get = async (q, b = base) => { const r = await fetch(b + q); return { status: r.status, json: await r.json().catch(() => null) }; };
+/** THE PAGE's WALK: its probe first (fullturnmap, with the road's own query — the id rides it), the cursor at the answer's ceiling,
+ *  then endLine = the cursor until line 0 (the answer's fromLine moves it). `first` overrides the first ceiling (the RED). */
+const walk = async (q, b = base, first = null) => {
+  const probe = await get(`&fullturnmap=1${q}`, b);
+  const ceil = probe.json && Number.isFinite(probe.json.tailStartLine) ? probe.json : null;
+  let cursor = first != null ? first : ceil ? ceil.tailStartLine : 0;
   const slabs = []; let guard = 0;
   while (cursor > 0 && guard++ < 2000) {
-    const r = await get(`&endLine=${cursor}&count=2000${sidQ}`);
-    if (r.status !== 200 || !r.json) return { slabs, error: r.status };
+    const r = await get(`&endLine=${cursor}&count=2000${q}`, b);
+    if (r.status !== 200 || !r.json) return { slabs, ceil, error: r.status };
     slabs.unshift(r.json);
     if (!(r.json.fromLine < cursor)) break;
     cursor = r.json.fromLine;
   }
-  return { slabs, ceil: info.json && info.json.gap, error: null };
+  return { slabs, ceil, error: null };
 };
-const residentIds = (() => { const mm = new MessageManager('hub-1'); mm.convertHistory(resident); return mm.tail(mm.total).map((m) => m.id); })();
-const residentLines = new Set(); { const b = fs.readFileSync(FP); let line = 0; for (let i = 0; i < b.length; i++) { if (i === 0 || b[i - 1] === 10) { if (i >= session._residentStart.byte) residentLines.add(line); line++; } } }
-const W = await walk('&sid=hub-1');
-const ids = [...W.slabs.flatMap((s) => s.messages.map((m) => m.id))];
-const stampLine = Math.min(...residentLines);
-const wholeIds = (() => { const recs = fs.readFileSync(FP, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); const mm = new MessageManager('hub-1'); mm.convertHistory(recs.slice(0, stampLine)); return mm.tail(mm.total).map((m) => m.id); })();
-const overlap = W.slabs.reduce((a, s) => a + (s.toLine > (W.ceil ? W.ceil.tailStartLine : 0) ? 1 : 0), 0);
-ok(!W.error && W.ceil && W.ceil.ceiling === 'stamp' && W.slabs.length > 0 && W.slabs[0].fromLine === 0 && ids.length === new Set(ids).size && overlap === 0,
-  `① with the page's sid the walk ends at the stamp (line ${W.ceil && W.ceil.tailStartLine}, ${W.ceil && W.ceil.ceiling}) and reaches line 0 in ${W.slabs.length} slabs: ${ids.length} cards, none twice, none past the stamp`, JSON.stringify({ error: W.error }));
-ok(JSON.stringify(ids) === JSON.stringify(wholeIds) && !ids.some((x) => residentIds.includes(x)), `① the slabs = the whole conversion of every line below the stamp, by id and in order (${ids.length} = ${wholeIds.length}); none is a card the hub holds`);
-const Rl = await walk('');
-const heldLines = Rl.ceil ? Rl.ceil.tailStartLine - (W.ceil ? W.ceil.tailStartLine : 0) : 0;
-ok(!!Rl.ceil && Rl.ceil.ceiling === 'current' && heldLines > 0, `② RED (no sid: the release's ceiling at the CURRENT size, line ${Rl.ceil && Rl.ceil.tailStartLine}): ${heldLines} lines the hub holds are offered again`);
-const foreign = await get(`&endLine=${W.ceil ? W.ceil.tailStartLine : 1}&count=50&sid=hub-other`), none = await get(`&endLine=${W.ceil ? W.ceil.tailStartLine : 1}&count=50&sid=nobody`);
+const ROADS = [['a live window (its id on every ask, the probe first)', 'live', '&sid=hub-1', base, true], ['a history window (its own stamp)', 'view', `&sid=${VIEW}`, base, true], ['a host ask', 'host', '&host=box', base, false], ['the device\'s road', 'device', '&host=box', baseD, false], ['an older page (no id)', 'older', '', base, false]];
+const judge = async (grown) => {
+  for (const [name, key, q, b, stamped] of ROADS) {
+    const W = await walk(q, b);
+    const cards = [...W.slabs.flatMap((sl) => sl.messages || []), ...RES[key]];
+    const keys = cards.map((m) => keyOf(m.id)), dr = cards.map(drawn);
+    if (!grown || stamped) {
+      ok(!W.error && W.slabs.length > 0 && W.slabs[0].fromLine === 0 && JSON.stringify(keys) === JSON.stringify(wholeKeys) && JSON.stringify(dr) === JSON.stringify(wholeDrawn),
+        `① ${grown ? 'GROWN' : 'no growth'} — ${name}: resident + ${W.slabs.length} slabs to line 0 = the whole conversion (${wholeKeys.length} cards) by id and by what each card draws (ceiling line ${W.ceil && W.ceil.tailStartLine}, ${W.ceil && W.ceil.ceiling})`, JSON.stringify({ error: W.error, cards: keys.length, whole: wholeKeys.length }));
+    } else {
+      const seen = new Map(); for (const k of keys) seen.set(k, (seen.get(k) || 0) + 1);
+      const lost = wholeKeys.filter((k) => !seen.has(k)), twice = [...seen].filter(([, n]) => n > 1).map(([k]) => k);
+      const resKeys = new Set(RES[key].map((m) => keyOf(m.id))), slabKeys = W.slabs.flatMap((sl) => (sl.messages || []).map((m) => keyOf(m.id)));
+      ok(!W.error && W.slabs.length > 0 && W.slabs[0].fromLine === 0 && lost.length === 0 && twice.every((k) => resKeys.has(k) && slabKeys.includes(k)) && W.ceil && W.ceil.ceiling === 'current',
+        `① GROWN — ${name} (no stamp): to line 0 NOTHING is lost (${wholeKeys.length} cards all drawn); it repeats only ${twice.length} cards of its own resident, the lines between its resident's start and the current ceiling (line ${W.ceil && W.ceil.tailStartLine}) — the release's overlap: it cannot name its start`, JSON.stringify({ lost: lost.slice(0, 5), twice: twice.length, error: W.error }));
+    }
+  }
+};
+await judge(false);
+// RED: d1c14f8f1's FIRST CEILING — the line after size − TAIL with no run rule (what an unstamped first ask answered then)
+{
+  const size = fs.statSync(FP).size, buf = fs.readFileSync(FP); let line = 0, firstAfter = null;
+  for (let i = 0; i < buf.length; i++) if (i === 0 || buf[i - 1] === 10) { if (i > size - TAILB && firstAfter == null) { firstAfter = line; break; } line++; }
+  const R = await walk(`&sid=${VIEW}`, base, firstAfter);
+  const cards = [...R.slabs.flatMap((sl) => sl.messages || []), ...RES.view];
+  ok(cards.length === wholeKeys.length - stamp.skipped, `① RED (d1c14f8f1's first ceiling, line ${firstAfter}: the line after size − TAIL, no run rule): ${wholeKeys.length - cards.length} of the ${stamp.skipped} records the resident handed on are in NO slab — ${cards.length} of ${wholeKeys.length} cards`);
+}
+write(n, n + 20, 'a'); n += 20;   // the conversation GREW after the loads (~2 MiB)
+await judge(true);
+const foreign = await get(`&endLine=50&count=50&sid=hub-other`), none = await get(`&endLine=50&count=50&sid=nobody`);
 ok(foreign.status === 200 && none.status === 200 && [foreign, none].every((x) => (x.json.messages || []).every((m) => String(m.id).startsWith('gap:'))) && !(foreign.json.messages || []).some((m) => String(m.id).startsWith('hub-other:')),
-  '③ a sid of ANOTHER conversation, or of none, is never an error: the release\'s `gap:` ids — never that session\'s');
-// ④ E1: AN UNREADABLE TRANSCRIPT IS A CAUSE, never «no gap» (the page would read it as the conversation's start): a ~40 MiB copy
+  '② a sid of ANOTHER conversation, or of none, is never an error: the release\'s `gap:` ids — never that session\'s');
+// ③ E1: AN UNREADABLE TRANSCRIPT IS A CAUSE, never «no gap» (the page would read it as the conversation's start): a ~40 MiB copy
 // under another id, never indexed, made unreadable (a PLANT: its mode 000) — the probe's ask answers 503 `transcript-unreadable`
 {
   const SID2 = 'e2e2e2e2-1111-4222-8333-444444444444', FP2 = path.join(PROJ, SID2 + '.jsonl');
   fs.copyFileSync(FP, FP2); fs.chmodSync(FP2, 0o000);
+  let formed = false; try { fs.closeSync(fs.openSync(FP2, 'r')); } catch (e) { formed = e.code === 'EACCES'; }   // 主开发 r8097 (4): a plant that cannot form is SAID
+  if (!formed) console.log('  ⊘ SKIP ③ the unreadable transcript: NOT FORMED — this runner reads every mode; ③ is not judged');
+  if (formed) {
   const base2 = base.replace(SID, SID2);
   const ask = async (b) => { const r = await fetch(b + '&fullturnmap=1'); return { status: r.status, json: await r.json().catch(() => null) }; };
   const quiet = console.warn; console.warn = () => { };
   const u = await ask(base2);
   // RED: the release's road — the same ask through a copy of the route over a copy of the service without the cause
-  const { mutantCopies } = await import('./mutant-copy.mjs');
-  const M = mutantCopies('history-seam-heavy', REPO);
   const TS = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
   const tsCopy = M.write('src/transcript-service.js', anchored(TS, " else unreadable = readRefusal(e); }", ' }', 'the release\'s read with no cause'), 'no-unreadable');
   const RS = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
@@ -111,8 +179,10 @@ ok(foreign.status === 200 && none.status === 200 && [foreign, none].every((x) =>
   const ur = await ask(base2.replace(/127\.0\.0\.1:\d+/, `127.0.0.1:${serverR.address().port}`));
   console.warn = quiet;
   fs.chmodSync(FP2, 0o600); serverR.close();
-  ok(u.status === 503 && u.json && u.json.code === 'transcript-unreadable' && !JSON.stringify(u.json).includes(PROJ), `④ an unreadable transcript (a planted mode 000): the probe's ask answers 503 \`${u.json && u.json.code}\` — a cause, none of its path`, JSON.stringify(u.json));
-  ok(ur.status === 200 && ur.json && ur.json.gap === null, `④ RED (the release's road): the same ask answers ${ur.status} {gap: null} — «no earlier messages» read as the conversation's start`, JSON.stringify(ur.json));
+  ok(u.status === 503 && u.json && u.json.code === 'transcript-unreadable' && !JSON.stringify(u.json).includes(PROJ), `③ an unreadable transcript (a planted mode 000): the probe's ask answers 503 \`${u.json && u.json.code}\` — a cause, none of its path`, JSON.stringify(u.json));
+  ok(ur.status === 200 && ur.json && ur.json.gap === null, `③ RED (the release's road): the same ask answers ${ur.status} {gap: null} — «no earlier messages» read as the conversation's start`, JSON.stringify(ur.json));
+  }
+  fs.chmodSync(FP2, 0o600);
 }
-server.close();
+server.close(); serverD.close();
 report();

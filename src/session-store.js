@@ -759,14 +759,23 @@ function noteReadable(id) { if (!_awaitingRead.delete(id)) return; for (const fn
 // claude.js, the store's noteUnanswered): the machine holding its transcript did not answer, or its copy could not be taken whole, and nothing is kept
 // here. The load then answers «not loaded» with that cause (`unreachable` / `unreadable`), never nought messages. Any answer of the
 // machine (a copy, the one kept, none there) forgets it, and a page waiting on it is told (history-ready).
-const _hostUnanswered = new Map();   // claudeSessionId → 'unreachable' | 'unreadable' (bounded as the others)
-function noteHostUnanswered(id, cause) {
+// r8097 (3): the note's key is the MACHINE and the conversation (`<host>\n<id>`); a removed machine's notes go with it
+const _hostUnanswered = new Map();   // '<host>\n<claudeSessionId>' → 'unreachable' | 'unreadable' | 'unwritten' (bounded as the others)
+const unansweredKey = (id, host) => `${host || ''}\n${id}`;
+function noteHostUnanswered(id, cause, host = '') {
   if (!id) return;
-  const had = _hostUnanswered.delete(id);
-  if (cause) { _hostUnanswered.set(id, cause); while (_hostUnanswered.size > FP_OF_MAX) _hostUnanswered.delete(_hostUnanswered.keys().next().value); }
+  const key = unansweredKey(id, host), had = _hostUnanswered.delete(key);
+  if (cause) { _hostUnanswered.set(key, cause); while (_hostUnanswered.size > FP_OF_MAX) _hostUnanswered.delete(_hostUnanswered.keys().next().value); }
   else if (had) noteReadable(id);
 }
-const hostUnansweredOf = (id) => _hostUnanswered.get(id) || null;
+const hostUnansweredOf = (id, host = '') => _hostUnanswered.get(unansweredKey(id, host)) || null;
+function forgetHostUnanswered(host) { const head = `${host || ''}\n`; for (const k of [..._hostUnanswered.keys()]) if (k.startsWith(head)) _hostUnanswered.delete(k); }
+// r8097: A HISTORY WINDOW's OWN STAMP — kept at its attach (src/ws-handler.js), keyed by its window id (`view-…`), so its older reads
+// end at ITS resident's start even after the conversation grew (src/history-seam.js seamOfAsk); two windows of one conversation
+// opened at different sizes share the id: the later load's stamp stands (a line twice for the earlier window, never one lost)
+const _viewStamps = new Map();   // view id → { conv, stamp } (bounded)
+function noteViewStamp(viewId, conv, stamp) { if (!viewId || !conv) return; _viewStamps.delete(viewId); _viewStamps.set(viewId, { conv, stamp: stamp || null }); while (_viewStamps.size > 512) _viewStamps.delete(_viewStamps.keys().next().value); }
+const viewStampOf = (viewId) => (viewId && _viewStamps.get(viewId)) || null;
 const C = () => require('./adapters/codex');   // lazily (the adapter requires nothing of this module at load)
 // the kept copy's tagged twin, ONE per cache entry (an entry's list never changes in place): the merge memo keys on the array
 const _taggedKept = new WeakMap();
@@ -946,7 +955,7 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
   } catch { return false; } finally { if (tasks) await tasks; }
 }
 
-function parseSessionJsonl(claudeSessionId, cwd) {
+function parseSessionJsonl(claudeSessionId, cwd, host = '') {
   const known = knownPathOf(claudeSessionId, cwd);
   if (C().poolRefusing() || (known && (C().fileRefused(known) || C().fileStorageHung(known)))) {
     // row B-422c: the pool refuses this file (or every call) — nothing of it is read on this loop
@@ -986,7 +995,7 @@ function parseSessionJsonl(claudeSessionId, cwd) {
   }
   const fp = findSessionJsonlPath(claudeSessionId, cwd);
   if (!fp) {
-    const cause = _hostUnanswered.get(claudeSessionId);   // 主开发 r7942: no copy here BECAUSE its machine did not answer — «not loaded» with that cause
+    const cause = _hostUnanswered.get(unansweredKey(claudeSessionId, host));   // 主开发 r7942: no copy here BECAUSE its machine did not answer — «not loaded» with that cause (r8097 (3): that machine's)
     if (!cause) return [];
     noteAwaiting(claudeSessionId);
     return notLoadedList({ readerCause: cause });
@@ -1471,7 +1480,7 @@ class SessionMessages {
     if (this._all) return;
     const session = this._session;
     const historySessionId = this._ringOnly ? null : getHistorySessionId(session);   // STAGE B: a ring-only reader names no transcript
-    const jsonl = historySessionId ? parseSessionJsonl(historySessionId, session.cwd) : [];
+    const jsonl = historySessionId ? parseSessionJsonl(historySessionId, session.cwd, session.host || '') : [];
     // B-437e files tier (r1247): whether these records reach back to the transcript's FIRST byte — a transcript past the tail
     // bound is read from its tail only (src/adapters/codex.js readJsonlTail: the span's start); no transcript read: not known
     // r2195 (e): a tail handed to its reader (not admitted by the cache), read from the file's first byte, says so too
@@ -1576,10 +1585,10 @@ class SessionMessages {
     const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff
     const entry = cached || (historySessionId ? _handoffGet(historySessionId) : null);
     if (!entry || entry.messages !== jsonl || !Array.isArray(entry.starts) || !Number.isFinite(entry.spanStart)) return;
-    const lead = entry.spanStart > 0 ? SEAM.leadingRun(jsonl) : { n: 0, key: null, whole: false };   // r7092 (a): a tail from byte 0 skips nothing
-    const k = lead.whole ? 0 : lead.n;
+    const cut = entry.spanStart > 0 ? SEAM.leadCut(jsonl) : { k: 0, runCut: null, held: false };   // r7092 (a): a tail from byte 0 skips nothing; r8097: THE ONE RULE (the unstamped ceiling keeps it on the file)
+    const k = cut.k;
     const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
-    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: lead.whole ? lead.key : null };
+    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held };
     if (!k) return;
     const gone = new Set(jsonl.slice(0, k));
     this._all = this._all.filter((x) => !gone.has(x));
@@ -2307,7 +2316,7 @@ module.exports = { residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, 
   claimJsonls,
   findSessionJsonlPath,
   parseSessionJsonl,
-  getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable, noteHostUnanswered, hostUnansweredOf,
+  getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable, noteHostUnanswered, hostUnansweredOf, forgetHostUnanswered, noteViewStamp, viewStampOf,
   SessionMessages,
   discoverClaudeSessions, lastWalkSteps,
 };

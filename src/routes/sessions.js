@@ -113,16 +113,19 @@ function setup(ctx) {
     // E1 (主开发 r7068 / r7081 (d)): `sid` = the page's hub session. Taken ONLY when it is an active session of THIS conversation —
     // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
     // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
-    const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; const S = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) : null;
-      if (!S || req.query.host || !(S.claudeSessionId === resolvedSessionId || S.backendSessionId === resolvedSessionId)) return { prefix: 'gap', stamp: null };
-      const st = S._residentStart; return { prefix: sid, stamp: st && Number.isFinite(st.byte) && st.ino != null ? st : null }; };
+    const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : '';   // r8097: the decision is src/history-seam.js seamOfAsk (a fast leg drives every arm)
+      const active = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;
+      const view = sid && !active ? require('../session-store').viewStampOf(sid) : null;
+      return require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view }); };
     const seam = seamOf();
-    const { gap, fp, hostFetchError, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null });
+    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1' });   // r8097 (1): a person's press asks the machine
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
     // conversation's start; its raw words (a host, an address) go to the journal, never to the page
-    if (!fp && hostFetchError) { console.warn(`[transcript] an older read's machine did not answer: ${hostFetchError}`); return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
+    // r8097 (2): the cause the fetch noted — only a transport's failure is «the machine did not answer»; the hub's own write of its
+    // copy failing is the hub's (copy-unwritten); a copy that could not be taken whole could not be read
+    if (!fp && hostFetchError) { const code = hostFetchCause === 'unwritten' ? 'copy-unwritten' : hostFetchCause === 'unreadable' ? 'transcript-unreadable' : 'device-unreachable'; console.warn(`[transcript] an older read's copy is not here (${code}): ${hostFetchError}`); return res.status(503).json({ error: code, code }); }
     if (!fp) return res.json({ gap: null });
     if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)
@@ -186,7 +189,7 @@ function setup(ctx) {
     if (fromLine >= toLine) return res.json({ messages: [], fromLine: 0, toLine: 0, tailStartLine: gap.tailStartLine });
     // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
     let slab;
-    const cutKey = gap.ceiling === 'stamp' && toLine === gap.tailStartLine && seam.stamp && seam.stamp.runCut ? seam.stamp.runCut : null;
+    const cutKey = toLine !== gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too
     try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey }); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
     res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}) });

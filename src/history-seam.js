@@ -46,4 +46,48 @@ function exitId(id, prefix, key, line) {
   return rest === '' || rest[0] === '.' ? `${head}@L${line}${rest}` : s;
 }
 
-module.exports = { runKeyOf, leadingRun, trailingRun, exitId };
+/** The tool calls a record makes (its tool_use ids) and the calls it answers (its tool_result ids). */
+function toolUseIdsOf(rec) {
+  const c = rec && rec.message && Array.isArray(rec.message.content) ? rec.message.content : [];
+  return c.filter((b) => b && b.type === 'tool_use' && typeof b.id === 'string').map((b) => b.id);
+}
+function toolResultIdsOf(rec) {
+  const c = rec && rec.message && Array.isArray(rec.message.content) ? rec.message.content : [];
+  return c.filter((b) => b && b.type === 'tool_result' && typeof b.tool_use_id === 'string').map((b) => b.tool_use_id);
+}
+
+/** THE RESIDENT's CUT, ONE RULE (主开发 r8097) — for the tail's records (src/session-store.js _seamCut) AND for the file read
+ *  forward from the unstamped ceiling (src/adapters/codex.js jsonlGapInfo: a reader that carries no stamp), so a reader's resident
+ *  and its first older slab always meet at the same line. The leading records of ONE message are handed to the slab below — unless
+ *  (a) they are every record (THE EXIT), or (b) they make a tool call whose result is not among the records after them: something
+ *  that may wait for a person (an open ask, a permission, a call in flight — hold (d)) is never moved out of the resident. Then
+ *  nothing is cut and `runCut` names the key (the slab below mints that key's cards apart). `complete` = the records reach the
+ *  file's end; with false the answer may be `undecided` (the run, or a call's result, may lie past what was read).
+ *  → { k, runCut, held } | { undecided: true } */
+function leadCut(records, { complete = true } = {}) {
+  const list = Array.isArray(records) ? records : [];
+  const lead = leadingRun(list);
+  if (!lead.n) return { k: 0, runCut: null, held: false };
+  if (lead.whole) return complete ? { k: 0, runCut: lead.key, held: false } : { undecided: true };
+  const calls = new Set();
+  for (let i = 0; i < lead.n; i++) for (const id of toolUseIdsOf(list[i])) calls.add(id);
+  for (let i = lead.n; i < list.length && calls.size; i++) for (const id of toolResultIdsOf(list[i])) calls.delete(id);
+  if (!calls.size) return { k: lead.n, runCut: null, held: false };
+  return complete ? { k: 0, runCut: lead.key, held: true } : { undecided: true };
+}
+
+/** THE ROUTE's DECISION for an older read (主开发 r7081 (d) / r8097): whose ids it mints and which stamp is its ceiling.
+ *  `active` = the hub's session named by the ask's `sid` (null: none), `view` = the history window's own stamp the hub kept at its
+ *  attach (null: none). A conversation asked with a host takes no stamp (its file is the machine's: the stamp names the hub's
+ *  copy); an active session of THIS conversation mints in its own form; a history window of THIS conversation keeps the release's
+ *  ids with its own stamp; anything else is the release's (never an error). The ceiling of a reader with no stamp keeps the
+ *  resident's run rule on the file (codex.js jsonlGapInfo). */
+function seamOfAsk({ sid = '', host = '', conv = '', active = null, view = null } = {}) {
+  const stampOf = (st) => (st && Number.isFinite(st.byte) && st.ino != null ? st : null);
+  if (host) return { prefix: 'gap', stamp: null, by: 'host' };
+  if (sid && active && (active.claudeSessionId === conv || active.backendSessionId === conv)) return { prefix: sid, stamp: stampOf(active._residentStart), by: 'live' };
+  if (sid && view && view.conv === conv) return { prefix: 'gap', stamp: stampOf(view.stamp), by: 'view' };
+  return { prefix: 'gap', stamp: null, by: 'none' };
+}
+
+module.exports = { runKeyOf, leadingRun, trailingRun, exitId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };
