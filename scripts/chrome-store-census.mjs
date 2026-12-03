@@ -253,6 +253,9 @@ export const HOME_ROWS = Object.freeze({
   'scripts/scratch.mjs': { sites: [
     "const HANDED = Object.freeze({ HOME: HOME_COMPARED, PATH: process.env.PATH || '', EXEC: process.execPath,",
   ], why: 'HANDED: the record of what the process was handed (its home compared by the re-home), never handed to a driver' },
+  'scripts/test-browser-bind-stall.mjs': { sites: [
+    "holdSessions = () => { for (const w of [SA, SB, A, Bw]) { try { askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, HOME: w.home, TMPDIR: w.tmp, XDG_RUNTI",
+  ], why: 'the driver\'s ONE launch-free question (keeper-record-ends askDriverDaemon: `session info --json`, a session with no daemon answers active:false and none is started) asked at the end for each world\'s own session — no launch (B-1279: its every other driver run attaches by --cdp)' },
   'scripts/test-browser-ephemeral-life.mjs': { sites: [
     "const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), fac",
     "const kk = K.create({ dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, install: false,",

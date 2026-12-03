@@ -37,17 +37,19 @@
 //   3. Each way prints its line «B-19a9 MEASURE <road> n {…}»; the closing summary counts, per road, the calls over 5 s and the
 //      calls that failed, apart.
 // ONLY WHAT IT STARTED: every folder under this run's stamped scratch root (each session's HOME, TMPDIR, XDG_RUNTIME_DIR, its
-// cwd); the page, the mediator and Chrome on free ports; at the end (and at exit) this root's processes — Chrome, the sessions'
-// daemons — are ended by pid + start time, never another. Without the real agent-browser (the tree's fence: src/browser-facts.js
+// cwd); the page, the mediator and Chrome on free ports; at the end (and at exit) what the run holds — its Chrome by its handle
+// with that Chrome's own children (read while it lives), each session's daemon by the driver's own answer for that session — is
+// ended by pid + start time, never another, then the shared end over the root; its verdict line counts what still stands. Without the real agent-browser (the tree's fence: src/browser-facts.js
 // binaryResolver) or a Chrome it SKIPS BY NAME («SKIP: …», never a green). Zero vendor calls.
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, CHROME_QUIET, CHROME_STORE } from './scratch.mjs';
+import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
+import { createHeld, askDriverDaemon, endHeld, verdict } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const Ff = require('../src/browser-facts.js');
@@ -63,31 +65,18 @@ const T0 = Date.now(), left = () => CAP_MS - (Date.now() - T0);
 // ── this run's root: every folder of every session lies under it ──
 const ROOT = scratch('bindstall');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
-const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
 const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')
   && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR'].includes(k)));
 const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this machine`); process.exit(0); };
 
-// ── identity: a pid is a process only with its start time; this root's processes are ended by it (the model: test-browser-ephemeral-life) ──
-const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); const st = Number(f[19]); return { ppid: Number(f[1]), st: Number.isFinite(st) ? st : null }; } catch { return null; } };
-const MY_START = (statOf(process.pid) || {}).st;
-function endMine() {
-  const skip = new Set(); for (let q = process.pid; q > 1 && !skip.has(q);) { skip.add(q); const s = statOf(q); if (!s) break; q = s.ppid; }
-  const hit = []; let pids = []; try { pids = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number); } catch { return hit; }
-  for (const pid of pids) {
-    if (skip.has(pid)) continue;
-    const s1 = statOf(pid); if (!s1 || s1.st == null || MY_START == null || s1.st < MY_START) continue;
-    let rooted = false;
-    try { rooted = under(fs.readlinkSync(`/proc/${pid}/cwd`), ROOT); } catch { /* not ours to read */ }
-    if (!rooted) try { rooted = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => under(t, ROOT) || t.split('=').slice(1).some((v) => under(v, ROOT))); } catch { /* gone */ }
-    if (!rooted) try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', 'XDG_RUNTIME_DIR', 'TMPDIR'].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1), ROOT)); } catch { /* gone */ }
-    if (!rooted) continue;
-    const s2 = statOf(pid); if (!s2 || s2.st !== s1.st) continue;
-    if (endId({ pid, starttime: s1.st }, 'SIGKILL').ok) hit.push(`${pid}:${s1.st}`); // its start, read again at the signal
-  }
-  return hit;
-}
-process.on('exit', () => { try { endMine(); } catch { /* best effort at exit */ } });
+// ── identity: a pid is a process only with its start time; what the run holds is ended by it (the model: test-browser-ephemeral-life) ──
+// B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
+// Its ONE Chrome by its own handle (held the moment it answers, with its own children read then: its helpers and its crash handler);
+// each of the four sessions' daemons by the driver's own launch-free answer for that session's own pairs (the suite has no keeper:
+// it runs the driver CLI itself); what is held is ended by identity, then the shared narrowed end over ROOT.
+const held = createHeld();
+let holdChrome = () => { }, holdSessions = () => { };
+process.on('exit', () => { try { holdChrome(); holdSessions(); endHeld(held); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 
 // ── the fence: the real driver, a Chrome ──
@@ -111,6 +100,8 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 let BROWSER_WS = null;
 for (let i = 0; i < 100 && !BROWSER_WS; i++) { try { BROWSER_WS = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json()).webSocketDebuggerUrl || null; } catch { await sleep(150); } }
 if (!ok(!!BROWSER_WS, 'the suite\'s ONE Chrome answers its DevTools endpoint (headless, CHROME_QUIET + CHROME_STORE, its own profile dir)', String(BROWSER_WS))) { report(); }
+holdChrome = () => { const id = chrome.exitCode === null && chrome.signalCode === null ? idOf(chrome.pid) : null; if (id) { held.add(id, 'the suite\'s own Chrome', 'its handle', { group: false }); held.addTree(id, 'the suite\'s own Chrome', 'its handle'); } };
+holdChrome();   // B-1279: the moment the run first holds its browser — its crash handler is among its children
 
 // the browser socket: make, activate and close the trials' tabs (never through the driver)
 const bws = new WebSocket(BROWSER_WS, { maxPayload: 64 * 1024 * 1024 });
@@ -137,6 +128,8 @@ if (!ok(!!(gSA && gSB && gSA.url && gSB.url && gSA.url !== gSB.url), 'the scoped
 const world = (name, cdpUrl, ns, { debug = false } = {}) => { const d = path.join(ROOT, name); const w = { name, cdpUrl, ns, debug, home: path.join(d, 'home'), tmp: path.join(d, 'tmp'), xdg: path.join(d, 'xdg'), cwd: path.join(d, 'cwd') }; for (const x of [w.home, w.tmp, w.xdg, w.cwd]) fs.mkdirSync(x, { recursive: true, mode: 0o700 }); return w; };
 const SA = world('SA', gSA.url, 'b19a9s', { debug: true }), SB = world('SB', gSB.url, 'b19a9s');
 const A = world('A', BROWSER_WS, 'b19a9', { debug: true }), Bw = world('B', BROWSER_WS, 'b19a9');
+// B-1279: each session's own pairs — what its driver ran with — asked of the driver at the end (its one launch-free question)
+holdSessions = () => { for (const w of [SA, SB, A, Bw]) { try { askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, HOME: w.home, TMPDIR: w.tmp, XDG_RUNTIME_DIR: w.xdg, AGENT_BROWSER_NAMESPACE: w.ns, AGENT_BROWSER_SESSION: `vs-${w.name}` }, roots: ROOT, what: `session ${w.name}` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } } };
 const drive = (w, args, timeout) => new Promise((resolve) => {
   const t0 = Date.now();
   execFile(REAL_AB, ['--cdp', w.cdpUrl, ...args], { encoding: 'utf8', timeout, killSignal: 'SIGKILL', cwd: w.cwd, maxBuffer: 8 * 1024 * 1024,
@@ -242,6 +235,10 @@ ok(listSB.code === 0 && SB_IDS.length >= 1 && listSA.code === 0 && Array.isArray
 try { bws.close(); } catch { /* */ }
 try { srv.close(); } catch { /* */ }
 try { med.shutdown(); } catch { /* */ }
-const left2 = endMine();
-console.log(`the end: ${left2.length} process(es) of this root ended by pid + start time (Chrome, the sessions' daemons): ${JSON.stringify(left2)}`);
+holdChrome(); holdSessions();
+const ended = endHeld(held);
+try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }
+const endV = verdict(held);
+console.log(`the end: ${ended.signalled.length} process(es) the run held ended by pid + start time (Chrome and its children, the sessions' daemons; ${ended.hard.length} by the hard signal) — ${endV.line}`);
+ok(endV.standing.length === 0, `THE END's OWN VERDICT (B-1279, 主开发 r8222): ${endV.line}`, endV.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`));
 report();
