@@ -1167,6 +1167,11 @@ const INPUT_WITNESS_EXPR = `(() => {
   window.vsFillWitness = w;
   return true;
 })()`;
+/** B-33da (主开发 r8457, the kernel's box row 2368): the WITNESS read where the pin answered the insert «focus_moved» — a yes or a no
+ *  (null when it cannot be read), the witness NOT let go (the finalize reads it once more). */
+const WITNESS_SAW_EXPR = `(() => { const w = window.vsFillWitness; return w && typeof w.n === 'number' ? w.n > 0 : null; })()`;
+/** r8460 (1): the witness LET GO on an exit that does not reach the finalize (its listeners off, its count dropped) */
+const WITNESS_GONE_EXPR = `(() => { const w = window.vsFillWitness; window.vsFillWitness = null; try { if (w && typeof w.off === 'function') w.off(); } catch {} return true; })()`;
 /** B-33da (the gate at 5f1b32dcb): NOTHING TYPED ANYWHERE — after the failed fill's wipe, no text control of the SAME document holds more
  *  than it held at the arm (the arm's snapshot), and no node the fill touched holds text: a gone field where nothing landed is a true
  *  refusal. Nothing written. */
@@ -2175,14 +2180,28 @@ async function fillVaultElement({
 
     const ins = await send('Input.insertText', { text: val });
     val = '';
+    let pinReached = false;   // r8457
     if (ins && ins.error && String(ins.error.message || '') === 'focus_moved') {
-      // the pin's own word: ZERO bytes landed anywhere — «nothing was typed», said as the release says a moved focus; the wipe runs as
-      // today; never retried, never typed a second time (r7052 (2)). r7375 (2): with no lease known too — a pin this hub could not let go
-      // (or a take that got no answer) answers today's insert by the same word
-      await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
-      return { ok: false, code: 'login_form_changed', error: 'focus moved away from the target element during typing — wiped and refused', attemptedInsert, insUncertain: false, contextId: ctxId };
+      // B-33da (主开发 r8457, the kernel's box row 2368): the pin's «focus_moved» says the insert did not LAND in the pinned node — never
+      // that nothing reached the page: a page's beforeinput listener is handed the insert's whole data before the kernel decides
+      // «nowhere» (the six-box widget took the code from it, wrote its boxes itself and moved the focus; this road then wiped the code
+      // the page held and refused, with no receipt). THE WITNESS decides, read before anything is wiped: none seen — the pin's word
+      // stands as the release says it; input seen, or a witness that cannot be read — the value reached the page: on to the truth
+      // after the insert (the finalize below: the group's judge, the verified refusal, the third outcome)
+      let saw = null;
+      try { saw = await evalInWorld(send, ctxId, WITNESS_SAW_EXPR); } catch { saw = null; }
+      if (saw === false) {
+        // the pin's own word, and the witness's: ZERO bytes landed anywhere — «nothing was typed»; the wipe runs as today; never retried,
+        // never typed a second time (r7052 (2)). r7375 (2): with no lease known too — a pin this hub could not let go (or a take that got
+        // no answer) answers today's insert by the same word. r8460 (1) / (3): the witness let go here too, and the words say what it
+        // established — the focus moved before anything landed (no receipt: nothing left the vault)
+        try { await evalInWorld(send, ctxId, WITNESS_GONE_EXPR); } catch { /* the document may be gone */ }
+        await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
+        return { ok: false, code: 'login_form_changed', error: 'focus moved away from the target element before anything landed — nothing was typed', attemptedInsert, insUncertain: false, contextId: ctxId };
+      }
+      pinReached = true;
     }
-    if (!ins || ins.timeout || ins.error) {
+    if (!pinReached && (!ins || ins.timeout || ins.error)) {
       const uncertain = Boolean(!ins || ins.timeout);
       // B-33da (r8277 (1)): an insert that got NO answer may have landed — «refused» only with the wipe verified, else the third outcome
       if (uncertain) { try { await evalInWorld(send, ctxId, 'window.vsFillTargetLast = window.vsFillTarget || null, true'); } catch { /* */ } }

@@ -225,10 +225,26 @@ console.log('§6 (d) focus_moved: nothing was typed, the wipe, never a second in
 {
   const run = async (mod) => { const o = await scene({ mode: { insertFocusMoved: true }, mod }); return { ...o, inserts: methods(o).filter((m) => m === 'Input.insertText').length }; };
   const o = await run();
-  ok(o.res && o.res.ok === false && o.res.code === 'login_form_changed' && /focus moved away from the target element during typing/.test(o.res.error) && o.res.insUncertain === false && o.dom.pw === '' && o.inserts === 1 && o.held === null,
+  ok(o.res && o.res.ok === false && o.res.code === 'login_form_changed' && /focus moved away from the target element before anything landed — nothing was typed/.test(o.res.error) && !/wiped and refused/.test(o.res.error) && o.res.insUncertain === false && o.dom.pw === '' && o.inserts === 1 && o.held === null,
     'the insert answered focus_moved: the release\'s own moved-focus refusal, certain nothing was typed, the field wiped, exactly ONE insert, the pin let go', { res: o.res, inserts: o.inserts, pw: o.dom.pw });
   const red = await run(lfMutant("    if (ins && ins.error && String(ins.error.message || '') === 'focus_moved') {", "    if (ins && ins.error && String(ins.error.message || '') === 'focus_moved' && (await send('Input.insertText', { text: 'again' }), false)) {", 'types-again'));
   ok(red.inserts === 2, 'RED control: a fill that types again after focus_moved sends a second insert (the leg above bites)', { inserts: red.inserts });
+}
+
+// ═══ §6c THE PAGE TOOK THE INSERT's DATA, then the pin said focus_moved (B-33da, 主开发 r8457) ═══════
+console.log('§6c the page took the insert\'s data in its beforeinput, then the kernel said focus_moved: the value reached the page — never «nothing typed»');
+{
+  // the kernel's box row 2368: the six-box widget took the code from the beforeinput, wrote its boxes and moved the focus; the pin answered
+  // focus_moved and the fill wiped what the page held and refused. The WITNESS (trusted input seen) sends the fill on to the truth after
+  // the insert: here the field holds the value — «filled», nothing wiped. RED: the witness's read cut — the release's moved-focus
+  // refusal, the value wiped. The page's own focus thief (§6 (d): no event) keeps the release's refusal
+  const run = async (mod) => { const o = await scene({ mode: { insertTakenThenMoved: true }, mod }); return { ...o, inserts: methods(o).filter((m) => m === 'Input.insertText').length }; };
+  const o = await run();
+  ok(o.res && o.res.ok === true && o.dom.pw === SECRET && o.inserts === 1 && o.held === null,
+    'the page took the insert\'s data (a trusted beforeinput), then the pin answered focus_moved: the witness saw it — the truth after the insert: the field holds the value, «filled», nothing wiped, ONE insert, the pin let go', { res: o.res, inserts: o.inserts, pwHolds: o.dom.pw === SECRET });
+  const red = await run(lfMutant('      try { saw = await evalInWorld(send, ctxId, WITNESS_SAW_EXPR); } catch { saw = null; }', '      saw = false;', 'witness-unread'));
+  ok(red.res && red.res.ok === false && /focus moved away from the target element before anything landed — nothing was typed/.test(red.res.error || '') && red.dom.pw === '',
+    'RED control: the witness unread on the pin\'s focus_moved — «nothing was typed» while the page held the value, and the value wiped (the leg above bites)', red.res && { error: red.res.error, pw: red.dom.pw });
 }
 
 // ═══ §6b A PIN THIS HUB MAY HAVE LEFT STANDING (r7375 (2)) ════════════════
@@ -247,12 +263,12 @@ console.log('§6b a take TAKEN but never answered: its own fill lands; a later f
   ok(o.res2 && o.res2.ok === true && o.dom.user === 'someone' && o.said.join() === 'pin_unanswered,already_pinned' && o.snaps[1].inert >= 1,
     'the later fill into ANOTHER node: refused already_pinned, the bound waited out ONCE, today\'s road whole — its insert lands', { res2: o.res2 && { ok: o.res2.ok, code: o.res2.code }, said: o.said, user: o.dom.user });
   const red = await late(lfMutant('        if (wait > 0) await new Promise((r) => setTimeout(r, wait));\n', '', 'no-wait'));
-  ok(red.res2 && red.res2.ok === false && /focus moved away from the target element during typing/.test(red.res2.error || '') && red.dom.user === '',
+  ok(red.res2 && red.res2.ok === false && /focus moved away from the target element before anything landed/.test(red.res2.error || '') && red.dom.user === '',
     'RED control: without the wait the later fill types by today\'s road into a node the standing pin does not name — focus_moved, nothing typed (the leg above bites)', { res2: red.res2 && { ok: red.res2.ok, error: red.res2.error }, user: red.dom.user });
   // the moved-focus words with NO lease known: the take got no answer, the kernel refuses today's insert by its word
   const mv = async (mod = LF) => { const x = await scene({ mod, takeMs: 60, mode: { focusPin: 'timeout', insertFocusMoved: true } }); return { ...x, inserts: insertsOf(x) }; };
   const m1 = await mv();
-  ok(m1.res && m1.res.ok === false && /focus moved away from the target element during typing/.test(m1.res.error) && m1.res.insUncertain === false && m1.dom.pw === '' && m1.inserts === 1 && m1.said.join() === 'pin_unanswered',
+  ok(m1.res && m1.res.ok === false && /focus moved away from the target element before anything landed/.test(m1.res.error) && m1.res.insUncertain === false && m1.dom.pw === '' && m1.inserts === 1 && m1.said.join() === 'pin_unanswered',
     'a take that got no answer, then today\'s insert answered focus_moved: the moved-focus refusal (certain nothing was typed), the wipe, ONE insert', { res: m1.res, inserts: m1.inserts, said: m1.said });
   const m2 = await mv(lfMutant("    if (ins && ins.error && String(ins.error.message || '') === 'focus_moved') {", "    if (lease && ins && ins.error && String(ins.error.message || '') === 'focus_moved') {", 'moved-lease-only'));
   ok(m2.res && m2.res.ok === false && !/focus moved away/.test(m2.res.error || ''), 'RED control: the branch read only under a known lease says «browser rejected typing» for the kernel\'s own word (the leg above bites)', m2.res && m2.res.error);
