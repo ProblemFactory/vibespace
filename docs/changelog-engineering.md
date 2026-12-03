@@ -4,6 +4,29 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.431 — 2026-12-03
+
+### The hotfix: one unit and its test's cure on 2.369.430, cut twice (主开发 r8784, r8793, r8809, r8817, r8819)
+- THE UNIT, picked onto the release 1b6208606 commit by commit (rerere off): record 3115 (lane bl-accounts, ten commits): a
+  five-hour window is written on a member only as that member's own. src/five-hour-owner.js judgeFiveHour: a window belongs
+  to the member on which the conversation first stated it as its own; a statement a moved conversation carries is held.
+  src/server/usage-pool-engine.js heldFiveHourOf: a held claim never reaches the usage file, a «back» line, a witness count or
+  a pool kick. src/lib/manage-agents.js: the row's empty dashed ring and its sentence (en, zh, ja) name the account the figure
+  came from. The table's slow sections run in the heavy twin test-reading-truth-five-hour (scripts/suite-env-knobs.json).
+  Then record 3119 (one commit): test-auto-resume-loop's world spawns its conversation as the hub does, and one kb line.
+  The units' own notes stand in their commit messages and in the kb files they touched; this block is the hotfix's own.
+- NO MEETING. The eleven picked commits met nothing, each with the patch id of its own commit.
+- CUT TWICE. The first candidate 57562598c's hosted proof read test-auto-resume-loop's negative control red on both nodes: its
+  world never recorded its conversation's start, so the new law rightly held every reading; record 3119 cures the suite, not
+  the product, and the first cut (its version step, its signed R0, its notes commit) stays a local branch, never pushed.
+- THE SECOND CANDIDATE 74a993f00: the company scan clean commit by commit and over the whole range; the unit touches a spend
+  file (src/usage-routes.js), so test-spend-paths runs alone at the release commit, both zones; the hosted proof on
+  ci/proof431h2 is read against the first candidate's proof (run 47171119003), its one red suite to read cured.
+- THE DEVICE BUNDLE MOVED BY ITS VERSION ALONE. Of its 681 inputs only src/agentd/version.js changed (the version step): the
+  build at the version step gives 5437426 bytes, one byte away from 2.369.430's signed bundle (the version string, which
+  keeps its length), signed for 2.369.431 (sha256 c7ee475c…, key 634fa9b38a807bd4); section 107's base is restated to the
+  same size.
+
 ## 2.369.430 — 2026-12-02
 
 ### The hotfix: three units on 2.369.429, cut twice (主开发 r7631, r7657, r7664)

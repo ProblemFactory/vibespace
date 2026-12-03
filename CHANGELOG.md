@@ -2,6 +2,12 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.431 — 2026-12-03
+
+### Fixed
+- When the pool moves conversations to another account, it no longer takes on the previous account's five-hour usage, and the pool no longer leaves it for that.
+- A five-hour figure that came with a moved conversation is shown on the account's row as not counted, with the account it came from.
+
 ## 2.369.430 — 2026-12-02
 
 ### Fixed
