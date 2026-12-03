@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
+import { endAgent } from './lib/ends-by-identity.mjs';   // 主开发 r8020 (e): the agent by its OWN birth record, never agentd.pid's bare number
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { scratch } = await import(path.join(REPO, 'scripts/scratch.mjs'));
@@ -40,8 +41,8 @@ const dm = new DeviceManager({
 });
 const killDaemon = () => {
   try {
-    const pid = Number(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf8'));
-    if (pid > 0) process.kill(pid, 'SIGKILL');
+    const r = endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGKILL');   // no birth record ⇒ nothing signalled, said
+    if (!r.ok && r.why !== 'gone') console.error(`the daemon was not signalled (${r.why}) — it is left running`);
   } catch { }
 };
 process.on('exit', () => { killDaemon(); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });

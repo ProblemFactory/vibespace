@@ -455,6 +455,112 @@ same_root() { # $1 $2 = two roots → 0 when they are ONE folder: compared canon
   [ "$a" = "$b" ]
 }
 # <<< B-8475 <<<
+# >>> r8020 THE KILL LAW AT THE INSTALLER >>>
+# A SIGNAL GOES ONLY TO THE PROCESS THE CHECK SAW (主开发 r8020). The installer ends a running agent by the number in its lock — a record
+# with no start — so the agent's START is read at the check (beside its command line and its folder, as before) and read again and
+# equal at EVERY signal, the hard one after the wait too. A start that differs (the number handed to another process, a reboot, a
+# zombie): that process is not ours, nothing is sent, and the old agent is taken as gone. Where the agent's OWN birth record stands
+# (state/agentd.birth, written by the agent itself since 2.369.430) and names that pid on this boot, the start must equal it too; an
+# agent older than 430 has none: the start captured at the check is its identity (a missing record never refuses by itself). A
+# start that cannot be read is NOT READ — not gone and not ours: nothing is signalled, said by name with the command a person can run.
+# vs_same_proc is src/proc-identity.js procIdentityShellFns() VERBATIM (test-agent-lock pins it byte for byte): the tree's own token
+# forms — Linux /proc/<pid>/stat field 22 counted after the LAST ') ' as l<ticks>; elsewhere `ps -o lstart=` in the C locale and UTC
+# as u<…>. It is always called with its three words (set -u) and in a test's place (if / while / ||: set -e reads no failure in it).
+vs_same_proc() {
+  VS_SAME_WHY=unknown-identity
+  case "$1" in ''|*[!0-9]*) return 1;; esac
+  [ -n "$2" ] || return 1
+  if [ -n "$3" ] && [ -r /proc/sys/kernel/random/boot_id ] && [ "$(cat /proc/sys/kernel/random/boot_id)" != "$3" ]; then VS_SAME_WHY=gone; return 1; fi
+  vs_sp_cur=; vs_sp_state=
+  if [ -r "/proc/$1/stat" ]; then
+    vs_sp_st=$(cat "/proc/$1/stat" 2>/dev/null)
+    vs_sp_rest=${vs_sp_st##*) }
+    vs_sp_t=$(printf '%s\n' "$vs_sp_rest" | cut -d' ' -f20)
+    [ -n "$vs_sp_st" ] && [ -n "$vs_sp_t" ] && { vs_sp_cur=l$vs_sp_t; vs_sp_state=$(printf '%s\n' "$vs_sp_rest" | cut -d' ' -f1); }
+  fi
+  if [ -z "$vs_sp_cur" ]; then
+    vs_sp_ps=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null); vs_sp_rc=$?
+    vs_sp_ps=$(printf '%s\n' "$vs_sp_ps" | sed 's/^ *//;s/ *$//;s/  */ /g')
+    if [ -n "$vs_sp_ps" ]; then vs_sp_cur=u$vs_sp_ps; elif [ "$vs_sp_rc" != 1 ]; then VS_SAME_WHY=unknown; return 1; fi
+  fi
+  [ -n "$vs_sp_cur" ] || { VS_SAME_WHY=gone; return 1; }
+  case "$vs_sp_cur" in u*) case "$2" in p*)
+    vs_sp_old=$(ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//;s/  */ /g'); vs_sp_tok=$(printf '%s\n' "$2" | sed 's/^p//;s/^ *//;s/ *$//;s/  */ /g')
+    if [ -n "$vs_sp_old" ] && [ "$vs_sp_old" = "$vs_sp_tok" ]; then VS_SAME_WHY=same; return 0; fi
+    VS_SAME_WHY=unknown; return 1;; esac;; esac
+  case "$vs_sp_cur" in l*) case "$2" in l*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; *) case "$2" in u*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; esac
+  [ "$vs_sp_cur" = "$2" ] || { VS_SAME_WHY=pid-recycled; return 1; }
+  [ "$vs_sp_state" = Z ] && { VS_SAME_WHY=zombie; return 1; }
+  VS_SAME_WHY=same; return 0
+}
+seen_start() { # $1 = a pid → SEEN_START = its start token now ('' when gone or not read) · SEEN_WHY = the twin's word for it
+  vs_sp_cur=; vs_same_proc "$1" l0 "" >/dev/null 2>&1 || true   # the twin reads the start (vs_sp_cur) before it compares; l0 is no start
+  SEEN_START=$vs_sp_cur; SEEN_WHY=$VS_SAME_WHY
+}
+birth_start_of() { # $1 = an agent's root, $2 = a pid → the start the agent's OWN birth record gives for THAT pid on THIS boot, or nothing
+  local f="$1/state/agentd.birth" b bp bs bb
+  [ -r "$f" ] || return 0
+  b=$(cat "$f" 2>/dev/null) || return 0
+  bp=$(printf '%s' "$b" | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')
+  bs=$(printf '%s' "$b" | sed -n 's/.*"start":"\([^"]*\)".*/\1/p')
+  bb=$(printf '%s' "$b" | sed -n 's/.*"boot":"\([^"]*\)".*/\1/p')
+  { [ -n "$bs" ] && [ "$bp" = "$2" ]; } || return 0
+  if [ -n "$bb" ] && [ -r /proc/sys/kernel/random/boot_id ] && [ "$(cat /proc/sys/kernel/random/boot_id)" != "$bb" ]; then return 0; fi
+  printf '%s' "$bs"
+}
+seen_agent() { # $1 = the lock's pid, $2 = the agent's root → 0 with SEEN_START = the ONE process every signal may reach; else 1 with
+  # SEEN_WHY = gone (no such process now) | not-ours (its start differs from the agent's own birth record) | not-read
+  local bs
+  seen_start "$1"
+  if [ -z "$SEEN_START" ]; then if [ "$SEEN_WHY" != gone ]; then SEEN_WHY=not-read; fi; return 1; fi
+  bs=$(birth_start_of "$2" "$1")
+  if [ -n "$bs" ] && [ "$bs" != "$SEEN_START" ]; then SEEN_WHY=not-ours; SEEN_START=; return 1; fi
+  SEEN_WHY=ok; return 0
+}
+signal_seen() { # $1 = pid, $2 = the start the check saw, $3 = TERM | KILL → 0 sent (it was still that process) · 1 not ours now (gone,
+  # another start, a zombie): nothing sent · 2 not read: nothing sent
+  if ! vs_same_proc "$1" "$2" ""; then if [ "$VS_SAME_WHY" = unknown ]; then return 2; fi; return 1; fi
+  kill -$3 "$1" 2>/dev/null || true
+  return 0
+}
+end_seen() { # $1 = pid, $2 = the start the check saw → SIGTERM, a wait (up to 5 s) while it is still that process, then SIGKILL ONLY
+  # to it → 0 ended (or gone, or another process holds the number now: nothing more sent) · 2 not read (nothing more sent) · 3 still there
+  local rc=0 w=0
+  signal_seen "$1" "$2" TERM || rc=$?
+  if [ "$rc" = 1 ]; then return 0; fi; if [ "$rc" = 2 ]; then return 2; fi
+  while [ $w -lt 5 ] && vs_same_proc "$1" "$2" ""; do sleep 1; w=$((w+1)); done
+  rc=0; signal_seen "$1" "$2" KILL || rc=$?
+  if [ "$rc" = 1 ]; then return 0; fi; if [ "$rc" = 2 ]; then return 2; fi
+  sleep 1
+  if vs_same_proc "$1" "$2" ""; then return 3; fi
+  if [ "$VS_SAME_WHY" = unknown ]; then return 2; fi
+  return 0
+}
+stop_sibling_agent() { # $1 = a retired sibling's folder under ~/.vibespace → its detached agent (ppid 1) holding the sibling's lock is
+  # stopped only when its command line names vibespace-device, it is an agent of THAT root (B-8475), and (r8020) only the process the
+  # check saw: its start read at the check and again at every signal
+  local N="$1" SP SR rc
+  SP=$(cat "$HOME/.vibespace/$N/state/agentd.lock" 2>/dev/null || true)
+  case "$SP" in ''|*[!0-9]*) SP="";; esac
+  if [ -n "$SP" ] && kill -0 "$SP" 2>/dev/null; then
+    case "$(ps -p "$SP" -o command= 2>/dev/null || true)" in
+      *vibespace-device*)
+        # B-8475: …and only when it is an agent of THAT root (a recreated container's fresh pids can give it to another)
+        SR=$(root_of_pid "$SP")
+        if [ -n "$SR" ] && ! same_root "$SR" "$HOME/.vibespace/$N"; then
+          echo "  ⚠ $N's lock names pid $SP, an agent of another root ($SR) — not stopped"
+        elif ! seen_agent "$SP" "$HOME/.vibespace/$N"; then
+          if [ "$SEEN_WHY" = not-read ]; then echo "  ⚠ $N's agent (pid $SP) was not stopped: its start could not be read here, so it cannot be told from a process that took its number — stop it yourself: kill $SP"; fi
+        else
+          rc=0; end_seen "$SP" "$SEEN_START" || rc=$?
+          if [ "$rc" = 2 ]; then echo "  ⚠ $N's agent (pid $SP) was not stopped further: its start could not be read again — stop it yourself: kill $SP"; fi
+          if [ "$rc" = 3 ]; then echo "  ⚠ $N's agent (pid $SP) did not end (often: stuck on a dead network mount)"; fi
+        fi
+        ;;
+    esac
+  fi
+}
+# <<< r8020 <<<
 
 # TAKE OVER from a daemon already running for THIS root (re-pair / identity
 # rotation): an OLD daemon keeps its old in-memory identity and holds the
@@ -462,6 +568,7 @@ same_root() { # $1 $2 = two roots → 0 when they are ONE folder: compared canon
 # real incident). New daemons adopt a rewritten dial.json by themselves, but
 # an old bundle predating that must be replaced here. Verify the lock pid's
 # command line before killing (a recycled pid must not hit an innocent process).
+take_over_agent() {   # r8020: a function (test-agent-lock drives it with stand-ins), called once right below its end
 if [ -f "$ROOT/state/agentd.lock" ]; then
   OLDPID=$(cat "$ROOT/state/agentd.lock" 2>/dev/null || true)
   if [ -n "$OLDPID" ] && kill -0 "$OLDPID" 2>/dev/null; then
@@ -470,17 +577,32 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
     OLDROOT=$(root_of_pid "$OLDPID"); if [ -n "$OLDROOT" ] && ! same_root "$OLDROOT" "$ROOT"; then OLDCMD="(an agent of another root)"; fi
     case "$OLDCMD" in
       *vibespace-device*|*agentd*)
+        # r8020: its START at the check (the agent's own birth record agreeing where it stands) — the ONE process the signals below reach
+        if ! seen_agent "$OLDPID" "$ROOT"; then
+          if [ "$SEEN_WHY" = not-read ]; then
+            echo "→ the running daemon for this root (pid $OLDPID) is NOT stopped: its start could not be read here, so it cannot be told from a process that took its number"
+            echo "  the new pairing is saved and a running daemon adopts it within ~30s; its lock stands, so no second daemon starts on this folder"
+            echo "  to restart it now, stop it yourself and run this command again: kill $OLDPID"
+            exit 0
+          fi
+          echo "→ stale lock (pid $OLDPID is not the daemon that started here: $SEEN_WHY) — clearing"
+          rm -f "$ROOT/state/agentd.lock"
+          return 0
+        fi
         echo "→ replacing the running daemon for this root (pid $OLDPID)"
         # silence the supervisor FIRST — killing a KeepAlive/Restart-managed
         # daemon otherwise just respawns it into a fight with our new one
         KEY0=$(basename "$ROOT" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')
         launchctl bootout "gui/$(id -u)/cc.vibespace.device.$KEY0" 2>/dev/null || true
         command -v systemctl >/dev/null 2>&1 && systemctl --user stop "vibespace-device-$KEY0.service" 2>/dev/null || true
-        kill "$OLDPID" 2>/dev/null || true
-        i=0; while [ $i -lt 5 ] && kill -0 "$OLDPID" 2>/dev/null; do sleep 1; i=$((i+1)); done
-        kill -9 "$OLDPID" 2>/dev/null || true
-        sleep 1
-        if kill -0 "$OLDPID" 2>/dev/null; then
+        rc=0; end_seen "$OLDPID" "$SEEN_START" || rc=$?   # r8020: SIGTERM, the wait, SIGKILL — each only while it is still the process seen
+        if [ "$rc" = 2 ]; then
+          echo "→ the running daemon (pid $OLDPID) is NOT stopped further: its start could not be read again, so it cannot be told from a process that took its number"
+          echo "  the new pairing is saved and a running daemon adopts it within ~30s; its lock stands, so no second daemon starts on this folder"
+          echo "  to restart it now, stop it yourself and run this command again: kill $OLDPID"
+          exit 0
+        fi
+        if [ "$rc" = 3 ]; then
           # unkillable (usually wedged in an uninterruptible syscall — a dead
           # network mount). Not fatal: the new pairing is already ON DISK and a
           # 2.170+ daemon re-reads it every dial attempt — it adopts by itself.
@@ -505,6 +627,8 @@ if [ -f "$ROOT/state/agentd.lock" ]; then
     rm -f "$ROOT/state/agentd.lock"
   fi
 fi
+}
+take_over_agent
 
 
 # PERSISTENCE (the dead-Mac lesson: a daemon killed by a crash/reboot/upgrade
@@ -516,10 +640,10 @@ fi
 KEY=$(basename "$ROOT" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')
 # $NODE_BIN is already an ABSOLUTE path (resolved/provisioned above) — launchd
 # and systemd get no PATH of ours, so it must never be a bare `node`.
-# stop any previously-started daemon for this root (flock singleton would
-# otherwise block the supervised one from starting)
-pkill -f "$ROOT/current/vibespace-device.js" 2>/dev/null || true
-sleep 0.5
+# (主开发 r8020) this root's running agent was ended by the TAKE OVER above — by its lock, and only the process its check saw (its
+# start read at the check and again at every signal). The `pkill -f <root>/current/vibespace-device.js` that stood here is gone: it
+# signalled EVERY process whose command line names that file (a person's editor, a shell command) and never the agent itself once
+# its title reads vibespace-device.
 
 started=""
 if [ "$(uname -s)" = "Darwin" ]; then
@@ -664,24 +788,8 @@ retire_siblings() {
           mkdir -p "$DIS"; D="$DIS/$(basename "$U")"; if [ -e "$D" ]; then D="$D.$(date +%s)"; fi; mv "$U" "$D" || echo "  ⚠ could not move $U aside"
           if command -v systemctl >/dev/null 2>&1; then systemctl --user daemon-reload >/dev/null 2>&1 || true; fi
         fi
-        # the detached agent (ppid 1) holding the sibling's lock — only when its command line names vibespace-device
-        SP=$(cat "$HOME/.vibespace/$N/state/agentd.lock" 2>/dev/null || true)
-        case "$SP" in ''|*[!0-9]*) SP="";; esac
-        if [ -n "$SP" ] && kill -0 "$SP" 2>/dev/null; then
-          case "$(ps -p "$SP" -o command= 2>/dev/null || true)" in
-            *vibespace-device*)
-              # B-8475: …and only when it is an agent of THAT root (a recreated container's fresh pids can give it to another)
-              SR=$(root_of_pid "$SP")
-              if [ -n "$SR" ] && ! same_root "$SR" "$HOME/.vibespace/$N"; then
-                echo "  ⚠ $N's lock names pid $SP, an agent of another root ($SR) — not stopped"
-              else
-                kill "$SP" 2>/dev/null || true
-                j=0; while [ $j -lt 5 ] && kill -0 "$SP" 2>/dev/null; do sleep 1; j=$((j+1)); done
-                if kill -0 "$SP" 2>/dev/null; then kill -9 "$SP" 2>/dev/null || true; fi
-              fi
-              ;;
-          esac
-        fi
+        # the detached agent (ppid 1) holding the sibling's lock — only its own, and only the process the check saw (r8020)
+        stop_sibling_agent "$N"
         drop_hook_block "$K" || true   # B-8475: a retired install's start leaves the container's boot hook too
         RETIRED="$RETIRED${RETIRED:+, }$N"; NR=$((NR+1))
         ;;

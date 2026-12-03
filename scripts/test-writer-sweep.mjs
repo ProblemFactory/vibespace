@@ -1885,6 +1885,12 @@ if (fs.existsSync('/proc/self')) {
     // at all — was deleted with it.
     { file: 'src/session-store.js', needle: `execFileP('ps', ['-p', String(pid), '-o', 'comm=']`,
       why: 'NAME READ — `isProcessClaudeAsync`, the documented B-3185 r4 twin: its ONE caller is isLockClaude, it decides whether a CARD READS RUNNING, and it is on no kill path (the /api/kill-pid gate asks src/cli-identity.js instead). Kept because the path that reaches it is macOS-per-lock, where the shared predicate is synchronous — a per-lock blocking fork is the 2.242.0 stall.' },
+    // 主开发 r8020: the installer carries vs_same_proc VERBATIM (src/proc-identity.js procIdentityShellFns, pinned by test-agent-lock):
+    // the start it reads at the check and again at every signal it sends
+    { file: 'scripts/vibespace-agentd-install.sh', needle: `vs_sp_ps=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null`,
+      why: 'START-TIME READ (vs_same_proc, the installer\'s verbatim copy of the sh twin, no-/proc rung): a VALUE compared with the start read at the check; an unanswerable `ps` yields no token = not read = nothing signalled (said with the command a person can run).' },
+    { file: 'scripts/vibespace-agentd-install.sh', needle: `vs_sp_old=$(ps -p "$1" -o lstart= 2>/dev/null`,
+      why: 'START-TIME READ (vs_same_proc, the installer\'s verbatim copy): an earlier release\'s p birth read again in this shell\'s own locale and zone; equal ⇒ same, else unknown — never another process.' },
     { file: 'scripts/vibespace-agentd-install.sh', needle: `OLDCMD=$(ps -p "$OLDPID" -o command=`,
       why: 'ARGV READ; existence was already decided one line above by `kill -0 "$OLDPID"`, and an unreadable answer falls through to NOT killing.' },
     { file: 'scripts/vibespace-agentd-install.sh', needle: `case "$(ps -p "$P" -o command=`,

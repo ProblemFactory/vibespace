@@ -20,7 +20,7 @@ import { gitEnvFrom } from './git-env.mjs';
 
 export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bkill \$\{?[A-Za-z_]|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;   // B-0bd4 U1 (F): + the DASHLESS `kill $P` (a TERM by default) the ssh kill hid behind
 const COMMENT = /^\s*(\/\/|\/?\*|#)/;
-const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-keeper', CI = 'scripts/ci.mjs', AG = 'src/agentd/agentd.js';
+const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-keeper', CI = 'scripts/ci.mjs', AG = 'src/agentd/agentd.js', IN = 'scripts/vibespace-agentd-install.sh';
 const RETIRE = 'retire 2026-12-01';
 const RKWHY = `the meta's childStart/keeperStart (+bootId) via the keeper's SHIPPED TWIN tokenVerdict (proven()); a birth-less meta an older keeper wrote falls to isOurChildPid / isKeeperPid once, said, and is re-recorded (rerecord) — ${RETIRE}`;
 const SHWHY = `a remote agentd meta childPid read off disk in a shell — vs_same_proc against the meta's startTime; a birth-less meta prints LEGACY:<pid> and keeps today's rung — ${RETIRE}`;
@@ -36,6 +36,14 @@ export const ROWS = [
   [RK, "for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM')", 'legacy', 'proven\\(m, role\\)', 'stop: the child + the keeper', 12, 1, RKWHY],
   [RK, "&& proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGKILL')", 'legacy', 'proven\\(m, role\\)', 'stop: the survivors 2.5 s later (re-proven)', 12, 1, RKWHY],
   ['deploy/docker/entrypoint.sh', 'kill -TERM "$child"', 'handle', '"$child"', 'the entrypoint\'s own $! child'],
+  // 主开发 r8020: THE DEVICE INSTALLER the hub serves (/agentd-install.sh) and every paired machine runs — its lock holds a bare pid, so
+  // a signal reaches only the process the check saw: its start read at the check and again (vs_same_proc) at every signal
+  [IN, 'kill -$3 "$1" 2>/dev/null || true', 'starttime', 'vs_same_proc "\\$1" "\\$2" ""', 'the running agent the check saw, by its start read again at this signal (signal_seen: TERM, then KILL after the wait)', 4],
+  [IN, 'if [ -n "$OLDPID" ] && kill -0 "$OLDPID" 2>/dev/null; then', 'probe', 'the take-over: this root\'s lock pid, alive? (its stop is end_seen\'s)', 'nothing'],
+  [IN, 'if [ -n "$SP" ] && kill -0 "$SP" 2>/dev/null; then', 'probe', 'the retire: a retired sibling\'s lock pid, alive? (its stop is end_seen\'s)', 'nothing'],
+  [IN, 'kill -0 "$P" 2>/dev/null || return 1', 'probe', 'daemon_up: the new agent\'s lock pid, alive? (reported only)', 'nothing'],
+  [IN, 'stop it yourself and run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
+  [IN, 'stop it yourself: kill $SP"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [CI, "process.kill(child.pid, 'SIGKILL'", 'handle', 'child.pid', 'a held gate child'],
   [CI, 'process.kill(-child.pid, sig)', 'handle', '-child.pid', "the heavy run's own build group (runBuildAsync, spawned detached) BEFORE its leader's exit is seen (`exitCode` and `signalCode` still null): the run's signal handler, its cleanup and the build's own 600 s bound — the leader is unreaped, the group is ours (主开发 r7553, lane bl-ci)"],
   [CI, 'process.kill(o.pid, sig)', 'starttime', 'sameProcess\\(o,', 'the reaper\'s victims (own copy: rows from the same /proc pass; a starttime-less row is never signalled, said — B-5ee1)'],
@@ -190,7 +198,8 @@ export function judgeCensus(files, rows = ROWS) {
   for (const r of rows) if (used.has(r)) counts[r[2]] = (counts[r[2]] || 0) + 1;
   return { rows: out, red, dead, counts };
 }
-/** The census scope, read off a checkout: src/**.js, server.js, data/bin/* (TRACKED), scripts/ci.mjs, the image entrypoint. */
+/** The census scope, read off a checkout: src/**.js, server.js, data/bin/* (TRACKED), scripts/ci.mjs, the image entrypoint, and (主开发 r8020)
+ *  the device installer the hub serves to every paired machine. */
 export function censusFiles(repo) {
   const out = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(repo, d), { withFileTypes: true })) { const p = path.posix.join(d, e.name); if (e.isDirectory()) { if (p !== 'src/client') walk(p); } else if (/\.(c?js|mjs)$/.test(e.name)) out.push(p); } };
@@ -201,7 +210,7 @@ export function censusFiles(repo) {
   // are the src/ rows. The git env is sanitized: the census runs inside the pre-push hook (GIT_DIR / GIT_INDEX_FILE)
   const tracked = execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', 'data/bin'], { encoding: 'utf8', env: gitEnvFrom(process.env), maxBuffer: 1 << 24 }).split('\0');
   for (const p of tracked) if (/^data\/bin\/[^/]+$/.test(p) && p !== 'data/bin/vibespace-agentd.js' && fs.existsSync(path.join(repo, p)) && fs.statSync(path.join(repo, p)).isFile()) out.push(p);
-  out.push('server.js', 'scripts/ci.mjs', 'deploy/docker/entrypoint.sh');
+  out.push('server.js', 'scripts/ci.mjs', 'deploy/docker/entrypoint.sh', 'scripts/vibespace-agentd-install.sh');
   return out.filter((p) => fs.existsSync(path.join(repo, p))).sort().map((p) => [p, fs.readFileSync(path.join(repo, p), 'utf8')]);
 }
 export function recordsJudge(repo) {

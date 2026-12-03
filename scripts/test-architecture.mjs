@@ -5833,7 +5833,7 @@ await section(async () => {
 
 // §85 A PID IS NEVER AN IDENTITY (B-1cc6, lane pid-identity-census, 2026-10-08). This box's pids wrapped ≥ 3 times since
 // the 09-17 boot; a pid recorded hours ago can name a stranger. Every process.kill / kill - / pkill / killall / tail --pid
-// in the server, the daemon, data/bin, the gate and the image entrypoint is a ROW of scripts/pid-identity-census.mjs:
+// in the server, the daemon, data/bin, the gate, the image entrypoint and the device installer (r8020) is a ROW of scripts/pid-identity-census.mjs:
 // what it signals → what proves the pid (src/proc-identity.js, a starttime, a fresh scan, the spawn handle) or EXEMPT why.
 await section(async () => {
   const C = await import('./pid-identity-census.mjs');
@@ -5860,6 +5860,8 @@ await section(async () => {
     ['an `unknown` row (no recorded pid is signalled without its proof)', C.judgeCensus([['src/x.js', "process.kill(m.pid, 'SIGTERM');\n"]], [['src/x.js', "process.kill(m.pid, 'SIGTERM')", 'unknown', 'cmdline only', 'x']]).red.length > 0, true],
     ['a `legacy` row with no retire date', C.judgeCensus([['src/x.js', "if (proven(m)) process.kill(m.pid, 'SIGTERM');\n"]], [['src/x.js', "process.kill(m.pid, 'SIGTERM')", 'legacy', 'proven\\(m\\)', 'x', 12, 1, 'falls to cmdline']]).red.length > 0, true],
     ['a dated `legacy` row with its proof on the page', C.judgeCensus([['src/x.js', "if (proven(m)) process.kill(m.pid, 'SIGTERM');\n"]], [['src/x.js', "process.kill(m.pid, 'SIGTERM')", 'legacy', 'proven\\(m\\)', 'x', 12, 1, 'falls to cmdline — retire 2026-12-01']]).red.length > 0, false],
+    // 主开发 r8020: the device installer's hard signal with its start re-read taken away (the bare-pid kill it had before)
+    ['the installer\'s signal without its re-read', (() => { const [nf, nt] = files85.find(([f]) => f === 'scripts/vibespace-agentd-install.sh') || []; const t = nt ? nt.replace('  if ! vs_same_proc "$1" "$2" ""; then if [ "$VS_SAME_WHY" = unknown ]; then return 2; fi; return 1; fi\n', '') : ''; return !!nt && t !== nt && red85(nf, t); })(), true],
     ['the remote keeper\'s stop with its proof taken away', (() => { const [kf, kt] = files85.find(([f]) => f === 'data/bin/vibespace-remote-keeper'); const t = kt.replace(/proven\(m, role\)/g, 'true').replace(/proven\(m, 'child'\)/g, 'true'); return t !== kt && red85(kf, t); })(), true],
   ];
   ok(verdictOf(r85.every(([, got, want]) => got === want)), `§85 CONTROLS: ${r85.map(([n, got, want]) => `${n} (${got === want ? (want ? 'RED' : 'quiet') : 'WRONG'})`).join(', ')}`);
