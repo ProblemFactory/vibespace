@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { checker, gateOf } from './lib/check.mjs';
@@ -54,7 +54,7 @@ const ROWS = [
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data/frontends.json'), J({ v: 1, frontends: ROWS }), { mode: 0o600 });
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
-const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
   '--window-size=1100,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-frontends-chrome' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
 if (!target) { ok(false, 'boot: a chrome page target'); report(); }
@@ -68,11 +68,12 @@ const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expressio
 const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
 const shot = async (name) => { if (!PNG_DIR) return; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); } catch { } };
 const hubList = async () => (await fetch(hub.url('/api/frontends'), { headers: { 'sec-fetch-site': 'same-origin' } })).text();
-let langScript = null;
+let langScript = null, onboarded = false;
 async function openPage(lang) {
   if (langScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript });
   const r = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${J(lang)}); } catch {}` });
   langScript = r.result && r.result.identifier;
+  if (!onboarded) { await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); onboarded = true; }   // every chrome suite pre-sets vs-onboarded before its navigate
   await cdp('Page.navigate', { url: hub.url('/') });
   return until(() => ev("!!(window.app && app.wm && typeof app._openFrontends === 'function') && !document.getElementById('loading-screen')"), 60000, 300);
 }
@@ -80,7 +81,6 @@ async function openPage(lang) {
 try {
   await cdp('Page.enable'); await cdp('Runtime.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
   check('the scratch hub answers (no sign-in; its data folder planted with three frontends)', await hub.ready() === true, hub.log().slice(-600));
   const DIALOG = `(() => { const d = document.getElementById('frontends-dialog'); if (!d) return null;
     const rows = [...d.querySelectorAll('.frontend-row')].map((r) => ({ id: r.dataset.id, revoked: r.classList.contains('revoked'), name: r.querySelector('.frontend-name')?.textContent || '', origin: r.querySelector('.frontend-origin')?.textContent || '', words: r.querySelector('.frontend-keywords')?.textContent || '', state: r.querySelector('.frontend-state')?.textContent || '', requests: r.querySelector('.frontend-requests')?.textContent || '', atLimit: !!r.querySelector('.frontend-requests.at-limit'), acts: [...r.querySelectorAll('.frontend-acts button')].map((b) => b.textContent) }));
