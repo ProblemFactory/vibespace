@@ -469,6 +469,42 @@ function markRefused(set, lanes, at) {
  *  no cap of its own, no limit named (usage-pool-engine unscopedLaneVerdict). A lane in `cleared` loses them: a refusal that NAMED
  *  it, or a reading that stated it, is no guess. `carryStamps` keeps them with an unchanged number. PURE: a fresh set. */
 const guessKind = (g) => (g === 'unnamed' ? 'unnamed' : 'cap');
+/** L3 (主开发 r8287 line 8, lane bl-accounts): A STATED REFUSAL WITH ITS RESET AHEAD IS NEVER WRITTEN OVER BY ANYTHING OLDER. Each window
+ *  of `prevSet` the vendor REFUSED (`refusedAt`, no later statement of its own) whose reset is still ahead STANDS in `set` when this
+ *  write would lower it and its word is not newer than the refusal (`after` ≤ refusedAt: a reading of a request that left before
+ *  the refusal, a re-admitted older reading, a replace road — the identity repair's). A newer word lowers it as before. PURE.
+ *  → { set, kept: [lane] } */
+function keepRefusals(prevSet, set, { nowSec = Math.floor(Date.now() / 1000), after = 0 } = {}) {
+  if (!prevSet || !set || !Array.isArray(set.limits) || !Array.isArray(prevSet.limits)) return { set, kept: [] };
+  const laneOfW = (namer, l, w) => (l.scope === 'model' ? (isBudgetKind(w.kind) ? namer(String(l.limitId), l.name, laneResetSec(w)) : null) : laneOfLimit(l.limitId, w.kind));
+  const stood = new Map();
+  const { cap: capP } = laneNamer(prevSet);
+  for (const l of prevSet.limits) for (const w of (l && Array.isArray(l.windows) ? l.windows : [])) {
+    if (!w) continue;
+    const k = laneOfW(capP, l, w), ra = posNum(w.refusedAt), st = posNum(w.statedAt), r = laneResetSec(w);
+    if (!k || !ra || (st != null && st > ra) || !r || r <= nowSec) continue;
+    if (Number(after) > ra) continue;   // a newer word than the refusal: it may lower it
+    stood.set(k, w);
+  }
+  if (!stood.size) return { set, kept: [] };
+  const { cap } = laneNamer(set);
+  const kept = [];
+  const out = { ...set, limits: set.limits.map((l) => {
+    if (!l || !Array.isArray(l.windows)) return l;
+    let moved = false;
+    const windows = l.windows.map((w) => {
+      if (!w) return w;
+      const k = laneOfW(cap, l, w), p = k ? stood.get(k) : null;
+      if (!p) return w;
+      const u = laneUsedPct(w), pu = laneUsedPct(p);
+      if (u == null || pu == null || u >= pu) return w;
+      moved = true; kept.push(k);
+      return { ...p };
+    });
+    return moved ? { ...l, windows } : l;
+  }) };
+  return { set: kept.length ? out : set, kept };
+}
 function markGuessed(set, lanes, cleared, at, guess = 'cap') {
   const want = new Set((Array.isArray(lanes) ? lanes : []).filter(isLaneKey)), clear = new Set((Array.isArray(cleared) ? cleared : []).filter(isLaneKey));
   const t = posNum(at);
@@ -2000,7 +2036,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

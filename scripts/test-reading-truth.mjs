@@ -1943,5 +1943,36 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   ok('TURN-WALL (B) RED CONTROL: the patch hit the engine', !!mBB);
   if (mBB) { const r = await legBB(mBB, 'MC'); ok('TURN-WALL (B) RED CONTROL: archived as before, Member C\'s own reading is lost', r.MC === r.before.MC, J({ MC: r.MC })); }
 }
+console.log('TURN-WALL L3 — a stated refusal with its reset ahead is never written over by anything older');
+{
+  const said = (fn) => { const o = console.log, w = console.warn, out = []; console.log = (...a) => out.push(a.join(' ')); console.warn = (...a) => out.push(a.join(' ')); try { fn(); } finally { console.log = o; console.warn = w; } return out; };
+  const rej5 = (W) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: nowRT5(W), resets_at: nowRT5(W), overageStatus: 'rejected', isUsingOverage: false } });
+  const five = (W, id) => { const b = W.readCache(id)?.fiveHour; return !!b && b.utilization === 1 && b.status === 'limited'; };
+  const UCW = 'src/usage-cache-write.js', UCW_SRC = read(UCW);
+  const L3A = '    if (kr.kept.length) { merged = kr.set;';
+  const realW = require(path.join(REPO, UCW));
+  const redW = UCW_SRC.split(L3A).length === 2 ? require(MUT.write(UCW, UCW_SRC.split(L3A).join('    if (false) { merged = kr.set;   /* RED (e): the merge lowers it, as before */'), 'tw-l3')) : null;
+  const legE = async (writer) => {
+    const W = mkWorld(); W.out(); await sleep(3);
+    said(() => W.eng.recordRateLimitEvent(W.session, rej5(W)));   // Member A's 5-hour window refused (its `refusedAt`), its reset ahead
+    const walled = five(W, W.MA);
+    const cacheDir = path.join(W.root, 'data', 'usage-cache');
+    const pre = { fetchedAt: Date.now() - 3600e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: nowRT5(W) }, sevenDay: { utilization: 0.4, resetsAt: W.R7 } };
+    const l1 = said(() => writer.writeCacheObject({ cacheDir, key: W.MA, obj: { ...pre }, replace: true, source: 'repair' }));   // the identity repair's road
+    const afterReplace = five(W, W.MA);
+    const l2 = said(() => writer.writeCacheObject({ cacheDir, key: W.MA, obj: { ...pre, fiveHour: { utilization: 0.2, resetsAt: nowRT5(W) } }, measuredAt: Date.now() - 600000, source: 'rate-limit-event', backend: 'claude' }));   // a re-admitted OLDER reading
+    const afterOlder = five(W, W.MA);
+    W.result(); await sleep(3); W.out(); await sleep(3);
+    said(() => W.eng.recordRateLimitEvent(W.session, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.3, resetsAt: nowRT5(W) } }));   // a NEWER reading on Member A's own request
+    return { walled, afterReplace, afterOlder, l1, l2, fiveNow: W.readCache(W.MA)?.fiveHour };
+  };
+  const e = await legE(realW);
+  ok('TURN-WALL L3 (e) a refusal written, then the identity repair\'s REPLACE with the pre-wall numbers: the 5-hour window stays used up until its reset, said',
+    e.walled && e.afterReplace && e.l1.some((l) => /a stated refusal stands \(plan:5h\) — a replace does not lower it/.test(l)), J({ walled: e.walled, afterReplace: e.afterReplace, l1: e.l1 }));
+  ok('TURN-WALL L3 (e) …and a re-admitted OLDER reading (measured before the refusal) does not lower it either', e.afterOlder && e.l2.some((l) => /a word older than the refusal does not lower it/.test(l)), J({ afterOlder: e.afterOlder, l2: e.l2 }));
+  ok('TURN-WALL L3 (e) …while a NEWER reading on Member A\'s own request lowers it, as before', !!e.fiveNow && Math.abs(Number(e.fiveNow.utilization) - 0.3) < 1e-9, J(e.fiveNow));
+  ok('TURN-WALL L3 (e) RED CONTROL: the patch hit the writer', !!redW);
+  if (redW) { const r = await legE(redW); ok('TURN-WALL L3 (e) RED CONTROL: without the rule the repair\'s replace lowers a TRUE wall at once', r.walled && !r.afterReplace, J({ afterReplace: r.afterReplace })); }
+}
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${typeof globalThis.__rtSkipped === 'number' && globalThis.__rtSkipped ? `, ${globalThis.__rtSkipped} skipped — the release's history is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);

@@ -293,7 +293,7 @@ function keepOwnIdentity(cache, { ownFile = null, ownHad = false, base = null, b
  * @returns {ok, dead, wroteReading} — dead=true when the bucket is exhausted
  *   (caller should treat it like a limit banner: immediate pool evaluation).
  */
-function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, now = Date.now(), source = 'rate-limit-event', corroborated = undefined, familyOf = null, hint = null, producer = null }) {
+function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, now = Date.now(), source = 'rate-limit-event', corroborated = undefined, familyOf = null, hint = null, producer = null, ownAfter = null }) {
   if (!ev || (ev.kind !== 'fiveHour' && ev.kind !== 'sevenDay' && ev.kind !== 'scoped')) {
     // unknown bucket types: surface, never silently drop (the api_retry lesson)
     return { ok: false, dead: false, wroteReading: false, unknownType: ev?.rawType || null };
@@ -488,7 +488,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
     const overageStated = !!(ev.overage && Object.values(ev.overage).some((v) => v !== undefined));
     const w = usageWrite.writeCacheObject({
       cacheDir, key, obj: cache, measuredAt: now,
-      source: reading ? (source || 'rate-limit-event') : null, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks,
+      source: reading ? (source || 'rate-limit-event') : null, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks, ownAfter,   // L3: a reading's word is its request's instant
     });
     if (!w.ok) return { ok: false, dead, wroteReading: false, error: w.why || 'write refused' };
     for (const id of ids) {

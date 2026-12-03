@@ -6273,7 +6273,9 @@ function recordRateLimitEventNow(session, msg) {
     const h5 = ev.status !== 'rejected' ? heldFiveHourOf(session, writeKey, ev, Date.now(), slot) : null;
     if (h5) { ev = h5.ev; if (!statesALane(ev)) { postCheck(); return; } }
     const own5h = !h5 && !!fiveHourPartOf(ev);   // the member's own figure (or its five-hour refusal) speaks: a held claim on it ends
-    const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, hint: capHint, producer: session._webuiId ? 'ev:' + session._webuiId : null });
+    // L3: a reading stamped on its request's member speaks as of the instant that request left (never older than it claims)
+    const ownAfter = ev.status !== 'rejected' && slot && slot.slotReason === 'request-stamped' && !redirected && Number(slot.reqAt) > 0 ? Number(slot.reqAt) : null;
+    const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }
     if (own5h && r.ok && _heldFiveHour.has(writeKey)) _heldFiveHour.delete(writeKey);
     if (ev.status !== 'rejected' && r.ok && r.wroteReading) { try { accounts.confirmLink && accounts.confirmLink(session._accountId, session._webuiId, writeKey); } catch { } }   // L2: the program reached that member

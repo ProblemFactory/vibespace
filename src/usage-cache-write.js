@@ -657,7 +657,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 /** r3136: { code, at } while the account's reading file did not answer (a reader asks it: unknown, never «no reading»), else null */
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
-function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
+function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
   if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key' };
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
@@ -786,6 +786,14 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     const gl = guessMarks && Array.isArray(guessMarks.lanes) ? guessMarks.lanes.filter((l) => quotaModel.isLaneKey(l)) : [];
     const cleared = [...new Set([...refusedKeys, ...measuredLanes.filter((x) => x && !x.refused).map((x) => x.lane)])].filter((l) => !gl.includes(l));
     if (gl.length || cleared.length) merged = quotaModel.markGuessed(merged, gl, cleared, at, guessMarks && guessMarks.guess);
+  }
+  // L3 (主开发 r8287 line 8, lane bl-accounts): A STATED REFUSAL WITH ITS RESET AHEAD IS NEVER WRITTEN OVER BY ANYTHING OLDER — the word of
+  // this write is its measurement (`ownAfter`: the instant its request left, a stream reading's own; else `at`); a replace road (the
+  // identity repair's raw fallback and scoped strip, a migration) is no newer word at all — only the take-back of a wall lowers one
+  if (storedObj) {
+    const after = replace ? (source === 'wall-take-back' ? Infinity : 0) : (Number(ownAfter) > 0 ? Number(ownAfter) : Number(at) || 0);
+    const kr = quotaModel.keepRefusals(prevSet, merged, { nowSec: Math.floor(Date.now() / 1000), after });
+    if (kr.kept.length) { merged = kr.set; try { console.log(`[usage-write] ${key}: a stated refusal stands (${kr.kept.join(', ')}) — ${replace ? 'a replace' : 'a word older than the refusal'} does not lower it`); } catch { } }
   }
   // B-37bc (a): a claude file's buckets carry each window's own instant (`stamps`), so a direct writer that spreads an
   // unrendered bucket forward (the shipped statusline) keeps when it was read — the one order reads it back on both sides
