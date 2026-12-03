@@ -19,6 +19,8 @@
 //   ⑧ r8019 (d): the reporting sender's request carries the page's own Origin, Sec-Fetch-* and cookie, as the fetch before it does
 //   ⑨ 主开发 r8047 (2): two uploads at once in one chat window, the first refused (its answer made at the Fetch domain): a row each —
 //      the refusal's words stand in their own row while the second's line moves on beside them
+//   ⑩ r8047 (1): a re-send shown as one — two files sent whole, the answer a proxy's 504 page (made at the Fetch domain's response
+//      stage): «sending again · 0 of 2 files · NN% · …» while the per-file fallback sends them again
 // A scene that does not form says NOT FORMED in one line, with what it read.
 // Run: node scripts/test-upload-progress-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import fs from 'node:fs';
@@ -66,7 +68,11 @@ process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // th
 if (!target) { ok(false, 'boot: a chrome page target'); report(); }
 
 const WebSocket = require('ws');
-const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+// a request held at the Fetch domain arrives WITH its body (postData + its base64 entries): the first read's 10 MB of zero bytes,
+// escaped six characters a byte, passed 64 MB and threw — the files are now non-zero bytes, the held bodies small, the cap 256 MB,
+// and a socket that fails ends the walk in one line
+const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 });
+ws.on('error', (e) => { ok(false, `the DevTools socket failed — ${e && e.message}`); report(); });
 await new Promise((r) => ws.on('open', r));
 let seq = 0; const pend = new Map(), on = new Map(), pageErrors = [];
 ws.on('message', (d) => {
@@ -97,12 +103,12 @@ let holdRule = null; const held = [];
 const isUpload = (q) => { try { return q.method === 'POST' && new URL(q.url).pathname === '/api/upload'; } catch { return false; } };
 const go = (p) => (p.responseStatusCode != null || p.responseErrorReason != null
   ? cdp('Fetch.continueResponse', { requestId: p.requestId }).catch(() => cdp('Fetch.continueRequest', { requestId: p.requestId })) : cdp('Fetch.continueRequest', { requestId: p.requestId })).catch(() => null);
-let fulfillRule = null;   // ⑨: the nth upload request answered by the browser itself (a refusal in the hub's own shape)
+let fulfillRule = null;   // ⑨ / ⑩: the nth upload request answered by the browser itself ({status, type, body})
 on.set('Fetch.requestPaused', (p) => {
-  if (isUpload(p.request) && fulfillRule) { const body = fulfillRule(); if (body) { cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 500, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }).catch(() => null); return; } }
+  if (isUpload(p.request) && fulfillRule) { const a = fulfillRule(); if (a) { cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: a.status, responseHeaders: [{ name: 'Content-Type', value: a.type }], body: Buffer.from(a.body).toString('base64') }).catch(() => null); return; } }
   if (isUpload(p.request) && holdRule && holdRule()) held.push(p); else go(p);
 });
-const fulfillAt = async (nth, body) => { let n = 0; fulfillRule = () => (++n === nth ? body : null); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: 'Request' }] }); };
+const fulfillAt = async (nth, a, stage = 'Request') => { let n = 0; fulfillRule = () => (++n === nth ? a : null); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: stage }] }); };
 const holdAt = async (stage, nth) => { held.length = 0; let n = 0; holdRule = () => ++n === nth; await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: stage }] }); };
 const release = async () => { holdRule = null; fulfillRule = null; for (const p of held.splice(0)) await go(p); await cdp('Fetch.disable').catch(() => null); };
 // the requests' headers as sent (⑧): the page's own fetch and its reporting sender
@@ -110,7 +116,7 @@ const reqs = new Map();
 on.set('Network.requestWillBeSent', (p) => { reqs.set(p.requestId, { ...(reqs.get(p.requestId) || {}), url: p.request.url, method: p.request.method, type: p.type }); });
 on.set('Network.requestWillBeSentExtraInfo', (p) => { reqs.set(p.requestId, { ...(reqs.get(p.requestId) || {}), headers: p.headers }); });
 // the page's files: zero bytes of a size (a line's picture needs no content)
-const FILES = (list) => `[${list.map(([n, size]) => `new File([new Uint8Array(${size})], ${J(n)})`).join(', ')}]`;
+const FILES = (list) => `[${list.map(([n, size]) => `new File([new Uint8Array(${size}).fill(97)], ${J(n)})`).join(', ')}]`;   // «a» bytes: one JSON character a byte when a held request carries its body
 const poll = async (expr, test, { timeout = 20000, step = 100 } = {}) => { const t0 = Date.now(); let last = null; for (;;) { try { last = await evalJs(expr); } catch { } if (last && test(last)) return { r: last, formed: true }; if (Date.now() - t0 > timeout) return { r: last, formed: false }; await sleep(step); } };
 
 // A LINE's DRAWN FORM: which of its two forms shows, each shown line's count of line boxes (ONE = never wrapped), cut with dots or not,
@@ -136,16 +142,16 @@ const LINE_E = `(() => { const row = document.querySelector('.file-list .file-it
 
 // THE WORDS a line's parts are judged by (src/lib/upload-line.js, en / zh)
 const WORDS = {
-  en: { speed: '/s', left: 'about .+ left', stall: 'no progress for (\\d+) sec', writing: 'sent, being written…', files: (d, n) => `${d} of ${n} files`, sent: (n) => `(\\d+) of ${n} files sent` },
-  zh: { speed: '/秒', left: '约剩 .+', stall: '已 (\\d+) 秒 没有进展', writing: '已发送，正在写入…', files: (d, n) => `${d}/${n} 个文件`, sent: (n) => `已发送 (\\d+)/${n} 个文件` },
+  en: { again: 'sending again', speed: '/s', left: 'about .+ left', stall: 'no progress for (\\d+) sec', writing: 'sent, being written…', files: (d, n) => `${d} of ${n} files`, sent: (n) => `(\\d+) of ${n} files sent` },
+  zh: { again: '重新发送中', speed: '/秒', left: '约剩 .+', stall: '已 (\\d+) 秒 没有进展', writing: '已发送，正在写入…', files: (d, n) => `${d}/${n} 个文件`, sent: (n) => `已发送 (\\d+)/${n} 个文件` },
 };
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const SIZE = '[\\d.]+ (?:B|KB|MB)';
-// a line's shape: one = files · pct · sizes · speed · tail; l1 = pct · speed · tail; l2 = files · sizes
-const shape = (w, { files = null, pct = true, total, speed = true, tail }) => {
-  const F = files, P = pct ? '(\\d+)%' : null, S = `${SIZE} / ${esc(total)}`, SP = speed ? `${SIZE}${esc(w.speed)}` : null;
+// a line's shape: one = again · files · pct · sizes · speed · tail; l1 = again · pct · speed · tail; l2 = files · sizes
+const shape = (w, { again = null, files = null, pct = true, total, speed = true, tail }) => {
+  const A = again ? esc(again) : null, F = files, P = pct ? '(\\d+)%' : null, S = `${SIZE} / ${esc(total)}`, SP = speed ? `${SIZE}${esc(w.speed)}` : null;
   const re = (xs) => new RegExp(`^${xs.filter(Boolean).join(' · ')}$`);
-  return { one: re([F, P, S, SP, tail]), l1: re([P, SP, tail]), l2: re([F, S]) };
+  return { one: re([A, F, P, S, SP, tail]), l1: re([A, P, SP, tail]), l2: re([F, S]) };
 };
 // the form's verdict: the form its width asks (the chat line: two at ≤ 520 px; the explorer's row: one at ≥ 460 px), every drawn line
 // ONE line, never cut; the words of the shown form in their shape
@@ -223,8 +229,10 @@ try {
         });
         await scene(`③ ${tag}`, async () => {
           console.log(`③ the chat window: the stall (${tag})`);
-          await holdAt('Request', 2); await throttle(RATE); await chatUpload(sid, several('s'));
-          const sh = shape(w, { files: w.files(40, 45), total: '12.0 MB', speed: false, tail: w.stall });
+          // its second request is HELD with its body in the message: 2 MB in all here (the first read's 10 MB passed the socket's cap)
+          const stallList = [...Array.from({ length: 40 }, (_, i) => [`s${String(i).padStart(2, '0')}-s-${tag}.txt`, 26214]), ...Array.from({ length: 5 }, (_, i) => [`L${i}-s-${tag}.bin`, 209716])];
+          await holdAt('Request', 2); await throttle(RATE); await chatUpload(sid, stallList);
+          const sh = shape(w, { files: w.files(40, 45), total: '2.0 MB', speed: false, tail: w.stall });
           const { r, formed } = await poll(LINE_C(sid), (x) => new RegExp(w.stall).test(x.text), { timeout: 30000 });
           await shot(`3-chat-stall.${tag}.png`);
           if (!formed) { ok(false, `③ ${tag}: NOT FORMED — the second request held, no stall said (held ${held.length}; read: ${J(r)})`); return; }
@@ -248,11 +256,12 @@ try {
         });
         await scene(`⑨ ${tag}`, async () => {
           console.log(`⑨ the chat window: two uploads at once, the first refused (${tag})`);
-          await fulfillAt(1, { success: false, error: 'no space left on device', code: 'ENOSPC' }); await throttle(RATE);
+          await fulfillAt(1, { status: 500, type: 'application/json', body: J({ success: false, error: 'no space left on device', code: 'ENOSPC' }) }); await throttle(RATE);
           await evalJs(`(() => { const v = ${V(sid)}; v._chatInput._textarea.value = ''; window.__upA = false; Promise.resolve(v._chatInput.uploadFiles(${FILES([[`r-${tag}.bin`, 64 * 1024]])})).finally(() => { window.__upA = true; }); return true; })()`);
           const a = await poll(ROWS_C(sid), (rows) => rows.some((r) => r.err), { timeout: 20000 });
           if (!a.formed) { ok(false, `⑨ ${tag}: NOT FORMED — the first upload's refusal never stood in its row (read: ${J(a.r)})`); return; }
           const refusal = a.r.find((r) => r.err).text;
+          fulfillRule = null; await cdp('Fetch.disable').catch(() => null);   // the second's 12 MB never held: its body stays out of the socket
           await evalJs(`(() => { const v = ${V(sid)}; window.__upB = false; Promise.resolve(v._chatInput.uploadFiles(${FILES([[`b-${tag}.bin`, 12 * MB]])})).finally(() => { window.__upB = true; }); return true; })()`);
           const both = await poll(ROWS_C(sid), (rows) => rows.some((r) => r.err) && rows.some((r) => r.line && /\d+%/.test(r.text)), { timeout: 5000 });
           await shot(`9-chat-two.${tag}.png`);
@@ -264,6 +273,18 @@ try {
             `⑨ ${tag}: the first refused («${refusal}») in its own row; the second's line beside it («${lineNow}»), then moved on («${later.r && (later.r.find((r) => r.line) || {}).text}») — the refusal's row unchanged under the second's tick (${!!errLater && errLater.text === refusal})`);
           await release(); await throttle(-1);
           await until(`window.__upA === true && window.__upB === true`, { timeout: 60000 });
+        });
+        await scene(`⑩ ${tag}`, async () => {
+          console.log(`⑩ the chat window: a re-send shown as one (${tag})`);
+          await fulfillAt(1, { status: 504, type: 'text/html', body: '<html><body>504 Gateway Time-out</body></html>' }, 'Response'); await throttle(RATE);
+          await chatUpload(sid, [[`ra-${tag}.bin`, 4 * MB], [`rb-${tag}.bin`, 4 * MB]]);
+          const sh = shape(w, { again: w.again, files: w.files(0, 2), total: '8.0 MB', tail: w.left });
+          const { r, formed } = await poll(LINE_C(sid), (x) => x.text.includes(w.again) && pctOf(x) >= 10 && pctOf(x) <= 90 && new RegExp(w.left).test(x.text), { timeout: 30000 });
+          await shot(`10-chat-again.${tag}.png`);
+          if (!formed) { ok(false, `⑩ ${tag}: NOT FORMED — the first request answered with a 504 page, no «${w.again}» line with a time left (read: ${J(r)})`); return; }
+          const j = judge(r, sh, 'chat');
+          ok(j.ok, `⑩ ${tag}: every byte sent, a proxy's 504 page, the files sent again — ${j.why}`);
+          await release(); await throttle(-1); await chatEnd(sid);
         });
       }
 

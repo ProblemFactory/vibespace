@@ -1120,6 +1120,13 @@ export async function collectDroppedFiles(dt) {
  *  «Load failed», and they reached a person as an upload's reason): `upload_no_answer`, worded by fsErrorText in the reader's
  *  language. */
 export const UPLOAD_NO_ANSWER = 'the connection ended before the hub answered — the file may not have arrived; upload it again';
+/** r8059 (A): a file THIS DEVICE could not read (moved or deleted since it was picked, a folder handed as a file) fails its send the
+ *  same way as a lost connection — told apart BY A FACT: after a single file's send got no answer, the page reads that file's first
+ *  byte (nothing is asked of the hub). It fails: the file's own sentence (`upload_file_unreadable`, said as «couldn't be read»); it
+ *  reads: the connection's. Never one said as the other. */
+export const UPLOAD_FILE_UNREADABLE = 'this file could not be read on this device — it may have been moved or deleted since it was picked';
+const firstByteReads = async (f) => { try { if (!f || typeof f.slice !== 'function') return true; await f.slice(0, 1).arrayBuffer(); return true; } catch { return false; } };
+const noAnswerWhy = async (f, e) => (e && e.code === 'upload_no_answer' && !(await firstByteReads(f)) ? Object.assign(new Error(UPLOAD_FILE_UNREADABLE), { code: 'upload_file_unreadable' }) : e);
 export function postWithProgress(url, body, onBytes = null) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
@@ -1186,7 +1193,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
       uploaded.push(...await postChunk(chunk));
     } catch (e) {
       if (chunk.length === 1) {
-        refusedOf(chunk[0], e, afterUnknown);
+        refusedOf(chunk[0], await noAnswerWhy(chunk[0], e), afterUnknown);   // r8059 (A): the file's fault or the connection's, by a read
       } else {
         // Isolate the unreadable file(s): retry each on its own — but never a file that already LANDED before the refusal (B-422c: on
         // the kept road a second post would place it again as «name (1)»); a page loaded before the server said `landed` retries all.
@@ -1203,7 +1210,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
           answeredBytes = before + bytesOfFiles(chunk.slice(0, chunk.indexOf(f)));   // B-bf17: the chunk's files before it are answered for
           if (onBytes && !resent) { resent = true; onBytes(answeredBytes, true); }   // r8047 (1): a re-send, shown as one (the line goes back to here)
           try { uploaded.push(...await postChunk([f])); }
-          catch (e2) { refusedOf(f, e2, unknown); }
+          catch (e2) { refusedOf(f, await noAnswerWhy(f, e2), unknown); }   // r8059 (A)
         }
       }
     }

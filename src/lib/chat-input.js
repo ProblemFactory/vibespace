@@ -1,6 +1,7 @@
 import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
 import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
+const UPLOAD_ERROR_MS = 10000;   // B-bf17 (主开发 r8059 (B)): a failure's words in the chat line stand 10 s, or until a tap on them
 import { UI_ICONS, FILE_ICONS } from './icons.js';
 import { composerSendModes, slashCompletionList } from './agent-meta.js';
 import { t } from './i18n.js';
@@ -787,7 +788,8 @@ export class ChatInput {
     this._uploadSettle();
   }
 
-  /** a batch's end: its words in its OWN row (an error's look on that row only), gone 3 s later; no words ⇒ its row goes now */
+  /** a batch's end: its words in its OWN row (an error's look on that row only); no words ⇒ its row goes now. r8059 (B): a failure's
+   *  words stay long enough to be read — 10 s, or until a tap on them; done words keep their 3 s */
   _uploadEnd(batch, msg, isError) {
     batch.ended = true;
     const row = this._uploadRowOf(batch);
@@ -795,7 +797,9 @@ export class ChatInput {
     row.className = 'chat-upload-row' + (isError ? ' chat-upload-row-error' : '');
     row.textContent = msg;
     this._uploadSettle();
-    setTimeout(() => { row.remove(); this._uploadSettle(); }, 3000);
+    const leave = () => { if (!row.parentNode) return; row.remove(); this._uploadSettle(); };
+    if (isError) row.onclick = leave;
+    setTimeout(leave, isError ? UPLOAD_ERROR_MS : 3000);
   }
 
   /** a message of its own (no working folder, the check's refusal): a row of its own, gone 3 s later */

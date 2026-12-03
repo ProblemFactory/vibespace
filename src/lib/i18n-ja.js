@@ -1513,6 +1513,7 @@ export default {
   "sent, being written…": "送信済み、書き込み中…",
   "sending again": "再送信中",   // B-bf17 (r8047 (1) / (6)): a re-send said; a network failure in the tree's own words
   "the connection ended before the hub answered — the file may not have arrived; upload it again": "ハブが応答する前に接続が切れました — ファイルは届いていない可能性があります。もう一度アップロードしてください",
+  "this file could not be read on this device — it may have been moved or deleted since it was picked": "このファイルはこのデバイスで読み取れません — 選んだ後に移動または削除された可能性があります",   // B-bf17 (r8059 (A)): a file this device could not read, never said as a lost connection
   "Urgency": "緊急度",
   "Urgency + status": "緊急度 + ステータス",
   "Usage meters": "使用量メーター",

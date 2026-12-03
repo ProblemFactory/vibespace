@@ -33,11 +33,16 @@
 //      cut, the bytes not handed, the files not counted, the end not said, the files' word left «sent», the base miscounted)
 //   ⑭ r8047 (2) TWO UPLOADS AT ONCE IN ONE CHAT WINDOW: a row each (chat-input.js's own text over a stand-in document): one batch's
 //      refusal is never covered by the other's line, a batch's late tick never draws over its end words, a row ends by itself —
-//      RED (one row for every batch, the release's one box): the refusal written over
+//      RED (one row for every batch, the release's one box): the refusal written over; r8059 (B) a failure's words stand 10 s or until
+//      a tap, done words 3 s — RED (the release's 3 s for a failure)
 //   ⑮ r8047 (3) a line's tick stops at its window's close (lineTicker over the window's abort signal) — RED (the signal not bound)
 //   ⑯ r8047 (4) a batch of only empty files: «sent, being written…» at once, never «0 B / 0 B» or «no progress» — RED (the release's
 //      rule): «no progress» at 6 s
 //   ⑰ r8047 (5) the explorer's line row stays (dimmed) until the listing is drawn again — RED (removed at the answer)
+//   ⑱ r8059 (A) «COULDN'T BE READ» STAYS TRUE, told apart BY A FACT (the page's read of the file's first byte after a single file's
+//      send got no answer): a file this device cannot read says the file's own sentence («couldn't be read»), a lost connection the
+//      connection's — the real sender's text over a stand-in file whose read rejects — REDs: the read cut (the unreadable file said as
+//      a lost connection), a read that always fails (a lost connection said as the file's fault)
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -128,8 +133,10 @@ try {
   const fnText = (text, head) => { const a = text.indexOf(head), z = text.indexOf('\n}\n', a); if (a < 0 || z < 0) throw new Error(`not found: ${head}`); return text.slice(a, z + 2).replace(/^export (async )?function/, (m, x) => `${x || ''}function`); };
   const nameLine = (U.match(/^const _uploadName = .*$/m) || [''])[0];
   const noAnswerLine = (U.match(/^export const UPLOAD_NO_ANSWER = .*$/m) || [''])[0].replace(/^export /, '');
+  const fileLines = ['export const UPLOAD_FILE_UNREADABLE = ', 'const firstByteReads = ', 'const noAnswerWhy = '].map((h) => { const l = U.split('\n').find((x) => x.startsWith(h)); if (!l) throw new Error(`not found: ${h}`); return l.replace(/^export /, ''); });
+  const FILE_WORDS = (/^const UPLOAD_FILE_UNREADABLE = '([^'\\]*)';/.exec(fileLines[0]) || [])[1];
   const CUT_WORDS = (/^const UPLOAD_NO_ANSWER = '([^'\\]*)';/.exec(noAnswerLine) || [])[1];   // the tree's own sentence, as the file spells it
-  const SENDER = [nameLine, noAnswerLine, fnText(U, 'export function postWithProgress('), fnText(U, 'export async function uploadFilesBatched(')].join('\n');
+  const SENDER = [nameLine, noAnswerLine, ...fileLines, fnText(U, 'export function postWithProgress('), fnText(U, 'export async function uploadFilesBatched(')].join('\n');
   const ZERO_REPLY = anchored(SENDER, "    x.onerror = () => reject(Object.assign(new TypeError(UPLOAD_NO_ANSWER), { code: 'upload_no_answer' }));\n", '    x.onerror = () => resolve({ ok: false, status: 0, json: async () => ({}) });\n', 'a cut answered as a status-0 reply');
   const WIDE_OK = anchored(SENDER, 'x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300,', 'x.onload = () => resolve({ ok: x.status >= 200 && x.status < 400,', 'the ok range widened');
   const reqOf = (method, url, fd, sizeOf) => { const names = JSON.parse(fd.get('fileNames')); return { method, url, fields: [...fd.entries()].map(([k, v]) => [k, String(v)]), names, bytes: names.reduce((s, n) => s + sizeOf(n), 0) }; };
@@ -344,9 +351,10 @@ try {
     replaceChildren(...cs) { for (const c of this.children) c.parentNode = null; this.children = []; this._text = ''; for (const c of cs) this.appendChild(c); }
     remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; } }
   }
+  const ERROR_MS = Number((/^const UPLOAD_ERROR_MS = (\d+);/m.exec(CI_SRC) || [])[1]);
   const rowsRun = (text) => {
     const timers = [];
-    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: (fn) => { timers.push(fn); return timers.length; }, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }) });   // a row's text = its one form (the two-line form left empty)
+    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }), UPLOAD_ERROR_MS: ERROR_MS });   // a row's text = its one form (the two-line form left empty)
     const CI = vm.runInContext(`(class { ${text} })`, ctx);
     const ci = Object.create(CI.prototype); ci._element = new FakeNode('div');
     const box = () => ci._uploadToastEl, rows = () => box().children.map((r) => ({ text: r.textContent, err: r.classList.contains('chat-upload-row-error'), line: r.classList.contains('chat-upload-row-line') }));
@@ -355,15 +363,21 @@ try {
     ci._uploadEnd(A, 'A: not uploaded — no space', true);
     ci._uploadLine({ one: 'A 99%' }, A);   // a late tick of the batch that ended
     ci._uploadLine({ one: 'B 50%' }, B); out.after = rows(); out.boxErr = box().classList.contains('chat-upload-toast-error'); out.shown = !box().classList.contains('hidden');
-    for (const fn of timers.splice(0)) fn(); out.gone = rows();
-    ci._uploadEnd(B, null); out.hidden = box().classList.contains('hidden');
-    ci._uploadToast('no working folder', true); out.msg = rows(); for (const fn of timers.splice(0)) fn(); out.msgGone = box().classList.contains('hidden');
+    out.errMs = timers.map((x) => x.ms);   // r8059 (B): a failure's words stand ERROR_MS
+    if (A.row && typeof A.row.onclick === 'function') A.row.onclick(); out.tapped = rows();   // a tap on them takes them away at once
+    for (const x of timers.splice(0)) x.fn(); out.gone = rows();
+    ci._uploadEnd(B, 'B: uploaded, its words', false); out.doneMs = timers.map((x) => x.ms);
+    for (const x of timers.splice(0)) x.fn(); out.hidden = box().classList.contains('hidden');
+    ci._uploadToast('no working folder', true); out.msg = rows(); out.msgMs = timers.map((x) => x.ms); for (const x of timers.splice(0)) x.fn(); out.msgGone = box().classList.contains('hidden');
     return out;
   };
   const r14 = rowsRun(ROWS), r14r = rowsRun(anchored(ROWS, '    if (batch.row && batch.row.parentNode === el) return batch.row;\n', '    if (el.firstChild) return el.firstChild;\n', 'one row for every batch'));
   const refusalStands = (o) => o.after.some((r) => r.err && r.text === 'A: not uploaded — no space') && o.after.some((r) => r.line && r.text === 'B 50%');
-  ok(J(r14.two.map((r) => r.text)) === J(['A 10%', 'B 5%']) && refusalStands(r14) && r14.after.length === 2 && r14.boxErr && r14.shown && J(r14.gone.map((r) => r.text)) === J(['B 50%']) && r14.hidden && r14.msg.length === 1 && r14.msg[0].err && r14.msgGone && !refusalStands(r14r),
-    `⑭ A and B at once: a row each (${J(r14.two.map((r) => r.text))}); A refused: its words stay in its own row while B's line moves on and A's late tick draws nothing (${J(r14.after.map((r) => r.text))}); 3 s later A's row goes, B's stands (${J(r14.gone.map((r) => r.text))}); B's end empties the box (hidden ${r14.hidden}); a message of its own is a row of its own — RED (one row for every batch, the release's one box): ${J(r14r.after.map((r) => r.text))}`);
+  const r14t = rowsRun(anchored(ROWS, 'setTimeout(leave, isError ? UPLOAD_ERROR_MS : 3000);', 'setTimeout(leave, 3000);', "the release's 3 s for a failure"));
+  ok(J(r14.two.map((r) => r.text)) === J(['A 10%', 'B 5%']) && refusalStands(r14) && r14.after.length === 2 && r14.boxErr && r14.shown && ERROR_MS === 10000 && J(r14.errMs) === J([ERROR_MS])
+    && J(r14.tapped.map((r) => r.text)) === J(['B 50%']) && J(r14.gone.map((r) => r.text)) === J(['B 50%']) && J(r14.doneMs) === J([3000]) && r14.hidden && r14.msg.length === 1 && r14.msg[0].err && J(r14.msgMs) === J([ERROR_MS]) && r14.msgGone
+    && !refusalStands(r14r) && J(r14t.errMs) === J([3000]),
+    `⑭ A and B at once: a row each (${J(r14.two.map((r) => r.text))}); A refused: its words stay in its own row while B's line moves on and A's late tick draws nothing (${J(r14.after.map((r) => r.text))}); a failure's words stand ${r14.errMs} ms or until a tap (after the tap: ${J(r14.tapped.map((r) => r.text))}), done words ${r14.doneMs} ms; B's end empties the box (hidden ${r14.hidden}); a message of its own is a row of its own — REDs: one row for every batch (the release's one box): ${J(r14r.after.map((r) => r.text))}; the release's 3 s for a failure: ${r14t.errMs} ms`);
 
   console.log('⑮ a line\'s tick stops at its window\'s close (r8047 (3))');
   const tickRun = async (lt) => {
@@ -398,6 +412,28 @@ try {
   const e17 = endRun(ENDLINE), e17r = endRun(anchored(ENDLINE, "    if (upload.batchRef) upload.batchRef.row.classList.add('file-upload-done');", '    if (upload.batchRef) { upload.batchRef.row.remove(); upload.batchRef = null; }', 'removed at the answer'));   // stale-pins: kept — the earlier form is this RED copy's replacement, never an anchor
   ok(e17.stops === 1 && e17.stays && e17.dim && e17.ended && !e17r.stays,
     `⑰ at the hub's answer: the tick stops (${e17.stops}), the row stays in the listing, dimmed (${e17.stays}, ${e17.dim}), marked ended so the next drawing of the listing leaves it out (⑫) — RED (removed at the answer): the row gone at once (${!e17r.stays})`);
+
+  console.log('⑱ «couldn\'t be read» stays true (r8059 (A))');
+  // a stand-in File: its bytes read (or not) as a browser's File does; a request that carries an unreadable file fails as a cut
+  const fileOf = (name, size, readable = true) => ({ name, size, slice: () => ({ arrayBuffer: () => (readable ? Promise.resolve(new ArrayBuffer(1)) : Promise.reject(Object.assign(new Error('the file could not be read'), { name: 'NotReadableError' }))) }) });
+  const readScene = (list) => { const sz = new Map(list.map(([n, s]) => [n, s])); return { files: list.map(([n, s, r]) => fileOf(n, s, r !== false)), sizeOf: (n) => sz.get(n) || 0, hub: (q) => (q.names.includes('gone.bin') || q.names.includes('cut.bin') ? { cut: 0.5 } : landed(q.names)) }; };
+  const S18 = { unreadable: readScene([['a.txt', MB], ['gone.bin', MB, false], ['c.txt', MB]]), lost: readScene([['cut.bin', 2 * MB]]) };
+  const rowOf = async (code, sc) => JSON.parse((await send(code, sc, { post: true })).r);
+  const NO_READ = anchored(SENDER, "const noAnswerWhy = async (f, e) => (e && e.code === 'upload_no_answer' && !(await firstByteReads(f))", "const noAnswerWhy = async (f, e) => (e && e.code === 'upload_no_answer' && false", 'the read cut');
+  const ALWAYS_FAILS = anchored(SENDER, "await f.slice(0, 1).arrayBuffer(); return true;", "await f.slice(0, 1).arrayBuffer(); return false;", 'a read that always fails');
+  const u18 = await rowOf(SENDER, S18.unreadable), l18 = await rowOf(SENDER, S18.lost), u18r = await rowOf(NO_READ, S18.unreadable), l18r = await rowOf(ALWAYS_FAILS, S18.lost);
+  globalThis.localStorage = { getItem: () => 'en', setItem() { }, removeItem() { } };   // the words read the language at each call
+  const said = (r) => PM.en.uploadOutcomeWords(r.uploaded, r.failed, { t: PM.en.t, fsErrorText: PM.en.fsErrorText });
+  const uf = (u18.failed || [])[0] || {}, lf = (l18.failed || [])[0] || {};
+  ok(J(u18.uploaded.map((f) => f.name)) === J(['a.txt', 'c.txt']) && uf.name === 'gone.bin' && uf.code === 'upload_file_unreadable' && uf.error === FILE_WORDS && /couldn't be read \(e\.g\. gone\.bin\)/.test(said(u18))
+    && lf.code === 'upload_no_answer' && said(l18).includes(CUT_WORDS)
+    && ((u18r.failed || [])[0] || {}).code === 'upload_no_answer' && ((l18r.failed || [])[0] || {}).code === 'upload_file_unreadable',
+    `⑱ a file this device cannot read among three: «${said(u18)}» (${uf.code}); a lost connection: «${said(l18)}» (${lf.code}) — REDs: the read cut, the unreadable file said as ${((u18r.failed || [])[0] || {}).code}; a read that always fails, the lost connection said as ${((l18r.failed || [])[0] || {}).code}`);
+  for (const lang of ['zh', 'ja']) {
+    globalThis.localStorage = { getItem: () => lang, setItem() { }, removeItem() { } };
+    const w18 = PM[lang].fsErrorText({ code: 'upload_file_unreadable' });
+    ok(!!w18 && w18 !== FILE_WORDS && w18 !== PM[lang].fsErrorText({ code: 'upload_no_answer' }), `⑱ ${lang}: the file's own sentence «${w18}», the connection's apart`);
+  }
 } finally {
   delete globalThis.localStorage;
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }

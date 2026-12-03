@@ -90,6 +90,7 @@ export function fsErrorText(d) {
   if (d && d.code === 'write_unknown') return t('the write did not reply — it may have been saved');
   if (d && d.code === 'write_never_started') return t('it never started');
   if (d && d.code === 'check_too_many') return t('more than {max} names in one check — upload fewer at a time', { max: p.max || 2000 });   // B-1db4's last round (r6726 4): the check's bound, worded (a caller that does not slice)
+  if (d && d.code === 'upload_file_unreadable') return t('this file could not be read on this device — it may have been moved or deleted since it was picked');   // B-bf17 (r8059 (A)): the file's own fault, by a read of its first byte — never said as a lost connection
   if (d && d.code === 'upload_no_answer') return t('the connection ended before the hub answered — the file may not have arrived; upload it again');   // B-bf17 (r8047 (6)): the tree's own words for a network failure, never a browser's
   if (d && d.code === 'upload_target_stands') return t('«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', { name: p.name || '' });   // B-1db4: an upload without the person's word, a name that stands (an old tab, a race) — never replaced
   // B-6821: a move / a rename on another machine onto a name that stands there — refused by name (src/routes/files.js), in the reader's language

@@ -48,7 +48,9 @@ export function saveCloseDoors(ed) {
  *  hub's own words (`fsErrorText`, the reader's language) — never «couldn't be read», which blames the person's file.
  *  → the toast text, or null when everything landed. */
 export function uploadOutcomeWords(uploaded, failed, { t, fsErrorText }) {
-  const said = failed.find((f) => f && f.code);
+  // B-bf17 (主开发 r8059 (A)): a file this device could not read (upload_file_unreadable, found by a read of its first byte) is
+  // «couldn't be read» as before — never the hub's refusal, never a lost connection
+  const said = failed.find((f) => f && f.code && f.code !== 'upload_file_unreadable');
   if (failed.length && !uploaded.length && failed[0].error) return t('Upload failed: {msg}', { msg: failed[0].code ? fsErrorText(failed[0]) : failed[0].error });
   if (failed.length && said) return t('Uploaded {n}, {failed} not uploaded: {msg} (e.g. {name})', { n: uploaded.length, failed: failed.length, msg: fsErrorText(said), name: said.name });
   if (failed.length) return t("Uploaded {n}, {failed} couldn't be read (e.g. {name})", { n: uploaded.length, failed: failed.length, name: failed[0].name });
