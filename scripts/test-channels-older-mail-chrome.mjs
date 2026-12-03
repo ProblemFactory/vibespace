@@ -114,7 +114,10 @@ const tgt = await waitPageTarget(CDP_PORT, { child: chrome });   // the door's w
 const ws = new WebSocket(tgt.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((res) => ws.on('open', res));
 let seq = 0; const pend = new Map();
-ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+const PAGE_SAYS = [];   // the page's own errors and warnings, said beside a red leg
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
+  if (m.method === 'Runtime.exceptionThrown') PAGE_SAYS.push(`exception: ${String((m.params.exceptionDetails && (m.params.exceptionDetails.exception && m.params.exceptionDetails.exception.description || m.params.exceptionDetails.text)) || '').slice(0, 300)}`);
+  else if (m.method === 'Runtime.consoleAPICalled' && /error|warning/.test(m.params.type)) PAGE_SAYS.push(`${m.params.type}: ${(m.params.args || []).map((a) => a.value || a.description || '').join(' ').slice(0, 300)}`); });
 const cdp = (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
 const bring = bringTab(CDP_PORT, tgt.id);
 becameFront(FS, tgt.id, bring);
@@ -163,7 +166,11 @@ try {
   console.log('③ scrolled into the older mail: the end loads itself, page after page, no row twice');
   // what the server answers for All's first page now (the list the panel re-reads after the push) — said beside the leg
   const srv3 = await evaljs(`(async () => { const r = await fetch('/api/channels/rows?view=all&limit=60'); const j = await r.json(); return { status: r.status, rows: (j.rows || []).length, older: (j.rows || []).filter((x) => x.older).length, next: j.next || null, total: j.total, archive: j.archive || null, error: j.error || null }; })()`);
-  const end3 = await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); return { sentinel: !!(p && p.querySelector('.chan-list-end')), notes: p ? [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) : [] }; })()`);
+  const end3 = await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const keys = p ? [...p.querySelectorAll('.chan-row')].map((r) => r.dataset.conv) : []; return { sentinel: !!(p && p.querySelector('.chan-list-end')), notes: p ? [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) : [], rows: keys.length, first: keys.slice(0, 4), last: keys.slice(-4) }; })()`);
+  const next3 = srv3 && srv3.next ? await evaljs(`(async () => { const r = await fetch('/api/channels/rows?view=all&limit=60&beforeAt=${srv3.next.lastAt}&beforeKey=' + encodeURIComponent(${JSON.stringify(srv3.next.key)})); const j = await r.json(); return { status: r.status, rows: (j.rows || []).length, first: (j.rows || []).slice(0, 2).map((x) => x.key), next: j.next || null }; })()`) : null;
+  say(`    the server's second page: ${JSON.stringify(next3)}; the page said: ${JSON.stringify(PAGE_SAYS.slice(-8))}`);
+  const hot3 = await evaljs(`(async () => { const ks = ['fake-poll/fake-poll-ops', 'fake-poll/fake-poll-announce', 'fake-push/fake-push-ops', 'fake-scan/fake-scan-ops']; const r = await fetch('/api/channels/rows?' + ks.map((k) => 'key=' + encodeURIComponent(k)).join('&')); const j = await r.json(); const all = await (await fetch('/api/channels/rows?view=all&limit=200')).json(); return { keyed: (j.rows || []).map((x) => ({ key: x.key, lastAt: x.lastAt, unlisted: x.unlisted })), allHot: (all.rows || []).filter((x) => !x.older).map((x) => x.key), allTotal: all.total }; })()`);
+  say(`    the hot rows by key and in All: ${JSON.stringify(hot3)}`);
   say(`    the server's All page now: ${JSON.stringify(srv3)}; the panel's end: ${JSON.stringify(end3)}`);
   let r3 = null;
   for (let k = 0; k < 40; k++) {
@@ -172,7 +179,7 @@ try {
     r3 = await facts(W.en.older);
     if (r3 && r3.older.length >= 200) break;
   }
-  ok(!!r3 && r3.older.length >= 200 && new Set(r3.rows).size === r3.rows.length && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows read by scrolling (the oldest reached: old0199 ${r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.rows.length} rows, none twice`, { server: srv3, end: end3 });
+  ok(!!r3 && r3.older.length >= 200 && new Set(r3.rows).size === r3.rows.length && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows read by scrolling (the oldest reached: old0199 ${r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.rows.length} rows, none twice`, { server: srv3, end: end3, second: next3, after: r3 && { first: r3.rows.slice(0, 4), last: r3.rows.slice(-4) }, page: PAGE_SAYS.slice(-8) });
   await shot('3-scrolled-en');
 
   console.log('④ a filter: older mail is not searched here yet — said');
