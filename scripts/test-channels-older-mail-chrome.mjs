@@ -8,7 +8,7 @@
 // them («cannot be read now»).
 //   ① the All list while fake-poll's older mail is read: its end row «Older mail is being read…»            picture 1 (en)
 //   ② the mark lifted: ONE whole push, the list reads again — older rows in All, the end row «The older mail of this account cannot
-//      be read now» (fake-push held); the account card opened (two presses): its rows wear the pill «older mail»
+//      be read now» (fake-push held); the account card opened from the attention view: its rows wear the pill «older mail»
 //                                                                                                          pictures 2, 3 (en), 7, 8 (zh)
 //   ③ scrolled into the older mail: All's own end loads itself, page after page — no row twice             picture 4 (en)
 //   ④ a filter: the end row «Older mail is not searched here yet»                                          picture 5 (en), 9 (zh)
@@ -143,17 +143,26 @@ const FACTS = `(() => { const p = document.querySelector('.rail-panel-channels')
   return { all, older: all.filter((k) => ARCHIVED.test(String(k))), pill, notes: [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) }; })()`;
 const ARCHIVED_RE = '/^fake-(poll|push)\\/(old|held)\\d+$/';   // the threads the preload landed (th(i) above)
 const facts = (olderWord) => evaljs(FACTS.replace('OLDER', () => JSON.stringify(olderWord)).replace('ARCHIVED', () => ARCHIVED_RE));
-/** the Accounts part and fake-poll's card opened (a person's two presses — the fold is the person's, kept) → its first row wearing the pill, centred */
+/** the card's picture, taken from the ATTENTION view: its list pages nothing (from All, the card centred brought All's own end near, All read
+ *  its next page above the card and pushed it off the screen before the shot). The view switched, the Accounts part and fake-poll's card
+ *  opened (a person's presses — the fold is the person's, kept), its first row wearing the pill centred; `inView` read after a settle */
 const openCard = (olderWord) => evaljs(`(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const p = document.querySelector('.rail-panel-channels');
-  const part = p && p.querySelector('.chan-part[data-part="accounts"]'); if (!part) return { part: false };
+  const focus = p && p.querySelector('.chan-view-btn[data-view="focus"]'); if (!focus) return { focus: false };
+  focus.click(); await sleep(300);
+  const part = p.querySelector('.chan-part[data-part="accounts"]'); if (!part) return { focus: true, part: false };
   if (part.classList.contains('chan-part-collapsed')) part.querySelector('.chan-part-head').click();
   const card = () => p.querySelector('.chan-sec[data-adapter="fake-poll"]');   // a card of an account that is not connectable has no .chan-account
   for (let i = 0; i < 40 && !card(); i++) await sleep(100);
-  if (!card()) return { part: true, card: false };
+  if (!card()) return { focus: true, part: true, card: false };
   if (card().classList.contains('chan-collapsed')) card().querySelector('.chan-sec-head').click();
-  for (let i = 0; i < 40; i++) { const row = [...card().querySelectorAll('.chan-row')].find((r) => { const c = r.querySelector('.chan-chip-tx'); return !!c && c.textContent === ${JSON.stringify(olderWord)} && r.getClientRects().length > 0; });
-    if (row) { row.scrollIntoView({ block: 'center' }); return { part: true, card: true, row: row.dataset.conv }; } await sleep(100); }
-  return { part: true, card: true, row: null }; })()`);
+  const pillRow = () => [...card().querySelectorAll('.chan-row')].find((r) => { const c = r.querySelector('.chan-chip-tx'); return !!c && c.textContent === ${JSON.stringify(olderWord)} && r.getClientRects().length > 0; });
+  for (let i = 0; i < 40; i++) { const row = pillRow();
+    if (row) { row.scrollIntoView({ block: 'center' }); await sleep(400); const now = pillRow(), r = now ? now.getBoundingClientRect() : null;
+      return { focus: true, part: true, card: true, row: row.dataset.conv, inView: !!r && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight }; }
+    await sleep(100); }
+  return { focus: true, part: true, card: true, row: null }; })()`);
+/** back on All (its end rows are drawn there only) */
+const allView = () => evaljs(`(() => { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (!b) return false; b.click(); return true; })()`);
 async function openAll() { return evaljs(`(async () => { const sb = window.app.sidebar; if (!sb._railEl) return false; sb._railGo('channels'); for (let i = 0; i < 80; i++) { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 250)); } return false; })()`); }
 async function waitFor(olderWord, cond, ms = 40000) { const t0 = Date.now(); let f = null; for (;;) { f = await facts(olderWord); if (f && cond(f)) return { ok: true, f }; if (Date.now() - t0 > ms) return { ok: false, f }; await sleep(250); } }
 const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', notSearched: 'Older mail is not searched here yet' } };
@@ -180,8 +189,9 @@ try {
     `no reload: ${r2.f && r2.f.older.length} older rows in All, ${r2.f && r2.f.pill.length} rows of the account card with «${W.en.older}», the end row «${W.en.cannot}» (fake-push ${JSON.stringify(fh2.archive)}); fake-poll ${JSON.stringify(fp2.archive)}`, r2.f && { notes: r2.f.notes, older: r2.f.older.length, pill: r2.f.pill.length });
   await shot('2-older-rows-en');
   const c2 = await openCard(W.en.older);
-  ok(!!(c2 && c2.row), `the Accounts part and fake-poll's card opened (two presses): its row ${c2 && c2.row} wears «${W.en.older}» on screen`, c2);
+  ok(!!(c2 && c2.row && c2.inView), `the attention view, the Accounts part and fake-poll's card opened (a person's presses): its row ${c2 && c2.row} wears «${W.en.older}», in view at the shot`, c2);
   await shot('3-older-pill-en');
+  ok(verdictOf(await allView()), 'back on the All list');
 
   console.log('③ scrolled into the older mail: All\'s own end loads itself, page after page, no row twice');
   let r3 = await facts(W.en.older);
@@ -217,8 +227,9 @@ try {
   ok(r6.ok && !!W.zh.older, `zh: ${r6.f && r6.f.older.length} older rows in All, ${r6.f && r6.f.pill.length} card rows with «${W.zh.older}», the end row «${W.zh.cannot}»`, r6.f && r6.f.notes);
   await shot('7-older-rows-zh');
   const c6 = await openCard(W.zh.older);
-  ok(!!(c6 && c6.row), `zh: fake-poll's card open (the fold the person chose, kept): its row ${c6 && c6.row} wears «${W.zh.older}» on screen`, c6);
+  ok(!!(c6 && c6.row && c6.inView), `zh: the attention view, fake-poll's card open (the fold the person chose, kept): its row ${c6 && c6.row} wears «${W.zh.older}», in view at the shot`, c6);
   await shot('8-older-pill-zh');
+  ok(verdictOf(await allView()), 'back on the All list (zh)');
   ok(verdictOf(await filter('thread')), 'the filter took the words (zh)');
   const r7 = await waitFor(W.zh.older, (f) => f.notes.some((n) => n.includes(W.zh.notSearched)));
   ok(r7.ok, `zh: the end row «${W.zh.notSearched}» under the filter`, r7.f && r7.f.notes);
