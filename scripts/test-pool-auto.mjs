@@ -4724,7 +4724,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       ck('unit C …the page\'s words in English ARE the hub\'s text, and Chinese and Japanese are the dictionaries\' own (no English left); another why is named in its own sentence',
         en === n.text && zh !== en && ja !== en && !/[A-Za-z]{6,}/.test(zh.replace(/Session properties|Billing|Pool/g, '')) && /\(EACCES\)/.test(other));
       const MA2 = fsx.readFileSync(path.resolve('src/acp-message-manager.js'), 'utf8'), CR2 = fsx.readFileSync(path.resolve('src/lib/chat-renderers.js'), 'utf8');
-      ck('unit C …the message manager carries its fact to the page and the chat draws it in the reader\'s language (one branch)', MA2.includes('...(sandbox ? { sandbox } : {}), ...(poolMark ? { poolMark } : {}) }]')
+      ck('unit C …the message manager carries its fact to the page and the chat draws it in the reader\'s language (one branch)', MA2.includes('...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}) }]')
         && CR2.includes("if (msg.noticeKind === 'pool-mark-unsaved' && msg.content?.[0]?.poolMark) {") && CR2.includes('escHtml(poolMarkUnsavedWords(msg.content[0].poolMark, t))'));
       const redS = mc('acp-unsaved', path.resolve('.')).load('src/server/stdout/acp-events.js', an(evSrc, " try { feedLive(session, poolMarkUnsavedNotice((e && e.code) || (e && e.message) || 'refused')); } catch { }", '', 'the notice cut'), 'acp-no-notice');
       homes(path.join(scr, 'marks-held-frame-red'), '{"v":1,"marks":');
