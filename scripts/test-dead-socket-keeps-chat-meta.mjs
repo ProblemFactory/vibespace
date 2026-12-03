@@ -62,6 +62,10 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const section = async (title, fn) => { console.log('— ' + title); try { await fn(); } catch (e) { ok(false, title + ' — threw', e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e)); } };
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+// THE PRODUCT REMOVES A KEPT COPY OFF THE LOOP (src/server/boot-restore.js: unlinkKept's fs.unlink, the fork sweep's fs.promises.unlink —
+// neither awaited by the list it answers), so «the copy goes» is a bounded poll on THAT file's absence, never a fixed wait (主开发 r8755:
+// §10 (9) red in a 1207-row gate's UTC zone, its rows and its sentence right, the fork's file still there 30 ms on; green alone)
+const goneWithin = async (f, ms = 5000) => { const until = Date.now() + ms; while (fs.existsSync(f) && Date.now() < until) await tick(20); return !fs.existsSync(f); };
 /** server.js's turn-end entry (`const noteTurnEnd = …` at its top level) as a function over STAND-INS: its own source, cut out by
  *  acorn and run in a scope where the pool engine, the delivery ladder, the consume and console are recorders, and any other
  *  name it reaches is a recorder too (another unit may add a step: the law still reads). → ({consume, deliverThrows}) → {calls,
@@ -203,15 +207,15 @@ await section('§3 THE READ-BACK — the kept metas are /api/sessions rows, and 
   ok(gateOf(o) && o.status === 'stopped' && o.stopReason === 'dead-socket-at-boot' && o.name === 'Kept by .365', '§3 a copy 2.369.365 kept (stoppedAt, no status, no reason) reads back the same — its only producer was a dead socket', o);
   const active = new Map([['sess-live', { backend: 'antigravity', backendSessionId: UUID(1), name: 'Kiln notes' }]]);
   const rows4 = await api(W, { active }).stoppedSessions();
-  await tick(50);
-  ok(!rows4.some((x) => x.backendSessionId === UUID(1)) && !fs.existsSync(path.join(W.META, socks.labChat + '.json.stopped')), '§3 a conversation a live session runs again CONSUMES its copy (the resume took it — the row is the live one now)', rows4.map((x) => x.backendSessionId));
+  const gone4 = await goneWithin(path.join(W.META, socks.labChat + '.json.stopped'));
+  ok(!rows4.some((x) => x.backendSessionId === UUID(1)) && gone4, '§3 a conversation a live session runs again CONSUMES its copy (the resume took it — the row is the live one now)', { rows: rows4.map((x) => x.backendSessionId), copyGone: gone4 });
   const a = 'cw-8-1793000000008', b = 'cw-9-1793000000009';
   fs.writeFileSync(path.join(W.META, a + '.json.stopped'), J({ backend: 'codex', backendSessionId: 'thr-8', name: 'older', stoppedAt: 1000 }));
   fs.writeFileSync(path.join(W.META, b + '.json.stopped'), J({ backend: 'codex', backendSessionId: 'thr-8', name: 'newer', stoppedAt: 2000 }));
   const rows5 = await api(W).stoppedSessions();
-  await tick(50);
-  ok(rows5.filter((x) => x.backendSessionId === 'thr-8').length === 1 && rows5.find((x) => x.backendSessionId === 'thr-8').name === 'newer' && !fs.existsSync(path.join(W.META, a + '.json.stopped')),
-    '§3 two stops of one conversation: the newer copy is the row, the older one goes', rows5.filter((x) => x.backendSessionId === 'thr-8'));
+  const goneA = await goneWithin(path.join(W.META, a + '.json.stopped'));
+  ok(rows5.filter((x) => x.backendSessionId === 'thr-8').length === 1 && rows5.find((x) => x.backendSessionId === 'thr-8').name === 'newer' && goneA,
+    '§3 two stops of one conversation: the newer copy is the row, the older one goes', { rows: rows5.filter((x) => x.backendSessionId === 'thr-8'), olderGone: goneA });
 });
 
 await section('§4 THE RE-PROBE takes the same road — a socket the boot could not ask, settled dead later, is kept STOPPED', async () => {
@@ -369,9 +373,9 @@ await section('§8 THE BORROWED ID (r2, major 1) — a pending fork\'s copy neve
     '§8 a LIVE pending fork does not consume its stopped parent\'s copy (addressableId: a borrowed id is nobody\'s address)', rowsP.map((x) => x.name));
   const owner = new Map([['sess-p', { backend: 'claude', claudeSessionId: CID(2), name: 'Parent' }]]);
   liveAs(owner); const rowsO = await A.stoppedSessions();
-  await tick(50);
-  ok(!rowsO.some((x) => x.name === 'Parent') && !fs.existsSync(path.join(W.META, parent + '.json.stopped')) && verdictOf(fs.existsSync(path.join(W.META, fork + '.json.stopped'))),
-    '§8 the PARENT running again consumes its own copy — never the fork\'s (keyed by its socket)', rowsO.map((x) => x.name));
+  const goneP = await goneWithin(path.join(W.META, parent + '.json.stopped'));
+  ok(!rowsO.some((x) => x.name === 'Parent') && goneP && verdictOf(fs.existsSync(path.join(W.META, fork + '.json.stopped'))),
+    '§8 the PARENT running again consumes its own copy — never the fork\'s (keyed by its socket)', { rows: rowsO.map((x) => x.name), parentGone: goneP });
   ok(W.json(dupOld + '.json.stopped')?.name === 'Second window' && !W.json(dupNew + '.json.stopped'),
     '§8 two copies of ONE conversation from one boot (one stop instant): the later-CREATED session\'s stays, whichever socket the readdir met first');
   const fact = notes.find((l) => /^dead sockets: /.test(l)) || '';
@@ -641,8 +645,9 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
   const notes = [];
   let rows9 = [];
   await quiet(async () => { rows9 = await api(W, { notes }).stoppedSessions(); await tick(30); });
-  ok(!rows9.some((x) => x.name === 'Fork never named') && gateOf(rows9.some((x) => x.name === 'Its parent')) && !fs.existsSync(path.join(W.META, 'cw-9-1.json.stopped')) && gateOf(fs.existsSync(path.join(W.META, 'cw-9-2.json.stopped'))) && gateOf(notes.some((l) => /^kept copies: a pending fork's copy swept \(nothing to resume: cw-9-1\)/.test(l))) && !notes.some((l) => /^dead sockets: /.test(l)),
-    '§10 (9) the NEXT boot sweeps a pending fork\'s kept copy (its own id never arrived — nothing resumes it, nothing consumed it), says so; its parent\'s copy stays', { rows: rows9.map((x) => x.name), notes });
+  const gone9 = await goneWithin(path.join(W.META, 'cw-9-1.json.stopped'));
+  ok(!rows9.some((x) => x.name === 'Fork never named') && gateOf(rows9.some((x) => x.name === 'Its parent')) && gone9 && gateOf(fs.existsSync(path.join(W.META, 'cw-9-2.json.stopped'))) && gateOf(notes.some((l) => /^kept copies: a pending fork's copy swept \(nothing to resume: cw-9-1\)/.test(l))) && !notes.some((l) => /^dead sockets: /.test(l)),
+    '§10 (9) the NEXT boot sweeps a pending fork\'s kept copy (its own id never arrived — nothing resumes it, nothing consumed it), says so; its parent\'s copy stays', { rows: rows9.map((x) => x.name), notes, forkCopyGone: gone9, parentCopyKept: fs.existsSync(path.join(W.META, 'cw-9-2.json.stopped')) });
   const BSRC = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
   const SWEEP = "      if (restoredForkPending(m)) { fs.promises.unlink(path.join(META_DIR, f)).catch((err) => saidUnlinkFailure(sockFile, err)); say(`kept copies: a pending fork's copy swept (nothing to resume: ${sockFile})`); continue; }\n";
   ok(BSRC.split(SWEEP).length === 2, '§10 (9) ANCHOR: the sweep, spelled once');
