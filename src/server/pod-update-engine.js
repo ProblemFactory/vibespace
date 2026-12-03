@@ -339,13 +339,18 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     look.unsaved = unsavedPages.size === 0;   // r8207 (9): held only while no page says it holds unsaved work
     const stamps = { ...(g && g.stamps && typeof g.stamps === 'object' ? g.stamps : {}), page: pageAt };
     const broken = POD.QUIET_FACTS.find((k) => look[k] !== true);
-    // 主开发 r8242: an agent's own terminal screen left open is unknown (never quiet) — the strip says WHICH conversation holds the
-    // update back, by its name, on the pod's own page only
-    const screens = g && Array.isArray(g.screens) ? g.screens.filter((x) => typeof x === 'string') : [];
-    const screenHolds = broken === 'terminal' && look.terminal === null && screens.length > 0;
+    // 主开发 r8242 / r8259: WHAT holds the update back, by name, on the pod's own page only — a busy shell terminal (its conversation),
+    // a program at work (its short name and number), an agent's own terminal screen (only when it ALONE holds the pod)
+    const nm = g && g.named && typeof g.named === 'object' ? g.named : {};
+    const list = (k) => (Array.isArray(nm[k]) ? nm[k].filter((x) => typeof x === 'string' && x) : []);
+    const alone = POD.QUIET_FACTS.filter((k) => look[k] !== true).length === 1;
+    const heldBy = broken === 'work' && look.work === false ? list('work')[0]
+      : broken === 'terminal' && look.terminal === false ? list('shell')[0]
+      : broken === 'terminal' && look.terminal === null && alone && !(nm.shellUnknown > 0) ? list('screen')[0] : undefined;
+    const screenHolds = broken === 'terminal' && look.terminal === null && heldBy !== undefined;
     if (broken) { brokenAt = n; brokenWhy = look[broken] === false ? broken : screenHolds ? 'screen' : 'unknown'; }
     quiet = POD.quietOf({ upAt: hubUpAt, brokenAt, brokenWhy, look, stamps }, n);
-    if (screenHolds && quiet.quiet === false && quiet.since === null) quiet = { ...quiet, why: 'screen', heldBy: screens[0] };
+    if (heldBy !== undefined && quiet.quiet === false && quiet.since === null) quiet = { ...quiet, why: screenHolds ? 'screen' : broken, heldBy };
     return quiet;
   }
   const roadOpenNotice = (n) => (n.state === 'overdue' && n.variant === null) || n.state === 'announced' || n.variant === 'quiet';   // paused, ended, by-hand: nothing to look for (a change of the presets settles again)

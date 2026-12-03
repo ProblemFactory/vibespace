@@ -64,6 +64,8 @@ const Q = Object.freeze({
   overdueNot: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It has not been quiet since {date}: {why}.",
   overdueNow: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.",
   overdueScreen: "This pod's update is due. It waits while {name} is open on its own terminal screen, where its work cannot be seen. End that conversation, or update now.",
+  overdueShell: "This pod's update is due. It waits while a program runs in the terminal {name}. Let it finish, or update now.",
+  overdueWork: "This pod's update is due. It waits while a program is working on this pod: {name}. Let it finish, or update now.",
   updateNow: 'Update now…',
   overdueLater: "This pod's update is due. It is put off until {date}; after that it restarts by itself at a quiet time.",
   overdueEnded: "This pod's update is due. The administrator does the restart; it does not happen by itself.",
@@ -84,9 +86,11 @@ const QUIET_WHY_WORDS = Object.freeze({
   schedule: 'a schedule is due soon', terminal: 'a terminal is busy', person: 'someone used this pod', page: 'someone used this pod',
   unsaved: 'a page holds unsaved work', browser: 'a browser is in use', transfer: 'a file transfer is running',
   updating: 'VibeSpace is updating itself', hours: 'it is within working hours', unknown: 'something it cannot see may be running',
-  screen: 'a conversation is open on its own terminal screen',
+  screen: 'a conversation is open on its own terminal screen', work: 'a program is working on this pod', dav: 'files were copied over WebDAV',
 });
 const PING_MS = 300000;   // U7: one ping in five minutes
+/** r8242 / r8259: the holds the strip NAMES (the name its own text node, «Update now…» beside it) → their sentence */
+const NAMED_HOLDS = Object.freeze({ screen: 'overdueScreen', terminal: 'overdueShell', work: 'overdueWork' });
 const stampMs = (ms) => (Number.isFinite(ms) ? pageStamp(ms, { full: true, words: true }) : '');
 /** A press's refusal, by its code (the U2 contract's closed REFUSALS) — said where it was pressed. */
 const REFUSAL_WORDS = Object.freeze({
@@ -218,7 +222,8 @@ function draw() {
     else if (q.laterUntil) parts.push(t(Q.overdueLater, { date: stampMs(q.laterUntil) }));
     // 主开发 r8242: an agent's terminal screen left open holds it back — said by the conversation's name (its own text node), the press
     // that updates now beside it
-    else if (q.quiet !== true && q.why === 'screen' && typeof q.heldBy === 'string' && q.heldBy && !Number.isFinite(q.since)) { const [b, a] = t(Q.overdueScreen).split('{name}'); parts.push(b || '', { own: q.heldBy }, a || ''); screenHolds = true; }
+    // r8259: the same for a busy shell terminal (its conversation's name) and a program at work (its short name and number)
+    else if (q.quiet !== true && NAMED_HOLDS[q.why] && typeof q.heldBy === 'string' && q.heldBy && !Number.isFinite(q.since)) { const [b, a] = t(Q[NAMED_HOLDS[q.why]]).split('{name}'); parts.push(b || '', { own: q.heldBy }, a || ''); screenHolds = true; }
     // r8207 (9): the TRUE time — since the last break the look saw (or «not quiet now» while a fact is broken this moment)
     else if (q.quiet !== true && QUIET_WHY_WORDS[q.why]) parts.push(Number.isFinite(q.since) ? t(Q.overdueNot, { date: stampMs(q.since), why: t(QUIET_WHY_WORDS[q.why]) }) : t(Q.overdueNow, { why: t(QUIET_WHY_WORDS[q.why]) }));
     else parts.push(t(Q.overdue));

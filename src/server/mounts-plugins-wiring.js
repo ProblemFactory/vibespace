@@ -341,22 +341,14 @@ const listFacts = (() => { const CFX = require('./conversation-facts.js'); const
 // THE ONE DOOR for a wake grant (lane lg-store-writes, 主开发 2026-11-20 08:17Z): a card's rows or an END card's ticks are ONE act — one
 // landing; not landed ⇒ nothing changed, said by name (src/jobs.js changeWakeGrants through jobs-wiring setWakeGrants)
 const wakeDoor = (changes, by) => (jobsWiring && typeof jobsWiring.setWakeGrants === 'function' ? jobsWiring.setWakeGrants(changes, by) : Promise.resolve({ ok: false, code: 'not_ready', error: 'the jobs engine is not wired', rows: [] }));
-// U7 THE QUIET RULE (主开发 r7872 / r7875): the pod update engine's facts — this wiring holds the sessions, the conversations' rows,
-// the jobs and the settings; the engine (made earlier: src/server/integrations-wiring.js) reads them through the registry, memory only
-require('./pod-update-quiet-facts.js').register(() => require('./pod-update-quiet-facts.js').gather({
+// U7 THE QUIET RULE (主开发 r7872 / r7875 / r8259): the pod update engine's facts — this wiring holds the sessions, the conversations'
+// rows, the jobs, the channels engine and the settings; the engine (made earlier: src/server/integrations-wiring.js) reads them through
+// the registry at each look (pod-update-quiet-facts.js sourceOf: the clock and the stated hours read at each call)
+require('./pod-update-quiet-facts.js').register(require('./pod-update-quiet-facts.js').sourceOf({
   sessions: activeSessions, rowOf: (id) => listFacts.rowOf(id), jobs: () => (getJobs ? getJobs() : null),
-  // a transfer in flight of every kind (r8207 (10)): the explorer's ops, uploads and downloads (files.js), a channel attachment's fetch
-  // and a thread's walk (the channels engine; none on this instance ⇒ nothing fetches) — true | false | null (unknown)
-  transfersRunning: () => {
-    const f = require('../routes/files.js'), c = (() => { try { return getChannels(); } catch { return undefined; } })();
-    const files = typeof f.transfersRunning === 'function' ? f.transfersRunning() : null;
-    const chan = c == null ? 0 : typeof c.fetchesInFlight === 'function' ? c.fetchesInFlight() : null;
-    return files === true || (Number.isFinite(chan) && chan > 0) ? true : files === false && chan === 0 ? false : null;
-  },
-  selfUpdating: () => require('./ops-routes.js').selfUpdatingNow(),
-  offHours: (() => { const r = (k) => { try { return serverSetting(k); } catch { return undefined; } }; const tz = r('channels.offHoursTz'); return { enabled: r('channels.guardOffHours') !== false, tz: typeof tz === 'string' ? tz.trim() : '', start: r('channels.offHoursStart') || '09:00', end: r('channels.offHoursEnd') || '18:00' }; })(),
+  files: () => require('../routes/files.js'), channels: () => { try { return getChannels(); } catch { return undefined; } }, dav: () => require('../webdav.js').davState(),
+  selfUpdating: () => require('./ops-routes.js').selfUpdatingNow(), setting: (k) => serverSetting(k),
   hoursVerdict: (g, at) => require('../channel-policy.js').offHoursVerdict(g, at),
-  now: Date.now(),
 }));
 const endProposals = require('./end-proposals.js').create({ userTodos, deliver, listFacts, endConversation: (target, by) => require('./conversation-ops.js').endConversation(target, by),
   lineageOf: (ids) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids).inherited; },   // lane lg-group-parents (restack 415): the rows' ancestors — no store ⇒ unknown, never «no parents»

@@ -276,6 +276,13 @@ async function landUpload(tmp, target, existed, res, streamFailed = () => null) 
     async () => { await fsp.unlink(tmp).catch(() => {}); if (!res.headersSent) res.status(500).end(); });
 }
 
+// U7 (主开发 r8259 (B)): THE DAV DOOR SEEN by the pod update's quiet rule — memory only. A request that CARRIES OR CHANGES a file (a
+// file's read, a write, a copy, a move, a new folder, a removal) counts as a transfer in flight until its answer ends, and stamps
+// activity; a listing or a probe (PROPFIND, OPTIONS, HEAD, the locks, PROPPATCH) stamps nothing — a mount that only asks whether the
+// pod is there never holds it back (the coordinator's choice, said in kb-features)
+const DAV_CARRIES = new Set(['GET', 'PUT', 'COPY', 'MOVE', 'MKCOL', 'DELETE']);
+let davInFlight = 0, davActAt = 0;
+const davState = () => ({ inFlight: davInFlight, actAt: davActAt });
 function registerWebdav(app, { tokens }) {
   const WRITE_METHODS = new Set(['PUT', 'MKCOL', 'DELETE', 'MOVE', 'COPY', 'PROPPATCH', 'LOCK']);
 
@@ -294,6 +301,11 @@ function registerWebdav(app, { tokens }) {
       return res.status(401).end();
     }
     if (tok.mode === 'ro' && WRITE_METHODS.has(req.method)) return res.status(403).end();
+    if (DAV_CARRIES.has(req.method)) {   // U7 (r8259 (B)): a request that carries or changes a file, while it runs and when it ends
+      davInFlight++; davActAt = Date.now();
+      let ended = false; const end = () => { if (!ended) { ended = true; davInFlight--; davActAt = Date.now(); } };
+      res.once('close', end); res.once('finish', end);
+    }
 
     // ── path resolution under the token's root (chroot) ──
     const rel = decodeURIComponent(req.path).replace(/\/+$/, '');
@@ -441,4 +453,4 @@ function registerWebdav(app, { tokens }) {
   });
 }
 
-module.exports = { MountTokens, registerWebdav, LINK_PREFIX, bearerOf };
+module.exports = { MountTokens, registerWebdav, LINK_PREFIX, bearerOf, davState };

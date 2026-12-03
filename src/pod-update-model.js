@@ -208,7 +208,7 @@ function viewOf(facts) {
       quiet: q ? q.quiet === true : false,
       since: q && msOk(q.since) ? q.since : null,
       why: q && QUIET_WHY[q.why] ? q.why : null,
-      heldBy: q && q.why === 'screen' && typeof q.heldBy === 'string' ? q.heldBy.slice(0, 80) : null,   // r8242: the conversation that holds it back, by name (the pod's own page only)
+      heldBy: q && (q.why === 'screen' || q.why === 'terminal' || q.why === 'work') && typeof q.heldBy === 'string' ? q.heldBy.slice(0, 80) : null,   // r8242 / r8259: what holds it back, by name (the pod's own page only)
       laterUntil: msOk(facts.laterUntil) && Number.isSafeInteger(facts.now) && facts.laterUntil > facts.now ? facts.laterUntil : null,
       announceUntil: n.state === 'announced' && isObj(a) && msOk(a.until) ? a.until : null,
       byItself: (n.variant === null || n.variant === 'quiet') && facts.road === 'call',   // not paused, not past the service's end, a road at all
@@ -272,9 +272,9 @@ const ROAD_FLOOR_MS = 172800000;   // never sooner than 48 hours after this pod 
 const PING_MS = 300000;            // a page's activity ping: at most one in five minutes, while OVERDUE only
 const SERVICE_END_MS = 604800000;  // the owner's decision (r7875 (2)): the release service releases until the deadline + 7 days
 /** the quiet list IN ITS ORDER: each fact true (held), false (broken), null or absent (UNKNOWN — never quiet) */
-const QUIET_FACTS = Object.freeze(['waiting', 'turn', 'queue', 'cli', 'task', 'schedule', 'terminal', 'unsaved', 'browser', 'transfer', 'updating', 'hours']);
+const QUIET_FACTS = Object.freeze(['waiting', 'turn', 'queue', 'cli', 'task', 'schedule', 'terminal', 'unsaved', 'browser', 'transfer', 'updating', 'hours', 'work']);   // r8259 (A): work on the machine, by a measure
 /** the stamps the window reads (an instant of activity within W breaks quiet): a person's input or draft, a terminal's byte, a page */
-const QUIET_STAMPS = Object.freeze(['person', 'terminal', 'page']);
+const QUIET_STAMPS = Object.freeze(['person', 'terminal', 'page', 'dav']);   // r8259 (B): a file carried through the DAV door
 /** WHY a pod is not quiet: ONE closed word each (the page words it by key, en / zh / ja) */
 const QUIET_WHY = Object.freeze({
   up: 'the hub started less than two hours ago',   // ui-words: a closed word — the page words it by key through t() with its zh and ja rows
@@ -295,6 +295,8 @@ const QUIET_WHY = Object.freeze({
   hours: 'it is within working hours',   // ui-words: idem
   unknown: 'something it cannot see may be running',   // ui-words: idem (an unknown is never quiet)
   screen: 'a conversation is open on its own terminal screen',   // ui-words: idem (主开发 r8242: its work cannot be seen)
+  work: 'a program is working on this pod',   // ui-words: idem (主开发 r8259 (A): measured, no name needed)
+  dav: 'files were copied over WebDAV',   // ui-words: idem (主开发 r8259 (B))
 });
 /** THE ROAD's OPENING: the later of the deadline and «this pod first showed the notice + 48 hours» — null while this pod has not
  *  shown the notice for this target (the 48 hours count from what THIS pod showed) */

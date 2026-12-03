@@ -600,6 +600,9 @@ console.log('⑳ U7 THE QUIET RULE — every state of the quiet road drawn, en /
     ['3b-overdue-not-quiet-now', drawn('overdue', { quietRoad: QR({ why: 'waiting' }) }), /It is not quiet now: a conversation is waiting for an answer/],
     ['3c-overdue-watched', drawn('overdue', { quietRoad: QR({ why: 'watch', since: open0 }) }), /has not been quiet since .+: it has been watched for less than two hours/],
     ['3d-overdue-agent-screen', drawn('overdue', { quietRoad: QR({ why: 'screen', heldBy: 'Data pipeline' }) }), /It waits while Data pipeline is open on its own terminal screen[\s\S]*Update now/],   // r8242: the conversation by its name, the press beside it
+    ['3e-overdue-busy-shell', drawn('overdue', { quietRoad: QR({ why: 'terminal', heldBy: 'Build box' }) }), /It waits while a program runs in the terminal Build box\. Let it finish, or update now[\s\S]*Update now/],   // r8259: a busy shell named
+    ['3f-overdue-work', drawn('overdue', { quietRoad: QR({ why: 'work', heldBy: 'python3 (4242)' }) }), /It waits while a program is working on this pod: python3 \(4242\)\. Let it finish, or update now[\s\S]*Update now/],   // r8259 (A): work measured, named
+    ['3g-overdue-dav', drawn('overdue', { quietRoad: QR({ why: 'dav', since: open0 + 60000 }) }), /has not been quiet since .+: files were copied over WebDAV/],   // r8259 (B)
     ['4-overdue-later', drawn('overdue', { quietRoad: QR({ laterUntil: open0 + 86400000 }) }), /put off until/],
     ['5-overdue-ended', drawn('overdue', { variant: 'ended', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],
     ['5b-overdue-no-road', drawn('overdue', { variant: 'by-hand', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],
@@ -631,6 +634,14 @@ console.log('⑳ U7 THE QUIET RULE — every state of the quiet road drawn, en /
     }
   }
   ok(seen.every((x) => x.good), `U7: every state of the quiet road drawn with ONE button and no greyed one, its words true, no placeholder left, zh and ja from their own rows, the dialog's small line (${seen.length} draws: en, zh, ja, the phone)`, seen.filter((x) => !x.good));
+  { // r8259: a name with markup in it is drawn as TEXT (its own text node), never as markup
+    await metrics(1280, 800, false);
+    const MARK = '<img src=x onerror="window.__puqPwned=1">';
+    await open('real', 'lang=en'); await ev(`window.__pu.start(${JSON.stringify(drawn('overdue', { quietRoad: QR({ why: 'screen', heldBy: MARK }) }))})`);
+    await until('document.getElementById("pod-update-strip")'); await sleep(150);
+    const mk = await ev(`(() => { const s = document.getElementById('pod-update-strip'); return { img: !!s.querySelector('img'), text: s.textContent, pwned: !!window.__puqPwned }; })()`);
+    ok(!!mk && mk.img === false && mk.pwned === false && mk.text.includes(MARK), 'r8259: a conversation\'s name with markup in it is drawn as text — no element made, nothing run', mk);
+  }
   ok(pageErrors.length === 0, 'U7: no page error in the quiet road\'s scenes', pageErrors.slice(0, 5));
 }
 

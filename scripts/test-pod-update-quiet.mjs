@@ -281,7 +281,7 @@ for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchore
 {
   const svc = await serviceOf({ state: 'held' });
   const s = await serve({ road: svc.road });
-  s.facts.now = { look: { ...ALL_HELD().look, terminal: null }, stamps: { person: 0, terminal: 0 }, screens: ['Data pipeline'] };   // an agent's screen left open
+  s.facts.now = { look: { ...ALL_HELD().look, terminal: null }, stamps: { person: 0, terminal: 0 }, named: { screen: ['Data pipeline'], shell: [], work: [], shellUnknown: 0 } };   // an agent's screen left open
   openRoad(s);
   const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
   const q = s.view().quietRoad;
@@ -289,6 +289,20 @@ for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchore
   s.facts.now = ALL_HELD();   // it was ended
   const n1 = s.looks.n; await until(() => s.looks.n >= n1 + 3, 3000);
   ok(s.view().quietRoad.heldBy === null && s.view().quietRoad.since !== null, 'once that conversation is ended the name is no longer said (the last break is, within the two hours)', s.view().quietRoad);
+  await s.close();
+}
+{
+  const svc = await serviceOf({ state: 'held' });
+  const s = await serve({ road: svc.road });
+  openRoad(s);
+  const look = async (now) => { s.facts.now = now; const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000); return s.view().quietRoad; };
+  const NM = (o) => ({ screen: [], shell: [], work: [], shellUnknown: 0, ...o });
+  const qs = await look({ look: { ...ALL_HELD().look, terminal: false }, stamps: {}, named: NM({ shell: ['Build box'] }) });
+  const qw = await look({ look: { ...ALL_HELD().look, work: false }, stamps: {}, named: NM({ work: ['python3 (4242)'] }) });
+  const q2 = await look({ look: { ...ALL_HELD().look, terminal: null, turn: null }, stamps: {}, named: NM({ screen: ['Data pipeline'] }) });
+  const q3 = await look({ look: { ...ALL_HELD().look, terminal: null }, stamps: {}, named: NM({ screen: ['Data pipeline'], shellUnknown: 1 }) });
+  ok(qs.why === 'terminal' && qs.heldBy === 'Build box' && qw.why === 'work' && qw.heldBy === 'python3 (4242)', 'r8259: a busy shell terminal is named by its conversation, a program at work by its short name and number (the pod\'s own page)', { qs, qw });
+  ok(q2.why === 'unknown' && q2.heldBy === null && q3.why === 'unknown' && q3.heldBy === null, 'r8259: an agent\'s screen is named ONLY when it alone holds the pod (not beside another unknown, not beside a shell read as unknown)', { q2, q3 });
   await s.close();
 }
 for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, '!released && ', '', 'r8207 (5) released holds'), 'puq-released-down')]]) {
@@ -353,7 +367,7 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
   const QF = require(path.join(REPO, QF_REL));
   const N = NOW0;
   const CHAT = { turn: 'idle', asks: 0, heldPrompts: 0, handover: false, background: [], timers: [], goal: 'none', continue: { armed: false }, browser: null, mode: 'chat', host: null };
-  const NOTERM = { kick() {}, seen: () => null };
+  const NOTERM = { kick() {}, seen: () => null, work: () => ({ work: false, names: [], at: N }) };
   const lookOf = (row, sess = {}, o = {}, G = QF) => G.gather({ sessions: new Map([['a', { backend: 'claude', mode: row.mode || 'chat', ...sess }]]), rowOf: () => row, jobs: { jobs: new Map() }, transfersRunning: () => false, selfUpdating: () => false, terminals: NOTERM, now: N, ...o }).look;
   const base = lookOf(CHAT);
   const HELD = POD.QUIET_FACTS.filter((k) => k !== 'unsaved');
@@ -378,12 +392,12 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
     ['an agent\'s own terminal screen (its background work cannot be read)', term(null, { backend: 'claude', mode: 'terminal' }), null], ['a paired machine\'s shell', term({ busy: true, at: N }, { ...SH, host: 'box' }), true]].filter(([, got, want]) => got !== want);
   ok(tb.length === 0, 'r8207 (4): a SHELL TERMINAL with a program running under it is NOT quiet; unreadable or stale is unknown; an agent\'s terminal screen unknown; a paired machine\'s does not count', tb);
   const scr = QF.gather({ sessions: new Map([['a', { backend: 'claude', mode: 'terminal' }], ['b', { ...SH }]]), rowOf: (id) => (id === 'a' ? { ...TROW, name: 'Data pipeline' } : TROW), terminals: { kick() {}, seen: (id) => (id === 'b' ? { busy: null, at: N } : null) }, now: N });
-  ok(scr.look.terminal === null && JSON.stringify(scr.screens) === '["Data pipeline"]', 'r8242: an agent\'s own terminal screen left open is unknown AND named (its conversation\'s name, for the pod\'s own page); a shell read as unknown is never named as one', scr);
-  const QR = M.load(QF_REL, anchored(QF_SRC, "          else if (t.busy === true) no('terminal');\n", '', 'r8207 (4) the busy shell'), 'puq-gather-busy');
+  ok(scr.look.terminal === null && JSON.stringify(scr.named.screen) === '["Data pipeline"]' && scr.named.shellUnknown === 1, 'r8242: an agent\'s own terminal screen left open is unknown AND named (its conversation\'s name, for the pod\'s own page); a shell read as unknown is never named as one', scr);
+  const QR = M.load(QF_REL, anchored(QF_SRC, "          else if (t.busy === true) { no('terminal'); named.shell.push(nameOf(r, s)); }   // r8259: a busy shell named (the pod's own page)\n", '', 'r8207 (4) the busy shell'), 'puq-gather-busy');
   ok(lookOf(TROW, SH, { terminals: { kick() {}, seen: () => ({ busy: true, at: N }) } }, QR).terminal === true, 'RED CONTROL: a gatherer that does not judge the shell reads a silent build as quiet');
   const asked = [];
   const sess = new Map([['s1', { ...SH }], ['s2', { ...SH, _childPid: 4343 }], ['s3', { ...SH, _childPid: 4444 }], ['s4', { backend: 'shell', mode: 'terminal' }], ['c', { backend: 'claude', mode: 'chat', _childPid: 99 }]]);
-  await QF.refreshTerminals(sess, { readChildren: (pid) => { asked.push(pid); return pid === 4242 ? [5000] : pid === 4343 ? [] : new Promise(() => {}); }, now: () => N, readMs: 50 });
+  await QF.refreshTerminals(sess, { readChildren: (pid) => { asked.push(pid); return pid === 4242 ? [5000] : pid === 4343 ? [] : new Promise(() => {}); }, readProc: () => null, now: () => N, readMs: 50 });   // stand-in readers only: no leg reads the machine's own /proc
   const seenOf = (id) => QF.terminalSeen(id) && QF.terminalSeen(id).busy;
   ok(JSON.stringify(asked.sort()) === JSON.stringify([4242, 4343, 4444]) && seenOf('s1') === true && seenOf('s2') === false && seenOf('s3') === null && seenOf('s4') === null && QF.terminalSeen('c') === null,
     'the terminals\' pass (off the loop, bounded): only shell terminals are read, by their own program\'s pid; children ⇒ busy, none ⇒ idle, a read past its bound or no pid ⇒ unknown', { asked, s1: seenOf('s1'), s2: seenOf('s2'), s3: seenOf('s3'), s4: seenOf('s4') });
@@ -397,7 +411,7 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
     ['a transfer read that threw', one({ transfersRunning: () => { throw new Error('x'); } }).transfer, null], ['no transfer handle', one({ transfersRunning: undefined }).transfer, null],
     ['an update running', one({ selfUpdating: () => true }).updating, false], ['no update', one({ selfUpdating: () => false }).updating, true], ['no update handle', one({ selfUpdating: undefined }).updating, null],
     ['no working hours stated (a named choice: held)', one({ offHours: { tz: '' }, hoursVerdict: () => ({ state: 'inside' }) }).hours, true], ['inside the stated hours', one({ offHours: { tz: 'UTC' }, hoursVerdict: () => ({ state: 'inside' }) }).hours, false],
-    ['outside them', one({ offHours: { tz: 'UTC' }, hoursVerdict: () => ({ state: 'outside' }) }).hours, true], ['hours not readable', one({ offHours: { tz: 'Mars/Base' }, hoursVerdict: () => ({ state: 'unparseable' }) }).hours, null]].filter(([, got, want]) => got !== want);
+    ['outside them', one({ offHours: { tz: 'UTC' }, hoursVerdict: () => ({ state: 'outside' }) }).hours, true], ['the off-hours guard switched off (a named choice: held)', one({ offHours: { tz: 'UTC', enabled: false }, hoursVerdict: () => ({ state: 'off' }) }).hours, true], ['hours not readable', one({ offHours: { tz: 'Mars/Base' }, hoursVerdict: () => ({ state: 'unparseable' }) }).hours, null]].filter(([, got, want]) => got !== want);
   ok(xb.length === 0, 'a transfer, an update and the stated hours, both ways; every absent handle unknown', xb);
   const none = QF.gather({ now: N }).look;
   ok(['waiting', 'turn', 'queue', 'cli', 'terminal', 'browser', 'task', 'schedule', 'transfer', 'updating'].every((k) => none[k] === null), 'no source handed at all: every fact UNKNOWN — never quiet', none);
@@ -412,9 +426,63 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
   const sessBad = Object.entries(SESSF).filter(([f, files]) => !files.some((x) => new RegExp(`(?:\\.${f}\\s*=[^=]|[{,]\\s*${f}\\s*:)`).test(fs.readFileSync(path.join(REPO, x), 'utf8'))));
   ok(sessBad.length === 0, 'and the session fields: each set by its maker (the input, the draft, the pty bytes, the stream\'s kind, the pid pass, the tmux view)', sessBad);
   // the wiring's source: the clock and the stated hours read AT EACH LOOK (inside the registered function), the transfers of every kind
+  // THE WIRING's SOURCE, behaviourally (r8259): called twice with two clocks and two settings — each call reads its own; every
+  // transfer kind and the DAV door's stamp reach the facts (sessions null: no pass is started, nothing of the machine is read)
+  let clockNow = N, set = { 'channels.offHoursTz': 'UTC' }, dav = { inFlight: 0, actAt: N - 5 };
+  const seenAt = [];
+  const src = QF.sourceOf({ sessions: null, rowOf: null, jobs: { jobs: new Map() }, files: () => ({ transfersRunning: () => false }), channels: () => null, dav: () => dav, selfUpdating: () => false,
+    setting: (k) => set[k], hoursVerdict: (g, at) => { seenAt.push([g.tz, at]); return { state: g.tz === 'UTC' ? 'inside' : 'off' }; }, now: () => clockNow });
+  const c1 = src(); clockNow = N + 3600000; set = { 'channels.offHoursTz': 'Asia/Tokyo' }; dav = { inFlight: 1, actAt: N + 1000 };
+  const c2 = src();
+  ok(JSON.stringify(seenAt) === JSON.stringify([['UTC', N], ['Asia/Tokyo', N + 3600000]]) && c1.look.hours === false && c2.look.hours === true && c1.stamps.dav === N - 5 && c2.stamps.dav === N + 1000 && c1.look.transfer === true && c2.look.transfer === false,
+    'the wiring\'s source reads the clock and the stated hours AT EACH CALL (two calls, two clocks, two settings), the DAV door\'s stamp and a request in flight there', { seenAt, h: [c1.look.hours, c2.look.hours], dav: [c1.stamps.dav, c2.stamps.dav], tr: [c1.look.transfer, c2.look.transfer] });
   const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  const reg = (/register\(\(\) => require\('\.\/pod-update-quiet-facts\.js'\)\.gather\(\{([\s\S]*?)\n\}\)\);/.exec(WIRE) || [])[1] || '';
-  ok(/\bnow: Date\.now\(\)/.test(reg) && /serverSetting\(k\)/.test(reg) && /channels\.offHoursTz/.test(reg) && /fetchesInFlight/.test(reg) && /transfersRunning/.test(reg), 'the wiring\'s source builds the clock and the stated hours INSIDE the registered function (read at every look, never once) and reads every transfer kind', reg.slice(0, 200));
+  ok(/register\(require\('\.\/pod-update-quiet-facts\.js'\)\.sourceOf\(\{[\s\S]{0,900}files: \(\) => require\('\.\.\/routes\/files\.js'\)[\s\S]{0,200}channels: [\s\S]{0,200}dav: \(\) => require\('\.\.\/webdav\.js'\)\.davState\(\)[\s\S]{0,300}setting: \(k\) => serverSetting\(k\)/.test(WIRE),
+    'and the hub\'s wiring registers exactly that source with its real handles (files, the channels engine, the DAV door, the settings)');
+  // WORK ON THE MACHINE (r8259 (A)): a PURE verdict over MADE-UP tables — no leg burns CPU to form it, no leg reads the machine's /proc
+  const ST = (pid, comm, ut, st, start) => `${pid} (${comm}) S 1 1 1 0 -1 4194560 100 0 0 0 ${ut} ${st} 0 0 20 0 1 0 ${start} 1000 10 18446744073709551615`;
+  const ps = QF.parseStat(ST(4242, 'my (odd) prog', 300, 50, 777)), garbled = QF.parseStat('garbage');
+  ok(!!ps && ps.pid === 4242 && ps.comm === 'my (odd) prog' && ps.cpu === 350 && ps.start === 777 && garbled === null, 'a stat line read: its number, its name (spaces and parentheses kept), its start, its two CPU counters; anything else is no row', ps);
+  const T = (at, rows) => ({ at, rows: new Map(rows.map(([pid, comm, cpu, start]) => [pid, { comm, cpu, start }])) });
+  const prev = T(0, [[10, 'idle', 500, 1], [11, 'train', 1000, 2], [12, 'gone', 50, 3], [13, 'reused', 9000, 4], [1, 'hub', 0, 1]]);
+  const next = T(300000, [[10, 'idle', 510, 1], [11, 'train', 1700, 2], [13, 'reused', 40, 99], [14, 'fresh', 900, 50], [15, 'quietnew', 3, 51], [1, 'hub', 99999, 1]]);
+  const v = QF.workOf(prev, next, { own: new Set([1]) });
+  ok(v.work === true && JSON.stringify(v.names) === JSON.stringify(['fresh (14)', 'train (11)']), 'over 2 % of the time between the passes is WORK, the largest first: a process that grew (train: 7 s of 300 s) and a new one (fresh: 9 s); not one that barely grew (idle: 0.1 s), a number reused with another start (by all it has: 0.4 s), a gone one, a quiet new one, or the hub\'s own', v);
+  const edge = QF.workOf(T(0, [[20, 'edge', 0, 1]]), T(100000, [[20, 'edge', 200, 1]]), {}), over = QF.workOf(T(0, [[20, 'edge', 0, 1]]), T(100000, [[20, 'edge', 201, 1]]), {});
+  ok(edge.work === false && over.work === true, 'the bound itself is not work; one tick over it is (2 s of 100 s)', { edge, over });
+  ok(QF.workOf(null, next).work === null && QF.workOf(prev, null).work === null && QF.workOf(next, next).work === null, 'no previous pass, an unread pass, or no time between them: UNKNOWN (never quiet)');
+  const passes = [new Map([[11, { comm: 'train', cpu: 1000, start: 2 }]]), new Map([[11, { comm: 'train', cpu: 1700, start: 2 }]]), null];
+  let clk = N;
+  const machine = async () => { await QF.refreshMachine(new Map(), { readChildren: () => [], readProc: () => passes.shift(), now: () => clk, own: new Set() }); return QF.machineWork(); };
+  const m1 = await machine(); clk += 300000; const m2 = await machine(); clk += 300000; const m3 = await machine();
+  ok(m1.work === null && m2.work === true && JSON.stringify(m2.names) === '["train (11)"]' && m3.work === null, 'the pass keeps the last table in memory: the first pass is a baseline (unknown), the next judges by it, an unread pass is unknown', { m1, m2, m3 });
+  const wl = (w) => lookOf(CHAT, {}, { terminals: { kick() {}, seen: () => null, work: () => w } });
+  const wb = [['work measured', wl({ work: true, names: ['train (11)'], at: N }).work, false], ['no work measured', wl({ work: false, names: [], at: N }).work, true], ['the pass unread', wl({ work: null, names: [], at: N }).work, null], ['a verdict older than two looks', wl({ work: false, names: [], at: N - QF.TERM_KEEP_MS - 1 }).work, null]].filter(([, got, want]) => got !== want);
+  ok(wb.length === 0, 'the work fact: measured work breaks quiet, none holds it, an unread or stale pass is unknown', wb);
+  // THE DAV DOOR (r8259 (B)), one leg each way: a listing or a probe stamps nothing; a file carried stamps activity and runs as a
+  // transfer while its request lasts (the real door over loopback, a scratch share, a stand-in token)
+  {
+    const WD = require(path.join(REPO, 'src/webdav.js'));
+    const share = fs.realpathSync(fs.mkdtempSync(path.join(ROOT, 'dav-share-'))); fs.writeFileSync(path.join(share, 'a.txt'), 'hello');
+    const dapp = express(); WD.registerWebdav(dapp, { tokens: { resolve: (t) => (t === 'vsmt_puq_leg' ? { mode: 'rw', root: share } : null) } });
+    const dsrv = http.createServer(dapp); await new Promise((r) => dsrv.listen(0, '127.0.0.1', r));
+    const dport = dsrv.address().port, AUTH = { authorization: 'Bearer vsmt_puq_leg' };
+    const dav = (method, p, headers = {}) => new Promise((resolve) => { const q = http.request({ host: '127.0.0.1', port: dport, method, path: p, headers: { ...AUTH, ...headers } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); }); q.on('error', () => resolve(0)); q.end(); });
+    const a0 = WD.davState().actAt;
+    const pf = await dav('PROPFIND', '/dav/', { depth: '1' }), op = await dav('OPTIONS', '/dav/');
+    const a1 = WD.davState();
+    const t0 = Date.now(); const gt = await dav('GET', '/dav/a.txt');
+    const a2 = WD.davState();
+    ok(pf === 207 && op === 200 && a1.actAt === a0 && a1.inFlight === 0 && gt === 200 && a2.actAt >= t0 && a2.inFlight === 0, 'the DAV door: a listing and a probe stamp NOTHING (a mount asking whether the pod is there never holds it back); a file read stamps activity', { pf, op, gt, a0, a1, a2 });
+    const put = http.request({ host: '127.0.0.1', port: dport, method: 'PUT', path: '/dav/b.txt', headers: { ...AUTH, 'content-length': 10 } });
+    const done = new Promise((r) => { put.on('response', (res) => { res.resume(); res.on('end', () => r(res.statusCode)); }); put.on('error', () => r(0)); });
+    put.write('12345');
+    const during = await until(() => WD.davState().inFlight === 1, 3000);
+    put.end('67890');
+    const code = await done; await until(() => WD.davState().inFlight === 0, 3000);
+    ok(during && (code === 201 || code === 204) && WD.davState().inFlight === 0 && fs.readFileSync(path.join(share, 'b.txt'), 'utf8') === '1234567890', 'a file written through the DAV door is a transfer IN FLIGHT while its request lasts, and no longer once it ends', { during, code, st: WD.davState() });
+    await new Promise((r) => dsrv.close(() => r()));
+  }
   const OPS = fs.readFileSync(path.join(REPO, 'src/server/ops-routes.js'), 'utf8');
   const sun = (/function selfUpdatingNow\(\) \{([^\n]*)\}/.exec(OPS) || [])[1] || '';
   ok(/exitCode === null/.test(sun) && /signalCode === null/.test(sun) && !/kill/.test(sun), 'r8207 (7): «updating» ends when the update\'s child has ended — its own exit state, no signal sent', sun);
