@@ -1429,12 +1429,15 @@ console.log('\n⑨ the installed binary (skips with evidence when absent)');
       const tlo = String(tl.stdout || '') + String(tl.stderr || '');
       ok(gateOf(/is too long/.test(tlo)) && verdictOf(/\(max 103\)/.test(tlo)), `PRE-FIX CONTROL: the same session WITHOUT the fifth variable is refused at its first command — "${tlo.trim().split('\n')[0].slice(0, 90)}" (round 3's regression on a long home)`);
       ok(verdictOf(/AGENT_BROWSER_SOCKET_DIR/.test(tlo)), 'and the CLI\'s own refusal names AGENT_BROWSER_SOCKET_DIR as the remedy — the variable the product now sets');
-      let launched = 0;
-      for (const d of fs.readdirSync('/proc')) {
-        if (!/^\d+$/.test(d)) continue;
-        try { if (fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(`AGENT_BROWSER_NAMESPACE=vs-${K9}`)) launched++; } catch { }
-      }
-      ok(launched === 0, `…and NEITHER arm launched anything (${launched} process(es) carry this namespace) — this stays a fast-tier leg`);
+      // B-1279 (主开发 r8061): «launched nothing» by facts the run holds — the driver's own session info under the same pairs
+      // (active:false) and no daemon's socket in any namespace under either root the two arms could use (OUR socket root, and the
+      // long HOME's own); never a listing that opens every process's environment
+      const info2 = spawnSync(AB9, ['session', 'info', '--json'], { env: env9, encoding: 'utf8', timeout: 20000 });
+      let d2 = null; try { d2 = JSON.parse(String(info2.stdout || '')).data; } catch { }
+      const socks = [];
+      const sockWalk = (d, n) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const q = path.join(d, e.name); if (e.isSocket()) socks.push(q); else if (e.isDirectory() && n > 0) sockWalk(q, n - 1); } };
+      for (const r of [path.join(sdir, 'namespaces'), path.join(H9, '.agent-browser', 'namespaces')]) sockWalk(r, 3);
+      ok(!!d2 && d2.active === false && socks.length === 0, `…and NEITHER arm launched anything (the driver's own session info: active ${d2 ? d2.active : 'unread'}; ${socks.length} daemon socket(s) under either root) — this stays a fast-tier leg`, socks);
     }
   }
 }

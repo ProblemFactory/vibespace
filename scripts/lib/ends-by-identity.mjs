@@ -265,6 +265,10 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-window-drag-ui.mjs',   // B-1279 (15): the server's own app record and trees; the fake CLI's own pid record
   'ci-remote.mjs',   // B-1279 (16): the teardown by the run's own session record, cwd and argv under the snapshot — no environment
   'test-browser-unresponsive.mjs',   // B-1279 (17): its daemon's children from that daemon's own task entries (no scan of /proc)
+  'measure-browser-windows.mjs',   // B-1279 (18): each lease's daemon named by the driver's own session info
+  'test-browser-profiles.mjs',   // B-1279 (18): «launched nothing» by the driver's session info and no socket under its roots
+  'test-browser-environment-measure.mjs',   // B-1279 (18): the Chrome by lineage of the daemon the driver names
+  'test-browser-passkey-chrome.mjs',   // B-1279 (18): the keeper's recorded browser; the Xvfb among its ancestors' children
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {

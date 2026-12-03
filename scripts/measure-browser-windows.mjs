@@ -34,6 +34,8 @@ import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
+import { tiedUnder } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 const require = createRequire(import.meta.url);
 const WT = process.env.WT || new URL('..', import.meta.url).pathname;
 const Kk = require(path.join(WT, 'src/server/browser-keeper.js'));
@@ -114,7 +116,11 @@ function cdp(wsUrl) {
   return { ws, call, opened, on: (h) => handlers.push(h), close: () => { try { ws.close(); } catch { /* */ } } };
 }
 const P = (s) => String(s || '').replace(new RegExp(String(PORT), 'g'), '<P>');
-const daemonsOf = (key) => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); return env.includes(`AGENT_BROWSER_SESSION=vs-${key}\0`) && env.includes(`HOME=${KH}`) && /agent-browser/.test(fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8')) && !/\0(open|get|wait|tab|window|stream)\0/.test(fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8')); } catch { return false; } });
+// B-1279 (主开发 r8061): a lease's daemon by the DRIVER's own word — `session info` under the lease's own pairs (launch-free: the one
+// call that never starts or restarts a daemon), taken only when its socket folder lies under this run's runtime folder (path segments,
+// no link) and its start is no earlier than this run's own; never a listing of every process's environment. → [pid] or []
+const ME0 = idOf(process.pid);
+const daemonsOf = async (pairs) => { const r = await run(pairs, ['--json', 'session', 'info'], { timeout: 15000 }); let d = null; try { const j = JSON.parse(String(r.out || '').trim().split('\n').pop()); d = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { } if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !tiedUnder(String(d.socketDir || ''), KXD)) return []; const id = idOf(d.pid); return id && ME0 && Number(id.starttime) >= Number(ME0.starttime) ? [id.pid] : []; };
 const tabsJson = (out) => { try { const j = JSON.parse(String(out).trim().split('\n').pop()); return (j.data && (j.data.tabs || j.data)) || j; } catch { return null; } };
 
 try {
@@ -139,7 +145,8 @@ try {
   const ob = await run(bx.env, [...pin, 'open', U('b')]);
   S1.open = { a: { ok: oa.ok, ms: oa.ms }, b: { ok: ob.ok, ms: ob.ms, out: ob.ok ? '' : P(ob.out).slice(0, 300) } };
   await sleep(500);
-  S1.daemons = ONLY ? { left: 'out — ONLY=windows walks no process of the machine (主开发 r7643)' } : { a: daemonsOf(KA).length, b: daemonsOf(KB).length, aPids: daemonsOf(KA), bPids: daemonsOf(KB) };
+  if (ONLY) S1.daemons = { left: 'out — ONLY=windows walks no process of the machine (主开发 r7643)' };
+  else { const aPids = await daemonsOf(ax.env), bPids = await daemonsOf(bx.env); S1.daemons = { a: aPids.length, b: bPids.length, aPids, bPids }; }   // the driver's own word (B-1279)
   S1.namespaces = { a: (ax.env.find((x) => /NAMESPACE/.test(x)) || '').replace(/^.*=/, ''), b: (bx.env.find((x) => /NAMESPACE/.test(x)) || '').replace(/^.*=/, '') };
   const list1 = (await getJson(cdpHttp + '/json/list')) || [];
   const tA = list1.find((t) => t.type === 'page' && /anim\?a/.test(t.url)), tB = list1.find((t) => t.type === 'page' && /anim\?b/.test(t.url));
@@ -164,7 +171,7 @@ try {
   const md = await kk.attach({ profileId: mprof.id, browserKey: KD, sessionId: 'sess-d' });
   await run(mc.env, [...pin, 'open', U('c')]); await run(md.env, [...pin, 'open', U('d')]);
   report.steps.serialization.mediatedOtherSession = await ser(mc.env, md.env);
-  report.steps.serialization.mediatedDaemons = { c: daemonsOf(KC).length, d: daemonsOf(KD).length };
+  report.steps.serialization.mediatedDaemons = { c: (await daemonsOf(mc.env)).length, d: (await daemonsOf(md.env)).length };   // the driver's own word (B-1279)
   console.log('2 serialization', JSON.stringify(report.steps.serialization));
 
   } // step 2

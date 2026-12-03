@@ -25,6 +25,8 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses, driverArgs } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
+import { tiedUnder } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const WS = require('ws');
@@ -101,14 +103,25 @@ const F = {};   // the facts, printed at the end
 
 // ── ① THE ZONE ON THE DRIVER ROAD ──
 const ab = (args, env, timeout = 60000) => new Promise((resolve) => { execFile(REAL_AB, args, { env, encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, out: String(so || '').trim().slice(-200), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-300) })); });
-const chromeEnvUnder = (dir) => {   // every Chrome process of this world (its cmdline names a path under the world's home): its TZ
+// every Chrome process of this world (its cmdline names a path under the world's home): its TZ — B-1279 (主开发 r8061): by LINEAGE,
+// never a listing of /proc: the driver names its daemon (`session info --json` under the world's own env: launch-free), tied to this
+// world by its socket folder under the world's own runtime folder and a start no earlier than this run's; the daemon's tree (read from
+// its own /proc entries) holds its Chrome, each one's TZ read from its own environment (a process the run shows as its own)
+const ME0 = idOf(process.pid);
+const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
+const daemonOf = (env, xdg) => new Promise((resolve) => execFile(REAL_AB, ['session', 'info', '--json'], { env: { ...env, AGENT_BROWSER_JSON: '1' }, encoding: 'utf8', timeout: 15000 }, (err, so) => {
+  let d = null; try { d = JSON.parse(String(so || '').trim().split('\n').pop()).data; } catch { }
+  if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !tiedUnder(String(d.socketDir || ''), xdg)) return resolve(null);
+  const id = idOf(d.pid); resolve(id && ME0 && Number(id.starttime) >= Number(ME0.starttime) ? id : null);
+}));
+const chromeEnvUnder = async (dir, env, xdg) => {
+  const d = await daemonOf(env, xdg); if (!d) return { daemon: 'not shown by the driver', chromes: [] };
   const out = [];
-  for (const d of fs.readdirSync('/proc')) {
-    if (!/^\d+$/.test(d)) continue;
-    let cmd = ''; try { cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0').join(' '); } catch { continue; }
+  for (const p of treeOf(d.pid)) {
+    let cmd = ''; try { cmd = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0').join(' '); } catch { continue; }
     if (!cmd.includes(dir) || !/chrom/i.test(cmd.split(' ')[0])) continue;
-    let tz = null; try { const e = fs.readFileSync(`/proc/${d}/environ`, 'utf8').split('\0').find((x) => x.startsWith('TZ=')); tz = e ? e.slice(3) : '(none)'; } catch { tz = '(unreadable)'; }
-    out.push({ pid: Number(d), tz });
+    let tz = null; try { const e = fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').find((x) => x.startsWith('TZ=')); tz = e ? e.slice(3) : '(none)'; } catch { tz = '(unreadable)'; }
+    out.push({ pid: p, tz });
   }
   return out;
 };
@@ -120,7 +133,7 @@ for (const [tag, tz] of [['tz1', 'Asia/Tokyo'], ['tz2', 'America/Sao_Paulo']]) {
   const env = { ...BASE_ENV, HOME: H, TMPDIR: H, XDG_RUNTIME_DIR: X, TZ: tz };
   const verb = await ab(['open', `${ORIGIN}/probe?k=${tag}`], env);
   const [r] = await reportsOf((x) => x.k === tag, 1, 20000);
-  F.zone[tag] = { asked: tz, verb: verb.ok ? 'ok' : verb.err, pageZone: r ? r.zone : null, chrome: chromeEnvUnder(H) };
+  F.zone[tag] = { asked: tz, verb: verb.ok ? 'ok' : verb.err, pageZone: r ? r.zone : null, chrome: await chromeEnvUnder(H, env, X) };
   await ab(['close'], env, 20000);
 }
 const z1 = F.zone.tz1.pageZone, z2 = F.zone.tz2.pageZone, own = Intl.DateTimeFormat().resolvedOptions().timeZone;

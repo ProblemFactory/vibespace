@@ -30,7 +30,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, CHROME_QUIET, driverArgs } from './scratch.mjs';
-import { endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { endChild, idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -645,8 +645,22 @@ async function world(tag, { Dmod = D } = {}) {
   });
   const cdpHttp = () => String(kk.browserOf(prof.id).cdpUrl || '').replace(/^ws/, 'http').replace(/\/devtools\/browser\/.*$/, '');
   const jsonList = () => new Promise((resolve) => http.get(cdpHttp() + '/json/list', (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve([]); } }); }).on('error', () => resolve([])));
-  // the browser process this world launched (never a renderer; by its executable — Chrome rewrites its own cmdline): argv + env
-  const chrome = () => { for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; try { if (!['chrome', 'chromium', 'chromium-browser'].includes(path.basename(fs.readlinkSync(`/proc/${d}/exe`)))) continue; const argv = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0'); if (argv.join(' ').includes('--type=')) continue; const e = Object.fromEntries(fs.readFileSync(`/proc/${d}/environ`, 'utf8').split('\0').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])); if (e.HOME !== KH && !argv.some((a) => a.includes(W))) continue; return { pid: Number(d), argv, env: e }; } catch { } } return null; };
+  // the browser process this world launched (never a renderer; by its executable — Chrome rewrites its own cmdline): argv + env —
+  // B-1279 (主开发 r8061): the one the keeper RECORDED for this profile (its record's browser, else the daemon's own child: the product's
+  // browserOfDaemon), still that process; never a listing of /proc. Its environment is a process the run shows as its own
+  const chrome = () => {
+    const rec = kk.browserOf(prof.id) || {};
+    const b = (rec.browser && Number.isInteger(rec.browser.pid) ? rec.browser : null) || (Number.isInteger(rec.pid) && rec.pid > 1 ? Ff.browserOfDaemon(rec.pid) : null);
+    const now = b && b.pid > 1 ? idOf(b.pid) : null;
+    if (!now || (b.starttime != null && String(now.starttime) !== String(b.starttime))) return null;
+    try {
+      if (!['chrome', 'chromium', 'chromium-browser'].includes(path.basename(fs.readlinkSync(`/proc/${b.pid}/exe`)))) return null;
+      const argv = fs.readFileSync(`/proc/${b.pid}/cmdline`, 'utf8').split('\0'); if (argv.join(' ').includes('--type=')) return null;
+      const e = Object.fromEntries(fs.readFileSync(`/proc/${b.pid}/environ`, 'utf8').split('\0').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+      if (e.HOME !== KH && !argv.some((a) => a.includes(W))) return null;
+      return { pid: b.pid, argv, env: e };
+    } catch { return null; }
+  };
   const close = async () => { dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r())); };
   return { tag, kk, prof, KEY, cli, dialogs, events, jsonList, chrome, close };
 }
@@ -657,8 +671,10 @@ const ppidOf = (pid) => { try { return Number(fs.readFileSync(`/proc/${pid}/stat
 function xDisplayOf(c) {
   if (!c) return null;
   const up = new Set(); for (let q = ppidOf(c.pid), i = 0; q > 1 && i < 3; q = ppidOf(q), i++) up.add(q);
-  for (const d of fs.readdirSync('/proc')) {
-    if (!/^\d+$/.test(d)) continue;
+  // B-1279 (主开发 r8061): a sibling or an uncle = a CHILD of one of the browser's own ancestors, read from that ancestor's own task
+  // entries — never a listing of /proc
+  const kin = new Set(); for (const q of up) { let ts = []; try { ts = fs.readdirSync(`/proc/${q}/task`); } catch { } for (const t of ts) { try { for (const k of fs.readFileSync(`/proc/${q}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean)) kin.add(k); } catch { } } }
+  for (const d of kin) {
     try {
       if (path.basename(fs.readlinkSync(`/proc/${d}/exe`)) !== 'Xvfb' || !up.has(ppidOf(Number(d)))) continue;
       const argv = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0');
