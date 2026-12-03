@@ -34,7 +34,7 @@ const CD = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
 const DOORS_REL = 'src/server/channels-cold-doors.js', ROUTES_REL = 'src/routes/channels.js';
 const DOORS_SRC = fs.readFileSync(path.join(REPO, DOORS_REL), 'utf8'), ROUTES_SRC = fs.readFileSync(path.join(REPO, ROUTES_REL), 'utf8');
 const quiet = { log() {}, warn() {}, error() {}, info() {} };
-const A = 'fake-poll', T0 = 1700000000000, N = 14, OWN_ID = { email: 'userl@example.invalid' };
+const A = 'fake-poll', T0 = 1700000000000, N = 17, OWN_ID = { email: 'userl@example.invalid' };
 const th = (i) => ({ id: `arch_${i}`, title: `Made-up archived thread ${i}`, participants: 'userL, userW', lastAt: T0 - 86400e3 - i * 1000 });
 const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' };
 const stores = [], servers = [];
@@ -113,6 +113,21 @@ try {
       `the 29 routes classed: ONE param hook covers them (${hook}); ${p29.length - noRow.length} need the row, ${noRow.length} pass by path (touches, around)`);
     const pl = paths(ROUTES_SRC + "\nrouter.get('/api/channels/:adapterId/:convId/planted', (req, res) => res.end());\n");
     ok(pl.length === 30, 'CONTROL: a planted 30th route is counted (the census says 29: red until classed)');
+    // r8547: THE DOOR BY THE PARAMETER, IN ACTION — a route added tomorrow gets it with nobody remembering it; touches passes by PATH.
+    // A copy of the router with a 30th route planted (no word of the door in it): a cold thread's key is born there before its handler;
+    // the touches route of a cold key births nothing. RED: the path list emptied (touches then births a row of a thread it only lists)
+    {
+      const PLANT = ROUTES_SRC.replace("\nmodule.exports = {", "\nrouter.get('/api/channels/:adapterId/:convId/planted-tomorrow', (req, res) => res.json({ ok: true }));\nmodule.exports = {");
+      const tomorrow = await serve(W.e, MC.load(ROUTES_REL, PLANT, 'route-tomorrow'));
+      const rp = await tomorrow('GET', `/api/channels/${A}/arch_14/planted-tomorrow`);
+      const rt = await tomorrow('GET', `/api/channels/${A}/arch_15/touches`);
+      ok(PLANT !== ROUTES_SRC && rp.status === 200 && W.e.store.index.landed(keyOf('arch_14')) && !W.e.store.index.has(keyOf('arch_15')),
+        `a route planted tomorrow with no word of the door: the cold thread is born before its handler (landed: ${W.e.store.index.landed(keyOf('arch_14'))}); touches of a cold key passes by its path — no row`);
+      const NOPATH = anchored(PLANT, "const NEEDS_NO_ROW = new Set(['/api/channels/:adapterId/:convId/touches', '/api/channels/:adapterId/:convId/around']);", 'const NEEDS_NO_ROW = new Set([]);', 'the path list');
+      const nopath = await serve(W.e, MC.load(ROUTES_REL, NOPATH, 'no-path'));
+      await nopath('GET', `/api/channels/${A}/arch_16/touches`);
+      ok(W.e.store.index.has(keyOf('arch_16')), 'RED (the path list emptied, in a copy): touches of a cold key births a row of a thread it only lists');
+    }
     await call('GET', `/api/channels/${A}/arch_3/around?msg=m1`);
     ok(!W.e.store.index.has(keyOf('arch_3')), 'around of a cold key births nothing (its own law: nothing stored)');
     // MUST 3 (r8418): a SEND whose birth did not land — the door's own code and sentence, through the REAL router; nothing in the outbox
