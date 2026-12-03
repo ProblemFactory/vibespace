@@ -125,7 +125,10 @@ function setup(ctx) {
     // conversation's start; its raw words (a host, an address) go to the journal, never to the page
     // r8097 (2): the cause the fetch noted — only a transport's failure is «the machine did not answer»; the hub's own write of its
     // copy failing is the hub's (copy-unwritten); a copy that could not be taken whole could not be read
-    if (!fp && hostFetchError) { const code = hostFetchCause === 'unwritten' ? 'copy-unwritten' : hostFetchCause === 'unreadable' ? 'transcript-unreadable' : 'device-unreachable'; console.warn(`[transcript] an older read's copy is not here (${code}): ${hostFetchError}`); return res.status(503).json({ error: code, code }); }
+    if (!fp && hostFetchError) { console.warn(`[transcript] an older read's copy is not here (${hostFetchCause || 'unreachable'}): ${hostFetchError}`);
+      if (hostFetchCause === 'unwritten') return res.status(503).json({ error: 'copy-unwritten', code: 'copy-unwritten' });
+      if (hostFetchCause === 'unreadable') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
+      return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
     if (!fp) return res.json({ gap: null });
     if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)
