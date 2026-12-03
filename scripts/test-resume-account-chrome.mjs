@@ -149,9 +149,12 @@ try {
     return { S, ev, ready };
   }
   const shot = async (S, f, clip) => { if (!PNG_DIR) return null; const r = await S('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }); if (!r.result) return null; fs.mkdirSync(PNG_DIR, { recursive: true }); const out = path.join(PNG_DIR, f); fs.writeFileSync(out, Buffer.from(r.result.data, 'base64')); return out; };
-  const press = async (S, ev, sel) => { // a REAL pointer press at the element's centre (what a person's click does)
+  const press = async (S, ev, sel, { between = null } = {}) => { // a REAL pointer press at the element's centre (what a person's click does)
     const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);
     if (!r || r.__err) return false;
+    // r8595 (the hosted red of run 47084495676): `between(point)` — a scene's own act between this press's read of its point and the press
+    // itself (the PLACED stand-in is raised there: AT the point this press then presses, whatever moved before)
+    if (between) await between(r);
     for (const type of ['mousePressed', 'mouseReleased']) await S('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
     return true;
   };
@@ -223,7 +226,7 @@ try {
 
   // ════ RED control: the base's page — no verdict anywhere ════
   console.log('── RED control: no verdict (the base\'s press) ──');
-  const pressIn = async (sid, sel) => press(D.S, D.ev, `.vs-rad-${sid.slice(-4)} ${sel}`);
+  const pressIn = async (sid, sel, opts = {}) => press(D.S, D.ev, `.vs-rad-${sid.slice(-4)} ${sel}`, opts);
   const tagWin = (sid) => D.ev(`(() => { const w = ${winSel(sid)}; if (!w) return false; w.element.classList.add('vs-rad-' + ${JSON.stringify(sid.slice(-4))}); return true; })()`);
   await D.ev(`(window.__creates.length = 0, app.resumeAccountCheck = null, true)`);
   await D.ev(view(SID_RED));
@@ -242,14 +245,21 @@ try {
   const stillPress = stillPresser({ evalJs: D.ev, cdp: (m, prm) => D.S(m, prm) });
   // (PLACED) the release's routine — its aim, then a stand-in over the button (gone after the one press on it), then its press
   const aim0 = await D.ev(`(() => { const e = document.querySelector(${JSON.stringify(RSEL)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const q = e.getBoundingClientRect(); const x = q.left + q.width / 2, y = q.top + q.height / 2, at = document.elementFromPoint(x, y); return { x, y, under: at ? (at.closest(${JSON.stringify(RSEL)}) ? 'the button' : String(at.className || at.tagName || '?').slice(0, 60)) : null }; })()`);
-  const placed = await D.ev(`(() => { const e = document.querySelector(${JSON.stringify(RSEL)}); if (!e) return false; const q = e.getBoundingClientRect(); const c = document.createElement('div'); c.className = 'vs-rad-cover';
-    c.style.cssText = 'position:fixed;left:' + (q.left - 8) + 'px;top:' + (q.top - 8) + 'px;width:' + (q.width + 16) + 'px;height:' + (q.height + 16) + 'px;z-index:2147483647;background:transparent';
-    window.__radCoverHits = 0; c.addEventListener('mousedown', () => { window.__radCoverHits++; }, true); c.addEventListener('mouseup', () => setTimeout(() => c.remove(), 0), true);
-    document.body.appendChild(c); return true; })()`);
-  const pressed0 = !!aim0 && aim0.under === 'the button' && placed === true ? await pressIn(SID_RED, '.chat-resume-btn') : false;
+  // r8595 (run 47084495676's first try: {"hits":0,"creates":1,"cover":true}): the stand-in was laid over the box a SEPARATE look read,
+  // and the release's press read the button AGAIN after the view moved — it pressed the button itself, beside its stand-in, and the resume
+  // began. Now the stand-in is raised AT THE PRESS's OWN POINT, between the release's read of its point and its press (the press's hook):
+  // the scene forms by construction, whatever moved before — no wait added
+  let placed = false;
+  const raise = async (pt) => {
+    placed = await D.ev(`(() => { const c = document.createElement('div'); c.className = 'vs-rad-cover';
+      c.style.cssText = 'position:fixed;left:' + (${Number(pt.x)} - 24) + 'px;top:' + (${Number(pt.y)} - 24) + 'px;width:48px;height:48px;z-index:2147483647;background:transparent';
+      window.__radCoverHits = 0; c.addEventListener('mousedown', () => { window.__radCoverHits++; }, true); c.addEventListener('mouseup', () => setTimeout(() => c.remove(), 0), true);
+      document.body.appendChild(c); return true; })()`) === true;
+  };
+  const pressed0 = !!aim0 && aim0.under === 'the button' ? (await pressIn(SID_RED, '.chat-resume-btn', { between: raise })) && placed : false;
   await sleep(1500);
   const missed = await D.ev(`({ hits: window.__radCoverHits || 0, creates: window.__creates.filter((x) => x.resumeId === ${JSON.stringify(SID_RED)}).length, cover: !!document.querySelector('.vs-rad-cover') })`);
-  const placedWhy = !aim0 ? 'no aim was read, so no press was sent' : aim0.under !== 'the button' ? `the release's aim saw ${aim0.under} under its point, so no press was sent` : placed !== true ? 'the stand-in was not raised, so no press was sent' : !pressed0 ? 'the release\'s press was not sent' : `the release's press was sent and the stand-in counted ${missed ? missed.hits : '?'} hit(s), not one`;
+  const placedWhy = !aim0 ? 'no aim was read, so no press was sent' : aim0.under !== 'the button' ? `the release's aim saw ${aim0.under} under its point, so no press was sent` : placed !== true ? 'the stand-in was not raised at the press\'s point (the press went out without it)' : !pressed0 ? 'the release\'s press was not sent' : `the release's press was sent and the stand-in counted ${missed ? missed.hits : '?'} hit(s), not one`;
   if (!pressed0 || !missed || missed.hits !== 1) check(`PLACED (red at will): the scene did not form (r5874, a red by name) — the stand-in over the Resume button was not read by the release's press: ${placedWhy}`, false, { aim0, placed, pressed0, missed });
   else check('PLACED (red at will): a stand-in raised over the Resume button between the release\'s aim and its press — the release\'s routine presses the stand-in and records NO create (the mirror\'s HARNESS line, made at will)', missed.creates === 0 && !missed.cover, { aim0, missed });
   // (THE CURE) through THE still door: the fact waited on, the press at the button's still centre, its landing witnessed on that very element
@@ -258,7 +268,10 @@ try {
   await D.ev(`(document.querySelectorAll('.vs-rad-cover').forEach((c) => c.remove()), true)`);
   let aim = null, clicked = false, tries = 0;
   const triesSeen = [];   // r5950: EACH try's look, kept — what the door read, whether a press was sent, where it landed
-  while (tries < 2 && !clicked) {
+  // r8595: a PLACED press that reached the button itself sent a create — the control's window is spent before its first try (its Resume
+  // button never comes back under the tag): said by name, never read as the door's «gone»
+  const spent = !!missed && missed.creates > 0;
+  while (!spent && tries < 2 && !clicked) {
     tries++; clicked = await stillPress(RSEL, { timeoutMs: 10000 }); const L = stillPress.last;
     aim = L && L.look ? { x: L.look.x, y: L.look.y, under: L.look.hits ? 'the button' : L.look.under, verdict: L.verdict, landed: L.landed } : null;
     triesSeen.push({ verdict: L ? L.verdict : 'gone', sent: !!L && L.verdict === 'press', landed: L && L.landed ? (L.landed.ok ? 'on the button' : L.landed.why) : null, under: L && L.look ? (L.look.hits ? 'the button' : L.look.under) : null, looks: L ? L.looks : 0, waitedMs: L ? L.waitedMs : 0 });
@@ -266,7 +279,8 @@ try {
   const triesSaid = triesSeen.map((x, i) => `try ${i + 1}: ${x.sent ? `a press was SENT and ${x.landed === 'on the button' ? 'landed on the button' : `did not land (${x.landed})`}` : `NO press was sent — the door read «${x.verdict}» after ${x.looks} look(s), ${x.waitedMs} ms (under its point: ${x.under})`}`).join('; ');
   const disabledTry = triesSeen.find((x) => x.verdict === 'disabled');
   const went = clicked ? await until(() => D.ev(`(() => { const c = window.__creates.find((x) => x.resumeId === ${JSON.stringify(SID_RED)}); return c ? { reqId: c.reqId, creates: window.__creates.length } : null; })()`), 15000, 100) : null;
-  if (!clicked && disabledTry) check(`RED control: the tagged window's own Resume button stood DISABLED — a fact of the product, not of the scene (a person could not resume here): ${triesSaid}`, false, { tries: triesSeen });
+  if (spent) check(`RED control: the scene did not form (r5874, a red by name) — the PLACED step's press reached the Resume button itself (${missed.creates} create(s) sent before the control's first try): the control's window was spent`, false, { missed });
+  else if (!clicked && disabledTry) check(`RED control: the tagged window's own Resume button stood DISABLED — a fact of the product, not of the scene (a person could not resume here): ${triesSaid}`, false, { tries: triesSeen });
   else if (!clicked) check(`RED control: the scene did not form (r5874, a red by name) — ${triesSaid}`, false, { aim, tries: triesSeen });
   else if (!went) check('RED control: the press landed on the tagged window\'s own Resume button (the door\'s witness) — with no verdict the page sends the create', false, { aim, tries, creates: await D.ev('window.__creates.length') });
   else {
