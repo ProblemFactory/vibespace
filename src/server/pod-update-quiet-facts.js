@@ -54,25 +54,36 @@ const isShellTerminal = (s) => !!s && !s.isTmuxView && !s.host && (s.mode || 'te
 async function childrenOf(pid) {
   try { return (await fs.promises.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')).split(/\s+/).filter(Boolean).map(Number); } catch { return null; }
 }
-/** PURE: one /proc/<pid>/stat line → {pid, comm, start, cpu} | null (fields 1, 2, 22 and 14 + 15; the name may hold spaces and parentheses) */
+/** PURE: one /proc/<pid>/stat line → {pid, comm, start, cpu} | null (fields 1, 2 and 22; cpu = its own two counters, 14 + 15, AND what
+ *  its ended, waited-for children used, 16 + 17 — 主开发 r8270 (1): work made of many short processes shows on the long-lived parent;
+ *  the name may hold spaces and parentheses) */
 function parseStat(text) {
   const t = String(text || ''), i = t.indexOf('('), j = t.lastIndexOf(')');
   if (i < 0 || j < i) return null;
   const pid = Number(t.slice(0, i).trim()), f = t.slice(j + 2).split(' ');
-  const utime = Number(f[11]), stime = Number(f[12]), start = Number(f[19]);
-  if (!Number.isSafeInteger(pid) || pid <= 0 || ![utime, stime, start].every(Number.isFinite)) return null;
-  return { pid, comm: t.slice(i + 1, j).slice(0, 32), start, cpu: utime + stime };
+  const utime = Number(f[11]), stime = Number(f[12]), cutime = Number(f[13]), cstime = Number(f[14]), start = Number(f[19]);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || ![utime, stime, cutime, cstime, start].every(Number.isFinite)) return null;
+  return { pid, comm: t.slice(i + 1, j).slice(0, 32), start, cpu: utime + stime + cutime + cstime };
 }
-/** the pod's process table, off the loop → Map pid → {comm, start, cpu} | null (no /proc, over PROC_MAX, unreadable) */
-async function procTable({ max = PROC_MAX } = {}) {
-  let names; try { names = await fs.promises.readdir('/proc'); } catch { return null; }
+const GONE = new Set(['ENOENT', 'ESRCH']);   // the process ended between the list and its read: nothing to judge
+/** the pod's process table, off the loop → Map pid → {comm, start, cpu} | null — UNKNOWN (主开发 r8270 (2)) when /proc cannot be
+ *  listed, holds more than `max`, or ONE stat line cannot be read or read as a stat line for another reason than its process being
+ *  gone (it is never silently left out). `readDir` / `readStat`: the procfs reads (a leg hands its own) */
+async function procTable({ max = PROC_MAX, readDir = () => fs.promises.readdir('/proc'), readStat = (p) => fs.promises.readFile(`/proc/${p}/stat`, 'utf8') } = {}) {
+  let names; try { names = await readDir(); } catch { return null; }
   const pids = names.filter((x) => /^\d+$/.test(x));
   if (pids.length > max) return null;
   const rows = new Map();
-  for (let k = 0; k < pids.length; k += 64) {
-    await Promise.all(pids.slice(k, k + 64).map(async (p) => { try { const r = parseStat(await fs.promises.readFile(`/proc/${p}/stat`, 'utf8')); if (r) rows.set(r.pid, r); } catch { /* gone between the list and its read */ } }));
+  let unread = false;
+  for (let k = 0; k < pids.length && !unread; k += 64) {
+    await Promise.all(pids.slice(k, k + 64).map(async (p) => {
+      let text = null;
+      try { text = await readStat(p); } catch (e) { if (!(e && GONE.has(e.code))) unread = true; return; }
+      const r = parseStat(text);
+      if (r) rows.set(r.pid, r); else unread = true;
+    }));
   }
-  return rows;
+  return unread ? null : rows;
 }
 /** PURE (主开发 r8259 (A)): two passes of the table → the WORK between them. prev / next = {at, rows: Map pid → {comm, start, cpu}} or
  *  null (unread). A process matched by its number AND its start grew by its counters' difference; a new one (or a number reused with
@@ -212,5 +223,5 @@ function sourceOf({ sessions, rowOf, jobs, files = () => null, channels = () => 
   };
 }
 
-module.exports = { register, current, gather, sourceOf, refreshMachine, refreshTerminals: refreshMachine, terminalSeen: MACHINE.seen, machineWork: MACHINE.work, parseStat, workOf, isShellTerminal,
+module.exports = { register, current, gather, sourceOf, refreshMachine, refreshTerminals: refreshMachine, terminalSeen: MACHINE.seen, machineWork: MACHINE.work, parseStat, procTable, workOf, isShellTerminal,
   SCHEDULE_SOON_MS, TERM_KEEP_MS, PROC_MAX, WORK_SHARE, USER_HZ };

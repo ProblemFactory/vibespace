@@ -440,7 +440,7 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
   ok(/register\(require\('\.\/pod-update-quiet-facts\.js'\)\.sourceOf\(\{[\s\S]{0,900}files: \(\) => require\('\.\.\/routes\/files\.js'\)[\s\S]{0,200}channels: [\s\S]{0,200}dav: \(\) => require\('\.\.\/webdav\.js'\)\.davState\(\)[\s\S]{0,300}setting: \(k\) => serverSetting\(k\)/.test(WIRE),
     'and the hub\'s wiring registers exactly that source with its real handles (files, the channels engine, the DAV door, the settings)');
   // WORK ON THE MACHINE (r8259 (A)): a PURE verdict over MADE-UP tables — no leg burns CPU to form it, no leg reads the machine's /proc
-  const ST = (pid, comm, ut, st, start) => `${pid} (${comm}) S 1 1 1 0 -1 4194560 100 0 0 0 ${ut} ${st} 0 0 20 0 1 0 ${start} 1000 10 18446744073709551615`;
+  const ST = (pid, comm, ut, st, start, cut = 0, cst = 0) => `${pid} (${comm}) S 1 1 1 0 -1 4194560 100 0 0 0 ${ut} ${st} ${cut} ${cst} 20 0 1 0 ${start} 1000 10 18446744073709551615`;
   const ps = QF.parseStat(ST(4242, 'my (odd) prog', 300, 50, 777)), garbled = QF.parseStat('garbage');
   ok(!!ps && ps.pid === 4242 && ps.comm === 'my (odd) prog' && ps.cpu === 350 && ps.start === 777 && garbled === null, 'a stat line read: its number, its name (spaces and parentheses kept), its start, its two CPU counters; anything else is no row', ps);
   const T = (at, rows) => ({ at, rows: new Map(rows.map(([pid, comm, cpu, start]) => [pid, { comm, cpu, start }])) });
@@ -451,6 +451,18 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
   const edge = QF.workOf(T(0, [[20, 'edge', 0, 1]]), T(100000, [[20, 'edge', 200, 1]]), {}), over = QF.workOf(T(0, [[20, 'edge', 0, 1]]), T(100000, [[20, 'edge', 201, 1]]), {});
   ok(edge.work === false && over.work === true, 'the bound itself is not work; one tick over it is (2 s of 100 s)', { edge, over });
   ok(QF.workOf(null, next).work === null && QF.workOf(prev, null).work === null && QF.workOf(next, next).work === null, 'no previous pass, an unread pass, or no time between them: UNKNOWN (never quiet)');
+  // r8270 (1): work made of many short processes — the parent's own counters stand still, its ended children's grow (fields 16 + 17)
+  const TL = (at, lines) => ({ at, rows: new Map(lines.map((l) => { const r = QF.parseStat(l); return [r.pid, r]; })) });
+  const make0 = TL(0, [ST(30, 'make', 100, 10, 5, 0, 0)]), make1 = TL(300000, [ST(30, 'make', 100, 10, 5, 600, 150)]), still = TL(300000, [ST(30, 'make', 100, 10, 5, 0, 0)]);
+  const mk = QF.workOf(make0, make1, {}), st0 = QF.workOf(make0, still, {});
+  ok(mk.work === true && JSON.stringify(mk.names) === '["make (30)"]' && st0.work === false, 'r8270 (1): a parent whose own counters stand still while its ended children\'s grow (a build, a test run, a shell loop of short workers) is WORK; one where nothing grows is not', { mk, st0 });
+  // r8270 (2): a stat line unread for another reason than its process being gone makes the WHOLE pass unknown
+  const tbl = (fail) => QF.procTable({ readDir: async () => ['1', '2', 'self', 'net'], readStat: async (p) => { if (p === '2' && fail) throw Object.assign(new Error(fail), { code: fail }); return p === '2' && fail === 'garbled' ? 'not a stat line' : ST(Number(p), 'p' + p, 1, 1, 1); } });
+  const okT = await tbl(null), goneT = await tbl('ENOENT'), srchT = await tbl('ESRCH'), accT = await tbl('EACCES'), ioT = await tbl('EIO');
+  const garbT = await QF.procTable({ readDir: async () => ['1', '2'], readStat: async (p) => (p === '2' ? 'not a stat line' : ST(1, 'p1', 1, 1, 1)) });
+  const manyT = await QF.procTable({ max: 1, readDir: async () => ['1', '2'], readStat: async (p) => ST(Number(p), 'p', 1, 1, 1) }), noDir = await QF.procTable({ readDir: async () => { throw Object.assign(new Error('no proc'), { code: 'ENOENT' }); } });
+  ok(okT instanceof Map && okT.size === 2 && goneT instanceof Map && goneT.size === 1 && srchT instanceof Map && srchT.size === 1 && accT === null && ioT === null && garbT === null && manyT === null && noDir === null,
+    'r8270 (2): a process GONE between the list and its read is left out; any other unread or garbled stat line, more than the bound, or no /proc makes the WHOLE pass unknown — never silently left out', { ok: okT && okT.size, gone: goneT && goneT.size, acc: accT, io: ioT, garb: garbT, many: manyT, noDir });
   const passes = [new Map([[11, { comm: 'train', cpu: 1000, start: 2 }]]), new Map([[11, { comm: 'train', cpu: 1700, start: 2 }]]), null];
   let clk = N;
   const machine = async () => { await QF.refreshMachine(new Map(), { readChildren: () => [], readProc: () => passes.shift(), now: () => clk, own: new Set() }); return QF.machineWork(); };
