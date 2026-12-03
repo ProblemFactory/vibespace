@@ -208,6 +208,7 @@ function viewOf(facts) {
       quiet: q ? q.quiet === true : false,
       since: q && msOk(q.since) ? q.since : null,
       why: q && QUIET_WHY[q.why] ? q.why : null,
+      heldBy: q && q.why === 'screen' && typeof q.heldBy === 'string' ? q.heldBy.slice(0, 80) : null,   // r8242: the conversation that holds it back, by name (the pod's own page only)
       laterUntil: msOk(facts.laterUntil) && Number.isSafeInteger(facts.now) && facts.laterUntil > facts.now ? facts.laterUntil : null,
       announceUntil: n.state === 'announced' && isObj(a) && msOk(a.until) ? a.until : null,
       byItself: (n.variant === null || n.variant === 'quiet') && facts.road === 'call',   // not paused, not past the service's end, a road at all
@@ -293,6 +294,7 @@ const QUIET_WHY = Object.freeze({
   updating: 'VibeSpace is updating itself',   // ui-words: idem
   hours: 'it is within working hours',   // ui-words: idem
   unknown: 'something it cannot see may be running',   // ui-words: idem (an unknown is never quiet)
+  screen: 'a conversation is open on its own terminal screen',   // ui-words: idem (主开发 r8242: its work cannot be seen)
 });
 /** THE ROAD's OPENING: the later of the deadline and «this pod first showed the notice + 48 hours» — null while this pod has not
  *  shown the notice for this target (the 48 hours count from what THIS pod showed) */

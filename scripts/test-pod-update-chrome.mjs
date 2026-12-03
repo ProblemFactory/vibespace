@@ -599,6 +599,7 @@ console.log('⑳ U7 THE QUIET RULE — every state of the quiet road drawn, en /
     ['3-overdue-not-quiet', drawn('overdue', { quietRoad: QR({ why: 'waiting', since: open0 + 600000 }) }), /has not been quiet since .+: a conversation is waiting for an answer/],
     ['3b-overdue-not-quiet-now', drawn('overdue', { quietRoad: QR({ why: 'waiting' }) }), /It is not quiet now: a conversation is waiting for an answer/],
     ['3c-overdue-watched', drawn('overdue', { quietRoad: QR({ why: 'watch', since: open0 }) }), /has not been quiet since .+: it has been watched for less than two hours/],
+    ['3d-overdue-agent-screen', drawn('overdue', { quietRoad: QR({ why: 'screen', heldBy: 'Data pipeline' }) }), /It waits while Data pipeline is open on its own terminal screen[\s\S]*Update now/],   // r8242: the conversation by its name, the press beside it
     ['4-overdue-later', drawn('overdue', { quietRoad: QR({ laterUntil: open0 + 86400000 }) }), /put off until/],
     ['5-overdue-ended', drawn('overdue', { variant: 'ended', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],
     ['5b-overdue-no-road', drawn('overdue', { variant: 'by-hand', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],

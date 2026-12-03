@@ -5078,7 +5078,7 @@ It is decided in the pod, from what the hub holds in memory; nothing about anyon
 
 What keeps a pod from being quiet:
 - a conversation working, compacting, waiting for an answer, holding an ask, a held prompt or a hand-over, or running work of its own (background tasks, timers, an active goal, an armed auto-continue);
-- a program running in a shell terminal of the pod; an agent's own terminal screen (terminal mode) is unknown while open;
+- a program running in a shell terminal of the pod; an agent's own terminal screen (terminal mode) is unknown while open, so a pod with one left open is never quiet: the strip names that conversation (on the pod's own page only) beside «Update now…»;
 - a person's input, a terminal's output, or a press on a page, within two hours; a page that says it holds unsaved work, for as long as it says so;
 - a task running (a service does not count), or a schedule due within 30 minutes;
 - a file transfer of any kind the hub carries: a copy, move or extract, an upload or a download, a channel attachment's fetch, a thread's walk of earlier messages;

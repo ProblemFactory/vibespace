@@ -278,6 +278,19 @@ for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchore
   ok(r.status === 200 && s.view().state === 'overdue' && s.view().quietRoad.why === 'page', 'r8207 (2): a page\'s activity is recorded whenever a target stands — a press an hour before the opening keeps it from being quiet', s.view().quietRoad);
   await s.close();
 }
+{
+  const svc = await serviceOf({ state: 'held' });
+  const s = await serve({ road: svc.road });
+  s.facts.now = { look: { ...ALL_HELD().look, terminal: null }, stamps: { person: 0, terminal: 0 }, screens: ['Data pipeline'] };   // an agent's screen left open
+  openRoad(s);
+  const n0 = s.looks.n; await until(() => s.looks.n >= n0 + 3, 3000);
+  const q = s.view().quietRoad;
+  ok(s.view().state === 'overdue' && q.quiet === false && q.why === 'screen' && q.heldBy === 'Data pipeline' && q.since === null, 'r8242: a pod held back by an agent\'s terminal screen says WHICH conversation (by its name) — never quiet while it stays open', s.view());
+  s.facts.now = ALL_HELD();   // it was ended
+  const n1 = s.looks.n; await until(() => s.looks.n >= n1 + 3, 3000);
+  ok(s.view().quietRoad.heldBy === null && s.view().quietRoad.since !== null, 'once that conversation is ended the name is no longer said (the last break is, within the two hours)', s.view().quietRoad);
+  await s.close();
+}
 for (const [label, mod] of [['the engine', ENG], ['RED', M.load(ENG_REL, anchored(ENG_SRC, '!released && ', '', 'r8207 (5) released holds'), 'puq-released-down')]]) {
   const svc = await serviceOf({ state: 'released' });
   const s = await serve({ road: svc.road, mod });
@@ -364,6 +377,8 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
     ['a read older than two looks', term({ busy: false, at: N - QF.TERM_KEEP_MS - 1 }), null], ['a read that could not be made', term({ busy: null, at: N }), null], ['never read yet', term(null), null],
     ['an agent\'s own terminal screen (its background work cannot be read)', term(null, { backend: 'claude', mode: 'terminal' }), null], ['a paired machine\'s shell', term({ busy: true, at: N }, { ...SH, host: 'box' }), true]].filter(([, got, want]) => got !== want);
   ok(tb.length === 0, 'r8207 (4): a SHELL TERMINAL with a program running under it is NOT quiet; unreadable or stale is unknown; an agent\'s terminal screen unknown; a paired machine\'s does not count', tb);
+  const scr = QF.gather({ sessions: new Map([['a', { backend: 'claude', mode: 'terminal' }], ['b', { ...SH }]]), rowOf: (id) => (id === 'a' ? { ...TROW, name: 'Data pipeline' } : TROW), terminals: { kick() {}, seen: (id) => (id === 'b' ? { busy: null, at: N } : null) }, now: N });
+  ok(scr.look.terminal === null && JSON.stringify(scr.screens) === '["Data pipeline"]', 'r8242: an agent\'s own terminal screen left open is unknown AND named (its conversation\'s name, for the pod\'s own page); a shell read as unknown is never named as one', scr);
   const QR = M.load(QF_REL, anchored(QF_SRC, "          else if (t.busy === true) no('terminal');\n", '', 'r8207 (4) the busy shell'), 'puq-gather-busy');
   ok(lookOf(TROW, SH, { terminals: { kick() {}, seen: () => ({ busy: true, at: N }) } }, QR).terminal === true, 'RED CONTROL: a gatherer that does not judge the shell reads a silent build as quiet');
   const asked = [];

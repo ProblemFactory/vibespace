@@ -63,7 +63,7 @@ const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 /** the facts of one moment → {look: {fact: true|false|null}, stamps: {person, terminal}} — each handle optional (absent ⇒ unknown) */
 function gather({ sessions = null, rowOf = null, jobs = null, transfersRunning = null, selfUpdating = null, offHours = null, hoursVerdict = null, terminals = TERMINALS, now = Date.now() } = {}) {
   const look = { waiting: true, turn: true, queue: true, cli: true, task: true, schedule: true, terminal: true, browser: true, transfer: null, updating: null, hours: true };
-  const stamps = { person: 0, terminal: 0 };
+  const stamps = { person: 0, terminal: 0 }, screens = [];   // r8242: the agent screens that hold the update back, by name (the pod's own page only)
   const no = (k) => { look[k] = false; };
   const unknown = (k) => { if (look[k] === true) look[k] = null; };
   if (!sessions || typeof sessions.entries !== 'function' || typeof rowOf !== 'function') {
@@ -86,7 +86,7 @@ function gather({ sessions = null, rowOf = null, jobs = null, transfersRunning =
           const t = terminals && typeof terminals.seen === 'function' ? terminals.seen(id) : null;
           if (!t || !Number.isFinite(t.at) || now - t.at > TERM_KEEP_MS || t.busy == null) unknown('terminal');
           else if (t.busy === true) no('terminal');
-        } else unknown('terminal');   // an agent's own terminal screen: its background work cannot be read
+        } else { unknown('terminal'); screens.push(String(r.name || s.name || '').slice(0, 80)); }   // an agent's own terminal screen: its background work cannot be read — named
         continue;
       }
       if (r.turn === 'waiting' || num(r.asks) > 0) no('waiting'); else if (r.asks == null) unknown('waiting');
@@ -114,7 +114,7 @@ function gather({ sessions = null, rowOf = null, jobs = null, transfersRunning =
     let v = null; try { v = hoursVerdict(offHours, now); } catch { v = null; }
     look.hours = v && v.state === 'inside' ? false : v && (v.state === 'outside' || v.state === 'off') ? true : null;
   }
-  return { look, stamps };
+  return { look, stamps, screens };
 }
 
 module.exports = { register, current, gather, refreshTerminals, terminalSeen: TERMINALS.seen, isShellTerminal, SCHEDULE_SOON_MS, TERM_KEEP_MS };
