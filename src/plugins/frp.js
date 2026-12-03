@@ -78,19 +78,32 @@ function unprovenRunOf(run, pid, verdictOf, { by = '', sameBy = null, wanted = f
  *  (pid, start, boot); until it answered, and once it is older, the verdict is 'unknown' — never 'same': nothing is proven on a read
  *  not made. (The older synchronous reads beside it — the take-over's start, the record at the spawn — are named debts.) */
 function verdictReaderOf({ procfs, PI, ttlMs = 2000, now = () => Date.now() }) {
-  if (procfs) return (pid, start, bootId) => { try { return PI.tokenVerdict(pid, start, bootId); } catch { return 'unknown'; } };
-  const kept = new Map();   // `pid|start|boot` → { v, at, pending }: what is fresh or asked, nothing older
-  return (pid, start, bootId) => {
-    const k = `${pid}|${start}|${bootId || ''}`, e = kept.get(k), t = now();
-    if (e && !e.pending && t - e.at <= ttlMs) return e.v;
-    if (!e || !e.pending) {
-      for (const [kk, ee] of kept) if (!ee.pending && t - ee.at > ttlMs) kept.delete(kk);
-      kept.set(k, { v: 'unknown', at: 0, pending: true });
-      Promise.resolve().then(() => PI.tokenVerdicts([{ pid, token: start, bootId: bootId || '' }]))
-        .then((vs) => kept.set(k, { v: (vs && vs[0]) || 'unknown', at: now(), pending: false }), () => kept.set(k, { v: 'unknown', at: now(), pending: false }));
-    }
+  if (procfs) {
+    const sync = (pid, start, bootId) => { try { return PI.tokenVerdict(pid, start, bootId); } catch { return 'unknown'; } };
+    return Object.assign(sync, { settle: () => Promise.resolve(), reading: () => false });
+  }
+  const kept = new Map();   // `pid|start|boot` → { v, at, pending, p }: what is fresh or asked, nothing older
+  const ask = (k, pid, start, bootId) => {
+    const t = now(), e = kept.get(k);
+    if (e && e.pending) return e.p;
+    for (const [kk, ee] of kept) if (kk !== k && !ee.pending && t - ee.at > ttlMs) kept.delete(kk);
+    const p = Promise.resolve().then(() => PI.tokenVerdicts([{ pid, token: start, bootId: bootId || '' }]))
+      .then((vs) => { kept.set(k, { v: (vs && vs[0]) || 'unknown', at: now(), pending: false }); }, () => { kept.set(k, { v: 'unknown', at: now(), pending: false }); });
+    kept.set(k, { v: e ? e.v : 'unknown', at: e ? e.at : 0, pending: true, p });   // a re-ask keeps when this run was last answered
+    return p;
+  };
+  const keyOf = (pid, start, bootId) => `${pid}|${start}|${bootId || ''}`;
+  const vr = (pid, start, bootId) => {
+    const k = keyOf(pid, start, bootId), e = kept.get(k);
+    if (e && !e.pending && now() - e.at <= ttlMs) return e.v;
+    ask(k, pid, start, bootId);
     return 'unknown';
   };
+  // 主开发 r8124 (3): A PERSON's PRESS IS ATTENDED — `settle` awaits ONE off-loop read of that run (a fresh answer serves at once); after
+  // it the verdict answers from that read. `reading`: no answer yet for that run at all — a status says it is reading, never «not ours»
+  vr.settle = (pid, start, bootId) => { const k = keyOf(pid, start, bootId), e = kept.get(k); return e && !e.pending && now() - e.at <= ttlMs ? Promise.resolve() : ask(k, pid, start, bootId); };
+  vr.reading = (pid, start, bootId) => { const e = kept.get(keyOf(pid, start, bootId)); return !e || (e.pending && !(e.at > 0)); };
+  return vr;
 }
 
 module.exports = {
@@ -244,6 +257,12 @@ module.exports = {
     const startOf = (pid) => { try { return require('../proc-identity.js').starttimeOf(pid); } catch { return null; } };   // the take-over's and a held restart's read (the page's number)
     // B-0bd4 U2 (I): the run record's birth, judged — off the hub's loop where it would start a child (主开发 r7941 (7))
     const verdictOf = verdictReaderOf({ procfs: (() => { try { return require('../proc-identity.js').hasProc(); } catch { return false; } })(), PI: require('../proc-identity.js') });
+    // 主开发 r8124 (3): this instance's OWN run record, when it names the client the pid file names now — the run a person's press
+    // judges. attendRead: ONE off-loop read of its birth, awaited (a person's act is told the truth, never «holds no birth» on a read
+    // not made); readingOwn: no answer yet for it — the status says it is reading («Checking…»), never «another instance's»
+    const ownRunNow = () => { try { const pid = frpDaemonPid(), run = h.peek().frpcRun; return pid && run && run.pid === pid && run.start != null && typeof run.start !== 'number' ? { pid, start: String(run.start), boot: run.bootId || '' } : null; } catch { return null; } };
+    const attendRead = () => { const r = ownRunNow(); return r ? verdictOf.settle(r.pid, r.start, r.boot) : Promise.resolve(); };
+    const readingOwn = () => { const r = ownRunNow(); return !!r && verdictOf.reading(r.pid, r.start, r.boot); };
     const dataFolder = () => { try { return h.dataDir ? path.resolve(h.dataDir) : ''; } catch { return ''; } };
     // its round (主开发 r2175 (3)): «ITS OWN» NEVER HANGS ON A PATH STRING — the recorded folder and this one compared by what they
     // resolve to (a data folder moved behind a link is still its own); a recorded folder that no longer exists (the install moved
@@ -870,11 +889,13 @@ module.exports = {
       },
 
       /** the fresh answer: the PATH's frpc asked again (async, bounded), then the same rows (lane hub-sync-holds, rank 13) */
+      /** r8124 (3): the plugin host awaits this before a person's start, stop or take-over (plugins.js _act): ONE read of its own run */
+      attend(verb) { return verb === 'start' || verb === 'stop' || verb === 'takeOver' ? attendRead() : null; },
       async statusAsync({ signal } = {}) { await frpBinNow(); if (signal && signal.aborted) throw (signal.reason || new Error('aborted')); return verbs.status(); },
       status() {
         const rec = h.peek();
         const c = frpCfg();
-        const hn = heldNow(), held = hn.any && !hn.own ? { pid: hn.any, start: startOf(hn.any), since: (() => { try { return require('../proc-identity.js').wallStartOf(startOf(hn.any)); } catch { return null; } })() } : null;   // its round: the pid file read ONCE a call
+        const reading = readingOwn(), hn = heldNow(), held = hn.any && !hn.own && !reading ? { pid: hn.any, start: startOf(hn.any), since: (() => { try { return require('../proc-identity.js').wallStartOf(startOf(hn.any)); } catch { return null; } })() } : null;   // its round: the pid file read ONCE a call
         return {
           installed: !!frpBin(),
           configured: frpConfigured(),
@@ -902,6 +923,8 @@ module.exports = {
           // rank 13 round 2: where frpc lives is not known yet (no own bin, no finished `which`) ⇒ the row says «Checking…»,
           // never «not installed» with an Install over a frpc the PATH has
           ...(fs.existsSync(path.join(frpDir(), 'bin', 'frpc')) || whichKnown('frpc') ? {} : { checking: true }),
+          // r8124 (3): its own run's start not read yet (no process folder: the read runs off the loop) — «Checking…», never held elsewhere
+          ...(reading ? { checking: true, runReading: true } : {}),
         };
       },
 
@@ -910,6 +933,7 @@ module.exports = {
        *  (the SNI broker); else a TCP port map `http://<relay>:<port>/` (retrying
        *  on collision — the relay is fleet-shared). name = a stable proxy name. */
       async publish(name, localPort, { preferPort = 0, preferSub = '', proto: protoHint = '' } = {}) {
+        await attendRead();   // r8124 (3): a person's act judges its own run on a read made, awaited off the loop
         const cfg0 = frpCfg();
         if (cfg0.vaultLocked) throw lockedRefusal(VB.wait('relay-publish'));
         if (cfg0.ident.kind === 'revoked') throw Object.assign(new Error(revokedWords), { code: 'relay_revoked' });
@@ -1012,6 +1036,7 @@ module.exports = {
       },
 
       async unpublish(name) {
+        await attendRead();   // r8124 (3)
         if (heldElsewhere()) throw heldRefusal();   // B-1217: another instance's proxy file is its own
         const safe = String(name).replace(/[^\w-]/g, '_').slice(0, 60);
         // B-73c4 (主开发 r5162): CONFIRMED, or thrown BY NAME — the file gone (removed, or already missing) and the reload answered (or no

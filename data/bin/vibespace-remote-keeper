@@ -401,7 +401,19 @@ if (mode === 'run') {
       log('pipe-mode orphan claude (pid ' + m.childPid + ') — terminating + synthesizing exit');
       try { process.kill(m.childPid, 'SIGTERM'); } catch { }
       setTimeout(() => {
-        if (pidAlive(m.childPid) && proven(m, 'child')) { try { process.kill(m.childPid, 'SIGKILL'); } catch { } }
+        const standing = pidAlive(m.childPid);
+        if (standing && proven(m, 'child')) { try { process.kill(m.childPid, 'SIGKILL'); } catch { } }
+        else if (standing) {
+          // 主开发 r8124 (2): still standing, and its birth could not be proven at the hard signal — NOT stopped: no crash written over
+          // it; a reader that reads the mark gets it (why unread), an older reader gets nothing (the degradation's rule)
+          log('pipe-mode claude (pid ' + m.childPid + ') still stands and was not signalled — not stopped, nothing written as ended');
+          if (caps.includes('mayrun')) {
+            writeMeta({ ...readMeta(), mayRun: { pid: m.childPid, why: 'unread', at: Date.now() } });
+            try { fs.appendFileSync(P.out, JSON.stringify({ type: '_remote_mayrun', pid: m.childPid, why: 'unread' }) + '\n'); } catch { }
+          }
+          attach(offset);
+          return;
+        }
         synthesizeCrash(readMeta());
         attach(offset);
       }, 3000);
@@ -573,15 +585,21 @@ if (mode === 'run') {
     }
     const targets = [...(cv === 'ours' ? ['child'] : []), ...(proven(m, 'keeper') ? ['keeper'] : [])];
     let sent = 0;   // B-0bd4 U2: what was SIGNALLED. Nothing signalled and nothing refused = nothing recorded lives: the end is then written over no process
-    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } }
+    // 主开发 r8124 (2): the CHILD this act could not signal while it still stands (its re-read at the signal, the kill law's, was not
+    // «same») makes the act «not stopped»: no end written, the socket and the pipe kept, its refusal line said — at either signal
+    let withheld = false;
+    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } else if (role === 'child' && pidAlive(m.childPid)) withheld = true; }
     setTimeout(() => {
       for (const role of targets) {
-        if (pidAlive(m[role + 'Pid']) && proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGKILL'); } catch { } }
+        const standing = pidAlive(m[role + 'Pid']);
+        if (standing && proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGKILL'); } catch { } }
+        else if (standing && role === 'child') withheld = true;
       }
       for (const r of REFUSED) console.log('REFUSED:' + r);
       for (const p of UNPROVEN) console.log('UNPROVEN:' + p);
       // B-0bd4 U2: nothing signalled while a recorded pid may still be ours — nothing written as ended, its files kept, «not stopped»
       if (!sent && (REFUSED.length || UNPROVEN.length)) { console.log('not stopped'); process.exit(0); }
+      if (withheld) { log('pid ' + m.childPid + ' (the child) still stands and was not signalled — not stopped, nothing written as ended'); console.log('not stopped'); process.exit(0); }
       // B-0bd4 U2 (主开发 r7811 (b)): the END is written FIRST, then the socket and the pipe go — the daemon's own end's order
       // (finalize): a stop that dies between the two leaves the end written, never a pipe gone from a record that says nothing ended
       if (m.exited === undefined) {

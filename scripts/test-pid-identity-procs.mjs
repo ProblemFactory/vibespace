@@ -344,6 +344,48 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   for (const o of [SN, SO, RN, RO]) { try { o.S.c.kill('SIGKILL'); } catch { } }   // this suite's own sleeps, by their handles
 }
 
+// ── 主开发 r8124 (2): THE MIRROR — the child read «ours» is read again at its signal (the kill law); when THAT read is not «same» the
+//    child is not signalled, and a child still standing that this act could not signal makes it «NOT STOPPED»: no end, no crash. A
+//    STAND-IN reader: the FIRST birth read of the child's pid is the real one («same»), every later one «unread». STOP: its keeper's
+//    record proven (a second sleep of this suite's, signalled), the child standing: «not stopped», its REFUSED line, nothing ended.
+//    RUN (pipe form, its daemon gone, a reader of the mark): the child ignores SIGTERM and stands at the hard signal: the MARK (why
+//    unread), never the crash. RED: the keeper as it stood at 6f73678a7 — «stopped» (130) over the standing child; the crash (143)
+{
+  const AFTER_AT = 'function startTokenOf(pid, io, own) {';
+  const flipAfter = (src) => anchored(src, AFTER_AT, "let __afterReads = 0;   // THE STAND-IN (r8124 (2)): the FIRST birth read of VS_FLIP_PID is the real one, every later one answers «unread»\nfunction startTokenOf(pid, io, own) { if (String(pid) === String(process.env.VS_FLIP_PID || '-') && __afterReads++ >= 1) return { token: '', unread: true }; return __startTokenOfReal(pid, io, own); }\nfunction __startTokenOfReal(pid, io, own) {", 'the stand-in reader (r8124 (2))');
+  const TIP_FORM = [   // the keeper as it stood at 6f73678a7: the stop without the withheld child, the run's three-second leg without its stand
+    ["    let withheld = false;\n    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } else if (role === 'child' && pidAlive(m.childPid)) withheld = true; }\n",
+      "    for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } }\n"],   // stale-pins: kept (the tip's stop, planted back)
+    ["        else if (standing && role === 'child') withheld = true;\n", ''],
+    ["      if (withheld) { log('pid ' + m.childPid + ' (the child) still stands and was not signalled — not stopped, nothing written as ended'); console.log('not stopped'); process.exit(0); }\n", ''],
+    ["        else if (standing) {\n          // 主开发 r8124 (2)", "        else if (false) {\n          // 主开发 r8124 (2)"],
+  ];
+  const tipForm = TIP_FORM.reduce((t, [a, b], i) => anchored(t, a, b, `the keeper as it stood at 6f73678a7, plant ${i + 1}`), keeperSrc);
+  const fNow2 = path.join(tmp, 'keeper-after-now'), fTip2 = path.join(tmp, 'keeper-after-tip');
+  fs.writeFileSync(fNow2, flipAfter(keeperSrc)); fs.writeFileSync(fTip2, flipAfter(tipForm));
+  const stubborn = () => { const c = spawn('sh', ['-c', "trap '' TERM; while :; do sleep 1; done"], { stdio: 'ignore' }); return { c, gone: new Promise((r) => c.on('exit', () => r())) }; };
+  const scene2 = async (tag, mode) => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'run-')); const sid = 'pid-after-' + tag;
+    const C = mode === 'run' ? stubborn() : sleeper(), K = mode === 'stop' ? sleeper() : null;
+    await new Promise((r) => setTimeout(r, 80));
+    fs.writeFileSync(path.join(dir, sid + '.json'), JSON.stringify({ childPid: C.c.pid, childStart: PI.startToken(C.c.pid), bootId: PI.bootToken(), cmd: ['sleep', '30'], mode: mode === 'run' ? 'pipe' : 'fifo', startedAt: Date.now(),
+      ...(K ? { keeperPid: K.c.pid, keeperStart: PI.startToken(K.c.pid) } : {}) }));
+    fs.writeFileSync(path.join(dir, sid + '.out'), '');
+    return { dir, sid, C, K, env: { env: { ...process.env, VIBESPACE_KEEPER_DIR: dir, VS_FLIP_PID: String(C.c.pid) } }, meta: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')); } catch { return {}; } }, out: () => { try { return fs.readFileSync(path.join(dir, sid + '.out'), 'utf8'); } catch { return ''; } } };
+  };
+  const [AS, ASt, AR, ARt] = await Promise.all([scene2('stop-now', 'stop'), scene2('stop-tip', 'stop'), scene2('run-now', 'run'), scene2('run-tip', 'run')]);
+  const [as, ast, ar, art] = await Promise.all([keeperRun(fNow2, AS.dir, ['stop', AS.sid], AS.env), keeperRun(fTip2, ASt.dir, ['stop', ASt.sid], ASt.env),
+    keeperRun(fNow2, AR.dir, ['run', AR.sid, '0', '--caps', 'mayrun'], AR.env), keeperRun(fTip2, ARt.dir, ['run', ARt.sid, '0', '--caps', 'mayrun'], ARt.env)]);
+  const asm = AS.meta(), astm = ASt.meta(), arm = AR.meta(), artm = ARt.meta();
+  ok(/^not stopped$/m.test(as.out) && !/^stopped$/m.test(as.out) && new RegExp(`^REFUSED:${AS.C.c.pid}:unknown$`, 'm').test(as.out) && asm.exited === undefined && !AS.out().includes('_remote_exit') && isAlive(AS.C.c.pid),
+    `THE STOP, its child unprovable at the signal and standing: «not stopped», its refusal line, nothing ended — though its keeper was signalled (${JSON.stringify(as.out.trim())})`);
+  ok(/^stopped$/m.test(ast.out) && astm.exited === 130 && isAlive(ASt.C.c.pid), `RED: the stop as it stood at 6f73678a7 wrote the end (130) and «stopped» over a child it did not signal (${JSON.stringify(ast.out.trim())})`);
+  ok(!!arm.mayRun && arm.mayRun.why === 'unread' && arm.exited === undefined && AR.out().includes('_remote_mayrun') && isAlive(AR.C.c.pid),
+    `THE RUN's hard signal, its child standing and unprovable: the MARK (why unread), never the crash (${JSON.stringify({ mayRun: arm.mayRun, exited: arm.exited })})`);
+  ok(artm.exited === 143 && isAlive(ARt.C.c.pid), `RED: the run as it stood at 6f73678a7 wrote the crash (143) over a child still standing (${JSON.stringify({ exited: artm.exited })})`);
+  for (const o of [AS, ASt, AR, ARt]) { for (const x of [o.C, o.K]) { try { x && x.c.kill('SIGKILL'); } catch { } } }   // this suite's own children, by their handles
+}
+
 // ── THE TWO SH KILLS, executed over a local `sh` with a fake HOME (no ssh): an agentd session meta naming a REAL sleep with
 //    its true startTime / a wrong one / none. The writer sweep's shared legs print SWEPT / REFUSED / LEGACY; the ssh kill
 //    line (src/ws-handler.js, its template evaluated as written) kills / refuses by name / keeps today's rung

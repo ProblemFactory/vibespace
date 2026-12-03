@@ -57,7 +57,7 @@ const REQUIRED_VERBS = ['install', 'start', 'stop', 'status'];
 // statusAsync (lane hub-sync-holds, rank 13): the fresh answer of a status that needs a child — async, bounded; status() then
 // answers the KEPT one with no child (a snapshot or a broadcast runs no synchronous child)
 const STATUS_BOUND_MS = 20000;
-const OPTIONAL_VERBS = ['proxyFiles', 'statusAsync', 'setup', 'config', 'mode', 'enable', 'bootReplay', 'applySettings', 'lookup', 'reach', 'reachFresh', 'sealSecrets'];   // sealSecrets: the vault's open hook (r2)
+const OPTIONAL_VERBS = ['attend', 'proxyFiles', 'statusAsync', 'setup', 'config', 'mode', 'enable', 'bootReplay', 'applySettings', 'lookup', 'reach', 'reachFresh', 'sealSecrets'];   // sealSecrets: the vault's open hook (r2)
 
 /** The ONE contract check — a plugin that breaks it is refused at registration, by name. */
 function validatePlugin(def, verbs) {
@@ -412,10 +412,12 @@ class PluginManager {
     this._hold.refuse('this plugin action');   // held: an install / start / stop / sign-in records its state — refused by name
     const fn = this._verb(id, verb); this._supersede(id);
     const after = () => { this.refreshStatus(id).catch(() => { }); };
-    let r; try { r = fn(...args); } catch (e) { after(); throw e; }
-    if (r && typeof r.then === 'function') return r.finally(after);
-    after(); return r;
+    const go = () => { let r; try { r = fn(...args); } catch (e) { after(); throw e; } if (r && typeof r.then === 'function') return r.finally(after); after(); return r; };
+    // 主开发 r8124 (3): a plugin's own read before a person's act (its optional `attend`, awaited off the loop), then the verb
+    const att = this._attendOf(id, verb);
+    return att && typeof att.then === 'function' ? att.then(go) : go();
   }
+  _attendOf(id, verb) { try { const v = this._verbs.get(id), a = v && v.attend; return typeof a === 'function' ? a(verb) : null; } catch { return null; } }
   async install(id) { return this._act(id, 'install'); }
   start(id) { return this._act(id, 'start'); }
   stop(id) { return this._act(id, 'stop'); }

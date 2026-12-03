@@ -148,6 +148,34 @@ console.log('①b the mark is not lost while the hub is down; a stale mark does 
   const markedR = await bootR.keepOrphanMarks();
   await waitFact(async () => !!(await rowOf(boot, o1.cid)));   // the real twin's landing already stands: the red is judged after it
   ok(markedR.size === 0 && !(await rowOf(bootR, o3.cid)), 'RED: the release\'s boot (no read of the final record) keeps nothing — the mark is lost while the hub is down');
+  // 主开发 r8124 (1): ONCE THE MARK HAS LANDED THE ORPHAN IS CONSUMED. Two STARTS over the same folders, each a FRESH copy of the boot
+  // module (the same code: a start's own module state, and this suite's running instance untouched): keep, an admitted Resume's
+  // drop, a second start: nothing kept again; keep, NO drop, a second start: the same record stands, its stop time NOT renewed.
+  // RED: the tip's keep (no consume): the second start keeps the mark again — back over the dropped one, and renewed over the other
+  const CONSUME = "    try { await fs.promises.unlink(path.join(META_DIR, f)); } catch (e) { if (!(e && e.code === 'ENOENT')) console.warn(`[may-run] ${f}: its orphan was not removed (${(e && e.code) || e}) — its mark is read again at the next start`); }\n";
+  const MM = mutantCopies('mayrun-orphan-consume', REPO);
+  const NOCONSUME = anchored(BRSRC, CONSUME, '', 'the tip\'s keep, no consume');
+  const twoStarts = async (src, tag, na, nb) => {
+    const dir = path.join(ROOT, 'meta-two-' + tag); fs.mkdirSync(dir, { recursive: true });
+    const oa = orphan(dir, na, MARK), ob = orphan(dir, nb, MARK);
+    const M1 = MM.load('src/server/boot-restore.js', src, tag + '-start1', src === BRSRC ? { same: true } : {}), b1 = mkBoot(M1, dir);
+    await b1.keepOrphanMarks();
+    const landed = await waitFact(async () => !!(await rowOf(b1, oa.cid)) && !!(await rowOf(b1, ob.cid)));
+    const atB = ((await rowOf(b1, ob.cid)) || {}).stoppedAt || null;
+    const consumed = !fs.existsSync(path.join(dir, oa.f)) && !fs.existsSync(path.join(dir, ob.f));
+    const dropped = await M1.dropMayRunNow('claude', oa.cid);   // oa's Resume ADMITTED
+    await waitFact(() => !!dropped && !fs.existsSync(path.join(dir, dropped + '.json.stopped')));
+    await new Promise((r) => setTimeout(r, 20));   // a renewed stop time would differ
+    const M2 = MM.load('src/server/boot-restore.js', src, tag + '-start2', src === BRSRC ? { same: true } : {}), b2 = mkBoot(M2, dir);
+    const marked2 = await b2.keepOrphanMarks();
+    if (marked2.size) await waitFact(async () => !!(await rowOf(b2, oa.cid)));   // a re-kept mark (the red) lands before it is read
+    const ra = await rowOf(b2, oa.cid), rb = await rowOf(b2, ob.cid);
+    return { landed, consumed, dropped: !!dropped, marked2: marked2.size, back: !!ra, rbAt: rb ? rb.stoppedAt : null, atB };
+  };
+  const T2 = await twoStarts(BRSRC, 'tip', 21, 22), R2 = await twoStarts(NOCONSUME, 'red', 23, 24);
+  ok(T2.landed && T2.consumed && T2.dropped && T2.marked2 === 0 && !T2.back && T2.rbAt !== null && T2.rbAt === T2.atB,
+    '①b (1) r8124: once its mark LANDED the orphan is consumed — keep, drop, a second start: nothing kept again; keep, no drop, a second start: the same record stands, its stop time not renewed', T2);
+  ok(R2.landed && !R2.consumed && R2.marked2 === 2 && (R2.back || R2.rbAt !== R2.atB), 'RED: the tip\'s keep (no consume) keeps the mark again at the second start — back over the dropped one, renewed over the other', R2);
   // (4) an ADMITTED Resume drops the kept may-run record at once; any other kept record stays
   const t10 = tear(eng, 10, { childExitCode: null, childExitSignal: null, remote: MARK });
   await waitFact(async () => !!(await rowOf(boot, t10.cid)));

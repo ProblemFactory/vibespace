@@ -842,7 +842,12 @@ async function keepOrphanMarks() {
     try { wm = JSON.parse(await fs.promises.readFile(path.join(BUFFERS_DIR, wid + '.json'), 'utf-8')); } catch { continue; }
     const mark = wm && typeof wm === 'object' && wm.remote && wm.remote.state === 'may-run' ? wm.remote : null;
     if (!mark) continue;
-    if (await keepMayRun(f.replace(/\.json\.orphan$/, ''), meta, mark)) marked.add(f);
+    if (!(await keepMayRun(f.replace(/\.json\.orphan$/, ''), meta, mark))) continue;   // not landed: the orphan stays as it was
+    // 主开发 r8124 (1): ONCE THE MARK HAS LANDED THE ORPHAN IS CONSUMED (off the loop): the kept record carries its meta — host, keeper
+    // sid, the conversation's id — which is what a later Resume reads; nothing else reads a marked orphan (the re-adopt passes it).
+    // Kept, it was read again at every later start: the mark came back over a Resume the sweep had admitted and dropped
+    try { await fs.promises.unlink(path.join(META_DIR, f)); } catch (e) { if (!(e && e.code === 'ENOENT')) console.warn(`[may-run] ${f}: its orphan was not removed (${(e && e.code) || e}) — its mark is read again at the next start`); }
+    marked.add(f);
   }
   return marked;
 }

@@ -394,6 +394,41 @@ try {
   const rel = new Function('require', `return ${RELEASE_LINE}`)(() => PIs);
   syncReads = 0; rel(42, 'u x', 'b1'); rel(42, 'u x', 'b1');
   ok(syncReads === 2, 'RED: the release\'s verdict line reads the birth synchronously at every call — a child on the hub\'s loop where no process folder is');
+  // 主开发 r8124 (3): A PERSON's PRESS IS ATTENDED AND TOLD THE TRUTH — `settle` awaits ONE off-loop read of the run: a press more
+  // than 2 s after the last answer, on a run whose record names it, is judged on a read made (ownRunOf: ours), never refused as
+  // «holds no birth»; `reading` is true until the first answer (the status then says «Checking…»). RED: the reader as it stood at
+  // 6f73678a7 (no settle): that press reads 'unknown' and its own run is refused
+  {
+    const oi = SRC.indexOf('function ownRunOf('), oj = SRC.indexOf('\n}\n', oi);
+    const ownRunOf = new Function(`${SRC.slice(oi, oj + 2)}; return ownRunOf;`)();   // the shipped verdict, lifted
+    let t2 = 1000, rel2 = null, lists2 = 0;
+    const PIa = { tokenVerdict: () => { throw new Error('no synchronous read'); }, tokenVerdicts: async (list) => { lists2++; await new Promise((r) => { rel2 = r; }); return list.map(() => 'same'); } };
+    const vr2 = verdictReaderOf({ procfs: false, PI: PIa, ttlMs: 2000, now: () => t2 });
+    const KEY = [77, 'u Tue Dec  2 09:00:00 2026', 'b1'];
+    const readingFirst = vr2.reading(...KEY);
+    const s1 = vr2.settle(...KEY); await tick(); if (rel2) rel2(); await s1;
+    const afterFirst = vr2(...KEY), readingAfter = vr2.reading(...KEY);
+    t2 += 2500;   // the press comes more than 2 s after the last answer
+    const s2 = vr2.settle(...KEY); await tick(); if (rel2) rel2(); await s2;
+    const run = { pid: 77, start: KEY[1], bootId: KEY[2], by: '/same/folder' };
+    const pressed = ownRunOf(run, 77, vr2, { by: '/same/folder' });
+    ok(readingFirst && afterFirst === 'same' && !readingAfter && pressed === true && lists2 === 2,
+      `⑨ r8124: a press more than 2 s after the last answer awaits ONE read (settle) and is judged on it — its own run, ours (${lists2} listings); «reading» only before the first answer`, { readingFirst, afterFirst, readingAfter, pressed });
+    const TIP_READER = "function verdictReaderOf({ procfs, PI, ttlMs = 2000, now = () => Date.now() }) {\n  if (procfs) return (pid, start, bootId) => { try { return PI.tokenVerdict(pid, start, bootId); } catch { return 'unknown'; } };\n  const kept = new Map();\n  return (pid, start, bootId) => {\n    const k = `${pid}|${start}|${bootId || ''}`, e = kept.get(k), t = now();\n    if (e && !e.pending && t - e.at <= ttlMs) return e.v;\n    if (!e || !e.pending) {\n      for (const [kk, ee] of kept) if (!ee.pending && t - ee.at > ttlMs) kept.delete(kk);\n      kept.set(k, { v: 'unknown', at: 0, pending: true });\n      Promise.resolve().then(() => PI.tokenVerdicts([{ pid, token: start, bootId: bootId || '' }]))\n        .then((vs) => kept.set(k, { v: (vs && vs[0]) || 'unknown', at: now(), pending: false }), () => kept.set(k, { v: 'unknown', at: now(), pending: false }));\n    }\n    return 'unknown';\n  };\n}\n";   // stale-pins: kept (the reader as it stood, planted back)
+    const tipReader = new Function(`${TIP_READER}; return verdictReaderOf;`)();
+    let t3 = 1000, rel3 = null;
+    const vr3 = tipReader({ procfs: false, PI: { tokenVerdict: () => 'same', tokenVerdicts: async (list) => { await new Promise((r) => { rel3 = r; }); return list.map(() => 'same'); } }, ttlMs: 2000, now: () => t3 });
+    vr3(...KEY); await tick(); if (rel3) rel3(); await tick(); await tick();
+    t3 += 2500;
+    ok(ownRunOf(run, 77, vr3, { by: '/same/folder' }) === false, 'RED: the reader as it stood (no settle): a press more than 2 s after the last answer reads «unknown» and its own run is refused');
+    // the host awaits a plugin's own `attend` before a person's act; frp's attends start, stop and take-over; its status says it reads
+    const PLG = fs.readFileSync(path.join(REPO, 'src/plugins.js'), 'utf8');
+    const hostAttends = (src) => { const a = src.indexOf('  _act(id, verb, ...args) {'), b = src.indexOf('\n  }\n', a); const body = a > 0 && b > a ? src.slice(a, b) : ''; return body.includes('const att = this._attendOf(id, verb);') && body.includes('att.then(go)'); };
+    ok(hostAttends(PLG) && SRC.includes("attend(verb) { return verb === 'start' || verb === 'stop' || verb === 'takeOver' ? attendRead() : null; },")
+      && SRC.includes('held = hn.any && !hn.own && !reading ?') && SRC.includes("...(reading ? { checking: true, runReading: true } : {}),"),
+      '⑨ r8124: the plugin host awaits a plugin\'s own attend before a person\'s start / stop / take-over (frp attends with ONE read of its own run); a status with no reading yet says «Checking…», never «another instance\'s»');
+    ok(!hostAttends(PLG.replace('    const att = this._attendOf(id, verb);\n', '    const att = null;\n')), 'RED: the host as it stood (no attend) fails the read');
+  }
 }
 
 report();
