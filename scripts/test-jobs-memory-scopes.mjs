@@ -1254,9 +1254,9 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
   const MCm = mutantCopies('e212l-heavy', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
   const SIGNAL_FIRST = MCm.load('src/jobs.js', anchored(JSRC, "{ const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "term(recorded); term(await scan());   /* RED: a clear that signals before its first walk */", '㊿L red: a clear that signals before its first walk')).JobManager;
   const ESCAPE = MCm.load('src/jobs.js', anchored(JSRC, '      const standing = [...sent.values(), ...spared.values()].filter(alive);\n', '      const standing = [...sent.values()].filter(alive);   /* RED: the hard end not aimed at the spared */\n', '㊿L red: the spared outlive the clear')).JobManager;
-  const sparedSeen = new Set(), orig = PI.clearPoll, origSig = PI.signalIdentity, heardBy = new Set();
+  const sparedSeen = new Set(), orig = PI.clearPoll, origSig = PI.signalIdentity, heardBy = new Set(), killedBy = new Set();
   PI.clearPoll = (...a) => { const r = orig(...a); for (const p of r.spare) sparedSeen.add(p); return r; };   // the leg's witness of the poll's own decision (the scope road)
-  PI.signalIdentity = (id, sig, ...rest) => { const r = origSig(id, sig, ...rest); if (sig === 'SIGTERM' && r && r.ok) heardBy.add(Number(id.pid)); return r; };   // the leg's witness of who HEARD a soft signal — every signal passes on as asked
+  PI.signalIdentity = (id, sig, ...rest) => { const r = origSig(id, sig, ...rest); if (sig === 'SIGTERM' && r && r.ok) heardBy.add(Number(id.pid)); if (sig === 'SIGKILL' && r && r.ok) killedBy.add(Number(id.pid)); return r; };   // the leg's witness of who HEARD a soft signal and whom the hard end MET — every signal passes on as asked
   // K: its end handler starts C (which notes any SIGTERM it hears) and waits on it. C: G-a / scope — its work waits for the leg's word,
   // then its mark; G-b — it starts D at once and runs on (it never finishes in the grace)
   const scene = async (tag, road, JM, finishes) => {
@@ -1279,8 +1279,11 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     ids.c = PI.identityOf(pidIn(f('c.pid'))); ids.d = pidIn(f('d.pid')) > 1 ? PI.identityOf(pidIn(f('d.pid'))) : null;
     if (finishes) fs.writeFileSync(go, '');
     await clearing;
-    const up = (id) => !!id && PI.aliveIdentity(id) === true;
-    const r = { tag, road, kept, formed, mark: fs.existsSync(f('mark')), cHeard: fs.existsSync(f('c.term')), cAlive: up(ids.c), dAlive: up(ids.d), said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/), saidEnd: journal(E, j, /\(\d+ left to finish within the grace; \d+ ended at the grace's close\)/) };
+    const up = (id) => !!id && PI.aliveIdentity(id) === true, met = (id) => !!id && killedBy.has(Number(id.pid));
+    // the heavy read at 01259ac76 (both tries): C and D read «alive» the instant the clear returned — SIGKILLed a moment before, not yet
+    // ended by the kernel on a loaded machine. What the hard end MET is the witness above; each one met is then awaited to its end (bounded)
+    await until(() => [ids.c, ids.d].every((id) => !met(id) || !up(id)), 2000, 10);
+    const r = { tag, road, kept, formed, mark: fs.existsSync(f('mark')), cHeard: fs.existsSync(f('c.term')), cMet: met(ids.c), dMet: met(ids.d), cAlive: up(ids.c), dAlive: up(ids.d), said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/), saidEnd: journal(E, j, /\(\d+ left to finish within the grace; \d+ ended at the grace's close\)/) };
     for (const id of Object.values(ids)) if (up(id)) { try { PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // ours, each by the identity read when it was first seen
     stopEngine(E);
     return r;
@@ -1289,8 +1292,8 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     const [Ga, GaR, Gb, GbR] = await Promise.all([scene('ga', 'group', JobManager, true), scene('ga-red', 'group', SIGNAL_FIRST, true), scene('gb', 'group', JobManager, false), scene('gb-red', 'group', ESCAPE, false)]);
     ok(Ga.kept && Ga.formed && Ga.mark && !Ga.cHeard, '(G-a) the group road: the first walk is taken BEFORE the soft signal, so C — born of K\'s end handler after it — is never told to end in the grace: its work done (its mark), no SIGTERM heard', Ga);
     ok(GaR.formed && GaR.cHeard, '(G-a) RED (a clear that signals before its first walk — its walk waits until C stands, so the order alone decides): the walk lists C and SIGTERMs it at once — its cleanup is cut (the law above bites)', GaR);
-    ok(Gb.kept && Gb.formed && !Gb.cHeard && !Gb.cAlive && !Gb.dAlive && Gb.saidEnd, '(G-b) NOTHING ESCAPES THE DEADLINE: C still runs at the deadline and has started D — the late walk lists both under K, spared (never a soft signal), and the hard end meets both from THAT listing; the clear\'s line says «left to finish within the grace; … ended at the grace\'s close»', Gb);
-    ok(GbR.formed && (GbR.cAlive || GbR.dAlive), '(G-b) RED (a hard end not aimed at the spared): C and D outlive the clear (the law above bites)', GbR);
+    ok(Gb.kept && Gb.formed && !Gb.cHeard && Gb.cMet && Gb.dMet && !Gb.cAlive && !Gb.dAlive && Gb.saidEnd, '(G-b) NOTHING ESCAPES THE DEADLINE: C still runs at the deadline and has started D — the late walk lists both under K, spared (never a soft signal), and the hard end meets both from THAT listing (its SIGKILL landed on each, by identity), each gone within 2 s of it; the clear\'s line says «left to finish within the grace; … ended at the grace\'s close»', Gb);
+    ok(GbR.formed && !GbR.cMet && !GbR.dMet && (GbR.cAlive || GbR.dAlive), '(G-b) RED (a hard end not aimed at the spared): no SIGKILL meets C or D, and they outlive the clear (the law above bites)', GbR);
     if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its fast legs are test-jobs-memory §1c (the engine driven through its seams, both roads, with their reds)');
     else { const S = await scene('scope', 'scope', JobManager, true); ok(S.kept && S.formed && S.mark && !S.cHeard && S.said, 'the scope road (the cgroup rung): the poll listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
   } finally { PI.clearPoll = orig; PI.signalIdentity = origSig; }
