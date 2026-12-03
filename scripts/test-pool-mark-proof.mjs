@@ -40,7 +40,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   const copyOf = (file, text, tag, swaps) => { let x = text; for (const [a, b] of swaps) { const n = x.split(a).length - 1; if (n !== 1) { ck(`mark proof RED (${tag}): its anchor hits once — found ${n}: ${JSON.stringify(a.slice(0, 90))}`, false); return null; } x = x.replace(a, b); } return MPM.load(file, x, tag); };
   const engRed = (tag, swaps) => copyOf('src/server/usage-pool-engine.js', ENG_SRC, tag, swaps);
   const engReal = require(path.resolve('src/server/usage-pool-engine.js'));
-  const GATES_FN = 'function markProofGates(member, poolId, model, session = null, now = Date.now()) {\n', GATES_PASS = '  return null;   // PATCHED: every gate passes (one other clause alone stands)\n';
+  const GATES_FN = 'function markProofGates(member, poolId, model, session = null, now = Date.now(), { lanes = null, payUnknownOk = false } = {}) {\n', GATES_PASS = '  return null;   // PATCHED: every gate passes (one other clause alone stands)\n';
   const scr = scratch('mark-proof'); fs.rmSync(scr, { recursive: true, force: true }); fs.mkdirSync(scr, { recursive: true });
   const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
   const nowS = () => Math.floor(Date.now() / 1000);
@@ -54,8 +54,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     expired: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.',
     paying: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.' };
   // A WORLD: Work (X, the pool's default), Home (M, marked reset by a person), Spare (Y) — each at its weekly limit by its reading
-  const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null } = {}) => {
-    if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut });
+  const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null, batchAnswer = null } = {}) => {
+    if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut, batchAnswer });
     const root = fs.mkdtempSync(path.join(scr, 'w-')), dataDir = path.join(root, 'data');
     const am = new AccountManager({ dataDir });
     if (!am.poolSupported()) return null;
@@ -70,16 +70,19 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const put = (id, c) => fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify(c));
     put(X, reading({ days: 3 })); put(M, readM); put(Y, reading({ days: 4 }));
     // the person's mark, as the claim route stores it (src/usage-reset-claim.js), a minute old
-    if (mark) fs.writeFileSync(path.join(dataDir, 'usage-reset-claims.json'), JSON.stringify({ v: 1, claims: { [M]: { lanes: Object.fromEntries(Object.entries(mark).map(([l, b]) => [l, { at: Date.now() - 60000, by: 'person', before: b }])) } }, outcomes: {}, seen: {} }));
+    if (mark) fs.writeFileSync(path.join(dataDir, 'usage-reset-claims.json'), JSON.stringify({ v: 1, claims: { [M]: { lanes: Object.fromEntries(Object.entries(mark).map(([l, b]) => [l, { at: Date.now() - 60000, by: 'person', before: b, ...(l.startsWith('model:') ? { name: l.slice(6).replace(/^./, (c) => c.toUpperCase()) } : {}) }])) } }, outcomes: {}, seen: {} }));
     let links = 0; const realLink = am.ensureSessionPoolLink.bind(am); am.ensureSessionPoolLink = (...a) => { links++; return realLink(...a); };
-    return engineOver({ root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink, links: () => links }, { E, arOn, armNull, firesOut });
+    return engineOver({ root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink, links: () => links }, { E, arOn, armNull, firesOut, batchAnswer });
   };
   // the engine (and its auto-resume stand-in) over a world's stores — a FRESH one over the same stores is the hub after a restart
-  const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null } = {}) => {
+  const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null, batchAnswer = null } = {}) => {
     const { root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink } = st;
     const sessions = new Map(), notices = [], arms = [], lines = [], disarms = [];
     let on_ = arOn;
-    const ar = { armIfEnabled(id, s, at, why, opts) { if (!on_ || armNull) return null; arms.push({ id, at, why, cause: (opts && opts.cause) || null }); return { id, resetsAt: at }; }, enabledFor: () => on_,
+    const batches = [];
+    const ar = { resumeBatch(o) { const mt = o && o.markTry; let v = null; try { v = mt && typeof mt.verdict === 'function' ? mt.verdict() : null; } catch { v = null; } batches.push({ ids: (o && o.ids) || null, pressed: (o && o.pressed) || null, sid: mt ? mt.sid : null, member: mt ? mt.member : null, usable: v ? v.usable : null });
+        if (batchAnswer) return batchAnswer(o, v); return v && v.usable === false ? { ok: true, planned: 0, skipped: [{ id: mt && mt.sid, why: 'walled' }] } : { ok: true, planned: 1 }; },
+      armIfEnabled(id, s, at, why, opts) { if (!on_ || armNull) return null; arms.push({ id, at, why, cause: (opts && opts.cause) || null }); return { id, resetsAt: at }; }, enabledFor: () => on_,
       noteFireOutcome: () => false, noteRecovered(id, why, o) { disarms.push({ id, why: String(why || ''), worked: !(o && o.worked === false) }); }, noteNoPoolTarget() { }, statusFor: () => null, fireNow() { }, armedIds: () => [], fireNowOnClaim: () => null, firesOutOn: (m) => (firesOut && m === firesOut ? [{ id: 'z', at: Date.now(), until: Date.now() + 60000 }] : []) };
     const eng = E.create({
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
@@ -100,7 +103,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const on = (sid) => { const id = am.poolCurrentFor(P, sid); return id === X ? 'X' : id === M ? 'M' : id === Y ? 'Y' : String(id); };
     const proofArms = (sid) => arms.filter((a) => a.id === sid && a.cause && a.cause.kind === 'mark-proof');
     const said = (k) => notices.filter((n) => n.key === KEYS[k]).length;
-    return { ...st, eng, ar, sessions, notices, arms, lines, disarms, mk, wall, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
+    return { ...st, eng, ar, sessions, notices, arms, lines, disarms, batches, mk, wall, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
   };
   const J = JSON.stringify;
   const w = world();
@@ -173,21 +176,24 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const bad = red ? passScene(red) : null;
     ck(`mark proof ① RED: without the pass's skip the proof's conversation is moved to Spare by the pass before its own continue (on ${bad})`, bad === 'Y');
   }
-  // ② A CAP-ONLY MARK ASKS NO PROOF (the law of 2026-11-18) — Home blocked for this Fable conversation only by its Fable cap, marked reset
+  // ② THE LAW OF 2026-11-18 IS REPEALED (the owner's ruling of 2026-12-03, 主开发 r8794 (5)): a mark of a model's cap is tried by ONE
+  // conversation OF THAT MODEL — Home blocked for a Fable conversation only by its Fable cap, marked reset; the cap is laid on in that
+  // conversation's own gate alone (r8808 (4)), so a Sonnet conversation's wall takes no proof of it and the pool at large stays
   {
-    const capScene = (E) => { const v = world({ E, mark: { 'model:fable': 100 } }); if (!v) return null; const s = v.mk('s'); v.wall(s, v.X); return { on: v.on('s'), arms: v.proofArms('s').length }; };
-    const r = capScene(engReal);
-    ck(`mark proof ②: a mark that names only a model's cap asks no proof — "s" stays on Work with the wall's own wait (${J(r)})`, !!r && r.on === 'X' && r.arms === 0);
-    const red = engRed('cap-filter-dropped', [["  return Object.entries((c && c.lanes) || {}).filter(([l]) => !String(l).startsWith('model:')).map(", "  return Object.entries((c && c.lanes) || {}).map(   /* PATCHED: caps too */"], [GATES_FN, GATES_FN + GATES_PASS]]);
-    const b = red ? capScene(red) : null;
-    ck(`mark proof ② RED: a copy that reads a cap's mark as a plan lane's (every gate passing in it, so the filter alone stands) sends the conversation onto Home for a proof (${J(b)})`, !!b && b.on === 'M' && b.arms === 1);
+    const capScene = (E, model) => { const v = world({ E, mark: { 'model:fable': 100 }, readM: reading({ days: 2, u7: 0.3, fable: 1 }) }); if (!v) return null; const s = v.mk('s', v.X, model); v.wall(s, v.X); return { on: v.on('s'), arms: v.proofArms('s').length, pool: v.am.poolCurrent(v.P) === v.X ? 'X' : 'moved' }; };
+    const r = capScene(engReal, 'fable'), o = capScene(engReal, 'sonnet');
+    ck(`mark proof ② (r8794 (5)): a mark naming only Home's Fable cap is tried by a Fable conversation at its wall — placed on Home and armed, the pool's default left; a Sonnet conversation's wall takes no proof of it (${J({ fable: r, sonnet: o })})`,
+      !!r && r.on === 'M' && r.arms === 1 && r.pool === 'X' && !!o && o.arms === 0);
+    const red = engRed('cap-door-stripped', [["filter(([l, e]) => !String(l).startsWith('model:') || (e && Number(e.servedAt) > 0) || (_claimDoorLanes && _claimDoorLanes.has(String(l))))", "filter(([l]) => !String(l).startsWith('model:'))   /* RED: the release's door — every cap stripped, the proving conversation's own call too */"]]);
+    const b = red ? capScene(red, 'fable') : null;
+    ck(`mark proof ② RED: the release's door strips the cap even in the proving conversation's own gate — the Fable conversation is never placed (${J(b)})`, !!b && b.on === 'X' && b.arms === 0);
   }
   // ③ A PROOF THAT COULD BILL IS NOT PLACED — Home's record does not say paid overage is off (whether a test would be paid: unknown)
   {
     const payScene = (E) => { const v = world({ E, readM: reading({ days: 2, over: null }) }); if (!v) return null; const s = v.mk('s'); v.wall(s, v.X); return { on: v.on('s'), arms: v.proofArms('s').length }; };
     const r = payScene(engReal);
     ck(`mark proof ③: a marked member whose record cannot say a test is unpaid takes no proof (${J(r)})`, !!r && r.on === 'X' && r.arms === 0);
-    const red = engRed('pay-dropped', [['  if (pay) return pay.code;\n', '  if (false) return pay.code;   // PATCHED\n']]);
+    const red = engRed('pay-dropped', [["  if (pay && !(payUnknownOk && pay.code === 'paying-unknown')) return pay.code;", '  if (false) return pay.code;   // PATCHED']]);
     const b = red ? payScene(red) : null;
     ck(`mark proof ③ RED: without the paying gate the conversation is placed on Home where its proof could be paid for (${J(b)})`, !!b && b.on === 'M' && b.arms === 1);
     // …and at the fire: a member that became one that may bill since the placing — the proof is not sent; the pool's own gate decides
@@ -255,11 +261,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   {
     const v = world();
     if (v) {
-      const n1 = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'])), n2 = v.cap(() => v.eng.claimPressTest(v.M, ['model:fable']));
+      const n1 = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d']));
       const v2 = world({ readM: reading({ days: 2, over: null }) });
       const n3 = v2 ? v2.cap(() => v2.eng.claimPressTest(v2.M, ['plan:7d'])) : null;
-      ck(`mark proof, the press: «nobody» on a plan lane says the first conversation that needs it takes the proof (${J(n1)}); a cap's mark (${J(n2)}) and a test that could be paid for (${J(n3)}) do not`,
-        !!n1 && n1.code === 'nobody' && n1.proof === true && !!n2 && n2.code === 'nobody' && !n2.proof && !!n3 && n3.code === 'nobody' && !n3.proof);
+      ck(`mark proof, the press with NONE stopped (r8801 (1)): «waiting» — the next start or the next wall takes the try — where that placing would place it (${J(n1)}); a test a wall or a start could pay for promises nothing (${J(n3)}), and no batch is asked`,
+        !!n1 && n1.code === 'waiting' && !!n3 && n3.code === 'nobody' && v.batches.length === 0 && (!v2 || v2.batches.length === 0));
       const wd = AW.claimTestWords({ code: 'nobody', m: 0, proof: true }), w0 = AW.claimTestWords({ code: 'nobody', m: 0 }), w2 = AW.claimTestWords({ code: 'nobody', m: 2, proof: true });
       ck(`mark proof, the press's words: the proof's sentence (${J(wd)}); without it, today's (${J(w0)}); with stopped ones parked elsewhere, today's (${J(w2)})`,
         /The first conversation of its pool that has to change account will check it/.test(wd) && w0 === 'No stopped conversation is waiting on this account right now.' && /2 it stopped are parked on other accounts/.test(w2));
@@ -329,7 +335,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const red = engRed('fires-out-dropped', [["    if (markProofFiresOut(m.id, now)) continue;   // 主开发 r7182 (b): the press's own test still out on it\n", ""]]);
     const b = red ? fo(red) : null;
     ck(`mark proof RED ((b)): without it the wall's proof goes onto a member whose press's test is still out — two tests of one member (${J(b && { on: b.on })})`, !!b && b.on === 'M');
-    const red2 = engRed('fires-out-start-dropped', [["      if (!m || flying.has(m.id) || markProofOutFor(m.id, now) || markProofFiresOut(m.id, now) || !standingPlanMark(m.id)) continue;", "      if (!m || flying.has(m.id) || markProofOutFor(m.id, now) || !standingPlanMark(m.id)) continue;"]]);   // stale-pins: kept — the RED plants back the start's line without its one-out clause
+    const red2 = engRed('fires-out-start-dropped', [["      const keys = !m || flying.has(m.id) || markProofOutFor(m.id, now) || markProofFiresOut(m.id, now) ? null : standingPlanMark(m.id, fam);", "      const keys = !m || flying.has(m.id) || markProofOutFor(m.id, now) ? null : standingPlanMark(m.id, fam);"]]);   // stale-pins: kept — the RED plants back the start's line without its one-out clause
     const b2 = red2 ? fo(red2) : null;
     ck(`mark proof RED ((b), r7270 (2): the START's own clause): without it a new conversation starts on a member whose press's test is still out (${J(b2 && { start: b2.start })})`, !!b2 && b2.start === 'M');
   }
@@ -347,14 +353,14 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const pressScene = (E, opts) => { const v = world({ E, ...opts }); if (!v) return null; const n = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'])); return n; };
     const e1 = pressScene(engReal, { readM: reading({ days: 2, u5: 1 }) });
     ck(`mark proof (r7182 (e)) the press's sentence is not said for a member still spent on ANOTHER lane with the mark laid on (${J(e1)})`, !!e1 && e1.code === 'nobody' && !e1.proof);
-    const re = engRed('press-gates-dropped', [["    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null));", "    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC);   // PATCHED"]]);
+    const re = engRed('press-gates-dropped', [["    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }));", "    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC);   // PATCHED"]]);
     const e1r = re ? pressScene(re, { readM: reading({ days: 2, u5: 1 }) }) : null;
-    ck(`mark proof RED ((e)): without the placing's gates the press promises a check nobody will place (${J(e1r)})`, !!e1r && e1r.proof === true);
+    ck(`mark proof RED ((e)): without the placing's gates the press promises a check nobody will place (${J(e1r)})`, !!e1r && e1r.code === 'waiting');
     const f1 = pressScene(engReal, { codex: true });
     ck(`mark proof (r7182 (f)) in a pool whose processes hold their member (Codex) the press's sentence is not said (${J(f1)})`, !!f1 && f1.code === 'nobody' && !f1.proof);
-    const rf = engRed('press-harness-dropped', [["    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null));", "    return memberPoolsOf(key).some((a) => !markProofGates(key, a.id, null));   // PATCHED"], [GATES_FN, GATES_FN + GATES_PASS]]);
+    const rf = engRed('press-harness-dropped', [["    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }));", "    return memberPoolsOf(key).some((a) => !markProofGates(key, a.id, null));   // PATCHED"], [GATES_FN, GATES_FN + GATES_PASS]]);
     const f1r = rf ? pressScene(rf, { codex: true }) : null;
-    ck(`mark proof RED ((f)): without the harness clause (every gate passing in the copy) the press promises a wall's check a Codex pool never makes (${J(f1r)})`, !!f1r && f1r.proof === true);
+    ck(`mark proof RED ((f)): without the harness clause (every gate passing in the copy) the press promises a wall's check a Codex pool never makes (${J(f1r)})`, !!f1r && f1r.code === 'waiting');
   }
 
   // ══ 主开发 r7270: THE LAW — what a person is told is true in every branch that can say it: only a proof ended UNSENT says «not tried» and
@@ -380,7 +386,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const r = await sentScene(engReal);
     ck(`mark proof (r7270 THE MUST) a proof SENT whose turn runs past the placing's ten minutes: no «not tried» line, the conversation left on Home, still counted as out (a later wall takes none); past its bound from the sending it ends in the journal ONLY, its mark kept spent (a wall after it takes none) (${J(r)})`,
       !!r && r.gate === true && r.at10.s === 'M' && r.at10.notTried === 0 && r.at10.tArms === 0 && r.uArms === 0 && r.silent && r.notTried === 0);
-    const red = engRed('sent-unstamped', [["  if (!why) { mp.sentAt = now; console.log(", "  if (!why) { console.log("]]);   // stale-pins: kept — the RED plants back the gate's line without the SENT stamp
+    const red = engRed('sent-unstamped', [["  if (!why) { mp.sentAt = now; if (mp.cause === 'press')", "  if (!why) { if (mp.cause === 'press')"]]);   // stale-pins: kept — the RED plants back the gate's line without the SENT stamp
     const b = red ? await sentScene(red) : null;
     ck(`mark proof RED (r7270): a gate that does not stamp the proof SENT — ten minutes into its turn the conversation is told «not tried» while that turn runs on Home, and its mark is given back (another conversation takes a second proof) (${J(b && b.at10)})`, !!b && b.at10.notTried === 1 && b.at10.tArms === 1);
   }
@@ -401,48 +407,225 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const b = red ? failScene(red) : null;
     ck(`mark proof RED (r7270 (1)): without the take-back the near arm stands for a proof never placed (${J(b && { taken: b.taken })})`, !!b && !b.taken);
   }
-  // ══ THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801): THE ROW SAYS WHAT THE MARK's TRY DID, AT ONCE — the words (PURE), in en, zh and ja.
-  // «The last use of this account failed» only where a request was REALLY refused there; a try that did not go says THAT, with its reason;
-  // both carry the two presses (Try again · Undo the reset mark); the undo's own words are true (r8801 (3)) ══
+  // ══ THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801 / r8808 (6)): THE ROW SAYS WHAT THE MARK's TRY DID, AT ONCE — FOUR OUTCOMES,
+  // FOUR SENTENCES, in en, zh and ja. «The last use failed» only for a request REALLY refused on a marked part (its press: the undo while a
+  // part stands, else Dismiss); a part the mark did not name, a try that did not go, and one that proves nothing each say their own, with ONE
+  // «Try again»; the undo's own words are true (r8801 (3)) ══
   {
     const tZh = (k, p) => (ZH[k] !== undefined ? ZH[k] : k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
     const tJa = (k, p) => (JA[k] !== undefined ? JA[k] : k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
-    const when = () => '10:15';
+    const when = () => '10:15', VW = 'You have reached your weekly limit for this model.';
     const STATES = [
       { kind: 'trying', title: 'Billing export' }, { kind: 'waiting' }, { kind: 'served', title: 'Billing export', at: 1 },
-      { kind: 'failed', at: 1, words: 'You have reached your weekly limit for this model.' },
-      ...['breaker', 'spend', 'hold', 'gone', 'other-limit', 'paying', 'not-pressed', 'an-unknown-code'].map((why) => ({ kind: 'not-run', why })),
-      ...['fallback', 'moved'].map((why) => ({ kind: 'not-proven', why })),
+      { kind: 'failed', at: 1, words: VW, partsStand: true }, { kind: 'failed', at: 1, words: VW, partsStand: false },
+      { kind: 'refused-other', at: 1, limit: 'plan:5h', words: VW }, { kind: 'refused-other', at: 1, words: VW },
+      ...['breaker', 'spend', 'hold', 'gone', 'other-limit', 'paying', 'not-pressed', 'settled', 'moved', 'pinned', 'not-durable', 'an-unknown-code'].map((why) => ({ kind: 'not-run', why })),
+      ...['fallback', 'moved', 'unproven', 'lost', 'restart', 'gone'].map((why) => ({ kind: 'no-answer', why })),
     ];
     const rows = STATES.map((st) => ({ st, en: AW.markTryRowWords(st, { name: 'Home', when }), zh: AW.markTryRowWords(st, { t: tZh, name: 'Home', when }), ja: AW.markTryRowWords(st, { t: tJa, name: 'Home', when }) }));
     const EN_LEFT = (x) => /[A-Za-z]{4,}/.test(String(x).replace(/Home|Billing export|You have reached your weekly limit for this model\./g, ''));
-    const bad = rows.filter((r) => !r.en || !r.zh || !r.ja || EN_LEFT(r.zh.text) || EN_LEFT(r.ja.text) || r.zh.text === r.en.text || r.ja.text === r.en.text).map((r) => r.st);
-    ck(`mark try (r8794) THE ROW's WORDS: every state is said in en, zh and ja — no English left in zh or ja but the names and the vendor's quoted words (${bad.length} not: ${J(bad)})`, bad.length === 0);
-    const withPresses = rows.filter((r) => ['failed', 'not-run', 'not-proven'].includes(r.st.kind));
-    const pressesOk = withPresses.every((r) => J(r.en.presses.map((x) => x.act)) === J(['retry', 'undo']) && r.zh.presses[0].label === tZh('Try again') && r.zh.presses[1].label === tZh('Undo the reset mark'))
-      && rows.filter((r) => !withPresses.includes(r)).every((r) => r.en.presses.length === 0);
-    ck(`mark try (r8801 (2)): a try that failed, did not run, or proved nothing gives TWO presses — Try again, Undo the reset mark — in the page's language; trying, waiting and served give none`, pressesOk);
-    const failedEn = rows.find((r) => r.st.kind === 'failed').en.text;
-    const notRun = rows.filter((r) => r.st.kind === 'not-run' || r.st.kind === 'not-proven');
-    ck(`mark try (r8801 (2)) «FAILED» ONLY FOR A REFUSAL: «${failedEn}» carries the vendor's own words and the time; no try that did not go, and none that proved nothing, says «failed» (in any language) — each says its own reason, and an unknown code says «it could not be sent»`,
+    const bad = rows.filter((r) => !r.en || !r.zh || !r.ja || EN_LEFT(r.zh.text) || EN_LEFT(r.ja.text) || r.zh.text === r.en.text || r.ja.text === r.en.text || [...r.zh.presses, ...r.ja.presses].some((p) => EN_LEFT(p.label) || EN_LEFT(p.title))).map((r) => r.st);
+    ck(`mark try (r8808 (6)) THE ROW's WORDS: every state of the four outcomes is said in en, zh and ja — no English left in zh or ja but the names and the vendor's quoted words, its presses too (${bad.length} not: ${J(bad)})`, bad.length === 0);
+    const acts = (r) => J(r.en.presses.map((x) => x.act));
+    const by = (k, f = () => true) => rows.filter((r) => r.st.kind === k && f(r.st));
+    const pressesOk = acts(by('failed', (x) => x.partsStand)[0]) === J(['undo']) && acts(by('failed', (x) => !x.partsStand)[0]) === J(['dismiss'])
+      && ['refused-other', 'not-run', 'no-answer'].every((k) => by(k).every((r) => acts(r) === J(['retry']))) && ['trying', 'waiting', 'served'].every((k) => by(k).every((r) => r.en.presses.length === 0));
+    ck(`mark try (r8808 (5) (6)): a refusal of a marked part gives the undo while a part stands, else Dismiss (never a button that does nothing); a part not marked, a try not sent and one that proves nothing give ONE «Try again»; trying, waiting and served give none`, pressesOk);
+    const failedEn = by('failed')[0].en.text, others = rows.filter((r) => ['refused-other', 'not-run', 'no-answer'].includes(r.st.kind));
+    ck(`mark try (r8808 (6)) «FAILED» ONLY FOR A REFUSED MARKED PART: «${failedEn}» carries the vendor's words and the time; no other outcome says «failed» in any language, and each says its own reason`,
       /^The last use of Home failed \(10:15\): «You have reached your weekly limit for this model\.»$/.test(failedEn)
-      && notRun.every((r) => !/fail/i.test(r.en.text) && !r.zh.text.includes('失败') && !r.ja.text.includes('失敗'))
-      && new Set(notRun.map((r) => r.en.text)).size === notRun.length && /could not be sent/.test(rows.find((r) => r.st.why === 'an-unknown-code').en.text));
-    const undo = rows.find((r) => r.st.kind === 'failed').en.presses[1].title;
-    ck(`mark try (r8801 (3)) THE UNDO's WORDS ARE TRUE: it takes the mark off what is not yet confirmed, and a limit a reading has settled stays as that reading states («${undo}»)`, /not yet confirmed/.test(undo) && /already settled stays as that reading states/.test(undo));
-    const longWords = AW.markTryRowWords({ kind: 'failed', at: 1, words: 'x'.repeat(5000) + '\n\n' }, { name: 'Home', when }).text;
+      && others.every((r) => !/fail/i.test(r.en.text) && !r.zh.text.includes('失败') && !r.ja.text.includes('失敗'))
+      && new Set(by('not-run').map((r) => r.en.text)).size === by('not-run').length && new Set(by('no-answer').map((r) => r.en.text)).size === by('no-answer').length
+      && /refused on the 5-hour limit/.test(by('refused-other')[0].en.text) && /did not name/.test(by('refused-other')[1].en.text));
+    const undo = by('failed', (x) => x.partsStand)[0].en.presses[0].title;
+    ck(`mark try (r8801 (3), r8808 (5)) THE UNDO's WORDS ARE TRUE: it removes the mark off the parts not yet confirmed and the account shows its latest reading; a part a reading settled stays as read («${undo}»)`, /not yet confirmed/.test(undo) && /latest reading/.test(undo) && /already settled stays as that reading states/.test(undo) && !/as before|before the mark/i.test(undo));
+    const longWords = AW.markTryRowWords({ kind: 'failed', at: 1, words: 'x'.repeat(5000) + '\n\n', partsStand: true }, { name: 'Home', when }).text;
     ck('mark try: the vendor\'s words are bounded (200 characters) and one line', longWords.length < 300 && !/\n/.test(longWords));
-    const dl = [AW.markTryDialogWords({ title: 'Billing export' }), AW.markTryDialogWords({ title: 'Billing export', model: 'Opus' }), AW.markTryDialogWords({})];
-    ck(`mark try (r8794 (1), r8801 (1)) THE DIALOG SAYS IT BEFORE THE PRESS: a conversation it continues now (by its title; a cap's model named), or none stopped — the next start or the next wall tries it (${J(dl)})`,
-      /^Marking it reset continues "Billing export" on it now/.test(dl[0]) && /\(Opus\)/.test(dl[1]) && /next new conversation of its pool, or the next one stopped at a limit/.test(dl[2])
-      && [dl[0], dl[2]].every((x, i) => tZh(i ? AW.MARK_TRY_DIALOG.none : AW.MARK_TRY_DIALOG.now, { title: 'Billing export' }) !== x));
-    // RED: a copy of the words whose «not run» borrows the refusal's sentence — the leg above names it
+    const dl = [AW.markTryDialogWords({ name: 'Home' }), AW.markTryDialogWords({ name: 'Home', model: 'Opus' })];
+    ck(`mark try (r8808 (9)) THE DIALOG SAYS THE TRY BEFORE THE PRESS, WITHOUT A TITLE: the conversation that has waited longest continues on it now (a cap's model named), and if none waits, the next start or wall tries it (${J(dl)})`,
+      dl.every((x) => /waited longest at a limit on Home now/.test(x) && /If none is waiting, the next new conversation of its pool, or the next one stopped at a limit, tries it\./.test(x)) && /one of Opus, for its Opus cap/.test(dl[1]) && !/"/.test(dl[0]));
+    const cw = AW.claimConfirmWords({ name: 'Home' }).message;
+    ck(`mark try (r8808 (9)) the press's confirm words carry the try and no longer promise a reading or a test (${J(cw)})`, /waited longest/.test(cw) && !/next reading|as a test|refresh of this account/.test(cw));
+    const tw = [AW.claimTestWords({ code: 'moved', title: 'Billing export', payingUnknown: true }), AW.claimTestWords({ code: 'waiting' }), AW.claimTestWords({ code: 'not-sent', why: 'breaker' })];
+    ck(`mark try (r8808 (8) (9)): the press's answer names the conversation that went (and says an unknown payer is not known), says none waiting, or says why not sent (${J(tw)})`,
+      /^"Billing export" continues on it now — one turn tells\. Whether a turn there could be billed past its quota is not known\.$/.test(tw[0]) && /next new conversation of its pool/.test(tw[1]) && /^Your reset mark was not tried: the conversation was tried on it in the last minutes\.$/.test(tw[2]));
+    // RED: a copy of the words whose «not sent» borrows the refusal's sentence — the law above reads it
     const AWS = fs.readFileSync(path.resolve('src/lib/account-wall-words.js'), 'utf8');
-    const aRed = "    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: presses() }; }\n";
-    const redFile = AWS.split(aRed).length === 2 ? MPM.write('src/lib/account-wall-words.js', AWS.replace(aRed, "    case 'not-run': return { text: t(W.failed, { name: nm, when: when(Date.now()), words: String(state.why || '') }), presses: presses() };   // RED: a try that did not go said as failed\n"), 'words-not-run-failed') : null;
+    const aRed = "    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: retry() }; }\n";
+    const redFile = AWS.split(aRed).length === 2 ? MPM.write('src/lib/account-wall-words.js', AWS.replace(aRed, "    case 'not-run': return { text: t(W.failed, { name: nm, when: at(), words: String(state.why || '') }), presses: retry() };   // RED: a try that did not go said as failed\n"), 'words-not-run-failed') : null;
     const AWR = redFile ? await import(pathToFileURL(redFile).href) : null;
     const redText = AWR ? AWR.markTryRowWords({ kind: 'not-run', why: 'hold' }, { name: 'Home', when }).text : '';
-    ck(`mark try RED (r8801 (2)): a copy that says a try that did not go as «failed» — the law above reads it (${J(redText)})`, !!AWR && /fail/i.test(redText));
+    ck(`mark try RED (r8808 (6)): a copy that says a try that did not go as «failed» — the law above reads it (${J(redText)})`, !!AWR && /fail/i.test(redText));
+  }
+  // ══ THE TABLE — the judge (the owner's ruling of 2026-12-03, 主开发 r8808 (11) / r8810): lanes marked × what stands stopped × the try's
+  // outcome, through the REAL engine on the press's one road (its batch for one id, the fire's proof gate, the turn's end). Each cell is
+  // judged against the law (lawOf, PURE: the ruling's words), and printed as a table. ══
+  {
+    const MARKS = { week: { 'plan:7d': 100 }, cap: { 'model:fable': 100 }, both: { 'plan:7d': 100, 'model:fable': 100 } };
+    const MODEL = { fable: 'fable', sonnet: 'sonnet' };
+    const STOPPED = {
+      'none': [],
+      'one Fable, armed': [{ id: 'a', family: 'fable', agoMin: 30 }],
+      'one Fable, Auto-continue off': [{ id: 'a', family: 'fable', agoMin: 30, off: true }],
+      'only a Sonnet': [{ id: 'b', family: 'sonnet', agoMin: 30 }],
+      'two Fable, the older first': [{ id: 'n', family: 'fable', agoMin: 5 }, { id: 'o', family: 'fable', agoMin: 90 }],
+      'one pinned, one not': [{ id: 'p', family: 'fable', agoMin: 90, pin: true }, { id: 'r', family: 'fable', agoMin: 10 }],
+      'on another machine only': [{ id: 'h', family: 'fable', agoMin: 30, remote: true }],
+    };
+    const OUTCOMES = ['served', 'fallback', 'moved', 'refused', 'breaker', 'spend'];
+    // THE LAW, in the ruling's words → what MUST happen
+    const lawOf = ({ lanes, stopped, outcome, paying }) => {
+      const capMarked = lanes !== 'week', marked = Object.keys(MARKS[lanes]);
+      const cands = stopped.filter((c) => !c.remote && !c.pin && (!capMarked || c.family === 'fable')).sort((a, b) => b.agoMin - a.agoMin);
+      if (paying) return { pick: null, code: 'overage-in-use', row: 'not-run', confirmed: [] };
+      if (!cands.length) return { pick: null, code: 'waiting', row: 'waiting', confirmed: [] };
+      const pick = cands[0].id;
+      if (outcome === 'breaker' || outcome === 'spend') return { pick, code: 'not-sent', row: 'not-run', confirmed: [], back: true };
+      const fam = cands[0].family;
+      if (outcome === 'served') return { pick, code: 'moved', row: 'served', confirmed: marked.filter((l) => !l.startsWith('model:') || fam === 'fable') };
+      if (outcome === 'fallback' || outcome === 'moved') return { pick, code: 'moved', row: 'no-answer', confirmed: [] };
+      return { pick, code: 'moved', row: 'failed', confirmed: [] };
+    };
+    const readFor = (lanes, paying) => reading({ days: 2, u7: lanes === 'cap' ? 0.3 : 1, fable: 1, ...(paying ? { over: { inUse: true, status: 'allowed' } } : {}) });
+    const cellRun = async ({ lanes, world: wname, outcome, paying = false }, E = engReal) => {
+      const stopped = STOPPED[wname];
+      const batch = outcome === 'breaker' ? (o) => ({ ok: true, planned: 0, skipped: [{ id: o.markTry && o.markTry.sid, why: 'quarantined' }] })
+        : outcome === 'spend' ? () => ({ ok: true, planned: 1, refused: { why: 'spend-control-reached' } }) : null;
+      const v = world({ E, mark: MARKS[lanes], readM: readFor(lanes, paying), batchAnswer: batch });
+      if (!v) return null;
+      const ss = {};
+      for (const c of stopped) {
+        const s = v.mk(c.id, v.X, MODEL[c.family]);
+        s._stoppedBy = { kind: 'quota', at: Date.now() - c.agoMin * 60e3, refusedAt: Date.now() - c.agoMin * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        if (c.off) s._autoResume = false;
+        if (c.pin) s._poolPin = { memberId: v.Y, at: Date.now() };
+        if (c.remote) s.host = 'h1';
+        ss[c.id] = s;
+      }
+      const marked = Object.keys(MARKS[lanes]);
+      const r = v.cap(() => v.eng.claimPressTest(v.M, marked, { pressed: 'press-1' })) || {};
+      const sid = v.batches[0] ? v.batches[0].sid : null;
+      const out = { code: r.code || null, pick: sid, batches: v.batches.length, onAtPress: sid ? v.on(sid) : null };
+      if (r.code === 'moved' && sid) {
+        const s = ss[sid];
+        const g = await v.capA(() => v.eng.beforeAutoResumeFire(sid, s, { personAsked: true }));
+        out.gate = g;
+        if (g) {
+          if (outcome === 'refused') v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket: marked.includes('plan:7d') ? 'sevenDay' : 'scoped', scopedName: marked.includes('plan:7d') ? null : 'Fable', key: v.M, slot: true, lane: marked[0] }); v.eng.noteTurnEnd(s); });
+          else {
+            v.eng.noteServedModel(s, outcome === 'fallback' ? 'sonnet-4' : s._pickedModel);
+            if (outcome === 'fallback' && s._pickedModel === 'sonnet') v.eng.noteModelFallback(s, 'sonnet', 'haiku');
+            if (outcome === 'moved') { v.realLink(v.P, sid, v.Y, { why: 'test: the link moved mid-turn' }); }
+            v.cap(() => v.eng.noteTurnEnd(s));
+          }
+        }
+      }
+      await new Promise((res) => setImmediate(res));
+      const store = RCS.at(v.dataDir), c = store.get(v.M);
+      out.confirmed = c ? Object.entries(c.lanes || {}).filter(([, e]) => e && e.servedAt).map(([l]) => l).sort() : [];
+      out.row = (v.eng.markTryRowFor(v.M) || {}).kind || null;
+      out.back = sid ? v.on(sid) === 'X' : null;
+      return out;
+    };
+    const CELLS = [];
+    for (const lanes of ['week', 'cap', 'both']) {
+      for (const w of Object.keys(STOPPED)) for (const outcome of (w === 'one Fable, armed' ? OUTCOMES : ['served'])) CELLS.push({ lanes, world: w, outcome });   // every outcome on one world; the pick on every world
+      CELLS.push({ lanes, world: 'one Fable, armed', outcome: 'served', paying: true });
+    }
+    const results = [], wrong = [];
+    for (const cell of CELLS) {
+      const law = lawOf({ ...cell, stopped: STOPPED[cell.world] }), got = await cellRun(cell);
+      const okCell = !!got && got.code === law.code && got.pick === law.pick && got.row === law.row && J(got.confirmed) === J([...law.confirmed].sort()) && (!law.back || got.back === true);
+      results.push({ cell, law, got, ok: okCell });
+      if (!okCell) wrong.push({ cell: `${cell.lanes} · ${cell.world} · ${cell.outcome}${cell.paying ? ' · paying' : ''}`, law, got });
+    }
+    console.log(`  THE TABLE (主开发 r8808 (11)): lanes marked × what stands stopped × the try's outcome — the press's answer · the conversation tried · the row · the parts confirmed («≠» the law where it differs):`);
+    for (const x of results) console.log(`    ${(x.cell.lanes + ' · ' + x.cell.world + ' · ' + x.cell.outcome + (x.cell.paying ? ' · paying' : '')).padEnd(62)} ${String(x.got && x.got.code).padEnd(15)} ${String(x.got && x.got.pick).padEnd(5)} ${String(x.got && x.got.row).padEnd(10)} ${J(x.got && x.got.confirmed)}${x.ok ? '' : '  ≠ ' + J({ code: x.law.code, pick: x.law.pick, row: x.law.row, confirmed: x.law.confirmed })}`);
+    ck(`mark try THE TABLE (r8808 (11)): every cell (${results.length}) equals the law — one try or none, the longest waiting stopped conversation (armed or not, of a marked cap's model, never pinned or on another machine), its link back when not sent, «served» confirms every marked part, «failed» only for a refusal (${wrong.length} differ: ${J(wrong.slice(0, 3))})`, wrong.length === 0 && results.length >= 36);
+    // THE NAMED CELLS (r8808 (11), r8810 (b))
+    const extra = {};
+    { // both marked, only the cap refused: «failed»; the week stands, so the row's press is the undo
+      const v = world({ mark: MARKS.both, readM: readFor('both') }); if (v) {
+        const s = v.mk('a', v.X, 'fable'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d', 'model:fable'], { pressed: 'p' }));
+        await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
+        v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket: 'scoped', scopedName: 'Fable', key: v.M, slot: true, lane: 'model:fable' }); v.eng.noteTurnEnd(s); });
+        const row = v.eng.markTryRowFor(v.M) || {};
+        extra.capRefused = { row: row.kind, partsStand: row.partsStand, pressed: (AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act) };
+      }
+    }
+    { // a refusal on a part the mark did NOT name (the five-hour window): said as that, «Try again», the try not spent
+      const v = world({ mark: MARKS.week, readM: readFor('week') }); if (v) {
+        const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
+        await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
+        v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3600) * 1000, bucket: 'fiveHour', key: v.M, slot: true, lane: 'plan:5h' }); v.eng.noteTurnEnd(s); });
+        const t = v.mk('t', v.X, 'sonnet'); v.wall(t, v.X);
+        extra.otherPart = { row: (v.eng.markTryRowFor(v.M) || {}).kind, retried: v.proofArms('t').length };
+      }
+    }
+    { // r8810 (b): «all limits» marked, the stored five-hour used up: a served try confirms the five-hour part too, and the pool moves
+      const v = world({ mark: { 'plan:5h': 100, 'plan:7d': 100 }, readM: reading({ days: 2, u7: 1, u5: 1 }) }); if (v) {
+        const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        const u = v.mk('u', v.X, 'sonnet');
+        const before = v.eng.quotaVerdictFor(v.P, { model: 'sonnet', only: v.M }).usable;
+        v.cap(() => v.eng.claimPressTest(v.M, ['plan:5h', 'plan:7d'], { pressed: 'p' }));
+        await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
+        v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s));
+        await new Promise((res) => setImmediate(res));
+        const c = RCS.at(v.dataDir).get(v.M);
+        extra.fiveHour = { before, after: v.eng.quotaVerdictFor(v.P, { model: 'sonnet', only: v.M }).usable, confirmed: c ? Object.keys(c.lanes).filter((l) => c.lanes[l].servedAt).sort() : [] };
+      }
+    }
+    { // a restart mid-try: the try's record survives; its conversation back and running ⇒ awaited again; not back ⇒ «no answer», one press
+      const v = world({ mark: MARKS.week, readM: readFor('week') }); if (v) {
+        const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
+        await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
+        await RCS.at(v.dataDir).persisted();
+        const tried = !!(RCS.at(v.dataDir).tryOf(v.M) || {}).sentAt;   // the try's record, sent, read before any start reads it
+        const back = world({ reuse: v }); back.sessions.set('a', { ...s, _isStreaming: true });
+        back.eng.markTryRecover();
+        const gone = world({ reuse: v }); gone.eng.markTryRecover();
+        extra.restart = { tried, back: (back.eng.markTryRowFor(v.M) || {}).kind || null, gone: (gone.eng.markTryRowFor(v.M) || {}).kind || null };
+      }
+    }
+    { // the undo while the try is out: the store's withdraw ends it — its answer confirms nothing and moves nothing; no undo once served
+      const v = world({ mark: MARKS.week, readM: readFor('week') }); if (v) {
+        const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
+        await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
+        const st = RCS.at(v.dataDir); st.withdraw(v.M); v.eng.markTryWithdrawn(v.M);
+        v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s));
+        extra.undo = { claim: st.get(v.M), row: (v.eng.markTryRowFor(v.M) || {}).kind || null, servedPresses: AW.markTryRowWords({ kind: 'served', title: 'x', at: 1 }, { name: 'Home' }).presses.length };
+      }
+    }
+    ck(`mark try THE NAMED CELLS (r8808 (11), r8810 (b)): both marked, only the cap refused ⇒ «failed» with the undo (the week stands); a part not marked refused ⇒ said as that, the try not spent (a later wall takes it); «all limits» with the stored five-hour used up ⇒ served confirms the five-hour too and the pool reads M usable; a restart mid-try ⇒ awaited again / «no answer»; an undo mid-try ⇒ no claim, nothing confirmed; no undo once served (${J(extra)})`,
+      !!extra.capRefused && extra.capRefused.row === 'failed' && extra.capRefused.partsStand === true && J(extra.capRefused.pressed) === J(['undo'])
+      && !!extra.otherPart && extra.otherPart.row === 'refused-other' && extra.otherPart.retried === 1
+      && !!extra.fiveHour && extra.fiveHour.before === false && extra.fiveHour.after === true && J(extra.fiveHour.confirmed) === J(['plan:5h', 'plan:7d'])
+      && !!extra.restart && extra.restart.tried && extra.restart.back === 'trying' && extra.restart.gone === 'no-answer'
+      && !!extra.undo && extra.undo.claim === null && extra.undo.row === null && extra.undo.servedPresses === 0);
+    // THE REDS (r8808 (11)): each a patched copy of the real engine; the table (or its named cell) reads each one
+    const redCell = async (tag, swaps, cell, judge) => { const E = engRed(tag, swaps); const got = E ? await cellRun(cell, E) : null; return { tag, got, red: !!got && judge(got) }; };
+    const reds = [
+      await redCell('release-no-pick', [['  const pick = markTryPick(key, marked);', '  const pick = null;   // RED: the release — a stopped conversation that is not armed on M is never sent']], { lanes: 'week', world: 'one Fable, Auto-continue off', outcome: 'served' }, (g) => g.code !== 'moved'),
+      await redCell('fallback-served', [['  if (mp.fallback || !famOk) {', '  if (false) {   // RED: another model counted as served']], { lanes: 'cap', world: 'one Fable, armed', outcome: 'fallback' }, (g) => g.row === 'served' || g.confirmed.length > 0),
+      await redCell('paying-tried', [["  if (pay && pay.code !== 'paying-unknown') {", "  if (false) {   // RED: a member KNOWN to bill is tried"]], { lanes: 'week', world: 'one Fable, armed', outcome: 'served', paying: true }, (g) => g.code === 'moved'),
+      await redCell('not-sent-as-failed', [['  markTryRow(mp.member, { ...row, title: mp.title || null });', "  markTryRow(mp.member, { kind: 'failed', words: '', title: mp.title || null });   // RED: a try that never went said as failed"]], { lanes: 'week', world: 'one Fable, armed', outcome: 'breaker' }, (g) => g.row === 'failed'),
+      await redCell('no-link-back', [["  if (!mp.sentAt && mp.prev && mp.prev !== mp.member) {", "  if (false) {   // RED: the link is left on M"]], { lanes: 'week', world: 'one Fable, armed', outcome: 'breaker' }, (g) => g.back === false),
+    ];
+    for (const r of reds) ck(`mark try RED (${r.tag}): the table reads the copy (${J(r.got && { code: r.got.code, row: r.got.row, confirmed: r.got.confirmed, back: r.got.back })})`, r.red);
+    // THE UNDO's VERB (r8808 (5)): withdraw takes the mark and its try off (the store's own file read back); the release's dismiss never did
+    {
+      const d = fs.mkdtempSync(path.join(scr, 'wd-')); const st = RCS.at(d);
+      const raw = { fetchedAt: Date.now(), sevenDay: { utilization: 1, resetsAt: nowS() + 86400 } };
+      const c1 = st.claim('acct-x', ['plan:7d'], raw); st.noteTry('acct-x', c1.at, { sid: 'a' });
+      const dismissed = st.dismiss('acct-x'), afterDismiss = !!st.get('acct-x');
+      const w1 = st.withdraw('acct-x'); await st.persisted();
+      const back = RCS.at(d).get('acct-x');
+      ck(`mark try (r8808 (5)): the store's withdraw takes the mark's parts and its try off, on disk — the release's dismiss left the mark standing (dismiss ${dismissed}, the mark still there after it: ${afterDismiss}; withdraw ${w1}, read back: ${J(back)})`, afterDismiss === true && w1 === true && back === null);
+    }
   }
   for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 20, label: 'mark proof: ' })) ck(r.name, r.pass);
 }

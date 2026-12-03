@@ -5053,7 +5053,8 @@ function markProofWaits(key, lanes) {
     // 主开发 r7182 (e) + (f): SAID ONLY WHERE THE PLACING WOULD PLACE IT TODAY — a pool whose conversations follow their own link (caps.planC:
     // a process that holds its member for life takes no wall proof, so the sentence is not said for it) AND the placing's own gates (not
     // paying; the member's own verdict with the mark laid on — a member still spent on another lane: not said)
-    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null));
+    const lanesIn = (lanes || []).map(String);   // r8794 (5): the marked parts laid on in the placing's own gate (its caps too)
+    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }));
   } catch { return false; }
 }
 /** AT A START: the members of this pool a spawn may prove a person's mark on — a standing plan-lane mark that has not had its proof,
@@ -5224,7 +5225,13 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
   const pay = pressPayingRefusal(key);
   if (pay && pay.code !== 'paying-unknown') { markTryRow(key, { kind: 'not-run', why: 'paying' }); console.log(`[reset-claim] a person's mark: no try — ${pay.why}`); return { code: pay.code }; }
   const pick = markTryPick(key, marked);
-  if (!pick) { markTryRow(key, { kind: 'waiting' }); return { code: 'waiting', ...(pay ? { payingUnknown: true } : {}) }; }
+  // NONE STOPPED (r8801 (1)): the next start or the next wall takes the try — said ONLY where that placing would place it today (r7182 (e) (f):
+  // a planC pool, the placing's own gates with the marked parts laid on; an unknown payer is tried by a press only, never by a wall or a start)
+  if (!pick) {
+    if (markProofWaits(key, marked)) { markTryRow(key, { kind: 'waiting' }); return { code: 'waiting' }; }
+    const m = [...activeSessions.values()].filter((s0) => s0 && s0._stoppedBy && s0._stoppedBy.memberId === key && !s0._isStreaming).length;
+    return { code: 'nobody', m };
+  }
   let store = null; try { store = resetClaimsStore(); } catch { store = null; }
   const c = store ? store.get(key) : null;
   const markAt = Math.max(0, ...marked.map((l) => Number(c && c.lanes && c.lanes[l] && c.lanes[l].at) || 0));
@@ -5268,6 +5275,7 @@ function markTryRecover() {
     if (s && s._isStreaming) {
       const fam = familyOfModel(sessionModelFor(s)) || null, keys = markLanesOf(key, fam);
       _markProofs.set(t.sid, { member: key, poolId: s._accountId, keys, lanes: keys.map((k) => k.split('|')[1]), family: fam, at: t.at, sentAt: t.sentAt, cause: 'press', prev: null, markAt: t.markAt, title: convName(s, t.sid) });
+      markTryRow(key, { kind: 'trying', title: convName(s, t.sid) });   // its answer awaited again: the row says the try is out
       continue;
     }
     st.clearTry(key, t.markAt);

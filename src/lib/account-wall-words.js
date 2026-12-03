@@ -238,7 +238,7 @@ export function markTryRowWords(state, { t = id, name = null, when = clockOf } =
  *  press's answer names the conversation that went). `model` names a marked cap's model. */
 export const MARK_TRY_DIALOG = Object.freeze({
   now: 'Marking it reset continues the conversation that has waited longest at a limit on {name} now — one turn tells.',
-  nowCap: 'Marking it reset continues the conversation that has waited longest at a limit on {name} now — a {model} conversation, for its {model} cap; one turn tells.',
+  nowCap: 'Marking it reset continues the conversation that has waited longest at a limit on {name} now — one of {model}, for its {model} cap; one turn tells.',
   none: 'If none is waiting, the next new conversation of its pool, or the next one stopped at a limit, tries it.',
 });
 export function markTryDialogWords({ name = null, model = null } = {}, { t = id } = {}) {

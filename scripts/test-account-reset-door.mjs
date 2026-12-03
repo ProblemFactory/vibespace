@@ -819,7 +819,7 @@ const LEGS = {
     const a5 = m.claimAnsweredWords({ ok: true, test: { code: 'overage-allowed' } }, { t, what: 'the 5-hour window', name: 'acct-secret' }), a6 = m.claimAnsweredWords({ ok: true, test: { code: 'checking' } }, { t, what: 'the 5-hour window', name: 'acct-secret' });
     const cw = typeof m.claimConfirmWords === 'function' ? m.claimConfirmWords({ t, lane: 'plan:5h', name: 'acct-secret' }) : { message: '' };
     const ok2 = /^Marked the 5-hour window as reset — unconfirmed\. One of 12 stopped/.test(a1.text) && a1.type === null && a2.type === 'error' && /Nothing was sent/.test(a2.text) && a4.type === 'error' && a5.type === 'error' && a6.type === null && /being checked now/.test(a6.text)
-      && !/the pool may use it/.test(cw.message || '') && /continues ONE now as a test/.test(cw.message || '')   // stale-pins: kept (an absence check)
+      && !/the pool may use it/.test(cw.message || '') && /waited longest at a limit/.test(cw.message || '') && !/next reading|as a test/.test(cw.message || '')   // 主开发 r8808 (9): the try, said before the press; the old promise gone
       && a3.text === 'Marked the 5-hour window as reset — unconfirmed until its next reading' && ![a1, a2, a3, ...Object.values(rows).map((x) => ({ text: x }))].some((x) => /acct-secret/.test(x.text));
     // every key said has its zh and ja
     let zh = {}, ja = {}; try { zh = (await esm(T, 'src/lib/i18n-zh.js')).default || {}; ja = (await esm(T, 'src/lib/i18n-ja.js')).default || {}; } catch { }
@@ -830,82 +830,60 @@ const LEGS = {
   // (Fable open), two armed conversations on A and one on B. The first that auto-resume accepts is asked through fireNowOnClaim, on the
   // press, for A; every other answer of the test said by its code; nothing asked on a model's cap mark, a continue out, another limit
   async 'press-test'(T) {
-    // B-9a24 U1 follow (主开发 r5474 / r5517): the paying state is read BEFORE the door — a world states that the account CANNOT bill (its overage
-    // rejected, a disabled reason: the one positive fact) unless a leg plants
-    // otherwise; a gate in flight is out; the breaker's own reasons; a mark on several limits lets no cap lane decide
-    const mk = (fire, { outs = [], sessions = [['s1', 'A'], ['s2', 'A'], ['s3', 'B']], stops = {}, overage = 'disabled', fable = 0.1, tree = T, flying = [] } = {}) => {
+    // THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8808 / r8810): THE PRESS's ONE ROAD — the conversation stopped at a limit (any member's)
+    // that has waited longest is moved onto the marked account and sent through auto-resume's batch for that ONE id (its walled check reads the
+    // verdict with the try's parts laid on); every other answer of the press said by its code; a KNOWN payer is not tried, an unknown one is and
+    // the answer says so; nothing is sent where none stands stopped
+    const mk = ({ sessions = [['s1', 'A', 30], ['s2', 'A', 90], ['s3', 'B', 10]], overage = 'disabled', batch = null, tree = T, fable = 0.1 } = {}) => {
       const calls = [];
-      const w = engineWorld(tree, { ar: { firePendingMs: 600000, armedIds: () => sessions.map(([sid]) => sid), firesOutOn: () => outs, fireNowOnClaim: (sid, why, o) => { calls.push({ sid, on: o && o.on, pressed: o && o.pressed }); return fire(sid, calls.length); } } });
+      const w = engineWorld(tree, { ar: { firePendingMs: 600000, armedIds: () => [], firesOutOn: () => [], resumeBatch: (o) => {
+        const mt = (o && o.markTry) || {}; let v = null; try { v = typeof mt.verdict === 'function' ? mt.verdict() : null; } catch { v = null; }
+        calls.push({ sid: mt.sid || null, on: mt.member || null, pressed: (o && o.pressed) || null, ids: (o && o.ids) || null, usable: v ? v.usable : null });
+        return batch ? batch(o, v) : v && v.usable === false ? { ok: true, planned: 0, skipped: [{ id: mt.sid, why: 'walled' }] } : { ok: true, planned: 1 }; } } });
       const raw = JSON.parse(fs.readFileSync(path.join(w.cacheDir, w.id.A + '.json'), 'utf8'));
       const ov = overage === 'off' ? { overage: { inUse: false, asOf: Date.now() } } /* r5517: a BARE «not in use», no state — unknown */ : overage === 'in-use' ? { overage: { inUse: true, asOf: Date.now(), resetsAt: S + 20 * 86400 } }
-        : overage === 'allowed' ? { overage: { inUse: false, status: 'allowed', asOf: Date.now() } }   // r5505 (2): extra usage on, not in use yet
-        : overage === 'disabled' ? { overage: { status: 'rejected', disabledReason: 'org_level_disabled', asOf: Date.now() } } : {};   // r5505 (3): the vendor says it cannot bill
+        : overage === 'allowed' ? { overage: { inUse: false, status: 'allowed', asOf: Date.now() } }
+        : overage === 'disabled' ? { overage: { status: 'rejected', disabledReason: 'org_level_disabled', asOf: Date.now() } } : {};
       fs.writeFileSync(path.join(w.cacheDir, w.id.A + '.json'), JSON.stringify({ ...raw, ...ov, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: fable }] }));
-      for (const [sid, m] of sessions) { const ss = w.mkSession(sid, m); if (stops[sid]) ss._stoppedBy = { kind: 'quota', bucket: stops[sid].bucket || 'fiveHour', memberId: w.id[stops[sid].member || m] }; if (flying.includes(sid)) ss._arFiring = true; }
+      for (const [sid, m, ago] of sessions) { const ss = w.mkSession(sid, m); if (ago != null) ss._stoppedBy = { kind: 'quota', bucket: 'fiveHour', memberId: w.id[m], at: NOW - ago * 60e3, refusedAt: NOW - ago * 60e3 }; }
       return { w, calls };
     };
     const PRESS = Object.freeze({ reqId: 7 });
-    const run = async (fire, lanes, o) => { const x = mk(fire, o); const c = x.w.claim('A', lanes); if (!c.ok) return { refusedClaim: c.code, calls: x.calls }; const t = (await quiet(() => x.w.eng.claimPressTest(x.w.id.A, c.lanes || lanes, { pressed: PRESS }))).r; return { t, calls: x.calls, A: x.w.id.A }; };
-    const sent = () => ({ sent: true });
-    const held = (why) => () => ({ sent: false, why: 'breaker', chkWhy: why });
-    const tried = await run(sent, [K(T).five]);
-    const second = await run((sid, n) => (n === 1 ? { sent: false, why: 'refused' } : { sent: true }), [K(T).five]);
-    const recent = await run(held('fire-pending'), [K(T).five]);
-    const quarantined = await run(held('same-identity'), [K(T).five]);
-    const loopCap = await run(held('hourly-cap'), [K(T).five]);
-    const refused = await run(() => ({ sent: false, why: 'spend', spendWhy: 'overage-in-use' }), [K(T).five]);
-    const unpressed = await run(() => ({ sent: false, why: 'not-pressed' }), [K(T).five]);
-    const out = await run(sent, [K(T).five], { outs: [{ id: 's9', at: NOW - 60e3, until: NOW - 60e3 + 600000 }] });
-    const flight = await run(sent, [K(T).five], { flying: ['s1'] });
-    const overageIn = await run(sent, [K(T).five], { overage: 'in-use' });
-    const payUnknown = await run(sent, [K(T).five], { overage: 'none' });
-    const overageAllowed = await run(sent, [K(T).five], { overage: 'allowed' });
-    const overageDisabled = await run(sent, [K(T).five], { overage: 'disabled' });
-    const bareNo = await run(sent, [K(T).five], { overage: 'off' });   // r5517: «not in use» and nothing more is no fact that it cannot bill
-    const cap = await run(sent, [K(T).fable]);
-    const mixed = await run(sent, [K(T).five, K(T).fable], { fable: 1.0 });
-    const capStopped = await run(sent, [K(T).five], { stops: { s1: { bucket: 'scoped' }, s2: { bucket: 'scoped' } } });
-    const other = await run(sent, [K(T).week]);
-    const nobody = await run(sent, [K(T).five], { sessions: [['s3', 'B']], stops: { s3: { member: 'A' } } });
+    const run = async (lanes, o) => { const x = mk(o); const c = x.w.claim('A', lanes); if (!c.ok) return { refusedClaim: c.code, calls: x.calls }; const t = (await quiet(() => x.w.eng.claimPressTest(x.w.id.A, c.lanes || lanes, { pressed: PRESS }))).r; return { t, calls: x.calls, A: x.w.id.A, x }; };
+    const tried = await run([K(T).five]);
+    const breaker = await run([K(T).five], { batch: (o) => ({ ok: true, planned: 0, skipped: [{ id: o.markTry.sid, why: 'quarantined' }] }) });
+    const spend = await run([K(T).five], { batch: () => ({ ok: true, planned: 1, refused: { why: 'spend-control-reached' } }) });
+    const inFlight = await run([K(T).five], { batch: () => ({ ok: false, why: 'in-flight' }) });
+    const overageIn = await run([K(T).five], { overage: 'in-use' });
+    const overageAllowed = await run([K(T).five], { overage: 'allowed' });
+    const overageDisabled = await run([K(T).five], { overage: 'disabled' });
+    const payUnknown = await run([K(T).five], { overage: 'none' });
+    const bareNo = await run([K(T).five], { overage: 'off' });   // r5517: «not in use» and nothing more is no fact that it cannot bill — tried, said
+    const capOther = await run([K(T).fable], { fable: 1.0 });   // a cap's mark, no conversation of its model stopped: none is sent
+    const noneStopped = await run([K(T).five], { sessions: [['s1', 'A'], ['s3', 'B']] });
     const code = (x) => x && x.t && x.t.code;
     const none = (x) => x && x.calls && x.calls.length === 0;
-    const okTried = code(tried) === 'tried' && tried.t.n === 2 && tried.calls.length === 1 && tried.calls[0].on === tried.A && tried.calls[0].pressed === PRESS && tried.calls[0].sid === 's1';
-    const ok = okTried && code(second) === 'tried' && second.calls.length === 2 && code(recent) === 'recent' && recent.t.n === 2 && code(quarantined) === 'quarantined' && code(loopCap) === 'loop-cap'
-      && code(refused) === 'refused' && refused.t.why === 'overage-in-use' && refused.calls.length === 1 && code(unpressed) === 'not-pressed'
-      && code(out) === 'out' && out.t.until === out.t.at + 600000 && none(out) && code(flight) === 'checking' && none(flight)
-      && code(overageIn) === 'overage-in-use' && none(overageIn) && code(payUnknown) === 'paying-unknown' && none(payUnknown)
-      && code(overageAllowed) === 'overage-allowed' && none(overageAllowed) && code(overageDisabled) === 'tried' && overageDisabled.calls.length === 1 && code(bareNo) === 'paying-unknown' && none(bareNo)
-      && code(cap) === 'cap' && none(cap) && code(mixed) === 'other-limit' && none(mixed) && code(capStopped) === 'cap' && none(capStopped)
-      && code(other) === 'other-limit' && none(other) && code(nobody) === 'nobody' && nobody.t.m === 1 && none(nobody);
-    // RED CONTROL (r5474 (1); law 1: judged on its witness): the base's door — the engine with no paying-state refusal — SENDS the test on an
-    // account billing paid overage (a patched copy of the engine: every other file of the tree is the tree's own)
+    const okTried = code(tried) === 'moved' && tried.calls.length === 1 && tried.calls[0].sid === 's2' && tried.calls[0].on === tried.A && tried.calls[0].pressed === PRESS && JSON.stringify(tried.calls[0].ids) === JSON.stringify(['s2']);
+    const ok = okTried && code(breaker) === 'not-sent' && breaker.t.why === 'breaker' && code(spend) === 'not-sent' && spend.t.why === 'spend' && code(inFlight) === 'not-sent' && inFlight.t.why === 'hold'
+      && code(overageIn) === 'overage-in-use' && none(overageIn) && code(overageAllowed) === 'overage-allowed' && none(overageAllowed)
+      && code(overageDisabled) === 'moved' && !overageDisabled.t.payingUnknown && code(payUnknown) === 'moved' && payUnknown.t.payingUnknown === true && code(bareNo) === 'moved' && bareNo.t.payingUnknown === true
+      && ['waiting', 'nobody'].includes(code(capOther)) && none(capOther) && ['waiting', 'nobody'].includes(code(noneStopped)) && none(noneStopped);
+    // RED CONTROL (r5474 (1); law 1: judged on its witness): the base's door — the engine with no paying-state refusal — TRIES an account billing
+    // paid overage (a patched copy of the engine: every other file of the tree is the tree's own)
     const ENG = fs.readFileSync(path.join(T, 'src/server/usage-pool-engine.js'), 'utf8'), PLANT_FROM = '  const pay = unread ? null : overageState(raw);';
-    // …on the tree UNDER TEST only: on a red tree (the heavy row's archives) this whole leg is the control and is judged red there
-    let red = null, redAllowed = null, planted = false;
+    let red = null, planted = false;
     const mine = path.resolve(T) === REPO;
     if (mine && ENG.split(PLANT_FROM).length === 2) {
-      const M = fs.mkdtempSync(path.join(ROOT, 'pay-')), lnk = (rel) => fs.symlinkSync(path.join(T, rel), path.join(M, rel));
-      for (const e of fs.readdirSync(T)) if (e !== 'src') { try { lnk(e); } catch { } }
-      fs.mkdirSync(path.join(M, 'src', 'server'), { recursive: true });
-      for (const e of fs.readdirSync(path.join(T, 'src'))) if (e !== 'server') lnk(path.join('src', e));
-      for (const e of fs.readdirSync(path.join(T, 'src', 'server'))) if (e !== 'usage-pool-engine.js') lnk(path.join('src', 'server', e));
-      const mut = editAnchor(ENG, PLANT_FROM, "  const pay = { inUse: 'no', mode: 'disabled' };   // the plant: no paying state read, every test sent (the base's door)", 'src/server/usage-pool-engine.js');
-      fs.writeFileSync(path.join(M, 'src/server/usage-pool-engine.js'), mut);
-      planted = mut.includes("the plant: no paying state read");
-      red = await run(sent, [K(T).five], { overage: 'in-use', tree: M });
-      redAllowed = await run(sent, [K(T).five], { overage: 'allowed', tree: M });   // r5505 (2): the base's door sends on extra usage on, too
+      const cp = engineCopyOf(T, PLANT_FROM, "  const pay = { inUse: 'no', mode: 'disabled' };   // the plant: no paying state read, every try sent (the base's door)", 'pay');
+      planted = cp.planted;
+      if (planted) red = await run([K(T).five], { overage: 'in-use', tree: cp.M });
     }
     const said = (x) => (x.refusedClaim ? `claim refused (${x.refusedClaim})` : `${JSON.stringify(x.t)} · ${x.calls.length} asked`);
-    const detail = `tried ${said(tried)} · second accepted ${said(second)} · fire pending ${said(recent)} · quarantined ${said(quarantined)} · its hourly cap ${said(loopCap)} · the door refused ${said(refused)} · not pressed ${said(unpressed)} · a continue out ${said(out)} · a gate in flight ${said(flight)} · paid overage in use ${said(overageIn)} · paying state unread ${said(payUnknown)} · extra usage on, not in use ${said(overageAllowed)} · overage disabled by the vendor ${said(overageDisabled)} · a bare «not in use» ${said(bareNo)} · a model's cap mark ${said(cap)} · a mark on the 5h AND the spent cap ${said(mixed)} · every candidate cap-stopped ${said(capStopped)} · another limit spent ${said(other)} · nobody on A ${said(nobody)}`;
+    const detail = `tried ${said(tried)} · breaker ${said(breaker)} · the spend gate ${said(spend)} · a batch in flight ${said(inFlight)} · overage in use ${said(overageIn)} · overage allowed ${said(overageAllowed)} · disabled ${said(overageDisabled)} · unknown ${said(payUnknown)} · bare «not in use» ${said(bareNo)} · a cap with none of its model ${said(capOther)} · none stopped ${said(noneStopped)}`;
     if (!mine) return { ok, detail };
-    if (!planted || !red || !redAllowed) { skip(`press-test RED CONTROL (the base's door): its plant was not in force (anchor ${ENG.split(PLANT_FROM).length - 1}×) — not judged`); return { ok, detail }; }
-    const redOk = code(red) === 'tried' && red.calls.length === 1 && code(redAllowed) === 'tried' && redAllowed.calls.length === 1;
-    // r5517's RED (law 1, on its witness): TODAY's reader (dbbb0d4d0's: a stated «no» read as cannot-bill) SENDS the bare «not in use» world's test
-    const cp17 = engineCopyOf(T, "  if (pay && pay.mode === 'disabled') return null;", "  if (pay && (pay.mode === 'disabled' || pay.inUse === 'no')) return null;   // the plant: today's reader (a bare «not in use» sends)", 'bareno');
-    const redBare = cp17.planted ? await run(sent, [K(T).five], { overage: 'off', tree: cp17.M }) : null;
-    if (!redBare) skip('press-test RED CONTROL (today\'s reader on a bare «not in use»): its plant was not in force — not judged');
-    const redBareOk = !redBare || (code(redBare) === 'tried' && redBare.calls.length === 1);
-    return { ok: ok && redOk && redBareOk, detail: `${detail} || RED CONTROL, the base's door (no paying state read): paid overage in use ⇒ ${said(red)} · extra usage on, not in use ⇒ ${said(redAllowed)} (${redOk ? 'both sent, as the base sends them' : 'NOT the base\'s answer'}) || RED CONTROL, today's reader: a bare «not in use» ⇒ ${redBare ? said(redBare) : 'not judged'} (${redBare ? (redBareOk ? 'sent, as today\'s reader sends it' : 'NOT today\'s answer') : 'skipped'})` };
+    if (!planted || !red) { skip('press-test RED CONTROL (the base\'s door): its plant was not in force — not judged'); return { ok, detail }; }
+    const redOk = code(red) === 'moved' && red.calls.length === 1;
+    return { ok: ok && redOk, detail: `${detail} || RED CONTROL, the base's door (no paying state read): paid overage in use ⇒ ${said(red)} (${redOk ? 'tried, as the base would' : 'NOT the base\'s answer'})` };
   },
   // B-9a24 U1 (主开发 r4778 §1.3, r5330 (10c)): THE PRESS's GATE — no pool switch; the probe of THAT member through the tree's one probe (the
   // usage read's door: under Off row B-5279's fence refuses it and nothing starts — here a STAND-IN probe that answers the fence's refusal;
@@ -959,47 +937,31 @@ const LEGS = {
   // its REAL gate (the engine's beforeClaimFire, wired as server.js wires it) is held at its probe; a second press while it is out asks
   // nothing more and says the check that is running («checking»); released, the one test is delivered once
   async 'press-flight'(T) {
-    const r = reqOf(T), WO = r('./src/write-origin.js'), AR = r('./src/server/auto-resume.js');
+    // THE OWNER's RULING OF 2026-12-03 (主开发 r8808): ONE TRY A MEMBER WHILE ONE IS OUT — a second press while the first try is out answers
+    // «checking» and sends nothing more; its RED: the engine without that count tries a second conversation on the same account
     const scene = async (tree) => {
-      const releases = [];
-      const probe = Object.assign(async () => { await new Promise((res) => releases.push(res)); return false; }, { refusal: () => ({ code: 'refresh-off', message: 'usage reads are off in Settings' }) });
-      let real = null;
-      const x = engineWorld(tree, { probe, ar: { firePendingMs: 600000, armedIds: () => real.armedIds(), firesOutOn: (k, n) => real.firesOutOn(k, n), fireNowOnClaim: (...a) => real.fireNowOnClaim(...a) } });
-      if (typeof x.eng.claimPressTest !== 'function' || typeof x.eng.beforeClaimFire !== 'function' || typeof AR.create !== 'function') return null;
+      const calls = [];
+      const x = engineWorld(tree, { ar: { firePendingMs: 600000, armedIds: () => [], firesOutOn: () => [], resumeBatch: (o) => { calls.push((o && o.markTry && o.markTry.sid) || null); return { ok: true, planned: 1 }; } } });
+      if (typeof x.eng.claimPressTest !== 'function') return null;
       const raw = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.A + '.json'), 'utf8'));
-      fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, overage: { status: 'rejected', disabledReason: 'org_level_disabled', asOf: Date.now() }, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
-      const s1 = x.mkSession('s1', 'A'), s2 = x.mkSession('s2', 'A');
-      s1._autoResume = true; s2._autoResume = true;
-      const sent = [], gates = [];
-      real = AR.create({ dataDir: fs.mkdtempSync(path.join(ROOT, 'arf-')), activeSessions: x.sessions, serverSetting: () => true, log: () => { },
-        sendToSession: (id) => { sent.push(id); return true; }, fireIdentity: (id, s) => { try { return x.eng.fireIdentityFor(s); } catch { return null; } },
-        beforeClaim: (id, s, o) => { gates.push(id); return x.eng.beforeClaimFire(id, s, o); },
-        authorizeSpendBatch: () => ({ ok: true, attended: true }), notePress() { }, notePressEnd() { }, noteBatchSpend() { } });
-      real.armIfEnabled('s1', s1, Date.now() + 3600e3, 'usage limit');
-      real.armIfEnabled('s2', s2, Date.now() + 3600e3, 'usage limit');
+      fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, overage: { status: 'rejected', disabledReason: 'org_level_disabled', asOf: Date.now() }, fiveHour: { ...raw.fiveHour, utilization: 1.0 } }));
+      for (const [sid, ago] of [['s1', 30], ['s2', 90]]) { const ss = x.mkSession(sid, 'A'); ss._stoppedBy = { kind: 'quota', bucket: 'fiveHour', memberId: x.id.A, at: NOW - ago * 60e3, refusedAt: NOW - ago * 60e3 }; }
       const c = x.claim('A', [K(T).five]);
       if (!c.ok) return { refusedClaim: c.code };
-      // each press is minted in its OWN async context, as a real request's (the press dies with it)
-      const press = () => new Promise((res) => setImmediate(async () => { const q = await quiet(() => x.eng.claimPressTest(x.id.A, c.lanes || [K(T).five], { pressed: WO.pressOf({ headers: { 'sec-fetch-site': 'same-origin' } }) })); res(q.r); }));
-      const t1 = await press();
-      for (let i = 0; i < 400 && !releases.length; i++) await new Promise((res) => setImmediate(res));   // the first gate reaches its probe and is HELD there (it yields a turn first)
-      const outAtSecond = !!(s1._arFiring || s2._arFiring) && releases.length >= 1;   // the witness: the first test's gate IS out, held at its probe, at the second press
-      const t2 = await press();
-      const gatesAtSecond = gates.length;
-      for (let i = 0; i < 400 && (s1._arFiring || s2._arFiring || releases.length); i++) { while (releases.length) releases.shift()(); await new Promise((res) => setImmediate(res)); }
-      return { t1, t2, gatesAtSecond, gates: gates.slice(), sent: sent.slice(), outAtSecond };
+      const press = async () => (await quiet(() => x.eng.claimPressTest(x.id.A, c.lanes || [K(T).five], { pressed: Object.freeze({ reqId: 9 }) }))).r;
+      const t1 = await press(), t2 = await press();
+      return { t1, t2, calls: calls.slice() };
     };
-    const a = await quiet(() => scene(T)).then((q) => q.r);
-    if (!a || a.refusedClaim) return { ok: false, detail: a ? `claim refused: ${a.refusedClaim}` : 'no press road here (claimPressTest / beforeClaimFire / auto-resume create)' };
-    const okA = a.t1 && a.t1.code === 'tried' && a.outAtSecond && a.t2 && a.t2.code === 'checking' && a.gatesAtSecond === 1 && a.gates.length === 1 && a.sent.length === 1 && a.sent[0] === a.gates[0];
-    const said = (z) => `first press ${JSON.stringify(z.t1)}, its gate out at the second: ${z.outAtSecond} · second press ${JSON.stringify(z.t2)} · gates ${z.gates.join(',') || 'none'} · delivered ${z.sent.join(',') || 'none'}`;
+    const a = await scene(T);
+    if (!a || a.refusedClaim) return { ok: false, detail: a ? `claim refused: ${a.refusedClaim}` : 'no press road here (claimPressTest)' };
+    const okA = a.t1 && a.t1.code === 'moved' && a.t2 && a.t2.code === 'checking' && JSON.stringify(a.calls) === JSON.stringify(['s2']);
+    const said = (z) => `first press ${JSON.stringify(z.t1)} · second press ${JSON.stringify(z.t2)} · tried ${z.calls.join(',') || 'none'}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail: said(a) };
-    // its RED CONTROL (law 1, on its witness): the engine without the in-flight count — the second press fires a second test on the account
-    const cp = engineCopyOf(T, '  const flying = live.filter(([, s]) => s._arFiring && lands(s) === key);', '  const flying = [];   // the plant: no gate in flight is counted', 'flight');
-    const b = cp.planted ? await quiet(() => scene(cp.M)).then((q) => q.r) : null;
-    if (!b || b.refusedClaim || !b.outAtSecond) { skip(`press-flight RED CONTROL (no in-flight count): ${!b ? 'the plant was not in force' : 'the first gate was not out at the second press'} — not judged`); return { ok: okA, detail: said(a) }; }
-    const redOk = b.t2 && b.t2.code === 'tried' && b.gates.length === 2;
-    return { ok: okA && redOk, detail: `${said(a)} || RED CONTROL, no in-flight count: ${said(b)} (${redOk ? 'a second test on the same account, as the plant allows' : 'NOT a second test'})` };
+    const cp = engineCopyOf(T, "  if (markProofOutFor(key, now)) return { code: 'checking' };   // ONE try a member while one is out", '  // the plant: no try out is counted', 'flight');
+    const b = cp.planted ? await scene(cp.M) : null;
+    if (!b || b.refusedClaim) { skip(`press-flight RED CONTROL (no out count): ${!b ? 'the plant was not in force' : 'claim refused'} — not judged`); return { ok: okA, detail: said(a) }; }
+    const redOk = b.t2 && b.t2.code === 'moved' && b.calls.length === 2;
+    return { ok: okA && redOk, detail: `${said(a)} || RED CONTROL, no out count: ${said(b)} (${redOk ? 'a second try on the same account, as the plant allows' : 'NOT a second try'})` };
   },
   // ── B-9a24 U2 (主开发 r4778 shape 5–7; r5330 (5)–(9)): THE OFFER ──────────────────────────────────────────────────────────────
   // THE ROW's OWN LEG: N conversations armed on one account, the hub restarted, then ONE reading of that account filed by another road
@@ -2167,8 +2129,9 @@ const LEGS = {
       sealedOrdersOnTheDoor: /const ownFileReading = poolReadReading\(\{ group: false \}\);/.test(eng) && /readCache: ownFileReading,/.test(eng),
       // B-9a24 U1 (主开发 r4778 ruling 1, r5330 (1)–(3)): THE POOL NEVER READS A MARK — the door reads bare save the press's gate (one member,
       // one call, the settled view); no decision «on your reset claim»; the engine's lawful reads of a mark are SETTLED reads
-      noMarkInThePool: !/claimDecided\(/.test(eng) && !/on your reset claim/.test(eng) && /if \(!raw \|\| !_claimDoor \|\| id !== _claimDoor\) return raw;/.test(eng) && /const st = resetClaimsStore\(\); st\.viewOf\(id, raw\); const c = st\.get\(id\); const plan = c && c\.lanes \? Object\.fromEntries\(Object\.entries\(c\.lanes\)\.filter\(\(\[l\]\) => !String\(l\)\.startsWith\('model:'\)\)\)/.test(eng) && /const claimed = \(settledClaimOf\(key, storedRaw\) \|\| \{\}\)\.lanes \|\| \{\};/.test(eng) && /withClaimDoor\(member, \(\) => quotaVerdictFor\(scope, \{ model, session, now: at, only: member \}\)\)/.test(eng)   // stale-pins: kept (absence checks)
-        && (eng.match(/resetClaimsStore\(\)\./g) || []).length === 2,   // the store's write of a held fall and a claim's wall lift (the door and settledClaimOf hold their own `st`)
+      // THE OWNER's RULING OF 2026-12-03 (主开发 r8810): the one exception — a part a SERVED try confirmed is laid on for every reader (a fact now)
+      noMarkInThePool: !/claimDecided\(/.test(eng) && !/on your reset claim/.test(eng) && /if \(!raw \|\| !_claimDoor \|\| id !== _claimDoor\) return raw;/.test(eng) && /Object\.entries\(c\.lanes\)\.filter\(\(\[, e\]\) => e && Number\(e\.servedAt\) > 0\)/.test(eng) && /const st = resetClaimsStore\(\); st\.viewOf\(id, raw\); const c = st\.get\(id\); const plan = c && c\.lanes \? Object\.fromEntries\(Object\.entries\(c\.lanes\)\.filter\(\(\[l, e\]\) => !String\(l\)\.startsWith\('model:'\) \|\| \(e && Number\(e\.servedAt\) > 0\) \|\| \(_claimDoorLanes && _claimDoorLanes\.has\(String\(l\)\)\)\)\)/.test(eng) && /const claimed = \(settledClaimOf\(key, storedRaw\) \|\| \{\}\)\.lanes \|\| \{\};/.test(eng) && /withClaimDoor\(member, \(\) => quotaVerdictFor\(scope, \{ model, session, now: at, only: member \}\)\)/.test(eng)   // stale-pins: kept (absence checks)
+        && /function markTryRowFor\(key\)/.test(eng),   // r8808 (7) (10): the store is also read for the try's record and its one refusal record (the count of reads is gone)
       wallsByLane: /lane && lanes\.has\(lane\) && m\.delete\(id\)/.test(eng),
       refreshWorded: /r\.wall\) \{ const w = wallWords\(r\.wall/.test(um) && /_wallDoorAction\(w\.door(?:, \w+)?\)/.test(um),   // + the account the toast names (lane oat-add-door: the guided door opens on its row)
       laneActs: /claimBtn\(quotaModel\.laneOfBucket\(rl, 'scoped', sc\.name\)/.test(um) && /claimBtn\('plan:5h', v5\)/.test(um) && /I reset this account on Anthropic’s site…/.test(ma),
@@ -2183,7 +2146,8 @@ const LEGS = {
       statuslineStamps: /fiveHour: \{ \.\.\.five, asOf: now \}/.test(rd('data/bin/vibespace-usage')),
       // B-9a24 U1 (r5330 (3)): THE CLAIM's ONE DOOR — fireNowOnClaim is called from ONE site of src/, the press's (claimPressTest); the member
       // wake fires on the member's own reading only
-      pressOneDoor: srcCalls('fireNowOnClaim(') === 1 && /r = ar\.fireNowOnClaim\(id, /.test(eng) && !/按你的重置声明可用/.test(eng),
+      // THE OWNER's RULING OF 2026-12-03 (主开发 r8808 (1)): the press's ONE road is the batch for the try's own id — no fireNowOnClaim is called
+      pressOneDoor: srcCalls('fireNowOnClaim(') === 0 && /ar\.resumeBatch\(\{ ids: \[sid\], pressed, markTry: /.test(eng) && !/按你的重置声明可用/.test(eng),
       kbApiRows: /`POST \/api\/accounts\/:id\/reset-claim`/.test(kb) && /`POST \/api\/accounts\/:id\/reset-claim\/dismiss`/.test(kb),
     };
     const bad = Object.entries(pins).filter(([, v]) => !v).map(([k]) => k);
