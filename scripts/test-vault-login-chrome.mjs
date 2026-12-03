@@ -299,7 +299,44 @@ async function world(tag) {
   app.use(R.router);
   const srv = http.createServer(app); const port = await freePort(); await new Promise((r) => srv.listen(port, '127.0.0.1', r));
   const apiUrl = `http://127.0.0.1:${port}`;
+  // B-33da (主开发 r8426): THE SUITE ENDS WHAT IT OPENED. Since the shared end was narrowed on the train it leaves this suite's browsers (the
+  // driver's daemon detaches: no lineage). So the run NAMES, by pid and start, what the keeper's OWN records name along the run (each
+  // profile's driver daemon and its browser, kept as they move), and at its end the trees of those while they live (children read
+  // off each named process's own task list). Then THE PRODUCT's OWN CLOSING VERBS, bounded: the keeper's stop for every profile, the
+  // conversation's detach. Then each named identity is read again: what stands is the suite's own red. The suite signals nothing
+  // itself; anything it cannot show as its own is said and left (the shared end's own lines)
+  const named = new Map();   // `${pid}:${start}` → { pid, starttime, as, profileId }
+  const statOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return { state: f[0], starttime: Number(f[19]) }; } catch { return null; } };
+  const nameId = (pid, starttime, as, profileId) => { if (!(Number(pid) > 1) || starttime == null || !Number.isFinite(Number(starttime))) return; const k = `${pid}:${starttime}`; if (!named.has(k)) named.set(k, { pid: Number(pid), starttime: Number(starttime), as, profileId }); };
+  const ownProfiles = new Set([prof.id]);
+  const noteOwn = () => { for (const p of ownProfiles) { try { const r = kk.browserOf(p); if (!r) continue; nameId(r.pid, r.starttime, 'the driver daemon', p); if (r.browser) nameId(r.browser.pid, r.browser.starttime, 'its browser', p); } catch { } } };
+  kk.onChange(noteOwn);
+  const standsAs = (id) => { const st = statOf(id.pid); return !!st && st.starttime === id.starttime && st.state !== 'Z'; };
+  const kinOf = (id, depth = 0) => {
+    if (depth > 6 || !standsAs(id)) return;   // a child list read only while the named process is still the one named
+    let tasks = []; try { tasks = fs.readdirSync(`/proc/${id.pid}/task`); } catch { return; }
+    for (const t of tasks) {
+      let kids = []; try { kids = String(fs.readFileSync(`/proc/${id.pid}/task/${t}/children`, 'utf8')).trim().split(/\s+/).map(Number).filter((n) => n > 1); } catch { continue; }
+      for (const c of kids) { const st = statOf(c); if (!st) continue; const k = `${c}:${st.starttime}`; if (named.has(k)) continue; const kid = { pid: c, starttime: st.starttime, as: `a child of ${id.as}`, profileId: id.profileId }; named.set(k, kid); kinOf(kid, depth + 1); }
+    }
+  };
+  const endOwn = async ({ boundMs = 30000 } = {}) => {
+    try { for (const p of Object.keys((kk.list() || {}).browsers || {})) ownProfiles.add(p); } catch { }
+    noteOwn();
+    for (const id of [...named.values()]) kinOf(id);
+    const said = [];
+    const bounded = (p, what) => Promise.race([Promise.resolve(p).then((v) => ({ v }), (e) => ({ said: `${what}: ${(e && e.message) || e}` })), new Promise((r) => { const t = setTimeout(() => r({ said: `${what}: no answer in ${boundMs} ms` }), boundMs); if (t.unref) t.unref(); })]);
+    for (const p of ownProfiles) {
+      const a = await bounded(kk.stop(p, { why: 'user' }), `the keeper's stop of ${p}`);
+      if (a.said) said.push(a.said); else if (a.v && a.v.state !== 'stopped') said.push(`the keeper's stop of ${p}: its record says «${a.v.state}»${a.v.lastError ? ` (${String(a.v.lastError).slice(0, 200)})` : ''}`);
+    }
+    try { kk.detach({ profileId: prof.id, browserKey: KEY, by: 'user' }); } catch (e) { said.push(`the conversation's detach: ${(e && e.message) || e}`); }
+    let standing = [...named.values()].filter(standsAs);
+    for (let i = 0; i < 12 && standing.length; i++) { await sleep(250); standing = [...named.values()].filter(standsAs); }
+    return { named: named.size, standing, said };
+  };
   await kk.attach({ profileId: prof.id, browserKey: KEY, sessionId: 'sess-' + tag, by: 'user' });
+  noteOwn();
   const PASSWD = path.join(W, 'passwd.cjs');
   fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const env = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: apiUrl, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: W };
@@ -307,18 +344,20 @@ async function world(tag) {
     const c = spawn(process.execPath, ['--require', PASSWD, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env, cwd: W });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => c.kill('SIGKILL'), timeoutMs);
-    c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err }); });
+    c.on('exit', (code) => { clearTimeout(t); noteOwn(); resolve({ code, out, err }); });   // r8426: the records' word after each call
   });
   const vaultAuditRaw = () => { try { return fs.readFileSync(path.join(VD, VE.AUDIT_FILE), 'utf8'); } catch { return ''; } };
   const close = async () => { dialogs.shutdown(); kk.shutdown(); await med.shutdown(); eng.close(); await new Promise((r) => { srv.close(() => r()); srv.closeAllConnections(); }); };
-  return { W, VD, KD, VPW, apiUrl, token: TOKEN, kk, subWatchKeeper, prof, eng, grants, totp, logins, fy, dialogs, swapDialogs, holdersRef, watchEvents, cli, logs, traced, audited, cdpSent, cdpRecv, vaultAuditRaw, close };
+  return { W, VD, KD, VPW, apiUrl, token: TOKEN, kk, subWatchKeeper, prof, eng, grants, totp, logins, fy, dialogs, swapDialogs, holdersRef, watchEvents, cli, logs, traced, audited, cdpSent, cdpRecv, vaultAuditRaw, close, endOwn };
 }
 
+let W_MAIN = null;   // r8426: the main world, for its end
 try {
   ok(!('DBUS_SESSION_BUS_ADDRESS' in BASE_ENV), 'D-Bus session bus address is unset in the heavy suite environment');
   let w = null;
   let launchErr = null;
   try { w = await world('main'); } catch (e) { launchErr = e; w = null; }
+  W_MAIN = w;   // r8426: its end runs in the finally, red or green alike, BEFORE its hub closes
   if (!w) {
     await pages.close();
     await evilPages.close();
@@ -1854,10 +1893,18 @@ try {
       await runReadersScenes({ w, ok, D, L, VE, LF, WSBase, until });
       await w.dialogs.arm(w.prof.id);
     }
-
-    await w.close();
   }
 } finally {
+  // B-33da (主开发 r8426): THE SUITE ENDS WHAT IT OPENED — on a red run and a green run alike, from the road its cleanup takes, before
+  // its hub closes: the product's own closing verbs, then the line in the suites' form (any standing is the suite's own red)
+  if (W_MAIN) {
+    let e = null;
+    try { e = await W_MAIN.endOwn(); } catch (err) { e = { named: 0, standing: [], said: [`the end itself threw: ${(err && err.message) || err}`] }; }
+    for (const x of e.said) console.log(`  · the end said: ${x}`);
+    try { await W_MAIN.close(); } catch { }
+    console.log(`  · the run named ${e.named}; standing after its end: ${e.standing.length}`);
+    ok(e.standing.length === 0 && e.named > 0, `nothing the run named stands after its end (the keeper's own records: each profile's driver daemon and its browser, with their trees)${e.standing.length ? ' — ' + e.standing.map((id) => `pid ${id.pid} (${id.as}, ${id.profileId})`).join('; ') : ''}${e.named ? '' : ' — the run named NOTHING: the end judged nothing'}`);
+  }
   await pages.close();
   await evilPages.close();
   await evilPagesN4.close();
