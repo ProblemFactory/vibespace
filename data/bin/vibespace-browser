@@ -1057,7 +1057,8 @@ async function runPage(c) {
     const at = cls.argv.indexOf('dialog');
     const sub = cls.argv[at + 1] && !cls.argv[at + 1].startsWith('--') ? cls.argv[at + 1] : 'status';
     for (const h of head) console.error(h);
-    if (sub === 'status') { if (wantsJson) console.log(JSON.stringify({ success: true, data: { hasDialog: true, type: 'native', kind: nativeStand.kind || 'window', title: nativeStand.title || '' }, error: null })); else console.log(nativeStand.text || ''); process.exit(0); }
+    // 主开发 r8103: THE ONE RULE decides (src/browser-stuck.js standingPasses): «dialog status» reads it; accept / dismiss are refused below
+    if (DS && typeof DS.standingPasses === 'function' ? DS.standingPasses('native_dialog', 'dialog', { sub }) : sub === 'status') { if (wantsJson) console.log(JSON.stringify({ success: true, data: { hasDialog: true, type: 'native', kind: nativeStand.kind || 'window', title: nativeStand.title || '' }, error: null })); else console.log(nativeStand.text || ''); process.exit(0); }
     if (wantsJson) console.log(JSON.stringify({ success: false, data: null, code: 'native_dialog', error: nativeStand.text || '' })); else console.log(nativeStand.text || '');
     console.error('[native_dialog]');
     process.exit(1);

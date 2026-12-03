@@ -19,12 +19,12 @@ const ST = require('../browser-stuck.js');   // 主开发 r7996: THE ONE RULE of
  *  through the watch in run()), a navigation loop (open, back, reload… pass; on a readable loop the reading verbs too), a page that
  *  answers nothing, Chrome's own dialog window (the busy page's ways out pass). The vault's fill fence is the person's road's own verdict
  *  (fillFenced, below) */
-function standingFence(a, verb = '') {
+function standingFence(a, verb = '', sub = null) {
   const d = (a && a.dialog) || {};
   if (d.open && !ST.standingPasses('dialog_open', verb)) return 'dialog_open';
   if (d.loop && typeof d.loop === 'object' && !ST.standingPasses('page_loop', verb, { readable: !!d.loop.readable })) return 'page_loop';
   if (d.pageBusy && typeof d.pageBusy === 'object' && !ST.standingPasses('page_busy', verb)) return 'page_busy';
-  if (d.native && typeof d.native === 'object' && !ST.standingPasses('native_dialog', verb)) return 'native_dialog';
+  if (d.native && typeof d.native === 'object' && !ST.standingPasses('native_dialog', verb, { sub })) return 'native_dialog';   // r8103: «dialog accept|dismiss» refused there (the linked table has no status form)
   return null;
 }
 const FENCES = Object.freeze(['fill_fence', 'dialog_open', 'page_loop', 'page_busy', 'native_dialog']);
@@ -137,23 +137,28 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if ((!dlg || !dlg.dialog) && !readsOnly(argv)) return no('peer_needs_owner', { why: 'not_read' });
       // 主开发 r7853 (1) / r7996: THE FENCES THE PERSON's OWN COMMAND LINE HONOURS, read from the SAME answer and judged WITH THE VERB
       // by the same pass rules — each refused by name (`why`), nothing run; its ways out run as they run there
-      const fence = standingFence(dlg, argv[0]);
+      const fence = standingFence(dlg, argv[0], argv[1]);
       if (fence) return no('peer_needs_owner', { why: fence });
       const ft = r.dialogTargetFor(k, f, profileId), fw = D();
       if (await fillFenced(ft, fw, verb, argv)) return no('peer_needs_owner', { why: 'fill_fence' });
-      // 主开发 r7996: a page dialog STANDING on this holder's own tab, and its `dialog accept|dismiss` — answered THROUGH THE WATCH, as the
-      // person's command line does (the driver's own verb would queue behind the navigation the dialog holds); the answer names what was
-      // answered, never the page's own words
-      if (argv[0] === 'dialog' && dlg && dlg.dialog && dlg.dialog.open && ft && ft.ok && fw && typeof fw.answer === 'function') {
+      // 主开发 r7996 / r8103: a linked asker's `dialog accept|dismiss` ALWAYS goes the watch's road, as the person's command line does (the
+      // driver's own verb would queue behind the navigation a dialog holds): with no page dialog open it is answered «no dialog»; the
+      // driver's own dialog verb never runs for a linked asker. The answer names what was answered, never the page's own words
+      if (argv[0] === 'dialog') {
+        if (!(ft && ft.ok && fw && typeof fw.answer === 'function')) return no('peer_needs_owner', { why: 'not_read' });
         const accept = argv[1] === 'accept';
+        // 主开发 r8103 (2): THE LINK AND ITS HOLDER READ AGAIN BEFORE THE ANSWER — a link ended a moment before has nothing answered
+        if (!stands()) return ended();
         let ans = null; try { ans = await fw.answer(ft, { accept, text: accept && typeof argv[2] === 'string' ? argv[2].slice(0, 2000) : null, by: 'agent' }); } catch { ans = null; }
         try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(ans && ans.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
         try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(ans && ans.ok) }); } catch { /* its row's last commands */ }
+        if (ans && ans.code === 'no_dialog') return no('no_dialog');   // r8103 (3): no page dialog open — said so, nothing else asked
         if (!ans || !ans.ok) return no('peer_needs_owner', { why: 'dialog_unanswered' });
-        if (!stands()) return ended();
         const out = JSON.stringify({ success: true, data: { answered: accept ? 'accepted' : 'dismissed', type: (ans.dialog && ans.dialog.type) || null }, error: null });
         return B.agentAnswerView({ ok: true, v: 1, exit: 0, out, lease: h.created ? 'new' : 'kept', at }, { me: bk, foreign: r.foreignOf(f) });
       }
+      // 主开发 r8103 (2): THE LINK AND ITS HOLDER READ AGAIN BEFORE THE DRIVER's RUN — the fences and the fill verdict above awaited
+      if (!stands()) return ended();
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
       // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
       try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }

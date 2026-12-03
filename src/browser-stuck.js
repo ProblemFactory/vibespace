@@ -790,13 +790,15 @@ function busyPasses(verb) { return PAGE_BUSY_PASS_VERBS.includes(str(verb)); }
 /** 主开发 r7996: THE ONE RULE OF WHAT RUNS WHILE A FACT STANDS — the person's command line (data/bin/vibespace-browser) and the linked
  *  door (src/server/browser-peer-door.js) both ask it: a page dialog open lets its ways out through (answer it, leave the tab, close);
  *  a navigation loop its ways out (loopPasses) and, on a readable loop, the reading verbs (loopReads); a page that answers nothing, or
- *  Chrome's own dialog window, the busy page's ways out (busyPasses) */
+ *  Chrome's own dialog window, the busy page's ways out (busyPasses) — but there «dialog» passes only to READ its status (`sub`):
+ *  accept and dismiss cannot answer that window, only a person can, in the live view (主开发 r8103: the exception in ONE place) */
 const DIALOG_PASS_VERBS = Object.freeze(['dialog', 'tab', 'close', 'answer', 'surfaces']);
 function dialogPasses(verb) { return DIALOG_PASS_VERBS.includes(str(verb)); }
-function standingPasses(fact, verb, { readable = false } = {}) {
+function standingPasses(fact, verb, { readable = false, sub = null } = {}) {
   if (fact === 'dialog_open') return dialogPasses(verb);
   if (fact === 'page_loop') return loopPasses(verb) || (!!readable && loopReads(verb));
-  if (fact === 'page_busy' || fact === 'native_dialog') return busyPasses(verb);
+  if (fact === 'page_busy') return busyPasses(verb);
+  if (fact === 'native_dialog') return str(verb) === 'dialog' ? str(sub) === 'status' : busyPasses(verb);
   return false;
 }
 const tabRow = (x) => ({ targetId: str(x && x.targetId).slice(0, 64), url: pageText(x && x.url, URL_MAX), title: pageText(x && x.title, 120) });
