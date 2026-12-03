@@ -309,11 +309,13 @@ try {
           }
           await chatUpload(sid, [[`k-${tag}.txt`, 1024]]); await chatEnd(sid);   // its end: the app's own «Kept with this conversation…», 8 s
           const STACK = `(() => { const ts = [...document.querySelectorAll('#global-toasts > .global-toast')]; if (!ts.length) return null; const rs = ts.map((x) => x.getBoundingClientRect()); return { top: Math.round(Math.min(...rs.map((r) => r.top))), bottom: Math.round(Math.max(...rs.map((r) => r.bottom))), left: Math.round(Math.min(...rs.map((r) => r.left))), right: Math.round(Math.max(...rs.map((r) => r.right))) }; })()`;
+          await poll(STACK, (x) => !!x, { timeout: 8000 }); await settled();   // a toast slides 8 px up as it comes (0.18 s): read its place once it has come
           const s0 = await poll(STACK, (x) => !!x, { timeout: 8000 });   // the stack's place with no upload box standing: the release's place
           await throttle(RATE); await chatUpload(sid, [[`kl-${tag}.bin`, 12 * MB]]);
           const PLACES = `(() => { const v = ${V(sid)}, box = v && v._chatInput && v._chatInput._uploadToastEl, s = ${STACK}; if (!box || box.classList.contains('hidden') || !s) return null; const b = box.getBoundingClientRect(); return { s, box: { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }, line: !!box.querySelector('.chat-upload-row-line') }; })()`;
           const { r, formed } = await poll(PLACES, (x) => x.line, { timeout: 8000 });
           await evalJs('new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(true))))');   // the placement runs in the frame after it is asked: two of the page's own frames
+          await settled();   // (and a toast that came meanwhile has come)
           const r1 = (await evalJs(PLACES)) || r;
           await shot(`11-chat-toast.${tag}.png`);
           if (!formed || !s0.formed) { ok(false, `⑪ ${tag}: NOT FORMED — no toast standing beside the line (read: ${J(r)} / ${J(s0.r)})`); return; }
