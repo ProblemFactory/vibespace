@@ -183,13 +183,37 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   // world by the socket folder it answers, under the world's own runtime folder by path segments through no link, and by a start no
   // earlier than this run's own; never a listing that opens every process's environment. null = not shown (the leg's premise says so)
   const RT = Ff.createBrowserRuntime({ env: kenv });
+  // B-1279 (主开发 r8705): THE LEASE's DAEMON BY ITS OWN SOCKET — the record's own namespace and socket root are asked first, then each
+  // socket of the lease's session (namespaces/<ns>/run/<vs-KEY>.sock) found under the world's own folder by its own path (a link is
+  // no directory to the walk), each asked of the driver under THAT root; an answer is taken only with its socket folder under the
+  // world and a start no earlier than this run's own. What it saw (the record's coordinates, the sockets, each answer) is kept for
+  // a NOT FORMED line
+  let leaseSeen = null;
   const leaseDaemonId = async () => {
-    const b = prof ? kk.browserOf(prof.id) : null; if (!b || !b.ns) return null;
-    let r = null; try { r = await RT.exec(b.ns, ['session', 'info', '--json'], { session: Bp.sessionNameFor(KEY), extraEnv: b.socketDir ? { AGENT_BROWSER_SOCKET_DIR: b.socketDir } : null, timeout: 15000 }); } catch { return null; }
-    const d = r && r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null;
-    if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !tiedUnder(String(d.socketDir || ''), KXD, { lstat: fs.lstatSync })) return null;
-    const id = idOf(d.pid), me = idOf(process.pid);
-    return id && me && Number(id.starttime) >= Number(me.starttime) ? id : null;
+    const b = prof ? kk.browserOf(prof.id) : null, sess = Bp.sessionNameFor(KEY);
+    const seen = leaseSeen = { session: sess, recordNs: (b && b.ns) || null, recordSocketDir: (b && b.socketDir) || null, sockets: [], asked: [] };
+    const cands = b && b.ns ? [{ ns: b.ns, root: b.socketDir || null }] : [];
+    const walk = (d, n) => {
+      let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      for (const e of es) {
+        if (!e.isDirectory()) continue;
+        const q = path.join(d, e.name);
+        if (e.name !== 'namespaces') { if (n > 0) walk(q, n - 1); continue; }
+        let nss = []; try { nss = fs.readdirSync(q, { withFileTypes: true }); } catch { nss = []; }
+        for (const x of nss) { if (!x.isDirectory()) continue; const sp = path.join(q, x.name, 'run', sess + '.sock'); let st = null; try { st = fs.lstatSync(sp); } catch { st = null; } if (st && st.isSocket()) { seen.sockets.push(path.relative(W, sp)); cands.push({ ns: x.name, root: d }); } }
+      }
+    };
+    walk(W, 6);
+    const me = idOf(process.pid);
+    for (const c of cands) {
+      let r = null; try { r = await RT.exec(c.ns, ['session', 'info', '--json'], { session: sess, extraEnv: c.root ? { AGENT_BROWSER_SOCKET_DIR: c.root } : null, timeout: 15000 }); } catch { r = null; }
+      const d = r && r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null;
+      seen.asked.push({ ns: c.ns, root: c.root, active: !!(d && d.active), socketDir: d && d.socketDir ? String(d.socketDir) : null });
+      if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !tiedUnder(String(d.socketDir || ''), W, { lstat: fs.lstatSync })) continue;
+      const id = idOf(d.pid);
+      if (id && me && Number(id.starttime) >= Number(me.starttime)) return id;
+    }
+    return null;
   };
   const close = async () => { holdNow(true);   // B-1279 (主开发 r8502): the product's own stop for each browser the world's keeper names, then its shutdown
     // B-1279 (主开发 r8537 F3): each with the suite's own bound (30 s), said when it runs out or fails; the identity end follows
@@ -197,7 +221,7 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     dialogs.shutdown(); kk.shutdown();   // B-1279: the world held while it lives, before its keeper shuts down
  await boundedStop(new Promise((r) => srv.close(() => r())), `the world's own server's close`, { ms: 10000 }); };
   const cliB = (args, o = {}) => cli(args, { ...o, token: TOKEN_B });
-  return { kk, prof, cli, cliB, opens, jsonList, leaseDaemonId, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
+  return { kk, prof, cli, cliB, opens, jsonList, leaseDaemonId, leaseSeen: () => leaseSeen, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
 }
 const HEAD = 'A page dialog is open and the page will not move until it is answered — ';
 async function typeDraft(w, text) {
@@ -253,6 +277,8 @@ try {
     const pids = id6 && endId(id6, 'SIGKILL').ok ? [id6.pid] : []; // by identity (主开发 r5980): only while it is still that process
     await until(() => { const now = id6 && idOf(id6.pid); return !now || String(now.starttime) !== String(id6.starttime); }, 3000);
     r = await w.cli(['dialog', 'accept']);
+    // B-1279 (主开发 r8705): a scene that did not form is said by name, never judged: no daemon of the lease was named, so none was killed
+    if (!id6) ok(false, `⑥ NOT FORMED: the driver named no daemon of this lease under the world's own folder, so none was killed mid-hold and the watch's answer is not judged here — what the leg saw: ${JSON.stringify(w.leaseSeen())}`, r); else
     ok(pids.length >= 1 && r.code === 0 && verdictOf(/accepted/.test(r.out)), `⑥ the lease's daemon (${pids.join(',')}) killed mid-hold — a new daemon could neither see nor answer it (measured), the watch answers it: \`dialog accept\``, { r, lease: id6 || 'NOT SHOWN: the driver named no daemon of this lease under the world\'s runtime folder' });
     const st6 = await w.cli(['dialog', 'status']);
     const next = await w.cli(['get', 'title']);
