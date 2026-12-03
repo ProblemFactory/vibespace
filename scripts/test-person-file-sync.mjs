@@ -363,8 +363,9 @@ const SFW_LIVE = MC.write(SFW_REL, withOps(SFW), 'sfw-live');   // the worker wi
     ok(before(live.log, 'fsyncSync a.txt', 'rename dest-tree.vs-partial') && before(live.log, 'fsyncSync b.txt', 'rename dest-tree.vs-partial'), `${op}: EVERY file of its partial is synced at the end of the copy, BEFORE the rename (on the pool's thread)`, live.log.join(' → '));
     for (const kind of ['fsyncSync', 'closeSync']) {
       const f = await sfwRun(SFW_LIVE, op, (k, p) => k === kind && /b\.txt$/.test(String(p)), { exdev });
-      // 主开发 r7975 (1): a COPY to a new name stops in the one coded sentence, naming the file it failed at; the move keeps its own words
-      const said = op === 'copy' ? /^nothing landed in .+: b\.txt: the disk could not read or write it$/ : /dest-tree could not be put on disk \(EIO\) — not saved/;
+      // 主开发 r7975 (1): a COPY to a new name stops in the one coded sentence, naming the file it failed at by its place in the tree
+      // («inner/b.txt», df8ebdbed); the move keeps its own words
+      const said = op === 'copy' ? /^nothing landed in .+: inner\/b\.txt: the disk could not read or write it$/ : /dest-tree could not be put on disk \(EIO\) — not saved/;
       ok(!!f.err && said.test(f.err.message) && !f.files && tmpLeft(f.dir, /vs-partial/).length === 0 && f.srcLeft && !f.log.some((x) => x === 'rename dest-tree.vs-partial'),
         `${op}: a PLACED failure at the ${kind === 'fsyncSync' ? 'sync' : 'close'} is a failed ${op}, said by name (the toast's words): nothing renamed, no partial left, the SOURCE kept`, `${f.err ? f.err.message : 'NO ERROR'} · ${fs.readdirSync(f.dir).join(', ')}`);
     }
