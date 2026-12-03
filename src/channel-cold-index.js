@@ -91,6 +91,15 @@ function shadow(ix, print) {
   return moved;
 }
 
+/** B-f37d C4a (lane hub-loop-stalls, 主开发 r8567 / r8585): the first place in T whose time is at or below `at` — a BINARY search
+ *  (T is by lastAt descending): log n entries visited, never a walk from the top (a NaN time is no place: 0, as the walk answered) */
+function seek(ix, at) {
+  const { A, T } = ix;
+  let lo = 0, hi = ix.n;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (A[T[mid]] > at) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
 /** THE PAGE's CANDIDATES after a cursor ({lastAt, key} | null): live ords by T — every ord at the cursor's own time (its key decides,
  *  once the lines are read: memory holds no key), then the next `n` ords older than it, widened to every ord at the time of the
  *  last one (a tie at the page's edge is settled by the key too). The caller reads them in ONE batch and orders them by pageOrder. */
@@ -99,7 +108,7 @@ function pageCandidates(ix, before, n) {
   let i = 0;
   if (before) {
     const at = Number(before.lastAt);
-    while (i < ix.n && A[T[i]] > at) i++;
+    i = seek(ix, at);   // C4a: the cursor's place by a binary search (the walk from the top visited every newer entry)
     for (; i < ix.n && A[T[i]] === at; i++) if (live(ix, T[i])) out.push(T[i]);
   }
   let taken = 0, edge = null;
@@ -146,4 +155,4 @@ function segmentOf(parsed, printOf) {
 
 const empty = (alloc) => fromSegments([], alloc);
 
-module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, pageCandidates, floorCount, merge, lookupWithTail, dropTail };
+module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail };

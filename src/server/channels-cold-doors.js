@@ -117,6 +117,14 @@ function create(ctx) {
   }
   const bounded = (p, ms, onLate) => { let t = null; const late = new Promise((z) => { t = setTimeout(() => z(onLate), ms); if (t.unref) t.unref(); }); return Promise.race([p, late]).finally(() => clearTimeout(t)); };
   const stateOf = (rec) => { const a = acc.get(rec.id); return a && a.owner === ownerOf(rec) && a.linkedAt === (Number(rec.linkedAt) || 0) ? a.state : null; };
+  /** C4a (主开发 r8567): the account's archive state FROM MEMORY — 'none' (no archive behind its doors), 'unread' (one stands, its read not
+   *  asked yet), 'pending', 'ready' (its shadow pass ended), 'failed' (with its code) — the lists and the counts read it, never await it */
+  function coldState(rec) {
+    if (!has(rec)) return { state: 'none' };
+    const st = stateOf(rec), a = acc.get(rec.id);
+    if (!st) return { state: 'unread' };
+    return st === 'failed' ? { state: 'failed', code: a.code } : st === 'ready' ? { state: 'ready', verdict: a.verdict ? { ...a.verdict } : null } : { state: st };
+  }
 
   // ── THE PROMOTE ──
   /** INSIDE an index update: the release's birth with the cold line's facts — nothing when the key is already hot → was it born */
@@ -361,7 +369,7 @@ function create(ctx) {
 
   const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })),
     held: [...held].map(([id, m]) => ({ id, n: m.size, roads: [...new Set([...m.values()].map((h) => h.road))] })) });
-  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
+  return { coldDoors: { has, ownerOf, coldReady, coldState, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

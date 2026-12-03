@@ -185,5 +185,25 @@ try {
     const pureSet = (/const PURE = new Set\(\[([\s\S]*?)\]\);/.exec(fs.readFileSync(path.join(REPO, 'scripts/test-architecture.mjs'), 'utf8')) || [])[1] || '';   // the set whole, to its closing «]);»
     ok(pureSet.includes("'src/channel-cold-index.js'"), 'the PURE tier holds it (test-architecture judges that it imports nothing)');
   }
+  console.log('C4a (主开发 r8567): THE CURSOR\'s PLACE by a binary search — a deep page visits at most log n + the page + the ties of T');
+  {
+    const N = 20000;
+    const prints = Array.from({ length: N }, (_, i) => i + 1), lastAts = Array.from({ length: N }, (_, i) => timeOf(i)), ends = Array.from({ length: N + 1 }, (_, i) => 100 + i * 50);
+    const ix = X.fromSegments([{ seg: 0, rows: N, prints, lastAts, ends }]);
+    const visitsOf = (m, before, n) => {
+      const seen = new Set();
+      const T = new Proxy(ix.T, { get(t, k) { if (typeof k === 'string' && /^\d+$/.test(k)) seen.add(k); const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
+      const out = m.pageCandidates({ ...ix, T }, before, n);
+      return { seen: seen.size, out };
+    };
+    const deep = { lastAt: timeOf(N - 600), key: 'zz' };
+    const g = visitsOf(X, deep, 60), bound = Math.ceil(Math.log2(N)) + 1 + 4 + 60 + 4;   // the search, the cursor's ties and the first after them, the page, the edge's ties and the stop
+    const linear = (before, n) => { let i = 0; const out = []; const at = Number(before.lastAt); while (i < ix.n && ix.A[ix.T[i]] > at) i++; for (; i < ix.n && ix.A[ix.T[i]] === at; i++) out.push(ix.T[i]); let taken = 0, edge = null; for (; i < ix.n; i++) { const o = ix.T[i]; if (taken >= n && ix.A[o] !== edge) break; out.push(o); taken++; edge = ix.A[o]; } return out; };
+    ok(g.seen <= bound && JSON.stringify(Array.from(g.out)) === JSON.stringify(linear(deep, 60)), `a page 600 rows from the end of ${N}: ${g.seen} entries of T visited (bound ${bound}), the same candidates as the walk`);
+    const WALKED = anchored(SRC, '    i = seek(ix, at);', '    while (i < ix.n && A[T[i]] > at) i++;', 'the binary search');
+    const r = visitsOf(copy(WALKED, 'walked'), deep, 60);
+    ok(r.seen > N - 1000, `RED (the walk from the top, in a copy): ${r.seen} entries of T visited for the same page`);
+    ok(X.seek(ix, Number.NaN) === 0 && X.seek(ix, timeOf(0) + 1) === 0 && X.seek(ix, timeOf(N - 1) - 1) === N, 'seek: no place for NaN (0, as the walk), 0 above the newest, n below the oldest');
+  }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' · ') : e}`); }
 report();

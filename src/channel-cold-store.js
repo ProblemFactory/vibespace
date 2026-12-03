@@ -43,6 +43,7 @@ const BOOT_MS = 30000;               // r8359 (2): a reader thread's own start �
 const KEYED = new Set(['manifest', 'rows', 'forget']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
 const READS_MAX = 4;                 // B-f37d C3 (主开发 r8393 (h)): an account's keyed cold reads in flight at once — the rest wait in memory
 const SLICE = 5000;                  // C3 (r8393 must 1): hot prints set again a slice — then a turn (m4: a slice under 7 ms on the quiet machine)
+const PARSE_SLICE = 400;             // C4a (主开发 r8567): a list page's lines parsed a turn (2 x PAGE_MAX) — a longer tie run in slices, a turn between
 const OWED_MERGE_MAX = 4;            // r8142 (4): landed segments waiting for their merge (each up to 2 048 rows on the heap, in the tail) — past it a landing waits by name
 // the widest segment the format can build (an upper bound): a manifest naming a larger one has another shape — nothing is allocated for it
 const SEG_BYTES_MAX = F.HEAD_BYTES + 8 + F.MAX_ROWS * (24 + F.MAX_ENTRY + 1 + F.MAX_LINE + 1);
@@ -143,7 +144,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (!A) {
       A = { acct, folder: folderOf(acct), gen: null, tail: [], hot: new Set(), sinceMerge: null, verdict: null, listingOwed: false, manifest: null, want: null, onDisk: false,
         owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0, pending: 0,
-        reading: 0, waiters: [], promoting: new Set(), bornOverCold: 0 };
+        reading: 0, waiters: [], promoting: new Set(), bornOverCold: 0, kept: null };   // kept: C4a's counts of the live generation (rows, dead, shadowed, live)
       accts.set(acct, A);
     }
     return A;
@@ -209,7 +210,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
           A.verdict = { kind: 'lost', why: `its manifest was missing while the record had used ${checkNext} segment numbers: a new one starts at ${checkNext}` };
           sayOnce(`lost:${acct}`, `[channels] a cold archive's manifest was missing (the record had used ${checkNext} segment numbers): a new one starts there — no old segment is read or written over`);
         }
-        A.gen = X.empty(X.sharedAlloc); A.readyDone = true;
+        A.gen = X.empty(X.sharedAlloc); A.kept = X.counts(A.gen); A.readyDone = true;
         return answerOf(A);
       }
       const why = heldWhy(r, acct);
@@ -239,11 +240,12 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         A.read = Number(b.read) || 0;   // the bytes the build read (r8142 (6): a segment not at its listed size is never read)
         await markTorn(A, b.torn);
         if (A.gone) throw goneErr();
-        A.gen = b.gen;
+        A.gen = b.gen; A.kept = null;   // C4a: counted once its shadows are set again (below)
       } finally { A.building = 0; }   // the build's reservation released only once its generation counts (the round's should: no window counted nowhere)
       // the first generation: every hot print the store holds, shadowed — IN SLICES (C3, r8393 must 1: a retried ready with a full set)
       let k = 0;
       for (const pr of [...A.hot]) { X.shadow(A.gen, pr); if (++k % SLICE === 0) { await turn(); if (A.gone) throw goneErr(); } }
+      A.kept = X.counts(A.gen);   // C4a (主开发 r8567): THE COUNTS KEPT — one walk a generation; a shadow moves them in the turn of its cause
       A.readyDone = true;
       return answerOf(A);
     })();
@@ -261,6 +263,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     A.hot.add(pr);
     if (A.sinceMerge) A.sinceMerge.add(pr);
     const n = A.gen ? X.shadow(A.gen, pr) : 0;
+    if (n > 0 && A.kept) { A.kept.live -= n; A.kept.shadowed += n; }   // C4a: the kept counts moved by the shadow's own answer
     // C3 (r8393 must 1): a birth over a LIVE cold copy by any road but a promote (a missed door, an older release's line) — counted, said once
     if (n > 0 && !pass && !A.promoting.has(pr)) { A.bornOverCold++; sayOnce(`born-over:${acct}`, '[channels] a conversation was born over a copy in its account\'s cold archive by a road that did not read it (counted as bornOverCold)'); }
     return n;
@@ -380,6 +383,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (A.sinceMerge) for (const pr of A.sinceMerge) X.shadow(gen, pr);
     A.sinceMerge = null;
     A.tail = X.dropTail(A.tail, seg);
+    A.kept = X.counts(gen);   // C4a: the new generation counted once, its shadows set again (still this one turn)
   }
   /** a merge running now has ended (its suite waits for it) → true once none runs; a merge that failed is tried again at the next
    *  landing, never here (a reader that keeps dying is never started in a loop) */
@@ -452,8 +456,39 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     r.lines.forEach((text, k) => { const l = lineOf(text); if (l && F.printOf(acct, l.id) === gen.H[ords[k]]) rows.push({ key: `${acct}/${l.id}`, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); });
     return { rows };
   }
-  /** the counts F10 keeps — the arrays only (never the tail) */
-  function counts(acct) { const A = accts.get(acct); return A && A.gen && !A.gone ? X.counts(A.gen) : null; }
+  /** the counts F10 keeps — the arrays only (never the tail); C4a (主开发 r8567): KEPT, never a walk (counted once a generation, moved
+   *  by each shadow's own answer) — a list's every turn and every broadcast ask them */
+  function counts(acct) { const A = accts.get(acct); return A && A.gen && A.kept && !A.gone ? { ...A.kept } : null; }
+  /** C4a (主开发 r8567): A PAGE's CANDIDATES FROM MEMORY — no await, no read: the live ords after a cursor ({lastAt, key} | null) with
+   *  their times, and the generation they belong to (an ord means something only there) → {gen, ords: [{ord, lastAt}]}, or null while
+   *  this account's archive is not read (no state, no arrays, a verdict that holds them, the ready not done) */
+  function candidates(acct, before = null, n = 50) {
+    const A = accts.get(acct);
+    if (!A || A.gone || !A.gen || !A.readyDone || !A.kept) return null;
+    const gen = A.gen;
+    return { gen, ords: X.pageCandidates(gen, before, n).map((o) => ({ ord: o, lastAt: gen.A[o] })) };
+  }
+  /** C4a: a page's LINES BY ORD, from the generation the candidates named — the keyed road (it starts at once, a person's read is never
+   *  behind a walk) through the account's slot of READS_MAX; each line PROVED by its print and answered on its own: a line that cannot
+   *  be read, or that does not prove, is left out and COUNTED (unread), never the whole page; parsed PARSE_SLICE a turn → {rows, unread} */
+  async function linesAt(acct, gen, ords) {
+    const A = accts.get(acct);
+    if (!A || A.gone) throw goneErr();
+    if (!ords.length) return { rows: [], unread: 0 };
+    await slot(A);
+    let r;
+    try { r = await call('rows', { dir: A.folder, reads: ords.map((o) => X.lineAt(gen, o)), each: true }); } finally { unslot(A); }
+    if (A.gone || r.forgotten) throw goneErr();
+    const rows = [];
+    let unread = 0;
+    for (let k = 0; k < ords.length; k++) {
+      const l = r.lines[k] == null ? null : lineOf(r.lines[k]);
+      if (l && typeof l.id === 'string' && F.printOf(acct, l.id) === gen.H[ords[k]]) rows.push({ key: `${acct}/${l.id}`, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); else unread++;
+      if ((k + 1) % PARSE_SLICE === 0 && k + 1 < ords.length) { await turn(); if (A.gone) throw goneErr(); }
+    }
+    if (unread) sayOnce(`unread-lines:${acct}`, '[channels] lines of a cold archive could not be read for a list page: each left out and counted (the next start judges their segments)');
+    return { rows, unread };
+  }
   async function newest(acct) { const A = await readyOf(acct); if (!A.gen) return null; const r = await call('newest', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A) }); if (A.gone || r.forgotten) throw goneErr(); return r.at; }
   async function scan(acct, query) {
     const A = await readyOf(acct);
@@ -511,7 +546,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
 
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, forgetAccount, verdictOf, cacheCensus, stats, genOf,
-    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold };   // + C3's (the promote doors)
+    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
+    candidates, linesAt };   // + C4a's (the lists)
   return api;
 }
 

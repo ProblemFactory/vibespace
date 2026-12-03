@@ -106,6 +106,11 @@ const OPS = {
   /** keyed: each range's line, as text (the store proves each id against its print) */
   async rows(m) {
     const out = [];
+    if (m.each) {   // C4a (主开发 r8567): a list page's lines, each its own answer — a range that cannot be read is null with its code
+      const codes = [];
+      for (const x of m.reads) { try { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); codes.push(null); } catch (e) { out.push(null); codes.push((e && e.code) || 'error'); } }
+      return { lines: out, codes };
+    }
     for (const x of m.reads) { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); }
     return { lines: out };
   },

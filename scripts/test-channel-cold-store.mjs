@@ -125,8 +125,8 @@ try {
     // keyed first, the one-writer law for H, A, O, K, T
     const NO_D = anchored(STORE_SRC, '    if (A.sinceMerge) for (const pr of A.sinceMerge) X.shadow(gen, pr);\n', '', 'law (d)');
     const WRITES_F = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', '    m.gen.F.fill(0);\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', 'the reader writing F');
-    const TAILC = anchored(anchored(STORE_SRC, '  function counts(acct) { const A = accts.get(acct); return A && A.gen && !A.gone ? X.counts(A.gen) : null; }',
-      '  function counts(acct) { const A = accts.get(acct); if (!(A && A.gen && !A.gone)) return null; const c = X.counts(A.gen); return { ...c, rows: c.rows + A.tail.length, live: c.live + A.tail.length }; }', 'counts read the tail'),
+    const TAILC = anchored(anchored(STORE_SRC, '  function counts(acct) { const A = accts.get(acct); return A && A.gen && A.kept && !A.gone ? { ...A.kept } : null; }',
+      '  function counts(acct) { const A = accts.get(acct); if (!(A && A.gen && A.kept && !A.gone)) return null; return { ...A.kept, rows: A.kept.rows + A.tail.length, live: A.kept.live + A.tail.length }; }', 'counts read the tail'),
       '    return { rows };\n  }\n  /** the counts F10 keeps', '    for (const t of A.tail) rows.push({ key: `${acct}/${t.line.id}`, ...F.coldRow(t.line, { linkedAt: A.linkedAt }) });\n    return { rows };\n  }\n  /** the counts F10 keeps', 'pages read the tail');
     const NOKEY = anchored(WORKER_SRC, "const KEYED = new Set(['manifest', 'rows']);", "const KEYED = new Set(['manifest']);", 'keyed first');
     const WRITES_HAOKT = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', "    for (const k of ['H', 'A', 'O', 'K', 'T']) m.gen[k][0] = m.gen[k][0] + 1;\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n", 'the reader writing H, A, O, K, T');
@@ -628,6 +628,73 @@ try {
     const hb = Buffer.from(JSON.stringify({ ...h, maxAt: T0 + 999999000 })); const lie = Buffer.from(b1); lie.fill(0x20, 0, 511); hb.copy(lie, 0); fs.writeFileSync(segAt('n', 1), lie);
     const at = await sn.newest(ACCT);
     ok(at === T0, `the newest is the rows' own (${at === T0 ? 'c0' : at}), never a head's claim (${T0 + 999999000}: that segment's head lies, its parse refuses it)`);
+  }
+  console.log('C4a (主开发 r8567 / r8585): THE STORE\'s FOLLOW — the counts KEPT, the candidates from memory, the lines by ord one by one');
+  {
+    // (1) THE COUNTS KEPT: equal to the oracle's walk after landings, shadows (one twice) and two merges — and a count reads no flag byte
+    const keptLeg = async (leg, mod = CS) => {
+      const s = storeAt(leg, {}, mod).start();
+      await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 30)); await s.settled(ACCT);
+      s.shadow(ACCT, 'c3'); s.shadow(ACCT, 'c3'); s.shadow(ACCT, 'c7');
+      await s.land(ACCT, [th(7, { title: 'Made-up thread 7, again' }), ...range(30, 40)]); await s.settled(ACCT);
+      s.shadow(ACCT, 'c31');
+      const real = X.counts; let walks = 0, kept = null;
+      X.counts = (ix) => { walks++; return real(ix); };
+      try { for (let k = 0; k < 1000; k++) kept = s.counts(ACCT); } finally { X.counts = real; }
+      return { kept, oracle: X.counts(s.genOf(ACCT)), walks };
+    };
+    const WALK = anchored(STORE_SRC, '  function counts(acct) { const A = accts.get(acct); return A && A.gen && A.kept && !A.gone ? { ...A.kept } : null; }',
+      '  function counts(acct) { const A = accts.get(acct); return A && A.gen && !A.gone ? X.counts(A.gen) : null; }', 'counts by a walk');
+    const [kg, kr] = await Promise.all([keptLeg('c4a-kept'), keptLeg('c4a-kept-red', storeCopy(WALK, 'counts-walk'))]);
+    ok(JSON.stringify(kg.kept) === JSON.stringify(kg.oracle) && kg.kept.live === 37 && kg.kept.dead === 1 && kg.kept.shadowed === 3 && kg.walks === 0,
+      `the counts KEPT equal the walk's (${JSON.stringify(kg.kept)}) — 1000 counts asked, ${kg.walks} walks of the flags`);
+    ok(kr.walks === 1000 && JSON.stringify(kr.kept) === JSON.stringify(kg.oracle), `RED (today's count, a walk each ask, in a copy): 1000 counts asked, ${kr.walks} walks of every flag byte`);
+
+    // (2) THE CANDIDATES FROM MEMORY: no await, no read — null while the account is not read; after a cursor, by time
+    const s = storeAt('c4a-cand').start();
+    const before = s.candidates(ACCT, null, 5);
+    await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 12)); await s.settled(ACCT);
+    s.shadow(ACCT, 'c1');
+    const calls0 = s.stats().calls, c = s.candidates(ACCT, null, 4), c2 = s.candidates(ACCT, { lastAt: T0 - 4000, key: `${ACCT}/c4` }, 3);
+    const ids = (cc) => cc.ords.map((o) => o.lastAt);
+    ok(before === null && c && s.stats().calls === calls0 && JSON.stringify(ids(c)) === JSON.stringify([T0, T0 - 2000, T0 - 3000, T0 - 4000]) && JSON.stringify(ids(c2)) === JSON.stringify([T0 - 4000, T0 - 5000, T0 - 6000, T0 - 7000]),
+      `candidates from memory: null before the account is read; the newest four live (c1 hot, left out) ${JSON.stringify(ids(c).map((x) => (T0 - x) / 1000))}; after c4's time: the ties at the cursor's own time, then three older ${JSON.stringify(ids(c2).map((x) => (T0 - x) / 1000))} — no reader call`);
+
+    // (3) THE LINES BY ORD, one by one: a segment whose file is gone costs its own lines only, counted — never the page
+    await s.land(ACCT, range(12, 16)); await s.settled(ACCT);
+    const all = s.candidates(ACCT, null, 20);
+    fs.rmSync(segAt('c4a-cand', 1));   // the second segment's file gone after its build (damage made by hand)
+    const r = await s.linesAt(ACCT, all.gen, all.ords.map((o) => o.ord));
+    ok(r.rows.length === 11 && r.unread === 4 && r.rows.every((x) => x.key === `${ACCT}/${x.vendorId}` && /^Made-up thread/.test(x.title)) && said.some((l) => /each left out and counted/.test(l)),
+      `the page's lines by ord: ${r.rows.length} answered, ${r.unread} of the missing segment left out and counted (said once) — the page stands`);
+    const NOEACH = anchored(WORKER_SRC, '    if (m.each) {', '    if (false) {', 'the lines one by one');
+    const se = storeAt('c4a-cand-red', { workerPath: workerCopy(NOEACH, 'no-each') }).start();
+    await se.ready(ACCT, KNOWN); await se.land(ACCT, range(0, 12)); await se.land(ACCT, range(12, 16)); await se.settled(ACCT);
+    const alle = se.candidates(ACCT, null, 20);
+    fs.rmSync(segAt('c4a-cand-red', 1));
+    const re = await codeOf(se.linesAt(ACCT, alle.gen, alle.ords.map((o) => o.ord)));
+    ok(re === 'archive-unreadable', `RED (the reader answering the page whole, in a copy): one missing file refuses the whole page «${re}»`);
+  }
+
+  console.log('C4a (主开发 r8567 / r8393 D3): THE UNITS\' ORDER — no product code starts the cold store, lands a segment or writes a record\'s archive');
+  {
+    // C2 (lane lg-providers) edits these lists by hand when its switch lands: until then no thread is born cold in production
+    const files = [];
+    const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = `${d}/${e.name}`; if (e.isDirectory()) walk(rel); else if (/\.(c|m)?js$/.test(e.name)) files.push(rel); } };
+    walk('src'); files.push('server.js');
+    const RULES = [
+      ['starts the cold store', [/\bcold\.start\(/, /createColdStore\([^)]*\)\s*\.start\(/, /\bcoldStore\.start\(/], []],
+      ['lands a segment', [/\bcold\.land\(/, /\bcoldStore\.land\(/], []],
+      ['writes a record\'s archive', [/\.archive\s*=\s*\{\s*next\b/, /\barchive\s*:\s*\{\s*next\b/, /\.archive\.(next|rows)\s*([+\-]?=[^=]|\+\+|--)/], []],
+    ];
+    const strip = (src) => src.split('\n').map((l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? '' : l.replace(/\s\/\/ .*$/, ''))).join('\n');
+    const sites = (texts) => RULES.map(([what, res, allowed]) => [what, Object.entries(texts).filter(([, t]) => res.some((re) => re.test(strip(t)))).map(([f]) => f).filter((f) => !allowed.includes(f))]);
+    const texts = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
+    const found = sites(texts);
+    ok(files.length > 300 && found.every(([, f]) => f.length === 0), `over ${files.length} files of src/ and server.js: ${found.map(([w, f]) => `${w}: ${f.length ? f.join(' ') : 'none'}`).join(' · ')}`);
+    const planted = { ...texts, 'src/server/channels-engine.js': texts['src/server/channels-engine.js'] + '\nstore.cold.start();\n', 'server.js': texts['server.js'] + '\nrec.archive = { next: 1, rows: 0 };\n' };
+    const pf = sites(planted);
+    ok(pf[0][1].join() === 'src/server/channels-engine.js' && pf[2][1].join() === 'server.js', `RED (a start and an archive write planted, in the text): named by file — ${pf.filter(([, f]) => f.length).map(([w, f]) => `${w}: ${f.join(' ')}`).join(' · ')}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
