@@ -9,9 +9,10 @@
 //   ⑤ runScript: --only=<slice> --sha=<head>, a private HOME / XDG_RUNTIME_DIR / bus (TMPDIR=/tmp: the scratch law),
 //     the run id in every child's env, the LOAD RULE printed; the snapshot = a git worktree at the head on the box
 //     (the build's censuses read git ls-files), the missing commits as one bundle
-//   ⑥ teardownScript for real on this machine: a process carrying the run id, one whose cwd is under the snap and one
-//     naming the snap in its argv are killed and named; an unrelated sleeper survives (CONTROL: a copy keyed on another
-//     id kills nothing of the run)
+//   ⑥ teardownScript for real on this machine: the run's SESSION (its recorded leader and that leader's child), one whose
+//     cwd is under the snap and one naming the snap in its argv are killed and named; an unrelated sleeper survives
+//     (CONTROLS: a copy keyed on another snap kills nothing of the run; a run record whose start is later than every
+//     fixture's judges nothing — B-1279: no process's environment is opened)
 //   ⑦ THE DESKTOP BATCH (lane ci-aidev-desktop-batch, q-038 step ①): --batch refusals; the batch LOAD RULE (8 at
 //     ≥ 40 GB); the batch = THIS tree's ci.mjs HOSTS self-hosted set (desktop + binary) — and cut by an affected range
 //     inside it; a tree with no host rule is refused, never guessed; its run script hands ci.mjs a private env per
@@ -89,6 +90,7 @@ try {
   ok(gateOf(/--only=test-a,test-b --sha=f{40} --markers="\$S\/markers"/.test(rs)) && verdictOf(/--lock="\$CI\/heavy.lock"/.test(rs)), '⑤ the box runs the tree\'s ci.mjs on the slice, for the head, its own markers + lock');
   ok(gateOf(/HOME="\$S\/home"/.test(rs)) && gateOf(/XDG_RUNTIME_DIR="\$S\/run"/.test(rs)) && gateOf(/TMPDIR=\/tmp /.test(rs)) && gateOf(/chmod 700 "\$S\/run"/.test(rs)) && gateOf(/dbus-run-session --/.test(rs)) && verdictOf(/env -i /.test(rs)), '⑤ a private HOME, runtime dir (0700) and session bus under a clean env; TMPDIR=/tmp (scratch roots are /tmp/vs-*)');
   ok(gateOf(/VIBESPACE_CI_REMOTE_RUN="\$ID"/.test(rs)) && gateOf(/VIBESPACE_SKIP_AGENT_HOOKS=1/.test(rs)) && verdictOf(/VIBESPACE_CI_DIR_SWEEP=off/.test(rs)), '⑤ the run id in every child\'s env; agent hooks + the dir sweep off');
+  ok(gateOf(rs.includes('RUNPID=$!; T0=$(date +%s)\necho "$RUNPID $(sed ')) && verdictOf(rs.includes(' > "$S/run.pid"')), '⑤ the run records its session leader and that leader\'s start (run.pid) right after it starts — the teardown\'s record (B-1279)');
   ok(gateOf(/ge 40 \]; then echo 4; elif \[ \$avail -ge 25 \]; then echo 2; else echo 1/.test(rs)) && gateOf(/LOAD RULE/.test(rs)) && verdictOf(/VIBESPACE_CI_LANES=3 \(--lanes\)|lanes=3/.test(R.runScript({ snap: '/s', id: 'i', names: ['t'], head: 'h', lanes: '3' }))), '⑤ the LOAD RULE read on the box and printed; --lanes overrides');
   const src = fs.readFileSync(path.join(REPO, 'scripts/ci-remote.mjs'), 'utf-8');
   ok(gateOf(/'bundle', 'create', '-q', bf, 'HEAD', \.\.\.\(not\.length \? \['--not', \.\.\.not\]/.test(src)) && gateOf(/worktree add -q --detach \$\{sh\(snap \+ '\/tree'\)\} \$\{head\}/.test(src)) && !/'--exclude=\/data/.test(src), '⑤ the box checks out a WORKTREE at the head (the commits it lacks as a bundle) — no node_modules / data/ ever shipped');
@@ -103,8 +105,10 @@ try {
   const fixedWords = [['RID', 'T'], ['RID', 'OTHER']].map((w) => `'${w.join('-')}'`);
   ok(mintRunId('x') !== mintRunId('x') && RUN_ID !== OTHER_ID && gateOf(new RegExp(`^ci-remote-run-${process.pid}-[0-9a-f]{12}$`).test(RUN_ID)) && !fixedWords.some((w) => SELF.includes(w)),
     `⑥ every id handed to the REAL teardown is minted for this process (its pid + random bytes; two calls differ: ${RUN_ID}) — no fixed run id stands in the suite, so two runs at once never end each other's processes`);
+  // B-1279 (主开发 r8061): the run's own processes are its SESSION — a detached leader (its own session) and its child — named by
+  // the record runScript writes (<snap>/run.pid: the leader's pid and start), never by a mark in their environment
   const kids = [
-    spawn('sleep', ['300'], { env: { ...process.env, VIBESPACE_CI_REMOTE_RUN: RUN_ID }, detached: true, stdio: 'ignore' }),
+    spawn('bash', ['-c', 'sleep 300 & wait'], { env: { PATH: process.env.PATH }, detached: true, stdio: 'ignore' }),
     spawn('sleep', ['301'], { cwd: path.join(snap, 'tree'), env: { PATH: process.env.PATH }, detached: true, stdio: 'ignore' }),
     spawn('bash', ['-c', 'sleep 302; : ' + snap + '/tree'], { env: { PATH: process.env.PATH }, detached: true, stdio: 'ignore' }),
   ];
@@ -116,12 +120,22 @@ try {
   const childrenOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf-8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { return []; } };
   { const end = Date.now() + 5000; while (!childrenOf(kids[2].pid).length && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); }   // the condition, not a clock
   const sub = childrenOf(kids[2].pid);
+  { const end = Date.now() + 5000; while (!childrenOf(kids[0].pid).length && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); }
+  const member = childrenOf(kids[0].pid);   // the session leader's own child: of the run by its session alone
+  const startOf = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf-8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };
+  const st0 = startOf(kids[0].pid);
+  // CONTROL (born since the run): a record whose start is LATER than every fixture's — nothing is judged, nothing ended
+  fs.writeFileSync(path.join(snap, 'run.pid'), `${kids[0].pid} ${Number(st0) + 100000}\n`);
+  const late = spawnSync('bash', ['-s'], { input: R.teardownScript(snap, RUN_ID, { graceS: 0.3 }), encoding: 'utf-8' });
+  ok(gateOf(st0 !== null && member.length === 1) && gateOf([...kids, ...member.map((pid) => ({ pid }))].every((k) => alive(k.pid))) && verdictOf(/no process of the run left/.test(late.stdout)),
+    'CONTROL ⑥ a run record whose start is later than every process: the teardown judges none of them (born since the run, or never)', late.stdout.trim().slice(0, 300));
+  fs.writeFileSync(path.join(snap, 'run.pid'), `${kids[0].pid} ${st0}\n`);   // the record as runScript writes it
   const ctl = spawnSync('bash', ['-s'], { input: R.teardownScript(path.join(D, 'other'), OTHER_ID), encoding: 'utf-8' });
   ok(gateOf(kids.every((k) => alive(k.pid))) && verdictOf(/no process of the run left/.test(ctl.stdout)), 'CONTROL ⑥ a teardown for another run id + snap kills none of these');
   const td = spawnSync('bash', ['-s'], { input: R.teardownScript(snap, RUN_ID, { graceS: 0.3 }), encoding: 'utf-8' });
   await new Promise((r) => setTimeout(r, 300));
-  ok(verdictOf(kids.every((k) => !alive(k.pid))), '⑥ the run\'s processes are gone (by env, by cwd, by argv)', td.stdout.trim().slice(0, 300));
-  ok(gateOf(['env', 'cwd', 'argv'].every((w) => td.stdout.includes(`(by ${w})`))) && verdictOf(/3 process\(es\) TERMed/.test(td.stdout)), '⑥ each one named with what tied it to the run');
+  ok(verdictOf([...kids, ...member.map((pid) => ({ pid }))].every((k) => !alive(k.pid))), '⑥ the run\'s processes are gone (by its session, by cwd, by argv) — the session leader\'s child too', td.stdout.trim().slice(0, 300));
+  ok(gateOf(['session', 'cwd', 'argv'].every((w) => td.stdout.includes(`(by ${w})`))) && verdictOf(/4 process\(es\) TERMed/.test(td.stdout)), '⑥ each one named with what tied it to the run');
   ok(verdictOf(alive(by.pid)), '⑥ the bystander survives');
   // B-b403 cure (the readers, 02:39Z): a GROUP is signalled only while something of it is known alive — its leader not yet reaped
   // (the handle: a live or zombie leader holds the group id) or a member read alive (`sub`) — so an id that died and came back is

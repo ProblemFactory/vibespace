@@ -332,12 +332,13 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
     // B-1279 (主开发 r8052): THE CEILING — the table only falls, and a row that left cannot come back (scripts/lib/ends-by-identity.mjs)
     const CE = E.environCeiling(EDEBT), CEIL = E.ENVIRON_CEILING;
     ok(!CE.above.length && !CE.unheld.length && !CE.back.length && !CE.lost.length, `THE CEILING (B-1279): every row at or under its count when B-1279 began, no row the ceiling never held, no row that left come back, every ceiling file a row or left (${Object.keys(CEIL).length} in the ceiling, ${E.ENVIRON_LEFT.length} left, ${rows.length} rows)`, CE);
+    // the controls judge a table of their OWN, with an empty left list of their own: the first ceiling file (ci-remote) LEFT in (20)
     const C1 = Object.keys(CEIL)[0], atCeil = Object.fromEntries(Object.keys(CEIL).map((f) => [f, { n: CEIL[f], box: 'no' }]));
-    ok(E.environCeiling({ ...atCeil, [C1]: { n: CEIL[C1] + 1, box: 'no' } }).above.length === 1, 'CONTROL: a row raised above its ceiling — RED');
-    ok(E.environCeiling({ ...atCeil, 'scripts/test-planted-new-row.mjs': { n: 1, box: 'no' } }).unheld.length === 1, 'CONTROL: a row the ceiling never held — RED');
+    ok(E.environCeiling({ ...atCeil, [C1]: { n: CEIL[C1] + 1, box: 'no' } }, { left: [] }).above.length === 1, 'CONTROL: a row raised above its ceiling — RED');
+    ok(E.environCeiling({ ...atCeil, 'scripts/test-planted-new-row.mjs': { n: 1, box: 'no' } }, { left: [] }).unheld.length === 1, 'CONTROL: a row the ceiling never held — RED');
     ok(E.environCeiling(atCeil, { left: [C1] }).back.length === 1, 'CONTROL: a row that LEFT written back into the table — RED (it cannot come back)');
     const without = Object.fromEntries(Object.entries(atCeil).filter(([f]) => f !== C1));
-    ok(E.environCeiling(without).lost.length === 1 && E.environCeiling(without, { left: [C1] }).lost.length === 0, 'CONTROL: a row dropped from the table without going to ENVIRON_LEFT — RED; the same row in ENVIRON_LEFT — green');
+    ok(E.environCeiling(without, { left: [] }).lost.length === 1 && E.environCeiling(without, { left: [C1] }).lost.length === 0, 'CONTROL: a row dropped from the table without going to ENVIRON_LEFT — RED; the same row in ENVIRON_LEFT — green');
   }
   // 主开发 r6091 M1: THE LAW'S CLASS WHATEVER ITS SHAPE — one argument (SIGTERM by default), a pid read inline through nested calls, a tool
   // started to end processes; each in a ring suite is RED

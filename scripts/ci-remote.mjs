@@ -126,20 +126,35 @@ const SSH = (host) => ['-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30', '-
 
 // The remote half. TEARDOWN is its own script so a local interrupt can run it on a second connection.
 export function teardownScript(snap, id, { graceS = 3 } = {}) {
-  // three single passes over /proc (a fork per pid was 40 s on the loaded hub): the run id in an environ, a cwd under
-  // the snap, the snap in an argv element — the argv regex is written so its own argv does not match it ("x[/]")
+  // B-1279 (主开发 r8052 / r8061) — WHAT IT MAY END ON A TEST MACHINE, AND BY WHAT IDENTITY. The processes of THIS run only, found
+  // without opening any process's environment: (1) its SESSION — the run starts as `setsid bash run.sh`, and runScript records that
+  // leader's pid and start (/proc stat field 22) in $S/run.pid: a process whose session id is that pid; (2) a process whose working
+  // folder lies under the snapshot $S; (3) one naming $S/ in an argv element (the argv regex is written so its own argv does not
+  // match it: "x[/]"). Each only when owned by this user and started at or after the run's recorded start. Each is signalled by its
+  // pid AND that start, read again right before the signal: SIGTERM, a grace, then SIGKILL only to the processes TERMed that are
+  // still the same. No record (a run before this file, or one whose record never landed): the session pass is skipped and said;
+  // (2) and (3) are judged as before, each by its identity at the signal. Single passes over /proc (a fork per pid was 40 s on the
+  // loaded hub); the run id stays in every child's env for its other readers, never read here.
   return String.raw`S=${sh(snap)}; ID=${sh(id)}; SRE=$(printf '%s' "$S" | sed 's/[].[*^$\\]/\\&/g')
+RP=; RT=; [ -r "$S/run.pid" ] && read -r RP RT < "$S/run.pid"
+case "$RP:$RT" in *[!0-9:]*|:*|*:) RP=; RT=;; esac
+[ -n "$RP" ] || echo "[ci-remote] teardown: no record of the run's own start in $S/run.pid — its session is not judged"
+start_of() { sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
 scan() {
-  grep -lsxzF "VIBESPACE_CI_REMOTE_RUN=$ID" /proc/[0-9]*/environ | sed 's|^/proc/\([0-9]*\)/.*|\1 env|'
+  [ -n "$RP" ] && awk -v R="$RP" '{ s = $0; sub(/^.*\) /, "", s); split(s, f, " "); if (f[4] == R) { p = FILENAME; sub(/^\/proc\//, "", p); sub(/\/stat$/, "", p); print p " session" } }' /proc/[0-9]*/stat 2>/dev/null
   find /proc/[0-9]*/cwd -maxdepth 0 \( -lname "$S" -o -lname "$S/*" \) 2>/dev/null | sed 's|^/proc/\([0-9]*\)/.*|\1 cwd|'
   grep -lsz -e "$SRE[/]" /proc/[0-9]*/cmdline | sed 's|^/proc/\([0-9]*\)/.*|\1 argv|'
 }
-kill_run() { sig=$1; n=0; list=$(scan | awk '!seen[$1]++')
-  while read -r p how; do [ -n "$p" ] && [ "$p" != "$$" ] && [ -O "/proc/$p" ] || continue
-    [ "$sig" = TERM ] && echo "[ci-remote] teardown: $p $(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | cut -c1-100) (by $how)"
-    kill -$sig "$p" 2>/dev/null && n=$((n+1)); done <<< "$list"; echo $n; }
-t=$(kill_run TERM); c=$(echo "$t" | tail -n 1); echo "$t" | sed '$d'
-if [ "$c" -gt 0 ]; then sleep ${Number(graceS)}; k=$(kill_run KILL | tail -n 1); echo "[ci-remote] teardown: $c process(es) TERMed, $k still alive KILLed"; else echo "[ci-remote] teardown: no process of the run left"; fi
+n=0; TERMED=; list=$(scan | awk '!seen[$1]++')
+while read -r p how; do [ -n "$p" ] && [ "$p" != "$$" ] && [ -O "/proc/$p" ] || continue
+  st=$(start_of "$p"); [ -n "$st" ] || continue; [ -z "$RT" ] || [ "$st" -ge "$RT" ] || continue
+  echo "[ci-remote] teardown: $p $(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | cut -c1-100) (by $how)"
+  [ "$(start_of "$p")" = "$st" ] && kill -TERM "$p" 2>/dev/null && { n=$((n+1)); TERMED="$TERMED $p:$st"; }
+done <<< "$list"
+if [ "$n" -gt 0 ]; then sleep ${Number(graceS)}; k=0
+  for e in $TERMED; do p=$(echo "$e" | cut -d: -f1); st=$(echo "$e" | cut -d: -f2)
+    [ "$(start_of "$p")" = "$st" ] && kill -KILL "$p" 2>/dev/null && k=$((k+1)); done
+  echo "[ci-remote] teardown: $n process(es) TERMed, $k still alive KILLed"; else echo "[ci-remote] teardown: no process of the run left"; fi
 `;
 }
 
@@ -161,6 +176,7 @@ echo \\$? > "$S/rc"
 RUN
 setsid bash "$S/run.sh" >> "$S/ci.log" 2>&1 < /dev/null &
 RUNPID=$!; T0=$(date +%s)
+echo "$RUNPID $(sed 's/^.*) //' /proc/$RUNPID/stat 2>/dev/null | cut -d' ' -f20)" > "$S/run.pid"   # B-1279: the run's session leader and its start — the teardown's record
 ( while kill -0 $RUNPID 2>/dev/null; do awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo; sleep 10; done ) > "$S/mem.log" 2>/dev/null &
 tail -n +1 --pid=$RUNPID -F "$S/ci.log" 2>/dev/null
 echo "[ci-remote] memory: MemAvailable lowest $(sort -n "$S/mem.log" | head -n 1) GB over the run (\${avail} GB at its start, $(wc -l < "$S/mem.log") samples) · wall $(( $(date +%s) - T0 ))s at $lanes lanes"
