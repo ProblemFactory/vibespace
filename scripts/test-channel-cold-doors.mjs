@@ -429,6 +429,26 @@ try {
     ok(!g.threw && !g.born && g.r && g.r.ok === false && rr.born, `the real removal with a promote's read held across its middle: no row (${g.r && g.r.code}); RED (the removal's call to the mark cut, in a copy): the row is born under the removal`);
   }
 
+  console.log('⑭ THE HINTS ROAD (主开发 r8434): a hinted cold copy under a PENDING archive is held on its road and offered again once it reads');
+  {
+    const hintLeg = async (mod, tag) => {
+      const w = await world(tag);
+      const d = mod.create({ store: w.e.store, adapterRecords: w.e.adapterRecords, notify: () => {}, log: quiet }).coldDoors;
+      const real = w.e.store.cold.ready; let release; const gate = new Promise((z) => { release = z; });
+      w.e.store.cold.ready = async (...x) => { await gate; return real(...x); };
+      const c1 = await d.changedCold(w.rec(), ['arch_3'], { road: 'hints' });   // pending: held, kept on the hints road
+      const kept = d.holdsOn(w.rec(), 'hints');
+      release(); w.e.store.cold.ready = real; await d.coldReady(w.rec());
+      const c2 = await d.changedCold(w.rec(), [], { road: 'hints' });             // the account's next ingest, no new hint: the hold offered again
+      return { c1, kept, c2, hot: w.e.store.index.has(keyOf('arch_3')) };
+    };
+    const g = await hintLeg(CD, 'hints');
+    const NEVER2 = anchored(DOORS_SRC, "  function take(rec, road) { const m = held.get(rec.id); if (!m) return [];", "  function take(rec, road) { return []; const m = held.get(rec.id); if (!m) return [];", 'offered again');
+    const r = await hintLeg(MC.load(DOORS_REL, NEVER2, 'hints-never'), 'hints-red');
+    ok(g.c1.held.join() === 'arch_3' && g.kept && g.c2.promoted.join() === 'arch_3' && g.hot && !r.hot,
+      `a hint under a pending archive is held on its road (kept: ${g.kept}); the next ingest offers it again — promoted (${g.c2.promoted.join()}); RED (never offered again, in a copy): no row`);
+  }
+
   console.log('⑩ THE LISTING DOOR: a listed conversation over the archive is born from its cold line, never bare over it; (b) it is listed');
   {
     const probeW = await world('list-ids', { archive: false });
