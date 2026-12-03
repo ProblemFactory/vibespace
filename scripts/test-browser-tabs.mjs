@@ -1324,7 +1324,7 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
     await until(() => got.some((m) => m.type === 'tabs') && [...br._relays.values()].some((r) => String(r.activeTarget || '').toUpperCase() === A1), 3000);
     const relayOf = () => [...br._relays.values()][0] || null;
     const note = (tid) => br.noteAgentTab({ sessionId: 'sess-a', browserKey: KA, profileId: 'bp-0000c0f1', targetId: tid });
-    const out = await steps({ br, ws, got, follows, acts, relayOf, note, up: () => upWs });
+    const out = await steps({ br, ws, got, follows, acts, relayOf, note, up: () => upWs, port: hs.address().port });
     ws.close(); br.shutdown?.(); upWss.close();
     return out;
   };
@@ -1425,6 +1425,46 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
       return { hung, p, tried: [...tried] };
     }, { extra: hungExtra(vis, { agentTabFollowable: () => ({ ok: false, code: 'mediated' }), agentTabFollow: async ({ targetId }) => { tried.push(targetId); return { ok: true, targetId }; } }), opts: hungOpts(clk) }); })();
   ok(cannot.hung && cannot.tried.length === 0 && cannot.p === 'tab_unresponsive', '③e M2 (r7948): a browser the hub cannot move (its road verdict says so) — no move tried, «moving» never said, the press refused by name', cannot);
+  // r8117 (1): «MOVING» ONLY WHERE A MOVE TRULY STARTED — viewer X drives a tab chosen by its chip, that tab hangs, the agent reports its
+  // other tab; viewer Y's presses are answered by what stands («held»: X drives), never «take over again in a moment» for a move that
+  // never comes. RED: the bridge before r8117 («moving» at every press, nothing moved)
+  const heldStands = async (Bmod) => { const clk = { skew: 0 }, vis = { v: 'visible' }; let holder = null;
+    return bridgeRun(Bmod, async ({ ws, got, relayOf, note, port }) => {
+      const p0 = await press(ws, got);
+      ws.send(JSON.stringify({ type: 'tab-act', act: 'switch', targetId: A1, rid: 41 }));
+      await until(() => got.some((m) => m.type === 'tab-ack' && m.rid === 41), 2000);
+      vis.v = 'none';
+      const hung = await hungUntil(clk, got);
+      note(A2); await sleep(150);
+      const ws2 = new WebSocket(`ws://127.0.0.1:${port}/api/browser/stream?session=sess-a`); const got2 = [];
+      ws2.on('message', (d) => { try { got2.push(JSON.parse(String(d))); } catch { /* binary */ } });
+      await new Promise((r, e) => { ws2.on('open', r); ws2.on('error', e); });
+      await until(() => got2.some((m) => m.type === 'tabs'), 2000);
+      const p1 = await press(ws2, got2), p2 = await press(ws2, got2);
+      ws2.close();
+      return { p0, hung, personTab: (relayOf() || {}).personTab || null, p1, p2 };
+    }, { extra: hungExtra(vis, { takeover: ({ viewerId, holderAlive }) => { if (holderAlive && holder !== null && viewerId !== holder) return { ok: false, code: 'held', error: 'another viewer drives this browser' }; holder = viewerId; return { ok: true, state: { input: 'user', takenAt: Date.now(), takenBy: { viewerId, at: Date.now() } } }; } }), opts: hungOpts(clk) }); };
+  const MOVING_LINE = "      if (tv.code === 'tab_moving' && relay.following) return { ok: false, code: 'tab_moving',";
+  const Bheld = M.load('src/server/browser-stream.js', editAnchor(BSRC, MOVING_LINE, "      if (tv.code === 'tab_moving') return { ok: false, code: 'tab_moving',", 'src/server/browser-stream.js'), 'b1202-moving-promised');
+  const [hs1, hs1Red] = [await heldStands(B0), await heldStands(Bheld)];
+  ok(hs1.p0 === 'ok' && hs1.hung && String(hs1.personTab || '').toUpperCase() === A1 && hs1.p1 === 'held' && hs1.p2 === 'held',
+    '③e r8117 (1): a second viewer presses Take over while another drives a tab chosen by its chip and that tab hangs — answered «held» at every press (nothing moves; «moving» only where a move truly started)', hs1);
+  ok(hs1Red.hung && hs1Red.p1 === 'tab_moving' && hs1Red.p2 === 'tab_moving', `③e r8117 (1) RED (the bridge before r8117): «${hs1Red.p1}» / «${hs1Red.p2}» — take over again in a moment, for a move that never comes`, hs1Red);
+  // r8117 (3): A MOVE DROPPED AS SUPERSEDED JUDGES THE NEWER REPORT AT ONCE — the agent's newer report came while the move was in flight
+  // (the verdict waited for it); no tabs record is needed to move there. RED: the bridge before r8117 (the newer report waits for a
+  // record; none comes here)
+  const supersededNext = async (Bmod) => { const tried = [];
+    return bridgeRun(Bmod, async ({ note }) => {
+      note(A2); await until(() => tried.length >= 1, 2000);
+      note(A3);
+      await until(() => tried.length >= 2, 1500);
+      return { tried: [...tried] };
+    }, { extra: { agentTabFollow: async ({ targetId }) => { tried.push(targetId); if (tried.length === 1) { await sleep(250); return { ok: false, code: 'superseded', error: 'a newer report came first' }; } return { ok: true, targetId }; } } }); };
+  const SUPERSEDED_CALL = " judgeFollow(relay, 'a newer report, after a dropped move'); return; }";
+  const Bsup = M.load('src/server/browser-stream.js', editAnchor(BSRC, SUPERSEDED_CALL, ' return; }', 'src/server/browser-stream.js'), 'b1202-superseded-waits');
+  const [sn, snRed] = [await supersededNext(B0), await supersededNext(Bsup)];
+  ok(J(sn.tried) === J([A2, A3]), '③e r8117 (3): a move dropped as superseded judges the newer report at once — the session moves to the newer tab with no new tabs record', sn);
+  ok(J(snRed.tried) === J([A2]), '③e r8117 (3) RED (the bridge before r8117): the newer report waits for the next tabs record — none comes, nothing moves', snRed);
   // r7650 (5): THE ADDRESS BESIDE A PICTURE is that picture's tab's — PURE shownAddress, its red, and the page's wiring
   const WINx = require('../src/browser-windows.js');
   const tabsA = [{ targetId: A1, url: 'about:blank', active: true }, { targetId: A2, url: 'https://signin.example/', active: false }];
@@ -1469,6 +1509,14 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   ok(asR.s2.url === 'http://x.test/form#2' && asR.s3.url === 'http://x.test/form', `③e RED (the release's rule: a conversation's address moved only by a navigation, or when empty): the agent's switch to the blank tab keeps the OLD tab's address beside the blank picture («${asR.s2.url}») — box row 2308's line`, asR);
   ok(gateOf(lw.includes("import { activeAddressStep } from '../browser-windows.js';")) && verdictOf(lw.includes("const ax = activeAddressStep({ prevActive: st.activeSeen || null, tabs: st.tabs, url: st.url }); st.activeSeen = ax.active; if (ax.url !== st.url) { st.url = ax.url; renderUrl(); }")),
     '③e PIN (r7964): the page\'s tabs record reads activeAddressStep for the agent\'s address (a conversation\'s view too, not only the person\'s own window)');
+  { // r8117 (2) + (4): the folded menu's rows join a mark only when there is one (an unjudged tab has none); the way back reads as a
+    // button at rest — the tree's small bordered button (r8114, 主开发's look)
+    const css = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
+    ok(gateOf(lw.includes("if (m && x !== fr) items.push({ label: `${m.label}${x.mark ? ' · ' + x.mark : ''}`, action: () => chipClick(x) });"))
+      && gateOf(lw.includes("watchLineBtn.className = 'agent-btn browser-live-watch-btn';"))
+      && verdictOf(css.includes('.agent-btn.browser-live-watch-btn {') && !css.includes('.file-tool-btn.browser-live-watch-btn')),
+      '③e PIN (r8117): the folded menu\'s rows carry « · <mark>» only with a mark; «Back to the agent\'s tab» is the tree\'s small bordered button (agent-btn), its own rule in the stylesheet');
+  }
   { // r7948: THE WIRE from the route to the bridge (the route's own hand is test-browser-site-reset's spy) and THE SIDE READS' ids
     const wiring = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
     const routes = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');

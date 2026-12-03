@@ -741,7 +741,7 @@ console.log('— ⑤ the fit: a foreign front is never folded by width — this 
     ['the fit is asked with the own chip\'s floor', 'const f = tabRowFit({'], ['…its floor measured: the chip without its title + an ellipsis (r618: only the title gives way)', 'const ownMinPx = ownEl ? ownEl.offsetWidth - ownTitleW + 14 : 0'], ['…and its bare floor (no parts)', 'ownBareMinPx = ownEl ? Math.max(0, ownMinPx - ownPartsW) : 0'], ['the worded pill measured (r618)', "moreFrontPx = pillW('▾+' + nMax + ' · ' + t('In front'))"], ['…both handed to the fit', 'morePx, moreFrontPx, ownMinPx, ownBareMinPx,'], ['a bare chip hides its parts whole', "ownEl.classList.toggle('bare', !!f.ownBare)"],
     ['a cut is re-judged from whole widths (and a bare chip whole again)', "for (const c of chips) { c.style.maxWidth = ''; c.classList.remove('bare'); }"], ['the own chip\'s cut', "if (ownEl && f.ownCutPx != null) ownEl.style.maxWidth = f.ownCutPx + 'px';"],
     ['the fold says it in WORDS', "(fr ? ' · ' + t('In front') : '')"], ['…its tip the front\'s words', "(fr && fr.frontTip ? fr.frontTip + '\\n' : '')"],
-    ['…its edge', "tabRowMore.classList.toggle('front-foreign', !!fr);"], ['the menu\'s FIRST row is the front', 'if (fr) items.push({ label: `${fr.frontText} — ${fr.title} · ${fr.mark}`'],
+    ['…its edge', "tabRowMore.classList.toggle('front-foreign', !!fr);"], ['the menu\'s FIRST row is the front', "if (fr) items.push({ label: `${fr.frontText} — ${fr.title}${fr.mark ? ' · ' + fr.mark : ''}`"], // row B-1202 (r8117 (2)): the joiner only with a mark
   ];
   const n = (txt, x) => txt.split(x).length - 1;
   const miss = PINS.filter(([, x]) => n(LW, x) !== 1).map(([w, x]) => ({ w, x, n: n(LW, x) }));

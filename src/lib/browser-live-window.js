@@ -626,7 +626,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   // lane browser-windows (U3/U0b): ONE line under the tab row — the tab this view watches, or the tab on show that paints nothing
   const watchLine = document.createElement('div'); watchLine.className = 'browser-live-watch-line'; watchLine.style.display = 'none';
   const watchLineText = document.createElement('span'); watchLineText.className = 'browser-live-watch-text';
-  const watchLineBtn = document.createElement('button'); watchLineBtn.className = 'file-tool-btn browser-live-watch-btn';
+  const watchLineBtn = document.createElement('button'); watchLineBtn.className = 'agent-btn browser-live-watch-btn'; // r8114: the way back reads as a button at rest (the tree's small bordered button)
   watchLine.append(watchLineText, watchLineBtn);
   // lane browser-takeover-queue: THE REQUEST — «The agent asks you: …» under the bar while this lease's takeover request is open
   // (the app's ONE copy of the queue); Hand back resolves it (the keeper moves it in the handback's own event)
@@ -1669,13 +1669,13 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const items = [];
     // B-e674 (r608): a folded foreign front is the menu's FIRST row, its words first — its act when it has one, else its words said
     const fr = st.tabFoldFront ? rows.find((x) => x.targetId === st.tabFoldFront) : null;
-    if (fr) items.push({ label: `${fr.frontText} — ${fr.title} · ${fr.mark}`, action: () => { if (clickOf(fr).act !== 'none' || fr.canSwitch) chipClick(fr); else showToast(fr.frontTip); } });
+    if (fr) items.push({ label: `${fr.frontText} — ${fr.title}${fr.mark ? ' · ' + fr.mark : ''}`, action: () => { if (clickOf(fr).act !== 'none' || fr.canSwitch) chipClick(fr); else showToast(fr.frontTip); } });
     // live-watch-polish G1: a folded row asks the SAME click verdict as its chip and says the act (Watch / Back / Switch);
     // a row with nothing to do is not listed — never a greyed row
     const acts = new Map(foldMenuRows(rows, (x) => clickOf(x), t).map((m) => [m.targetId, m]));
     for (const x of rows) {
       const m = acts.get(x.targetId);
-      if (m && x !== fr) items.push({ label: `${m.label} · ${x.mark}`, action: () => chipClick(x) }); // the front's own row came first
+      if (m && x !== fr) items.push({ label: `${m.label}${x.mark ? ' · ' + x.mark : ''}`, action: () => chipClick(x) }); // the front's own row came first; r8117 (2): the joiner only with a mark (an unjudged tab has none)
       if (x.canClose) items.push({ label: t('Close tab') + ' — ' + x.title, action: () => tabAct('close', x) });
     }
     if (items.length) showContextMenu(r.left, r.bottom + 2, items);

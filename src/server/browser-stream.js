@@ -433,7 +433,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     Promise.resolve().then(() => keeper.agentTabFollow({ target: relay.target, targetId: want, stillWanted })).catch((e) => ({ ok: false, error: String(e && e.message) })).then((r) => {
       relay.following = false;
       if (relays.get(relay.key) !== relay) return;
-      if (r && !r.ok && r.code === 'superseded') { relay.followTo = null; if (relay.anchor && anchorWas) relay.anchor = anchorWas; log.log?.(`[browser-live] ${relay.key}: the move to ${want.slice(0, 8)} was dropped — the agent's own tab verb came first`); return; }
+      if (r && !r.ok && r.code === 'superseded') { relay.followTo = null; if (relay.anchor && anchorWas) relay.anchor = anchorWas; log.log?.(`[browser-live] ${relay.key}: the move to ${want.slice(0, 8)} was dropped — the agent's own tab verb came first`); judgeFollow(relay, 'a newer report, after a dropped move'); return; } // r8117 (3): the newer report is judged at once
       // M2 (r7948): A MOVE THAT FAILED IS SAID, and the reported tab is forgotten — the next press is judged by what stands (refused
       // by name, or the hidden-hung road), never «moving» again for a move that cannot come
       if (!r || !r.ok) { if (relay.agentTab === want) { relay.agentTab = null; relay.agentTabFresh = false; } for (const v of relay.viewers.values()) send(v.ws, { type: 'agent-tab-follow-failed', to: want, code: String((r && r.code) || 'failed') }); }
@@ -781,7 +781,10 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     // agent stands (the tab the CLI reported), the view moves there first and the press is asked again; with none, refused by name
     { const tv = S.takeoverTabVerdict({ active: relay.activeTarget, bg: relay.bg, agentTab: relay.agentTab, canMove: followableOf(relay) });
       if (tv.follow) { relay.agentTabFresh = true; judgeFollow(relay, 'a takeover asked on a tab that does not answer'); }
-      if (tv.code === 'tab_moving') return { ok: false, code: 'tab_moving', error: 'the agent\'s tab here does not answer — the view moves to the tab it works in; take over again in a moment' };
+      // r8117 (1): «moving» ONLY where a move truly started (or is in flight) — a viewer pressing while another drives a tab chosen by its
+      // chip moves nothing: that press is judged by what stands (held by the one who drives; with nobody driving, never a dead tab handed)
+      if (tv.code === 'tab_moving' && relay.following) return { ok: false, code: 'tab_moving', error: 'the agent\'s tab here does not answer — the view moves to the tab it works in; take over again in a moment' };
+      if (tv.code === 'tab_moving' && !holderAlive) return { ok: false, code: 'tab_unresponsive', error: 'the agent\'s tab does not answer — there is nothing to take over until it answers' };
       if (tv.code === 'tab_unresponsive') return { ok: false, code: 'tab_unresponsive', error: 'the agent\'s tab does not answer — there is nothing to take over until it answers' }; }
     if (keeper && typeof keeper.takeover === 'function') {
       const r = keeper.takeover({ browserKey: relay.browserKey, profileId: relay.target.profileId || null, viewerId: viewer.id, sessionId: relay.sessionId, holderAlive, viewerAlive });

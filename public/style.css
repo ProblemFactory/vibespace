@@ -8277,7 +8277,7 @@ label.chan-cap-row { cursor: default; }
 .browser-live-tabchip.watched { border-color: var(--accent); border-style: dashed; } /* lane browser-windows (U3): the tab THIS view watches (the agent's own stays .active) */
 .browser-live-watch-line { display: flex; align-items: center; gap: 8px; padding: 3px 8px; flex-shrink: 0; font-size: 11px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; } /* lane browser-windows: the watched tab / the tab on show that paints nothing (U0b) */
 .browser-live-watch-text { flex: 1 1 auto; min-width: 0; }
-.file-tool-btn.browser-live-watch-btn { flex: 0 0 auto; width: auto; white-space: nowrap; padding: 0 8px; } /* a WORDED button on the icon-box class: its own width (test-live-bar-layout's census) */
+.agent-btn.browser-live-watch-btn { flex: 0 0 auto; white-space: nowrap; padding: 1px 10px; font-size: 11px; } /* row B-1202 (主开发 r8114): the way back reads as a button at rest — the tree's small bordered button, sized to the watch line */
 .browser-live-tabchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .browser-live-tabchip-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .browser-live-tabchip-mark { font-size: 10px; color: var(--text-dim); padding: 0 4px; border-radius: var(--radius-sm); background: var(--hover-overlay); flex: none; }
