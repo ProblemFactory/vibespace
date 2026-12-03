@@ -143,14 +143,24 @@
    "sites": 4
   },
   {
+   "id": "claude-cap-families",
+   "file": "src/harnesses/claude-quota.js",
+   "keyedOn": "model",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "lane bl-accounts (主开发 r8302): capFamilies — the families the vendor caps of its own (fable, opus, sonnet: the measured seven_day_opus / seven_day_sonnet types and the Fable banner), read by the unscoped-refusal law; a family outside it is judged with no cap of its own unless its readings name one (its refusal books the plan week, fail closed) — no release on an ordinary update",
+   "suite": "test-fable-cap-pool-storm",
+   "match": "family-key",
+   "sites": 1
+  },
+  {
    "id": "pool-family",
    "file": "src/server/usage-pool-engine.js",
    "keyedOn": "model",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "reads model-family (catalog families included); +2 lane readings-attribution-2 P2: law 2's request families — which model family a turn asked of which account (noteTurnAsk, turnAskedFamily), compared with a named cap lane, never a version; +1 r3136 (lane login-request-card): the reading's own hold after torn bytes asks whether the file states the conversation's family cap (familyOfScopedBucket of each bucket against the asked family), never a version; +1 lane lg-providers B-d578 F3a small: the way back's verdict reads its FIRST model's family (fallbackBackVerdict) — a family it cannot read keeps the conversation where it is, said once (family-unknown), never a guess and no release; +6 the owner's ruling of 2026-12-03 (the reset mark tried at once): the trying conversation's family at the wall (markProofAtWall), at the start (markedForProof), at the press's pick (markTryPick), at the boot's recovery (markTryRecover), every family a try's turn served (noteServedModel), and a marked cap's family (capFamilyOfLane, familyOfScopedBucket) — family words, never a version; +1 lane bl-accounts (主开发 r8256 (i) / r8268): pinRides — a pin that is used up rides: memberCanServe asked on the conversation's own family",
+   "road": "reads model-family (catalog families included); +2 lane readings-attribution-2 P2: law 2's request families — which model family a turn asked of which account (noteTurnAsk, turnAskedFamily), compared with a named cap lane, never a version; +1 r3136 (lane login-request-card): the reading's own hold after torn bytes asks whether the file states the conversation's family cap (familyOfScopedBucket of each bucket against the asked family), never a version; +1 lane lg-providers B-d578 F3a small: the way back's verdict reads its FIRST model's family (fallbackBackVerdict) — a family it cannot read keeps the conversation where it is, said once (family-unknown), never a guess and no release; +6 the owner's ruling of 2026-12-03 (the reset mark tried at once): the trying conversation's family at the wall (markProofAtWall), at the start (markedForProof), at the press's pick (markTryPick), at the boot's recovery (markTryRecover), every family a try's turn served (noteServedModel), and a marked cap's family (capFamilyOfLane, familyOfScopedBucket) — family words, never a version; +1 lane bl-accounts (主开发 r8256 (i) / r8268): pinRides — a pin that is used up rides: memberCanServe asked on the conversation's own family; +3 lane bl-accounts (主开发 r8302 / r8321, the unscoped-refusal law): unscopedLaneVerdict and resolveTurnLane ask the REQUEST model's family (a family it does not know books the plan week, fail closed), sessionWalledMembers reads the conversation's family for its wall's lane",
    "suite": "test-claude-update-needs-nothing",
    "match": "family-of",
-   "sites": 18
+   "sites": 21
   },
   {
    "id": "auto-resume-cap-family",
