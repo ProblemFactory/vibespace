@@ -9,6 +9,10 @@
 // the same rows / nodes (no jumping list); ③ the person's open / close is user state and survives a reload both ways;
 // ④ the filter finds a row inside folded Gmail (the section opens virtually, only its match, nothing written) and
 // clearing it folds Gmail back; ⑤ the phone (390 px) — the same rule, nothing wider than the screen.
+// ⑦ B-243d (主开发 r8650, lane nl-mounts): A COUNT A PERSON ACTS ON IS NEVER CUT SILENTLY — at the rail panel's 260 px, in en, zh and ja,
+// a FOLDED head with a long account name beside a two-digit «need attention» count: the count stays whole (the name gives way) or its words'
+// cut is shown (an ellipsis) — its digits never; at 260, 180 and 140 px (under 160 px of panel the digits stand alone), on the desk; RED: the
+// release's markup and rule clip it silently. Pictures fold-<px>-<lang>.png.
 // CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red.
 // FDF_TREE=<dir> bundles another tree (a base checkout: the suite is red there); FDF_SHOTS=<dir> writes desk.png
 // (1100 px), phone.png (390 px) and desk-filter.png.
@@ -18,12 +22,12 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratch, anchored, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tree = process.env.FDF_TREE ? path.resolve(process.env.FDF_TREE) : repo;
-const SHOTS = process.env.FDF_SHOTS || '';
+const SHOTS = process.env.FDF_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-channels-fold-default') : '');   // the kit's --shots folder too (B-243d)
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 let pass = 0, fail = 0;
@@ -40,11 +44,12 @@ const app = { ws: { onGlobal: (h) => { hs.add(h); return () => hs.delete(h); }, 
   wm: { windows: new Map(), createWindow() { throw new Error('no wm in this harness'); } }, openChannel: (a, id) => { window.__opened = [a, id]; } };
 window.__fire = (m) => { for (const h of [...hs]) h(m); };
 renderChannelsPanel(app, document.getElementById('host'));`;
-  const plugins = patch ? [{ name: 'patch', setup(b) { b.onLoad({ filter: /channels-panel\.js$/ }, (a) => { const s = fs.readFileSync(a.path, 'utf8'); if (!s.includes(patch.from)) throw new Error('patch anchor missing'); return { contents: s.replace(patch.from, patch.to), loader: 'js' }; }); } }] : [];
+  const plugins = patch ? [{ name: 'patch', setup(b) { b.onLoad({ filter: /channels-panel\.js$/ }, (a) => { let s = fs.readFileSync(a.path, 'utf8'); for (const p of [].concat(patch)) { if (!s.includes(p.from)) throw new Error('patch anchor missing'); s = s.replace(p.from, p.to); } return { contents: s, loader: 'js' }; }); } }] : [];
   await esbuild.build({ stdin: { contents: entry, resolveDir: tree, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(dir, name), loader: { '.css': 'empty' }, logLevel: 'error', plugins });
 }
 await bundle('after.js');
 await bundle('nomemory.js', { from: 'const choice = FOLDS ? FOLDS[accountFoldKey(a.id)] : null;', to: 'const choice = null;' }).catch((e) => ok(false, 'CONTROL bundle (no memory)', e.message));
+await bundle('foldrelease.js', [{ from: `const [sepEl, nEl, wEl] = need.childNodes;`, to: `const sepEl = { textContent: '' }, nEl = need, wEl = { textContent: '' };` }, { from: `const sepText = needN ? '· ' : '', nText = needN ? whole.slice(0, cut) : '', wText = needN ? whole.slice(cut) : '';`, to: `const sepText = '', nText = needN ? '· ' + whole : '', wText = '';` }, { from: "need.append(chanEl('span', 'chan-sec-fold-sep'), chanEl('span', 'chan-sec-fold-n'), chanEl('span', 'chan-sec-fold-w')); ", to: '' }]).catch((e) => { RED_WHY = RED_WHY || 'the release bundle: ' + e.message; });   // ⑦'s RED: the count's digits and words in ONE span again
 await bundle('notheld.js', { from: 'if (!DEFAULT_FOLD.has(a.id)) DEFAULT_FOLD.set(', to: 'DEFAULT_FOLD.set(' }).catch((e) => ok(false, 'CONTROL bundle (default not held)', e.message));
 
 // ── the stub server (synthesized — never the owner's data)
@@ -58,23 +63,39 @@ const convs = [
   ...rowsOf('gmail:a', 12, 'Thread', (i) => (i === 9 ? { title: 'Quarterly invoice zeta', lastText: 'Please find the invoice attached' } : {})),
   ...rowsOf('slack:a', 8, '#channel', (i) => (i === 1 || i === 5 ? { assignment: agent } : {})),
 ];
-const byAdapter = Object.fromEntries(adapters.map((a) => [a.id, convs.filter((c) => c.adapterId === a.id).length]));
-const heads = Object.fromEntries(adapters.map((a) => [a.id, convs.filter((c) => c.adapterId === a.id).slice(0, 30).map((c) => c.key)]));
-const digest = { adapters, kinds: [], counts: { all: convs.length, byAdapter }, heads, conversations: convs };
+const digestOf = (ads, cs) => ({ adapters: ads, kinds: [], counts: { all: cs.length, byAdapter: Object.fromEntries(ads.map((a) => [a.id, cs.filter((c) => c.adapterId === a.id).length])) }, heads: Object.fromEntries(ads.map((a) => [a.id, cs.filter((c) => c.adapterId === a.id).slice(0, 30).map((c) => c.key)])), conversations: cs });
+const digest = digestOf(adapters, convs);
+// ⑦ B-243d: the LONG world — Gmail under a long account name, its 12 rows each needing the person (an @ of them): a two-digit count
+const LONG_NAME = 'Quarterly Finance Shared Inbox — Northwest Region';
+const adaptersLong = [acct('lark:a', 'lark', 'Lark'), acct('gmail:a', 'gmail', LONG_NAME), acct('slack:a', 'slack', 'Slack')];
+const convsLong = convs.map((c) => (c.adapterId === 'gmail:a' ? { ...c, atYou: 1, unread: 3 } : c));
+const digestLong = digestOf(adaptersLong, convsLong);
+let LONG = false;
 let US = {};   // the user state — PATCH merges top-level keys (the server's rule), a reload reads it back
 let patches = 0;
 const files = { '/style.css': [path.join(tree, 'public/style.css'), 'text/css'] };
+// ⑦'s RED: the release's rule — style.css served with the cure cut (the fold's count unshrinkable inside a fold that clips, the name's wide floor)
+let RED_WHY = null;
+try {
+  const CSS = fs.readFileSync(path.join(tree, 'public/style.css'), 'utf8');
+  const red = anchored(anchored(anchored(CSS, '.chan-sec.chan-collapsed .chan-sec-fold { display: inline-flex; align-items: center; gap: 4px; min-width: var(--fold-need-min, 0px);',
+    '.chan-sec.chan-collapsed .chan-sec-fold { display: inline-flex; align-items: center; gap: 4px; min-width: 0;', 'the fold\'s floor'),   // stale-pins: kept (the release's fold rule)
+    '.chan-sec-fold-need { color: var(--accent); font-weight: 600; display: inline-flex; flex: 0 1 auto; min-width: var(--fold-need-min, 0px); overflow: hidden; }\n.chan-sec-fold-sep, .chan-sec-fold-n { flex: none; }\n.chan-sec-fold-sep, .chan-sec-fold-n, .chan-sec-fold-w { white-space: pre; }   /* a flex item trims its own edge spaces: «· 12 need attention» read «·12need attention» */\n.chan-sec-fold-w { min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n.chan-sec-fold-unread { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n.chan-sec.chan-collapsed .chan-sec-name { flex-shrink: 1000; min-width: 0; }\n.chan-sec.chan-collapsed .chan-sec-head .chan-cred-chip { display: none; }\n',
+    '.chan-sec-fold-need { color: var(--accent); font-weight: 600; flex-shrink: 0; }\n.chan-sec-fold-unread { min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n', 'the cure'),   // stale-pins: kept (the red rebuilds the release's two lines)
+    /\/\* B-243d \(lane nl-mounts\): under 160 px of panel a FOLDED head[\s\S]*?\n\}\n/, '', 'the narrow form');   // stale-pins: kept (the red rebuilds the release's two lines)
+  fs.writeFileSync(path.join(dir, 'style-red.css'), red); files['/style-red.css'] = [path.join(dir, 'style-red.css'), 'text/css'];
+} catch (e) { RED_WHY = e.message; }   // a tree without the cure (FDF_TREE=<base>): ⑦'s red is said by name, the other legs still read
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style><script>try{localStorage.setItem('vibespace.lang','zh')}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
+  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style><script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
   if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname.startsWith('/brand/')) { const f = path.join(tree, 'public', path.normalize(u.pathname)); if (f.startsWith(path.join(tree, 'public/brand/')) && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(fs.readFileSync(f)); return; } }
-  if (u.pathname === '/api/channels') return json(digest);
+  if (u.pathname === '/api/channels') return json(LONG ? digestLong : digest);
   if (u.pathname === '/api/channels/rows') {
     const q = (u.searchParams.get('q') || '').trim().toLowerCase(), ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || '';
-    const rows = convs.filter((c) => (!ad || c.adapterId === ad) && (!q || [c.title, c.lastText].some((x) => String(x).toLowerCase().includes(q))));
+    const rows = (LONG ? convsLong : convs).filter((c) => (!ad || c.adapterId === ad) && (!q || [c.title, c.lastText].some((x) => String(x).toLowerCase().includes(q))));
     return json({ rows, next: null, total: rows.length });
   }
   if (u.pathname === '/api/channel-groups') return json({ groups: [] });
@@ -209,5 +230,56 @@ if (fs.existsSync(path.join(dir, 'notheld.js'))) {
   ok(!Y.folded && Y.rows.length === 12, 'CONTROL: the default re-decided at every draw — the arriving row OPENS Gmail under the person\'s hand (leg ② would be red)', JSON.stringify(Y));
   c2.close();
 }
+
+console.log('§7 B-243d: a folded head\'s «need attention» count — its digits always whole; its words cut only with an ellipsis');
+// the folded Gmail head as drawn, on the DESK (a 1100 px viewport; the panel's own width set): the count's DIGITS by a text range (the
+// same measure for the release's one-span markup), the need span against the fold's and the head's edges, the words' own cut
+const HEADFIT = `(() => {
+  const s = document.querySelector('.chan-account[data-adapter="gmail:a"]'); if (!s) return null;
+  const h = s.querySelector('.chan-sec-head'), f = s.querySelector('.chan-sec-fold'), need = s.querySelector('.chan-sec-fold-need'), name = s.querySelector('.chan-sec-name');
+  const r = (el) => el.getBoundingClientRect(), R = (x) => Math.round(x * 10) / 10, n = String(f.dataset.need);
+  let rr = null; const tw = document.createTreeWalker(need, NodeFilter.SHOW_TEXT);
+  for (let x = tw.nextNode(); x && !rr; x = tw.nextNode()) { const k = x.data.indexOf(n); if (k >= 0) { const g = document.createRange(); g.setStart(x, k); g.setEnd(x, k + n.length); rr = g.getBoundingClientRect(); } }
+  const edge = Math.min(r(need).right, r(f).right, r(h).right) + 0.5;
+  const w = s.querySelector('.chan-sec-fold-w'), wordsCut = !!w && w.scrollWidth > w.clientWidth + 1, wordsShown = wordsCut && getComputedStyle(w).textOverflow === 'ellipsis' && w.clientWidth >= 4;   // an ellipsis needs its own room to be SEEN
+  const clipped = r(need).right > r(f).right + 0.5 || r(f).right > r(h).right + 0.5 || need.scrollWidth > need.clientWidth + 1;
+  // the sentence's spaces are DRAWN where its words are (a flex item trims its own edge spaces): the separator's trailing space and the
+  // words' leading one each have a box of real width (a trimmed space has none; innerText cannot tell — it parts flex items itself)
+  const spaceW = (el, at) => { const t = el && el.firstChild; if (!t || !t.data || t.data[at] !== ' ') return 1; const g = document.createRange(); g.setStart(t, at); g.setEnd(t, at + 1); return g.getBoundingClientRect().width; };
+  const sepEl = need.querySelector('.chan-sec-fold-sep');
+  const spaced = !w || getComputedStyle(w).display === 'none' || ((!sepEl || spaceW(sepEl, sepEl.textContent.length - 1) > 0.5) && spaceW(w, 0) > 0.5);
+  return { folded: s.classList.contains('chan-collapsed'), needN: Number(n), text: need.textContent, digits: !!rr && rr.width > 0 && rr.right <= edge,
+    whole: !clipped && !wordsCut, cutShown: !clipped && wordsShown, clipped, spaced, rendered: need.innerText, nameGave: !!name && (name.scrollWidth > name.clientWidth + 1 || name.clientWidth === 0),
+    at: { digits: rr ? [R(rr.left), R(rr.right)] : null, need: R(r(need).right), fold: R(r(f).right), head: R(r(h).right) } };
+})()`;
+LONG = true;
+const fits = {};
+for (const px of [260, 180, 140]) for (const lang of ['en', 'zh', 'ja']) {
+  US = { channelsPanelFolds: { 'acct:gmail:a': true } };   // folded by the person's own choice (a section that needs the person opens by default)
+  const pg = await page(1100, 700, `b=after.js&w=${px}px&lang=${lang}`);
+  fits[`${lang}-${px}`] = await pg.ev(HEADFIT);
+  await pg.ev(`(() => { const s = document.querySelector('.chan-account[data-adapter="gmail:a"]'); if (s) s.scrollIntoView({ block: 'center' }); return 1; })()`);   // the folded head IN the picture (a narrow panel scrolls it below)
+  await sleep(150);
+  await pg.shot(`fold-${px}-${lang}.png`);
+  pg.close();
+}
+const F = Object.entries(fits);
+ok(F.length === 9 && F.every(([, v]) => v && v.folded && v.needN === 12 && v.digits && !v.clipped && (v.whole || v.cutShown) && v.spaced),
+  `⑦ B-243d: a FOLDED head (a long account name, 12 needing the person) at 260, 180 and 140 px (under 160 px of panel the digits stand alone, the sentence on the count's title) in en, zh and ja — the count's DIGITS whole, its words whole or cut WITH an ellipsis, never clipped at the fold's edge, its spaces drawn: ${F.map(([k, v]) => `${k} ${v && v.whole ? 'whole' : v && v.cutShown ? 'words cut, shown' : 'BAD'}`).join(' · ')}`, JSON.stringify(fits));
+ok(F.every(([, v]) => v && v.nameGave), '⑦ …the account\'s name gave way first (its own ellipsis, or out of the way: its tile names the account)', JSON.stringify(F.map(([k, v]) => [k, v && v.nameGave])));
+if (RED_WHY) ok(false, `⑦ RED not built: ${RED_WHY}`);
+else {
+  // RED: the release — its markup (the count in one span, foldrelease.js — the stub serves a bundle named by letters only) and its rule (style.css served with the cure cut) — at the SAME
+  // widths, ja (where it was seen): the count cut at the fold's edge with nothing shown
+  const reds = {};
+  for (const px of [260, 180]) {
+    US = { channelsPanelFolds: { 'acct:gmail:a': true } };
+    const pr = await page(1100, 700, `b=foldrelease.js&w=${px}px&lang=ja&css=red`);
+    reds[px] = await pr.ev(HEADFIT);
+    pr.close();
+  }
+  ok(Object.values(reds).every((X) => !!X && X.folded && X.clipped && !X.cutShown), 'RED (the release\'s markup and rule, ja, 260 and 180 px): the count CLIPPED at the fold\'s edge with nothing shown', JSON.stringify(reds));
+}
+LONG = false; US = {};
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass} passed, 0 failed)`);
 process.exit(fail ? 1 : 0);

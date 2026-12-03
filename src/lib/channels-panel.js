@@ -2387,15 +2387,29 @@ export function renderChannelsPanel(app, c) {
    *  and a dot while something in it needs the person — CSS shows the span only while the section is folded. */
   function foldBits(el, unreadN, needN) {
     const [need, un, news] = el.childNodes;
-    const needText = needN ? '· ' + t('{n} need attention', { n: needN }) : '';
-    if (need.textContent !== needText) need.textContent = needText;
+    // B-243d (主开发 r8650, lane nl-mounts): THE COUNT IS NEVER CUT SILENTLY — its digits (and what the language puts before them) in
+    // a span that never gives way, the rest of the sentence in one that may, with an ellipsis; the whole sentence on hover
+    const [sepEl, nEl, wEl] = need.childNodes;
+    const whole = needN ? t('{n} need attention', { n: needN }) : '';
+    const at = whole.indexOf(String(needN)), cut = at >= 0 ? at + String(needN).length : whole.length;
+    const sepText = needN ? '· ' : '', nText = needN ? whole.slice(0, cut) : '', wText = needN ? whole.slice(cut) : '';
+    if (sepEl.textContent !== sepText) sepEl.textContent = sepText;
+    if (nEl.textContent !== nText) nEl.textContent = nText;
+    if (wEl.textContent !== wText) wEl.textContent = wText;
+    if (need.title !== whole) need.title = whole;
+    // the floors, in ch (a wide glyph counts two): the digits' own room (under 160 px of panel the digits stand alone), and with the
+    // separator and one ellipsis beside them — never the sentence's whole width (a floor that wide pushed the head's buttons off a list)
+    const chOf = (x) => [...x].reduce((a, c) => a + (c.codePointAt(0) > 0x2e7f ? 2 : 1), 0);
+    el.style.setProperty('--fold-n', needN ? `${chOf(nText)}ch` : '0px');
+    el.style.setProperty('--fold-need-min', needN ? `${chOf(sepText + nText) + 1}ch` : '0px');
+    need.style.display = needN ? '' : 'none';
     const unText = unreadN ? '· ' + t('{n} unread', { n: unreadN }) : '';
     if (un.textContent !== unText) un.textContent = unText;
     news.style.display = needN ? '' : 'none';
     el.dataset.need = String(needN);
     el.dataset.unread = String(unreadN);
   }
-  const foldBitsEl = () => { const el = chanEl('span', 'chan-sec-fold'); el.append(chanEl('span', 'chan-sec-fold-need'), chanEl('span', 'chan-sec-fold-unread'), chanEl('span', 'chan-sec-news')); return el; };
+  const foldBitsEl = () => { const el = chanEl('span', 'chan-sec-fold'), need = chanEl('span', 'chan-sec-fold-need'); need.append(chanEl('span', 'chan-sec-fold-sep'), chanEl('span', 'chan-sec-fold-n'), chanEl('span', 'chan-sec-fold-w')); el.append(need, chanEl('span', 'chan-sec-fold-unread'), chanEl('span', 'chan-sec-news')); return el; };   // B-243d: the count's digits apart from its words
   let curSystems = new Set();
   function row(conv, { child = false } = {}) {
     // THE SIGNATURE NAMES EVERY FACT THE ROW PRINTS (verify round 5, 2026-09-27): line 3 is assignmentSummary(conv)

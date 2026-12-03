@@ -7060,12 +7060,21 @@ button.session-placeholder .session-placeholder-say { color: var(--accent); }
 .chan-sec.chan-collapsed .chan-sec-chev { transform: rotate(-90deg); }
 .chan-sec.chan-collapsed .chan-rows, .chan-sec.chan-collapsed .chan-sec-note, .chan-sec.chan-collapsed .chan-sec-empty, .chan-sec.chan-collapsed .chan-sec-health, .chan-sec.chan-collapsed .mounts-errline, .chan-sec.chan-collapsed .chan-sec-details { display: none; }
 /* lane channels-fold-default: a FOLDED section's head says what is inside — what needs the person (the accent), the
-   unread, a dot — on one line that gives way before the buttons do */
+   unread, a dot — on one line that gives way before the buttons do. B-243d (主开发 r8650, lane nl-mounts): A COUNT A PERSON ACTS ON
+   IS NEVER CUT SILENTLY — in a folded head the account's name gives way first (its tile and title still name it; the client chip
+   steps aside), then the unread part (its ellipsis), then the count's WORDS (their ellipsis); the count's digits never: the fold and
+   the count hold the digits' width, the separator and one ellipsis (--fold-need-min, set by foldBits in ch); under 160 px of panel the
+   digits stand alone (the rule beside the 160 px block below) */
 .chan-sec-fold { display: none; }
-.chan-sec.chan-collapsed .chan-sec-fold { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; overflow: hidden; white-space: nowrap; font-weight: 500; color: var(--text-dim); }
+.chan-sec.chan-collapsed .chan-sec-fold { display: inline-flex; align-items: center; gap: 4px; min-width: var(--fold-need-min, 0px); flex: 0 1 auto; overflow: hidden; white-space: nowrap; font-weight: 500; color: var(--text-dim); }
 .chan-sec-fold > span:empty:not(.chan-sec-news) { display: none; }
-.chan-sec-fold-need { color: var(--accent); font-weight: 600; flex-shrink: 0; }
-.chan-sec-fold-unread { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chan-sec-fold-need { color: var(--accent); font-weight: 600; display: inline-flex; flex: 0 1 auto; min-width: var(--fold-need-min, 0px); overflow: hidden; }
+.chan-sec-fold-sep, .chan-sec-fold-n { flex: none; }
+.chan-sec-fold-sep, .chan-sec-fold-n, .chan-sec-fold-w { white-space: pre; }   /* a flex item trims its own edge spaces: «· 12 need attention» read «·12need attention» */
+.chan-sec-fold-w { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chan-sec-fold-unread { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chan-sec.chan-collapsed .chan-sec-name { flex-shrink: 1000; min-width: 0; }
+.chan-sec.chan-collapsed .chan-sec-head .chan-cred-chip { display: none; }
 .chan-sec-news { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 .chan-sec-kind { font-size: 13px; color: var(--text-dim); }
 /* THE LOOK (channel-polish): an account's kind is a small TILE on its hue (the avatar grammar, square-ish so
@@ -7102,6 +7111,13 @@ button.session-placeholder .session-placeholder-say { color: var(--accent); }
 /* int257 seam 2: under 160 px of panel (the 200 px rail = 112 px) the head already sheds its name and the count stands in —
    the glyph steps aside too (its ⋯ menu's first row is New path…), else the ⋯ leaves the list and it scrolls sideways */
 @container chan-panel (max-width: 160px) { .chan-sec-head .chan-wh-new { display: none; } }
+/* B-243d (lane nl-mounts): under 160 px of panel a FOLDED head keeps its count's DIGITS alone, in the accent — the separator, the
+   words, the unread part and the dot ride the count's own title; the pencil steps aside (Edit stays in the open head) */
+@container chan-panel (max-width: 160px) {
+  .chan-sec.chan-collapsed .chan-sec-fold-sep, .chan-sec.chan-collapsed .chan-sec-fold-w, .chan-sec.chan-collapsed .chan-sec-fold-unread, .chan-sec.chan-collapsed .chan-sec-news { display: none; }
+  .chan-sec.chan-collapsed .chan-sec-fold, .chan-sec.chan-collapsed .chan-sec-fold-need { min-width: var(--fold-n, 0px); }
+  .chan-sec.chan-collapsed .chan-sec-head .chan-sec-edit { display: none; }
+}
 @media (max-width: 480px) { .chan-wh-new-label { display: none; } .chan-wh-new { width: 36px; height: 36px; padding: 0; justify-content: center; } }
 .chan-wh-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
 .chan-wh-dialog .dialog-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
