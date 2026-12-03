@@ -100,7 +100,7 @@ function fileTail({ file, offset = 0, send, fs, chunk = 65536 }) {
   const pump = heldPump({
     pos: offset === 'end' ? (stat() ?? 0) : Math.max(0, Number(offset) || 0), chunk, send,
     stat,
-    read: (p, want) => { const b = Buffer.alloc(want); const n = fs.readSync(fd, b, 0, want, p); return n > 0 ? b.subarray(0, n) : null; },
+    read: (p, want) => readAt(fs, fd, p, want),   // r7700: the agent's one counted reader (the bytes read, or null)
   });
   return {
     pass() { try { pump.pass(); } catch { } },

@@ -18,6 +18,7 @@
 //                  record with its count, and a later batch forgets it).
 if (process.argv[4] !== '--once') throw new Error('src/job-logs-sweep-worker.js runs only as the one-batch child src/job-logs-sweep.js starts through the starter (<logsDir> <hubPid> --once <op> …)');
 const fs = require('fs');
+const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 const PI = require('./proc-identity.js');
 const S = require('./job-logs-sweep.js');
@@ -84,9 +85,9 @@ function bounded(f, max) {
     const st = fs.fstatSync(fd);
     if (!st.isFile()) return { why: 'not a file' };
     if (st.size > max) return { why: `over its bound (${max} bytes)` };
-    const buf = Buffer.alloc(st.size); let n = 0;
-    while (n < st.size) { const k = fs.readSync(fd, buf, n, st.size - n, n); if (!k) break; n += k; }
-    return { text: buf.toString('utf8', 0, n) };
+    const buf = Buffer.alloc(st.size);
+    readWholeSync(fd, buf, 0, st.size, 0);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD) — the catch answers «unreadable: ESHORTREAD»
+    return { text: buf.toString('utf8') };
   } catch (e) { return { why: `unreadable: ${(e && e.code) || e}` }; } finally { fs.closeSync(fd); }   // ONE close, its owner's (the fd-close census: never under an empty catch)
 }
 /** a count a remover wrote: whole numbers of a batch's size, never verbatim → {removed, entries, jobDirs} or null */

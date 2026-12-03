@@ -7,6 +7,7 @@
  * See CLAUDE.md §9 + accounts.js §ban-safety before changing ANY cadence here.
  */
 const fs = require('fs');
+const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const UP = require('./usage-predict.js');   // the lanes a screen may draw (usage-predict)
 const doorReads = require('./door-reads.js');   // today's reads of an on-demand account, by caller (usage-predict pick 1)
 const { accountLoginState } = require('./login-state.js'); // THE credential-state reader (shared with the pool engine + the repair migration)
@@ -1566,7 +1567,7 @@ function readLatestCodexRateLimitFromJsonl(filePath) {
       const fd = fs.openSync(filePath, 'r');
       try {
         const buf = Buffer.alloc(TAIL);
-        const n = fs.readSync(fd, buf, 0, TAIL, stat.size - TAIL);
+        const n = readWholeSync(fd, buf, 0, TAIL, stat.size - TAIL);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
         content = buf.toString('utf-8', 0, n);
         content = content.slice(content.indexOf('\n') + 1); // drop the cut-off first line
       } finally { fs.closeSync(fd); }

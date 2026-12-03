@@ -96,6 +96,7 @@ function unreadNoticeWords(u) {
 const crypto = require('crypto');
 const FC = require('./fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file system does not do lands, said once (syncUnsupportedLands)
 const os = require('os');
+const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
 const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
@@ -326,7 +327,9 @@ const ARCHIVE_BUSY = (why) => Object.assign(new Error(`the Activity log's storag
 // r2292: an IMPORT whose owed archive months could not be written first (the storage keeps failing) — refused by name, nothing imported
 const ARCHIVE_FAILING = (why) => Object.assign(new Error(`the Activity log's archive write keeps failing (${why}) — nothing was imported; its entries stay in the live list and the store writer retries`), { code: 'EVSARCHIVEFAILING' });
 const parseLine = (ln) => { try { const p = JSON.parse(ln); return p && typeof p === 'object' && p.id ? p : null; } catch { return null; } };
-function readAt(fd, pos, len) { const b = Buffer.alloc(len); const n = fs.readSync(fd, b, 0, len, pos); return b.subarray(0, n); }
+// r7700 / r7717: the archive's window WHOLE or «not read» — a shorter answer joined bytes that do not meet (a page of the Activity
+// log glued from two places) or misplaced the month's cut; the throw (ESHORTREAD, its words) reaches the page's route, said
+function readAt(fd, pos, len) { const b = Buffer.alloc(len); readWholeSync(fd, b, 0, len, pos, 'the Activity log\'s archive'); return b; }
 /** the first whole line starting at or after `pos` (pos 0 = the file's first line): {start, end, at} or null */
 function lineFrom(fd, pos, size) {
   const from = Math.max(0, pos - 1);
@@ -1148,8 +1151,7 @@ class TaskGroupManager {
       const b = Buffer.alloc(size);
       // r7308 (the short-read law, lane card-door-in-chat): read to the size asked at its start; short ⇒ «not read» (`reading`: the
       // Context plan says nothing of it) — never a cut file quoted as «contents below» beside its full size; the storage road's twin
-      let n = 0;
-      while (n < size) { const k = fs.readSync(fd, b, n, size - n, n); if (!(k > 0)) break; n += k; }
+      const n = readExactSync(fd, b, 0, size, 0);   // r7700: the hub's one counted reader
       if (n < size) return { text: '', size, binary: false, big: false, reading: true };
       const buf = b;
       if (buf.subarray(0, 8192).includes(0)) return { text: '', size, binary: true, big: false };

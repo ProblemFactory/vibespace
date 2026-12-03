@@ -5,6 +5,7 @@
 // boot re-open of daemon pipe sessions, and the B-1525 orphaned remote-keeper
 // re-adoption sweep. Extracted VERBATIM. ORCH tier; runs once at boot.
 const fs = require('fs');
+const { readExactSync } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const os = require('os');
 const path = require('path');
 const PinRecord = require('../pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin record, newer than the meta's after a stop
@@ -2120,7 +2121,7 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
   try {
     fd = fs.openSync(rb.file, 'r');
     const size = fs.fstatSync(fd).size;
-    const read = (at, n) => { const b = Buffer.alloc(Math.max(0, n)); const got = n > 0 ? fs.readSync(fd, b, 0, n, at) : 0; return b.subarray(0, got); };
+    const read = (at, n) => { const b = Buffer.alloc(Math.max(0, n)); const got = n > 0 ? readExactSync(fd, b, 0, n, at) : 0; return b.subarray(0, got); };   // r7700: the hub's one counted reader — short ⇒ never the guard's bytes ⇒ the ring's «rewritten» road (read again whole)
     // the read's end still where it was: its guard and its partial line, byte for byte (a ring REWRITTEN to the very same size
     // is told from an unchanged file by these bytes, never by the size alone — round wed0m8jzl)
     const pb = rb.partialBytes || Buffer.from(String(rb.partial || ''), 'utf-8');   // r1266: compared as BYTES — a partial torn inside a many-byte character (a Chinese or Japanese line) never matched as text

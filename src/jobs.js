@@ -7,6 +7,7 @@
 // PURE model (vetSpec/schedule floors) and in the sanitized job env here.
 'use strict';
 const fs = require('fs');
+const { readExactSync, readWholeSync, readWhole } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 const net = require('net');
 const http = require('http');
@@ -605,7 +606,7 @@ class JobManager {
         if (this._unreadStopped) break;
         if (!tail) { try { m.set(f, await fs.promises.readFile(f, 'utf-8')); } catch (e) { m.set(f, e && e.code === 'ENOENT' ? null : { error: e }); } continue; }   // B-f276 (s1126): a failed read is no «absent»
         let fh = null;
-        try { fh = await fs.promises.open(f, 'r'); const st = await fh.stat(), len = Math.min(st.size, 16384), buf = Buffer.alloc(len); if (len) await fh.read(buf, 0, len, st.size - len); m.set(f + '#last', len ? M.lastLineOf(buf.toString('utf-8'), 200) : ''); }
+        try { fh = await fs.promises.open(f, 'r'); const st = await fh.stat(), len = Math.min(st.size, 16384), buf = Buffer.alloc(len); if (len) await readWhole(fh, buf, 0, len, st.size - len); m.set(f + '#last', len ? M.lastLineOf(buf.toString('utf-8'), 200) : ''); }   /* r7700 / r7717: the whole tail or «not read» — the catch answers '' (read again at the next prefetch) */
         catch { m.set(f + '#last', ''); } finally { if (fh) await fh.close().catch(() => { }); }
       }
       this._ctlPre = m;
@@ -4915,7 +4916,7 @@ class JobManager {
       const fd = fs.openSync(logPath, 'r');
       const buf = Buffer.alloc(len);
       let got = 0;
-      try { while (got < len) { const k = fs.readSync(fd, buf, got, len - got, job._untilCursor + got); if (!(k > 0)) break; got += k; } } finally { fs.closeSync(fd); }
+      try { got = readExactSync(fd, buf, 0, len, job._untilCursor); } finally { fs.closeSync(fd); }   // r7700: the hub's one counted reader — the cursor moves by the count: short ⇒ read again from it at the next scan
       if (!got) return;
       job._untilCursor += got;
       // literal substring on capped-length text (no agent regex on the main loop). THE UNTERMINATED LAST LINE IS CARRIED into the next
@@ -6111,7 +6112,7 @@ class JobManager {
         const len = Math.min(st.size, 16384);
         const fd = fs.openSync(logPath, 'r');
         const buf = Buffer.alloc(len);
-        fs.readSync(fd, buf, 0, len, st.size - len); fs.closeSync(fd);
+        try { readWholeSync(fd, buf, 0, len, st.size - len); } finally { fs.closeSync(fd); }   // r7700 / r7717: the whole window or «not read» (ESHORTREAD) — the catch answers '' (read again at the next snapshot)
         out.logTail = buf.toString('utf-8').split('\n').slice(-tail).join('\n');
       } catch { out.logTail = ''; }
     }
@@ -6128,7 +6129,7 @@ class JobManager {
       if (!len) return '';
       const fd = fs.openSync(logPath, 'r');
       const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, st.size - len); fs.closeSync(fd);
+      try { readWholeSync(fd, buf, 0, len, st.size - len); } finally { fs.closeSync(fd); }   // r7700 / r7717: the whole window or «not read» (ESHORTREAD) — the catch answers ''
       return M.lastLineOf(buf.toString('utf-8'), 200);
     } catch { return ''; }
   }

@@ -191,12 +191,16 @@ console.log('⑤ a log cut short under the handle (r6700): the walks never parse
 {
   const W5 = await world();
   const ghostLine = '\n{"vendorId":"ghost","at":1,"text":"a planted line"}\n';
-  // every read of the group log answers HALF the bytes asked, the rest of its buffer planted with whole JSON lines
+  // every read of the group log answers HALF the bytes asked, the rest of its buffer planted with whole JSON lines — and, the readers
+  // being COUNTED (r7700, the hand loops unit: a short count is asked again from it), a read at or past that cut answers 0: the log
+  // cut short under the handle, as a real cut does
   const O0 = fs.promises.open, R0 = fs.readSync, fds = new Set();
+  let cutAt = Infinity;
   const short = () => {
-    fs.promises.open = async function (pth, ...x) { const fh = await O0.call(this, pth, ...x); if (String(pth) !== W5.file) return fh; return new Proxy(fh, { get(t, k) { if (k === 'read') return async (buf, off, len, pos) => { await t.read(buf, off, len, pos); const half = Math.floor(len / 2); Buffer.from(ghostLine.repeat(Math.ceil(len / ghostLine.length) + 1)).copy(buf, off + half, 0, len - half); return { bytesRead: half, buffer: buf }; }; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } }); };
+    cutAt = Infinity;
+    fs.promises.open = async function (pth, ...x) { const fh = await O0.call(this, pth, ...x); if (String(pth) !== W5.file) return fh; return new Proxy(fh, { get(t, k) { if (k === 'read') return async (buf, off, len, pos) => { if (pos >= cutAt) return { bytesRead: 0, buffer: buf }; await t.read(buf, off, len, pos); const half = Math.floor(len / 2); cutAt = Math.min(cutAt, pos + half); Buffer.from(ghostLine.repeat(Math.ceil(len / ghostLine.length) + 1)).copy(buf, off + half, 0, len - half); return { bytesRead: half, buffer: buf }; }; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } }); };
     const oS = fs.openSync; fs.openSync = function (pth, ...x) { const fd = oS.call(this, pth, ...x); if (String(pth) === W5.file) fds.add(fd); return fd; };
-    fs.readSync = function (fd, buf, off, len, pos) { const n = R0.call(this, fd, buf, off, len, pos); if (!fds.has(fd) || len <= 64) return n; const half = Math.floor(len / 2); Buffer.from(ghostLine.repeat(Math.ceil(len / ghostLine.length) + 1)).copy(buf, off + half, 0, len - half); return half; };
+    fs.readSync = function (fd, buf, off, len, pos) { if (fds.has(fd) && pos >= cutAt) return 0; const n = R0.call(this, fd, buf, off, len, pos); if (!fds.has(fd) || len <= 64) return n; const half = Math.floor(len / 2); cutAt = Math.min(cutAt, pos + half); Buffer.from(ghostLine.repeat(Math.ceil(len / ghostLine.length) + 1)).copy(buf, off + half, 0, len - half); return half; };
     return () => { fs.promises.open = O0; fs.readSync = R0; fs.openSync = oS; };
   };
   let undo = short(); let aerr = null, bnd = null;
@@ -204,7 +208,7 @@ console.log('⑤ a log cut short under the handle (r6700): the walks never parse
   try { bnd = W5.st.findRecordsBounded('groups', W5.gid, ['gm-11990', 'ghost']); } finally { undo(); }
   ok(!!aerr && aerr.code === 'ECHANGED' && !!bnd && bnd.failed === true && bnd.records.get('ghost') === null,
     '⑤ a short read is never parsed: the awaited walk says the log changed (the start\'s set names the group partial, the clear is refused — ⑥); the bounded walk says its read failed (the judge withholds) — no planted line is ever taken for a record', { a: aerr && aerr.code, b: bnd && bnd.failed });
-  const IGN = MB.load('src/channel-store.js', anchored(SSRC, "{ const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // r6700: a short read is never parsed — the walk says the log changed", 'await fh.read(buf, 0, buf.length, start);   // RED: the count not asked', 'a walk that ignores the read\'s own count'), 'ignore-count');
+  const IGN = MB.load('src/channel-store.js', anchored(SSRC, "{ if (await readExact(fh, buf, 0, buf.length, start) !== buf.length) throw logChanged(); }   // r6700: a short read is never parsed — the walk says the log changed", 'await fh.read(buf, 0, buf.length, start);   // RED: the count not asked', 'a walk that ignores the read\'s own count'), 'ignore-count');
   W5.st.close();   // one store on the folder at a time
   const sr = IGN.createChannelStore({ dir: W5.dir, log: quiet });
   undo = short(); let got = null; try { got = await sr.findRecordsAsync('groups', W5.gid, ['ghost']); } catch { got = null; } finally { undo(); }

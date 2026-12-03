@@ -213,6 +213,7 @@
  * settings `desktop.backendPrefs` (a row's own `backendPrefs` still wins).
  */
 const fs = require('fs');
+const { readExactSync, readWhole } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const os = require('os');
 const path = require('path');
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: the witness's storage roots
@@ -1043,7 +1044,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     let text = '';
     try {
       const fh = await fs.promises.open(path.join(logRoot, rec.id, 'app.log'), 'r');
-      try { const st = await fh.stat(); const n = Math.min(st.size, 16384); const b = Buffer.alloc(n); await fh.read(b, 0, n, st.size - n); text = b.toString('utf8'); } finally { await fh.close(); }
+      try { const st = await fh.stat(); const n = Math.min(st.size, 16384); const b = Buffer.alloc(n); await readWhole(fh, b, 0, n, st.size - n, 'the session\'s log'); text = b.toString('utf8'); } finally { await fh.close(); }   // r7700 / r7717: the tail WHOLE or «not read» (this catch: the exit code alone) — never zeros read as its lines
     } catch { /* no log: the exit code alone */ }
     return RA.rdpEndVerdict({ code, signal, lines: RA.scrubRdpLog(text).split('\n'), machine: rec.remoteapp ? rec.remoteapp.hostId : 'the machine' }); // lane remoteapp-r1b: scrubbed before a word of it reaches the record
   }
@@ -1196,7 +1197,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     // r7308 (the short-read law, lane card-door-in-chat; this file is lane bl-windows', this ONE read touched): read to the length
     // asked at its start; the cursor moves by the bytes READ and only those bytes are lines — a zero count moves nothing
     let fd = null, got = 0;
-    try { fd = fs.openSync(file, 'r'); while (got < buf.length) { const k = fs.readSync(fd, buf, got, buf.length - got, from + got); if (!(k > 0)) break; got += k; } } catch (e) { log.warn?.(`[desktop] ${rec.id}: notifications not read — ${e.message}`); return; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
+    try { fd = fs.openSync(file, 'r'); got = readExactSync(fd, buf, 0, buf.length, from);   /* r7700: the hub's one counted reader — the cursor moves by the count: short ⇒ read again from it at the next drain */ } catch (e) { log.warn?.(`[desktop] ${rec.id}: notifications not read — ${e.message}`); return; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
     n.off = from + got;
     const lines = (n.tail + buf.toString('utf8', 0, got)).split('\n');
     n.tail = lines.pop();

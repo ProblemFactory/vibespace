@@ -104,6 +104,7 @@
  *     not closed; the copy / print / pack tools are refused by the model already.
  */
 const fs = require('fs');
+const { readWholeSync, readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
@@ -355,9 +356,8 @@ function readBounded(file, max) {
     if (!st.isFile()) throw Object.assign(new Error('not a regular file'), { code: 'ENOTREG' });
     if (st.size > max) throw Object.assign(new Error('too large'), { code: 'EFBIG' });
     const b = Buffer.alloc(st.size);
-    let n = 0;
-    while (n < st.size) { const k = fs.readSync(fd, b, n, st.size - n, null); if (!k) break; n += k; }
-    return b.subarray(0, n);
+    readWholeSync(fd, b, 0, st.size, null, 'a vault run file');   // r7700 / r7717: the whole file or «not read» (ESHORTREAD, as its other refusals)
+    return b;
   } finally { fs.closeSync(fd); }
 }
 /** THE MARK's end: every process whose environ carries `VS_RUN_MARK=<mark>` (a run's descendant that left its group —
@@ -802,7 +802,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     storeHeld.tries++;
     let read;
     try { const fh = await fs.promises.open(FILE, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)); try { const st = await fh.stat(); if (!st.isFile()) throw Object.assign(new Error('not a regular file'), { code: 'ENOTREG' }); if (st.size > STORE_MAX) throw Object.assign(new Error('too large'), { code: 'EFBIG' });   // the load's own read, off the loop (no link followed, a regular file, bounded)
-      const b = Buffer.alloc(st.size); let n = 0; while (n < st.size) { const { bytesRead } = await fh.read(b, n, st.size - n, n); if (!bytesRead) break; n += bytesRead; } const buf = b.subarray(0, n); read = { text: buf.toString('utf8'), buf }; } finally { await fh.close(); } } catch (e) { read = { error: e }; }
+      const b = Buffer.alloc(st.size); const n = await readWhole(fh, b, 0, st.size, 0, 'the vault run store');   /* r7700 / r7717: the whole file or «not read» — the read again's own catch asks again later, never torn bytes judged */ const buf = b.subarray(0, n); read = { text: buf.toString('utf8'), buf }; } finally { await fh.close(); } } catch (e) { read = { error: e }; }
     if (!storeHeld) return;
     const tries = storeHeld.tries;
     const a = SR.storeAnswer(read, { valid: STORE_VALID });

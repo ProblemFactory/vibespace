@@ -5,6 +5,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const os = require('os');
 const { execFile } = require('child_process');
 const { extractTailIds, nameFromUserRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES } = require('./discovery-facts');
@@ -342,7 +343,7 @@ function readJsonlTailIds(fp, bytes = 65536) {
     const len = Math.min(bytes, size);
     if (!len) return [];
     const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, size - len);
+    readWholeSync(fd, buf, 0, len, size - len);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD) — the catch's answer (no ids known)
     let text = buf.toString('utf-8');
     if (len < size) { // line-align: drop the partial first line
       const nl = text.indexOf('\n');
@@ -1062,10 +1063,9 @@ function readCliTitle(filePath, size) {
   try {
     const fd = fs.openSync(filePath, 'r');
     try {
-      const head = Buffer.alloc(Math.min(TITLE_HEAD_BYTES, size));
-      fs.readSync(fd, head, 0, head.length, 0);
-      const tail = Buffer.alloc(Math.min(TITLE_TAIL_BYTES, size));
-      fs.readSync(fd, tail, 0, tail.length, size - tail.length);
+      // r7700 / r7717: each window WHOLE or «not read» (ESHORTREAD): the catch answers null (no title known), read again at the next look
+      const head = Buffer.alloc(Math.min(TITLE_HEAD_BYTES, size)); readWholeSync(fd, head, 0, head.length, 0);
+      const tail = Buffer.alloc(Math.min(TITLE_TAIL_BYTES, size)); readWholeSync(fd, tail, 0, tail.length, size - tail.length);
       if (head.indexOf(TITLE_NEEDLE) < 0 && tail.indexOf(TITLE_NEEDLE) < 0) return null;
       return titleFromText(titleLinesOf(head.toString('utf-8') + '\n' + tail.toString('utf-8')).join('\n'));
     } finally { fs.closeSync(fd); }
@@ -1102,7 +1102,7 @@ function extractSessionMeta(filePath, st0 = null) {   // st0 (B-891e): the walk'
       const chunk = Buffer.alloc(META_SCAN_CHUNK);
       let leftover = Buffer.alloc(0), readPos = pos;
       while (readPos < META_SCAN_MAX) {
-        const bytesRead = fs.readSync(fd, chunk, 0, META_SCAN_CHUNK, readPos);
+        const bytesRead = readExactSync(fd, chunk, 0, META_SCAN_CHUNK, readPos);   // r7700: the counted reader — the walk moves by the count
         if (bytesRead <= 0) break;
         readPos += bytesRead;
         const buf = leftover.length ? Buffer.concat([leftover, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
@@ -1209,7 +1209,7 @@ function taskLinesSince(fp, offset = 0) {
       const CH = 16 * 1024 * 1024, buf = Buffer.allocUnsafe(CH);
       let pos = from, carry = Buffer.alloc(0);
       while (pos < st.size) {
-        const n = fs.readSync(fd, buf, 0, Math.min(CH, st.size - pos), pos);
+        const n = readExactSync(fd, buf, 0, Math.min(CH, st.size - pos), pos);   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
         pos += n;
         const data = carry.length ? Buffer.concat([carry, buf.subarray(0, n)]) : buf.subarray(0, n);

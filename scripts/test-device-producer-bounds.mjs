@@ -60,6 +60,9 @@ const { ok, report } = checker();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-producer-bounds-'));
 const AGENT = path.join(REPO, 'src/agentd/agentd.js');
 const AGSRC = read('src/agentd/agentd.js');
+// r7700 (the hand loops unit): the agent's functions lifted below read through the agent's ONE counted reader (agentd.js binds it as
+// `readCounted` at its top) — each lifted scope is handed the real one
+const READ_AT = require('../src/agentd/attach-roads.js').readAt;
 const M = mutantCopies('device-producer-bounds', REPO);
 const TS = '2026-11-20T10:00:00.000Z';
 const OLD = 1000000000, NEW = 1700000000;   // seconds: a 2001 transcript, a 2023 one
@@ -342,7 +345,7 @@ console.log('⑥ r951, THE LAW of item 4: a machine that replied is never called
   const SO = require('../src/sealed-orders.js');
   const fnSrc = (name) => { const a = AGSRC.indexOf('function ' + name + '('), b = AGSRC.indexOf('\n}\n', a); return a >= 0 && b > a ? AGSRC.slice(a, b + 2) : ''; };
   const APPEND = fnSrc('readAtMost') + fnSrc('readDropped') + fnSrc('writeDropped') + fnSrc('appendOrderEvent') + 'return appendOrderEvent(ev);';
-  const appendWith = (code, seed) => { const d = fs.mkdtempSync(path.join(tmp, 'pool-')), f = path.join(d, 'pool-orders-log.ndjson'), dr = path.join(d, 'pool-orders-dropped'); fs.writeFileSync(f, seed); new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'ev', code)(fs, f, dr, SO, () => { }, { ts: 3, poolId: 'p1', to: 'b' }); return { ...SO.reportOf(fs.readFileSync(f, 'utf8')), dropped: fs.existsSync(dr) ? Number(fs.readFileSync(dr, 'utf8')) : 0 }; };
+  const appendWith = (code, seed) => { const d = fs.mkdtempSync(path.join(tmp, 'pool-')), f = path.join(d, 'pool-orders-log.ndjson'), dr = path.join(d, 'pool-orders-dropped'); fs.writeFileSync(f, seed); new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'readCounted', 'ev', code)(fs, f, dr, SO, () => { }, READ_AT, { ts: 3, poolId: 'p1', to: 'b' }); return { ...SO.reportOf(fs.readFileSync(f, 'utf8')), dropped: fs.existsSync(dr) ? Number(fs.readFileSync(dr, 'utf8')) : 0 }; };
   const TORN = JSON.stringify({ ts: 1, poolId: 'p1', to: 'a' }) + '\n{"ts":2,"poolId":"p1","to":';
   const now3 = appendWith(APPEND, TORN), rel3 = appendWith("try { fs.appendFileSync(ORDERS_LOG, JSON.stringify(ev) + '\\n'); } catch { }", TORN);   // the release's line, quoted (stale-pins: kept)
   ok(APPEND.includes('function appendOrderEvent(ev)') && now3.events.map((e) => e.to).join() === 'a,b' && now3.torn === 1 && rel3.events.map((e) => e.to).join() === 'a',
@@ -526,7 +529,7 @@ console.log('⑩ the unit\'s last piece: the other producers bounded by construc
   const pool = (seed) => {
     const d = fs.mkdtempSync(path.join(tmp, 'pool10-')), f = path.join(d, 'pool-orders-log.ndjson'), dr = path.join(d, 'pool-orders-dropped');
     if (seed != null) fs.writeFileSync(f, seed);
-    const deps = ['fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require'], vals = [fs, f, dr, SO, () => { }, require];
+    const deps = ['fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require', 'readCounted'], vals = [fs, f, dr, SO, () => { }, require, READ_AT];
     const append = (ev) => new Function(...deps, 'ev', fnSrc('readAtMost') + fnSrc('readDropped') + fnSrc('writeDropped') + fnSrc('appendOrderEvent') + 'return appendOrderEvent(ev);')(...vals, ev);
     const a = AGSRC.indexOf('  pendingReport() {'), b = AGSRC.indexOf('\n  },\n', a);
     const report = () => new Function(...deps, fnSrc('readAtMost') + fnSrc('readHeadOf') + fnSrc('readDropped') + fnSrc('headSum') + 'return ({' + AGSRC.slice(a, b + 4) + '}).pendingReport();')(...vals);
@@ -607,7 +610,7 @@ console.log('⑫ r1135 (into part 5): the pool\'s report answers its HEAD and co
   const agentPool = (seed, { clear = method('clearReport') } = {}) => {
     const d = fs.mkdtempSync(path.join(tmp, 'pool12-')), f = path.join(d, 'pool-orders-log.ndjson'), dr = path.join(d, 'pool-orders-dropped');
     if (seed != null) fs.writeFileSync(f, seed);
-    const so = new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require', FNS + 'return ({ appendOrderEvent, writeDropped, readDropped, obj: {' + method('pendingReport') + clear + '} });')(fs, f, dr, SO, () => { }, require);
+    const so = new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require', 'readCounted', FNS + 'return ({ appendOrderEvent, writeDropped, readDropped, obj: {' + method('pendingReport') + clear + '} });')(fs, f, dr, SO, () => { }, require, READ_AT);
     return { ...so, lines: () => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length : 0) };
   };
   const ev = (i) => JSON.stringify({ ts: i, poolId: 'p1', sid: 's', banner: 'limit', from: '/a', to: 'b', link: '/l' });
@@ -651,7 +654,7 @@ console.log('⑫ r1135 (into part 5): the pool\'s report answers its HEAD and co
   fs.writeFileSync(path.join(C, 'we ird.json'), reading(2));
   fs.writeFileSync(path.join(C, 'notes.txt'), 'x');
   const agentReq = createRequire(path.join(REPO, 'src/agentd/agentd.js'));
-  const device = new Function('fs', 'path', 'require', 'cdir', fnSrc('readAtMost') + fnSrc('readPassive') + 'return readPassive(cdir);')(fs, path, agentReq, C);
+  const device = new Function('fs', 'path', 'require', 'cdir', 'readCounted', fnSrc('readAtMost') + fnSrc('readPassive') + 'return readPassive(cdir);')(fs, path, agentReq, C, READ_AT);
   const twinOf = (script) => { const r = spawnSync('sh', ['-c', script], { encoding: 'utf8', env: { HOME: h, PATH: '/usr/bin:/bin' }, timeout: 20000 }); return { passive: H12.passiveOfPeek(r.stdout), left: H12.passiveLeftOfPeek(r.stdout), err: String(r.stderr || '').slice(0, 200) }; };
   const twin = twinOf(H12.PASSIVE_PEEK_SH);
   const keysD = Object.keys(device.passive), keysT = Object.keys(twin.passive);
@@ -673,7 +676,7 @@ console.log('⑬ r1155 (part 5\'s follow): the ack names what it acks; the head 
   const agentPool = (seed) => {
     const d = fs.mkdtempSync(path.join(tmp, 'pool13-')), f = path.join(d, 'pool-orders-log.ndjson'), dr = path.join(d, 'pool-orders-dropped');
     if (seed != null) fs.writeFileSync(f, seed);
-    return new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require', FNS + 'return ({ appendOrderEvent, readDropped, writeDropped, obj: {' + method('pendingReport') + method('clearReport') + '} });')(fs, f, dr, SO, () => { }, require);
+    return new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require', 'readCounted', FNS + 'return ({ appendOrderEvent, readDropped, writeDropped, obj: {' + method('pendingReport') + method('clearReport') + '} });')(fs, f, dr, SO, () => { }, require, READ_AT);
   };
   const ev = (i) => JSON.stringify({ ts: i, poolId: 'p1', to: 'b' });
   // 1. TWO READS IN FLIGHT (two pools, or a second hub): the first ack names ITS report; the second reply is lost — nothing lost
@@ -729,7 +732,7 @@ console.log('⑭ r1225 (part 5\'s follow, its smalls): the dropped total only ri
     const d = fs.mkdtempSync(path.join(tmp, 'pool14-')), f = path.join(d, 'pool-orders-log.ndjson'), dr = path.join(d, 'pool-orders-dropped');
     if (seed != null) fs.writeFileSync(f, seed);
     const FNS = ['readAtMost', 'readHeadOf', 'readDropped', 'writeDropped', 'headSum', 'dropReportHead', 'appendOrderEvent'].map((n) => fnSrc(n, src)).join('');
-    return new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require', FNS + 'return ({ readDropped, writeDropped, obj: {' + method('pendingReport', src) + method('clearReport', src) + '} });')(fs, f, dr, SO, () => { }, require);
+    return new Function('fs', 'ORDERS_LOG', 'ORDERS_DROPPED', 'SO', 'log', 'require', 'readCounted', FNS + 'return ({ readDropped, writeDropped, obj: {' + method('pendingReport', src) + method('clearReport', src) + '} });')(fs, f, dr, SO, () => { }, require, READ_AT);
   };
   const ev = (i) => JSON.stringify({ ts: i, poolId: 'p1', to: 'b' });
   // (1) ack, a new drop, then the same ack again (late or replayed): the new drop is still said

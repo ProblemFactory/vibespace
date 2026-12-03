@@ -21,6 +21,10 @@
 // no twin to drift.
 // verify-r2: an errno in words (a move across drives says what stopped it)
 const FS_WHY = { EACCES: 'permission denied', EPERM: 'permission denied', EBUSY: 'a file is in use by another program', ENOSPC: 'the drive is full', EDQUOT: 'the drive is full', EROFS: 'the drive is read-only', ENOENT: 'a file vanished meanwhile', ENAMETOOLONG: 'a path is too long', EEXIST: 'something already exists there', ERR_FS_CP_EEXIST: 'something already exists there', EIO: 'the drive failed to read or write' };
+// r7700 (主开发, lane card-door-in-chat — THE SHORT-READ LAW's form): THE AGENT's ONE COUNTED READER, attach-roads.js readAt(fs, fd,
+// pos, want) → the bytes READ (exactly their count) or null — required HERE, before the worker branches, so the worker and the
+// daemon read through the same one; scripts/test-positional-read-census.mjs holds every read of the agent to it
+const readCounted = require('./attach-roads.js').readAt;
 const FS_ACTIONS = {
   'read-range': (m) => {
     const f = require('fs');
@@ -29,13 +33,11 @@ const FS_ACTIONS = {
       const size = f.fstatSync(fd).size;
       const start = Math.max(0, Number(m.start) || 0);
       const len = Math.max(0, Math.min(Number(m.len) || 0, size - start));
-      const buf = Buffer.alloc(len);
       // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): read to the length asked at its start; a
       // short count is sent SHORT (the bytes read, never zeros counted and hashed as the file's), and the hub's count meets it. The
       // hello says so (`read-range-counted`): an older agent pads, and the hub re-stats what such an agent hands it
-      let n = 0;
-      while (n < len) { const k = f.readSync(fd, buf, n, len - n, start + n); if (!(k > 0)) break; n += k; }
-      return { size, data: n === len ? buf : buf.subarray(0, n) };
+      const got = readCounted(f, fd, start, len);   // r7700: the agent's one counted reader
+      return { size, data: got || Buffer.alloc(0) };
     } finally { f.closeSync(fd); }
   },
   // B-bcb8's save unit (主开发 r5816 / r5824 / r5900): A PERSON's SAVE (`save`, asked by the hub's RemoteFs.write only — ctx-sync, harvest
@@ -289,10 +291,9 @@ function readAtMost(p, max, raw = false) {
   try {
     // r7308: read to the length asked at its start (the file's size, at most max + 1): a zero count before it is «not read» — it
     // throws (its callers count it, never write it), never a shorter file taken as the whole
-    const ask = Math.min(fs.fstatSync(fd).size, max + 1), b = Buffer.alloc(ask); let n = 0;
-    while (n < ask) { const k = fs.readSync(fd, b, n, ask - n, n); if (!(k > 0)) break; n += k; }
+    const ask = Math.min(fs.fstatSync(fd).size, max + 1), b = readCounted(fs, fd, 0, ask) || Buffer.alloc(0), n = b.length;   // r7700: the agent's one counted reader
     if (n < ask) throw Object.assign(new Error(`${n} of ${ask} bytes read — not read`), { code: 'ESHORTREAD' });
-    return n > max ? null : raw ? b.subarray(0, n) : b.subarray(0, n).toString('utf-8');
+    return n > max ? null : raw ? b : b.toString('utf-8');
   } finally { fs.closeSync(fd); }
 }
 // …and its first max bytes (an older agent's file past a bound is read to that bound only)
@@ -300,10 +301,9 @@ function readHeadOf(p, max, raw = false) {
   const fd = fs.openSync(p, 'r');
   try {
     // r7308: the head read to the length asked at its start (the file's size, at most max); short ⇒ «not read» (it throws)
-    const ask = Math.min(fs.fstatSync(fd).size, max), b = Buffer.alloc(ask); let n = 0;
-    while (n < ask) { const k = fs.readSync(fd, b, n, ask - n, n); if (!(k > 0)) break; n += k; }
+    const ask = Math.min(fs.fstatSync(fd).size, max), b = readCounted(fs, fd, 0, ask) || Buffer.alloc(0), n = b.length;   // r7700: the agent's one counted reader
     if (n < ask) throw Object.assign(new Error(`${n} of ${ask} bytes read — not read`), { code: 'ESHORTREAD' });
-    return raw ? b.subarray(0, n) : b.subarray(0, n).toString('utf-8');
+    return raw ? b : b.toString('utf-8');
   } finally { fs.closeSync(fd); }
 }
 // B-5278 unit 2 (r1135, THE PASSIVE READINGS ARE ONE RULE on both roads — the ssh twin is hosts.js PASSIVE_PEEK_SH, held equal by
@@ -385,8 +385,11 @@ function computeDiscoverySnapshot() {
       const fp = path.join(home2, '.claude', 'projects', j.projDir, j.file);
       const fd = fs.openSync(fp, 'r');
       try {
-        const headB = Buffer.alloc(Math.min(16000, j.size));
-        fs.readSync(fd, headB, 0, headB.length, 0);
+        // r7700 / r7717: the three windows read through the agent's one counted reader, ALL BEFORE any fact is taken — a window that
+        // came short is «not read»: this file's facts are not taken this pass (the per-file catch), the next snapshot reads it again
+        const whole = (at, want) => { const b = readCounted(fs, fd, at, want) || Buffer.alloc(0); if (b.length < want) throw Object.assign(new Error(`${b.length} of ${want} bytes read — not read`), { code: 'ESHORTREAD' }); return b; };
+        const tailStart = Math.max(0, j.size - 65536);
+        const headB = whole(0, Math.min(16000, j.size)), tailB = whole(tailStart, j.size - tailStart), tHeadB = whole(0, Math.min(TITLE_HEAD_BYTES, j.size));
         const head = headB.toString('utf-8');
         j.headCwd = (head.match(/"cwd":"((?:[^"\\]|\\.)*)"/) || [])[1] || null;
         const users = [];
@@ -395,13 +398,8 @@ function computeDiscoverySnapshot() {
           if (line.includes('"type":"user"')) users.push(line.slice(0, 2000));
         }
         j.userLines = users;
-        const tailStart = Math.max(0, j.size - 65536);
-        const tailB = Buffer.alloc(j.size - tailStart);
-        fs.readSync(fd, tailB, 0, tailB.length, tailStart);
         j.tailIds = extractTailIds(tailB.toString('utf-8')); // ONE rule (discovery-facts)
         // the CLI's own title (lane session-title-record): the head 256 KB + tail 64 KB windows, ONE rule (discovery-facts)
-        const tHeadB = Buffer.alloc(Math.min(TITLE_HEAD_BYTES, j.size));
-        fs.readSync(fd, tHeadB, 0, tHeadB.length, 0);
         const tTail = j.size - tailStart > TITLE_TAIL_BYTES ? tailB.subarray(tailB.length - TITLE_TAIL_BYTES) : tailB;
         j.titleLines = titleLinesOf(tHeadB.toString('utf-8') + '\n' + tTail.toString('utf-8'));
       } finally { fs.closeSync(fd); }
@@ -1475,7 +1473,7 @@ function dropReportHead(bytes) {
   const tmp = ORDERS_LOG + '.tmp', src = fs.openSync(ORDERS_LOG, 'r');
   try {
     const dst = fs.openSync(tmp, 'w');
-    try { const b = Buffer.alloc(64 * 1024); let pos = bytes; for (;;) { const n = fs.readSync(src, b, 0, b.length, pos); if (n <= 0) break; fs.writeSync(dst, b, 0, n); pos += n; } fs.fsyncSync(dst); }   // (r1669) the records not yet acked: synced before the rename
+    try { let pos = bytes; for (;;) { const c = readCounted(fs, src, pos, 64 * 1024); if (!c) break; fs.writeSync(dst, c, 0, c.length); pos += c.length; } fs.fsyncSync(dst); }   // r7700: the copy reads through the agent's one counted reader   // (r1669) the records not yet acked: synced before the rename
     finally { fs.closeSync(dst); }
   } finally { fs.closeSync(src); }
   fs.renameSync(tmp, ORDERS_LOG);

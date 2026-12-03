@@ -40,6 +40,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { readWholeSync } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const crypto = require('crypto');
 const V = require('../vault.js');
 const SB = require('../secret-box.js');
@@ -919,9 +920,8 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
       const st = fs.fstatSync(fd);
       if (st.isFile()) {
         const n = Math.min(st.size, USES_TAIL), buf = Buffer.alloc(n);
-        let got = 0;
-        while (got < n) { const r = fs.readSync(fd, buf, got, n - got, st.size - n + got); if (!r) break; got += r; }
-        text = buf.subarray(0, got).toString('utf8');
+        readWholeSync(fd, buf, 0, n, st.size - n, 'the vault audit');   // r7700 / r7717: the whole tail or «not read»: no uses said this call, read again at the next
+        text = buf.toString('utf8');
         if (st.size > n) text = text.slice(text.indexOf('\n') + 1);   // the first line was cut — it is skipped whole
       }
     } catch { text = ''; } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
@@ -939,9 +939,8 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
       const sig = `${st.size}:${st.mtimeMs}`;
       if (counted.sig === sig) return counted.counts;
       const n = Math.min(st.size, USES_TAIL), buf = Buffer.alloc(n);
-      let got = 0;
-      while (got < n) { const r = fs.readSync(fd, buf, got, n - got, st.size - n + got); if (!r) break; got += r; }
-      let text = buf.subarray(0, got).toString('utf8');
+      readWholeSync(fd, buf, 0, n, st.size - n, 'the vault audit');   // r7700 / r7717: the whole tail or «not read»: no counts this call, nothing kept (read again at the next)
+      let text = buf.toString('utf8');
       if (st.size > n) text = text.slice(text.indexOf('\n') + 1);
       counted = { sig, counts: VU.countsOf(text) };
       return counted.counts;

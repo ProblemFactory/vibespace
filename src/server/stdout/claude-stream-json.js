@@ -27,6 +27,7 @@
 const { notifyCompactionEnd } = require('../../server/compaction-watch.js');
 const { liveWallOf } = require('../../signin-model.js'); // PURE (lane signin-card-real-screen): the CLI's live login refusal, a table row   // lane worker-dispatch: endCompaction notifies the ONE observer (spelled from src/ like every require here — patched copies rebase '../../')
 const fs = require('fs');
+const { readExact, readWhole } = require('../../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const WF = require('../../server/wrapper-files.js');   // (f) r6410: the held caps renewed on the wrapper's own verbs publication
 const { trimRing } = require('../../chat-ring.js');   // B-5a4d: THE ONE TRIM of a claude chat's ring (a held message's copy + its queue records are carried while owed)
 const WD = require('../../watch-door.js');   // 主开发 2026-11-19: every file watch through the one door (a refused watch is a poll, never a throw)
@@ -110,7 +111,7 @@ function countEarlierRecords(file, end, { readSlice = null, skip = null, alive =
       const buf = Buffer.allocUnsafe(COUNT_SLICE_BYTES);
       while (pos < limit) {
         const want = Math.min(COUNT_SLICE_BYTES, limit - pos);
-        const got = readSlice ? await readSlice(fh, buf, want, pos) : (await fh.read(buf, 0, want, pos)).bytesRead;
+        const got = readSlice ? await readSlice(fh, buf, want, pos) : await readExact(fh, buf, 0, want, pos);   // r7700: the counted reader — the count moves by the count
         if (!got) break;
         pos += got;
         countLines(rest + dec.write(buf.subarray(0, got)));
@@ -461,7 +462,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         if ((ino !== null && stat.ino !== ino) || stat.size < from) return true;
         if (!tail.length) return false;
         const probe = Buffer.allocUnsafe(tail.length);
-        const { bytesRead } = await fh.read(probe, 0, tail.length, from - tail.length);
+        const bytesRead = await readExact(fh, probe, 0, tail.length, from - tail.length);   // r7700: the counted reader — short ⇒ the guard's bytes differ: cut
         return bytesRead !== tail.length || !probe.equals(tail);
       };
       // another file under the name: the watch followed the old one — armed again on the name (only while this watcher still holds its entry)
@@ -488,7 +489,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           const from = offset + heldLen;
           if (stat.size <= from) return;
           const buf = Buffer.allocUnsafe(stat.size - from);
-          const got = (await fh.read(buf, 0, buf.length, from)).bytesRead;
+          const got = await readExact(fh, buf, 0, buf.length, from);   // r7700: the hub's one counted reader — the offset moves by the count: short ⇒ read again from it
           tail = Buffer.from(got >= SUBAGENT_TAIL_BYTES ? buf.subarray(got - SUBAGENT_TAIL_BYTES, got) : Buffer.concat([tail, buf.subarray(0, got)]).subarray(-SUBAGENT_TAIL_BYTES));
           // ONLY WHOLE LINES (B-b968's edge): a line the CLI is still writing is HELD until its newline — it was dropped whole
           // before (the offset moved past it and its rest never parsed). Each byte is read once (a long line written in many
@@ -543,7 +544,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           const stat = await ah.stat();
           ino = stat.ino;
           const n = Math.min(stat.size, REARM_TAIL_LOOK), buf = Buffer.allocUnsafe(n);
-          const got = n ? (await ah.read(buf, 0, n, stat.size - n)).bytesRead : 0;
+          const got = n ? await readWhole(ah, buf, 0, n, stat.size - n) : 0;   // r7700 / r7717: the whole look or «not read» (a shorter look would place the last line wrong): the catch's road (lookFailed)
           look = buf.subarray(0, got);
           const nl = look.lastIndexOf(0x0a);
           // just after the last whole line; the bytes after it are a line still being written — HELD, told once when whole (r7108 MUST 3:
@@ -557,7 +558,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             const back = Buffer.allocUnsafe(REARM_TAIL_LOOK);
             while (pos > 0 && stat.size - pos <= COUNT_MAX_BYTES) {
               const m = Math.min(REARM_TAIL_LOOK, pos);
-              const r = (await ah.read(back, 0, m, pos - m)).bytesRead;
+              const r = await readWhole(ah, back, 0, m, pos - m);   // r7700 / r7717: the whole step or «not read» — a short step stepped back by the ask skipped bytes unread; the catch's road (lookFailed)
               const k = back.subarray(0, r).lastIndexOf(0x0a);
               if (k >= 0) { at = pos - m + k + 1; break; }
               pos -= m;
@@ -662,7 +663,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           const start = Math.max(0, st.size - 512 * 1024);
           const fh = await fs.promises.open(fp, 'r');
           let txt;
-          try { const buf = Buffer.alloc(st.size - start); await fh.read(buf, 0, buf.length, start); txt = buf.toString('utf8'); } finally { await fh.close(); }
+          try { const buf = Buffer.alloc(st.size - start); await readWhole(fh, buf, 0, buf.length, start); txt = buf.toString('utf8'); } finally { await fh.close(); }   // r7700 / r7717: the whole 512 KB or «not read» (this try's caller asks again)
           const needle = '"uuid":"' + cmdUuid + '"';
           let rec = null;
           for (const line of txt.split('\n')) {

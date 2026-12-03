@@ -662,19 +662,21 @@ console.log('⑮ r7308 the device\'s reads: a short read is sent short or refuse
 {
   const AG = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
   const cut = (src, head, end = '\n  },') => { const i = src.indexOf(head), j = src.indexOf(end, i); return i >= 0 && j > i ? src.slice(i + head.length - (head.endsWith('{') ? 1 : 0), j + end.length - 1) : null; };
-  const actOf = (src) => { const i = src.indexOf("  'read-range': (m) => {"), j = src.indexOf('\n  },', i); return new Function('require', 'Buffer', `return (${src.slice(i + "  'read-range': ".length, j + 4)});`); };   // eslint-disable-line no-new-func
-  const fnOf = (src, name) => { const i = src.indexOf(`function ${name}(`), j = src.indexOf('\n}\n', i); return new Function('fs', 'Buffer', `return (${src.slice(i, j + 2)});`); };   // eslint-disable-line no-new-func
+  // r7700: the agent reads through its ONE counted reader (attach-roads.js readAt, the module-level readCounted): handed in as such
+  const readCounted = require(path.join(REPO, 'src/agentd/attach-roads.js')).readAt;
+  const actOf = (src) => { const i = src.indexOf("  'read-range': (m) => {"), j = src.indexOf('\n  },', i); return new Function('require', 'Buffer', 'readCounted', `return (${src.slice(i + "  'read-range': ".length, j + 4)});`); };   // eslint-disable-line no-new-func
+  const fnOf = (src, name) => { const i = src.indexOf(`function ${name}(`), j = src.indexOf('\n}\n', i); return new Function('fs', 'Buffer', 'readCounted', `return (${src.slice(i, j + 2)});`); };   // eslint-disable-line no-new-func
   // a stand-in fs over a 20-byte file: its reads answer 5 bytes, then 0 (a file that shrank under the read, a mount that answers short)
   const shortFs = () => { let k = 0; return { ...fs, openSync: () => 99, closeSync: () => { }, fstatSync: () => ({ size: 20 }), readSync: (fd, b, off, len) => { const c = k++ === 0 ? Math.min(5, len) : 0; for (let i = 0; i < c; i++) b[off + i] = 0x61 + i; return c; } }; };
-  const act = (src) => actOf(src)((n) => (n === 'fs' ? shortFs() : require(n)), Buffer)({ path: '/made/up', start: 0, len: 20 });
+  const act = (src) => actOf(src)((n) => (n === 'fs' ? shortFs() : require(n)), Buffer, readCounted)({ path: '/made/up', start: 0, len: 20 });
   const a = act(AG);
   ok(a.size === 20 && a.data.length === 5 && !a.data.includes(0), `⑮ read-range over a short read sends the 5 bytes READ, not 20 with zeros (${a.data.length} bytes)`, a.data.length);
-  const NOW_RR = "      let n = 0;\n      while (n < len) { const k = f.readSync(fd, buf, n, len - n, start + n); if (!(k > 0)) break; n += k; }\n      return { size, data: n === len ? buf : buf.subarray(0, n) };\n";
-  const OLD_RR = "      if (len) f.readSync(fd, buf, 0, len, start);\n      return { size, data: buf };\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+  const NOW_RR = "      const got = readCounted(f, fd, start, len);   // r7700: the agent's one counted reader\n      return { size, data: got || Buffer.alloc(0) };\n";
+  const OLD_RR = "      const buf = Buffer.alloc(len);\n      if (len) f.readSync(fd, buf, 0, len, start);\n      return { size, data: buf };\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
   const ar = act(anchored(AG, NOW_RR, OLD_RR, 'r7308 the release read-range'));
   ok(ar.data.length === 20 && ar.data.includes(0), `⑮ RED CONTROL: the release's read-range sends 20 bytes, zeros counted as the file's (${ar.data.length})`, ar.data.length);
-  const atMost = (src) => { try { return { v: fnOf(src, 'readAtMost')(shortFs(), Buffer)('/made/up', 100) }; } catch (e) { return { threw: e && e.code }; } };
-  const head = (src) => { try { return { v: fnOf(src, 'readHeadOf')(shortFs(), Buffer)('/made/up', 100) }; } catch (e) { return { threw: e && e.code }; } };
+  const atMost = (src) => { try { return { v: fnOf(src, 'readAtMost')(shortFs(), Buffer, readCounted)('/made/up', 100) }; } catch (e) { return { threw: e && e.code }; } };
+  const head = (src) => { try { return { v: fnOf(src, 'readHeadOf')(shortFs(), Buffer, readCounted)('/made/up', 100) }; } catch (e) { return { threw: e && e.code }; } };
   const m1 = atMost(AG), h1 = head(AG);
   ok(m1.threw === 'ESHORTREAD' && h1.threw === 'ESHORTREAD', `⑮ readAtMost and readHeadOf over a short read: «not read» (${m1.threw}, ${h1.threw}) — never a 5-byte file taken for the 20`, { m1, h1 });
   const OLD_AM = "  try { const b = Buffer.alloc(max + 1); const n = fs.readSync(fd, b, 0, max + 1, 0); return n > max ? null : raw ? b.subarray(0, n) : b.subarray(0, n).toString('utf-8'); }\n  finally { fs.closeSync(fd); }\n";   // stale-pins: kept

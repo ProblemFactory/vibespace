@@ -8,6 +8,7 @@
 // and the hub both read through it. No sqlite here: a db is opened only by the wrapper (its own process — the hub's
 // main thread never opens one, test-architecture §73), at the path this gate answers.
 const fs = require('fs');
+const { readExactSync, readExact } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 const AS = require('./agy-store');
 
@@ -66,8 +67,8 @@ function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
       const size = fs.fstatSync(fd).size;
       if (size <= offset) return { lines: [], next: Math.min(offset, size) };
       const n = Math.min(size - offset, 512 * 1024), buf = Buffer.alloc(n);
-      fs.readSync(fd, buf, 0, n, offset);
-      const end = buf.lastIndexOf(10);
+      const got = readExactSync(fd, buf, 0, n, offset);   // r7700: the hub's one counted reader
+      const end = buf.lastIndexOf(10, got - 1);   // (the last newline of the bytes READ)
       if (end < 0) return { lines: [], next: offset };
       return { lines: buf.subarray(0, end).toString('utf8').split('\n').filter((l) => l.trim()), next: offset + end + 1 };
     } catch (e) { failed(e); return null; } finally { try { fs.closeSync(fd); } catch { } }
@@ -104,7 +105,7 @@ function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
       let next = off;
       while (off < stop) {
         const n = Math.min(stop - off, 512 * 1024), buf = Buffer.alloc(n);
-        const { bytesRead } = await fh.read(buf, 0, n, off);
+        const bytesRead = await readExact(fh, buf, 0, n, off);   // r7700: the counted reader — the walk moves by the count
         if (!bytesRead) break;
         off += bytesRead;
         const chunk = carry.length ? Buffer.concat([carry, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead);

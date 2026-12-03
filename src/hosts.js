@@ -13,6 +13,7 @@
  */
 
 const fs = require('fs');
+const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const REMOVAL_RETRY_MS = 60 * 1000;   // 主开发 04:33Z (2b): a removal's own files wait for its record to land — asked again this far apart
 const os = require('os');
 const path = require('path');
@@ -3133,7 +3134,7 @@ class HostManager {
       try {
         fd = fs.openSync(cachePath, 'r');
         const b = Buffer.alloc(len);
-        const n = fs.readSync(fd, b, 0, len, pos);
+        const n = readWholeSync(fd, b, 0, len, pos);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
         return b.subarray(0, Math.max(0, n));
       } catch { return Buffer.alloc(0); } finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { } } }
     };
@@ -3161,7 +3162,7 @@ class HostManager {
         const buf = Buffer.alloc(CH + 3);        // [0,3) = the previous window's last 3 bytes
         let pos = 0, carryLen = 0;
         while (pos < csize) {
-          const n = fs.readSync(fd, buf, 3, Math.min(CH, csize - pos), pos);
+          const n = readExactSync(fd, buf, 3, Math.min(CH, csize - pos), pos);   // r7700: the counted reader — the walk moves by the count
           if (n <= 0) return null;                                        // unreadable ⇒ cannot verify
           const win = buf.subarray(3 - carryLen, 3 + n);
           if (spliceMarkers(win)) return false;
@@ -3203,7 +3204,7 @@ class HostManager {
       let stt = null;
       try { stt = fs.statSync(cachePath); } catch { return false; }
       const csize = stt.size;
-      const head = readCacheAt(0, 4);
+      const head = readCacheAt(0, Math.min(4, csize));   // r7700: the head the file HAS (at most the magic's four bytes) — whole, never a short read taken for none
       const zstRemote = isZstPath(remotePath);
       if (head.length >= 4) {
         if (isZstBuffer(head) !== zstRemote) return false;                // the other twin's bytes are in the slot

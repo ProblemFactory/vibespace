@@ -13,6 +13,7 @@
  * next start still judges.
  */
 const fs = require('fs');
+const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 const PI = require('./proc-identity.js');
 
@@ -41,9 +42,8 @@ function ownerOf(dir) {
     const st = fs.fstatSync(fd);
     if (st.isFile() && st.size <= MARK_MAX) {
       const b = Buffer.alloc(st.size);
-      let n = 0;
-      while (n < st.size) { const k = fs.readSync(fd, b, n, st.size - n, null); if (!k) break; n += k; }
-      o = JSON.parse(b.subarray(0, n).toString('utf8'));
+      readWholeSync(fd, b, 0, st.size, null, 'the owner mark');   // r7700 / r7717: the whole window or «not read» (ESHORTREAD) — the catch's unread mark
+      o = JSON.parse(b.toString('utf8'));
     }
   } catch { o = null; } finally { fs.closeSync(fd); }   // a failed close throws to the caller (the sweep keeps that folder) — never swallowed
   return o && typeof o === 'object' && Number.isInteger(Number(o.pid)) ? o : null;
@@ -70,8 +70,7 @@ function sameBytes(file, bytes) {
     const st = fs.fstatSync(fd);
     if (st.isFile() && st.size === b.length) {
       const got = Buffer.alloc(b.length);
-      let n = 0;
-      while (n < b.length) { const k = fs.readSync(fd, got, n, b.length - n, null); if (!k) break; n += k; }
+      const n = readExactSync(fd, got, 0, b.length, null);   // r7700: the hub's one counted reader
       same = n === b.length && got.equals(b);
     }
   } catch { same = false; } finally { fs.closeSync(fd); }

@@ -4,6 +4,7 @@
 // attachments (never on stream-json stdout) and mirrors them into wrapper
 // meta + client broadcasts.
 const fs = require('fs');
+const { readWholeSync } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 
 function create({ hosts, broadcastToSession, findSessionJsonlPath }) {
@@ -37,7 +38,7 @@ function checkClaudeGoalStatus(session, id) {
       const fd = fs.openSync(fp, 'r');
       try {
         const buf = Buffer.alloc(TAIL);
-        const n = fs.readSync(fd, buf, 0, TAIL, stat.size - TAIL);
+        const n = readWholeSync(fd, buf, 0, TAIL, stat.size - TAIL);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
         content = buf.toString('utf-8', 0, n);
         content = content.slice(content.indexOf('\n') + 1);
       } finally { fs.closeSync(fd); }

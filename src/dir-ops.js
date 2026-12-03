@@ -7,6 +7,7 @@
 // worker's other ops and their libraries (xlsx, csv): one implementation where the facts live. Run ONLY on a worker thread (each is
 // sync fs: a hung mount holds the worker, never a loop). node builtins only.
 const fs = require('fs');
+const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 
 /* A stat's error as an ANSWER (B-d833, the coordinator's find 2026-11-20): only «no such file» (ENOENT, or ENOTDIR — a file where a
@@ -32,9 +33,9 @@ const pkgOf = (d) => {
     try {
       const st2 = fs.fstatSync(fd);
       if (!st2.isFile() || st2.size > 65536) return {};
-      const buf = Buffer.alloc(st2.size); let n = 0;
-      while (n < buf.length) { const k = fs.readSync(fd, buf, n, buf.length - n, n); if (!k) break; n += k; }
-      const name = JSON.parse(buf.subarray(0, n).toString('utf8')).name;
+      const buf = Buffer.alloc(st2.size);
+      readWholeSync(fd, buf, 0, buf.length, 0, 'package.json');   // r7700 / r7717: the whole window or «not read» (ESHORTREAD) — no package said (bundled into the agent with this shared module)
+      const name = JSON.parse(buf.toString('utf8')).name;
       return typeof name === 'string' ? { pkg: name.slice(0, 80) } : {};
     } finally { fs.closeSync(fd); }
   } catch { return {}; }

@@ -178,6 +178,7 @@ const HELPERS = Object.freeze([
   ['src/fixture-guard.js', 'PURE: the one declaration of what a test fixture looks like'],
   ['src/client-swap-step.js', 'PURE, imports nothing: the client-swap rule (what was said, the client in force, who must act → the act) the channel accounts and the storage mounts share'],
   ['src/owner-mark.js', 'r1213: a temp folder\'s owner mark — written, read and judged per call on the folder its CALLER made (the sign-in card, the token mint); nothing kept'],
+  ['src/read-exact.js', 'r7700 (the short-read law): the one counted reader — reads to the ask, the whole or «not read», on the descriptor or handle its CALLER opened; nothing kept'],
 ].map(([path, why]) => Object.freeze({ path, why })));
 const HELPER = 'helper';
 const HELPER_SET = new Set(HELPERS.map((h) => h.path));

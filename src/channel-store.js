@@ -159,6 +159,7 @@
  *    side key and the compaction fold are theirs).
  */
 const fs = require('fs');
+const { readExactSync, readWholeSync, readExact, readWhole: readWholeAsync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 const FC = require('./fd-close.js');   // B-15ac: the ONE close of a written file (a failed close said in the journal)
 const { timedSync } = require('./timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
@@ -413,9 +414,10 @@ async function readEnds(file) {
   try {
     fh = await fs.promises.open(file, 'r');
     const { size } = await fh.stat();
-    if (size <= 8192) { const b = Buffer.alloc(size); await fh.read(b, 0, size, 0); return { text: b.toString('utf8') }; }
+    // r7700 / r7717: each piece WHOLE or «not read» (ESHORTREAD ⇒ this catch's { error }) — zeros past a short count were compared as the file's
+    if (size <= 8192) { const b = Buffer.alloc(size); await readWholeAsync(fh, b, 0, size, 0, 'the index\'s ends'); return { text: b.toString('utf8') }; }
     const head = Buffer.alloc(4096), tail = Buffer.alloc(4096);
-    await fh.read(head, 0, 4096, 0); await fh.read(tail, 0, 4096, size - 4096);
+    await readWholeAsync(fh, head, 0, 4096, 0, 'the index\'s head'); await readWholeAsync(fh, tail, 0, 4096, size - 4096, 'the index\'s tail');
     return { text: `${head.toString('utf8')}\n${tail.toString('utf8')}` };
   } catch (error) { return { error }; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[channels] ${path.basename(file)}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its head and tail were read`); } } }
 }
@@ -1983,7 +1985,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const size = fs.fstatSync(fd).size;
       if (size > 0) {
         const last = Buffer.alloc(1);
-        fs.readSync(fd, last, 0, 1, size - 1);
+        readExactSync(fd, last, 0, 1, size - 1);   // r7700: the hub's one counted reader — an unread byte (0) is no newline: a separating newline is
+        // written (at worst an empty line, never a record glued to the last)
         if (last[0] !== 0x0a) {
           writeAll(fd, '\n');
           healed = true;
@@ -2087,7 +2090,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         const buf = Buffer.allocUnsafe(end - start);
         // r7287 (b) (my reader's find, in the release): the count was not read — a short or nought read parsed the unread part of the
         // buffer as lines (the write side's dedup set reads here, strict): strict throws the store's «log changed», a reader reads empty
-        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) { if (strict) throw logChanged(); return []; }
+        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) { if (strict) throw logChanged(); return []; }
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) {
           // never serve half a line: everything before the first newline may
@@ -2137,7 +2140,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         const start = Math.max(0, end - Math.max(1, Math.min(windowBytes, maxBytes - read)));
         read += end - start;
         const buf = Buffer.allocUnsafe(end - start);
-        const { bytesRead } = await fh.read(buf, 0, buf.length, start);
+        const bytesRead = await readExact(fh, buf, 0, buf.length, start);   // r7700: the hub's one counted reader
         if (bytesRead !== buf.length) throw logChanged();   // row B-5ab4 unit one follow (主开发 r6617 R4) + unit 2c (r6700): a log cut short under the handle — never parsed, and said as its doc says (it throws, as the page reader)
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) {
@@ -2191,7 +2194,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // r7493 (a): a log that could not be read is «not read» WHATEVER the failure's kind (a short read, an i/o error after a good open):
   // the same named reply — never «no such record», never «none»
   const notReadOf = (e) => (e && e.code === 'ECHANGED' ? e : Object.assign(new Error(`the message log could not be read (${(e && e.code) || (e && e.message) || e}) — read it again`), { code: 'ECHANGED', cause: e }));
-  async function readExactly(fh, buf, n, pos) { const { bytesRead } = await fh.read(buf, 0, n, pos); if (bytesRead !== n) throw logChanged(); }   // R4: a short read is never parsed
+  async function readExactly(fh, buf, n, pos) { if (await readExact(fh, buf, 0, n, pos) !== n) throw logChanged(); }   // R4: a short read is never parsed (r7700: the counted reader)
   async function keptNewlines(fh, key, st, windowBytes) {
     const c = lineCounts.get(key);
     let nl = 0, pos = 0;
@@ -2428,7 +2431,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       while (end > 0 && size - end < FIND_SYNC_BYTES) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
-        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a record from an unread buffer
+        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a record from an unread buffer
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) {
           const nl = chunk.indexOf(0x0a);
@@ -2522,7 +2525,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     walkedTo.delete(fh);
     while (pos < size) {
       const want = Math.min(buf.length, size - pos);
-      const { bytesRead } = await fh.read(buf, 0, want, pos);
+      const bytesRead = await readExact(fh, buf, 0, want, pos);   // r7700: the hub's one counted reader (the cursor moves by the count)
       // 主开发 r7287 (lane lg-providers' find): a read of NOUGHT bytes below the size is the log CHANGING under the walk (it shrank, a
       // mount answered nothing) — never its end: the release broke out here, dropped the carry, and the rewrite renamed a temp without
       // the log's tail. Thrown as the store's own «log changed»: the rewrite is abandoned, its temp removed, the old file stands
@@ -2578,7 +2581,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // r7287 (a): THE LAST BYTES the rewrite sets out to carry, read BEFORE its walk — compared again at the rename, so a log cut and grown
       // back on the same inode (its size passes, its bytes do not) is never replaced by a temp carrying other bytes
       const PROBE = Math.min(64, n0), probe0 = Buffer.alloc(PROBE);
-      if (PROBE) { const { bytesRead } = await src.read(probe0, 0, PROBE, n0 - PROBE); if (bytesRead !== PROBE) { abandoned = true; abandonWhy = 'short'; } }
+      if (PROBE) { const bytesRead = await readExact(src, probe0, 0, PROBE, n0 - PROBE); if (bytesRead !== PROBE) { abandoned = true; abandonWhy = 'short'; } }   // r7700: the counted reader
       const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString('hex')}`;   // r6752 (L-a): its own name
       let renamed = false;
       if (!abandoned) try { renamed = await FC.renameSyncedStreamed(own, fp, {
@@ -2599,10 +2602,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (st.ino !== ino0) { abandoned = true; abandonWhy = 'replaced'; return false; }   // another writer renamed its own file onto the log
           if (st.size < n0) { abandoned = true; abandonWhy = 'cut'; return false; }   // cut back under it
           if (st.size - n0 > TAIL_COPY_MAX) { abandoned = true; abandonWhy = 'tail'; return false; }   // r6752 (1): too much appended for one turn
-          if (PROBE) { const live = Buffer.alloc(PROBE); let r = 0; try { r = fs.readSync(src.fd, live, 0, PROBE, n0 - PROBE); } catch { r = -1; } if (r !== PROBE || !live.equals(probe0)) { abandoned = true; abandonWhy = 'cut'; return false; } }   // r7287 (a): the bytes it carried end as the log's did
+          if (PROBE) { const live = Buffer.alloc(PROBE); let r = 0; try { r = readExactSync(src.fd, live, 0, PROBE, n0 - PROBE); } catch { r = -1; } if (r !== PROBE || !live.equals(probe0)) { abandoned = true; abandonWhy = 'cut'; return false; } }   // r7287 (a): the bytes it carried end as the log's did
           if (st.size > n0) {
             const tail = Buffer.allocUnsafe(st.size - n0);
-            for (let o = 0; o < tail.length;) { const r = fs.readSync(src.fd, tail, o, tail.length - o, n0 + o); if (!(r > 0)) { abandoned = true; abandonWhy = 'cut'; return false; } o += r; }   // a short read: never copied
+            if (readExactSync(src.fd, tail, 0, tail.length, n0) !== tail.length) { abandoned = true; abandonWhy = 'cut'; return false; }   // a short read: never copied (r7700: the counted reader)
             for (let o = 0; o < tail.length;) { const w = fs.writeSync(outFd, tail, o, tail.length - o); if (!(w > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += w; }
             for (const l of tail.toString('utf-8').split('\n')) { const id = l ? recVendorId(l) : null; if (id) tailIds.push(id); }
           }
@@ -2782,7 +2785,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // turn (r7731 (e): one microtask after the build's keep — a trim's drop landing there makes the place door read the log: still exact)
     let set;
     try {
-    { let fh = null; try { fh = await fs.promises.open(fp, 'r'); const want = Math.min((await fh.stat()).size, TAIL_BYTES); const b = Buffer.allocUnsafe(want); let got = 0; while (got < want) { const { bytesRead } = await fh.read(b, got, want - got, got); if (!(bytesRead > 0)) throw logChanged(); got += bytesRead; } const t = b.toString('utf-8', 0, got); const cut = got === TAIL_BYTES ? t.lastIndexOf('\n') : t.length; for (const l of t.slice(0, Math.max(0, cut)).split('\n')) { const id = l ? recVendorId(l) : null; if (id) headIds.add(id); } } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }
+    { let fh = null; try { fh = await fs.promises.open(fp, 'r'); const want = Math.min((await fh.stat()).size, TAIL_BYTES); const b = Buffer.allocUnsafe(want); const got = await readExact(fh, b, 0, want, 0); if (got < want) throw logChanged();   /* r7700: the counted reader */ const t = b.toString('utf-8', 0, got); const cut = got === TAIL_BYTES ? t.lastIndexOf('\n') : t.length; for (const l of t.slice(0, Math.max(0, cut)).split('\n')) { const id = l ? recVendorId(l) : null; if (id) headIds.add(id); } } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }
     set = await dedupSetAsync(adapterId, convId);
     if (goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep0) throw logChanged();   // r7787 (c): removed since the prepend began — its head ids were a removed log's
     } catch (e) { if (e && e.code === 'ECHANGED') return { appended: 0, duplicates: 0, widened: [], abandoned: true, why: 'short' }; throw e; }
@@ -2851,7 +2854,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       while (end > 0) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
-        { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // row B-5ab4 unit 2c (r6700): a short read is never parsed
+        { if (await readExact(fh, buf, 0, buf.length, start) !== buf.length) throw logChanged(); }   // row B-5ab4 unit 2c (r6700): a short read is never parsed
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
         let at = chunk.lastIndexOf(needle);
@@ -2910,7 +2913,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       while (end > 0 && want.size) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
-        { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // r6700: a short read is never parsed — the walk says the log changed
+        { if (await readExact(fh, buf, 0, buf.length, start) !== buf.length) throw logChanged(); }   // r6700: a short read is never parsed — the walk says the log changed
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
         takeIdsFrom(chunk, want, out, adapterId, convId);
@@ -2937,7 +2940,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       while (end > 0 && want.size && size - end < FIND_SYNC_BYTES) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
-        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r6700: a short read is never parsed — the read failed (partial)
+        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7700: the counted reader; r6700: a short read is never parsed — the read failed (partial)
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
         takeIdsFrom(chunk, want, records, adapterId, convId);
@@ -3120,9 +3123,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // r7287 (b) (my reader's find, in the release since 2.369.197): a read SHORT of what it asked is never read as the side log — the
       // cut branch's nought-byte read answered `{text: '', cut: true}` and trimSide renamed an EMPTY side log over the real one
       const short = () => { if (strict) throw logChanged(); return null; };
-      if (size <= maxBytes) { const b = Buffer.allocUnsafe(size); const n = fs.readSync(fd, b, 0, size, 0); if (n !== size) return short(); return { text: b.toString('utf-8', 0, n), cut: false }; }
+      if (size <= maxBytes) { const b = Buffer.allocUnsafe(size); const n = readExactSync(fd, b, 0, size, 0); if (n !== size) return short(); return { text: b.toString('utf-8', 0, n), cut: false }; }
       const b = Buffer.allocUnsafe(maxBytes);
-      const n = fs.readSync(fd, b, 0, maxBytes, size - maxBytes);
+      const n = readExactSync(fd, b, 0, maxBytes, size - maxBytes);   // r7700: the hub's one counted reader
       if (n !== maxBytes) return short();
       const t = b.toString('utf-8', 0, n);
       const nl = t.indexOf('\n');
@@ -3264,7 +3267,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       let buf = Buffer.alloc(0), at = 0;
       for (let want = 64 * 1024; ; want = Math.min(HEAD_LINE_MAX, want * 4)) {
         const more = Buffer.allocUnsafe(Math.max(0, Math.min(want, size) - at));
-        const { bytesRead } = more.length ? await fh.read(more, 0, more.length, at) : { bytesRead: 0 };
+        const bytesRead = more.length ? await readExact(fh, more, 0, more.length, at) : 0;   // r7700: the counted reader
         buf = Buffer.concat([buf, more.subarray(0, bytesRead)]); at += bytesRead;
         // the COMPLETE lines read so far (the last piece is a line only at the file's end), the first that is a record wins; none yet
         // and more to read within the window ⇒ the window grows (a torn first line before one long record is read past, r7267's readers)
@@ -3301,7 +3304,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try {
       const size = fs.fstatSync(fd).size;
       const buf = Buffer.allocUnsafe(Math.min(size, 64 * 1024));
-      if (fs.readSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer
+      if (readExactSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer
       for (const line of buf.toString('utf-8').split('\n')) { if (!line) continue; try { return patchedOne(adapterId, convId, JSON.parse(line)); } catch { continue; } }
       return null;
     } catch (e) { throw notReadOf(e); } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a) + r7493 (a): any failure after a good open — never «none»
@@ -3453,7 +3456,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         while (end > 0) {
           const start = Math.max(0, end - TAIL_BYTES);
           const buf = Buffer.allocUnsafe(end - start);
-          { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // r6700: a log cut short under the handle — that file's walk ends unparsed
+          { if (await readExact(fh, buf, 0, buf.length, start) !== buf.length) throw logChanged(); }   // r6700: a log cut short under the handle — that file's walk ends unparsed
           let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
           if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
           const text = chunk.toString('utf-8');
@@ -4010,7 +4013,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         const size = fs.fstatSync(fd).size;
         const start = Math.max(0, size - 4096);
         const buf = Buffer.allocUnsafe(size - start);
-        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a day from an unread buffer
+        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a day from an unread buffer
         const last = buf.toString('utf-8').trimEnd().split('\n').pop();
         const at = Number(JSON.parse(last).at);
         return Number.isFinite(at) ? dayStamp(at) : null;

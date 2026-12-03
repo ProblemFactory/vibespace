@@ -29,6 +29,7 @@
  * scripts/test-writer-sweep.mjs drives the same live pids through both).
  */
 const fs = require('fs');
+const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { spawnSync } = require('child_process');
 const path = require('path');
 const zlib = require('zlib');
@@ -145,7 +146,7 @@ function readHeadText(fp, plainBytes) {
   try {
     const want = Math.min(st.size, plainBytes);
     const buf = Buffer.alloc(want);
-    const n = fs.readSync(fd, buf, 0, want, 0);
+    const n = readWholeSync(fd, buf, 0, want, 0);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
     const raw = buf.subarray(0, n);
     if (!(isZstPath(fp) || isZstBuffer(raw))) {
       let head = raw.toString('utf-8');

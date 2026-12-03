@@ -9,6 +9,7 @@ const { BackendAdapter } = require('./base');
 const { QUEUE_VERBS } = require('../backend-caps');   // the closed verb set — the caps row and this constructor read the SAME list
 const path = require('path');
 const fs = require('fs');
+const { readExactSync, readExact, readWholeSync, readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const SP = require('../sent-provenance.js'); // B-9a2e (PURE): a scan's own conversation rows, handed as data
 const os = require('os');
 const crypto = require('crypto');
@@ -54,7 +55,7 @@ function fileIsZst(fp) {
   try {
     fd = fs.openSync(fp, 'r');
     const b = Buffer.alloc(4);
-    const n = fs.readSync(fd, b, 0, 4, 0);
+    const n = readExactSync(fd, b, 0, 4, 0);   // r7700: the hub's one counted reader — four bytes or the file's end
     return n === 4 && isZstBuffer(b);
   } catch { return false; } finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { } } }
 }
@@ -196,8 +197,10 @@ async function lastCodexTurnContextAsync(threadId, { fsp = fs.promises } = {}) {
     while (end > lower && !(out.model && out.effort)) {
       const start = Math.max(lower, end - TURN_CTX_CHUNK);
       const buf = Buffer.alloc(end - start);
-      const { bytesRead } = await fh.read(buf, 0, buf.length, start);
-      const data = Buffer.concat([buf.subarray(0, bytesRead), carry]);
+      // r7700 / r7717: the window WHOLE or «not read» — a short one was glued to the later window's head (bytes that do not meet) and
+      // the walk stepped back by the ask; ESHORTREAD reaches this function's catch: unknown (null), nothing remembered, asked again
+      await readWhole(fh, buf, 0, buf.length, start, 'a Codex rollout\'s tail');
+      const data = Buffer.concat([buf, carry]);
       let head = 0;
       if (start > lower) {   // the bytes before the chunk's first newline belong to a line that starts in an earlier chunk
         const f = data.indexOf(10);
@@ -554,7 +557,7 @@ function readJsonlBounded(fp, opts = {}) {
   const fd = fs.openSync(fp, 'r');
   try {
     const tailBuf = Buffer.alloc(JSONL_TAIL_BYTES);
-    const tn = fs.readSync(fd, tailBuf, 0, JSONL_TAIL_BYTES, stat.size - JSONL_TAIL_BYTES);
+    const tn = readWholeSync(fd, tailBuf, 0, JSONL_TAIL_BYTES, stat.size - JSONL_TAIL_BYTES);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
     let tail = tailBuf.toString('utf-8', 0, tn);
     tail = tail.slice(tail.indexOf('\n') + 1); // drop the cut-off first line
     // Tail-only display window. The elided head+middle is NOT stitched in with a
@@ -567,7 +570,7 @@ function readJsonlBounded(fp, opts = {}) {
     // Legacy head+tail path (no callers pass tailOnly=false today, but keep the
     // head stitch for safety — WITHOUT the old seam-marker injection).
     const headBuf = Buffer.alloc(JSONL_HEAD_BYTES);
-    const hn = fs.readSync(fd, headBuf, 0, JSONL_HEAD_BYTES, 0);
+    const hn = readWholeSync(fd, headBuf, 0, JSONL_HEAD_BYTES, 0);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
     let head = headBuf.toString('utf-8', 0, hn);
     head = head.slice(0, head.lastIndexOf('\n') + 1);
     return head + tail;
@@ -587,12 +590,7 @@ function jsonlTailLower(size) { return size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYT
 /** Read [from, to) of an open fd fully (readSync may return short). */
 function _preadAll(fd, from, to) {
   const buf = Buffer.allocUnsafe(Math.max(0, to - from));
-  let off = 0;
-  while (off < buf.length) {
-    const n = fs.readSync(fd, buf, off, buf.length - off, from + off);
-    if (!(n > 0)) break;                        // truncated under us — the caller sees a short buffer
-    off += n;
-  }
+  const off = readExactSync(fd, buf, 0, buf.length, from);   // r7700: the hub's one counted reader — truncated under us: a short buffer
   return off === buf.length ? buf : buf.subarray(0, off);
 }
 
@@ -918,7 +916,7 @@ function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kin
   let text;
   try {
     const fd = fs.openSync(fp, 'r');
-    try { const b = Buffer.allocUnsafe(len); let got = 0; while (got < len) { const n = fs.readSync(fd, b, got, len - got, from + got); if (n <= 0) break; got += n; } if (got < len) throw Object.assign(new Error(`a short read of the transcript (a long line: ${got} of ${len} bytes at ${from}) — not read`), { code: FOLDS.SHORT }); text = b.toString('utf8', 0, got); }   // r7299 (1)
+    try { const b = Buffer.allocUnsafe(len); const got = readExactSync(fd, b, 0, len, from); if (got < len) throw Object.assign(new Error(`a short read of the transcript (a long line: ${got} of ${len} bytes at ${from}) — not read`), { code: FOLDS.SHORT }); text = b.toString('utf8', 0, got); }   // r7299 (1)
     finally { fs.closeSync(fd); }
   } catch (e) { if (e && (e.code === 'ERR_STRING_TOO_LONG' || e instanceof RangeError)) return { line, kind, unjudged: FOLDS.UNJUDGED }; throw e; }
   let rec; try { rec = JSON.parse(text.trim()); } catch { return { line, kind, cand: false }; }   // unparsable: the release's answer (no turn, no cut)
@@ -1285,12 +1283,11 @@ function _readTailBytesAsync(fp, { storageRetry = false } = {}) {
     try {
       const stat = await fh.stat();
       const head = Buffer.alloc(4);
-      const h = await fh.read(head, 0, 4, 0);
-      if (h.bytesRead === 4 && head.readUInt32LE(0) === ZSTD_MAGIC) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
+      const h = await readExact(fh, head, 0, 4, 0);   // r7700: the counted reader — four bytes or the file's end
+      if (h === 4 && head.readUInt32LE(0) === ZSTD_MAGIC) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
       const size = stat.size, lower = jsonlTailLower(size), from = Math.max(lower, 0);
       const raw = Buffer.allocUnsafe(Math.max(0, size - from));
-      let off = 0;
-      while (off < raw.length) { const { bytesRead } = await fh.read(raw, off, Math.min(raw.length - off, 4 << 20), from + off); if (!(bytesRead > 0)) break; off += bytesRead; }
+      const off = await readExact(fh, raw, 0, raw.length, from, 4 << 20);   // r7700: the hub's one counted reader, its 4 MB pieces kept
       return { stat, size, lower, from, raw: off === raw.length ? raw : raw.subarray(0, off) };
     } finally { await fh.close().catch((e) => console.warn(`[transcript] the main-process read of ${path.basename(fp)}: its file handle did not close (${e.message})`)); }
   })();
@@ -1575,7 +1572,7 @@ function searchJsonlFull(fp, backend, query, maxResults = 500) {
     const buf = Buffer.alloc(LINE_INDEX_CHUNK);
     let pos = 0, line = 0, carry = '';
     while (pos < stat.size && matches.length < maxResults) {
-      const n = fs.readSync(fd, buf, 0, LINE_INDEX_CHUNK, pos);
+      const n = readExactSync(fd, buf, 0, LINE_INDEX_CHUNK, pos);   // r7700: the counted reader — the walk moves by the count
       if (n <= 0) break;
       const text = carry + buf.toString('utf-8', 0, n);
       const parts = text.split('\n');
@@ -1612,7 +1609,7 @@ async function searchJsonlFullStream(fp, backend, query, onMatch, opts = {}) {
     let pos = 0, line = 0, carry = '';
     while (pos < stat.size && total < maxResults) {
       if (signal?.aborted) break;
-      const { bytesRead } = await fh.read(buf, 0, LINE_INDEX_CHUNK, pos);
+      const bytesRead = await readExact(fh, buf, 0, LINE_INDEX_CHUNK, pos);   // r7700: the counted reader — the walk moves by the count
       if (bytesRead <= 0) break;
       const chunk = carry + buf.toString('utf-8', 0, bytesRead);
       const parts = chunk.split('\n');
@@ -1649,8 +1646,8 @@ function readJsonlLineRange(fp, startLine, endLine) {
     // parsed what came back: a transcript cut or rewritten between its line index and this read handed half a slab as the whole. The
     // count is checked; a short one is «not read» (ESHORTREAD — the route answers transcript-unreadable), never a shorter slab
     let n = 0;
-    while (n < len) { const r = fs.readSync(fd, buf, n, len - n, startByte + n); if (!(r > 0)) break; n += r; }
-    if (n !== len) throw Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' });
+    while (n < len) { const r = readWholeSync(fd, buf, n, len - n, startByte + n); if (!(r > 0)) break; n += r; }
+    if (n !== len) throw Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' });   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
     const text = buf.toString('utf-8', 0, n);
     const records = [];
     let li = s;

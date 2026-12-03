@@ -686,15 +686,18 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   ok(tpr.older === tp.older - 1, `RED CONTROL (R2): a reader that counts that line only when it was carried answers «older» one short (${tpr.older} for ${tp.older}) — the leg above is red on it`);
   // R3: the count is KEPT — the second read reads no more than its windows; a boundary deep in the log is one walk; one walk at a time
   const watch = (file, { short = false } = {}) => {
-    const O0 = fs.promises.open, box = { bytes: 0, open: 0, maxOpen: 0 };
+    // r7700 (the hand loops unit): the readers are COUNTED — a short count is asked again from it, so «the log cut short under the
+    // handle» is a short answer whose next read at or past the cut answers 0 (the file ends there), as a real cut does
+    const O0 = fs.promises.open, box = { bytes: 0, open: 0, maxOpen: 0 }; let cutAt = Infinity;
     fs.promises.open = async function (pth, ...x) {
       const fh = await O0.call(this, pth, ...x);
       if (path.resolve(String(pth)) !== file) return fh;
       box.open++; box.maxOpen = Math.max(box.maxOpen, box.open);
       return new Proxy(fh, { get(t, k) {
         if (k === 'read') return async (buf, off, len, pos) => {
+          if (short && pos >= cutAt) return { bytesRead: 0, buffer: buf };
           const r = await t.read(buf, off, len, pos);
-          if (short && len > 64) { const half = Math.floor(len / 2), pat = Buffer.from('\n{"vendorId":"ghost","at":1}\n'.repeat(Math.ceil(len / 28) + 1)); pat.copy(buf, off + half, 0, len - half); box.bytes += half; return { bytesRead: half, buffer: buf }; }
+          if (short && len > 64) { cutAt = Math.min(cutAt, pos + Math.floor(len / 2)); const half = Math.floor(len / 2), pat = Buffer.from('\n{"vendorId":"ghost","at":1}\n'.repeat(Math.ceil(len / 28) + 1)); pat.copy(buf, off + half, 0, len - half); box.bytes += half; return { bytesRead: half, buffer: buf }; }
           box.bytes += r.bytesRead; return r;
         };
         if (k === 'close') return async () => { box.open--; return t.close(); };
@@ -728,8 +731,8 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   let w6 = watch(fp4, { short: true }); let perr = null; try { await s4.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch (e) { perr = e; } w6.restore();
   w6 = watch(fp4, { short: true }); let terr = null, tl = null; try { tl = await s4.st.readTailAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch (e) { terr = e; } w6.restore();
   ok(!!perr && perr.code === 'ECHANGED' && !!terr && terr.code === 'ECHANGED' && tl === null, '§U-store R4 (+ unit 2c, r6700): a read that returns fewer bytes than asked (the log cut short under the handle) is never parsed — the page reader and the tail reader both say the log changed (the tail reader\'s own doc: an unreadable log throws)');
-  const TAILR = '        const { bytesRead } = await fh.read(buf, 0, buf.length, start);\n        if (bytesRead !== buf.length) throw logChanged();   // row B-5ab4 unit one follow (主开发 r6617 R4) + unit 2c (r6700): a log cut short under the handle — never parsed, and said as its doc says (it throws, as the page reader)\n';
-  const PAGER = '  async function readExactly(fh, buf, n, pos) { const { bytesRead } = await fh.read(buf, 0, n, pos); if (bytesRead !== n) throw logChanged(); }';
+  const TAILR = '        const bytesRead = await readExact(fh, buf, 0, buf.length, start);   // r7700: the hub\'s one counted reader\n        if (bytesRead !== buf.length) throw logChanged();   // row B-5ab4 unit one follow (主开发 r6617 R4) + unit 2c (r6700): a log cut short under the handle — never parsed, and said as its doc says (it throws, as the page reader)\n';
+  const PAGER = '  async function readExactly(fh, buf, n, pos) { if (await readExact(fh, buf, 0, n, pos) !== n) throw logChanged(); }';   // r7700: the counted reader
   const RTAIL = MU.load('src/channel-store.js', editAnchor(SSRC_U, TAILR, '        await fh.read(buf, 0, buf.length, start);\n', 'src/channel-store.js'), 'tail-short');
   const RPAGE = MU.load('src/channel-store.js', editAnchor(SSRC_U, PAGER, '  async function readExactly(fh, buf, n, pos) { await fh.read(buf, 0, n, pos); }', 'src/channel-store.js'), 'page-short');
   const t5 = mkStore('tail-red', RTAIL, base.dir), p5 = mkStore('page-red', RPAGE, base.dir);

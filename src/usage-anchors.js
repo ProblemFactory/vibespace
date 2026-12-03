@@ -12,6 +12,7 @@
 // by the ⟳ roles fetch) > lowercased email (account record / cache) > the
 // account id as last resort. Files: data/usage-anchors/anchors-<slug>.ndjson.
 const fs = require('fs');
+const { readExact } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 const { bucketCounts } = require('./quota-model.js');
 const { globalUsageKeyOf } = require('./backend-caps.js'); // PURE: the machine login's ledger key per harness
@@ -48,8 +49,7 @@ async function lastRecordOf(fp) {
     const size = (await fh.stat()).size;
     for (let want = Math.min(size, TAIL_FIRST_BYTES); ; want = Math.min(size, want * 2)) {
       const buf = Buffer.alloc(want);
-      let got = 0;
-      while (got < want) { const r = await fh.read(buf, got, want - got, size - want + got); if (!r.bytesRead) break; got += r.bytesRead; }
+      const got = await readExact(fh, buf, 0, want, size - want);   // r7700: the hub's one counted reader
       // r7308 (the short-read law, lane card-door-in-chat): a zero count before the length asked at the start is «not read» — the
       // file shrank under the read: never an earlier line taken for the last record (prime rejects; lastAnchor reads it whole meanwhile)
       if (got < want) throw Object.assign(new Error(`${path.basename(fp)}: ${got} of ${want} bytes read — not read`), { code: 'ESHORTREAD' });

@@ -30,6 +30,7 @@ const path = require('path');
 const { parentPort, workerData, isMainThread } = require('worker_threads');
 const { answerMemory } = require('./worker-memory.js');
 const M = require('./search-model.js');
+const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const SP = require('./sent-provenance.js'); // B-9a2e (PURE): rows handed by the owner, never the store
 const RC = require('./record-clear.js'); // PURE: the cleared sentence + the witness rule the ladder's judge uses (B-b291)
 const AN = require('./assistant-note.js'); // PURE (B-19bd): THE verdict «did the person type this record?» — personRow
@@ -366,7 +367,9 @@ async function indexArtifact({ sessionId = null, host = '', path: p } = {}) {
     r = M.artifactTextOf({ path: p, text });
   } else {
     const fd = fs.openSync(p, 'r');
-    try { const b = Buffer.alloc(Math.min(st.size, M.MAX_ARTIFACT_BYTES)); const n = fs.readSync(fd, b, 0, b.length, 0); r = M.artifactTextOf({ path: p, bytes: b.subarray(0, n) }); } finally { fs.closeSync(fd); }
+    // r7700 / r7717: the head WHOLE or «not read» — a shorter answer indexed a cut text as the file's; the throw (ESHORTREAD) is the op's
+    // own refusal (no row written: the next look indexes it again)
+    try { const b = Buffer.alloc(Math.min(st.size, M.MAX_ARTIFACT_BYTES)); readWholeSync(fd, b, 0, b.length, 0, 'an artifact\'s text'); r = M.artifactTextOf({ path: p, bytes: b }); } finally { fs.closeSync(fd); }
   }
   return tx(() => {
     removeArtifactRow('', p);

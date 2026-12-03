@@ -19,6 +19,7 @@
 'use strict';
 
 const fs = require('fs');
+const { readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const FC = require('./fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file system does not do lands, said once (syncUnsupportedLands)
 const path = require('path');
 const { StringDecoder } = require('string_decoder');
@@ -70,10 +71,11 @@ function readCapped(p, capBytes) {
     while (got < want) {
       const room = Math.min(want - got, 1 << 20);
       const b = Buffer.allocUnsafe(room);
-      const n = fs.readSync(fd, b, 0, room, null);
+      const n = readExactSync(fd, b, 0, room, null);   // r7700: the counted reader — a count under the room is the file's end
       if (!n) break;
       chunks.push(n === room ? b : b.subarray(0, n));
       got += n;
+      if (n < room) break;
     }
     if (capBytes && got > capBytes) throw tooBig(undefined);
     return chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, got);
@@ -452,7 +454,7 @@ const OPS = {
     try {
       const fd = fs.openSync(p, 'r');
       const buf = Buffer.alloc(8192);
-      const bytesRead = fs.readSync(fd, buf, 0, 8192, 0);
+      const bytesRead = readExactSync(fd, buf, 0, 8192, 0);   // r7700: the first 8 KB or the file's end — never a shorter sniff taken for it
       fs.closeSync(fd);
       for (let i = 0; i < bytesRead; i++) { if (buf[i] === 0) { isBinary = true; break; } }
     } catch {}
@@ -478,7 +480,7 @@ const OPS = {
     let bytesRead = 0, size = 0;
     const buf = Buffer.alloc(length);
     try {
-      bytesRead = fs.readSync(fd, buf, 0, length, offset);
+      bytesRead = readExactSync(fd, buf, 0, length, offset);   // r7700: the range asked or the file's end — a count under it is the end, never a short piece
       size = fs.fstatSync(fd).size;
     } finally { fs.closeSync(fd); }
     // Slice to actual bytes, then hand off the underlying ArrayBuffer.
@@ -743,8 +745,7 @@ const OPS = {
       // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW; this file is lane bl-scratch's, this ONE read
       // touched): read to the size asked at its start; a zero count before it is «not read» — `reading`, never a cut file quoted to an
       // agent as the whole beside its full size (src/task-groups.js _readText answers the same, held equal by test-sync-fs-census ④)
-      let n = 0;
-      while (n < size) { const k = fs.readSync(fd, b, n, size - n, n); if (!(k > 0)) break; n += k; }
+      const n = readExactSync(fd, b, 0, size, 0);   // r7700: the hub's one counted reader
       if (n < size) return { result: { text: '', size, binary: false, big: false, reading: true } };
       const buf = b;
       if (buf.subarray(0, 8192).includes(0)) return { result: { text: '', size, binary: true, big: false } };
@@ -783,7 +784,7 @@ const OPS = {
     let totalLines = 0, done = false, bytesConsumed = 0, pos = 0;
     try {
       while (true) {
-        const bytesRead = fs.readSync(fd, buf, 0, CHUNK, pos);
+        const bytesRead = readExactSync(fd, buf, 0, CHUNK, pos);   // r7700: the cursor moves by the count
         if (bytesRead === 0) break;
         pos += bytesRead;
         const lines = (partial + dec.write(buf.subarray(0, bytesRead))).split('\n');

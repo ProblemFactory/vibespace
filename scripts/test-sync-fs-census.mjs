@@ -551,7 +551,8 @@ console.log('④ the conversions: a storage path is never read on the main threa
   ok(sw.reading === true && sw.text === '' && JSON.stringify(sw) === JSON.stringify(stl), `r7308 a short read: both twins answer «reading» (${JSON.stringify(sw)}) — never a cut text beside its full size`, { sw, stl });
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const SWSRC = fs.readFileSync(path.join(REPO, 'src/safe-fs-worker.js'), 'utf8');
-  const NOW_TH = "      let n = 0;\n      while (n < size) { const k = fs.readSync(fd, b, n, size - n, n); if (!(k > 0)) break; n += k; }\n      if (n < size) return { result: { text: '', size, binary: false, big: false, reading: true } };\n      const buf = b;\n";
+  // r7700 (the hand loops unit): the read to the size asked moved onto the hub's one counted reader — the anchor follows it
+  const NOW_TH = "      const n = readExactSync(fd, b, 0, size, 0);   // r7700: the hub's one counted reader\n      if (n < size) return { result: { text: '', size, binary: false, big: false, reading: true } };\n      const buf = b;\n";
   const OLD_TH = "      const n = fs.readSync(fd, b, 0, size, 0);\n      const buf = b.subarray(0, n);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
   const relW = mutantCopies('sync-fs-census-short-read', REPO).load('src/safe-fs-worker.js', anchored(SWSRC, NOW_TH, OLD_TH, 'r7308 the release textHead'), 'release-texthead');
   const rw = shortRead(() => relW.runOp('textHead', { path: nf, cap: 64 * 1024 }).result);

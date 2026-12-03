@@ -46,6 +46,7 @@
  * to separate.
  */
 const fs = require('fs');
+const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const zlib = require('zlib');
 const os = require('os');
 const path = require('path');
@@ -164,7 +165,7 @@ function makeProjectCwdReader() {
       const len = Math.min(CWD_WINDOW_BYTES, size);
       const pos = tail ? size - len : 0;
       const buf = Buffer.alloc(len);
-      const n = fs.readSync(fd, buf, 0, len, pos);
+      const n = readWholeSync(fd, buf, 0, len, pos);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
       const lines = buf.subarray(0, Math.max(0, n)).toString('utf8').split('\n');
       if (tail && pos > 0) lines.shift(); // a tail window opens mid-line
       for (const line of lines) {
@@ -330,7 +331,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       while (pos < size) {
         const want = Math.min(CHUNK, size - pos);
         const buf = Buffer.alloc(want);
-        const n = fs.readSync(fd, buf, 0, want, pos);
+        const n = readExactSync(fd, buf, 0, want, pos);   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
         pos += n;
         const data = rest.length ? Buffer.concat([rest, buf.subarray(0, n)]) : buf.subarray(0, n);

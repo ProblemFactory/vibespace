@@ -27,6 +27,7 @@
 //     BLIND (no answer — never a count it cannot prove). The CLI's folder is the one ws-create reads: $CLAUDE_CONFIG_DIR,
 //     else ~/.claude (a named account moves only its secret store — never its projects).
 const fs = require('node:fs');
+const { readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const fsp = fs.promises;
 const os = require('node:os');
 const path = require('node:path');
@@ -54,9 +55,8 @@ async function readBounded(file, max, { tail = false } = {}) {
     if (!st.isFile()) return null;
     const n = Math.min(st.size, max), pos = tail ? Math.max(0, st.size - n) : 0;
     const buf = Buffer.alloc(n);
-    let off = 0;
-    while (off < n) { const { bytesRead } = await fh.read(buf, off, n - off, pos + off); if (!bytesRead) break; off += bytesRead; }
-    return { text: buf.subarray(0, off).toString('utf8'), size: st.size, mtimeMs: st.mtimeMs, whole: st.size <= max };
+    await readWhole(fh, buf, 0, n, pos);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD) — the catch answers null (unread), read again at the next look
+    return { text: buf.toString('utf8'), size: st.size, mtimeMs: st.mtimeMs, whole: st.size <= max };
   } catch { return null; } finally { try { if (fh) await fh.close(); } catch { } }
 }
 

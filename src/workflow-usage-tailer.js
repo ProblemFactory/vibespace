@@ -26,6 +26,7 @@
  * caller's onRecord.
  */
 const fs = require('fs');
+const { readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const WD = require('./watch-door.js');   // the one door for a file watch (2026-11-19)
 const path = require('path');
 
@@ -68,7 +69,7 @@ function createWorkflowTailer({
         try {
           fd = fs.openSync(fp, 'r');
           const buf = Buffer.alloc(Math.min(size - off, MAX_READ));
-          const n = fs.readSync(fd, buf, 0, buf.length, off);
+          const n = readExactSync(fd, buf, 0, buf.length, off);   // r7700: the offset moves by the count (to the last whole line read): short ⇒ the next pass reads again from it
           const chunk = buf.slice(0, n);
           const lastNl = chunk.lastIndexOf(10);
           if (lastNl < 0) continue; // no complete line yet — re-read next pass
