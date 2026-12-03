@@ -1154,7 +1154,7 @@ function groupLeft() {
   for (const e of ents) {
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;
     const r = statOf(e);
-    if (r && Number(r[2]) === process.pid && r[0] !== 'Z' && !(kept && kept(e))) { out.push([Number(e), Number(r[19])]); out.parents.set(Number(e), Number(r[1])); }
+    if (r && Number(r[2]) === process.pid && r[0] !== 'Z' && !(kept && kept(e))) out.push([Number(e), Number(r[19])]), out.parents.set(Number(e), Number(r[1]));
   }
   return out;
 }

@@ -328,7 +328,7 @@ console.log('§12 主开发 r8122 — a write into the job\'s input whose reader
     fs.appendFileSync(path.join(ctl, 'answers.jsonl'), JSON.stringify({ answer: 'yes' }) + '\n');
     const ended = await until(async () => { await jm._sweep(); return ['interrupted', 'failed', 'done'].includes(job.state); }, 8000);
     let ex = null; try { ex = JSON.parse(fs.readFileSync(path.join(ctl, 'exit.json'), 'utf8')); } catch { }
-    const st = jm._readStamp(job); if (st && jm._verifyAlive(st)) { try { process.kill(-Number(st.pid), 'SIGKILL'); } catch { } }
+    const st = jm._readStamp(job); if (st) PI.signalIdentity(st, 'SIGKILL');   // the wrapper, by its identity (gone already when the run ended)
     jm.shutdown && jm.shutdown();
     return { up, ended, exit: !!ex, code: ex ? ex.code : null, state: job.state, epipe: /EPIPE/.test(logOf()) };
   };

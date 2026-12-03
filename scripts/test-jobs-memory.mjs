@@ -49,6 +49,7 @@
 // ADVANCES the run's clock a step, then a wedge step.
 // Load: none — no process is started; scratch dataDirs under os.tmpdir(), removed at the end.
 import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -288,8 +289,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-e212-'));
   try {
     const copy = (anchor, to, tag) => {
-      if (WRAPPER_SRC.split(anchor).length !== 2) return null;   // the anchor once, or no copy (its leg reads red)
-      const f = path.join(dir, tag, 'bin', 'job-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, WRAPPER_SRC.split(anchor).join(to));
+      const f = path.join(dir, tag, 'bin', 'job-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, anchored(WRAPPER_SRC, anchor, to, `B-e212 §1c red copy «${tag}»`));   // the anchor once, or ANCHOR GONE by the copy's name
       const argv = process.argv.splice(2); try { return require(f).sparedOf; } finally { process.argv.push(...argv); }
     };
     const s = spare(JW.sparedOf);

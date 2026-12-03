@@ -1204,7 +1204,7 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     const j = E.jobs.get(E.create({ kind: 'task', name: `spared-${scene}-${form}`, cmd: { argv: ['sh', '-c', main] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j) && pidIn(f(scene === 'C' ? 'p.pid' : 'm.pid')) > 1, `B-e212 ${scene} ${form}: the job's «ready» and its member`);
     const st = E._readStamp(j);
-    if (E._verifyAlive(st)) process.kill(st.pid, 'SIGTERM');   // the wrapper ALONE (its identity proven first)
+    PI.signalIdentity(st, 'SIGTERM');   // the wrapper ALONE, by its identity (pid AND start, read again at the signal)
     await fact(() => /\[job-wrapper\] stop: /.test(fs.readFileSync(lastRun(j).log, 'utf8')), `B-e212 ${scene} ${form}: the wrapper's own «stop:» line`);
     if (scene === 'C') fs.writeFileSync(go2, '');
     const kid = scene === 'D' ? 'w.pid' : 'c.pid';
@@ -1214,8 +1214,8 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     await E._sweep();
     const w = pidIn(f('w.pid')), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), log = (() => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } })();
     const r = { scene, form, formed, mark: lines(f('m.term')).length > 0, wTerms: lines(f('w.term')).length, wDone: fs.existsSync(f('w.done')), wAlive: alive(w), left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '', said: /\[job-wrapper\] stop: \d+ process(es)? started by what heard the stop (is|are) left to finish within the grace/.test(log) };
-    for (const p of [w, pidIn(f('p.pid')), pidIn(f('m.pid'))]) if (p && alive(p)) { try { if (fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) process.kill(p, 'SIGKILL'); } catch { } }   // a RED run's leftover: ours, by its command line
-    if (E._verifyAlive(st)) { try { process.kill(-st.pid, 'SIGKILL'); } catch { } }
+    for (const p of [w, pidIn(f('p.pid')), pidIn(f('m.pid'))]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // a RED run's leftover: ours by its command line, ended by its identity
+    PI.signalIdentity(st, 'SIGKILL');   // the wrapper, by its identity (gone already on every green road)
     stopEngine(E);
     return r;
   };
