@@ -16,6 +16,10 @@ import { mutantCopies } from './mutant-copy.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let passed = 0, failed = 0;
+// the form's follow (主开发 r8529): ALONE this suite read 21.8 / 22.0 s (box / UTC, run 9def665bb-20261203101217-both); its section «⑥ THE FORM»
+// took 12.7 s of it (the leg times of the probe run ca4366706-20261203102050-box) — that section runs ONLY in its heavy twin,
+// scripts/test-attachments-auto-form.mjs (ATTACHMENTS_AUTO_FORM=1)
+const FORM = process.env.ATTACHMENTS_AUTO_FORM === '1';
 const ok = (c, name, detail) => { if (typeof name !== 'string') throw new TypeError('a leg\'s name is not a string — its arguments are swapped (test-ci-gate-tiers §7b)'); if (c) { passed++; console.log(`  ✓ ${name}`); } else { failed++; console.log(`  ✗ ${name}${detail === undefined ? '' : ' — ' + JSON.stringify(detail).slice(0, 600)}`); } };
 const A = require(path.join(REPO, 'src/attachment-auto.js'));
 const SRC = require('node:fs').readFileSync(path.join(REPO, 'src/attachment-auto.js'), 'utf8');
@@ -326,8 +330,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   /** THE KEEP PASS's READER's stand-in (the form: the account-wide pager reads ONE conversation's page a step through it; lane lg-rewind's
    *  cold door in the product): the stored log of a conversation, the `limit` newest strictly before the boundary (before, beforeId),
    *  oldest first — read from the store's own sync reader, a page yielding the loop as I/O does; `hold` holds the `holdAt`-th page */
-  const pagerOf = (W, eng, { holdAt = 0, hold = null } = {}) => async (a, c, { before = null, beforeId = null, limit = 200 } = {}) => {
+  const pagerOf = (W, eng, { holdAt = 0, hold = null, failConv = null } = {}) => async (a, c, { before = null, beforeId = null, limit = 200 } = {}) => {
     W.pages++;
+    if (failConv && c === failConv) { W.fails = (W.fails || 0) + 1; return { failed: true, error: 'EIO (a stand-in log that cannot be read)' }; }   // the form's follow (r8539 (1))
     if (hold && W.pages === holdAt) await hold;   // a page held until the leg releases it (r7334 N1: what is owed meanwhile)
     await new Promise((r) => setImmediate(r));   // a page is I/O: it yields the loop
     const all = eng().store.readTail(a, c, { limit: 5000 });
@@ -569,6 +574,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     ['        try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); }   // r7503 (1): a throw folds too\n', '        try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); } if (!pick.list.length) autoQ.delete(id);\n'],
   ], 'the queue replaced'), 'red', { red: true });
   ok(m3r.files.length < 3, 'RED (this tip: the queue REPLACED at an enqueue, the runner deleting the new one when its old one empties): the files handed meanwhile are dropped', m3r);
+  if (FORM) {   // THE HEAVY TWIN's FIRST SECTION (主开发 r8529; the fast part alone read 11.9 s box at 6e103302f with it): these legs run in scripts/test-attachments-auto-form.mjs; their lines keep their place
   // r7334 N2 — A FAILING FILE: counted, folded only at an ARRIVAL, three by itself and it waits for a person (its tile says so)
   const FAIL = [{ name: 'ok.pdf', stated: 1 * MB, real: 32 }, { name: 'cut.bin', stated: 1 * MB, real: 600 * 1024, breakAt: 1 }];
   const failScene = async (E0, tag) => {
@@ -806,6 +812,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(a1.ok && a1.raced === 'own' && a1.calls === 2, 'r7197 (a): a person\'s open of a file whose fetch BY ITSELF is in flight makes its OWN vendor call — not the background\'s bound (1 MB), floor or refusal: the 2 MB file lands', a1);
   const a2 = await beside(copyOf([["    const k = `${adapterId}/${convId}/${scope || ''}/${attId}${by === 'auto' ? '\\0auto' : ''}`;\n", "    const k = `${adapterId}/${convId}/${scope || ''}/${attId}`;\n"]], 'one flight for both'), 'red', { window: 300 });
   ok(!a2.ok && a2.code === 'too-large' && a2.raced === 'held', 'RED: one flight for both — the person waits on the background\'s fetch and is told its 1 MB cut', a2);
+  } else console.log('  · ⑥ r7334 N2 … r7197 (a) (a failing file, the off and in-flight laws, the aside, the throw, the removed and re-enabled account, the census, the open floor\'s laws, the memory road, one flight for both): in the heavy twin, scripts/test-attachments-auto-form.mjs');
   // (b) A STRAY STORED VALUE NEVER WIDENS
   const strayMb = async (E0, tag) => { const R = await rig(`stray-${tag}`, files, { E0, mb: -5 }); const v = R.eng.autoView('pics').mb; stop(R); return v; };
   const sv = await strayMb(ENG, 'own'), sr = await strayMb(copyOf([['    if (!Number.isFinite(raw) || raw < 0) return AA.AUTO_DEFAULT;\n', '']], 'the clamped road'), 'red');
@@ -879,6 +886,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // ── THE FORM (B-5ab4 unit 2 on the walk's form, 主开发 r7801 / r7808): THE REAL READERS — the channels' wiring passes `autoReal`
   // (src/server/channels-wiring.js): the walk's disk reader as the floor and the open floor, the ONE background share. A suite's engine
   // without it HOLDS (every leg above). Each leg on the real engine, its disk reading the leg's own; each with its red.
+  if (FORM) {   // THE HEAVY TWIN's SECTION (主开发 r8529): scripts/test-attachments-auto-form.mjs runs it; the lines below keep their place
   console.log('⑥ THE FORM: the real readers (r7808) — the floor with its numbers, «no limit» stopped by the floor alone, the ONE background share, a person\'s open with the disk not read');
   const GBf = 1073741824;
   const CCf = require(path.join(REPO, 'src/channel-caps.js'));
@@ -1281,6 +1289,39 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(kr.off === 0 && JSON.stringify(kr.calls) === '["f0","f1","f2"]' && kr.keep && kr.keep.v === 3, 'THE KEEP PASS ON THE REAL PAGER (r7755): stored while Off, nothing fetched; the raise owes the whole history and the pass — the account-wide pager over the store\'s own reader — fetches all three', kr);
   const krR = await keepRealScene(copyOf([['  const keepPager = autoReal || typeof autoSeams.pageOf === \'function\' ? HP.createHistoryPager(', '  const keepPager = false ? HP.createHistoryPager(']], 'no pager'), 'red');
   ok(krR.calls.length === 0, 'RED (no pager: the keep pass never runs): the files stored while Off are never fetched — the leg above is red on it', krR);
+  } else console.log('  · ⑥ THE FORM (the real readers, the pace, the floor, the card\'s ride, the keep pass on the real pager): in its heavy twin, scripts/test-attachments-auto-form.mjs');
+  console.log('⑥ THE FORM\'s FOLLOW (主开发 r8539): an unreadable log passed by and said on the card; a cached file never waits on the disk\'s read');
+  // (1) ONE UNREADABLE LOG never stops the account's keep pass: the pager passes its conversation by after three failed reads in a row
+  // (test-history-pager ⑱: the pass goes on), and THE CARD SAYS how many conversations could not be read (autoView's `unread`, the
+  // card's line). Each hand of records to the door kicks the pass once more. RED: the engine without the count — the card says nothing
+  const unreadLogScene = async (E0, tag) => {
+    const R = await rig(`follow-unread-${tag}`, [{ name: 'u0.pdf', stated: 1 * MB, real: 16 }], { E0, pager: { failConv: 'room' } });
+    const recs = R.W.recs.map((m) => REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} }));
+    for (let i = 0; i < 8 && (R.W.fails || 0) < 3; i++) { const f0 = R.W.fails || 0; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await settle(() => (R.W.fails || 0) > f0, 300); }   // a kick a try: three reads of the log
+    await settle(() => R.eng.autoView('pics').unread > 0, 300);
+    const out = { unread: R.eng.autoView('pics').unread, fails: R.W.fails || 0 };
+    stop(R);
+    return out;
+  };
+  const ul = await unreadLogScene(ENG, 'own');
+  ok(ul.unread === 1 && ul.fails === 3, 'r8539 (1): ONE conversation whose log cannot be read — read three times, then PASSED BY; the pass does not stand there for ever, and the card\'s count says it: ONE conversation not read', ul);
+  const ulR = await unreadLogScene(copyOf([['        if (r.unread && r.convId) {', '        if (false) {']], 'the count cut'), 'red');
+  ok(ulR.unread === 0 && ulR.fails >= 3, 'RED (the pass-by not counted): the card says nothing of the conversation passed by — the leg above is red on it', ulR);
+  // (2) A PERSON's OPEN of a file ALREADY CACHED never waits on the disk's read: the open floor is read only where a fetch will follow
+  // (after the serve-or-refuse verdict). The disk's read here NEVER answers. RED: the floor read before the cache, as the form was taken
+  const cachedScene = async (E0, tag) => {
+    let asked = 0;
+    const R = await rig(`follow-cached-${tag}`, [{ name: 'c.pdf', stated: 1 * MB, real: 16 }], { E0, seams: { openHold: () => { asked++; return new Promise(() => {}); } } });
+    const put = await R.eng.store.attachmentPut('pics', 'room', 'f0', { msg: 'm0', data: Buffer.from('cached bytes'), name: 'c.pdf', mime: 'application/pdf' }, { budgetBytes: 1e9 });
+    const r = await Promise.race([R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' }), new Promise((res) => setTimeout(() => res({ timedOut: true }), 600))]);   // served from the cache: no disk wait at all
+    const out = { put: !!put, ok: !!(r && r.ok), cached: !!(r && r.cached), timedOut: !!(r && r.timedOut), asked };
+    stop(R);
+    return out;
+  };
+  const co = await cachedScene(ENG, 'own');
+  ok(co.put && !co.timedOut && co.ok && co.cached && co.asked === 0, 'r8539 (2): a person\'s open of a file ALREADY CACHED is served at once while the disk\'s read hangs — the open floor is not asked (read only where a fetch will follow)', co);
+  const coR = await cachedScene(copyOf([['    const hit = store.attachmentGet(adapterId, convId, attId, scope) || (scope && !agent ? legacy() : null);', '    if (by === \'owner\' && seamOpenHold) await seamOpenHold();   // RED: the floor first\n    const hit = store.attachmentGet(adapterId, convId, attId, scope) || (scope && !agent ? legacy() : null);']], 'the floor read before the cache'), 'red');
+  ok(coR.timedOut && coR.asked === 1, 'RED (the open floor read before the cache, as the form was taken): the cached file waits on the hanging read — the leg above is red on it', coR);
 }
 
 console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the fetch by itself is HELD, in en / zh / ja');
@@ -1327,8 +1368,8 @@ console.log('⑧ THE CARD\'s KEPT LINE and A TILE\'s «LARGER THAN THE SIZE» (r
   const mkT = (d) => (k, p) => { let s = (d && d[k]) || k; if (p) s = s.replace(/\{(\w+)\}/g, (m, x) => (p[x] !== undefined ? String(p[x]) : m)); return s; };
   const GB = 1073741824, MB = 1048576;
   const kept = (files, bytes, t = mkT(null)) => CC.autoKeptText({ kept: { files, bytes } }, { t });
-  ok(kept(1234, 3.2 * GB) === 'Attachments kept: 1,234 files · 3.2 GB' && kept(1, 5 * MB) === 'Attachments kept: 1 file · 5 MB' && kept(3, 2048) === 'Attachments kept: 3 files · 2 KB',
-    'the card\'s kept line: the count and the size, in r6592\'s own form («Attachments kept: 1,234 files · 3.2 GB»)', [kept(1234, 3.2 * GB), kept(1, 5 * MB), kept(3, 2048)]);
+  ok(kept(1234, 3.2 * GB) === 'Attachments kept: 1,234 files · 3.2\u00a0GB' && kept(1, 5 * MB) === 'Attachments kept: 1 file · 5\u00a0MB' && kept(3, 2048) === 'Attachments kept: 3 files · 2\u00a0KB',
+    'the card\'s kept line: the count and the size, in r6592\'s own form («Attachments kept: 1,234 files · 3.2 GB»); r8529: a size and its unit joined by a NO-BREAK space (the narrow card never breaks «1» from «KB»)', [kept(1234, 3.2 * GB), kept(1, 5 * MB), kept(3, 2048)]);
   ok([kept(0, 0), CC.autoKeptText({ kept: null }), CC.autoKeptText(null), CC.autoKeptText({})].every((x) => x === ''), 'no kept line before the first count or with nothing kept');
   const over = (ks, t = mkT(null)) => CC.overSizeText(ks, { t });
   const O200 = { over: { by: 'length', bytes: 300 * MB, size: 200 * MB, at: 1 } };
@@ -1344,7 +1385,7 @@ console.log('⑧ THE CARD\'s KEPT LINE and A TILE\'s «LARGER THAN THE SIZE» (r
   ok([null, {}, { over: null }, { ...O200, kept: { bytes: 9, at: 2 } }, { ...O200, gone: { status: 404, at: 2 } }].every((k) => over(k) === ''), 'no such word once the file is kept (a person\'s open fetched it), when its platform no longer serves it (unit 1\'s own word), or with no find');
   for (const [d, name] of [[ZH, 'zh'], [JA, 'ja']]) {
     const out = [kept(1234, 3.2 * GB, mkT(d)), kept(1, 5 * MB, mkT(d)), over(O200, mkT(d)), over({ over: { by: 'cut', bytes: 9, at: 1 } }, mkT(d))];
-    ok(out.every((x) => x && !/Attachments kept|Larger than|fetched when/.test(x)) && out[0].includes('1,234') && out[0].includes('3.2 GB') && out[2].includes('200 MB'), `${name}: the kept line and the tile's word in ${name}, their numbers kept`, out);
+    ok(out.every((x) => x && !/Attachments kept|Larger than|fetched when/.test(x)) && out[0].includes('1,234') && out[0].includes('3.2\u00a0GB') && out[2].includes('200 MB'), `${name}: the kept line and the tile's word in ${name}, their numbers kept`, out);
   }
   const WIN = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8'), PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
   const tileSays = (txt) => /\n    if \(ks && ks\.gone\) words\.appendChild\([^\n]*\n    const overW = chanCaps\.overSizeText\(ks, \{ t \}\);[^\n]*\n    if \(overW\) words\.appendChild\(el\('span', 'chanmsg-att-size', overW\)\);\n/.test(txt);
@@ -1354,6 +1395,14 @@ console.log('⑧ THE CARD\'s KEPT LINE and A TILE\'s «LARGER THAN THE SIZE» (r
   ok(goneQuiet(WIN), 'r7725 (c): a file its platform NO LONGER OFFERS, nothing kept here: its tile has nothing to press — no link, no arrow (a press would only ask the vendor again); its words say why');
   ok(!goneQuiet(anchored(WIN, "      c.removeAttribute('href'); c.removeAttribute('download');\n", '', 'the gone tile pressable')), 'RED (this tip): a gone tile that keeps its link and arrow is red by its text');
   ok(tileSays(WIN) && cardSays(PANEL), 'the tile says it beside unit 1\'s «no longer served» (the messages answer\'s keptState); the card says the kept line under its held line (the account summary\'s auto.kept)');
+  // the form's follow (主开发 r8539 (1)): the card's «history not read» line — the conversations the keep pass passed by — in en / zh / ja
+  const unr = (n, t = mkT(null)) => CC.autoUnreadText({ unread: n }, { t });
+  ok(unr(1) === 'History not read: 1 conversation — its files are not fetched by themselves' && unr(3) === 'History not read: 3 conversations — their files are not fetched by themselves' && [unr(0), CC.autoUnreadText(null), CC.autoUnreadText({})].every((x) => x === ''),
+    'r8539 (1): the card says how many conversations the keep pass could not read («History not read: N conversations …»); none, no line', [unr(1), unr(3)]);
+  ok([ZH, JA].every((d) => { const x = unr(2, mkT(d)); return !!x && !/History not read/.test(x) && x.includes('2'); }), 'r8539 (1): the «not read» line in zh and ja, its number kept', [unr(2, mkT(ZH)), unr(2, mkT(JA))]);
+  const unreadSays = (txt) => /\n    const unreadWords = chanCaps\.autoUnreadText\(a\.auto, \{ t \}\);[^\n]*\n    if \(unreadWords\) \{ const n = noteLine\('chan-sec-note', unreadWords\); n\.dataset\.chanUnread = a\.id; out\.push\(n\); \}\n/.test(txt);
+  ok(unreadSays(PANEL) && !unreadSays(anchored(PANEL, "    if (unreadWords) { const n = noteLine('chan-sec-note', unreadWords); n.dataset.chanUnread = a.id; out.push(n); }\n", '', 'the unread line not drawn')),
+    'r8539 (1): the card DRAWS the «not read» line under its kept line (the account summary\'s auto.unread) — RED (the line not drawn) is red by its text');
   ok(!tileSays(anchored(WIN, "    if (overW) words.appendChild(el('span', 'chanmsg-att-size', overW));\n", '', 'the release: the tile says nothing')) && !cardSays(anchored(PANEL, "    if (keptWords) { const n = noteLine('chan-sec-note', keptWords); n.dataset.chanKept = a.id; out.push(n); }\n", '', 'the release: no kept line')),
     'RED (the release\'s road): a tile that says nothing of the size (the person learns it only by opening) and a card with no kept line are red');
 }

@@ -17508,6 +17508,8 @@ export default {
   "Automatic attachment download: waiting — the background share of {vendor}'s minute is spent ({n} s)": "自动下载附件：等待中 — {vendor} 每分钟额度中留给后台的份额已用完（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Attachments kept: 1 file · {size}": "已保留的附件：1 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Attachments kept: {n} files · {size}": "已保留的附件：{n} 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "History not read: 1 conversation — its files are not fetched by themselves": "无法读取的历史：1 个会话——其中的附件不会自动下载",   // the form's follow (r8539 (1)): the card's «not read» line
+  "History not read: {n} conversations — their files are not fetched by themselves": "无法读取的历史：{n} 个会话——其中的附件不会自动下载",   // the form's follow (r8539 (1)): the card's «not read» line
   "Larger than {size} — fetched when you open it": "大于 {size}——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than the size fetched by itself — fetched when you open it": "超过自动下载的大小——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than {size} — more than this connection can fetch": "大于 {size}——超出这个连接能下载的大小",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound

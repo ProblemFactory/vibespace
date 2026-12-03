@@ -17507,6 +17507,8 @@ export default {
   "Automatic attachment download: waiting — the background share of {vendor}'s minute is spent ({n} s)": "添付ファイルの自動取得：待機中 — {vendor} の 1 分あたりの枠のうちバックグラウンド用の分を使い切りました（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Attachments kept: 1 file · {size}": "保存済みの添付ファイル：1 件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Attachments kept: {n} files · {size}": "保存済みの添付ファイル：{n} 件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "History not read: 1 conversation — its files are not fetched by themselves": "読み取れない履歴：1 件の会話 — その添付ファイルは自動では取得しません",   // the form's follow (r8539 (1)): the card's «not read» line
+  "History not read: {n} conversations — their files are not fetched by themselves": "読み取れない履歴：{n} 件の会話 — その添付ファイルは自動では取得しません",   // the form's follow (r8539 (1)): the card's «not read» line
   "Larger than {size} — fetched when you open it": "{size} を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than the size fetched by itself — fetched when you open it": "自動取得の上限を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than {size} — more than this connection can fetch": "{size} より大きいファイル — この接続で取得できる大きさを超えています",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound

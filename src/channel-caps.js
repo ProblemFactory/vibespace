@@ -1783,8 +1783,15 @@ function autoKeptText(auto, { t = defaultT } = {}) {
   const k = auto && typeof auto === 'object' && auto.kept && typeof auto.kept === 'object' ? auto.kept : null;
   const n = k ? num(k.files) : null, b = k ? num(k.bytes) : null;
   if (!(n > 0) || b === null) return '';
-  const size = b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : b >= 1048576 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+  const size = b >= 1073741824 ? `${(b / 1073741824).toFixed(1)}\u00a0GB` : b >= 1048576 ? `${Math.round(b / 1048576)}\u00a0MB` : `${Math.max(1, Math.round(b / 1024))}\u00a0KB`;   // r8529: a size and its unit stay on one line (a no-break space)
   return n === 1 ? t('Attachments kept: 1 file · {size}', { size }) : t('Attachments kept: {n} files · {size}', { n: n.toLocaleString('en-US'), size });
+}
+/** B-5ab4 unit 2's form follow (主开发 r8539 (1)): the ACCOUNT CARD's «not read» line — how many conversations the keep pass PASSED BY,
+ *  their history unreadable (their files are not fetched by themselves); '' with none. */
+function autoUnreadText(auto, { t = defaultT } = {}) {
+  const n = auto && typeof auto === 'object' ? num(auto.unread) : null;
+  if (!(n > 0)) return '';
+  return n === 1 ? t('History not read: 1 conversation — its files are not fetched by themselves') : t('History not read: {n} conversations — their files are not fetched by themselves', { n: n.toLocaleString('en-US') });
 }
 /** B-5ab4 part B unit 2 (lane bl-vault; r6592 A3's picture): a TILE's word for a file found LARGER THAN THE SIZE fetched by itself —
  *  «Larger than 200 MB — fetched when you open it», the size the find was made under (`keptState.over.size`, bytes). '' for no such
@@ -1843,6 +1850,7 @@ module.exports = {
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
   autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
   autoKeptText, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»
+  autoUnreadText,   // the form's follow (主开发 r8539 (1)): the card's «history not read» line
   consentEndOf,   // lane lark-signin-dialog
   sendWhyText, threadWhyText, reactWhyText, reactReadText, refusedScopeText,
   CONV_CAPS_TTL_MS, HOST_FACTS_TTL_MS, PUSH_HEARTBEAT_MS, SCAN_SOURCE_ORDER, OFFER_WHAT,

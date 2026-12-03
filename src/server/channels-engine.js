@@ -6485,7 +6485,7 @@ function create(deps = {}) {
   const autoRecOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
   /** r7503 (2): A REMOVED ACCOUNT leaves nothing of the fetch by itself in memory — its one queue object, its aside, its worker's
    *  state, its file in flight and its tally (dropLive's «removed» road; a switched-off account keeps its queue for a re-enable) */
-  function autoForget(id) { for (const m of [autoQ, autoAside, autoSt, autoInflight, autoTally, autoTallyIn]) m.delete(id); autoTallyFirst.delete(id); keepForeignSaid.delete(id); }
+  function autoForget(id) { for (const m of [autoQ, autoAside, autoSt, autoInflight, autoTally, autoTallyIn, keepLive, keepHanded, keepUnread]) m.delete(id); autoTallyFirst.delete(id); keepForeignSaid.delete(id); keepFailSaid.delete(id); if (keepPager) keepPager.forget(id); }   // the form's follow (round wf_ac735970): the pass's maps and the pager's memory too
   const keepForeignSaid = new Set();
   /** r7334 / r7336: THE ONE DOOR to an account's keep state (rec.autoKeep) — the state READ at this moment, the PURE reducer's answer
    *  (src/attachment-auto.js keepStep) written back; no caller keeps a copy across a wait. A state of another version reads as none:
@@ -6539,6 +6539,7 @@ function create(deps = {}) {
   const keepLive = new Map();     // adapterId → the running pass's place AS IT STANDS (ahead of the record by at most a page; the touch hook lowers its ceiling)
   const keepHanded = new Map();   // adapterId → the records handed since the place was last written
   const keepFailSaid = new Set();
+  const keepUnread = new Map();   // the form's follow (主开发 r8539 (1)): adapterId → the conversations THIS pass passed by, their logs unreadable (the card says how many)
   const seamOpenHold = typeof autoSeams.openHold === 'function' ? autoSeams.openHold : autoReal ? async () => openFloorOf(await walkDiskRead()) : null;   // THE FORM: lane lg-providers' OPEN floor, read FRESH at each ask (a «not read» is never remembered: src/disk-free.js) — null | { why: 'unread' } | { why: 'low', free, floor }
   /** the floor's answer for a fetch by itself: the walk's hold over the read, and room above the floor for the file's NEED (its stated size,
    *  or what a low disk's cut received + 1) — the need is asked before the first byte, the bare floor every 64 MiB of the body after it */
@@ -6748,9 +6749,9 @@ function create(deps = {}) {
   async function autoKeep() {
     for (const rec of adapterRecords().adapters) {
       for (;;) {
-        if (stopped || autoQOf(rec.id).length >= autoQMax / 2) break;   // behind live work: the queue's shadow asks again under half (a pass never hands into a full queue)
+        if (stopped || AA.boundOf(autoSetting()) === 0 || autoQOf(rec.id).length >= autoQMax / 2) break;   // behind live work: the queue's shadow asks again under half (a pass never hands into a full queue); the size Off: the pass reads nothing (a raise owes it again)
         let st = AA.keepRead(rec.autoKeep);
-        if (!st || !st.pass) { st = keepEvent(rec, { t: 'take', place: HP.startPlace(now()) }); if (st && st.pass && st.pass.place) { keepLive.set(rec.id, st.pass.place); keepHanded.set(rec.id, 0); keepPager.forget(rec.id); } }
+        if (!st || !st.pass) { st = keepEvent(rec, { t: 'take', place: HP.startPlace(now()) }); if (st && st.pass && st.pass.place) { keepLive.set(rec.id, st.pass.place); keepHanded.set(rec.id, 0); keepUnread.delete(rec.id); keepPager.forget(rec.id); } }
         if (!st || !st.pass) break;
         // the place as it stands: this pass's live one (ahead of the record by at most a page), else the record's (a place this pager
         // cannot read starts the pass's span over, in memory: nothing is lost by a start)
@@ -6764,6 +6765,10 @@ function create(deps = {}) {
         keepLive.set(rec.id, next);
         if (r.failed) { if (!keepFailSaid.has(rec.id)) { keepFailSaid.add(rec.id); log.warn(`[channels] ${rec.id}: the keep pass could not read a page (${r.failed}) — its place stands; it goes on at its next kick`); } break; }
         keepFailSaid.delete(rec.id);
+        if (r.unread && r.convId) {   // r8539 (1): passed by — counted for the card (a change of the count is pushed), said once in the hub's log
+          const u = keepUnread.get(rec.id) || new Set(); const was = u.size; u.add(String(r.convId)); keepUnread.set(rec.id, u);
+          if (u.size !== was) { log.warn(`[channels] ${rec.id}: the keep pass passed by a conversation whose history could not be read (${r.unread})`); autoSay(rec.id); }
+        }
         if (r.records.length) { attachmentsAuto(rec.id, r.convId, r.records, { by: 'keep' }); keepHanded.set(rec.id, (keepHanded.get(rec.id) || 0) + r.records.length); }
         if (r.done || (keepHanded.get(rec.id) || 0) >= autoKeepPage) {   // r7774 (c): the place written once a page of records handed, and at the end
           keepHanded.set(rec.id, 0);
@@ -6815,7 +6820,7 @@ function create(deps = {}) {
    *  goes at once. The cache law kept (said by a push, never left unsaid), and a running pass's pace law kept. */
   const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };
   const autoCardKey = (id) => { const st = autoSt.get(id); return st ? JSON.stringify([st.paused, st.slowUntil > now() && st.waitCode !== 'pace' ? st.waitCode : null]) : '[null,null]'; };   // the pace's idle time has no words
-  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId) }; };
+  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId), unread: (keepUnread.get(adapterId) || new Set()).size }; };   // unread: r8539 (1)
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer
   const attRefused = new Map();    // same key -> {code, error, retryAfterSec, until} (a VENDOR's refusal, remembered)
   /** THE ONE WRITE of a remembered refusal (r7334's should): a fetch by itself adds its own «\0auto» keys beside a person's, and an entry
@@ -6949,11 +6954,6 @@ function create(deps = {}) {
     const kept = keptSpec ? await store.files.get(keptSpec) : null;
     if (kept && kept.file) noteOpened(kept.file);
     if (kept && kept.file) return answer({ ok: true, file: kept.file, meta: { id: String(attId), msg: scope, name: kept.record.name, mime: kept.record.mime, bytes: kept.record.kept && kept.record.kept.bytes, at: kept.record.at }, cached: true, kept: true });
-    // 主开发 r7808 (2): A PERSON's OPEN asks the disk FRESH here (a «not read» is never remembered as a state of the disk): read, it has no
-    // bound but the open floor; NOT read, that one open keeps the release's bound — a file over it is refused by its cause and kept nowhere,
-    // and a fetch by itself stays paused (its own floor holds on «unread»)
-    let openUnread = false;
-    if (boundAsked == null && by === 'owner' && seamOpenHold) { const h0 = await seamOpenHold(); if (h0 && h0.why === 'unread') { openUnread = true; bound = ATTACHMENT_MAX_BYTES; } }
     const unreadRefusal = (b) => ({ ok: false, code: 'disk-unread', error: `the disk's free space could not be read just now — a file over ${Math.round(b / 1048576)} MB is not fetched until it can be; another try may pass` });
     // the door's answers, worded as this route's (a cut by the caller's bound; a held room — the disk; a purge meanwhile; a name of another)
     let openHeld = null;   // the open floor's last answer (its two numbers, said in the refusal)
@@ -6973,7 +6973,6 @@ function create(deps = {}) {
       };
       return it;
     };
-    const roomUse = room || (by === 'owner' && seamOpenHold && !openUnread ? async () => { openHeld = await seamOpenHold(); return !openHeld; } : null);   // r7808 (2): an open with the disk NOT read takes the release's road — its bound, no room asked
     const keepInto = async (spec, stream, source) => {
       let L;
       try { L = await store.files.put({ ...spec, stream: tallied(stream), bound, room: roomUse }); }
@@ -7015,6 +7014,14 @@ function create(deps = {}) {
     if (v.act === 'serve') return answer({ ok: true, file: hit.file, meta: hit.meta, cached: true });
     if (v.act === 'refuse') return { ok: false, code: v.code, error: remembered.error, retryAfterSec: remembered.retryAfterSec ? Math.max(1, Math.ceil((remembered.until - t) / 1000)) : undefined, remembered: true };
     if (retry) attRefused.delete(k);
+    // 主开发 r7808 (2): A PERSON's OPEN asks the disk FRESH (a «not read» is never remembered as a state of the disk): read, it has no
+    // bound but the open floor; NOT read, that one open keeps the release's bound — a file over it is refused by its cause and kept nowhere,
+    // and a fetch by itself stays paused (its own floor holds on «unread»). THE FORM's FOLLOW (主开发 r8539 (2)): read ONLY where a fetch
+    // will follow — after the serve-or-refuse verdict, never before a cached file or a remembered refusal (a statfs that hangs held every
+    // thumbnail already kept up to the read's 5 s)
+    let openUnread = false;
+    if (boundAsked == null && by === 'owner' && seamOpenHold) { const h0 = await seamOpenHold(); if (h0 && h0.why === 'unread') { openUnread = true; bound = ATTACHMENT_MAX_BYTES; } }
+    const roomUse = room || (by === 'owner' && seamOpenHold && !openUnread ? async () => { openHeld = await seamOpenHold(); return !openHeld; } : null);   // r7808 (2): an open with the disk NOT read takes the release's road — its bound, no room asked
     const owner = await ownerRecordOf(adapterId, convId, attId, msg);
     const e = adapterFor(rec);
     const c = registry.capsOf(rec.kind);

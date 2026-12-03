@@ -556,7 +556,8 @@ question about another machine is the failure the rule exists to stop.
   `attachments {files, bytes,
   budgetBytes, fetch}`, `auto {mb, queued, aside, paused, waiting, keep, kept}` (B-5ab4
   unit 2: the fetch by itself — `paused {why: 'low'|'unread', free?, floor?}`,
-  `waiting {code, sec}`, `keep` the keep pass's record, `kept {files, bytes}`
+  `waiting {code, sec}`, `keep` the keep pass's record, `kept {files, bytes}`,
+  `unread` (the form's follow, r8539: the conversations this keep pass PASSED BY, their log unreadable three times in a row)
   unit 1's tally or null), `linkedAt`, `assignment` (the account grain),
   `patterns[]` (the rule grain), `auth.renews` + `renewWindowMs` (Lark), and
   `options` AS APPLIED (an adapter's `effectiveOptions`). **`channels-updated`

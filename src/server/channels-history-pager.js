@@ -55,6 +55,7 @@ const PAGE = 200;            // the records a page (unit 2's keep pass page) —
 const SCAN_SLICE = 2000;     // kept slots read between two yields of the loop
 const SCAN_AGAIN = 8;        // scans of a pick a moving MAIN may ask, before the step says so and the place waits
 const KEYS_TRIES = 8;        // waits for the account's kept keys (a big index builds them in slices)
+const FAIL_PASS_BY = 3;      // the form's follow (主开发 r8539 (1)): tries of ONE conversation's page, failing in a row, before the pass passes it by
 const HIGH = '￿';       // a key above every key / a tie above every vendor id (the span's `from` read INCLUSIVE)
 const PLACE_V = 2;
 
@@ -148,6 +149,8 @@ const nextTurn = () => new Promise((r) => setImmediate(r));
  *   step(adapterId, span, place) → { records, convId, place, done, failed? } — ONE conversation's ONE page. `span` = { from, to }
  *            (from: the newest time read, INCLUSIVE, null = the newest; to: the oldest, inclusive, absent = the start). The
  *            records are the page's records inside the span. `failed`: the place stands, nothing is skipped; ask again later.
+ *            `unread` (主开发 r8539 (1)): that conversation's page failed FAIL_PASS_BY times in a row — it is PASSED BY (its place
+ *            moved to its end, nothing of it handed): the pass goes on, and the caller says it (the card counts it).
  *            The caller keeps `nextPlace(held, answer.place)`, and runs one step at a time an account.
  *   moved(adapterId, place, key) → place — the touch hook's call for EVERY touched row of the account (key null = the whole
  *            map): constant work, judged against where the place will stand when a step in flight answers.
@@ -164,7 +167,7 @@ function createHistoryPager({ index, pageOf, page = PAGE, scanSlice = SCAN_SLICE
   const accts = new Map();
   let wholeMoves = 0;
   const stats = { scans: 0, slots: 0, yields: 0, pages: 0, rescans: 0 };
-  const acctOf = (id) => { let a = accts.get(id); if (!a) accts.set(id, (a = { ceil: null, pick: null, moves: 0, ref: null, busy: false })); return a; };
+  const acctOf = (id) => { let a = accts.get(id); if (!a) accts.set(id, (a = { ceil: null, pick: null, moves: 0, ref: null, busy: false, fails: null })); return a; };
   const moveCount = (a) => wholeMoves + a.moves;
 
   function touched(key) {
@@ -295,7 +298,19 @@ function createHistoryPager({ index, pageOf, page = PAGE, scanSlice = SCAN_SLICE
       const bAt = p.msg ? p.msg.at : from, beforeId = p.msg ? p.msg.id : (from === null ? null : HIGH);
       let pg;
       try { pg = await pageOf(id, convId, { before: bAt, beforeId, limit: page }); } catch (e) { pg = { failed: true, error: (e && (e.code || e.message)) || String(e) }; }
-      if (!pg || pg.failed || !Array.isArray(pg.records)) return { records: [], convId, place: a.ref, done: false, failed: `a page of ${convId} could not be read (${(pg && pg.error) || 'no answer'}) — the place stands` };
+      if (!pg || pg.failed || !Array.isArray(pg.records)) {
+        // the form's follow (主开发 r8539 (1)): ONE unreadable log never stops the account's pass for ever — a conversation whose page
+        // fails FAIL_PASS_BY times in a row is PASSED BY (its place to its end, nothing of it handed) and said `unread`; a failure
+        // before that keeps the place, as ever (a log that answers at a later kick is read whole)
+        const n = (a.fails && a.fails.key === key ? a.fails.n : 0) + 1;
+        a.fails = { key, n };
+        const why = `a page of ${convId} could not be read (${(pg && pg.error) || 'no answer'})`;
+        if (n < FAIL_PASS_BY) return { records: [], convId, place: a.ref, done: false, failed: `${why} — the place stands` };
+        a.fails = null;
+        a.ref = lowerCeil({ ...p, msg: 'end' }, a.ref.ceil);
+        return { records: [], convId, place: a.ref, done: false, unread: `${why} ${n} times in a row — passed by` };
+      }
+      if (a.fails && a.fails.key === key) a.fails = null;
       stats.pages++;
       const recs = pg.records, oldest = recs[0];
       const handed = to === null ? recs : recs.filter((r) => num(r && r.at) >= to);

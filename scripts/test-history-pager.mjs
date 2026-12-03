@@ -36,6 +36,8 @@
 //      files on the loop). RED: the same reader without `cold` (the hot places pushed out, read on the loop again)
 //   ⑰ r7830: THE CHANGED-LOG CODE — a cold settled read that throws ECHANGED: «not read» for that conversation, the place stands, it
 //      is read at a later step; every record still handed once. RED: the throw taken as an empty page (its records lost)
+//   ⑱ the form's follow (主开发 r8539 (1)): ONE UNREADABLE LOG — a conversation whose page fails three times in a row is PASSED BY
+//      («unread», its cause and count); the pass goes on and hands every other record once. RED: no pass-by (the pass stands for ever)
 // Per-pid scratch (scripts/scratch.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -488,6 +490,27 @@ sec('⑰ r7830: the changed-log code — «not read» for that conversation, the
   ok(o.r.done && JSON.stringify([...o.r.got].sort()) === JSON.stringify(ALL1), '…and the conversation is read at a later step: every stored record still handed once — never a page of a file that went', `${o.r.got.length} of ${ALL1.length}`);
   const RE = mutant('a changed log taken as an empty page', [['    } catch (e) { return { failed: true, error: (e && (e.code || e.message)) || String(e) }; }', '    } catch (e) { return { records: [] }; }']]);
   if (RE) { const e = await run(RE); ok(!e.r.got.includes('c03|c1'), 'RED CONTROL (the changed log answered as an empty page): the conversation is taken as ended and its records are never handed — the leg above is red on it', e.r.got.join(' ')); }
+}
+
+sec('⑱ the form\'s follow (主开发 r8539 (1)): ONE unreadable log — passed by after three failed reads in a row; the pass goes on');
+{
+  const run = async (mod, max = 400) => {
+    let tries = 0;
+    const dead = { readTailSettled: async (a, c, o) => { if (c === 'c03') { tries++; throw Object.assign(new Error('an I/O error (a stand-in)'), { code: 'EIO' }); } return S1.readTailSettled(a, c, o); } };
+    const pager = mod.createHistoryPager({ index: S1.index, pageOf: mod.coldPageOf(dead), page: 4 });
+    const box = { place: mod.startPlace(T + 60000) };
+    const seen = [];
+    const r = await pass(pager, {}, box, { mod, max, onStep: (x) => { if (x.failed || x.unread) seen.push({ failed: !!x.failed, unread: x.unread || null, conv: x.convId }); } });
+    return { r, seen, tries };
+  };
+  const o = await run(HP);
+  const c03 = idsOf(C1.filter((c) => c.id === 'c03'));
+  ok(o.tries === 3 && o.seen.length === 3 && o.seen[0].failed && o.seen[1].failed && !!o.seen[2].unread && /EIO/.test(o.seen[2].unread) && /3 times in a row — passed by/.test(o.seen[2].unread) && o.seen[2].conv === 'c03',
+    'ONE conversation whose log keeps failing: two failures keep the place (it is read again), the THIRD in a row passes it by — «unread», said with its cause and its count', o.seen);
+  ok(o.r.done && c03.length > 0 && JSON.stringify([...o.r.got].sort()) === JSON.stringify(ALL1.filter((x) => !c03.includes(x))),
+    '…and the pass GOES ON to its end: every other conversation\'s records handed once, none of the unreadable one\'s', `${o.r.got.length} of ${ALL1.length - c03.length}`);
+  const RE = mutant('no pass-by: a failed read keeps the place for ever', [['const FAIL_PASS_BY = 3;', 'const FAIL_PASS_BY = Infinity;']]);
+  if (RE) { const e = await run(RE, 60); ok(!e.r.done && e.tries > 3, 'RED CONTROL (the pass as the form was taken: a failed read keeps the place for ever): the pass never ends and no conversation after it is read — the leg above is red on it', { done: e.r.done, tries: e.tries, got: e.r.got.length }); }
 }
 
 for (const st of stores) { try { st.close(); } catch { } }
