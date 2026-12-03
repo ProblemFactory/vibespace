@@ -1731,8 +1731,10 @@ under the run's root and each browser's own list of its processes, ⓒ's wrapper
 records and each session's dtach master as its wrapper's parent, each with its start
 read once and compared at every look; the k envelope's RSS, PSS, open files and
 inotify instances come from those named processes' own files, and a measure it cannot
-form is NOT FORMED, a red; it ends with the driver's own close first and says «the run
-named N; standing after its end: M»), §ⓔ the project fence
+form is NOT FORMED, a red; it ends with the driver's own close first, asks the driver
+wherever a daemon's own socket stands under the run's roots before and after its last
+command (r8720), and says «the run named N; standing after its end: M»; §ⓑ's twelve
+pages are the run's own, served on the loopback and asked by a host name), §ⓔ the project fence
 end to end — today's arm refused, the product's arm refused, round 2's resolver
 `✓` — and §ⓕ the remote composition on a profile-naming host: two sessions both
 launch on host-chosen per-key dirs, round 2's line reproduces the SingletonLock

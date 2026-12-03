@@ -171,7 +171,9 @@ const DATA = path.join(ROOT, 'data');
 //     session's dtach master as its wrapper's PARENT (the product's own rule, src/server/boot-restore.js), the device daemon
 //     by its own birth record (agentd.birth); its server boots through scripts/hub-boot.mjs startHub and ends with the
 //     hub's own stop (主开发 r8525: the shared helper's end; the hub counted here by its recorded pid and start);
-//   · the run's OWN SPAWNS (every driver command, every host line) by their handles.
+//   · the run's OWN SPAWNS (every driver command, every host line) by their handles;
+//   · at the END, every driver daemon whose OWN session socket stands under the run's roots, by the driver's answer for that very
+//     socket (主开发 r8720: row 2426 left one that a leg's command started after its session's named daemon had ended).
 // A record with no start (a lock, the driver's answer, a browser's list) has its start read ONCE off that one process's
 // stat (idOf) at the first look and compared at every look after; a start EARLIER than the run's own is left out.
 const RUN_START = (() => { const me = idOf(process.pid); return me ? Number(me.starttime) : NaN; })();
@@ -307,12 +309,87 @@ async function look(env, { ask = true, ms = 30000 } = {}) {
   if (ask) await daemonOf(s, ms);
   return lookLocks(s);
 }
-/** a session whose named daemon has ENDED is not asked again — any call may start the daemon (src/browser-facts.js, B-fbbe), and a
- *  daemon an ask started with no browser answers active:false: named by nothing */
+/** which sessions a look-all asks (the second fence read's flag on line 311 said this file and the end's law disagreed on the ask: the
+ *  law the end now follows is the socket one below — `session info` is launch-free, asked only where a daemon's own socket stands) */
 // the second fence read's should on line 311: a look-all asks a session only while it ran a driver command since its last ask
-// (`dirty`: set by drive, cleared by an ask and by the session's own close) — an ask after the last command, or after a close, may
-// start a daemon that answers active:false, named by nothing
+// (`dirty`: set by drive, cleared by an ask and by the session's own close). A session whose NAMED daemon ended is not asked here —
+// THE END's ASK BY SOCKET below is what finds a daemon a later command of it started (row 2426: ⓐ's control read A's title after the
+// shared daemon's close; that read started a fresh daemon, which no ask named and which stood after the run)
 const askable = (s) => s.dirty && !(s.daemon && PI.aliveIdentity(s.daemon) === false);
+// THE END's ASK, BY SOCKET (主开发 r8720 / r8679 / r8685 — the law of scripts/lib/keeper-record-ends.mjs holdSocketDaemons at lane
+// bl-tests-a's f760b7068, MIRRORED here: that file is not in this tree): every driver daemon whose OWN session socket stands under the
+// run's roots (<socket root>/namespaces/<ns>/run/<session>.sock, a socket, reached through no link) is asked of the driver's own
+// launch-free answer (session info --json: a session with no daemon answers active:false and none is started) — whether or not a
+// record names it; the end asks only where a daemon's socket stands. The sockets are read again after the asks: one that appeared, and
+// a session that answered «none», are asked once more. The end asks so after its last command and takes its verdict after that ask.
+function socketsUnderRun(depth = 6) {
+  const out = new Map();
+  const walk = (d, n) => {
+    let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) {
+      if (!e.isDirectory()) continue;   // a link is no directory here: never followed
+      const q = path.join(d, e.name);
+      if (e.name === 'namespaces') {
+        let nss = []; try { nss = fs.readdirSync(q, { withFileTypes: true }); } catch { nss = []; }
+        for (const ns of nss) {
+          if (!ns.isDirectory()) continue;
+          const rd = path.join(q, ns.name, 'run'); let ss = []; try { ss = fs.readdirSync(rd, { withFileTypes: true }); } catch { ss = []; }
+          for (const x of ss) if (x.name.endsWith('.sock') && x.isSocket()) out.set(path.join(rd, x.name), { socketDir: d, ns: ns.name, session: x.name.slice(0, -'.sock'.length) });
+        }
+      } else if (n > 0) walk(q, n - 1);
+    }
+  };
+  for (const r of [ROOT, HB]) walk(r, depth);
+  return out;
+}
+/** the session the run handed the driver whose own socket that is (its socket root, namespace and session name; an unnamed one is the
+ *  driver's «default») — its env and its bound then name the daemon — or null */
+function sessionOfSocket(x) {
+  const root = realOf(x.socketDir), same = [], unnamed = [];
+  for (const s of SESSIONS.values()) {
+    const e = s.env;
+    const r = e.AGENT_BROWSER_SOCKET_DIR ? String(e.AGENT_BROWSER_SOCKET_DIR) : e.XDG_RUNTIME_DIR ? path.join(String(e.XDG_RUNTIME_DIR), 'agent-browser') : path.join(String(e.HOME || ''), '.agent-browser');
+    if (realOf(r) !== root || String(e.AGENT_BROWSER_NAMESPACE || 'default') !== x.ns) continue;
+    if (String(e.AGENT_BROWSER_SESSION || '') === x.session) same.push(s);
+    else if (!e.AGENT_BROWSER_SESSION) unnamed.push(s);   // the driver's own name for a session the env names not
+  }
+  return same.length === 1 ? same[0] : !same.length && unnamed.length === 1 ? unnamed[0] : null;
+}
+/** a socket no session of the run's names: the ask's env is the socket's own names (and the bound every daemon of the run carries) */
+const socketEnv = (x) => ({ PATH: process.env.PATH, HOME: USER_HOME, ...LANG_SET, AGENT_BROWSER_SOCKET_DIR: x.socketDir, AGENT_BROWSER_NAMESPACE: x.ns, AGENT_BROWSER_SESSION: x.session, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) });
+/** the driver's answer for a socket no session names → the daemon's identity (named by its socket), or null */
+function daemonOfSocketFrom(x, r) {
+  const out = String((r && r.stdout) || '').trim();
+  let d = null;
+  for (const t of [out, out.split('\n').pop()]) { try { d = JSON.parse(t).data; break; } catch { } }
+  if (!d || typeof d !== 'object' || d.active !== true || !Number.isInteger(d.pid) || !underRun(String(d.socketDir || ''))) return null;
+  return nameOf(d.pid, 'daemon', `its own socket ${x.ns}/${x.session} under the run's roots (the driver's answer, session info)`, null, { tagged: [x.ns, x.session].some((v) => v.includes(TAG)), idle: null, sock: x });
+}
+const SOCKET_ASK_MS = 3000;
+async function askSocket(x) {
+  const s = sessionOfSocket(x);
+  if (s) return daemonOf(s, SOCKET_ASK_MS);
+  return daemonOfSocketFrom(x, await ab(socketEnv(x), ['session', 'info', '--json'], SOCKET_ASK_MS));
+}
+function askSocketSync(x) {
+  const s = sessionOfSocket(x);
+  if (s) return daemonOfSync(s, SOCKET_ASK_MS);
+  return daemonOfSocketFrom(x, spawnSync('agent-browser', ['session', 'info', '--json'], { env: socketEnv(x), encoding: 'utf8', timeout: SOCKET_ASK_MS }));
+}
+/** the two passes (the asks, then the sockets read again: what appeared, and what answered «none», once more) → { sockets, asked } */
+async function askBySockets(untilMs = 30000) {
+  const until = Date.now() + untilMs, first = socketsUnderRun(), none = [];
+  for (const [k, x] of first) { if (Date.now() >= until) break; if (!(await askSocket(x))) none.push(k); }
+  const second = socketsUnderRun(), again = [...new Set([...none, ...[...second.keys()].filter((k) => !first.has(k))])].filter((k) => second.has(k));
+  for (const k of again) { if (Date.now() >= until) break; await askSocket(second.get(k)); }
+  return { sockets: first.size, asked: first.size + again.length };
+}
+function askBySocketsSync(untilMs) {
+  const until = Date.now() + untilMs, first = socketsUnderRun(), none = [];
+  for (const [k, x] of first) { if (Date.now() >= until) break; if (!askSocketSync(x)) none.push(k); }
+  const second = socketsUnderRun(), again = [...new Set([...none, ...[...second.keys()].filter((k) => !first.has(k))])].filter((k) => second.has(k));
+  for (const k of again) { if (Date.now() >= until) break; askSocketSync(second.get(k)); }
+}
 async function lookAll({ ask = true, ms = 30000, untilMs = 60000 } = {}) {
   const until = Date.now() + untilMs;
   for (const s of [...SESSIONS.values()]) { if (ask && askable(s) && Date.now() < until) await daemonOf(s, ms); lookLocks(s); }
@@ -437,9 +514,11 @@ function strayNamespaceDirs() {
  *  road); the locks are always read again. `close` (ms): the driver's OWN close of each session whose daemon still answers, FIRST,
  *  its result read and said (synchronous, bounded as a whole — the exit and watchdog roads; the green road's end is endRun, below).
  *  → how many signals landed */
-function reap({ ask = false, askMs = 20000, close = 0 } = {}) {
+function reap({ ask = false, askMs = 20000, close = 0, socketsMs = 0 } = {}) {
   try { lookAllSync({ ask, ms: 5000, untilMs: askMs }); } catch { }
+  if (socketsMs > 0) { try { askBySocketsSync(socketsMs); } catch { } }   // THE END's ASK BY SOCKET, before the closes
   if (close > 0) { try { closeAllSync(close); } catch { } }
+  if (socketsMs > 0) { try { askBySocketsSync(socketsMs); } catch { } }   // …and after them, the last ask: what a close bore is named
   let n = 0;
   const recs = [...NAMED.values()].filter(oursToSignal);
   for (const r of recs) if (r.as === 'daemon' && endId(r.id, 'SIGKILL', { group: true }).ok) n++;
@@ -462,7 +541,14 @@ function closeAllSync(budgetMs) {
     const r = spawnSync('agent-browser', ['close', '--all'], { env: s.env, encoding: 'utf8', timeout: Math.max(500, Math.min(5000, until - Date.now())) });
     const w = closeWords(r); if (w) console.log(`  · the driver's own close of ${s.label}: ${w}`);
   }
+  for (const r of socketDaemons()) {   // a daemon named by its socket alone
+    if (Date.now() >= until) break;
+    const c = spawnSync('agent-browser', ['close', '--all'], { env: socketEnv(r.sock), encoding: 'utf8', timeout: Math.max(500, Math.min(5000, until - Date.now())) });
+    const w = closeWords(c); if (w) console.log(`  · the driver's own close of the session ${r.sock.ns}/${r.sock.session} (named by its socket): ${w}`);
+  }
 }
+/** the live daemons named by their socket alone (no session of the run's names that socket) */
+const socketDaemons = () => [...NAMED.values()].filter((r) => r.as === 'daemon' && r.sock && PI.aliveIdentity(r.id) === true);
 /** THE END AT EXIT — every road out (the loop's end, process.exit, a throw, the watchdog, and through the hub door a signal): the
  *  driver's own close first unless a signal's five seconds run (a code above 128 — the door's road gives them to the signals), the
  *  signals, a bounded synchronous wait on their effect, the closing line when the run did not reach its own (scratch's closer
@@ -470,7 +556,7 @@ function closeAllSync(budgetMs) {
  *  Synchronous throughout (an exit hook). */
 function endAtExit(code) {
   const bySignal = Number(code) > 128;
-  reap({ close: bySignal ? 0 : 10000 });
+  reap({ close: bySignal ? 0 : 10000, socketsMs: bySignal ? 0 : 6000 });   // a signal's five seconds go to the signals
   const mine = () => [...NAMED.values()].filter((r) => oursToSignal(r) && standingNow(r));
   const until = Date.now() + graceOnRoad(bySignal ? 1500 : 3000);
   while (mine().length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } }
@@ -486,7 +572,7 @@ function endAtExit(code) {
 // the suite's own clock (scripts/suite-watchdog.mjs, the two-clock rule): it fires before the gate's budget, names the leg, and
 // ends — this suite owns its children: the driver asked (≤ 10 s) and its own close (≤ 8 s) inside the clock's 30 s margin, then
 // the signals; its process.exit then runs the end at exit (the closing line, the folders) and the hub door's.
-const WATCHDOG = armWatchdog({ exit: (code) => { try { reap({ ask: true, askMs: 10000, close: 8000 }); } catch { } process.exit(code); } });
+const WATCHDOG = armWatchdog({ exit: (code) => { try { reap({ ask: true, askMs: 8000, close: 8000, socketsMs: 5000 }); } catch { } process.exit(code); } });
 
 // ── the environment under test comes from the REAL resolver ────────────────
 // HEADLESS THROUGH THE PRODUCT'S OWN KNOB, not through a flag. The fixture user's (this machine's owner's shape)
@@ -532,7 +618,7 @@ function drive(file, args, { env, ms = 120000, cwd } = {}) {
       status: err ? (Number.isInteger(err.code) ? err.code : null) : 0, signal: (err && err.signal) || null,
       stdout: String(so || ''), stderr: String(se || ''), error: err && !Number.isInteger(err.code) ? (err.killed ? { code: 'ETIMEDOUT' } : err) : null,
     });
-    if (file === 'agent-browser' && env) { const s = register(env); if (args[0] === 'close') s.dirty = false; else if (!(args[0] === 'session' && args[1] === 'info')) s.dirty = true; }   // askable, above
+    if (file === 'agent-browser' && env && !(args[0] === 'session' && args[1] === 'info')) { const s = register(env); s.dirty = args[0] !== 'close'; }   // askable, above (a launch-free ask registers no session)
     try { child = execFile(file, args, { env, cwd, encoding: 'utf8', timeout: ms }, fin); } catch (e) { res({ status: null, signal: null, stdout: '', stderr: '', error: e }); return; }
     nameSpawn(child, `the run's own spawn: ${file} ${args.slice(0, 2).join(' ').slice(0, 60)}`);
   });
@@ -561,6 +647,7 @@ async function closeSession(env, where, ms = 60000) {
  *  standing goes by its identity (reap). → { n: standing at its start, closed, signalled } */
 async function endRun() {
   await lookAll({ ask: true, ms: 10000, untilMs: 60000 });
+  await askBySockets(30000);   // THE END's ASK BY SOCKET (主开发 r8720): every daemon whose own socket stands under the run's roots
   const n = [...NAMED.values()].filter((r) => oursToSignal(r) && standing(r)).length;
   let closed = 0;
   const until = Date.now() + 150000;
@@ -568,7 +655,13 @@ async function endRun() {
     if (s.daemon && PI.aliveIdentity(s.daemon) === true && Date.now() < until) { if ((await closeSession(s.env, s.label, 30000)).status === 0) closed++; }
     else if (chromeOf(s.env)) await nameListOf(s.env);
   }
+  for (const r of socketDaemons()) {   // a daemon named by its socket alone: the driver's own close through that socket's names, its result said
+    if (Date.now() >= until) break;
+    const c = await ab(socketEnv(r.sock), ['close', '--all'], 30000);
+    const w = closeWords(c); if (w) console.log(`  · the driver's own close of the session ${r.sock.ns}/${r.sock.session} (named by its socket): ${w}`); else closed++;
+  }
   for (let i = 0; i < 20 && [...NAMED.values()].some((r) => oursToSignal(r) && standing(r)); i++) await sleep(250);
+  await askBySockets(30000);   // the LAST ask, after the end's last command (a close, a list): what it bore is named, the verdict after it
   const signalled = reap();
   return { n, closed, signalled };
 }
@@ -696,10 +789,24 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
     }
     return { procs, daemons, rssMB: +(sum.rss / 1024).toFixed(1), pssMB: +(sum.pss / 1024).toFixed(1), fds: sum.fds, inotify: sum.ino, watches: sum.wd };
   };
+  // THE PAGE IS THE RUN's OWN (主开发 r8720, row 2426's three reds): the twelve opened https://example.com, a page outside the run —
+  // under the driver's names rule (every name to the loopback, the fixture config's last resolver switch) that is the loopback's port
+  // 443, where nothing of the run listens (row 2426: «Navigation failed: net::ERR_CONNECTION_REFUSED» × 12), and a green there rested
+  // on something outside the run answering. The page is now served by this run's own loopback server and opened BY A HOST NAME on its
+  // port, so a load proves the name went to the loopback (the server counts the requests whose Host is that name) and nothing leaves.
+  const http = await import('node:http');
+  const PAGE_HOST = 'example.com';
+  const pageHits = [];
+  const pageSrv = http.createServer((q, s) => {
+    if (String(q.headers.host || '').split(':')[0] === PAGE_HOST && String(q.url || '').startsWith('/k/')) pageHits.push(q.url);
+    s.setHeader('content-type', 'text/html; charset=utf-8'); s.end(`<title>VS ENVELOPE ${TAG}</title><h1>VS ENVELOPE</h1>`);
+  });
+  await new Promise((res) => pageSrv.listen(0, '127.0.0.1', res));
+  const PAGE_URL = (i) => `http://${PAGE_HOST}:${pageSrv.address().port}/k/${i}`;
   const t0 = Date.now();
   for (let i = 0; i < Math.max(...KS); i++) {
     const { env } = envFor(`bk-2222${String(i).padStart(4, '0')}`);
-    const r = await open(env, 'https://example.com');
+    const r = await open(env, PAGE_URL(i));
     if (r.status !== 0) fails.push({ i, status: r.status, err: String(r.stderr || '').slice(0, 160) });
     else opened.push(env);
     const k = i + 1;
@@ -713,6 +820,10 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
   // carries (variant D's dir is a random /tmp uuid), found 0 processes and
   // reported a clean sheet.
   ok(fails.length === 0, `all 12 browsers opened (${fails.length} failed${fails.length ? ': ' + JSON.stringify(fails[0]) : ''})`);
+  const hitK = new Set(pageHits.map((u) => u.split('/')[2]));
+  ok(hitK.size === Math.max(...KS),
+    `each of the 12 pages was served by the run's OWN loopback server, asked BY THE NAME ${PAGE_HOST} (${hitK.size} of 12 asked so): the names rule sent the name to the loopback, nothing left the box`);
+  pageSrv.close();
   // LAW 6, THE NETWORK (the review's should): ⓑ opens a real host name twelve times, and each browser stays on the box only while its
   // OWN command line carries the driver's names rule (scripts/scratch.mjs DRIVER_NAMES: every name to the loopback) as its LAST
   // resolver switch (Chrome keeps the last copy of a switch) — read off each NAMED browser's own cmdline, between two checks of its
@@ -728,12 +839,12 @@ console.log('\nⓑ k = 1 / 4 / 12 concurrent isolated browsers (§12.10)');
     else uncut.push(`${register(env).label}: ${!c ? 'NOT FORMED — no live browser named' : !argv ? `NOT FORMED — pid ${c.pid}'s cmdline not read` : `its last resolver switch is ${rules.length ? '«' + rules[rules.length - 1] + '»' : 'absent'}`}`);
   }
   ok(opened.length > 0 && uncut.length === 0,
-    `every ⓑ browser (${cut.length} of ${opened.length}) runs with the driver's names rule as its LAST resolver switch («${DRIVER_NAMES}»): https://example.com resolves to the loopback, nothing leaves the box${uncut.length ? ' — ' + uncut.slice(0, 3).join('; ') : ''}`);
+    `every ⓑ browser (${cut.length} of ${opened.length}) runs with the driver's names rule as its LAST resolver switch («${DRIVER_NAMES}»): ${PAGE_HOST} resolves to the loopback, nothing leaves the box${uncut.length ? ' — ' + uncut.slice(0, 3).join('; ') : ''}`);
   const box = {
     cpus: os.cpus().length, model: (os.cpus()[0] || {}).model,
     totalMemGB: +(os.totalmem() / 1024 ** 3).toFixed(1), kernel: os.release(),
     inotifyMaxUserInstances: (() => { try { return +fs.readFileSync('/proc/sys/fs/inotify/max_user_instances', 'utf8').trim(); } catch { return null; } })(),
-    agentBrowser: INSTALLED, variant: 'D', headed: false, page: 'https://example.com',
+    agentBrowser: INSTALLED, variant: 'D', headed: false, page: `http://${PAGE_HOST}:<the run's own port>/k/<i>`,
   };
   console.log('  · box: ' + JSON.stringify(box));
   if (measure) {
