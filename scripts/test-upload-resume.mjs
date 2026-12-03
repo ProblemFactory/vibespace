@@ -67,10 +67,13 @@
 //   ㊵b (r8402 (3)) that look is bounded (3 s; 60 ms here): a machine that does not reply never holds the start
 //   主开发 r8424: ㊶ the bound's press over the REAL routes and twenty real unfinished uploads — RED: the press without its removal ·
 //   ㊷ the one offered has received nothing for longest, never one with a piece in the last minute — RED: the oldest by its start
+//   主开发 r8788: ㊸ a piece in flight is a transfer in flight to the pod update's quiet rule (its own reader, the route's whole stack);
+//      the finish passes the same counter, the start, the status and the removal do not — RED (the piece's route without it): not
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
@@ -752,6 +755,32 @@ try {
   const i42 = await idleRun(UR), i42r = await idleRun(urCopy([['if (at != null && now() - at >= idleMinMs) idle.push({ id: e.id, name: e.rec.name, at }); }', 'if (at != null) idle.push({ id: e.id, name: e.rec.name, at: e.rec.madeAt }); }']], 'the oldest by its start — the release'));
   ok(i42.o && i42.o.name === 'b.bin' && Math.abs(i42.o.idleMs - 120000) < 1000 && i42.refused2 && i42.o2 === null && i42r.o && i42r.o.name === 'a.bin',
     `㊷ «${i42.o && i42.o.name}» offered (nothing received for ${i42.o && Math.round(i42.o.idleMs / 1000)} s), never «a.bin», which got a piece ten seconds ago; both moving: refused with none offered — RED (the oldest by its start, the release): «${i42r.o && i42r.o.name}», an upload running right now`);
+
+  console.log('㊸ (主开发 r8788) a piece in flight is a transfer in flight to the pod update\'s quiet rule');
+  // the quiet rule's own reader (router.transfersRunning, read by src/server/pod-update-quiet-facts.js) while a piece's body waits at
+  // its gate, through the route's WHOLE stack (the counter first); an answer that ends emits «finish», as a response does
+  const stackOf = (RTx, p, m) => RTx.stack.find((l) => l.route && l.route.path === p && l.route.methods[m]).route.stack.map((l) => l.handle);
+  const wireRes = () => Object.assign(new EventEmitter(), answer(), { json(o) { this.body = o; this.headersSent = true; this.emit('finish'); return this; } });
+  const through = (hs, req, res) => new Promise((done) => { res.once('finish', done); let i = 0; const next = () => { const h = hs[i++]; if (!h) return; try { const r = h(req, res, next); if (r && r.catch) r.catch((e) => { res.threw = e.message; done(); }); } catch (e) { res.threw = e.message; done(); } }; next(); });
+  const firstOf = (RTx) => ['/api/upload/resume/start post', '/api/upload/resume/piece put', '/api/upload/resume/status get', '/api/upload/resume/finish post', '/api/upload/resume delete'].map((k) => { const [p, m] = k.split(' '), s = stackOf(RTx, p, m); return s.length > 1 ? s[0].name : ''; });
+  const flight = async (RTx, tag) => {
+    const st = await call(handleIn(RTx, '/api/upload/resume/start', 'post'), { b: { destDir: DEST, name: `q43-${tag}.bin`, size: 2048, mtime: 43 } }), id = st.body && st.body.id;
+    let open; const gate = new Promise((r) => { open = r; }), buf = bytesOf(2048, 43), res = wireRes(), before = RTx.transfersRunning();
+    const ended = through(stackOf(RTx, '/api/upload/resume/piece', 'put'), reqOf({ query: { id, offset: '0' }, headers: { 'content-length': String(buf.length) }, stream: body(buf, { gate }) }), res);
+    const landed = () => { try { return fs.statSync(partOf(resumeDir(), id)).size; } catch { return 0; } };
+    for (let i = 0; i < 5000 && landed() < 256 && !res.headersSent; i++) await new Promise((r) => setImmediate(r));   // the fact: the piece's first chunk is in, the rest waits at its gate
+    const at = landed(), during = RTx.transfersRunning();
+    open(); await ended;
+    const after = RTx.transfersRunning();
+    if (id) await call(handleIn(RTx, '/api/upload/resume', 'delete'), { query: { id } });
+    return { id: !!id, at, before, during, after, code: res.code, held: res.body && res.body.held, first: firstOf(RTx) };
+  };
+  const q43 = await flight(RT, 'live');
+  const RT_NOQUIET = require(MC.write('src/routes/files.js', anchored(FILES_TEXT, "router.put('/api/upload/resume/piece', countWire, async (req, res) => {", "router.put('/api/upload/resume/piece', async (req, res) => {", 'the piece without the counter'), 'noquiet'));   // stale-pins: kept — the RED's replacement, the piece's route as it stood before r8788
+  const q43r = await flight(RT_NOQUIET, 'red');
+  ok(q43.id && q43.at >= 256 && q43.before === false && q43.during === true && q43.after === false && q43.code === 200 && q43.held === 2048
+    && J(q43.first) === J(['', 'countWire', '', 'countWire', '']) && q43r.id && q43r.at >= 256 && q43r.during === false && q43r.held === 2048,
+    `㊸ a piece with ${q43.at} of its 2048 bytes in, the rest on its way: the quiet rule's own reader says a transfer in flight (${q43.during}; before ${q43.before}, once answered ${q43.after}); the counter first on the piece and the finish, never on the start, the status or the removal (${J(q43.first)}) — RED (the piece's route without the counter): ${q43r.at} bytes in, the reader says ${q43r.during}`);
 
   console.log('⑭ nothing synchronous');
   const URS = src(UR_REL).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');

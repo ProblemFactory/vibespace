@@ -968,12 +968,15 @@ const resumeJudge = (req) => async (rec) => {
     throw said(e, at);
   }
 };
+// 主开发 r8788: the pod update's quiet rule (U7) counts a transfer in flight through countWire — the routes that carry bytes or place
+// the file (the piece, the finish) pass it first; the start, the status and the removal carry nothing and do not. A staged upload AT
+// REST holds no pod's quiet: it survives the restart by design (the page goes on from what is held)
 router.post('/api/upload/resume/start', async (req, res) => {
   sweepOwnTmp();
   const b = req.body || {};
   try { res.json(await resumeStore.start(resumeWho(req), { ...b, host: req.query.host || b.host || '' }, resumeJudge(req))); } catch (e) { resumeRefused(res, e); }
 });
-router.put('/api/upload/resume/piece', async (req, res) => {
+router.put('/api/upload/resume/piece', countWire, async (req, res) => {
   const said = req.get('content-length');
   if (said == null || !/^\d+$/.test(String(said))) return res.status(411).json({ error: 'a piece says its length before its first byte', code: 'upload_piece_size', params: { max: UR.PIECE_MAX } });
   const offset = /^\d+$/.test(String(req.query.offset || '')) ? Number(req.query.offset) : -1;
@@ -982,7 +985,7 @@ router.put('/api/upload/resume/piece', async (req, res) => {
 router.get('/api/upload/resume/status', async (req, res) => {
   try { res.json(await resumeStore.status(resumeWho(req), String(req.query.id || ''))); } catch (e) { resumeRefused(res, e); }
 });
-router.post('/api/upload/resume/finish', async (req, res) => {
+router.post('/api/upload/resume/finish', countWire, async (req, res) => {
   let f = null;
   try { f = await resumeStore.finishBegin(resumeWho(req), String(req.query.id || '')); } catch (e) { return resumeRefused(res, e); }
   const r = f.rec, word = r.overwrite || String((req.body || {}).overwrite || '') === '1';   // r8019 (3): the person's word may come now
@@ -2423,6 +2426,6 @@ router.__extractJournal = Object.freeze({
   refusal: () => extractJournalRefusal(), torn: (names) => extractTornRefusal(names), mark: (fp, d) => markExtractStart(fp, d), clear: (fp, d) => clearExtractMark(fp, d), had: (fp, d) => hadInterruptedExtract(fp, d),
 });
 // U7 (主开发 r7875 (1) / r8207 (10)): a file transfer IN FLIGHT is not quiet — a copy, a move or an extract running (this module's
-// own maps), an upload or a download (the count above); memory only, read by the pod update's quiet rule (src/server/pod-update-quiet-facts.js)
+// own maps), an upload or a download (the count above; a resumable upload's piece and finish too, r8788); memory only, read by the pod update's quiet rule (src/server/pod-update-quiet-facts.js)
 router.transfersRunning = () => wireInFlight > 0 || [...transferOps.values(), ...extractOps.values()].some((o) => o && o.status === 'running');
 module.exports = router;
