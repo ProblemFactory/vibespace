@@ -1915,12 +1915,14 @@ function registerWsHandler(wss, ctx) {
               // pagination/search machinery has a real file to work on.
               let hidden = notShownAttach(data, session);   // STAGE B: a window not on screen, its history not loaded — the ring alone
               let settleSaid = null;   // r8028: set when a join ran out of its rounds — the answer then says so (settleSpent)
+              const ackQueued = () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } };   // r8044: a join tells the window while it waits (as the shown road's)
               // STAGE B, THE LAW (主开发 r7927 (1)): an attach's answer is built only from a SETTLED history — every attach, hidden or shown,
               // joins a rebuild of its conversation in flight before it reads anything of it (another page's full rebuild swaps its new
               // normalizer and epoch in at once and converts later: a hidden attach answered from it kept a half-built piece as the whole);
               // after the join a hidden attach whose joined rebuild loaded the history is answered with it (hidden is read again)
               if (session._rebuildPromise) {
-                try { await session._rebuildPromise; } catch { }
+                const joinAck = setInterval(ackQueued, ATTACH_ACK_MS);
+                try { await session._rebuildPromise; } catch { } finally { clearInterval(joinAck); }
                 if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // gone, or ended meanwhile: the release's two answers
                 hidden = notShownAttach(data, session);
               }
@@ -2021,7 +2023,8 @@ function registerWsHandler(wss, ctx) {
               // nothing awaits, so the answer's history and epoch are the settled ones (a hidden attach whose joined rebuild loaded the
               // history is answered with it; one that is still not loaded, with what stands)
               if (session._rebuildPromise && !settleSaid) {
-                for (let j = 0; session._rebuildPromise && j < 8; j++) { try { await session._rebuildPromise; } catch { } }
+                const settleAck = setInterval(ackQueued, ATTACH_ACK_MS);
+                try { for (let j = 0; session._rebuildPromise && j < 8; j++) { try { await session._rebuildPromise; } catch { } } } finally { clearInterval(settleAck); }
                 if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                 if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the answer');
               }

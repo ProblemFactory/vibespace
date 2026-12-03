@@ -812,11 +812,21 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
       const narrowed = !!narrow && await until(async () => (await ev(`(() => { const o = ${winOf(sid)}; return o && o.w.element ? Math.round(o.w.element.getBoundingClientRect().width) : 0; })()`)) <= 392, 5000, 50);
       if (narrowed) await ev(`(() => { const o = ${winOf(sid)}; const el = o && o.v._historyNotLoadedEl; if (el && el.scrollIntoView) el.scrollIntoView({ block: 'end' }); return true; })()`);
       const phoneShot = narrowed ? await shotOf(`stage-b-trynow-${lang}-phone.png`, sid) : null;
-      await ev(`(() => { const o = ${winOf(sid)}; if (!o) return false; if (o.w.element) o.w.element.style.width = o.w.element.dataset.vsWidthWas || ''; o.v._historyLoadedNow(); return true; })()`);
-      return { planted, desk, narrowed, phoneShot };
+      await ev(`(() => { const o = ${winOf(sid)}; if (!o) return false; if (o.w.element) o.w.element.style.width = o.w.element.dataset.vsWidthWas || ''; return true; })()`);
+      // THE PRESS PRESSED (r8053): the hub's «ready» to the press's one ask is HELD in the page (its socket's own message handler, that
+      // frame only — a plant, said) so the pressed line stands for the camera; then released: the reload lands and the line goes
+      await ev(`(() => { const ws = window.app.ws.ws, h = ws.onmessage, held = []; ws.onmessage = function (e) { if (typeof e.data === 'string' && e.data.includes('"history-ready"') && e.data.includes(${JSON.stringify(JSON.stringify(sid))})) { held.push(e); return; } return h.call(this, e); }; window.__vsReadyRelease = () => { ws.onmessage = h; for (const e of held.splice(0)) h.call(ws, e); return true; }; return true; })()`);
+      const pressedAt = await ev(`(() => { const o = ${winOf(sid)}; const b = o && o.v._historyNotLoadedEl && o.v._historyNotLoadedEl.querySelector('.chat-history-trynow'); if (!b) return null; b.click(); const el = o.v._historyNotLoadedEl; return { line: el ? el.textContent.trim() : null, presses: el ? el.querySelectorAll('.chat-history-trynow').length : 0, out: !!o.v._historyTryOut }; })()`);
+      const pressedShot = pressedAt ? await shotOf(`stage-b-trynow-${lang}-pressed.png`, sid) : null;
+      const second = await ev(`(() => { const o = ${winOf(sid)}; return o ? o.v._historyTryNow() : null; })()`);   // a second press asks nothing new
+      await ev(`(() => { if (window.__vsReadyRelease) window.__vsReadyRelease(); window.__vsReadyRelease = null; return true; })()`);
+      const landed = await until(async () => !!(await ev(`(() => { const o = ${winOf(sid)}; const el = o && o.v._historyNotLoadedEl; return !el || !el.isConnected; })()`)), 15000, 100);
+      if (!landed) await ev(`(() => { const o = ${winOf(sid)}; if (o) o.v._historyLoadedNow(); return true; })()`);
+      return { planted, desk, narrowed, phoneShot, pressedAt, pressedShot, second, landed };
     };
     const pressEn = await pressPictures(ids[U], 'en');
-    check(`(k) r8031: a DISPLAYED window on a waiting cause (a plant: the storage's) draws its «not loaded» line with ONE press «${pressEn.planted && pressEn.planted.press}»`, !!pressEn.planted && pressEn.planted.press === 'Try now' && pressEn.planted.presses === 1, JSON.stringify(pressEn));
+    check(`(k) r8031: a DISPLAYED window on a waiting cause (a plant: the storage's) draws its «not loaded» line with ONE press «${pressEn.planted && pressEn.planted.press}»; PRESSED, its line says «${pressEn.pressedAt && pressEn.pressedAt.line}» (a second press asks nothing new) and the hub's «ready» lands: the line goes`,
+      !!pressEn.planted && pressEn.planted.press === 'Try now' && pressEn.planted.presses === 1 && !!pressEn.pressedAt && pressEn.pressedAt.line === 'Loading its saved history…' && pressEn.pressedAt.presses === 0 && pressEn.pressedAt.out && pressEn.second === false && pressEn.landed, JSON.stringify(pressEn));
     const parsedU = sum(telemetryMetric('srv-jsonl-parse-bytes', tU, Date.now()));
     const shownBytes = shownB.reduce((n, i) => n + sizeOf(i), 0), hiddenBytes = hidB.reduce((n, i) => n + sizeOf(i), 0), uBytes = sizeOf(U);
     result.stageB = { hidden: hidB, shown: shownB, exited, upAfterMs: tUp - tStop, back, causes: Object.fromEntries(Object.entries(got.first).map(([i, a]) => [i, a.cause])), sent: Object.fromEntries(Object.entries(got.sent).map(([i, s]) => [i, s.shown])), parsedBack, shownBytes, hiddenBytes, U, uB, loadedU, parsedU, uBytes };
@@ -865,7 +875,8 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     check(`(k) STAGE B, in Chinese: the host brought to its chain's front said its line («${lineZ}»), asked once (${(framesZ || []).length} answer after the show) and loaded (${loadedZ ? 'yes' : 'NO'})`,
       lineZ === '正在加载保存的历史…' && loadedZ && (framesZ || []).length === 1 && !!fZ && !fZ.suspended, JSON.stringify({ lineZ, framesZ, view: fZ }));
     const pressZh = await pressPictures(ids[Z] || '', 'zh');
-    check(`(k) r8031, in Chinese: the displayed window's «not loaded» line carries ONE press «${pressZh.planted && pressZh.planted.press}»`, !!pressZh.planted && pressZh.planted.press === '立即重试' && pressZh.planted.presses === 1, JSON.stringify(pressZh));
+    check(`(k) r8031, in Chinese: the displayed window's «not loaded» line carries ONE press «${pressZh.planted && pressZh.planted.press}»; pressed: «${pressZh.pressedAt && pressZh.pressedAt.line}», then the line goes`,
+      !!pressZh.planted && pressZh.planted.press === '立即重试' && pressZh.planted.presses === 1 && !!pressZh.pressedAt && pressZh.pressedAt.line === '正在加载保存的历史…' && pressZh.landed, JSON.stringify(pressZh));
     }
     try { await ev(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`); } catch { }
   }

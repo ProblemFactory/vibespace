@@ -34,7 +34,11 @@ export const REASK_IDLE = Object.freeze({ code: null, tries: 0, due: 0, owed: fa
 
 /** ONE event → { state, act } — `act`: 'arm' (a timer at state.due) · 'cancel' · 'ask' (the cheap ask) · 'reload' · null.
  *  { type: 'not-loaded', now, code, info }  an answer says the history waits (an attach, a view, the ask's reply, a page fetch)
- *  { type: 'loaded' }                       an answer CARRIED the history — the only reset
+ *  { type: 'loaded' }                       an answer CARRIED the history — the ONE RESET (the cause gone, the back-off new)
+ *  { type: 'hidden' }                       the window is NOT ON SCREEN (主开发 r8028 / r8044) — the SECOND STOP, never a reset: the timer
+ *                                           stops and nothing is asked while hidden, but THE CAUSE IS KEPT — the show's one ask then lands
+ *                                           like any other (its «ready» goes on to the reload; «not loaded» writes the line with its time;
+ *                                           no reply is bounded by the ask's own timeout)
  *  { type: 'due', now }                     the timer fired
  *  { type: 'ready', now }                   the hub says it is readable (the ask's reply, the push) */
 export function reaskNext(state, ev) {
@@ -47,6 +51,9 @@ export function reaskNext(state, ev) {
     }
     case 'loaded':
       return { state: { ...REASK_IDLE }, act: 'cancel' };
+    case 'hidden':
+      if (!s.code) return { state: s, act: null };
+      return { state: { ...s, due: 0 }, act: 'cancel' };
     case 'due':
       if (!s.code) return { state: { ...s, due: 0 }, act: null };
       return { state: { ...s, tries: s.tries + 1, due: 0 }, act: 'ask' };

@@ -2522,7 +2522,9 @@ class MessageManager extends MessageWindow {
 
       } else if (block.type === 'text') {
         // Streaming detection: if last message is streaming assistant text, edit it (the last PLACED — an afloat message
-        // below it is not «last» in the turn: lane midturn-order)
+        // below it is not «last» in the turn: lane midturn-order). It reads ROLE and STATUS, never the message id (the CLI's several
+        // records of ONE message): a text record of a NEW id never follows another id's with nothing between in the CLI's own
+        // transcript — measured by the coordinator on real data, 2026-12-03: none (主开发 r8040)
         const last = this._lastPlaced();
         if (last && last.role === 'assistant' && last.status === 'streaming' && last.content[0]?.type === 'text') {
           last.content = [{ type: 'text', text: block.text || '' }];

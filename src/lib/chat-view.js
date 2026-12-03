@@ -4021,7 +4021,7 @@ class ChatView {
     // THE LAW (主开发 r8028 (2)): A WINDOW NOT ON SCREEN ASKS THE HUB NOTHING THAT READS A TRANSCRIPT, WHATEVER CAUSE STANDS (the cheap ask
     // reads it; the reload re-attaches hidden and meets the same stale cause): its re-ask ENDS here, and ITS SHOW ASKS ONCE, AT ONCE
     // (_applySuspend → _showHistoryNow for «not shown», else this ask) — a shown window never waits for a tick under a stale cause
-    if (this._reask && this._reask.code && this._suspended) { this._historyShowAsked = false; this._askOwedAtShow = true; this._reaskEvent({ type: 'loaded' }); return; }
+    if (this._reask && this._reask.code && this._suspended) { this._historyShowAsked = false; this._askOwedAtShow = true; this._reaskEvent({ type: 'hidden' }); return; }   // r8044: the SECOND STOP keeps the cause — the show's one ask lands (its «ready» reloads)
     // r8028 (REQUIRED): a DISPLAYED window kept back «not shown» asks by the SHOWN RE-ATTACH (one read, inside the hub's load line) —
     // never the cheap ask and then the reload (two reads, one outside the line)
     if (this._reask && this._reask.code === 'not_shown' && this._historyNotShown && !this._readOnly) { this._historyShowAsked = false; this._showHistoryNow(); return; }
@@ -7561,8 +7561,10 @@ class ChatView {
       // is the truth as well — the catch-up below would fetch the messages past the window from the history road, which reads the
       // conversation's whole transcript while it is not loaded, for a window nobody sees. Rebuilt from the slab, nothing fetched — BY THE
       // STAGGER the epoch road uses (r8028: at a reconnect every hidden window would otherwise re-render in one tick)
-      if (msg.historyNotLoaded === 'not_shown' && Array.isArray(msg.messages) && !this._seqPoisoned) {
-        try { this._trace('reattach:ring', { n: msg.messages.length, total: msg.totalCount }); } catch { }
+      // r8044: …and a rung the hub answered «rebuild_in_flight» (the settle's spent rounds: no epoch, a history still in the making — its
+      // ids another space's), and ANY rung with a cause standing for a window NOT ON SCREEN (a catch-up reads the transcript): a reset too
+      if (Array.isArray(msg.messages) && !this._seqPoisoned && (msg.historyNotLoaded === 'not_shown' || msg.historyNotLoaded === 'rebuild_in_flight' || (msg.historyNotLoaded && this._suspended))) {
+        try { this._trace('reattach:ring', { n: msg.messages.length, total: msg.totalCount, cause: msg.historyNotLoaded }); } catch { }
         this._armViewReset(msg);
         return;
       }

@@ -1202,6 +1202,16 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const redSide = await walk(noSettle, 'walk-red-side', 'side-file');
       ok(redSide.waits && redSide.inside && redSide.bEarly && redSide.first.cause === 'not_shown' && redSide.page.n < redSide.whole && redSide.page.cause === null,
         `RED (the tip as it stood, f61c48f0e — the join at the top only): at the side-file read B was answered from the half-built history under A's new epoch (${redSide.first.n} messages, not_shown); its later show resumed «held» — ${redSide.page.n} of ${redSide.whole}, the line gone: short and unmarked`, JSON.stringify(redSide));
+      // r8044, ONE SOURCE PIN: from the END of the settle before the answer to the send of the attached frame NOTHING awaits — the walk
+      // covers the doors it names; this pins the rest (an await added there would let a rebuild swap in under the answer again)
+      {
+        const wsh = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+        const a = wsh.indexOf("if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the answer');");
+        const b = a < 0 ? -1 : wsh.indexOf('\n              }\n', a), c = b < 0 ? -1 : wsh.indexOf('ws.send(attachedFrameText(livePayload, resume', b);
+        const between = a > 0 && b > a && c > b ? wsh.slice(b, c).replace(/\/\/.*$/gm, '') : null;
+        ok(between !== null && !/\bawait\b/.test(between) && between.split('\n').length > 20,
+          `STAGE B (r8044): from the settle before the answer to the send of the attached frame NOTHING awaits (${between === null ? 'NOT FOUND' : between.split('\n').length + ' lines read'})`);
+      }
       // THE EPOCH MOVES AT EVERY REBUILD (r8028, found by the walk): a ring rebuild and a full one in the same millisecond shared one epoch
       // (Date.now()), so a page answered under the first resumed «held» across the second and kept its slab. Two rebuilds with the clock
       // held still: two epochs. RED: the release's line (a copy of src/normalizers.js)
