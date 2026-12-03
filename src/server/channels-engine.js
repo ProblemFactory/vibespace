@@ -2928,12 +2928,15 @@ function create(deps = {}) {
       // a mid-flight landing turned the NEW landing red, then the forced pass retracted it): such a pass is PASS_BEGAN_DEAD
       e.passLanding = rec.signinVerifying && typeof rec.signinVerifying === 'object' ? Number(rec.signinVerifying.since) || null : rec.signinDead ? PASS_BEGAN_DEAD : null;
       const held = { keys: [], answers: [], timer: null, at: -Infinity };   // THE VIEWS ARE PACED: the window's early keys + their answers
+      // B-5ab4 unit 2's form (主开发 r8208): a card change of the fetch by itself held while this pass runs (`e.cardOwed`, autoSay) rides
+      // this pass's own next paced broadcast or its end — as a WHOLE digest (the card is account-level); never a broadcast of its own
+      const fullIfOwed = () => { const f = e.cardOwed === true; e.cardOwed = false; return f; };
       const flushEarly = () => {
         if (held.timer) { clearTimeout(held.timer); held.timer = null; }
         if (!held.keys.length) return;
         const keys = held.keys, answers = held.answers;
         held.keys = []; held.answers = []; held.at = performance.now();
-        notify(keys, { full: false });
+        notify(keys, { full: fullIfOwed() });
         for (const [list, outcome] of answers) deliver(list, outcome);
       };
       const sayEarly = (key) => {
@@ -3152,7 +3155,7 @@ function create(deps = {}) {
         flushEarly();   // the held window's keys before the pass's own sentences
         if (ended.why === 'stopped' || ended.why === 'dropped') return { ok: false, why: ended.why === 'dropped' ? 'account-changed' : 'stopped', changed, results };
         if (ended.why === 'not-connected') return { ok: false, why: 'not-connected' };
-        if (failure) { notify(changed.filter((k) => !early.has(k)), { full: false }); return { ok: false, why: failure.code, changed, results }; }
+        if (failure) { notify(changed.filter((k) => !early.has(k)), { full: fullIfOwed() }); return { ok: false, why: failure.code, changed, results }; }
         if (ended.why === 'budget') { const dl = dueList(rec, e, now(), { turnMax: DUE_TURN_MAX }); if (!dl.notReady) e.waiting = dl.more ? dl.lateTotal : dl.length; return { ok: false, why: 'budget' }; }
         // a drain that fetched nothing inside a back-off (every request refused) changes NOTHING about the back-off
         if (ended.why === 'backoff') return { ok: false, why: 'backoff', results };
@@ -3172,7 +3175,7 @@ function create(deps = {}) {
         // fails again keeps it open (a restart before a landing would boot on the retired token)
         if (unsavedItems.has(rec.id)) store.adapters.landed().then(() => retractUnsaved(rec), () => { /* still not on disk: the item stays */ });
         retryHotConvCaps(rec);   // lane gmail-reply-known: an open window's refused send row asks again now
-        notify(changed.filter((k) => !early.has(k)), { full: false });
+        notify(changed.filter((k) => !early.has(k)), { full: fullIfOwed() });
         try { await revisionsPass(rec, e); } catch (err) { log.warn(`[channels] ${rec.id}: the revisions recheck failed (the next pass asks again): ${(err && err.message) || err}`); }   // lane channel-record-revisions
         return { ok: true, changed, results };
       } catch (err) {
@@ -3180,11 +3183,12 @@ function create(deps = {}) {
         if (!failure && aborted(err)) failure = { ok: false, code: stopped ? 'stopped' : 'account-changed', error: 'the refresh was cut short (the engine stopped or the account changed) — refresh again', polledAt: null };
         if (!failure) { try { failure = await failPass(err); } catch { failure = { ok: false, code: 'vendor-error', error: 'the refresh failed (vendor-error)', polledAt: null }; } }
         for (const r of Drain.takenRequests(e.dq)) deliver([r.id], { ...failure, polledAt: lastPollOf(r.key) });
-        notify(changed.filter((k) => !early.has(k)), { full: false });
+        notify(changed.filter((k) => !early.has(k)), { full: fullIfOwed() });
         return { ok: false, why: failure.code, changed, results };
       } finally {
         flushEarly();   // every exit: the held window's broadcast and answers before the safety net below
         e.passing = null;
+        if (e.cardOwed) { e.cardOwed = false; notify([]); }   // r8208: a card change this pass held and no broadcast of it carried (an exit before its end's): said now
         e.passLanding = null;
         e.chargeBy = null;
         if (e.dq.pass) e.dq = Drain.close(e.dq);
@@ -6553,8 +6557,11 @@ function create(deps = {}) {
    *      drain that spends each unit the instant it is there (its timer armed first). Only the poll fake meters its fetch unpaced:
    *      there that one fetch can dip the bucket by its unit, once in eight refills. Its count starts again at that spend (`charge`,
    *      `e.autoPaceFrom`) — at the SPEND, never at the «go»: a fetch let go and refused before it spent (the vendor's own wait at the
-   *      door, the share at the gate) has not had its turn; the disk's floor is read BEFORE the pace (a low disk's pause is the card's
-   *      word, never hidden behind it), and its cut at a body's first byte comes after the ask was spent (that turn was had). EIGHT (主开发 r8006): a file waits at most eight refills behind a
+   *      door, the share at the gate) has not had its turn; the disk's floor is read BEFORE the pace and while it has no room the pace
+   *      is not asked — nothing spent, nothing in debt, the turn not counted as had; a low disk's pause is the card's word, never
+   *      hidden behind it (主开发 r8204 (1)) — and its cut at a body's first byte comes after the ask was spent (that turn was had).
+   *      The vendor's own wait over, the file goes at once after it, in its arrival order with the reads, through the adapter's own
+   *      pace line: never ahead of a read that waited there (r8204 (2)). EIGHT (主开发 r8006): a file waits at most eight refills behind a
    *      busy pace (24 s Slack, 40 s Lark, 8 s Gmail at their defaults), and the fetches by themselves take at most one fetch in eight
    *      refills of it (Slack 2 of 16 units, an eighth; Lark 1 of 40; Gmail 20 of 320, a sixteenth, or 40 for a part, an eighth).
    *      The turn is never outside the ONE background share (the gate reads `walkShareRefusal` first; its fetch is charged `auto`), and
@@ -6635,7 +6642,7 @@ function create(deps = {}) {
         st.paused = pick ? null : hold;
         // (d): the pause's WAKE asks no vendor — it reads the disk — and grows slower while nothing changes
         if (!pick) { st.lowUntil = Math.max(st.lowUntil, now() + AA.wakeAfter(st.holdWaits)); st.holdWaits++; } else st.holdWaits = 0;
-        if (!stopped && autoCardKey(id) !== said) notify([]);   // the card's paused line: pushed when it changes
+        if (!stopped && autoCardKey(id) !== said) autoSay(id);   // the card's paused line: pushed when it changes
         if (!pick) continue;
         // the pace's idle time, or its turn — read AFTER the floor (the form's heavy read at 40f85ea58: read before it, a busy pace hid
         // a low disk's pause, the card's own word): nothing is taken from the queue while the account's own reads use the pace
@@ -6647,7 +6654,7 @@ function create(deps = {}) {
         autoInflight.set(id, pick.item);   // r7437 (2): IN FLIGHT — in the shadow until its end is folded (the span stands: no write here)
         const said2 = autoCardKey(id);
         try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); }   // r7503 (1): a throw folds too
-        if (!stopped && autoCardKey(id) !== said2) notify([]);   // waiting on the vendor, the disk's stop, or their end: pushed when the card's words change
+        if (!stopped && autoCardKey(id) !== said2) autoSay(id);   // waiting on the vendor, the disk's stop, or their end: pushed when the card's words change
         autoShadow(rec);   // its END folded (kept, a find, a retry, back in the queue or aside): the shadow written once, if it changed
       }
     }
@@ -6770,7 +6777,7 @@ function create(deps = {}) {
       const next = v && Number.isFinite(v.files) && Number.isFinite(v.bytes) && v.files > 0 ? { files: v.files, bytes: v.bytes } : null;
       const was = autoTally.get(adapterId) || null;
       if (next) autoTally.set(adapterId, next); else autoTally.delete(adapterId);
-      if (!stopped && JSON.stringify(was) !== JSON.stringify(next)) notify([]);   // the card's kept line changed: said to every client
+      if (!stopped && JSON.stringify(was) !== JSON.stringify(next)) autoSay(adapterId);   // the card's kept line changed: said to every client
     }, (e0) => log.warn(`[channels] ${adapterId}: the kept attachments could not be counted (${e0 && e0.message})`)).finally(() => {
       const again = autoTallyIn.get(adapterId) === 'again';
       autoTallyIn.delete(adapterId);
@@ -6780,6 +6787,11 @@ function create(deps = {}) {
   const autoTallyOf = (adapterId) => autoTally.get(adapterId) || null;   // the last answer — the view asks nothing
   /** the card's WORDS of an account's fetch by itself (paused; waiting on the vendor) — a change of them is PUSHED (the cache law: a
    *  digest field no push said is a stale card on every other client) */
+  /** THE CARD's PUSH RIDES THE PASS THAT RUNS (主开发 r8208; the form's gate at 40f85ea58: test-channels-census-pace read a sixth
+   *  broadcast in a pass bounded at five — this push, at once, outside the pass's paced window): while a pass of that account runs, the
+   *  card change is HELD (`e.cardOwed`) and said by that pass's own next paced broadcast or its end, as a whole digest; outside one it
+   *  goes at once. The cache law kept (said by a push, never left unsaid), and a running pass's pace law kept. */
+  const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };
   const autoCardKey = (id) => { const st = autoSt.get(id); return st ? JSON.stringify([st.paused, st.slowUntil > now() && st.waitCode !== 'pace' ? st.waitCode : null]) : '[null,null]'; };   // the pace's idle time has no words
   const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId) }; };
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer

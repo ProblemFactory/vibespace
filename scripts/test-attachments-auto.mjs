@@ -304,12 +304,12 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
       const rec = (m) => REC.makeRecord({ adapterId: record.id, convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} });
       return {
         auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
-        async listConversations() { meter(1); return { conversations: [REC.makeConversation({ id: 'room', title: 'Room', kind: 'group', lastAt: W.recs[W.recs.length - 1].at })], cursor: null, complete: true }; },
+        async listConversations() { meter(1); return { conversations: [REC.makeConversation({ id: 'room', title: 'Room', kind: 'group', lastAt: W.recs[W.recs.length - 1].at }), ...(W.room2 ? [REC.makeConversation({ id: 'room2', title: 'Room 2', kind: 'group', lastAt: W.recs[W.recs.length - 1].at })] : [])], cursor: null, complete: true }; },   // `room2`: a leg's second room whose history waits on its gate (a pass held open)
         async convCaps() { meter(1); return { read: 'yes', sendAs: [], why: 'read-only-mailbox', at: Date.now() }; },
-        async history() { meter(1); if (W.historySay === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 30 } }); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },   // `historySay` 429: a leg's vendor wait
+        async history(convId) { meter(1); if (convId === 'room2' && W.room2) { W.room2Reached = true; await W.room2; return { records: [], anchor: null, reachedAnchor: true, complete: true }; } if (W.historySay === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 30 } }); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },   // `historySay` 429: a leg's vendor wait
         async older() { meter(1); return { records: [], exhausted: true }; },
         async fetchAttachment(id, { attachmentId, streamed: asked = false } = {}) {
-          if (W.pace && typeof deps.pace === 'function') await deps.pace(1);   // a declared pace: the fetch is paced as Slack's (the pace, then the meter)
+          if (W.pace && !W.unpaced && typeof deps.pace === 'function') { W.pacing = (W.pacing || 0) + 1; await deps.pace(1); }   // a declared pace: the fetch is paced as Slack's (the pace, then the meter); `unpaced` = the poll fake's shape (a red)
           meter(1); W.calls.push(attachmentId);
           if (typeof W.onCharge === 'function') W.onCharge(1);   // a leg's log of every unit charged, in its order
           if (typeof W.clockOf === 'function') (W.callsAt = W.callsAt || []).push(W.clockOf());   // a leg's pace clock at the vendor's call
@@ -871,7 +871,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     return { paused: R.eng.autoView('pics').paused, pushed: R.bc.filter((m) => m && m.type === 'channels-updated').length - n0 };
   };
   const pp = await pausePushed(ENG, 'own');
-  const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "        if (!stopped && autoCardKey(id) !== said) notify([]);   // the card's paused line: pushed when it changes\n", '', 'the paused line not pushed'), 'no-push');
+  const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "        if (!stopped && autoCardKey(id) !== said) autoSay(id);   // the card's paused line: pushed when it changes\n", '', 'the paused line not pushed'), 'no-push');
   const pr = await pausePushed(NOPUSH, 'red');
   ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
   ok(pr.paused && pr.paused.why === 'low' && pr.pushed === 0, 'RED: a copy that sets the pause without a push leaves every other client\'s card unpaused', pr);
@@ -1075,6 +1075,101 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     'r8058 (3): at its TURN the fetch was let go and the door refused it for the VENDOR\'s own wait (waiting: backoff): nothing spent — the turn not had; the wait over, the file goes AT ONCE (at the first step after it, the pace\'s clock then standing), not eight refills later: the count starts again at the SPEND, never at the «go»', pn);
   const pnR = await pinScene(copyOf([['    if (turn) return 0;   // (2) its turn: to the adapter\'s own pace, in its arrival order with the reads', '    if (turn) { e.autoPaceFrom = null; return 0; }']], 'the count started again at the go'), 'red');
   ok(pnR.after === 0, 'RED (the count started again at the «go»): the vendor\'s wait over, the file waits EIGHT refills more — not fetched at the step after it (2 s of the box\'s time, the pace\'s clock standing)', pnR);
+  // r8204 (1): THE FLOOR's LAW — while the disk's floor has no room the pace is NOT asked: the adapter's pace line never sees the fetch
+  // by itself, nothing is spent, nothing put in debt, and the turn is not counted as had. The disk goes low while the pace is in use
+  // (a reader standing in it) and stays low past the turn's eight refills: the card says «paused» at once, no ask, no unit; the floor
+  // lifts and the file goes at once (its turn was never had). RED: the pace asked BEFORE the floor (40f85ea58's order) — while the pace
+  // is busy the floor is never read and the card says nothing of the low disk
+  const floorLawScene = async (E0, tag) => {
+    const pc = { t: 0 }, clock = { skew: 0 }, D = { v: { free: 600 * GBf, total: 1000 * GBf } };
+    const R = await rig(`form-floor-law-${tag}`, [{ name: 'k0.pdf', stated: 1 * MB, real: 16 }], { E0, real: true, clock, disk: () => D.v, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
+    const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
+    const step = async () => { pc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
+    await R.W.deps.pace(3); R.W.deps.meter(3);   // the bucket well below full (at most 5 + 2.4 < 9: never idle)
+    while (pc.t < 3000) await step();   // the pace in use: the turn's count runs from the first look
+    D.v = { free: 3 * GBf, total: 100 * GBf };   // the disk LOW, before the turn
+    const auto0 = R.eng.budgetOf('pics').spentBy.auto;
+    await step();
+    const pausedAtOnce = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'low', 1500);   // the pace's clock standing: no turn comes meanwhile
+    while (pc.t < 12000) await step();   // past the turn (eight refills from the first look), the floor holding
+    const out = { pausedAtOnce, calls: R.W.calls.length, pacing: R.W.pacing || 0, autoSpent: R.eng.budgetOf('pics').spentBy.auto - auto0 };
+    D.v = { free: 600 * GBf, total: 1000 * GBf }; clock.skew += 3600e3;   // the floor lifts; its own wake past (the account's clock only)
+    const t0 = pc.t;
+    pc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // one step (its refill not spent) and the worker looks
+    await settle(() => R.W.calls.length > 0, 2000);
+    out.after = R.W.calls.length; out.sinceLift = R.W.callsAt && R.W.callsAt.length ? R.W.callsAt[0] - t0 : null;
+    stop(R);
+    return out;
+  };
+  const fl8 = await floorLawScene(ENG, 'own');
+  ok(fl8.pausedAtOnce && fl8.calls === 0 && fl8.pacing === 0 && fl8.autoSpent === 0 && fl8.after === 1 && fl8.sinceLift !== null && fl8.sinceLift <= 300,
+    'r8204 (1): THE FLOOR FIRST — the disk low while the pace is in use: the card says «paused» (low) at once; past the turn\'s eight refills with the floor holding, the adapter\'s pace line never saw the fetch by itself (no ask), nothing spent by it, nothing put in debt; the floor lifted, the file goes at once — its turn was not counted as had', fl8);
+  const fl8R = await floorLawScene(copyOf([
+    ['        const pw = autoPaceWait(rec, live.get(id) || null);\n        if (pw > 0) { st.waitCode = \'pace\'; st.slowUntil = now() + pw; continue; }\n', ''],
+    ['        if (!rec || rec.enabled === false) continue;\n        // the ASIDE first', '        if (!rec || rec.enabled === false) continue;\n        { const pw = autoPaceWait(rec, live.get(id) || null); if (pw > 0) { st.waitCode = \'pace\'; st.slowUntil = now() + pw; continue; } }\n        // the ASIDE first'],
+  ], 'the pace asked before the floor'), 'red');
+  ok(!fl8R.pausedAtOnce, 'RED (the pace asked BEFORE the floor, as 40f85ea58 read it): the disk low while the pace is busy — the floor is never read, and the card says nothing of the low disk', fl8R);
+  // r8204 (2): AFTER THE VENDOR's WAIT, IN ITS ARRIVAL ORDER WITH THE READS: at its turn the door refused the fetch for the vendor's own
+  // wait (a pass's 429; the bucket emptied); a READ is then waiting in the adapter's pace line; the wait ends and the fetch by itself goes
+  // AT ONCE AFTER IT — behind the read that waited, through the same line, never ahead of it. The pace's waits here sleep on the leg's own
+  // clock (the engine's injected `sleep`, resolved only when the leg moves it). RED (the stand-in's fetch unpaced — the poll fake's shape,
+  // no real adapter's): the fetch by itself spends ahead of the waiting read
+  const orderScene = async (E0, tag, unpaced) => {
+    const vc = { t: 0 }, clock = { skew: 0 }, sleepers = [], log = [];
+    const sleep = (ms) => new Promise((res) => sleepers.push({ due: vc.t + ms, res }));
+    const tick = (ms) => { vc.t += ms; const all = sleepers.splice(0); for (const x of all) { if (x.due <= vc.t + 1e-9) x.res(); else sleepers.push(x); } };
+    const R = await rig(`form-pace-order-${tag}`, [{ name: 'o0.pdf', stated: 1 * MB, real: 16 }], { E0, real: true, clock, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => vc.t, sleep,
+      onWorld: (W) => { W.unpaced = !!unpaced; W.onCharge = () => log.push('auto'); } });
+    const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
+    const step = async () => { vc.t += 300; clock.skew += 300; await R.W.deps.pace(2.4); R.W.deps.meter(2.4); R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
+    while (vc.t < 7800) await step();   // a reader in the pace: never idle; the turn's count runs from the first look
+    R.W.historySay = '429'; await R.eng.pass('pics', { force: true }); R.W.historySay = null;   // the VENDOR's wait (30 s of the account's clock); the bucket emptied
+    while (vc.t < 8400) await step();   // the turn comes: the door refuses the fetch for the vendor's wait (nothing spent)
+    const refused = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff', 2000);
+    const readP = R.W.deps.pace(1).then(() => { R.W.deps.meter(1); log.push('read'); });   // a READ waits in the adapter's pace line (the bucket empty)
+    clock.skew += 3600e3; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the vendor's wait over: the worker looks
+    const inLine = await settle(() => (R.W.pacing || 0) >= 1 || log.includes('auto'), 2000);   // the fetch by itself reached the pace line (or, unpaced, spent)
+    for (let i = 0; i < 20 && !(log.includes('read') && log.includes('auto')); i++) { tick(125); await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 2)); }
+    await readP;
+    const out = { refused, inLine, order: log.slice(), calls: R.W.calls.length };
+    stop(R);
+    return out;
+  };
+  const od = await orderScene(ENG, 'own', false);
+  ok(od.refused && od.inLine && JSON.stringify(od.order) === '["read","auto"]' && od.calls === 1,
+    'r8204 (2): the vendor\'s wait over, the fetch by itself goes AT ONCE AFTER IT, in its arrival order with the reads — through the adapter\'s own pace line, BEHIND the read that was waiting there, never ahead of it', od);
+  const odR = await orderScene(ENG, 'red', true);
+  ok(JSON.stringify(odR.order) === '["auto","read"]', 'RED (the stand-in\'s fetch metered unpaced — the poll fake\'s shape, no real adapter\'s): the fetch by itself spends AHEAD of the read that waited — the order rests on the adapter\'s own pace line', odR);
+  // r8208: THE CARD's PUSH RIDES THE PASS THAT RUNS — a pass held open (its second room's history waits); the account's files are handed
+  // while it runs and the fetch by itself pauses (the floor's seam holds: this engine has no real readers): no broadcast of the card's own
+  // while the pass runs; its end's broadcast carries the card as a WHOLE digest. RED (the push at once while a pass runs, as the form read
+  // before): an account-level broadcast of its own inside the pass (test-channels-census-pace's sixth, in a pass bounded at five)
+  const rideScene = async (E0, tag) => {
+    let release = null;
+    const gate = new Promise((r) => { release = r; });
+    const rfiles = [{ name: 'r0.pdf', stated: 1 * MB, real: 16 }, { name: 'r1.pdf', stated: 1 * MB, real: 16 }];
+    const R = await rig(`form-ride-${tag}`, rfiles, { E0, pass: false, onWorld: (W) => { W.room2 = gate; } });
+    const p = R.eng.pass('pics', { force: true });
+    const reached = await settle(() => !!R.W.room2Reached, 3000);   // the pass runs, held at its second room
+    const n0 = R.bc.length;
+    const recs = R.W.recs.map((m) => REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} }));
+    R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the files handed while the pass runs
+    const paused = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'unread', 2000);
+    await new Promise((r) => setTimeout(r, 40));   // a push of its own would show here
+    const during = R.bc.slice(n0).filter((m) => m && m.type === 'channels-updated');
+    const ownPush = during.filter((m) => !(m.changedKeys || []).length).length;
+    release();
+    await p;
+    const after = R.bc.slice(n0).filter((m) => m && m.type === 'channels-updated');
+    const out = { reached, paused, during: during.length, ownPush, after: after.length, wholeAfter: after.filter((m) => m.partial === false).length, cardSaid: (R.eng.autoView('pics').paused || {}).why || null };
+    stop(R);
+    return out;
+  };
+  const rd8 = await rideScene(ENG, 'own');
+  ok(rd8.reached && rd8.paused && rd8.ownPush === 0 && rd8.wholeAfter >= 1 && rd8.cardSaid === 'unread',
+    'r8208: THE CARD\'s PUSH RIDES THE PASS THAT RUNS — the card turned «paused» while a pass of the account ran: no broadcast of its own inside the pass; the pass\'s own end said it, as a whole digest (the card account-level) — the pace law of a running pass kept, the cache law kept (said by a push)', rd8);
+  const rd8R = await rideScene(copyOf([['  const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };', '  const autoSay = (id) => { notify([]); };']], 'the card pushed at once while a pass runs'), 'red');
+  ok(rd8R.ownPush >= 1, `RED (the card pushed at once while a pass runs, as the form read before): ${rd8R.ownPush} account-level broadcast(s) of its own inside the running pass — test-channels-census-pace's sixth`, rd8R);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor
