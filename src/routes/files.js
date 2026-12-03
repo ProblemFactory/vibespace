@@ -776,7 +776,7 @@ router.post('/api/upload/check', async (req, res) => {
     return res.json({ kept: false, stand: inside.filter((_, i) => stands[i]) });
   } catch (e) { return res.status(400).json(fsErrorBody(e)); }   // never «nothing stands»: the page says it could not ask, and sends nothing
 });
-router.post('/api/upload', countWire, uploadFiles, async (req, res) => {
+const uploadPlace = async (req, res) => {   // B-e0c3: named — the resume's finish places its staged whole by this very road
   let destDir = req.body.destDir || os.homedir();
   const conv = req.body && req.body.sessionId ? String(req.body.sessionId) : '';
   const keepWithConv = req.body.uploadDirSet !== '1' && CA.convOk(conv);   // chat.uploadDir unset (today's default = the cwd) and a conversation named
@@ -888,6 +888,56 @@ router.post('/api/upload', countWire, uploadFiles, async (req, res) => {
     note(landedL);
     res.status(err.status || 400).json({ ...(err.pullBody || { error: err.message, ...mergeStopped(err) }), ...landedBody(landedL, landedDir) });   // B-fcc7: a pull folder's refusal keeps its code — r7823 (2): an upload over a file that stops midway, coded (the page words it)
   }
+};
+router.post('/api/upload', countWire, uploadFiles, uploadPlace);
+
+// B-e0c3 (主开发 r8015 / r8019, lane bl-scratch — the owner's ask): AN UPLOAD THAT SURVIVES A BREAK. A file of one piece or more goes
+// up in pieces the hub counts (src/server/upload-resume.js: the store and its laws); the page goes on from what is held after a break,
+// a background, a hub's restart, a reload. The door is today's upload's: none of these routes is in src/door.js (PAGE — the owner's
+// cookie when sign-in is on — under the same-origin rule), and the sign-in is the request's own (device-audit byOfReq). The whole is
+// placed ONCE, at finish, by the upload's own road above (uploadPlace) from a hard link of the staged whole — the kept road numbers,
+// this machine's link(2) never replaces without the word, another machine's write as today — and any refusal keeps the staged whole:
+// a name made meanwhile is asked then and its word finishes it (r8019 (3)); another machine's write that broke is asked again, never
+// re-sent from the page. The record's fields are the destination judged at start; a piece's query and headers name no path.
+const UR = require('../server/upload-resume.js');
+const resumeStore = UR.createResume({
+  dir: () => HUB_TMP.hubTmpDir('resume', { dataDir: HUB_DATA }),
+  freeBytes: async (d) => { const s = await fs.promises.statfs(d); return s.bavail * s.bsize; },
+  floorBytes: require('../app-manifest.js').DISK_FLOOR_BYTES,   // the tree's one floor (2 GiB), on this new road only (r8019 (1))
+  log: (s) => console.log(s),
+});
+const resumeWho = (req) => require('../device-audit.js').byOfReq(req);
+const resumeRefused = (res, e) => { if (res.headersSent) return; res.status(e && e.status ? e.status : 400).json(e && e.code ? { error: e.message, code: e.code, params: e.params || {} } : fsErrorBody(e)); };
+router.post('/api/upload/resume/start', async (req, res) => {
+  sweepOwnTmp();
+  const b = req.body || {};
+  try { res.json(await resumeStore.start(resumeWho(req), { ...b, host: req.query.host || b.host || '' })); } catch (e) { resumeRefused(res, e); }
+});
+router.put('/api/upload/resume/piece', async (req, res) => {
+  const said = req.get('content-length');
+  if (said == null || !/^\d+$/.test(String(said))) return res.status(411).json({ error: 'a piece says its length before its first byte', code: 'upload_piece_size', params: { max: UR.PIECE_MAX } });
+  const offset = /^\d+$/.test(String(req.query.offset || '')) ? Number(req.query.offset) : -1;
+  try { res.json(await resumeStore.piece(resumeWho(req), String(req.query.id || ''), offset, Number(said), req)); } catch (e) { resumeRefused(res, e); }
+});
+router.get('/api/upload/resume/status', async (req, res) => {
+  try { res.json(await resumeStore.status(resumeWho(req), String(req.query.id || ''))); } catch (e) { resumeRefused(res, e); }
+});
+router.post('/api/upload/resume/finish', async (req, res) => {
+  let f = null;
+  try { f = await resumeStore.finishBegin(resumeWho(req), String(req.query.id || '')); } catch (e) { return resumeRefused(res, e); }
+  const r = f.rec, word = r.overwrite || String((req.body || {}).overwrite || '') === '1';   // r8019 (3): the person's word may come now
+  // the upload's own road, handed the RECORD's destination and the staged whole as its one file (a request of its own over this one)
+  const inner = Object.create(req), own = (k, value) => Object.defineProperty(inner, k, { value, writable: true, enumerable: true, configurable: true });
+  own('body', { destDir: r.destDir, sessionId: r.sessionId, uploadDirSet: r.uploadDirSet ? '1' : '', preservePaths: r.preservePaths ? '1' : '', overwrite: word ? '1' : '', fileNames: JSON.stringify([r.name]) });
+  own('query', r.host ? { host: r.host } : {});
+  own('files', [{ path: f.link, size: f.size, originalname: r.name }]);
+  const out = { code: 200, body: null }, fake = { status(c) { out.code = c; return fake; }, json(o) { out.body = o; return fake; } };
+  try { await uploadPlace(inner, fake); } catch (e) { out.code = 500; out.body = fsErrorBody(e); }
+  await f.end(out.code === 200 && !!out.body && out.body.success === true);   // placed ⇒ the upload goes; else the staged whole stays
+  res.status(out.code).json(out.body);
+});
+router.delete('/api/upload/resume', async (req, res) => {
+  try { res.json(await resumeStore.cancel(resumeWho(req), String(req.query.id || ''))); } catch (e) { resumeRefused(res, e); }
 });
 
 // Paste temp hygiene (restart audit #29): a REMOTE host's ~/.vibespace/paste/ was never cleaned by anything — it grew forever.

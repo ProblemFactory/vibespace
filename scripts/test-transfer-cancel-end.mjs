@@ -300,7 +300,7 @@ try {
     };
     const a = await sweep(HUBTMP);
     ok(!a.stale && a.fresh && a.out.removed.length === 1, `a mark two days old is swept, a fresh one kept (${a.out.removed.length} removed)`);
-    const r = await sweep(anchored(HUBTMP, "'plugin-uploads', 'cancel']", "'plugin-uploads']", 'the cancel purpose swept'), 'hubtmp-nocancel');
+    const r = await sweep(anchored(HUBTMP, "'plugin-uploads', 'cancel', 'resume']", "'plugin-uploads', 'resume']", 'the cancel purpose swept'), 'hubtmp-nocancel');
     ok(r.stale, 'RED (the cancel purpose out of the sweep, in a copy): the stale mark stays for good');
   }
 

@@ -58,7 +58,7 @@ function hubTmpStorage(multer, purpose, opts) {
 }
 
 /** The purposes this hub makes under its own root — the ones the sweep may judge (B-3767 unit 2, B-4371). */
-const SWEPT_PURPOSES = Object.freeze(['uploads', 'editor', 'paste', 'plugin-uploads', 'cancel']);   // r7823's should: a copy's Cancel mark (src/routes/files.js localCancelMark) a killed hub left
+const SWEPT_PURPOSES = Object.freeze(['uploads', 'editor', 'paste', 'plugin-uploads', 'cancel', 'resume']);   // r7823's should: a copy's Cancel mark (src/routes/files.js localCancelMark) a killed hub left · B-e0c3: an upload nobody finished, 24 h after its LAST piece (src/server/upload-resume.js sets its record's time at each piece)
 /** ORCH (B-3767 unit 2, 主开发 11:40Z — B-4371): THE TREE'S AGE SWEEP OVER THE HUB'S OWN TEMP ROOT. A multer file of a hub killed
  *  mid-upload, an «open in editor» file whose tab closed without its delete, a paste nobody asked for again: each stayed until the
  *  temp folder itself was cleaned. The sweep stays INSIDE this hub's own root: the root and each purpose folder are judged first
