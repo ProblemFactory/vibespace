@@ -43,8 +43,8 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { coverScenes, coverMatrixPage } from './fixtures/cover-matrix.mjs'; // row B-8b15 (主开发 r8212 (b)): the generated cover matrix
-import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNamesProgram, driverHome } from './scratch.mjs';
+import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNamesProgram, driverHome, anchored } from './scratch.mjs';
+import { coverScenes, coverMatrixPage } from './fixtures/cover-matrix.mjs'; // row B-8b15 (主开发 r8212 (b)): the generated cover matrix (after the scratch import: §113)
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -924,7 +924,7 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
     const DOOR = "  if (coverStand && coverStand.state === 'covered') {";
     const NOGUARD = path.join(INST, 'data/bin/vibespace-browser-noguard');
     const doorOnce = CLI0.split(DOOR).length === 2;
-    if (doorOnce) fs.writeFileSync(NOGUARD, CLI0.replace(DOOR, '  if (false) {'), { mode: 0o755 });
+    if (doorOnce) fs.writeFileSync(NOGUARD, anchored(CLI0, DOOR, '  if (false) {', 'the CLI with no guard (the driver\'s own press)'), { mode: 0o755 });
     const pressOnce = async (sc, ref, cli) => {
       const h0 = covHits.length, j0 = journal.length;
       const c = cli ? await S10.vb(['click', '@' + ref], 120000, cli) : await S10.vb(['click', '@' + ref]);

@@ -195,7 +195,8 @@ ok(rr.every((x) => x.stray.length === 0), '④ r7995 (3): THE READ ONLY READS �
   const t0 = Date.now();
   const facts = await CR.readCover({ send: S.send, attach: S.attach, topFrameId: TOP, entry: { backendNodeId: 50, frameId: TOP }, deadline: t0 + 60 });
   const v = CV.coverVerdict(facts);
-  ok(v.state === 'not_judged' && v.why === 'bound' && Date.now() - t0 < 1000, `④ a read past its bound is «not judged» (bound) and stops asking (${Date.now() - t0} ms)`, { facts, v });
+  const asked = S.calls.map((c) => c.m); // (no wall-clock bound in a fast suite: the read is judged by what it ASKED — it stops at its bound)
+  ok(v.state === 'not_judged' && v.why === 'bound' && !asked.includes('DOM.getNodeForLocation') && asked.length <= 5, `④ a read past its bound is «not judged» (bound) and stops asking: ${asked.length} asks, never the hit (${asked.join(', ')})`, { facts, v, asked });
 }
 
 { // r8201 (1): a top page SCROLLED (or zoomed) ⇒ not judged, and the hit is never asked
