@@ -1,6 +1,21 @@
 import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
 import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
+// 主开发 r8078 (A): NOTHING IS DRAWN OVER A SENTENCE A PERSON MUST READ — the app's toast stack (public/style.css #global-toasts, fixed at
+// the viewport's bottom) stands ABOVE every upload box that sits in the lower half of the screen (a phone: always), through ONE
+// variable on the page's root, --vs-toast-lift (the distance from the viewport's bottom to the highest such box's top); gone when
+// no box stands
+const LIFT_BOXES = new Set();
+function liftToasts() {
+  let lift = 0;
+  const vh = window.innerHeight;
+  for (const el of LIFT_BOXES) {
+    if (!el.isConnected || el.classList.contains('hidden')) { LIFT_BOXES.delete(el); continue; }
+    const r = el.getBoundingClientRect();
+    if (r.width && r.height && r.bottom > vh * 0.5) lift = Math.max(lift, Math.ceil(vh - r.top + 6));
+  }
+  if (lift) document.documentElement.style.setProperty('--vs-toast-lift', `${lift}px`); else document.documentElement.style.removeProperty('--vs-toast-lift');
+}
 const UPLOAD_ERROR_MS = 10000;   // B-bf17 (主开发 r8059 (B)): a failure's words in the chat line stand 10 s, or until a tap on them
 import { UI_ICONS, FILE_ICONS } from './icons.js';
 import { composerSendModes, slashCompletionList } from './agent-meta.js';
@@ -770,6 +785,8 @@ export class ChatInput {
     el.classList.toggle('hidden', !rows.length);
     el.classList.toggle('chat-upload-progress', rows.some((r) => r.classList.contains('chat-upload-row-line')));
     el.classList.toggle('chat-upload-toast-error', rows.some((r) => r.classList.contains('chat-upload-row-error')));
+    if (rows.length) LIFT_BOXES.add(el); else LIFT_BOXES.delete(el);   // r8078 (A): the toasts stand above this box while it stands
+    liftToasts();
   }
 
   /** B-bf17: an upload's progress line in its own row — ONE line where the line's width holds it, else two (chat.css), never cut; above

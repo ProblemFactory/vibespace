@@ -21,6 +21,11 @@
 //      the refusal's words stand in their own row while the second's line moves on beside them
 //   ⑩ r8047 (1): a re-send shown as one — two files sent whole, the answer a proxy's 504 page (made at the Fetch domain's response
 //      stage): «sending again · 0 of 2 files · NN% · …» while the per-file fallback sends them again
+//   ⑪ 主开发 r8078 (A): a TOAST STANDING beside the line — the app's own «Kept with this conversation…» (an upload's end) while the
+//      next upload's line runs: the two boxes never share a place, at every width — RED (the stack at its release place): on a phone
+//      the toast lies over the line
+//   (r8078 (B), (C)) ⑥ each file's row says ITS OWN file — sent, its own percent, waiting — never the batch's; ⑦ the popover's bar is
+//      full at «sent, being written…». Every scene starts with no toast and no earlier row standing (the pictures say their own scene)
 // A scene that does not form says NOT FORMED in one line, with what it read.
 // Run: node scripts/test-upload-progress-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import fs from 'node:fs';
@@ -142,8 +147,8 @@ const LINE_E = `(() => { const row = document.querySelector('.file-list .file-it
 
 // THE WORDS a line's parts are judged by (src/lib/upload-line.js, en / zh)
 const WORDS = {
-  en: { again: 'sending again', speed: '/s', left: 'about .+ left', stall: 'no progress for (\\d+) sec', writing: 'sent, being written…', files: (d, n) => `${d} of ${n} files`, sent: (n) => `(\\d+) of ${n} files sent` },
-  zh: { again: '重新发送中', speed: '/秒', left: '约剩 .+', stall: '已 (\\d+) 秒 没有进展', writing: '已发送，正在写入…', files: (d, n) => `${d}/${n} 个文件`, sent: (n) => `已发送 (\\d+)/${n} 个文件` },
+  en: { sentW: 'sent', waitW: 'waiting', again: 'sending again', speed: '/s', left: 'about .+ left', stall: 'no progress for (\\d+) sec', writing: 'sent, being written…', files: (d, n) => `${d} of ${n} files`, sent: (n) => `(\\d+) of ${n} files sent` },
+  zh: { sentW: '已发送', waitW: '等待中', again: '重新发送中', speed: '/秒', left: '约剩 .+', stall: '已 (\\d+) 秒 没有进展', writing: '已发送，正在写入…', files: (d, n) => `${d}/${n} 个文件`, sent: (n) => `已发送 (\\d+)/${n} 个文件` },
 };
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const SIZE = '[\\d.]+ (?:B|KB|MB)';
@@ -162,6 +167,10 @@ const judge = (r, sh, kind) => {
   const okv = r.shown === want && r.lines.length && r.lines.every((n) => n === 1) && !r.cut && !r.over && words;
   return { ok: okv, why: `${r.shown} form (its width ${r.cw} px asks ${want}), lines ${J(r.lines)}, cut ${r.cut}, over the box ${r.over}, words ${words ? 'in shape' : 'NOT in shape'}: «${r.shown === 'one' ? r.one : `${r.l1}» / «${r.l2}`}»` };
 };
+// each scene's pictures show their own scene only: no toast and no earlier upload's row standing (r8078: the first read's phone
+// pictures held earlier scenes' toasts and a refusal's 10 s)
+const clearToasts = () => evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); return true; })()`).catch(() => null);
+const fresh = async (sid) => { await clearToasts(); if (sid) await evalJs(`(() => { const v = ${V(sid)}, el = v && v._chatInput && v._chatInput._uploadToastEl; if (el) { el.replaceChildren(); v._chatInput._uploadSettle(); } return true; })()`).catch(() => null); };
 const pctOf = (r) => { const m = /(\d+)%/.exec(r ? (r.shown === 'one' ? r.one : r.l1) : ''); return m ? Number(m[1]) : -1; };
 const scene = async (label, fn) => { try { await fn(); } catch (e) { ok(false, `${label}: the scene threw — ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e}`); } finally { await release().catch(() => null); await throttle(-1).catch(() => null); await evalJs(`(() => { document.querySelectorAll('.upload-popover').forEach((e) => e.remove()); return true; })()`).catch(() => null); } };
 
@@ -192,6 +201,7 @@ try {
       if (sid) {
         await scene(`① ${tag}`, async () => {
           console.log(`① the chat window: one large file midway (${tag})`);
+          await fresh(sid);
           const mark = reqs.size;
           await throttle(RATE); await chatUpload(sid, [[`big-${tag}.bin`, 12 * MB]]);
           const sh = shape(w, { total: '12.0 MB', tail: w.left });
@@ -217,6 +227,7 @@ try {
         const several = (k) => [...Array.from({ length: 40 }, (_, i) => [`s${String(i).padStart(2, '0')}-${k}-${tag}.txt`, 50 * 1024]), ...Array.from({ length: 5 }, (_, i) => [`L${i}-${k}-${tag}.bin`, 2 * MB])];
         await scene(`② ${tag}`, async () => {
           console.log(`② the chat window: several files (${tag})`);
+          await fresh(sid);
           await throttle(RATE); await chatUpload(sid, several('m'));
           const sh = shape(w, { files: w.files(40, 45), total: '12.0 MB', tail: w.left });
           const { r, formed } = await poll(LINE_C(sid), (x) => x.text.includes(w.files(40, 45)) && pctOf(x) >= 25 && pctOf(x) <= 90 && new RegExp(w.left).test(x.text));
@@ -229,6 +240,7 @@ try {
         });
         await scene(`③ ${tag}`, async () => {
           console.log(`③ the chat window: the stall (${tag})`);
+          await fresh(sid);
           // its second request is HELD with its body in the message: 2 MB in all here (the first read's 10 MB passed the socket's cap)
           const stallList = [...Array.from({ length: 40 }, (_, i) => [`s${String(i).padStart(2, '0')}-s-${tag}.txt`, 26214]), ...Array.from({ length: 5 }, (_, i) => [`L${i}-s-${tag}.bin`, 209716])];
           await holdAt('Request', 2); await throttle(RATE); await chatUpload(sid, stallList);
@@ -245,6 +257,7 @@ try {
         });
         await scene(`④ ${tag}`, async () => {
           console.log(`④ the chat window: every byte sent, the answer held (${tag})`);
+          await fresh(sid);
           await holdAt('Response', 1); await throttle(RATE); await chatUpload(sid, [[`w-${tag}.bin`, 4 * MB]]);
           const sh = shape(w, { pct: false, total: '4.0 MB', speed: false, tail: esc(w.writing) });
           const { r, formed } = await poll(LINE_C(sid), (x) => x.text.includes(w.writing), { timeout: 30000 });
@@ -256,6 +269,7 @@ try {
         });
         await scene(`⑨ ${tag}`, async () => {
           console.log(`⑨ the chat window: two uploads at once, the first refused (${tag})`);
+          await fresh(sid);
           await fulfillAt(1, { status: 500, type: 'application/json', body: J({ success: false, error: 'no space left on device', code: 'ENOSPC' }) }); await throttle(RATE);
           await evalJs(`(() => { const v = ${V(sid)}; v._chatInput._textarea.value = ''; window.__upA = false; Promise.resolve(v._chatInput.uploadFiles(${FILES([[`r-${tag}.bin`, 64 * 1024]])})).finally(() => { window.__upA = true; }); return true; })()`);
           const a = await poll(ROWS_C(sid), (rows) => rows.some((r) => r.err), { timeout: 20000 });
@@ -276,6 +290,7 @@ try {
         });
         await scene(`⑩ ${tag}`, async () => {
           console.log(`⑩ the chat window: a re-send shown as one (${tag})`);
+          await fresh(sid);
           await fulfillAt(1, { status: 504, type: 'text/html', body: '<html><body>504 Gateway Time-out</body></html>' }, 'Response'); await throttle(RATE);
           await chatUpload(sid, [[`ra-${tag}.bin`, 4 * MB], [`rb-${tag}.bin`, 4 * MB]]);
           const sh = shape(w, { again: w.again, files: w.files(0, 2), total: '8.0 MB', tail: w.left });
@@ -286,6 +301,22 @@ try {
           ok(j.ok, `⑩ ${tag}: every byte sent, a proxy's 504 page, the files sent again — ${j.why}`);
           await release(); await throttle(-1); await chatEnd(sid);
         });
+        await scene(`⑪ ${tag}`, async () => {
+          console.log(`⑪ the chat window: a toast standing beside the line (${tag})`);
+          await fresh(sid);
+          await chatUpload(sid, [[`k-${tag}.txt`, 1024]]); await chatEnd(sid);   // its end: the app's own «Kept with this conversation…», 8 s
+          await throttle(RATE); await chatUpload(sid, [[`kl-${tag}.bin`, 12 * MB]]);
+          const PLACES = `(() => { const v = ${V(sid)}, box = v && v._chatInput && v._chatInput._uploadToastEl, ts = [...document.querySelectorAll('#global-toasts > .global-toast')]; if (!box || box.classList.contains('hidden') || !ts.length) return null; const b = box.getBoundingClientRect(), hit = ts.some((x) => { const r = x.getBoundingClientRect(); return r.bottom > b.top + 1 && r.top < b.bottom - 1 && r.right > b.left + 1 && r.left < b.right - 1; }); return { hit, box: [Math.round(b.top), Math.round(b.bottom)], toasts: ts.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }), line: !!box.querySelector('.chat-upload-row-line') }; })()`;
+          const { r, formed } = await poll(PLACES, (x) => x.line, { timeout: 8000 });
+          await shot(`11-chat-toast.${tag}.png`);
+          if (!formed) { ok(false, `⑪ ${tag}: NOT FORMED — no toast standing beside the line (read: ${J(r)})`); return; }
+          // RED: the stack at its release place (the lift taken away by a style of the suite's own), read in the same page
+          await evalJs(`(() => { const s = document.createElement('style'); s.id = 'vs-red-lift'; s.textContent = '#global-toasts { bottom: calc(var(--taskbar-height) + 14px) !important; }'; document.head.appendChild(s); return true; })()`);
+          const red = await evalJs(PLACES);
+          await evalJs(`(() => { const s = document.getElementById('vs-red-lift'); if (s) s.remove(); return true; })()`);
+          ok(!r.hit && (form !== 'phone' || (red && red.hit)), `⑪ ${tag}: a toast standing and the line running — the boxes apart (toasts ${J(r.toasts)}, the line's box ${J(r.box)}) — RED (the stack at its release place): ${red && red.hit ? 'the toast over the line' : 'apart'}${form === 'phone' ? '' : ' (a desktop: no red asked)'}`);
+          await throttle(-1); await chatEnd(sid);
+        });
       }
 
       // THE FILE EXPLORER over a scratch folder of this machine
@@ -293,6 +324,7 @@ try {
       ok(!!(await until(`${EXU}.currentPath === ${J(UPD)} && Array.isArray(${EXU}.items)`, { timeout: 15000 })), `${tag}: the Files window lists the upload folder`);
       await scene(`⑤ ${tag}`, async () => {
         console.log(`⑤ the explorer: one large file midway (${tag})`);
+        await clearToasts();
         const name = `big-${tag}.bin`;
         await throttle(RATE); await exUpload([[name, 12 * MB]]);
         const sh = shape(w, { total: '12.0 MB', tail: w.left });
@@ -310,6 +342,7 @@ try {
       });
       await scene(`⑥ ${tag}`, async () => {
         console.log(`⑥ the explorer: several files (${tag})`);
+        await clearToasts();
         const list = Array.from({ length: 8 }, (_, i) => [`p${i}-${tag}.bin`, 1.5 * MB]);
         await throttle(RATE); await exUpload(list);
         const sh = shape(w, { files: w.sent(8), total: '12.0 MB', tail: w.left });
@@ -317,12 +350,16 @@ try {
         await shot(`6-explorer-several.${tag}.png`);
         if (!formed) { ok(false, `⑥ ${tag}: NOT FORMED — no reading with 2–6 files sent and a time left (read: ${J(r)})`); return; }
         const j = judge(r, sh, 'explorer');
-        ok(j.ok && r.first && r.pcts.length === 8 && r.pcts.every((x) => /^\d+%$/.test(x)), `⑥ ${tag}: eight files, ONE line first — ${j.why}; each file's row keeps its percent (${J(r.pcts)})`);
+        // r8078 (B): each row its OWN file — in the files' order (the listing draws the last first): sent, then one going, then waiting
+        const rank = (x) => (x === w.sentW ? 2 : /^\d+%$/.test(x) ? 1 : x === w.waitW ? 0 : -1), order = r.pcts.slice().reverse().map(rank);
+        const own = r.pcts.length === 8 && order.every((x) => x >= 0) && order.every((x, i) => !i || x <= order[i - 1]) && new Set(order).size >= 2;
+        ok(j.ok && r.first && own, `⑥ ${tag}: eight files, ONE line first — ${j.why}; each file's row says its own (${J(r.pcts.slice().reverse())}, in the files' order)`);
         await throttle(-1); await exEnd();
         ok(list.every(([n]) => sizeOn(n) === 1.5 * MB), `⑥ ${tag}: the eight landed whole`);
       });
       await scene(`⑦ ${tag}`, async () => {
         console.log(`⑦ the explorer: every byte sent, the answer held (${tag})`);
+        await clearToasts();
         await holdAt('Response', 1); await throttle(RATE); await exUpload([[`w-${tag}.bin`, 4 * MB]]);
         const sh = shape(w, { pct: false, total: '4.0 MB', speed: false, tail: esc(w.writing) });
         const { r, formed } = await poll(LINE_E, (x) => x.text.includes(w.writing), { timeout: 30000 });
@@ -330,6 +367,11 @@ try {
         if (!formed) { ok(false, `⑦ ${tag}: NOT FORMED — the answer held, «${w.writing}» never said (held ${held.length}; read: ${J(r)})`); return; }
         const j = judge(r, sh, 'explorer');
         ok(j.ok && !/%/.test(r.one + r.l1), `⑦ ${tag}: the answer held — ${j.why}`);
+        // r8078 (C): the popover's bar follows the same model — full while its words say «sent, being written…»
+        await evalJs(`(() => { ${EXU}._triggerUpload(${EXU}._uploadBtn); return true; })()`);
+        const bar = await poll(`(() => { const f = document.querySelector('.upload-popover .upload-active-fill'), l = document.querySelector('.upload-popover .upload-active-line'); return f && l ? { width: f.style.width, words: l.textContent } : null; })()`, (x) => x.words.includes(w.writing), { timeout: 5000 });
+        await shot(`7-explorer-popover-writing.${tag}.png`);
+        ok(bar.formed && bar.r.width === '100%', `⑦ ${tag}: the popover's bar at «${w.writing}»: ${bar.r && bar.r.width}`);
         await release(); await throttle(-1); await exEnd();
       });
     }

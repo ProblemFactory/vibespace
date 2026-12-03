@@ -109,9 +109,9 @@ try {
   const sizes = [1, 2, 3, 4].map((x) => x * MB);
   const p5 = UP.startProgress({ totalBytes: 10 * MB, totalFiles: 4, at: 0, filesWord: 'sent' });
   UP.filesDone(p5, 3); UP.filesDone(p5, 1); const v5a = UP.view(p5, 0); UP.filesDone(p5, 9); const v5b = UP.view(p5, 0);
-  ok(UP.filesSentOf(sizes, 3.5 * MB) === 2 && UP.filesSentOf(sizes, 3 * MB) === 2 && UP.filesSentOf(sizes, 0) === 0 && UP.filesSentOf(sizes, 10 * MB) === 4 && UP.filesSentOf([0, 5], 0) === 1
+  ok(JSON.stringify(UP.fileSentBytes(sizes, 3.5 * MB)) === JSON.stringify([MB, 2 * MB, 0.5 * MB, 0]) && JSON.stringify(UP.fileSentBytes(sizes, 20 * MB)) === JSON.stringify(sizes) && UP.filesSentOf(sizes, 3.5 * MB) === 2 && UP.filesSentOf(sizes, 3 * MB) === 2 && UP.filesSentOf(sizes, 0) === 0 && UP.filesSentOf(sizes, 10 * MB) === 4 && UP.filesSentOf([0, 5], 0) === 1
     && v5a.filesDone === 3 && v5b.filesDone === 4 && v5b.files === 4 && v5b.total === 10 * MB && v5b.filesWord === 'sent' && UP.startProgress({ filesWord: 'other' }).filesWord === 'answered',
-    `⑤ four files of 1–4 MB, 3.5 MB sent: ${UP.filesSentOf(sizes, 3.5 * MB)} sent whole; the files done never fewer (3 then 1 → ${v5a.filesDone}), never past the batch (${v5b.filesDone} of ${v5b.files}); the whole batch's size ${v5b.total / MB} MB`);
+    `⑤ (r8078 (B): each file's own bytes ${JSON.stringify(UP.fileSentBytes(sizes, 3.5 * MB).map((x) => x / MB))} MB) four files of 1–4 MB, 3.5 MB sent: ${UP.filesSentOf(sizes, 3.5 * MB)} sent whole; the files done never fewer (3 then 1 → ${v5a.filesDone}), never past the batch (${v5b.filesDone} of ${v5b.files}); the whole batch's size ${v5b.total / MB} MB`);
 
   console.log('⑥ all sent, no answer');
   const WRITING_LINE = "  if (p.sent >= p.total) return { ...base, phase: 'writing', pct: 100 };   // every byte sent (a batch of only empty files: at once, r8047 (4))\n";
@@ -279,13 +279,15 @@ try {
 
   console.log('⑫ the heavy suite\'s premises');
   const PREMISES = {
-    'src/lib/chat-input.js': ['this._uploadToastEl', "'chat-upload-one'", "'chat-upload-two'", "'chat-upload-progress'", "'chat-upload-row chat-upload-row-line'", "' chat-upload-row-error'", 'this._textarea', 'async uploadFiles(',
+    'src/lib/chat-input.js': ['this._uploadToastEl', "'chat-upload-one'", "'chat-upload-two'", "'chat-upload-progress'", "'chat-upload-row chat-upload-row-line'", "' chat-upload-row-error'", 'this._textarea', 'async uploadFiles(', 'LIFT_BOXES.add(el)', "'--vs-toast-lift'",
       'const stopTick = lineTicker(drawLine, this._getWindowSignal ? this._getWindowSignal() : null);'],
     'src/lib/chat-view.js': ['getWindowSignal: () => this.winInfo?._listenerCtl?.signal || null,'],
     'src/lib/file-explorer-uploads.js': ["'file-item file-uploading file-upload-batch'", "'file-upload-batch-one'", "'file-upload-batch-two'", "'upload-active-line'", '_triggerUpload(anchor) {', 'async _uploadFiles(fileList', 'this._activeUploads',
-      'upload.stopTick = lineTicker(() => this._paintUploadLine(upload), this.winInfo && this.winInfo._listenerCtl ? this.winInfo._listenerCtl.signal : null);', "if (upload.prog && upload.status === 'uploading' && !upload.lineEnded) {"],
+      'upload.stopTick = lineTicker(() => this._paintUploadLine(upload), this.winInfo && this.winInfo._listenerCtl ? this.winInfo._listenerCtl.signal : null);', "if (upload.prog && upload.status === 'uploading' && !upload.lineEnded) {",
+      "'upload-active-fill'", 'upload.popRef = { l1: pl1, l2: pl2, fill };', 'this._paintFileRows(upload);'],
     'src/lib/file-explorer.js': ['this._uploadBtn = btnUpload;'],
     'public/chat.css': ['.chat-upload-toast { container-type: inline-size; }', '@container (max-width: 520px)'],
+    'public/style.css': ['bottom: max(calc(var(--taskbar-height) + 14px), var(--vs-toast-lift, 0px));'],
     'public/viewers.css': ['container-type: inline-size;', '@container (min-width: 460px)'],
     'scripts/test-upload-progress-chrome.mjs': ["kind === 'chat' ? (r.cw <= 520 ? 'two' : 'one') : (r.cw >= 460 ? 'one' : 'two')"],
   };
@@ -353,7 +355,7 @@ try {
   const ERROR_MS = Number((/^const UPLOAD_ERROR_MS = (\d+);/m.exec(CI_SRC) || [])[1]);
   const rowsRun = (text) => {
     const timers = [];
-    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }), UPLOAD_ERROR_MS: ERROR_MS });   // a row's text = its one form (the two-line form left empty)
+    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }), UPLOAD_ERROR_MS: ERROR_MS, LIFT_BOXES: new Set(), liftToasts: () => { } });   // the toasts' lift is the chrome suite's ⑪ (a layout)   // a row's text = its one form (the two-line form left empty)
     const CI = vm.runInContext(`(class { ${text} })`, ctx);
     const ci = Object.create(CI.prototype); ci._element = new FakeNode('div');
     const box = () => ci._uploadToastEl, rows = () => box().children.map((r) => ({ text: r.textContent, err: r.classList.contains('chat-upload-row-error'), line: r.classList.contains('chat-upload-row-line') }));

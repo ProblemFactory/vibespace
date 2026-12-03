@@ -48,6 +48,9 @@ function record(p, at, sent) {
 function filesDone(p, n) { p.filesDone = Math.max(p.filesDone, Math.min(p.files, Number(n) || 0)); return p; }
 /** the files whose bytes are all sent, in their order (the explorer's one multipart): sizes [] against the bytes sent */
 function filesSentOf(sizes, sent) { let k = 0, acc = 0; for (const z of sizes || []) { acc += Number(z) || 0; if (acc <= sent) k++; else break; } return k; }
+/** 主开发 r8078 (B): each file's OWN bytes sent, in their order (the one multipart sends them in order): sizes [] against the bytes
+ *  sent → [bytes of each file sent] — a row says its own file (waiting, its own percent, sent), never the batch's */
+function fileSentBytes(sizes, sent) { let left = Math.max(0, Number(sent) || 0); return (sizes || []).map((z) => { const n = Math.max(0, Number(z) || 0), s = Math.min(n, left); left -= s; return s; }); }
 /** the batch ended by the hub's answer: 'done' | 'failed' (the caller's words say how) */
 function end(p, how) { p.ended = how === 'failed' ? 'failed' : 'done'; return p; }
 const roundEta = (ms) => (ms < 60000 ? Math.max(5000, Math.round(ms / 5000) * 5000) : Math.max(60000, Math.round(ms / 60000) * 60000));
@@ -68,4 +71,4 @@ function view(p, now) {
   return { ...base, phase: 'sending', speed, etaMs: roundEta(((p.total - p.sent) / speed) * 1000) };
 }
 
-module.exports = { WINDOW_MS, SPEED_MIN_SPAN_MS, ETA_AFTER_MS, STALL_MS, startProgress, record, resend, filesDone, filesSentOf, end, view, roundEta };
+module.exports = { WINDOW_MS, SPEED_MIN_SPAN_MS, ETA_AFTER_MS, STALL_MS, startProgress, record, resend, filesDone, filesSentOf, fileSentBytes, end, view, roundEta };

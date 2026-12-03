@@ -1,5 +1,5 @@
 import { escHtml, createPopover, formatSize, uploadFilesBatched, postWithProgress, getStateSync, showToast } from './utils.js';
-import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, filesSentOf, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
+import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, filesSentOf, fileSentBytes, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: asked before anything is sent
 import { listNames, retryAfter } from '../upload-plan.js';
@@ -59,7 +59,7 @@ export function installExplorerUploads(FileExplorer) {
         // B-bf17: an upload's two lines under its bar — percent · speed · time left, then files · sizes (a transfer's row unchanged)
         const row3 = document.createElement('div'); row3.className = 'upload-active-line';
         const pl1 = document.createElement('span'), pl2 = document.createElement('span'); row3.append(pl1, pl2);
-        if (upload.prog && !upload.transfer) { upload.popRef = { l1: pl1, l2: pl2 }; pl1.textContent = (upload.lineWords && upload.lineWords.l1) || ''; pl2.textContent = (upload.lineWords && upload.lineWords.l2) || ''; }
+        if (upload.prog && !upload.transfer) { upload.popRef = { l1: pl1, l2: pl2, fill }; pl1.textContent = (upload.lineWords && upload.lineWords.l1) || ''; pl2.textContent = (upload.lineWords && upload.lineWords.l2) || ''; }
         item.append(row1, row2, row3);
         pop.appendChild(item);
       }
@@ -365,10 +365,25 @@ export function installExplorerUploads(FileExplorer) {
    *  one model; a copy's or a move's row is never painted here (r8013: not in this unit) */
   _paintUploadLine(upload) {
     if (!upload || !upload.prog || upload.status !== 'uploading' || upload.lineEnded) return;
-    const w = uploadLineWords(uploadView(upload.prog, performance.now()));
+    const v = uploadView(upload.prog, performance.now()), w = uploadLineWords(v);
     upload.lineWords = w;
     if (upload.batchRef) { upload.batchRef.one.textContent = w.one; upload.batchRef.l1.textContent = w.l1; upload.batchRef.l2.textContent = w.l2; }
-    if (upload.popRef && upload.popRef.l2.isConnected) { upload.popRef.l1.textContent = w.l1; upload.popRef.l2.textContent = w.l2; }
+    if (upload.popRef && upload.popRef.l2.isConnected) { upload.popRef.l1.textContent = w.l1; upload.popRef.l2.textContent = w.l2; if (upload.popRef.fill) upload.popRef.fill.style.width = `${v.phase === 'writing' ? 100 : v.pct}%`; }   // r8078 (C): the bar follows the same model
+    this._paintFileRows(upload);
+  },
+
+  /** 主开发 r8078 (B): EACH ROW SAYS ITS OWN FILE — waiting, its own percent, or sent — from the model's bytes in the files' order (a
+   *  folder's one row: the files under it, together); never the batch's percent on every row */
+  _paintFileRows(upload) {
+    if (!upload.sizes || !upload.names || !upload.domRefs.size) return;
+    const own = fileSentBytes(upload.sizes, upload.prog.sent), by = new Map();
+    upload.names.forEach((n, i) => { const key = upload.isFolder ? String(n).split('/')[0] : n, x = by.get(key) || { sent: 0, size: 0 }; x.sent += own[i]; x.size += upload.sizes[i]; by.set(key, x); });
+    for (const [name, ref] of upload.domRefs) {
+      const x = by.get(name); if (!x) continue;
+      const pct = x.size ? Math.min(100, Math.floor((x.sent * 100) / x.size)) : (x.sent >= x.size ? 100 : 0);
+      ref.fill.style.width = `${pct}%`;
+      ref.pctLabel.textContent = x.sent >= x.size ? t('sent') : x.sent === 0 ? t('waiting') : `${pct}%`;
+    }
   },
 
     _updateUploadRing() {

@@ -3401,7 +3401,7 @@ html[data-vc="regular"] #all-sessions-list { overflow: visible !important; flex:
 
 /* ── Global toast stack (showToast in utils.js) ── */
 #global-toasts {
-  position: fixed; bottom: calc(var(--taskbar-height) + 14px); left: 50%;
+  position: fixed; bottom: max(calc(var(--taskbar-height) + 14px), var(--vs-toast-lift, 0px)); left: 50%;   /* B-bf17 (主开发 r8078 (A)): above a chat upload box in the lower half (src/lib/chat-input.js liftToasts) — never over a sentence a person must read */
   transform: translateX(-50%); z-index: 100000;
   display: flex; flex-direction: column; gap: 6px; align-items: center;
   pointer-events: none;
