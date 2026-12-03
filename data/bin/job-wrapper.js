@@ -489,6 +489,9 @@ function launch() {
   child.stderr.on('data', (b) => writeLog(maskOut('err', b)));
   child.stdout.on('data', keepTail);
   child.stderr.on('data', keepTail);
+  // 主开发 r8122 (lane bl-chat-c's count): a write into the job's input whose reader is gone fails ON THE STREAM (EPIPE, after the
+  // write returned) — with no listener it ended the wrapper itself with a stack. It is the child's end, said by its exit as before
+  if (c.stdin) c.stdin.on('error', () => { });
   child.on('exit', (code, signal) => { if (c === child && (proven || !gated)) ended(code, signal); });
   child.on('close', (code, signal) => { if (c === child && gated && !proven) fellThrough(r, code, signal); });
   pipesClosed = false;

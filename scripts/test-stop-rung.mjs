@@ -305,6 +305,37 @@ for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 0, label: 'B-d
   ok(atOnce && !factNow && settled && gone && waited >= 200, 'r4294 THE KILL IN FLIGHT, PLACED: a process whose SIGTERM is pending (stopped, then signalled) reads ALIVE at once — the release\'s read, the hosted red made at will — while the fact reads it not yet quiet, and the wait on the fact reads it GONE once it runs (no fixed span)', placed);
   ok(spared && placed.sparedAlive, 'r4294: a spared process (asleep, nothing pending) is quiet at once — read alive without a wait', placed);
 }
+console.log('§12 主开发 r8122 — a write into the job\'s input whose reader is gone is the CHILD\'s end, never the wrapper\'s crash');
+{
+  // a task with its input open whose shell CLOSES that input at once and runs on half a second; an answer is written for it — the
+  // wrapper's tail (its pace placed at 100 ms in the copy: the product's is 2 s) writes into a pipe nobody reads: EPIPE on the stream.
+  // The run must end as its child ends — its exit record written, code 0. RED: a copy without the input's listener dies of the error
+  const PACE_IN = (src) => anchored(src, '  }, 2000);\n  ansTimer.unref?.();', '  }, 100);\n  ansTimer.unref?.();', 'the answers tail at a 100 ms pace');
+  const NO_LISTENER = (src) => anchored(src, "  if (c.stdin) c.stdin.on('error', () => { });\n", '', 'the input without its error listener');
+  const inputScene = async (wrapperText, tag) => {
+    const dd = path.join(D, tag); fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), wrapperText);
+    const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
+    const jm = new JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log() { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
+    jm.init();
+    const caller = { conversationId: 'conv-in', sessionId: 'sess-in', sessionCreatedAt: 1, groups: new Set() };
+    const owner = { conversation: { backend: 'claude', id: 'conv-in' }, sessionId: 'sess-in', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
+    const r = jm.create({ kind: 'task', name: 'input-gone', cmd: { argv: ['sh', '-c', 'exec 0<&-; echo ready; sleep 0.6'] }, stdinOpen: true, owner }, caller);
+    const job = jm.jobs.get(r.job.id);
+    const logOf = () => { try { const run = job.runs[job.runs.length - 1]; return fs.readFileSync(path.join(dd, 'job-logs', job.id, String(run.startedAt), 'current.log'), 'utf8'); } catch { return ''; } };
+    const up = await until(async () => { await jm._sweep(); const st = jm._readStamp(job); if (st && st.pid) { const id = PI.identityOf(Number(st.pid)); if (id) mine.push(id); } return /ready/.test(logOf()); }, 8000);
+    const run = job.runs[job.runs.length - 1], ctl = jm._ctlDir(job, run.startedAt);
+    fs.appendFileSync(path.join(ctl, 'answers.jsonl'), JSON.stringify({ answer: 'yes' }) + '\n');
+    const ended = await until(async () => { await jm._sweep(); return ['interrupted', 'failed', 'done'].includes(job.state); }, 8000);
+    let ex = null; try { ex = JSON.parse(fs.readFileSync(path.join(ctl, 'exit.json'), 'utf8')); } catch { }
+    const st = jm._readStamp(job); if (st && jm._verifyAlive(st)) { try { process.kill(-Number(st.pid), 'SIGKILL'); } catch { } }
+    jm.shutdown && jm.shutdown();
+    return { up, ended, exit: !!ex, code: ex ? ex.code : null, state: job.state, epipe: /EPIPE/.test(logOf()) };
+  };
+  const [I, Ir] = await Promise.all([inputScene(PACE_IN(WRAP), 'input-gone'), inputScene(NO_LISTENER(PACE_IN(WRAP)), 'input-gone-red')]);
+  ok(I.up && I.ended && I.exit && I.code === 0 && I.state === 'done' && !I.epipe, 'r8122: an answer written into an input its job had closed — the wrapper\'s write meets EPIPE on the stream, and the run still ends as its child ends: exit record written, code 0, done, no stack in its log', I);
+  ok(Ir.up && !Ir.exit, 'RED (the input without its error listener): the wrapper dies of the write\'s error — no exit record (the law above bites)', Ir);
+}
 ok(!expired.length, 'r4294 HARNESS: every wait of the stop scenes met its fact inside its bound — a process read gone or quiet, the forced end\'s sentences in the job\'s log; an expiry is NAMED here, never read silently', expired);
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
