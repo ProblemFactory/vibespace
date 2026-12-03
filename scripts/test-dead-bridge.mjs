@@ -49,6 +49,7 @@ import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses } from './sc
 import { mutantCopies } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';   // B-1279: a job's processes by its own record (pid + start)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const BL = require(path.join(REPO, 'src/bridge-liveness.js'));
@@ -128,11 +129,23 @@ const faultStarter = async (serverPid) => {
   return s0;
 };
 /** the plant in force: the server's starter now is a NEW one (≠ the one ended) that holds the attach's master `pts` */
-/** r5405: a job's OWN processes — NAMED by the mark every one of them carries (VIBESPACE_JOB_ID=<its id>, the mark the hub's walks
- *  read), waited for (a ceiling) until at least one shows */
+/** r5405: a job's OWN processes — B-1279 (主开发 r8061): NAMED by the job's own record, never by reading every process's environment
+ *  for its mark: the wrapper's first act is pid.json (its pid + start) in its run's folder under the server's data
+ *  (<wt>/data/job-logs/<id>/<run>/pid.json); that wrapper, still that process, and its tree read from its own /proc entries.
+ *  Waited for (a ceiling) until at least one shows */
+const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
 const markedOf = async (id, ms = 8000) => {
-  const scan = () => fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).map(Number)
-    .filter((p) => { try { return fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(`VIBESPACE_JOB_ID=${id}`); } catch { return false; } });
+  const scan = () => {
+    const out = [], d = path.join(wt, 'data', 'job-logs', String(id));
+    let runs = []; try { runs = fs.readdirSync(d); } catch { return out; }
+    for (const r of runs) {
+      let st = null; try { st = JSON.parse(fs.readFileSync(path.join(d, r, 'pid.json'), 'utf8')); } catch { continue; }
+      const pid = Number(st && st.pid), now = pid > 1 ? idOf(pid) : null;
+      if (!now || st.starttime == null || String(now.starttime) !== String(st.starttime)) continue;
+      for (const p of [pid, ...treeOf(pid)]) if (!out.includes(p)) out.push(p);
+    }
+    return out;
+  };
   let out = []; await until(() => (out = scan()).length > 0, ms, 100); return out;
 };
 const plantInForce = (serverPid, killed, pts) => { const s = starterOf(serverPid); return { starter: s, inForce: !!s && s !== killed && pts != null && ptmxIndexes(s).includes(pts) }; };
@@ -647,7 +660,7 @@ e2e: {
     return out && /starting/.test(String(out.error || '')) ? markTimedOut(out, 40 * 500, `startHolder ${name} (the jobs engine past «starting»)`) : out;   // a wait that runs out says so (r1372; test-ci-gate §2p)
   };
   // ── r5405 THE NEW LAW (since 20080c900): a PLAIN job started through the hub's starter holds NO master of the attach — read on
-  // NAMED processes (the starter, found — its birth not assumed; the job's own processes, by its mark), never «nothing seen in a span»;
+  // NAMED processes (the starter, found — its birth not assumed; the job's own processes, by its own record: B-1279), never «nothing seen in a span»;
   // the hub killed, its attach client ENDS with it (waited on the fact, a ceiling) and the restart streams with no boot-sweep line.
   // RED: the fork-the-hub copy of src/jobs.js (FORK_JOBS) — its plain job's own processes hold the restarted hub's attach master
   {
@@ -656,7 +669,7 @@ e2e: {
     ok(!!st0 && pts0 != null && !ptmxIndexes(st0).includes(pts0), `THE NEW LAW (r5405): the hub's starter ${st0} (found by its argv; its birth not assumed) holds no master of the attach (tty ${pts0})`);
     const jp = await startHolder('plain-a');
     const named = jp && jp.job ? await markedOf(jp.job.id) : [];
-    ok(named.length > 0 && verdictOf(named.every((p) => !ptmxIndexes(p).includes(pts0))), `THE NEW LAW: a PLAIN job started through the starter holds no master of the attach — its own processes, named by its mark (${jp && jp.job && jp.job.id}: ${named.map((p) => `${p} ${commOf(p)}`).join(', ') || 'none found'}), hold none of tty ${pts0}`);
+    ok(named.length > 0 && verdictOf(named.every((p) => !ptmxIndexes(p).includes(pts0))), `THE NEW LAW: a PLAIN job started through the starter holds no master of the attach — its own processes, named by its own record (${jp && jp.job && jp.job.id}: ${named.map((p) => `${p} ${commOf(p)}`).join(', ') || 'none found'}), hold none of tty ${pts0}`);
     const anchor0 = stubN();
     c1.ws.close(); await stop(A, 'SIGKILL');
     ok(client0 != null && verdictOf(await until(() => !alive(client0), 10000)), `THE NEW LAW: the hub killed, its attach client ${client0} ENDS with it (no orphan; waited on the fact, 10 s ceiling)`);

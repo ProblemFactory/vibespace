@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePort, scratch, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 
@@ -112,13 +113,23 @@ const createShellSession = () => new Promise((res, rej) => {
   wsc.send(JSON.stringify({ type: 'create', reqId, backend: 'shell', mode: 'terminal', cwd: home, cols: 80, rows: 24 }));
 });
 const dtachArgv = (sessionId) => {
-  // the dtach master's argv contains the per-session socket path — match on it; its ENV is the session's names
+  // the dtach master's argv contains the per-session socket path — checked on it; its ENV is the session's names
   // (lane antigravity-spawn-argv: they ride the spawn's env). Socket names are cw-<tail> while sessionIds are sess-<tail>.
   const tail = sessionId.replace(/^sess-/, '');
   const sock = fs.readdirSync(path.join(wt, 'data', 'sockets')).find((s) => s.includes(tail));
   if (!sock) return null;
   const want = path.join(wt, 'data', 'sockets', sock);
-  for (const d of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) {
+  // B-1279 (主开发 r8061): the master by the product's OWN record, never a listing of /proc — the session's wrapper writes its pid and
+  // birth (pid + pidStart: the kernel's start token 'l' + ticks) into its meta as its first act (<wt>/data/session-meta, the file
+  // named by the session); the master is that wrapper's PARENT (dtach runs it), and its own argv names the session's socket. Its
+  // environment is then a process the run shows as its own
+  const metaDir = path.join(wt, 'data', 'session-meta');
+  let metas = []; try { metas = fs.readdirSync(metaDir).filter((f) => f.endsWith('.json') && f.includes(tail)); } catch { }
+  for (const f of metas) {
+    let m = null; try { m = JSON.parse(fs.readFileSync(path.join(metaDir, f), 'utf8')); } catch { continue; }
+    const wp = Number(m && m.pid), now = wp > 1 ? idOf(wp) : null;
+    if (!now || typeof m.pidStart !== 'string' || m.pidStart !== 'l' + now.starttime) continue;
+    let d = 0; try { const st = fs.readFileSync(`/proc/${wp}/stat`, 'utf8'); d = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { continue; }
     let argv = [];
     try { argv = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0'); } catch { continue; }
     if (!argv.includes(want)) continue;

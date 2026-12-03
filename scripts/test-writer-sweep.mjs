@@ -2187,7 +2187,7 @@ if (fs.existsSync('/proc/self')) {
   console.log('  · embedded remote scripts, `ps -p` occurrences as BUILT: '
     + BUILT.map(([l, t]) => `${l.split('(')[0]}=${(String(t).match(/ps -p/g) || []).length}`).join(' '));
   ok(!builtStray.length,
-    'the EMBEDDED REMOTE SCRIPTS carry no `ps -p` beyond the allowlisted argv/environ reads and `vs_alive`\'s own last rung — checked on the BUILT text, the only place a runtime-composed probe exists',
+    'the EMBEDDED REMOTE SCRIPTS carry no `ps -p` beyond the allowlisted argv and environ reads and `vs_alive`\'s own last rung — checked on the BUILT text, the only place a runtime-composed probe exists',
     { builtStray });
   ok(scanPsP('pre-r6 signal script', preR6Sig(4242, 'TERM'), anyFile).stray.length === 1,
     'NEGATIVE CONTROL: that same built-text scanner FIRES on the verbatim pre-r6 signal script — leg (k) is a measurement, not an empty loop');

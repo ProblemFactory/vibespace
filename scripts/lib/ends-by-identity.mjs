@@ -269,6 +269,9 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-browser-profiles.mjs',   // B-1279 (18): «launched nothing» by the driver's session info and no socket under its roots
   'test-browser-environment-measure.mjs',   // B-1279 (18): the Chrome by lineage of the daemon the driver names
   'test-browser-passkey-chrome.mjs',   // B-1279 (18): the keeper's recorded browser; the Xvfb among its ancestors' children
+  'test-dead-bridge.mjs',   // B-1279 (19): a job's processes by its wrapper's own pid record and that tree
+  'test-integration-toggle.mjs',   // B-1279 (19): the dtach master as the parent of the wrapper its meta records
+  'test-writer-sweep.mjs',   // B-1279 (19): a word in a message, never an environment read (reworded)
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {
