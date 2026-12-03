@@ -3180,6 +3180,8 @@ class ChatView {
       pill.appendChild(link);
     }
     el.appendChild(pill);
+    this._seatHistoryStatus();   // E1 (r7885 / r7942): below a «not loaded» line standing at the list's top, never over its words
+    this._container.classList.toggle('chat-history-row-on', !!retry);   // 主开发 r8035: while a RETRY row shows, the position pill behind it is not drawn
     if (autoHideMs) this._historyStatusTimer = setTimeout(() => this._hideHistoryStatus(), autoHideMs);
   }
 
@@ -3187,6 +3189,25 @@ class ChatView {
     clearTimeout(this._historyStatusTimer);
     this._historyStatusTimer = null;
     if (this._historyStatus) { this._historyStatus.remove(); this._historyStatus = null; }
+    try { this._seatRo?.disconnect(); } catch { } this._seatRo = null;
+    this._container?.classList.remove('chat-history-row-on');   // r8035: the row left — the position pill comes back
+  }
+
+  /** E1 (主开发 r7885 / r7942, seen in the scene's pictures at 4283a057b): a history that did not load says so in its LINE, a row at
+   *  the list's top edge — where this pill floats. While that line stands there the pill is seated just BELOW it (its own place
+   *  is the stylesheet's otherwise: a class and the measured top as a custom property, never an inline top); a width change that
+   *  wraps the line seats it again */
+  _seatHistoryStatus() {
+    const el = this._historyStatus, nl = this._historyNotLoadedEl, list = this._messageList;
+    if (!el || !el.isConnected) return;
+    let below = 0;
+    if (nl && nl.isConnected && list && this._container) {
+      const cr = this._container.getBoundingClientRect(), lr = list.getBoundingClientRect(), r = nl.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > lr.top && r.top < lr.top + 48) below = Math.round(r.bottom - cr.top) + 6;   // the line at the list's top edge
+      if (!this._seatRo && typeof ResizeObserver === 'function') { try { this._seatRo = new ResizeObserver(() => this._seatHistoryStatus()); this._seatRo.observe(nl); } catch { } }
+    }
+    el.classList.toggle('chat-history-status-below', below > 0);
+    if (below) el.style.setProperty('--chat-status-below', `${below}px`); else el.style.removeProperty('--chat-status-below');
   }
 
   // Deferred spinner: a local page loads in single-digit ms, and flashing a

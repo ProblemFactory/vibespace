@@ -347,6 +347,10 @@ console.log('§10 the window\'s own load of a transcript that cannot be read (�
   // THE PROBE ON THAT ROAD: every road that says «not loaded» draws its line through _sayHistoryNotLoaded, which probes once it is drawn
   const cv = read('src/lib/chat-view.js'), body = cv.slice(cv.indexOf('  _sayHistoryNotLoaded(code, '), cv.indexOf('  _historyLoadedNow(msg = null) {'));
   ok(/this\._historyNotLoadedEl = this\._renderers\.appendSystem\(words\);\n(?:\s*\/\/.*\n)*\s*if \(this\._canPaginate && !this\._gapProbeFailed\) this\._initGapMinimap\(\);\n\s*\}\n/.test(body), 'the line drawn ⇒ the probe runs (a window that can paginate; a latched cause is asked again by its Retry)');
+  const show = cv.slice(cv.indexOf('  _showHistoryStatus(text, '), cv.indexOf('  _hideHistoryStatus() {')), css = read('public/chat.css');
+  const hide = cv.slice(cv.indexOf('  _hideHistoryStatus() {'), cv.indexOf('  _seatHistoryStatus() {'));
+  ok(/this\._container\.classList\.toggle\('chat-history-row-on', !!retry\);/.test(show) && /this\._container\?\.classList\.remove\('chat-history-row-on'\);/.test(hide) && /\.chat-view\.chat-history-row-on \.chat-pos-indicator \{ visibility: hidden; \}/.test(css), 'r8035: while a retry row shows the position pill behind it is not drawn; it comes back when the row leaves — the scene measures it, with its red');
+  ok(/el\.appendChild\(pill\);\n\s*this\._seatHistoryStatus\(\);/.test(show) && /\.chat-history-status\.chat-history-status-below \{ top: var\(--chat-status-below, calc\(6px \+ var\(--chat-kept-h, 0px\)\)\); \}/.test(css) && /el\.classList\.toggle\('chat-history-status-below', below > 0\);/.test(cv), 'the row is seated below a «not loaded» line standing at the list\'s top (the seat at every show; its place the stylesheet\'s) — the scene measures it, with its red');
 }
 
 console.log('§11 a conversation whose machine did not answer (主开发 r7942): «not loaded» with that cause, never nought messages');

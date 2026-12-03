@@ -1115,6 +1115,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     return { open: true, win: hit[0], cards: list.querySelectorAll('.chat-msg').length, topText: topCard ? (topCard.textContent || '').trim().slice(0, 60) : null, gapCards: list.querySelectorAll('.chat-msg[data-msg-id^="gap:"]').length,
       nl: v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected ? ((v._historyNotLoadedEl.querySelector('.chat-system') || v._historyNotLoadedEl).textContent || '').trim() : null,
       empty: [...list.querySelectorAll('.chat-system')].some((x) => ${JSON.stringify(EMPTY)}.includes((x.textContent || '').trim())),
+      pos: v._posIndicator ? { drawn: !v._posIndicator.classList.contains('hidden') && getComputedStyle(v._posIndicator).visibility !== 'hidden', text: v._posIndicator.textContent } : null,
+      overlap: (() => { const a = v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected ? v._historyNotLoadedEl.getBoundingClientRect() : null, b = pill ? pill.getBoundingClientRect() : null; return !!(a && b && a.width && b.width && a.bottom > b.top + 1 && b.bottom > a.top + 1 && a.right > b.left && b.right > a.left); })(),
       ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
       row: pill ? { text: pill.firstChild && pill.firstChild.nodeType === 3 ? pill.firstChild.textContent : pill.textContent, kind: st.dataset.kind, retry: link ? link.textContent : null, at: r && r.width ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null } : null,
       pt: lr.width && lr.height ? { x: Math.round(lr.left + lr.width / 2), y: Math.round(lr.top + Math.min(lr.height / 2, 200)) } : null };
@@ -1168,7 +1170,11 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     if (png.result?.data) fs.writeFileSync(path.join(shotDir, name), Buffer.from(png.result.data, 'base64'));
   };
   let farHost = null;   // (c)'s plant: the machine record, removed in the finally
-  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
+  // the RED of the seat (E1, seen in the pictures at 4283a057b): the pill put back at the stylesheet's own top — over the line
+  const UNSEATED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; const st = v && v._historyStatus; if (!st) return null; st.classList.remove('chat-history-status-below'); const a = v._historyNotLoadedEl.getBoundingClientRect(), b = st.querySelector('.chat-system').getBoundingClientRect(); const o = a.bottom > b.top + 1 && b.bottom > a.top + 1 && a.right > b.left && b.right > a.left; v._seatHistoryStatus(); return o; })()`;
+  // the RED of r8035: the view's row mark taken away — the position pill is drawn under the row
+  const POS_UNMARKED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v || !v._posIndicator) return null; const c = v._container, had = c.classList.contains('chat-history-row-on'); c.classList.remove('chat-history-row-on'); const p = v._posIndicator, drawn = !p.classList.contains('hidden') && getComputedStyle(p).visibility !== 'hidden'; if (had) c.classList.add('chat-history-row-on'); return drawn; })()`;
+  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
     // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
@@ -1180,6 +1186,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       const f = await wheelUntil(SIDA, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (a) ${lang}: the older page's failure said`);
       check(`§4i (a) ${lang}: the wheel up past the resident's top (${f && f.notches} notches) asked the older page — its read failed and the row SAYS its cause: «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}»; no older card drawn`,
         !!f && !!f.row && f.row.text === SLAB[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && f.gapCards === 0 && !NONE.includes(f.row.text), sayRow(f));
+      const posRed = await evaljs(POS_UNMARKED(SIDA));
+      check(`§4i (a) ${lang}: while the row shows, the position pill behind it is NOT drawn (主开发 r8035; RED: without the view's row mark it is drawn under the row — ${posRed})`, !!f && !!f.pos && f.pos.drawn === false && posRed === true, sayRow(f));
       await shoot(SIDA, `${lang === 'en' ? 1 : 3}-older-page-failed-${lang}-1280.png`);
       fs.chmodSync(FA, 0o600);   // the plant lifted
       if (lang === 'en') {
@@ -1187,7 +1195,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         const g = await until(SIDA, (x) => x.cards > f.cards && !(x.row && x.row.kind === 'error'), 60000, '§4i (a) en: the older page after Retry');
         check(`§4i (a) en: the transcript readable again, a press on Retry LANDS the older page (${f && f.cards} → ${g && g.cards} cards) and the row is gone`, !!g && !!f && g.cards > f.cards && !(g.row && g.row.kind === 'error'), sayRow(g));
         // the picture of the landing: the older page lands ABOVE the reader (anchored) — a person's wheel up shows its turns
-        await wheelUntil(SIDA, (x) => /seam (question|answer) 2\d{3}\b/.test(x.topText || ''), 30000, '§4i (a) en: an older turn on screen');
+        const back = await wheelUntil(SIDA, (x) => /seam (question|answer) 2\d{3}\b/.test(x.topText || ''), 30000, '§4i (a) en: an older turn on screen');
+        check(`§4i (a) en: the row gone, the position pill is drawn again («${back && back.pos && back.pos.text}»)`, !!back && !(back.row && back.row.kind === 'error') && !!back.pos && back.pos.drawn === true, sayRow(back));
         await shoot(SIDA, '2-older-page-retried-en-1280.png');
       }
       await closeView(SIDA);
@@ -1207,6 +1216,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       const f = await wheelUntil(SIDB, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (b) ${lang} ${width}: the retry row`);
       check(`§4i (b) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches) draws the retry row with the PROBE's cause — «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}» — never «${NONE[lang === 'en' ? 0 : 1]}»`,
         !!f && !!f.row && f.row.text === PROBE[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && !NONE.includes(f.row.text), sayRow(f));
+      const red = await evaljs(UNSEATED(SIDB));
+      check(`§4i (b) ${lang} ${width}: the row sits BELOW the window's «not loaded» line, never over its words (RED: the pill at the stylesheet's own top covers the line — ${red})`, !!f && f.overlap === false && red === true, sayRow(f));
       await shoot(SIDB, `${no}-probe-failed-${lang}-${width}.png`);
       if (no === '7') {
         fs.chmodSync(FB, 0o600);   // the plant lifted
@@ -1238,6 +1249,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       const f = await wheelUntil(SIDC, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (c) ${lang} ${width}: the retry row`);
       check(`§4i (c) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches) draws the retry row with the machine's cause — «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}» — never «${NONE[lang === 'en' ? 0 : 1]}»`,
         !!f && !!f.row && f.row.text === PROBE_FAR[lang] && f.row.retry === RETRY[lang] && !NONE.includes(f.row.text), sayRow(f));
+      const red = await evaljs(UNSEATED(SIDC));
+      check(`§4i (c) ${lang} ${width}: the row sits BELOW the window's «not loaded» line, never over its words (RED: the pill at the stylesheet's own top covers the line — ${red})`, !!f && f.overlap === false && red === true, sayRow(f));
       await shoot(SIDC, `${no}-machine-silent-${lang}-${width}.png`);
       await closeView(SIDC);
     }

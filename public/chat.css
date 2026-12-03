@@ -1625,6 +1625,12 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
 .chat-history-status {
   position: absolute; top: calc(6px + var(--chat-kept-h, 0px)); left: 50%; transform: translateX(-50%); z-index: 20; max-width: 80%;
 }
+/* E1 (主开发 r7885 / r7942): a history that did not load says so in its line at the list's top edge — the pill is seated just below
+   that line while it stands there (src/lib/chat-view.js _seatHistoryStatus measures it), never over its words */
+.chat-history-status.chat-history-status-below { top: var(--chat-status-below, calc(6px + var(--chat-kept-h, 0px))); }
+/* 主开发 r8035: while a RETRY row shows (the pill with its Retry), the position pill behind it at the same top centre is not drawn —
+   two things at one place; it comes back when the row leaves (src/lib/chat-view.js: the view's mark at the row's show and hide) */
+.chat-view.chat-history-row-on .chat-pos-indicator { visibility: hidden; }
 /* B-69a7: what a settled Stop's command tool left running — one line under the history status, its door and its close */
 .chat-left-behind { position: absolute; top: calc(40px + var(--chat-kept-h, 0px)); left: 50%; transform: translateX(-50%); z-index: 19; max-width: 86%; }
 .chat-left-behind .chat-system { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
