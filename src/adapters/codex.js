@@ -920,6 +920,7 @@ function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kin
     finally { fs.closeSync(fd); }
   } catch (e) { if (e && (e.code === 'ERR_STRING_TOO_LONG' || e instanceof RangeError)) return { line, kind, unjudged: FOLDS.UNJUDGED }; throw e; }
   let rec; try { rec = JSON.parse(text.trim()); } catch { return { line, kind, cand: false }; }   // unparsable: the release's answer (no turn, no cut)
+  if (kind === 'id') return { line, kind, uuid: rec && typeof rec === 'object' && !Array.isArray(rec) && typeof rec.uuid === 'string' ? rec.uuid : null };   // E4: the id column's long candidate — its own top-level uuid
   if (kind === 'cut') return { line, kind, cut: FOLDS.cutFacts(rec) };
   const j = _turnScanOf(backend), cand = j.cand(rec);
   const turn = cand ? SP.withRows(Array.isArray(sent) ? sent : [], () => j.judge(rec, line)) : null;
@@ -928,12 +929,15 @@ function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kin
 /** the turn scan's record test and judge for a conversation's program — the release's choice (codex, else claude), in ONE place */
 const _turnScanOf = (backend) => (backend === 'codex' ? { backend: 'codex', cand: (r) => _codexUserCand(r), judge: (r, l) => _codexUserTurn(r, l) } : { backend: 'claude', cand: (r) => _claudeUserCand(r), judge: (r, l) => _claudeUserTurn(r, l) });
 /** E3's op `folds` (inert: its reader is E4) — q.kind 'turnsIn' {from, to} (a range's seed: the turns before it, its base, and the
- *  turns in it), 'cutsIn' {from} (every cut row at or after a line), 'status' (what this worker holds of the file) */
+ *  turns in it), 'cutsIn' {from} (every cut row at or after a line), 'status' (what this worker holds of the file), 'idLines' {uuid}
+ *  (E4: the lines whose record's own uuid it is, verified; `long` lines past the long bound handed to foldLineJudged kind 'id';
+ *  `unjudged` lines no string holds) */
 function transcriptFolds(fp, backend, q = {}, sent = null) {
   const kind = q && q.kind;
   if (kind === 'turnsIn') return FOLDS.turnsIn(scanJsonlUserTurns(fp, backend, sent), Number(q.from) || 0, q.to == null ? Infinity : Number(q.to));
   if (kind === 'cutsIn') { const rows = _folds.cuts(plainJsonlPath(fp)), from = Number(q.from) || 0; return { rows: rows.filter((r) => r.line >= from), ...(rows.unjudged ? { unjudged: rows.unjudged } : {}) }; }
   if (kind === 'status') return _folds.status(plainJsonlPath(fp));
+  if (kind === 'idLines') { const lines = _folds.idLines(plainJsonlPath(fp), String(q.uuid || '')); return { lines: lines.slice(), ...(lines.long ? { long: lines.long } : {}), ...(lines.unjudged ? { unjudged: lines.unjudged } : {}) }; }   // E4: the id column — a uuid's own lines, verified
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
 }
 async function transcriptFoldsAsync(fp, backend, q = {}, sent = null) { return poolRead('folds', { fp, backend, q, sent }); }

@@ -9,7 +9,8 @@
 //    with the lines that passed the record test before provenance (`cand`): a new `sent` signature re-judges those lines alone
 //  · THE CUTS — the rows that rewind or compact a conversation (claude last-prompt, compaction, tombstone; codex thread_rolled_back),
 //    found by raw needles, their own facts by line (what a cut strikes stays the normalizer's rule, cutOf / applyRewound: E4's)
-//  · THE ID COLUMN's PLACE (r7106 (B)): built with its first reader (E6/E7), by that reader's lane, in this module — `ids` stays null
+//  · THE ID COLUMN (E4, 主开发 r8146 / r8154; its first reader E4's ranges, then E6's find): every `"uuid":"<36>"` a line's bytes
+//    carry, as (u32 hash, line), by a raw byte scan — no decode, no parse; a lookup VERIFIES each candidate by its line's TOP-LEVEL uuid
 // EVERY PASS IS PAGES (law 1): under a page (`paged`: 64 MiB of bytes or 1 s of work in a fold lane's worker; 4 MiB or 50 ms in place
 // on a device agent) a fold that needs more advances, keeps its cursor and throws FOLD_MORE; the op answers the internal marker
 // `__foldMore`, and the driver (codex.js foldedCall) asks again. Without a page (a synchronous caller) a fold runs to its end, as the
@@ -131,12 +132,13 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
 
   const countOf = (s) => HEAD + 512 + (s.off ? s.off.byteLength : 0)
     + (s.turns ? s.turns.list.length * 200 + s.turns.cands.byteLength + s.turns.longs.size * 48 + (s.turns.pend.length + s.turns.unjudged.size + s.turns.later.size) * 64 : 0)
-    + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size + s.cuts.later.size) * 64 : 0);
+    + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size + s.cuts.later.size) * 64 : 0)
+    + (s.ids ? s.ids.hash.byteLength + s.ids.line.byteLength + 64 : 0);   // E4: the id column's two arrays, exactly
   function account(s) { if (s.dead) return; const b = countOf(s); bytes += b - s.counted; s.counted = b; }
   function touch(s) { sets.delete(s.fp); sets.set(s.fp, s); s.at = clock(); }
   // a fold whose pass is not done (its index, its walk, a long line out on its road) — never evicted while it was asked in the last
   // minute: two passes paging in turn in one lane must never undo each other (a livelock); an abandoned pass leaves after its minute
-  const inPass = (s) => !s.done || [s.turns, s.cuts].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0));
+  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0));
   const held = (s) => inPass(s) && clock() - (s.at || 0) < 60000;
   function drop(s) { if (s.dead) return; sets.delete(s.fp); bytes -= s.counted; s.counted = 0; s.dead = true; }
   /** LAW 2: least recently used first, while the counted bytes pass the budget — never the most recently used */
@@ -168,7 +170,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
   function fresh(fp, st, fd) {
     const n = Math.min(HEAD, st.size), head = Buffer.alloc(n); if (n) readFully(fd, head, 0, n);
     const s = { fp, dev: st.dev, ino: st.ino, head, mtimeMs: st.mtimeMs, off: new Float64Array(4096), n: 1, scanTo: 0, target: st.size, done: false, size: 0,
-      entry: null, turns: null, cuts: null, ids: null /* r7106 (B): the id column's place — built with its first reader (E6/E7), here */, counted: 0, over: false, dead: false, at: clock() };
+      entry: null, turns: null, cuts: null, ids: null /* E4: the id column, built at its first lookup (idScan) */, counted: 0, over: false, dead: false, at: clock() };
     s.off[0] = 0;   // the release's [0]
     sets.set(fp, s); stats.builds++; account(s);
     return s;
@@ -397,6 +399,82 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     account(s);
   }
 
+  /** THE ID COLUMN (E4, 主开发 r8146 / r8154; the plan check's find 32). Every `"uuid":"<36>"` a line's bytes carry — the record's own
+   *  and any nested one (a tool's result, a tombstone's inner message) — kept as (u32 hash, line) in two typed arrays, line-ascending,
+   *  grown by doubling and counted exactly. It is built by a RAW byte scan from `c.to` (windows of whole lines; a line longer than a
+   *  window scanned in windows that overlap by the needle and a uuid, paged with its cursor) — no decode, no parse — and extended by
+   *  appended lines as the index is. The column is a SUPERSET: `idLines` answers only lines whose own top-level uuid is the one asked */
+  const ID_NEEDLE = Buffer.from('"uuid":"');
+  const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+  function idScan(s, ent) {
+    const c = s.ids || (s.ids = { to: 0, n: 0, hash: new Uint32Array(4096), line: new Uint32Array(4096), probe: null, pend: [] });
+    if (c.to >= ent.totalLines) return c;
+    const offs = ent.offsets, total = ent.totalLines, size = ent.size, keep = ID_NEEDLE.length + 36;
+    const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
+    const add = (h, k) => {
+      if (c.n === c.hash.length) { const h2 = new Uint32Array(c.hash.length * 2), l2 = new Uint32Array(c.line.length * 2); h2.set(c.hash); l2.set(c.line); c.hash = h2; c.line = l2; account(s); }
+      c.hash[c.n] = h; c.line[c.n++] = k;
+    };
+    const take = (v, q, k) => { const u = v.toString('latin1', q + ID_NEEDLE.length, q + keep); if (UUID_SHAPE.test(u)) add(hash32(u), k); };
+    const fd = fs.openSync(s.fp, 'r');
+    try {
+      while (c.to < total) {
+        if (pageSpent()) throw more(offs[c.to], size);
+        const b = chunkBuf(), a = offs[c.to];
+        let j = c.to; while (j < total && endOf(j) - a <= b.length) j++;
+        if (j === c.to) {   // one line longer than a window: its bytes in windows; a hit is taken in the window where it STARTS before the overlap
+          const len = endOf(j) - a;
+          for (let p = c.probe && c.probe.line === j ? c.probe.p : a; ;) {
+            if (p > a && pageSpent()) { c.probe = { line: j, p }; throw more(p, a + len); }
+            const want = Math.min(b.length, a + len - p), got = readFully(fd, b, p, want);
+            if (got < want) throw short('a long line', p, want, got);
+            const v = got === b.length ? b : b.subarray(0, got), last = p + got >= a + len;
+            spend(got); stats.bytesRead += got;
+            for (let q = v.indexOf(ID_NEEDLE); q !== -1; q = v.indexOf(ID_NEEDLE, q + 1)) { if (q + keep > v.length) break; if (!last && q >= got - keep) break; take(v, q, j); }
+            if (last) break;
+            p += Math.max(1, got - keep);
+          }
+          c.probe = null; c.to = j + 1; continue;
+        }
+        const L = endOf(j - 1) - a, got = readFully(fd, b, a, L); spend(got); stats.bytesRead += got;
+        if (got < L) throw short('a window of lines (the id column)', a, L, got);   // r7299 (1): its lines are not read
+        const v = got === b.length ? b : b.subarray(0, got);
+        for (let q = v.indexOf(ID_NEEDLE); q !== -1; q = v.indexOf(ID_NEEDLE, q + 1)) if (q + keep <= v.length) take(v, q, upper(offs, a + q, c.to, j) - 1);
+        c.to = j;
+      }
+    } finally { fs.closeSync(fd); }
+    account(s);
+    return c;
+  }
+  /** a uuid → the lines whose RECORD carries it as its OWN top-level uuid, ascending (a hash collision and a nested uuid are never an
+   *  answer) — or FOLD_MORE under a page while the column is built. A candidate line past the long bound under a page is not parsed
+   *  here: it is handed back in `long` ({line, start, end}) for the release's own road (codex foldLineJudged, kind 'id'); a line no
+   *  string can hold is said by the code word UNJUDGED with its line — never guessed */
+  function idLines(fp, uuid) {
+    fp = keyOf(fp);
+    const want = String(uuid || '');
+    const ent = index(fp), s = sets.get(fp);
+    const c = idScan(s, ent);
+    const h = hash32(want), out = [], unjudged = [], long = [], seen = new Set();
+    const fd = fs.openSync(s.fp, 'r');
+    try {
+      for (let i = 0; i < c.n; i++) {
+        if (c.hash[i] !== h) continue;
+        const k = c.line[i]; if (seen.has(k) || k >= ent.totalLines) continue; seen.add(k);
+        const len = (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k];
+        if (_page && len > longBound()) { long.push({ line: k, start: ent.offsets[k], end: ent.offsets[k] + len }); continue; }
+        const text = lineText(fd, ent, k, null, 0);
+        if (text === null) { unjudged.push(k); continue; }
+        let rec; try { rec = JSON.parse(text.trim()); } catch { continue; }
+        if (rec && typeof rec === 'object' && !Array.isArray(rec) && rec.uuid === want) out.push(k);
+      }
+    } finally { fs.closeSync(fd); }
+    out.sort((x, y) => x - y);
+    if (long.length) out.long = long.sort((x, y) => x.line - y.line);
+    if (unjudged.length) out.unjudged = { code: UNJUDGED, lines: unjudged.sort((x, y) => x - y) };
+    return out;
+  }
+
   function status(fp) {
     fp = keyOf(fp);
     let heap = null; if (readHeap) { try { heap = liveHeap(); } catch { } }   // a fold worker's own heap as law 5 judges it (r7410: the LIVE heap)
@@ -405,10 +483,10 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return { known: true, indexed: { to: s.scanTo, size: s.size, lines: s.done ? s.n : null, done: s.done },
       turns: s.turns ? { to: s.turns.to, count: s.turns.list.length, pending: s.turns.pend.length, unjudged: s.turns.unjudged.size } : null,
       cuts: s.cuts ? { to: s.cuts.to, count: s.cuts.rows.length, pending: s.cuts.pend.length, unjudged: s.cuts.unjudged.size } : null,
-      ids: null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
+      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
-  return { index, turns, cuts, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
+  return { index, turns, cuts, idLines, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
 }
 
 /** ONE PAGE of a fold op (transcript-worker.js runOp's head, via codex.js pagedOp): `run()` under the payload's page; FOLD_MORE ⇒

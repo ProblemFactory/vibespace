@@ -10,6 +10,7 @@
 //   F5 THE CUTS (the rows' own facts, by raw needles)                     F6 THE LONG LINE (r7106 (C): its road, kept by line; the code word)
 //   F10 LEAST RECENTLY USED (law 2)   F11 THE BOUND (law 5)   F12 THE DEVICE ROAD (law 4)   F13 THE OLDER AGENT
 //   F14 «fold_more» REACHES NO CALLER (r7106 (1))   F15 A SHORT READ IS NEVER TAKEN FOR THE WHOLE (r7299 (1))   F16 THE CURE ROUND (r7410)
+//   F17 THE ID COLUMN (E4, lane lg-rewind; 主开发 r8146 / r8154: a uuid's own lines, every candidate verified by its top-level uuid)
 //   The real pool's legs (F7 the honest long pass, F8 the hung page, F9 the shown read, F10's
 //   one worker a file) are scripts/test-transcript-folds-pools.mjs (heavy: worker threads and placed holds, seconds each)
 import fs from 'node:fs';
@@ -653,6 +654,101 @@ console.log('F16 the cure round (r7410)');
   const dtRed = await devTurns(loadAt(TS_PATH, anchored(fs.readFileSync(TS_PATH, 'utf8'), ' if (viaDev && viaDev.unjudged) t.unjudged = viaDev.unjudged;', '', 'the device word dropped')));
   ok(agentLine && Array.isArray(dt) && dt.length === 1 && !!dt.unjudged && dt.unjudged.code === FOLDS.UNJUDGED && J(dt.unjudged.lines) === J([9]) && !dtRed.unjudged,
     `F16 (7) the device road: the agent sends the code word beside its list (its line pinned: ${agentLine}) and the hub's map keeps it through the text reply (${dt.unjudged && dt.unjudged.code}); RED CONTROL — the word dropped at the service: ${dtRed.unjudged ? 'kept' : 'lost'}`);
+}
+
+// ── F17 THE ID COLUMN (E4, lane lg-rewind; 主开发 r8146 / r8154 — the plan check's find 32): every «"uuid":"<36>"» a line's bytes carry,
+// kept as (hash, line) by a raw byte scan; a lookup answers ONLY the lines whose record's own top-level uuid is the one asked ──
+console.log('F17 the id column (E4)');
+{
+  const SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+  // the reference: every line parsed whole, its TOP-LEVEL uuid → its lines
+  const topOf = (fp) => { const m = new Map(); fs.readFileSync(fp, 'utf8').split('\n').forEach((l, k) => { let r = null; try { r = JSON.parse(l); } catch { } if (r && typeof r === 'object' && !Array.isArray(r) && typeof r.uuid === 'string') { if (!m.has(r.uuid)) m.set(r.uuid, []); m.get(r.uuid).push(k); } }); return m; };
+  const hitsOf = (text) => [...text.matchAll(/"uuid":"([^"\n]{36})"/g)].filter((x) => SHAPE.test(x[1])).length;
+  const rec = (o) => JSON.stringify(o);
+  // (1) a made-up claude transcript and its decoys: a tool's result carrying another record's uuid, an attachment's inner uuid, one
+  //     record written twice (both lines its own), a uuid not of the shape
+  const base = claudeText(0, 30), baseLines = base.split('\n');
+  const twice = baseLines.find((l) => l.includes(`"uuid":"${uid(290)}"`));
+  const extra = [
+    rec({ type: 'user', message: { role: 'user', content: [{ tool_use_id: 'toolu_5', type: 'tool_result', content: 'ok' }] }, toolUseResult: { uuid: uid(50) }, uuid: uid(9001), timestamp: iso(1) }),
+    rec({ type: 'attachment', attachment: { type: 'note', uuid: uid(51) }, uuid: uid(9002), timestamp: iso(2) }),
+    twice,
+    rec({ type: 'system', subtype: 'note', uuid: 'not-a-uuid', timestamp: iso(3) }),
+  ];
+  const text = base + extra.join('\n') + '\n', fp = fileOf(text), ref = topOf(fp), st = FOLDS.create(), lines = text.split('\n');
+  const d1 = lines.findIndex((l) => l.includes('"toolUseResult":{"uuid"')), d2 = lines.findIndex((l) => l.includes('"attachment":{"type":"note","uuid"'));
+  st.index(fp); const c0 = st.status(fp).counted;
+  const keys = [...ref.keys()].filter((u) => SHAPE.test(u));
+  const wrong = keys.filter((u) => J(st.idLines(fp, u)) !== J(ref.get(u)));
+  const s1 = st.status(fp);
+  ok(!!twice && wrong.length === 0 && keys.length > 100 && ref.get(uid(290)).length === 2 && J(st.idLines(fp, uid(290))) === J(ref.get(uid(290))),
+    `F17 every uuid of a made-up transcript (${keys.length}) answers exactly the lines whose record's own uuid it is — the reference parses every line whole (a record written twice: both its lines, ${J(ref.get(uid(290)))})`, wrong.slice(0, 3));
+  ok(!!s1.ids && s1.ids.count === hitsOf(text) && s1.ids.to === st.index(fp).totalLines && s1.counted - c0 === 2 * 4 * 4096 + 64,
+    `F17 the column holds every shaped «"uuid":"…"» the bytes carry (${s1.ids && s1.ids.count}, the nested ones too) to the last line, counted exactly (its two arrays: ${s1.counted - c0} bytes)`);
+  const own50 = ref.get(uid(50)), own51 = ref.get(uid(51));
+  ok(d1 > 0 && d2 > 0 && J(st.idLines(fp, uid(50))) === J(own50) && J(st.idLines(fp, uid(51))) === J(own51) && !own50.includes(d1) && !own51.includes(d2)
+    && J(st.idLines(fp, 'not-a-uuid')) === '[]' && J(st.idLines(fp, uid(777777))) === '[]',
+    `F17 a NESTED uuid is never an answer: the tool's result (line ${d1}) and the attachment (line ${d2}) carry ${uid(50).slice(-4)} and ${uid(51).slice(-4)}, which answer only their own lines (${J(own50)}, ${J(own51)}); a uuid not in the file, or not of the shape, answers none`);
+  // RED CONTROL — a copy that takes every candidate without reading it
+  const NV = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, "if (rec && typeof rec === 'object' && !Array.isArray(rec) && rec.uuid === want) out.push(k);", 'out.push(k);', 'the verification removed'));
+  NV._setForTest({ chunk: 16 * KiB }); const nv = NV.create();
+  const red50 = nv.idLines(fp, uid(50)), red51 = nv.idLines(fp, uid(51));
+  ok(red50.includes(d1) && red51.includes(d2), `F17 RED CONTROL — the verification removed: a nested uuid answers its decoy line too (${J(red50)}, ${J(red51)})`);
+
+  // (2) A COLLISION: two shaped uuids of one FNV-1a hash, found by a search of the shape at run time (a uuid the CLI mints is random:
+  //     two of one hash in one transcript is rare, never impossible)
+  const shaped = (i) => `00000000-0000-4000-9000-${i.toString(16).padStart(12, '0')}`;
+  let pair = null, tried = 0;
+  { const seenH = new Map(); for (let i = 0; i < (1 << 21) && !pair; i++, tried++) { const h = FOLDS.hash32(shaped(i)), j = seenH.get(h); if (j !== undefined) pair = [shaped(j), shaped(i)]; else seenH.set(h, i); } }
+  if (!pair) ok(false, `F17 a collision of the shape found within ${tried} uuids`);
+  else {
+    const cl = [rec({ type: 'user', message: { role: 'user', content: 'the first' }, uuid: pair[0], timestamp: iso(1) }), ...claudeText(0, 3).trim().split('\n'),
+      rec({ type: 'user', message: { role: 'user', content: 'the second' }, uuid: pair[1], timestamp: iso(2) })];
+    const fpc = fileOf(cl.join('\n') + '\n'), last = cl.length - 1;
+    ok(FOLDS.hash32(pair[0]) === FOLDS.hash32(pair[1]) && J(st.idLines(fpc, pair[0])) === '[0]' && J(st.idLines(fpc, pair[1])) === J([last]),
+      `F17 two uuids of ONE hash (found in a search of ${tried}: ${pair.join(' / ')}) each answer their own line alone (0 and ${last})`);
+    ok(J(nv.idLines(fpc, pair[0])) === J([0, last]), `F17 RED CONTROL — the verification removed: the collision answers both lines (${J(nv.idLines(fpc, pair[0]))})`);
+  }
+
+  // (3) LINES LONGER THAN A READ's WINDOW (16 KiB here): the uuid placed at every byte astride the first window's edge, then astride
+  //     the second's, then deep in the line — each found; a copy whose windows do not overlap loses those astride an edge
+  const U = (o) => `00000000-0000-4000-a000-${o.toString(16).padStart(12, '0')}`;
+  const longRec = (o, u) => {
+    const at0 = rec({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: '' }] }, uuid: u, tail: '' }).indexOf('"uuid":"');
+    return rec({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'x'.repeat(o - at0) }] }, uuid: u, tail: 'y'.repeat(4 * KiB) });
+  };
+  const offs = [...Array.from({ length: 64 }, (_, k) => 16 * KiB - 56 + k), 2 * 16 * KiB - 70, 2 * 16 * KiB - 60, 2 * 16 * KiB - 20, 50000];
+  const longs = offs.map((o) => longRec(o, U(o))), fpl = fileOf(longs.join('\n') + '\n');
+  const placed = longs.every((l, k) => l.indexOf('"uuid":"') === offs[k] && Buffer.byteLength(l) > 16 * KiB);
+  const missL = offs.filter((o, k) => J(st.idLines(fpl, U(o))) !== J([k]));
+  ok(placed && missL.length === 0, `F17 a uuid in a line longer than a read's window is found wherever it sits: ${offs.length} lines of ${Math.round(Buffer.byteLength(longs[0]) / KiB)}–${Math.round(Buffer.byteLength(longs[longs.length - 1]) / KiB)} KiB, the uuid at bytes ${offs[0]}–${offs[63]} (astride the first 16 KiB edge), ${offs.slice(64).join(', ')}`, missL);
+  const NO = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'p += Math.max(1, got - keep);', 'p += got;', 'the windows overlap by nothing'));
+  NO._setForTest({ chunk: 16 * KiB }); const no = NO.create();
+  const lostL = offs.filter((o, k) => J(no.idLines(fpl, U(o))) !== J([k]));
+  ok(lostL.length > 0, `F17 RED CONTROL — windows that do not overlap: ${lostL.length} uuids astride an edge are lost (at bytes ${lostL.slice(0, 3).join(', ')}…)`);
+
+  // (4) UNDER A PAGE: the index and the column page (a long line's cursor kept between pages) to the same answer; a candidate line past
+  //     the long bound is handed back for the release's own road, which reads its own uuid
+  const pagedIds = (store, f, u, page) => { let pages = 0; for (let g = 0; g < 100000; g++) { const r = FOLDS.paged(store, { page }, () => ({ result: store.idLines(f, u) })).result; if (r && r.__foldMore) { pages++; continue; } return { r, pages }; } return { r: null, pages }; };
+  const kDeep = offs.indexOf(50000), P1 = pagedIds(FOLDS.create(), fpl, U(50000), { bytes: 16 * KiB, ms: 60000 });
+  ok(!!P1.r && J(P1.r) === J([kDeep]) && P1.pages >= Math.floor(fs.statSync(fpl).size / (16 * KiB)),
+    `F17 PAGED (16 KiB a page): the index and the column answer «more» ${P1.pages} times for a ${Math.round(fs.statSync(fpl).size / KiB)} KiB file, then the same line (${J(P1.r)})`);
+  const P2 = pagedIds(FOLDS.create(), fpl, U(50000), { bytes: 1 << 20, ms: 60000, long: 8 * KiB });
+  const L = P2.r && P2.r.long && P2.r.long[0];
+  const judged = L ? C.foldLineJudged({ fp: fpl, line: L.line, start: L.start, end: L.end, kind: 'id' }) : null;
+  ok(!!P2.r && J(P2.r) === '[]' && P2.r.long.length === 1 && L.line === kDeep && !!judged && judged.uuid === U(50000),
+    `F17 a candidate past the long bound under a page (${L ? L.end - L.start : '?'} bytes, the bound 8 KiB) is not parsed in the fold: handed back with its place (line ${L && L.line}), and the release's own road (foldLineJudged, kind «id») reads its own uuid`);
+  const viaC = C.transcriptFolds(fpl, 'claude', { kind: 'idLines', uuid: U(50000) });
+  ok(J(viaC) === J({ lines: [kDeep] }), `F17 the worker's op «folds» answers the kind «idLines» (${J(viaC)})`);
+
+  // (5) AN APPEND extends the column (its new bytes alone); a file REPLACED under its name builds it again
+  const before = st.stats.bytesRead, add = claudeText(30, 5); fs.appendFileSync(fp, add);
+  const ref2 = topOf(fp), got320 = st.idLines(fp, uid(320)), read = st.stats.bytesRead - before;
+  ok(ref2.get(uid(320)).length === 1 && J(got320) === J(ref2.get(uid(320))) && read < 3 * Buffer.byteLength(add) && st.status(fp).ids.to === st.index(fp).totalLines && J(st.idLines(fp, uid(50))) === J(own50),
+    `F17 an append extends the column: a new record's uuid answers its line (${J(got320)}) — ${read} bytes read for ${Buffer.byteLength(add)} appended (the index's scan, the column's, one line verified); the old answers kept`);
+  fs.writeFileSync(fp, claudeText(100, 3));
+  ok(J(st.idLines(fp, uid(50))) === '[]' && J(st.idLines(fp, uid(1000))) === J(topOf(fp).get(uid(1000))),
+    'F17 a file replaced under its name: the column is built again (an old uuid answers nothing, a new one its line)');
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
