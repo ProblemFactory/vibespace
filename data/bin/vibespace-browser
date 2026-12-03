@@ -1180,9 +1180,10 @@ async function runPage(c) {
     const au = await call('POST', '/api/agent/browser/audit', { profile: profileId, verb: 'fill', ok: !a._failed, ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}) }, { soft: true }).catch(() => null);
     if (a._failed) {
       const unconfirmed = a.code === 'login_fill_unconfirmed';   // B-33da (主开发 r8277 (5)): the value LEFT — read the page, never a person's retype
-      if (wantsJson) console.log(JSON.stringify({ success: false, data: unconfirmed ? { page: a.page || null, receipt: a.receipt || null } : null, code: a.code || 'refused', error: a.error || '' }));
+      if (wantsJson) console.log(JSON.stringify({ success: false, data: unconfirmed ? { page: a.page || null, receipt: a.receipt || null } : (a.receipt ? { receipt: a.receipt } : null), code: a.code || 'refused', error: a.error || '' }));
       console.error(`${a.error || 'HTTP ' + a._status} [${a.code || 'refused'}]`);
       if (unconfirmed) console.error(`  typed, not confirmed: take a snapshot and read the page before anything else — it may be signed in already; do not ask a person to type it again on this word alone${a.receipt ? ` (use receipt ${a.receipt})` : ''}`);
+      else if (a.receipt) console.error(`  typed, and the field did not keep it: the page may have read it — read the page before trying again or asking a person (use receipt ${a.receipt})`);   // r8331: the verified refusal of a value that left
       if (a.code === 'browser_interrupted') console.error('  the user drives this browser — its forms are theirs now; wait for the handback');
       process.exit(1);
     }

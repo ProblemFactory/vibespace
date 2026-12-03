@@ -6089,7 +6089,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         const u = resolved && typeof resolved.noteFillUse === 'function' ? resolved.noteFillUse({ outcome: third ? (third.site === 'other' ? 'filled-unconfirmed-other-site' : 'filled-unconfirmed') : 'filled-wiped' }) : null;
         const receipt = (u && u.receipt) || null;
         if (third) return { ok: false, code: 'login_fill_unconfirmed', error: BL().unconfirmedWords(third), page: third, receipt };
-        return { ok: false, code: 'login_form_changed', error: (res && res.error) || 'vault fill failed — wiped and refused', receipt };
+        return { ok: false, code: 'login_form_changed', error: (res && res.error) || 'the value was typed into the page and did not stay; the field is empty now — the page may have read it: read the page before trying again or asking a person', receipt };   // r8331: never words that sound like nothing happened
       }
       return {
         ok: false,

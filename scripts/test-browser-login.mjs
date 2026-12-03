@@ -1394,6 +1394,38 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
       }
       ok(formed && !!rplR && rplR.code === 'login_fill_unconfirmed', 'RED (the cure\'s check cut — a gone field read as «the value left», as 5f1b32dcb did): the replaced target answers «typed, not confirmed» — the leg above (and N5) is red on it', rplR);
     }
+    // B-33da (主开发 r8331): the WITNESS OF INPUT cannot be set (its expression fails in the page's world) — the fill STOPS before the insert:
+    // «nothing was typed» (true at that moment), no insert, no receipt. RED: the stop cut (the fill goes on without its witness and types)
+    {
+      const PLAIN = [{ id: 'decoy', tag: 'input', type: 'text', name: 'Decoy' }, { id: 'trap', tag: 'input', type: 'password', name: 'Trap' }];
+      const noWitness = async (W) => {
+        fkStd.setDom(tidB, { url: 'https://shop.example.test/login', elements: PLAIN });
+        const ins0 = fkStd.insertSnaps().length;
+        fkStd.mode.evalFailsOn = 'window.vsFillWitness = w';
+        try {
+          const r = await W.fillVaultField({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { targetId: tidB, target: '#trap', spec: 'shop.example.test#alice/password', facts: { conversationKeys: ['conv-r24'] } });
+          return { ok: r.ok, code: r.code, error: String(r.error || '').slice(0, 200), receipt: r.receipt || null, inserts: fkStd.insertSnaps().length - ins0, vals: fkStd.readDomValues(tidB) };
+        } finally { fkStd.mode.evalFailsOn = null; }
+      };
+      const nw = await noWitness(wB);
+      ok(!nw.ok && nw.code === 'login_form_changed' && /nothing was typed/.test(nw.error) && nw.inserts === 0 && nw.receipt === null && Object.values(nw.vals).every((v) => !String(v || '').length),
+        'B-33da (r8331): the witness of input cannot be set — the fill STOPS before the insert: «nothing was typed», NO insert, NO receipt, nothing in any field', nw);
+      const compileAs = (abs, src) => { const M = require('module'); const m = new M(abs, null); m.filename = abs; m.paths = M._nodeModulePaths(path.dirname(abs)); m._compile(src, abs); return m.exports; };
+      const LFP = path.join(REPO, 'src/server/browser-login-fill.js'), BDP = path.join(REPO, 'src/server/browser-dialogs.js');
+      const LFT = fs.readFileSync(LFP, 'utf8'), BDT = fs.readFileSync(BDP, 'utf8');
+      const STOP = '    if (!witnessSet) {\n', REQ = "require('./browser-login-fill.js')";
+      const formed = LFT.split(STOP).length === 2 && BDT.split(REQ).length === 2;
+      let nwR = null;
+      if (formed) {
+        globalThis.__b33daRedLF = compileAs(LFP, LFT.replace(STOP, '    if (false) {\n'));
+        const DmR = compileAs(BDP, BDT.replace(REQ, 'globalThis.__b33daRedLF'));
+        const wBR = DmR.create({ keeper: skB, log: quiet, enableTimeoutMs: 400, holdersOf: () => holdersB, leaseCountOf: () => holdersB.filter((h) => !h.human).length, logins: logB, forYou: { add: (_pid, it) => { fyB.push(it); return `fy-${fyB.length}`; }, resolve() {} }, wipeMaxScanPositions: 1024, axMaxPayloadBytes: 4 * 1024 * 1024 });
+        wB.disarm('bp-r24', 'b33da-red-nw');
+        await wBR.arm('bp-r24');
+        try { nwR = await noWitness(wBR); } finally { try { wBR.disarm('bp-r24', 'b33da-red-nw-end'); } catch { } await wB.arm('bp-r24'); delete globalThis.__b33daRedLF; }
+      }
+      ok(formed && !!nwR && nwR.inserts === 1 && !/nothing was typed/.test(nwR.error || ''), 'RED (the stop cut — the fill goes on with no witness): it TYPES (one insert) — the leg above is red on it', nwR);
+    }
 
     wB.shutdown();
   } finally {

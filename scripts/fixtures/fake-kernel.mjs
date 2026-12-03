@@ -962,6 +962,8 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
       case 'Runtime.enable': if (t) setTimeout(() => ev('Runtime.executionContextCreated', { context: { id: 1, origin: '', name: '', uniqueId: 'U' + t.targetId, auxData: { isDefault: true, type: 'default', frameId: t.targetId } } }), 1); return {};
       case 'Runtime.evaluate': {
         const expr = String(p.expression || '');
+        // B-33da (主开发 r8331): a page world that REFUSES one expression — its text holds mode.evalFailsOn — answers an exception, as a throw would
+        if (mode.evalFailsOn && expr.includes(String(mode.evalFailsOn))) return { exceptionDetails: { text: 'the stand-in: this expression fails here (mode.evalFailsOn)' }, result: { type: 'object', subtype: 'error' } };
         const ctx = p.contextId != null ? isoContexts.get(Number(p.contextId)) : null;
         if (ctx && ctx.sandbox) {
           try {

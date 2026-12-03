@@ -1190,6 +1190,10 @@ const VERIFY_NOTHING_TYPED_EXPR = `(() => {
 /** B-33da (r8277 (1)): THE THIRD OUTCOME's words — the value LEFT the vault into the page and could not be checked; never «nothing was typed»
  *  and never «refused». Where the page stands is said by the dialogs layer (the same site, or another site by name). */
 const UNCONFIRMED_WORDS = 'the value was typed into the page, and the page moved the focus or moved on before it could be checked — it may have been used: read the page; do not ask a person to type it again on this word alone';
+/** B-33da (主开发 r8331): THE VERIFIED REFUSAL's words — the value WAS typed and the field did not keep it; it reads empty now (the wipe
+ *  verified); the page may have read it. Never words that sound like nothing happened. */
+const WIPED_HOW = { focus_moved: 'moved the focus away', field_cleared: 'did not keep it', role_changed: 'changed the field' };
+const wipedWords = (why) => `${why === 'insert_unanswered' ? 'the insert got no answer, so the value may have been typed into the field' : `the value was typed into the field, and the page ${WIPED_HOW[why] || 'changed the field'}`} (${why}); the field is empty now, wiped and verified — the page may have read it: read the page before trying again or asking a person`;
 
 function wipeTypedExpr(salt = '', targets = [], { allowTypedHeuristic = true, maxScanPositions = DEFAULT_MAX_SCAN_POSITIONS } = {}) {
   const allowHeuristic = Boolean(allowTypedHeuristic);
@@ -2083,9 +2087,17 @@ async function fillVaultElement({
       return null;
     };
 
+    // r8322: THE WITNESS OF INPUT. r8331: where it cannot be set (its expression fails or answers no), the fill STOPS here, before the
+    // insert — «nothing was typed» is true at this moment; never a fill that judges a gone field by its own value alone
+    let witnessSet = false;
+    try { witnessSet = (await evalInWorld(send, ctxId, INPUT_WITNESS_EXPR)) === true; } catch { witnessSet = false; }
+    if (!witnessSet) {
+      val = '';
+      try { await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR); } catch { /* the document may be gone */ }
+      return { ok: false, code: 'login_form_changed', why: 'witness_unset', error: 'the fill could not set its witness of input in the page — nothing was typed', attemptedInsert: false, contextId: ctxId };
+    }
     // B-33da (主开发 r8277 (2)): the target's GROUP, read only — a code field split into boxes is known by facts of the form; the arm's
     // own text untouched; read before the pin's take (nothing stands between the take and the insert)
-    try { await evalInWorld(send, ctxId, INPUT_WITNESS_EXPR); } catch { /* no witness: a gone field is then judged by its own value alone */ }   // r8322
     let split = false;
     if (secret && slot === 'otp') {   // r8303 (b): a ONE-TIME CODE only (the row's scope) — a password's field is never judged as a group
       let gf = null;
@@ -2180,7 +2192,7 @@ async function fillVaultElement({
         try { wiped = await evalInWorld(send, ctxId, verifyWipedExpr(split)); } catch { wiped = null; }
         if (!wiped || wiped.verified !== true) return { ok: false, code: 'login_fill_unconfirmed', why: 'insert_unanswered', error: UNCONFIRMED_WORDS, attemptedInsert, insUncertain: true, insLeft: true, contextId: ctxId };
       }
-      return { ok: false, code: 'login_form_changed', error: 'browser rejected typing into the target element', attemptedInsert, insUncertain: uncertain, ...(uncertain ? { wipedVerified: true } : {}), contextId: ctxId };
+      return { ok: false, code: 'login_form_changed', error: uncertain ? wipedWords('insert_unanswered') : 'browser rejected typing into the target element', attemptedInsert, insUncertain: uncertain, ...(uncertain ? { wipedVerified: true } : {}), contextId: ctxId };
     }
 
     const fin = await evalInWorld(send, ctxId, finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen, frameRoad === 'tab-process', split));
@@ -2202,9 +2214,9 @@ async function fillVaultElement({
       return {
         ok: false,
         code: 'login_form_changed',
-        error: why === 'focus_moved'
-          ? 'focus moved away from the target element during typing — wiped and refused'
-          : `target element modified or cleared typed input (${why}) — wiped and refused`,
+        // r8331: the VERIFIED refusal says what happened (typed, not kept, empty now, the page may have read it); a gone field where
+        // nothing landed keeps the release's words (nothing left the vault)
+        error: nothingLanded ? `target element modified or cleared typed input (${why}) — wiped and refused` : wipedWords(why),
         attemptedInsert,
         ...(nothingLanded ? {} : { wipedVerified: true }),
         contextId: ctxId,

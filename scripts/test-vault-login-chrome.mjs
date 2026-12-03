@@ -448,8 +448,8 @@ try {
       ok(sA.said !== 'login_form_changed' && !/wiped and refused/.test(sA.err) && sA.evilGot === 0 && sA.pageSaid === '/done/split6-away-blocked' && sA.uses.length >= 1,
         'B-33da (2): the same boxes submitting to ANOTHER site — the fence\'s verdict unchanged (the other site received nothing; the page\'s own send was blocked); the fill never says «wiped and refused»; a receipt', sA);
       const sC = await sceneClears();
-      ok(sC.said === 'login_form_changed' && /wiped and refused/.test(sC.err) && sC.uses.includes('filled-wiped'),
-        'B-33da (3): a field that truly CLEARS what it is given — «wiped and refused», the wipe VERIFIED (the field stands in the same document and reads empty); the receipt says «filled-wiped»', sC);
+      ok(sC.said === 'login_form_changed' && /value was typed/.test(sC.err) && /empty now/.test(sC.err) && /may have read it/.test(sC.err) && !/wiped and refused/.test(sC.err) && sC.uses.includes('filled-wiped'),
+        'B-33da (3): a field that truly CLEARS what it is given — the VERIFIED refusal, the wipe verified (the field stands in the same document and reads empty), its words true (r8331: typed, not kept, empty now, the page may have read it — never «wiped and refused»); the receipt says «filled-wiped»', sC);
       const sL = await sceneLone();
       ok(sL.said === 'login_fill_unconfirmed' && /same site|still on/.test(sL.err) && sL.sent && sL.codeOk && sL.uses.includes('filled-unconfirmed'),
         'B-33da (4): ONE box for the whole code that moves on BY ITSELF at its last character — typed, NOT confirmed, on the same site: read the page (never «wiped and refused»); the page signed in with the code; the receipt says «filled-unconfirmed»', sL);
@@ -467,7 +467,7 @@ try {
         try { return await scene(); } finally { try { dR.disarm(w.prof.id, `b33da-red-${tag}-end`); } catch { } w.swapDialogs(w.dialogs); await w.dialogs.arm(w.prof.id); await run(['open', `${SITE}/plain`]); }
       };
       const r6 = await fillRed('no-group', RED_NOSPLIT, scene6);
-      ok(r6.said === 'login_form_changed' && /wiped and refused/.test(r6.err) && r6.sent && r6.codeOk, 'RED (the group not judged — today\'s finalize): «wiped and refused» while the page signed in with the code — the leg (1) above is red on it', r6);
+      ok(r6.said === 'login_form_changed' && r6.sent && r6.codeOk, 'RED (the group not judged — today\'s finalize): the refusal while the page signed in with the code — the leg (1) above is red on it', r6);
       const rC = await fillRed('wipe-unverified', RED_NOVERIFY, sceneClears);
       ok(rC.said === 'login_fill_unconfirmed', 'RED (a wipe that is not verified): the clearing field answers «typed, not confirmed» — the leg (3) above is red on it', rC);
       // r8322: a widget that took the code, emptied its box and removed it — the WITNESS of input saw it: typed, not confirmed, a receipt
@@ -475,11 +475,11 @@ try {
       const sT = await sceneTake();
       ok(sT.said === 'login_fill_unconfirmed' && sT.sent && sT.codeOk && sT.uses.includes('filled-unconfirmed') && !/wiped and refused/.test(sT.err),
         'B-33da (r8322): a widget that TAKES the code, EMPTIES its box and REMOVES it — the witness of input saw it land: typed, not confirmed, with its receipt (never the refusal); the page signed in with the code', sT);
-      const RED_NOWITNESS = redDialogs('b33da-no-witness', editAnchor(lfSrc, "    try { await evalInWorld(send, ctxId, INPUT_WITNESS_EXPR); } catch { /* no witness: a gone field is then judged by its own value alone */ }   // r8322\n", '', LFR));
+      const RED_NOWITNESS = redDialogs('b33da-no-witness', editAnchor(lfSrc, '    try { witnessSet = (await evalInWorld(send, ctxId, INPUT_WITNESS_EXPR)) === true; } catch { witnessSet = false; }', '    witnessSet = true;', LFR));
       const rT = await fillRed('no-witness', RED_NOWITNESS, sceneTake);
       ok(rT.said === 'login_form_changed' && rT.sent && !rT.uses.length, 'RED (the witness cut): the widget\'s emptied, removed box reads as «nothing landed» — the release\'s refusal and no use on the record while the page signed in with the code — the leg above is red on it', rT);
       const rL = await fillRed('today-words', RED_TODAY, sceneLone);
-      ok(rL.said === 'login_form_changed' && /wiped and refused/.test(rL.err) && rL.sent, 'RED (today\'s words after the insert): the lone box that moved on answers «wiped and refused» while the page signed in — the leg (4) above is red on it', rL);
+      ok(rL.said === 'login_form_changed' && rL.sent, 'RED (today\'s words after the insert): the lone box that moved on answers the refusal while the page signed in — the leg (4) above is red on it', rL);
     }
 
     console.log('② Non-navigating SPA submit (`/spa`) wipes residual password, lifts 409 fence, and sends Network.disable (`Ruling 4` + `m2`)');

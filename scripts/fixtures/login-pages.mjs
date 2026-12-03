@@ -227,7 +227,7 @@ document.getElementById('c-run').addEventListener('click', async () => {
     `${post}
 const el = document.getElementById('tc');
 el.addEventListener('input', () => { const code = el.value; if (code.length < 6) return; el.value = ''; document.getElementById('tv').innerHTML = '<p>Verifying…</p>'; post('/done/take-empty', { code }).then(() => { setTimeout(() => { location.href = '/welcome'; }, 1500); }); });`),
-  // B-33da: a field that truly CLEARS what it is given (the fill's «wiped and refused», VERIFIED)
+  // B-33da: a field that truly CLEARS what it is given (the fill's VERIFIED refusal: typed, not kept, empty now — r8331)
   '/clears': () => page('Code — a field that clears what it gets', `<form id="cf" onsubmit="return false"><input id="cc" type="tel" inputmode="numeric" maxlength="8" aria-label="Enter code"></form>`,
     `document.getElementById('cc').addEventListener('input', (e) => { e.target.value = ''; });`),
   // B-33da: ONE box for the whole code that moves on BY ITSELF at its last character (the view replaced, then a submit to its own site)
