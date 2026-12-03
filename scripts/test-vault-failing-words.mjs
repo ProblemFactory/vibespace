@@ -284,9 +284,14 @@ console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never 
   ok(disagree.length === 0, `r7849: the use law's read of a caller's address (VU.addressedSecret) agrees with the run's own parseRef on ${ADDRS.length} addresses — ONE grammar, read where the engine already looks`, disagree);
   // RED: the card as it was (the address between the marks — 4527b83bc's form): the typed word is kept, the address drawn as a link
   const ADDR = M.load('src/server/vault-hooks.js', anchored(anchored(src('src/server/vault-hooks.js'), 'function failingCardWords(c, seen = seenEntry(c && c.entry, null)) {', () => 'function failingCardWords(c, seen = null) {', 'r7733-default'), 'const w = failingCardWords(c, seenEntry(c.entry, names));', () => 'const w = failingCardWords(c, null);', 'r7733-filing'), 'r7733-address');
-  const was = await scene(ADDR, 'address'), wasAll = JSON.stringify(was);
+  // r7849 moved the typed word's first guard UPSTREAM: the engine's use record (whose count files this card) keeps a fixed word for
+  // an entry that does not exist — so the card as it was, read over TODAY's engine, never meets the typed word. Each guard is proven
+  // on its own: the card's own law over the engine AS IT WAS (the address handed through), and the red over both as they were.
+  const cardLaw = await scene(VH, 'card-law', VEM), cardLawAll = JSON.stringify(cardLaw), cardLawLines = cardLaw.flatMap((c) => draw('zh', c.i18n));
+  ok(cardLaw.length === 2 && !cardLawAll.includes(TYPED) && linksIn(cardLawLines).length === 0, 'the card\'s OWN law, over the engine as it was (the address handed to the card whole): the stored item keeps nothing the caller typed, and nothing in it is drawn as a link', { kept: cardLawAll.includes(TYPED), links: linksIn(cardLawLines) });
+  const was = await scene(ADDR, 'address', VEM), wasAll = JSON.stringify(was);
   const wasLines = was.flatMap((c) => draw('zh', c.i18n));
-  ok(was.length === 2 && wasAll.includes(TYPED) && linksIn(wasLines).length > 0, 'RED (the card as it was — the address between the marks): the typed word is kept in the stored item, and the page draws the address as a link', { kept: wasAll.includes(TYPED), links: linksIn(wasLines) });
+  ok(was.length === 2 && wasAll.includes(TYPED) && linksIn(wasLines).length > 0, 'RED (the card and the engine as they were — the address between the marks): the typed word is kept in the stored item, and the page draws the address as a link', { kept: wasAll.includes(TYPED), links: linksIn(wasLines) });
 }
 
 try { store.stop(); } catch { }
