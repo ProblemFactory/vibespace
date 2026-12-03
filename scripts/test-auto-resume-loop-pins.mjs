@@ -18,7 +18,7 @@ const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 
 console.log('— §2 / §3c the notice wiring and the near-arm drift guard (source pins)');
 {
-  ok('WIRING: the delayed notice site asks armNoticeFor with the arm\'s own reason AND its cause (B-73fe) — and hands the stored reset-credit offer beside it (design-reset-credits §5)', /notify\(id, s2, armNoticeFor\(reason, resets, Date\.now\(\), a\.cause\), offer \? \{ resetCredit: offer \} : undefined\)/.test(require('fs').readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8')));
+  ok('WIRING: the delayed notice site asks armNoticeFor with the arm\'s own reason AND its cause (B-73fe) — and hands the stored reset-credit offer beside it (design-reset-credits §5)', /const nowA = Date\.now\(\); notify\(id, s2, armNoticeFor\(reason, resets, nowA, a\.cause\), \{ \.\.\.\(offer \? \{ resetCredit: offer \} : \{\}\), i18n: i18nOfSaid\(armNoticeSaid\(reason, resets, nowA, a\.cause\)\) \}\)/.test(require('fs').readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8')));
   const engSrc = read('src/server/usage-pool-engine.js');
   ok('DRIFT: the two near-arm reasons the wording keys on are the ones the engine writes', /armIfEnabled\(id, session, Date\.now\(\) \+ 45000, `switched to a usable account \(/.test(engSrc) && /armIfEnabled\?\.\(id, session, Date\.now\(\) \+ 45000, 'account usable again'\)/.test(engSrc));
 }

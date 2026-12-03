@@ -205,7 +205,7 @@ class AcpMessageManager extends MessageWindow {
   }
 
   /** Server-side peer card (same shape as the claude/codex twins). */
-  injectPeerCard({ fromName, text, kind = null, group = null, exitRun = null, channel = null, at = null, ownNotice = false }) {
+  injectPeerCard({ fromName, text, kind = null, group = null, exitRun = null, channel = null, i18n = null, at = null, ownNotice = false }) {
     const body = String(text || '').trim();
     if (!body) return null;
     const placing = Number.isFinite(at) && at > 0;   // C1 (r7047): a placement by time inside a history conversion — its own instant, no op
@@ -218,6 +218,7 @@ class AcpMessageManager extends MessageWindow {
     if (ownNotice) msg.ownNotice = true;
     msg.peerFrom = fromName && String(fromName).trim() ? String(fromName).trim() : null; // a name is its words, never surrounding whitespace (lane S3)
     if (kind === 'notification' || kind === 'peer') msg.peerVia = kind; // the PATH the card's words took (S3 verify F3)
+    { const pi = i18n && typeof i18n === 'object' && typeof i18n.key === 'string' && i18n.key.length <= 600 ? { key: i18n.key, params: i18n.params && typeof i18n.params === 'object' ? i18n.params : {}, ...(Array.isArray(i18n.then) ? { then: i18n.then.slice(0, 16) } : {}) } : null; if (pi) msg.peerI18n = pi; }   // 主开发 r8373: the card's template and params — the page words it in its own language
     if (exitRun && typeof exitRun === 'object') msg.exitRun = exitRun;   // lane-exit-run-output E3: the run's output block (bounded by the producer)
     const cr = channelRefOf(channel);   // B-c127: a channel notice's conversation — the card's one-click link
     if (cr) msg.peerChannel = cr;

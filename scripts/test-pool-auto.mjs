@@ -4825,5 +4825,49 @@ console.log('— the pool\'s notices in the page\'s language (r8373)');
   ck('r8373 RED CONTROL: a planted serverNotice call with no i18n frame is named by the census', planted.length === 1 && /planted-/.test(planted[0]));
 }
 
+// ── AUTO-RESUME's ARMED CARD IN THE PAGE's LANGUAGE (主开发 r8373): its stored words stay the Chinese every release wrote; its template
+// and params ride beside them (`peerI18n`); the zh row of each template IS that Chinese — the two held equal here, variant by variant
+console.log('— the armed card in the page\'s language (r8373)');
+{
+  const { pathToFileURL } = require('node:url');
+  const AR = require(path.resolve('src/server/auto-resume.js'));
+  const APA2 = require(path.resolve('src/account-pool-auto.js'));
+  const NW2 = await import(pathToFileURL(path.resolve('src/lib/notice-words.js')).href);
+  const ZH2 = (await import(pathToFileURL(path.resolve('src/lib/i18n-zh.js')).href)).default, JA2 = (await import(pathToFileURL(path.resolve('src/lib/i18n-ja.js')).href)).default;
+  const fill2 = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
+  const tOf2 = (dict) => (k, p) => fill2(dict && dict[k] != null ? dict[k] : k, p);
+  const keys = Object.values(AR.ARM_CARD_KEYS);
+  ck(`r8373 the armed card: every one of its ${keys.length} templates has its zh and ja row`, keys.every((k) => ZH2[k] != null && JA2[k] != null));
+  const now = Date.now(), R = now + 3 * 3600e3, R2 = now + 2 * 86400e3;
+  const CASES = [
+    ['switched to a usable account (Member B)', R, now, null],
+    ['usage limit', R, now, { checking: { cli: '2.1.4', typicalMin: 5, boundMin: 20, n: 2, startedAt: 1 } }],
+    ['usage limit', R, now, { kind: 'removed-member', member: { name: 'Member W' }, holdTo: { name: 'Member P' } }],
+    ['usage limit', R, now, { kind: 'removed-member' }],
+    ['usage limit', R, now, { kind: 'pool-waits', member: { name: 'Member W' }, holdTo: { name: 'Member P' } }],
+    ['usage limit', R, now, { scope: 'pool', soonest: { id: 'w', name: 'Member W', bucket: { label: '5h', resetsAt: R } }, rejector: { id: 'w', name: 'Member W', ownWall: { unknownWindow: true } } }],
+    ['usage limit', R, now, { scope: 'pool', soonest: { id: 'w', name: 'Member W', bucket: { label: '5h', resetsAt: R } }, rejector: { id: 'w', name: 'Member W', ownWall: { label: 'opus', resetsAt: R } } }],
+    ['usage limit', R, now, { scope: 'pool', soonest: { id: 'w', name: 'Member W' }, rejector: { id: 'w', name: 'Member W' } }],
+    ['usage limit', R, now, { scope: 'pool', soonest: { id: 'p', name: 'Member P', bucket: { label: '7d', resetsAt: R } }, rejector: { id: 'w', name: 'Member W', ownWall: { label: '5h', resetsAt: R }, floor: [{ label: '7d', remaining: 2.4, line: 5, resetsAt: R2 }] } }],
+    ['usage limit', R, now, { scope: 'pool', soonest: { id: 'p', name: 'Member P' } }],
+    ['usage limit', R, now, { scope: 'account', until: { label: '5h', resetsAt: R } }],
+    ['usage limit', R, now, null],
+  ];
+  const zhWhen = (ms) => new Date(ms).toLocaleString();   // the card's own instant words (armNoticeFor's fmt)
+  const was = global.__vsCliCheckingNow; global.__vsCliCheckingNow = () => ({ cli: '2.1.4', startedAt: 1 });   // the check is running (liveCause keeps the checking variant)
+  const drift = CASES.filter(([a, r, n, c]) => NW2.noticeWords({ text: '', i18n: APA2.i18nOfSaid(AR.armNoticeSaid(a, r, n, c)) }, tOf2(ZH2), { when: zhWhen }) !== AR.armNoticeFor(a, r, n, c));
+  global.__vsCliCheckingNow = was;
+  ck(`r8373 THE DRIFT GUARD: for each of ${CASES.length} variants the zh row filled from the card's tree IS the Chinese the card stores${drift.length ? ' — differs: ' + JSON.stringify(drift[0][3]) : ''}`, drift.length === 0);
+  const enOne = NW2.noticeWords({ text: '', i18n: APA2.i18nOfSaid(AR.armNoticeSaid(...CASES[8])) }, tOf2(null), { when: zhWhen });
+  ck('r8373 …and an English page says the card in English (no Chinese left): ' + enOne.slice(0, 120), !/[一-鿿]/.test(enOne) && /^Member W's 5h resets at .*, but its 7d has only 2% left \(under the 5% floor, counted as spent, resets .*\)\. The earliest usable member is Member P \(7d resets /.test(enOne));
+  const { MessageManager } = require(path.resolve('src/message-manager.js'));
+  const mm = new MessageManager('s-card');
+  const i18n = APA2.i18nOfSaid(AR.armNoticeSaid(...CASES[0]));
+  const msg = mm.injectPeerCard({ fromName: 'VibeSpace', kind: 'notification', text: AR.armNoticeFor(...CASES[0]), i18n });
+  ck('r8373 the card keeps its Chinese words and carries its template beside them (`peerI18n`) through the conversation\'s view', !!msg && msg.content[0].text === AR.armNoticeFor(...CASES[0]) && !!msg.peerI18n && msg.peerI18n.key === AR.ARM_CARD_KEYS.switched && msg.peerI18n.params.name === 'Member B');
+  const msg2 = mm.injectPeerCard({ fromName: 'VibeSpace', kind: 'notification', text: 'plain words' });
+  ck('r8373 …a card with no template carries none (it draws its words, as before)', !!msg2 && msg2.peerI18n === undefined);
+}
+
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

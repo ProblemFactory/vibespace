@@ -543,7 +543,7 @@ class MessageManager extends MessageWindow {
   // record never crosses stdout, and its body-less result.origin is skipped).
   // No containment dedup: the delivery site posts once per fire (same-body
   // repeats are legitimate — the 2.362.2 review lesson).
-  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null, at = null, ownNotice = false }) {
+  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null, i18n = null, at = null, ownNotice = false }) {
     // C1 (stage C, r7047): `at` = a PLACEMENT BY TIME inside a history conversion (src/normalizers.js, VibeSpace's own notices kept on the
     // conversation): the card takes its own instant, and says no op — the rebuild's clients take the slab, as for every rebuilt record
     const placing = Number.isFinite(at) && at > 0;
@@ -578,6 +578,7 @@ class MessageManager extends MessageWindow {
     if (this._turnLive && !msg.turnStart) msg.midTurn = true; // lane touch-chip-cause r3: drawn while a turn RAN — it entered that turn (a peer message, a notice, Background Work)
     msg.peerFrom = fromName && String(fromName).trim() ? String(fromName).trim() : null; // a name is its words, never surrounding whitespace (lane S3)
     if (kind === 'notification' || kind === 'peer') msg.peerVia = kind; // the PATH the card's words took (S3 verify F3) — the delivery site's own kind, never read off the words
+    { const pi = i18n && typeof i18n === 'object' && typeof i18n.key === 'string' && i18n.key.length <= 600 ? { key: i18n.key, params: i18n.params && typeof i18n.params === 'object' ? i18n.params : {}, ...(Array.isArray(i18n.then) ? { then: i18n.then.slice(0, 16) } : {}) } : null; if (pi) msg.peerI18n = pi; }   // 主开发 r8373: the card's template and params — the page words it in its own language
     // a STORED RESET CREDIT the card offers (design-reset-credits §5): the wall
     // card / the auto-resume arm card — two numbers-and-a-mode, never markup
     const rc = offerOf(resetCredit);

@@ -443,6 +443,66 @@ function armNoticeFor(armReason, resetsAtMs, nowMs, cause) {
  *        the loop a constant.
  * @param deps.onListChange () => void — ONE list broadcast per bulk act (never one per session).
  */
+// ── THE ARMED CARD IN THE PAGE's LANGUAGE (主开发 r8373, lane bl-accounts) ─────────────────────────────────────────────────────
+// The card armNoticeFor words (above) is stored in the conversation's live view as THAT Chinese (its words, as every release before:
+// a card an older release made draws as stored, and the suites that read it read it so). Beside it rides its SAID tree (account-pool-auto
+// said): the English template and its params — the page words the card in its own language (src/lib/chat-renderers.js), the zh row of
+// each template IS the Chinese above (test-auto-resume holds the two equal, variant by variant).
+const { said, i18nOfSaid } = require('../account-pool-auto.js');
+const ARM_CARD_KEYS = Object.freeze({
+  switched: 'The pool switched to {name} — this task continues by itself in about {secs} s (cancel from the status bar).',
+  checking: 'Claude Code {cli} is new on this machine and VibeSpace is checking it (about {typ} min, at most {bound} min); when the check passes, the {n} accounts it holds rejoin the pool and this conversation continues by itself once one can take it (cancel from the status bar).',
+  removed: '{who} was taken out of the pool and no other member can take over: this conversation stopped after its turn{park} and continues by itself once a member can (cancel from the status bar).',
+  waits: '{who} bills, and every other member that could take over bills too: this pool waits by its own setting rather than bill — this conversation stopped after its turn{park} and continues by itself after the reset (cancel from the status bar). To let it go on billed: change «When no account with quota left can take the work» in Manage agents → «Members & placement…».',
+  park: ' (parked on {name}, resets {when})',
+  thatAccount: 'that account',
+  unknownWindow: '{name}\'s limit window is unknown (it has no 5-hour limit): it waits for its earliest reset, {when}, and this task continues by itself about a minute after it (cancel from the status bar).',
+  ownReset: '{name}\'s {lab} resets at {when}; this task continues by itself about a minute after the reset (cancel from the status bar).',
+  ownResetNoLab: '{name} resets at {when}; this task continues by itself about a minute after the reset (cancel from the status bar).',
+  pool: '{head}The earliest usable member is {target}: this task continues by itself about a minute after that reset, or at once if any member frees up sooner (cancel from the status bar).',
+  headLimit: 'Usage limit reached. ',
+  headReset: '{name}\'s {label} resets at {when}{floor}. ',
+  floor: ', but its {flabel} has only {rem}% left (under the {line}% floor, counted as spent{freset})',
+  freset: ', resets {when}',
+  target: '{name} ({label} resets {when})',
+  targetNoLabel: '{name} (resets {when})',
+  account: 'Usage limit reached ({label}). This task continues by itself about a minute after the reset at {when} (cancel from the status bar).',
+  plain: 'Usage limit reached. This task continues by itself after the reset at {when} (cancel from the status bar).',
+});
+/** armNoticeFor's twin as a said tree — the same branches, the same facts; an instant is `{ when: ms }` (the page's own zone) */
+function armNoticeSaid(armReason, resetsAtMs, nowMs, cause) {
+  const K = ARM_CARD_KEYS;
+  const at = (ms) => ({ when: Number(ms) });
+  const m = /^switched to a usable account \((.+)\)/.exec(String(armReason || ''));
+  if (m) return said(K.switched, { name: m[1], secs: Math.max(1, Math.round((Number(resetsAtMs) - Number(nowMs)) / 1000)) });
+  const c = cause && typeof cause === 'object' ? liveCause(cause) : null;
+  if (c && c.checking) return said(K.checking, { cli: c.checking.cli, typ: c.checking.typicalMin, bound: c.checking.boundMin, n: c.checking.n });
+  if (c && (c.kind === 'removed-member' || c.kind === 'pool-waits')) {
+    const who = (c.member && c.member.name) || said(K.thatAccount);
+    const park = c.holdTo && c.holdTo.name ? said(K.park, { name: c.holdTo.name, when: at(resetsAtMs) }) : '';
+    return said(c.kind === 'removed-member' ? K.removed : K.waits, { who, park });
+  }
+  if (c && c.scope === 'pool' && c.soonest && c.soonest.name) {
+    const s = c.soonest, r = c.rejector;
+    const sb = s.bucket && s.bucket.label ? s.bucket : null;
+    if (r && r.name && r.id && r.id === s.id) {
+      const stated = sb && sb.resetsAt ? Number(sb.resetsAt) : resetsAtMs;
+      if (r.ownWall && r.ownWall.unknownWindow) return said(K.unknownWindow, { name: r.name, when: at(stated) });
+      const lab = (r.ownWall && r.ownWall.label) || (sb && sb.label) || '';
+      return lab ? said(K.ownReset, { name: r.name, lab, when: at(stated) }) : said(K.ownResetNoLab, { name: r.name, when: at(stated) });
+    }
+    let head = said(K.headLimit);
+    if (r && r.name && r.ownWall && r.ownWall.label && r.ownWall.resetsAt) {
+      const f = Array.isArray(r.floor) && r.floor.length ? r.floor[0] : null;
+      const floor = f && f.label ? said(K.floor, { flabel: f.label, rem: Math.round(Number(f.remaining) || 0), line: f.line, freset: f.resetsAt ? said(K.freset, { when: at(f.resetsAt) }) : '' }) : '';
+      head = said(K.headReset, { name: r.name, label: r.ownWall.label, when: at(r.ownWall.resetsAt), floor });
+    }
+    const target = sb ? said(K.target, { name: s.name, label: sb.label, when: at(sb.resetsAt || resetsAtMs) }) : said(K.targetNoLabel, { name: s.name, when: at(resetsAtMs) });
+    return said(K.pool, { head, target });
+  }
+  if (c && c.scope === 'account' && c.until && c.until.label) return said(K.account, { label: c.until.label, when: at(c.until.resetsAt ? Number(c.until.resetsAt) : resetsAtMs) });
+  return said(K.plain, { when: at(resetsAtMs) });
+}
 function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, noMemberOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
   modelOf = null, beforeClaim = null, noteDelivered = null, previewSpendBatch = null, notePress = null, notePressEnd = null, workflowRunAtWall = null, restoreSettled = () => true, authorizeSpendBatch = null, noteBatchSpend = null, renewSpend = null, wallVerdict = null, clearStopped = null, persistFlag = null, onListChange = null, bulkPaceMs = BULK_PACE_MS, bulkGateWaitMs = BULK_GATE_WAIT_MS, bulkGateHoldMs = BULK_GATE_HOLD_MS, storeWriter = null }) {   // clearStopped: the engine's clear of the stop fact (at a continue's delivery — U1 restack cure; the bulk resume's too)
   const file = path.join(dataDir, 'auto-resume.json');
@@ -1176,7 +1236,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       if (notify && at - lastN > 3600000 && !hold.held()) {   // r3196 (2): while held the watch's «continues when the quota returns» is not true either
         _refuseNotified.set(id, at);
         const ck = liveCause(cause) && liveCause(cause).checking;
-        if (ck) { try { notify(id, session, armNoticeFor(reason, resets, at, cause)); } catch { } } else
+        if (ck) { try { notify(id, session, armNoticeFor(reason, resets, at, cause), { i18n: i18nOfSaid(armNoticeSaid(reason, resets, at, cause)) }); } catch { } } else
         // the hourly notice says what is TRUE (lg-recovery U1 cure, as the card): a watch with its bucket can be opened by a
         // reading that says the limit cleared early; one without cannot continue by itself at all
         try { notify(id, session, bucket ? `用量已达上限，最近的重置在 ${new Date(resets).toLocaleString()}（约${hrs}小时后），超过自动等待上限（${Math.round(MAX_WAIT_MS / 3600000)}h），不会按时间自动续跑；但配额一旦提前恢复会自动继续。也可切换账号或手动继续。` : `用量已达上限，最近的重置在 ${new Date(resets).toLocaleString()}（约${hrs}小时后），超过自动等待上限（${Math.round(MAX_WAIT_MS / 3600000)}h），这次不会自动继续（看不出是哪个额度）。可切换账号或手动继续。`); } catch { }
@@ -1215,7 +1275,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         if (s2) {
           let offer = null;
           try { offer = resetCreditOffer ? resetCreditOffer(id, s2) : null; } catch { offer = null; }
-          try { notify(id, s2, armNoticeFor(reason, resets, Date.now(), a.cause), offer ? { resetCredit: offer } : undefined); } catch { }
+          try { const nowA = Date.now(); notify(id, s2, armNoticeFor(reason, resets, nowA, a.cause), { ...(offer ? { resetCredit: offer } : {}), i18n: i18nOfSaid(armNoticeSaid(reason, resets, nowA, a.cause)) }); } catch { }
         }
       }, Math.max(0, notifyDelayMs));
       if (t.unref) t.unref();
@@ -2070,6 +2130,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
 }
 
 module.exports = {
+  armNoticeSaid, ARM_CARD_KEYS,   // 主开发 r8373: the armed card's template beside its words
   create, CONTINUE_PROMPT, continuePromptFor, workflowRunLine, WF_REREAD_MS, WF_FRESH_MS, WF_LEAD_MS, WF_INFLIGHT_MAX, BULK_GATE_HOLD_MS, CONTINUE_PROMPT_OVERLOAD, bulkPromptFor, BULK_PACE_MS, BULK_GATE_WAIT_MS, TICK_MS, GRACE_MS, MAX_WAIT_MS,
   FIRE_WINDOW_MS, FIRE_BACKOFF_MS, FIRE_MAX_IMMEDIATE, FIRE_QUARANTINE_MS, NO_TARGET_FRESH_MS, EDGE_HOLD_MS,
   refusalNoticeFor, continueNoticeFor, claimContinueNotice, armNoticeFor, // PURE: what the conversation is told, and when

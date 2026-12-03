@@ -11,7 +11,7 @@ import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit
 import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js';
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays } from './utils.js';
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
-import { sandboxCardWords, afterErrorWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
+import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { track } from './telemetry-client.js';
 import { renderCodeBlock, rehighlightCodeBlock, stripAnsi, getHljsLanguages } from './highlight.js';
 import { UI_ICONS } from './icons.js';
@@ -25,7 +25,7 @@ import { subagentCardHtml, isSubagentToolRow, markConversationLinks, conversatio
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { t, tc } from './i18n.js';
 import { fsErrorText, ATTENDED_HEADERS } from './file-explorer-ops.js'; // lane file-preview-mount: a refusal the hub sent as a CODE (storage_sync_refused …) in the reader's words
-import { num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
+import { num, stampAt, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { stripSetModelBackticks } from '../model-echo.js'; // the ONE /model echo spelling (PURE, shared with chat-view + the server)
 import { searchQueryOf } from '../search-card.js'; // shared with the server (CJS pulled into the bundle, like task-color-seq.js)
 import { pathRe as sharedPathRe, cleanPath as sharedCleanPath, isTrailing, fileUrlPath, hrefPath, CJK_PUNCT, SEG, looksRelPath, relCandidates } from '../path-linkify.js'; // PURE: where a path ENDS (CJK punctuation too, 2026-09-10); a file: URL / an anchor's href as a path (lane agy-links-file-url)
@@ -1246,6 +1246,9 @@ class ChatRenderers {
    *  delivered words minus the CLI's frame and our head. Every string escaped;
    *  the body through the same sanitized markdown as any message. */
   _renderVibespaceNotice(msg, rawText) {
+    // 主开发 r8373: a card that carries its template and params (`peerI18n` — auto-resume's armed card) is said in THIS page's
+    // language; its stored words (the card as an older release made it) are what a card without one shows
+    if (msg && msg.peerI18n) { try { rawText = noticeWords({ text: rawText, i18n: msg.peerI18n }, t, { when: (ms, form) => stampAt(ms, form === 'iso' ? { full: true } : undefined), dur: (ms) => durationMark(ms) }) || rawText; } catch { } }
     const el = document.createElement('div');
     el.className = 'chat-msg chat-msg-system chat-vs-notice';
     el._rawMsg = msg;

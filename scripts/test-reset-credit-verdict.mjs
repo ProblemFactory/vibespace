@@ -210,10 +210,10 @@ console.log('\n§7 WIRING PINS (code only, comments stripped)');
     um.stop(); um.flush(); fs.rmSync(tdir, { recursive: true, force: true });
   }
   const ar = strip('src/server/auto-resume.js');
-  ok('auto-resume: the ARM card asks resetCreditOffer and hands the offer to notify', verdictOf(/offer = resetCreditOffer \? resetCreditOffer\(id, s2\) : null;[\s\S]{0,200}notify\(id, s2, armNoticeFor\(reason, resets, Date\.now\(\), a\.cause\), offer \? \{ resetCredit: offer \} : undefined\)/.test(ar)));
+  ok('auto-resume: the ARM card asks resetCreditOffer and hands the offer to notify', verdictOf(/offer = resetCreditOffer \? resetCreditOffer\(id, s2\) : null;[\s\S]{0,240}notify\(id, s2, armNoticeFor\(reason, resets, nowA, a\.cause\), \{ \.\.\.\(offer \? \{ resetCredit: offer \} : \{\}\), i18n: /.test(ar)));
   const srv = strip('server.js');
   ok('server.js: notify passes extra.resetCredit to the peer card, and resetCreditOffer is the engine\'s',
-    gateOf(/notify: \(id, s, text, extra\) => \{ try \{ feedPeerCard\(s, \{ fromName: 'VibeSpace', (?:kind: 'notification', )?text, \.\.\.\(extra && extra\.resetCredit \? \{ resetCredit: extra\.resetCredit \} : \{\}\) \}\); \} catch \{ \} \}, resetCreditOffer: \(id, s\) => \{ try \{ return resetCreditOffer\(s\); \}/.test(srv))
+    gateOf(/notify: \(id, s, text, extra\) => \{ try \{ feedPeerCard\(s, \{ fromName: 'VibeSpace', (?:kind: 'notification', )?text, \.\.\.\(extra && extra\.resetCredit \? \{ resetCredit: extra\.resetCredit \} : \{\}\), \.\.\.\(extra && extra\.i18n \? \{ i18n: extra\.i18n \} : \{\}\) \}\); \} catch \{ \} \}, resetCreditOffer: \(id, s\) => \{ try \{ return resetCreditOffer\(s\); \}/.test(srv))
     && verdictOf(/usageCacheKeyFor, resetCreditOffer,/.test(srv)));
   const cq = require(path.join(REPO, 'src/harnesses/codex-quota.js'));
   const clq = require(path.join(REPO, 'src/harnesses/claude-quota.js'));
