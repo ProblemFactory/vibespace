@@ -4597,7 +4597,6 @@ export default {
   "the long-lived token can’t be decrypted — mint it again": "长期 token 无法解密——重新铸造",
   "the key file is missing — restore it from a backup": "密钥文件丢失——恢复备份",
   "the key file could not be read ({code}) — nothing was replaced": "密钥文件读取失败（{code}）——什么都没有替换",
-  "Needs re-login to refresh usage": "需要重新登录才能刷新用量",
   "login expires in {left}": "登录将在 {left} 后过期",
   "This account’s login session ran out and the CLI cleared its tokens — every session on it fails until you sign in again. Click to re-login.": "该账号的登录会话已到期, CLI 已清空它的令牌 — 在你重新登录之前, 使用该账号的所有会话都会失败。点击可重新登录。",
   "This account’s login session ended {when}. Refreshing the access token does NOT extend it, so the CLI can no longer authenticate — every session on this account fails. Click to re-login.": "该账号的登录会话已于 {when} 结束。刷新访问令牌并不会延长它, 因此 CLI 无法再完成认证 — 使用该账号的所有会话都会失败。点击可重新登录。",
@@ -15457,7 +15456,6 @@ export default {
   "Claude Code {cli} is not in this VibeSpace’s records yet — re-login these {n} accounts, or a VibeSpace update places them": "Claude Code {cli} 还不在这个 VibeSpace 的记录里——重新登录这 {n} 个账号，或更新 VibeSpace 后即可使用",
   "Claude Code {cli} is not in this VibeSpace’s records yet — re-login {name}, or a VibeSpace update places it": "Claude Code {cli} 还不在这个 VibeSpace 的记录里——重新登录 {name}，或更新 VibeSpace 后即可使用",
   "That limit is under 5 % — its next reading could show no reset, so it cannot be marked as reset": "这项用量读数低于 5%——下一次读数可能显示不出重置，所以不能标记为已重置",
-  "{name} was not refreshed: {why}": "{name} 没有刷新：{why}",
   "{name} was not read: only a person’s own click reads an account’s usage.": "{name} 的用量没有读取：只有人自己点击才会读取账号的用量。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: reading usage on demand is off in Settings.": "{name} 的用量没有读取：设置里关闭了按需读取用量。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: this account is no longer known here.": "{name} 的用量没有读取：这里已经不认识这个账号了。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))

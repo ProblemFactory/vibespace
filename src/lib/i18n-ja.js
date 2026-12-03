@@ -4596,7 +4596,6 @@ export default {
   "the long-lived token can’t be decrypted — mint it again": "長期トークンを復号できません——もう一度発行してください",
   "the key file is missing — restore it from a backup": "鍵ファイルがありません——バックアップから復元してください",
   "the key file could not be read ({code}) — nothing was replaced": "鍵ファイルを読み取れませんでした（{code}）——何も置き換えていません",
-  "Needs re-login to refresh usage": "使用量の更新には再ログインが必要です",
   "login expires in {left}": "ログインはあと {left} で失効",
   "This account’s login session ran out and the CLI cleared its tokens — every session on it fails until you sign in again. Click to re-login.": "このアカウントのログインセッションが切れ、CLI がトークンを消去しました — 再ログインするまでこのアカウントのセッションはすべて失敗します。クリックで再ログイン。",
   "This account’s login session ended {when}. Refreshing the access token does NOT extend it, so the CLI can no longer authenticate — every session on this account fails. Click to re-login.": "このアカウントのログインセッションは {when} に終了しました。アクセストークンを更新しても延長されないため、CLI は認証できません — このアカウントのセッションはすべて失敗します。クリックで再ログイン。",
@@ -15456,7 +15455,6 @@ export default {
   "Claude Code {cli} is not in this VibeSpace’s records yet — re-login these {n} accounts, or a VibeSpace update places them": "Claude Code {cli} はまだこの VibeSpace の記録にありません — この {n} 件のアカウントに再ログインするか、VibeSpace を更新してください",
   "Claude Code {cli} is not in this VibeSpace’s records yet — re-login {name}, or a VibeSpace update places it": "Claude Code {cli} はまだこの VibeSpace の記録にありません — {name} に再ログインするか、VibeSpace を更新してください",
   "That limit is under 5 % — its next reading could show no reset, so it cannot be marked as reset": "この上限の使用量は 5% 未満です — 次の読み取りでリセットを確認できない可能性があるため、リセット済みにできません",
-  "{name} was not refreshed: {why}": "{name} は更新されませんでした：{why}",
   "{name} was not read: only a person’s own click reads an account’s usage.": "{name} の使用量は読み取られませんでした：アカウントの使用量は本人のクリックでのみ読み取ります。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: reading usage on demand is off in Settings.": "{name} の使用量は読み取られませんでした：設定で使用量のオンデマンド読み取りがオフです。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: this account is no longer known here.": "{name} の使用量は読み取られませんでした：このアカウントはここではもう分かりません。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
