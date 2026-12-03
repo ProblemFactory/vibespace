@@ -225,6 +225,9 @@ const PURE = new Set(['src/read-stood-whole.js' /* r7522 (lane card-door-in-chat
   // browser-verbs and the address verdict) and the link's code / pair / ask verdicts with their words (imports only grant-model and the verb table)
   'src/browser-peer-verbs.js', 'src/peer-link.js',
   'src/address-verdict.js', // row B-98ea commit 3 (主开发 r7818 (2)): the egress fence's own addressVerdict lifted word for word — ONE list for the fence and the peer table
+  // row B-3dc8 U1 (lane bl-tests-chrome, 主开发 r8757 / r8764): a paired frontend's PURE rules — the one-time word, the signed text,
+  // the key words, its own verify (node's crypto handed in), the nonce memory, the rate — imports nothing, no Buffer
+  'src/frontend-key.js',
   // AGENT BROWSER P4 second half (design §7.4/§7.5/§7.6): the live backend SWITCH and the
   // key-consumer half as DECISIONS — version ladder, seats in three states, the six rows'
   // vendor env / launch args / derived test host, site hints, the blocked claim, the gate
