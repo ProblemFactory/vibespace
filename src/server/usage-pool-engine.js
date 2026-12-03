@@ -8685,8 +8685,8 @@ function onMemberReadingFresh(memberId, why = 'reading', { at = Date.now(), plac
   const out = { member: memberId || null, why, acted: false, reason: null, detail: null, pools: [], fired: [], skipped: [] };
   try {
     if (!memberId || typeof memberId !== 'string') { out.reason = 'no-member'; return out; }
-    markProofPushSoon(memberId);   // 主开发 r7999 (5): a reading SETTLES a mark on this member — its try's buttons leave (or stay) by the page's next status
     try { memberServeLapsed(memberId); } catch { } // a fresh reading of its own window IS the evidence that re-admits a lapsed member — at once
+    markProofPushSoon(memberId);   // 主开发 r7999 (5): a reading SETTLES a mark on this member — its try's buttons leave (or stay) by the page's next status
     let snap = null;
     try { snap = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, memberId.replace(/[^\w.-]/g, '_') + '.json'), { via: RR }); } catch { }
     // PLACEABLE (lane cli-self-measure, acceptance r1 law G3): the member's READING did not change — its ELIGIBILITY did (the hub's own
