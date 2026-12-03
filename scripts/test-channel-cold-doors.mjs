@@ -39,6 +39,10 @@ const A = 'fake-poll', T0 = 1700000000000, N = 17, OWN_ID = { email: 'userl@exam
 const th = (i) => ({ id: `arch_${i}`, title: `Made-up archived thread ${i}`, participants: 'userL, userW', lastAt: T0 - 86400e3 - i * 1000 });
 const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' };
 const stores = [], servers = [];
+// ⏱ EACH LEG's COST (B-f37d C3's line: the suite read 23.9 s at b8aec7fb4's gate, its row states 6 s): a leg header (a circled number)
+// closes the leg before it with its milliseconds — printed, never judged (the row is restated from these)
+let legEnd = () => {};
+{ const log0 = console.log; let at = Date.now(), leg = 'the start'; console.log = (...a) => { const s = String(a[0] == null ? '' : a[0]); if (/^[\u2460-\u2473]/.test(s)) { log0(`  ⏱ ${leg}: ${Date.now() - at} ms`); at = Date.now(); leg = s.slice(0, 1); } log0(...a); }; legEnd = () => log0(`  ⏱ ${leg}: ${Date.now() - at} ms`); }
 const turns = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((z) => setImmediate(z)); };   // a few turns of the loop — never a clock
 
 /** an engine over its own data folder, the cold store started; `archive`: land N threads and say so in the record */
@@ -526,4 +530,5 @@ finally {
   for (const s of servers) { try { s.close(); } catch { } }
   for (const e of stores) { try { await e.store.cold.stop(); } catch { } try { e.stop(); } catch { } try { e.store.close(); } catch { } }
 }
+legEnd();   // the last leg's cost, BEFORE the closing line (the gate reads the verdict from it)
 report();
