@@ -970,7 +970,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const held = await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length > 0 || !!(v.waiting && v.waiting.code === 'pace'); }, 3000);
     await new Promise((r) => setTimeout(r, 120));   // nothing is asked while the clock stands (a late fetch would show here)
     const v1 = R.eng.autoView('pics');
-    const out = { held, passSpent: b0 && b0.spent, during: R.W.calls.length, waiting: v1.waiting && v1.waiting.code, queued: v1.queued, card: cardOf(R) };
+    // its wait on the pace SEEN — a positive fact, never one instant's reading (at 40 a second each of its waits is a tenth of a second:
+    // one instant can fall between a wait's end and the next — the heavy read of d346de805 read «waiting» null with every other fact
+    // held); asked only while nothing was fetched (a red that fetched at once has no wait to see)
+    const waitSeen = R.W.calls.length === 0 && (await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'pace', 2000));
+    const out = { held, passSpent: b0 && b0.spent, during: R.W.calls.length, waiting: waitSeen ? 'pace' : ((R.eng.autoView('pics').waiting || {}).code || null), queued: v1.queued, card: cardOf(R) };
     if (upTo === 'hold') { stop(R); return out; }
     // r8000 (2): A PERSON's OWN OPEN is not «by itself» — with the bucket below full (the clock still standing) it is fetched at once, taking
     // the pace as a read does (the unit in the bucket); the fetch by itself still holds
@@ -1344,7 +1348,10 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const opened = await R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });   // a person's open: the pace as a read, at once (units in the bucket)
     STAGE.now = `stale ${tag}: its turn, found kept`;
     while (pc.t < 9600) await busy();   // past its eight refills: the worker picks it, finds it kept — nothing charged by itself
-    const emptied = await settle(() => R.eng.autoView('pics').queued === 0, 2000);
+    // the queue empty AND its file's END FOLDED (r7437 (2): a file is in the shadow from its pick until its end is folded; the worker
+    // writes the shadow and clears the turn's count in that same turn) — the queue reads empty at the PICK, while the file is in flight,
+    // and a new file then would meet the old count (the heavy read of d346de805 did: «newFetched» 1)
+    const emptied = await settle(() => R.eng.autoView('pics').queued === 0 && !((R.keepOf() || {}).queued), 2000);
     STAGE.now = `stale ${tag}: a new file`;
     const calls0 = R.W.calls.length;
     R.W.recs.push({ vendorId: 'm1', at: Date.UTC(2026, 10, 30, 12, 0, 1), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 's1.pdf', attachments: [{ id: 'f1', name: 's1.pdf', mime: 'application/pdf', bytes: 1 * MB }] });
