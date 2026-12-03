@@ -64,7 +64,7 @@ const RELEASE_REFILE = [
     ["windows: establishedWindowsOf(hk), groupOf: windowGroupOf", "windows: establishedWindows(), groupOf: windowGroupOf"],   // stale-pins: kept (the release table put back in the control)
     ["  if (d.action === 'refile') d = { ...d, action: 'archive', reason: noRefile ?", "  if (d.action === 'refile' && noRefile) d = { ...d, action: 'archive', reason: noRefile ?"],
     ["  const sid = session?._webuiId || session?.claudeSessionId || '-';\n", "  if (d.action === 'refile') return d.key;\n  const sid = session?._webuiId || session?.claudeSessionId || '-';\n"],
-    ["      // (B) r5534: the guard never answers another row — no re-file, so no re-pin of the turn onto another account\n", "      if (target !== key) { key = target; if (witness && witness.ok) noteApiDerivedWindow(slotKey, witnessEv, session, { outcome: 'refiled', producer: producer(), names }); try { session._turnReadingSlot = { key, slotOk: !!validateBillingSlot(session?._accountId || null, key).ok, at: Date.now() }; } catch { } }\n"],
+    ["      // (B) r5534: the guard never answers another row by a GUESS — no re-file, so no re-pin of the turn onto another account. r8298 (B):\n", "      if (target !== key) { key = target; if (witness && witness.ok) noteApiDerivedWindow(slotKey, witnessEv, session, { outcome: 'refiled', producer: producer(), names }); try { session._turnReadingSlot = { key, slotOk: !!validateBillingSlot(session?._accountId || null, key).ok, at: Date.now() }; } catch { } }\n"],
 ];
 const REL_REFILE_ENG = (() => { const m = mutate('src/server/usage-pool-engine.js', 'release-refile', RELEASE_REFILE); return m.hit ? m.mod : null; })();
 const quiet = () => {
@@ -613,7 +613,7 @@ function repointLegs(AM) {
   const r = repointLegs(AccountManager);
   if (r) ok('§C every re-point path leaves the target creds mtime changed (per-session switch, default + sweep)', gateOf(r.perSession) && gateOf(r.sweep) && verdictOf(r.linkNow), JSON.stringify(r));
   const mat = mutate('src/account-material.js', 'nobump', [[
-    '  if (credsPath) { try { const now = Date.now() / 1000; fs.utimesSync(credsPath, now, now); } catch { } }',
+    '  if (credsPath) { try { const now = Date.now() / 1000; fs.utimesSync(credsPath, now, now); } catch { return { bumped: false }; } return { bumped: true }; }',
     '  // PRE-FIX: no bump',
   ]]);
   ok('§C NEGATIVE CONTROL: the patch hit account-material', mat.hit === true, mat.why || '');

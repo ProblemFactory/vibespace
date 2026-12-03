@@ -330,7 +330,7 @@ console.log('⑥b r5371: THE DEVICE FEED AHEAD OF THE PARSE — a device-first s
   q.done(); global.__vsEvent = origEvent; refuse = null;
   const after = w.caches();
   const judged = events.filter((e) => e === 'wall-demote' || e === 'wall-demote-held' || e === 'wall-refuted');
-  const heldVerdict = q.said.filter((l) => /a walled turn is not judged on any account — the slot ledger \(slot-transitions\.jsonl\)/.test(l));
+  const heldVerdict = q.said.filter((l) => /a walled turn is not judged on any account — the slot ledger \(slot-transitions\.jsonl\)/.test(l));   // stale-pins: kept (the sentence is said whole at run time: heldWordsOf → LEDGER_HELD_WORDS, the turn-wall unit)
   ok(!threw, `⑥b no throw reaches the caller (${threw ? threw.message : 'none'})`);
   if (!(planted && opened)) console.log(`  ⊘ SKIP ⑥b the device feed ahead of the parse — the plant was not read (the held mark set by turn N's wall: ${planted}; turn N+1's device init taken by the opener: ${opened})`);
   else {

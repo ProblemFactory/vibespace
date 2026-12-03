@@ -70,7 +70,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   const fnBody = (src, name) => { const i = src.indexOf(`\nfunction ${name}(`); const j = i < 0 ? -1 : src.indexOf('\nfunction ', i + 1); return i < 0 ? '' : src.slice(i, j < 0 ? undefined : j); };
   const WALL_READERS = [
     ['wallKeyFor', /function wallKeyFor\(session\) \{ return wallSlotFor\(session\)\.key; \}/],
-    ['rejectionSlotFor', /if \(first\) return \{ key: first\.key, slotOk: !!first\.slot, slotReason: 'turn-pinned' \};[\s\S]{0,60}return wallSlotFor\(session\);/],
+    ['rejectionSlotFor', /if \(first\) return \{ key: first\.key, slotOk: !!first\.slot, slotReason: 'turn-pinned' \};[\s\S]{0,900}\? \{ \.\.\.wallSlotFor\(session\), unknown: st\.unknown \} : wallSlotFor\(session\);/],   // the turn-wall unit (主开发 r8297): the stamp's verdict rides the same fallback
     ['readingSlotFor', /const fresh = wallSlotFor\(session\);/],
     ['noteOatFileGen', /const key = wallSlotFor\(session\)\.key;/],
     ['requestSlotFor', /if \(!poolId \|\| accounts\.get\(poolId\)\?\.type !== 'pooled'\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
