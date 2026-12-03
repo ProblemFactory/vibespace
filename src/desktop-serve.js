@@ -1234,7 +1234,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     return settled;
   }
 
-  let noUtf8Said = false;   // B-34bc: a walk that finds no UTF-8 locale is said ONCE a run of the hub (the machine's fact, the same at every launch)
+  let noUtf8Said = false, besideSaid = false;   // B-34bc: a walk that finds no UTF-8 locale is said ONCE a run of the hub (the machine's fact, the same at every launch)
   async function bringUp(rec, f) {
     const id = rec.id;
     const dir = appDir(id);
@@ -1258,7 +1258,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       const start = await (display.appStartEnv || displayFacts.appStartEnv)(base, { bins: f.bins });
       if (gone()) return;
       base = start.env;
-      if (!start.added && start.why !== 'named' && !noUtf8Said) { noUtf8Said = true; log.warn?.(`[desktop] ${id}: no UTF-8 character type for its window (${start.why}) — text typed through an input method may arrive broken; said once a run of the hub`); }
+      if (!start.added && start.why !== 'named' && !String(start.why).startsWith('named-beside') && !noUtf8Said) { noUtf8Said = true; log.warn?.(`[desktop] ${id}: no UTF-8 character type for its window (${start.why}) — text typed through an input method may arrive broken; said once a run of the hub`); }
+      if (!start.added && String(start.why).startsWith('named-beside') && !besideSaid) { besideSaid = true; log.warn?.(`[desktop] ${id}: its window keeps the person's character type (${start.why}) — said once a run of the hub`); }   // B-fbbe (its fresh read's should (c)): never the «no UTF-8 here» notice's one line
       const cookie = display.newCookie();
       const authFile = path.join(dir, 'Xauthority');
       display.writeXauthority(authFile, [{ display: '0', cookieHex: cookie }]);

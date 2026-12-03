@@ -1228,7 +1228,7 @@ async function appStartEnv(env, { bins = null, now = Date.now, platform = proces
   const u = await Promise.race([walk(base, { bins, now }), late]).finally(() => clearTimeout(t));
   if (!u.ok) return { env: base, locale: '', added: false, why: u.why };
   const out = BV.withUtf8Ctype(base, u.locale, platform, { verified: !!u.verified });   // r8071 (2): unverified ⇒ only where its failure costs nothing
-  if (out.LC_CTYPE !== u.locale) return { env: base, locale: '', added: false, why: 'unverified beside a locale the person named — not handed' };
+  if (out.LC_CTYPE !== u.locale) return { env: base, locale: '', added: false, why: `named-beside: ${u.late ? `the locale walk had not answered within ${waitMs} ms, and ` : ''}an unverified name is not handed beside a locale the person named` };
   return { env: out, locale: u.locale, added: true, why: u.late ? 'late' : u.verified ? 'verified' : 'unverified' };
 }
 /**
@@ -1242,14 +1242,18 @@ const CTYPE_WALK_MS = 5000;
 /** r8071 (1): how long a START waits for that walk — a person's press never waits on a helper: not there in time ⇒ the plain name
  *  (C.UTF-8) unverified for this start, and the walk's own answer serves every later one */
 const CTYPE_START_MS = 500;
-let _ctypeWalk = null, _ctypeKnown = null;
-function ctypeLocaleOnce({ deadlineMs = CTYPE_WALK_MS, walk = utf8LocaleEnv, log = (m) => console.warn(m), fresh = false } = {}) {   // fresh: a suite's own walk, never the process's kept one
-  if (_ctypeWalk && !fresh) return _ctypeWalk;
+/** its fresh read's should (b): a walk that hit its DEADLINE (a machine under load) is NOT the process's answer for good — it is asked
+ *  again by a start after CTYPE_RETRY_MS; a walk that ANSWERED (a name, or «no UTF-8 here») is kept */
+const CTYPE_RETRY_MS = 60000;
+let _ctypeWalk = null, _ctypeKnown = null, _ctypeRetryAt = 0, _ctypeLateSaid = false;
+function ctypeLocaleOnce({ deadlineMs = CTYPE_WALK_MS, walk = utf8LocaleEnv, log = (m) => console.warn(m), fresh = false, now = Date.now } = {}) {   // fresh: a suite's own walk, never the process's kept one
+  if (_ctypeWalk && !fresh && !(_ctypeRetryAt && now() >= _ctypeRetryAt)) return _ctypeWalk;
+  if (!fresh) _ctypeRetryAt = 0;
   let t = null, done = false;
   const end = (r) => { if (done) return null; done = true; clearTimeout(t); return r; };
   const unverified = (why) => { const r = end({ locale: UTF8_LOCALE, verified: false, why }); if (r) { try { log(`[locale] a browser's character type: ${why} — ${UTF8_LOCALE} is handed unverified`); } catch { } } return r; };
   const p = new Promise((resolve) => {
-    t = setTimeout(() => resolve(unverified(`the locale walk did not answer within ${deadlineMs} ms`)), deadlineMs);
+    t = setTimeout(() => { const r = unverified(`the locale walk did not answer within ${deadlineMs} ms`); if (r) r.deadline = true; resolve(r); }, deadlineMs);
     if (t && t.unref) t.unref();
     const wenv = { PATH: process.env.PATH || '' };   // + where the C library finds its locales (its fresh read's should: a NixOS-style machine)
     for (const k of ['LOCPATH', 'LOCALE_ARCHIVE']) if (typeof process.env[k] === 'string' && process.env[k]) wenv[k] = process.env[k];
@@ -1257,7 +1261,7 @@ function ctypeLocaleOnce({ deadlineMs = CTYPE_WALK_MS, walk = utf8LocaleEnv, log
       (u) => { if (done) return; if (u && u.ok && u.locale) resolve(end({ locale: u.locale, verified: !!u.verified, why: u.verified ? 'verified' : 'unverified' })); else resolve(unverified((u && u.why) || 'no UTF-8 locale answered')); },
       (e) => { if (!done) resolve(unverified(`the locale walk failed (${String((e && e.message) || e).slice(0, 120)})`)); });
   });
-  if (!fresh) { _ctypeWalk = p; p.then((r) => { _ctypeKnown = r; }); }
+  if (!fresh) { _ctypeWalk = p; p.then((r) => { if (r && r.deadline) { _ctypeKnown = null; _ctypeRetryAt = now() + CTYPE_RETRY_MS; } else _ctypeKnown = r; }); }
   return p;
 }
 /** THE NAME FOR ONE START (r8071 (1)): the kept answer at once; else the walk raced against `waitMs` — late ⇒ `{ locale: C.UTF-8, verified:
@@ -1266,7 +1270,8 @@ function ctypeNameFor({ waitMs = CTYPE_START_MS, once = ctypeLocaleOnce } = {}) 
   if (_ctypeKnown && once === ctypeLocaleOnce) return Promise.resolve(_ctypeKnown);
   let t = null;
   const late = new Promise((r) => { t = setTimeout(() => r({ locale: UTF8_LOCALE, verified: false, late: true, why: `the locale walk had not answered within ${waitMs} ms — this start goes with ${UTF8_LOCALE} unverified; the walk's answer serves the next` }), waitMs); if (t && t.unref) t.unref(); });
-  return Promise.race([Promise.resolve().then(() => once()), late]).finally(() => clearTimeout(t));
+  return Promise.race([Promise.resolve().then(() => once()), late]).finally(() => clearTimeout(t))
+    .then((r) => { if (r && r.late && !_ctypeLateSaid && once === ctypeLocaleOnce) { _ctypeLateSaid = true; try { console.warn(`[locale] a browser start went before the locale walk answered (${waitMs} ms): ${UTF8_LOCALE} unverified for it — said once a process`); } catch { } } return r; });
 }
 // One `xwininfo -root -tree` child line: indent, id, the NAME, `: ("instance" "Class")`,
 // then `WxH+relX+relY  +absX+absY`. Parsed from the RIGHT, because the name is
@@ -1667,7 +1672,7 @@ module.exports = {
   pidAlive, procStart, sameProcess, procSample,
   sessionMembers, refreshSessions, sessionCensus, environHas, sessionSample, sessionSampleSync, markerCensus, environCensus,
   parseWininfoTree, windowTree, viewableWindows, enumerateWindows, displaySize, setDisplaySize, applyWindowPlan, xpraVersion, installFacts, installState,
-  UTF8_LOCALE, utf8Env, utf8LocaleEnv, appStartEnv, ctypeLocaleOnce, ctypeNameFor, CTYPE_WALK_MS, CTYPE_START_MS,
+  UTF8_LOCALE, utf8Env, utf8LocaleEnv, appStartEnv, ctypeLocaleOnce, ctypeNameFor, CTYPE_WALK_MS, CTYPE_START_MS, CTYPE_RETRY_MS,
   VNC_NATIVE, RFB_VIEWER_TYPES, RFB_VERSIONS, rfbAuthOf, rfbGreeting, // design 014 D1
   appA11yBus, // lane app-display-a11y-bus
   PORTAL_LIBEXEC_DIRS, portalBins, a11yBusAddress, startPortalBus, unmountUnder, // lane app-display-portal

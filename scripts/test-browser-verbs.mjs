@@ -1559,19 +1559,20 @@ try {
   // RED: the command as released (no call)
   {
     resolveAnswer = { ok: true, kind: 'none', handle: null, env: [], handles: [], pinTab: false };
-    const lcOf = (r) => ({ status: r.status, ...((realCalls().at(-1) || {}).lc || {}) });
-    const none = lcOf(await cli(['open', 'about:blank'])), own = lcOf(await cli(['open', 'about:blank'], { ...baseEnv, LANG: 'fr_FR.ISO-8859-1' }));
-    ok(none.status === 0 && /\.utf-?8$/i.test(none.LC_CTYPE || '') && !none.LANG && !none.LC_ALL && own.status === 0 && own.LANG === 'fr_FR.ISO-8859-1' && !own.LC_CTYPE,
+    // its fresh read's should (a): each run must ADD its own driver record (an `open`) — never read the record before it
+    const lcRun = async (p) => { const n0 = realCalls().length; const r = await p(); const rc = realCalls(), last = rc.at(-1) || {}; return { status: r.status, added: rc.length === n0 + 1 && Array.isArray(last.argv) && last.argv.includes('open'), ...(last.lc || {}) }; };
+    const none = await lcRun(() => cli(['open', 'about:blank'])), own = await lcRun(() => cli(['open', 'about:blank'], { ...baseEnv, LANG: 'fr_FR.ISO-8859-1' }));
+    ok(none.status === 0 && none.added && /\.utf-?8$/i.test(none.LC_CTYPE || '') && !none.LANG && !none.LC_ALL && own.status === 0 && own.added && own.LANG === 'fr_FR.ISO-8859-1' && !own.LC_CTYPE,
       `B-fbbe: the agent's command — no locale ⇒ the driver started with LC_CTYPE ${none.LC_CTYPE} alone; a person's fr_FR.ISO-8859-1 untouched`, { none, own });
     const srcB = fs.readFileSync(CLI, 'utf8');
     const hostCopy = (tag, text) => { const D = path.join(ROOT, tag); fs.mkdirSync(D, { recursive: true }); fs.writeFileSync(path.join(D, 'vibespace-browser'), text); fs.copyFileSync(path.join(REPO, 'src/browser-verbs.js'), path.join(D, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(D, 'cli-call.js')); return path.join(D, 'vibespace-browser'); };
     const HC = hostCopy('bfbbe-host', srcB);
-    const host = lcOf(await nodeCli(HC, ['open', 'about:blank'], { env: baseEnv })), beside = lcOf(await nodeCli(HC, ['open', 'about:blank'], { env: { ...baseEnv, LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' } }));
-    ok(host.status === 0 && host.LC_CTYPE === 'C.UTF-8' && beside.status === 0 && beside.LC_CTYPE === 'C' && beside.LANG === 'de_DE.UTF-8',
+    const host = await lcRun(() => nodeCli(HC, ['open', 'about:blank'], { env: baseEnv })), beside = await lcRun(() => nodeCli(HC, ['open', 'about:blank'], { env: { ...baseEnv, LANG: 'de_DE.UTF-8', LC_CTYPE: 'C' } }));
+    ok(host.status === 0 && host.added && host.LC_CTYPE === 'C.UTF-8' && beside.status === 0 && beside.added && beside.LC_CTYPE === 'C' && beside.LANG === 'de_DE.UTF-8',
       'B-fbbe: on a HOST (the CLI beside its verb table, no checkout) the command hands C.UTF-8 unverified where nothing is named — and beside a real LANG with LC_CTYPE=C hands nothing (its failure would lose the language)', { host, beside });
     const NOC = hostCopy('bfbbe-nocall', editAnchor(srcB, "  if (env && typeof V.ctypeVerdict === 'function' && V.ctypeVerdict(env, process.platform).act) {", '  if (false) {', 'data/bin/vibespace-browser'));
-    const red = lcOf(await nodeCli(NOC, ['open', 'about:blank'], { env: baseEnv }));
-    ok(red.status === 0 && !red.LC_CTYPE && !red.LANG, 'RED (the command as released: no call): the driver starts with no locale at all', red);
+    const red = await lcRun(() => nodeCli(NOC, ['open', 'about:blank'], { env: baseEnv }));
+    ok(red.status === 0 && red.added && !red.LC_CTYPE && !red.LANG, 'RED (the command as released: no call): the driver starts with no locale at all', red);
   }
   // not in a session
   c = await cli(['snapshot'], { HOME, PATH: baseEnv.PATH, TMPDIR: baseEnv.TMPDIR });   // B-2241: the run directory is made before the session check

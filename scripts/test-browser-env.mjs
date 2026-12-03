@@ -341,8 +341,8 @@ console.log('— B-574d browser-stores 7/8: a generated config read back, or wri
 // 2289 / 2291 against 2293): Chrome with no locale saved two Chinese-named downloads as «download». THE ONE VERDICT (src/browser-verbs.js
 // ctypeVerdict / withUtf8Ctype): it acts only when the character type is not named, or named C / POSIX; then LC_CTYPE alone becomes
 // UTF-8 (an LC_ALL of C / POSIX handed on as LANG); a locale named with a real charset is the person's and stays. Its starts: A the
-// agent-browser runtime, D every desktop application (appStartEnv), G this suite's own door (scripts/scratch.mjs); B (the attach
-// road's Chrome) and C (the agent's CLI) are held by the spawn census (test-architecture §94, CTYPE_ROADS). The NAME: the walk once.
+// agent-browser runtime, D every desktop application (appStartEnv), G the suites' shared Chrome starts (scripts/scratch.mjs chromeEnv); B
+// (the attach road's Chrome) by its effect in test-browser-keeper-launch ②, C (the agent's command) in test-browser-verbs. The NAME: the walk once.
 console.log('— ⑥ B-fbbe: a browser we start always has a UTF-8 character type (the one verdict, its starts, the walk asked once)');
 await (async () => {
   const BV = require('../src/browser-verbs.js');
@@ -386,7 +386,7 @@ await (async () => {
   const never = () => new Promise(() => { });
   const hold1 = setInterval(() => { }, 1000);
   const tb0 = Date.now(); const bn = await require('../src/desktop-display.js').ctypeNameFor({ waitMs: 60, once: never }); const bms = Date.now() - tb0;
-  const WAITS = MB.load('src/desktop-display.js', editAnchor(DDSRC1, '  return Promise.race([Promise.resolve().then(() => once()), late]).finally(() => clearTimeout(t));', '  return Promise.resolve().then(() => once()).finally(() => clearTimeout(t));', 'src/desktop-display.js'), 'bfbbe-waits');
+  const WAITS = MB.load('src/desktop-display.js', editAnchor(DDSRC1, '  return Promise.race([Promise.resolve().then(() => once()), late]).finally(() => clearTimeout(t))\n', '  return Promise.resolve().then(() => once()).finally(() => clearTimeout(t))\n', 'src/desktop-display.js'), 'bfbbe-waits');
   let wDone = false; WAITS.ctypeNameFor({ waitMs: 60, once: never }).then(() => { wDone = true; }); await new Promise((r) => setTimeout(r, 300));
   clearInterval(hold1);
   ok(bn.locale === U && bn.verified === false && bn.late === true && !wDone, `r8071 (1): a start whose walk has not answered goes in ${bms} ms (bound 60) with C.UTF-8 unverified — RED (a start that waits the walk): still waiting after 300 ms`, { bn, bms, redDone: wDone });
@@ -422,6 +422,25 @@ await (async () => {
   const t0d = Date.now(); const d4 = await DD.appStartEnv({ PATH: '/x' }, { walk: () => new Promise(() => { }), waitMs: 80 }); const d4ms = Date.now() - t0d; clearInterval(hold4);
   ok(!d3.added && !d3.env.LC_CTYPE && d3.env.LC_TIME === 'de_DE.UTF-8' && d4.added && d4.env.LC_CTYPE === U && d4.why === 'late',
     `r8071 (1)(2) site D: an unverified name beside the person\'s real LC_TIME is not handed; a walk that has not answered in ${d4ms} ms (bound 80) lets the start go with C.UTF-8 (nothing else named: its failure costs nothing)`, { d3: pick(d3.env), d4: { ...pick(d4.env), why: d4.why, ms: d4ms } });
+  // its fresh read's shoulds (b) (c): a walk that hit its DEADLINE is asked again after its pause (only an ANSWER is kept for good) — RED: the
+  // deadline's answer kept for the process's life; a LATE start beside the person's real LC_TIME says it was late, and is named apart
+  const DDSRCr = fs.readFileSync(path.join(REPO, 'src/desktop-display.js'), 'utf8');
+  const hold5 = setInterval(() => { }, 1000);
+  const retryOf = async (DM) => {
+    let T = 1000; const clock = () => T, never5 = () => new Promise(() => { }), answers = async () => ({ ok: true, locale: 'en_US.UTF-8', verified: true });
+    const r1 = await DM.ctypeLocaleOnce({ walk: never5, deadlineMs: 30, now: clock, log: () => { } });
+    const r2 = await DM.ctypeLocaleOnce({ walk: answers, now: clock, log: () => { } });   // inside the pause: the same (deadline) answer
+    T += DM.CTYPE_RETRY_MS + 1;
+    const r3 = await DM.ctypeLocaleOnce({ walk: answers, now: clock, log: () => { } });
+    return { r1: !!(r1 && r1.deadline), r2: r2 === r1, r3: r3 && r3.locale };
+  };
+  const rg = await retryOf(MB.load('src/desktop-display.js', DDSRCr, 'bfbbe-retry', { same: true }));
+  const KEPT = MB.load('src/desktop-display.js', editAnchor(DDSRCr, '  if (_ctypeWalk && !fresh && !(_ctypeRetryAt && now() >= _ctypeRetryAt)) return _ctypeWalk;', '  if (_ctypeWalk && !fresh) return _ctypeWalk;', 'src/desktop-display.js'), 'bfbbe-kept');   // stale-pins: kept (the red rebuilds the release's line)
+  const rr = await retryOf(KEPT);
+  const d5 = await DD.appStartEnv({ PATH: '/x', LANG: 'C', LC_TIME: 'de_DE.UTF-8' }, { walk: () => new Promise(() => { }), waitMs: 50 });
+  clearInterval(hold5);
+  ok(rg.r1 && rg.r2 && rg.r3 === 'en_US.UTF-8' && rr.r1 && rr.r3 === 'C.UTF-8' && !d5.added && /^named-beside: the locale walk had not answered within 50 ms/.test(d5.why),
+    'its fresh read (b): a walk that hit its deadline is asked again after its pause — the next answer (en_US.UTF-8) serves; RED (the deadline kept for good): C.UTF-8 unverified for the process\'s life; (c) a late start beside the person\'s real LC_TIME says it was late, named apart from «no UTF-8 here»', { rg, rr, d5: d5.why });
   const AS = require('../src/app-system.js');
   ok(AS.ENV_KEEP.includes('LC_CTYPE') && AS.SUDOERS_TEXT.includes(' LC_ALL LC_CTYPE '), 'B-fbbe site D — the app system\'s helper lets the character type cross (its allowlist and its sudo rule; test-app-system holds the helper\'s own list equal)');
   // the NAME: the desktop's walk, asked ONCE a process and kept; a walk past its deadline, or one that found none ⇒ C.UTF-8 unverified, said once

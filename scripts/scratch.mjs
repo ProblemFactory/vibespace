@@ -210,8 +210,6 @@ export async function reachFrom(cdpPort, { timeoutMs = 20000 } = {}) {
     await new Promise((r) => srv.close(() => r()));
   }
 }
-/** THE CONTROL's Chrome (r1246): ONE headless Chrome of its own with `args` beyond CHROME_QUIET + CHROME_STORE (none, for the
- *  control: no belt), probed by reachFrom on its own port; killed by its handle at the end. Never the belt's proof (r1521). */
 /** B-fbbe (lane nl-mounts, 主开发 r7903 / r8071 / r8072): THE ENV FOR A CHROME A SUITE STARTS — the browsers' ONE verdict
  *  (src/browser-verbs.js withUtf8Ctype): a character type not named, or named C / POSIX ⇒ LC_CTYPE=C.UTF-8 ALONE (unverified: handed
  *  only where its failure costs nothing); nothing else of the runner's locale changes. Asked at the shared starts — chromeReach below,
@@ -222,6 +220,8 @@ export function chromeEnv(env = process.env) {
   try { BV = require('../src/browser-verbs.js'); } catch (e) { if (!e || e.code !== 'MODULE_NOT_FOUND') throw e; return { ...env }; }
   return BV.withUtf8Ctype(env, 'C.UTF-8', process.platform, { verified: false });
 }
+/** THE CONTROL's Chrome (r1246): ONE headless Chrome of its own with `args` beyond CHROME_QUIET + CHROME_STORE (none, for the
+ *  control: no belt), probed by reachFrom on its own port; killed by its handle at the end. Never the belt's proof (r1521). */
 export async function chromeReach(chromeBin, { args = [], env = process.env, dir, timeoutMs = 20000 } = {}) {
   const { spawn } = await import('node:child_process');
   const cdpPort = await freePort();
