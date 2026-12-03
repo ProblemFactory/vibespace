@@ -34,6 +34,10 @@ const { toAgentText } = require('../peer-text.js');
 
 const FILE_NAME = 'peer-link-copies.json';
 const ENTRY_PREFIX = 'peer-link:';
+// 主开发 r8234 (lane lg-vault-file, a named exception to this file): a lost answer names what the asker CAN do next — «snapshot» left
+// the table (row B-98ea commit 3, r8087), so the sentence asks for «read», a verb the table admits; when unit (3) brings the tree back
+// with its fields' values taken out, it may name the tree again
+const LOST_WORDS = 'the command may or may not have run on the page; read the page before repeating it';
 const OUT_MAX = 64 * 1024;          // a command's text toward an agent: the belt's block bound, a said cut line
 const LINKS_MAX = 16;               // this side's copies at most (a person adds each by a press)
 const LIST_MAX = 40;                // the asks / verbs a link may state
@@ -237,9 +241,9 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     // the row's state: answered, the other side's refusal by a code the closed table knows, or this side's fence code
     const unreadable = !!(a && a.ok && !isObj(j));   // r7199 (c): a 2xx this side could not read (cut at its bound, or not JSON) — it ran there, or not
     r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : unreadable ? 'lost' : saidCode(isObj(j) ? j.code : null, null) || (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
-    if (a && a.code === 'lost') return refused('outcome_unknown', 'the command may or may not have run on the page; take a snapshot before repeating it');
+    if (a && a.code === 'lost') return refused('outcome_unknown', LOST_WORDS);
     if (unreadable) return refused('outcome_unknown', a.cut ? 'its answer passed the bound and was cut: the command may or may not have run there — look before you repeat it' : 'its answer could not be read: the command may or may not have run there — look before you repeat it');
-    if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : 'the command may or may not have run on the page; take a snapshot before repeating it');
+    if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);
     if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name })); }
     return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
   }
@@ -260,4 +264,4 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   };
 }
 
-module.exports = { create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX };
+module.exports = { create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };

@@ -165,7 +165,14 @@ console.log('④ THE OTHER SIDE\'s CODE — only the closed table is repeated');
   ok(aF.code === 'unreachable' && /could not be reached/.test(aF.error) && /nothing ran there/.test(aF.error) && !/Refused by the linked/.test(aF.error), 'a fence failure is said in this side\'s words — never as the other side\'s refusal', aF);
   R.answer = () => ({ ok: false, code: 'lost', sent: true });
   const aX = await run(R, ['read']);
-  ok(aX.code === 'outcome_unknown' && /may or may not have run/.test(aX.error) && R.client.get(LINK).last.outcome === 'lost', 'a lost answer: whether it ran is unknown — a snapshot before repeating', aX);
+  ok(aX.code === 'outcome_unknown' && /may or may not have run/.test(aX.error) && R.client.get(LINK).last.outcome === 'lost', 'a lost answer: whether it ran is unknown — read the page before repeating it', aX);
+  // 主开发 r8234: the words toward a linked asker name only what it CAN do — the lost answer asks for «read» (a verb the table admits),
+  // and no sentence of the client asks for «snapshot», which the table refuses through a link (row B-98ea commit 3, r8087). When unit (3)
+  // brings the tree back with its fields' values taken out, these pins turn with it.
+  const saidStrings = CLIENT_SRC.split('\n').filter((l) => !/^\s*(?:\/\/|\*)/.test(l)).join('\n').match(/'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g) || [];
+  const asksTree = saidStrings.filter((x) => /snapshot/i.test(x));
+  ok(aX.error === PC.LOST_WORDS && /read the page before repeating it/.test(PC.LOST_WORDS) && !/snapshot/i.test(PC.LOST_WORDS) && PV.peerVerdict(['read']).ok && asksTree.length === 0 && saidStrings.length > 20,
+    `the asker is told what it CAN do: a lost answer says «${PC.LOST_WORDS}» (read is a verb the table admits), and none of the client's ${saidStrings.length} strings asks for «snapshot»`, asksTree);
   const P = rig({ answer: REFUSED(EVIL) });
   const pU = await P.client.pair(codeOf(8), NAMED);
   const Q = rig({ answer: () => ({ ok: false, code: 'unreachable', sent: false, error: 'connection refused' }) });
