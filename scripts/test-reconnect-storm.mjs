@@ -800,6 +800,23 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     await ledgerFlushed();   // r7927: as above (was a 2.5 s sleep)
     const uB = await ev(`(() => { const S = window.__storm.b; return { sends: S.sends.filter((s) => s.i === ${U} && s.t >= ${tU}).map((s) => s.shown), attached: S.attached.filter((a) => a.i === ${U}).map((a) => a.cause) }; })()`);
     await shotOf('stage-b-shown-loaded-en.png', ids[U]);
+    // r8031 THE PRESS «Try now» — ITS PICTURES, BY A PLANT (said in the unit's line): a DISPLAYED window (loaded) is handed a WAITING cause
+    // by the view's own words road (_sayHistoryNotLoaded: the storage's, its next try two minutes on); its line is pictured with its one
+    // press at the desktop width, then with the window narrowed to a phone's width (390 px: the desktop page's window — the phone
+    // layout itself is not this suite's), then the plant is taken back (_historyLoadedNow: the re-ask cancelled, the line gone)
+    const winOf = (sid) => `(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)}) return { v, w }; } return null; })()`;
+    const pressPictures = async (sid, lang) => {
+      const planted = await ev(`(() => { const o = ${winOf(sid)}; if (!o) return null; o.v._sayHistoryNotLoaded('storage_unread', { info: { storageHung: true, retryAt: Date.now() + 120000 } }); const el = o.v._historyNotLoadedEl; if (el && el.scrollIntoView) el.scrollIntoView({ block: 'end' }); const b = el && el.querySelector('.chat-history-trynow'); return { line: el ? el.textContent.trim() : null, press: b ? b.textContent : null, presses: el ? el.querySelectorAll('.chat-history-trynow').length : 0 }; })()`);
+      const desk = await shotOf(`stage-b-trynow-${lang}-desktop.png`, sid);
+      const narrow = await ev(`(() => { const o = ${winOf(sid)}; if (!o || !o.w.element) return null; o.w.element.dataset.vsWidthWas = o.w.element.style.width || ''; o.w.element.style.width = '390px'; return true; })()`);
+      const narrowed = !!narrow && await until(async () => (await ev(`(() => { const o = ${winOf(sid)}; return o && o.w.element ? Math.round(o.w.element.getBoundingClientRect().width) : 0; })()`)) <= 392, 5000, 50);
+      if (narrowed) await ev(`(() => { const o = ${winOf(sid)}; const el = o && o.v._historyNotLoadedEl; if (el && el.scrollIntoView) el.scrollIntoView({ block: 'end' }); return true; })()`);
+      const phoneShot = narrowed ? await shotOf(`stage-b-trynow-${lang}-phone.png`, sid) : null;
+      await ev(`(() => { const o = ${winOf(sid)}; if (!o) return false; if (o.w.element) o.w.element.style.width = o.w.element.dataset.vsWidthWas || ''; o.v._historyLoadedNow(); return true; })()`);
+      return { planted, desk, narrowed, phoneShot };
+    };
+    const pressEn = await pressPictures(ids[U], 'en');
+    check(`(k) r8031: a DISPLAYED window on a waiting cause (a plant: the storage's) draws its «not loaded» line with ONE press «${pressEn.planted && pressEn.planted.press}»`, !!pressEn.planted && pressEn.planted.press === 'Try now' && pressEn.planted.presses === 1, JSON.stringify(pressEn));
     const parsedU = sum(telemetryMetric('srv-jsonl-parse-bytes', tU, Date.now()));
     const shownBytes = shownB.reduce((n, i) => n + sizeOf(i), 0), hiddenBytes = hidB.reduce((n, i) => n + sizeOf(i), 0), uBytes = sizeOf(U);
     result.stageB = { hidden: hidB, shown: shownB, exited, upAfterMs: tUp - tStop, back, causes: Object.fromEntries(Object.entries(got.first).map(([i, a]) => [i, a.cause])), sent: Object.fromEntries(Object.entries(got.sent).map(([i, s]) => [i, s.shown])), parsedBack, shownBytes, hiddenBytes, U, uB, loadedU, parsedU, uBytes };
@@ -847,6 +864,8 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     const framesZ = await ev(`(window.__vsAttachFrames || []).filter((f) => f.sid === ${JSON.stringify(ids[Z] || '')} && f.t >= ${tZ}).map((f) => ({ slab: f.slab, n: f.n }))`);
     check(`(k) STAGE B, in Chinese: the host brought to its chain's front said its line («${lineZ}»), asked once (${(framesZ || []).length} answer after the show) and loaded (${loadedZ ? 'yes' : 'NO'})`,
       lineZ === '正在加载保存的历史…' && loadedZ && (framesZ || []).length === 1 && !!fZ && !fZ.suspended, JSON.stringify({ lineZ, framesZ, view: fZ }));
+    const pressZh = await pressPictures(ids[Z] || '', 'zh');
+    check(`(k) r8031, in Chinese: the displayed window's «not loaded» line carries ONE press «${pressZh.planted && pressZh.planted.press}»`, !!pressZh.planted && pressZh.planted.press === '立即重试' && pressZh.planted.presses === 1, JSON.stringify(pressZh));
     }
     try { await ev(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`); } catch { }
   }

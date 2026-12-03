@@ -347,6 +347,9 @@
   font-size: 11px; color: var(--text-dim); padding: 4px 12px;
   background: var(--bg-hover); border-radius: 12px;
 }
+/* 主开发 r8031: the «not loaded» line's one press «Try now» — a small text press inside the line, not a bar */
+.chat-history-trynow { background: none; border: none; padding: 0 2px; margin-left: 4px; color: var(--accent); font-size: inherit; text-decoration: underline; cursor: pointer; }
+.chat-history-trynow:hover { color: var(--text); }
 
 /* Thinking / reasoning blocks — deliberately low-profile: long agent turns
    produce runs of consecutive thinking blocks, and at full card weight they

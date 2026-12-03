@@ -1155,6 +1155,7 @@ export default {
   "Linked folders": "リンク済みフォルダ",
   "Loading history…": "履歴を読み込み中…",
   "Loading its saved history…": "保存された履歴を読み込み中…",   // STAGE B (r7043)
+  "Try now": "今すぐ再試行",   // r8031: the «not loaded» line's one press
   "Loading task…": "タスクを読み込み中…",
   "Loading…": "読み込み中…",
   "Local": "ローカル",

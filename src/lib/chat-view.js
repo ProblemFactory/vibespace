@@ -3929,8 +3929,7 @@ class ChatView {
         if (this._suspended) return;
         const at = this._reaskEvent({ type: 'not-loaded', code, info }).due;
         const words = readerLineWords(info, this._clockOf(at));
-        const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
-        if (inner) inner.textContent = words; else this._historyNotLoadedEl = this._renderers.appendSystem(words);
+        this._historyTryOut = false; this._historyLineSay(words, { press: true });   // r8031: its words and the press «Try now»
         return;
       }
       if (!this._suspended) {   // displayed: ONE ask — after the hiders this frame applies; for a window the restore held off-screen, after the
@@ -3941,15 +3940,37 @@ class ChatView {
       }
       return;
     }
+    this._historyLastInfo = info;   // r8031: a failed ask comes back in this cause's words with its new time
     if (this._readOnly) this._listenHistoryReady();   // a view: the hub tells it too (its view waits on that history — r1461 (2))
     const at = this._reaskEvent({ type: 'not-loaded', code, info }).due;   // the time the page REALLY asks again (the back-off, an earlier ask kept)
     let words;
     if (info && info.notKnownYet) this._notKnownYetSaid = true;   // r2873: armed whenever the cause holds, whichever words are shown (the storage's come first)
     if (info && info.notKnownYet && !info.storageHung) words = info.notKnownYet === 'folder' ? t('A folder of its saved history cannot be read.') : t('Its saved history is not known yet — it fills in here by itself.');   // r2873 (d): a folder that can never be listed is said, never promised for ever   // B-a60e (主开发 r2439 (3)): the rollout index has not found it YET — one more cause at this door, its own words; r2743: the storage's cause FIRST when both hold (the table says it, with its time)
     else words = readerLineWords(info, this._clockOf(at));   // r3077: in the words of the cause it has; the page asks again by itself
-    const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
-    if (inner) { inner.textContent = words; return; }   // the line stands: only its words change (no row added, none moved)
-    this._historyNotLoadedEl = this._renderers.appendSystem(words);
+    this._historyTryOut = false; this._historyLineSay(words, { press: true });   // the line stands: only its words change (no row added, none moved) — r8031: with its press
+  }
+  /** THE «NOT LOADED» LINE's WORDS (主开发 r8031): written into the line that stands (no row added, none moved), else a new line; and, for
+   *  a DISPLAYED window on a cause the re-ask waits on, ONE small press «Try now» inside it (a thing is answerable where it appears) */
+  _historyLineSay(words, { press = false } = {}) {
+    const el = this._historyNotLoadedEl;
+    let inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
+    if (inner) inner.textContent = words;
+    else { this._historyNotLoadedEl = this._renderers.appendSystem(words); inner = this._historyNotLoadedEl && typeof this._historyNotLoadedEl.querySelector === 'function' ? this._historyNotLoadedEl.querySelector('.chat-system') : null; }
+    if (!press || this._suspended || !inner || typeof inner.append !== 'function' || typeof document === 'undefined') return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chat-history-trynow'; b.textContent = t('Try now');
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this._historyTryNow(); });
+    inner.append(' ', b);
+  }
+  /** THE PRESS (r8031): asks AT ONCE through the same re-ask decision (its «due» — a displayed window kept back «not shown» by the shown
+   *  re-attach, any other cause by the cheap ask); while that ask is out the line says it is loading and a second press asks nothing
+   *  new; the answer — loaded, or «not loaded» again with its next time — ends it. → whether it asked */
+  _historyTryNow() {
+    if (this._historyTryOut || this._suspended || this._disposed || !this._reask || !this._reask.code) return false;
+    this._historyTryOut = true;
+    this._historyLineSay(t('Loading its saved history…'));
+    this._reaskEvent({ type: 'due' });
+    return true;
   }
   /** STAGE B (r7043): a view whose history the hub kept back (`not_shown`) is ON SCREEN — it asks ONCE (a shown attach) with its line;
    *  the answer with the history removes the line (_historyLoadedNow), a second `not_shown` asks nothing more */
@@ -3963,7 +3984,7 @@ class ChatView {
   }
   /** the history loaded (an answer carried it): no more asks, the line gone */
   _historyLoadedNow(msg = null) {
-    this._historyNotShown = false; this._historyShowAsked = false; this._askOwedAtShow = false;   // STAGE B: the kept-back history is here
+    this._historyNotShown = false; this._historyShowAsked = false; this._askOwedAtShow = false; this._historyTryOut = false;   // STAGE B: the kept-back history is here
     this._reaskEvent({ type: 'loaded' });
     try { this._historyReadyOff?.(); } catch { } this._historyReadyOff = null;
     // B-a60e (主开发 r2439 (2)): IT ENDS — a rollout this page said «not known yet» that a whole walk then found ABSENT: the line's words
@@ -4014,12 +4035,12 @@ class ChatView {
     try { this._historyAskCancel?.(); } catch { }
     this._historyAskCancel = this.ws.request(ask, (msg) => {
       if (msg.sessionId !== sid) return;   // its OWN answer only (test-contributions: every error branch is id-gated)
-      if (msg.type === 'error') { this._reaskEvent({ type: 'not-loaded', code: code(), info: null }); return true; }   // asked again at the back-off, never stopped for good
+      if (msg.type === 'error') { this._sayHistoryNotLoaded(code(), { info: this._historyLastInfo || null }); return true; }   // asked again at the back-off, never stopped for good — r8031: the line says its new time (and its press)
       if (this._disposed) return true;
       if (msg.type === 'history-not-loaded') { this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null }); return true; }
       if (msg.type === 'history-ready') { if (spec && !this._historyReadyOff) this._onHistoryReady(); return true; }   // taken ONCE: a live window's by its attach handler, a view's by its own listener
       return false;
-    }, { isAlive: () => !this._disposed, timeoutMs: 20000, onTimeout: () => this._reaskEvent({ type: 'not-loaded', code: code(), info: null }), resend: true });
+    }, { isAlive: () => !this._disposed, timeoutMs: 20000, onTimeout: () => this._sayHistoryNotLoaded(code(), { info: this._historyLastInfo || null }), resend: true });
   }
   /** THE RELOAD — only when the hub said the history is readable: a live window re-attaches (its rebuild draws it), a view-only window
    *  re-sends its view request and replaces its slab */

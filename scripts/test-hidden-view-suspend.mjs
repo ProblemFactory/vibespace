@@ -932,6 +932,44 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   try { ({ ChatView: GCV } = await import(mutantCopies('stage-b-any-cause', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (this._reask && this._reask.code && this._suspended) { this._historyShowAsked = false; this._askOwedAtShow = true; this._reaskEvent({ type: 'loaded' }); return; }\n", "    if (this._reask && this._reask.code === 'not_shown' && this._suspended) { this._historyShowAsked = false; this._reaskEvent({ type: 'loaded' }); return; }   /* STAGE B RED: f61c48f0e's guard */\n", 'stage-b-any-cause'), 'stage-b-any-cause'))); } catch (e) { guardErr = String((e && e.message) || e); }
   if (!GCV) ok('⑦ STAGE B RED control (M2, the storage cause): the copy could not be built — the control is not the control it says', false, guardErr);
   else { const R = storageHidden(GCV.prototype); ok(`⑦ STAGE B RED control (M2, f61c48f0e's guard — «not shown» alone): the hidden window asked ${R.hidden} times (each a whole-transcript read) and its show asked ${R.shown}`, R.hidden >= 1 && R.shown === 0, JSON.stringify(R)); }
+  // r8031 THE PRESS «Try now» (the not-loaded line's one press): drawn only for a DISPLAYED window (a stand-in document — one button in
+  // the line; none while hidden); a press asks AT ONCE through the re-ask decision (here the storage's cause: the cheap ask), the line says
+  // it is loading, a second press asks nothing new; the failure comes back as the line in its cause's words with the next time, the press
+  // drawn again, and it asks again. RED: a copy whose press keeps no «out» mark (the second press asks again)
+  const pressLeg = (proto) => {
+    const fakeDoc = { createElement: (tag) => ({ tag, type: '', className: '', textContent: '', addEventListener() { } }) };
+    const withDoc = (f) => { const had = 'document' in globalThis, d = globalThis.document; globalThis.document = fakeDoc; try { return f(); } finally { if (had) globalThis.document = d; else delete globalThis.document; } };   // a stand-in document only while the line is drawn
+    {
+      const v = stageView(proto), reqs = [], drawn = [];
+      const inner = { set textContent(x) { v._lines.push(x); drawn.length = 0; }, append: (...xs) => { for (const x of xs) if (x && typeof x === 'object') drawn.push(x.className); } };
+      v._renderers = { appendSystem: (w) => { v._lines.push(w); drawn.length = 0; return { isConnected: true, querySelector: () => inner, remove() { } }; } };
+      v.ws = { request: (f, cb) => { reqs.push({ f, cb }); return () => { }; } };
+      const held = () => { clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null; };
+      withDoc(() => v._sayHistoryNotLoaded('storage_unread', { info: { storageHung: true, retryAt: Date.now() + 60000 } })); held();
+      const first = { presses: drawn.length, cls: drawn[0] || null };
+      const p1 = v._historyTryNow(); held();
+      const asking = { asked: p1, reqs: reqs.length, line: v._lines[v._lines.length - 1], presses: drawn.length };
+      const p2 = v._historyTryNow(); held();
+      const second = { asked: p2, reqs: reqs.length };
+      if (reqs[0] && typeof reqs[0].cb === 'function') withDoc(() => reqs[0].cb({ type: 'error', sessionId: v.sessionId })); held();
+      const failed = { line: v._lines[v._lines.length - 1], presses: drawn.length };
+      const p3 = v._historyTryNow(); held();
+      const again = { asked: p3, reqs: reqs.length };
+      v.setHidden('minimized', true);
+      withDoc(() => v._sayHistoryNotLoaded('storage_unread', { info: { storageHung: true, retryAt: Date.now() + 60000 } })); held();
+      const hidden = { presses: drawn.length, asked: v._historyTryNow(), reqs: reqs.length };
+      return { first, asking, second, failed, again, hidden };
+    }
+  };
+  const PR = pressLeg(ChatView.prototype);
+  ok('⑦ r8031 THE PRESS «Try now»: a displayed window\'s waiting line draws ONE press; a press asks AT ONCE (one cheap ask), the line says it is loading, a second press asks nothing new; the failure comes back as the line in its cause\'s words with the next time and the press, which asks again; a hidden window draws none and asks nothing',
+    PR.first.presses === 1 && PR.first.cls === 'chat-history-trynow' && PR.asking.asked && PR.asking.reqs === 1 && PR.asking.line === 'Loading its saved history…' && PR.asking.presses === 0
+    && !PR.second.asked && PR.second.reqs === 1 && /Trying again at/.test(PR.failed.line || '') && PR.failed.presses === 1 && PR.again.asked && PR.again.reqs === 2
+    && PR.hidden.presses === 0 && !PR.hidden.asked && PR.hidden.reqs === 2, JSON.stringify(PR));
+  let TCV = null, tryErr = null;
+  try { ({ ChatView: TCV } = await import(mutantCopies('trynow-out', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    if (this._historyTryOut || this._suspended || this._disposed || !this._reask || !this._reask.code) return false;\n', '    if (this._suspended || this._disposed || !this._reask || !this._reask.code) return false;   /* r8031 RED: no «out» mark */\n', 'trynow-out'), 'trynow-out'))); } catch (e) { tryErr = String((e && e.message) || e); }
+  if (!TCV) ok('⑦ r8031 RED control (the press): the copy could not be built — the control is not the control it says', false, tryErr);
+  else { const R = pressLeg(TCV.prototype); ok(`⑦ r8031 RED control (a press with no «out» mark): the second press asked again (${R.second.reqs} asks)`, R.second.reqs === 2, JSON.stringify(R.second)); }
   // r7927 (4), M3: a RING slab (`historyNotLoaded: 'not_shown'`) asks no turn map and starts no gap probe — a whole-file index and turn
   // scan, or a whole pull of a remote conversation, for a window nobody sees; the full slab of the show's answer asks each ONCE.
   // RED: a copy without the ring-slab check probes the hidden window
