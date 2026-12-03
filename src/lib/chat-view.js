@@ -1155,6 +1155,7 @@ class ChatView {
 
     // Chat input area
     this._chatInput = new ChatInput(wsManager, sessionId, {
+      getWindowSignal: () => this.winInfo?._listenerCtl?.signal || null, // B-bf17 (主开发 r8047 (3)): an upload line's tick stops at this window's close
       onSend: () => {
         // A SEND ALWAYS LANDS ON THE SENT MESSAGE (B-172e, inc-mt1zrvj3-wsr4):
         // a teleported seek slab keeps the window accounting it had before the

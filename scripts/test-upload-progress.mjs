@@ -10,19 +10,34 @@
 //   ④ a tiny file that ends before a second sample: «working it out…» to its end, never a NaN
 //   ⑤ several files: the whole batch's numbers; files counted answered or sent, never fewer than before
 //   ⑥ all bytes sent, no answer: «sent, being written…» — RED (its phase cut): 100 % beside a time left
-//   ⑦ the bytes never go back and never past the whole; a percent is never 100 before every byte is sent
+//   ⑦ a lower count never takes the line back, nor one past the whole; a percent is never 100 before every byte is sent — RED (a
+//      model that takes the lower count): backwards
 //   ⑧ r8019 (d) THE REPORTING SENDER ANSWERS AS fetch IN EVERY OUTCOME — landed; refused by name after a landed prefix (another
 //      machine); a page that is no JSON (a proxy's 504); 413; a 5xx in JSON; a cut mid-chunk, then the files standing (`there`); the
-//      page in the background mid-chunk; one file cut; two chunks — the same requests, the same {uploaded, failed, there} — RED (a cut
-//      answered as a status-0 reply): «HTTP 0» where fetch says «Failed to fetch»
-//   ⑨ the bytes: the line moves BEFORE the hub's answer, ends at the whole, never backwards through the per-file fallback — REDs:
-//      today's fetch (the line at 0 % until the answer), a model that takes the lower count (backwards)
+//      page in the background mid-chunk; one file cut; two chunks; a 302 — the same requests, the same {uploaded, failed, there};
+//      a network failure in THE TREE's coded sentence where fetch says each browser's own words (主开发 r8047 (6)) — REDs: a cut
+//      answered as a status-0 reply («HTTP 0»), the «ok» range widened to < 400 (r8047 (7): the 302 taken as landed)
+//   ⑨ the bytes: the line moves BEFORE the hub's answer and ends at the whole; the per-file fallback's RE-SEND is shown as one
+//      (r8047 (1)): the line goes back once, to the bytes answered for, and counts the re-send — never «sent, being written…» while
+//      its bytes go out — REDs: today's fetch (the line at 0 % until the answer), the re-send's mark cut
 //   ⑩ the words in en, zh and ja through the page's own bundle: one line and the two lines, files answered or «sent», the stall,
 //      «working it out…», «sent, being written…», nothing once ended
 //   ⑪ (a pin) the reporting sender sets no header and no credential of its own: a same-origin request carries the page's cookie
 //      and Origin as fetch's does (the browser's own requests are read in the heavy test-upload-progress-chrome)
 //   ⑫ (r7403 (2), the heavy suite's fast twin) every name test-upload-progress-chrome reads stands in the page's code — the chat line's
-//      box and its two forms, the explorer's line row and the popover's lines, the calls it makes, the widths its form judge names
+//      box and its rows' two forms, the explorer's line row and the popover's lines, the calls it makes, the widths its form judge
+//      names — and both callers hand their tick their window's own signal
+//   ⑬ r8047 (1) THE EXPLORER's SALVAGE WIRING, its own text run over the real sender and model: after a first multipart that sent
+//      every byte and was refused, the line goes back to the files answered for («sending again», never «sent, being written…»),
+//      counts the re-sent bytes, then the files the hub answers for; its line ends once — a RED for each of its lines (the re-send
+//      cut, the bytes not handed, the files not counted, the end not said, the files' word left «sent», the base miscounted)
+//   ⑭ r8047 (2) TWO UPLOADS AT ONCE IN ONE CHAT WINDOW: a row each (chat-input.js's own text over a stand-in document): one batch's
+//      refusal is never covered by the other's line, a batch's late tick never draws over its end words, a row ends by itself —
+//      RED (one row for every batch, the release's one box): the refusal written over
+//   ⑮ r8047 (3) a line's tick stops at its window's close (lineTicker over the window's abort signal) — RED (the signal not bound)
+//   ⑯ r8047 (4) a batch of only empty files: «sent, being written…» at once, never «0 B / 0 B» or «no progress» — RED (the release's
+//      rule): «no progress» at 6 s
+//   ⑰ r8047 (5) the explorer's line row stays (dimmed) until the listing is drawn again — RED (removed at the answer)
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,7 +109,8 @@ try {
     `⑤ four files of 1–4 MB, 3.5 MB sent: ${UP.filesSentOf(sizes, 3.5 * MB)} sent whole; the files done never fewer (3 then 1 → ${v5a.filesDone}), never past the batch (${v5b.filesDone} of ${v5b.files}); the whole batch's size ${v5b.total / MB} MB`);
 
   console.log('⑥ all sent, no answer');
-  const NO_WRITING = modelCopy([["  if (p.total && p.sent >= p.total) return { ...base, phase: 'writing', pct: 100 };\n", '']], 'its phase cut');
+  const WRITING_LINE = "  if (p.sent >= p.total) return { ...base, phase: 'writing', pct: 100 };   // every byte sent (a batch of only empty files: at once, r8047 (4))\n";
+  const NO_WRITING = modelCopy([[WRITING_LINE, '']], 'its phase cut');
   const w6 = run(UP, { total: 5 * MB, samples: steady(MB, 5000), now: 5200 }).v, r6 = run(NO_WRITING, { total: 5 * MB, samples: steady(MB, 5000), now: 5200 }).v;
   ok(w6.phase === 'writing' && w6.etaMs === null && w6.speed === null && r6.pct === 100 && r6.etaMs > 0,
     `⑥ every byte sent at 5 s, no answer at 5.2 s: «${w6.phase}», no time left — RED (its phase cut): ${r6.pct} % beside «about ${r6.etaMs / 1000} s left»`);
@@ -102,15 +118,20 @@ try {
   console.log('⑦ the bytes never go back');
   const p7 = UP.startProgress({ totalBytes: 10 * MB, totalFiles: 1, at: 0 });
   UP.record(p7, 100, 5 * MB); UP.record(p7, 200, 3 * MB); const s7a = p7.sent; UP.record(p7, 300, 9.96 * MB); const v7a = UP.view(p7, 300); UP.record(p7, 400, 50 * MB); const v7b = UP.view(p7, 400);
-  ok(s7a === 5 * MB && v7a.pct === 99 && v7a.phase !== 'writing' && v7b.sent === 10 * MB && v7b.pct === 100 && v7b.phase === 'writing',
-    `⑦ 5 MB then a lower 3 MB: ${s7a / MB} MB stands; 99.6 %: ${v7a.pct} % (never 100 before every byte); a count past the whole: ${v7b.sent / MB} MB, «${v7b.phase}»`);
+  const LOWER = modelCopy([['  const t = Number(at) || 0, s = Math.min(p.total, Math.max(p.sent, Number(sent) || 0));\n', '  const t = Number(at) || 0, s = Math.min(p.total, Number(sent) || 0);\n']], 'the lower count taken');
+  const p7r = LOWER.startProgress({ totalBytes: 10 * MB, totalFiles: 1, at: 0 }); LOWER.record(p7r, 100, 5 * MB); LOWER.record(p7r, 200, 3 * MB);
+  ok(s7a === 5 * MB && v7a.pct === 99 && v7a.phase !== 'writing' && v7b.sent === 10 * MB && v7b.pct === 100 && v7b.phase === 'writing' && p7r.sent === 3 * MB,
+    `⑦ 5 MB then a lower 3 MB: ${s7a / MB} MB stands; 99.6 %: ${v7a.pct} % (never 100 before every byte); a count past the whole: ${v7b.sent / MB} MB, «${v7b.phase}» — RED (a model that takes the lower count): ${p7r.sent / MB} MB`);
 
   // THE SENDER: its own text from src/lib/utils.js, run in a vm over a stand-in hub (the requests read, the answers in the real shapes)
   const U = src('src/lib/utils.js');
   const fnText = (text, head) => { const a = text.indexOf(head), z = text.indexOf('\n}\n', a); if (a < 0 || z < 0) throw new Error(`not found: ${head}`); return text.slice(a, z + 2).replace(/^export (async )?function/, (m, x) => `${x || ''}function`); };
   const nameLine = (U.match(/^const _uploadName = .*$/m) || [''])[0];
-  const SENDER = [nameLine, fnText(U, 'export function postWithProgress('), fnText(U, 'export async function uploadFilesBatched(')].join('\n');
-  const ZERO_REPLY = anchored(SENDER, "    x.onerror = () => reject(new TypeError('Failed to fetch'));\n", '    x.onerror = () => resolve({ ok: false, status: 0, json: async () => ({}) });\n', 'a cut answered as a status-0 reply');
+  const noAnswerLine = (U.match(/^export const UPLOAD_NO_ANSWER = .*$/m) || [''])[0].replace(/^export /, '');
+  const CUT_WORDS = (/^const UPLOAD_NO_ANSWER = '([^'\\]*)';/.exec(noAnswerLine) || [])[1];   // the tree's own sentence, as the file spells it
+  const SENDER = [nameLine, noAnswerLine, fnText(U, 'export function postWithProgress('), fnText(U, 'export async function uploadFilesBatched(')].join('\n');
+  const ZERO_REPLY = anchored(SENDER, "    x.onerror = () => reject(Object.assign(new TypeError(UPLOAD_NO_ANSWER), { code: 'upload_no_answer' }));\n", '    x.onerror = () => resolve({ ok: false, status: 0, json: async () => ({}) });\n', 'a cut answered as a status-0 reply');
+  const WIDE_OK = anchored(SENDER, 'x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300,', 'x.onload = () => resolve({ ok: x.status >= 200 && x.status < 400,', 'the ok range widened');
   const reqOf = (method, url, fd, sizeOf) => { const names = JSON.parse(fd.get('fileNames')); return { method, url, fields: [...fd.entries()].map(([k, v]) => [k, String(v)]), names, bytes: names.reduce((s, n) => s + sizeOf(n), 0) }; };
   // the stand-in XMLHttpRequest: the request's own upload progress (its loaded of the multipart's total), then its answer or its cut
   const xhrClass = (sc, log) => class {
@@ -162,41 +183,56 @@ try {
     'the page in the background mid-chunk': scene([['a.txt', 3 * MB], ['b.txt', 2 * MB]], (q) => ({ ...landed(q.names), bg: true })),
     'one file cut': scene([['one.bin', 4 * MB]], () => ({ cut: 0.5 })),
     'two chunks': scene(Array.from({ length: 41 }, (_, i) => [`f${String(i).padStart(2, '0')}.txt`, 1024]), (q) => landed(q.names)),
+    'a 302 answer': scene([['a.txt', MB], ['b.txt', MB]], () => ({ status: 302, body: '<html><body>Moved</body></html>', type: 'text/html' })),
   };
+  // a network failure's row, said apart: fetch's is the browser's own words, the reporting sender's the tree's coded sentence (r8047 (6))
+  const cutRow = (f) => (f && ((f.error === 'Failed to fetch' && !f.code) || (f.code === 'upload_no_answer' && f.error === CUT_WORDS)) ? { name: f.name, cut: true } : f);
+  const norm = (s) => { const r = JSON.parse(s); return J({ uploaded: r.uploaded, failed: (r.failed || []).map(cutRow), there: (r.there || []).map(cutRow) }); };
 
   console.log('⑧ the reporting sender answers as fetch in every outcome');
-  const same = [], redDiff = [];
+  const same = [], redDiff = [], wideDiff = [];
   for (const [name, sc] of Object.entries(SCENES)) {
-    const f = await send(SENDER, sc), x = await send(SENDER, sc, { post: true, onBytes: () => { } }), z = await send(ZERO_REPLY, sc, { post: true });
-    same.push(`${name}: ${f.r === x.r && f.reqs === x.reqs ? 'the same' : `DIFFERS — fetch ${f.r} / reqs ${f.reqs} · post ${x.r} / reqs ${x.reqs}`}`);
-    if (z.r !== f.r) redDiff.push(`${name}: ${z.r}`);
-    if (name === 'one file cut') ok(/Failed to fetch/.test(f.r), `⑧ one file cut: fetch's own words ${f.r}`);
+    const f = await send(SENDER, sc), x = await send(SENDER, sc, { post: true, onBytes: () => { } }), z = await send(ZERO_REPLY, sc, { post: true }), wd = await send(WIDE_OK, sc, { post: true });
+    same.push(`${name}: ${norm(f.r) === norm(x.r) && f.reqs === x.reqs ? 'the same' : `DIFFERS — fetch ${f.r} / reqs ${f.reqs} · post ${x.r} / reqs ${x.reqs}`}`);
+    if (norm(z.r) !== norm(f.r)) redDiff.push(`${name}: ${z.r}`);
+    if (norm(wd.r) !== norm(f.r)) wideDiff.push(`${name}: ${wd.r}`);
+    if (name === 'one file cut') {
+      const ff = JSON.parse(f.r).failed[0] || {}, xf = JSON.parse(x.r).failed[0] || {};
+      ok(ff.error === 'Failed to fetch' && xf.code === 'upload_no_answer' && xf.error === CUT_WORDS && !/fetch/i.test(xf.error),
+        `⑧ one file cut: fetch says the browser's own «${ff.error}»; the reporting sender the tree's coded sentence (${xf.code}) «${xf.error}», worded by fsErrorText (⑩)`);
+    }
   }
-  ok(same.every((l) => / the same$/.test(l)) && redDiff.length === 1 && /one file cut: .*HTTP 0/.test(redDiff[0]),
-    `⑧ ${same.length} outcomes, each through fetch and through the reporting sender — ${same.join(' · ')} — RED (a cut answered as a status-0 reply): ${redDiff.join(' · ') || 'no difference'}`);
+  ok(same.every((l) => / the same$/.test(l)) && redDiff.length === 1 && /one file cut: .*HTTP 0/.test(redDiff[0]) && wideDiff.length === 1 && /^a 302 answer: /.test(wideDiff[0]),
+    `⑧ ${same.length} outcomes, each through fetch and through the reporting sender — ${same.join(' · ')} — REDs: a cut answered as a status-0 reply: ${redDiff.join(' · ') || 'no difference'}; the «ok» range widened to < 400: ${wideDiff.join(' · ') || 'no difference'}`);
 
   console.log('⑨ the bytes');
-  const bytesRun = async (M, sc, post) => {
-    const total = sc.files.reduce((s, f) => s + f.size, 0), p = M.startProgress({ totalBytes: total, totalFiles: sc.files.length, at: 0 });
-    let clock = 0, first = null; const raw = [], seen = [];
-    await send(SENDER, sc, { post, onBytes: (s) => { clock += 100; M.record(p, clock, s); raw.push(s); seen.push(p.sent); }, probe: () => { if (first == null) first = M.view(p, clock).pct; } });
-    return { total, raw, seen, first, last: seen[seen.length - 1], back: seen.some((v, i) => i && v < seen[i - 1]), rawBack: raw.some((v, i) => i && v < raw[i - 1]) };
+  // the caller's own wiring (chat-input.js): a report marked AGAIN starts a re-send, every other one is a sample
+  const bytesRun = async (code, sc, post) => {
+    const total = sc.files.reduce((s, f) => s + f.size, 0), p = UP.startProgress({ totalBytes: total, totalFiles: sc.files.length, at: 0 });
+    let clock = 0, first = null, againAt = -1; const raw = [], seen = [], views = [];
+    await send(code, sc, { post, onBytes: (s, again) => { clock += 100; if (again) { UP.resend(p, clock, s); againAt = views.length; } else UP.record(p, clock, s); raw.push(s); seen.push(p.sent); views.push(UP.view(p, clock)); }, probe: () => { if (first == null) first = UP.view(p, clock).pct; } });
+    const backs = seen.filter((v, i) => i && v < seen[i - 1]).length;
+    // «sent, being written…» said while the sender's own count is still below the whole: the re-send hidden
+    const hidden = views.filter((v, i) => raw[i] < total && v.phase === 'writing').length;
+    return { total, raw, seen, views, first, againAt, backs, hidden, last: seen[seen.length - 1], rawBack: raw.some((v, i) => i && v < raw[i - 1]) };
   };
-  const LOWER = modelCopy([['  const t = Number(at) || 0, s = Math.min(p.total, Math.max(p.sent, Number(sent) || 0));\n', '  const t = Number(at) || 0, s = Math.min(p.total, Number(sent) || 0);\n']], 'the lower count taken');
-  const sc9 = SCENES["a proxy's 504 page (no JSON)"], b9 = await bytesRun(UP, sc9, true), b9f = await bytesRun(UP, sc9, false), b9r = await bytesRun(LOWER, sc9, true);
-  const two = await bytesRun(UP, SCENES['two chunks'], true);
-  ok(b9.first > 0 && b9.rawBack && !b9.back && b9.last === b9.total && b9f.first === 0 && b9r.back,
-    `⑨ two files (5 MB), the chunk's answer a 504 page, each file then sent again: the line at ${b9.first} % BEFORE the hub's answer; the sender's own count went back in the re-send (${b9.rawBack}), the line never (${!b9.back}), ending at the whole (${b9.last === b9.total}) — REDs: today's fetch: ${b9f.first} % until the answer; a model taking the lower count goes back (${b9r.back})`);
-  ok(two.last === two.total && !two.back && two.raw[two.raw.length - 1] === two.total,
-    `⑨ 41 files in two chunks: the last count the whole (${two.raw[two.raw.length - 1]} of ${two.total} bytes), never back`);
+  const NO_AGAIN = anchored(SENDER, "          if (onBytes && !resent) { resent = true; onBytes(answeredBytes, true); }", '', "the re-send's mark cut");
+  const sc9 = SCENES["a proxy's 504 page (no JSON)"], b9 = await bytesRun(SENDER, sc9, true), b9f = await bytesRun(SENDER, sc9, false), b9r = await bytesRun(NO_AGAIN, sc9, true);
+  const two = await bytesRun(SENDER, SCENES['two chunks'], true);
+  const at9 = b9.views[b9.againAt] || {};
+  ok(b9.first > 0 && b9.rawBack && b9.againAt > 0 && b9.backs === 1 && at9.again === true && at9.phase !== 'writing' && b9.hidden === 0 && b9.last === b9.total && b9f.first === 0 && b9r.hidden > 0,
+    `⑨ two files (5 MB), every byte sent, the answer a 504 page, each file then sent again: the line at ${b9.first} % BEFORE the hub's answer; at the re-send it goes back ONCE (${b9.backs}) to the bytes answered for, «${at9.phase}», marked again (${at9.again}); never «sent, being written…» while the re-sent bytes go out (${b9.hidden} views); ending at the whole (${b9.last === b9.total}) — REDs: today's fetch: ${b9f.first} % until the answer; the re-send's mark cut: «sent, being written…» in ${b9r.hidden} views of the re-send`);
+  ok(two.last === two.total && two.backs === 0 && two.againAt === -1 && two.raw[two.raw.length - 1] === two.total,
+    `⑨ 41 files in two chunks, nothing re-sent: the last count the whole (${two.raw[two.raw.length - 1]} of ${two.total} bytes), never back`);
 
   console.log('⑩ the words in en, zh and ja');
   const esbuild = require('esbuild');
   const STUB = { name: 'build-version', setup(bd) { bd.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); bd.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
   const PAGE = path.join(ROOT, 'page.mjs');
-  await esbuild.build({ stdin: { contents: "export { uploadLineWords } from './src/lib/upload-line.js';", resolveDir: REPO, loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: PAGE, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [STUB] });
-  const W = {};
-  for (const lang of ['en', 'zh', 'ja']) { globalThis.localStorage = { getItem: () => lang, setItem() { }, removeItem() { } }; W[lang] = (await import(pathToFileURL(PAGE).href + '?lang=' + lang)).uploadLineWords; }
+  const PAGE_EXPORTS = "export { uploadLineWords, lineTicker } from './src/lib/upload-line.js'; export { fsErrorText } from './src/lib/file-explorer-ops.js'; export { uploadOutcomeWords } from './src/lib/refusal-doors.js'; export { t } from './src/lib/i18n.js';";
+  await esbuild.build({ stdin: { contents: PAGE_EXPORTS, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: PAGE, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [STUB] });
+  const W = {}, PM = {};
+  for (const lang of ['en', 'zh', 'ja']) { globalThis.localStorage = { getItem: () => lang, setItem() { }, removeItem() { } }; PM[lang] = await import(pathToFileURL(PAGE).href + '?lang=' + lang); W[lang] = PM[lang].uploadLineWords; }
   const base = { sent: 12.4 * MB, total: 33 * MB, speed: null, etaMs: null, stallMs: 0, filesDone: 3, files: 8, filesWord: 'answered' };
   const V = {
     sending: { ...base, phase: 'sending', pct: 37, speed: 1.8 * MB, etaMs: 10000 },
@@ -205,6 +241,13 @@ try {
     working: { ...base, phase: 'working-out', pct: 0, sent: 0, total: 5 * MB, files: 1, filesDone: 0 },
     writing: { ...base, phase: 'writing', pct: 100, sent: 33 * MB, files: 1, filesDone: 0 },
     done: { ...base, phase: 'done', pct: 100 },
+    again: { ...base, phase: 'sending', pct: 37, speed: 1.8 * MB, etaMs: 10000, again: true },
+    empty: { ...base, phase: 'writing', pct: 100, sent: 0, total: 0, files: 3, filesDone: 0 },
+  };
+  const WANT2 = {
+    en: { again: 'sending again · 37% · 1.8 MB/s · about 10 sec left', empty: '0 of 3 files · sent, being written…', cut: CUT_WORDS },
+    zh: { again: '重新发送中 · 37% · 1.8 MB/秒 · 约剩 10 秒', empty: '0/3 个文件 · 已发送，正在写入…', cut: '连接在 hub 应答前中断了——文件可能没有送到；请再上传一次' },
+    ja: { again: '再送信中 · 37% · 1.8 MB/秒 · 残り約 10 秒', empty: '3 件中 0 件 · 送信済み、書き込み中…', cut: 'ハブが応答する前に接続が切れました — ファイルは届いていない可能性があります。もう一度アップロードしてください' },
   };
   const WANT = {
     en: { sending: ['3 of 8 files · 37% · 12.4 MB / 33.0 MB · 1.8 MB/s · about 10 sec left', '37% · 1.8 MB/s · about 10 sec left', '3 of 8 files · 12.4 MB / 33.0 MB'], sent: '3 of 8 files sent · 12.4 MB / 33.0 MB', stalled: '37% · no progress for 12 sec', working: '0% · working it out…', writing: ['33.0 MB / 33.0 MB · sent, being written…', 'sent, being written…'] },
@@ -217,6 +260,10 @@ try {
     const got = { sending: [w('sending').one, w('sending').l1, w('sending').l2], sent: w('sent').l2, stalled: w('stalled').l1, working: w('working').l1, writing: [w('writing').one, w('writing').l1], done: J(w('done')) };
     ok(J(got.sending) === J(want.sending) && got.sent === want.sent && got.stalled === want.stalled && got.working === want.working && J(got.writing) === J(want.writing) && got.done === J({ one: '', l1: '', l2: '' }),
       `⑩ ${lang}: one line «${got.sending[0]}» · two lines «${got.sending[1]}» / «${got.sending[2]}» · «${got.sent}» · «${got.stalled}» · «${got.working}» · «${got.writing[1]}» · ended: nothing`);
+    // r8047: a re-send said as one; a batch of only empty files; a network failure in the tree's own sentence, never a browser's
+    const w2 = WANT2[lang], cutSaid = PM[lang].uploadOutcomeWords([], [{ name: 'one.bin', error: CUT_WORDS, code: 'upload_no_answer' }], { t: PM[lang].t, fsErrorText: PM[lang].fsErrorText });
+    ok(w('again').l1 === w2.again && w('empty').one === w2.empty && !/0 B/.test(w('empty').one) && String(cutSaid).includes(w2.cut) && !/fetch|NetworkError|Load failed/.test(String(cutSaid)),
+      `⑩ ${lang} (r8047): «${w('again').l1}» · «${w('empty').one}» · a cut said «${cutSaid}»`);
   }
 
   console.log('⑪ the page\'s own cookie and headers');
@@ -226,15 +273,131 @@ try {
 
   console.log('⑫ the heavy suite\'s premises');
   const PREMISES = {
-    'src/lib/chat-input.js': ['this._uploadToastEl', "'chat-upload-one'", "'chat-upload-two'", "'chat-upload-progress'", 'this._textarea', 'async uploadFiles('],
-    'src/lib/file-explorer-uploads.js': ["'file-item file-uploading file-upload-batch'", "'file-upload-batch-one'", "'file-upload-batch-two'", "'upload-active-line'", '_triggerUpload(anchor) {', 'async _uploadFiles(fileList', 'this._activeUploads'],
+    'src/lib/chat-input.js': ['this._uploadToastEl', "'chat-upload-one'", "'chat-upload-two'", "'chat-upload-progress'", "'chat-upload-row chat-upload-row-line'", "' chat-upload-row-error'", 'this._textarea', 'async uploadFiles(',
+      'const stopTick = lineTicker(drawLine, this._getWindowSignal ? this._getWindowSignal() : null);'],
+    'src/lib/chat-view.js': ['getWindowSignal: () => this.winInfo?._listenerCtl?.signal || null,'],
+    'src/lib/file-explorer-uploads.js': ["'file-item file-uploading file-upload-batch'", "'file-upload-batch-one'", "'file-upload-batch-two'", "'upload-active-line'", '_triggerUpload(anchor) {', 'async _uploadFiles(fileList', 'this._activeUploads',
+      'upload.stopTick = lineTicker(() => this._paintUploadLine(upload), this.winInfo && this.winInfo._listenerCtl ? this.winInfo._listenerCtl.signal : null);', "if (upload.prog && upload.status === 'uploading' && !upload.lineEnded) {"],
     'src/lib/file-explorer.js': ['this._uploadBtn = btnUpload;'],
-    'public/chat.css': ['.chat-upload-toast.chat-upload-progress { container-type: inline-size; }', '@container (max-width: 520px)'],
+    'public/chat.css': ['.chat-upload-toast { container-type: inline-size; }', '@container (max-width: 520px)'],
     'public/viewers.css': ['container-type: inline-size;', '@container (min-width: 460px)'],
     'scripts/test-upload-progress-chrome.mjs': ["kind === 'chat' ? (r.cw <= 520 ? 'two' : 'one') : (r.cw >= 460 ? 'one' : 'two')"],
   };
   const missing = Object.entries(PREMISES).flatMap(([f, xs]) => { const s = src(f); return xs.filter((x) => !s.includes(x)).map((x) => `${f}: ${x}`); });
-  ok(missing.length === 0, `⑫ the ${Object.values(PREMISES).flat().length} names the heavy suite reads stand in the page's code and styles${missing.length ? ` — MISSING: ${missing.join(' · ')}` : ''}`);
+  ok(missing.length === 0, `⑫ the ${Object.values(PREMISES).flat().length} names the heavy suite reads, and both callers' ticks on their window's signal, stand in the page's code and styles${missing.length ? ` — MISSING: ${missing.join(' · ')}` : ''}`);
+
+  console.log('⑬ the explorer\'s salvage wiring (r8047 (1))');
+  // its own text (xhr.onerror in src/lib/file-explorer-uploads.js), run over the REAL sender (uploadFilesBatched + postWithProgress over
+  // the stand-in XMLHttpRequest), the REAL model and the REAL retry arithmetic; `this` a stand-in explorer that reads the line it paints
+  const EXU_SRC = src('src/lib/file-explorer-uploads.js');
+  const h0 = EXU_SRC.indexOf('    xhr.onerror = async () => {'), h1 = EXU_SRC.indexOf('\n    };\n\n    xhr.onabort', h0);
+  if (h0 < 0 || h1 < 0) throw new Error('the salvage handler is not where it was');
+  const SALVAGE = EXU_SRC.slice(h0, h1 + 7);
+  const PLAN = require(path.join(REPO, 'src/upload-plan.js'));
+  const salvageRun = async (text) => {
+    const files = filesOf([['a.txt', 2 * MB], ['b.txt', MB], ['c.txt', 3 * MB]]), names = files.map((f) => f.name), total = 6 * MB;
+    const sc = scene([['a.txt', 2 * MB], ['b.txt', MB], ['c.txt', 3 * MB]], (q) => landed(q.names));
+    let clock = 0; const log = { reqs: [], headers: 0 }, paints = [], ends = [];
+    const upload = { prog: UP.startProgress({ totalBytes: total, totalFiles: 3, at: 0, filesWord: 'sent' }), sizes: files.map((f) => f.size), domRefs: new Map(), status: 'uploading' };
+    UP.record(upload.prog, 1000, total); UP.filesDone(upload.prog, 3);   // the first multipart sent every byte, every file — then the hub refused at b.txt
+    upload.retry = PLAN.retryAfter(3, { success: false, error: '«b.txt» stands', code: 'upload_target_stands', params: { name: 'b.txt' }, landed: [{ name: 'a.txt', path: '/d/a.txt', size: 2 * MB }], landedOf: 3 }, names);
+    const EX = { _paintUploadLine: (u) => paints.push({ ...UP.view(u.prog, clock), filesWord: u.prog.filesWord }), _endUploadLine: () => ends.push(paints.length), _saveUploadHistory() { }, _updateUploadRing() { }, refresh() { }, _renderItems() { }, _activeUploads: new Map(), currentPath: '/d' };
+    const ctx = vm.createContext({ XMLHttpRequest: xhrClass(sc, log), FormData, performance: { now: () => (clock += 50) }, metric: () => { }, console, upload, files, names, isFolder: false, destDir: '/d', host: '', overwrite: false, uploadId: 'u1',
+      retryAfter: PLAN.retryAfter, listNames: PLAN.listNames, recordUploadBytes: UP.record, resendUploadBytes: UP.resend, uploadFilesDone: UP.filesDone, t: (k, q) => k.replace(/\{(\w+)\}/g, (_, x) => (q && q[x] != null ? q[x] : `{${x}}`)), showToast: () => { }, fsErrorText: (d) => d.error, setTimeout: () => 0 });
+    vm.runInContext(SENDER, ctx);
+    const handler = vm.runInContext(`(function () { const xhr = {}; ${text}\n return xhr.onerror; })`, ctx).call(EX);
+    await handler();
+    const first = paints[0] || {}, last = paints[paints.length - 1] || {};
+    const rises = paints.some((v) => v.sent > 3 * MB && v.sent < total);
+    return { first, last, rises, ends, paints: paints.length, files: upload.prog.filesDone, word: upload.prog.filesWord, reqs: log.reqs.map((q) => q.names.join()) };
+  };
+  const s13 = await salvageRun(SALVAGE);
+  const S_REDS = {
+    'the re-send cut': ['      resendUploadBytes(upload.prog, performance.now(), before, plan.from); this._paintUploadLine(upload);', ''],
+    'the bytes not handed': [' onBytes: (sent) => { recordUploadBytes(upload.prog, performance.now(), before + sent); this._paintUploadLine(upload); },', ''],
+    'the files not counted': [' uploadFilesDone(upload.prog, plan.from + d); this._paintUploadLine(upload);', ''],
+    'the end not said': ["      this._endUploadLine(upload);\n      // B-1db4 (its reads' S)", "      // B-1db4 (its reads' S)"],
+    "the files' word left «sent»": ["      upload.prog.filesWord = 'answered';\n", ''],
+    'the base miscounted': ['const before = upload.sizes.slice(0, plan.from)', 'const before = upload.sizes.slice(0, 0)'],
+  };
+  const okSalvage = (r) => r.first.phase !== 'writing' && r.first.again === true && r.first.sent === 3 * MB && r.first.filesDone === 2 && r.rises && r.files === 3 && r.word === 'answered' && r.ends.length === 1 && r.ends[0] === r.paints && J(r.reqs) === J(['c.txt']);
+  const sReds = []; for (const [label, [a, b]] of Object.entries(S_REDS)) { const r = await salvageRun(anchored(SALVAGE, a, b, label)); sReds.push(`${label}: ${okSalvage(r) ? 'STILL GREEN' : 'red'}`); }
+  ok(okSalvage(s13) && sReds.every((x) => / red$/.test(x)),
+    `⑬ a first multipart that sent all 6 MB, then refused at b.txt (a.txt landed): the salvage sends c.txt alone (${J(s13.reqs)}); its first paint «${s13.first.phase}», marked again (${s13.first.again}), back to ${s13.first.sent / MB} MB and ${s13.first.filesDone} files answered for; the re-sent bytes counted (${s13.rises}); ${s13.files} files «${s13.word}» at the end; the line ended once, after its last paint (${J(s13.ends)} of ${s13.paints}) — REDs, one a line: ${sReds.join(' · ')}`);
+
+  console.log('⑭ two uploads at once in one chat window (r8047 (2))');
+  // chat-input.js's own row methods, over a stand-in document; the timers are the leg's (a row's 3 s, run by hand)
+  const CI_SRC = src('src/lib/chat-input.js');
+  const c0 = CI_SRC.indexOf('  _uploadToastBox() {'), c1 = CI_SRC.indexOf('  _uploadToast(msg, isError) {', c0), c2 = CI_SRC.indexOf('\n  }\n', c1);
+  if (c0 < 0 || c1 < 0 || c2 < 0) throw new Error('the chat line\'s row methods are not where they were');
+  const ROWS = CI_SRC.slice(c0, c2 + 4);
+  class FakeNode {
+    constructor(tag) { this.tagName = tag; this.children = []; this.parentNode = null; this._cls = new Set(); this._text = ''; const self = this;
+      this.classList = { add: (...c) => c.forEach((x) => self._cls.add(x)), remove: (...c) => c.forEach((x) => self._cls.delete(x)), contains: (c) => self._cls.has(c), toggle: (c, f) => { const on = f === undefined ? !self._cls.has(c) : !!f; if (on) self._cls.add(c); else self._cls.delete(c); return on; } }; }
+    get className() { return [...this._cls].join(' '); }
+    set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join('') : this._text; }
+    set textContent(v) { for (const c of this.children) c.parentNode = null; this.children = []; this._text = String(v); }
+    get firstChild() { return this.children[0] || null; }
+    appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.children.push(c); this._text = ''; return c; }
+    append(...cs) { for (const c of cs) this.appendChild(c); }
+    replaceChildren(...cs) { for (const c of this.children) c.parentNode = null; this.children = []; this._text = ''; for (const c of cs) this.appendChild(c); }
+    remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; } }
+  }
+  const rowsRun = (text) => {
+    const timers = [];
+    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: (fn) => { timers.push(fn); return timers.length; }, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }) });   // a row's text = its one form (the two-line form left empty)
+    const CI = vm.runInContext(`(class { ${text} })`, ctx);
+    const ci = Object.create(CI.prototype); ci._element = new FakeNode('div');
+    const box = () => ci._uploadToastEl, rows = () => box().children.map((r) => ({ text: r.textContent, err: r.classList.contains('chat-upload-row-error'), line: r.classList.contains('chat-upload-row-line') }));
+    const A = {}, B = {}, out = {};
+    ci._uploadLine({ one: 'A 10%' }, A); ci._uploadLine({ one: 'B 5%' }, B); out.two = rows();
+    ci._uploadEnd(A, 'A: not uploaded — no space', true);
+    ci._uploadLine({ one: 'A 99%' }, A);   // a late tick of the batch that ended
+    ci._uploadLine({ one: 'B 50%' }, B); out.after = rows(); out.boxErr = box().classList.contains('chat-upload-toast-error'); out.shown = !box().classList.contains('hidden');
+    for (const fn of timers.splice(0)) fn(); out.gone = rows();
+    ci._uploadEnd(B, null); out.hidden = box().classList.contains('hidden');
+    ci._uploadToast('no working folder', true); out.msg = rows(); for (const fn of timers.splice(0)) fn(); out.msgGone = box().classList.contains('hidden');
+    return out;
+  };
+  const r14 = rowsRun(ROWS), r14r = rowsRun(anchored(ROWS, '    if (batch.row && batch.row.parentNode === el) return batch.row;\n', '    if (el.firstChild) return el.firstChild;\n', 'one row for every batch'));
+  const refusalStands = (o) => o.after.some((r) => r.err && r.text === 'A: not uploaded — no space') && o.after.some((r) => r.line && r.text === 'B 50%');
+  ok(J(r14.two.map((r) => r.text)) === J(['A 10%', 'B 5%']) && refusalStands(r14) && r14.after.length === 2 && r14.boxErr && r14.shown && J(r14.gone.map((r) => r.text)) === J(['B 50%']) && r14.hidden && r14.msg.length === 1 && r14.msg[0].err && r14.msgGone && !refusalStands(r14r),
+    `⑭ A and B at once: a row each (${J(r14.two.map((r) => r.text))}); A refused: its words stay in its own row while B's line moves on and A's late tick draws nothing (${J(r14.after.map((r) => r.text))}); 3 s later A's row goes, B's stands (${J(r14.gone.map((r) => r.text))}); B's end empties the box (hidden ${r14.hidden}); a message of its own is a row of its own — RED (one row for every batch, the release's one box): ${J(r14r.after.map((r) => r.text))}`);
+
+  console.log('⑮ a line\'s tick stops at its window\'s close (r8047 (3))');
+  const tickRun = async (lt) => {
+    const live = new Set(); let clears = 0;
+    const si = (fn, ms) => { const h = { fn, ms }; live.add(h); return h; }, ci2 = (h) => { clears++; live.delete(h); };
+    const ac = new AbortController(); const stop = lt(() => { }, ac.signal, { setInterval: si, clearInterval: ci2 });
+    const every = [...live][0] && [...live][0].ms;
+    ac.abort(); const afterClose = live.size; stop(); const clearsAfter = clears;
+    const ac2 = new AbortController(); ac2.abort(); lt(() => { }, ac2.signal, { setInterval: si, clearInterval: ci2 }); const preAborted = live.size;
+    const s3 = lt(() => { }, null, { setInterval: si, clearInterval: ci2 }); const noSignal = live.size; s3();
+    return { every, afterClose, clearsAfter, preAborted, noSignal, end: live.size };
+  };
+  const UL = src('src/lib/upload-line.js');
+  const TICK_FREE = anchored(UL, "  if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true }); }\n", '', 'the signal not bound');
+  const PAGE_R = path.join(ROOT, 'page-tick-free.mjs');
+  await esbuild.build({ stdin: { contents: TICK_FREE, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'upload-line.copy.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: PAGE_R, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [STUB] });
+  const t15 = await tickRun(PM.en.lineTicker), t15r = await tickRun((await import(pathToFileURL(PAGE_R).href)).lineTicker);
+  ok(t15.every === 1000 && t15.afterClose === 0 && t15.clearsAfter === 1 && t15.preAborted === 0 && t15.noSignal === 1 && t15.end === 0 && t15r.afterClose === 1,
+    `⑮ a one-second tick (${t15.every} ms): the window's close stops it (${t15.afterClose} left), the upload's own stop after that clears nothing twice (${t15.clearsAfter}), a window already closed never starts one — RED (the signal not bound): ${t15r.afterClose} tick still running after the close`);
+
+  console.log('⑯ a batch of only empty files (r8047 (4))');
+  const RELEASE_WRITING = modelCopy([[WRITING_LINE, "  if (p.total && p.sent >= p.total) return { ...base, phase: 'writing', pct: 100 };\n"]], "the release's rule");   // stale-pins: kept — the earlier form is this RED copy's replacement, never an anchor
+  const e16 = run(UP, { total: 0, files: 3, now: 0 }).v, e16b = run(UP, { total: 0, files: 3, now: 6000 }).v, e16r = run(RELEASE_WRITING, { total: 0, files: 3, now: 6000 }).v;
+  ok(e16.phase === 'writing' && e16b.phase === 'writing' && e16r.phase === 'stalled',
+    `⑯ three empty files: «${e16.phase}» at once and still at 6 s («${e16b.phase}»; its words in ⑩, no «0 B / 0 B») — RED (the release's rule): «${e16r.phase}» at 6 s`);
+
+  console.log('⑰ the explorer\'s line row leaves with the redraw (r8047 (5))');
+  const e0 = EXU_SRC.indexOf('  _endUploadLine(upload) {'), e1 = EXU_SRC.indexOf('\n  },', e0);
+  if (e0 < 0 || e1 < 0) throw new Error('_endUploadLine is not where it was');
+  const ENDLINE = EXU_SRC.slice(e0, e1 + 4);
+  const endRun = (text) => { let stops = 0; const list = new FakeNode('div'), row = list.appendChild(new FakeNode('div')); const up = { stopTick: () => { stops++; }, batchRef: { row } }; vm.runInContext(`({ ${text} })`, vm.createContext({}))._endUploadLine(up); return { stops, stays: row.parentNode === list, dim: row.classList.contains('file-upload-done'), ended: up.lineEnded === true }; };
+  const e17 = endRun(ENDLINE), e17r = endRun(anchored(ENDLINE, "    if (upload.batchRef) upload.batchRef.row.classList.add('file-upload-done');", '    if (upload.batchRef) { upload.batchRef.row.remove(); upload.batchRef = null; }', 'removed at the answer'));   // stale-pins: kept — the earlier form is this RED copy's replacement, never an anchor
+  ok(e17.stops === 1 && e17.stays && e17.dim && e17.ended && !e17r.stays,
+    `⑰ at the hub's answer: the tick stops (${e17.stops}), the row stays in the listing, dimmed (${e17.stays}, ${e17.dim}), marked ended so the next drawing of the listing leaves it out (⑫) — RED (removed at the answer): the row gone at once (${!e17r.stays})`);
 } finally {
   delete globalThis.localStorage;
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }

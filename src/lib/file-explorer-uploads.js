@@ -1,6 +1,6 @@
 import { escHtml, createPopover, formatSize, uploadFilesBatched, postWithProgress, getStateSync, showToast } from './utils.js';
-import { startProgress, record as recordUploadBytes, filesDone as uploadFilesDone, filesSentOf, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
-import { uploadLineWords } from './upload-line.js';
+import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, filesSentOf, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
+import { uploadLineWords, lineTicker } from './upload-line.js';
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: asked before anything is sent
 import { listNames, retryAfter } from '../upload-plan.js';
 import { fsErrorText, rowEndLook } from './file-explorer-ops.js';   // B-1db4: a refusal by code in the reader's language · r7975: a transfer row's end look
@@ -186,7 +186,7 @@ export function installExplorerUploads(FileExplorer) {
     // time left (src/upload-progress.js); the one multipart knows only what it SENT, so its files are counted «sent», never done
     upload.sizes = files.map((f) => f.size || 0);
     upload.prog = startProgress({ totalBytes: upload.sizes.reduce((s, z) => s + z, 0), totalFiles: files.length, at: performance.now(), filesWord: 'sent' });
-    upload.lineTick = setInterval(() => this._paintUploadLine(upload), 1000);
+    upload.stopTick = lineTicker(() => this._paintUploadLine(upload), this.winInfo && this.winInfo._listenerCtl ? this.winInfo._listenerCtl.signal : null);   // r8047 (3): bound to the window's own abort signal
     this._activeUploads.set(uploadId, upload);
 
     // Render upload rows in current view (if we're viewing destDir)
@@ -251,9 +251,10 @@ export function installExplorerUploads(FileExplorer) {
       for (const ref of upload.domRefs.values()) ref.pctLabel.textContent = t('Retrying…');
       const plan = upload.retry || retryAfter(files.length, null, names);   // a network error: no answer of the hub's
       const landed = plan.landed, refused = plan.refused ? [plan.refused] : [];   // B-1db4: never sent twice
-      // B-bf17: the salvage reports its bytes too — the files before plan.from are answered for; the line never goes back
+      // B-bf17: the salvage reports its bytes too — the files before plan.from are answered for; its re-send is shown as one (r8047 (1))
       const before = upload.sizes.slice(0, plan.from).reduce((s, z) => s + z, 0);
       upload.prog.filesWord = 'answered';
+      resendUploadBytes(upload.prog, performance.now(), before, plan.from); this._paintUploadLine(upload);   // r8047 (1): a re-send, shown as one — from the files answered for
       const salvaged = await uploadFilesBatched(files.slice(plan.from), {
         // host MUST survive the retry — dropping it sent the salvaged files to
         // the LOCAL server at the remote path (silent wrong-machine landing)
@@ -352,11 +353,12 @@ export function installExplorerUploads(FileExplorer) {
     }
   },
 
-  /** B-bf17: the line ends at the hub's answer (or a Cancel): its tick stops, its row leaves (the files' rows say the end) */
+  /** B-bf17: the line ends at the hub's answer (or a Cancel): its tick stops and its row dims, as the files' rows do; the row leaves
+   *  when the listing is drawn again (r8047 (5): the list never moves under a finger before that) */
   _endUploadLine(upload) {
-    clearInterval(upload.lineTick);
+    if (upload.stopTick) upload.stopTick();
     upload.lineEnded = true;
-    if (upload.batchRef) { upload.batchRef.row.remove(); upload.batchRef = null; }
+    if (upload.batchRef) upload.batchRef.row.classList.add('file-upload-done');
   },
 
   /** B-bf17: the upload's line painted where it stands — the listing's line row, the Upload popover's entry (both lines) — from the

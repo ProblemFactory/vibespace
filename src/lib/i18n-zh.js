@@ -1512,6 +1512,8 @@ export default {
   "working it out…": "正在估算…",
   "no progress for {span}": "已 {span} 没有进展",
   "sent, being written…": "已发送，正在写入…",
+  "sending again": "重新发送中",   // B-bf17 (r8047 (1) / (6)): a re-send said; a network failure in the tree's own words
+  "the connection ended before the hub answered — the file may not have arrived; upload it again": "连接在 hub 应答前中断了——文件可能没有送到；请再上传一次",
   "Urgency": "紧急度",
   "Urgency + status": "紧急度 + 状态",
   "Usage meters": "用量仪表",

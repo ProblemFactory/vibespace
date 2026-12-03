@@ -21,15 +21,18 @@
   padding: 6px 12px; border-radius: var(--radius); font-size: 12px; text-align: center;
   background: var(--bg-dialog); color: var(--text); border: 1px solid var(--border); box-shadow: 0 2px 10px rgba(0,0,0,0.25);
 }
-.chat-upload-toast-error { border-color: var(--red); color: var(--red); }
+.chat-upload-toast-error { border-color: var(--red); }   /* B-bf17 (r8047 (2)): the words' red is their own row's (.chat-upload-row-error) */
 .chat-upload-toast.hidden { display: none; }
 /* B-bf17 (主开发 r8019 (b)): an upload's progress line — ONE line where the line's own width holds it, else two (percent · speed ·
    time left over files · sizes: a phone, a narrow chat window); never cut with dots. The line's width is its window's (left/right), so
    it is the size container its two forms ask */
-.chat-upload-toast.chat-upload-progress { container-type: inline-size; }
+.chat-upload-toast { container-type: inline-size; }
 .chat-upload-toast .chat-upload-two { display: none; }
 .chat-upload-toast .chat-upload-two > span { display: block; }
-@container (max-width: 520px) { .chat-upload-progress .chat-upload-one { display: none; } .chat-upload-progress .chat-upload-two { display: block; } }
+@container (max-width: 520px) { .chat-upload-row-line .chat-upload-one { display: none; } .chat-upload-row-line .chat-upload-two { display: block; } }
+/* r8047 (2): a row each — two uploads at once never write over each other; a refusal's colour is its own row's */
+.chat-upload-row + .chat-upload-row { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--border); }
+.chat-upload-row-error { color: var(--red); }
 /* Goal indicator in status bar */
 .chat-status-goal { color: var(--accent); font-weight: 600; }
 .chat-status-goal-empty { opacity: 0.45; filter: grayscale(0.6); }

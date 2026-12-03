@@ -4,7 +4,8 @@
 //   two lines where it does not (the phone; the explorer's narrow row) — «37% · 1.8 MB/s · about 12 s left» over
 //   «3 of 8 files · 12.4 MB / 33.0 MB».
 // Sizes by the tree's formatSize (MB with one decimal), a speed a second, a time left in page-time's span words; before there is data
-// «working it out…», a stall «no progress for 12 sec», all sent and no answer «sent, being written…».
+// «working it out…», a stall «no progress for 12 sec», all sent and no answer «sent, being written…»; a re-send (r8047 (1)) «sending
+// again» in front of line 1; a batch of only empty files no sizes (r8047 (4)).
 import { t } from './i18n.js';
 import { span } from './page-time.js';
 import { formatSize } from './utils.js';
@@ -14,12 +15,23 @@ export function uploadLineWords(v) {
   if (!v || v.phase === 'done' || v.phase === 'failed') return { one: '', l1: '', l2: '' };
   const files = v.files > 1 ? (v.filesWord === 'sent' ? t('{d} of {n} files sent', { d: v.filesDone, n: v.files }) : t('{d} of {n} files', { d: v.filesDone, n: v.files })) : '';
   const pct = v.phase === 'writing' ? '' : `${v.pct}%`;
-  const sizes = `${formatSize(v.sent)} / ${formatSize(v.total)}`;
+  const again = v.again && v.phase !== 'writing' ? t('sending again') : '';
+  const sizes = v.total ? `${formatSize(v.sent)} / ${formatSize(v.total)}` : '';
   const speed = v.phase !== 'stalled' && v.phase !== 'writing' && v.speed ? t('{size}/s', { size: formatSize(Math.round(v.speed)) }) : '';
   const tail = v.phase === 'sending' ? t('about {span} left', { span: span(v.etaMs) })
     : v.phase === 'working-out' ? t('working it out…')
       : v.phase === 'stalled' ? t('no progress for {span}', { span: span(v.stallMs) })
         : v.phase === 'writing' ? t('sent, being written…') : '';
   const join = (xs) => xs.filter(Boolean).join(' · ');
-  return { one: join([files, pct, sizes, speed, tail]), l1: join([pct, speed, tail]), l2: join([files, sizes]) };
+  return { one: join([again, files, pct, sizes, speed, tail]), l1: join([again, pct, speed, tail]), l2: join([files, sizes]) };
+}
+
+/** A line's one-second tick, BOUND TO ITS WINDOW's abort signal (主开发 r8047 (3), the tree's listener rule): it stops at the stop it
+ *  returns (the upload's end) or at the window's close, whichever is first. The timer functions are handed in for the suite. */
+export function lineTicker(fn, signal, { every = 1000, setInterval: si = setInterval, clearInterval: ci = clearInterval } = {}) {
+  let stopped = false;
+  const h = si(fn, every);
+  const stop = () => { if (stopped) return; stopped = true; ci(h); try { signal && signal.removeEventListener && signal.removeEventListener('abort', stop); } catch { } };
+  if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true }); }
+  return stop;
 }

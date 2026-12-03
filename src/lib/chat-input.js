@@ -1,6 +1,6 @@
 import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
-import { startProgress, record as recordUploadBytes, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
-import { uploadLineWords } from './upload-line.js';
+import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
+import { uploadLineWords, lineTicker } from './upload-line.js';
 import { UI_ICONS, FILE_ICONS } from './icons.js';
 import { composerSendModes, slashCompletionList } from './agent-meta.js';
 import { t } from './i18n.js';
@@ -72,8 +72,9 @@ export class ChatInput {
    * @param {function} opts.getStateSync - returns StateSync instance
    * @param {function} opts.onInterrupt - called when user clicks Stop
    */
-  constructor(ws, sessionId, { onSend, onInterrupt, getCwd, getHost, getVoiceFacts, openPlugins, getUploadDir, isTouch, getBackend, getTouchEnterSends, getEnterSends, onQueueOp, onSteerChord, onHoldChord, onSteerSend, onPageKey, onLogin }) {
+  constructor(ws, sessionId, { onSend, onInterrupt, getCwd, getHost, getVoiceFacts, openPlugins, getUploadDir, isTouch, getBackend, getTouchEnterSends, getEnterSends, onQueueOp, onSteerChord, onHoldChord, onSteerSend, onPageKey, onLogin, getWindowSignal = null }) {
     this._ws = ws;
+    this._getWindowSignal = getWindowSignal; // B-bf17 (r8047 (3)): the window's own abort signal, read at each upload — an upload line's tick stops at the window's close
     this._onLogin = onLogin || null; // lane signin-card-real-screen: a typed «/login» opens the sign-in card (the CLI answers «isn't available»)
     this._onPageKey = onPageKey || null; // lane door-healthy-chat: PageUp / PageDown page the conversation
     this._sessionId = sessionId;
@@ -631,9 +632,10 @@ export class ChatInput {
     // seconds, the time left) until the hub's answer
     const clock = () => performance.now();
     const prog = startProgress({ totalBytes: files.reduce((s, f) => s + (f.size || 0), 0), totalFiles: files.length, at: clock() });
-    const drawLine = () => this._uploadLine(uploadView(prog, clock()));
+    const batch = {};   // r8047 (2): THIS upload's own row of the line — two uploads at once never write over each other
+    const drawLine = () => this._uploadLine(uploadView(prog, clock()), batch);
     drawLine();
-    const lineTick = setInterval(drawLine, 1000);
+    const stopTick = lineTicker(drawLine, this._getWindowSignal ? this._getWindowSignal() : null);   // r8047 (3): bound to the window's own abort signal
     try {
       // Chunked + per-file fallback: a folder with one unreadable file (the
       // usual net::ERR_ACCESS_DENIED cause) no longer fails the whole upload.
@@ -644,10 +646,10 @@ export class ChatInput {
         uploadDirSet, // lane chat-attachments-persist: a chosen folder is never moved
         overwrite: asked.overwrite, // B-1db4: the person's word
         post: postWithProgress, // B-bf17: a sender that reports the bytes it sent — every outcome read as fetch's
-        onBytes: (sent) => { recordUploadBytes(prog, clock(), sent); drawLine(); },
+        onBytes: (sent, again) => { (again ? resendUploadBytes : recordUploadBytes)(prog, clock(), sent); drawLine(); },   // r8047 (1): a re-send shown as one
         onProgress: (d) => { uploadFilesDone(prog, d); drawLine(); },
       });
-      clearInterval(lineTick);
+      stopTick();
       const { uploaded, failed } = res;
       // B-1db4 (its second read's S): a name standing after an UNKNOWN outcome is `there` (this upload's own earlier placing, most
       // likely: the check found it free) — its path goes in the box like a landed one, and it is said as that, never «not uploaded»
@@ -660,10 +662,10 @@ export class ChatInput {
       // B-3767: nothing landed — the server's own reason, by name; B-3b03 follow-up (a MUST of its round's point 5): a failure the hub
       // REFUSED by name is said in its words (the reader's language), never «couldn't be read» (src/lib/refusal-doors.js)
       const words = uploadOutcomeWords(uploaded, failed, { t, fsErrorText });
-      this._uploadToast(words, !!words);
+      this._uploadEnd(batch, words, !!words);
     } catch (e) {
-      clearInterval(lineTick);
-      this._uploadToast(t('Upload failed: {msg}', { msg: e.message }), true);
+      stopTick();
+      this._uploadEnd(batch, t('Upload failed: {msg}', { msg: e.message }), true);
     }
   }
 
@@ -747,32 +749,58 @@ export class ChatInput {
       this._uploadToastEl.className = 'chat-upload-toast hidden';
       this._element.appendChild(this._uploadToastEl);
     }
-    if (this._uploadToastTimer) { clearTimeout(this._uploadToastTimer); this._uploadToastTimer = null; }
     return this._uploadToastEl;
   }
 
-  /** B-bf17: the upload's progress line — ONE line where it fits, two on a phone (chat.css), never cut; above the box, never over it */
-  _uploadLine(v) {
-    const el = this._uploadToastBox(), w = uploadLineWords(v);
-    if (!w.one) return;
+  /** B-bf17 (主开发 r8047 (2)): THE BOX ABOVE THE INPUT HOLDS A ROW EACH — an upload's line, then its end words in that same row; a
+   *  message of its own. Two uploads at once never write over each other, and a refusal a person must read is never covered: each
+   *  row ends by itself (3 s after its words), the box shows while a row stands. */
+  _uploadRowOf(batch) {
+    const el = this._uploadToastBox();
+    if (batch.row && batch.row.parentNode === el) return batch.row;
+    const row = document.createElement('div'); row.className = 'chat-upload-row';
+    el.appendChild(row);
+    batch.row = row;
+    return row;
+  }
+  _uploadSettle() {
+    const el = this._uploadToastEl; if (!el) return;
+    const rows = [...el.children];
+    el.classList.toggle('hidden', !rows.length);
+    el.classList.toggle('chat-upload-progress', rows.some((r) => r.classList.contains('chat-upload-row-line')));
+    el.classList.toggle('chat-upload-toast-error', rows.some((r) => r.classList.contains('chat-upload-row-error')));
+  }
+
+  /** B-bf17: an upload's progress line in its own row — ONE line where the line's width holds it, else two (chat.css), never cut; above
+   *  the box, never over it; never drawn again once its batch has ended */
+  _uploadLine(v, batch = {}) {
+    const w = uploadLineWords(v);
+    if (!w.one || batch.ended) return;
+    const row = this._uploadRowOf(batch);
     const one = document.createElement('span'); one.className = 'chat-upload-one'; one.textContent = w.one;
     const two = document.createElement('span'); two.className = 'chat-upload-two';
     const l1 = document.createElement('span'); l1.textContent = w.l1;
     const l2 = document.createElement('span'); l2.textContent = w.l2;
     two.append(l1, l2);
-    el.replaceChildren(one, two);
-    el.classList.remove('chat-upload-toast-error', 'hidden');
-    el.classList.add('chat-upload-progress');
+    row.replaceChildren(one, two);
+    row.className = 'chat-upload-row chat-upload-row-line';
+    this._uploadSettle();
   }
 
+  /** a batch's end: its words in its OWN row (an error's look on that row only), gone 3 s later; no words ⇒ its row goes now */
+  _uploadEnd(batch, msg, isError) {
+    batch.ended = true;
+    const row = this._uploadRowOf(batch);
+    if (!msg) { row.remove(); this._uploadSettle(); return; }
+    row.className = 'chat-upload-row' + (isError ? ' chat-upload-row-error' : '');
+    row.textContent = msg;
+    this._uploadSettle();
+    setTimeout(() => { row.remove(); this._uploadSettle(); }, 3000);
+  }
+
+  /** a message of its own (no working folder, the check's refusal): a row of its own, gone 3 s later */
   _uploadToast(msg, isError) {
-    const el = this._uploadToastBox();
-    if (!msg) { el.classList.add('hidden'); return; }
-    el.classList.remove('chat-upload-progress');
-    el.textContent = msg;
-    el.classList.toggle('chat-upload-toast-error', !!isError);
-    el.classList.remove('hidden');
-    if (isError || !/…$/.test(msg)) this._uploadToastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+    if (msg) this._uploadEnd({}, msg, isError);
   }
 
 

@@ -17,6 +17,8 @@
 //   ⑤ one large file midway  ⑥ several files: «N of 8 files sent» (the one multipart knows what it SENT, never «done»)
 //   ⑦ every byte sent, the answer held: «sent, being written…»
 //   ⑧ r8019 (d): the reporting sender's request carries the page's own Origin, Sec-Fetch-* and cookie, as the fetch before it does
+//   ⑨ 主开发 r8047 (2): two uploads at once in one chat window, the first refused (its answer made at the Fetch domain): a row each —
+//      the refusal's words stand in their own row while the second's line moves on beside them
 // A scene that does not form says NOT FORMED in one line, with what it read.
 // Run: node scripts/test-upload-progress-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import fs from 'node:fs';
@@ -95,9 +97,14 @@ let holdRule = null; const held = [];
 const isUpload = (q) => { try { return q.method === 'POST' && new URL(q.url).pathname === '/api/upload'; } catch { return false; } };
 const go = (p) => (p.responseStatusCode != null || p.responseErrorReason != null
   ? cdp('Fetch.continueResponse', { requestId: p.requestId }).catch(() => cdp('Fetch.continueRequest', { requestId: p.requestId })) : cdp('Fetch.continueRequest', { requestId: p.requestId })).catch(() => null);
-on.set('Fetch.requestPaused', (p) => { if (isUpload(p.request) && holdRule && holdRule()) held.push(p); else go(p); });
+let fulfillRule = null;   // ⑨: the nth upload request answered by the browser itself (a refusal in the hub's own shape)
+on.set('Fetch.requestPaused', (p) => {
+  if (isUpload(p.request) && fulfillRule) { const body = fulfillRule(); if (body) { cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 500, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }).catch(() => null); return; } }
+  if (isUpload(p.request) && holdRule && holdRule()) held.push(p); else go(p);
+});
+const fulfillAt = async (nth, body) => { let n = 0; fulfillRule = () => (++n === nth ? body : null); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: 'Request' }] }); };
 const holdAt = async (stage, nth) => { held.length = 0; let n = 0; holdRule = () => ++n === nth; await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/upload*', requestStage: stage }] }); };
-const release = async () => { holdRule = null; for (const p of held.splice(0)) await go(p); await cdp('Fetch.disable').catch(() => null); };
+const release = async () => { holdRule = null; fulfillRule = null; for (const p of held.splice(0)) await go(p); await cdp('Fetch.disable').catch(() => null); };
 // the requests' headers as sent (⑧): the page's own fetch and its reporting sender
 const reqs = new Map();
 on.set('Network.requestWillBeSent', (p) => { reqs.set(p.requestId, { ...(reqs.get(p.requestId) || {}), url: p.request.url, method: p.request.method, type: p.type }); });
@@ -116,8 +123,10 @@ const FORM = `const lines = (e) => { const r = document.createRange(); r.selectN
       cw: Math.round(box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)), lines: parts.map(lines), cut: parts.some((e) => getComputedStyle(e).textOverflow === 'ellipsis') || box.scrollWidth > box.clientWidth + 1,
       over: !!ur && br.bottom > ur.top + 1 && br.top < ur.bottom - 1 }; };`;
 const V = (sid) => `([...(window.app.sessions?.values?.() || [])].find((v) => v && v._messageList && v.sessionId === ${J(sid)}))`;
-const LINE_C = (sid) => `(() => { const v = ${V(sid)}, el = v && v._chatInput && v._chatInput._uploadToastEl; if (!el || el.classList.contains('hidden') || !el.classList.contains('chat-upload-progress')) return null; ${FORM}
-  return form(el, el.querySelector('.chat-upload-one'), el.querySelector('.chat-upload-two'), v._chatInput._textarea); })()`;
+// the chat line: the box above the input (its width is the form's container) and an upload's own row in it (r8047 (2): a row each)
+const LINE_C = (sid) => `(() => { const v = ${V(sid)}, el = v && v._chatInput && v._chatInput._uploadToastEl; if (!el || el.classList.contains('hidden')) return null; const row = el.querySelector('.chat-upload-row-line'); if (!row) return null; ${FORM}
+  return { ...form(el, row.querySelector('.chat-upload-one'), row.querySelector('.chat-upload-two'), v._chatInput._textarea), text: (row.textContent || '').trim() }; })()`;
+const ROWS_C = (sid) => `(() => { const v = ${V(sid)}, el = v && v._chatInput && v._chatInput._uploadToastEl; if (!el || el.classList.contains('hidden')) return []; return [...el.children].map((r) => ({ text: (r.textContent || '').trim(), err: r.classList.contains('chat-upload-row-error'), line: r.classList.contains('chat-upload-row-line') })); })()`;
 const EXU = 'window.__ux._explorer';
 const LINE_E = `(() => { const row = document.querySelector('.file-list .file-item.file-upload-batch'); if (!row) return null; ${FORM}
   const f = form(row, row.querySelector('.file-upload-batch-one'), row.querySelector('.file-upload-batch-two'), null);
@@ -236,6 +245,25 @@ try {
           const j = judge(r, sh, 'chat');
           ok(j.ok && !/%/.test(r.text), `④ ${tag}: the answer held — ${j.why}`);
           await release(); await throttle(-1); await chatEnd(sid);
+        });
+        await scene(`⑨ ${tag}`, async () => {
+          console.log(`⑨ the chat window: two uploads at once, the first refused (${tag})`);
+          await fulfillAt(1, { success: false, error: 'no space left on device', code: 'ENOSPC' }); await throttle(RATE);
+          await evalJs(`(() => { const v = ${V(sid)}; v._chatInput._textarea.value = ''; window.__upA = false; Promise.resolve(v._chatInput.uploadFiles(${FILES([[`r-${tag}.bin`, 64 * 1024]])})).finally(() => { window.__upA = true; }); return true; })()`);
+          const a = await poll(ROWS_C(sid), (rows) => rows.some((r) => r.err), { timeout: 20000 });
+          if (!a.formed) { ok(false, `⑨ ${tag}: NOT FORMED — the first upload's refusal never stood in its row (read: ${J(a.r)})`); return; }
+          const refusal = a.r.find((r) => r.err).text;
+          await evalJs(`(() => { const v = ${V(sid)}; window.__upB = false; Promise.resolve(v._chatInput.uploadFiles(${FILES([[`b-${tag}.bin`, 12 * MB]])})).finally(() => { window.__upB = true; }); return true; })()`);
+          const both = await poll(ROWS_C(sid), (rows) => rows.some((r) => r.err) && rows.some((r) => r.line && /\d+%/.test(r.text)), { timeout: 5000 });
+          await shot(`9-chat-two.${tag}.png`);
+          if (!both.formed) { ok(false, `⑨ ${tag}: NOT FORMED — the second upload's line never stood beside the refusal within its 3 s (read: ${J(both.r)})`); return; }
+          const lineNow = both.r.find((r) => r.line).text;
+          const later = await poll(ROWS_C(sid), (rows) => rows.some((r) => r.line && r.text !== lineNow), { timeout: 2500 });
+          const errLater = later.r && later.r.find((r) => r.err);
+          ok(later.formed && !!errLater && errLater.text === refusal && both.r.length === 2,
+            `⑨ ${tag}: the first refused («${refusal}») in its own row; the second's line beside it («${lineNow}»), then moved on («${later.r && (later.r.find((r) => r.line) || {}).text}») — the refusal's row unchanged under the second's tick (${!!errLater && errLater.text === refusal})`);
+          await release(); await throttle(-1);
+          await until(`window.__upA === true && window.__upB === true`, { timeout: 60000 });
         });
       }
 

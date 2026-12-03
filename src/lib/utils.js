@@ -1113,16 +1113,20 @@ export async function collectDroppedFiles(dt) {
 }
 
 /** B-bf17 (主开发 r8013 / r8019): a POST that reports the bytes it SENT — an XMLHttpRequest answering in fetch's own shape (`ok`,
- *  `status`, `json()` that rejects on a body that is no JSON, a network failure rejected as fetch's TypeError), with the page's same
- *  cookies and headers (a same-origin request: the same-origin verdict reads the same Origin and Sec-Fetch-Site). `onBytes(loaded,
- *  total)` from the request's own upload progress. */
+ *  `status`, `json()` that rejects on a body that is no JSON), with the page's same cookies and headers (a same-origin request: the
+ *  same-origin verdict reads the same Origin and Sec-Fetch-Site). `onBytes(loaded, total)` from the request's own upload progress.
+ *  A NETWORK FAILURE (no answer of the hub's) rejects as fetch's throw does — the outcome unknown — but in THE TREE's OWN coded
+ *  sentence (r8047 (6): fetch's words are each browser's own, «Failed to fetch», «NetworkError when attempting to fetch resource.»,
+ *  «Load failed», and they reached a person as an upload's reason): `upload_no_answer`, worded by fsErrorText in the reader's
+ *  language. */
+export const UPLOAD_NO_ANSWER = 'the connection ended before the hub answered — the file may not have arrived; upload it again';
 export function postWithProgress(url, body, onBytes = null) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('POST', url);
     if (onBytes) x.upload.onprogress = (e) => { if (e.lengthComputable) { try { onBytes(e.loaded, e.total); } catch { } } };
     x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, json: async () => JSON.parse(x.responseText) });
-    x.onerror = () => reject(new TypeError('Failed to fetch'));
+    x.onerror = () => reject(Object.assign(new TypeError(UPLOAD_NO_ANSWER), { code: 'upload_no_answer' }));
     x.onabort = () => reject(Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' }));
     x.send(body);
   });
@@ -1177,6 +1181,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
   let done = 0;
   for (const chunk of chunks) {
     const before = answeredBytes;   // B-bf17: the bytes answered for before this chunk
+    let resent = false;   // r8047 (1): the per-file fallback sends this chunk's bytes AGAIN — said once, at its first file
     try {
       uploaded.push(...await postChunk(chunk));
     } catch (e) {
@@ -1196,6 +1201,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
         const unknown = afterUnknown || !e.answered;   // this chunk's own outcome unknown: its files may have landed
         for (const f of chunk.slice(landed.length + known)) {
           answeredBytes = before + bytesOfFiles(chunk.slice(0, chunk.indexOf(f)));   // B-bf17: the chunk's files before it are answered for
+          if (onBytes && !resent) { resent = true; onBytes(answeredBytes, true); }   // r8047 (1): a re-send, shown as one (the line goes back to here)
           try { uploaded.push(...await postChunk([f])); }
           catch (e2) { refusedOf(f, e2, unknown); }
         }
