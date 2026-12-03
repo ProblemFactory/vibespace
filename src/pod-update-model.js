@@ -77,9 +77,9 @@ const DEV_RE = /^dev$/i;         // the image's development stamp (deploy/docker
 // no control character, no line or paragraph separator, no direction override or isolate, no byte-order mark
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/;
 
-const STATES = Object.freeze(['none', 'app-first', 'asked', 'waiting', 'not-placed', 'done']);
-const RESERVED_STATES = Object.freeze(['overdue', 'announced', 'restarting', 'failed']);
-const VARIANTS = Object.freeze(['by-hand', 'paused']);
+const STATES = Object.freeze(['none', 'app-first', 'asked', 'waiting', 'not-placed', 'done', 'overdue', 'announced']);   // U7: the quiet road's two states
+const RESERVED_STATES = Object.freeze(['restarting', 'failed']);   // U7 (r7872): overdue and announced are LIVE (STATES)
+const VARIANTS = Object.freeze(['by-hand', 'paused', 'quiet', 'ended']);   // U7: waiting by a quiet wish; overdue where the service no longer releases
 const BY = Object.freeze(['person', 'quiet']);
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -161,6 +161,17 @@ function noticeOf(facts) {
   if (t.appFloor && !(typeof f.app === 'string' && APP_RE.test(f.app) && appCompare(f.app, t.appFloor) >= 0)) return Object.freeze({ state: 'app-first', variant: null });
   const w = f.wish;
   if (isObj(w) && w.targetId === t.id && w.by === 'person') return Object.freeze({ state: 'waiting', variant: t.paused ? 'paused' : 'by-hand' });
+  // U7 (r7872): a QUIET wish for this target — the restart allowed by the quiet road (taken down at the first activity)
+  if (isObj(w) && w.targetId === t.id && w.by === 'quiet') return Object.freeze({ state: 'waiting', variant: 'quiet' });
+  // U7: past the road's opening (the later of the deadline and first notice + 48 h) — OVERDUE, or ANNOUNCED while the
+  // ten minutes run; a pod given no clock (f.now) never opens the road (every caller before U7 reads as it did)
+  const open = Number.isSafeInteger(f.now) ? roadOpenAt(t, f.firstShownAt) : null;
+  if (open !== null && f.now >= open) {
+    if (f.road !== 'call') return Object.freeze({ state: 'overdue', variant: t.paused ? 'paused' : 'by-hand' });   // U7 (r7875 (2)): NO RELEASE ROAD — no service restarts this pod; the administrator's hand, never «by itself»
+    const a = f.announce;
+    if (isObj(a) && a.targetId === t.id && msOk(a.until) && a.until > f.now && !t.paused && !endedOf(f, t)) return Object.freeze({ state: 'announced', variant: null });
+    return Object.freeze({ state: 'overdue', variant: t.paused ? 'paused' : endedOf(f, t) ? 'ended' : null });
+  }
   return Object.freeze({ state: 'asked', variant: null });
 }
 
@@ -170,6 +181,8 @@ const msOk = (x) => Number.isSafeInteger(x) && x >= 0;
  *  contact — and never the appFloor, the callerKey, the stamp or a count */
 function viewOf(facts) {
   const n = noticeOf(facts);
+  // U7 (memo state 8): BACK AFTER A RESTART NOBODY PRESSED — one strip waits for the person, however long away, until its [OK]
+  if (n.state === 'done' && facts.doneBy === 'quiet' && msOk(facts.doneAt) && !msOk(facts.ackAt)) return { ok: true, state: 'done', variant: 'quiet', doneAt: facts.doneAt };
   if (n.state === 'none' || n.state === 'done') return { ok: true, state: n.state };
   const t = parseTarget(facts.target);
   const target = { id: t.id };
@@ -178,12 +191,27 @@ function viewOf(facts) {
   if (t.minutes !== undefined) target.minutes = t.minutes;
   if (t.contact !== undefined) target.contact = t.contact;
   const w = facts.wish;
-  const wish = n.state === 'waiting' && msOk(w.at) ? { by: 'person', at: w.at } : null;
+  const wish = n.state === 'waiting' && msOk(w.at) ? { by: w.by === 'quiet' ? 'quiet' : 'person', at: w.at } : null;
   const s = facts.firstShownAt;
   // not-placed says NO stamp (the contract's part 3, r6820: «always null in not-placed»): a stamp recorded while the notice
   // asked stays on the flag, unsaid while the staged mark is elsewhere (主开发 r6903's round)
   const firstShownAt = n.state !== 'not-placed' && isObj(s) && s.targetId === t.id && msOk(s.at) ? s.at : null;
   const body = { ok: true, state: n.state, variant: n.variant, target, wish, firstShownAt };
+  // U7: the quiet road's facts, in OVERDUE, ANNOUNCED and a quiet wish's waiting — what the strip says, never a count or a name
+  // before the road opens (asked): only WHEN it opens and whether it can go by itself — what the strip's promise may say (r7875 (4))
+  if (n.state === 'asked') body.quietRoad = { openAt: roadOpenAt(t, facts.firstShownAt), byItself: !t.paused && facts.road === 'call' };
+  if (n.state === 'overdue' || n.state === 'announced' || n.variant === 'quiet') {
+    const q = isObj(facts.quiet) ? facts.quiet : null, a = facts.announce;
+    body.quietRoad = {
+      openAt: roadOpenAt(t, facts.firstShownAt),
+      quiet: q ? q.quiet === true : false,
+      since: q && msOk(q.since) ? q.since : null,
+      why: q && QUIET_WHY[q.why] ? q.why : null,
+      laterUntil: msOk(facts.laterUntil) && Number.isSafeInteger(facts.now) && facts.laterUntil > facts.now ? facts.laterUntil : null,
+      announceUntil: n.state === 'announced' && isObj(a) && msOk(a.until) ? a.until : null,
+      byItself: (n.variant === null || n.variant === 'quiet') && facts.road === 'call',   // not paused, not past the service's end, a road at all
+    };
+  }
   // THE ROAD (K2): the call's state, on a pod with the road, in waiting, for this target only — memory, never the flag
   const r = facts.release;
   if (facts.road === 'call' && n.state === 'waiting' && isObj(r) && r.targetId === t.id && RELEASE_STATES.includes(r.state) && msOk(r.at)) {
@@ -223,9 +251,78 @@ const RELEASE_WORDS = Object.freeze({
 const GO_MS = 600000;
 function goOf(facts, now) {
   const t = parseTarget(facts && facts.target), w = facts && facts.wish;
-  if (!t || !isObj(w) || w.targetId !== t.id || w.by !== 'person' || !msOk(w.at) || !Number.isSafeInteger(now)) return false;
+  if (!t || !isObj(w) || w.targetId !== t.id || !msOk(w.at) || !Number.isSafeInteger(now)) return false;
+  // U7 (memo-3 :204): a QUIET wish goes while the pod is quiet — judged LIVE before the call, every retry and the start; the
+  // moment it is not (a person came back), it does not go (the engine takes the wish down)
+  if (w.by === 'quiet') return isObj(facts.quiet) && facts.quiet.quiet === true;
+  if (w.by !== 'person') return false;
   const age = now - w.at;
   return age >= 0 && age < GO_MS ? true : 'late';
+}
+
+// ── THE QUIET RULE (unit U7, 主开发 r7872 / r7875; memo «THE QUIET RULE», states 4 / 5 / 8; memo-3 :149-155, :204) ──────────────
+// Decided IN THE POD from facts the hub holds in memory; nothing about anyone's use leaves it. No new setting: the numbers are here.
+const QUIET_MS = 7200000;          // W: every fact held WITHOUT A BREAK for two hours
+const QUIET_TICK_MS = 300000;      // the engine's one coarse look, every five minutes
+const ANNOUNCE_MS = 600000;        // the announcement on every open page
+const NOT_NOW_MS = 86400000;       // «Not now»: the road off for 24 hours
+const ROAD_FLOOR_MS = 172800000;   // never sooner than 48 hours after this pod first showed the notice
+const PING_MS = 300000;            // a page's activity ping: at most one in five minutes, while OVERDUE only
+const SERVICE_END_MS = 604800000;  // the owner's decision (r7875 (2)): the release service releases until the deadline + 7 days
+/** the quiet list IN ITS ORDER: each fact true (held), false (broken), null or absent (UNKNOWN — never quiet) */
+const QUIET_FACTS = Object.freeze(['waiting', 'turn', 'queue', 'cli', 'task', 'schedule', 'terminal', 'unsaved', 'browser', 'transfer', 'updating', 'hours']);
+/** the stamps the window reads (an instant of activity within W breaks quiet): a person's input or draft, a terminal's byte, a page */
+const QUIET_STAMPS = Object.freeze(['person', 'terminal', 'page']);
+/** WHY a pod is not quiet: ONE closed word each (the page words it by key, en / zh / ja) */
+const QUIET_WHY = Object.freeze({
+  up: 'the hub started less than two hours ago',   // ui-words: a closed word — the page words it by key through t() with its zh and ja rows
+  waiting: 'a conversation is waiting for an answer',   // ui-words: idem
+  turn: 'a conversation is working',   // ui-words: idem
+  queue: 'a message is waiting to be handed to a conversation',   // ui-words: idem
+  cli: 'a conversation has work of its own running',   // ui-words: idem
+  task: 'a task is running',   // ui-words: idem
+  schedule: 'a schedule is due soon',   // ui-words: idem
+  terminal: 'a terminal is busy',   // ui-words: idem
+  person: 'someone used this pod',   // ui-words: idem
+  page: 'someone used this pod',   // ui-words: idem
+  unsaved: 'a page holds unsaved work',   // ui-words: idem
+  browser: 'a browser is in use',   // ui-words: idem
+  transfer: 'a file transfer is running',   // ui-words: idem (r7875 (1))
+  updating: 'VibeSpace is updating itself',   // ui-words: idem
+  hours: 'it is within working hours',   // ui-words: idem
+  unknown: 'something it cannot see may be running',   // ui-words: idem (an unknown is never quiet)
+});
+/** THE ROAD's OPENING: the later of the deadline and «this pod first showed the notice + 48 hours» — null while this pod has not
+ *  shown the notice for this target (the 48 hours count from what THIS pod showed) */
+function roadOpenAt(target, firstShownAt) {
+  const t = parseTarget(target);
+  if (!t) return null;
+  const s = isObj(firstShownAt) && firstShownAt.targetId === t.id && msOk(firstShownAt.at) ? firstShownAt.at : null;
+  return s === null ? null : Math.max(Date.parse(t.deadline), s + ROAD_FLOOR_MS);
+}
+/** the service NO LONGER RELEASES (r7875 (2)): its own answer said so (refused, closed or gone, for this target), or it is past its
+ *  end (the deadline + 7 days). Then nothing promises «by itself»: the administrator does the update. */
+function endedOf(f, t) {
+  const r = f && f.release;
+  if (isObj(r) && r.targetId === t.id && r.state === 'refused' && (r.code === 'closed' || r.code === 'gone')) return true;
+  return f && f.road === 'call' && Number.isSafeInteger(f.now) && f.now > Date.parse(t.deadline) + SERVICE_END_MS;
+}
+/** THE QUIET VERDICT (PURE). q = {upAt, brokenAt, brokenWhy, look: {fact: true|false|null}, stamps: {person, terminal, page}}:
+ *  QUIET when every fact of the look HOLDS (an unknown does not), the hub is up W, and nothing broke within W. `since` = the latest
+ *  of the start, the last look that found a fact broken and the stamps; `why` = the first fact not held, as a closed key. */
+function quietOf(q, now) {
+  if (!isObj(q) || !Number.isSafeInteger(now) || !msOk(q.upAt)) return { quiet: false, since: null, why: 'unknown' };
+  const look = isObj(q.look) ? q.look : {};
+  for (const k of QUIET_FACTS) if (look[k] !== true) return { quiet: false, since: null, why: look[k] === false ? k : 'unknown' };
+  const st = isObj(q.stamps) ? q.stamps : {};
+  const at = (k) => (msOk(st[k]) ? st[k] : 0);
+  const since = Math.max(q.upAt, msOk(q.brokenAt) ? q.brokenAt : 0, ...QUIET_STAMPS.map(at));
+  if (now - q.upAt < QUIET_MS) return { quiet: false, since, why: 'up' };
+  if (now - since < QUIET_MS) {
+    const k = QUIET_STAMPS.find((x) => at(x) === since && now - at(x) < QUIET_MS);
+    return { quiet: false, since, why: k || (QUIET_WHY[q.brokenWhy] ? q.brokenWhy : 'unknown') };
+  }
+  return { quiet: true, since, why: null };
 }
 
 const REFUSALS = Object.freeze({
@@ -247,7 +344,7 @@ function refusalOf(code, extra = {}) {
   return { status: r.status, body: { ok: false, code, error: r.words, ...(isObj(extra) ? extra : {}) } };
 }
 
-const FLAG_KEYS = Object.freeze(['v', 'targetId', 'firstShownAt', 'wish', 'laterUntil', 'doneAt', 'doneBy']);
+const FLAG_KEYS = Object.freeze(['v', 'targetId', 'firstShownAt', 'wish', 'laterUntil', 'doneAt', 'doneBy', 'ackAt']);   // U7: ackAt — the person read «updated on {date}»
 const WISH_KEYS = Object.freeze(['by', 'at', 'nowAnyway']);
 const ASCII_RE = /^[\x20-\x7e\t\n\r]*$/;
 const msOrNull = (x) => x === null || msOk(x);
@@ -263,7 +360,7 @@ function flagOf(o) {
     wish = Object.freeze({ by: w.by, at: w.at, ...(own(w, 'nowAnyway') ? { nowAnyway: w.nowAnyway } : {}) });
   }
   const out = { v: 1, targetId: o.targetId, firstShownAt: o.firstShownAt, wish };
-  for (const k of ['laterUntil', 'doneAt']) if (own(o, k)) { if (!msOrNull(o[k])) return null; out[k] = o[k]; }
+  for (const k of ['laterUntil', 'doneAt', 'ackAt']) if (own(o, k)) { if (!msOrNull(o[k])) return null; out[k] = o[k]; }
   if (own(o, 'doneBy')) { if (o.doneBy !== null && !BY.includes(o.doneBy)) return null; out.doneBy = o.doneBy; }
   return Object.freeze(out);
 }
@@ -288,4 +385,6 @@ module.exports = {
   REFUSALS, STATES, RESERVED_STATES, VARIANTS, BY, LANGS, FLAG_KEYS, WISH_KEYS,
   ID_RE, IMAGE_RE, APP_RE, KEY_RE, REASON_MAX, CONTACT_MAX, FLAG_MAX, MINUTES_MAX,
   parseRoad, goOf, RELEASE_STATES, RELEASE_CODES, RELEASE_WORDS, GO_MS, ORIGIN_MAX,
+  // U7 — the quiet rule
+  quietOf, roadOpenAt, QUIET_FACTS, QUIET_STAMPS, QUIET_WHY, QUIET_MS, QUIET_TICK_MS, ANNOUNCE_MS, NOT_NOW_MS, ROAD_FLOOR_MS, PING_MS, SERVICE_END_MS,
 };

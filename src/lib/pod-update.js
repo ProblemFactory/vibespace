@@ -4,7 +4,8 @@
 // push `pod-update` (lane card-door-in-chat's U2 contract, lines/card-door-in-chat-b079b-u2.md: none · done · app-first · asked ·
 // waiting · not-placed). THE LAWS:
 //   1 THE COST WORDS ARE TRUE OR ABSENT: the dialog draws bl-jobs' settled sentences only; a count the read does not carry is not drawn;
-//     the quiet road's words (slice 2) are not drawn; the date is said only as the administrator's own asked date (r6768 (1)).
+//     the date is said only as the administrator's own asked date (r6768 (1)) — and, since U7, the quiet road's own dates (the road's
+//     opening, «Not now»'s end, the quiet restart's day), each the hub's own instant.
 //   2 THE PROGRESS VIEW NEVER RELOADS A PAGE THAT HOLDS UNSAVED WORK: it asks the app's ONE hold (app._pageHoldsWork — the stale watch's
 //     own rule, moved, not copied) and says the release's own held words (stale-watch STALE_WORDS.unsaved) with a Reload button.
 //   3 THE OWNER's REASON AND CONTACT ARE ANOTHER PARTY's TEXT: set by textContent, never through the dictionary, never as markup.
@@ -12,8 +13,8 @@
 //   5 NO EXISTING STRIP's CODE CHANGES (it seats itself after the last present of the maintenance banner, the vault strip and the held
 //     store strip — each of those inserts itself at the top or after the others); theme variables; the project's dialog shell; every
 //     sentence in zh and ja; no stored page value.
-//   6 NOTHING IS DRAWN unless the state says so: none, done (the hub's verdict, «no third sign»), a state this build does not know (the
-//     reserved restarting / failed / overdue / announced, K6's release states) — nothing.
+//   6 NOTHING IS DRAWN unless the state says so: none, done (the hub's verdict, «no third sign» — except U7's ONE strip after a restart
+//     nobody pressed), a state this build does not know (the reserved restarting / failed, K6's release states) — nothing.
 // The progress line lives IN the strip, never a modal over the page (r6768 (3)): a page that holds unsaved words keeps them reachable.
 // K6 (row B-079b, lane card-door-in-chat — 主开发 r7033 / r7035; memo-3 row K6): THE SENTENCES OF THE ROAD, a delta on this file. Only
 // «waiting» with K2's optional `release` (a pod with the road, record line 2803) changes, and the progress view's words on such a pod;
@@ -22,6 +23,12 @@
 // the page's own words with [Restart now] (a fresh consent: the hub calls again, and the service answers again — the same words while
 // its cause stands); late draws [Restart now] and [Cancel], the one two-button state (memo-3). The cost dialog's button says what a
 // press does NOW on every kind of pod («Allow the restart»): the page cannot tell the road before the press.
+// U7 THE QUIET RULE (row B-079b, lane card-door-in-chat — 主开发 r7872 / r7875; memo states 4 / 5 / 8): OVERDUE (its four sentences:
+// by itself; not quiet since {date} and why, in ONE closed word; put off until {date}; the administrator does it — the service no
+// longer releases, r7875 (2) — or paused), ANNOUNCED with [Not now], a quiet wish's waiting with [Not now], the ONE strip after a
+// restart nobody pressed with [OK]. Before the deadline the asked strip and the dialog say the road (r7875 (4): drawn now, true with
+// this unit). THE PING: a person's key or pointer press, while the road is open only, at most one in five minutes (at once in an
+// announcement: any activity cancels it), carrying whether this page holds unsaved work (the app's ONE hold) — nothing else.
 import { t, resolveLang } from './i18n.js';
 import { createModalShell, fetchJson } from './utils.js';
 import { UI_ICONS } from './icons.js';
@@ -30,7 +37,7 @@ import { bootDeps } from './boot-splash.js';
 import { STALE_WORDS } from './stale-watch.js';
 import { stampAt as pageStamp } from './page-time.js';   // the page's own date and hour (its zone, its language) — test-ui-language ⑦
 
-const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);
+const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed', 'overdue', 'announced']);   // U7: + the quiet road's two states (and done's one strip)
 const LATE_MS = 20 * 60 * 1000;   // the memo's 20 minutes of patience (not the startup probe's 15: values.yaml:61-77)
 const PROBE_MS = 4000;
 
@@ -51,6 +58,32 @@ const W = Object.freeze({
   cancel: 'Cancel',
   reload: 'Reload the page',
 });
+// U7: THE QUIET ROAD's SENTENCES (memo states 4 / 5 / 8)
+const Q = Object.freeze({
+  overdue: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours.",
+  overdueNot: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It has not been quiet since {date}: {why}.",
+  overdueLater: "This pod's update is due. It is put off until {date}; after that it restarts by itself at a quiet time.",
+  overdueEnded: "This pod's update is due. The administrator does the restart; it does not happen by itself.",
+  overduePaused: "This pod's update is due. The administrator has paused updates for now.",
+  announced: 'Quiet now: this pod restarts for its update in 10 minutes.',
+  quietWaiting: 'Nobody is using this pod: it restarts for its update now. Using it puts this off.',
+  doneQuiet: 'This pod was updated on {date}. Unlock the vault, then resume the conversations.',
+  askedRoad: 'After {date} it restarts by itself at a quiet time.',
+  smallLine: 'After {date}, the first time nobody has used this pod for 2 hours, it restarts by itself and comes back locked.',
+  notNow: 'Not now',
+  ok: 'OK',
+});
+/** WHY a pod is not quiet: ONE closed word each — EQUAL to src/pod-update-model.js QUIET_WHY (a leg holds them equal; copied, not
+ *  required, so the page's bundle carries no model) */
+const QUIET_WHY_WORDS = Object.freeze({
+  up: 'the hub started less than two hours ago', waiting: 'a conversation is waiting for an answer', turn: 'a conversation is working',
+  queue: 'a message is waiting to be handed to a conversation', cli: 'a conversation has work of its own running', task: 'a task is running',
+  schedule: 'a schedule is due soon', terminal: 'a terminal is busy', person: 'someone used this pod', page: 'someone used this pod',
+  unsaved: 'a page holds unsaved work', browser: 'a browser is in use', transfer: 'a file transfer is running',
+  updating: 'VibeSpace is updating itself', hours: 'it is within working hours', unknown: 'something it cannot see may be running',
+});
+const PING_MS = 300000;   // U7: one ping in five minutes
+const stampMs = (ms) => (Number.isFinite(ms) ? pageStamp(ms, { full: true, words: true }) : '');
 /** A press's refusal, by its code (the U2 contract's closed REFUSALS) — said where it was pressed. */
 const REFUSAL_WORDS = Object.freeze({
   bearer: 'Only a person on this page can do this',
@@ -147,7 +180,8 @@ function seat(strip) {
 function draw() {
   const st = stateOf(body);
   let strip = document.getElementById('pod-update-strip');
-  if (!view && !DRAWN.includes(st)) { strip?.remove(); return; }
+  const quietDone = st === 'done' && body && body.variant === 'quiet';   // U7: the ONE strip after a restart nobody pressed
+  if (!view && !DRAWN.includes(st) && !quietDone) { strip?.remove(); return; }
   if (!strip) {
     strip = el('div', 'pod-update-strip');
     strip.id = 'pod-update-strip';
@@ -169,7 +203,26 @@ function draw() {
     const [before, after] = t(W.asked).split('{reason}');
     parts.push(before || '', { own: reasonOf(target) }, after || '');
     const by = dateOf(target && target.deadline); if (by) parts.push(' ' + t(W.askedBy, { date: by }));
+    const qr = body.quietRoad, open = qr && Number.isFinite(qr.openAt) ? qr.openAt : null;   // U7 (r7875 (4)): the road, said before it opens — only when it can go by itself
+    if (open !== null && qr.byItself === true) parts.push(' ' + t(Q.askedRoad, { date: stampMs(open) }));
     button = [t(W.whatItDoes), () => openCostDialog()];
+  } else if (st === 'overdue') {   // U7: memo state 4
+    const q = body.quietRoad || {};
+    if (body.variant === 'ended' || body.variant === 'by-hand') parts.push(t(Q.overdueEnded));   // past the service's end, or no release road at all: the administrator's hand
+    else if (body.variant === 'paused') parts.push(t(Q.overduePaused));
+    else if (q.laterUntil) parts.push(t(Q.overdueLater, { date: stampMs(q.laterUntil) }));
+    else if (q.quiet !== true && QUIET_WHY_WORDS[q.why]) parts.push(t(Q.overdueNot, { date: stampMs(q.openAt), why: t(QUIET_WHY_WORDS[q.why]) }));
+    else parts.push(t(Q.overdue));
+    button = [t(W.whatItDoes), () => openCostDialog()];   // the same button (memo state 4)
+  } else if (st === 'announced') {   // U7: memo state 5
+    parts.push(t(Q.announced));
+    button = [t(Q.notNow), () => stripPress('later')];
+  } else if (st === 'waiting' && body.variant === 'quiet' && !releaseOf(body)) {   // U7: the quiet wish, before its call says more
+    parts.push(t(Q.quietWaiting));
+    button = [t(Q.notNow), () => stripPress('later')];
+  } else if (quietDone) {   // U7: memo state 8
+    parts.push(t(Q.doneQuiet, { date: stampMs(body.doneAt) }));
+    button = [t(Q.ok), () => stripPress('ack')];
   } else if (st === 'waiting') {
     // K6: with the road, its state's sentence — but a paused target keeps U4's paused words unless a release is already on its way
     const rel = releaseOf(body);
@@ -262,7 +315,7 @@ const WHY_IMAGE = '(system image {image})';
 
 /** (exported for the phone census's opener, with a body of its own; the strip opens it on the read's body) */
 export function openCostDialog(b = body) {
-  if (stateOf(b) !== 'asked') return;
+  if (stateOf(b) !== 'asked' && stateOf(b) !== 'overdue') return;   // U7: OVERDUE keeps the same button
   const target = b.target || {};
   const sh = createModalShell({ id: 'pod-update-dialog', title: t('Restart for the update'), kind: 'decision', escapeToClose: true }); // decision: a consent — the person agrees to restart for the update after reading its cost; Escape and the backdrop decide nothing
   if (!sh || !sh.body) return;
@@ -277,6 +330,8 @@ export function openCostDialog(b = body) {
     for (const l of lines) { const m = minutesOf(target); ul.append(el('li', null, l === null ? (m ? t(PAGE_BACK_MINUTES, { m }) : t(PAGE_BACK)) : t(l))); }
     box.append(ul);
   }
+  const qr = b.quietRoad, open = qr && Number.isFinite(qr.openAt) ? qr.openAt : null;   // U7 (r7875 (4)): the small line — the road, and that it comes back LOCKED
+  if (open !== null && qr.byItself === true) box.append(el('p', 'pud-small', t(Q.smallLine, { date: stampMs(open) })));
   const saidEl = el('p', 'pud-said'); saidEl.setAttribute('role', 'alert'); saidEl.hidden = true;
   const actions = el('div', 'dialog-footer');   // 主开发 r7204: the shell's own action row, OUTSIDE the scrolled body — it stays in view while the text scrolls, on a desktop and a phone
   const go = el('button', 'btn-create pud-go', t('Allow the restart')); go.type = 'button';   // K6 (r7033): what the press does NOW on every pod; the strip then says the moment
@@ -317,10 +372,26 @@ async function gone() {
   location.reload();
 }
 
+// U7: THE PING — a person's key or pointer press while the road is open, at most one in five minutes (at once in an announcement)
+let pingAt = 0, pingState = '';
+function pingOnPress(e) {
+  if (!e || e.isTrusted !== true) return;   // a person's press only
+  const st = stateOf(body), quietWish = st === 'waiting' && body && body.variant === 'quiet';
+  if (!(st === 'overdue' || st === 'announced' || quietWish)) { pingState = st; return; }
+  const n = Date.now(), first = st !== pingState;
+  pingState = st;
+  if (!first && n - pingAt < PING_MS) return;
+  pingAt = n;
+  const unsaved = !!(app && typeof app._pageHoldsWork === 'function' && app._pageHoldsWork());
+  fetchJson('/api/pod-update/active', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: body && body.target && body.target.id, unsaved }) }).catch(() => {});
+}
+
 /** app.js's ONE init line: the first read, the push, the socket's fall and return. Nothing stored on the page. */
 export function initPodUpdate(a) {
   app = a;
   read();
+  document.addEventListener('keydown', pingOnPress, { capture: true, passive: true });   // U7: the ping (memory on the hub only)
+  document.addEventListener('pointerdown', pingOnPress, { capture: true, passive: true });
   a?.ws?.onGlobal?.((m) => { if (m && m.type === 'pod-update') { const { type, ...b } = m; pushes++; take(b); } });
   a?.ws?.onStateChange?.((connected) => {
     if (!connected) { if (stateOf(body) === 'waiting') gone(); return; }

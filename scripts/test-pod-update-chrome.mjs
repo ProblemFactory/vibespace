@@ -145,7 +145,7 @@ console.log('① nothing is drawn unless the state says so (law 6)');
 const readSettled = async () => { await until('window.__pu.calls.some((c) => c[0] === "/api/pod-update")'); await ev('new Promise((r) => setTimeout(() => setTimeout(r, 0), 0))'); };
 {
   const none = [];
-  for (const read of [{ ok: true, state: 'none' }, { ok: true, state: 'done' }, { ok: true, state: 'restarting' }, { ok: true, state: 'overdue' }, { ok: false, code: 'agent_forbidden' }]) {
+  for (const read of [{ ok: true, state: 'none' }, { ok: true, state: 'done' }, { ok: true, state: 'restarting' }, { ok: true, state: 'failed' } /* U7: overdue is LIVE now — the reserved failed stands for «another unit's state» */, { ok: false, code: 'agent_forbidden' }]) {
     await open('real'); await ev(`window.__pu.start(${JSON.stringify(read)})`); await readSettled(); none.push([read.state || read.code, await strip()]);
   }
   await open('real'); await ev('window.__pu.startBare()'); await readSettled(); none.push(['no answer at all', await strip()]);
@@ -578,6 +578,57 @@ console.log('⑨ the pins');
   const zh = await strip();
   ok(zh && zh.text.includes(ZH['An update is on its way but is not ready here yet. Nothing to do for now.']), 'zh drawn from its own rows', zh);
   ok(pageErrors.length === 0, 'no page error in any scene', pageErrors.slice(0, 5));
+}
+
+console.log('⑳ U7 THE QUIET RULE — every state of the quiet road drawn, en / zh / ja and the phone (the pictures: VS_UI_SHOTS_DIR)');
+{
+  const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'pod-update-quiet') : null;
+  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  const shot = async (file, sel, vw) => {
+    if (!SHOTS) return;
+    const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()`);
+    if (!r) return;
+    const pic = await send('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, r[0] - 8), y: Math.max(0, r[1] - 8), width: Math.min(vw, r[2] + 16), height: r[3] + 16, scale: 1 } });
+    if (pic && pic.result && pic.result.data) fs.writeFileSync(path.join(SHOTS, file), Buffer.from(pic.result.data, 'base64'));
+  };
+  const open0 = Date.parse(T0.deadline) + 3600000;
+  const QR = (o) => ({ openAt: open0, quiet: false, since: null, why: null, laterUntil: null, announceUntil: null, byItself: true, ...o });
+  const SCENES = [
+    ['1-asked-promise', drawn('asked', { quietRoad: { openAt: open0, byItself: true } }), /restarts by itself at a quiet time/],
+    ['2-overdue', drawn('overdue', { quietRoad: QR({ quiet: true }) }), /is due\. It restarts by itself the first time/],
+    ['3-overdue-not-quiet', drawn('overdue', { quietRoad: QR({ why: 'waiting' }) }), /has not been quiet since .+: a conversation is waiting for an answer/],
+    ['4-overdue-later', drawn('overdue', { quietRoad: QR({ laterUntil: open0 + 86400000 }) }), /put off until/],
+    ['5-overdue-ended', drawn('overdue', { variant: 'ended', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],
+    ['5b-overdue-no-road', drawn('overdue', { variant: 'by-hand', quietRoad: QR({ byItself: false }) }), /administrator does the restart; it does not happen by itself/],
+    ['1b-asked-no-road', drawn('asked', { quietRoad: { openAt: open0, byItself: false } }), /^(?![\s\S]*by itself)[\s\S]*\S/],
+    ['6-announced', drawn('announced', { quietRoad: QR({ quiet: true, announceUntil: open0 + 600000 }) }), /restarts for its update in 10 minutes/],
+    ['7-quiet-waiting', drawn('waiting', { variant: 'quiet', wish: { by: 'quiet', at: open0 }, quietRoad: QR({ quiet: true }) }), /Nobody is using this pod/],
+    ['8-back', { ok: true, state: 'done', variant: 'quiet', doneAt: open0 + 7200000 }, /was updated on/],
+  ];
+  const ENGLISH = /This pod|Quiet now|Nobody is using|restarts by itself/;
+  const seen = [];
+  for (const [lang, vw, vh, mobile] of [['en', 1280, 800, false], ['zh', 1280, 800, false], ['ja', 1280, 800, false], ['en', 390, 844, true]]) {
+    await metrics(vw, vh, mobile);
+    for (const [name, body, re] of SCENES) {
+      await open('real', `lang=${lang}`); await ev(`window.__pu.start(${JSON.stringify(body)})`);
+      await until('document.getElementById("pod-update-strip")');
+      const st = await strip();
+      const good = !!st && st.buttons.length === 1 && st.disabled === 0 && !/\{[a-z]+\}/.test(st.text) && (lang === 'en' ? re.test(st.text) : !ENGLISH.test(st.text));
+      seen.push({ lang, mobile, name, good, text: st && st.text.slice(0, 200), buttons: st && st.buttons });
+      await shot(`${name}-${lang}${mobile ? '-phone' : ''}.png`, '#pod-update-strip', vw);
+    }
+    if (!mobile) {   // the cost dialog's small line: the road, and that it comes back locked (r7875 (4))
+      await open('real', `lang=${lang}`); await ev(`window.__pu.start(${JSON.stringify(SCENES[0][1])})`);
+      await until('document.getElementById("pod-update-strip")');
+      await ev(`(() => { const b = document.querySelector('#pod-update-strip button'); if (b) b.click(); return true; })()`);
+      await until('document.querySelector(".pud-small")');
+      const small = await ev(`(() => { const e = document.querySelector('.pud-small'); return e ? e.textContent : null; })()`);
+      seen.push({ lang, name: 'dialog-small-line', good: !!small && !/\{[a-z]+\}/.test(small) && (lang === 'en' ? /comes back locked/.test(small) : !/comes back locked/.test(small)), text: small });
+      await shot(`9-dialog-small-line-${lang}.png`, '#pod-update-dialog', vw);
+    }
+  }
+  ok(seen.every((x) => x.good), `U7: every state of the quiet road drawn with ONE button and no greyed one, its words true, no placeholder left, zh and ja from their own rows, the dialog's small line (${seen.length} draws: en, zh, ja, the phone)`, seen.filter((x) => !x.good));
+  ok(pageErrors.length === 0, 'U7: no page error in the quiet road\'s scenes', pageErrors.slice(0, 5));
 }
 
 try { cdp.close(); } catch { }

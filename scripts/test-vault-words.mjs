@@ -109,6 +109,7 @@ const ROWS = {
   ],
   'src/lib/mobile-nav.js': [['Vault locked', 'label', 'the phone bar\'s ⋯ row for the FOLDED lock chip (lane phone-titlebar-title) — the chip\'s own two words; its press is the chip\'s (THE unlock dialog), and the chip\'s title / the strip say the facts; and (r3) the ⋯\'s own name «More — Vault locked» while it stands in for a folded ⚙ and wears ⚙\'s lock (vault-locked-loud) — a button\'s name, the strip and the For-you item say the facts', { count: 2 }]],
   'src/lib/pod-update.js': [
+    ['This pod was updated on {date}. Unlock the vault, then resume the conversations.', 'label', 'row B-079b U7 (主开发 r7872, memo state 8): the ONE strip after a restart nobody pressed — it names the order of the person\'s two acts after the update; the vault\'s own strip (place 1) stands beside it with the facts and its Unlock…'],
     ['Unlock the vault (the second password)', 'label', 'row B-079b U4: the restart\'s COST, read in its consent dialog BEFORE the restart — after it the vault is locked; a forecast, not a refusal (at the restart the strip and the For-you item tell, with their Unlock…)'],
   ],
   'src/lib/vault-unlock.js': [

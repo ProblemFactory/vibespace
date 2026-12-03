@@ -2308,4 +2308,7 @@ router.__extractJournal = Object.freeze({
   at(file) { if (journalHold) journalHold.stop(); journalHold = null; extractJournal = null; journalTorn = false; EXTRACT_JOURNAL_AT.file = file; },
   refusal: () => extractJournalRefusal(), torn: (names) => extractTornRefusal(names), mark: (fp, d) => markExtractStart(fp, d), clear: (fp, d) => clearExtractMark(fp, d), had: (fp, d) => hadInterruptedExtract(fp, d),
 });
+// U7 (主开发 r7875 (1)): a file transfer IN FLIGHT is not quiet — a copy, a move or an extract running, from this module's own maps
+// (memory only); read by the pod update's quiet rule (src/server/pod-update-quiet-facts.js)
+router.transfersRunning = () => [...transferOps.values(), ...extractOps.values()].some((o) => o && o.status === 'running');
 module.exports = router;

@@ -17251,6 +17251,31 @@ export default {
   "the update round is closed": "这一轮更新已经结束",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "it could not find this VibeSpace": "它找不到这个 VibeSpace",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "Allow the restart": "允许重启",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours.": "这个 pod 的更新已到期。它会在第一次连续 2 小时没有任何运行、也没有人使用时自行重启。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It has not been quiet since {date}: {why}.": "这个 pod 的更新已到期。它会在第一次连续 2 小时没有任何运行、也没有人使用时自行重启。自 {date} 起一直不空闲：{why}。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. It is put off until {date}; after that it restarts by itself at a quiet time.": "这个 pod 的更新已到期。已推迟到 {date}；之后会在空闲时自行重启。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. The administrator does the restart; it does not happen by itself.": "这个 pod 的更新已到期。重启由管理员进行，不会自行发生。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. The administrator has paused updates for now.": "这个 pod 的更新已到期。管理员暂时停止了更新。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "Quiet now: this pod restarts for its update in 10 minutes.": "现在空闲：这个 pod 将在 10 分钟后为更新而重启。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "Nobody is using this pod: it restarts for its update now. Using it puts this off.": "没有人在使用这个 pod：它现在为更新而重启。一使用就会推迟。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod was updated on {date}. Unlock the vault, then resume the conversations.": "这个 pod 已于 {date} 更新。请先解锁保险库，再恢复对话。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "After {date} it restarts by itself at a quiet time.": "{date} 之后，它会在空闲时自行重启。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "After {date}, the first time nobody has used this pod for 2 hours, it restarts by itself and comes back locked.": "{date} 之后，在第一次连续 2 小时没有人使用这个 pod 时，它会自行重启，重启后处于锁定状态。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "the hub started less than two hours ago": "hub 启动还不到两小时",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a conversation is waiting for an answer": "有对话在等待回答",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a conversation is working": "有对话正在工作",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a message is waiting to be handed to a conversation": "有消息正等待交给对话",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a conversation has work of its own running": "有对话自己的工作正在运行",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a task is running": "有任务正在运行",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a schedule is due soon": "有计划即将到点",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a terminal is busy": "有终端正在忙",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "someone used this pod": "有人使用了这个 pod",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a page holds unsaved work": "有页面包含未保存的内容",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a browser is in use": "有浏览器正在使用",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a file transfer is running": "有文件传输正在进行",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "VibeSpace is updating itself": "VibeSpace 正在自我更新",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "it is within working hours": "现在是工作时间",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "something it cannot see may be running": "可能有它看不到的东西正在运行",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page reconnects by itself when the restart is over.": "VibeSpace 已停止响应。已允许为更新重启，所以管理员很可能已经开始重启。重启结束后，这个页面会自己重新连接。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page reconnects by itself when the restart is over, usually in about {m} minutes.": "VibeSpace 已停止响应。已允许为更新重启，所以管理员很可能已经开始重启。重启结束后，这个页面会自己重新连接，通常大约 {m} 分钟。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "VibeSpace has stopped answering. Updates are paused for now, so this may not be the update. This page reconnects by itself when VibeSpace is back.": "VibeSpace 已停止响应。更新暂时停止了，所以这可能不是这次更新。VibeSpace 恢复后，这个页面会自己重新连接。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant

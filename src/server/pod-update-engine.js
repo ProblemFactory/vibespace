@@ -62,7 +62,8 @@ const FILE_NAME = 'pod-update.json';
 const STORE_NAME = 'pod-update.write';
 
 function create({ app = null, dataDir, presets = null, env = process.env, appVersion = null, broadcast = () => {}, log = console, now = () => Date.now(),
-  writer = null, readStamp = () => STAMP.readImageStamp(), fsp = require('fs').promises, kind = null, callLimits = null } = {}) {
+  writer = null, readStamp = () => STAMP.readImageStamp(), fsp = require('fs').promises, kind = null, callLimits = null,
+  quietSource = null, upAt = null, quietLimits = null } = {}) {   // U7: the quiet rule's facts (a suite hands its own), the hub's start, the look's limits
   if (!dataDir) throw new Error('pod-update-engine: dataDir is required');
   const file = path.join(dataDir, FILE_NAME);
   const W = () => writer || require('../store-writer.js').storeWriter();
@@ -90,6 +91,12 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   let callSeq = 0;           // K2: every act that makes an answer still out stale (a withdraw, a new target, a moved road, a pause)
   let out = null;            // K2 (r6967): the call that is out, {seq, mark} — its road remembered by a digest, as a retry's is
   let whoSaid = false;
+  // ── U7 THE QUIET RULE (主开发 r7872 / r7875): MEMORY ONLY — nothing of it is written but the flag's laterUntil, the quiet wish
+  // and ackAt; nothing about anyone's use leaves the pod. No source registered ⇒ every fact UNKNOWN ⇒ never quiet (the safe side)
+  const QF = require('./pod-update-quiet-facts.js');
+  const qLimits = { tickMs: POD.QUIET_TICK_MS, announceMs: POD.ANNOUNCE_MS, ...(quietLimits && typeof quietLimits === 'object' ? quietLimits : {}) };
+  const hubUpAt = Number.isSafeInteger(upAt) ? upAt : now() - Math.round(process.uptime() * 1000);
+  let brokenAt = 0, brokenWhy = null, quiet = null, pageAt = 0, unsavedAt = 0, announce = null, announceTimer = null, tick = null;
   let readyResolve; const ready = new Promise((r) => { readyResolve = r; });
   const readyCheck = () => { if (stampDone && storeDone) readyResolve(); };
 
@@ -104,6 +111,8 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     kind: instanceKind, target: targetNow(), generation, staged: stagedNow(), app: app_, store, road: roadOf(), release,
     wish: fl && fl.wish ? { targetId: fl.targetId, by: fl.wish.by, at: fl.wish.at } : null,
     firstShownAt: fl && fl.firstShownAt != null ? { targetId: fl.targetId, at: fl.firstShownAt } : null,
+    // U7: the clock (the road opens on it), the last quiet verdict, the announcement, «Not now», the quiet restart's done and its ack
+    now: now(), quiet, announce, laterUntil: fl ? fl.laterUntil : null, doneAt: fl ? fl.doneAt : null, doneBy: fl ? fl.doneBy : null, ackAt: fl ? fl.ackAt : null,
   });
   const view = () => POD.viewOf(factsOf(flag));
   function push() {
@@ -142,7 +151,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       const t = targetNow();
       let next = flag;
       if (t) {
-        const drawn = ['app-first', 'asked', 'waiting'].includes(POD.noticeOf(factsOf(next)).state);   // a state that asks
+        const drawn = ['app-first', 'asked', 'waiting', 'overdue', 'announced'].includes(POD.noticeOf(factsOf(next)).state);   // a state that asks
         if (next && next.targetId !== t.id && next.wish) next = { ...next, wish: null };
         if (drawn && (!next || next.targetId !== t.id)) next = { v: 1, targetId: t.id, firstShownAt: now(), wish: null };
         else if (drawn && next.firstShownAt == null) next = { ...next, firstShownAt: now() };
@@ -151,6 +160,8 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       if (next !== flag && hold.writable('a pod update record change')) { flag = POD.parseFlag(POD.flagBytes(next)); try { ask(); } catch (e) { log.warn('[pod-update] its record could not be asked for:', e && e.message); } }
     }
     roadSettle();
+    syncTick();   // U7: the look first (its first verdict is taken as the road opens) …
+    roadStep();   // … then the quiet road's step on it
     push();
   }
 
@@ -194,7 +205,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     if (instanceKind !== 'cluster' || !who || !roadNow() || !t || t.id !== targetId || t.paused || store !== 'read') return false;
     if (POD.noticeOf(factsOf(flag)).state !== 'waiting') return false;
     const w = flag && flag.targetId === t.id ? flag.wish : null;
-    return !!(w && w.by === 'person' && landedHere && landedHere.targetId === t.id && landedHere.at === w.at);
+    return !!(w && (w.by === 'person' || w.by === 'quiet') && landedHere && landedHere.targetId === t.id && landedHere.at === w.at);   // U7: a quiet wish calls the SAME way (memo-3 :151)
   }
   /** a consent over a standing wish RENEWS wish.at on a pod with the road (memo-3's [Restart now] after late), never while a
    *  call is out or once the release went; elsewhere it answers the same body and writes nothing (U2) */
@@ -267,6 +278,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   function fire(kind, targetId) {
     if (stopped) return;
     if (!callable(targetId)) { settle(); return; }
+    if (flag && flag.wish && flag.wish.by === 'quiet') lookNow();   // U7 (r7875 (3)): a quiet wish held by the ceiling is judged LIVE at every retry
     const g = POD.goOf(factsOf(flag), now());
     if (g === 'late') { release = { targetId, state: 'late', at: now() }; push(); return; }
     if (g !== true) { settle(); return; }
@@ -286,7 +298,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     const r = roadNow();
     if (r && !who && !whoSaid) { whoSaid = true; log.warn('[pod-update] the release road is set, but this instance\'s name is not one the update service\'s wire takes (a DNS label of 1 to 53 lower-case letters, digits or dashes): this pod has no road, and a press waits for the administrator\'s hand'); }
     const t = targetNow();
-    const w = t && store === 'read' && flag && flag.targetId === t.id && flag.wish && flag.wish.by === 'person' ? flag.wish : null;
+    const w = t && store === 'read' && flag && flag.targetId === t.id && flag.wish && (flag.wish.by === 'person' || flag.wish.by === 'quiet') ? flag.wish : null;
     const on = !!(r && who && w && POD.noticeOf(factsOf(flag)).state === 'waiting');
     const drop = () => { cancelRetry(); callSeq++; out = null; release = null; };
     if (!on) { if (release || retry || out) drop(); return; }
@@ -305,6 +317,75 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     // moved road); any other (read from the file at the start, or past ten minutes) is LATE: the page offers [Restart now]
     if (callable(t.id) && POD.goOf(factsOf(flag), now()) === true) callNow(t.id);
     else release = { targetId: t.id, state: 'late', at: now() };
+  }
+
+  // ── U7 THE QUIET ROAD ───────────────────────────────────────────────────────────────────────────────────────────────────
+  /** ONE look: the facts in memory (the registry's source), the page's ping and unsaved work → the PURE verdict */
+  function lookNow() {
+    const n = now();
+    let g = null;
+    try { g = typeof quietSource === 'function' ? quietSource() : QF.current(); } catch { g = null; }
+    const look = { ...(g && g.look && typeof g.look === 'object' ? g.look : {}) };
+    look.unsaved = unsavedAt && n - unsavedAt < 2 * POD.PING_MS ? false : look.unsaved !== false;   // a page said «unsaved» within two pings
+    const stamps = { ...(g && g.stamps && typeof g.stamps === 'object' ? g.stamps : {}), page: pageAt };
+    const broken = POD.QUIET_FACTS.find((k) => look[k] !== true);
+    if (broken) { brokenAt = n; brokenWhy = look[broken] === false ? broken : 'unknown'; }
+    quiet = POD.quietOf({ upAt: hubUpAt, brokenAt, brokenWhy, look, stamps }, n);
+    return quiet;
+  }
+  const roadOpenNotice = (n) => (n.state === 'overdue' && n.variant === null) || n.state === 'announced' || n.variant === 'quiet';   // paused, ended, by-hand: nothing to look for (a change of the presets settles again)
+  /** ONE coarse unref'd look every five minutes — only while the road is open (overdue, announced, a quiet wish standing) */
+  function syncTick() {
+    const on = !stopped && instanceKind === 'cluster' && store === 'read' && roadOpenNotice(POD.noticeOf(factsOf(flag)));
+    if (on && !tick) {
+      lookNow();
+      tick = setInterval(() => { try { lookNow(); roadStep(); push(); } catch (e) { log.warn('[pod-update] the quiet look failed:', e && e.message); } }, qLimits.tickMs);
+      if (tick && typeof tick.unref === 'function') tick.unref();
+    } else if (!on && tick) { clearInterval(tick); tick = null; }
+  }
+  function endAnnounce() { announce = null; if (announceTimer) { clearTimeout(announceTimer); announceTimer = null; } }
+  /** THE ROAD's STEP (after every look and settle): a quiet wish that is no longer quiet goes DOWN; an announcement that met
+   *  activity ENDS; an overdue pod that is quiet is ANNOUNCED for ten minutes on every open page */
+  function roadStep() {
+    if (instanceKind !== 'cluster' || store !== 'read' || staged || stopped) return;
+    const t = targetNow();
+    if (!t) { endAnnounce(); return; }
+    const q = !!(quiet && quiet.quiet === true);
+    const w = flag && flag.targetId === t.id ? flag.wish : null;
+    if (w && w.by === 'quiet' && (!q || roadOf() !== 'call' || !(landedHere && landedHere.at === w.at))) { takeDown(); return; }   // the first activity, the road gone, or a wish of a hub before this one
+    const n = POD.noticeOf(factsOf(flag));
+    if (n.state === 'announced' && !q) { endAnnounce(); return; }   // ANY activity cancels the announcement
+    if (n.state === 'overdue' && n.variant === null && q && !announce && !(Number.isSafeInteger(flag && flag.laterUntil) && flag.laterUntil > now())) {
+      announce = { targetId: t.id, until: now() + qLimits.announceMs };
+      announceTimer = setTimeout(() => { announceTimer = null; announceEnd(t.id); }, qLimits.announceMs);
+      if (announceTimer && typeof announceTimer.unref === 'function') announceTimer.unref();
+    }
+  }
+  /** the quiet wish DOWN (the first activity; «Not now»): the retry cancelled, an answer still out made stale */
+  function takeDown() {
+    return serial(async () => {
+      const t = targetNow();
+      if (!(t && flag && flag.targetId === t.id && flag.wish && flag.wish.by === 'quiet')) return;
+      cancelRetry(); callSeq++;
+      if (await land({ ...flag, wish: null })) afterWithdrawLanded(flag);
+      settle();
+    });
+  }
+  /** the announcement's end: judged LIVE once more; still quiet ⇒ the wish by:'quiet', and THE SAME function a press reaches */
+  function announceEnd(targetId) {
+    return serial(async () => {
+      endAnnounce();
+      const t = targetNow();
+      if (stopped || !t || t.id !== targetId) { settle(); return; }
+      lookNow();
+      const n = POD.noticeOf(factsOf(flag));
+      if (n.state !== 'overdue' || n.variant !== null || !(quiet && quiet.quiet === true)) { settle(); return; }
+      const base = flag && flag.targetId === t.id ? flag : { v: 1, targetId: t.id, firstShownAt: now(), wish: null };
+      cancelRetry();
+      if (!(await land({ ...base, wish: { by: 'quiet', at: now() } }))) { settle(); return; }
+      afterConsentLanded(flag);   // the same signed call a press makes follows (memo-3 :151); the service cannot tell them apart
+      settle();
+    });
   }
 
   const refuse = (res, code, extra) => { const r = POD.refusalOf(code, extra); return res.status(r.status).json(r.body); };
@@ -356,6 +437,49 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     });
   }
 
+  // U7: THREE PRESS DOORS of a person's page (ownerPageWhy, as consent and withdraw)
+  /** «Not now»: the road off for 24 hours — the announcement ends, a quiet wish goes down */
+  function later(req, res) {
+    const v = verdictOf(req);
+    if (v) return refuse(res, ...v);
+    return serial(async () => {
+      const g = gateOf(req);
+      if (Array.isArray(g)) return refuse(res, ...g);
+      if (!roadOpenNotice(g.notice)) return res.json(view());   // nothing to put off: nothing written
+      endAnnounce(); cancelRetry(); callSeq++;
+      const base = flag && flag.targetId === g.t.id ? flag : { v: 1, targetId: g.t.id, firstShownAt: now(), wish: null };
+      const quietWish = !!(base.wish && base.wish.by === 'quiet');
+      if (!(await land({ ...base, laterUntil: now() + POD.NOT_NOW_MS, wish: quietWish ? null : base.wish }))) return refuse(res, 'not-written');
+      if (quietWish) afterWithdrawLanded(flag);
+      settle();
+      return res.json(view());
+    });
+  }
+  /** a page's activity ping (one in five minutes, while the road is open only): memory only, nothing written */
+  function active(req, res) {
+    const v = verdictOf(req);
+    if (v) return refuse(res, ...v);
+    const g = gateOf(req);
+    if (Array.isArray(g)) return refuse(res, ...g);
+    if (!roadOpenNotice(g.notice)) return res.json({ ok: true });
+    pageAt = now();
+    if (req.body && req.body.unsaved === true) unsavedAt = pageAt;
+    lookNow(); roadStep(); push();
+    return res.json({ ok: true });
+  }
+  /** the back strip's [OK]: the person read «updated on {date}» */
+  function ack(req, res) {
+    const v = verdictOf(req);
+    if (v) return refuse(res, ...v);
+    return serial(async () => {
+      if (store !== 'read') return refuse(res, 'store-unread');
+      if (!(flag && flag.doneBy === 'quiet' && flag.doneAt != null && flag.ackAt == null)) return res.json(view());
+      if (!(await land({ ...flag, ackAt: now() }))) return refuse(res, 'not-written');
+      settle();
+      return res.json(view());
+    });
+  }
+
   // the routes on ONE router, mounted with app.use — the wiring's own way (src/server/integrations-wiring.js mounts its routes so)
   const router = require('express').Router();
   router.get('/api/pod-update', (req, res) => {
@@ -364,6 +488,9 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   });
   router.post('/api/pod-update/consent', (req, res) => consent(req, res));
   router.post('/api/pod-update/withdraw', (req, res) => withdraw(req, res));
+  router.post('/api/pod-update/later', (req, res) => later(req, res));   // U7
+  router.post('/api/pod-update/active', (req, res) => active(req, res));   // U7
+  router.post('/api/pod-update/ack', (req, res) => ack(req, res));   // U7
   if (app) app.use(router);
 
   /** the flag file's ONE read at the start, off the loop: data or missing ⇒ read; corrupt or unreadable ⇒ HELD (the lift reads it) */
@@ -386,8 +513,8 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   }
   readyCheck();   // another kind: nothing to read — ready at once
 
-  function stop() { stopped = true; cancelRetry(); if (hold) { try { hold.stop(); } catch { /* nothing owed */ } } }
-  return { view, consent, withdraw, settle, ready, stop, file, kind: instanceKind, router };
+  function stop() { stopped = true; cancelRetry(); endAnnounce(); if (tick) { clearInterval(tick); tick = null; } if (hold) { try { hold.stop(); } catch { /* nothing owed */ } } }
+  return { view, consent, withdraw, later, active, ack, settle, ready, stop, file, kind: instanceKind, router, lookNow };
 }
 
 module.exports = { create, FILE_NAME, STORE_NAME };

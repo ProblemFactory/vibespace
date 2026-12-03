@@ -58,6 +58,7 @@ async function canonicalFile(name, timeoutMs) {
 // leave the detached script alive), and reloads when /api/version changes.
 // Replaced the "suddenly opens a terminal that just sits there" flow.
 let _selfUpdate = null; // { pid, startedAt, child }
+selfUpdateRef = () => _selfUpdate;   // U7: the quiet rule reads «an in-place update the hub started» (set and cleared by this closure)
 const _updateLogPath = path.join(rootDir, 'data', 'update.log');
 // ckpt61 cure 2: A START THAT FAILED AT ONCE ENDS THE RUN, SAID. The route answered «started» before the queued 'error' arrived; the
 // dialog reads the log for its end mark (src/lib/app.js: «Update failed (exit N)») — without it, it spun to its ten-minute timeout.
@@ -327,4 +328,8 @@ app.get('/api/changelog-diff', async (req, res) => {
 
   return { versionInfo, maintState };
 }
-module.exports = { create };
+/** U7: an in-place update the hub started is running — the quiet rule's «updating» fact, from memory: the record is set when its
+ *  child starts and cleared when it exits (this file's own handlers), so no signal is sent to ask (§85: no new probe site) */
+let selfUpdateRef = () => null;
+function selfUpdatingNow() { return selfUpdateRef() != null; }
+module.exports = { create, selfUpdatingNow };

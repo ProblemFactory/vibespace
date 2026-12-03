@@ -300,7 +300,7 @@ console.log('law 4: the presses are a person\'s — every refusal by name, none 
 // ═══ LAWS 5 AND 6 ═════════════════════════════════════════════════════════
 console.log('laws 5 and 6: no turn, delivery, For-you, setting or agent module; the owner\'s text in no journal line');
 {
-  const ALLOWED = new Set(['path', 'fs', '../pod-update-model.js', '../image-stamp.js', '../write-origin.js', '../hub-act-policy.js', '../store-read.js', '../store-read-hold.js', '../store-writer.js', '../../package.json', 'express', '../pod-release-wire.js', 'http', 'https', 'crypto']);
+  const ALLOWED = new Set(['path', 'fs', '../pod-update-model.js', '../image-stamp.js', '../write-origin.js', '../hub-act-policy.js', '../store-read.js', '../store-read-hold.js', '../store-writer.js', '../../package.json', 'express', './pod-update-quiet-facts.js' /* U7: the quiet rule's facts, memory only */, '../pod-release-wire.js', 'http', 'https', 'crypto']);
   const reqsOf = (src) => [...codeOf(src).matchAll(/require\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]);
   const outside = (src) => reqsOf(src).filter((r) => !ALLOWED.has(r));
   ok(reqsOf(ENG_SRC).length >= 8 && outside(ENG_SRC).length === 0, 'the engine requires a closed list (the model, the stamp, the verdict, the kind, the store read, its hold, the writer, the version; K2: the wire, http, https and crypto for the ONE signed call)', reqsOf(ENG_SRC));
@@ -421,7 +421,10 @@ console.log('the road: at the target, another id\'s wish, app-first, paused, the
   const calls = (name) => (code.match(new RegExp(`\\b${name}\\(`, 'g')) || []).length;
   const consentBody = code.slice(code.indexOf('  function consent('), code.indexOf('  function withdraw('));
   const withdrawBody = code.slice(code.indexOf('  function withdraw('), code.indexOf('  const router = '));
-  ok(calls('afterConsentLanded') === 2 && calls('afterWithdrawLanded') === 2 && consentBody.indexOf('afterConsentLanded(') > consentBody.indexOf('await land(') && withdrawBody.indexOf('afterWithdrawLanded(') > withdrawBody.indexOf('await land('), 'r6775 THE SEAM: one named function for a consent that LANDED and one for a withdraw, each defined once and called once, after its flag landed');
+  // U7 (memo-3 :151): the quiet road's end reaches THE SAME consent seam a press does, and a quiet wish taken down (the first
+  // activity, «Not now») reaches the withdraw seam — restated: each defined once, the consent seam called by a press and the quiet
+  // road, the withdraw seam by a withdraw, the take-down and «Not now»
+  ok(calls('afterConsentLanded') === 3 && calls('afterWithdrawLanded') === 4 && consentBody.indexOf('afterConsentLanded(') > consentBody.indexOf('await land(') && withdrawBody.indexOf('afterWithdrawLanded(') > withdrawBody.indexOf('await land('), 'r6775 THE SEAM: one named function for a consent that LANDED and one for a withdraw, each defined once, called after its flag landed (U7: the consent seam by a press and the quiet road\'s end, the withdraw seam by a withdraw, the take-down and «Not now»)');
   // the wiring (r6772 (a)): mounted by the presets wiring, after the sign-in gate; the read among the start's smoke reads
   const wiring = fs.readFileSync(path.join(REPO, 'src/server/integrations-wiring.js'), 'utf8'), sentinel = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/boot-sentinel-gets.json'), 'utf8'));
   const server = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');

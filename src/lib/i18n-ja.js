@@ -17250,6 +17250,31 @@ export default {
   "the update round is closed": "今回の更新は締め切られました",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "it could not find this VibeSpace": "この VibeSpace が見つかりませんでした",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "Allow the restart": "再起動を許可する",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours.": "この pod の更新は期限を過ぎています。何も実行されず、誰も使っていない状態が 2 時間続いた最初の時点で、自動的に再起動します。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It has not been quiet since {date}: {why}.": "この pod の更新は期限を過ぎています。何も実行されず、誰も使っていない状態が 2 時間続いた最初の時点で、自動的に再起動します。{date} 以降、静かな時間がありません：{why}。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. It is put off until {date}; after that it restarts by itself at a quiet time.": "この pod の更新は期限を過ぎています。{date} まで延期されています。その後、静かな時間に自動的に再起動します。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. The administrator does the restart; it does not happen by itself.": "この pod の更新は期限を過ぎています。再起動は管理者が行います。自動では行われません。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod's update is due. The administrator has paused updates for now.": "この pod の更新は期限を過ぎています。管理者は更新を一時停止しています。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "Quiet now: this pod restarts for its update in 10 minutes.": "現在は静かです：この pod は 10 分後に更新のため再起動します。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "Nobody is using this pod: it restarts for its update now. Using it puts this off.": "この pod は誰も使っていません：更新のため今から再起動します。使うと延期されます。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "This pod was updated on {date}. Unlock the vault, then resume the conversations.": "この pod は {date} に更新されました。保管庫のロックを解除してから、会話を再開してください。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "After {date} it restarts by itself at a quiet time.": "{date} 以降、静かな時間に自動的に再起動します。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "After {date}, the first time nobody has used this pod for 2 hours, it restarts by itself and comes back locked.": "{date} 以降、この pod が 2 時間誰にも使われなかった最初の時点で自動的に再起動し、ロックされた状態で戻ります。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "the hub started less than two hours ago": "ハブの起動から 2 時間たっていません",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a conversation is waiting for an answer": "会話が返答を待っています",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a conversation is working": "会話が作業中です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a message is waiting to be handed to a conversation": "会話に渡されるのを待っているメッセージがあります",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a conversation has work of its own running": "会話自身の作業が実行中です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a task is running": "タスクが実行中です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a schedule is due soon": "まもなく実行時刻になるスケジュールがあります",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a terminal is busy": "ターミナルが使用中です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "someone used this pod": "誰かがこの pod を使いました",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a page holds unsaved work": "未保存の作業があるページがあります",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a browser is in use": "ブラウザが使用中です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "a file transfer is running": "ファイル転送が実行中です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "VibeSpace is updating itself": "VibeSpace が自身を更新しています",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "it is within working hours": "現在は勤務時間内です",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
+  "something it cannot see may be running": "見えない何かが実行中かもしれません",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page reconnects by itself when the restart is over.": "VibeSpace が応答しなくなりました。更新のための再起動が許可されていたので、管理者がおそらく再起動を始めました。再起動が終わると、このページは自動で再接続します。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page reconnects by itself when the restart is over, usually in about {m} minutes.": "VibeSpace が応答しなくなりました。更新のための再起動が許可されていたので、管理者がおそらく再起動を始めました。再起動が終わると、このページは自動で再接続します。通常は約 {m} 分です。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "VibeSpace has stopped answering. Updates are paused for now, so this may not be the update. This page reconnects by itself when VibeSpace is back.": "VibeSpace が応答しなくなりました。更新は一時停止中なので、これは更新ではないかもしれません。VibeSpace が戻ると、このページは自動で再接続します。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
