@@ -874,6 +874,51 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const j1 = K.verdictJudged(vNone, { ranDriver: true }), j2 = K.verdictJudged(vNone, { ranDriver: false }), j3 = K.verdictJudged(vimm), j4 = K.verdictJudged(v1);
     ok(j1.judged && !j1.pass && /named NOTHING while a real driver ran/.test(j1.text) && !j2.judged && j3.judged && !j3.pass && j4.judged && j4.pass,
       'r8537: verdictJudged — nothing named while a real driver ran is RED; nothing named with no driver is said; a standing process is red; nought standing passes');
+    // r8647 / r8655: THE ONE SINGLE-IDENTITY ENVIRONMENT READ — only the named parts of ONE process's environment, its start read
+    // before and after the read; over the stand-in /proc of the run's own folder and the stand-in table
+    const EP = n(70), eid = put(EP, 7070), eo = { proc: tab, procRoot: FP };
+    fs.mkdirSync(path.join(FP, String(EP)), { recursive: true });
+    fs.writeFileSync(path.join(FP, String(EP), 'environ'), ['HOME=/stand-in/home', 'PATH=/stand-in/bin', 'AGENT_BROWSER_IDLE_TIMEOUT_MS=900000', 'AGENT_BROWSER_SESSION=vs-stand-in', 'OTHER_WORD=not-for-the-leg'].join('\0') + '\0');
+    const e1 = K.ownEnvOf(eid, { ...eo, what: 'the stand-in measure', values: ['AGENT_BROWSER_IDLE_TIMEOUT_MS', 'DISPLAY'], has: ['HOME', 'PATH', 'XAUTHORITY'], prefix: 'AGENT_BROWSER_' });
+    const e1s = JSON.stringify(e1), eNoStart = K.ownEnvOf({ pid: EP }, { ...eo, what: 'no start' }), eOther = K.ownEnvOf({ pid: EP, starttime: '1' }, { ...eo, what: 'another start' });
+    const eTurn = K.ownEnvOf(eid, { ...eo, what: 'its number handed on during the read', read: (f) => { const t = fs.readFileSync(f, 'utf8'); T.get(EP).start = '7071'; return t; } });
+    T.get(EP).start = '7070';
+    let eUnnamed = null; try { K.ownEnvOf(eid, eo); } catch (e) { eUnnamed = e && e.code; }
+    ok(e1.ok && e1.values.AGENT_BROWSER_IDLE_TIMEOUT_MS === '900000' && e1.values.DISPLAY === null && e1.has.HOME === true && e1.has.PATH === true && e1.has.XAUTHORITY === false && JSON.stringify(e1.prefixed) === '["AGENT_BROWSER_IDLE_TIMEOUT_MS","AGENT_BROWSER_SESSION"]' && Object.keys(e1).sort().join() === 'has,ok,prefixed,values' && !e1s.includes('not-for-the-leg') && !e1s.includes('/stand-in/') && !e1s.includes('vs-stand-in') && !eNoStart.ok && !eOther.ok && !eTurn.ok && /after the read/.test(eTurn.why || '') && eUnnamed === 'unnamed-measure',
+      'r8647: ownEnvOf — ONE process of the run\'s own by its pid and start, only the named parts of its environment (a key\'s value, whether a key stands, the NAMES under a prefix), nothing else of it; no start, another start, or a start that changes during the read answers nothing; a measure with no name refused');
+    const pEnv = plant('env-whole', "  if (prefix) out.prefixed = kv.filter((x) => x.startsWith(prefix)).map((x) => x.split('=')[0]).sort();", "  if (prefix) out.prefixed = kv.slice();   // PLANTED: the whole environment");
+    const KEnv = await import(pathToFileURL(pEnv).href);
+    ok(JSON.stringify(KEnv.ownEnvOf(eid, { ...eo, what: 'the planted measure', prefix: 'AGENT_BROWSER_' })).includes('not-for-the-leg'), 'RED (planted copy, the prefix rule taken out): the whole environment leaves the reader — the rule is what keeps it to the named parts');
+    // r8537 / r8647 / r8655: THE CENSUS of B-1279's thirteen box suites, read off each suite's own text — three numbers
+    const BOX = ['scripts/test-browser-ephemeral-life.mjs', 'scripts/test-browser-ephemeral-wired.mjs', 'scripts/test-browser-bind-stall.mjs', 'scripts/test-browser-share.mjs', 'scripts/test-browser-dialog-chrome.mjs', 'scripts/test-tailnet-reach-chrome.mjs', 'scripts/test-browser-live-fit.mjs', 'scripts/test-browser-paired-scope.mjs', 'scripts/test-browser-x-picture.mjs', 'scripts/test-browser-human-ui.mjs', 'scripts/test-browser-live.mjs', 'scripts/test-browser-mediation-chrome.mjs', 'scripts/test-browser-live-input.mjs'];
+    // THE RULED single-identity reads, by the name each call gives (主开发 r8647: live 4b and mediation's leg 4; r8655: live 9 the third)
+    const SINGLE = Object.freeze({
+      'scripts/test-browser-live.mjs': ['⑨: the display the keeper handed its own attach Chrome', '④b: the idle the launch handed to the one daemon the driver names'],
+      'scripts/test-browser-mediation-chrome.mjs': ['leg 4: the key names of the keeper\'s recorded daemon', 'leg 4: the key names of that daemon\'s own relaunched Chrome'],
+    });
+    const WALK = /readdir(?:Sync)?\(\s*['"`]\/proc\/?['"`]|\bprocIds\(/g, ENVR = /\/environ\b/g, CALL = /\bownEnvOf\(/g, NAMED = /\bownEnvOf\([^;]*?\bwhat: '((?:[^'\\]|\\.)*)'/g, READER = /\bownProcesses\(/g;
+    const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    const census = (texts) => {
+      const out = { walks: [], env: [], unnamed: [], strange: [], named: 0, reader: 0 };
+      for (const [f, t] of Object.entries(texts)) {
+        const c = codeOf(t), w = (c.match(WALK) || []).length, e = (c.match(ENVR) || []).length, calls = (c.match(CALL) || []).length, names = [...c.matchAll(NAMED)].map((m) => m[1].replace(/\\'/g, "'"));
+        if (w) out.walks.push(`${f}: ${w}`);
+        if (e) out.env.push(`${f}: ${e}`);
+        if (calls !== names.length) out.unnamed.push(`${f}: ${calls} call(s), ${names.length} named`);
+        const want = SINGLE[f] || [];
+        if (JSON.stringify([...names].sort()) !== JSON.stringify([...want].sort())) out.strange.push(`${f}: ${JSON.stringify(names)} against the ruled ${JSON.stringify(want)}`);
+        out.named += names.length; out.reader += (c.match(READER) || []).length;
+      }
+      return out;
+    };
+    const texts = Object.fromEntries(BOX.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')])), CS = census(texts);
+    console.log(`  · THE CENSUS (B-1279) of the ${BOX.length} box suites: signals chosen by a walk ${CS.walks.length ? CS.walks.join(', ') : 0} (no walk of the process table at all); environment reads outside the one reader ${CS.env.length ? CS.env.join(', ') : 0}; single-identity reads by name ${CS.named}; read-only counts through the one reader ${CS.reader}`);
+    ok(!CS.walks.length && !CS.env.length && !CS.unnamed.length && !CS.strange.length && CS.named === 4,
+      `THE CENSUS (B-1279, 主开发 r8537 / r8647 / r8655) of the ${BOX.length} box suites: no walk of the process table (so no signal is chosen by one), no environment read outside the helper (ownEnvOf), the single-identity reads exactly the three ruled measures by name (${CS.named} reads: live ⑨ and ④b, mediation's leg 4 twice), ${CS.reader} read-only count(s) through the one reader (ownProcesses)`);
+    const LV = 'scripts/test-browser-live.mjs', plantText = (extra) => ({ ...texts, [LV]: texts[LV] + '\n' + extra + '\n' });
+    ok(census(plantText('for (const d of fs.' + "readdirSync('/pr" + "oc')) { }")).walks.length === 1, 'RED (a planted walk of the process table in a box suite) — counted');
+    ok(census(plantText('fs.readFileSync(`/proc/${pid}/env' + 'iron`, ' + "'utf8');")).env.length === 1, 'RED (a planted environment read outside the helper) — counted');
+    ok(census(plantText("ownEnvOf(id, { what: 'a measure no ruling named', values: ['X'] });")).strange.length === 1 && census(plantText('ownEnvOf(id, { values: [1] });')).unnamed.length === 1, 'RED (a fourth single-identity read no ruling named, and one with no name) — each counted');
     const HS = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'keeper-record-ends.mjs'), 'utf8'), armAt = HS.indexOf('export function armSignalEnd'), armBody = armAt >= 0 ? HS.slice(armAt, HS.indexOf('\n}\n', armAt)) : '';
     ok(armBody.includes("for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'])") && armBody.includes('signalRoad()') && armBody.includes('process.exit(exitCode)') && armBody.includes('if (ran) return; ran = true;'),
       'r8537: armSignalEnd — the three signals run the SAME end once, under the shared signal road, print its verdict and exit (read in its own body: a signal is no leg in-process)');

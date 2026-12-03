@@ -103,7 +103,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_STORE, CHROME_QUIET, driverArgs, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, endHeld, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, endHeld, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, ownEnvOf, armSignalEnd, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -1130,10 +1130,10 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // the RELAUNCHED Chrome (the lock of the directory the keeper minted, no live daemon its parent) and the profile must
       // start again (r2 left it alive and answered profile_locked "it may be the user's own browser" forever).
       const ppidOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { return null; } };
-      // B-1279 (主开发 r8537): each environment measure reads ONE process of the run's own (the keeper's recorded daemon by its record's
-      // start; the daemon's own child), and only while its start reads the same before and after
-      const sameAround = (pid, start, read) => { const a = idOf(pid); if (!a || (start != null && String(a.starttime) !== String(start))) return null; const out = read(); const b = idOf(pid); return b && String(b.starttime) === String(a.starttime) ? out : null; };
-      const abEnvKeys = (pid, start) => sameAround(pid, start, () => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((kv) => kv.startsWith('AGENT_BROWSER_')).map((kv) => kv.split('=')[0]); } catch { return null; } });
+      // B-1279 (主开发 r8647): each environment measure reads ONE process of the run's own through the helper's one reader (ownEnvOf):
+      // the keeper's recorded daemon by its record's start; the daemon's own child by the start read now — only the named parts, the
+      // start read before and after
+      const abEnvKeys = (pid, start) => { const r = ownEnvOf({ pid, starttime: start }, { what: 'leg 4: the key names of the keeper\'s recorded daemon', prefix: 'AGENT_BROWSER_' }); return r.ok ? r.prefixed : null; };
       const recA = kk.browserOf(bank.id); const idsA = chromeIdsOn(bank.dir); const cA = idsA.map((x) => x.pid);
       endId(idsA[0], 'SIGTERM');
       for (let i = 0; i < 100 && Ff.pidAlive(cA[0]); i++) await sleep(50);
@@ -1146,8 +1146,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // rewrite overwrites the region (its command line's tail + NULs); with it UNSET (a private-XDG gate shape, AIDev)
       // the region is left as exec'd — the daemon's environment copied WHOLE, its AGENT_BROWSER_* too: the daemon
       // scrubs nothing, at the first launch or this one. The reading is judged by the shape, both ways.
-      const envReadRaw = (pid) => { let raw; try { raw = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); } catch { return { kind: 'unreadable' }; } const ch = raw.split('\0').filter(Boolean); return ch.some((e) => e.startsWith('HOME=')) && ch.some((e) => e.startsWith('PATH=')) ? { kind: 'environment', ab: ch.filter((e) => e.startsWith('AGENT_BROWSER_')).map((e) => e.split('=')[0]).sort() } : { kind: 'title', head: ch.join(' ').slice(0, 60) }; };
-      const envRead = (pid) => sameAround(pid, null, () => envReadRaw(pid)) || { kind: 'unreadable' };
+      const envRead = (pid) => { const id = idOf(pid), r = id ? ownEnvOf(id, { what: 'leg 4: the key names of that daemon\'s own relaunched Chrome', has: ['HOME', 'PATH'], prefix: 'AGENT_BROWSER_' }) : { ok: false }; return !r.ok ? { kind: 'unreadable' } : r.has.HOME && r.has.PATH ? { kind: 'environment', ab: r.prefixed } : { kind: 'title' }; };   // B-1279 (主开发 r8647): its kind and the key names only — never the region's words
       const eB = cB.length ? envRead(cB[0]) : null; const abD = (abEnvKeys(recA.pid, recA.starttime) || []).sort(); const busSet = !!kenv.DBUS_SESSION_BUS_ADDRESS;
       const envNoWitness = !!eB && (busSet ? eB.kind === 'title' : eB.kind === 'environment' && abD.length > 0 && JSON.stringify(eB.ab) === JSON.stringify(abD));
       ok(cA.length === 1 && gateOf(daemonLived) && gateOf(reo.ok) && cB.length === 1 && cB[0] !== cA[0] && ppidOf(cB[0]) === recA.pid && verdictOf(envNoWitness), `④ r3 M1 CONTROL (the binary itself): its Chrome ${cA[0]} ended, the daemon ${recA.pid} LIVED, and the next verb under the keeper's session relaunched Chrome ${cB[0]} IN THE SAME DAEMON — its /proc environ is no witness (session bus ${busSet ? 'set ⇒ overwritten by Chrome\'s own title rewrite' : `unset ⇒ the daemon's environment copied whole, its ${abD.length} AGENT_BROWSER_* keys too`}; read: ${eB && eB.kind})`, JSON.stringify({ cA, cB, daemonLived, ppid: cB.map(ppidOf), env: eB, daemonAb: abD, reo: reo.out.slice(-300) }));

@@ -372,6 +372,28 @@ export function ownProcesses({ roots, needle = null, without = null, under = nul
   return rows;
 }
 
+/** THE ONE SINGLE-IDENTITY ENVIRONMENT READ (主开发 r8647 / r8655): a leg's measure of ONE process of the run's own — a process the
+ *  caller holds by a record or by the driver's own word under the run's root, handed as its pid AND start — and only the NAMED parts
+ *  of its environment: `values` (those keys' values), `has` (whether those keys stand) and `prefix` (the NAMES of the keys that begin
+ *  with it, never their values). Its start is read before AND after the read: a process gone or of another start between the two
+ *  answers nothing. Nothing else of the environment leaves it, and nothing it returns carries a start (it feeds no signal). `what`
+ *  names the measure: test-pid-identity's census counts every call by that name against the ruled ones. → { ok: true, values, has,
+ *  prefixed } | { ok: false, why } */
+export function ownEnvOf(id, { what, values = [], has = [], prefix = null, procRoot = '/proc', ...opts } = {}) {
+  if (!what || typeof what !== 'string') { const e = new Error('keeper-record-ends: ownEnvOf needs the name of the measure (what)'); e.code = 'unnamed-measure'; throw e; }
+  const o = optsOf(opts);
+  if (!id || !(Number(id.pid) > 1) || id.starttime == null || String(id.starttime) === '') return { ok: false, why: `${what}: no identity with its start — nothing read` };
+  if (!sameIn(o.proc, id)) return { ok: false, why: `${what}: not that process before the read (gone, or another start)` };
+  let raw = null; try { raw = o.read(path.join(procRoot, String(id.pid), 'environ')); } catch (e) { return { ok: false, why: `${what}: unreadable (${(e && e.code) || 'error'})` }; }
+  if (!sameIn(o.proc, id)) return { ok: false, why: `${what}: not that process after the read (gone, or another start)` };
+  const kv = String(raw).split('\0').filter(Boolean), at = (k) => kv.find((x) => x.startsWith(k + '='));
+  const out = { ok: true, values: {}, has: {}, prefixed: [] };
+  for (const k of values) { const x = at(k); out.values[k] = x == null ? null : x.slice(k.length + 1); }
+  for (const k of has) out.has[k] = at(k) != null;
+  if (prefix) out.prefixed = kv.filter((x) => x.startsWith(prefix)).map((x) => x.split('=')[0]).sort();
+  return out;
+}
+
 /** THE SIGNAL ROAD (主开发 r8537): SIGINT, SIGTERM and SIGHUP run the suite's SAME end (`endAll`, synchronous) once, under the shared
  *  signal deadline (signalRoad: every grace inside it), print its verdict line, and exit 130 */
 export function armSignalEnd(endAll, { exitCode = 130, say = (m) => { try { process.stdout.write(m + '\n'); } catch { } } } = {}) {
