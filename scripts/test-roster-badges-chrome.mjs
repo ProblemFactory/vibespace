@@ -15,7 +15,11 @@
 //      row's own age are MARKS — m / h / d in every language («41h», «2d», «97m»); the ring's tooltip keeps the sentence in the
 //      interface's words («…41小时前读取»);
 //   ④ the row's own age is whole (not cut, not ellipsised) — read off the FIXTURE'S clock (the page's Date starts at the seed).
-// VS_ROSTER_BADGES_PNG=<dir> keeps the pictures. NETWORK SAFETY: every credential is fabricated and EXPIRED. SKIPs without chrome.
+// 主开发 r8606 / r8610 (the owner's five-hour report, the .430 hotfix): a FIFTH row, Echo Max, carries a five-hour figure HELD APART —
+// the statusline's own shape in its reading (`heldFiveHour`: stated by a conversation that came from Alpha Max after that window
+// began). MEASURED ⑤: its EMPTY dashed five-hour ring (no fill, no count, no badge, the tooltip in the interface's words) and its
+// line under the name naming Alpha Max, whole inside the row; the owner's four rows draw neither. Its picture: <face>-<lang>-<width>-held.png.
+// VS_ROSTER_BADGES_PNG=<dir> (or the kit's VS_UI_SHOTS_DIR) keeps the pictures. NETWORK SAFETY: every credential is fabricated and EXPIRED. SKIPs without chrome.
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +32,8 @@ const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
-const PNG = process.env.VS_ROSTER_BADGES_PNG ? path.resolve(process.env.VS_ROSTER_BADGES_PNG) : scratch('roster-badges-shots');
+const PNG_ENV = process.env.VS_ROSTER_BADGES_PNG || process.env.VS_UI_SHOTS_DIR || '';   // the kit's --shots hands VS_UI_SHOTS_DIR
+const PNG = PNG_ENV ? path.resolve(PNG_ENV) : scratch('roster-badges-shots');
 fs.mkdirSync(PNG, { recursive: true });
 const FACES = ['box', 'runner'], LANGS = ['zh', 'en', 'ja'];
 const [PORT, ...CDP_PORTS] = await freePorts(1 + FACES.length);
@@ -79,6 +84,8 @@ const ROWS = [
   { name: 'Beta Max', fetched: seedAt - 3 * M, capRead: seedAt - 41 * H - 10 * M, reset: 4 * D + 2 * H, u7: 0.62, uCap: 0.93, badge: '41h', counts: '4d', age: '' },
   { name: 'Gamma Max', fetched: seedAt - 27 * H, capRead: seedAt - 27 * H - 25 * H, reset: 41 * H + 20 * M, u7: 0.64, uCap: 0.95, badge: '2d', counts: '41h', age: '27h' },
   { name: 'Delta Max', fetched: seedAt - 24 * H, capRead: seedAt - 24 * H - 72 * H, reset: 21 * H + 20 * M, u7: 0.96, uCap: 0.97, badge: '4d', counts: '21h', age: '24h' },
+  // 主开发 r8606: the five-hour figure a conversation that came from Alpha Max stated here — held apart, never counted (the row's doubt)
+  { name: 'Echo Max', fetched: seedAt - 3 * M, capRead: seedAt - 30 * H - 10 * M, reset: 3 * D + 2 * H, u7: 0.41, uCap: 0.55, badge: '30h', counts: '3d', age: '', held: true },
 ];
 const MARK = /^\d+[mhd]$/;
 // THE FIXTURE'S «NOW» IS THE PAGE'S (the .401 cut mirror: the runner's ja pass drew «98m» — a minute had passed between the seed
@@ -92,13 +99,14 @@ try {
   check('worktree server boots', verdictOf(await waitServer()));
   const ids = [];
   for (const r of ROWS) { const a = await post('/api/accounts/subscription', { name: r.name }); ids.push(a?.id); }
-  check('four subscriptions minted', verdictOf(ids.every(Boolean)), ids);
+  check(`${ROWS.length} subscriptions minted`, verdictOf(ids.every(Boolean)), ids);
   const cacheDir = path.join(wt, 'data', 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
   ROWS.forEach((r, i) => {
     fs.writeFileSync(path.join(wt, 'data', 'subs', ids[i], '.credentials.json'), expiredCreds);
     fs.writeFileSync(path.join(cacheDir, ids[i] + '.json'), JSON.stringify({ overallStatus: 'allowed', fetchedAt: r.fetched, source: 'cli-usage', fiveHourAbsent: seedAt - 6 * D,
       sevenDay: { utilization: r.u7, status: 'allowed', resetsAt: sec(seedAt + r.reset), state: 'running' },
-      scopedWeekly: [{ name: 'Fable', utilization: r.uCap, resetsAt: sec(seedAt + r.reset), state: 'running' }], scopedFetchedAt: r.capRead }));
+      scopedWeekly: [{ name: 'Fable', utilization: r.uCap, resetsAt: sec(seedAt + r.reset), state: 'running' }], scopedFetchedAt: r.capRead,
+      ...(r.held ? { heldFiveHour: { u: 0.92, resetsAt: sec(seedAt + 3 * H), from: ids[0], at: seedAt - 2 * M, by: 'statusline' } } : {}) }));
   });
   srv.kill('SIGKILL'); await sleep(400); bootServer();
   check('the server reboots over the seeded readings', verdictOf(await waitServer()));
@@ -139,8 +147,12 @@ try {
         return { text: b.textContent, lines: Math.round((rb.height - bt) / lh), overLabel: Math.round(cross(rb, R(lab))), overOther: Math.round(rings.filter((x) => x !== ring).reduce((s, x) => s + cross(rb, R(x)), 0)),
           cutTop: Math.round(Math.max(0, rc.top - rb.top) * 10) / 10, cutBottom: Math.round(Math.max(0, rb.bottom - rc.bottom) * 10) / 10, clip: (clip.className || clip.tagName).toString().slice(0, 40), tip: ring.title || '' }; });
       const age = row.querySelector('.acct-usage-age > span');
+      const hr = row.querySelector('.acct-donut-held'), hl = row.querySelector('.acct-five-hour-held'), rr = R(row);   // 主开发 r8606: the held five-hour mark
+      const held = hr || hl ? { ring: hr ? { label: (hr.querySelector('span')?.textContent || '').trim(), tip: hr.title || '', fill: getComputedStyle(hr).backgroundImage, dashed: getComputedStyle(hr).outlineStyle,
+          marks: [...hr.closest('.acct-donut-col').querySelectorAll('.acct-donut-eta, .acct-donut-age')].map((e) => e.textContent.trim()).filter(Boolean).join(' ') } : null,
+        line: hl ? { text: hl.textContent, inRow: R(hl).left >= rr.left - 0.5 && R(hl).right <= rr.right + 0.5 && R(hl).bottom <= rr.bottom + 0.5 && R(hl).width > 0 } : null } : null;
       return { i, name: row.querySelector('.acct-key-name')?.textContent || '', badges, counts: [...row.querySelectorAll('.acct-donut-eta')].map((e) => e.textContent.trim()).filter(Boolean),
-        age: age ? { text: age.textContent, whole: age.scrollWidth <= age.clientWidth + 0.5 && R(age).right <= R(row).right + 0.5 } : null };
+        age: age ? { text: age.textContent, whole: age.scrollWidth <= age.clientWidth + 0.5 && R(age).right <= R(row).right + 0.5 } : null, held };
     }) }; })()`;
   const pages = [];
   for (let i = 0; i < FACES.length; i++) pages.push(await launch(FACES[i], CDP_PORTS[i]));
@@ -162,8 +174,8 @@ try {
         const setW = (w) => P.ev(`(() => { app.sidebar.el.style.width = '${w}px'; app.sidebar._applySidebarLayoutWidth?.(); return 1; })()`);
         await setW(width);
         if (want == null) { await sleep(300); const m1 = await P.ev(MEASURE); if (m1 && Math.round(m1.listW) !== 341) { width -= Math.round(m1.listW) - 341; await setW(width); } }
-        const m = await until(async () => { const x = await P.ev(MEASURE); return x && x.rows.length >= 4 && x.rows.every((r) => r.badges.length >= 1) ? x : null; }, 20000, 300);
-        if (!m) { check(`${P.face} ${lang} ${label}: the four rows draw their rings and badges`, false, await P.ev(MEASURE).catch((e) => e.message)); continue; }
+        const m = await until(async () => { const x = await P.ev(MEASURE); return x && x.rows.length >= ROWS.length && x.rows.every((r) => r.badges.length >= 1) ? x : null; }, 20000, 300);
+        if (!m) { check(`${P.face} ${lang} ${label}: the ${ROWS.length} rows draw their rings and badges`, false, await P.ev(MEASURE).catch((e) => e.message)); continue; }
         await P.ev(`(() => { const s = document.querySelector('.agents-machine-sec[data-host=""] .acct-list'); let p = s; while (p && p !== document.body) { if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) { p.scrollTop = 0; } p = p.parentElement; } return 1; })()`);
         await sleep(200);
         const mm = await P.ev(MEASURE);
@@ -177,8 +189,18 @@ try {
           got4 === want4 && gateOf(mm.rows.every((r) => r.counts.every((c) => /^\d+[mhd]/.test(c)) && (!r.age || !r.age.text || MARK.test(r.age.text)))) && gateOf(badges.every((b) => MARK.test(b.text))) && (lang === 'en' || verdictOf(badges.every((b) => /[^\x00-\x7f]/.test(b.tip)))),
           { want4, got4, counts: mm.rows.map((r) => r.counts), ages: mm.rows.map((r) => r.age && r.age.text), tips: badges.map((b) => b.tip.slice(-40)) });
         check(`${P.face} ${lang} ${label}: ④ the rows' own ages are whole and say ${ROWS.map((r) => r.age || '—').join(' / ')}, the counts ${ROWS.map((r) => r.counts).join(' / ')} (${mm.rows.map((r) => r.age ? `«${r.age.text}»` : '—').join(' ')})`, gateOf(mm.rows.every((r) => !r.age || r.age.whole)) && ROWS.map((r) => (byName(r).age ? byName(r).age.text : '')).join(' ') === ROWS.map((r) => r.age).join(' ') && verdictOf(ROWS.every((r) => (byName(r).counts[0] || '') === r.counts)), mm.rows.map((r) => ({ name: r.name, age: r.age, counts: r.counts })));
+        // ⑤ 主开发 r8606: THE HELD FIVE-HOUR FIGURE — Echo Max's empty dashed ring and its line naming Alpha Max; the owner's four rows draw neither
+        { const ROW5 = ROWS.find((r) => r.held), e = byName(ROW5), others = mm.rows.filter((r) => r.name !== ROW5.name && r.held);
+          const hd = e.held || {}, ring = hd.ring, line = hd.line;
+          check(`${P.face} ${lang} ${label}: ⑤ the held five-hour figure — ${ROW5.name}'s EMPTY dashed ring «${ring ? ring.label : '-'}» (fill ${ring ? ring.fill : '-'}, outline ${ring ? ring.dashed : '-'}, marks «${ring ? ring.marks : '-'}»), its line «${line ? line.text : '-'}»`,
+            !!ring && ring.label === '5h' && ring.fill === 'none' && ring.dashed === 'dashed' && ring.marks === '' && (lang === 'en' || /[^\x00-\x7f]/.test(ring.tip))
+              && !!line && line.inRow && line.text.includes(ROWS[0].name) && (lang === 'en' || /[^\x00-\x7f]/.test(line.text.replace(ROWS[0].name, ''))) && others.length === 0,
+            { ring, line, others: others.map((r) => r.name) }); }
         const clip = await P.ev(`(() => { const s = document.querySelector('.agents-machine-sec[data-host=""] .acct-list'); const r = s.getBoundingClientRect(); return { x: Math.max(0, r.right - 300), y: Math.max(0, r.top - 6), width: Math.min(300, r.width), height: Math.min(420, r.height + 12) }; })()`);
         const s = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}.png`), Buffer.from(s.data, 'base64'));
+        { const ROW5 = ROWS.find((r) => r.held);   // ⑤'s picture: the held row whole, after the list's own picture
+          const rc = await P.ev(`(() => { const row = [...document.querySelectorAll('.agents-machine-sec[data-host=""] .acct-list .acct-key-row')].find((x) => (x.querySelector('.acct-key-name')?.textContent || '') === ${JSON.stringify(ROW5.name)}); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
+          if (rc) { const s5 = await P.cdp('Page.captureScreenshot', { format: 'png', clip: { ...rc, scale: 2 } }); fs.writeFileSync(path.join(PNG, `${P.face}-${lang}-${label}-held.png`), Buffer.from(s5.data, 'base64')); } }
       }
     }
     check(`${P.face}: no page exception`, P.errors.length === 0, P.errors.slice(0, 5));

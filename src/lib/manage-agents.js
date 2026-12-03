@@ -860,6 +860,27 @@ export function machineLoginLinkHint(name, vendor = 'Anthropic') {
  *  data, unusable»; the words say what fills it. Kept visible at every width (its own class, not `.acct-usage`). */
 // B-6a92 (主开发 r560): the row's OWN weekly window is unknown — its readings name ANOTHER known account's window, and nothing moved
 // or was filed. The other account is named as the person named it (never an address; «another account» when it has no name).
+// 主开发 r8606 / r8610 (the owner's five-hour report): a five-hour figure the hub could NOT place on this member — stated by a
+// conversation that came from another member after that window began — is held apart (usage-pool-engine heldFiveHourOf, the
+// statusline's twin): nothing counts it. The row says why under its name (B-6a92's form) and, where the member has no five-hour
+// figure of its own, draws an EMPTY dashed ring in its place. Gone once its window ended or the member's own figure came after it.
+// r8626: `side: 'left'` — a figure filed on the member a conversation had LEFT, its window begun after that move
+export function heldFiveHourOf(u, now = Date.now()) {
+  const h = u && u.heldFiveHour;
+  if (!h || typeof h !== 'object') return null;
+  if (Number(h.resetsAt) > 0 && Number(h.resetsAt) * 1000 <= now) return null;
+  const own = u.fiveHour && typeof u.fiveHour === 'object' ? u.fiveHour : null;
+  if (own && (Number(own.asOf || own.measuredAt) || 0) > (Number(h.at) || 0)) return null;
+  return h;
+}
+export function heldFiveHourHtml(u, nameOfKey = null) {
+  const h = heldFiveHourOf(u);
+  if (!h) return '';
+  const named = h.fromName || (h.from && typeof nameOfKey === 'function' ? nameOfKey(h.from) : null);
+  const other = typeof named === 'string' && named && !named.includes('@') ? named : t('another account');
+  const none = !(u.fiveHour && typeof u.fiveHour === 'object') && Number(u.fiveHourAbsent) > 0;
+  return `<span class="acct-key-foreign acct-usage-foreign acct-five-hour-held">${escHtml(h.side === 'left' ? t('Five-hour figure not counted — stated by a conversation after it had moved to {other}', { other }) : none ? t('Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations state no five-hour limit', { other }) : t('Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations have not stated one since', { other }))}</span>`;
+}
 export function windowUnknownHtml(wu) {
   const other = (Array.isArray(wu && wu.otherNames) ? wu.otherNames : []).find((n) => typeof n === 'string' && n) || t('another account');
   // B-6a92 (主开发 r2561): held by the standing check — the row's window is ANOTHER account's to the second; said where a person looks
@@ -2253,7 +2274,9 @@ export function installManageAgents(App, ctx = {}) {
     const capDonut = (c) => (c.state === 'read' ? donut(c.label, c.bucket, c.tipName, c.est, c.readAt)
       : `<span class="acct-donut-col"><span class="acct-usage-donut" title="${escHtml(c.tip)}" style="background:var(--bg-input)"><span>${escHtml(c.label)}</span></span><span class="acct-donut-eta-slot" aria-hidden="true"></span></span>`);
     const ring = cap && { '7d': [donut('7d', u.sevenDay, null, est?.sevenDay)], cap: [cap, ...cap.rest].map(capDonut) };
-    const parts = wins ? wins.map((w) => donut(w.label, w, null, null)) : ring ? NO5H_RINGS.flatMap((k) => ring[k]) : [...(has5h ? [donut('5h', u.fiveHour, null, est?.fiveHour)] : []), donut('7d', u.sevenDay, null, est?.sevenDay)];
+    // 主开发 r8606: a five-hour figure held apart, on a member with no five-hour figure of its own: an EMPTY dashed ring in its place (no count, no countdown)
+    const heldRing = !wins && !has5h && heldFiveHourOf(u, now) ? `<span class="acct-donut-col"><span class="acct-usage-donut acct-donut-unconfirmed acct-donut-held" title="${escHtml(t('5h: a figure that may be another account’s — not counted'))}" style="background:var(--bg-input)"><span>5h</span></span><span class="acct-donut-eta-slot" aria-hidden="true"></span></span>` : '';
+    const parts = [...(heldRing ? [heldRing] : []), ...(wins ? wins.map((w) => donut(w.label, w, null, null)) : ring ? NO5H_RINGS.flatMap((k) => ring[k]) : [...(has5h ? [donut('5h', u.fiveHour, null, est?.fiveHour)] : []), donut('7d', u.sevenDay, null, est?.sevenDay)])];
     // no cap ring: every cap after the 5h + 7d, in the reading's order as the base drew them — Claude's in capRing's words
     // («Fable weekly limit: 12% · resets in …», never a bare «Fable: 12%» — ONE sentence per cap, r3) at the cap's reading
     // instant, any other harness's as the base drew them («GPT-5.3-Codex-Spark: 97% · resets in …» — r5)
@@ -4032,7 +4055,7 @@ export function installManageAgents(App, ctx = {}) {
       // modal AND panel; real screenshot report). Star stays direct: most-used.
       return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}" data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''}${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : isSub ? CROWN : KEY}</span>
-        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}</span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}</span>
         <span class="acct-usage-cell"${usageStampAttrs}>${rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : isSub && !isPool && usageStamp && usageStamp.src === 'accounts' ? unreadUsageHtml() : ''}</span>
         <span class="acct-key-actions">
           <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>

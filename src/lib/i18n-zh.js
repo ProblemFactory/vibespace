@@ -14518,6 +14518,10 @@ export default {
   "reset · unconfirmed": "已重置 · 未证实",
   "no reading yet — confirms when a session uses it": "还没有用量读数——有会话用到它时确认",
   "Its readings name {other}’s weekly window — this account’s own window is unknown until its own read proves it": "它的读数指向「{other}」的每周窗口——在它自己的读取证实之前，这个账号自己的窗口未知",
+  "Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations state no five-hour limit": "五小时用量未计入——这是从「{other}」移过来的会话报告的数字；这个账号自己的会话报告没有五小时限额",   // 主开发 r8606, lane bl-accounts: a five-hour figure held apart
+  "Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations have not stated one since": "五小时用量未计入——这是从「{other}」移过来的会话报告的数字；这个账号自己的会话此后还没有报告过五小时用量",   // 主开发 r8606, lane bl-accounts: a five-hour figure held apart
+  "5h: a figure that may be another account’s — not counted": "5 小时：这个数字可能是另一个账号的——未计入",   // 主开发 r8606, lane bl-accounts: a five-hour figure held apart
+  "Five-hour figure not counted — stated by a conversation after it had moved to {other}": "五小时用量未计入——这是会话移到「{other}」之后报告的数字",   // 主开发 r8626, lane bl-accounts: filed on the member a conversation had left
   "This account’s weekly window is the same as {other}’s to the second, so it is shown as unknown until this account’s own usage is read — press refresh": "这个账号的每周窗口与「{other}」的完全相同（精确到秒），因此在读取这个账号自己的用量之前显示为未知——请按刷新",
   "another account": "另一个账号",
   "Open this browser's display in Desktop to act on Chrome's own window": "在「桌面」打开这个浏览器的显示，就能操作 Chrome 自己的窗口",

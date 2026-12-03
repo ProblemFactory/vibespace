@@ -287,7 +287,7 @@ const code = (f) => read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test
     !!bSrc && bSrc.length > 2000 && bSrc === bTool, `src=${bSrc && bSrc.length} tool=${bTool && bTool.length}`);
 
     ok('§13 …and the shipped tool USES it (the r3 sidecar now records the window + the instant, and asks the shared rule)',
-      /const d = decideLagShadow\(\{/.test(TOOL) && /prevWindow: ownWindowOf\(st\.key\) \|\| st\.win \|\| null/.test(TOOL) && /writeSlotState\(sf, \{ key, fp, win, at: Date\.now\(\) \}/.test(TOOL), '');
+      /const d = decideLagShadow\(\{/.test(TOOL) && /prevWindow: ownWindowOf\(st\.key\) \|\| st\.win \|\| null/.test(TOOL) && /writeSlotState\(sf, \{ key, fp, win, at: Date\.now\(\)(, \.\.\.moved)? \}/.test(TOOL), '');
 }
 {
     const ur = read('src/usage-routes.js');
@@ -308,7 +308,7 @@ const code = (f) => read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test
       /fs\.lstatSync\(process\.env\.VIBESPACE_ACCOUNT_LINK\)\.mtimeMs/.test(shipped)
       && /repointAgeMs: repointAgeMs\(\),/.test(shipped)
       && !/repointAgeMs: Date\.now\(\) - \(Number\(st\.at\)/.test(shipped)
-      && /at: Date\.now\(\) \}/.test(shipped), '');
+      && /at: Date\.now\(\)(, \.\.\.moved)? \}/.test(shipped), '');   // 主开发 r8606: the state carries the move onto the member beside it
     ok('§15 SOURCE PIN: in BOTH spellings the clock bound sits BELOW the two window rungs, and a null age does not expire',
       [read('src/reading-lag.js'), shipped].every((txt) => {
         const w1 = txt.indexOf("why: 'window-of-previous-slot'");

@@ -14517,6 +14517,10 @@ export default {
   "reset · unconfirmed": "リセット済み · 未確認",
   "no reading yet — confirms when a session uses it": "まだ使用量の読み取りなし — セッションが使うと確定します",
   "Its readings name {other}’s weekly window — this account’s own window is unknown until its own read proves it": "読み取りが「{other}」の週次ウィンドウを指しています — このアカウント自身のウィンドウは、自身の読み取りで確かめられるまで不明です",
+  "Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations state no five-hour limit": "5時間の使用量は計上していません — 「{other}」から移ってきた会話が報告した数値です。このアカウント自身の会話は5時間の上限を報告していません",   // 主开发 r8606, lane bl-accounts: a five-hour figure held apart
+  "Five-hour figure not counted — stated by a conversation that came from {other}; this account’s own conversations have not stated one since": "5時間の使用量は計上していません — 「{other}」から移ってきた会話が報告した数値です。このアカウント自身の会話はその後まだ5時間の使用量を報告していません",   // 主开发 r8606, lane bl-accounts: a five-hour figure held apart
+  "5h: a figure that may be another account’s — not counted": "5時間: 別のアカウントの数値かもしれません — 計上していません",   // 主开发 r8606, lane bl-accounts: a five-hour figure held apart
+  "Five-hour figure not counted — stated by a conversation after it had moved to {other}": "5時間の使用量は計上していません — 会話が「{other}」に移った後に報告した数値です",   // 主开发 r8626, lane bl-accounts: filed on the member a conversation had left
   "This account’s weekly window is the same as {other}’s to the second, so it is shown as unknown until this account’s own usage is read — press refresh": "このアカウントの週次ウィンドウは「{other}」のものと秒単位まで同じため、このアカウント自身の使用量が読まれるまで不明と表示されます — 更新を押してください",
   "another account": "別のアカウント",
   "Open this browser's display in Desktop to act on Chrome's own window": "「デスクトップ」でこのブラウザーの画面を開くと、Chrome 自身のウィンドウを操作できます",

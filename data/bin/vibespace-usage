@@ -609,6 +609,7 @@ function writeUsage(p) {
   const rl = p && p.rate_limits;
   if (!rl) return; // absent for API-key sessions / before the first API response
   let key = accountKey().replace(/[^\w.-]/g, '_');
+  let moveOnto = null;   // 主开发 r8606 / r8615: this conversation's last move onto `key` (the slot state's own memory of it)
   if (process.env.VIBESPACE_ACCOUNT_LINK) {
     const sf = slotStateFile(p);
     if (sf) {
@@ -634,7 +635,12 @@ function writeUsage(p) {
           return; // these numbers are the PREVIOUS slot's — leave them there
         }
       }
-      writeSlotState(sf, { key, fp, win, at: Date.now() }, !st, st);
+      // 主开发 r8606 / r8615: THE MOVE ONTO THIS MEMBER, by this tool's own facts — the member it last saw this conversation on, and
+      // the link's own re-point instant (repointAgeMs: the pool re-mints the link) — kept until the conversation moves again
+      const moved = st && st.key && st.key !== key ? { movedAt: (() => { const a = repointAgeMs(); return a != null ? Date.now() - a : Date.now(); })(), from: st.key }
+        : (st && st.key === key && Number(st.movedAt) > 0 ? { movedAt: Number(st.movedAt), from: st.from || null } : {});
+      writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved }, !st, st);
+      if (moved.movedAt) moveOnto = moved;
     }
   }
   // ② THE WINDOW IDENTITY GUARD — the same rule the server applies to every
@@ -679,8 +685,19 @@ function writeUsage(p) {
   // reset-time shape of EVERY member. The file keeps its last stated 5h window (the display calls it unconfirmed once
   // its reset passed); only TWO renders of ONE session that carry a NEW API answer — its week moved forward — without
   // five_hour say «no 5h limit» (r4; the witness block above, mirrored from src/quota-model.js).
-  const fiveHour = win(rl.five_hour);
+  let fiveHour = win(rl.five_hour);
   const sevenDay = win(rl.seven_day);
+  // 主开发 r8606 / r8615: A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN — one that BEGAN (its reset − 5 h) before this
+  // conversation's move onto the member may be the window the program heard on the member it came from: it is KEPT APART (never
+  // written, no witness either way) and left beside the reading as `heldFiveHour` for the row; the week and the caps are written
+  let held5 = null;
+  if (fiveHour && moveOnto) {
+    const r5 = Number(rl.five_hour && rl.five_hour.resets_at) || 0, began = r5 > 0 ? (r5 - 18000) * 1000 : null;
+    if (began != null ? began < moveOnto.movedAt : Date.now() - moveOnto.movedAt < 18000 * 1000) {
+      held5 = { u: Number(rl.five_hour.used_percentage) / 100, resetsAt: r5 || null, from: moveOnto.from || null, at: Date.now(), by: 'statusline' };
+      fiveHour = null;
+    }
+  }
   let prev = null, tornKept = null;
   // r3136 (the store census, form 3 item 2): «NOT THERE» IS TOLD FROM «THE READ FAILED» AND FROM «THE BYTES DO NOT PARSE» — the
   // hub's writer (src/usage-cache-write.js) has the same rule. A read that FAILED writes NOTHING over the file: this render's
@@ -719,7 +736,7 @@ function writeUsage(p) {
   const had = !!(prev && prev.fiveHour && typeof prev.fiveHour === 'object');
   const absentAt = !had && prev && Number(prev.fiveHourAbsent) > 0 ? Number(prev.fiveHourAbsent) : 0;
   const producer = p && typeof p.session_id === 'string' && p.session_id ? 'sl:' + p.session_id.replace(/[^\w.-]/g, '_').slice(0, 80) : null;
-  const wit = countPassiveAnswer({ witnesses: prev && prev.fiveHourAbsentWitnesses, producer, sig: planWeekSigOf(sevenDay), fiveHour, absent5h: !fiveHour && !!sevenDay, absentAt, now });
+  const wit = countPassiveAnswer({ witnesses: prev && prev.fiveHourAbsentWitnesses, producer, sig: planWeekSigOf(sevenDay), fiveHour, absent5h: !fiveHour && !held5 && !!sevenDay, absentAt, now });   // a held five-hour is no witness either way
   const five = wit.stale ? null : fiveHour; // a 5h window older than the tombstone: a session that never saw the lift
   const prevScoped = (prev && Array.isArray(prev.scopedWeekly)) ? prev.scopedWeekly : [];
   const measuredName = (s) => scopedMeasured.some((m) => String(m.name).toLowerCase() === String((s && s.name) || '').toLowerCase());
@@ -736,7 +753,9 @@ function writeUsage(p) {
     fetchedAt: now, source: 'passive',
     // r3136: after torn bytes this render starts the file again — a whole reading only once every gating fact is stated again
     ...(tornKept ? { startedAgain: { at: now, setAside: tornKept, enumerated: false, overage: false, spendControl: false, resetCredits: false } } : {}),
+    ...(held5 ? { heldFiveHour: held5 } : {}),
   };
+  if (five && !held5) delete out.heldFiveHour;   // the member's own five-hour figure speaks: a figure held beside it ends
   // THE LIMITS THIS PRODUCER MEASURED ARE THE ONES IT DROPS. `limits` is the
   // canonical half (src/usage-cache-write.js) and every entry carries its own
   // source and its own age. This tool measures the plan limit and, on 2.1.274,

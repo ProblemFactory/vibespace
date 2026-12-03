@@ -194,7 +194,7 @@ function getOAuthToken(callback) {
   return token;
 }
 
-function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
+function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, heldFiveHourFor = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
 const https = require('https');
 function readUsageCache() {
   try {
@@ -1942,6 +1942,13 @@ function usageAnswer(req, res) {
   const unknownOf = (id) => { try { const f = typeof apiDerivedWindow === 'function' ? (apiDerivedWindow(id, { held: true }) || {}).foreign : null; return f && Array.isArray(f.names) && f.names.length ? { others: f.names.slice(0, 4), otherNames: f.names.slice(0, 4).map(nameOfOther), phase: f.phase, at: f.at || null, ...(f.by === 'same-instant' ? { by: 'same-instant' } : {}) } : null; } catch { return null; } };
   let subIds = []; try { subIds = (accounts.list().accounts || []).filter((x) => x && x.type === 'subscription').map((x) => x.id); } catch { subIds = []; }   // a row with no witness sidecar answers nothing
   for (const id of new Set([...Object.keys(viewedAccounts), ...subIds])) { const u = unknownOf(id); if (u) accountsOut[id] = { ...(accountsOut[id] && typeof accountsOut[id] === 'object' ? accountsOut[id] : {}), windowUnknown: u }; }
+  // 主开发 r8606 (the owner's five-hour report): a five-hour figure the hub could NOT place on this member — kept apart in the engine's
+  // memory (no file is read on a poll) — rides beside its reading as `heldFiveHour`; the row draws it as doubt and nothing counts it.
+  // The statusline's own held figure rides inside the reading it wrote (the same field, `by: 'statusline'`); the stream's is newer
+  for (const id of new Set([...Object.keys(viewedAccounts), ...subIds])) {
+    let h = null; try { h = typeof heldFiveHourFor === 'function' ? heldFiveHourFor(id) : null; } catch { h = null; }
+    if (h) accountsOut[id] = { ...(accountsOut[id] && typeof accountsOut[id] === 'object' ? accountsOut[id] : {}), heldFiveHour: { u: h.u, resetsAt: h.resetsAt, from: h.from || null, fromName: h.fromName || null, ...(h.side === 'left' ? { side: 'left' } : {}), at: h.at, by: 'stream' } };
+  }
   const globalOut = lanesAt.__global__ && viewedGlobal && typeof viewedGlobal === 'object' ? { ...viewedGlobal, lanesReadAt: lanesAt.__global__ } : viewedGlobal;
   res.json({
     usageFolder: usageFolder.state(),   // B-360d U3: { asOf, ageMs, held, since, error } — a held folder's readings are its last reply's

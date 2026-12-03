@@ -1430,5 +1430,136 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     ok('2.369.423 (B) r5575 (5) RED CONTROL (that one call put back to every harness\'s windows, in a copy): the codex leftover is named', !!ohr && gateOf(Array.isArray(ohr.names)) && verdictOf(ohr.names.includes('__global_codex__')), ohr);
   }
   }}
+// ═══ THE OWNER's FIVE-HOUR REPORT (主开发 r8606 / r8610 / r8615, lane bl-accounts — the 2.369.430 hotfix): THE TABLE ══════════════════
+// A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN: it BEGAN (its reset − 5 h) after the stating conversation's last
+// move onto the member. Every cell: the member at each end of the move (X → P: a five-hour limit of its own or none) × a hot or a cold
+// move × who states first — the moved conversation (its program restates the window it last heard), an unmoved conversation on P, a
+// refusal on P, a window that BEGAN on P after the move (law 5), the statusline of a moved terminal (r8615: the third stater). Printed
+// beside the law. Its reds: the release (the moved window written on P, «back» said), a rule that asks only P's «no five-hour limit»
+// (law 5's red: a true window opened on P after the move held), the statusline as the release wrote it.
+console.log('FIVE-HOUR — a five-hour window is written on a member only as that member\'s own (主开发 r8606: the table)');
+{
+  const said5 = (fn) => { const o = console.log, w = console.warn, out = []; console.log = (...a) => out.push(a.join(' ')); console.warn = (...a) => out.push(a.join(' ')); try { fn(); } finally { console.log = o; console.warn = w; } return out; };
+  const nowS = () => Math.floor(Date.now() / 1000);
+  const f5 = (c) => (c && c.fiveHour && typeof c.fiveHour === 'object' ? c.fiveHour : null);
+  const rec5 = (u5, r5, r7, { rejected = false } = {}) => ({ type: 'rate_limit_event', rate_limit_info: rejected
+    ? { status: 'rejected', rateLimitType: 'five_hour', resetsAt: r5, resets_at: r5, overageStatus: 'rejected', isUsingOverage: false }
+    : { status: 'allowed_warning', rateLimitType: 'five_hour', utilization: u5, resetsAt: r5, unifiedWindows: { five_hour: { utilization: u5, resets_at: r5 }, seven_day: { utilization: 0.3, resets_at: r7 } } } });
+  const week7 = (r7) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.31, resetsAt: r7, unifiedWindows: { seven_day: { utilization: 0.31, resets_at: r7 } } } });
+  // the stream's cells: X = Member A, P = Member B (they share a weekly phase in this world, so the week guard writes on P)
+  const cell = async (engMod, { fromHas, toHas, hot, stater }) => {
+    const W = mkWorld(engMod); if (!W) return null;
+    W.am.updatePool(W.P, { hot }); W.am._save();
+    const now = Date.now(), RX5 = nowS() + 3 * 3600 + 600, RP5 = nowS() + 2 * 3600;   // X's window began 1 h 50 min ago, P's own 3 h ago
+    const cdir = path.join(W.root, 'data', 'usage-cache');
+    const base = (has5, r5, u5) => ({ fetchedAt: now - 600e3, source: 'cli-usage', ...(has5 ? { fiveHour: { utilization: u5, resetsAt: r5 } } : { fiveHourAbsent: now - 6 * 3600e3 }), sevenDay: { utilization: 0.3, resetsAt: W.R7 } });
+    fs.writeFileSync(path.join(cdir, W.MA + '.json'), J(base(fromHas, RX5, 0.9)));
+    fs.writeFileSync(path.join(cdir, W.MB + '.json'), J(base(toHas, RP5, 0.4)));
+    W.out(); await sleep(3); W.move(W.MB); await sleep(3); W.out(); await sleep(3);   // the moved conversation's next request leaves on P
+    const s3 = { backend: 'claude', mode: 'chat', host: null, _webuiId: 'sess-rt-3', claudeSessionId: 'cid-rt-3', _accountId: W.P, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), pty: { write() { } }, name: 'w3' };
+    W.am.ensureSessionPoolLink(W.P, 'sess-rt-3', W.MB, { why: 'spawn' }); s3._isStreaming = true; s3._turnState = 'running'; TS.noteRequestSent(s3, Date.now()); await sleep(3);
+    const before = f5(W.readCache(W.MB));
+    let ls = [];
+    if (stater === 'moved') ls = said5(() => W.eng.recordRateLimitEvent(W.session, fromHas ? rec5(0.92, RX5, W.R7) : toHas ? rec5(0.45, RP5, W.R7) : week7(W.R7)));   // the window it last heard: X's, else P's own
+    else if (stater === 'unmoved') ls = said5(() => W.eng.recordRateLimitEvent(s3, toHas ? rec5(0.45, RP5, W.R7) : week7(W.R7)));
+    else if (stater === 'refusal') ls = said5(() => W.eng.recordRateLimitEvent(W.session, rec5(null, RX5, W.R7, { rejected: true })));
+    else if (stater === 'new') ls = said5(() => W.eng.recordRateLimitEvent(W.session, rec5(0.05, nowS() + 5 * 3600 + 2, W.R7)));   // a window that BEGAN on P after the move (its start two seconds on)
+    const a5 = f5(W.readCache(W.MB));
+    const written = !!a5 && (!before || a5.utilization !== before.utilization || a5.resetsAt !== before.resetsAt);
+    const held = !!(W.eng.heldFiveHourFor && W.eng.heldFiveHourFor(W.MB));
+    return { written, held, back: ls.some((l) => /5-hour limit back/.test(l)), walled: !!a5 && a5.status === 'limited' };
+  };
+  // the statusline's cell: the shipped tool, run as the CLI runs it, its link re-pointed between two renders (a moved terminal)
+  const TOOL = path.join(REPO, 'data/bin/vibespace-usage');
+  const slCell = (tool, { fromHas, toHas }) => {
+    const dir = endScratchAtExit(fs.mkdtempSync(path.join(TMP_ROOTS[0], FIXTURE_CWD_PREFIX + 'rtruth-sl-')));
+    const X = 'sub-x5', Pm = 'sub-p5', nowMs = Date.now(), n = Math.floor(nowMs / 1000);
+    const RX7 = n + 5 * 86400 + 3 * 3600, RP7 = n + 2 * 86400 + 7 * 3600, RX5 = n + 3 * 3600 + 600, RP5 = n + 2 * 3600;
+    const file = (id) => path.join(dir, id + '.json');
+    const base = (has5, r5, u5, r7) => ({ fetchedAt: nowMs - 600e3, source: 'passive', ...(has5 ? { fiveHour: { utilization: u5, resetsAt: r5 } } : { fiveHourAbsent: nowMs - 6 * 3600e3 }), sevenDay: { utilization: 0.3, resetsAt: r7 } });
+    fs.writeFileSync(file(X), J(base(fromHas, RX5, 0.9, RX7))); fs.writeFileSync(file(Pm), J(base(toHas, RP5, 0.4, RP7)));
+    for (const [id, r7] of [[X, RX7], [Pm, RP7]]) fs.writeFileSync(path.join(dir, readingLag.windowSidecarName(id)), J({ at: nowMs, source: 'on-demand', sevenDay: r7 }));
+    const old = new Date(nowMs - 3600e3); for (const id of [X, Pm]) fs.utimesSync(file(id), old, old);   // past the tool's own throttle
+    const link = path.join(dir, 'link-sess-sl');
+    const render = (rl) => { try { execFileSync(process.execPath, [tool], { input: J({ session_id: 'sess-sl', rate_limits: rl }), encoding: 'utf8', env: { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin', VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_LINK: link, HOME: dir } }); } catch { } };
+    fs.symlinkSync(path.join(dir, X), link);
+    render({ ...(fromHas ? { five_hour: { used_percentage: 90, resets_at: RX5 } } : {}), seven_day: { used_percentage: 30, resets_at: RX7 } });   // seen on X first
+    fs.unlinkSync(link); fs.symlinkSync(path.join(dir, Pm), link);   // the pool's re-point: a re-minted link
+    const before = f5(JSON.parse(fs.readFileSync(file(Pm), 'utf8')));
+    const stated = fromHas ? { used_percentage: 92, resets_at: RX5 } : toHas ? { used_percentage: 45, resets_at: RP5 } : null;
+    render({ ...(stated ? { five_hour: stated } : {}), seven_day: { used_percentage: 31, resets_at: RP7 } });
+    const after = JSON.parse(fs.readFileSync(file(Pm), 'utf8')), a5 = f5(after);
+    return { written: !!a5 && (!before || a5.utilization !== before.utilization || a5.resetsAt !== before.resetsAt), held: !!after.heldFiveHour, back: !before && !!a5, walled: false };
+  };
+  const LAW = ({ fromHas, toHas }, stater) => {   // the law of each cell: written / held, «back», walled
+    if (stater === 'moved' || stater === 'statusline') return (fromHas || toHas) ? { written: false, held: true, back: false, walled: false } : { written: false, held: false, back: false, walled: false };
+    if (stater === 'unmoved') return { written: toHas, held: false, back: false, walled: false };
+    if (stater === 'refusal') return { written: true, held: false, back: !toHas, walled: true };
+    return { written: true, held: false, back: !toHas, walled: false };   // 'new': its own, at once
+  };
+  const tableOf = async (engMod, tool) => {
+    const rows = [];
+    for (const fromHas of [true, false]) for (const toHas of [true, false]) for (const hot of [true, false]) for (const stater of ['moved', 'unmoved', 'refusal', 'new', 'statusline']) {
+      if (stater === 'statusline' && !hot) continue;   // the statusline asks its own link: a hot and a cold move are one cell for it
+      const got = stater === 'statusline' ? slCell(tool, { fromHas, toHas }) : await cell(engMod, { fromHas, toHas, hot, stater });
+      if (!got) continue;
+      rows.push({ name: `X ${fromHas ? 'has 5h' : 'none'} → P ${toHas ? 'has 5h' : 'none'} · ${stater === 'statusline' ? 'any move' : hot ? 'hot' : 'cold'} · ${stater}`, got, law: LAW({ fromHas, toHas }, stater) });
+    }
+    return rows;
+  };
+  const showRow = (g) => `${g.written ? 'written' : '—'} ${g.held ? 'held' : '—'} ${g.back ? '«back»' : '—'} ${g.walled ? 'walled' : '—'}`;
+  const diffsOf = (rows) => rows.filter((r) => ['written', 'held', 'back', 'walled'].some((k) => !!r.got[k] !== !!r.law[k])).map((r) => `${r.name}: ${showRow(r.got)} (the law: ${showRow(r.law)})`);
+  const rows = await tableOf(realEng, TOOL);
+  console.log('  THE TABLE (主开发 r8606 (6)): X → P × hot / cold × who states first — written / held / «back» / walled, «≠» the law where it differs:\n'
+    + rows.map((r) => `    ${r.name.padEnd(48)} ${showRow(r.got)}${diffsOf([r]).length ? '  ≠ ' + showRow(r.law) : ''}`).join('\n'));
+  const td = diffsOf(rows);
+  ok('FIVE-HOUR THE TABLE: every cell equals the law — a five-hour window is written on a member only as that member\'s own; one it cannot place is held, never «back», never a wall unseen', rows.length === 36 && td.length === 0, J({ cells: rows.length, td }));
+  // 主开发 r8626 — THE REQUEST RULE's SECOND FORM (the skeptic): after a hot move X → P a request leaves with NO stamp of its own. WHO IS
+  // ASKED: P (the program sends on the member the link names). WHERE IT IS FILED: X — requestSlotFor answers the «from» of the first
+  // move after the conversation's last stamp. The helper reads THE SAME ROWS there: the last move onto X (none: X is where it was
+  // spawned) and the very row requestSlotFor answered (its movedAt / movedTo). Three records: X's window the program carried
+  // (began before the move: X's own, written on X), a window that BEGAN after the move (heard on P: kept apart on X, the row naming P),
+  // P's own window that began before the move (no fact the hub holds tells it from X's own: written on X — the week guard archives it
+  // wherever the record names P's week and X's differs; in this world the two share a weekly phase)
+  const offCell = async (engMod, rec) => {
+    const W = mkWorld(engMod); if (!W) return null;
+    const now = Date.now(), RX5 = nowS() + 3 * 3600 + 600, RP5 = nowS() + 2 * 3600;
+    const cdir = path.join(W.root, 'data', 'usage-cache');
+    fs.writeFileSync(path.join(cdir, W.MA + '.json'), J({ fetchedAt: now - 600e3, source: 'cli-usage', fiveHour: { utilization: 0.9, resetsAt: RX5 }, sevenDay: { utilization: 0.3, resetsAt: W.R7 } }));
+    fs.writeFileSync(path.join(cdir, W.MB + '.json'), J({ fetchedAt: now - 600e3, source: 'cli-usage', fiveHour: { utilization: 0.4, resetsAt: RP5 }, sevenDay: { utilization: 0.3, resetsAt: W.R7 } }));
+    W.out(); await sleep(3); W.move(W.MB); await sleep(3);   // the stamp is BEFORE the move: the next request leaves unstamped
+    const slot = W.eng.readingSlotFor(W.session, Date.now());
+    const bX = f5(W.readCache(W.MA)), bP = f5(W.readCache(W.MB));
+    const r = rec === 'carried' ? rec5(0.92, RX5, W.R7) : rec === 'after' ? rec5(0.05, nowS() + 5 * 3600 + 2, W.R7) : rec5(0.45, RP5, W.R7);
+    said5(() => W.eng.recordRateLimitEvent(W.session, r));
+    const aX = f5(W.readCache(W.MA)), aP = f5(W.readCache(W.MB));
+    const moved5 = (b, a) => !!a && (!b || a.utilization !== b.utilization || a.resetsAt !== b.resetsAt);
+    const h = W.eng.heldFiveHourFor && W.eng.heldFiveHourFor(W.MA);
+    return { filedOnX: !!slot && slot.key === W.MA && Number(slot.movedAt) > 0, written: moved5(bX, aX), onP: moved5(bP, aP), held: !!h, left: !!h && h.side === 'left' && h.from === W.MB };
+  };
+  const OFF_LAW = { carried: { written: true, held: false }, after: { written: false, held: true }, pown: { written: true, held: false } };
+  const OFF_NAME = { carried: 'X\'s window the program carried (began before the move)', after: 'a window that BEGAN after the move (heard on P)', pown: 'P\'s own window, begun before the move (not told apart)' };
+  const offRows = [];
+  for (const rec of ['carried', 'after', 'pown']) { const got = await offCell(realEng, rec); if (got) offRows.push({ rec, got }); }
+  const offShow = (g) => `${g.written ? 'written on X' : '—'} ${g.held ? 'held on X' + (g.left ? ' (the row: «after it had moved to P»)' : '') : '—'} ${g.onP ? 'ON P' : ''}`.trim();
+  const offDiff = offRows.filter((o) => !o.got.filedOnX || o.got.onP || o.got.written !== OFF_LAW[o.rec].written || o.got.held !== OFF_LAW[o.rec].held || (o.rec === 'after' && !o.got.left));
+  console.log('  THE REQUEST RULE\'s SECOND FORM (主开发 r8626): X → P hot, a request after the move with no stamp of its own — asked on P, filed on X:\n'
+    + offRows.map((o) => `    ${OFF_NAME[o.rec].padEnd(58)} ${o.got.filedOnX ? 'filed X' : 'NOT filed X'} · ${offShow(o.got)}${offDiff.includes(o) ? '  ≠ the law: ' + (OFF_LAW[o.rec].written ? 'written on X' : 'held on X') : ''}`).join('\n'));
+  ok('FIVE-HOUR THE REQUEST RULE\'s SECOND FORM (r8626): a reply filed on the member the conversation LEFT keeps a window begun after that move apart (the row names where it went); one begun before is written there as the request rule files it', offRows.length === 3 && offDiff.length === 0, J(offRows));
+  const ENG_SRC5 = read(ENG), TOOL_SRC = read('data/bin/vibespace-usage');
+  const engRel = require(MUT.write(ENG, anchored(ENG_SRC5, "    const h5 = ev.status !== 'rejected' ? heldFiveHourOf(session, writeKey, ev, Date.now(), slot) : null;", "    const h5 = null;   /* RED: the release — every five-hour part written as it stands */", 'five-hour red: the release'), 'fh-release'));
+  const r1 = await cell(engRel, { fromHas: true, toHas: false, hot: true, stater: 'moved' });
+  ok('FIVE-HOUR RED (the release): the moved conversation\'s carried window is written on P and said «back» — the owner\'s scene', !!r1 && r1.written && r1.back, J(r1));
+  const engTomb = require(MUT.write(ENG, anchored(ENG_SRC5, "    if (!off && !mv.held && (start != null ? start >= mv.at : now - mv.at >= 18000 * 1000)) return null;", "    if (!(Number((usageWrite.readCacheObject(USAGE_CACHE_DIR, key) || {}).fiveHourAbsent) > 0)) return null;   /* RED: the tombstone alone decides */", 'five-hour red: the tombstone alone'), 'fh-tombstone'));
+  const r2 = await cell(engTomb, { fromHas: true, toHas: false, hot: true, stater: 'new' });
+  ok('FIVE-HOUR RED (law 5): a rule that asks only P\'s «no five-hour limit» holds a TRUE window opened on P after the move', !!r2 && !r2.written && r2.held, J(r2));
+  const toolRed = MUT.write('data/bin/vibespace-usage', anchored(TOOL_SRC, '  if (fiveHour && moveOnto) {', '  if (false) {   /* RED: the statusline as the release wrote it */', 'five-hour red: the statusline'), 'fh-statusline', { esm: false });
+  const r3 = slCell(toolRed, { fromHas: true, toHas: false });
+  ok('FIVE-HOUR RED (the statusline as released): the moved terminal\'s carried window is written on P', r3.written && !r3.held, J(r3));
+  const engOff = require(MUT.write(ENG, anchored(ENG_SRC5, "    const off = offAt > 0 && start != null && start > offAt;", "    const off = false;   /* RED: the move off is not asked */", 'five-hour red: the move off'), 'fh-off'));
+  const r4 = await offCell(engOff, 'after');
+  ok('FIVE-HOUR RED (r8626, the move off not asked): a window begun on P after the move, filed on X by the request rule\'s second form, is written on X as X\'s own', !!r4 && r4.filedOnX && r4.written && !r4.held, J(r4));
+}
+
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${typeof globalThis.__rtSkipped === 'number' && globalThis.__rtSkipped ? `, ${globalThis.__rtSkipped} skipped — the release's history is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);

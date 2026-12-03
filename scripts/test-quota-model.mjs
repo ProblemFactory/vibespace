@@ -2967,7 +2967,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
     ok(gateOf(NSLICE.includes("const label = name && !name.includes('@') ? name : key;")) && NM.filed.length === 1 && verdictOf(/@/.test(NM.filed[0].text)), '㉑ CONTROL rule 2: a notice that prints the account name verbatim leaks an email — ㉑2e RED there');
   }
   {
-    const m = mut21('data/bin/vibespace-usage', [['  const fiveHour = win(rl.five_hour);\n', "  const fiveHour = win(rl.five_hour) || { utilization: 0, status: 'unknown', resetsAt: 0 };\n"]], 't');
+    const m = mut21('data/bin/vibespace-usage', [['  let fiveHour = win(rl.five_hour);\n', "  let fiveHour = win(rl.five_hour) || { utilization: 0, status: 'unknown', resetsAt: 0 };\n"]], 't');
     hit21(m, 'the statusline fabricates again');
     const X = e2e([process.execPath, m.path]);
     ok(gateOf(X.r0.fiveHour) && X.r0.fiveHour.utilization === 0 && X.r0.fiveHour.status === 'unknown' && !X.got.length, '㉑ CONTROL rule 1: the base statusline writes the 0 % unknown window ㉑1k refuses (the ("5h", 0, None) of an idle member, source passive) — and nothing is ever said');

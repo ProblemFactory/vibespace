@@ -2674,7 +2674,7 @@ function requestSlotFor(session, at = Date.now(), { requestOutAt = null } = {}) 
     }
     if (first && first.from && first.from !== first.to) {
       let ok = false; try { ok = !!validateBillingSlot(poolId, first.from).ok; } catch { }
-      return { key: first.from, slotOk: ok, reqAt: t, movedAt: first.at };
+      return { key: first.from, slotOk: ok, reqAt: t, movedAt: first.at, movedTo: first.to };   // movedTo: 主开发 r8626 (the row's «where it went»)
     }
     const w = wallSlotFor(session);
     return { key: w.key, slotOk: !!w.slotOk, reqAt: t };
@@ -2710,7 +2710,7 @@ function readingSlotFor(session, at = Date.now(), opts = {}) {
   // the deferred move fired at its stop, and the next turn's readings — the new member's — were filed on the old one)
   const req = requestSlotFor(session, at);
   if (req && req.held) return ledgerHeldSlot(session, at);   // B-f276: the slot ledger held — filed nowhere, never the pin nor the link now
-  if (req && req.key) return { key: req.key, slotOk: !!req.slotOk, slotReason: 'request-stamped', at, reqAt: req.reqAt, ...(req.movedAt ? { movedAt: req.movedAt } : {}) };
+  if (req && req.key) return { key: req.key, slotOk: !!req.slotOk, slotReason: 'request-stamped', at, reqAt: req.reqAt, ...(req.movedAt ? { movedAt: req.movedAt, movedTo: req.movedTo || null } : {}) };
   try {
     const pin = session && session._turnReadingSlot;
     if (pin && pin.key) return { key: pin.key, slotOk: !!pin.slotOk, slotReason: 'turn-pinned', at: pin.at };
@@ -5257,6 +5257,77 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
 function recordRateLimitEvent(session, msg) {
   return gateLiveFact(session, msg, 'rate_limit_event', () => recordRateLimitEventNow(session, msg));
 }
+// ── THE OWNER's FIVE-HOUR REPORT (主开发 r8606 / r8610, lane bl-accounts, the 2.369.430 hotfix) ─────────────────────────────────────
+// A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN. A record names no account, and a hot move keeps the program
+// running: its five-hour part can be a window it heard on the member it came from (the owner's scene: P, a member with no five-hour
+// limit, was written X's window beside its own week, said «back», and the pool fled it in three seconds). The ONE fact the hub holds:
+// the stating conversation's last move ONTO the member — its own ledger rows, or the pool default's it follows — against the window's
+// start (its reset − 5 h). A window that began after that move was heard there: the member's own, written as before. One that began
+// before is KEPT APART: never written (so never «back», never a witness count, never a kick of the pool), said once, carried to the
+// row (heldFiveHourOf → /api/usage), dropped at its reset or when the member's own figure or a refusal on it speaks. Memory only.
+const _heldFiveHour = new Map();   // member key → { u, resetsAt (s), from, sid, at, by: 'stream' }
+const _heldFiveHourSaid = new Set();
+/** The five-hour part a record states → { utilization, resetsAt (s) } | null (the representative lane, else unifiedWindows.five_hour) */
+function fiveHourPartOf(ev) {
+  if (!ev || ev.guessed) return null;
+  if (ev.kind === 'fiveHour' && !ev.repWithheld && (ev.utilization != null || Number(ev.resetsAt) > 0)) return { utilization: ev.utilization, resetsAt: Number(ev.resetsAt) || null };
+  const w = ev.windows && ev.windows.fiveHour;
+  return w && (w.utilization != null || Number(w.resetsAt) > 0) ? { utilization: w.utilization, resetsAt: Number(w.resetsAt) || null } : null;
+}
+/** The conversation's last move ONTO `key`: its own ledger rows (else the pool default's rows it follows), a row that moved from
+ *  another member — never its spawn (a new program heard nothing elsewhere). → { at, from } | null | { held: true } */
+function lastMoveOnto(session, key) {
+  const poolId = session && session._accountId;
+  if (!poolId || !key || accounts.get(poolId)?.type !== 'pooled') return null;
+  const sid = session._webuiId || null, own = sessionHasOwnLink(poolId, sid);
+  let rows;
+  try { rows = slotTransitions.all(); } catch (e) { return { held: true, why: isLedgerHeld(e) ? 'held' : 'unread' }; }   // HELD (or unread): no move can be shown — the five-hour part is kept apart
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (r.poolId && r.poolId !== poolId) continue;
+    if (own ? r.sessionId !== sid : !!r.sessionId) continue;
+    if (r.to !== key) continue;
+    if (!r.from || r.from === r.to || r.why === 'spawn') continue;
+    return { at: Number(r.at) || 0, from: r.from };
+  }
+  return null;
+}
+/** → null (the record's five-hour part is the member's own, or it states none) | { ev: the record without it, claim }.
+ *  `slot`: the road's readingSlotFor answer — its `movedAt` / `movedTo` say the record is filed on the member the conversation LEFT */
+function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
+  try {
+    const part = fiveHourPartOf(ev);
+    if (!part) return null;
+    const mv = lastMoveOnto(session, key);
+    const start = Number(part.resetsAt) > 0 ? (Number(part.resetsAt) - 18000) * 1000 : null;
+    // 主开发 r8626: a reply filed on the member the conversation LEFT (requestSlotFor: the «from» of the first move after its last
+    // request stamp) answers a request that left before that move — or one that left after it with no stamp of its own, asked on the
+    // member the conversation went to. A window that BEGAN after that move was not heard there: kept apart (unless the conversation
+    // has moved back onto the member since)
+    const offAt = slot && slot.key === key && Number(slot.movedAt) > 0 && !(mv && !mv.held && mv.at >= Number(slot.movedAt)) ? Number(slot.movedAt) : 0;
+    const off = offAt > 0 && start != null && start > offAt;
+    if (!off && !mv) return null;
+    if (!off && !mv.held && (start != null ? start >= mv.at : now - mv.at >= 18000 * 1000)) return null;   // began after the move (or, with no reset stated, the move is older than any window): its own
+    const claim = { u: part.utilization, resetsAt: part.resetsAt, from: off ? (slot.movedTo || null) : mv.held ? null : mv.from, ...(off ? { side: 'left' } : {}), sid: session._webuiId || null, at: now, by: 'stream' };
+    _heldFiveHour.set(key, claim);
+    if (_heldFiveHour.size > 256) _heldFiveHour.delete(_heldFiveHour.keys().next().value);
+    const sayKey = `${key}|${claim.sid}|${claim.resetsAt}`;
+    if (!_heldFiveHourSaid.has(sayKey)) {
+      _heldFiveHourSaid.add(sayKey); if (_heldFiveHourSaid.size > 512) _heldFiveHourSaid.delete(_heldFiveHourSaid.values().next().value);
+      console.log(`[usage] five-hour: a five-hour window stated on ${nameOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? nameOf(claim.from) : 'another member') + ' before that window began' : mv.held ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + nameOf(mv.from) + ' after that window began'} — not ${nameOf(key)}'s own: kept apart, not counted`);
+      global.__vsEvent?.('usage-five-hour-held', `${key}`);
+    }
+    const windows = ev.windows ? { ...ev.windows, fiveHour: null } : ev.windows;
+    return { claim, ev: { ...ev, windows, ...(ev.kind === 'fiveHour' ? { repWithheld: true } : {}) } };
+  } catch { return null; }
+}
+/** The held five-hour claim on a member (the row's mark) — null once its reset passed */
+function heldFiveHourFor(key, now = Date.now()) {
+  const c = _heldFiveHour.get(key);
+  if (!c) return null;
+  if (Number(c.resetsAt) > 0 && c.resetsAt * 1000 <= now) { _heldFiveHour.delete(key); return null; }
+  return { ...c, fromName: c.from ? nameOf(c.from) : null };
+}
 function recordRateLimitEventNow(session, msg) {
   try {
     // the session's harness classifies the record (S4 QuotaSignalSource) —
@@ -5414,8 +5485,13 @@ function recordRateLimitEventNow(session, msg) {
         ev = held.ev;
       }
     }
+    // 主开发 r8606: a five-hour part the hub cannot place on this member is kept apart — the rest of the record is written as before
+    const h5 = ev.status !== 'rejected' ? heldFiveHourOf(session, writeKey, ev, Date.now(), slot) : null;
+    if (h5) { ev = h5.ev; if (!statesALane(ev)) { postCheck(); return; } }
+    const own5h = !h5 && !!fiveHourPartOf(ev);   // the member's own figure (or its five-hour refusal) speaks: a held claim on it ends
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, hint: capHint, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }
+    if (own5h && r.ok && _heldFiveHour.has(writeKey)) _heldFiveHour.delete(writeKey);
     // THE LANE DECISION IS SAID, like resolveTurnLane says its own: a model-cap
     // rejection names the cap it marked (or the placeholder) and which rung
     // decided, so the journal can be read back against the pool's next move.
@@ -11184,6 +11260,7 @@ function maybeStopOnFallback(session, id, from, to) {
     poolBillingOf, // B-87fd (1), the owner's setting (r5472): the ONE reader every road asks
     armWorkflowUsageWatcher, darkSources, darkTaintedAccounts, kickPoolEval,
     markLimitBanner, maybePoolAutoSwitch, maybePoolAutoSwitchForPool, notePoolAuthFailure, noteTurnStopped,
+    heldFiveHourFor, heldFiveHourOf, // 主开发 r8606: a five-hour part placed or kept apart (the row's mark reads heldFiveHourFor)
     requestSlotFor, // law 1's ONE answer to «which account» (lane readings-attribution-2): {key, slotOk, reqAt, movedAt?} or null = unknown
     providerIn, memberProvider, memberWord, applyCrossMove, fileCrossProviderAsk, answerCrossProviderAsk, crossMoveNow, _crossAsks, _crossLinesOwed, _crossPlacementOwed, crossCarryFor, dropCrossCarry, CROSS_ASK_TYPE, // THE PROVIDER (q-053 P0b): the inputs, the cold cross move, the owner's card
     queueFallbackMove, pumpFallbackMoves, fallbackJudge, fallbackRows, syncFallbackAsks, answerFallbackAsk, _fbQueue, _fbMovedAt, _fbAsks, FALLBACK_MOVES_PER_MIN,
