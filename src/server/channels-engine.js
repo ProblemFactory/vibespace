@@ -9406,7 +9406,8 @@ function create(deps = {}) {
       // back-off is refused by name, the OWNER's Retry exempt (as their refresh press is); the reaction / thread
       // offers keep their own back-off refusals; a refused lookup is WRITTEN into the row (named, retried) — never swallowed
       const en0 = store.index.peek(k);
-      const listed = !!(en0 && en0.adapterId === adapterId && en0.listedAt && !en0.unlistedAt);
+      // B-f37d C3 (b): a PROMOTED row (no listedAt) whose cold copy stands is listed by the account's own walk — a memory probe, no new field
+      const listed = !!(en0 && en0.adapterId === adapterId && !en0.unlistedAt && (en0.listedAt || (coldOf() && coldOf().coldListed(adapterId, convId))));
       if (polite && !owner && inBackoff(e) && !(listed && heldByListing(rec))) return convCapsFailed(rec, e, adapterId, convId, null, 'backoff');
       let cc;
       try { cc = await e.adapter.convCaps(convId, { listed }); } catch (err) { return convCapsFailed(rec, e, adapterId, convId, err); }

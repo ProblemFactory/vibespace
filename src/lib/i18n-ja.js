@@ -6594,6 +6594,8 @@ export default {
   "Agent refreshes have used their share of this account's vendor budget for this minute — try again in {s} s": "エージェントの更新がこのアカウントの 1 分あたりベンダー予算の割り当てを使い切りました —— {s} 秒後にもう一度",
   "This account's vendor budget for this minute is spent — try again in {s} s": "このアカウントの 1 分あたりベンダー予算を使い切りました —— {s} 秒後にもう一度",
   "This conversation was refreshed a moment ago — refresh again in {s} s": "この会話はさきほど更新されました —— {s} 秒後にもう一度更新してください",
+  "The older mail of this account is still being read — try again in {s} s": "このアカウントの以前のメールはまだ読み込み中です —— {s} 秒後にもう一度お試しください",
+  "The older mail of this account cannot be read now — try again in {s} s": "このアカウントの以前のメールは今は読めません —— {s} 秒後にもう一度お試しください",
   "Too many refreshes of this account are waiting — try again in a moment": "このアカウントの更新が多すぎて待機中です —— しばらくしてからもう一度",
   "The account changed while the refresh waited — refresh again": "更新の待機中にアカウントが変わりました —— もう一度更新してください",
   "The server is restarting — refresh again in a moment": "サーバーを再起動しています —— しばらくしてからもう一度更新してください",

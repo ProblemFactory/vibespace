@@ -282,6 +282,9 @@ function create(ctx) {
     return out;
   }
 
+  /** (b): a key whose cold copy stands (shadowed or not) — listed by the account's own walk (the send row's polite lookup reads it) */
+  function coldListed(acct, id) { if (!cold || !cold.holds(acct)) return false; const pr = cold.probe(acct, String(id)); return !!(pr && pr.any); }
+
   // ── THE REMOVAL (must 2) ──
   /** an account removed (every kind): the store's memory of it and this module's state dropped — nothing on disk */
   function removed(acctId) {
@@ -290,11 +293,13 @@ function create(ctx) {
     if (cold && typeof cold.forgetMemory === 'function') return cold.forgetMemory(acctId);
     return Promise.resolve({ forgotten: true });
   }
-  /** the index family read after being held: every account read again by the pass (its hot keys told once more) */
+  /** the index family read after being held: every account read again by the pass (its hot keys told once more). In this tree the
+   *  index is a BIG family: a lift is never swapped under the running engine (channel-store.js liftFamily) — it is read at the next
+   *  start, whose ready and pass cover it; this stays for a family that one day reads again in place */
   async function reshadow() { for (const [id, a] of acc) if (a.state === 'ready') { try { await shadowPass(id); } catch { } } }
 
   const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, passed: a.passed })) });
-  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, removed, reshadow, stats: coldStats } };
+  return { coldDoors: { has, ownerOf, coldReady, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removed, reshadow, stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

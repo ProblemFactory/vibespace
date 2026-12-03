@@ -6595,6 +6595,8 @@ export default {
   "Agent refreshes have used their share of this account's vendor budget for this minute — try again in {s} s": "agent 主动刷新已用完本账号这一分钟的平台额度份额 —— {s} 秒后再试",
   "This account's vendor budget for this minute is spent — try again in {s} s": "本账号这一分钟的平台请求额度已用完 —— {s} 秒后再试",
   "This conversation was refreshed a moment ago — refresh again in {s} s": "这个会话刚刚刷新过 —— {s} 秒后再刷新",
+  "The older mail of this account is still being read — try again in {s} s": "这个账号的更早邮件还在读取 —— {s} 秒后再试",
+  "The older mail of this account cannot be read now — try again in {s} s": "这个账号的更早邮件现在读不到 —— {s} 秒后再试",
   "Too many refreshes of this account are waiting — try again in a moment": "本账号等待中的刷新过多 —— 稍后再试",
   "The account changed while the refresh waited — refresh again": "刷新等待期间账号发生了变化 —— 请再刷新一次",
   "The server is restarting — refresh again in a moment": "服务器正在重启 —— 稍后再刷新",

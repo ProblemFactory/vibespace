@@ -216,6 +216,8 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'refresh-queue-full': return t('Too many refreshes of this account are waiting — try again in a moment');
     case 'account-changed': return t('The account changed while the refresh waited — refresh again');
     case 'stopped': return t('The server is restarting — refresh again in a moment');
+    case 'cold-pending': return t('The older mail of this account is still being read — try again in {s} s', { s: Number(r.retryAfterSec) || 5 });   // B-f37d C3: an archived thread being opened
+    case 'archive-unreadable': return t('The older mail of this account cannot be read now — try again in {s} s', { s: Number(r.retryAfterSec) || 5 });   // B-f37d C3
     default: return fallback || raw || t('Request failed');
   }
 }

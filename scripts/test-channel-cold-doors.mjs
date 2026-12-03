@@ -14,6 +14,7 @@
 //   ⑧ AN ARCHIVE NOT READ (must 4, r8399): pending holds (named «cannot say»), FAILED runs hot-only (named false, born counted). RED:
 //      a failed archive treated as pending holds the new mail
 //   ⑨ THE REMOVAL (must 2): the store's memory of the account dropped, the disk untouched. RED: no forget — the memory stands
+//   ⑩ THE LISTING DOOR: a forced pass lists a thread whose cold copy stands — born from its line, listed for its send row. RED: born bare
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -211,6 +212,28 @@ try {
     const dr = MC.load(DOORS_REL, NOFORGET, 'no-forget').create({ store: w4.e.store, adapterRecords: w4.e.adapterRecords, notify: () => {}, log: quiet }).coldDoors;
     await dr.coldReady(w4.rec()); await dr.removed(A);
     ok(w4.e.store.cold.holds(A), 'RED (the removal not reaching the store, in a copy): the removed account\'s memory stands — its old binding would serve a new link');
+  }
+  console.log('⑩ THE LISTING DOOR: a listed conversation over the archive is born from its cold line, never bare over it; (b) it is listed');
+  {
+    const probeW = await world('list-ids', { archive: false });
+    await probeW.e.pass(A, { force: true });
+    const ids = probeW.e.store.index.keysOf(A).map((k) => k.slice(A.length + 1));
+    const listLeg = async (tag, eng) => {
+      const w = await world(tag, { archive: false, eng });
+      await w.e.store.cold.ready(A, { owner: CD.ownerOf(w.rec()), linkedAt: T0 });
+      await w.e.store.cold.land(A, [{ id: ids[0], title: 'An archived title', participants: 'userL', lastAt: T0 - 864e5 }]);
+      await w.e.store.cold.settled(A);
+      await w.e.store.adapters.update(() => { w.rec().archive = { next: 1, rows: 1 }; });
+      await w.e.coldDoors.coldReady(w.rec());
+      await w.e.pass(A, { force: true });
+      return { hot: w.e.store.index.has(keyOf(ids[0])), over: w.e.store.cold.bornOverCold(A), listed: w.e.coldDoors.coldListed(A, ids[0]) };
+    };
+    const g = await listLeg('list');
+    ok(ids.length > 0 && g.hot && g.over === 0 && g.listed, `a forced pass lists «${ids[0]}», whose cold copy stands: born from its line (born over cold ${g.over}), and its send row reads it as listed by the account's walk`);
+    const ENGSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+    const NOSPLIT = anchored(ENGSRC, "      const convs0 = page.conversations || [], split = coldOf() ? await coldOf().coldSplit(rec, convs0) : null;\n", "      const convs0 = page.conversations || [], split = null;\n", 'the listing door');
+    const r = await listLeg('list-red', MC.load('src/server/channels-engine.js', NOSPLIT, 'no-listing-door'));
+    ok(r.hot && r.over === 1, `RED (the listing as the release lists, in a copy): the listed thread is born BARE over its cold copy (born over cold ${r.over})`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

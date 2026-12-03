@@ -2223,7 +2223,7 @@ const chanAnswer = (res, r) => {
   const code = (r && r.code) || 'error';
   if (r && r.badSpec) return res.status(400).json({ ...r, error: r.error || 'refused', code });   // lane agent-watch-parity: a watch row the dialog's validators refuse (src/channel-watch-spec.js) — a request to fix, never a retry
   // row B-5ab4 unit one follow (r6617): a boundary the log does not hold is a 404 (before-not-found); «unreadable» keeps the default (this line's 503 codes are the refresh's retry-able set — test-channels-agent-cli's census)
-  const status = code === 'not-found' ? 404 : code === 'before-not-found' ? 404 : code === 'store-blocked' ? 503 : code === 'not-yours' ? 403 : code === 'send-not-available' || code === 'account-changed' || code === 'compose-not-available' || code === 'not-withdrawable' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' ? 409 : code === 'refresh-queue-full' || code === 'rate-floor' || code === 'refresh-floor' || code === 'vendor-budget' || code === 'backoff' ? 429 : code === 'bad-proposal' || code === 'bad-request' || code === 'bad-filter' ? 400 : code === 'stopped' ? 503 : code === 'no-access' || code === 'excepted' ? 403 : code === 'except_conflicts' || code === 'except_unnamed' ? 409 : code === 'not-watching' ? 404 : code === 'watcher-needs-access' ? 400 : 500;   // r5: the request set's cap is a 429 with its wait; an account changed mid-wait a 409; the engine stopping a 503; R4: an adapter that cannot start a conversation a 409; 2026-09-27: somebody else's proposal a 403, one past withdrawing a 409
+  const status = code === 'not-found' ? 404 : code === 'before-not-found' ? 404 : code === 'store-blocked' ? 503 : code === 'not-yours' ? 403 : code === 'send-not-available' || code === 'account-changed' || code === 'compose-not-available' || code === 'not-withdrawable' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' ? 409 : code === 'refresh-queue-full' || code === 'rate-floor' || code === 'refresh-floor' || code === 'vendor-budget' || code === 'backoff' ? 429 : code === 'bad-proposal' || code === 'bad-request' || code === 'bad-filter' ? 400 : code === 'stopped' ? 503 : code === 'no-access' || code === 'excepted' ? 403 : code === 'except_conflicts' || code === 'except_unnamed' ? 409 : code === 'not-watching' ? 404 : code === 'watcher-needs-access' ? 400 : code === 'cold-pending' || code === 'archive-unreadable' ? 503 : code === 'archive-over-ceiling' ? 507 : code === 'cold-gone' ? 410 : 500;   // r5: the request set's cap is a 429 with its wait; an account changed mid-wait a 409; the engine stopping a 503; R4: an adapter that cannot start a conversation a 409; 2026-09-27: somebody else's proposal a 403, one past withdrawing a 409
   if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
   return res.status(status).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
 };
@@ -2265,8 +2265,11 @@ async function coldGate(eng, s, id, key, res, { write = false } = {}) {
   if (!eng || !eng.coldDoors || typeof eng.coldDoors.forAgent !== 'function' || !key) return true;
   const r = await eng.coldDoors.forAgent(channelPrincipal(s, id), key.adapterId, key.convId, { write });
   if (r && r.ok) return true;
-  if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
-  res.status((r && r.status) || 503).json({ error: (r && r.error) || 'the older mail of this account cannot be read now', code: (r && r.code) || 'archive-unreadable' });
+  // THE AGENT's FOUR CODES (the route's STATUS table, test-channels-agent-cli's census): «still being read» and «cannot be read now»
+  // (503, retry-able, the CLI's refused set), the ceiling (507) and a removal (410); the door's own code rides `why`
+  const c = (r && r.code) || 'archive-unreadable';
+  const code = ['cold-not-ready', 'archive-not-ready', 'cold-pending', 'not-durable'].includes(c) ? 'cold-pending' : (c === 'archive-over-ceiling' || c === 'cold-gone' ? c : 'archive-unreadable');
+  chanAnswer(res, { ok: false, code, why: c, error: (r && r.error) || 'the older mail of this account cannot be read now', retryAfterSec: (r && r.retryAfterSec) || null });
   return false;
 }
 app.get('/api/agent/channels/read', async (req, res) => {
