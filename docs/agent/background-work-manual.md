@@ -323,8 +323,12 @@ it, a limit on the user slice does (`show` names which).
 - **A stop ends the WHOLE job** — everything it started (on a cluster pod with no systemd: what stayed in its process
   group, and a service's processes that left it but kept the job's environment): the job has **10 s from the stop** to
   shut down cleanly — ONE clock for all of it; a process that ignores SIGTERM is killed when the 10 s run out (its run
-  says «stopped by force: it did not end on SIGTERM in 10 s …»), and one the job starts DURING the stop gets only what is
-  left of them («… (1 process got less than the full grace)»). A SIGTERM to the job's wrapper alone (`kill <pid>`) stops
+  says «stopped by force: it did not end on SIGTERM in 10 s …»). What a process that heard the stop STARTS during it (its
+  end handler's cleanup: a temp folder removed, a lock released) is left to finish within the 10 s — never told to end
+  before they run out («… (1 left to finish within the grace)»); a command started in the background by a process that
+  exits at once has lost its parent, cannot be told from a stranger's child, and is told to end like one — the same on
+  every rung. One the stop first finds only when the 10 s are up is killed at once («… (1 process got less than the full
+  grace)»). A SIGTERM to the job's wrapper alone (`kill <pid>`) stops
   it the same way: the wrapper sends it on to the job's main process and SIGTERM to the rest of its group. Every process
   gets ONE stop signal (a program that cleans up on the first is never cut off by a second) — also when the stop is
   asked twice (a second stop sends nothing — the API answers «already stopping (k s left)») or arrives while what

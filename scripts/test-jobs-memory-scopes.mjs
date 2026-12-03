@@ -1248,14 +1248,15 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
   ok(Dr.formed && Dr.wTerms >= 1 && !Dr.wDone, '(D) RED (no passing down): the script\'s own command hears a SIGTERM at the drain and its work is cut', Dr);
 });
 
-leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): THE ENGINE\'s CLEAR of a service\'s kept processes — a service leaves K behind; at its stop the clear SIGTERMs K and K\'s end handler starts a cleanup C. On the group road the first walk is taken BEFORE the soft signal, so C (born after it) is never told to end in the grace: (G-a) C finishes its work (its mark) on the leg\'s word — RED, the release\'s order (signal, then walk): the walk lists C and SIGTERMs it; (G-b) C still runs at the deadline and has started D: the late walk lists C and D under K, spared, and the hard end meets both from THAT listing — RED, a copy whose hard end is not aimed at the spared: they outlive the clear. On the scope road (where a manager answers) C is spared by the poll; OWED TO THE BOX on a machine without one', async (ok) => {
+leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): THE ENGINE\'s CLEAR of a service\'s kept processes — a service leaves K behind; at its stop the clear SIGTERMs K and K\'s end handler starts a cleanup C. On the group road the first walk is taken BEFORE the soft signal, so C (born after it) is never told to end in the grace: (G-a) C finishes its work (its mark) on the leg\'s word — RED, a clear that signals before its first walk (formed by a fact: that walk waits until C stands): the walk lists C and SIGTERMs it; (G-b) C still runs at the deadline and has started D: the late walk lists C and D under K, spared, and the hard end meets both from THAT listing — RED, a copy whose hard end is not aimed at the spared: they outlive the clear. On the scope road (where a manager answers) C is spared by the poll; OWED TO THE BOX on a machine without one', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the clear-spare leg: no prlimit here'); return; }
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
   const MCm = mutantCopies('e212l-heavy', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
-  const RELEASE_ORDER = MCm.load('src/jobs.js', anchored(JSRC, "      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); term(recorded); term(found); }\n", "      term(recorded); term(await scan());   /* RED: the release's order — the soft signal, then the walk */\n", '㊿L red: the release\'s order')).JobManager;
-  const ESCAPE = MCm.load('src/jobs.js', anchored(JSRC, '      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id)) { if (spared.has(id.pid)) sparedEnd.add(keyOf(id)); live.push(id); } }\n', '      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id) && !spared.has(id.pid)) live.push(id); }   /* RED: the hard end not aimed at the spared */\n', '㊿L red: the spared outlive the clear')).JobManager;
-  const sparedSeen = new Set(), orig = PI.clearPoll;
+  const SIGNAL_FIRST = MCm.load('src/jobs.js', anchored(JSRC, "{ const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "term(recorded); term(await scan());   /* RED: a clear that signals before its first walk */", '㊿L red: a clear that signals before its first walk')).JobManager;
+  const ESCAPE = MCm.load('src/jobs.js', anchored(JSRC, '      const standing = [...sent.values(), ...spared.values()].filter(alive);\n', '      const standing = [...sent.values()].filter(alive);   /* RED: the hard end not aimed at the spared */\n', '㊿L red: the spared outlive the clear')).JobManager;
+  const sparedSeen = new Set(), orig = PI.clearPoll, origSig = PI.signalIdentity, heardBy = new Set();
   PI.clearPoll = (...a) => { const r = orig(...a); for (const p of r.spare) sparedSeen.add(p); return r; };   // the leg's witness of the poll's own decision (the scope road)
+  PI.signalIdentity = (id, sig, ...rest) => { const r = origSig(id, sig, ...rest); if (sig === 'SIGTERM' && r && r.ok) heardBy.add(Number(id.pid)); return r; };   // the leg's witness of who HEARD a soft signal — every signal passes on as asked
   // K: its end handler starts C (which notes any SIGTERM it hears) and waits on it. C: G-a / scope — its work waits for the leg's word,
   // then its mark; G-b — it starts D at once and runs on (it never finishes in the grace)
   const scene = async (tag, road, JM, finishes) => {
@@ -1263,7 +1264,10 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     fs.writeFileSync(C, finishes ? `trap 'echo T >> ${f('c.term')}' TERM\nwhile [ ! -e ${go} ]; do sleep 0.05; done\ndate +%s%N > ${f('mark')}\n` : `trap 'echo T >> ${f('c.term')}' TERM\nsleep 300 & echo $! > ${f('d.pid')}\nwhile :; do sleep 0.05; done\n`);
     fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap 'sh ${C} & c=$!; echo $c > ${f('c.pid')}; wait $c; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
     const E = engineIn(dir, JM)({ ...(road === 'group' ? { memoryRungs: ['rlimit-data'] } : {}), memorySample: { stopMs: 3000 } });
-    let walks = 0; const wm = E._walkMarked.bind(E); E._walkMarked = (o) => wm(o).then((r) => { walks++; return r; });
+    // r8477 (6), FORMED BY A FACT: a walk that comes after K heard (a clear that signals first) waits until C stands — never a race of
+    // C's start against the walk; the cure's first walk comes before any signal and waits for nothing
+    let walks = 0; const wm = E._walkMarked.bind(E);
+    E._walkMarked = async (o) => { if (!walks && heardBy.has(pidIn(f('k.pid')))) await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${tag}: C stands before the walk that follows K's soft signal`); const r = await wm(o); walks++; return r; };
     const j = E.jobs.get(E.create({ kind: 'service', name: `clear-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
     const kept = !!(readJson(exitOf(j)) || {}).left, ids = { k: PI.identityOf(pidIn(f('k.pid'))) };   // each identity read when first seen (the kill law: never a pid read late)
@@ -1282,14 +1286,14 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     return r;
   };
   try {
-    const [Ga, GaR, Gb, GbR] = await Promise.all([scene('ga', 'group', JobManager, true), scene('ga-red', 'group', RELEASE_ORDER, true), scene('gb', 'group', JobManager, false), scene('gb-red', 'group', ESCAPE, false)]);
+    const [Ga, GaR, Gb, GbR] = await Promise.all([scene('ga', 'group', JobManager, true), scene('ga-red', 'group', SIGNAL_FIRST, true), scene('gb', 'group', JobManager, false), scene('gb-red', 'group', ESCAPE, false)]);
     ok(Ga.kept && Ga.formed && Ga.mark && !Ga.cHeard, '(G-a) the group road: the first walk is taken BEFORE the soft signal, so C — born of K\'s end handler after it — is never told to end in the grace: its work done (its mark), no SIGTERM heard', Ga);
-    ok(GaR.formed && GaR.cHeard, '(G-a) RED (the release\'s order, the soft signal then the walk): the walk lists C and SIGTERMs it at once — its cleanup is cut (the law above bites)', GaR);
+    ok(GaR.formed && GaR.cHeard, '(G-a) RED (a clear that signals before its first walk — its walk waits until C stands, so the order alone decides): the walk lists C and SIGTERMs it at once — its cleanup is cut (the law above bites)', GaR);
     ok(Gb.kept && Gb.formed && !Gb.cHeard && !Gb.cAlive && !Gb.dAlive && Gb.saidEnd, '(G-b) NOTHING ESCAPES THE DEADLINE: C still runs at the deadline and has started D — the late walk lists both under K, spared (never a soft signal), and the hard end meets both from THAT listing; the clear\'s line says «left to finish within the grace; … ended at the grace\'s close»', Gb);
     ok(GbR.formed && (GbR.cAlive || GbR.dAlive), '(G-b) RED (a hard end not aimed at the spared): C and D outlive the clear (the law above bites)', GbR);
     if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its fast legs are test-jobs-memory §1c (the engine driven through its seams, both roads, with their reds)');
     else { const S = await scene('scope', 'scope', JobManager, true); ok(S.kept && S.formed && S.mark && !S.cHeard && S.said, 'the scope road (the cgroup rung): the poll listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
-  } finally { PI.clearPoll = orig; }
+  } finally { PI.clearPoll = orig; PI.signalIdentity = origSig; }
 });
 
 leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly on SIGTERM: its WRAPPER signalled alone (an agent\'s `kill <wrapper pid>`) sends the SIGTERM on to its group; the engine\'s intent with no signal after it (a stop nobody delivered) is delivered by the wrapper; exit.json and the job\'s log say who (e7147b71: the members marked «sent SIGTERM», nothing sent — killed at the grace under words claiming a SIGTERM)', async (ok) => {

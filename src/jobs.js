@@ -194,6 +194,7 @@ const GC_SAY_AGAIN_MS = 86400e3;   // B-360d r821 (3): a pass that cannot read s
 // a judgment — the reap is retried by a later tick). Round 6: A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — whoever started it
 // (the boot, the sweep, a start), by every tick whatever its job's state, REAP_TRIES times; then said once and dropped
 const STOP_GRACE_MS = 10_000;
+const CLEAR_LATE_WALKS = 3;   // 主开发 r8475 (A): the late walks of a service's clear before its deadline (each after what it told to end has ended)
 const URL_GRACE_MS = 2 * 60 * 1000, URL_CHECK_TRIES = 3, URL_CHECK_EVERY_MS = 30_000, URL_LOOK_MS = 5000, URL_RELOOK_MS = 15_000, URL_ROUNDS = 3; // B-74f5: a URL change is judged after a restart's grace (the hub's, the job's own, the vault unlock's re-publish) by looks at both addresses (≤ 3, 30 s apart, 5 s each); «the old one failed» needs two looks 15 s apart; a change not said is looked at again at the next publish read — ≤ 3 checks of one pair in a run (conclusive or not), then it leaves the record
 const REAP_READ_MS = 2000;
 const REAP_TRIES = 12;
@@ -2634,7 +2635,7 @@ class JobManager {
   }
   /** B-d8f4 (9), 主开发 r1745: what carries a job's mark — walked OFF the hub's main thread and off the shared file threadpool
    *  (src/server/marked-walk.js: ONE child through the starter running proc-identity's membersOf itself — the same laws: the cut said,
-   *  newest first, a D-state process never read; ended at a deadline). Its rows (pids and start times only) are identities again here,
+   *  newest first, a D-state process never read; ended at a deadline). Its rows (pids, start times and parents only — 主开发 r8131 (l)) are identities again here,
    *  this machine's boot id added; `.scan` and `.ended` ride the array as membersOf's `.scan` did. `this.d.markWalk` is a suite's seam */
   _walkMarked(opts) {
     const seam = (this.d && this.d.markWalk) || {}, boot = PI.bootIdOf();
@@ -3019,7 +3020,8 @@ class JobManager {
     return p;
   }
   async _clearKeptOnce(job, run, l) {
-    const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk
+    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk
+    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)
     const recorded = (l.pids || []).map(([pid, starttime]) => ({ pid, starttime, bootId: l.boot || '' }));
     const sent = new Map(); // pid → identity: every process its SIGTERM reached (a pid is never an identity — B-1cc6: read and proven by the one module)
     // B-e212's SECOND ROAD (主开发 r8131 (l)): what a process that HEARD this clear's SIGTERM starts is its own work in the grace — never
@@ -3075,7 +3077,7 @@ class JobManager {
       };
       // 主开发 r8458 MUST 1: THE FIRST LISTING BEFORE ANY SIGNAL, as the wrapper's own table; then the soft signal to the recorded and the
       // found together. Nothing of this listing is ever spared
-      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); term(recorded); term(found); }
+      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }   // the grace runs from the first soft signal (r8477 (2))
       // round 10: the first walk's answer is known NOW — a cut one stamped at once (the start that asked answers its refusal in
       // its own tick, never «ok»), a finished one lifts an older stamp; the clear's end keeps it (said with what it then knew)
       if (seen && seen.cut && seen.ended) l.cut = { at: now(), why: `${require('./server/marked-walk.js').endedWords(seen.ended)}${sent.size ? `; ${sent.size} found and stopped` : ''}` };   // B-d8f4 (9)
@@ -3085,15 +3087,33 @@ class JobManager {
       while (live.length && now() < until) { await pause(50); live = live.filter((id) => PI.aliveIdentity(id) === true); }
       // round 9: the second walk only after a grace something lived through — nothing signalled, nothing could fork since: the
       // first walk's answer stands (never two walks back to back on the event loop)
-      const hubsL = this._hubTest(ownW), all2 = sent.size ? await scan() : [], late = all2.filter((id) => !sent.has(id.pid) && !hubsL(id.pid)); // forked during the grace: by force with the rest — B-2c5c r1 (S2): never the hub's
-      // B-e212's second road (主开发 r8458 MUST 2: NOTHING ESCAPES THE DEADLINE). This walk runs once every process that heard has ended,
-      // or at the deadline — as on the release. Nothing was spared before it (MUST 1), and a row first listed here can be spared only
-      // under one that heard and STILL STANDS, which is only at the deadline: so this walk IS the listing taken at the deadline. The
-      // spared are counted (the spared's own work, left to the grace's close) and meet the hard end now, with the rest of this listing
-      if (late.length) spare(late, walkPoll(all2));
-      for (const id of late) { if (!spared.has(id.pid)) sent.set(id.pid, id); if (alive(id)) { if (spared.has(id.pid)) sparedEnd.add(keyOf(id)); live.push(id); } }
+      const hubsL = this._hubTest(ownW);
+      let rows = sent.size ? await scan() : [], walks = 0;
+      // B-e212's second road and 主开发 r8475 (A), THE LATE WALKS — each once every process told to end has ended, or at the deadline.
+      // A row first listed in one under a row that heard and STILL STANDS is spared: only at the deadline (a walk before it finds every
+      // process that heard ended). Any other row first listed hears its FIRST soft signal when found and keeps the rest of the grace
+      // (the drain's round-7 law: a cleanup whose parent is gone cannot be told from a stranger's child — the same limit on both roads),
+      // then the next walk; a row first listed at the deadline meets the hard end with no soft signal before it. The hard end comes at
+      // the deadline only, aimed from the listing taken there. A tree that keeps starting new processes is walked CLEAR_LATE_WALKS
+      // times, then at the deadline (the table of test-jobs-memory §1c: a cleanup's own child met the hard end at once when the
+      // listing after one late round was taken as the deadline's)
+      for (;;) {
+        const fresh = rows.filter((id) => !sent.has(id.pid) && !spared.has(id.pid) && !hubsL(id.pid));
+        if (fresh.length) spare(fresh, walkPoll(rows));
+        for (const id of rows) seenK.add(keyOf(id));
+        const told = fresh.filter((id) => !spared.has(id.pid));
+        if (!told.length) break;
+        if (now() >= until) { for (const id of told) sent.set(id.pid, id); break; }
+        term(told);
+        let w = told.filter(alive);
+        do { await pause(50); w = w.filter(alive); } while (w.length && now() < until);
+        if (++walks >= CLEAR_LATE_WALKS) while (now() < until) await pause(50);
+        rows = await scan();
+      }
+      const standing = [...sent.values(), ...spared.values()].filter(alive);
+      for (const id of standing) if (spared.has(id.pid)) sparedEnd.add(keyOf(id));   // the spared meet the hard end with the rest (r8458 MUST 2)
       n = sent.size + spared.size;
-      if (live.length) { force = true; for (const id of live) PI.signalIdentity(id, 'SIGKILL'); }
+      if (standing.length) { force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL'); }
     }
     // round 7: `cleared` only when something was stopped — what had already ended on its own is said so, never «stopped at».
     // Round 8: A CUT SCAN PROVES NOTHING — «none found» in part of /proc is no «none left»: neither `gone` nor `cleared`, the next
@@ -3119,8 +3139,10 @@ class JobManager {
       return;
     }
     l.cleared = now();
-    // B-e212's second road, (c): ONE number for the card and the journal line — never more than the run left (the record's own rule)
-    const spN = Math.min(spared.size, Number.isInteger(l.n) && l.n > 0 ? l.n : spared.size), spEndN = Math.min(sparedEnd.size, spN);
+    // B-e212's second road, (c) and r8477 (3): ONE number for the card and the journal line, the TRUE one — the run's count grows to what
+    // this clear stopped (what it found beyond the record and what it spared are the run's too), so «never more than it left» holds uncut
+    const spN = spared.size, spEndN = sparedEnd.size;
+    if (Number.isInteger(n) && n > (Number(l.n) || 0)) l.n = n;
     if (spN) { l.spared = spN; if (spEndN) l.sparedEnded = spEndN; else delete l.sparedEnded; }
     const how = !force ? '' : blind && !sent.size ? ` — by force: its scope ${this._listWords(scope, `${grace / 1000} s`)}, so no SIGTERM could reach it` : blind ? ` — by force, ${grace / 1000} s after its SIGTERM (sent to what it recorded: its scope did not answer a read)` : ` — by force, ${grace / 1000} s after its SIGTERM`;
     const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';
