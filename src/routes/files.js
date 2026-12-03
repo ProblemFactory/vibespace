@@ -933,15 +933,19 @@ const resumeRefused = (res, e) => { if (res.headersSent) return; res.status(e &&
 // three quarters of it); one reached by ssh takes it in one write the hub holds in memory, at most REMOTE_WHOLE_MAX. This machine: the
 // kept road is the hub's own folder; else a pull folder not mounted refuses (the writers' door), and the nearest folder that stands must
 // be one this hub may write in (a stored storage that is down was refused by the route's own guard above, from the body's destDir)
-const RESUME_PATH_SLACK = 1024;   // the device resolves the path (its home, its separators): room kept for it
+const RESUME_PATH_SLACK = 1024, RESUME_WIN_LOOK_MS = 3000;   // the device resolves the path (its home, its separators): room kept for it
 const resumeJudge = (req) => async (rec) => {
   if (rec.host) {
     const R = rfs(req); if (!R) return;
     const AC = require('../agentd/answer-caps.js');
-    let dial = false; try { dial = R.fs.hosts?.get?.(R.host)?.transport === 'dial'; } catch { dial = false; }
-    if (dial) {
-      const room = AC.LINE_MAX - Buffer.byteLength(JSON.stringify({ op: 'fs-op', action: 'write', path: `${rec.destDir}/${rec.name}`, data64: '', by: resumeWho(req), save: true, id: 2 ** 31 }) + '\n') - RESUME_PATH_SLACK;
-      const most = Math.max(0, Math.floor(room / 4) * 3);
+    // the device link is the file road of a machine DIALED (no ssh road) and of one whose device answers as Windows (src/remote-fs.js
+    // write: _win's fsWrite, no second road) — r8391 (7): both take the link's bound; every other machine's write goes by ssh
+    let viaLink = false; try { viaLink = R.fs.hosts?.get?.(R.host)?.transport === 'dial'; } catch { viaLink = false; }
+    // r8402 (3): that look is BOUNDED (RESUME_WIN_LOOK_MS) — a machine that does not reply never holds the start; then the 512 MiB bound
+    // stands and the finish refuses as today
+    if (!viaLink && typeof R.fs._win === 'function') { const ms = Number(req.app.locals.resumeWinLookMs) || RESUME_WIN_LOOK_MS; let tm = null; try { viaLink = !!(await Promise.race([R.fs._win(R.host), new Promise((r) => { tm = setTimeout(() => r(null), ms); if (tm.unref) tm.unref(); })])); } catch { viaLink = false; } finally { clearTimeout(tm); } }
+    if (viaLink) {
+      const most = UR.linkCarryMost(`${rec.destDir}/${rec.name}`, resumeWho(req), AC.LINE_MAX, RESUME_PATH_SLACK);   // r8391 (6): the sender's own arithmetic, one helper
       if (rec.size > most) throw Object.assign(new Error(`a write of ${AC.sizeOf(rec.size)} is over the ${AC.sizeOf(most)} one request to that machine may carry — not sent (control-line-too-large)`), { status: 400, code: 'control-line-too-large', params: { size: AC.sizeOf(rec.size), cap: AC.sizeOf(most) } });
     } else if (rec.size > UR.REMOTE_WHOLE_MAX) {
       throw Object.assign(new Error(`a file of ${AC.sizeOf(rec.size)} is over the ${AC.sizeOf(UR.REMOTE_WHOLE_MAX)} the hub sends to another machine in one write — not sent`), { status: 400, code: 'upload_remote_whole', params: { size: AC.sizeOf(rec.size), max: AC.sizeOf(UR.REMOTE_WHOLE_MAX) } });
@@ -952,9 +956,17 @@ const resumeJudge = (req) => async (rec) => {
   if (!rec.uploadDirSet && CA.convOk(String(rec.sessionId || '')) && underTempRoot(destRoot, req.app.locals.chatTempRoots || TEMP_ROOTS())) return;   // the kept road: the hub's own folder
   const pullUp = await require('../machine-mounts.js').pullShadowOfReal(destRoot, { writer: true });
   if (pullUp) throw Object.assign(new Error(pullShadowBody(pullUp).error), { status: 503, pullBody: pullShadowBody(pullUp) });
+  // r8391 (4): a storage that does not answer is said as that (its own words), never as «may not write here»; only a refusal of the
+  // right to write (EACCES / EPERM / EROFS) is «may not write»
+  // r8402 (2): the door's own refusals (a hung path's sentence, status set, no errno) keep their words; a RAW failure of the file call
+  // (an errno with a path) never reaches a toast: it is said by its code — upload_dest_unread {dir, why: the errno's code}
+  const said = (e, dir) => (e && e.status && !e.errno && !e.syscall ? e : Object.assign(new Error(`${dir} could not be read (${(e && e.code) || 'no answer'}) — nothing was sent`), { status: 503, code: 'upload_dest_unread', params: { dir, why: String((e && e.code) || 'no answer') } }));
   let at = destRoot;
-  for (let i = 0; i < 64; i++) { const stands = await sfs(req).call('exists', { path: at }).then((r) => !!(r && r.exists), () => false); if (stands) break; const up = path.dirname(at); if (up === at) break; at = up; }
-  try { await sfs(req).call('access', { path: at, w: true }); } catch { throw Object.assign(new Error(`this hub may not write in ${at} — nothing was sent`), { status: 400, code: 'upload_dest_unwritable', params: { dir: at } }); }
+  for (let i = 0; i < 64; i++) { let stands = false; try { const r = await sfs(req).call('exists', { path: at }); stands = !!(r && r.exists); } catch (e) { throw said(e, at); } if (stands) break; const up = path.dirname(at); if (up === at) break; at = up; }
+  try { await sfs(req).call('access', { path: at, w: true }); } catch (e) {
+    if (e && ['EACCES', 'EPERM', 'EROFS'].includes(e.code)) throw Object.assign(new Error(`this hub may not write in ${at} — nothing was sent`), { status: 400, code: 'upload_dest_unwritable', params: { dir: at } });
+    throw said(e, at);
+  }
 };
 router.post('/api/upload/resume/start', async (req, res) => {
   sweepOwnTmp();

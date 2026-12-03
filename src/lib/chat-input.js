@@ -617,7 +617,7 @@ export class ChatInput {
   // Each File may carry `_relPath` (drag-dropped folder) or `webkitRelativePath`
   // (folder picker); preservePaths is inferred so the folder tree is recreated
   // under cwd. After upload, the top-level path(s) are inserted at the cursor.
-  async uploadFiles(files) {
+  async uploadFiles(files, { finishIds = null } = {}) {   // B-e0c3 (r8391 (3)): `finishIds` — a Retry of a finish still being placed (name → its upload id)
     files = (files || []).filter(Boolean);
     if (!files.length) return;
     const upAt = startNow();   // B-c87d (r364 MUST 3): the upload began NOW (the person's drop or pick — r673: inside that act, its start is handed); its paths land after the network
@@ -648,7 +648,7 @@ export class ChatInput {
       // Chunked + per-file fallback: a folder with one unreadable file (the
       // usual net::ERR_ACCESS_DENIED cause) no longer fails the whole upload.
       const res = await uploadFilesBatched(files, {
-        destDir,
+        destDir, finishIds,
         host, // remote sessions: upload lands on the host, not locally
         sessionId: this._sessionId, // lane artifacts-registries: the attachments are this conversation's `upload` rows
         uploadDirSet, // lane chat-attachments-persist: a chosen folder is never moved
@@ -668,7 +668,10 @@ export class ChatInput {
       const { uploaded, failed } = res;
       // B-e0c3: a pause past its tries ends with a Retry that goes on from what the hub holds (the same file, asked again)
       const pausedNames = new Set(failed.filter((f) => f && f.code === 'upload_resume_paused').map((f) => f.name));
-      if (pausedNames.size) batch.retry = () => this.uploadFiles(files.filter((f) => pausedNames.has(f._relPath || f.webkitRelativePath || f.name)));
+      // r8391 (3): a file still being placed when the wait ran out — its Retry asks THAT finish again (by its id), never sends a byte again
+      const placingIds = new Map(failed.filter((f) => f && f.code === 'upload_resume_placing' && f.params && f.params.id).map((f) => [f.name, f.params.id]));
+      const nameOf = (f) => f._relPath || f.webkitRelativePath || f.name;
+      if (pausedNames.size || placingIds.size) batch.retry = () => { const again = files.filter((f) => pausedNames.has(nameOf(f)) || placingIds.has(nameOf(f))); return this.uploadFiles(again, placingIds.size ? { finishIds: placingIds } : {}); };
       // B-1db4 (its second read's S): a name standing after an UNKNOWN outcome is `there` (this upload's own earlier placing, most
       // likely: the check found it free) — its path goes in the box like a landed one, and it is said as that, never «not uploaded»
       // (its round's S: a folder upload's `there` rows name its TOP, as a landed folder upload's paths do — never each file's path)

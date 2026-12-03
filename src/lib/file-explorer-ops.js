@@ -93,6 +93,8 @@ export function fsErrorText(d) {
   // B-e0c3 (r8015 / r8019): the resume road's refusals a person meets, in their words
   if (d && d.code === 'upload_resume_paused') return t('paused at {pct}%: no connection — upload it again to go on from there', { pct: p.size ? Math.floor((Number(p.held) || 0) * 100 / p.size) : 0 });
   if (d && d.code === 'upload_disk_floor') return t("not enough room is left on the hub's disk for this file");
+  if (d && d.code === 'upload_resume_placing') return t('{name} is still being written: its result has not come back; Retry asks for it (nothing is sent again)', { name: p.name || '' });   // B-e0c3 (主开发 r8391 (3) / r8402 (1)): the wait on «busy» ran out — «being written», the line's own word
+  if (d && d.code === 'upload_dest_unread') return t('{dir} could not be read ({why}) — nothing was sent; upload it again when its storage answers', { dir: p.dir || '', why: p.why || '?' });   // r8402 (2): a raw failure of the start's look, by its code — never an errno line in a toast
   if (d && d.code === 'upload_remote_whole') return t('this is {size} — over the {max} the hub sends to another machine in one write, so it was not sent', { size: p.size || '?', max: p.max || '?' });   // B-e0c3 (主开发 r8361 MUST 1): refused at the start, before any piece
   if (d && d.code === 'upload_dest_unwritable') return t('this hub may not write in {dir} — nothing was sent', { dir: p.dir || '' });   // r8361 (f): judged at the start
   if (d && d.code === 'upload_resume_bound') return t('this sign-in already holds {count} unfinished uploads — remove one and go on', { count: p.count || 0 });

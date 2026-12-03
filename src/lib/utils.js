@@ -1134,7 +1134,7 @@ export function postWithProgress(url, body, onBytes = null, signal = null) {
     x.send(body);
   });
 }
-export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false, post = null, onBytes = null, resume = null, onState = null, signal = null, mark = null, askLanded = null } = {}) {
+export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false, post = null, onBytes = null, resume = null, onState = null, signal = null, mark = null, askLanded = null, finishIds = null } = {}) {
   const list = (files || []).filter(Boolean);
   // B-e0c3 (主开发 r8015 / r8019): with the RESUME road handed in (src/lib/upload-resume.js resumeRoad), a file of one piece or more
   // goes up by it, ONE at a time in the batch's order (its start asked when its turn comes, r8019 (2)), and the other files go in
@@ -1199,14 +1199,15 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     if (chunk.big) {   // B-e0c3: a file of one piece or more, by the resume road (its pauses and its going on are its own)
       const f = chunk.big, base = answeredBytes;
       try {
-        const data = await resume.send(f, { destDir, host, sessionId, uploadDirSet, overwrite, preservePaths: !!preservePaths || _uploadName(f).includes('/'), name: _uploadName(f), base, signal, mark,
+        const data = await resume.send(f, { destDir, host, sessionId, uploadDirSet, overwrite, preservePaths: !!preservePaths || _uploadName(f).includes('/'), name: _uploadName(f), base, signal, mark, finishId: (finishIds && finishIds.get(_uploadName(f))) || null,   // r8391 (3): a Retry of a finish still placing
           onBytes: (s, how, x) => { if (onBytes) onBytes(s, how, x); }, onState: (s) => { if (onState) onState(s, f); } });
         uploaded.push(...(data.files || []).map((x) => (data.keptWithConversation ? { ...x, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : x)));
       } catch (e) {
         if (e && e.name === 'AbortError') { cancelled = true; break; }
         if (e && e.there) {   // its finish's answer lost, the upload gone: most likely placed — where, if this upload's mark knows it
           const markOfIt = (e && e.mark) || mark;   // 主开发 r8361 (d): a resumed upload's own mark (its earlier page's) — what that page placed is under it
-          let was = null; if (markOfIt && askLanded) { try { const m = await askLanded(markOfIt, host); was = m && m.get(_uploadName(f)); } catch { was = null; } }
+          let was = e.path ? { path: e.path } : null;   // r8391 (5): the hub said where it placed it
+          if (!was && markOfIt && askLanded) { try { const m = await askLanded(markOfIt, host); was = m && m.get(_uploadName(f)); } catch { was = null; } }
           there.push({ name: _uploadName(f), ...(was ? { path: was.path, landed: true } : {}), error: e.message, code: e.code });
         } else refusedOf(f, e, afterUnknown);
       }

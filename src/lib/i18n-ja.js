@@ -4956,6 +4956,8 @@ export default {
   "this is {size} — over the {cap} one transfer to the machine may carry, so it was not sent": "{size} あり、このマシンへの 1 回の転送で送れる {cap} を超えるため、送信しませんでした",
   "this is {size} — over the {max} the hub sends to another machine in one write, so it was not sent": "{size} あり、ハブが別のマシンへ 1 回で書き込める {max} を超えるため、送信しませんでした",
   "this hub may not write in {dir} — nothing was sent": "ハブは {dir} に書き込めません — 何も送信していません",
+  "{name} is still being written: its result has not come back; Retry asks for it (nothing is sent again)": "{name} はまだ書き込み中です。結果がまだ返ってきていません。「再試行」は結果をもう一度尋ねるだけで、再アップロードはしません",
+  "{dir} could not be read ({why}) — nothing was sent; upload it again when its storage answers": "{dir} を読めませんでした（{why}）— 何も送信していません。ストレージが応答したらもう一度アップロードしてください",
   "Test could not run — {reason}": "テストを実行できませんでした — {reason}",
   "Test reachability": "到達性をテスト",
   "Testing…": "テスト中…",

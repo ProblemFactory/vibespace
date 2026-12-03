@@ -4957,6 +4957,8 @@ export default {
   "this is {size} — over the {cap} one transfer to the machine may carry, so it was not sent": "这有 {size}，超过了向这台机器一次传送能带的 {cap}，所以没有发送",
   "this is {size} — over the {max} the hub sends to another machine in one write, so it was not sent": "这有 {size}，超过了中枢一次写到另一台机器的 {max}，所以没有发送",
   "this hub may not write in {dir} — nothing was sent": "中枢不能在 {dir} 里写入——什么都没有发送",
+  "{name} is still being written: its result has not come back; Retry asks for it (nothing is sent again)": "{name} 仍在写入，结果还没有返回；点“重试”只会再问一次结果，不会重新上传",
+  "{dir} could not be read ({why}) — nothing was sent; upload it again when its storage answers": "无法读取 {dir}（{why}）——什么都没有发送；等它的存储有响应后再上传",
   "Test could not run — {reason}": "测试无法运行 — {reason}",
   "Test reachability": "测试可达性",
   "Testing…": "测试中…",

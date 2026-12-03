@@ -42,11 +42,15 @@ export async function sendResumable(file, o, deps) {
   // 主开发 r8361 MUST 2: «busy» at the finish is «still being placed» — the page WAITS and asks again (the line keeps «sent, being
   // written…»: nothing is paused), at most TRIES times; then its answer, or «there» once the placing has ended
   const placingWait = async () => {
-    if (++placeTries > TRIES) throw Object.assign(new Error('paused: no connection — Retry goes on'), { code: 'upload_resume_paused', params: { held: size, size }, answered: false });
+    // r8391 (3): past its tries it says the truth — the file is still being placed on the hub — and its Retry asks THIS finish again
+    // (the batch hands the id back as `finishId`), never a re-send of a byte
+    if (++placeTries > TRIES) throw Object.assign(new Error('still being written: its result has not come back — Retry asks for it'), { code: 'upload_resume_placing', params: { id, name, size }, answered: false });
     await deps.wait(placeTries, signal);
     stop();
   };
   try {
+    if (o.finishId) { id = String(o.finishId); }   // r8391 (3): a Retry of a finish still being placed — nothing is sent again
+    else {
     // START — asked when this file's turn comes
     let st = null;
     for (;;) {
@@ -88,6 +92,7 @@ export async function sendResumable(file, o, deps) {
         } catch (e2) { if (!noAnswer(e2)) throw e2; }
       }
     }
+    }
     // the FINISH — the whole placed once, by the upload's own road
     let lost = false;
     finishing = true;
@@ -99,6 +104,10 @@ export async function sendResumable(file, o, deps) {
       const d = await read(r);
       if (r.ok && d.success !== false) { id = null; return d; }
       if (d.code === 'upload_resume_busy') { lost = true; await placingWait(); continue; }   // MUST 2: still being placed — never a failure
+      if (d.code === 'upload_resume_placed') {   // r8391 (5): placed a moment ago (another page's finish, or this one's lost answer): «there», where
+        id = null; const f0 = ((d.params && d.params.files) || [])[0];
+        throw Object.assign(new Error('it was placed a moment ago'), { code: 'upload_resume_placed', there: true, answered: true, mark: recMark, ...(f0 && f0.path ? { path: f0.path } : {}) });
+      }
       if (lost && d.code === 'upload_resume_unknown') { id = null; throw Object.assign(new Error('the hub may have placed it — its answer was lost'), { code: 'upload_resume_unknown', there: true, answered: false, mark: recMark }); }
       if (d.code === 'upload_target_stands' && !overwrite && ask.stands && await ask.stands(name)) { overwrite = true; continue; }   // asked then; the reply finishes it
       if (d.code === 'upload_target_stands') { const was = id; id = null; deps.call('DELETE', `/api/upload/resume?id=${was}`, {}).catch(() => null); }   // the person kept the name: the staged whole goes

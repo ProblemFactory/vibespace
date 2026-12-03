@@ -44,6 +44,13 @@ const PIECE_MAX = 8 * 1024 * 1024;
 // 主开发 r8361 MUST 1: another machine reached by ssh takes the finish's whole in ONE write the hub holds in memory (src/remote-fs.js
 // _sshWrite, its 30 s bound) — a file past this is refused AT THE START by name, never after every piece went up
 const REMOTE_WHOLE_MAX = 512 * 1024 * 1024;
+/** PURE (主开发 r8391 (6)): what ONE write request of a device link may carry for `path` — the link's own send point's arithmetic
+ *  (src/agentd/client.js fsWrite: the line less the request's own frame, three quarters of it); `slack`: room kept for a path the
+ *  device resolves (the start does not know it yet). A suite pins the two to each other */
+function linkCarryMost(path, by, lineMax, slack = 0) {
+  const room = lineMax - Buffer.byteLength(JSON.stringify({ op: 'fs-op', action: 'write', path, data64: '', by, save: true, id: 2 ** 31 }) + '\n') - slack;
+  return Math.max(0, Math.floor(room / 4) * 3);
+}
 const BOUND = Object.freeze({ count: 20, bytes: 50 * 1024 ** 3 });
 const ID_RE = /^[0-9a-f]{32}$/;
 const FILE_RE = /^([0-9a-f]{32})\.(json|part)$/;
@@ -181,24 +188,32 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
   /** the whole is here: a hard link of it for the route to place by today's road; `end(placed)` removes the link, and the upload
    *  too once placed — any refusal keeps the staged whole (the person's word may finish it, r8019 (3)) → {rec, link, size, end} */
   async function finishBegin(who, id) {
+    // r8391 (5): a finish of an upload placed a moment ago (a second page's, or one whose answer was lost) is told so, with what was
+    // placed — never «not held here, start it again»
+    const was = ID_RE.test(String(id || '')) ? placed.get(id) : null;
+    if (was && was.who === who && now() - was.at <= PLACED_MS && !(index && index.has(id))) throw refusal(409, 'upload_resume_placed', 'this upload was placed a moment ago', { files: was.answer && Array.isArray(was.answer.files) ? was.answer.files : [] });
     const e = await entryOf(who, id);
-    // r8361 (a): the mark is set in the same turn as its check — before any await — so two finishes never both pass
+    // r8361 (a): the mark is set in the same turn as its check — before any await — so two finishes never both pass; r8391 (2): the
+    // PLACING mark with it, so a Cancel in any moment after waits for this finish's end
     if (busy.has(id)) throw refusal(409, 'upload_resume_busy', placing.has(id) ? 'this upload is being placed — ask again in a moment' : 'a piece of this upload is being written — go on from what is held', { placing: placing.has(id) });
     busy.add(id);
+    let settle = null;
+    placing.set(id, new Promise((r) => { settle = r; }));
+    const release = (isPlaced, answer) => { busy.delete(id); placing.delete(id); settle({ placed: !!isPlaced, answer }); };
     let link = null;
     try {
       const d = await folder(), held = await heldOf(d, id);
       if (held !== e.rec.size) throw refusal(409, 'upload_resume_short', 'not every byte of this file is here yet — go on from what is held', { held, size: e.rec.size });
       link = path.join(d, `${id}.place-${crypto.randomBytes(4).toString('hex')}`);
       await F.link(partOf(d, id), link);
-    } catch (err) { busy.delete(id); throw err; }
-    let ended = false, settle = null;
-    placing.set(id, new Promise((r) => { settle = r; }));   // r8361 (c): a Cancel while it places waits for this
+    } catch (err) { release(false, null); throw err; }
+    let ended = false;
     return { rec: e.rec, link, size: e.rec.size, end: async (isPlaced, answer = null) => {
       if (ended) return; ended = true;
-      await F.unlink(link).catch(() => { });
-      if (isPlaced) { placed.set(id, { who: e.rec.who, answer, at: now() }); while (placed.size > PLACED_MAX) placed.delete(placed.keys().next().value); await forget(id); }
-      busy.delete(id); placing.delete(id); settle({ placed: !!isPlaced, answer });
+      try {
+        await F.unlink(link).catch(() => { });
+        if (isPlaced) { placed.set(id, { who: e.rec.who, answer, at: now() }); while (placed.size > PLACED_MAX) placed.delete(placed.keys().next().value); await forget(id); }
+      } finally { release(isPlaced, answer); }   // r8391 (1): released whatever the forget does — never a finish without its reply
     } };
   }
 
@@ -221,4 +236,4 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
   return { start, piece, status, finishBegin, cancel, _notRead: () => notRead.size };
 }
 
-module.exports = { PIECE_MAX, BOUND, REMOTE_WHOLE_MAX, createResume, startShape, recordShape, keyOf };
+module.exports = { PIECE_MAX, BOUND, REMOTE_WHOLE_MAX, linkCarryMost, createResume, startShape, recordShape, keyOf };
