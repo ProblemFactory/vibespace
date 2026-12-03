@@ -49,6 +49,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { scratch } = await import(path.join(REPO, 'scripts/scratch.mjs'));
@@ -942,24 +943,34 @@ async function sentinelRun(wrapperPath, sentinel, kind = 'chat') {
     // daemon for 300 ms) — measured: the last pair was still alive at the
     // suite's exit and the gate's reaper killed it. A suite ends what it
     // starts: wait them out here (bounded; anything past the bound is ours
-    // and is killed), found by the scratch keeper dir in their environment.
+    // and is killed by its identity), found by the keeper's OWN records in
+    // its scratch dir (B-1279, 主开发 r8061).
     const stragglers = await keeperQuiesce(kdir);
     return { id, ex, meta: metaOf(id), kmeta, log: logSince(kind, at), stragglers };
   }
-  function keeperPids(kdir) {
-    const tag = `VIBESPACE_KEEPER_DIR=${kdir}\0`, out = [];
-    for (const d of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(d) || +d === process.pid) continue;
-      try { if (fs.readFileSync(`/proc/${d}/environ`, 'latin1').includes(tag)) out.push(+d); } catch { }
+  // B-1279 (主开发 r8061): the keeper's processes by the keeper's OWN records in its scratch dir — each <sid>.json (keeperPid +
+  // keeperStart, childPid + childStart) and <sid>.attach (the attach client's pid + pidStart), a start being the keeper's token
+  // 'l' + /proc stat field 22 — each one still that process; never a listing that opens every process's environment. A record
+  // whose start is not that token is never signalled (said in the leg's detail by its absence)
+  function keeperIds(kdir) {
+    const out = [];
+    let fsn = []; try { fsn = fs.readdirSync(kdir); } catch { return out; }
+    for (const f of fsn) {
+      if (!/\.(json|attach)$/.test(f)) continue;
+      let r = null; try { r = JSON.parse(fs.readFileSync(path.join(kdir, f), 'utf8')); } catch { continue; }
+      for (const [p, t] of [[r && r.keeperPid, r && r.keeperStart], [r && r.childPid, r && r.childStart], [r && r.pid, r && r.pidStart]]) {
+        if (!(Number.isInteger(p) && p > 1) || typeof t !== 'string' || !/^l\d+$/.test(t)) continue;
+        const now = idOf(p); if (now && String(now.starttime) === t.slice(1) && !out.some((x) => x.pid === p)) out.push({ pid: p, starttime: t.slice(1) });
+      }
     }
     return out;
   }
   async function keeperQuiesce(kdir, ms = 5000) {
     const t0 = Date.now();
-    let left = keeperPids(kdir);
-    while (left.length && Date.now() - t0 < ms) { await sleep(50); left = keeperPids(kdir); }
-    for (const pid of left) { try { process.kill(pid, 'SIGKILL'); } catch { } }
-    return left;
+    let left = keeperIds(kdir);
+    while (left.length && Date.now() - t0 < ms) { await sleep(50); left = keeperIds(kdir); }
+    for (const id of left) endId(id, 'SIGKILL');   // by its identity
+    return left.map((id) => id.pid);
   }
   for (const kind of ['chat', 'codex']) {
     const k = await keeperRun(kind, KEEPER);

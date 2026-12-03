@@ -22,7 +22,7 @@ import { createRequire } from 'node:module';
 import { scratch, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
+import { endChild, idOf, endId } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
 const require = createRequire(import.meta.url);
 const D = require('../src/desktop-display.js'), WT = require('../src/window-targets.js'), R = require('../src/window-reach.js'), M = require('../src/desktop-apps.js');
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -185,7 +185,18 @@ fs.writeFileSync(path.join(S, 'decoy-config', 'xdg-desktop-portal', 'portals.con
 const denv = { ...D.x11Env(process.env, { display: decoy, authFile: dauth }), XDG_CONFIG_HOME: path.join(S, 'decoy-config'), XDG_CURRENT_DESKTOP: 'GNOME', GTK_USE_PORTAL: '0' };
 // the suite's bus may already have ACTIVATED a portal (display-less) for an earlier leg: end it, then every activation on this bus
 // starts with the decoy's display (the owner's shape: the session's portals on the main desktop)
-for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; let c = '', e = ''; try { c = fs.readFileSync(`/proc/${d}/comm`, 'utf8'); e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); } catch { continue; } if (/^xdg-desktop-por/.test(c) && e.includes(`DBUS_SESSION_BUS_ADDRESS=${process.env.DBUS_SESSION_BUS_ADDRESS}\0`)) { try { process.kill(Number(d), 'SIGTERM'); } catch { } } }
+// B-1279 (主开发 r8061): that portal by LINEAGE, never a listing that opens every process's environment — this run's parent is the
+// dbus-run-session the suite started itself under (VS_WDLG_BUS above), and its private bus's activated services are in that parent's
+// tree (read from its own /proc entries), outside this process's own; each matched by its own name and ended by its identity
+{
+  const statOf = (p) => { try { const t = fs.readFileSync(`/proc/${p}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' '); } catch { return null; } };
+  const nameOf = (p) => { try { return fs.readFileSync(`/proc/${p}/comm`, 'utf8').trim(); } catch { return ''; } };
+  const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
+  const st = statOf(process.pid), pp = st ? Number(st[1]) : 0;
+  const own = new Set([process.pid, ...treeOf(process.pid)]);
+  const portals = pp > 1 && /^dbus-run-sessio/.test(nameOf(pp)) ? treeOf(pp).filter((p) => !own.has(p) && /^xdg-desktop-por/.test(nameOf(p))) : [];
+  for (const p of portals) { const id = idOf(p); if (id) endId(id, 'SIGTERM'); }
+}
 await sleep(800);
 await run(bin('dbus-update-activation-environment'), Object.entries({ DISPLAY: decoy, XAUTHORITY: dauth, XDG_CONFIG_HOME: denv.XDG_CONFIG_HOME, XDG_CURRENT_DESKTOP: 'GNOME', GTK_USE_PORTAL: '0', GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' }).map(([k, v]) => `${k}=${v}`), process.env);
 await attachViewer(); // the pane: xpra's client maps what the app's display shows (② left it detached)

@@ -1,7 +1,6 @@
 {
 "scripts/ci-remote.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/measure-browser-windows.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/measure-dialog-hold.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-app-display-secrets-chrome.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "", "kept": "a LEAK SCAN — it exists to find the run's planted key in any process of the box; r7707 (3): it opens nothing born before the run (bornSinceRun)"},
 "scripts/test-browser-continuity.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-browser-environment-measure.mjs": {"n": 1, "box": "yes — a handed door's suite", "why": "already the narrowed form: the command line first (it names the run's own folder), then the environment"},
@@ -14,10 +13,8 @@
 "scripts/test-desktop-app-window.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-desktop-remote.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-device-install-check.mjs": {"n": 1, "box": "yes — 2.369.429's box rows", "why": ""},
-"scripts/test-exit-forensics.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-hub-boot.mjs": {"n": 5, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": "the shared ender's own legs: stand-in process tables (no real stranger), and its own children"},
 "scripts/test-integration-toggle.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
-"scripts/test-window-dialog.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-window-drag-ui.mjs": {"n": 2, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""},
 "scripts/test-writer-sweep.mjs": {"n": 1, "box": "no — not a box suite (step A's set, 2.369.429's box rows, the hotfix's box readers, a handed door) and loaded by none", "why": ""}
 }

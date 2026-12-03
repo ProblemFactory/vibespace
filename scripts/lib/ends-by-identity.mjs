@@ -257,6 +257,9 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-reset-credit-ui.mjs',   // B-1279 (5): its stub known by the stub's own log lines (pid, start, mode)
   'test-browser-live-ui.mjs',   // B-1279 (6): the fake CLI's own pid record; the shared end over its roots
   'test-browser-takeover-queue-ui.mjs',   // B-1279 (6): the same
+  'measure-dialog-hold.mjs',   // B-1279 (14): the lease's daemon named by the driver's own session info
+  'test-window-dialog.mjs',   // B-1279 (14): its private bus's portal by lineage (the bus's session tree)
+  'test-exit-forensics.mjs',   // B-1279 (14): the keeper's processes by the keeper's own records
 ]);
 /** → { above, unheld, back, lost }: `debt` = the table {file: {n, …}}; each a list of named reds (empty = the ceiling holds) */
 export function environCeiling(debt = {}, { ceiling = ENVIRON_CEILING, left = ENVIRON_LEFT } = {}) {

@@ -21,6 +21,8 @@ import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses } from './scratch.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
+import { tiedUnder } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 const require = createRequire(import.meta.url);
 const WT = process.env.WT || new URL('..', import.meta.url).pathname;
 const Kk = require(path.join(WT, 'src/server/browser-keeper.js'));
@@ -183,7 +185,12 @@ try {
 
   // ── a dialog that STAYS: confirm() (the help auto-handles alert/beforeunload only) ──
   const P = (s) => String(s || '').replace(new RegExp(String(PORT), 'g'), '<P>');
-  const leaseDaemons = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); return env.includes(`AGENT_BROWSER_SESSION=vs-${KA}`) && env.includes(`HOME=${KH}`) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('agent-browser'); } catch { return false; } });
+  // B-1279 (主开发 r8061): the lease's daemon by the DRIVER's own word — `session info` under the lease's own pairs (launch-free: the
+  // one call that never starts or restarts a daemon), taken only when the socket folder it answers lies under this run's runtime
+  // folder (path segments, no link) and its start is no earlier than this run's own; never a listing of every process's environment
+  const ME0 = idOf(process.pid);
+  const leaseDaemons = async () => { const r = await run(ax.env, ['--json', 'session', 'info'], { timeout: 15000 }); let d = null; try { const j = JSON.parse(String(r.out || '').trim().split('\n').pop()); d = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { } if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !tiedUnder(String(d.socketDir || ''), KXD)) return []; const id = idOf(d.pid); return id && ME0 && Number(id.starttime) >= Number(ME0.starttime) ? [id] : []; };
+  const sameAs = (id) => { const n = idOf(id.pid); return !!n && String(n.starttime) === String(id.starttime); };
   async function held(name, { path: pth, trigger, restartDaemon = false, rawAnswer = null }) {
     const R = { name };
     await run(ax.env, [...pin, 'open', U(pth)]);
@@ -197,10 +204,10 @@ try {
     await sleep(500);
     R.dialogStatusAfterOpen = P((await run(ax.env, [...pin, '--json', 'dialog', 'status'])).out).slice(0, 500);
     if (restartDaemon) {
-      const before = leaseDaemons();
-      for (const pid of before) { try { process.kill(pid, 'SIGKILL'); } catch { /* */ } }
+      const before = await leaseDaemons();
+      for (const id of before) endId(id, 'SIGKILL');   // by identity: only while it is still that process
       await sleep(800);
-      R.daemonRestart = { killed: before.length, left: leaseDaemons().length };
+      R.daemonRestart = { killed: before.length, left: before.filter(sameAs).length };
       const ds = await run(ax.env, [...pin, '--json', 'dialog', 'status'], { timeout: 45000 });
       R.dialogStatusFromNewDaemon = { ms: ds.ms, out: P(ds.out).slice(0, 500) };
     }
@@ -298,7 +305,7 @@ try {
     await run(ax.env, [...pin, 'click', '#b']);
     const ds = await run(ax.env, [...pin, '--json', 'dialog', 'status']); R.statusBefore = P(ds.out).slice(0, 300);
     const lst = (await getJson(cdpHttp + '/json/list')) || []; const page = lst.find((t) => t.type === 'page' && t.url.includes('/confirm'));
-    for (const pid of leaseDaemons()) { try { process.kill(pid, 'SIGKILL'); } catch { /* */ } }
+    for (const id of await leaseDaemons()) endId(id, 'SIGKILL');   // by identity (B-1279)
     await sleep(2000);
     const lst2 = (await getJson(cdpHttp + '/json/list')) || []; const pg = page && lst2.find((t) => t.id === page.id);
     R.titleAfterAllLeft = pg ? pg.title : null;
@@ -346,7 +353,7 @@ try {
     // (2) the same hold, then the lease's daemon is killed (the orphan): the watch answers accept = leave
     const navP2 = run(ax.env, [...pin, '--json', 'navigate', U('/after-watch-2')], { timeout: 70000 });
     await sleep(1500);
-    for (const pid of leaseDaemons()) { try { process.kill(pid, 'SIGKILL'); } catch { /* */ } }
+    for (const id of await leaseDaemons()) endId(id, 'SIGKILL');   // by identity (B-1279)
     const nav2 = await navP2; R.navigateWhoseDaemonDied = { ok: nav2.ok, ms: nav2.ms, out: P(nav2.out).slice(0, 200) };
     await sleep(500);
     const leave = sessHeld ? await bcall('Page.handleJavaScriptDialog', { accept: true }, sessHeld[0]) : null;
