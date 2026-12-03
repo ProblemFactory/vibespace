@@ -28,6 +28,10 @@
 //   主开发 r8221 — THE SUITE ENDS WHAT IT STARTED: the keeper's driver daemon (its record's pid and start) and the lease session's
 //      (its own answer to `session info`, its start read in that turn) are recorded while the run holds them and ended in the
 //      finally — the keeper's own stop first, then each by its identity; «stood after it: N» is its own line, and N > 0 is red.
+//   ROW B-98ea UNIT (3) (主开发 r8453): «snapshot» is back in the table, its reply crossing only through src/browser-peer-verbs.js
+//      peerReply (the owning door's one call). ④ judges what CROSSES of every reading row; ⑤ is the gate — what crosses of every tree
+//      form on the page of seventeen kinds of node carries no value, no masked box's length, no select's choice, and keeps every ref;
+//      ① (b) / (c) have their snapshot rows back, the depth fact placed on the listing's own levels (box row 2329's two reds).
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -207,14 +211,19 @@ try {
   // ── ① (b) THE PLACEMENTS: where peerVerdict admits a placement, the driver takes the same word ──
   console.log('① (b) each flag the table carries, placed anywhere: the driver takes the word peerVerdict takes');
   await ab(['open', `${ORIGIN}/page`]);
-  const PLACE = [   // «snapshot»'s four placements left with its row (主开发 r8087)
+  const scoped = (out) => /Alpha/.test(out) && !/Beta/.test(out);   // snapshot scoped to #a
+  const PLACE = [   // «snapshot»'s four placements back with row B-98ea unit (3)
+    ['snapshot -s before the verb', ['-s', '#a', 'snapshot'], (r) => scoped(r.out)],
+    ['snapshot -s after the verb', ['snapshot', '-s', '#a'], (r) => scoped(r.out)],
+    ['snapshot --selector=', ['snapshot', '--selector=#a'], (r) => scoped(r.out)],
+    ['snapshot -i before -s', ['snapshot', '-i', '-s', '#a'], (r) => r.ok],
     ['wait --text before the verb', ['--text', 'Ready', 'wait'], (r) => r.ok],
     ['wait --text after the positional', ['wait', '200', '--text', 'Ready'], (r, ms) => r.ok && ms >= 450],
     ['wait --text=', ['wait', '--text=Ready'], (r) => r.ok],
     ['wait --url between', ['wait', '--url', '**/page'], (r) => r.ok],
   ];
   // r7748 (b): the equals forms the driver read otherwise (box row 2236) are refused by the table — «as two words»
-  ok(['wait --text=Ready', 'wait --url=**/page'].every((c) => { const v = PV.peerVerdict(c.split(' ')); return !v.ok && /two words/.test(v.why); }), '① (b) the equals forms are refused by the table, «as two words» (box row 2236: «wait --text=Ready» waited out its 25 s; «snapshot --selector=#a», which answered the whole page, left the table with its row, r8087)');
+  ok(['snapshot --selector=#a', 'wait --text=Ready', 'wait --url=**/page'].every((c) => { const v = PV.peerVerdict(c.split(' ')); return !v.ok && /two words/.test(v.why); }), '① (b) the equals forms the driver read otherwise (box row 2236: the whole page; a 25 s timeout) are refused by the table, «as two words»');
   for (const [name, argv, took] of PLACE) {
     const v = PV.peerVerdict(argv);
     if (!v.ok) { console.log(`  · ① (b) ${name}: the table refuses \`${argv.join(' ')}\` (${v.why}) — nothing to compare`); continue; }
@@ -225,12 +234,24 @@ try {
 
   // ── ① (c) 主开发 r7818 (3): EVERY FLAG THE TABLE CARRIES, driven on the real driver and judged by its OWN fact ──
   console.log('① (c) every flag the table carries, driven, each judged by what it did');
-  const FLAG_FACT = WAIT_FACT;   // text, url, load — each from its FROM state; «snapshot»'s four facts left with its rows (主开发 r8087)
+  await ab(['open', `${ORIGIN}/page`]); await sleep(900);
+  const base = await ab(['snapshot']);
+  const listingOf = (r) => { try { return String(r.json && r.json.data && r.json.data.snapshot || ''); } catch { return ''; } };
+  const levelOf = (t) => Math.max(0, ...t.split('\n').filter((l) => /^ *- /.test(l)).map((l) => /^( *)/.exec(l)[1].length / 2));
+  const FLAG_FACT = {
+    interactive: (r) => r.ok && /Alpha/.test(base.out) && !/Alpha/.test(r.out),   // interactive elements only: the static «Alpha» gone
+    compact: (r) => r.ok && r.out.length < base.out.length,                        // SHORTER than the whole tree (the page's empty list and group are dropped)
+    // row B-98ea unit (3), the depth fact PLACED (box row 2329: «-d 1» held the deep button yet was shorter): judged on the LISTING's own
+    // levels — at depth 1 no line stands deeper than level 1 while the whole tree's listing has lines deeper; it fails if the flag were ignored
+    depth: (r) => r.ok && levelOf(listingOf(base)) > 1 && levelOf(listingOf(r)) <= 1,
+    scoped: (r) => r.ok && scoped(r.out),
+    ...WAIT_FACT,                                                                    // text, url, load: the wait facts of ① (a), each from its FROM state
+  };
   for (const [name, argv, kind] of FLAG_ROWS) {
     const v = PV.peerVerdict(argv);
     const st = FROM[kind] ? await fromState(kind) : null;
     const t1 = Date.now(), r = v.ok ? await ab(argv) : refusedRow(v), t2 = Date.now(), ms = t2 - t1;
-    ok(v.ok && (!st || st.formed) && (await FLAG_FACT[kind](r, ms, t1, t2)), `① (c) ${name}: the table admits it and the driver did what the flag says (${kind})${st && !st.formed ? ' — NOT FORMED (its starting state, said above)' : ''}`, { ms, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
+    ok(v.ok && (!st || st.formed) && (await FLAG_FACT[kind](r, ms, t1, t2)), `① (c) ${name}: the table admits it and the driver did what the flag says (${kind})${st && !st.formed ? ' — NOT FORMED (its starting state, said above)' : ''}`, { ms, len: String(r.out || '').length, wholeLen: base.out.length, levels: kind === 'depth' ? [levelOf(listingOf(base)), levelOf(listingOf(r))] : undefined, out: String(r.out || '').slice(0, 300), err: String(r.err || '').slice(0, 200) });
   }
 
   // ── ④ 主开发 r7818 (1) — A LINKED ASKER NEVER READS THE VALUE OF A FORM FIELD: «get value» left the table; every OTHER reading row is
@@ -238,21 +259,24 @@ try {
   console.log('④ a form field\'s live value: every reading row the table admits, measured on filled fields');
   const gv = PV.peerVerdict(['get', 'value', '#f']);
   ok(!gv.ok && gv.why === PV.FIELD_WHY, `④ the table refuses \`get value\` BY NAME — «${PV.FIELD_WHY}»`, gv);
-  const sn = PV.peerVerdict(['snapshot']), sni = PV.peerVerdict(['snapshot', '-i']);
-  ok(!sn.ok && sn.why === '`snapshot` — ' + PV.NEVER.snapshot && !sni.ok && sni.why === sn.why, `④ the table refuses «snapshot» BY NAME, every flag form with it — box row 2329 found the page's tree carrying a filled text field's live value (主开发 r8087): «${PV.NEVER.snapshot}»`, [sn, sni]);
   await ab(['open', `${ORIGIN}/page`]);
   const FM = `field-mark-${crypto.randomBytes(5).toString('hex')}`, PM = `pass-mark-${crypto.randomBytes(5).toString('hex')}`;
   await ab(['fill', '#f', FM]); await ab(['fill', '#pw', PM]);
   const live = await ab(['eval', "document.getElementById('f').value + '|' + document.getElementById('pw').value"]);   // the suite's own read (never the table's): the premise
   ok(live.out.includes(FM) && live.out.includes(PM), '④ the premise: both fields hold their marks (the suite\'s own read of the page)', live.out.slice(0, 200));
-  const carriers = [];
+  // row B-98ea unit (3): every reading row is judged by what CROSSES — its reply through peerReply, the owning door's one call (its rule:
+  // a plain reading as it came, the page's tree with its fields' values taken out); a tree it cannot read crossing nothing is red too
+  const carriers = [], stuck = [];
   for (const [name, argv] of READ_ROWS) {
     const v = PV.peerVerdict(argv), r = v.ok ? await ab(argv) : refusedRow(v);
-    const carries = [FM, PM].filter((m) => String(r.out || '').includes(m)).map((m) => (m === FM ? 'the text field' : 'the password field'));
-    if (v.ok && carries.length) carriers.push(`${name} (${carries.join(', ')})`);
-    console.log(`  · ④ MEASURE \`${argv.join(' ')}\`: ${!v.ok ? `refused by the table (${v.why})` : carries.length ? `CARRIES the live value of ${carries.join(' and ')}` : 'carries no field\'s live value'}`);
+    const pr = v.ok ? PV.peerReply(argv, r.out) : null, crossing = pr && pr.ok ? String(pr.out) : '';
+    if (v.ok && r.ok && pr && !pr.ok) stuck.push(`${name} (${pr.code}: ${pr.why})`);
+    const raw = [FM, PM].filter((m) => String(r.out || '').includes(m)).map((m) => (m === FM ? 'the text field' : 'the password field'));
+    const carries = [FM, PM].filter((m) => crossing.includes(m)).map((m) => (m === FM ? 'the text field' : 'the password field'));
+    if (v.ok && (carries.length || crossing.includes('•'))) carriers.push(`${name} (${[...carries, ...(crossing.includes('•') ? ['the masked box\'s dots'] : [])].join(', ')})`);
+    console.log(`  · ④ MEASURE \`${argv.join(' ')}\`: ${!v.ok ? `refused by the table (${v.why})` : `the driver's reply ${raw.length ? `CARRIES ${raw.join(' and ')}` : 'carries no field\'s live value'}; what crosses (rule ${PV.REPLY_RULES[v.sub ? `${v.verb} ${v.sub}` : v.verb]}) ${pr && !pr.ok ? `NOTHING — ${pr.code}` : carries.length ? `CARRIES ${carries.join(' and ')}` : 'carries none'}`}`);
   }
-  ok(carriers.length === 0, `④ no reading row the table admits carries a filled field's live value${carriers.length ? ` — EACH OF THESE IS TO BE CLOSED: ${carriers.join('; ')}` : ''}`, carriers);
+  ok(carriers.length === 0 && stuck.length === 0, `④ what crosses of every reading row the table admits carries no filled field's live value (nor a masked box's length), and every tree crosses${carriers.length ? ` — CARRIERS: ${carriers.join('; ')}` : ''}${stuck.length ? ` — CROSSING NOTHING: ${stuck.join('; ')}` : ''}`, { carriers, stuck });
 
   // ── ⑤ 主开发 r8192 — UNIT (3)'s FIRST LEG: THE TREE MEASURED BEFORE ANY FUNCTION. «snapshot» is NOT in the table (r8087), so the
   //    suite asks its OWN driver here (never the table's road), on its own page, every editable node holding its own mark ──
@@ -296,8 +320,9 @@ try {
   const shapes = new Set(), refKeys = new Set();
   const FORMS = [['snapshot'], ['snapshot', '-i'], ['snapshot', '-c'], ['snapshot', '-s', '#ff']];
   let unreadable = 0;
+  const CROSS = [];   // row B-98ea unit (3): what crosses of each form
   for (const f of FORMS) {
-    const r = await ab(f);   // the suite's own call — the table refuses «snapshot» by name (④)
+    const r = await ab(f);   // the suite's own call (the raw reply, measured); what CROSSES is judged below through peerReply
     const data = r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null, listing = data && typeof data.snapshot === 'string' ? data.snapshot : null;
     if (!listing) { unreadable++; console.log(`  · ⑤ MEASURE \`${f.join(' ')}\`: NOT READ — the reply is not the driver's JSON with a listing (${String(r.out || r.err || '').slice(0, 200)})`); continue; }
     console.log(`  · ⑤ MEASURE \`${f.join(' ')}\`: the reply's keys ${Object.keys(r.json).join(', ')} · data's ${Object.keys(data).join(', ')} · ${listing.split('\n').length} listing lines`);
@@ -313,6 +338,17 @@ try {
     }
     const chosen = listing.split('\n').filter((l) => /\btwo\b/.test(l)).map(shown);
     console.log(`  · ⑤ MEASURE \`${f.join(' ')}\` — the select (#c2, its option «two» chosen): ${chosen.length ? `«${chosen.join('» «')}»` : 'its chosen option is not in the listing'}`);
+    // row B-98ea unit (3) — THE GATE: what CROSSES of this form (peerReply, the owning door's one call) carries no node's value (the label
+    // the page itself writes from what was typed is page text, as ruled — that field's own value is judged by its line's mark), no masked
+    // box's dots, no select's choice, and its refs still name every ref the reply named
+    const pr = PV.peerReply(f, r.out), crossing = pr.ok ? String(pr.out) : '', crossList = pr.ok ? String(JSON.parse(pr.out).data.snapshot || '') : '';
+    const leaked = NODES.filter((nd) => nd.how !== 'check' && nd.sel !== '#nm' && nd.mark.split('\n').some((m) => crossing.includes(m))).map((nd) => nd.kind);
+    if (/combobox "Choose"[^\n]*: two/.test(crossList) || /\bselected\b/.test(crossList)) leaked.push('the select\'s choice');
+    if (new RegExp(`- textbox "Name [^"]*" \\[[^\\]]*\\]: (?!${PV.VALUE_MARK})`).test(crossList)) leaked.push('the name field\'s own value');
+    const refsKept = pr.ok && data.refs ? JSON.stringify(Object.keys(JSON.parse(pr.out).data.refs || {})) === JSON.stringify(Object.keys(data.refs)) : !data.refs;
+    const nMarks = crossList.split(PV.VALUE_MARK).length - 1;
+    CROSS.push({ form: f.join(' '), ok: pr.ok, code: pr.ok ? null : `${pr.code}: ${pr.why}`, leaked, dots: crossing.includes('•'), refsKept, marks: nMarks });
+    console.log(`  · ⑤ CROSSES \`${f.join(' ')}\` (peerReply): ${pr.ok ? `${leaked.length ? `LEAKS ${leaked.join(', ')}` : 'no value of any node'}${crossing.includes('•') ? ' — a masked box\'s DOTS' : ''}; «${PV.VALUE_MARK}» ${nMarks} times; refs ${refsKept ? 'all kept' : 'NOT kept'}` : `NOTHING — ${pr.code}: ${pr.why}`}`);
   }
   const textEnv = { ...kenv, ...penv }; delete textEnv.AGENT_BROWSER_JSON;
   const tx = await new Promise((resolve) => execFile(REAL_AB, ['snapshot'], { env: textEnv, encoding: 'utf8', timeout: 30000 }, (err, out, er) => resolve(driverReply(err, out, er))));
@@ -321,6 +357,8 @@ try {
   console.log(`  · ⑤ the listing's line shapes across the forms (a name, a bracket and a value each shown as …; ${shapes.size}): ${[...shapes].slice(0, 80).join(' | ')}`);
   console.log(`  · ⑤ a refs entry's keys: ${[...refKeys].join(', ') || '(none)'}`);
   ok(unreadable === 0, `⑤ every form of the measure (${FORMS.length}) read as the driver's JSON with a listing — the lines above are what the function is written from`, unreadable);
+  ok(CROSS.length === FORMS.length && CROSS.every((c) => c.ok && !c.leaked.length && !c.dots && c.refsKept && c.marks > 0),
+    `⑤ THE GATE (row B-98ea unit (3)): what crosses of every tree form (${FORMS.length}) carries no value of the ${NODES.filter((nd) => nd.how !== 'check').length} kinds of field the page fills — a masked box's length and a select's choice none either — stands «${PV.VALUE_MARK}» in their place, and keeps every ref`, CROSS);
 
   // ── ② CHROME's OWN SAVED-LOGIN AUTOFILL (r6919 (b): the scratch profile's OWN «Login Data» only) ──
   console.log('② Chrome\'s own saved-login autofill on the keeper\'s launch');

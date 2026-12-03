@@ -17077,6 +17077,7 @@ export default {
   "The previous command of this conversation is still running there": "这个对话的上一个命令仍在那边运行",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "Too many asks to that linked VibeSpace this minute — wait, then ask again": "这一分钟向那个关联的 VibeSpace 发出的请求太多 — 稍等后再请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The use of that profile ended during the command — nothing came back": "命令执行期间，该浏览器配置的使用已结束 — 没有返回任何内容",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That page's tree could not be read safely there — nothing of it was sent": "那边无法安全读取该页面的结构 — 其中没有任何内容被发送",   // row B-98ea unit (3) (lane lg-vault-file, 主开发 r8192): the owning side refused a tree it cannot read whole
   "This step needs the owner of that VibeSpace; it cannot be asked for from here": "这一步需要那个 VibeSpace 的所有者来做；不能从这里请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace is too old to link": "那个 VibeSpace 版本太旧，无法关联",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace speaks another version of the link": "那个 VibeSpace 使用的是另一个版本的关联",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words

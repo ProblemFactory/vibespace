@@ -180,6 +180,12 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');
       if (!stands()) return ended();
       let out = sc.out;
+      // row B-98ea unit (3) (lane lg-vault-file, a named exception to this file, 主开发 r8192): the reply crosses ONLY by its row's rule —
+      // the page's tree with its fields' values taken out (src/browser-peer-verbs.js peerReply: PURE and synchronous, so this stretch
+      // stays free of waits); a reply the rule cannot read does not cross, refused by name
+      const crosses = PV.peerReply(argv, out);
+      if (!crosses.ok) return no(crosses.code === 'tree_unreadable' ? 'tree_unreadable' : 'peer_verb_refused');
+      out = crosses.out;
       const total = Buffer.byteLength(out, 'utf8'), cut = total > OUT_MAX;
       if (cut) out = cutAt(out, OUT_MAX);
       const answer = { ok: true, v: 1, exit: x && x.ok ? 0 : 1, out, ...(cut ? { cut: true, total } : {}), lease: h.created ? 'new' : 'kept', at };

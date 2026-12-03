@@ -19198,11 +19198,22 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   (`LOCAL_WHY`). A word with the web shape that the parser cannot read is refused by name too (`UNPARSED_WHY`, «not an address a
   browser can open»). It is an accident guard, no wall: a name that resolves there, a redirect and a page's own request are
   outside a table's reach.
-- **«snapshot» is not in the table (主开发 r8087).** The measure found the page's tree carrying a filled text field's live
-  value in every form it ran (box row 2329) — so the row left, every flag form with it, refused BY NAME (NEVER.snapshot: «the
-  page's tree carries what is typed in its text fields — it is not sent through a linked VibeSpace until those values are taken
-  out»). It comes back only through a unit of its own that takes the values out of the tree. The table at every commit admits no
-  row that carries a field's value.
+- **The page's tree crosses with its fields' values taken out (row B-98ea unit (3), 主开发 r8087 → r8192 / r8239 / r8453).** «snapshot»
+  left the table when the measure found it carrying a filled field's live value (box row 2329) and came back with ONE PURE function,
+  `peerReply(argv, out)`: every row of ROWS names its reply rule in REPLY_RULES (`read` — measured, it carries no field's value; `act`;
+  `tree` — snapshot only), a row with no rule crosses nothing. The tree rule reads the driver's JSON reply whole (its data fields and
+  refs entries as measured at box row 2367) and takes out of the listing every value of a node of VALUE_ROLES (textbox — a masked box
+  too, whose dots are its length —, searchbox, combobox, spinbutton, slider, Date, ColorWell) or any node the driver itself marks
+  `editable` (an editable region with no role, in a frame or a shadow tree alike — so no question of the page is needed to find one):
+  the text after its colon, its next lines and the text under it; a select keeps its options without their `selected` mark; a name
+  EQUAL to the value goes with it, in the listing and in the refs table. In each value's place: ONE closed word, VALUE_MARK
+  «‹typed value hidden›», the same in every language, never a length. A reply it cannot read whole does not cross (`tree_unreadable`,
+  the asking side's own words in src/peer-link.js CODE_WORDS). It is called at ONE place, src/server/browser-peer-door.js (lane A's
+  file, a named exception), right after the output scrub and the last read of the lease and the link, before the cut — synchronous,
+  no wait added. THE PROMISE is «what stands typed in a field»: a page that repeats it as its own text (a live preview, «results for
+  …») shows it, and no function can tell that apart. A check box's checked state and a radio's are the page's state and stay.
+  The measure (scripts/test-browser-peer-driver.mjs ④ and ⑤) judges what crosses of every reading row and every tree form on a page
+  holding seventeen kinds of node, each with its own mark.
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:

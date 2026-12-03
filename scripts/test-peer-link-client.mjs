@@ -139,12 +139,17 @@ console.log('③ THE ASK — judged here first; one request; the record belted')
   const lk = await run(R, ['read']);
   R.locked = false;
   ok(lk.code === 'vault_locked' && /already been told/.test(lk.error) && /Unlock/.test(lk.error) && /nothing was sent/.test(lk.error) && R.sent.length === 0, 'this side\'s vault locked: refused by name — the owner told, where to unlock, nothing sent', lk);
-  // 主开发 r8223 — THE LAW AS IT STANDS (row B-98ea commit 3, r8087): «snapshot» through a link is refused BY NAME with the table's own
-  // sentence — toward an older linked VibeSpace that still states it too — and nothing is sent. When unit (3) brings the tree back
-  // (its fields' values taken out), this leg turns with it.
-  const O = await linked({ answer: PAIRED({ verbs: ['snapshot', 'read', 'click', 'open'] }) }); O.sent.length = 0;
-  const sn = await run(O, ['snapshot']);
-  ok(sn.code === 'peer_verb_refused' && sn.error === `\`snapshot\` — ${PV.NEVER.snapshot}` && O.sent.length === 0, '«snapshot» through a link is refused BY NAME with the table\'s own sentence (an older linked VibeSpace that still states it, too) — nothing sent', sn);
+  // 主开发 r8223 → row B-98ea unit (3): THE LAW AS IT STANDS NOW — «snapshot» is a verb of the table again (r8087 had refused it); through a
+  // link it is ASKED when the other side states it, and what comes back is what the owning side let cross: the page's tree with its
+  // fields' values taken out (src/browser-peer-verbs.js peerReply, at the owning door). A side that does not state it is never asked.
+  const O = await linked({ answer: PAIRED({ verbs: ['snapshot', 'read', 'click', 'open'] }) });
+  const TREE = J({ success: true, data: { snapshot: `- textbox "Text" [ref=e9]: ${PV.VALUE_MARK}` }, error: null });
+  O.answer = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out: TREE }) }); O.sent.length = 0;
+  const sn = await run(O, ['snapshot', '-i']), sb = JSON.parse((O.sent[0] || {}).body || '{}');
+  const N = await linked(); N.sent.length = 0;
+  const ns = await run(N, ['snapshot']);
+  ok(sn.ok === true && O.sent.length === 1 && J(sb.argv) === J(['snapshot', '-i']) && typeof sn.out === 'string' && sn.out.includes('typed value hidden') && ns.code === 'peer_verb_refused' && /did not state/.test(ns.error) && N.sent.length === 0,
+    '«snapshot» through a link is ASKED when the other side states it (one request, its words as written) and its record is what the owning side let cross (the values\' mark); a side that does not state it is never asked', { sn, ns });
 }
 
 console.log('④ THE OTHER SIDE\'s CODE — only the closed table is repeated');

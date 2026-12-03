@@ -17076,6 +17076,7 @@ export default {
   "The previous command of this conversation is still running there": "この会話の前のコマンドが、まだ向こうで実行中です",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "Too many asks to that linked VibeSpace this minute — wait, then ask again": "この1分間にリンク先の VibeSpace への依頼が多すぎます — 少し待ってから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The use of that profile ended during the command — nothing came back": "コマンドの途中でそのプロファイルの使用が終わりました — 何も返っていません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That page's tree could not be read safely there — nothing of it was sent": "そちらでページの構造を安全に読み取れませんでした — その内容は何も送られていません",   // row B-98ea unit (3) (lane lg-vault-file, 主开发 r8192): the owning side refused a tree it cannot read whole
   "This step needs the owner of that VibeSpace; it cannot be asked for from here": "この手順にはその VibeSpace の所有者が必要です。ここからは依頼できません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace is too old to link": "その VibeSpace は古すぎてリンクできません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace speaks another version of the link": "その VibeSpace は別のバージョンのリンクを使っています",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words

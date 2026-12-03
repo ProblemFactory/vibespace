@@ -148,6 +148,7 @@ const CODE_WORDS = Object.freeze({
   busy: i18nKey('The previous command of this conversation is still running there'),
   peer_rate: i18nKey('Too many asks to that linked VibeSpace this minute — wait, then ask again'),
   grant_ended: i18nKey('The use of that profile ended during the command — nothing came back'),
+  tree_unreadable: i18nKey('That page\'s tree could not be read safely there — nothing of it was sent'),   // row B-98ea unit (3): the owning side's peerReply refused a tree it cannot read whole
   peer_needs_owner: i18nKey('This step needs the owner of that VibeSpace; it cannot be asked for from here'),
   too_old: i18nKey('That VibeSpace is too old to link'),
   v_unknown: i18nKey('That VibeSpace speaks another version of the link'),

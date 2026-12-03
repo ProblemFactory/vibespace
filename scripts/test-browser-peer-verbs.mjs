@@ -30,20 +30,19 @@ const takes = (argv) => PV.peerVerdict(argv).ok === true;
 
 console.log('① every allowed row of the first unit is TAKEN');
 {
-  const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list',
+  const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list', 'snapshot', 'snapshot -i', 'snapshot -i -c -d 3', 'snapshot --selector main',
     'read', 'get text @e3', 'get attr @e3 href', 'get title', 'get url', 'get count li', 'is visible @e2', 'is checked #agree', 'click @e7', 'dblclick @e7', 'hover @e7', 'focus @e7', 'check @e7', 'uncheck @e7',
     'scrollintoview @e7', 'select #size M', 'scroll down 400', 'scroll', 'type @e4 hello', 'fill @e4 a.person@example.test', 'press Enter', 'press a', 'keyboard type hello', 'back', 'forward', 'reload',
     'dialog accept', 'dialog accept yes', 'dialog dismiss', 'wait 1500', 'wait #done', 'wait --text Ready', 'wait --url https://shop.example.test/done', 'wait --load networkidle', 'wait --load load'];
   const bad = ALLOWED.filter((c) => !takes(W(c)));
   ok(bad.length === 0, `${ALLOWED.length} allowed commands are taken`, bad.map((c) => [c, PV.peerVerdict(W(c)).why]));
-  ok(Object.keys(PV.ROWS).length === 23 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs), the list a side states (offeredVerbs)`);
+  ok(Object.keys(PV.ROWS).length === 24 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs), the list a side states (offeredVerbs)`);
 }
 
 console.log('② every NEVER verb is refused by name');
 {
   const NEVER = ['eval document.cookie', 'cookies', 'storage local', 'state save x', 'network requests', 'clipboard read', 'set viewport 1 1', 'upload @e1 x.txt', 'download @e1 x', 'pdf out.pdf',
-    'screenshot', 'batch', 'passkey status', 'permission geolocation allow', 'answer 1 2', 'surfaces', 'site-reset shop.example.test', 'mouse move 1 1', 'drag @e1 @e2', 'console', 'errors',
-    'snapshot', 'snapshot -i -c -d 3'];
+    'screenshot', 'batch', 'passkey status', 'permission geolocation allow', 'answer 1 2', 'surfaces', 'site-reset shop.example.test', 'mouse move 1 1', 'drag @e1 @e2', 'console', 'errors'];
   const wrong = NEVER.map((c) => [c, PV.peerVerdict(W(c))]).filter(([c, v]) => v.ok || v.code !== 'peer_verb_refused' || !v.why.includes(PV.NEVER[W(c)[0]]));
   ok(wrong.length === 0, `${NEVER.length} never-verbs are refused, each with its own reason`, wrong);
   const unknown = ['connect 9222', 'session list', 'profiles', 'install', 'chat hello', 'webmcp', 'login x', 'frame main', 'window new', 'find text x', 'highlight @e1', 'close', 'a11y'];
@@ -116,12 +115,12 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
   const gv = PV.peerVerdict(W('get value #f')), gvRef = PV.peerVerdict(W('get value @e4'));
   ok(!gv.ok && gv.why === PV.FIELD_WHY && !gvRef.ok && gvRef.why === PV.FIELD_WHY && !Object.prototype.hasOwnProperty.call(PV.ROWS.get.sub, 'value'),
     `(1) «get value» left the table and is refused BY NAME — «${PV.FIELD_WHY}»`, [gv, gvRef]);
-  // 主开发 r8087 (1): box row 2329 found the page's tree carrying a filled text field's live value in every snapshot form it ran —
-  // «snapshot» left the table, refused BY NAME with its own reason, every flag form with it
-  const SNAP = ['snapshot', 'snapshot -i', 'snapshot --interactive', 'snapshot -c', 'snapshot --compact', 'snapshot -d 1', 'snapshot --depth 1', 'snapshot -s #a', 'snapshot --selector #a', 'snapshot -i -c -d 3', 'snapshot --selector=#a'];
-  const snapBad = SNAP.filter((c) => { const v = PV.peerVerdict(W(c)); return v.ok || v.why !== `\`snapshot\` — ${PV.NEVER.snapshot}`; });
-  ok(snapBad.length === 0 && !Object.prototype.hasOwnProperty.call(PV.ROWS, 'snapshot') && /what is typed in its text fields/.test(PV.NEVER.snapshot) && !PV.offeredVerbs().includes('snapshot'),
-    `(1) «snapshot» left the table: every form (${SNAP.length}: plain, each flag, a value flag, the equals form) is refused BY NAME — «${PV.NEVER.snapshot}»`, snapBad);
+  // 主开发 r8087 (1) → row B-98ea unit (3): «snapshot» left the table (box row 2329: the page's tree carried a filled field's live value)
+  // and came BACK with the function its reply crosses by (peerReply's «tree» rule, ⑧): every form is admitted again
+  const SNAP = ['snapshot', 'snapshot -i', 'snapshot --interactive', 'snapshot -c', 'snapshot --compact', 'snapshot -d 1', 'snapshot --depth 1', 'snapshot -s #a', 'snapshot --selector #a', 'snapshot -i -c -d 3'];
+  const snapRefused = SNAP.filter((c) => !takes(W(c)));
+  ok(snapRefused.length === 0 && !Object.prototype.hasOwnProperty.call(PV.NEVER, 'snapshot') && PV.REPLY_RULES.snapshot === 'tree' && !takes(W('snapshot --selector=#a')),
+    `(1) «snapshot» is back (${SNAP.length} forms admitted; the equals form still «as two words»), its reply crossing only by the «tree» rule (⑧)`, snapRefused);
   const LOCAL = ['http://localhost/', 'http://LOCALHOST/json', 'http://localhost./', 'https://a.localhost/x', 'http://127.0.0.1/', 'http://127.1/', 'http://2130706433/',
     'http://0x7f.1/', 'http://0x7f000001/', 'http://0177.0.0.1/', 'http://127.0.0.1./', 'http://0/', 'http://0.0.0.0/', 'http://[::1]/', 'http://[0:0:0:0:0:0:0:1]/', 'http://[::ffff:127.0.0.1]/',
     'http://[::ffff:7f00:1]/', 'http://[::127.0.0.1]/', 'http://169.254.169.254/latest/', 'http://[fe80::1]/', 'http://10.0.0.1/', 'http://172.16.5.4/', 'http://192.168.1.1/', 'http://[fd00::1]/', 'http://100.64.0.1/'];
@@ -157,12 +156,6 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
   const M3 = mutantCopies('peer-verbs-r7818', REPO);
   try {
     const s0 = src('src/browser-peer-verbs.js');
-    // r8087 (1): the release's row admitted — the table with «snapshot» back in ROWS and out of NEVER takes every form again
-    const snapBack = anchored(anchored(s0, "  snapshot: 'the page\\'s tree carries what is typed in its text fields — it is not sent through a linked VibeSpace until those values are taken out',\n", '', 'r8087-snapshot-out-of-never'),
-      "  read: { args: [] },\n", "  snapshot: { args: [], flags: { '-i': 0, '--interactive': 0, '-c': 0, '--compact': 0, '-d': 1, '--depth': 1, '-s': 1, '--selector': 1 } },\n  read: { args: [] },\n", 'r8087-snapshot-row-back');
-    const MS = M3.load('src/browser-peer-verbs.js', snapBack, 'r8087-snapshot-back');
-    const snapTaken = SNAP.filter((c) => MS.peerVerdict(W(c)).ok);
-    ok(snapTaken.length === SNAP.length - 1, `RED (the release's row): with «snapshot» back in the table ${snapTaken.length} of the ${SNAP.length} forms are admitted again (all but the equals form, refused «as two words») — the leg above reads each`, snapTaken);
     const noGuard = anchored(s0, "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : localHost(w) ? LOCAL_WHY : null;", "  if (kind === URL_) return !WEB_URL.test(w) ? 'only a web address (http or https) is opened through a linked VibeSpace' : hostOf(w) === null ? UNPARSED_WHY : null;", 'r7818-no-guard');
     const MG = M3.load('src/browser-peer-verbs.js', noGuard, 'r7818-no-guard');
     const leak = LOCAL.filter((u) => MG.peerVerdict(['open', u]).ok);
@@ -184,6 +177,87 @@ console.log('⑦ 主开发 r7818 — a form field\'s value never crosses; this m
     const kbLost = KBP.filter((c) => MK.peerVerdict(c).why !== MK.PASTE_WHY), prLost = PRP.filter((c) => MPr.peerVerdict(c).why !== MPr.PASTE_WHY);
     ok(kbLost.length === KBP.length && prLost.length === PRP.length, `RED (the exemption widened): exempting every keyboard sub loses the paste reason on ${kbLost.length} of ${KBP.length} forms, exempting press on ${prLost.length} of ${PRP.length} — the leg (3) reads each`, { kbLost, prLost });
   } finally { try { fs.rmSync(M3.dir, { recursive: true, force: true }); } catch { } }
+}
+
+console.log('⑧ row B-98ea unit (3) — the reply that may cross: every row by its rule; the page\'s tree with its fields\' values taken out (built on box row 2367)');
+{
+  // THE LISTING AS THE DRIVER PRINTS IT (agent-browser 0.38.2, box row 2367 at bbdb5c468 — each line's shape as measured, each value a mark)
+  const M = { t: 'tmark0a1b2c3d', s: 'smark0a1b2c3d', c: 'cmark0a1b2c3d', n: '71234', a: 'amark0a1b2c3d', b: 'bmark0a1b2c3d', e: 'emark0a1b2c3d', u: 'umark0a1b2c3d',
+    nm: 'nmark0a1b2c3d', z: 'zmark0a1b2c3d', sl: '7319', dt: '2031-04-05', co: '#3c6e91', h: 'hmark0a1b2c3d', f: 'fmark0a1b2c3d' };
+  const DOTS = '•••••••••••••';
+  const LISTING = [
+    '- form', '  - LabelText', '    - StaticText "Text "', `    - textbox "Text" [ref=e9]: ${M.t}`, `      - StaticText "${M.t}"`,
+    '  - LabelText', '    - StaticText "Secret "', `    - textbox "Secret" [ref=e10]: ${DOTS}`,
+    `  - searchbox "Search" [ref=e11]: ${M.s}`, `    - StaticText "${M.s}"`, `  - combobox "Pick" [ref=e12]: ${M.c}`,
+    '  - combobox "Choose" [expanded=false, ref=e13]: two', '    - MenuListPopup', '      - option "one" [ref=e19]', '      - option "two" [selected, ref=e20]',
+    `  - spinbutton "Count" [ref=e14]: ${M.n}`, `  - textbox "Notes" [ref=e15]: ${M.a}`, M.b, `    - StaticText "${M.a}"`, '    - LineBreak "\\n"', `    - StaticText "${M.b}"`,
+    `  - textbox "Marked region" [ref=e1]: ${M.e}`, `  - generic "${M.u}" [ref=e2] editable [contenteditable]: ${M.u}`, `    - StaticText "${M.u}"`,
+    `  - textbox "Name ${M.nm}" [ref=e3]: ${M.nm}`, `  - textbox [ref=e4]: ${M.z}`, '  - checkbox "Agree" [checked=true, ref=e5]',
+    `  - slider "Level" [ref=e16]: ${M.sl}`, `  - Date "When": ${M.dt}`, `  - ColorWell "Colour": ${M.co}`, `  - textbox "Shadow" [ref=e18]: ${M.h}`,
+    '  - Iframe "Framed form" [ref=e8]', `    - textbox "Framed" [ref=e24]: ${M.f}`, '  - paragraph: the page\'s own text stays', '  - textbox "Empty" [ref=e30]',
+    '  - link "Next" [ref=e31]:', '    - /url: /next',
+  ].join('\n');
+  const REFS = { e9: { name: 'Text', role: 'textbox' }, e10: { name: 'Secret', role: 'textbox' }, e2: { name: M.u, role: 'generic' }, e3: { name: `Name ${M.nm}`, role: 'textbox' },
+    e13: { name: 'Choose', role: 'combobox' }, e19: { name: 'one', role: 'option' }, e20: { name: 'two', role: 'option' }, e5: { name: 'Agree', role: 'checkbox' }, e30: { name: 'Empty', role: 'textbox' } };
+  const REPLY = (over = {}) => JSON.stringify({ success: true, data: { lifecycle: { launched: false }, origin: 'http://shop.example.test/fields', refs: REFS, removedRefs: [], snapshot: LISTING, ...over }, error: null });
+  const r0 = PV.peerReply(['snapshot', '-i'], REPLY());
+  const j0 = r0.ok ? JSON.parse(r0.out) : null, L0 = j0 ? j0.data.snapshot : '', lines0 = L0.split('\n');
+  const HIDDEN = [M.t, M.s, M.c, M.n, M.a, M.b, M.e, M.u, M.z, M.sl, M.dt, M.co, M.h, M.f];
+  const crossed = HIDDEN.filter((m) => r0.out && r0.out.includes(m));
+  ok(r0.ok && crossed.length === 0 && !L0.includes('•') && !/combobox "Choose"[^\n]*: two/.test(L0),
+    `(a) every value the measure found is taken out of the tree — ${HIDDEN.length} values of a text box, a search box, a combo box with a list and a select's choice, a spin button, a text area's two lines, an editable region with the role and one without, a field with no label, a slider, a date, a colour, a shadow tree's field and a frame's — and a masked box's dots`, { crossed, out: String(r0.out || r0.why).slice(0, 400) });
+  const marks = (L0.match(new RegExp(PV.VALUE_MARK.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
+  ok(r0.ok && marks === 17 && lines0.includes(`    - textbox "Secret" [ref=e10]: ${PV.VALUE_MARK}`) && lines0.includes(`  - generic "${PV.VALUE_MARK}" [ref=e2] editable [contenteditable]: ${PV.VALUE_MARK}`) && lines0.includes('  - textbox "Empty" [ref=e30]'),
+    `(b) ONE closed word «${PV.VALUE_MARK}» stands where a value stood — never a length (the masked box's dots go), the same for every field; a name EQUAL to the value goes with it; an empty field gets no mark (${marks} marks)`, lines0.filter((l) => l.includes(PV.VALUE_MARK)));
+  ok(r0.ok && lines0.includes('      - option "two" [ref=e20]') && lines0.includes('      - option "one" [ref=e19]') && !L0.includes('selected') && lines0.includes('  - checkbox "Agree" [checked=true, ref=e5]')
+    && lines0.includes(`  - textbox "Name ${M.nm}" [ref=e3]: ${PV.VALUE_MARK}`) && lines0.includes('  - paragraph: the page\'s own text stays') && lines0.includes('    - /url: /next') && lines0.includes('  - Iframe "Framed form" [ref=e8]'),
+    '(c) the page\'s own words stay: a select\'s options (their «selected» mark goes — the choice is a value), a check box\'s state, a label the page wrote from what was typed (page text, as ruled), the page\'s text and links, a frame\'s line', lines0.slice(0, 40));
+  const refs0 = j0 ? j0.data.refs : {};
+  ok(r0.ok && JSON.stringify(Object.keys(refs0)) === JSON.stringify(Object.keys(REFS)) && refs0.e2.name === PV.VALUE_MARK && refs0.e3.name === `Name ${M.nm}` && refs0.e20.name === 'two' && refs0.e9.name === 'Text'
+    && j0.data.origin === 'http://shop.example.test/fields' && Array.isArray(j0.data.removedRefs),
+    '(d) the refs table keeps every ref (an agent still fills and clicks by them), a name EQUAL to a taken value goes there too; the reply\'s other fields stay', refs0);
+  // A REPLY IT CANNOT READ DOES NOT CROSS — refused BY NAME, never passed on as it came
+  const BAD = {
+    'not JSON': 'textbox "Text": x', 'two JSON lines': `${REPLY()}\n${REPLY()}`, 'a field it does not know': REPLY({ values: { e9: 'x' } }),
+    'a refs entry of another shape': REPLY({ refs: { e9: { name: 'Text', role: 'textbox', value: M.t } } }), 'no listing': REPLY({ snapshot: undefined }),
+    'a name left open': REPLY({ snapshot: '- textbox "Text [ref=e9]: x' }), 'a bracket left open': REPLY({ snapshot: '- textbox "Text" [ref=e9: x' }),
+    'a first line that is no node': REPLY({ snapshot: 'x\n- textbox "Text" [ref=e9]: y' }), 'a failure carrying data': JSON.stringify({ success: false, data: { snapshot: LISTING }, error: 'x' }),
+  };
+  const passed = Object.entries(BAD).filter(([, out]) => { const r = PV.peerReply(['snapshot'], out); return r.ok || r.code !== 'tree_unreadable'; }).map(([k]) => k);
+  const fail = PV.peerReply(['snapshot'], JSON.stringify({ success: false, data: null, error: 'Element not found' }));
+  ok(passed.length === 0 && fail.ok, `(e) a reply it cannot read whole does NOT cross — ${Object.keys(BAD).length} shapes refused by name (tree_unreadable); a failure with no data crosses as the driver's own words`, passed);
+  // EVERY ROW BY ITS RULE — a row with no rule crosses nothing
+  const tableRows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((x) => `${verb} ${x}`) : [verb]));
+  const noRule = tableRows.filter((r) => !Object.prototype.hasOwnProperty.call(PV.REPLY_RULES, r)), dead = Object.keys(PV.REPLY_RULES).filter((r) => !tableRows.includes(r));
+  const kinds = new Set(Object.values(PV.REPLY_RULES)), passRead = PV.peerReply(['get', 'title'], 'Shop'), refused = PV.peerReply(['eval', '1'], 'x');
+  ok(noRule.length === 0 && dead.length === 0 && [...kinds].sort().join() === 'act,read,tree' && Object.entries(PV.REPLY_RULES).filter(([, k]) => k === 'tree').map(([r]) => r).join() === 'snapshot'
+    && passRead.ok && passRead.out === 'Shop' && !refused.ok && refused.code === 'peer_verb_refused',
+    `(f) every row of the table (${tableRows.length}) names its rule — read, act or tree — and no rule names a row the table lacks; only «snapshot» is a tree; a command the table refuses crosses nothing`, { noRule, dead });
+  // THE ONE CALL: lane A's door hands the reply here after the scrub and the last read of the lease and the link, before the cut
+  const door = src('src/server/browser-peer-door.js');
+  const at = door.indexOf('      let out = sc.out;\n'), call = door.indexOf('      const crosses = PV.peerReply(argv, out);\n'), cutAt = door.indexOf('      const total = Buffer.byteLength(out');
+  ok(at > 0 && call > at && cutAt > call && door.split('PV.peerReply(').length === 2 && door.includes("      if (!crosses.ok) return no(crosses.code === 'tree_unreadable' ? 'tree_unreadable' : 'peer_verb_refused');\n      out = crosses.out;\n")
+    && !door.slice(call, cutAt).includes('await'),
+    '(g) THE ONE CALL in lane A\'s door (src/server/browser-peer-door.js, a named exception): once, right after the scrub\'s output and the last read of the lease and the link, before the cut — no wait between; its refusal is the door\'s own code');
+  const PL = require(path.join(REPO, 'src/peer-link.js'));
+  ok(Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, 'tree_unreadable'), `(h) the asking side says the new code in its own words — «${PL.CODE_WORDS.tree_unreadable}»`);
+  // THE REDS
+  const M8 = mutantCopies('peer-verbs-u3', REPO);
+  try {
+    const s8 = src('src/browser-peer-verbs.js');
+    const asRead = M8.load('src/browser-peer-verbs.js', anchored(s8, "open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'tree', read: 'read',", "open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'read', read: 'read',", 'u3-tree-as-read'), 'u3-tree-as-read');
+    const ra = asRead.peerReply(['snapshot', '-i'], REPLY());
+    ok(ra.ok && HIDDEN.every((m) => ra.out.includes(m)), 'RED (the tree crossing as a plain reading): every value crosses as it came — the leg (a) reads each', HIDDEN.filter((m) => !ra.out.includes(m)));
+    const passOn = M8.load('src/browser-peer-verbs.js', anchored(s8, '    if (n === false) return null;\n', '    if (n === false) { out.push(line); continue; }\n', 'u3-unread-passed'), 'u3-unread-passed');
+    const rb = passOn.peerReply(['snapshot'], BAD['a name left open']);
+    ok(rb.ok, 'RED (a line it cannot read passed on as it came): the reply with a name left open crosses — the leg (e) reads it', rb);
+    const noEditable = M8.load('src/browser-peer-verbs.js', anchored(s8, "const isValueNode = (n) => VALUE_ROLES.includes(n.role) || n.parts.some((p) => p.word === 'editable');", 'const isValueNode = (n) => VALUE_ROLES.includes(n.role);', 'u3-no-editable'), 'u3-no-editable');
+    const rc = noEditable.peerReply(['snapshot', '-i'], REPLY());
+    ok(rc.ok && rc.out.includes(M.u), 'RED (the driver\'s «editable» mark not read): the region with no role crosses its typed text — the leg (a) reads it');
+    const noName = M8.load('src/browser-peer-verbs.js', anchored(s8, '    if (n.name !== null && values.some((v) => sameText(n.name, v))) { n.name = VALUE_MARK; changed = true; }', '    if (false) { n.name = VALUE_MARK; changed = true; }', 'u3-name-kept'), 'u3-name-kept');
+    const rd = noName.peerReply(['snapshot', '-i'], REPLY());
+    ok(rd.ok && JSON.parse(rd.out).data.snapshot.includes(`generic "${M.u}"`), 'RED (a name equal to the value kept): the region\'s name carries its typed text — the leg (b) reads it');
+  } finally { try { fs.rmSync(M8.dir, { recursive: true, force: true }); } catch { } }
 }
 
 console.log('RED — the product reading only the word after the verb lets a misplaced flag through');

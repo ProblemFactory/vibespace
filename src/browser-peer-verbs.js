@@ -4,7 +4,8 @@
  * int359/board/cross-instance-profiles/memo-1.md «THE VERB TABLE»): an ALLOW-LIST of (verb, noun, flags), DEFAULT REFUSE, judged on
  * BOTH hubs — the asking side refuses locally, the profile's side judges again and never trusts the other's check.
  *
- *   · TEXT VERBS ONLY in the first unit: open and tab new (a web address, NO flag), read / get / is (snapshot left: 主开发 r8087), click and its kin,
+ *   · TEXT VERBS ONLY in the first unit: open and tab new (a web address, NO flag), snapshot / read / get / is (snapshot back with row B-98ea unit (3): its
+ *     reply crosses only with its fields' values taken out — peerReply below), click and its kin,
  *     type, fill (never `--vault`), press (a key, no modifier form — a paste chord refused BY NAME, 主开发 r7748), keyboard type, back, forward,
  *     reload, dialog accept|dismiss (the holder's own tab's JavaScript dialog), wait (a duration, a selector, --text / --url / --load).
  *   · FLAGS ANYWHERE: the driver reads its global flags wherever they stand (src/browser-verbs.js, «0.32.0 reads global flags
@@ -15,8 +16,8 @@
  *     batch, `fill --vault`, passkey, permission, answer, surfaces, site-reset, mouse, drag, console, errors, a path-shaped word.
  *
  *   · 主开发 r7818 (row B-98ea commit 3): a FORM FIELD's VALUE never crosses (`get value` left the table — a browser may have
- *     filled a saved sign-in into the field) — nor does «snapshot» (主开发 r8087: the page's tree carries a text field's live value,
- *     box row 2329), refused BY NAME until the values are taken out; an address whose host is THIS machine's own network (localhost, a loopback,
+ *     filled a saved sign-in into the field) — and the page's tree crosses only with its fields' values taken out (主开发 r8087 found
+ *     «snapshot» carrying them, box row 2329; row B-98ea unit (3), r8192, brings it back through peerReply); an address whose host is THIS machine's own network (localhost, a loopback,
  *     link-local or private literal, in every written form) is refused BY NAME — an ACCIDENT GUARD, no wall (a name that resolves
  *     there, a redirect and a page's own request are outside a table's reach). 主开发 r8057: so is an address no public site has
  *     (the same list's documentation, benchmark, multicast and reserved ranges), and an address the table cannot parse.
@@ -43,6 +44,7 @@ const SEL = 'sel', TEXT = 'text', URL_ = 'url';
 const ROWS = Object.freeze({
   open: { args: [URL_] },
   tab: { sub: { new: { args: [URL_] }, list: { args: [] } } },
+  snapshot: { args: [], flags: { '-i': 0, '--interactive': 0, '-c': 0, '--compact': 0, '-d': 1, '--depth': 1, '-s': 1, '--selector': 1 } },   // row B-98ea unit (3): back — its reply crosses only through peerReply's «tree» rule
   read: { args: [] },
   get: { sub: { text: { args: [SEL] }, html: { args: [SEL] }, attr: { args: [SEL, TEXT] }, title: { args: [] }, url: { args: [] }, count: { args: [SEL] } } },
   is: { sub: { visible: { args: [SEL] }, enabled: { args: [SEL] }, checked: { args: [SEL] } } },
@@ -70,16 +72,13 @@ const NEVER = Object.freeze({
   keydown: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)', keyup: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)',   // 主开发 r7748 (a)
   mouse: 'pointer commands are not offered through a linked VibeSpace yet', drag: 'pointer commands are not offered through a linked VibeSpace yet',
   console: 'the page\'s console is not offered through a linked VibeSpace', errors: 'the page\'s console is not offered through a linked VibeSpace',
-  // 主开发 r8087 (1): the measure (scripts/test-browser-peer-driver.mjs ④, box row 2329) found the page's tree CARRYING the live value
-  // of a filled text field, in every form it ran (plain, -i, --interactive, -c, --compact) — so the row left the table, every flag
-  // form with it, until a unit of its own takes the values out of the tree (TEN LINES first)
-  snapshot: 'the page\'s tree carries what is typed in its text fields — it is not sent through a linked VibeSpace until those values are taken out',
 });
 const NOT_OFFERED = 'not offered through a linked VibeSpace';
 /** 主开发 r7818 (1) — THE LAW: A LINKED ASKER NEVER READS THE VALUE OF A FORM FIELD. On a person's profile the browser fills a saved
  *  sign-in into its fields; `get value` would hand it over, so it left the table and is refused BY NAME. (Which other reading row
  *  carries a field's LIVE value on the real driver is measured — scripts/test-browser-peer-driver.mjs ④ — and each that can is closed:
- *  box row 2329 found «snapshot», which left the table by r8087 (NEVER).) */
+ *  box row 2329 found «snapshot», which left the table by r8087 and came back with row B-98ea unit (3): its reply crosses only
+ *  through peerReply's «tree» rule, its fields' values taken out.) */
 const FIELD_WHY = 'a form field\'s value is never read through a linked VibeSpace — the browser may have filled a saved sign-in into it';
 const GET_NEVER = Object.freeze({ value: FIELD_WHY });
 /** 主开发 r7818 (2) — THE ACCIDENT GUARD (whatever the owner rules on the fence): an address whose host, AS WRITTEN, is the holder
@@ -201,4 +200,137 @@ function peerVerdict(argv) {
 /** Every verb the table offers (the asking side states it; the profile's side answers it at the pair). */
 const offeredVerbs = () => Object.keys(ROWS);
 
-module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, offeredVerbs, isFlag };
+// ── ROW B-98ea UNIT (3) (主开发 r8087 (3) / r8192 / r8239 / r8453; lane lg-vault-file): THE REPLY THAT MAY CROSS ──────────────────────
+// The owning side runs a linked asker's command and hands its driver's reply HERE before it leaves (src/server/browser-peer-door.js,
+// one call after the output scrub and the last read of the lease and the link, before the cut): EVERY row of the table names the
+// rule its reply crosses by; a row with no rule crosses nothing. The page's TREE crosses with what stands typed or chosen in its
+// fields taken out — built on the measure (scripts/test-browser-peer-driver.mjs ⑤, box row 2367 at bbdb5c468, agent-browser 0.38.2).
+// A reply the rule cannot read does NOT cross: refused by name, never passed on as it came, never half-cleaned. PURE, synchronous.
+// THE PROMISE is «what stands typed in a field»: a page that repeats it as its own text (a live preview, «results for …») shows it.
+/** r8192 (d): the ONE closed word a linked asker reads in place of a value — the same in every language of the hub, never its
+ *  length, a hash or a first letter (a masked box prints one dot a character: its dots go too). */
+const VALUE_MARK = '‹typed value hidden›';
+/** The roles whose node carries what stands typed or chosen in it (box row 2367): a text box (a masked box too), a search box, a combo
+ *  box (an input with a list, and a select), a spin button, a slider, a date field, a colour field — and EVERY node the driver marks
+ *  «editable» (an editable region with no role prints «generic … editable [contenteditable]»), in a frame or a shadow tree alike. */
+const VALUE_ROLES = Object.freeze(['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider', 'Date', 'DateTime', 'InputTime', 'ColorWell']);
+/** Under a value node, the page's OWN words that stay (a select's options, without their «selected» mark); every other line under it
+ *  is the value's own text (an input's inner text, an editable region's content) and goes. */
+const VALUE_KEEPS = Object.freeze(['MenuListPopup', 'listbox', 'option', 'group']);
+/** EVERY ROW's RULE: «read» — measured, its reply carries no field's live value (box rows 2329, 2334, 2367); «act» — the act's own
+ *  answer; «tree» — the page's tree, through takeValues. The fast suite is red on a row of ROWS with no rule, and on a rule no row has. */
+const REPLY_RULES = Object.freeze({
+  open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'tree', read: 'read',
+  'get text': 'read', 'get html': 'read', 'get attr': 'read', 'get title': 'read', 'get url': 'read', 'get count': 'read',
+  'is visible': 'read', 'is enabled': 'read', 'is checked': 'read',
+  click: 'act', dblclick: 'act', hover: 'act', focus: 'act', check: 'act', uncheck: 'act', scrollintoview: 'act', select: 'act', scroll: 'act',
+  type: 'act', fill: 'act', press: 'act', 'keyboard type': 'act', back: 'act', forward: 'act', reload: 'act',
+  'dialog accept': 'act', 'dialog dismiss': 'act', wait: 'act',
+});
+/** The tree reply's fields, as measured (box row 2367): `data` holds these and nothing else; a refs entry holds a name and a role. */
+const TREE_DATA_KEYS = Object.freeze(['lifecycle', 'origin', 'refs', 'removedRefs', 'snapshot']);
+const TREE_REF_KEYS = Object.freeze(['name', 'role']);
+const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim() !== '' && a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+/** One listing line → { indent, role, name, parts: [{ bracket } | { word }], tail } — `null` when it is no node line (a value's or a text's
+ *  next line), `false` when it is a node line this reader cannot read (then the whole reply is refused). */
+function nodeLine(line) {
+  const m = /^( *)- (.*)$/.exec(line);
+  if (!m) return null;
+  const s = m[2], rm = /^\/?[A-Za-z][\w-]*/.exec(s);
+  if (!rm) return false;
+  let i = rm[0].length, name = null, tail = null;
+  const parts = [];
+  while (i < s.length) {
+    if (s[i] === ' ') { i++; continue; }
+    if (s[i] === ':') { tail = s.slice(i + 1).replace(/^ /, ''); break; }
+    if (s[i] === '"') {
+      if (name !== null || parts.length) return false;   // the name stands right after the role, once
+      let j = i + 1, v = '';
+      while (j < s.length && s[j] !== '"') { if (s[j] === '\\') { if (j + 1 >= s.length) return false; v += s[j + 1]; j += 2; } else v += s[j++]; }
+      if (j >= s.length) return false;
+      name = v; i = j + 1; continue;
+    }
+    if (s[i] === '[') { const j = s.indexOf(']', i); if (j < 0) return false; parts.push({ bracket: s.slice(i + 1, j) }); i = j + 1; continue; }
+    const wm = /^[A-Za-z][\w-]*/.exec(s.slice(i));
+    if (!wm) return false;
+    parts.push({ word: wm[0] }); i += wm[0].length;
+  }
+  return { indent: m[1].length, role: rm[0], name, parts, tail };
+}
+const renderNode = (n) => `${' '.repeat(n.indent)}- ${n.role}${n.name !== null ? ` "${n.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : ''}${n.parts.map((p) => (p.bracket !== undefined ? ` [${p.bracket}]` : ` ${p.word}`)).join('')}${n.tail === null ? '' : n.tail === '' ? ':' : `: ${n.tail}`}`;
+const isValueNode = (n) => VALUE_ROLES.includes(n.role) || n.parts.some((p) => p.word === 'editable');
+const refOf = (n) => { for (const p of n.parts) { const m = p.bracket !== undefined && /(?:^|[\s,])ref=(e\d+)(?:$|[\s,])/.exec(p.bracket); if (m) return m[1]; } return null; };
+/** The listing with every value node's value taken out → { listing, taken: [{ ref, values }] } — or null when a line cannot be read. */
+function takeValues(listing) {
+  const out = [], taken = [];
+  let inValue = null, last = null;   // inValue: the value node whose subtree we are in; last: whether the line before belongs to a value
+  const close = () => {
+    if (!inValue) return;
+    const n = inValue.node, head = [inValue.tail, ...inValue.next].join('\n'), under = inValue.under.join('\n');
+    const values = [inValue.tail, head, under].filter((x) => x.trim() !== '');   // its tail, the tail with its next lines, its own text under it
+    let changed = false;
+    if (n.name !== null && values.some((v) => sameText(n.name, v))) { n.name = VALUE_MARK; changed = true; }   // a name EQUAL to the value goes with it
+    if (values.length && (n.tail === null || n.tail === '')) { n.tail = VALUE_MARK; changed = true; }   // a value only under it: the mark says one is there
+    if (changed) out[inValue.at] = renderNode(n);
+    taken.push({ ref: inValue.ref, values });
+    inValue = null;
+  };
+  for (const line of String(listing).split('\n')) {
+    const n = nodeLine(line);
+    if (n === false) return null;
+    if (n === null) {   // no node line: the next line of the line before — a value's own (never crosses) or the page's text going on
+      if (last === null) { if (line.trim() === '') { out.push(line); continue; } return null; }
+      if (last === 'value') { if (inValue) (inValue.under.length ? inValue.under : inValue.next).push(line); continue; }
+      out.push(line); continue;
+    }
+    if (inValue && n.indent <= inValue.indent) close();
+    if (inValue) {
+      if (VALUE_KEEPS.includes(n.role)) {   // a select's own words stay; the «selected» mark is the choice, and goes
+        n.parts = n.parts.map((p) => (p.bracket === undefined ? p : { bracket: p.bracket.split(',').map((x) => x.trim()).filter((x) => x && !/^selected(?:=\w+)?$/.test(x)).join(', ') })).filter((p) => p.bracket === undefined || p.bracket !== '');
+        out.push(renderNode(n)); last = 'page'; continue;
+      }
+      if (n.name) inValue.under.push(n.name);
+      if (n.tail) inValue.under.push(n.tail);
+      last = 'value'; continue;   // the value's own text under it: an input's inner text, an editable region's content
+    }
+    if (isValueNode(n)) {
+      inValue = { indent: n.indent, node: n, at: out.length, tail: '', next: [], under: [], ref: refOf(n) };
+      if (n.tail !== null && n.tail !== '') { inValue.tail = n.tail; n.tail = VALUE_MARK; }
+      out.push(renderNode(n)); last = 'value'; continue;
+    }
+    out.push(line); last = 'page';
+  }
+  close();
+  return { listing: out.join('\n'), taken };
+}
+const unreadable = (why) => ({ ok: false, code: 'tree_unreadable', why });
+/**
+ * THE ONE FUNCTION a linked asker's reply crosses by: the command's words (as judged by peerVerdict) and the driver's reply (its
+ * stdout, after the owning side's output scrub) → `{ ok: true, out }` | `{ ok: false, code, why }` (`peer_verb_refused` for a command
+ * the table refuses or a row with no rule; `tree_unreadable` for a tree reply it cannot read whole). PURE and synchronous.
+ */
+function peerReply(argv, out) {
+  const v = peerVerdict(argv);
+  if (!v.ok) return { ok: false, code: 'peer_verb_refused', why: v.why };
+  const name = v.sub ? `${v.verb} ${v.sub}` : v.verb;
+  const rule = Object.prototype.hasOwnProperty.call(REPLY_RULES, name) ? REPLY_RULES[name] : null;
+  if (!rule) return { ok: false, code: 'peer_verb_refused', why: `\`${name}\` has no reply rule — nothing of its reply crosses` };
+  if (rule !== 'tree') return { ok: true, out: String(out == null ? '' : out) };
+  const text = String(out == null ? '' : out).trim();
+  let j = null;
+  try { j = JSON.parse(text); } catch { return unreadable('the reply is not the driver\'s JSON'); }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return unreadable('the reply is not one JSON object');
+  if (j.success !== true) return j.data == null ? { ok: true, out: text } : unreadable('a failed reply that carries data');   // a failure's own words: no tree
+  const d = j.data;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return unreadable('a reply with no data');
+  const extra = Object.keys(d).filter((k) => !TREE_DATA_KEYS.includes(k));
+  if (extra.length) return unreadable(`a field this reader does not know (${extra.join(', ').slice(0, 80)})`);
+  if (typeof d.snapshot !== 'string') return unreadable('a reply with no listing');
+  if (d.refs != null && (typeof d.refs !== 'object' || Array.isArray(d.refs) || Object.values(d.refs).some((r) => !r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !TREE_REF_KEYS.includes(k)) || Object.values(r).some((x) => typeof x !== 'string')))) return unreadable('a refs entry of a shape this reader does not know');
+  const t = takeValues(d.snapshot);
+  if (!t) return unreadable('a listing line this reader cannot read');
+  const refs = d.refs == null ? d.refs : Object.fromEntries(Object.entries(d.refs).map(([k, r]) => [k, t.taken.some((x) => x.ref === k && x.values.some((v) => sameText(r.name, v))) ? { ...r, name: VALUE_MARK } : r]));
+  return { ok: true, out: JSON.stringify({ ...j, data: { ...d, snapshot: t.listing, ...(d.refs == null ? {} : { refs }) } }) };
+}
+
+module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, peerReply, takeValues, VALUE_MARK, VALUE_ROLES, REPLY_RULES, offeredVerbs, isFlag };
