@@ -85,7 +85,7 @@ function mkWorld(engMod = realEng, { autoResume = null } = {}) {
   const u7 = (id) => readCache(id)?.sevenDay?.utilization;
   // the stream's own roads, driven as the parse drives them
   const W = {
-    root, am, eng, session, P, MA, MB, MC, R7, R7MC, R5, readCache, u7, archive, s2,
+    root, am, eng, session, P, MA, MB, MC, R7, R7MC, R5, readCache, u7, archive, s2, sessions,
     outcomesOf: (id) => RC.outcomesOf(id),
     unmovedReading: (u, r7 = R7) => { s2._isStreaming = true; s2._turnState = 'running'; TS.noteRequestSent(s2, Date.now()); quiet(() => eng.recordRateLimitEvent(s2, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: u, resetsAt: r7 } })); },
     out: () => { session._isStreaming = true; session._turnState = 'running'; TS.noteRequestSent(session, Date.now()); },   // a request leaves (the prompt's echo or a tool result)
@@ -1895,6 +1895,45 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   const mGe = mutTW('const memberId = session._turnLedgerHeld && session._turnLedgerHeld.unknown ? null : ', 'const memberId = ', 'tw-stop-names');
   ok('TURN-WALL r8387 (e) RED CONTROL: the patch hit the engine', !!mGe);
   if (mGe) { const r = await legG(mGe); ok('TURN-WALL r8387 (e) RED CONTROL: without the rule the stop line names the link\'s member, Member B, on which nothing was booked', !!r.stop1 && r.stop1.memberId === r.W.MB, J(r.stop1)); }
+  // 主开发 r8449 (1): THE POOL's MOVE IS THE ONE TRY, NOT BOTH — the REAL auto-resume beside the engine. A refusal booked on no account
+  // states its time and is armed; the pool moves the conversation and its continue leaves through the one queue (auto-resume's
+  // recordBeforeDelivery `armed.delete(id)` spends the armed wait as it leaves); then (A) that continue's turn is refused again — the
+  // second in a row, stopped for a person — or (B) it ends well; and THE ARMED TIME COMES: nothing fires by itself
+  const AR_PATH = 'src/server/auto-resume.js', AR_SRC = read(AR_PATH), arReal = require(path.join(REPO, AR_PATH));
+  const legOne = async (arMod, endsWell) => {
+    const sent = [], holder = {};
+    const W = mkWorld(realEng, { autoResume: holder });
+    const ar = arMod.create({ dataDir: path.join(W.root, 'data'), activeSessions: W.sessions, serverSetting: () => true, log: () => { }, notify: () => { },
+      sendToSession: (id) => { sent.push({ id, at: Date.now() }); return true; }, beforeFire: () => true,
+      fireIdentity: (id, s2) => { try { return W.eng.fireIdentityFor(s2); } catch { return null; } } });
+    Object.assign(holder, ar);
+    const SIDg = W.session._webuiId, isArmed = () => (ar.armedIds() || []).includes(SIDg);
+    W.out(); await sleep(3); W.move(W.MB); await sleep(3);
+    const l1 = said(() => { W.eng.recordRateLimitEvent(W.session, rej5(W)); W.eng.noteTurnEnd(W.session, { type: 'result' }); });   // booked on no account, its time stated
+    const armed1 = isArmed();
+    W.session._isStreaming = false; W.session._turnState = 'idle';
+    W.move(W.MC); await sleep(3);   // the pool's own move
+    const lm = said(() => { W.eng._paceContinue(SIDg, W.MC, 'move', 'the pool switched', null); });
+    await sleep(40);
+    const afterMove = { sent: sent.length, armed: isArmed() };
+    if (endsWell) { W.out(); await sleep(3); W.result(); }   // the move's try ends well
+    else { W.out(); await sleep(3); W.move(W.MB); await sleep(3); said(() => { W.eng.recordRateLimitEvent(W.session, rej5(W)); W.eng.noteTurnEnd(W.session, { type: 'result' }); }); }   // refused again
+    W.session._isStreaming = false; W.session._turnState = 'idle';
+    const before = sent.length;
+    let fired = null; said(() => { fired = ar.tick(nowRT5(W) * 1000 + 15000 + 60000); });   // THE ARMED TIME COMES
+    await sleep(40);
+    try { ar.stop && ar.stop(); } catch { }
+    return { W, l1, lm, armed1, afterMove, fired, byItself: sent.length - before };
+  };
+  for (const endsWell of [false, true]) {
+    const o = await legOne(arReal, endsWell);
+    ok(`TURN-WALL r8449 THE POOL's MOVE IS THE ONE TRY, NOT BOTH (${endsWell ? 'B: the move\'s try ends well' : 'A: the move\'s try is refused again — stopped for a person'}): armed at the stated time, the move's continue leaves and spends that wait; the armed time comes — nothing fires by itself`,
+      o.armed1 && o.afterMove.sent === 1 && !o.afterMove.armed && !o.fired && o.byItself === 0 && o.lm.some((l) => /the pool's own move is this stop's ONE try/.test(l)), J({ armed1: o.armed1, afterMove: o.afterMove, fired: o.fired, byItself: o.byItself, lm: o.lm }));
+  }
+  const SPEND = '    armed.delete(id);\n    noteFired(id, key, kind, Date.now(), origin);\n';
+  const arRed = AR_SRC.split(SPEND).length === 2 ? require(MUT.write(AR_PATH, AR_SRC.split(SPEND).join('    noteFired(id, key, kind, Date.now(), origin);   /* RED r8449: the continue spends no wait */\n'), 'tw-one-try')) : null;
+  ok('TURN-WALL r8449 THE ONE TRY RED CONTROL: the patch hit auto-resume', !!arRed);
+  if (arRed) { const r = await legOne(arRed, false); ok('TURN-WALL r8449 THE ONE TRY RED CONTROL: a continue that spends no wait — the armed time comes and the timed try fires as well (two by itself)', r.afterMove.sent === 1 && r.byItself >= 1, J({ afterMove: r.afterMove, fired: r.fired, byItself: r.byItself })); }
   // L1: the record's OWN window names exactly one other member of the pool ⇒ that member's wall
   const legL1 = async (engMod) => {
     const W = mkWorld(engMod); W.out(); await sleep(3);
