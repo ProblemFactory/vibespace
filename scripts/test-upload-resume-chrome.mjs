@@ -9,7 +9,9 @@
 //      partly sent»; only what was missing is sent; the whole lands
 //   ③ THE BOUND (r8019 (1)): twenty unfinished uploads stand — the start refused, the person asked «Remove it and go on?»; the press
 //      removes the oldest and the upload goes on
-//   ④ the chat line's own Cancel (r8019 (7)): pressed mid-upload — «Upload cancelled», the staging removed
+//   ④ the chat line's own Cancel (r8019 (7)): pressed mid-upload — «Upload cancelled», the staging removed (the hub's status of that
+//      upload answers «not held», r8361 (h))
+//   (r8361 (h)) ② also counts the bytes the page hands the network after the reload: exactly the file less what the hub held
 // A scene that does not form says NOT FORMED in one line, with what it read.
 // Run: node scripts/test-upload-resume-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import fs from 'node:fs';
@@ -177,7 +179,14 @@ const sizeOn = (name) => { try { return fs.statSync(path.join(UPD, name)).size; 
 const FILES_AT = (list) => `[${list.map(([n, size]) => `new File([new Uint8Array(${size}).fill(97)], ${J(n)}, { lastModified: 1767225600000 })`).join(', ')}]`;
 const chatUploadAt = (sid, list) => evalJs(`(() => { const v = ${V(sid)}; v._chatInput._textarea.value = ''; window.__upDone = false; Promise.resolve(v._chatInput.uploadFiles(${FILES_AT(list)})).finally(() => { window.__upDone = true; }); return true; })()`);
 const exUploadAt = (list) => evalJs(`(() => { window.__upDone = false; Promise.resolve(${EXU}._uploadFiles(${FILES_AT(list)})).finally(() => { window.__upDone = true; }); return true; })()`);
-const offline = (gone) => cdp('Network.emulateNetworkConditions', { offline: !!gone, latency: 0, downloadThroughput: -1, uploadThroughput: gone ? RATE : -1 });
+// the network gone and back KEEPS the scene's own rate (its first read, 41b34b377-20261203072912h-box: the return lifted the throttle, the
+// rest went up in a blink and «going on from N%» was never on screen to be read)
+const offline = (gone, rate = RATE) => cdp('Network.emulateNetworkConditions', { offline: !!gone, latency: 0, downloadThroughput: -1, uploadThroughput: rate });
+// 主开发 r8361 (h): what the page SENDS and what the hub ANSWERED, recorded in the page — every byte of a piece as it is handed to the
+// network, every start's answer (its id, what the hub holds); and every text the upload's line showed (a MutationObserver), so a line
+// that stood for less than a poll's step is still judged by what it said
+const RECORD = `(() => { if (window.__rec) return true; window.__rec = { put: 0, starts: [], seen: [] }; const O = XMLHttpRequest.prototype.open, S = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.open = function (m, u) { this.__m = m; this.__u = String(u); return O.apply(this, arguments); }; XMLHttpRequest.prototype.send = function (b) { if (this.__m === 'PUT' && this.__u.includes('/api/upload/resume/piece') && b && typeof b.size === 'number') window.__rec.put += b.size; if (this.__m === 'POST' && this.__u.includes('/api/upload/resume/start')) this.addEventListener('load', () => { try { window.__rec.starts.push(JSON.parse(this.responseText)); } catch { } }); return S.apply(this, arguments); }; new MutationObserver(() => { for (const el of document.querySelectorAll('.file-list .file-item.file-upload-batch, .chat-upload-row-line')) { const t = (el.textContent || '').trim(), q = window.__rec.seen; if (t && q[q.length - 1] !== t) { q.push(t); if (q.length > 400) q.shift(); } } }).observe(document.body, { subtree: true, childList: true, characterData: true }); return true; })()`;
+const rec = () => evalJs(`window.__rec ? { put: window.__rec.put, starts: window.__rec.starts, seen: window.__rec.seen } : null`).catch(() => null);
 const WORDS2 = {
   en: { paused: 'paused: no connection', goingOn: /going on from \d+%/, reload: /going on from \d+% — this file was already partly sent/, cancelled: 'Upload cancelled', bound: 'Remove it and go on' },
   zh: { paused: '已暂停：没有连接', goingOn: /从 \d+% 继续/, reload: /从 \d+% 继续——这个文件之前已发送了一部分/, cancelled: '已取消上传', bound: '移除它并继续' },
@@ -196,7 +205,7 @@ try {
     if (sid) {
       await scene(`① ${tag}`, async () => {
         console.log(`① the chat window: the network gone and back (${tag})`);
-        await fresh(sid); await throttle(RATE);
+        await fresh(sid); await evalJs(RECORD); await throttle(RATE);
         await chatUploadAt(sid, [[`pz-${tag}.bin`, 20 * MB]]);
         const through = await poll(LINE_C(sid), (x) => pctOf(x) >= 42, { timeout: 40000 });   // the first piece (8 MiB of 20) through
         if (!through.formed) { ok(false, `① ${tag}: NOT FORMED — the first piece never went through (read: ${J(through.r)})`); return; }
@@ -206,8 +215,8 @@ try {
         await offline(false);   // the network back: the page's own «online» event
         const g = await poll(LINE_C(sid), (x) => w.goingOn.test(x.text), { timeout: 30000 });
         await shot(`1-going-on.${tag}.png`);
-        const box = await chatEnd(sid);
-        ok(p.formed && g.formed && String(box).includes(`pz-${tag}.bin`), `① ${tag}: «${p.r && p.r.text}» while the network was gone; «${g.r && g.r.text}» when it came back; the file landed (its path in the box)`);
+        const box = await chatEnd(sid), said1 = ((await rec()) || { seen: [] }).seen.find((x) => w.goingOn.test(x)) || null;
+        ok(p.formed && (g.formed || !!said1) && String(box).includes(`pz-${tag}.bin`), `① ${tag}: «${p.r && p.r.text}» while the network was gone; «${g.formed ? g.r.text : said1}» when it came back${g.formed ? '' : ' (read from what the line said: it stood less than a poll)'}; the file landed (its path in the box)`);
       });
       await scene(`③ ${tag}`, async () => {
         console.log(`③ the bound's refusal and its press (${tag})`);
@@ -220,12 +229,13 @@ try {
         if (!q.formed) { ok(false, `③ ${tag}: NOT FORMED — no question at the bound (${made} unfinished made)`); return; }
         await evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.querySelector('.dialog-footer .btn-create.danger')); d.querySelector('.dialog-footer .btn-create.danger').click(); return true; })()`);
         const box = await chatEnd(sid);
-        ok(made === 20 && q.r.yes === w.bound && String(box).includes(`bd-${tag}.bin`), `③ ${tag}: ${made} unfinished uploads standing — the start refused and the person asked («${q.r.yes}»: «${q.r.text.slice(0, 160)}»); the press removed the oldest and the file landed`);
+        const rows3 = await evalJs(ROWS_C(sid)).catch(() => null);
+        ok(made === 20 && q.r.yes === w.bound && String(box).includes(`bd-${tag}.bin`), `③ ${tag}: ${made} unfinished uploads standing — the start refused and the person asked («${q.r.yes}»: «${q.r.text.slice(0, 160)}»); the press removed the oldest — the box after it: «${String(box).slice(0, 200)}»${String(box).includes(`bd-${tag}.bin`) ? ' (the file landed)' : ` — NOT LANDED; the line's rows: ${J(rows3)}`}`);
         await evalJs(`(async () => { for (const id of ${J(ids || [])}) await fetch('/api/upload/resume?id=' + id, { method: 'DELETE' }); return true; })()`);   // the scene's own unfinished uploads go (the next language starts with none)
       });
       await scene(`④ ${tag}`, async () => {
         console.log(`④ the chat line's own Cancel (${tag})`);
-        await fresh(sid); await throttle(RATE);
+        await fresh(sid); await evalJs(RECORD); await evalJs(`(() => { window.__rec.starts = []; return true; })()`); await throttle(RATE);
         await chatUploadAt(sid, [[`cx-${tag}.bin`, 20 * MB]]);
         const going = await poll(LINE_C(sid), (x) => pctOf(x) >= 10, { timeout: 30000 });
         await shot(`4-cancel-before.${tag}.png`);
@@ -233,7 +243,10 @@ try {
         const end = await poll(ROWS_C(sid), (rows) => rows.some((r) => r.text.startsWith(w.cancelled)), { timeout: 15000 });
         await shot(`4-cancelled.${tag}.png`);
         await chatEnd(sid);
-        ok(going.formed && pressed && end.formed, `④ ${tag}: the line's ✕ pressed at ${pctOf(going.r)}% — «${end.r && (end.r.find((r) => r.text.startsWith(w.cancelled)) || {}).text}»`);
+        const st4 = ((await rec()) || { starts: [] }).starts.find((x) => x && x.id) || null;
+        const held4 = st4 ? await evalJs(`fetch('/api/upload/resume/status?id=${st4.id}').then(async (r) => ({ code: r.status, body: await r.json().catch(() => null) }))`).catch(() => null) : null;
+        ok(going.formed && pressed && end.formed && !!st4 && !!held4 && held4.code === 404 && held4.body && held4.body.code === 'upload_resume_unknown',
+          `④ ${tag}: the line's ✕ pressed at ${pctOf(going.r)}% — «${end.r && (end.r.find((r) => r.text.startsWith(w.cancelled)) || {}).text}»; the hub holds nothing of it after (its status: ${held4 ? `${held4.code} ${held4.body && held4.body.code}` : 'NOT READ'}) — the staging removed (r8361 (h))`);
       });
     }
     await scene(`② ${tag}`, async () => {
@@ -249,12 +262,14 @@ try {
       await shot(`2-paused-files.${tag}.png`);
       await offline(false); await throttle(-1);
       await load(lang);   // the person reloads the page: the File is gone with it; the hub keeps what it holds
-      await clearToasts(); await openFiles();
+      await clearToasts(); await openFiles(); await evalJs(RECORD);
       await throttle(RATE); await exUploadAt([[name, 20 * MB]]);
       const g = await poll(BATCH_TEXT, (x) => w.reload.test(x), { timeout: 30000 });
       await shot(`2-going-on-reload.${tag}.png`);
       await throttle(-1); await exEnd();
-      ok(p.formed && g.formed && sizeOn(name) === 20 * MB, `② ${tag}: «${p.r}» before the reload; the same file picked again after it: «${g.r}»; landed whole (${sizeOn(name)} bytes)`);
+      const r2 = (await rec()) || { put: -1, starts: [], seen: [] }, held2 = (r2.starts.find((x) => x && x.resumed) || {}).held, said2 = r2.seen.find((x) => w.reload.test(x)) || null;
+      ok(p.formed && (g.formed || !!said2) && sizeOn(name) === 20 * MB && Number.isSafeInteger(held2) && held2 > 0 && r2.put === 20 * MB - held2,
+        `② ${tag}: «${p.r}» before the reload; the same file picked again after it: «${g.formed ? g.r : said2}»; landed whole (${sizeOn(name)} bytes) — after the reload the hub held ${held2} and the page sent ${r2.put} bytes: only what was missing (r8361 (h))`);
     });
   }
   const mine = pageErrors.filter((e) => /upload|resume|postWithProgress|_paintUploadLine|uploadLine/i.test(e));

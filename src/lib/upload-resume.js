@@ -28,7 +28,7 @@ const coded = (d, status) => Object.assign(new Error((d && d.error) || `HTTP ${s
  *  o.ask.bound(params) → true: remove the oldest and go on (r8019 (1)); o.ask.stands(name) → true: replace it (r8019 (3)) */
 export async function sendResumable(file, o, deps) {
   const { destDir, host = '', sessionId = '', uploadDirSet = false, preservePaths = false, name, base = 0, onBytes = () => { }, onState = () => { }, signal = null, ask = {} } = o;
-  let overwrite = !!o.overwrite, id = null, tries = 0;
+  let overwrite = !!o.overwrite, id = null, tries = 0, placeTries = 0, finishing = false, recMark = o.mark || '';
   const size = file.size;
   const read = async (r) => { try { return await r.json(); } catch { return {}; } };
   const stop = () => { if (signal && signal.aborted) throw aborted(); };
@@ -37,6 +37,13 @@ export async function sendResumable(file, o, deps) {
     if (++tries > TRIES) throw Object.assign(new Error('paused: no connection — Retry goes on'), { code: 'upload_resume_paused', params: { held, size }, answered: false });
     onState({ kind: 'paused', held, size });
     await deps.wait(tries, signal);
+    stop();
+  };
+  // 主开发 r8361 MUST 2: «busy» at the finish is «still being placed» — the page WAITS and asks again (the line keeps «sent, being
+  // written…»: nothing is paused), at most TRIES times; then its answer, or «there» once the placing has ended
+  const placingWait = async () => {
+    if (++placeTries > TRIES) throw Object.assign(new Error('paused: no connection — Retry goes on'), { code: 'upload_resume_paused', params: { held: size, size }, answered: false });
+    await deps.wait(placeTries, signal);
     stop();
   };
   try {
@@ -56,7 +63,7 @@ export async function sendResumable(file, o, deps) {
       }
       throw coded(d, r.status);
     }
-    id = st.id; tries = 0;
+    id = st.id; tries = 0; if (st.mark) recMark = String(st.mark);   // r8361 (d): a resumed upload's own mark — what its earlier page placed is found under it
     let held = Number(st.held) || 0;
     if (held > 0) { onBytes(base + held, 'from', { reload: !!st.resumed }); onState({ kind: 'going-on', held, size, reload: !!st.resumed }); }
     // the PIECES — each sent from the length the hub holds
@@ -67,7 +74,8 @@ export async function sendResumable(file, o, deps) {
         const r = await deps.call('PUT', `/api/upload/resume/piece?id=${id}&offset=${at}`, { body: file.slice(at, at + n), onBytes: (l, t) => { if (t > 0) onBytes(base + at + n * Math.min(1, l / t)); }, signal });
         const d = await read(r);
         if (r.ok) { held = Number(d.held); tries = 0; continue; }
-        if (d.params && Number.isSafeInteger(d.params.held) && ['upload_resume_offset', 'upload_piece_cut', 'upload_resume_busy'].includes(d.code)) { held = d.params.held; continue; }   // on from the hub's own length
+        if (d.code === 'upload_resume_busy') { if (Number.isSafeInteger(d.params && d.params.held)) held = d.params.held; await deps.wait(1, signal); stop(); continue; }   // r8361 (i): another page is writing a piece — a moment, then on from the hub's own length
+        if (d.params && Number.isSafeInteger(d.params.held) && ['upload_resume_offset', 'upload_piece_cut'].includes(d.code)) { held = d.params.held; continue; }   // on from the hub's own length
         throw coded(d, r.status);
       } catch (e) {
         if (!noAnswer(e)) throw e;
@@ -82,6 +90,7 @@ export async function sendResumable(file, o, deps) {
     }
     // the FINISH — the whole placed once, by the upload's own road
     let lost = false;
+    finishing = true;
     for (;;) {
       stop();
       let r;
@@ -89,12 +98,20 @@ export async function sendResumable(file, o, deps) {
       catch (e) { if (noAnswer(e)) { lost = true; await pausedAt(size); continue; } throw e; }
       const d = await read(r);
       if (r.ok && d.success !== false) { id = null; return d; }
-      if (lost && d.code === 'upload_resume_unknown') { id = null; throw Object.assign(new Error('the hub may have placed it — its answer was lost'), { code: 'upload_resume_unknown', there: true, answered: false }); }
+      if (d.code === 'upload_resume_busy') { lost = true; await placingWait(); continue; }   // MUST 2: still being placed — never a failure
+      if (lost && d.code === 'upload_resume_unknown') { id = null; throw Object.assign(new Error('the hub may have placed it — its answer was lost'), { code: 'upload_resume_unknown', there: true, answered: false, mark: recMark }); }
       if (d.code === 'upload_target_stands' && !overwrite && ask.stands && await ask.stands(name)) { overwrite = true; continue; }   // asked then; the reply finishes it
       if (d.code === 'upload_target_stands') { const was = id; id = null; deps.call('DELETE', `/api/upload/resume?id=${was}`, {}).catch(() => null); }   // the person kept the name: the staged whole goes
       throw coded(d, r.status);
     }
   } catch (e) {
+    // r8361 (c): a Cancel while the whole is being PLACED is told the truth — the hub waits for that end: placed ⇒ the file stands
+    // (its answer, as an upload that landed); not placed ⇒ the staging goes, as for any Cancel
+    if (e && e.name === 'AbortError' && id && finishing) {
+      let d = null; try { const r = await deps.call('DELETE', `/api/upload/resume?id=${id}`, {}); d = await read(r); } catch { d = null; }
+      if (d && d.placed && d.answer && d.answer.success) return { ...d.answer, cancelLate: true };
+      throw e;
+    }
     if (e && e.name === 'AbortError' && id) deps.call('DELETE', `/api/upload/resume?id=${id}`, {}).catch(() => null);   // the person's Cancel: the staging goes at once
     throw e;
   }

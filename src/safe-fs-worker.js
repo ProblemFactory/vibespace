@@ -764,8 +764,8 @@ const OPS = {
     return { result: { path: fs.realpathSync(p) } };
   },
 
-  access({ path: p }) {
-    fs.accessSync(p);
+  access({ path: p, w = false }) {
+    fs.accessSync(p, w ? fs.constants.W_OK : fs.constants.F_OK);   // B-e0c3 (主开发 r8361 (f)): `w` — may this hub write there (an upload's start)
     return { result: { success: true } };
   },
 

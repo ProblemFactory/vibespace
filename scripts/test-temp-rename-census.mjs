@@ -57,7 +57,7 @@ const NOT_FS = new Map([
 // bare-name rename calls judged BY THEIR SCOPE (r1365: a whole file is never excused — a real bare file-system rename added in
 // another scope of that file is red), counted: [file, scope, n, why]
 const BARE_NOT_FS = [
-  ['src/routes/files.js', 'route:POST /api/upload', 2, 'rename(name) makes a free file NAME (a string) for an upload: no file-system call'],
+  ['src/routes/files.js', 'uploadPlace', 2, 'B-e0c3 (主开发 r8015): the upload\'s road named uploadPlace (the resume\'s finish places by it) — rename(name) makes a free file NAME (a string) for an upload: no file-system call'],
   ['src/lib/design-home.js', 'openDesignHome > menu > action', 1, 'the design home\'s menu calls its own rename(d): a dialog that asks the design engine (a client file): no file here'],
 ];
 const bareKey = (file, scope) => `${file} | ${scope}`;

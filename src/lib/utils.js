@@ -1205,7 +1205,8 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
       } catch (e) {
         if (e && e.name === 'AbortError') { cancelled = true; break; }
         if (e && e.there) {   // its finish's answer lost, the upload gone: most likely placed — where, if this upload's mark knows it
-          let was = null; if (mark && askLanded) { try { const m = await askLanded(mark, host); was = m && m.get(_uploadName(f)); } catch { was = null; } }
+          const markOfIt = (e && e.mark) || mark;   // 主开发 r8361 (d): a resumed upload's own mark (its earlier page's) — what that page placed is under it
+          let was = null; if (markOfIt && askLanded) { try { const m = await askLanded(markOfIt, host); was = m && m.get(_uploadName(f)); } catch { was = null; } }
           there.push({ name: _uploadName(f), ...(was ? { path: was.path, landed: true } : {}), error: e.message, code: e.code });
         } else refusedOf(f, e, afterUnknown);
       }

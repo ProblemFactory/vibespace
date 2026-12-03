@@ -43,6 +43,21 @@
 //      «there» at the hub's own path, sending nothing again — RED (no ask, no belt — the release): «ra (1).bin»
 //   ㉑ uploadFilesBatched hands a file of one piece or more to the road, ONE at a time in the batch's order, the others in chunks
 //      of at most one piece (r8019 (6)); a Cancel ends the batch said as cancelled; a lost finish is «there»
+//   主开发 r8361 (the FULL round's two musts and its nine), each with its RED:
+//   ㉔ MUST 1: a file another machine's road cannot carry is refused AT THE START, before an id — a dialed machine past its one request,
+//      one by ssh past REMOTE_WHOLE_MAX — RED (the start unjudged, the release): taken
+//   ㉕ MUST 2: a finish asked again while the first still places is answered «busy»: the page waits and asks again — «there», never a
+//      failure — RED (the release): «busy» thrown as a failure while the file lands
+//   ㉖ (a) two finishes within one moment: one passes (store and routes, a kept folder: nothing numbered twice) — RED (the mark after an
+//      await): both pass
+//   ㉗ (b) the bound counts only what still stands — RED: an upload the sweep removed still counted and named
+//   ㉘ (c) a Cancel while the whole is being placed is told the truth (store and page) — RED (deaf to the placing): «removed» / «Cancelled»
+//      while the file stands
+//   ㉙ (d) after a reload «there» is found under the earlier page's mark — RED (the resumed start without its mark)
+//   ㉚ (e) the upload's own road holds no Sync call (the finish's file is a link in the staging folder)
+//   ㉛ (f) this machine's destination judged at the start: a folder the hub may not write in refused — RED (the start unjudged): taken
+//   ㉜ (g) a RED each for ③ the cut-back, ④ one piece at a time, ⑧ the floor at a start and at a piece, ⑪ the body's two bounds
+//   ㉝ (i) «busy» for a piece: the page waits a moment before it sends again — RED (the release): sent again at once
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -259,7 +274,7 @@ try {
   const standing12 = fs.readFileSync(path.join(DEST, 'made.bin'), 'utf8');
   const f12b = await call(H.finish, { query: { id: id12 }, b: { overwrite: '1' } });
   const replaced = fs.readFileSync(path.join(DEST, 'made.bin'));
-  const FORGETS = urCopy([['if (placed) await forget(id);', 'await forget(id);']], 'an end that forgets on a refusal');
+  const FORGETS = urCopy([['      if (isPlaced) { placed.set(id,', '      if (true) { placed.set(id,']], 'an end that forgets on a refusal');
   const R12 = store(FORGETS), s12r = await R12.s.start(WHO, { destDir: '/d', name: 'r.bin', size: 10, mtime: 1 });
   await R12.s.piece(WHO, s12r.id, 0, 10, body(bytesOf(10)));
   const e12r = await R12.s.finishBegin(WHO, s12r.id); await e12r.end(false);
@@ -322,7 +337,7 @@ try {
   const fileOfBytes = (name, bytes, mtime = 7) => ({ name, size: bytes.length, lastModified: mtime, slice: (a, z) => ({ bytes: bytes.subarray(a, z) }) });
   const instant = (log) => async (n) => { log.push(n); };
   const states = (log) => (s) => log.push(`${s.kind}${s.reload ? '+reload' : ''}@${s.held}`);
-  const sendOf = (M, file, net, o = {}) => { const st = [], waits = [], bytes = []; return M.sendResumable(file, { destDir: DEST, name: file.name, onState: states(st), onBytes: (s, how) => bytes.push([s, how || '']), ...o }, { call: net.call, wait: instant(waits) }).then((d) => ({ d, st, waits, bytes, net }), (e) => ({ e: { code: e.code, name: e.name, params: e.params, there: e.there }, st, waits, bytes, net })); };
+  const sendOf = (M, file, net, o = {}) => { const st = [], waits = [], bytes = []; return M.sendResumable(file, { destDir: DEST, name: file.name, onState: states(st), onBytes: (s, how) => bytes.push([s, how || '']), ...o }, { call: net.call, wait: instant(waits) }).then((d) => ({ d, st, waits, bytes, net }), (e) => ({ e: { code: e.code, name: e.name, params: e.params, there: e.there, mark: e.mark }, st, waits, bytes, net })); };
 
   console.log('⑮ a break, waited out, goes on from what the hub holds');
   const big15 = bytesOf(2 * PG.PIECE + 4096, 15);
@@ -446,6 +461,167 @@ try {
   ok(J(p23.posts) === J([['ra.bin', 'rb.bin']]) && J(p23.r.there.map((f) => f.name)) === J(['ra.bin', 'rb.bin']) && p23.r.there.every((f) => f.landed && f.path.includes(`${path.sep}files${path.sep}`)) && J(p23.files) === J(['ra.bin', 'rb.bin'])
     && p23r.files.includes('ra (1).bin'),
     `㉓ the answer to a kept upload lost: the page asked what landed under its mark first — «there» at the hub's paths, nothing sent again (${p23.posts.length} request), the folder ${J(p23.files)} — RED (no ask, no belt: the release): ${J(p23r.files)}`);
+
+  // ── 主开发 r8361: the round's two musts and its nine (a)–(i), each law with its RED ───────────────────────────────────────────────
+  const handleIn = (RTx, p, m) => RTx.stack.find((l) => l.route && l.route.path === p && l.route.methods[m]).route.stack.slice(-1)[0].handle;
+  const FILES_TEXT = src('src/routes/files.js');
+  const RT_NJ = require(MC.write('src/routes/files.js', anchored(FILES_TEXT, ", resumeJudge(req))); } catch (e) { resumeRefused(res, e); }", ")); } catch (e) { resumeRefused(res, e); }", 'the start unjudged — the release'), 'nojudge'));
+  const NJ = { start: handleIn(RT_NJ, '/api/upload/resume/start', 'post'), cancel: handleIn(RT_NJ, '/api/upload/resume', 'delete') };
+  const stagingCount = () => fs.readdirSync(resumeDir()).filter((n) => /\.(json|part)$/.test(n)).length;
+
+  console.log('㉔ MUST 1: a file another machine\'s road cannot carry is refused AT THE START, before an id');
+  const roadOf = (transport) => ({ ...machine, hosts: { get: () => ({ transport }) } });
+  const c24 = stagingCount();
+  const dial24 = await call(H.start, { query: { host: 'm3' }, b: { destDir: '/home/userL/in', name: 'video.mp4', size: 120 * 1024 * 1024, mtime: 24 }, remote: roadOf('dial') });
+  const ssh24 = await call(H.start, { query: { host: 'm4' }, b: { destDir: '/home/userL/in', name: 'disk.img', size: UR.REMOTE_WHOLE_MAX + 1, mtime: 24 }, remote: roadOf('ssh') });
+  const after24 = stagingCount();
+  const fit24 = await call(H.start, { query: { host: 'm3' }, b: { destDir: '/home/userL/in', name: 'clip.mp4', size: 20 * 1024 * 1024, mtime: 24 }, remote: roadOf('dial') });
+  const dial24r = await call(NJ.start, { query: { host: 'm3' }, b: { destDir: '/home/userL/in', name: 'video-r.mp4', size: 120 * 1024 * 1024, mtime: 24 }, remote: roadOf('dial') });
+  if (fit24.body && fit24.body.id) await call(H.cancel, { query: { id: fit24.body.id } });
+  if (dial24r.body && dial24r.body.id) await call(NJ.cancel, { query: { id: dial24r.body.id } });
+  ok(dial24.code === 400 && dial24.body.code === 'control-line-too-large' && /MiB$/.test(String(dial24.body.params && dial24.body.params.cap)) && ssh24.code === 400 && ssh24.body.code === 'upload_remote_whole' && after24 === c24
+    && fit24.code === 200 && !!fit24.body.id && dial24r.code === 200 && !!dial24r.body.id,
+    `㉔ a dialed machine (no ssh road): 120 MiB refused at the start (${dial24.code} ${dial24.body && dial24.body.code}, its cap ${dial24.body && dial24.body.params && dial24.body.params.cap}); a machine by ssh: past ${UR.REMOTE_WHOLE_MAX} bytes refused (${ssh24.body && ssh24.body.code}) — no id, no staging name (${after24 - c24} made); 20 MiB to the dialed machine taken — RED (the start unjudged: the release): 120 MiB taken (${dial24r.code}), every piece would go up before the refusal`);
+
+  console.log('㉕ MUST 2: a finish asked again while the first still places is answered busy — the page waits and asks again');
+  const big25 = bytesOf(PG.PIECE + 100, 25), MARK25 = 'abcdef0123456789abcdef0123456789';
+  const net25 = () => { let fins = 0; return network({ onCall: async (method, url) => {
+    if (method !== 'POST' || !new URL(url, 'http://hub').pathname.endsWith('/finish')) return null;
+    fins++;
+    if (fins === 1) { const { h, query } = routeOfUrl(method, url); await call(h, { query, b: {} }); throw Object.assign(new TypeError('no answer'), { code: 'upload_no_answer' }); }   // it placed; its answer lost (the phone sent away)
+    if (fins === 2) return { ok: false, status: 409, json: async () => ({ error: 'this upload is being placed — ask again in a moment', code: 'upload_resume_busy', params: { placing: true } }) };   // asked again while it still placed
+    return null;   // the placing ended: the real route
+  } }); };
+  const r25 = await sendOf(PG, fileOfBytes('m25.bin', big25), net25(), { mark: MARK25 });
+  const RELEASE25 = await bundle(anchored(src('src/lib/upload-resume.js'), "      if (d.code === 'upload_resume_busy') { lost = true; await placingWait(); continue; }   // MUST 2: still being placed — never a failure\n", '', 'the release: busy thrown'));
+  const r25r = await sendOf(RELEASE25, fileOfBytes('m25r.bin', big25), net25(), { mark: MARK25 });
+  ok(r25.e && r25.e.there === true && r25.e.code === 'upload_resume_unknown' && r25.e.mark === MARK25 && J(r25.waits) === J([1, 1]) && fs.existsSync(path.join(DEST, 'm25.bin'))
+    && r25r.e && r25r.e.code === 'upload_resume_busy' && !r25r.e.there,
+    `㉕ the first finish placed the file and its answer was lost; asked again it met «busy» (still placing): the page waited (${J(r25.waits)}) and asked again — «there» (${r25.e && r25.e.code}, under its mark), never a failure — RED (the release): «${r25r.e && r25r.e.code}» said as a failure while the file landed`);
+
+  console.log('㉖ (a) two finishes within one moment: one passes');
+  const S26 = store(), a26 = await S26.s.start(WHO, { destDir: '/d', name: 'two.bin', size: 10, mtime: 26 }); await S26.s.piece(WHO, a26.id, 0, 10, body(bytesOf(10)));
+  const both26 = await Promise.all([tryIt(S26.s.finishBegin(WHO, a26.id)), tryIt(S26.s.finishBegin(WHO, a26.id))]);
+  for (const x of both26) if (x.ok) await x.ok.end(false);
+  const LATE_MARK = urCopy([["    busy.add(id);\n    let link = null;\n    try {\n      const d = await folder(), held = await heldOf(d, id);\n", "    let link = null;\n    try {\n      const d = await folder(), held = await heldOf(d, id);\n      busy.add(id);\n"]], 'the mark set after an await — the round\'s read');
+  const S26r = store(LATE_MARK), a26r = await S26r.s.start(WHO, { destDir: '/d', name: 'two.bin', size: 10, mtime: 26 }); await S26r.s.piece(WHO, a26r.id, 0, 10, body(bytesOf(10)));
+  const both26r = await Promise.all([tryIt(S26r.s.finishBegin(WHO, a26r.id)), tryIt(S26r.s.finishBegin(WHO, a26r.id))]);
+  for (const x of both26r) if (x.ok) await x.ok.end(false);
+  // …through the routes on a conversation's kept folder: one file, nothing numbered twice
+  const K26 = keptScene('k26'), kreq = (o) => ({ ...reqOf(o), app: { locals: K26.locals } });
+  const kcall = async (fn, o) => { const res = answer(); try { await fn(kreq(o), res); } catch (e) { res.threw = e.message; } return res; };
+  const b26 = bytesOf(3000, 26), st26 = await kcall(H.start, { b: { destDir: K26.cwd, sessionId: K26.conv, name: 'kept.bin', size: 3000, mtime: 26 } });
+  if (st26.body && st26.body.id) { let held = 0; while (held < b26.length) { const n = Math.min(UR.PIECE_MAX, b26.length - held); const r = await kcall(H.piece, { query: { id: st26.body.id, offset: String(held) }, headers: { 'content-length': String(n) }, stream: body(b26.subarray(held, held + n)) }); if (r.code !== 200) break; held = r.body.held; } }
+  const fins26 = await Promise.all([kcall(H.finish, { query: { id: st26.body && st26.body.id } }), kcall(H.finish, { query: { id: st26.body && st26.body.id } })]);
+  ok(both26.filter((x) => x.ok).length === 1 && both26.some((x) => x.err && x.err.code === 'upload_resume_busy') && both26r.filter((x) => x.ok).length === 2
+    && J(fins26.map((r) => r.code).sort()) === J([200, 409]) && J(K26.keptFiles()) === J(['kept.bin']),
+    `㉖ two finishes in one moment: one passes, the other «busy» (${J(both26.map((x) => (x.ok ? 'placed' : x.err.code)))}); through the routes on a kept folder: ${J(fins26.map((r) => r.code))}, the folder ${J(K26.keptFiles())} — nothing numbered twice — RED (the mark set after an await): ${both26r.filter((x) => x.ok).length} finishes passed`);
+
+  console.log('㉗ (b) the bound counts only what still stands');
+  const S27 = store(UR, { bound: { count: 2, bytes: 1e12 } }), u1 = await S27.s.start(WHO, { destDir: '/d', name: 'u1.bin', size: 10, mtime: 1 }); await S27.s.start(WHO, { destDir: '/d', name: 'u2.bin', size: 10, mtime: 2 });
+  fs.rmSync(path.join(S27.d, `${u1.id}.part`)); fs.rmSync(path.join(S27.d, `${u1.id}.json`));   // the sweep took the first (hub-tmp's own, by age)
+  const third27 = await tryIt(S27.s.start(WHO, { destDir: '/d', name: 'u3.bin', size: 10, mtime: 3 }));
+  const NO_PRUNE = urCopy([["    for (const e of [...m.values()]) if (e.rec.who === want.who && await heldOf(d, e.id) == null) m.delete(e.id);\n", '']], 'the swept kept in the count');
+  const S27r = store(NO_PRUNE, { bound: { count: 2, bytes: 1e12 } }), u1r = await S27r.s.start(WHO, { destDir: '/d', name: 'u1.bin', size: 10, mtime: 1 }); await S27r.s.start(WHO, { destDir: '/d', name: 'u2.bin', size: 10, mtime: 2 });
+  fs.rmSync(path.join(S27r.d, `${u1r.id}.part`)); fs.rmSync(path.join(S27r.d, `${u1r.id}.json`));
+  const third27r = await tryIt(S27r.s.start(WHO, { destDir: '/d', name: 'u3.bin', size: 10, mtime: 3 }));
+  ok(third27.ok && third27.ok.id && third27r.err && third27r.err.code === 'upload_resume_bound' && third27r.err.params.oldest && third27r.err.params.oldest.id === u1r.id,
+    `㉗ a bound of two, the first upload swept: a third start is taken — RED (the swept kept in the count): refused, naming the upload that no longer exists (${third27r.err && third27r.err.params.oldest && third27r.err.params.oldest.name})`);
+
+  console.log('㉘ (c) a Cancel while the whole is being placed is told the truth');
+  const S28 = store(), a28 = await S28.s.start(WHO, { destDir: '/d', name: 'c.bin', size: 10, mtime: 28 }); await S28.s.piece(WHO, a28.id, 0, 10, body(bytesOf(10)));
+  const f28 = await S28.s.finishBegin(WHO, a28.id), cancel28 = S28.s.cancel(WHO, a28.id);
+  await new Promise((r) => setImmediate(r));
+  await f28.end(true, { success: true, files: [{ name: 'c.bin', path: '/d/c.bin', size: 10 }] });
+  const c28 = await cancel28, again28 = await tryIt(S28.s.cancel(WHO, a28.id));
+  const b28 = await S28.s.start(WHO, { destDir: '/d', name: 'n.bin', size: 10, mtime: 29 }); await S28.s.piece(WHO, b28.id, 0, 10, body(bytesOf(10)));
+  const g28 = await S28.s.finishBegin(WHO, b28.id), cancelB = S28.s.cancel(WHO, b28.id);
+  await new Promise((r) => setImmediate(r)); await g28.end(false);
+  const cb28 = await cancelB, leftB = fs.readdirSync(S28.d).filter((n) => n.startsWith(b28.id)).length;
+  const DEAF = urCopy([["    const p = placing.get(id);\n    if (p) { const out = await p; if (out.placed) return { removed: false, placed: true, answer: out.answer }; }\n", '']], 'a Cancel deaf to the placing — the release');
+  const S28r = store(DEAF), a28r = await S28r.s.start(WHO, { destDir: '/d', name: 'c.bin', size: 10, mtime: 28 }); await S28r.s.piece(WHO, a28r.id, 0, 10, body(bytesOf(10)));
+  const f28r = await S28r.s.finishBegin(WHO, a28r.id), cancel28r = S28r.s.cancel(WHO, a28r.id);
+  await new Promise((r) => setImmediate(r)); await f28r.end(true, { success: true, files: [] });
+  const c28r = await cancel28r;
+  // …through the page: its Cancel pressed while the finish placed — the file stands, the page says so
+  const ctl28 = new AbortController();
+  const net28 = network({ onCall: async (method, url) => { if (method === 'POST' && new URL(url, 'http://hub').pathname.endsWith('/finish')) { const { h, query } = routeOfUrl(method, url); await call(h, { query, b: {} }); ctl28.abort(); throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); } return null; } });
+  const r28 = await sendOf(PG, fileOfBytes('late28.bin', bytesOf(PG.PIECE + 50, 28)), net28, { signal: ctl28.signal });
+  const ctl28r = new AbortController();
+  const net28r = network({ onCall: async (method, url) => { if (method === 'POST' && new URL(url, 'http://hub').pathname.endsWith('/finish')) { const { h, query } = routeOfUrl(method, url); await call(h, { query, b: {} }); ctl28r.abort(); throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); } return null; } });
+  const PAGE_DEAF = await bundle(anchored(src('src/lib/upload-resume.js'), "    if (e && e.name === 'AbortError' && id && finishing) {", "    if (false) {", 'the release: a late Cancel said as a Cancel'));
+  const r28r = await sendOf(PAGE_DEAF, fileOfBytes('late28r.bin', bytesOf(PG.PIECE + 50, 28)), net28r, { signal: ctl28r.signal });
+  ok(c28.placed === true && c28.removed === false && c28.answer && c28.answer.success === true && again28.ok && again28.ok.placed === true && cb28.removed === true && leftB === 0 && c28r.removed === true
+    && r28.d && r28.d.success === true && r28.d.cancelLate === true && fs.existsSync(path.join(DEST, 'late28.bin')) && r28r.e && r28r.e.name === 'AbortError' && fs.existsSync(path.join(DEST, 'late28r.bin')),
+    `㉘ a Cancel while it placed waited for that end: placed — «${c28.placed ? 'it landed' : '?'}» (and a moment after, still told so); not placed — the staging went (${leftB} names left); the page: its answer, as an upload that landed (cancelLate) — RED (deaf, the release): the store said «removed» (${c28r.removed}) and the page «${r28r.e && r28r.e.name}» while the file stands`);
+
+  console.log('㉙ (d) after a reload, «there» is found under the earlier page\'s mark');
+  const MARK29A = '11112222333344445555666677778888', MARK29B = '99990000aaaabbbbccccddddeeeeffff';
+  const S29 = store(), a29 = await S29.s.start(WHO, { destDir: '/d', name: 'r.bin', size: 10, mtime: 29, mark: MARK29A }); await S29.s.piece(WHO, a29.id, 0, 5, body(bytesOf(5)));
+  const again29 = await S29.s.start(WHO, { destDir: '/d', name: 'r.bin', size: 10, mtime: 29, mark: MARK29B });
+  const NO_MARK = urCopy([[", resumed: true, notRead: notRead.size, mark: e.rec.mark || '' };", ", resumed: true, notRead: notRead.size };"]], 'the resumed start without its mark');   // stale-pins: kept — the RED restores the start before r8361 (d)
+  const S29r = store(NO_MARK), a29r = await S29r.s.start(WHO, { destDir: '/d', name: 'r.bin', size: 10, mtime: 29, mark: MARK29A }); await S29r.s.piece(WHO, a29r.id, 0, 5, body(bytesOf(5)));
+  const again29r = await S29r.s.start(WHO, { destDir: '/d', name: 'r.bin', size: 10, mtime: 29, mark: MARK29B });
+  const big29 = bytesOf(PG.PIECE + 300, 29), file29 = fileOfBytes('re29.bin', big29, 29);
+  await sendOf(PG, file29, network({ down: 3 }), { mark: MARK29A });   // the first page: a piece, then nothing (a reload)
+  let fins29 = 0;
+  const r29 = await sendOf(PG, file29, network({ onCall: async (method, url) => { if (method !== 'POST' || !new URL(url, 'http://hub').pathname.endsWith('/finish')) return null; if (++fins29 === 1) { const { h, query } = routeOfUrl(method, url); await call(h, { query, b: {} }); throw Object.assign(new TypeError('no answer'), { code: 'upload_no_answer' }); } return null; } }), { mark: MARK29B });
+  const U29 = src('src/lib/utils.js');
+  ok(again29.resumed === true && again29.mark === MARK29A && again29r.resumed === true && !again29r.mark && r29.e && r29.e.there === true && r29.e.mark === MARK29A && U29.includes("const markOfIt = (e && e.mark) || mark;") && U29.includes('await askLanded(markOfIt, host)'),
+    `㉙ the same file after a reload: the start hands back the earlier page's mark (${again29.mark === MARK29A ? 'its own' : again29.mark}); a lost finish then says «there» under it, and the batched sender asks what landed under THAT mark — RED (the resumed start without it): ${again29r.mark || 'no mark'}`);
+
+  console.log('㉚ (e) no synchronous unlink against the staging folder');
+  const placeText = (FILES_TEXT.match(/\nconst uploadPlace = async \(req, res\) => \{[\s\S]*?\n\};\n/) || [''])[0];
+  const placeSyncs = (placeText.replace(/\/\/[^\n]*/g, '').match(/\b\w+Sync\s*\(/g) || []);
+  ok(placeText.length > 1000 && placeSyncs.length === 0, `㉚ the upload's own road (uploadPlace, the finish's placing) holds no Sync call (${placeSyncs.length}: ${J(placeSyncs)}) — the finish's file is a link in the staging folder, removed off the loop`);
+
+  console.log('㉛ (f) this machine\'s destination judged at the start');
+  const RO31 = path.join(ROOT, 'ro31'); fs.mkdirSync(RO31, { recursive: true }); fs.chmodSync(RO31, 0o500);
+  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+  const c31 = stagingCount();
+  const ro31 = await call(H.start, { b: { destDir: path.join(RO31, 'sub'), name: 'x.bin', size: 9 * 1024 * 1024, mtime: 31 } });
+  const after31 = stagingCount();
+  const deep31 = await call(H.start, { b: { destDir: path.join(ROOT, 'new31', 'deep'), name: 'y.bin', size: 9 * 1024 * 1024, mtime: 31 } });
+  const ro31r = await call(NJ.start, { b: { destDir: path.join(RO31, 'sub'), name: 'x2.bin', size: 9 * 1024 * 1024, mtime: 31 } });
+  fs.chmodSync(RO31, 0o700);
+  if (deep31.body && deep31.body.id) await call(H.cancel, { query: { id: deep31.body.id } });
+  if (ro31r.body && ro31r.body.id) await call(NJ.cancel, { query: { id: ro31r.body.id } });
+  ok(!asRoot && ro31.code === 400 && ro31.body.code === 'upload_dest_unwritable' && ro31.body.params.dir === RO31 && after31 === c31 && deep31.code === 200 && ro31r.code === 200,
+    `㉛ a folder this hub may not write in: refused at the start (${ro31.code} ${ro31.body && ro31.body.code}, at «${ro31.body && ro31.body.params && path.basename(String(ro31.body.params.dir))}», no staging name); a folder not made yet under one it may write: taken (${deep31.code}) — RED (the start unjudged): taken (${ro31r.code}), every piece would go up first${asRoot ? ' — NOT FORMED: run as root, a mode refuses nothing' : ''}`);
+
+  console.log('㉜ (g) a RED for each law a green alone held: one piece at a time, the cut-back, the floor at a start and at a piece, the body\'s two bounds');
+  const ONE_AT = urCopy([["    if (busy.has(id)) throw refusal(409, 'upload_resume_busy', 'a piece of this upload is being written — go on from what is held', { held: await heldOf(d, id) });\n", '']], 'two pieces at once');
+  const D32 = store(ONE_AT), b32 = bytesOf(2048, 32), s32 = await D32.s.start(WHO, { destDir: '/d', name: 'd.bin', size: 2048, mtime: 32 });
+  let rel32 = null; const gate32 = new Promise((r) => { rel32 = r; });
+  const first32 = D32.s.piece(WHO, s32.id, 0, 1024, body(b32.subarray(0, 1024), { gate: gate32 }));
+  await new Promise((r) => setImmediate(r));
+  const second32 = await tryIt(D32.s.piece(WHO, s32.id, 0, 1024, body(b32.subarray(0, 1024))));
+  rel32(); await tryIt(first32);
+  const NO_CUTBACK = urCopy([["if (over) { await F.truncate(partOf(d, id), held).catch(() => { }); throw", "if (over) { throw"]], 'the longer body kept');
+  const C32 = store(NO_CUTBACK), c32 = await C32.s.start(WHO, { destDir: '/d', name: 'c.bin', size: 2000, mtime: 32 }); await C32.s.piece(WHO, c32.id, 0, 500, body(bytesOf(500)));
+  await tryIt(C32.s.piece(WHO, c32.id, 500, 300, body(bytesOf(800))));
+  const NO_START_FLOOR = urCopy([["    if (free - want.size < floorBytes) throw refusal(507, 'upload_disk_floor', 'not enough room is left on the hub\\'s disk for this file', { free, floor: floorBytes, need: want.size });\n", '']], 'no floor at a start');
+  const F32 = store(NO_START_FLOOR, { floor: 1000, free: 1500 }), startUnder = await tryIt(F32.s.start(WHO, { destDir: '/d', name: 'f.bin', size: 600, mtime: 1 }));
+  const NO_PIECE_FLOOR = urCopy([["      if (free - length < floorBytes) throw refusal(507, 'upload_disk_floor', 'not enough room is left on the hub\\'s disk for this file', { free, floor: floorBytes, need: length, held });\n", '']], 'no floor at a piece');
+  const G32 = store(NO_PIECE_FLOOR, { floor: 1000, free: 1500 }), g32 = await G32.s.start(WHO, { destDir: '/d', name: 'g.bin', size: 400, mtime: 1 }); G32.setFree(1100);
+  const pieceUnder = await tryIt(G32.s.piece(WHO, g32.id, 0, 200, body(bytesOf(200))));
+  const NO_MAX = urCopy([["    if (!Number.isSafeInteger(length) || length < 1 || length > pieceMax) throw refusal(413,", "    if (!Number.isSafeInteger(length) || length < 1) throw refusal(413,"]], 'no piece bound');
+  const M32 = store(NO_MAX), m32 = await M32.s.start(WHO, { destDir: '/d', name: 'm.bin', size: 2000, mtime: 1 }), overMax = await tryIt(M32.s.piece(WHO, m32.id, 0, 1025, body(bytesOf(1025))));
+  const RT_NOLEN = require(MC.write('src/routes/files.js', anchored(FILES_TEXT, "  if (said == null || !/^\\d+$/.test(String(said))) return res.status(411)", "  if (false) return res.status(411)", 'no length asked'), 'nolen'));
+  const NL = { start: handleIn(RT_NOLEN, '/api/upload/resume/start', 'post'), piece: handleIn(RT_NOLEN, '/api/upload/resume/piece', 'put'), cancel: handleIn(RT_NOLEN, '/api/upload/resume', 'delete') };
+  const st32 = await call(NL.start, { b: { destDir: DEST, name: 'nl.bin', size: 9 * 1024 * 1024, mtime: 32 } });
+  const noLen32 = await call(NL.piece, { query: { id: st32.body && st32.body.id, offset: '0' }, headers: {}, stream: body(bytesOf(10)) });
+  if (st32.body && st32.body.id) await call(NL.cancel, { query: { id: st32.body.id } });
+  ok(second32.ok && partBytes(C32.d, c32.id).length > 500 && startUnder.ok && pieceUnder.ok && overMax.ok && noLen32.code !== 411,
+    `㉜ each in a copy, each goes wrong: two pieces at once both taken (④), the longer body kept (${partBytes(C32.d, c32.id).length} bytes, ③), a start under the floor taken and a piece under it written (⑧), a piece past its bound taken (⑪'s 413), a piece that says no length not refused as such (${noLen32.code}, ⑪'s 411)`);
+
+  console.log('㉝ (i) «busy» for a piece: the page waits a moment before it sends again');
+  const busyOnce = () => { let puts = 0; return network({ onCall: async (method) => { if (method === 'PUT' && ++puts === 1) return { ok: false, status: 409, json: async () => ({ error: 'a piece of this upload is being written — go on from what is held', code: 'upload_resume_busy', params: { held: 0 } }) }; return null; } }); };
+  const r33 = await sendOf(PG, fileOfBytes('b33.bin', bytesOf(PG.PIECE + 10, 33)), busyOnce());
+  const NO_WAIT = await bundle(anchored(src('src/lib/upload-resume.js'), "held = d.params.held; await deps.wait(1, signal); stop(); continue; }   // r8361 (i)", "held = d.params.held; continue; }   // r8361 (i)", 'the release: sent again at once'));
+  const r33r = await sendOf(NO_WAIT, fileOfBytes('b33r.bin', bytesOf(PG.PIECE + 10, 33)), busyOnce());
+  ok(r33.d && r33.d.success === true && J(r33.waits) === J([1]) && r33r.d && J(r33r.waits) === J([]),
+    `㉝ a piece answered «busy» (another page writes it): waited ${J(r33.waits)} before sending again, the whole placed — RED (the release): sent again at once (${J(r33r.waits)})`);
 
   console.log('⑭ nothing synchronous');
   const URS = src(UR_REL).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');

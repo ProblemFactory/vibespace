@@ -25,6 +25,14 @@
  *     the folder at the first ask (a shared promise); a record that cannot be read is «not read»: never matched (that file starts
  *     anew), counted in every sign-in's bound with the bytes its .part holds (never guessed lower), removable by its id, left to the
  *     sweep, and said once in the journal and in start's answer
+ *   · THE DESTINATION IS JUDGED AT THE START as far as it can be (主开发 r8361 (f), MUST 1): the route hands a `judge` that refuses
+ *     before an id is minted — another machine's road that cannot carry the file (the device link's one request; the whole the hub
+ *     holds in memory for another machine's write, REMOTE_WHOLE_MAX), a pull folder not mounted, a folder this hub cannot write;
+ *     the finish judges again by the upload's own road
+ *   · the bound counts only what still stands (r8361 (b)): an upload the sweep removed leaves the count at the next start
+ *   · ONE finish at a time (r8361 (a)): its mark is set before any await; a finish asked again while the first still places is
+ *     answered busy (the page waits and asks again, MUST 2); a Cancel while it places waits for its end and says the truth —
+ *     placed (the file stands) or not (the staging goes) (r8361 (c))
  */
 const path = require('path');
 const crypto = require('crypto');
@@ -33,6 +41,9 @@ const { pipeline } = require('stream/promises');
 const { Transform } = require('stream');
 
 const PIECE_MAX = 8 * 1024 * 1024;
+// 主开发 r8361 MUST 1: another machine reached by ssh takes the finish's whole in ONE write the hub holds in memory (src/remote-fs.js
+// _sshWrite, its 30 s bound) — a file past this is refused AT THE START by name, never after every piece went up
+const REMOTE_WHOLE_MAX = 512 * 1024 * 1024;
 const BOUND = Object.freeze({ count: 20, bytes: 50 * 1024 ** 3 });
 const ID_RE = /^[0-9a-f]{32}$/;
 const FILE_RE = /^([0-9a-f]{32})\.(json|part)$/;
@@ -64,6 +75,9 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
   let index = null, loading = null;
   const notRead = new Map();   // id → { bytes, at } — a record that could not be read
   const busy = new Set();
+  const placing = new Map();   // id → the promise of its finish's end ({placed, answer})
+  const placed = new Map();   // id → {who, answer, at}: placed a moment ago — a Cancel that arrives just after is told the truth (r8361 (c))
+  const PLACED_MAX = 200, PLACED_MS = 10 * 60 * 1000;
   const folder = async () => { const r = await dirOf(); if (!r || !r.dir) throw refusal(500, 'hub_tmp_refused', `resume: ${(r && r.why) || 'no folder of its own'}`); return r.dir; };
   const partOf = (d, id) => path.join(d, `${id}.part`), recOf = (d, id) => path.join(d, `${id}.json`);
   const heldOf = async (d, id) => { try { return (await F.stat(partOf(d, id))).size; } catch { return null; } };
@@ -103,14 +117,18 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
   }
 
   /** a start: the same upload held ⇒ its id and what is held; else the bound, the floor, a new id → {id, held, size, resumed, notRead} */
-  async function start(who, b) {
+  async function start(who, b, judge = null) {
     const want = startShape(who, b || {});
+    if (judge) await judge(want);   // r8361 (f) / MUST 1: the destination judged before anything is held — its refusal by name
     const m = await load(), d = await folder(), k = keyOf(want);
     for (const e of m.values()) {
       if (keyOf(e.rec) !== k) continue;
       const held = await heldOf(d, e.id);
-      if (held != null && held <= e.rec.size) return { id: e.id, held, size: e.rec.size, resumed: true, notRead: notRead.size };
+      if (held != null && held <= e.rec.size) return { id: e.id, held, size: e.rec.size, resumed: true, notRead: notRead.size, mark: e.rec.mark || '' };   // r8361 (d): the earlier page's mark — what it placed is found under it
     }
+    // r8361 (b): an upload the sweep removed (its .part gone) leaves the index here, so the bound counts only what still stands
+    for (const e of [...m.values()]) if (e.rec.who === want.who && await heldOf(d, e.id) == null) m.delete(e.id);
+    for (const [nid] of [...notRead]) { const gone = (await heldOf(d, nid)) == null && !(await F.stat(recOf(d, nid)).then(() => true, () => false)); if (gone) notRead.delete(nid); }
     const mine = [...m.values()].filter((e) => e.rec.who === want.who);
     const count = mine.length + notRead.size, bytes = mine.reduce((s, e) => s + e.rec.size, 0) + [...notRead.values()].reduce((s, x) => s + x.bytes, 0);
     if (count + 1 > bound.count || bytes + want.size > bound.bytes) {
@@ -163,17 +181,25 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
   /** the whole is here: a hard link of it for the route to place by today's road; `end(placed)` removes the link, and the upload
    *  too once placed — any refusal keeps the staged whole (the person's word may finish it, r8019 (3)) → {rec, link, size, end} */
   async function finishBegin(who, id) {
-    const e = await entryOf(who, id), d = await folder();
-    if (busy.has(id)) throw refusal(409, 'upload_resume_busy', 'a piece of this upload is being written — go on from what is held', { held: await heldOf(d, id) });
-    const held = await heldOf(d, id);
-    if (held !== e.rec.size) throw refusal(409, 'upload_resume_short', 'not every byte of this file is here yet — go on from what is held', { held, size: e.rec.size });
+    const e = await entryOf(who, id);
+    // r8361 (a): the mark is set in the same turn as its check — before any await — so two finishes never both pass
+    if (busy.has(id)) throw refusal(409, 'upload_resume_busy', placing.has(id) ? 'this upload is being placed — ask again in a moment' : 'a piece of this upload is being written — go on from what is held', { placing: placing.has(id) });
     busy.add(id);
+    let link = null;
     try {
-      const link = path.join(d, `${id}.place-${crypto.randomBytes(4).toString('hex')}`);
+      const d = await folder(), held = await heldOf(d, id);
+      if (held !== e.rec.size) throw refusal(409, 'upload_resume_short', 'not every byte of this file is here yet — go on from what is held', { held, size: e.rec.size });
+      link = path.join(d, `${id}.place-${crypto.randomBytes(4).toString('hex')}`);
       await F.link(partOf(d, id), link);
-      let ended = false;
-      return { rec: e.rec, link, size: held, end: async (placed) => { if (ended) return; ended = true; busy.delete(id); await F.unlink(link).catch(() => { }); if (placed) await forget(id); } };
     } catch (err) { busy.delete(id); throw err; }
+    let ended = false, settle = null;
+    placing.set(id, new Promise((r) => { settle = r; }));   // r8361 (c): a Cancel while it places waits for this
+    return { rec: e.rec, link, size: e.rec.size, end: async (isPlaced, answer = null) => {
+      if (ended) return; ended = true;
+      await F.unlink(link).catch(() => { });
+      if (isPlaced) { placed.set(id, { who: e.rec.who, answer, at: now() }); while (placed.size > PLACED_MAX) placed.delete(placed.keys().next().value); await forget(id); }
+      busy.delete(id); placing.delete(id); settle({ placed: !!isPlaced, answer });
+    } };
   }
 
   /** the person's Cancel (and the bound's «remove it and go on»): both files go at once — a not-read upload too, by its id */
@@ -181,7 +207,13 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
     if (!ID_RE.test(String(id || ''))) throw refusal(404, 'upload_resume_unknown', 'this upload is not held here');
     await load();
     if (notRead.has(id)) { await forget(id); return { removed: true }; }
+    const was = placed.get(id);
+    if (was && was.who === who && now() - was.at <= PLACED_MS) return { removed: false, placed: true, answer: was.answer };   // placed a moment ago
     await entryOf(who, id);
+    // r8361 (c): a Cancel while the whole is being PLACED waits for that end and says the truth — it landed (nothing is removed:
+    // the file stands where it was placed), or it did not (the staging goes, as for any Cancel)
+    const p = placing.get(id);
+    if (p) { const out = await p; if (out.placed) return { removed: false, placed: true, answer: out.answer }; }
     await forget(id);
     return { removed: true };
   }
@@ -189,4 +221,4 @@ function createResume({ dir: dirOf, freeBytes, floorBytes, now = () => Date.now(
   return { start, piece, status, finishBegin, cancel, _notRead: () => notRead.size };
 }
 
-module.exports = { PIECE_MAX, BOUND, createResume, startShape, recordShape, keyOf };
+module.exports = { PIECE_MAX, BOUND, REMOTE_WHOLE_MAX, createResume, startShape, recordShape, keyOf };

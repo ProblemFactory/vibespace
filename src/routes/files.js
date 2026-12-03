@@ -836,7 +836,7 @@ const uploadPlace = async (req, res) => {   // B-e0c3: named — the resume's fi
       note(results);
       return res.json({ success: true, files: results, ...(keptFrom ? { keptWithConversation: true, keptFrom, dir: destDir } : {}) });
     } catch (e) {
-      for (const f of req.files || []) { try { fs.unlinkSync(f.path); } catch {} }
+      for (const f of req.files || []) await fs.promises.unlink(f.path).catch(() => { });   // B-e0c3 (主开发 r8361 (e)): off the loop — the finish's file is a link in the staging folder
       note(landedL);
       if (e && e.pullBody && e.pullBody.code === UPLOAD_STANDS) return res.status(409).json({ ...e.pullBody, ...landedBody(landedL, destDir) });   // B-1db4
       return res.status(400).json({ ...fsErrorBody(e), ...landedBody(landedL, destDir) });   // B-7f0b D8: a refusal by code (a file over the device link's line) is worded on the page
@@ -891,14 +891,14 @@ const uploadPlace = async (req, res) => {   // B-e0c3: named — the resume's fi
       }
       try { await sfs(req).call('copy', { src: file.path, dest, overwrite }); }   // B-1db4: replaced only with the person's word
       catch (e) { if (!overwrite && e && e.code === 'EEXIST') throw uploadStands(name); throw e; }
-      fs.unlinkSync(file.path);
+      await fs.promises.unlink(file.path).catch(() => { });   // B-e0c3 (r8361 (e)): off the loop
       results.push({ name, path: dest, size: file.size });
     }
     note(results);
     res.json({ success: true, files: results, ...(keptFrom ? { keptWithConversation: true, keptFrom, dir: destRoot } : {}) });
   } catch (err) {
     // Clean up remaining multer temp files on failure (they leaked in /tmp)
-    for (const f of req.files || []) { try { fs.unlinkSync(f.path); } catch {} }
+    for (const f of req.files || []) await fs.promises.unlink(f.path).catch(() => { });   // B-e0c3 (r8361 (e)): off the loop
     note(landedL);
     res.status(err.status || 400).json({ ...(err.pullBody || { error: err.message, ...mergeStopped(err) }), ...landedBody(landedL, landedDir) });   // B-fcc7: a pull folder's refusal keeps its code — r7823 (2): an upload over a file that stops midway, coded (the page words it)
   }
@@ -926,11 +926,40 @@ const resumeStore = UR.createResume({
   log: (s) => console.log(s),
 });
 const resumeWho = (req) => require('../device-audit.js').byOfReq(req);
-const resumeRefused = (res, e) => { if (res.headersSent) return; res.status(e && e.status ? e.status : 400).json(e && e.code ? { error: e.message, code: e.code, params: e.params || {} } : fsErrorBody(e)); };
+const resumeRefused = (res, e) => { if (res.headersSent) return; res.status(e && e.status ? e.status : 400).json(e && e.pullBody ? e.pullBody : e && e.code ? { error: e.message, code: e.code, params: e.params || {} } : fsErrorBody(e)); };
+// 主开发 r8361 MUST 1 / (f): THE DESTINATION JUDGED AT THE START, as far as it can be, by the roads the finish will take — refused by name
+// before an id is minted, never after every piece went up. Another machine: a dialed one (no ssh road) takes the whole in ONE request of
+// its device link — what fits is computed as its send point does (src/agentd/client.js fsWrite: the line less the request's own frame,
+// three quarters of it); one reached by ssh takes it in one write the hub holds in memory, at most REMOTE_WHOLE_MAX. This machine: the
+// kept road is the hub's own folder; else a pull folder not mounted refuses (the writers' door), and the nearest folder that stands must
+// be one this hub may write in (a stored storage that is down was refused by the route's own guard above, from the body's destDir)
+const RESUME_PATH_SLACK = 1024;   // the device resolves the path (its home, its separators): room kept for it
+const resumeJudge = (req) => async (rec) => {
+  if (rec.host) {
+    const R = rfs(req); if (!R) return;
+    const AC = require('../agentd/answer-caps.js');
+    let dial = false; try { dial = R.fs.hosts?.get?.(R.host)?.transport === 'dial'; } catch { dial = false; }
+    if (dial) {
+      const room = AC.LINE_MAX - Buffer.byteLength(JSON.stringify({ op: 'fs-op', action: 'write', path: `${rec.destDir}/${rec.name}`, data64: '', by: resumeWho(req), save: true, id: 2 ** 31 }) + '\n') - RESUME_PATH_SLACK;
+      const most = Math.max(0, Math.floor(room / 4) * 3);
+      if (rec.size > most) throw Object.assign(new Error(`a write of ${AC.sizeOf(rec.size)} is over the ${AC.sizeOf(most)} one request to that machine may carry — not sent (control-line-too-large)`), { status: 400, code: 'control-line-too-large', params: { size: AC.sizeOf(rec.size), cap: AC.sizeOf(most) } });
+    } else if (rec.size > UR.REMOTE_WHOLE_MAX) {
+      throw Object.assign(new Error(`a file of ${AC.sizeOf(rec.size)} is over the ${AC.sizeOf(UR.REMOTE_WHOLE_MAX)} the hub sends to another machine in one write — not sent`), { status: 400, code: 'upload_remote_whole', params: { size: AC.sizeOf(rec.size), max: AC.sizeOf(UR.REMOTE_WHOLE_MAX) } });
+    }
+    return;
+  }
+  const destRoot = path.resolve(expandTilde(rec.destDir || os.homedir()));
+  if (!rec.uploadDirSet && CA.convOk(String(rec.sessionId || '')) && underTempRoot(destRoot, req.app.locals.chatTempRoots || TEMP_ROOTS())) return;   // the kept road: the hub's own folder
+  const pullUp = await require('../machine-mounts.js').pullShadowOfReal(destRoot, { writer: true });
+  if (pullUp) throw Object.assign(new Error(pullShadowBody(pullUp).error), { status: 503, pullBody: pullShadowBody(pullUp) });
+  let at = destRoot;
+  for (let i = 0; i < 64; i++) { const stands = await sfs(req).call('exists', { path: at }).then((r) => !!(r && r.exists), () => false); if (stands) break; const up = path.dirname(at); if (up === at) break; at = up; }
+  try { await sfs(req).call('access', { path: at, w: true }); } catch { throw Object.assign(new Error(`this hub may not write in ${at} — nothing was sent`), { status: 400, code: 'upload_dest_unwritable', params: { dir: at } }); }
+};
 router.post('/api/upload/resume/start', async (req, res) => {
   sweepOwnTmp();
   const b = req.body || {};
-  try { res.json(await resumeStore.start(resumeWho(req), { ...b, host: req.query.host || b.host || '' })); } catch (e) { resumeRefused(res, e); }
+  try { res.json(await resumeStore.start(resumeWho(req), { ...b, host: req.query.host || b.host || '' }, resumeJudge(req))); } catch (e) { resumeRefused(res, e); }
 });
 router.put('/api/upload/resume/piece', async (req, res) => {
   const said = req.get('content-length');
@@ -952,7 +981,7 @@ router.post('/api/upload/resume/finish', async (req, res) => {
   own('files', [{ path: f.link, size: f.size, originalname: r.name }]);
   const out = { code: 200, body: null }, fake = { status(c) { out.code = c; return fake; }, json(o) { out.body = o; return fake; } };
   try { await uploadPlace(inner, fake); } catch (e) { out.code = 500; out.body = fsErrorBody(e); }
-  await f.end(out.code === 200 && !!out.body && out.body.success === true);   // placed ⇒ the upload goes; else the staged whole stays
+  await f.end(out.code === 200 && !!out.body && out.body.success === true, out.body);   // placed ⇒ the upload goes; else the staged whole stays (a Cancel that waited for this end is told which, r8361 (c))
   res.status(out.code).json(out.body);
 });
 router.delete('/api/upload/resume', async (req, res) => {

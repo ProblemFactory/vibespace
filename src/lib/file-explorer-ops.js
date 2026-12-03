@@ -93,6 +93,8 @@ export function fsErrorText(d) {
   // B-e0c3 (r8015 / r8019): the resume road's refusals a person meets, in their words
   if (d && d.code === 'upload_resume_paused') return t('paused at {pct}%: no connection — upload it again to go on from there', { pct: p.size ? Math.floor((Number(p.held) || 0) * 100 / p.size) : 0 });
   if (d && d.code === 'upload_disk_floor') return t("not enough room is left on the hub's disk for this file");
+  if (d && d.code === 'upload_remote_whole') return t('this is {size} — over the {max} the hub sends to another machine in one write, so it was not sent', { size: p.size || '?', max: p.max || '?' });   // B-e0c3 (主开发 r8361 MUST 1): refused at the start, before any piece
+  if (d && d.code === 'upload_dest_unwritable') return t('this hub may not write in {dir} — nothing was sent', { dir: p.dir || '' });   // r8361 (f): judged at the start
   if (d && d.code === 'upload_resume_bound') return t('this sign-in already holds {count} unfinished uploads — remove one and go on', { count: p.count || 0 });
   if (d && d.code === 'upload_file_unreadable') return t('this file could not be read on this device — it may have been moved or deleted since it was picked');   // B-bf17 (r8059 (A)): the file's own fault, by a read of its first byte — never said as a lost connection
   if (d && d.code === 'upload_no_answer') return t('the connection ended before the hub answered — the file may not have arrived; upload it again');   // B-bf17 (r8047 (6)): the tree's own words for a network failure, never a browser's
