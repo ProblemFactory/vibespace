@@ -6037,6 +6037,18 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     });
 
     if (!res || !res.ok) {
+      // B-33da (主开发 r8277 (1) / (3)): THE VALUE LEFT the vault into the page — «refused» stands only with the wipe VERIFIED and the page
+      // not moved on since the insert; otherwise THE THIRD OUTCOME, typed and not confirmed, with WHERE the page stands (the same site, or
+      // ANOTHER site by its origin — said plainly). Either way ONE receipt through the one use writer says which; nothing typed again
+      const insLeft = !!(res && res.attemptedInsert && (res.insLeft === true || res.wipedVerified === true));
+      let third = null;
+      if (insLeft) {
+        const movedOn = !!(myActiveFill && (myActiveFill.contextGone || myActiveFill.crossNav)) || (myActiveFill && (e.navSeq || 0) !== myActiveFill.navSeqAtStart) || Number(e.navSince) > 0;
+        if (res.code === 'login_fill_unconfirmed' || movedOn) {
+          const at = String((myActiveFill && myActiveFill.crossNav) || BL().originOf(Number(e.navSince) > 0 && e.navUrl ? e.navUrl : tabLoginUrlOf(e)) || '').slice(0, 200);
+          third = { site: !at ? 'unknown' : at === pre.origin ? 'same' : 'other', origin: at || null };
+        }
+      }
       if (!res?.attemptedInsert) {
         if (resolved && resolved.secret && e.liveFill) {
           if (prevLf) armLiveFillOnTab(w, e, prevLf, { persist: true });
@@ -6063,13 +6075,19 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (wr && wr.ok === true && wr.verifiedEmpty === true) {
           if (prevLf && (prevLf.unknownTyped || prevLf.holdReason)) armLiveFillOnTab(w, e, prevLf, { persist: true });
           else clearLiveFillOnTab(w, e, 'fill-failed-wiped', { audit: false, persist: true });
-          if (resolved && resolved.generated && typeof resolved.rollbackGenerate === 'function') {
+          if (!third && resolved && resolved.generated && typeof resolved.rollbackGenerate === 'function') {   // B-33da: a value that may have been used is never rolled back
             resolved.rollbackGenerate();
           }
         }
       }
       if (!res?.attemptedInsert && myActiveFill && myActiveFill.crossNav) {
         return { ok: false, code: 'login_phishing', error: `the tab started navigating to ${myActiveFill.crossNav}, not ${pre.origin} — nothing was filled` };
+      }
+      if (insLeft) {
+        const u = resolved && typeof resolved.noteFillUse === 'function' ? resolved.noteFillUse({ outcome: third ? (third.site === 'other' ? 'filled-unconfirmed-other-site' : 'filled-unconfirmed') : 'filled-wiped' }) : null;
+        const receipt = (u && u.receipt) || null;
+        if (third) return { ok: false, code: 'login_fill_unconfirmed', error: BL().unconfirmedWords(third), page: third, receipt };
+        return { ok: false, code: 'login_form_changed', error: (res && res.error) || 'vault fill failed — wiped and refused', receipt };
       }
       return {
         ok: false,

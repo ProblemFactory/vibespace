@@ -494,7 +494,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
           rev: sealedRec.rev,
           entryGen: sealedRec.entryGen,
           scrubSecrets: BL.scrubSecretsOf(sealedRec, { minBytes: 1, includePrevious: true }),
-          noteFillUse: () => use(v.name, { conv, actor, outcome: 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId), left: true }),
+          noteFillUse: (o) => use(v.name, { conv, actor, outcome: (o && typeof o.outcome === 'string' && o.outcome) || 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId), left: true }),
           rollbackGenerate: () => rollbackGeneratedPending(v.name, sealedRec.rev),
         };
       }
@@ -547,7 +547,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         rev: mc.record.rev,
         entryGen: mc.record.entryGen || null,
         scrubSecrets: BL.scrubSecretsOf(mc.record, { minBytes: 1, includePrevious: true }),
-        noteFillUse: () => use(v.name, { conv, actor, outcome: 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId), left: true }),
+        noteFillUse: (o) => use(v.name, { conv, actor, outcome: (o && typeof o.outcome === 'string' && o.outcome) || 'generated-and-filled', purpose: purposeOf('password', v.origin, profileId), left: true }),
         rollbackGenerate: () => rollbackGeneratedPending(v.name, mc.record.rev),
       };
     }
@@ -605,7 +605,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         rev: null,
         entryGen: o.rec.entryGen || null,
         scrubSecrets: [...BL.scrubSecretsOf(o.rec, { minBytes: 1, includePrevious: true }), otpStr],
-        noteFillUse: () => use(v.name, { conv, actor, outcome: 'filled', purpose: purposeOf('otp', v.origin, profileId), left: true }),
+        noteFillUse: (o) => use(v.name, { conv, actor, outcome: (o && typeof o.outcome === 'string' && o.outcome) || 'filled', purpose: purposeOf('otp', v.origin, profileId), left: true }),
       };
     }
 
@@ -633,7 +633,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       rev: sv.secret ? recActive.rev : null,
       entryGen: recActive.entryGen || null,
       scrubSecrets: BL.scrubSecretsOf(recActive, { minBytes: 1, includePrevious: true }),
-      noteFillUse: () => use(v.name, { conv, actor, outcome: 'filled', purpose: purposeOf(v.field, v.origin, profileId), left: true }),
+      noteFillUse: (o) => use(v.name, { conv, actor, outcome: (o && typeof o.outcome === 'string' && o.outcome) || 'filled', purpose: purposeOf(v.field, v.origin, profileId), left: true }),
     };
   }
 

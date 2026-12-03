@@ -1009,23 +1009,29 @@ function armAndPrepareTargetExpr(slot, secret, needDocFocus = false) {   // r574
   })()`;
 }
 
-function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, needDocFocus = false) {
+function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, needDocFocus = false, split = false) {
   const wantSecretPw = Boolean(secret && slot !== 'otp');
   const isSecret = Boolean(secret);
   const checkExpr = isSecret
     ? `_sha256Hex(_vsFinSalt + ':' + valOfNode(el)) === _vsWantHash`
     : `lenOfNode(el) === ${Number.isInteger(wantUserLen) && wantUserLen >= 0 ? wantUserLen : 0}`;
+  const splitOn = Boolean(split && isSecret);
   return `(() => {
     ${NODE_HELPERS_SRC}
+    ${splitOn ? SPLIT_GROUP_SRC : ''}
     ${isSecret ? `${SHA256_HELPER_SRC}
     const _vsFinSalt = ${JSON.stringify(String(fSalt || ''))};
     const _vsWantHash = ${JSON.stringify(String(wantHash || ''))};` : ''}
     const el = window.vsFillTarget;
     window.vsFillTarget = null;
+    window.vsFillTargetLast = el || null;   // B-33da: kept for the wipe's verify (verifyWipedExpr), nothing else
     if (!el || !el.isConnected || el.ownerDocument !== document) {
       wipeNode(activeLeaf(document));
       return { ok: false, code: 'field_gone' };
     }
+    ${splitOn ? `// B-33da (r8277 (2)): A CODE FIELD SPLIT INTO BOXES — the page's own spread and advance are the expected result of the ONE insert:
+    // the GROUP is judged (the boxes, in order, together hold the value), never the focus
+    { const g = splitGroupOf(el); if (g && g.first && _sha256Hex(_vsFinSalt + ':' + g.run.map((n) => valOfNode(n)).join('')) === _vsWantHash) return { ok: true, group: g.run.length }; }` : ''}
     const tag = String(el.tagName || '').toLowerCase();
     const domType = tag === 'input' ? String(el.type || (el.getAttribute && el.getAttribute('type')) || 'text').toLowerCase().trim() : '';
     if (${JSON.stringify(wantSecretPw)} && (tag !== 'input' || domType !== 'password')) {
@@ -1080,6 +1086,66 @@ const WIPE_FAILED_FILL_EXPR = `(() => {
   } catch {}
   return true;
 })()`;
+
+/** B-33da (主开发 r8273 / r8277): A CODE FIELD SPLIT INTO BOXES, known by FACTS of the form — inputs of ONE character (text, tel, number or
+ *  the masked type, maxlength 1) in a row, with no other text control between them, under ONE form owner (with no form: one nearest
+ *  container, at most three levels up from the target). Page source (with NODE_HELPERS_SRC): `splitGroupOf(el)` → { run, first } | null. */
+const SPLIT_GROUP_SRC = `
+  const isBox = (n) => !!n && String(n.tagName || '').toLowerCase() === 'input'
+    && ['text', 'tel', 'number', 'password'].includes(String(n.type || (n.getAttribute && n.getAttribute('type')) || 'text').toLowerCase().trim())
+    && Number(n.maxLength) === 1;
+  const formOwnerOf = (n) => (n && n.form) || null;
+  const nearOf = (a, b) => { let x = a; for (let i = 0; i < 4 && x; i++, x = x.parentNode) { if (x !== b && typeof x.contains === 'function' && x.contains(b)) return true; } return false; };
+  const splitGroupOf = (el) => {
+    if (!isBox(el)) return null;
+    let all = [];
+    try { all = collectControls(document).filter((n) => isTextControl(n)); } catch { return null; }
+    const i = all.indexOf(el);
+    if (i < 0) return null;
+    const owner = formOwnerOf(el);
+    const same = (n) => isBox(n) && formOwnerOf(n) === owner && (owner ? true : nearOf(el, n));
+    let a = i, b = i;
+    while (a > 0 && same(all[a - 1])) a--;
+    while (b < all.length - 1 && same(all[b + 1])) b++;
+    const run = all.slice(a, b + 1);
+    return run.length >= 2 ? { run, first: a === i } : null;
+  };
+`;
+/** B-33da: the target's group, READ ONLY (no write to the page), after the arm and before the pin's take — { split, count, first, otp }.
+ *  The arm's own text is untouched (its sha is pinned: test-vault-focus-pin §2). */
+const SPLIT_GROUP_FACTS_EXPR = `(() => {
+  ${NODE_HELPERS_SRC}
+  ${SPLIT_GROUP_SRC}
+  const el = window.vsFillTarget;
+  const g = el ? splitGroupOf(el) : null;
+  if (!g) return { split: false };
+  const ac = String((el.getAttribute && el.getAttribute('autocomplete')) || el.autocomplete || '').toLowerCase();
+  return { split: true, count: g.run.length, first: g.first === true, otp: /one-time-code/.test(ac) };
+})()`;
+/** B-33da: is the target's group SPLIT for this value? (PURE) the first box, 2–12 boxes, their count the value's length or the
+ *  one-time-code hint */
+function splitForValue(facts, len) {
+  const f = facts && typeof facts === 'object' ? facts : null;
+  const n = f ? Number(f.count) : 0;
+  return !!(f && f.split === true && f.first === true && Number.isInteger(n) && n >= 2 && n <= 12 && (n === Number(len) || f.otp === true));
+}
+/** B-33da (r8277 (1)): THE WIPE VERIFIED — after the failed fill's wipe: the target (kept by the finalize) still stands in the SAME document
+ *  and reads empty, its group too; anything else is «not verified». Nothing written. */
+function verifyWipedExpr(split = false) {
+  return `(() => {
+    ${NODE_HELPERS_SRC}
+    ${split ? SPLIT_GROUP_SRC : ''}
+    const el = window.vsFillTargetLast;
+    window.vsFillTargetLast = null;
+    if (!el || !el.isConnected || el.ownerDocument !== document) return { verified: false, why: 'field_gone' };
+    if (lenOfNode(el) !== 0) return { verified: false, why: 'not_empty' };
+    ${split ? "const g = splitGroupOf(el); if (g && g.run.some((n) => lenOfNode(n) !== 0)) return { verified: false, why: 'group_not_empty' };" : ''}
+    return { verified: true };
+  })()`;
+}
+/** B-33da (r8277 (1)): THE THIRD OUTCOME's words — the value LEFT the vault into the page and could not be checked; never «nothing was typed»
+ *  and never «refused». Where the page stands is said by the dialogs layer (the same site, or another site by name). */
+const UNCONFIRMED_WORDS = 'the value was typed into the page, and the page moved the focus or moved on before it could be checked — it may have been used: read the page; do not ask a person to type it again on this word alone';
 
 function wipeTypedExpr(salt = '', targets = [], { allowTypedHeuristic = true, maxScanPositions = DEFAULT_MAX_SCAN_POSITIONS } = {}) {
   const allowHeuristic = Boolean(allowTypedHeuristic);
@@ -1973,6 +2039,15 @@ async function fillVaultElement({
       return null;
     };
 
+    // B-33da (主开发 r8277 (2)): the target's GROUP, read only — a code field split into boxes is known by facts of the form; the arm's
+    // own text untouched; read before the pin's take (nothing stands between the take and the insert)
+    let split = false;
+    if (secret) {
+      let gf = null;
+      try { gf = await evalInWorld(send, ctxId, SPLIT_GROUP_FACTS_EXPR); } catch { gf = null; }
+      split = splitForValue(gf, val.length);
+    }
+
     if (pinnedArm) {
       // THE PIN, right before the one insert: the target's own node id (the ref road holds it; the selector road reads the isolated
       // world's target as an object, then DOM.describeNode — neither writes to the page), then the take. «ok with a lease» — the insert
@@ -2051,14 +2126,30 @@ async function fillVaultElement({
       return { ok: false, code: 'login_form_changed', error: 'focus moved away from the target element during typing — wiped and refused', attemptedInsert, insUncertain: false, contextId: ctxId };
     }
     if (!ins || ins.timeout || ins.error) {
+      const uncertain = Boolean(!ins || ins.timeout);
+      // B-33da (r8277 (1)): an insert that got NO answer may have landed — «refused» only with the wipe verified, else the third outcome
+      if (uncertain) { try { await evalInWorld(send, ctxId, 'window.vsFillTargetLast = window.vsFillTarget || null, true'); } catch { /* */ } }
       await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
-      return { ok: false, code: 'login_form_changed', error: 'browser rejected typing into the target element', attemptedInsert, insUncertain: Boolean(!ins || ins.timeout), contextId: ctxId };
+      if (uncertain) {
+        let wiped = null;
+        try { wiped = await evalInWorld(send, ctxId, verifyWipedExpr(split)); } catch { wiped = null; }
+        if (!wiped || wiped.verified !== true) return { ok: false, code: 'login_fill_unconfirmed', why: 'insert_unanswered', error: UNCONFIRMED_WORDS, attemptedInsert, insUncertain: true, insLeft: true, contextId: ctxId };
+      }
+      return { ok: false, code: 'login_form_changed', error: 'browser rejected typing into the target element', attemptedInsert, insUncertain: uncertain, ...(uncertain ? { wipedVerified: true } : {}), contextId: ctxId };
     }
 
-    const fin = await evalInWorld(send, ctxId, finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen, frameRoad === 'tab-process'));
+    const fin = await evalInWorld(send, ctxId, finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen, frameRoad === 'tab-process', split));
     if (!fin || !fin.ok) {
-      await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
-      const why = (fin && fin.code) || 'field_cleared';
+      // B-33da (主开发 r8277 (1)): THE TRUTH AFTER THE INSERT — the value LEFT. «Refused» (wiped) is said ONLY when the wipe is VERIFIED: the
+      // target still stands in the SAME document and reads empty, its group too. A page that answered nothing (its document went with a
+      // submit), a field gone, or a wipe that cannot be verified: THE THIRD OUTCOME — typed, not confirmed, read the page. Nothing typed again
+      const why = !fin ? 'page_moved' : (fin.code || 'field_cleared');
+      let wiped = null;
+      try { await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR); } catch { /* the document may be gone */ }
+      if (fin && why !== 'field_gone') { try { wiped = await evalInWorld(send, ctxId, verifyWipedExpr(split)); } catch { wiped = null; } }
+      if (!wiped || wiped.verified !== true) {
+        return { ok: false, code: 'login_fill_unconfirmed', why: wiped && wiped.why ? wiped.why : why, error: UNCONFIRMED_WORDS, attemptedInsert, insLeft: true, contextId: ctxId };
+      }
       return {
         ok: false,
         code: 'login_form_changed',
@@ -2066,6 +2157,7 @@ async function fillVaultElement({
           ? 'focus moved away from the target element during typing — wiped and refused'
           : `target element modified or cleared typed input (${why}) — wiped and refused`,
         attemptedInsert,
+        wipedVerified: true,
         contextId: ctxId,
       };
     }
@@ -2261,6 +2353,7 @@ module.exports = {
   resolveSnapshotRef,
   ownFrameTargetInfos, // B-5f2e (line 2)
   fillVaultElement,
+  splitForValue,   // B-33da: the split group judged over its facts (PURE)
   wipeTabTypedInputs,
   filledBoxHolds,
   buildFilledTargets,

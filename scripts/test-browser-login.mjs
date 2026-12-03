@@ -1962,5 +1962,25 @@ console.log('§T the heavy twin holds ⑤');
   else ok(!holds(planted), 'RED CONTROL — a twin without the round-28 nails is no longer the moved ⑤: §T goes red');
 }
 
+// B-33da (主开发 r8273 / r8277): a code field split into boxes, by FACTS — and the third outcome's words (PURE; the page legs are
+// test-vault-login-chrome's, the real kernel's measure test-vault-focus-pin-kernel's)
+console.log('B-33da: a code split into boxes (the facts) and the third outcome');
+{
+  const SV = LF && LF.splitForValue;
+  const f6 = { split: true, first: true, count: 6, otp: false };
+  ok(typeof SV === 'function' && SV(f6, 6) === true && SV({ ...f6, otp: true }, 8) === true && SV(f6, 8) === false && SV({ ...f6, first: false }, 6) === false
+    && SV({ ...f6, count: 1 }, 1) === false && SV({ ...f6, count: 13 }, 13) === false && SV({ ...f6, split: false }, 6) === false && SV(null, 6) === false,
+    'the split group: the FIRST box, 2–12 boxes, their count the value\'s length or the one-time-code hint — a lone field, a later box, a count that does not fit is not split');
+  const SVR = (facts, len) => { const f = facts || {}; const n = Number(f.count); return f.split === true && n >= 2 && n <= 12 && (n === len || f.otp === true); };   // RED: the first box not asked
+  ok(SVR({ ...f6, first: false }, 6) === true, 'RED (the first box not asked): the third box of six read as split — the leg above is red on it');
+  const other = BL.unconfirmedWords({ site: 'other', origin: 'https://elsewhere.example' }), same = BL.unconfirmedWords({ site: 'same', origin: 'https://a.example' }), unk = BL.unconfirmedWords({});
+  ok(/ANOTHER site/.test(other) && other.includes('«https://elsewhere.example»') && /may have been sent there/.test(other) && /still on «https:\/\/a\.example»/.test(same) && /could not be read/.test(unk)
+    && [other, same, unk].every((t) => /read the page/.test(t) && /do not ask a person to type it again/.test(t) && !/wiped|refused|nothing was typed/.test(t)),
+    'the third outcome\'s words: typed, not confirmed — ANOTHER site said plainly by its origin (the value may have been sent there), the same site, or a place not read; each: read the page, never a person\'s retype; never «wiped», «refused» or «nothing was typed»', { other, same, unk });
+  const long = BL.unconfirmedWords({ site: 'other', origin: 'x'.repeat(500) + '\u0007' });
+  ok(!long.includes('\u0007') && long.length < 500, 'another party\'s origin is bounded and stripped of control characters', long.length);
+  ok(BL.REFUSALS.includes('login_fill_unconfirmed') && /login_fill_unconfirmed: 409/.test(fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8')), 'the code is named (REFUSALS) and the route\'s STATUS table carries it (409)');
+}
+
 console.log(fail ? `\nFAIL (${fail} failed, ${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

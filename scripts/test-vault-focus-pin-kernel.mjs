@@ -76,7 +76,14 @@ const PROFILE = path.join(ROOT, 'profile');
 const VALUE = 'Kfp#' + crypto.randomBytes(6).toString('hex');
 
 // the page, from the loopback only
-server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(PAGE); });
+// B-33da (主开发 r8277 line 2): a code split into SIX BOXES of one character (the page spreads what the one insert hands its first box,
+// moves the focus along, and says what it would send) — the measure's own page, served beside the kernel side's fixture
+const SPLIT6 = `<!doctype html><html><head><meta charset="utf-8"><title>six boxes</title></head><body><form onsubmit="return false">${Array.from({ length: 6 }, (_, i) => `<input class="b" id="b${i}" type="tel" inputmode="numeric" maxlength="1"${i === 0 ? ' autocomplete="one-time-code"' : ''}>`).join('')}</form>
+<script>const B = [...document.querySelectorAll('input.b')]; window.__sent = null;
+const after = () => { const n = B.find((x) => !x.value); if (n) { n.focus(); return; } B[5].focus(); if (window.__sent === null) window.__sent = B.map((x) => x.value).join(''); };
+B.forEach((b, i) => { b.addEventListener('beforeinput', (e) => { const d = String((e && e.data) || ''); if (d.length > 1) { e.preventDefault(); [...d].slice(0, 6 - i).forEach((ch, k) => { B[i + k].value = ch; }); after(); } }); b.addEventListener('input', () => { if (b.value.length === 1) after(); }); });
+window.__split6 = true;</script></body></html>`;
+server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(String(req.url || '').startsWith('/split6') ? SPLIT6 : PAGE); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const ORIGIN = `http://127.0.0.1:${server.address().port}`;
 const CDP = await freePort(), CLOSED = await deadPort();
@@ -199,6 +206,28 @@ try {
   const r4r = await fill(p4r, { seam: noPinSeam([]), guard: actAt(p4r, 'document.getElementById("pw1").type = "text"') });
   const seen4r = await p4r.ev('({ type: document.getElementById("pw1").type, inputs: window.__ev.inputTypes.length })');
   ok(seen4r.inputs > before4r, 'RED control: the same switch with NO pin taken lets the insert LAND in the field, now plain text — an input event (the leg above bites)', { r4r: r4r && { ok: r4r.ok, code: r4r.code }, seen4r, before4r });
+  // B-33da (主开发 r8277 line 2): THE SIX-BOX PAGE under the REAL kernel's pin — A MEASURE: the pinned ONE insert into the first box and what
+  // it leaves (the fill's answer, the boxes, the focus, what the page would send), said whole; the page NOT FORMED is said by name
+  console.log('B-33da: a code split into six boxes, under the pin (a measure)');
+  {
+    const ct6 = await send('Target.createTarget', { url: ORIGIN + '/split6' });
+    const tid6 = ct6 && ct6.result && ct6.result.targetId;
+    const at6 = tid6 ? await send('Target.attachToTarget', { targetId: tid6, flatten: true }) : null;
+    const sid6 = at6 && at6.result && at6.result.sessionId;
+    const ev6 = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sid6); return r && r.result && r.result.result ? r.result.result.value : undefined; };
+    let formed6 = false;
+    if (sid6) { await send('Runtime.enable', {}, sid6); await send('Page.enable', {}, sid6); await send('DOM.enable', {}, sid6); for (let i = 0; i < 100 && !formed6; i++) { formed6 = (await ev6('document.readyState === "complete" && window.__split6 === true && document.querySelectorAll("input.b").length === 6')) === true; if (!formed6) await sleep(50); } }
+    ok(formed6, 'B-33da measure: the six-box page FORMED on the real kernel (or this line says NOT FORMED: no tab, no session, or the page\'s six boxes never stood)', { tid6: !!tid6, sid6: !!sid6 });
+    if (formed6) {
+      const said6 = [], CODE6 = '482913';
+      const r6 = await LF.fillVaultElement({ ...fillOptions({ send, sid: sid6, targetId: tid6, origin: ORIGIN, value: CODE6, seam: seamOf(said6) }), target: '#b0', slot: 'otp', trackedUrl: ORIGIN + '/split6' });
+      const seen6 = await ev6('({ boxes: [...document.querySelectorAll("input.b")].map((b) => b.value).join(""), active: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null, sent: window.__sent })');
+      console.log(`  · THE MEASURE: the fill answered ${JSON.stringify({ ok: r6 && r6.ok, code: r6 && r6.code, why: r6 && r6.why })}; the boxes hold «${seen6 && seen6.boxes}», the focus on ${seen6 && seen6.active}, the page would send «${seen6 && seen6.sent}»; the pin said ${JSON.stringify(said6)}`);
+      ok(!!r6 && (r6.ok === true || r6.code === 'login_fill_unconfirmed') && !/wiped and refused/.test(String((r6 && r6.error) || '')),
+        'B-33da under the pin: the ONE insert lands in the first box and the page spreads it — the fill answers «filled» (the group holds the code) or «typed, not confirmed», never «wiped and refused»', { r6: r6 && { ok: r6.ok, code: r6.code, why: r6.why }, seen6 });
+    }
+    if (tid6) { try { await send('Target.closeTarget', { targetId: tid6 }); } catch { } }
+  }
   console.log('  · a field inside a same-process frame: NOT READ here (the page\'s frame holds a focus thief, not a field the vault fills)');
 } finally {
   try { ws.close(); } catch { }

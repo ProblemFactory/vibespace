@@ -55,6 +55,7 @@ const REFUSALS = Object.freeze([
   'login_bad_user',
   'login_bad_field',
   'login_form_changed',
+  'login_fill_unconfirmed',   // B-33da (主开发 r8277): the value LEFT into the page and could not be confirmed — read the page (not a refusal)
   'login_fill_live',
   'login_not_pending',
   'login_no_previous',
@@ -1182,7 +1183,20 @@ function byWhatSubjects(subjects = {}) {
   out.push({ key: 'everyone', facts: { conversationKey: BY_WHAT_PROBE } });
   return out;
 }
+/** B-33da (主开发 r8277 (1) / (5)): THE THIRD OUTCOME's words — the value was typed into the page and could not be confirmed; WHERE the page
+ *  stands (`page.site`: 'same' | 'other' | 'unknown', `page.origin` another party's text, bounded). Another site is said plainly: the
+ *  value may have been sent there. The next step for an agent: read the page — never ask a person to type it again on this word alone. */
+function unconfirmedWords(page = {}) {
+  const site = page && page.site;
+  const at = String((page && page.origin) || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 200);
+  const tail = 'read the page; do not ask a person to type it again on this word alone';
+  if (site === 'other') return `the value was typed into the page, and the page moved on to ANOTHER site («${at}») — the value may have been sent there: ${tail}`;
+  if (site === 'same') return `the value was typed into the page, and the page moved the focus or moved on (still on «${at}») before it could be checked — it may have been used: ${tail}`;
+  return `the value was typed into the page, and the page moved the focus or moved on before it could be checked (where it stands could not be read) — it may have been used: ${tail}`;
+}
+
 module.exports = {
+  unconfirmedWords,
   byWhatOf, byWhatSubjects, BY_WHAT_PROBE,
   PREFIX, DOOR, USER_MAX, GENERATED_LEN, TEXT_MAX, NOTES_MAX, PENDING_REMIND_MS,
   VAULT_FIELDS, TYPED_SLOTS, BY, SOURCES, STRENGTHS, PENDING_KINDS, REFUSALS, LIVE_FILL_ALLOW_VERBS,

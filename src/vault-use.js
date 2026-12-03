@@ -71,6 +71,9 @@ const OUTCOME_ROWS = Object.freeze({
   filled: [L, 'the browser fill typed the value into the page'],
   'generated-and-filled': [L, 'the browser fill typed a value it generated into the page'],
   ran: [L, 'the child ran with the value (the run door writes it as ok)'],
+  'filled-unconfirmed': [L, 'the fill typed the value and the page moved on before it could be checked (B-33da)'],
+  'filled-unconfirmed-other-site': [L, 'the fill typed the value and the page moved on to another site (B-33da)'],
+  'filled-wiped': [L, 'the fill typed the value, then wiped it: verified (B-33da)'],
   // not the actor's failure
   paced: [N, 'the pace'],
   busy: [N, 'the hub is busy'],

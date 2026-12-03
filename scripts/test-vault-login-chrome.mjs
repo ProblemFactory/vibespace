@@ -418,6 +418,62 @@ try {
         'controlled two-step form (/two) + paired TOTP (/totp) filled via @ref and verified by server');
     }
 
+    console.log('B-33da (主开发 r8273 / r8277): the fill of a one-time code into a field split into boxes — the truth after the ONE insert, a receipt whenever it left');
+    {
+      const hmac33 = (alg, k, m) => crypto.createHmac(String(alg).toLowerCase(), Buffer.from(k)).update(Buffer.from(m)).digest();
+      const codeOk = (c) => T.verify(T.base32Decode(SEED_B32).bytes, String(c || ''), { now: Date.now(), window: 1, hmac: hmac33 }).ok;
+      const uses = () => w.vaultAuditRaw().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.event === 'vault-use');
+      const codeOf = (err) => { const m = /\[([a-z_]+)\]\s*$/m.exec(String(err || '')); return m ? m[1] : null; };
+      const fillAt = async (url, target) => {
+        await run(['open', url]);
+        const u0 = uses().length;
+        const f = await run(['fill', target, '--vault', `${SITE}#${USER}/otp`]);
+        await sleep(200);
+        return { code: f.code, said: codeOf(f.err), err: String(f.err || '').slice(0, 400), uses: uses().slice(u0).map((l) => l.outcome) };
+      };
+      const scene6 = async () => { pages.clear(); const r = await fillAt(`${SITE}/split6`, '#b0'); const got = await until(() => pages.received().find((x) => x.path === '/done/split6'), 6000); return { ...r, sent: !!got, codeOk: !!got && codeOk(got.body.code) }; };
+      const sceneAway = async () => {
+        pages.clear(); evilPages.clear();
+        const r = await fillAt(`${SITE}/split6-away?dest=${encodeURIComponent(EVIL)}`, '#b0');
+        const blocked = await until(() => pages.received().find((x) => x.path === '/done/split6-away-blocked' || x.path === '/done/split6-away-sent'), 6000);
+        await sleep(300);
+        return { ...r, pageSaid: blocked ? blocked.path : null, evilGot: evilPages.received().filter((x) => /\/steal\/split6/.test(x.path)).length };
+      };
+      const sceneClears = async () => fillAt(`${SITE}/clears`, '#cc');
+      const sceneLone = async () => { pages.clear(); const r = await fillAt(`${SITE}/lone-submit`, '#lc'); const got = await until(() => pages.received().find((x) => x.path === '/done/lone'), 6000); return { ...r, sent: !!got, codeOk: !!got && codeOk(got.body.code) }; };
+      const s6 = await scene6();
+      ok((s6.code === 0 || s6.said === 'login_fill_unconfirmed') && s6.said !== 'login_form_changed' && !/wiped and refused/.test(s6.err) && s6.sent && s6.codeOk && s6.uses.some((o) => o === 'filled' || o === 'filled-unconfirmed'),
+        'B-33da (1): SIX BOXES with auto-advance and auto-submit to the SAME site — the ONE insert into the first box; the page spreads, moves on and signs in with the code; the fill answers «filled» (the GROUP judged: the boxes hold the value) or «typed, not confirmed» — never «wiped and refused»; a receipt', s6);
+      const sA = await sceneAway();
+      ok(sA.said !== 'login_form_changed' && !/wiped and refused/.test(sA.err) && sA.evilGot === 0 && sA.pageSaid === '/done/split6-away-blocked' && sA.uses.length >= 1,
+        'B-33da (2): the same boxes submitting to ANOTHER site — the fence\'s verdict unchanged (the other site received nothing; the page\'s own send was blocked); the fill never says «wiped and refused»; a receipt', sA);
+      const sC = await sceneClears();
+      ok(sC.said === 'login_form_changed' && /wiped and refused/.test(sC.err) && sC.uses.includes('filled-wiped'),
+        'B-33da (3): a field that truly CLEARS what it is given — «wiped and refused», the wipe VERIFIED (the field stands in the same document and reads empty); the receipt says «filled-wiped»', sC);
+      const sL = await sceneLone();
+      ok(sL.said === 'login_fill_unconfirmed' && /same site|still on/.test(sL.err) && sL.sent && sL.codeOk && sL.uses.includes('filled-unconfirmed'),
+        'B-33da (4): ONE box for the whole code that moves on BY ITSELF at its last character — typed, NOT confirmed, on the same site: read the page (never «wiped and refused»); the page signed in with the code; the receipt says «filled-unconfirmed»', sL);
+      // THE REDS — each fill copy on the real Chrome through a dialogs copy of its own (the suite's swap)
+      const LFR = 'src/server/browser-login-fill.js', BDR = 'src/server/browser-dialogs.js';
+      const lfSrc = fs.readFileSync(path.join(REPO, LFR), 'utf8'), bdSrc33 = fs.readFileSync(path.join(REPO, BDR), 'utf8');
+      const redDialogs = (tag, lfText) => MUT.load(BDR, editAnchor(bdSrc33, "require('./browser-login-fill.js')", `require(${JSON.stringify(MUT.write(LFR, lfText, tag))})`, BDR), `${tag}-dialogs`);
+      const RED_NOSPLIT = redDialogs('b33da-no-group', editAnchor(lfSrc, '      split = splitForValue(gf, val.length);', '      split = false;', LFR));
+      const RED_NOVERIFY = redDialogs('b33da-wipe-unverified', editAnchor(lfSrc, "      if (fin && why !== 'field_gone') { try { wiped = await evalInWorld(send, ctxId, verifyWipedExpr(split)); } catch { wiped = null; } }", "      wiped = { verified: false, why: 'not_empty' };", LFR));
+      const RED_TODAY = redDialogs('b33da-today-words', editAnchor(lfSrc, "      if (!wiped || wiped.verified !== true) {\n        return { ok: false, code: 'login_fill_unconfirmed', why: wiped && wiped.why ? wiped.why : why,", "      if (false) {\n        return { ok: false, code: 'login_fill_unconfirmed', why: wiped && wiped.why ? wiped.why : why,", LFR));
+      const fillRed = async (tag, Mod, scene) => {
+        w.dialogs.disarm(w.prof.id, `b33da-red-${tag}`);
+        const dR = Mod.create({ keeper: w.kk, log: { warn() {}, log() {} }, leaseCountOf: () => 1, holdersOf: () => w.holdersRef.list, logins: w.logins, conversationOf: () => ({ cid: 'conv-1', name: 'Chat main' }) });
+        await dR.arm(w.prof.id); w.swapDialogs(dR);
+        try { return await scene(); } finally { try { dR.disarm(w.prof.id, `b33da-red-${tag}-end`); } catch { } w.swapDialogs(w.dialogs); await w.dialogs.arm(w.prof.id); await run(['open', `${SITE}/plain`]); }
+      };
+      const r6 = await fillRed('no-group', RED_NOSPLIT, scene6);
+      ok(r6.said === 'login_form_changed' && /wiped and refused/.test(r6.err) && r6.sent && r6.codeOk, 'RED (the group not judged — today\'s finalize): «wiped and refused» while the page signed in with the code — the leg (1) above is red on it', r6);
+      const rC = await fillRed('wipe-unverified', RED_NOVERIFY, sceneClears);
+      ok(rC.said === 'login_fill_unconfirmed', 'RED (a wipe that is not verified): the clearing field answers «typed, not confirmed» — the leg (3) above is red on it', rC);
+      const rL = await fillRed('today-words', RED_TODAY, sceneLone);
+      ok(rL.said === 'login_form_changed' && /wiped and refused/.test(rL.err) && rL.sent, 'RED (today\'s words after the insert): the lone box that moved on answers «wiped and refused» while the page signed in — the leg (4) above is red on it', rL);
+    }
+
     console.log('② Non-navigating SPA submit (`/spa`) wipes residual password, lifts 409 fence, and sends Network.disable (`Ruling 4` + `m2`)');
     {
       pages.clear();
