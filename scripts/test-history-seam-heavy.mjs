@@ -4,8 +4,9 @@
 // HOME, its tail made to begin INSIDE a message (the resident hands that message's leading records to the slab below).
 //   ① 主开发 r8097: PARITY TO LINE NOUGHT ON EVERY ROAD, each with NO growth and with growth (~2 MiB appended after the loads):
 //      a LIVE window by the page's own asks (the probe first, with its id — src/lib/chat-view.js _gapSidQ), a HISTORY window
-//      (its own stamp, kept at its attach), a HOST ask, THE DEVICE's ROAD (a paired machine's agent answering the hub's transcript
-//      ops by its own dispatch), an OLDER page's ask with no id: resident + slabs = the whole conversion, by id and by what each card
+//      (its own stamp, kept at its attach), a HOST ask, THE DEVICE's ROAD (a paired machine's agent of THIS unit — it names 'gap-snap' —
+//      answering the hub's transcript ops by its own dispatch), THE RELEASE's AGENT (no 'gap-snap': never asked the gap, 主开发 r8119 —
+//      the hub's own road on its own copy; red: the tip 4b2e44171 asked it — a hole), an OLDER page's ask with no id: resident + slabs = the whole conversion, by id and by what each card
 //      draws. With growth a reader that carries NO stamp (host, device, older page) loses nothing; it repeats only the lines between
 //      its resident's start and the current ceiling (the release's overlap: it cannot name its start). RED: d1c14f8f1's first
 //      ceiling (the line after size − TAIL, no run rule) — the records the resident handed on are in no slab
@@ -76,7 +77,7 @@ const stamp = session._residentStart;
 ok(!!stamp && stamp.byte > 0 && stamp.skipped > 0 && !!smV._residentStart && smV._residentStart.byte === stamp.byte, `the loads stamped their resident start inside a message (byte ${stamp && stamp.byte} of ${fs.statSync(FP).size}; ${stamp && stamp.skipped} records handed to the slab below; the live rebuild's stamp = the history window's)`, JSON.stringify(stamp));
 const WHOLE0 = readable();   // the conversion every road must make whole (the file as loaded)
 const wholeKeys = cardsOf('W', WHOLE0).map((m) => keyOf(m.id)), wholeDrawn = cardsOf('W', WHOLE0).map(drawn);
-const RES = { live: cardsOf('hub-1', liveRecs), view: cardsOf(VIEW, viewRecs), host: cardsOf('host', hostRecs), device: devCards, older: cardsOf('hub-1', liveRecs) };
+const RES = { live: cardsOf('hub-1', liveRecs), view: cardsOf(VIEW, viewRecs), host: cardsOf('host', hostRecs), device: devCards, oldAgent: cardsOf('host', hostRecs), older: cardsOf('hub-1', liveRecs) };   // the release's agent: a history window's resident is the hub's own copy, cut by the new rule
 
 const activeSessions = new Map([['hub-1', session], ['hub-other', other]]);
 const routes = require(path.join(REPO, 'src/routes/sessions.js'));
@@ -96,16 +97,37 @@ const agentOp = async (method, dref, params = {}) => {
 };
 ok(AGENT.includes("else if (msg.params?.snap) { const sl = await svc.gapSlabAt(ref, g.fp, Number(msg.params?.fromLine) || 0, Number(msg.params?.toLine) || 0, { prefix: 'gap', snapEnd: !!msg.params?.snapEnd, totalLines: Number(msg.params?.totalLines) || Infinity, cutKey: typeof msg.params?.cutKey === 'string' ? msg.params.cutKey : null }); result = { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut }; }"),
   'the device road\'s agent here answers as src/agentd/agentd.js answers a hub that asks the run-snapped slab (its arm, word for word)');
-const devHosts = { deviceBounded: async () => ({ transcriptOp: agentOp, connect: async () => ({ info: { capabilities: ['transcript-op'] } }) }) };
+const devHosts = { fetchTranscript: async () => FP, deviceBounded: async () => ({ transcriptOp: agentOp, connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap'] } }) }) };   // an agent of THIS unit
+// THE RELEASE's AGENT (主开发 r8119): no 'gap-snap' — its ceiling the line after size − TAIL (no run rule), its slab the release's (it
+// knows no `snap`); the hub must never ask it the gap: its own road on its own copy (here the same bytes: FP)
+const unsnappedLine = () => { const size = fs.statSync(FP).size, buf = fs.readFileSync(FP); let line = 0; for (let i = 0; i < buf.length; i++) if (i === 0 || buf[i - 1] === 10) { if (i > size - TAILB) return line; line++; } return line; };
+const oldAgent = { asked: [] };
+const oldOp = async (method, dref, params = {}) => { oldAgent.asked.push(method); const ref = { backend: dref.backend, sessionId: dref.sessionId, cwd: dref.cwd };
+  if (method === 'gapInfo') { const g = await devSvc.gapInfo(ref); const gap = g.gap ? { ...g.gap, tailStartLine: unsnappedLine() } : null; if (gap) delete gap.runCut; return { gap, hasFile: !!g.fp }; }
+  if (method === 'gapSlab') { const g = await devSvc.gapInfo(ref); return { messages: g.fp ? await devSvc.gapSlab(ref, g.fp, Number(params.fromLine) || 0, Number(params.toLine) || 0) : [] }; }
+  if (method === 'fullTurnmap') { const g = await devSvc.gapInfo(ref); return { turns: g.fp ? await devSvc.fullTurnmap(ref, g.fp) : [], ...(g.gap ? { ...g.gap, tailStartLine: unsnappedLine() } : {}) }; }
+  throw new Error(`the release's agent answers no op ${method} here`); };
+const oldHosts = { fetchTranscript: async () => FP, deviceBounded: async () => ({ transcriptOp: oldOp, connect: async () => ({ info: { capabilities: ['transcript-op'] } }) }) };
 const routesD = require(M.write('src/routes/sessions.js', fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), 'device-road'));
 routesD.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-d'), PERMISSION_MODES: [], hosts: devHosts, serverSetting: () => undefined });
+const routesO = require(M.write('src/routes/sessions.js', fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), 'old-agent-road'));
+routesO.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-o'), PERMISSION_MODES: [], hosts: oldHosts, serverSetting: () => undefined });
+// …and its RED: the tip 4b2e44171's hub, which asked every agent the gap (a route over a copy of the service without the word's gate)
+const TSX = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
+const tsTip = M.write('src/transcript-service.js', anchored(TSX, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), 'tip-asks-old');
+const routesT = require(M.write('src/routes/sessions.js', anchored(fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), "require('../transcript-service')", `require(${JSON.stringify(tsTip)})`, 'the route over the tip\'s service'), 'tip-old-agent-road'));
+routesT.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-t'), PERMISSION_MODES: [], hosts: oldHosts, serverSetting: () => undefined });
 const express = require('express');
 const app = express(); app.use(routes.router);
 const server = http.createServer(app); await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const appD = express(); appD.use(routesD.router);
 const serverD = http.createServer(appD); await new Promise((r) => serverD.listen(0, '127.0.0.1', r));
+const appO = express(); appO.use(routesO.router);
+const serverO = http.createServer(appO); await new Promise((r) => serverO.listen(0, '127.0.0.1', r));
+const appT = express(); appT.use(routesT.router);
+const serverT = http.createServer(appT); await new Promise((r) => serverT.listen(0, '127.0.0.1', r));
 const baseOf = (srv) => `http://127.0.0.1:${srv.address().port}/api/session-history-gap?backend=claude&backendSessionId=${SID}&cwd=${encodeURIComponent(CWD)}`;
-const base = baseOf(server), baseD = baseOf(serverD);
+const base = baseOf(server), baseD = baseOf(serverD), baseO = baseOf(serverO), baseT = baseOf(serverT);
 const get = async (q, b = base) => { const r = await fetch(b + q); return { status: r.status, json: await r.json().catch(() => null) }; };
 /** THE PAGE's WALK: its probe first (fullturnmap, with the road's own query — the id rides it), the cursor at the answer's ceiling,
  *  then endLine = the cursor until line 0 (the answer's fromLine moves it). `first` overrides the first ceiling (the RED). */
@@ -123,7 +145,7 @@ const walk = async (q, b = base, first = null) => {
   }
   return { slabs, ceil, error: null };
 };
-const ROADS = [['a live window (its id on every ask, the probe first)', 'live', '&sid=hub-1', base, true], ['a history window (its own stamp)', 'view', `&sid=${VIEW}`, base, true], ['a host ask', 'host', '&host=box', base, false], ['the device\'s road', 'device', '&host=box', baseD, false], ['an older page (no id)', 'older', '', base, false]];
+const ROADS = [['a live window (its id on every ask, the probe first)', 'live', '&sid=hub-1', base, true], ['a history window (its own stamp)', 'view', `&sid=${VIEW}`, base, true], ['a host ask', 'host', '&host=box', base, false], ['the device\'s road (an agent of this unit: it names gap-snap)', 'device', '&host=box', baseD, false], ['the release\'s agent (no gap-snap: the hub\'s own road on its own copy)', 'oldAgent', '&host=box', baseO, false], ['an older page (no id)', 'older', '', base, false]];
 const judge = async (grown) => {
   for (const [name, key, q, b, stamped] of ROADS) {
     const W = await walk(q, b);
@@ -142,6 +164,12 @@ const judge = async (grown) => {
   }
 };
 await judge(false);
+ok(oldAgent.asked.filter((m) => m === 'gapInfo' || m === 'gapSlab').length === 0, `① the release's agent was asked nothing of the gap (${oldAgent.asked.join(',') || 'none'}): an agent is never asked what its capabilities say it cannot do (主开发 r8119)`);
+{ // RED: the tip 4b2e44171's hub asked the release's agent anyway — its unsnapped ceiling and unsnapped slab met the hub's cut resident
+  const T = await walk('&host=box', baseT);
+  const cards = [...T.slabs.flatMap((sl) => sl.messages || []), ...RES.oldAgent];
+  ok(oldAgent.asked.includes('gapInfo') && cards.length < wholeKeys.length, `① RED (the tip 4b2e44171: the release's agent asked the gap): ${wholeKeys.length - cards.length} of the ${stamp.skipped} records the hub's resident handed on are in NO slab — ${cards.length} of ${wholeKeys.length} cards`);
+}
 // RED: d1c14f8f1's FIRST CEILING — the line after size − TAIL with no run rule (what an unstamped first ask answered then)
 {
   const size = fs.statSync(FP).size, buf = fs.readFileSync(FP); let line = 0, firstAfter = null;
@@ -184,5 +212,5 @@ ok(foreign.status === 200 && none.status === 200 && [foreign, none].every((x) =>
   }
   fs.chmodSync(FP2, 0o600);
 }
-server.close(); serverD.close();
+server.close(); serverD.close(); serverO.close(); serverT.close();
 report();

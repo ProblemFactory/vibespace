@@ -27,6 +27,8 @@
 //      the records the resident handed on are in no slab); hold (d) for real: an open ask at the tail's top is never moved out
 //   §13 the route's decision (src/history-seam.js seamOfAsk) on every arm, a history window's own stamp; the rebuild's stamp line
 //   §14 the page's drop of a card it holds — in the conversation's own id form only (src/lib/history-causes.js slabCardsToDraw)
+//   §15 主开发 r8119: an agent WITHOUT 'gap-snap' is never asked the gap — the hub's own road on its own copy (red: the tip that asked it)
+//   §16 r8119 (4): a short read during the ceiling's snap answers «not read» and keeps nothing (red: the tip kept a line for that size)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -444,8 +446,8 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
   const st = (CL.store || (CL.default && CL.default.store) || {});
   ok(st.noteUnanswered === SS.noteHostUnanswered && st.hostUnanswered === SS.hostUnansweredOf && st.forgetUnanswered === SS.forgetHostUnanswered, 'the claude harness hands the fetch its note, the gap family its read and the removal its forgetting (the descriptor\'s three hooks)');
   const RT = read('src/routes/sessions.js'), PG = read('src/lib/chat-view-seek.js'), SR = read('src/lib/chat-search.js');
-  ok(/press: req\.query\.press === '1'/.test(RT) && /&fullturnmap=1\$\{this\._gapSidQ\(\)\}\$\{press \? '&press=1' : ''\}/.test(cv) && /&info=1\$\{this\._gapSidQ\(\)\}/.test(PG) && /&count=2000\$\{whole\}\$\{this\._gapSidQ\(\)\}/.test(PG) && /_gapSidQ\(\) \{ return this\.sessionId \? `&sid=\$\{encodeURIComponent\(this\.sessionId\)\}` : ''; \}/.test(cv) && /this\._initGapMinimap\(\{ press: true \}\)/.test(cv) && /\$\{auto \? '' : '&press=1'\}/.test(PG) && /&stream=1&press=1/.test(SR) && /hostFetchCause === 'unwritten' \? 'copy-unwritten'/.test(RT),
-    'r8097 (A)(1)(2): the page\'s id rides the probe, the «info» ask and every older page (the stamp from the first ask); its presses say so (the probe\'s Retry, an older page\'s Retry, a search); the route takes the press and says the noted cause by its code');
+  ok(/press: req\.query\.press === '1'/.test(RT) && /&fullturnmap=1\$\{this\._gapSidQ\(\)\}\$\{press \? '&press=1' : ''\}/.test(cv) && /&info=1\$\{this\._gapSidQ\(\)\}\$\{auto \? '' : '&press=1'\}/.test(PG) && /&count=2000\$\{whole\}\$\{this\._gapSidQ\(\)\}/.test(PG) && /_gapSidQ\(\) \{ return this\.sessionId \? `&sid=\$\{encodeURIComponent\(this\.sessionId\)\}` : ''; \}/.test(cv) && /this\._initGapMinimap\(\{ press: true \}\)/.test(cv) && /\$\{auto \? '' : '&press=1'\}/.test(PG) && /&search=\$\{encodeURIComponent\(q\)\}&stream=1\$\{host \?/.test(SR) && !/press=1/.test(SR) && /hostFetchCause === 'unwritten' \? 'copy-unwritten'/.test(RT),
+    'r8097 (A)(1)(2), r8119 (3): the page\'s id rides the probe, the «info» ask and every older page (the stamp from the first ask); its presses say so (the probe\'s Retry, an older page\'s Retry and its «info» ask) — a search, fired after typing pauses, keeps the throttle; the route takes the press and says the noted cause by its code');
 }
 
 console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader with no stamp meets its resident at the same line');
@@ -543,6 +545,50 @@ console.log('§14 the page\'s drop of a card it holds — in the conversation\'s
     'a slab card in this conversation\'s own form that the page holds is not drawn again (hub-1:m:X; a second slab\'s hub-1:m:Y) — a `gap:` card is drawn every time (a paired machine\'s slabs, or a reader with no stamp, may mint one id for two parts of a message) — RED (d1c14f8f1: every held id dropped): the second gap:m:Z, a REAL card, was dropped');
   const PG = read('src/lib/chat-view-seek.js');
   ok(/for \(const msg of slabCardsToDraw\(msgs, held\)\) \{/.test(PG) && !/if \(msg && msg\.id && held\.has\(msg\.id\)\) continue;/.test(PG), 'the page draws an older slab through that rule (src/lib/chat-view-seek.js)');
+}
+
+console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked the gap — the hub takes its own road on its own copy');
+{
+  const HOME0 = process.env.HOME, home = path.join(ROOT, 'home15'), cwd = path.join(ROOT, 'cwd15'), sid = '5e0000aa-0000-4000-8000-0000000000c1';
+  const proj = path.join(home, '.claude', 'projects', 'seam-old-agent'); fs.mkdirSync(proj, { recursive: true }); fs.mkdirSync(cwd, { recursive: true });
+  fs.writeFileSync(path.join(proj, `${sid}.jsonl`), conversation(4).map((r) => JSON.stringify(r)).join('\n') + '\n');   // the hub's own copy of the machine's conversation
+  const agent = (caps) => { const a = { asked: [] }; a.hosts = { fetchTranscript: async () => null, deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: caps } }), transcriptOp: async (m) => { a.asked.push(m); return m === 'gapInfo' ? { gap: null, hasFile: true } : { messages: [] }; } }) }; return a; };
+  const ref = { backend: 'claude', sessionId: sid, cwd, host: 'box' };
+  const mk = (TSm, a) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: a.hosts });
+  const TSRC = read('src/transcript-service.js');
+  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
+  process.env.HOME = home;
+  try {
+    const old = agent(['transcript-op']), neu = agent(['transcript-op', 'gap-snap']), oldTip = agent(['transcript-op']);
+    const gOld = await mk({ createTranscriptService }, old).gapInfo(ref), gNew = await mk({ createTranscriptService }, neu).gapInfo(ref), gTip = await TIP.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: oldTip.hosts }).gapInfo(ref);
+    const dev = (fp) => typeof fp === 'string' && fp.startsWith('\u0000device:');
+    ok(old.asked.length === 0 && !!gOld.fp && !dev(gOld.fp) && neu.asked.includes('gapInfo') && dev(gNew.fp),
+      `an agent that does not name 'gap-snap' (the release's) is asked nothing of the gap: the hub reads its own copy (${old.asked.length} asks; ${dev(gOld.fp) ? 'the device' : 'the copy'}), whose ceiling it snaps itself — an agent that names it is asked (${neu.asked.join(',')})`);
+    ok(oldTip.asked.includes('gapInfo') && dev(gTip.fp), `RED (the tip 4b2e44171): the release's agent WAS asked the gap (${oldTip.asked.join(',')}) — its unsnapped ceiling met the hub's cut resident: a hole`);
+    const AG = read('src/agentd/agentd.js');
+    ok(/'cli-level' \/\*[^*]*\*\/, 'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, 'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' right after \'cli-level\' (before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer)');
+  } finally { process.env.HOME = HOME0; }
+}
+
+console.log('§16 r8119 (4): a short read during the ceiling\'s snap answers «not read» and keeps nothing for that size');
+{
+  const fp = midRunFile(60), R = residentOf(fp, 'seam-16');
+  const gS = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte });
+  const SHORTSRC = anchored(anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'),
+    "      if (buf.length < to - from) throw Object.assign(new Error('the transcript changed under the read of its ceiling: not read'), { code: 'ESHORTREAD' });\n", '', 'the tip: a short read decided on'),
+    '      if (complete) break;\n', '      if (complete || buf.length < to - from) break;   // (a short read: the file moved under it — the line as it stands)\n', 'the tip: the line kept');
+  const TIPC = require(MB.write('src/adapters/codex.js', SHORTSRC, 'short-kept'));
+  /** a planted SHORT read of the snap's window (the file cut under it): ten bytes, then nothing */
+  const shortOnce = (mod) => { mod.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte });   // the line index built FIRST (a stamped ask reads no snap)
+    const oo = fs.openSync, rr = fs.readSync, lp = path.resolve(fp), fds = new Set(); let n = 0;
+    fs.openSync = function (p, ...x) { const fd = oo.call(this, p, ...x); if (path.resolve(String(p)) === lp) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, off, len, pos) { if (fds.has(fd) && len >= 1024) { n++; return n === 1 ? rr.call(this, fd, buf, off, 10, pos) : 0; } return rr.call(this, fd, buf, off, len, pos); };
+    let out; try { out = { line: mod.jsonlGapInfo(fp).tailStartLine }; } catch (e) { out = { threw: e.code || e.message }; } finally { fs.openSync = oo; fs.readSync = rr; }
+    return { ...out, fired: n > 0 }; };
+  const a = shortOnce(SMALL), a2 = SMALL.jsonlGapInfo(fp).tailStartLine;
+  ok(a.fired && a.threw === 'ESHORTREAD' && a2 === gS.tailStartLine, `a planted short read: «not read» by name (${a.threw || a.line}); the next ask reads again and meets the resident (line ${a2} = the stamp's ${gS.tailStartLine}) — nothing was kept`);
+  const t = shortOnce(TIPC), t2 = TIPC.jsonlGapInfo(fp).tailStartLine;
+  ok(t.fired && !t.threw && t2 !== gS.tailStartLine, `RED (the tip: a short read decided on, its line kept for that size): the next ask still answers line ${t2}, not the resident's ${gS.tailStartLine} — the records between in no slab`);
 }
 
 report();

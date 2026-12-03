@@ -463,7 +463,7 @@ export function installChatSeek(ChatView) {
         const b = this._gapBounds;
         let tailStartLine = b?.tailStartLine;
         if (!Number.isFinite(tailStartLine)) {
-          const info = await this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}`);   // r8097 (A): the stamp from the first ask
+          const info = await this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}${auto ? '' : '&press=1'}`);   // r8097 (A): the stamp from the first ask; r8119 (3): a Retry's ask is a press
           // Failure here used to look identical to "this session has no gap":
           // the button was REMOVED and earlier history became unreachable.
           if (!info.ok) { failed(); return; }

@@ -1417,6 +1417,9 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
   try {
     for (let to = Math.min(stat.size, from + 65536); ; to = Math.min(stat.size, from + (to - from) * 2)) {
       const buf = _preadAll(fd, from, to);
+      // r8119 (4): a SHORT read (the file changed under it) is never decided on: it answers «not read» for this ask (the route's
+      // transcript-unreadable) and nothing is kept for this size — the next ask reads again; never a line the resident's cut does not agree with
+      if (buf.length < to - from) throw Object.assign(new Error('the transcript changed under the read of its ceiling: not read'), { code: 'ESHORTREAD' });
       const step = _jsonlLineStepper(buf, from, true);   // the history parse's own rule (dropSubagent), its own parse
       step.step(Infinity);
       const got = step.finish();
@@ -1429,7 +1432,7 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
         else at = { line, runCut: cut.runCut };
         break;
       }
-      if (complete || buf.length < to - from) break;   // (a short read: the file moved under it — the line as it stands)
+      if (complete) break;
     }
   } finally { fs.closeSync(fd); }
   _snapMemo.delete(fp); _snapMemo.set(fp, { ino: stat.ino, size: stat.size, line, at });

@@ -274,7 +274,7 @@ try {
       let fails = failRead;
       const sm = () => ({ raw: () => [], rawAsync: async (o) => { c.seen.push(!!(o && o.bulk)); if (fails > 0) { fails--; throw new Error('planted: the pager\'s bound'); } }, chatStatus: () => ({}), taskState: () => ({}), ...(notLoaded ? { notLoaded } : {}) });
       const hosts = { fetchTranscript: async () => { }, linkState: () => 'online',
-        deviceBounded: async () => (c.device ? { connect: async () => ({ info: { capabilities: ['transcript-op'] } }),
+        deviceBounded: async () => (c.device ? { connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap'] } }),   // an agent of E1's (主开发 r8119): its gap is asked
           transcriptOp: async (method) => { c.served.push(live._bulkRead === true); if (source === 'device-failed') throw new Error('planted: the device hung up'); return ANSWER[method]; } } : null) };
       c.svc = TSm.createTranscriptService({ activeSessions: new Map([['w10-' + sid, live]]), createSessionMessages: sm, hosts });
       c.ref = (o = {}) => ({ backend, sessionId: sid, cwd: CWD, host: live.host, memo: {}, ...o });
