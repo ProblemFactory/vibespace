@@ -3365,6 +3365,8 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
     'chat-status-bar.js': [['chat-status-ctx-pie', 'the CONTEXT-window pie (a conversation\'s context use, not a quota bucket)'],
       ['has {rem}% left (under the {line}% floor', 'the wall line words the SERVER\'s pool verdict (bucketRemaining — the same 60-s inequality), never a stored bucket']],
     'manage-agents.js': [
+      ["const own = u.fiveHour && typeof u.fiveHour === 'object' ? u.fiveHour : null;", '主开发 r8606 (the five-hour hotfix): heldFiveHourOf — is the member\'s OWN five-hour figure newer than the held claim (a presence + age gate on the reading, draws nothing)'],
+      ["const none = !(u.fiveHour && typeof u.fiveHour === 'object') && Number(u.fiveHourAbsent) > 0;", '…heldFiveHourHtml: which of its two sentences (the member states no five-hour limit / has not stated one since) — a presence test, draws nothing'],
       ["const laneOfDonut = (x0) => (x0 && x0 === u.fiveHour ? 'plan:5h'", 'lane account-reset-door r2: WHICH lane a donut draws (an identity test on the bucket the row hands bucketView) — for its age (L3), draws nothing'],
       ['const w = h.sevenDay;', 'hostOwnReading: is there a reading at all (a presence gate, draws nothing)'],
       ['return h.fiveHour || (w && typeof w', 'hostOwnReading (presence)'],

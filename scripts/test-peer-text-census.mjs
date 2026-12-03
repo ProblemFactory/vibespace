@@ -1763,6 +1763,8 @@ console.log('§6 the shared-store census (words another principal wrote into a s
     'RN.REFRESH_FROM': 'a constant of ours (src/refresh-note.js — "VibeSpace refresh", the user\'s 「刷新所有活着的会话」 note waiting in each live conversation\'s stash; a NOTIFICATION_SENDERS name)',
     'RX_DIGEST_FROM': 'a constant of ours (channels)',
     'REV_NOTE_FROM': 'a constant of ours (channels — lane channel-record-revisions\' recall note)',
+    'c.from ? nameOf(c.from) : null': 'the pool engine (主开发 r8606, the five-hour hotfix): the member a held five-hour figure came from, by the engine\'s own nameOf — it rides /api/usage to the Manage Accounts row (escaped there); never a ladder, a stash or a card',
+    'h.fromName || null': '/api/usage relaying the engine\'s heldFiveHourFor answer (the row above) beside the member\'s reading',
     "'VibeSpace'": 'ours (auto-resume / the pool engine)', "'You · via Channels'": 'ours', "'Channels · Outbox'": 'ours', "'Channels · API'": 'ours (B-2198 part 2: the raw-API receipt)', "'Channels · judged rules'": 'ours (lane judged-watch-state: the once-a-day not-a-hit line, DM.judgedSkipLine)',
     "'Background Work · ' + this.labelOf(job)": 'a job name is a slug (resolveName) — belted on its own (lane job-notify-user r3, labelOf: a token-shaped name reached the chat card raw)',
     "`Background Work · ${label}`": 'the manager design\'s piece 7 (jobs.js _oweWake): `label` = this.labelOf(job) named once on the line above — the same belted accessor (the §93 control patches the first literal site, so it is not repeated)',

@@ -637,8 +637,10 @@ function writeUsage(p) {
       }
       // 主开发 r8606 / r8615: THE MOVE ONTO THIS MEMBER, by this tool's own facts — the member it last saw this conversation on, and
       // the link's own re-point instant (repointAgeMs: the pool re-mints the link) — kept until the conversation moves again
-      const moved = st && st.key && st.key !== key ? { movedAt: (() => { const a = repointAgeMs(); return a != null ? Date.now() - a : Date.now(); })(), from: st.key }
-        : (st && st.key === key && Number(st.movedAt) > 0 ? { movedAt: Number(st.movedAt), from: st.from || null } : {});
+      // r8641: `from5` — the five-hour reset this tool last SAW on the member it left (its slot state's window there; 0 = that window had
+      // no five-hour part; absent = unknown): the reset tells a carried window from the fresh one the moved conversation opens here
+      const moved = st && st.key && st.key !== key ? { movedAt: (() => { const a = repointAgeMs(); return a != null ? Date.now() - a : Date.now(); })(), from: st.key, ...(st.win && typeof st.win === 'object' ? { from5: Number(st.win.fiveHour) > 0 ? Number(st.win.fiveHour) : 0 } : {}) }
+        : (st && st.key === key && Number(st.movedAt) > 0 ? { movedAt: Number(st.movedAt), from: st.from || null, ...(st.from5 != null ? { from5: Number(st.from5) } : {}) } : {});
       writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved }, !st, st);
       if (moved.movedAt) moveOnto = moved;
     }
@@ -695,7 +697,13 @@ function writeUsage(p) {
   const FIVE_HOUR_RESET_SNAP_MS = 1800 * 1000;
   if (fiveHour && moveOnto) {
     const r5 = Number(rl.five_hour && rl.five_hour.resets_at) || 0, began = r5 > 0 ? (r5 - 18000) * 1000 : null;
-    if (began != null ? began <= moveOnto.movedAt + FIVE_HOUR_RESET_SNAP_MS : Date.now() - moveOnto.movedAt <= 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS) {
+    // 主开发 r8641: held when the stated reset agrees within one snap with the one last seen on the member it left; its own when it
+    // differs, or when that member's last window had none; nothing known there ⇒ the move-and-snap rule (r8635)
+    const k5 = moveOnto.from5 == null ? null : Number(moveOnto.from5);
+    const carried = k5 === 0 ? false
+      : k5 > 0 && r5 > 0 ? Math.abs(r5 - k5) * 1000 <= FIVE_HOUR_RESET_SNAP_MS
+      : (began != null ? began <= moveOnto.movedAt + FIVE_HOUR_RESET_SNAP_MS : Date.now() - moveOnto.movedAt <= 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS);
+    if (carried) {
       held5 = { u: Number(rl.five_hour.used_percentage) / 100, resetsAt: r5 || null, from: moveOnto.from || null, at: Date.now(), by: 'statusline' };
       fiveHour = null;
     }

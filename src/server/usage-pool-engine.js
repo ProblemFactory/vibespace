@@ -5298,6 +5298,25 @@ function lastMoveOnto(session, key) {
   }
   return null;
 }
+// 主开发 r8641 (the round's must): THE FIVE-HOUR RESET THIS CONVERSATION LAST STATED ON EACH MEMBER — memory, per conversation, the RAW
+// record (before any strip: the program's own state is what a hot move carries). `none`: its last record there named the week in
+// the unified windows and no five-hour window — nothing could be carried from there. A record that says nothing of either teaches nothing
+function noteFiveHourSeen(session, key, ev) {
+  try {
+    if (!session || !key || !ev || ev.guessed || ev.status === 'rejected') return;
+    const part = fiveHourPartOf(ev);
+    if (!part && !(ev.windows && ev.windows.sevenDay)) return;
+    const m = session._fiveHourSeen || (session._fiveHourSeen = {});
+    delete m[key]; m[key] = part ? { r5: Number(part.resetsAt) || null, at: Date.now() } : { none: true, at: Date.now() };
+    const ks = Object.keys(m); if (ks.length > 8) delete m[ks[0]];
+  } catch { }
+}
+/** What this conversation last stated on `key` BEFORE its move at `movedAt` → { r5 } | { none: true } | null (nothing known) */
+function leftFiveHourOf(session, key, movedAt) {
+  const e = session && session._fiveHourSeen && key ? session._fiveHourSeen[key] : null;
+  if (!e || !(Number(e.at) <= Number(movedAt))) return null;   // a statement filed there after the move is not what the move carried
+  return e.none ? { none: true } : Number(e.r5) > 0 ? { r5: Number(e.r5) } : null;
+}
 /** → null (the record's five-hour part is the member's own, or it states none) | { ev: the record without it, claim }.
  *  `slot`: the road's readingSlotFor answer — its `movedAt` / `movedTo` say the record is filed on the member the conversation LEFT */
 function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
@@ -5313,14 +5332,21 @@ function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
     const offAt = slot && slot.key === key && Number(slot.movedAt) > 0 && !(mv && !mv.held && mv.at >= Number(slot.movedAt)) ? Number(slot.movedAt) : 0;
     const off = offAt > 0 && start != null && start > offAt - FIVE_HOUR_RESET_SNAP_MS;   // r8635: within one snap of the move off, held too
     if (!off && !mv) return null;
-    if (!off && !mv.held && (start != null ? start > mv.at + FIVE_HOUR_RESET_SNAP_MS : now - mv.at > 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS)) return null;   // began MORE than one snap after the move (r8635; or, with no reset stated, the move is older than any window and a snap): its own
+    // 主开发 r8641 (the round's must): THE RESET TELLS THE CARRIED WINDOW FROM A FRESH ONE. A rule by time cannot: the window the moved
+    // conversation OPENS on the member right after the move begins inside one snap of it, as a carried one does. So a moved
+    // conversation's statement is asked against the five-hour reset it last STATED on the member it left (memory, never a file read)
+    const left = !off && !mv.held ? leftFiveHourOf(session, mv.from, mv.at) : null;
+    if (left && left.none) return null;   // (2) the member it left had none: nothing could be carried — its own, at once
+    if (left && left.r5 > 0 && Number(part.resetsAt) > 0 && Math.abs(Number(part.resetsAt) - left.r5) * 1000 > FIVE_HOUR_RESET_SNAP_MS) return null;   // (2) more than one snap from the left member's reset: not the carried state — its own, at once
+    // (1) a reset that agrees with it within one snap is held below; (3) nothing known of the member it left: the move-and-snap rule (r8635)
+    if (!off && !mv.held && !(left && left.r5 > 0 && Number(part.resetsAt) > 0) && (start != null ? start > mv.at + FIVE_HOUR_RESET_SNAP_MS : now - mv.at > 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS)) return null;   // (3) began MORE than one snap after the move: its own
     const claim = { u: part.utilization, resetsAt: part.resetsAt, from: off ? (slot.movedTo || null) : mv.held ? null : mv.from, ...(off ? { side: 'left' } : {}), sid: session._webuiId || null, at: now, by: 'stream' };
     _heldFiveHour.set(key, claim);
     if (_heldFiveHour.size > 256) _heldFiveHour.delete(_heldFiveHour.keys().next().value);
     const sayKey = `${key}|${claim.sid}|${claim.resetsAt}`;
     if (!_heldFiveHourSaid.has(sayKey)) {
       _heldFiveHourSaid.add(sayKey); if (_heldFiveHourSaid.size > 512) _heldFiveHourSaid.delete(_heldFiveHourSaid.values().next().value);
-      console.log(`[usage] five-hour: a five-hour window stated on ${nameOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? nameOf(claim.from) : 'another member') + (start <= offAt ? ' within one snap of that window\'s start' : ' before that window began') : mv.held ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + nameOf(mv.from) + (start != null && start > mv.at ? ' within one snap of that window\'s start' : ' after that window began')} — not ${nameOf(key)}'s own: kept apart, not counted`);
+      console.log(`[usage] five-hour: a five-hour window stated on ${nameOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? nameOf(claim.from) : 'another member') + (start <= offAt ? ' within one snap of that window\'s start' : ' before that window began') : mv.held ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + nameOf(mv.from) + (left && left.r5 > 0 ? ', where it stated the same five-hour reset' : start != null && start > mv.at ? ' within one snap of that window\'s start' : ' after that window began')} — not ${nameOf(key)}'s own: kept apart, not counted`);
       global.__vsEvent?.('usage-five-hour-held', `${key}`);
     }
     const windows = ev.windows ? { ...ev.windows, fiveHour: null } : ev.windows;
@@ -5332,6 +5358,7 @@ function heldFiveHourFor(key, now = Date.now()) {
   const c = _heldFiveHour.get(key);
   if (!c) return null;
   if (Number(c.resetsAt) > 0 && c.resetsAt * 1000 <= now) { _heldFiveHour.delete(key); return null; }
+  if (!(Number(c.resetsAt) > 0) && (Number(c.at) || 0) + 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS <= now) { _heldFiveHour.delete(key); return null; }   // r8641: a claim stating no reset lives one window and a snap at most
   return { ...c, fromName: c.from ? nameOf(c.from) : null };
 }
 function recordRateLimitEventNow(session, msg) {
@@ -5493,6 +5520,7 @@ function recordRateLimitEventNow(session, msg) {
     }
     // 主开发 r8606: a five-hour part the hub cannot place on this member is kept apart — the rest of the record is written as before
     const h5 = ev.status !== 'rejected' ? heldFiveHourOf(session, writeKey, ev, Date.now(), slot) : null;
+    noteFiveHourSeen(session, writeKey, ev);   // r8641: the RAW statement (before the strip) — what this program would carry off this member
     if (h5) { ev = h5.ev; if (!statesALane(ev)) { postCheck(); return; } }
     const own5h = !h5 && !!fiveHourPartOf(ev);   // the member's own figure (or its five-hour refusal) speaks: a held claim on it ends
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, hint: capHint, producer: session._webuiId ? 'ev:' + session._webuiId : null });

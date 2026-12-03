@@ -459,6 +459,7 @@ const SITES = {
   ],
   'manage-agents.js': [
     ['const has5h = !!(u.fiveHour', 'the presence test the roster reads'],
+    ['const heldRing = !wins && !has5h && heldFiveHourOf(u, now)', '主开发 r8606 (the five-hour hotfix): the held figure\'s EMPTY dashed ring, drawn only where the member has no five-hour figure of its own — no held figure ⇒ the drivers\' [7d, cap] unchanged ⇒ test-roster-badges-chrome ⑤'],
     ['const cap = has5h ? null : acctCap;', 'the roster\'s [7d, cap] ⇒ «roster NO 5h …» legs (with a 5h: acctCap.all ⇒ «ONE SENTENCE PER CAP»)'],
     ["[...(has5h ? [donut('5h', u.fiveHour", 'the base\'s [5h?, 7d] (+ the caps the reading carries, r5) for a harness whose caps ride its pushes (a Codex week-only push: its 7d alone, r4; a Spark reading: 7d + GP) ⇒ «THE CAP RING IS CLAUDE\'S LIMIT SET» / «A READING\'S OWN CAPS …»'],
     ["[...(has5h ? [['5h', u.fiveHour", 'the narrow pill\'s bucket list (no 5h figure; its tooltip says the cap ring\'s words) ⇒ «roster: the narrow pill»'],

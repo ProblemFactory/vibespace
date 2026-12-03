@@ -564,6 +564,8 @@ const I_RECV = {
   'src/claude-oat-probe.js|ev': ['error', 'a measurement event — the error the CLI, a pipe or the mock raised, scrubbed of token shapes (journal, the forked child)'],
   'src/claude-oat-probe.js|r': ['words', 'a variant\'s verdict line — the measurement\'s own words (journal, the forked child)'],
   'src/server/cli-self-measure.js|full': ['words', 'the ledger record the hub just kept — its state + reason CODE (cli-caps words them), never an item\'s text'],
+  'src/server/usage-pool-engine.js|claim': ['account', '主开发 r8606 (the five-hour hotfix): a held five-hour claim — its `from` is a member key the journal line names through nameOf'],
+  'src/server/usage-pool-engine.js|mv': ['account', '…the conversation\'s last move onto the member — its `from` is a member key, named through nameOf'],
   'src/server/usage-pool-engine.js|ck': ['words', 'the pool card\'s calm line while a check runs (PURE account-pool-auto poolCheckingNotice) — the source of the notice, never a copy of a record'],
   // 主开发 r3640 (the candidate's hosted run 45405143191): the WHOLE list at the train's tip (a scratch copy printed it in full): three
   // receivers its lines added; one row gone dead (channel-account-dialogs.js k — its label now reaches the dialog through a local)

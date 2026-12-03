@@ -869,6 +869,7 @@ export function heldFiveHourOf(u, now = Date.now()) {
   const h = u && u.heldFiveHour;
   if (!h || typeof h !== 'object') return null;
   if (Number(h.resetsAt) > 0 && Number(h.resetsAt) * 1000 <= now) return null;
+  if (!(Number(h.resetsAt) > 0) && (Number(h.at) || 0) + (18000 + 1800) * 1000 <= now) return null;   // 主开发 r8641: no reset stated — one window and a snap at most
   const own = u.fiveHour && typeof u.fiveHour === 'object' ? u.fiveHour : null;
   if (own && (Number(own.asOf || own.measuredAt) || 0) > (Number(h.at) || 0)) return null;
   return h;

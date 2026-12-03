@@ -735,13 +735,15 @@ const hookCensus = (src) => {
     // + lane readings-attribution-2 P2: law 2's record with nothing left but a cap the turn never asked of the account — archived, the check run
     && /if \(!statesALane\(ev\)\) \{ postCheck\(\); return; \}/.test(src)
     // + P3: law 3's record held whole (nothing in it but what fell unconfirmed) — not written, the check run
-    && /if \(!statesALane\(held\.ev\)\) \{ postCheck\(\); return; \}/.test(src);
+    && /if \(!statesALane\(held\.ev\)\) \{ postCheck\(\); return; \}/.test(src)
+    // + 主开发 r8606 (the five-hour hotfix): a record whose one lane was a five-hour part kept apart — not written, the check run
+    && /if \(h5\) \{ ev = h5\.ev; if \(!statesALane\(ev\)\) \{ postCheck\(\); return; \} \}/.test(src);
   return { calls: calls.length, rekey: rekey.length, shapeOk, handsOver, guardNext: /if \(win\) \{\n\s+const target = guardReadingTarget\(key, win, /.test(before), runs, after };
 };
 {
   const eng = read('src/server/usage-pool-engine.js');
   const c = hookCensus(eng);
-  ok(c.calls === 1 && c.shapeOk && c.handsOver && c.rekey === 0 && c.guardNext && c.runs === 5 && c.after, 'the engine hands the check ONE call: the slot + the window + whether / WHICH token + the witness eligibility; its answer unused; the guard and the write are unchanged — and it runs AFTER them and the witness ring, at each of the three exits (archived, unknown type, filed — fix r2 F-C)', c);
+  ok(c.calls === 1 && c.shapeOk && c.handsOver && c.rekey === 0 && c.guardNext && c.runs === 6 && c.after, 'the engine hands the check ONE call: the slot + the window + whether / WHICH token + the witness eligibility; its answer unused; the guard and the write are unchanged — and it runs AFTER them and the witness ring, at each of the three exits (archived, unknown type, filed — fix r2 F-C)', c);
   const planted = eng.replace(/    const postCheck = \(\) => \{ if \(win\) \{ try \{ oatIdentity\.onReading\(/, "    key = (oatIdentity.onReading(slotKey, { window: win }).others || [])[0] || key;\n    const postCheck = () => { if (win) { try { oatIdentity.onReading(");
   const early = eng.replace(/(    const postCheck = [^\n]*\n)/, '$1    postCheck();\n');
   const ce = hookCensus(early);
