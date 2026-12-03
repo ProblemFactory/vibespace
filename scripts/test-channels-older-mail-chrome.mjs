@@ -161,6 +161,10 @@ try {
   await shot('2-older-rows-en');
 
   console.log('③ scrolled into the older mail: the end loads itself, page after page, no row twice');
+  // what the server answers for All's first page now (the list the panel re-reads after the push) — said beside the leg
+  const srv3 = await evaljs(`(async () => { const r = await fetch('/api/channels/rows?view=all&limit=60'); const j = await r.json(); return { status: r.status, rows: (j.rows || []).length, older: (j.rows || []).filter((x) => x.older).length, next: j.next || null, total: j.total, archive: j.archive || null, error: j.error || null }; })()`);
+  const end3 = await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); return { sentinel: !!(p && p.querySelector('.chan-list-end')), notes: p ? [...p.querySelectorAll('.chan-list-note')].map((n) => n.textContent) : [] }; })()`);
+  say(`    the server's All page now: ${JSON.stringify(srv3)}; the panel's end: ${JSON.stringify(end3)}`);
   let r3 = null;
   for (let k = 0; k < 40; k++) {
     await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const end = p && (p.querySelector('.chan-list-end') || [...p.querySelectorAll('.chan-row')].pop()); if (end) end.scrollIntoView({ block: 'end' }); return !!end; })()`);   // the list's end brought into view: its own sentinel reads the next page
@@ -168,7 +172,7 @@ try {
     r3 = await facts(W.en.older);
     if (r3 && r3.older.length >= 200) break;
   }
-  ok(!!r3 && r3.older.length >= 200 && new Set(r3.rows).size === r3.rows.length && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows read by scrolling (the oldest reached: old0199 ${r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.rows.length} rows, none twice`);
+  ok(!!r3 && r3.older.length >= 200 && new Set(r3.rows).size === r3.rows.length && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows read by scrolling (the oldest reached: old0199 ${r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.rows.length} rows, none twice`, { server: srv3, end: end3 });
   await shot('3-scrolled-en');
 
   console.log('④ a filter: older mail is not searched here yet — said');
