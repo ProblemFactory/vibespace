@@ -1050,16 +1050,16 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     const cidOfRow = new Map(rows.map((r) => [r.id, r.conversationId]));
     const text = agentText(plan.text, { kind: 'block', max: RN.REFRESH_NOTE_MAX });
     const ids = [];
-    let replaced = 0, failed = 0, notOnDisk = 0;
+    let replaced = 0, failed = 0, notOnDisk = 0, keptN = 0;   // keptN: r8176 (3) — KEPT, the list's write waiting on a slow storage
     for (const id of plan.queue) {
       const cid = cidOfRow.get(id);
       const old = waitingOf(cid);
-      try { const st = d.stashFor(cid, { source: 'agent', kind: 'notification', fromName: RN.REFRESH_FROM, ref: RN.REFRESH_REF, text }); if (st && st.stored === false && st.taken) notOnDisk++; }   // r3919 (the class): TAKEN while the list is unread — counted and said
+      try { const st = d.stashFor(cid, { source: 'agent', kind: 'notification', fromName: RN.REFRESH_FROM, ref: RN.REFRESH_REF, text }); if (st && st.stored === false && st.taken) notOnDisk++; else if (st && st.stored === false && st.kept) keptN++; }   // r3919 (the class): TAKEN while the list is unread — counted and said
       catch (e) { failed++; log.warn?.(`[stash] refresh note for ${id} not queued — ${(e && e.message) || e}`); continue; }
       if (old.length) { try { d.drainStash(cid, new Set(old)); replaced++; } catch (e) { log.warn?.(`[stash] the earlier refresh note for ${id} could not be taken out — ${(e && e.message) || e}`); } }
       ids.push(id);
     }
-    log.log?.(`[stash] refresh note queued for ${ids.length} live conversation(s) (${replaced} replaced, ${plan.skipped.length} skipped, ${failed} failed)${notOnDisk ? ` — ${notOnDisk} taken, not on disk: the list of messages waiting could not be read (an earlier note waiting in it is replaced when it reads)` : ''}`);
+    log.log?.(`[stash] refresh note queued for ${ids.length} live conversation(s) (${replaced} replaced, ${plan.skipped.length} skipped, ${failed} failed)${notOnDisk ? ` — ${notOnDisk} taken, not on disk: the list of messages waiting could not be read (an earlier note waiting in it is replaced when it reads)` : ''}${keptN ? ` — ${keptN} kept in memory, not on disk yet: the list's write waits on a slow storage (each goes at its conversation's next turn)` : ''}`);
     return { ok: true, queued: ids.length, replaced, skipped: plan.skipped.length, failed, ids, ...(notOnDisk ? { notOnDisk: true, takenCount: notOnDisk } : {}) };   // r3988 (should): `notOnDisk` the boolean the page's and the CLI's «not on disk» test reads; the count beside it
   }
 

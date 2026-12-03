@@ -325,7 +325,7 @@ console.log('③ THE STORE — one card per proposer (a second proposal ADDS); a
   };
   const g = await takenRun();
   ok(g.proposed && g.held && g.told === true && g.waiting === 1 && g.onDisk === '{}', 'r3919 must 2: the list held, the answer TAKEN into memory (one entry waiting, the unread file untouched) — the press says it was told (the page: «The agent will read it at its next turn»)', g);
-  const r = await takenRun((src) => src.replace("if (r && r.stored === false && r.taken) { log(`answer for ${proposer} ${r.why}`); return true; } ", ''));
+  const r = await takenRun((src) => src.replace("if (r && r.stored === false && (r.taken || r.kept)) { log(`answer for ${proposer} ${r.why}`); return true; } ", ''));
   ok(r.held && r.told === false && r.waiting === 1, 'RED: the release\'s reading of the reply — «could not be told» over an answer that WAITS in memory (the person told to type it again)', r);
 }
 

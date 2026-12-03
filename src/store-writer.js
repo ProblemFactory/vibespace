@@ -230,7 +230,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s0 && s0.forgotten && !m.err && !f.append) {
       const id = ++seq; side.inflight = { id, name: f.name, unlink: true, startedAt: now() }; side.posted++;
       try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return; }
-      catch { side.inflight = null; try { fs.unlinkSync(f.name); } catch { } }
+      catch { side.inflight = null; say(`[store-write] ${s0.name}: its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // never a main-thread unlink against the storage that just stalled (the round's should)
     }
     sideOver(l, side);
     if (s0 && s0.forgotten) stores.delete(f.name);
@@ -254,7 +254,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const s0 = stores.get(f.name), failed = Atomics.load(S, 2) === 2, cells = { S };
     if (f.unlink) { sideOver(l, side); if (s0 && s0.forgotten) stores.delete(f.name); return true; }
     if (s0) { const o = jobOwn(cells); if (o) s0.own = o; finish(s0, failed ? { code: jobErrorCode(cells) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as, f.land); }
-    if (s0 && s0.forgotten && !failed && !f.append) { try { fs.unlinkSync(f.name); } catch { } }   // (2) on the exit's road
+    if (s0 && s0.forgotten && !failed && !f.append) {   // (2) on the exit's road: the unlink handed to that same thread and waited through its cells (the exit writes nothing on the main thread)
+      const id = ++seq; side.inflight = { id, name: f.name, unlink: true, startedAt: now() }; side.posted++;
+      try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return settleSide(l, side, deadline, waitedBy); } catch { side.inflight = null; }
+    }
     sideOver(l, side);
     if (s0 && s0.forgotten) stores.delete(f.name);
     return true;
@@ -962,13 +965,6 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       if (!settleInflight(l, deadline, waitedBy)) { held.add(l); l.heldBy = l.inflight; const s0 = stores.get(busy.name);   // r4812 M1: the job given up on IN FLIGHT is held too (laneHeld)
         left.push({ name: s0 ? s0.name : busy.name, file: busy.name, why: `its write was still held by the storage after ${((now() - busy.startedAt) / 1000).toFixed(1)} s` }); }
     }
-    // r8169 (1): at the EXIT, every sidelined job is settled through its own cells first (as the in-flight ones above) — its store's last
-    // change, whose door said «saved, it finishes by itself», is on disk before the process ends
-    if (exiting) for (const l of LANES) for (const side of [...(l.sidelined || [])]) {
-      const f0 = side.inflight;
-      if (!f0 || (names && !names.includes(f0.name))) continue;
-      if (!settleSide(l, side, deadline, waitedBy)) { const s0 = stores.get(f0.name); left.push({ name: s0 ? s0.name : f0.name, file: f0.name, why: `its write was still held by the storage after ${((now() - f0.startedAt) / 1000).toFixed(1)} s (a sidelined thread)` }); }
-    }
     // the jobs MADE and waiting for a lane (their bytes are this turn's or older): written next, in the order they were made
     for (const l of LANES) for (const j of l.parked.filter((x) => (!names || names.includes(x.s.file)) && (!only || only(x.s)))) {   // the exit's rank-0 pass: its own list only (r1388 (5))
       if (folderHeld(j.s)) { if (!left.some((x) => x.file === j.s.file)) left.push({ name: j.s.name, file: j.s.file, why: heldWhy(j.s) }); continue; }   // r5999 M1: kept parked, never written here
@@ -978,6 +974,17 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     }
     const tried = new Set();
     for (const s of P.exitOrder([...stores.values()].filter(want))) { tried.add(s.file); writeOne(s); }   // what cannot be re-derived first
+    // r8169 (1) / r8176 (1): at the EXIT, every sidelined job is settled through its own cells — LAST, after the parked and dirty stores (a job
+    // sidelined on a storage that never returns never holds a healthy store's exit write; the fence already keeps its own file out of them),
+    // and by the pass's own list (`only`: the rank-0 pass waits only for its own) — its store's last change, whose door said «saved, it
+    // finishes by itself», is on disk before the process ends
+    if (exiting) for (const l of LANES) for (const side of [...(l.sidelined || [])]) {
+      const f0 = side.inflight;
+      if (!f0 || (names && !names.includes(f0.name))) continue;
+      const s1 = stores.get(f0.name);
+      if (only && !(s1 && only(s1))) continue;
+      if (!settleSide(l, side, deadline, waitedBy)) left.push({ name: s1 ? s1.name : f0.name, file: f0.name, why: `its write was still held by the storage after ${((now() - f0.startedAt) / 1000).toFixed(1)} s (a sidelined thread)` });
+    }
     // round 6's amend: THE EXIT'S LAST PASS RUNS UNTIL NOTHING IS DIRTY — a store a write's own callback dirtied meanwhile
     // (the channels index's onWritten → the acts compaction) is written too; a store whose write failed here is not
     // retried (named); one still changing after EXIT_ROUNDS more rounds is named as such

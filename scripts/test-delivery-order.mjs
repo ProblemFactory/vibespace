@@ -349,12 +349,12 @@ console.log('D5 a ref\'d entry whose write is still IN FLIGHT at its door\'s bou
       const inMemory = r.deliver.stashEntries(C).some((e) => e && e.ref === 'p-d5');
       STAND.unhold(STASH);
       await r.deliver.whenStashOnDisk({ timeoutMs: 8000 });
-      return { applied: STAND.applied(STASH).includes('hold'), stored: a ? a.stored : null, why: (a && a.why) || '', threw, inMemory, onDiskNow: onDisk(dir, STASH, C, 'a made-up receipt') };
+      return { applied: STAND.applied(STASH).includes('hold'), stored: a ? a.stored : null, kept: !!(a && a.kept), why: (a && a.why) || '', threw, inMemory, onDiskNow: onDisk(dir, STASH, C, 'a made-up receipt') };
     } finally { STAND.unhold(STASH); kill(r); }
   };
   const d5 = await run(DELIVER, 'd5');
-  ok(d5.applied && d5.stored === false && /^not on disk yet — the queue's write is still in flight on a slow storage and lands by itself/.test(d5.why) && !d5.threw && d5.inMemory && d5.onDiskNow === 1,
-    `D5 THE BOUND, ITS WRITE STILL IN FLIGHT: the receipt kept (in memory ${d5.inMemory}, then on disk ${d5.onDiskNow}), answered «${d5.why.slice(0, 70)}…»`, d5);
+  ok(d5.applied && d5.stored === false && d5.kept && /^not on disk yet — the queue's write waits on a slow storage and is written by itself/.test(d5.why) && !d5.threw && d5.inMemory && d5.onDiskNow === 1,
+    `D5 THE BOUND, ITS WRITE STILL IN FLIGHT: the receipt kept (in memory ${d5.inMemory}, then on disk ${d5.onDiskNow}), answered KEPT (${d5.kept}) «${d5.why.slice(0, 70)}…»`, d5);
   PLANTS.clear();
   const d5x = await run(copyOf(DP, [[KEEP_U3B, "    " + MARK('D5') + "if (!stored && entry.ref && !stashHold.held()) {"]], 'the take-back at the bound'), 'd5x');
   redIf((PLANTS.get('D5') || 0) > 0, `the copy's take-back ran ${PLANTS.get('D5') || 0} time(s)`, d5x.applied && !!d5x.threw && !d5x.inMemory, `D5 RED CONTROL (267f627f1: taken back at the bound though its bytes were in flight): «${d5x.threw}», gone from memory`, d5x);

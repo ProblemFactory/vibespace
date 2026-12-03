@@ -222,7 +222,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // U5's follow (主开发 r7045): the ONE «not on disk» sentence — one message or a batch (`many`), and the retry park's road (`parkKeeps`:
   // the park still holds the copy on disk until the list lands — never «lost»)
   const notOnDiskWhy = ({ many = false, parkKeeps = false } = {}) => {
-    if (stashInFlight && !isHeld() && !parkKeeps) return `not on disk yet — the queue's write is still in flight on a slow storage and lands by itself; ${many ? 'they are' : 'this one is'} lost only if VibeSpace crashes before it lands`;   // r8169 (4)
+    if (stashInFlight && !isHeld() && !parkKeeps) return `not on disk yet — the queue's write waits on a slow storage and is written by itself (a stop waits for it); ${many ? 'they are' : 'this one is'} lost only if VibeSpace crashes before it lands`;   // r8169 (4) / r8176 (2): true for every reason it is said for
     const cause = isHeld() ? 'the list of messages waiting for conversations could not be read' : `the queue could not be saved to disk (${(lastWriteError && lastWriteError.message) || 'write failed'})`;
     if (parkKeeps) return `not in the list's file yet — ${cause}; the retry park keeps it on disk until the list lands (a restart delivers it again, never loses it)`;
     if (isHeld()) return `taken, not on disk: ${cause} — ${many ? 'they are' : 'this one is'} lost if VibeSpace restarts before that list reads again (unless that conversation's next turn takes ${many ? 'them' : 'it'} first)`;
@@ -295,9 +295,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     try { r = SW().flushSync([stashFile], { waitedBy }); } catch (e) { stashWritten(false, e); return false; }
     const left = r && !r.deferred ? (r.left || []).find((x) => x.file === stashFile) : null;
     const landed = !!r && !r.deferred && !left;
-    // r8169 (4): NOT LANDED AT THE BOUND ≠ FAILED — its bytes still in flight (held by the storage, or behind the lane's held write) may
-    // land by themselves; only a write that failed (or whose bytes could not be made) is no write at all
-    stashInFlight = !landed && !!left && !/^(?:the write failed|its bytes could not be made)/.test(String(left.why || ''));
+    // r8169 (4) / r8176 (2): NOT LANDED AT THE BOUND ≠ FAILED — named POSITIVELY: its write still held by the storage (in flight, on a
+    // sidelined thread, or behind the lane's held write) or the bound spent before it was posted: the store stays owed and is written by
+    // itself. A refused folder (nothing is written there), a failed write or bytes that could not be made: no write at all
+    stashInFlight = !landed && !!left && /still held by the storage|^the bound was spent$/.test(String(left.why || ''));
     if (!landed) landingOwed = true;
     return landed;
   };
@@ -437,7 +438,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (evicted.length) emitStash('evicted', cid, evicted, { held: q.length });
     stashChanged(cid);
     if (!stored) { const why = notOnDiskWhy();   // r7045 (3): the one sentence
-    const taken = isHeld(); if (taken) noteMemOnly(); emitStash('unwritten', cid, [entry], { why, ...(taken ? { taken: true } : {}) }); return { stored: false, why, ...(taken ? { taken: true } : {}) }; }   // r3919: `taken` = the list is held, the entry is in memory and goes at the next prompt (told, not failed)
+    const taken = isHeld(), kept = !taken && stashInFlight; if (taken) noteMemOnly(); emitStash('unwritten', cid, [entry], { why, ...(taken ? { taken: true } : {}), ...(kept ? { kept: true } : {}) }); return { stored: false, why, ...(taken ? { taken: true } : {}), ...(kept ? { kept: true } : {}) }; }   // r8176 (3): KEPT (its write waits on a slow storage) is one word for every producer, as TAKEN is   // r3919: `taken` = the list is held, the entry is in memory and goes at the next prompt (told, not failed)
     return { stored: true, why: null };
   }
   // THE STASH IS VISIBLE (2026-09-27, the owner: "我在界面里完全看不到'有消息在 queue'这件事情"): every write and

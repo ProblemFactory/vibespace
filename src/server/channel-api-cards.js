@@ -89,7 +89,7 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
       try { r = await deliver.deliverToConversation(p.conv, text, { kind: 'notification', noWake: true, spendReason: 'channel-receipt', fromName: 'Channels · API' }); } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
     }
     if (!(r && r.ok) && typeof deliver.stashFor === 'function') {
-      try { const st0 = deliver.stashFor(p.conv, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · API', text, ref: p.id }); r = { ok: true, stashed: true, ...(st0 && st0.stored === false && st0.taken ? { notOnDisk: true } : {}) }; if (r.notOnDisk) log.warn(`[channel-api-cards] ${p.id}: the receipt ${st0.why}`); }   // r3919 (the class): TAKEN while the list is unread — the record carries the mark, as the Outbox's receipt does
+      try { const st0 = deliver.stashFor(p.conv, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · API', text, ref: p.id }); r = { ok: true, stashed: true, ...(st0 && st0.stored === false && (st0.taken || st0.kept) ? { notOnDisk: true } : {}) }; if (r.notOnDisk) log.warn(`[channel-api-cards] ${p.id}: the receipt ${st0.why}`); }   // r3919 (the class): TAKEN while the list is unread — the record carries the mark, as the Outbox's receipt does
       catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
     }
     st.receipt = { at: now(), how: r && r.ok ? (r.stashed ? 'stashed' : 'delivered') : 'undelivered', fate: C.fateOf(p), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) };
