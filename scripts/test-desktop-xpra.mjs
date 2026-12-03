@@ -92,7 +92,7 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 const PASSWORD = 'hunter2'; // a fake, like every suite's
 const RUNTIME = path.join(home, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700); // a private runtime dir for the apps (test-architecture §76)
-const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD };
+const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD , HOST: '0.0.0.0' };   // B-5139 (主开发 r8533 (e)): this suite reaches its hub from far (its controls judge the product port bound to every address): it names every interface
 let srv = null;
 const srvLog = [];
 const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'] }); srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d))); return srv; };

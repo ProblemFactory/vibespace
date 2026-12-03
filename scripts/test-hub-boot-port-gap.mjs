@@ -111,6 +111,7 @@ console.log('④ THE LOOPBACK BY DEFAULT (B-5139): a hub booted through the door
   // does (`process.env.HOST || '0.0.0.0'`), and IPv4's every-interface bind is what the default replaces
   const outer = Object.values(os.networkInterfaces()).flat().filter((a) => a && !a.internal && (a.family === 'IPv4' || a.family === 4)).map((a) => a.address);
   const reach = (host, port) => new Promise((res) => { const c = net.connect({ host, port }); const done = (v) => { c.destroy(); res(v); }; c.once('connect', () => done('open')); c.once('error', (e) => done(e.code || 'error')); c.setTimeout(1500, () => done('no answer')); });
+  ok(fs.readFileSync(path.join(REPO, 'server.js'), 'utf8').includes("const HOST = process.env.HOST || '0.0.0.0';"), '④ the stand-in binds as server.js does: its HOST line is the product\'s own (`process.env.HOST || \'0.0.0.0\'`), pinned');
   if (!outer.length) console.log("  ④ NOT FORMED: this machine has no non-loopback IPv4 address — the door's default is not judged here");
   else {
     const port = await freePort(), root = plantRoot(HB, 'hbport-loop', SAYS), hub = startIn(HB, root, port);

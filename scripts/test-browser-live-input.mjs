@@ -357,7 +357,7 @@ async function makeWorld(name, { patches = [] } = {}) {
   const env = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'].includes(k))), { roots: [ROOT], tmp: RUN_TMP });
   Object.assign(env, { PATH: `${BIN}:${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' }); // no accessibility bridge (its socket dir came back under the scratch XDG root after the removal), no session bus, no shader cache written under the scratch roots
   let journal = '';
-  const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(PORT), HOST: '127.0.0.1', HOST: '0.0.0.0' }, stdio: ['ignore', 'pipe', 'pipe'] });   // B-5139 (主开发 r8533 (e)): this suite reaches its hub at the machine's LAN address (W.APP): it names every interface
   procs.add(srv); HUBS.add(srv);
   srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
   const booted = await until(() => journal.includes('Ready.'), 60000, 100);

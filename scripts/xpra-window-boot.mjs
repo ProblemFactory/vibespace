@@ -148,7 +148,7 @@ export async function bootXpraWindow(part) {
   // org.a11y.Bus launcher binds `$XDG_RUNTIME_DIR/at-spi/bus`, and with the owner's /run/user/<uid> it REPLACED the desktop's
   // accessibility socket (2026-10-04 08:55Z, a loaded rerun of this suite) — test-architecture §76 holds every fixture to it
   const RUNTIME = path.join(fakeHome, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700);
-  const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') };
+  const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') , HOST: '0.0.0.0' };   // B-5139 (主开发 r8533 (e)): its suites open the hub by the machine's hostname (127.0.1.1 or the LAN address, never 127.0.0.1): it names every interface
   // B-8695 (主开发 r4685 M1): a profile this hub starts takes the ATTACH road on a box with the driver (test-desktop-xpra-window-close §10h):
   // the harness's own Chrome program, first on the hub's PATH, puts the names rule first — ONE seam for every suite that boots here
   { const NP = chromeNamesProgram(path.join(fakeHome, 'chrome-bin'), srvEnv); if (NP) srvEnv.PATH = NP.env.PATH; }

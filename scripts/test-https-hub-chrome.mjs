@@ -86,7 +86,7 @@ async function boot(tag, env, dataDir) {
   fs.symlinkSync(dataDir, path.join(wt, 'data'));
   srvLog = path.join(fx, `server-${tag}.log`);
   const fd = fs.openSync(srvLog, 'a');
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', VIBESPACE_PASSWORD: PW, ...env }, stdio: ['ignore', fd, fd] });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', VIBESPACE_PASSWORD: PW, HOST: '0.0.0.0', ...env }, stdio: ['ignore', fd, fd] });   // B-5139 (主开发 r8533 (e)): this suite reaches its hub on the box's own non-loopback address: it names every interface
   for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/login`); break; } catch { await sleep(250); } }
 }
 const log = () => { try { return fs.readFileSync(srvLog, 'utf8'); } catch { return ''; } };

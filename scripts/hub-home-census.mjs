@@ -247,6 +247,69 @@ export function envOfOpts(s, opts, at = Infinity, depth = 0) {
   }
   return { env: null };
 }
+/** B-5139 (主开发 r8533, lane bl-ci): of ONE hub env expression read at `at` — does it carry the process's own env WHOLE (a spread, a
+ *  copy or a rest of process.env, through the file's own names and builders: the launcher's HOST then reaches the hub), and does it
+ *  NAME HOST itself. → { inherits: true | false | null (the reader cannot follow it), host }. A field read (`process.env.PATH`) is no
+ *  inheritance: the hub gets that one name, never HOST. */
+function envHost(s, e, at, depth = 0) {
+  e = String(e).trim().replace(/^await\s+/, '');
+  while (/^\(.*\)$/.test(e) && close(e, 0) === e.length) e = e.slice(1, -1).trim().replace(/^await\s+/, '');
+  if (depth > 16) return { inherits: null, host: false };
+  if (e === 'process.env') return { inherits: true, host: false };
+  if (!IDENT.test(e) && NO_HOME_ENV.test(e)) return { inherits: false, host: false };   // vncEnv() and its kind: display names only (a NAME is followed first)
+  if (ENV_PASS.test(e)) { const i = e.indexOf('('); const inner = e.slice(i + 1, close(e, i) - 1).trim(); return inner ? envHost(s, inner, at, depth + 1) : { inherits: true, host: false }; }
+  if (/^Object\.fromEntries\(\s*Object\.entries\(\s*process\.env\s*\)/.test(e) || /^Object\.assign\(\s*\{\s*\}\s*,\s*process\.env\b/.test(e)) return { inherits: true, host: /\bHOST\s*:/.test(e) };
+  if (IDENT.test(e)) {
+    const d = defOf(s, e, at);
+    if (!d) return NO_HOME_ENV.test(e) ? { inherits: false, host: false } : { inherits: null, host: false };
+    if (d.rhs === '{}') {   // built by the statements after it: a copy loop over process.env, Object.assign(e, …), e.HOST = …
+      const n = e.replace(/\$/g, '\\$'), after = s.slice(d.at);
+      const copied = new RegExp(`Object\\.entries\\(\\s*process\\.env\\s*\\)[^\\n;]*?\\b${n}\\s*\\[`).test(after) || new RegExp(`Object\\.assign\\(\\s*${n}\\s*,\\s*process\\.env\\b`).test(after);
+      const named = new RegExp(`\\b${n}\\.HOST\\s*=(?!=)|Object\\.assign\\(\\s*${n}\\s*,\\s*\\{[^;]*?\\bHOST\\s*:`).test(after);
+      return { inherits: copied, host: named };
+    }
+    return envHost(s, d.rhs, d.at, depth + 1);
+  }
+  { const m = /^([A-Za-z_$][\w$]*)\s*\(/.exec(e);   // a LOCAL env builder called at the site: an arrow (`=> ({ … })`, or a block that returns one), or a function
+    if (m) {
+      const d = defOf(s, m[1], at);
+      let body = null, from = at;
+      if (d && /^(?:async\s*)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(d.rhs)) { body = d.rhs.slice(d.rhs.indexOf('=>') + 2).trim(); from = d.at; }
+      else { const f = new RegExp(`\\bfunction\\s+${m[1].replace(/\$/g, '\\$')}\\s*\\(`).exec(s); if (f) { const p = s.indexOf('(', f.index), b = s.indexOf('{', close(s, p)); if (p >= 0 && b >= 0) { body = s.slice(b, close(s, b)); from = f.index; } } }
+      if (body == null) return { inherits: null, host: false };
+      if (body.startsWith('({')) return envHost(s, body.slice(1, close(body, 1)), from, depth + 1);
+      if (body.startsWith('{')) {
+        const r = /\breturn\s+([{(])/.exec(body);
+        if (r) return envHost(s, body.slice(r.index + r[0].length - 1, close(body, r.index + r[0].length - 1)), from, depth + 1);
+        const n = /\breturn\s+([A-Za-z_$][\w$]*)\s*[;}]/.exec(body), dm = n && new RegExp(`\\b(?:const|let|var)\\s+${n[1].replace(/\$/g, '\\$')}\\s*=\\s*`).exec(body);   // `const e = { … }; … return e;`
+        if (dm) { const k = dm.index + dm[0].length; return envHost(s, body[k] === '{' || body[k] === '(' ? body.slice(k, close(body, k)) : body.slice(k).split(/[;\n]/)[0], from, depth + 1); }
+        return { inherits: null, host: false };
+      }
+      return envHost(s, body, from, depth + 1);
+    }
+  }
+  { const tn = ternaryOf(e);
+    if (tn) { const a = envHost(s, tn[1], at, depth + 1), b = envHost(s, tn[2], at, depth + 1); return { inherits: a.inherits === true && b.inherits === true ? true : a.inherits === null || b.inherits === null ? null : false, host: a.host && b.host }; } }
+  if (e.startsWith('{') && close(e, 0) === e.length) {
+    let inherits = false, host = false;
+    for (const part of splitTop(e.slice(1, -1))) {
+      if (part.startsWith('...')) { const r = envHost(s, part.slice(3), at, depth + 1); if (r.inherits === true) inherits = true; else if (r.inherits === null && inherits !== true) inherits = null; if (r.host) host = true; continue; }
+      if (/^(?:HOST|'HOST'|"HOST")\s*(?::|$)/.test(part)) host = true;
+    }
+    return { inherits, host };
+  }
+  return { inherits: null, host: false };
+}
+/** B-5139: every hub boot site of one source text → [{ line, inherits, host, env }] (no env option: it inherits the process's own) */
+export function hostSites(src) {
+  const s = strip(src);
+  return bootSites(src).map((b) => {
+    const { env } = envOfOpts(s, b.opts, b.at);
+    if (env == null) return { line: b.line, inherits: true, host: false, env: '(none)' };
+    const r = env.startsWith('?') ? { inherits: null, host: false } : envHost(s, env, b.at);
+    return { line: b.line, ...r, env: env.replace(/\s+/g, ' ').slice(0, 90) };
+  });
+}
 export const OK_CLASSES = Object.freeze(['inherits', 'process', 'process-home', 'scratch-home']);
 /** Class every boot site of one source text: [{ line, cls, env }] */
 export function classify(src) {

@@ -25,7 +25,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { format as formatArgs } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { GIT_REDIRECTORS, gitEnvFrom } from './git-env.mjs';
-import { SPAWN, walk, dataRanges, judge as judgeHubHomes, classify as classifyBoots, rehomed as rehomedBy, SITE_ROWS as HUB_SITE_ROWS, OK_CLASSES as HUB_OK, orderCensus, rehomesFirst, reachesScratch, lateLoads, envCensus, outsideReaders, OUTSIDE_ROW, hubEnvReads, hubKnobCensus, hubReadsOfText, BOOT_LINE, LOAD_TIME_HOME, loadTimeHomeOf, loadTimeHomeFiles, requireClosure, PICK_C, outsideByTier, SELF_LOOKUP, KIT_HANDED, KIT_HANDED_READ, kitNamesOf } from './hub-home-census.mjs';   // §57 + §113: the one reader of a server.js spawn
+import { SPAWN, walk, dataRanges, judge as judgeHubHomes, classify as classifyBoots, hostSites, rehomed as rehomedBy, SITE_ROWS as HUB_SITE_ROWS, OK_CLASSES as HUB_OK, orderCensus, rehomesFirst, reachesScratch, lateLoads, envCensus, outsideReaders, OUTSIDE_ROW, hubEnvReads, hubKnobCensus, hubReadsOfText, BOOT_LINE, LOAD_TIME_HOME, loadTimeHomeOf, loadTimeHomeFiles, requireClosure, PICK_C, outsideByTier, SELF_LOOKUP, KIT_HANDED, KIT_HANDED_READ, kitNamesOf } from './hub-home-census.mjs';   // §57 + §113: the one reader of a server.js spawn
 import { trackedFiles } from './tracked-files.mjs';   // lane grants-unify: §97 (b) lists src via git ls-files
 import * as acorn from 'acorn';   // lane grants-unify (verify F3): §97 (a) judges each reader's function body, not its lines
 import { engineSource, FAMILIES as ENGINE_FAMILIES } from './channels-engine-src.mjs';
@@ -3370,9 +3370,7 @@ await section(async () => {
       for (const m of text.matchAll(/\.\.\.\s*\(?\s*([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)) if (defsOf(m[1]).some((d) => carries(d, depth + 1))) return true;
       return false;
     };
-    // §57c (B-5139): whether the env INHERITS (it reaches process.env, at any depth of its own variables) and whether it names HOST
-    const reaches = (text, re, depth = 0) => { if (re.test(text)) return true; if (depth > 4) return false; for (const m of text.matchAll(/\.\.\.\s*\(?\s*([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)) if (defsOf(m[1]).some((d) => reaches(d, re, depth + 1))) return true; return false; };
-    const findings = [], sites = []; let spawns = 0;
+    const findings = []; let spawns = 0;
     for (const m of t.matchAll(SPAWN)) {
       if (isData(m.index)) continue;
       spawns++;
@@ -3383,11 +3381,10 @@ await section(async () => {
       let envText = null;
       if (e) { const k = e.index + e[0].length; if (opts[k] === '{') envText = walk(opts, k, false); else { const id = /^[A-Za-z_$][\w$]*/.exec(opts.slice(k)); if (id) envText = defsOf(id[0]).join('\n'); } }
       else if (/[{,]\s*env\s*[,}]/.test(opts)) envText = defsOf('env').join('\n');
-      sites.push({ line, inherits: envText === null || reaches(envText, /\bprocess\.env\b/), hostNamed: envText !== null && reaches(envText, /\bHOST\s*:/) });
       if (envText === null) findings.push(`line ${line}: names no env (inherits the machine-global :7/5901)`);
       else if (!carries(envText)) findings.push(`line ${line}: its env carries no vncEnv() names`);
     }
-    return { spawns, findings, sites };
+    return { spawns, findings };
   };
   // NO EXEMPTIONS: this file and test-fixture-isolation spell the shape only inside string literals (their controls),
   // which the census reads as data — asserted, so a real spawn added to either is judged like any other.
@@ -3397,44 +3394,41 @@ await section(async () => {
     ok(spelled > 0 && judge(src).spawns === 0, `§57 ${f} spells a server.js spawn ${spelled}× — only inside string literals (its controls), so it is out of scope by the rule, not by a list`);
   }
   const suites = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f)).sort();
-  const scope = [], bad = [], sitesOf = new Map();
-  for (const f of suites) { const r = judge(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (!r.spawns) continue; scope.push(f); sitesOf.set(f, r.sites); for (const x of r.findings) bad.push(`${f} ${x}`); }
+  const scope = [], bad = [];
+  for (const f of suites) { const r = judge(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (!r.spawns) continue; scope.push(f); for (const x of r.findings) bad.push(`${f} ${x}`); }
   ok(scope.length >= 50 && verdictOf(scope.includes('test-desktop-app-window.mjs')), `§57 census scope is non-vacuous (${scope.length} suites spawn server.js, the incident's suite among them)`);
   ok(bad.length === 0, `§57 every server.js spawn carries the per-run singleton-Desktop names${bad.length ? ' — ' + bad.join(' | ') : ''}`);
   // §57c B-5139 (主开发 r8533, lane bl-ci): A SCRATCH SERVER LISTENS ON THE LOOPBACK. server.js falls to every interface of the machine
   // when no HOST is named (the product's default for a person's server, unchanged); the gate's launcher (scripts/ci.mjs SUITE_HOST) and
-  // the shared hub door (scripts/hub-boot.mjs HUB_HOST) hand the loopback when none is named. A spawn whose env INHERITS (it reaches
-  // process.env) carries the launcher's HOST; a spawn whose env is BUILT FROM SCRATCH carries none unless it names HOST itself — so
-  // each such spawn names HOST (the loopback, or every interface with its reason in a comment), or its suite stands in LOOPBACK_DEBT,
-  // a named list that ONLY SHRINKS (a suite that leaves it is red until it is struck out).
+  // the shared hub door (scripts/hub-boot.mjs HUB_HOST) hand the loopback when none is named. Every hub boot in scripts/ (suites and
+  // their helper modules), read by scripts/hub-home-census.mjs hostSites (its bootSites reader: rest-destructures, copy loops, local
+  // builders): an env that carries process.env WHOLE gets the launcher's HOST; one built from scratch (or one the reader cannot follow)
+  // names HOST itself, or its file stands in LOOPBACK_DEBT — a named list that ONLY SHRINKS (a file that leaves it is red until struck).
   {
     const LOOPBACK_DEBT = Object.freeze([
-      'test-agents-overview.mjs',
-      'test-boot-keeps-version.mjs',
-      'test-browser-live-fit.mjs',
-      'test-browser-x-picture.mjs',
-      'test-claude-steer-chrome.mjs',
-      'test-desktop-reorder.mjs',
-      'test-desktop-vnc-fit.mjs',
-      'test-feedback-ui.mjs',
-      'test-incident.mjs',
-      'test-midturn-order-chrome.mjs',
-      'test-roster-reset-eta.mjs',
-      'test-stage-preview.mjs',
-      'test-vault-standing-request-chrome.mjs',
-      'test-window-menu.mjs',
+      'test-boot-keeps-version.mjs',   // three boots whose env is built from scratch (PATH, HOME and the Desktop names): the launcher's HOST reaches none
+      'xpra-window-boot.mjs',          // spawnCopy(name, cwd, env): its env is the caller's (srvEnv, which names every interface itself) — a parameter the reader does not follow
     ]);
-    const all = [...sitesOf].flatMap(([f, ss]) => ss.map((s) => ({ f, ...s }))), built = all.filter((s) => !s.inherits), open = built.filter((s) => !s.hostNamed);
-    const openFiles = [...new Set(open.map((s) => s.f))].sort(), notInDebt = open.filter((s) => !LOOPBACK_DEBT.includes(s.f)), struck = LOOPBACK_DEBT.filter((f) => !openFiles.includes(f));
-    console.log(`  §57c THE CENSUS: ${all.length} server.js spawns in ${scope.length} suites — ${all.length - built.length} inherit the launcher's HOST, ${built.length} build their env from scratch: ${built.length - open.length} name HOST, ${open.length} in ${openFiles.length} suites stand in the debt (${LOOPBACK_DEBT.length} named)`);
-    ok(notInDebt.length === 0, `§57c every server.js spawn built from scratch names HOST, or its suite stands in LOOPBACK_DEBT${notInDebt.length ? ' — NOT IN THE DEBT: ' + notInDebt.map((s) => `${s.f} line ${s.line}`).join(' | ') : ''}`);
-    ok(struck.length === 0, `§57c the debt only shrinks: a suite whose spawns all name HOST or inherit is struck from LOOPBACK_DEBT${struck.length ? ' — STRIKE: ' + struck.join(', ') : ''}`);
-    const site = (src) => judge(src).sites[0] || {};
-    const P1 = site("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: '/usr/bin', HOME: h, ...vncEnv() } });\n");
-    const P2 = site("const base = { ...process.env, ...vncEnv() };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...base, PORT: '1' } });\n");
-    const P3 = site("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '127.0.0.1', ...vncEnv() } });\n");
-    ok(P1.inherits === false && P1.hostNamed === false && P2.inherits === true && P3.inherits === false && P3.hostNamed === true,
-      '§57c PLANTED: an env built from scratch with no HOST is OPEN (it would stand in the debt); one that spreads process.env through its own variable inherits the launcher\'s HOST; one that names HOST is not open', { P1, P2, P3 });
+    const files = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.endsWith('.mjs')).sort();
+    const all = files.flatMap((f) => hostSites(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')).map((x) => ({ f, ...x })));
+    const inh = all.filter((x) => x.inherits === true), built = all.filter((x) => x.inherits === false), unk = all.filter((x) => x.inherits === null);
+    const open = [...built, ...unk].filter((x) => !x.host), openFiles = [...new Set(open.map((x) => x.f))].sort();
+    const notInDebt = open.filter((x) => !LOOPBACK_DEBT.includes(x.f)), struck = LOOPBACK_DEBT.filter((f) => !openFiles.includes(f));
+    console.log(`  §57c THE CENSUS: ${all.length} hub boots in ${new Set(all.map((x) => x.f)).size} files — ${inh.length} carry process.env whole (the launcher's HOST reaches them; ${inh.filter((x) => x.host).length} of them name HOST themselves), ${built.length} build their env from scratch (${built.filter((x) => x.host).length} name HOST), ${unk.length} the reader cannot follow (${unk.filter((x) => x.host).length} name HOST) — ${open.length} open in ${openFiles.length} files, the debt (${LOOPBACK_DEBT.length} named)`);
+    ok(notInDebt.length === 0, `§57c every hub boot built from scratch, or not followed, names HOST or its file stands in LOOPBACK_DEBT${notInDebt.length ? ' — NOT IN THE DEBT: ' + notInDebt.map((x) => `${x.f}:${x.line} (${x.inherits === null ? 'not followed' : 'from scratch'}: ${x.env})`).join(' | ') : ''}`);
+    ok(struck.length === 0, `§57c the debt only shrinks: a file whose hub boots all carry process.env or name HOST is struck from LOOPBACK_DEBT${struck.length ? ' — STRIKE: ' + struck.join(', ') : ''}`);
+    const one = (src) => hostSites(src)[0] || {};
+    const P = {
+      scratch: one("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: process.env.PATH, HOME: h, ...vncEnv() } });\n"),
+      rest: one("const { SECRET, ...base } = process.env;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...base, PORT: '1' } });\n"),
+      loop: one("const env = {};\nfor (const [k, v] of Object.entries(process.env)) if (k !== 'X') env[k] = v;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...env, PORT: '1' } });\n"),
+      builder: one("const envFor = (h) => { const home = h; return { ...process.env, HOME: home }; };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: envFor('x') });\n"),
+      named: one("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '127.0.0.1', ...vncEnv() } });\n"),
+      nobus: one("const { DBUS_SESSION_BUS_ADDRESS: _b, ...envNoBus } = process.env;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...envNoBus, PORT: '1' } });\n"),
+      retname: one("const envFor = (x) => { const e = { ...process.env, PORT: x }; return e; };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: envFor('1') });\n"),
+    };
+    ok(P.scratch.inherits === false && !P.scratch.host && P.rest.inherits === true && P.loop.inherits === true && P.builder.inherits === true && P.named.inherits === false && P.named.host === true && P.nobus.inherits === true && P.retname.inherits === true,
+      '§57c PLANTED: an env built from scratch (a field read of process.env is no inheritance) is OPEN; a rest of process.env, a copy loop over it and a local builder that returns it (or a name of its own that holds it) carry it whole, and so does a rest of process.env whose name the «no HOME» shapes know (envNoBus); an env that names HOST is not open', P);
   }
   // §57b B-442c (2026-10-02, the 16:23 OOM that stopped the production service): A SUITE THAT BOOTS A SCRATCH SERVER ENDS WHAT
   // THAT SERVER STARTED — scratch.mjs endRootedProcesses (cwd / HOME / the daemon's own VIBESPACE_*_ROOT / argv), called by the

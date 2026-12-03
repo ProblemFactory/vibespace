@@ -849,6 +849,24 @@ console.log('— the judge reads CHANGED names too; the NAMED path itself; the o
   const said = (refused.lines || []).join('\n');
   ok(refused.ok === false && /✗ test-hv-handoff REFUSED/.test(said) && said.includes('VIBESPACE_HANDOFF_UNRULED') && !ranBefore && plain.ok === true && fs.existsSync(marker),
     'the ONE hand-off, driven: a stand-in suite handed an unruled name is REFUSED by name and never spawned; the same stand-in handed nothing new runs', { refused: said.slice(0, 300), plainOk: plain.ok, ranBefore });
+  // (4) B-5139 (主开发 r8533, lane bl-ci): THE LOOPBACK, HANDED — a stand-in suite says the HOST it was handed: the launcher hands the
+  // loopback (scripts/ci.mjs SUITE_HOST) when the lane's env names none, and keeps one it names. RED: a launcher copy without that line
+  const hostFile = path.join(DIR, 'handoff-host');
+  fs.writeFileSync(path.join(tree, 'scripts', 'test-hv-host.mjs'), `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(hostFile)}, String(process.env.HOST ?? '(none)')); console.log('ALL PASS (1)');\n`);
+  const hostRow = { name: 'test-hv-host', tier: 'heavy', why: 'a stand-in suite of test-home-verdict' };
+  const handed = async (mod, env) => { fs.rmSync(hostFile, { force: true }); const r = await mod.runSuiteAsync(hostRow, { root: tree, lane: 1, egress: false, envOf: () => env }); return { ok: r.ok, host: fs.existsSync(hostFile) ? fs.readFileSync(hostFile, 'utf8') : null }; };
+  const { HOST: _launcherHost, ...noHost } = process.env;
+  const dflt = await handed(CI, { ...noHost }), kept = await handed(CI, { ...noHost, HOST: 'h-named' });
+  ok(CI.SUITE_HOST === '127.0.0.1' && dflt.ok === true && dflt.host === '127.0.0.1' && kept.ok === true && kept.host === 'h-named', `the launcher hands a suite the loopback host when the lane's env names none (${dflt.host}) and keeps a host it names (${kept.host})`, { dflt, kept });
+  const LINE = '      if (!env.HOST) env.HOST = SUITE_HOST;';
+  const MH = mutantCopies('home-verdict-host', REPO), CISRC = fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8');
+  if (CISRC.split(LINE).length !== 2) ok(false, 'the launcher\'s HOST line is ONE line in scripts/ci.mjs (the red copy cuts it)');
+  else {
+    const CIR = await import(pathToFileURL(MH.write('scripts/ci.mjs', CISRC.replace(LINE, '      /* the copy: no HOST handed */'), 'nohost')).href);
+    const red = await handed(CIR, { ...noHost });
+    ok(red.ok === true && red.host === '(none)', `RED CONTROL: a launcher copy without the line hands no HOST — the suite's hub would listen on every interface (${red.host})`, red);
+  }
+  for (const r of copiesCensus(MH.files, MH.dir, REPO, { minCopies: 1 })) ok(r.pass, r.name, r.detail);
 }
 
 // THE DRIVER'S DOOR (主开发 r2068 / r2095): the re-home builds the suite's PATH, so the browser driver a run hands on PATH (npm -g
