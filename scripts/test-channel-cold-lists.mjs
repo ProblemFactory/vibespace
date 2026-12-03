@@ -25,6 +25,10 @@
 //      plain mark, no number; the account grain — the number of its live older threads; never an older row, never a cold boundary
 //   ⑩ THE WORDS: the pill «older mail» (never «unknown»), its zh and ja rows; a page's archive kept by the client store for the
 //      list's end row. RED: the release's freshness words — «unknown»
+//   ⑪ THE CURE (主开发 r8627 MUST): a SHORT merged page never ends the list — a deep walk over an archive one of whose segments lost
+//      its file reaches every readable thread, the segment marked torn as the build marks it (out of every count and page, the
+//      manifest says so). RED: the guard that asked «a full page»
+//   ⑫ keys= under an archive not read: the key's code; a FILTER with an archive in scope: the hot list and searched:false
 // Run: node scripts/test-channel-cold-lists.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -312,6 +316,45 @@ try {
     ok(l === l2 && st.lists.get('all').archive === null, 'the client store drops a page\'s archive with the next page that has none (the end row follows the page on screen)');
     const l3 = R.applyPage(R.createRowStore(), 'all', { rows: [], next: null, total: 3, archive: { accounts: [{ id: A, state: 'pending' }] } });
     ok(l3.archive && l3.archive.accounts[0].state === 'pending', `a page's archive kept for the end row: ${JSON.stringify(l3.archive)}`);
+  }
+  console.log('⑪ THE CURE (r8627): a short merged page never ends the list — a deep walk over a lost segment reaches every readable thread');
+  {
+    const ARCH = Array.from({ length: 30 }, (_, i) => arch(i));   // landed 7 a segment: arch_7 … arch_13 are segment 1
+    const findSeg = (dir, name) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) { const x = findSeg(f, name); if (x) return x; } else if (e.name === name) return f; } return null; };
+    const leg = async (tag, eng) => {
+      const w = await world(tag, { archive: ARCH, hot: [hotT(0, T0 - 1000), hotT(1, T0 - 2000), hotT(2, T0 - 3000)], eng });
+      await w.e.coldDoors.coldReady(w.rec());
+      const seg1 = findSeg(path.join(ROOT, tag), 'seg-000001.vsc');
+      fs.rmSync(seg1);   // the file of segment 1 gone after its build (damage made by hand)
+      const m = await walk(await serve(w.e), { adapter: A, limit: '5' });
+      const k = w.e.store.cold.counts(A);
+      for (let i = 0; i < 40 && !(JSON.parse(fs.readFileSync(path.join(path.dirname(seg1), 'manifest.json'), 'utf8')).torn || []).length; i++) await new Promise((z) => setTimeout(z, 25));
+      const torn = JSON.parse(fs.readFileSync(path.join(path.dirname(seg1), 'manifest.json'), 'utf8')).torn || [];
+      return { m, k, torn };
+    };
+    const g = await leg('torn-walk');
+    const want = [0, 1, 2].map((j) => `${A}/hot_${j}`).concat(ARCH.filter((_, i) => i < 7 || i > 13).map((a) => `${A}/${a.id}`));
+    ok(!g.m.failed && !g.m.unended && JSON.stringify([...g.m.keys].sort()) === JSON.stringify([...want].sort()) && g.m.keys.includes(`${A}/arch_29`) && g.k.live === 23 && g.m.totals[g.m.totals.length - 1] === 26 && g.torn.some((t) => t.seg === 1 && t.reason === 'missing'),
+      `walked in pages of 5 to its end: ${g.m.keys.length} of the 26 readable threads (the oldest, arch_29, reached), none twice; the lost segment out of the count (live ${g.k.live}) and the total (${g.m.totals[g.m.totals.length - 1]}), torn in the manifest ${JSON.stringify(g.torn.map((t) => [t.seg, t.reason]))}`, { pages: g.m.pages, keys: g.m.keys.length, totals: g.m.totals });
+    const GUARD = anchored(ENG_SRC, '    if (last) {\n      const more =', '    if (last && page.length >= plan.n) {\n      const more =', 'the full-page guard');
+    const r = await leg('torn-walk-red', MC.load(ENG_REL, GUARD, 'full-page-guard'));
+    ok(!r.m.keys.includes(`${A}/arch_29`) && r.m.keys.length < 26, `RED (the guard that asked «a full page», in a copy): the walk ends at the short page — ${r.m.keys.length} of 26 reached, every older thread after it lost to the list`);
+  }
+
+  console.log('⑫ keys= under an archive not read says its code; a filter with an archive in scope: the hot list, searched:false');
+  {
+    const ARCH = Array.from({ length: 5 }, (_, i) => arch(i));
+    const w = await world('keys-pending', { archive: ARCH, hot: [hotT(0, T0 - 1000)] });
+    w.e.store.cold.ready = async () => { await new Promise(() => {}); };
+    await w.e.store.cold.forgetMemory(A);
+    const call = await serve(w.e);
+    const k = await call(`/api/channels/rows?key=${A}/hot_0&key=${A}/arch_2`);
+    ok(k.status === 200 && k.body.rows.length === 1 && JSON.stringify(k.body.olderKeys) === JSON.stringify({ [`${A}/arch_2`]: 'archive-not-ready' }), `keys= under a pending archive: the hot row, and ${JSON.stringify(k.body.olderKeys)} — never silence for a key on disk`);
+    const wr = await world('filter', { archive: ARCH, hot: [hotT(0, T0 - 1000), hotT(1, T0 - 2000)] });
+    await wr.e.coldDoors.coldReady(wr.rec());
+    const f = await (await serve(wr.e))(`/api/channels/rows?q=${encodeURIComponent('hot thread 1')}`);
+    ok(f.status === 200 && f.body.rows.length === 1 && f.body.rows[0].key === `${A}/hot_1` && f.body.total === 1 && f.body.archive && f.body.archive.searched === false && f.body.rows.every((x) => !x.older),
+      `a filter with an archive in scope: the hot match (${f.body.rows.map((x) => x.key).join()}), its own total ${f.body.total}, and searched:false — the end row says older mail is not searched here yet`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

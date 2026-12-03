@@ -149,7 +149,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (!A) {
       A = { acct, folder: folderOf(acct), gen: null, tail: [], hot: new Set(), sinceMerge: null, verdict: null, listingOwed: false, manifest: null, want: null, onDisk: false,
         owner: null, linkedAt: 0, ready: null, readyDone: false, landing: Promise.resolve(), owedMerge: [], merging: null, owed: false, idOk: null, gone: false, full: false, building: 0, overCeiling: false, burnFrom: 0, read: 0, pending: 0,
-        reading: 0, waiters: [], promoting: new Set(), bornOverCold: 0, kept: null, heads: null, headsFill: null };   // kept: C4a's counts of the live generation (rows, dead, shadowed, live)
+        reading: 0, waiters: [], promoting: new Set(), bornOverCold: 0, kept: null, heads: null, headsFill: null, tornNow: new Map() };   // kept: C4a's counts of the live generation (rows, dead, shadowed, live)
       accts.set(acct, A);
     }
     return A;
@@ -389,7 +389,24 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (A.sinceMerge) for (const pr of A.sinceMerge) X.shadow(gen, pr);
     A.sinceMerge = null;
     A.tail = X.dropTail(A.tail, seg);
+    for (const s of A.tornNow.keys()) deadSeg(gen, s);   // C4a (r8627): a segment a page found torn stays out of the new generation too
     A.kept = X.counts(gen);   // C4a: the new generation counted once, its shadows set again (still this one turn)
+  }
+  /** C4a (主开发 r8627): every ord of one segment DEAD in a generation (the main thread's own F; the merge derives DEAD again, so the
+   *  swap sets it again from tornNow) */
+  function deadSeg(gen, seg) { const g = gen && gen.table.find((x) => x.seg === seg); if (!g) return; for (let o = g.first; o < g.first + g.rows; o++) gen.F[o] |= X.DEAD; }
+  /** C4a (主开发 r8627): SEGMENTS A LIST PAGE FOUND TORN (its file missing or short, a line that does not prove) — marked as the build
+   *  marks them: their threads out of every count and every page NOW (dead in this generation and every later one), the manifest says
+   *  so (the next start's build skips them), the lists told. A read that FAILED (EIO, a deadline) marks nothing (C1b's law). */
+  function tearAt(A, tears) {
+    const fresh = [...tears].filter(([seg]) => !A.tornNow.has(seg) && !(A.manifest && A.manifest.torn.some((t) => t.seg === seg)));
+    if (!fresh.length || !A.gen) return;
+    for (const [seg, reason] of fresh) { A.tornNow.set(seg, reason); deadSeg(A.gen, seg); }
+    A.kept = X.counts(A.gen);
+    sayOnce(`page-torn:${A.acct}`, `[channels] a cold archive's segment was found torn by a list page (${fresh.map(([s, r]) => `${s} ${r}`).join(', ')}): its threads are out of every count and page, and its manifest says so`);
+    const p = A.landing.then(() => markTorn(A, fresh.map(([seg, reason]) => ({ seg, reason }))));
+    A.landing = p.catch(() => { });
+    changed(A.acct);
   }
   /** a merge running now has ended (its suite waits for it) → true once none runs; a merge that failed is tried again at the next
    *  landing, never here (a reader that keeps dying is never started in a loop) */
@@ -511,12 +528,19 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (A.gone || r.forgotten) throw goneErr();
     const rows = [];
     let unread = 0;
+    const tears = new Map();   // C4a (r8627): seg → reason, for the lines that say their segment is not what was built
+    const TORN_CODES = { ENOENT: 'missing', ESHORT: 'size', ESIZE: 'size' };
     for (let k = 0; k < ords.length; k++) {
       const l = r.lines[k] == null ? null : lineOf(r.lines[k]);
-      if (l && typeof l.id === 'string' && F.printOf(acct, l.id) === gen.H[ords[k]]) rows.push({ key: `${acct}/${l.id}`, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); else unread++;
+      if (l && typeof l.id === 'string' && F.printOf(acct, l.id) === gen.H[ords[k]]) rows.push({ key: `${acct}/${l.id}`, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); else {
+        unread++;
+        const code = r.codes ? r.codes[k] : null, why = code ? TORN_CODES[code] : r.lines[k] == null ? null : 'line';
+        if (why) tears.set(X.lineAt(gen, ords[k]).seg, why);
+      }
       if ((k + 1) % PARSE_SLICE === 0 && k + 1 < ords.length) { await turn(); if (A.gone) throw goneErr(); }
     }
-    if (unread) sayOnce(`unread-lines:${acct}`, '[channels] lines of a cold archive could not be read for a list page: each left out and counted (the next start judges their segments)');
+    if (unread) sayOnce(`unread-lines:${acct}`, '[channels] lines of a cold archive could not be read for a list page: each left out and counted');
+    if (tears.size) tearAt(A, tears);
     return { rows, unread };
   }
   async function newest(acct) { const A = await readyOf(acct); if (!A.gen) return null; const r = await call('newest', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A) }); if (A.gone || r.forgotten) throw goneErr(); return r.at; }

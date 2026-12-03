@@ -3885,7 +3885,7 @@ function create(deps = {}) {
     for (const id of byId.keys()) {
       const hv = (headRows.get(id) || []).map(viewOf);
       const cv = coldHeadsOf(byId.get(id), ctx);   // B-f37d C4a (主开发 r8567 line 8): a READY account's kept older heads (none: the release's)
-      const merged = cv ? [...hv, ...cv].sort(FO.pageOrder).slice(0, FO.HEAD_ROWS) : hv;
+      const merged = cv ? [...hv, ...cv].sort(FO.pageOrder).filter((v) => cv.floor == null || Number(v.lastAt) > cv.floor).slice(0, FO.HEAD_ROWS) : hv;   // r8627: never past the kept floor
       heads[id] = merged.map((v) => { out.set(v.key, v); return v.key; });
     }
     // verify r1 (C): `cut` = the tagged rows this answer does NOT carry — a tagged row past the cut that rides as an
@@ -4042,8 +4042,12 @@ function create(deps = {}) {
     if (!kept) return null;
     const live = kept.filter((x) => !store.index.has(x.key));
     const k = store.cold.counts(rec.id);
-    if (live.length < FO.HEAD_ROWS && k && k.live > live.length) cd.refreshHeads(rec.id);
-    return live.map((x) => coldView(rec, x, ctx));
+    if (live.length < kept.length && live.length < FO.HEAD_ROWS && k && k.live > live.length) cd.refreshHeads(rec.id);   // r8627: only a promoted head makes a refill worth its read
+    const views = live.map((x) => coldView(rec, x, ctx));
+    // r8627: THE FLOOR — while the account holds live older threads the kept heads do not, nothing at or below the oldest kept time is
+    // a head (an unkept older thread may stand there): the card's cursor never lands past it
+    views.floor = k && k.live > live.length && kept.length ? Number(kept[kept.length - 1].lastAt) : null;
+    return views;
   }
   /** THE ONE SYNCHRONOUS QUESTION (step two of the route): null | {answer} (ii) | {plan} (iii) */
   function rowsCold(args = {}, hot = null) {
@@ -4095,12 +4099,22 @@ function create(deps = {}) {
     const inPage = new Set(page.map((r) => r.key));
     let total = hot2.total;
     for (const a of plan.all) { const k = cold.counts(a.rec.id); if (k) total += k.live; }
-    let more = false;
-    if (last && page.length >= plan.n) {
-      more = hot2.next != null || hot2.rows.some((r) => !inPage.has(r.key)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur))
-        || plan.all.some((a) => { const c = cold.candidates(a.rec.id, { lastAt: cur.lastAt, key: '￿' }, 1); return !!(c && c.ords.some((o) => o.lastAt < cur.lastAt)); });
+    // r8627 MUST: «more» whenever a last row exists, never only on a FULL page — an unread line, a thread promoted between the two steps
+    // or a hot row removed between them leaves a SHORT page, and the older threads after it stay reachable. A tie at the last row's
+    // time the request did not read (another generation, or beyond a list) counts as one after it (its key unknown: one more ask)
+    const tried = new Set(plan.ready.flatMap((a) => a.reach.map((o) => `${a.rec.id}:${o.ord}`)));
+    const coldAfter = (at) => plan.all.some((a) => { const c = cold.candidates(a.rec.id, { lastAt: at, key: '\uffff' }, 1); return !!(c && c.ords.some((o) => o.lastAt < at || c.gen !== a.c.gen || !tried.has(`${a.rec.id}:${o.ord}`))); });
+    let next = null;
+    if (last) {
+      const more = hot2.next != null || hot2.rows.some((r) => !inPage.has(r.key) && FO.afterCursor(r, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur)) || coldAfter(cur.lastAt);
+      next = more ? cur : null;
+    } else if (unread) {
+      // every line of this page unread: the cursor still MOVES — past the lines tried, never past one not tried: to the newest edge of
+      // the accounts whose list goes on beyond what was read (each list is tie-complete at its edge)
+      const edges = plan.all.filter((a) => a.c.ords.length).map((a) => ({ a, edge: Math.min(...a.c.ords.map((o) => o.lastAt)) })).filter(({ a, edge }) => { const c = cold.candidates(a.rec.id, { lastAt: edge, key: '\uffff' }, 1); return !!(c && c.ords.some((o) => o.lastAt < edge)); });
+      if (edges.length) next = { lastAt: Math.max(...edges.map((x) => x.edge)), key: '\uffff' };
     }
-    return { ok: true, rows: page, next: more ? cur : null, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
+    return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
   }
   /** conv= over the archive: a stored id with no hot row is asked of every archived account's probe (memory); a live copy is read
    *  ONE by id; an account not read answers its code — never the miss — and is kicked. null: the release's answer */
@@ -4121,13 +4135,17 @@ function create(deps = {}) {
     return { conv: { id, live, notRead } };
   }
   async function convMerged(plan) {
-    const ctx = viewCtx(), out = [];
+    const ctx = viewCtx(), out = [], unproved = [];
     for (const rec of plan.live) {
-      let x = null;
-      try { x = await store.cold.lookup(rec.id, plan.id); } catch (e) { return { ...ChannelsColdDoors.refusal(e && e.code === 'cold-gone' ? 'cold-gone' : 'archive-unreadable'), archive: { accounts: [{ id: rec.id, state: 'failed', code: 'archive-unreadable' }] } }; }
+      let x = null, t = null;
+      try { x = await Promise.race([store.cold.lookup(rec.id, plan.id), new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('late'), { code: 'archive-not-ready' })), ChannelsColdDoors.PERSON_MS); if (t.unref) t.unref(); })]); }   // r8627: a person's deadline
+      catch (e) { const code = e && (e.code === 'cold-gone' || e.code === 'archive-not-ready') ? e.code : 'archive-unreadable'; return { ...ChannelsColdDoors.refusal(code), archive: { accounts: [{ id: rec.id, state: code === 'archive-not-ready' ? 'pending' : 'failed', code }] } }; }
+      finally { clearTimeout(t); }
       const key = `${rec.id}/${plan.id}`;
       if (x && !store.index.has(key)) out.push(coldView(rec, { key, ...x }, ctx));
+      else if (!x && !store.index.has(key)) unproved.push({ id: rec.id, state: 'failed', code: 'archive-unreadable' });   // r8627: a live copy whose line did not prove
     }
+    if (!out.length && unproved.length) return { ...ChannelsColdDoors.refusal('archive-unreadable'), archive: { accounts: unproved } };   // the table's «a line not read»: never the miss
     if (!out.length && plan.notRead.length) return { ...ChannelsColdDoors.refusal(coldCodeOf(plan.notRead[0])), archive: { accounts: plan.notRead } };
     const page = FO.selectPage(out, { limit: FO.PAGE_MAX });
     return { ok: true, rows: page.items, next: null, total: page.total, ...(plan.notRead.length ? { archive: { accounts: plan.notRead } } : {}) };

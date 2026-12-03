@@ -692,9 +692,9 @@ try {
     const texts = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
     const found = sites(texts);
     ok(files.length > 300 && found.every(([, f]) => f.length === 0), `over ${files.length} files of src/ and server.js: ${found.map(([w, f]) => `${w}: ${f.length ? f.join(' ') : 'none'}`).join(' · ')}`);
-    const planted = { ...texts, 'src/server/channels-engine.js': texts['src/server/channels-engine.js'] + '\nstore.cold.start();\n', 'server.js': texts['server.js'] + '\nrec.archive = { next: 1, rows: 0 };\n' };
+    const planted = { ...texts, 'src/server/channels-engine.js': texts['src/server/channels-engine.js'] + '\nstore.cold.start();\n', 'server.js': texts['server.js'] + '\nrec.archive = { next: 1, rows: 0 };\n', 'src/channel-store.js': texts['src/channel-store.js'] + '\nawait cold.land(id, rows);\n' };
     const pf = sites(planted);
-    ok(pf[0][1].join() === 'src/server/channels-engine.js' && pf[2][1].join() === 'server.js', `RED (a start and an archive write planted, in the text): named by file — ${pf.filter(([, f]) => f.length).map(([w, f]) => `${w}: ${f.join(' ')}`).join(' · ')}`);
+    ok(pf[0][1].join() === 'src/server/channels-engine.js' && pf[1][1].join() === 'src/channel-store.js' && pf[2][1].join() === 'server.js', `RED (a start, a landing and an archive write planted, in the text): named by file — ${pf.filter(([, f]) => f.length).map(([w, f]) => `${w}: ${f.join(' ')}`).join(' · ')}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

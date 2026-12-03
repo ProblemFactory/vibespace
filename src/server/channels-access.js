@@ -2172,7 +2172,10 @@ function create(engineCtx) {
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false || !cd.has(rec)) continue;
       if (ACL.canSee(accountReachOf(ctx, rec.id, gen).level)) {
-        const k = cd.coldState(rec).state === 'ready' ? store.cold.counts(rec.id) : null;
+        const st = cd.coldState(rec);
+        if (st.state === 'unread') cd.coldReady(rec);   // r8627: nobody asked yet — the list kicks the read (never awaited), so «being read» is true
+        const vk = st.verdict ? st.verdict.kind : null;
+        const k = st.state === 'ready' && vk !== 'held' && vk !== 'adoptable' ? store.cold.counts(rec.id) : null;   // the counts' own predicate
         if (k) { rows += k.live; counted = true; } else marked = true;
       } else if (ruleMay(rec)) marked = true;
     }
