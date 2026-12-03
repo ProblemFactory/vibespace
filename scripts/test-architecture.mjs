@@ -3430,6 +3430,37 @@ await section(async () => {
     ok(P.scratch.inherits === false && !P.scratch.host && P.rest.inherits === true && P.loop.inherits === true && P.builder.inherits === true && P.named.inherits === false && P.named.host === true && P.nobus.inherits === true && P.retname.inherits === true,
       '§57c PLANTED: an env built from scratch (a field read of process.env is no inheritance) is OPEN; a rest of process.env, a copy loop over it and a local builder that returns it (or a name of its own that holds it) carry it whole, and so does a rest of process.env whose name the «no HOME» shapes know (envNoBus); an env that names HOST is not open', P);
   }
+  // §57d B-5139 (主开发 r8706, lane bl-ci): THE INTERFACE READERS. A script whose CODE reads the machine's own interfaces
+  // (networkInterfaces — a read in a string, a regex or a comment is a pin's, not a read) may reach a hub by them, where a hub that
+  // listens on the loopback refuses it (the box's row 2419). Each reader is a ROW saying, by its text, how it reaches its hub: on the
+  // loopback or by a mapped name, it names its own host with its reason, or it reaches no hub by them. A reader with no row is red; a
+  // row whose script reads none is struck; a row that says «names its own host» holds only while the script names HOST in its text.
+  {
+    const IFACE_ROWS = Object.freeze({
+      'test-browser-live-input.mjs': "OWED to lane bl-tests-a's cure (r8706, box row 2419): its viewer reaches the hub at the LAN address (a page with no secure context); the cure maps a made-up name to the loopback in the suite's own browser",
+      'test-desktop-v2-latency-chrome.mjs': 'reaches no hub by them: its OWN stand-in server listens on the LAN address (the insecure-origin leg)',
+      'test-desktop-webrtc.mjs': "reaches no hub by them: a self-probe of the machine's own addresses",
+      'test-desktop-xpra.mjs': "names its own host (HOST '0.0.0.0'): its controls judge the product port bound to every address and reach it from far",
+      'test-https-hub-chrome.mjs': "names its own host (HOST '0.0.0.0'): it reaches its throwaway hub on the box's own non-loopback address",
+      'test-hub-boot-port-gap.mjs': 'reaches no hub by them: ④ proves a hub booted through the door REFUSES them',
+      'test-mac-ard-signin-chrome.mjs': 'reaches no hub by them: its OWN stand-in server listens on the LAN address and the loopback',
+      'test-oat-measure-fake.mjs': "reaches no hub by them: the fake CLI's measurement reads its own address",
+      'test-pair-dialog-ui.mjs': "names its own host (bootWorld's env HOST '0.0.0.0'): the dial rows exist only for a hub bound to every interface",
+    });
+    const readsIfaces = (t) => { const data = dataRanges(t); return [...t.matchAll(/\bnetworkInterfaces\s*\(/g)].some((m) => !data.some(([a, b]) => m.index >= a && m.index < b)); };
+    const srcOf = (f) => fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8');
+    const readers = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.endsWith('.mjs')).sort().filter((f) => readsIfaces(srcOf(f)));
+    const noRow = readers.filter((f) => !IFACE_ROWS[f]), struck = Object.keys(IFACE_ROWS).filter((f) => !readers.includes(f));
+    const ownHostUntrue = Object.entries(IFACE_ROWS).filter(([f, why]) => /^names its own host/.test(why) && readers.includes(f) && !/\bHOST\s*:\s*['"]/.test(srcOf(f))).map(([f]) => f);
+    const kinds = { own: 0, none: 0, owed: 0 };
+    for (const f of readers) { const w = IFACE_ROWS[f] || ''; if (/^names its own host/.test(w)) kinds.own++; else if (/^reaches no hub/.test(w)) kinds.none++; else if (/^OWED/.test(w)) kinds.owed++; }
+    console.log(`  §57d THE INTERFACE READERS: ${readers.length} scripts read the machine's own interfaces in code — ${kinds.own} name their own host, ${kinds.none} reach no hub by them, ${kinds.owed} owed to another lane's cure`);
+    ok(noRow.length === 0, `§57d every script that reads the machine's interfaces in its code has a row (how it reaches its hub)${noRow.length ? ' — NO ROW: ' + noRow.join(', ') : ''}`);
+    ok(struck.length === 0, `§57d a row whose script reads no interface is struck${struck.length ? ' — STRIKE: ' + struck.join(', ') : ''}`);
+    ok(ownHostUntrue.length === 0, `§57d a row that says «names its own host» holds by its script's text (HOST named)${ownHostUntrue.length ? ' — UNTRUE: ' + ownHostUntrue.join(', ') : ''}`);
+    ok(readsIfaces("const ip = Object.values(os.networkInterfaces()).flat();\n") && !readsIfaces("// os.networkInterfaces() in a comment\nconst pin = /interfaces: os\\.networkInterfaces\\(\\)/;\nconst s = 'os.networkInterfaces(';\n"),
+      '§57d PLANTED: a read in code is a reader; the same words in a comment, a regex or a string (a pin of the product\'s source) are not');
+  }
   // §57b B-442c (2026-10-02, the 16:23 OOM that stopped the production service): A SUITE THAT BOOTS A SCRATCH SERVER ENDS WHAT
   // THAT SERVER STARTED — scratch.mjs endRootedProcesses (cwd / HOME / the daemon's own VIBESPACE_*_ROOT / argv), called by the
   // suite or by a scripts/ module it imports. The server's device daemon is setsid-detached by design and title-rewritten, so
