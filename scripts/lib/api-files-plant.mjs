@@ -59,10 +59,12 @@ export async function plantAgentsFiles({ tree, dataDir, cred, kind, writer, eng 
     st.apiTierFor = (ctx, c) => ACL.effectiveApi(ctx, c, st.rows);
     st.setApiGrants = async (c, rows) => { st.rows = [...st.rows.filter((g) => g.scope.id !== c), ...rows]; return { ok: true, rows }; };
     st.apiCredential = (id) => (id === String(cred) ? { id, kind, api: apiRow, label: 'plant', source: 'channels', bearer: async () => 'plant-stand-in', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
-    for (const k of ['apiStreamBound', 'apiKeep', 'apiFileOf', 'apiConvDrop', 'apiAccountKnown']) st[k] = (...a) => e0[k](...a);
+    for (const k of ['apiStreamBound', 'apiKeep', 'apiFileOf', 'apiFileDrop', 'apiAccountKnown']) st[k] = (...a) => e0[k](...a);
     let next = null;
     const fetchFn = async () => next();   // the stand-in vendor: nothing is sent anywhere
-    const door = ORCH.create({ dataDir, engine: st, fetchFn, writer, log: quiet, knownConversations: async () => new Set() });
+    // no conversation lives in this process: each file is kept with its key and NO link — on the hub that boots on it, the one judge
+    // (chat-attachments conversationVerdict) finds the key unlisted and unlinked: the plant's files are those of conversations that no longer exist
+    const door = ORCH.create({ dataDir, engine: st, fetchFn, writer, log: quiet, conversations: { knownIds: async () => new Set(), linkOf: async () => null, located: async () => null } });
     try {
       const who = (id) => ({ kind: 'agent', id, name: id, groups: [] });
       await door.setTiers(String(cred), [...new Set(plant.agents.map((a) => a.agent))].map((id) => ({ principal: who(id), tier: 'read' })), { by: 'user' });

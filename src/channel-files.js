@@ -359,16 +359,17 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     for (const k of [tallyKey(account, API_KIND)]) { tallies.delete(k); tallyStale.add(k); }
     return { removed: true };
   }
-  /** B-3774 (b) (主开发 r8076): ONE conversation's files agents fetched on `account` — the PERSON's sweep of a conversation that no longer
-   *  exists (nothing else takes them). → { removed: true } | { removed: false, code } */
-  async function removeApiConv(account, conv) {
-    const d = path.join(root, `${API_KIND}-${hex(account, 12)}`, `c-${hex(ID(account, conv), 24)}`);
-    try { await fs.promises.rm(d, { recursive: true, force: true }); } catch (e) { return { removed: false, code: (e && e.code) || 'failed' }; }
+  /** B-3774 (b) (主开发 r8076 / r8367): ONE kept api file — its OWN message folder (the call's id), never the conversation's folder: the
+   *  PERSON's orphans sweep takes exactly the entries it listed, one by one (nothing else takes them). → { removed: true } | { removed: false, code } */
+  async function removeApiEntry({ account, conv, msg, msgAt } = {}) {
+    let L;
+    try { L = layoutOf(root, { account, kind: API_KIND, conv, msg, msgAt, att: 'body' }); } catch (e) { return { removed: false, code: (e && e.code) || 'files_identity' }; }
+    try { await fs.promises.rm(L.msgDir, { recursive: true, force: true }); } catch (e) { return { removed: false, code: (e && e.code) || 'failed' }; }
     const k = tallyKey(account, API_KIND); tallies.delete(k); tallyStale.add(k);
     return { removed: true };
   }
   function forget(account) { for (const k of [String(account), tallyKey(account, API_KIND)]) { tallies.delete(k); tallyStale.add(k); } }   // a walk in flight never stores the purged account's numbers
-  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt, tallyOf, trimTo, forget, removeApi, removeApiConv };
+  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt, tallyOf, trimTo, forget, removeApi, removeApiEntry };
 }
 
 module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY, API_KIND };

@@ -1821,7 +1821,8 @@ function accountRemoveWords(a, { t = defaultT, provider = '' } = {}) {
   const purge = !!(a && a.retention === 'purge-on-remove');
   const base = purge ? t('The account record, its conversation list AND its local copy go away: the saved messages, the fetched files and its ended outbox proposals are deleted from this server ({provider}\'s terms ask for it). Nothing is deleted on {provider}.', { provider }) : t('The account record and its conversation list go away (the message logs stay on disk). Nothing is deleted on {provider}.', { provider });
   const ag = agentsGoText(a && a.auto, { t });
-  return ag ? `${base} ${ag}` : base;
+  // the two sentences meet THROUGH THE DICTIONARY (主开发 r8780; the row browser-fit's join reads): en a space, zh and ja none after «。»
+  return ag ? t('{first} {then}', { first: base, then: ag }) : base;
 }
 /** B-5ab4 part B unit 2 (lane bl-vault; r6592 A3's picture): a TILE's word for a file found LARGER THAN THE SIZE fetched by itself —
  *  «Larger than 200 MB — fetched when you open it», the size the find was made under (`keptState.over.size`, bytes). '' for no such
