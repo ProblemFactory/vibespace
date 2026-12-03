@@ -569,7 +569,7 @@ parentPort.on('message', (m) => {
     // hung.json changed again while sidelined is never written a second time beside it — one job of that file at a time; released, the held
     // write answers and its NEWER state follows (the file's last bytes the newer). RED no sideline: the flush ends only after the hung write
     // ended. RED no sidelined fence (holder blind to a sidelined job): a second job of hung.json begins while the first still hangs.
-    const sideScene = async (SWx, tag, holdTurns = 2000) => {   // the hold ends at <dir>/release (or, for the red that waits it out, by itself after holdTurns)
+    const sideScene = async (SWx, tag, holdTurns = 2000, settleMs = 8000) => {   // the hold ends at <dir>/release (or, for the red that waits it out, by itself after holdTurns); settleMs: the soft wait after the release (a red's verdict needs none of it)
       const dir = scene(`q2-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
       let T = 0; const clock = () => T;
       const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: clock });
@@ -588,7 +588,7 @@ parentPort.on('message', (m) => {
         out.hungBegunWhileHeld = evs(dir).filter((e) => e.ev === 'begin' && e.name === 'hung.json').length;
         fs.writeFileSync(path.join(dir, 'release'), '1');
         // SOFT (gate 10 at c7e625b40: the no-fence RED's two jobs of one file never both answered and its throw ended the suite): the green judges it
-        out.settled = await until(() => !w.pending(hung) && !w.pending(stash), 'both answered after the release').then(() => true, () => false);
+        out.settled = await until(() => !w.pending(hung) && !w.pending(stash), 'both answered after the release', settleMs).then(() => true, () => false);
         out.hungDisk = fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null;
         out.order = evs(dir).filter((e) => e.name === 'hung.json').map((e) => e.ev).join(' ');
         return out;
@@ -596,7 +596,7 @@ parentPort.on('message', (m) => {
     };
     const NO_SIDELINE = M12.load('src/store-writer.js', anchored(srcW, '      sidelineFor(l, s, deadline, waitedBy);   // r8104: never behind ANOTHER store\'s hung write on the answer lane\n', '', 'a door behind another store\'s hung write'), 'no-sideline');
     const NO_SIDE_FENCE = M12.load('src/store-writer.js', anchored(srcW, 'const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === file)) || null;', 'const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file)) || null;', 'a sidelined job unfenced'), 'no-side-fence');
-    const [s1q, s0q, sfq] = await Promise.all([sideScene(SW, 'side'), sideScene(NO_SIDELINE, 'no-side', 300), sideScene(NO_SIDE_FENCE, 'no-fence')]);
+    const [s1q, s0q, sfq] = await Promise.all([sideScene(SW, 'side'), sideScene(NO_SIDELINE, 'no-side', 100), sideScene(NO_SIDE_FENCE, 'no-fence', 2000, 300)]);   // the no-fence red's two jobs of one file never both answer: its soft wait is short (the row's time: lgsl7 read 19.8 s alone, mostly this wait)
     ok(s1q.settled && s1q.left.length === 0 && s1q.stashEnded && !s1q.hungEnded && s1q.said === 1 && s1q.hungBegunWhileHeld === 1 && s1q.hungDisk === '{"hung":2}' && s1q.order === 'begin end begin end',
       `⑫ (q2) r8104 A HUNG WRITE OF ANOTHER STORE (a placed clock): the stash's flush landed on a fresh thread while hung.json's write still stood (said ${s1q.said}); hung.json changed again stayed fenced (${s1q.hungBegunWhileHeld} job while it hung), then its newer state followed (${s1q.order}: ${s1q.hungDisk})`, s1q);
     ok(s0q.stashEnded && s0q.hungEnded && s0q.said === 0, `⑫ (q2) RED (no sideline): the stash's flush ended only after the hung write had ended (${JSON.stringify(s0q)})`, s0q);
@@ -670,7 +670,7 @@ parentPort.on('message', (m) => {
     // (q5) r8169 (2) — AN UNLINK IS NEVER UNDONE BY A RENAME THAT LANDS AFTER IT: hung.json's store FORGOTTEN by its owner while its write hangs
     // on a sidelined thread; released, the write lands — and the file goes again (on that thread, fenced till then). RED (267f627f1): the
     // landed write leaves the file its owner removed.
-    const forgotScene = async (SWx, tag) => {
+    const forgotScene = async (SWx, tag, unlinkMs = 3000) => {   // unlinkMs: the soft wait for the unlink's end (the red never unlinks: short)
       const dir = scene(`q5-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns: 2000 });
       let T = 0; const w = SWx.create({ log: quiet, workerPath: STAND, now: () => T });
       try {
@@ -680,7 +680,7 @@ parentPort.on('message', (m) => {
         await until(() => !w.pending(o.hung) && evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json'), 'the sidelined write answered');
         // the unlink follows the write's answer ON THAT THREAD (a job of its own): its end is the fact judged — waited for, SOFT (the red
         // never unlinks); gate 11 at 71298bca2 read the file right after the write's end, before the unlink's (the UTC zone)
-        await until(() => evs(dir).some((e) => e.ev === 'end' && e.kind === 'unlink'), 'the forgotten file\'s unlink', 3000).catch(() => { });
+        await until(() => evs(dir).some((e) => e.ev === 'end' && e.kind === 'unlink'), 'the forgotten file\'s unlink', unlinkMs).catch(() => { });
         return { sidelined: o.sidelined, there: fs.existsSync(o.hung), unlinked: evs(dir).some((e) => e.ev === 'end' && e.kind === 'unlink') };
       } finally { try { w.stop(); } catch { } }
     };
@@ -705,7 +705,7 @@ parentPort.on('message', (m) => {
       } finally { try { w.stop(); } catch { } }
     };
     const NO_CELLS = M12.load('src/store-writer.js', anchored(srcW, '    if (settleInflight(l, now(), waitedBy)) return;   // r8169 (3): a job that already ENDED (its answer still queued) is settled, never sidelined\n', '', 'the cells not read before a sideline'), 'no-cells');
-    const [xq1, xq0, xqf, fq1, fq0, eq1, eq0] = await Promise.all([exitScene(SW, 'exit'), exitScene(EXIT_BLIND, 'exit-red'), exitScene(EXIT_FIRST, 'exit-first'), forgotScene(SW, 'forgot'), forgotScene(FORGOT_BACK, 'forgot-red'), endedScene(SW, 'ended'), endedScene(NO_CELLS, 'ended-red')]);
+    const [xq1, xq0, xqf, fq1, fq0, eq1, eq0] = await Promise.all([exitScene(SW, 'exit'), exitScene(EXIT_BLIND, 'exit-red'), exitScene(EXIT_FIRST, 'exit-first'), forgotScene(SW, 'forgot'), forgotScene(FORGOT_BACK, 'forgot-red', 300), endedScene(SW, 'ended'), endedScene(NO_CELLS, 'ended-red')]);
     ok(xq1.sidelined && xq1.disk === '{"hung":1}' && xq1.wellDisk === '{"well":1}' && xq1.order === 'well.json hung.json', `⑫ (q4) r8169 (1) / r8176 (1) THE EXIT WAITS FOR A SIDELINED WRITE — LAST: sidelined and held when the exit began; the healthy store's write ended first, then the sidelined one (${xq1.order}); both on disk when exitFlush returned`, xq1);
     ok(xqf.sidelined && xqf.order === 'hung.json well.json', `⑫ (q4) RED (7e1b1a257: the sidelined job settled FIRST): the healthy store's exit write waited behind the held one (${xqf.order})`, xqf);
     ok(xq0.sidelined && xq0.disk === null, `⑫ (q4) RED (267f627f1: the exit blind to a sidelined write): not on disk when exitFlush returned`, xq0);
