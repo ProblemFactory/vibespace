@@ -308,15 +308,35 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
   // THE RECORD and THE WORDS (iii): true when the hard end met a spared one at the close
   const lw = fn('leftWords'), lr = fn('leftRecord'), rlw = LF('runLeftWords'), t = (k, p) => (p ? k.replace(/\{(\w+)\}/g, (_, x) => p[x]) : k);
   const at = new Date(2026, 9, 27, 14, 5).getTime(), a = { n: 2, force: true, spared: 2, sparedEnded: 1 }, b = { n: 1, kept: true, cleared: at, spared: 1 };
-  ok(lw(a) === 'the job left 2 processes running — they were stopped by force (2 left to finish within the grace; 1 ended at its close); to keep a daemon, run it as a service job'
+  ok(lw(a) === 'the job left 2 processes running — they were stopped by force (2 left to finish within the grace; 1 ended at the grace\'s close); to keep a daemon, run it as a service job'
     && lw(b) === 'it left 1 process running — stopped at 14:05 (1 left to finish within the grace)'
-    && rlw({ left: a }, t) === 'left 2 running — stopped by force; to keep a daemon, run it as a service job · 2 left to finish within the grace · 1 ended at its close'
+    && rlw({ left: a }, t) === 'left 2 running — stopped by force; to keep a daemon, run it as a service job · 2 left to finish within the grace · 1 ended at the grace\'s close'
     && rlw({ left: b }, t) === 'left 1 running — stopped at 14:05 · 1 left to finish within the grace',
-    'B-e212 words: «… (2 left to finish within the grace; 1 ended at its close)» in show / poll and the job\'s log, «· 2 left to finish within the grace · 1 ended at its close» on the card', [lw(a), lw(b), rlw({ left: a }, t)]);
+    'B-e212 words (r8125 (f): «ended at the grace\'s close»): «… (2 left to finish within the grace; 1 ended at the grace\'s close)» in show / poll and the job\'s log, «· 2 left to finish within the grace · 1 ended at the grace\'s close» on the card', [lw(a), lw(b), rlw({ left: a }, t)]);
   ok(typeof JW.leftWords === 'function' && verdictOf([a, b, { n: 3, short: 1, spared: 1 }].every((l) => WF('leftWords')(l) === lw(l))), 'B-e212: the job\'s own log line says it in the SAME words (the wrapper\'s twin, pinned)');
   ok(JSON.stringify(lr({ n: 2, spared: 5, sparedEnded: 9 })) === '{"n":2,"spared":2,"sparedEnded":2}' && !('spared' in (lr({ n: 1, kept: true, pids: [[2, 1]], spared: 1 }) || {})) && !('sparedEnded' in (lr({ n: 2, sparedEnded: 1 }) || {})) && (lr({ n: 2, kept: true, pids: [[2, 1]], cleared: at, spared: 1 }) || {}).spared === 1,
     'B-e212: exit.json `left` keeps `spared` ≤ n and `sparedEnded` ≤ spared, a stop\'s end only (never on a kept record before its clear), never alone');
-  for (const lang of ['zh', 'ja']) { const src = read(`src/lib/i18n-${lang}.js`), miss = ['{n} left to finish within the grace', '{n} ended at its close'].filter((k) => !src.includes(JSON.stringify(k) + ':')); ok(!miss.length, `B-e212: the card's new words have their ${lang} rows`, miss); }
+  // r8125 (g): THE RECORD's FAULT CHECK knows the two new counts — a writer that says more spared than it left, or more ended than it spared
+  const rf = fn('leftRecordFault');
+  ok(/spared 3 of n 2/.test(String(rf({ n: 2, spared: 3 }))) && /sparedEnded 2 of spared 1/.test(String(rf({ n: 2, spared: 1, sparedEnded: 2 }))) && rf({ n: 2, spared: 2, sparedEnded: 1 }) === '', 'r8125 (g): the record\'s fault check names a `spared` past n and a `sparedEnded` past spared — a bug in its writer, said; a sound record says none', [rf({ n: 2, spared: 3 }), rf({ n: 2, spared: 1, sparedEnded: 2 })]);
+  // r8125 (h): THE CLOSE's OWN SPARE, ACROSS ITS ROUNDS (closeSpared) — P, listed under the member M that heard, is killed in round 0; C,
+  // which P forked between the rounds, is listed in round 1 under P (no row of round 1 any more): still spared — its parent read from the
+  // round that listed it. RED: a copy that judges each round alone counts C «got less than the full grace»
+  {
+    const NP2 = 2 ** 22, [M2, P2, C2, W2] = [21, 22, 23, 20].map((k) => NP2 + 5000 + k), heardM = new Set([`${M2}:900`]);
+    const passes = [{ rows: [[M2, 900], [P2, 900]], parents: new Map([[M2, W2], [P2, M2]]) }, { rows: [[C2, 900]], parents: new Map([[C2, P2]]) }];
+    const cs = typeof JW.closeSpared === 'function' ? JW.closeSpared(passes, { heard: (k) => heardM.has(k) }) : new Set();
+    ok(cs.has(`${P2}:900`) && cs.has(`${C2}:900`) && !cs.has(`${M2}:900`), 'r8125 (h): what a spared parent forked between two rounds of the close is spared too, its parent read from the round that listed it', [...cs].map((k) => Number(k.split(':')[0]) - NP2));
+    const dirC = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-e212c-'));
+    try {
+      const f = path.join(dirC, 'bin', 'job-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true });
+      const A = '  for (const p of passes || []) { for (const r of p.rows || []) rows.set(Number(r[0]), r); for (const [c, pp] of p.parents || []) parents.set(Number(c), Number(pp)); }\n';
+      fs.writeFileSync(f, anchored(WRAPPER_SRC, A, '  for (const p of (passes || []).slice(-1)) { for (const r of p.rows || []) rows.set(Number(r[0]), r); for (const [c, pp] of p.parents || []) parents.set(Number(c), Number(pp)); }   /* RED: each round alone */\n', 'r8125 (h) red copy «each round alone»'));
+      const argv = process.argv.splice(2); let red = null; try { red = require(f).closeSpared; } finally { process.argv.push(...argv); }
+      ok(typeof red === 'function' && !red(passes, { heard: (k) => heardM.has(k) }).has(`${C2}:900`), 'RED (each round of the close judged alone): C is not spared — «got less than the full grace» of a cleanup that had it (the law above bites)');
+    } finally { try { fs.rmSync(dirC, { recursive: true, force: true }); } catch { } }
+  }
+  for (const lang of ['zh', 'ja']) { const src = read(`src/lib/i18n-${lang}.js`), miss = ['{n} left to finish within the grace', '{n} ended at the grace\'s close', 'its stop left alone 1 process it could not judge — it may still be running', 'its stop left alone {n} processes it could not judge — they may still be running'].filter((k) => !src.includes(JSON.stringify(k) + ':')); ok(!miss.length, `B-e212: the card's new words have their ${lang} rows`, miss); }
 }
 
 console.log('§2 PURE — THE PARK LAW, THE BOOT\'S JUDGE (and the base\'s arithmetic as the control)');

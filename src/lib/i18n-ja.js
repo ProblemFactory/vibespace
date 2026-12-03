@@ -14389,6 +14389,8 @@ export default {
   "left {n} running — stopped at {time}": "{n} 個のプロセスが残存 — {time} に停止しました",
   "left {n} running — had already ended by {time}": "{n} 個のプロセスが残存 — {time} までに自ら終了していました",
   "left {n} running — stopped": "{n} 個のプロセスが残存 — 停止しました",
+  "its stop left alone 1 process it could not judge — it may still be running": "停止時、判定できなかった 1 個のプロセスはそのままにしました——まだ実行中かもしれません",   // B-25a2 (lane bl-jobs, r8125 (a))
+  "its stop left alone {n} processes it could not judge — they may still be running": "停止時、判定できなかった {n} 個のプロセスはそのままにしました——まだ実行中かもしれません",   // B-25a2 (lane bl-jobs, r8125 (a))
   "its stop could not look at 1 process it started — it may still be running": "停止時、このジョブが起動した 1 個のプロセスを確認できませんでした——まだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at {n} processes it started — they may still be running": "停止時、このジョブが起動した {n} 個のプロセスを確認できませんでした——まだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at every process it started — some may still be running": "停止時、このジョブが起動したすべてのプロセスを確認できませんでした——一部はまだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
@@ -14398,7 +14400,7 @@ export default {
   "{n} of them outside its group": "うち {n} 個はプロセスグループの外",
   "{n} got less than the full grace": "うち {n} 個は猶予を全部は得られませんでした",
   "{n} left to finish within the grace": "うち {n} 個は猶予のうちに自ら後始末を終えるよう残しました",
-  "{n} ended at its close": "{n} 個は猶予の終わりに強制終了しました",
+  "{n} ended at the grace's close": "{n} 個は猶予の終わりに強制終了しました",
   "{name}: cannot prove the previous run is gone ({why}) — not restarted; if it is gone: {ifGone}, then start it again; if it runs: it keeps running": "{name}：前回の実行が終わったことを証明できません（{why}）— 再起動しません。終わっているなら：{ifGone} のあと、もう一度開始してください。動いているなら：そのまま動き続けます",
   "parked: out of memory twice — raise its bound or fix the job": "停止中：2 回続けてメモリ上限超過 — 上限を上げるかジョブを直してください",
   "stopped: used more than {size}": "停止：メモリ上限超過（{size} を超えて使用）",

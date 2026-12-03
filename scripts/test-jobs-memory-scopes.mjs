@@ -1109,7 +1109,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     return { grace, step, cutByEngine: !!(cut && cut.alive && !cut.exit), termIn: terms.length ? terms[0] - t0 : -1, deadIn: deadAt ? deadAt - t0 : -1, exitIn: exitAt ? exitAt - t0 : -1, goneIn: goneAt ? goneAt - t0 : -1, escAlive, stopBy: ex.stopBy || null, left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '' };
   };
   for (const r of await Promise.all([100, 400, 2000, 10000].map(one))) {
-    ok(r.exitIn > 0 && r.goneIn > 0 && !r.cutByEngine && !r.escAlive && r.termIn >= 0 && r.deadIn >= r.grace * 0.9 && r.stopBy === 'engine' && !!r.left && r.left.cleared > 0 && r.left.escaped >= 1 && (r.left.short || 0) >= 0 && (r.left.short || 0) <= r.left.n && new RegExp(`it left ${r.left.n} processes running — stopped at \\d\\d:\\d\\d${r.left.short ? ` \\(${r.left.short} process${r.left.short === 1 ? '' : 'es'} got less than the full grace\\)` : ''}${r.left.spared ? ` \\(${r.left.spared} left to finish within the grace${r.left.sparedEnded ? `; ${r.left.sparedEnded} ended at its close` : ''}\\)` : ''}$`).test(r.end),   // B-e212: what the escapee forked on its SIGTERM is spared — said, never «short»
+    ok(r.exitIn > 0 && r.goneIn > 0 && !r.cutByEngine && !r.escAlive && r.termIn >= 0 && r.deadIn >= r.grace * 0.9 && r.stopBy === 'engine' && !!r.left && r.left.cleared > 0 && r.left.escaped >= 1 && (r.left.short || 0) >= 0 && (r.left.short || 0) <= r.left.n && new RegExp(`it left ${r.left.n} processes running — stopped at \\d\\d:\\d\\d${r.left.short ? ` \\(${r.left.short} process${r.left.short === 1 ? '' : 'es'} got less than the full grace\\)` : ''}${r.left.spared ? ` \\(${r.left.spared} left to finish within the grace${r.left.sparedEnded ? `; ${r.left.sparedEnded} ended at the grace's close` : ''}\\)` : ''}$`).test(r.end),   // B-e212: what the escapee forked on its SIGTERM is spared — said, never «short»
       `grace ${r.grace / 1000} s, the engine's kill step at ${r.step / 1000} s: the escapee's SIGTERM ${r.termIn} ms after the stop (with the main), its end ${r.deadIn} ms; exit.json seen at ${r.exitIn} ms, the wrapper gone (seen) at ${r.goneIn} ms — the engine's kill step never reached it alive before its record (by order: ${r.cutByEngine ? 'CUT' : 'never cut'}); all of it stopped and said — ${r.left ? `short ${r.left.short || 0} of n ${r.left.n}` : 'no record'} (round 12: 0 ≤ short ≤ n, the words naming that count — the count itself is a fork race: the escapee's sh forks its next sleep, or not, between the drain's SIGTERM and its SIGKILL); «${r.end}» (e7147b71 at 2 s and 10 s: no exit.json, the escapee alive at the end; 63a311ad0: «short 4» of n 3 — at 0.1 s always, at 0.4 s once the scan passes 40 ms)`, r);
     ratioRow(ok, `㊱ at ${r.grace / 1000} s: the escapee's SIGTERM < 300 ms after the stop`, r.termIn >= 0 && r.termIn < 300, `grace ${r.grace / 1000} s: the escapee heard the stop WITH the main — its SIGTERM ${r.termIn} ms after it (< 300 ms: a wall-clock ratio)`, r);
   }
@@ -1161,41 +1161,45 @@ leg('§3 REAL ㊾ A STOP HEARD IS A STOP HEARD — what got less than the full g
       && (r.how === 'late-task' ? /the job left 1 process running — it was stopped; to keep a daemon, run it as a service job$/ : /it left 1 process running — stopped at \d\d:\d\d$/).test(r.end),
       `a ${r.how === 'late-task' ? 'task' : 'service'}, grace ${r.grace / 1000} s: its helper, started after the stop step and first seen at the drain, heard the drain's SIGTERM (${r.helperTerms[0]} ms after the stop) and ended on it — no «short»: «${r.end}» (be5813c43: «1 process got less than the full grace»)`, r);
   }
-  ok(D.helperTerms.length === 1 && D.esc > 0 && !D.escTerms.length && !D.escAlive && !!D.left && D.left.n === 2 && !D.left.short && D.left.spared === 1 && D.left.sparedEnded === 1 && D.left.cleared > 0 && /it left 2 processes running — stopped at \d\d:\d\d \(1 left to finish within the grace; 1 ended at its close\)$/.test(D.end),
-    `a service, grace ${D.grace / 1000} s: its deaf helper heard the stop ONCE (${D.helperTerms[0]} ms — the stop step's; the drain's refused); the escapee it started during the drain, born of a process that heard the stop, is its own work in the grace (B-e212): never a SIGTERM, killed at the grace's close — said «left to finish within the grace; 1 ended at its close», never «short»: «${D.end}»`, D);
+  ok(D.helperTerms.length === 1 && D.esc > 0 && !D.escTerms.length && !D.escAlive && !!D.left && D.left.n === 2 && !D.left.short && D.left.spared === 1 && D.left.sparedEnded === 1 && D.left.cleared > 0 && /it left 2 processes running — stopped at \d\d:\d\d \(1 left to finish within the grace; 1 ended at the grace's close\)$/.test(D.end),
+    `a service, grace ${D.grace / 1000} s: its deaf helper heard the stop ONCE (${D.helperTerms[0]} ms — the stop step's; the drain's refused); the escapee it started during the drain, born of a process that heard the stop, is its own work in the grace (B-e212): never a SIGTERM, killed at the grace's close — said «left to finish within the grace; 1 ended at the grace's close», never «short»: «${D.end}»`, D);
   // round 12: KILLED WITHOUT ITS GRACE — SIGTERMed in the kill pass (r11 took any drain SIGTERM for heard: never said)
   ok(K.helperTerms.length <= 1 && !K.helperAlive && /did not end on SIGTERM in 10 s/.test(K.forced || '') && !!K.left && K.left.n === 1 && K.left.force === true && K.left.short === 1
     && /the job left 1 process running — it was stopped by force \(1 process got less than the full grace\); to keep a daemon, run it as a service job$/.test(K.end),
     `a task, grace ${K.grace / 1000} s, its main deaf (killed at the grace): its helper, started after the stop step, was first SIGTERMed by the drain with the grace UP and killed in the same pass (its handler ${K.helperTerms.length ? `noted it ${K.helperTerms[0]} ms after the stop` : 'never ran before the SIGKILL'} — the SIGKILL straight after, so either is the product's) — counted: «${K.end}» (c48fba1f5: no «short» — the drain's SIGTERM taken for heard)`, K);
 });
 
-leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD THE STOP STARTS IS ITS OWN WORK IN THE GRACE — a pod\'s rung (the group: rlimit-data), its wrapper signalled alone, a 2 s grace, the drain asked by the leg once the scene stands: (A) the old member\'s outside `date`, behind a one-second cleanup the drain\'s listing holds, now WRITES its mark; (B) a NEW worker its end handler forks runs to the grace\'s close and no longer — killed there, said «left to finish within the grace; 1 ended at its close», never «short»; (C) a process there before the stop that the stop step did not reach (placed) and the child it starts after the stop both hear their FIRST SIGTERM at the drain, as today; (D) a cleanup script\'s own command is spared too — each with its red copy (A and B: the release\'s drain; C: a drain that spares by a time; D: one that does not pass it down)', async (ok) => {
+leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD THE STOP STARTS IS ITS OWN WORK IN THE GRACE — a pod\'s rung (the group: rlimit-data), its wrapper signalled alone, a 2 s grace, the drain asked by the leg once the scene stands: (A) the old member\'s outside `date`, behind a cleanup the drain\'s listing holds (it waits for the leg\'s word, given once the drain is seen — a fact, r8125 (i)), now WRITES its mark; (B) a NEW worker its end handler forks runs to the grace\'s close and no longer — killed there, said «left to finish within the grace; 1 ended at the grace\'s close», never «short»; (C) a process there before the stop that the stop step did not reach (placed) and the child it starts after the stop both hear their FIRST SIGTERM at the drain, as today; (D) a cleanup script\'s own command is spared too; (E, r8125 (h)) a worker the spared worker forks AFTER the drain is spared by the close itself — each with its red copy (A and B: the release\'s drain; C: a drain that spares by a time; D: one that does not pass it down; E: a close without its own spare)', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the B-e212 leg: no prlimit here'); return; }
   const grace = 2000, J = JSON.stringify;
   const RELEASE = (src) => anchored(src, '  const spared = stopping ? sparedOf(left, { parentOf: parents, heard: landed }) : new Set();\n', '  const spared = new Set();   /* the release\'s drain: nothing spared */\n', 'the release\'s drain');
   const PARENT_BLOCK = "      const pr = byPid.get(Number(parentOf.get(Number(r[0]))));\n      if (!pr) continue;\n      const pk = `${pr[0]}:${pr[1]}`;\n      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }\n";
   const BY_TIME = (src) => anchored(src, PARENT_BLOCK, "      { let mx = 0; for (const [tk, tv] of termed) if (tv && tv.ok) mx = Math.max(mx, Number(String(tk).split(':')[1]) || 0); if (mx > 0 && Number(r[1]) >= mx) { spared.add(k); grew = true; } }   /* PLACED: a time rule, «born after the stop» */\n", 'a drain that spares by a time');
+  const NO_CLOSE = (src) => anchored(src, '    if (stopping) for (const k of closeSpared(passes, { heard: (q) => landed(q) || spared.has(q) })) spared.add(k);', '    if (false) { }   /* RED: the close spares nothing of its own */', 'a close without its own spare');
   const NO_PASS = (src) => anchored(src, '      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }\n', '      if (heard(pk)) { spared.add(k); grew = true; }\n', 'a drain that does not pass it down');
   const MISS = (src, f) => anchored(src, "  for (const p of rows) termOnce(p); // what the engine's signal did not reach", `  for (const p of rows) if (String(p[0]) !== (() => { try { return fs.readFileSync(${J(f)}, 'utf8').trim(); } catch { return ''; } })()) termOnce(p); /* PLACED: the stop step misses the named process */ // what the engine's signal did not reach`, 'the stop step misses one named process');
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
   const lines = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
   const put = (dir, name, body) => { const f = path.join(dir, name); fs.writeFileSync(f, body); return f; };
   const one = async (scene, form) => {
-    const dir = scratch(), f = (n) => path.join(dir, n), go = f('go'), go2 = f('go2');
+    const dir = scratch(), f = (n) => path.join(dir, n), go = f('go'), go2 = f('go2'), go3 = f('go3');
     // the worker (node): notes every SIGTERM it hears; D's ends by itself 1 s after it starts (its mark first), and on a SIGTERM at once
-    const W = put(dir, 'worker.js', `const fs=require('fs');process.on('SIGTERM',()=>{fs.appendFileSync(${J(f('w.term'))},Date.now()+'\\n');${scene === 'D' ? 'process.exit(1);' : ''}});fs.writeFileSync(${J(f('w.pid'))},String(process.pid));${scene === 'D' ? `setTimeout(()=>{fs.writeFileSync(${J(f('w.done'))},'1');process.exit(0)},1000);` : ''}setInterval(()=>{},1e5);`);
+    // the worker (node): notes every SIGTERM it hears; D's ends by itself on the leg's word (its mark first — a fact, r8125 (i)); E's forks
+    // a second worker on that word, AFTER the drain listed it (r8125 (h): the close's own spare)
+    const W2 = put(dir, 'worker2.js', `const fs=require('fs');process.on('SIGTERM',()=>fs.appendFileSync(${J(f('w2.term'))},Date.now()+'\\n'));fs.writeFileSync(${J(f('w2.pid'))},String(process.pid));setInterval(()=>{},1e5);`);
+    const W = put(dir, 'worker.js', `const fs=require('fs');process.on('SIGTERM',()=>{fs.appendFileSync(${J(f('w.term'))},Date.now()+'\\n');${scene === 'D' ? 'process.exit(1);' : ''}});fs.writeFileSync(${J(f('w.pid'))},String(process.pid));${scene === 'D' ? `const g=setInterval(()=>{if(!fs.existsSync(${J(go3)}))return;clearInterval(g);fs.writeFileSync(${J(f('w.done'))},'1');process.exit(0)},20);` : scene === 'E' ? `const g=setInterval(()=>{if(!fs.existsSync(${J(go3)}))return;clearInterval(g);require('child_process').spawn(process.execPath,[${J(W2)}],{stdio:'ignore'})},20);` : ''}setInterval(()=>{},1e5);`);
     const CLEAN = put(dir, 'cleanup.sh', `"${NODE}" "${W}"\n`);
     // the member's END HANDLER, run when it hears the stop: A — the old member's outside date, behind a one-second command (its pid
     // said first); B — a NEW worker, waited on; D — a cleanup script whose own command is the worker
-    const TRAP = scene === 'A' ? `sleep 1 & c=$!; echo $c > ${f('c.pid')}; wait $c && date +%s%N > ${f('m.term')}; exit 0`
-      : scene === 'B' ? `"${NODE}" "${W}" & echo $! > ${f('c.pid')}; wait; exit 0`
+    const TRAP = scene === 'A' ? `( while [ ! -e ${go3} ]; do sleep 0.05; done ) & c=$!; echo $c > ${f('c.pid')}; wait $c && date +%s%N > ${f('m.term')}; exit 0`
+      : scene === 'B' || scene === 'E' ? `"${NODE}" "${W}" & echo $! > ${f('c.pid')}; wait; exit 0`
         : `sh ${CLEAN}; exit 0`;
     const MEMBER = put(dir, 'member.sh', `echo $$ > ${f('m.pid')}\ntrap '${TRAP}' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
     // C: a process there BEFORE the stop that the stop step does not reach (placed: the copy's stop skips its pid); after the stop,
     // on the leg's word, it starts the worker and waits on it
     const P = put(dir, 'p.sh', `echo $$ > ${f('p.pid')}\nwhile [ ! -e ${go2} ]; do sleep 0.05; done\n"${NODE}" "${W}" & echo $! > ${f('c.pid')}\nwait\n`);
     let src = scene === 'C' ? MISS(WRAPPER_SRC, f('p.pid')) : WRAPPER_SRC;
-    if (form === 'red') src = scene === 'C' ? BY_TIME(src) : scene === 'D' ? NO_PASS(src) : RELEASE(src);
+    if (form === 'red') src = scene === 'C' ? BY_TIME(src) : scene === 'D' ? NO_PASS(src) : scene === 'E' ? NO_CLOSE(src) : RELEASE(src);
     fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), src);
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace } });
     // the main starts the member (or P) BEFORE it ignores TERM, then waits for the leg's word: the drain comes when IT ends — once
@@ -1210,27 +1214,36 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     const kid = scene === 'D' ? 'w.pid' : 'c.pid';
     const formed = await fact(() => alive(pidIn(f(kid))), `B-e212 ${scene} ${form}: the process the end handler started, alive`);
     fs.writeFileSync(go, '');   // the main ends: the drain lists what is left
+    // r8125 (i): the end handler's work waits for the leg's word, given once the drain is SEEN — its spare line in the job's log, or
+    // (the release) the cleanup gone, ended by the drain's signal: never a window of time
+    const logNow = () => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } };
+    const drained = await fact(() => /left to finish within the grace/.test(logNow()) || lines(f('w.term')).length > 0 || !alive(pidIn(f(kid))), `B-e212 ${scene} ${form}: the drain seen (its spare line, the worker's SIGTERM, or the cleanup ended)`);
+    fs.writeFileSync(go3, '');
+    if (scene === 'E') await fact(() => alive(pidIn(f('w2.pid'))) || !alive(pidIn(f('w.pid'))), `B-e212 E ${form}: the second worker, forked after the drain`);
     await until(async () => { await E._sweep(); return fs.existsSync(exitOf(j)) && !alive(st.pid); }, grace + 30000, 50);   // a hang guard
     await E._sweep();
     const w = pidIn(f('w.pid')), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), log = (() => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } })();
-    const r = { scene, form, formed, mark: lines(f('m.term')).length > 0, wTerms: lines(f('w.term')).length, wDone: fs.existsSync(f('w.done')), wAlive: alive(w), left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '', said: /\[job-wrapper\] stop: \d+ process(es)? started by what heard the stop (is|are) left to finish within the grace/.test(log) };
-    for (const p of [w, pidIn(f('p.pid')), pidIn(f('m.pid'))]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // a RED run's leftover: ours by its command line, ended by its identity
+    const w2 = pidIn(f('w2.pid'));
+    const r = { scene, form, formed: formed && drained, w2: w2 > 1, w2Terms: lines(f('w2.term')).length, mark: lines(f('m.term')).length > 0, wTerms: lines(f('w.term')).length, wDone: fs.existsSync(f('w.done')), wAlive: alive(w), left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '', said: /\[job-wrapper\] stop: \d+ process(es)? started by what heard the stop (is|are) left to finish within the grace/.test(log) };
+    for (const p of [w, w2, pidIn(f('p.pid')), pidIn(f('m.pid'))]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // a RED run's leftover: ours by its command line, ended by its identity
     PI.signalIdentity(st, 'SIGKILL');   // the wrapper, by its identity (gone already on every green road)
     stopEngine(E);
     return r;
   };
-  const runs = await Promise.all(['A', 'B', 'C', 'D'].flatMap((s) => ['cure', 'red'].map((form) => one(s, form))));
+  const runs = await Promise.all(['A', 'B', 'C', 'D', 'E'].flatMap((s) => ['cure', 'red'].map((form) => one(s, form))));
   const R = (s, form) => runs.find((x) => x.scene === s && x.form === form);
-  const [A, Ar, B, Br, C, Cr, D, Dr] = [R('A', 'cure'), R('A', 'red'), R('B', 'cure'), R('B', 'red'), R('C', 'cure'), R('C', 'red'), R('D', 'cure'), R('D', 'red')];
+  const [A, Ar, B, Br, C, Cr, D, Dr, E5, E5r] = [R('A', 'cure'), R('A', 'red'), R('B', 'cure'), R('B', 'red'), R('C', 'cure'), R('C', 'red'), R('D', 'cure'), R('D', 'red'), R('E', 'cure'), R('E', 'red')];
   ok(runs.every((x) => x.formed), 'PLANT (each scene, each copy): the wrapper signalled alone said its «stop:», the process the end handler started stood alive, THEN the main ended — the drain listed it', runs.map((x) => `${x.scene} ${x.form} ${x.formed}`));
   ok(A.mark && A.said, `(A) THE OLD MEMBER WRITES ITS MARK: its one-second cleanup, listed under the member that heard the stop, is left to finish within the grace, and the outside date after it writes — the job's log says «left to finish within the grace»`, A);
   ok(Ar.formed && !Ar.mark, '(A) RED (the release\'s drain): the cleanup hears its first SIGTERM at the drain, the date never runs — no mark (the train\'s hosted red, formed at will)', Ar);
-  ok(B.wTerms === 0 && !B.wAlive && !!B.left && B.left.spared >= 1 && B.left.sparedEnded >= 1 && B.left.force === true && !B.left.short && /\(\d+ left to finish within the grace; \d+ ended at its close\)/.test(B.end) && !/less than the full grace/.test(B.end),
+  ok(B.wTerms === 0 && !B.wAlive && !!B.left && B.left.spared >= 1 && B.left.sparedEnded >= 1 && B.left.force === true && !B.left.short && /\(\d+ left to finish within the grace; \d+ ended at the grace's close\)/.test(B.end) && !/less than the full grace/.test(B.end),
     `(B) A NEW WORKER the end handler forks runs to the grace's close and NO LONGER: never a SIGTERM, killed at the close — the record ${J(B.left)}, «${B.end}»`, B);
   ok(Br.formed && Br.wTerms >= 1, '(B) RED (the release\'s drain): the worker hears a SIGTERM at the drain', Br);
   ok(C.wTerms >= 1, '(C) NOT SPARED: a process there before the stop that the stop step did not reach (placed) starts a child after the stop — that child hears its FIRST SIGTERM at the drain, as today (its parent never heard the stop)', C);
   ok(Cr.formed && Cr.wTerms === 0, '(C) RED (a drain that spares by a time, «born after the stop»): that child is spared, no SIGTERM — the law «never by a time» bites', Cr);
   ok(D.wDone && D.wTerms === 0, '(D) A CLEANUP SCRIPT\'S OWN COMMAND, listed under the spared script, is spared too: it finished its work (its mark) and heard no SIGTERM', D);
+  ok(E5.w2 && E5.w2Terms === 0 && !!E5.left && E5.left.spared >= 2 && E5.left.sparedEnded >= 2 && !E5.left.short, `(E) r8125 (h): the worker the spared worker forked AFTER the drain is the close's own spare — never a SIGTERM, ended at the close, counted «left to finish within the grace», never «short»: the record ${J(E5.left)}`, E5);
+  ok(E5r.formed && E5r.w2 && !!E5r.left && E5r.left.short >= 1, '(E) RED (a close without its own spare): that worker is counted «got less than the full grace» (the law above bites)', E5r);
   ok(Dr.formed && Dr.wTerms >= 1 && !Dr.wDone, '(D) RED (no passing down): the script\'s own command hears a SIGTERM at the drain and its work is cut', Dr);
 });
 

@@ -333,7 +333,7 @@ export function runLeftWords(run, t, stamp = null) {
   const hhmm = typeof stamp === 'function' ? stamp : (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const sh = l.short > 0 ? ` · ${t('{n} got less than the full grace', { n: l.short })}` : ''; // round 8: first seen after the stop
   // B-e212 (主开发 r8008): what a process that heard the stop started — its own work in the grace — and of those, what its close ended
-  const sp = l.spared > 0 ? ` · ${t('{n} left to finish within the grace', { n: l.spared })}${l.sparedEnded > 0 ? ` · ${t('{n} ended at its close', { n: l.sparedEnded })}` : ''}` : '';
+  const sp = l.spared > 0 ? ` · ${t('{n} left to finish within the grace', { n: l.spared })}${l.sparedEnded > 0 ? ` · ${t('{n} ended at the grace\'s close', { n: l.sparedEnded })}` : ''}` : '';
   if (l.cleared) return t('left {n} running — stopped at {time}', { n: l.n, time: hhmm(l.cleared) }) + sh + sp;
   if (l.gone) return t('left {n} running — had already ended by {time}', { n: l.n, time: hhmm(l.gone) }); // round 7: nothing was stopped
   if (l.kept) return t('left {n} running — kept: the service’s until it stops or starts again', { n: l.n });
@@ -355,6 +355,8 @@ export function runReachWords(run, t) {
   else if (r.unseen > 1) a.push(t('its stop could not look at {n} processes it started — they may still be running', { n: r.unseen }));
   else if (r.walkCut) a.push(t('its stop could not look at every process it started — some may still be running'));
   if (r.lookCut) a.push(t('its stop could not check the whole machine for a process that left it at once'));
+  if (r.doubt === 1) a.push(t('its stop left alone 1 process it could not judge — it may still be running'));   // B-25a2 (r8125 (a))
+  else if (r.doubt > 1) a.push(t('its stop left alone {n} processes it could not judge — they may still be running', { n: r.doubt }));
   return a.join(' · ');
 }
 /** the NAMED end the card says beside the state — the park first (it is why the job no longer runs) */

@@ -87,7 +87,7 @@ function leftWords(l) {
   const n = l.n || 0, es = (k) => (k === 1 ? '' : 'es');
   const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const sh = l.short ? ` (${l.short} process${es(l.short)} got less than the full grace)` : ''; // round 12: killed without its grace
-  const sp = l.spared ? ` (${l.spared} left to finish within the grace${l.sparedEnded ? `; ${l.sparedEnded} ended at its close` : ''})` : '';   // B-e212: what a process that heard the stop started, its own work in the grace
+  const sp = l.spared ? ` (${l.spared} left to finish within the grace${l.sparedEnded ? `; ${l.sparedEnded} ended at the grace's close` : ''})` : '';   // B-e212: what a process that heard the stop started, its own work in the grace
   if (l.cleared) return `it left ${n} process${es(n)} running — stopped at ${hhmm(l.cleared)}${sh}${sp}`;
   if (l.gone) return `it left ${n} process${es(n)} running — ${n === 1 ? 'it' : 'they'} had already ended by ${hhmm(l.gone)}`;
   if (l.hubMain) return `its main process was the VibeSpace hub — the ${n} process${es(n)} it left ${n === 1 ? 'is' : 'are'} the hub's (its conversations and helpers): left running, never stopped by this job`;
@@ -110,7 +110,7 @@ function siblingsSubtreeOf(root, cg) {
   let parent = own; try { if (fs.statSync(app).isDirectory()) parent = app; } catch { }
   try { return fs.readFileSync(path.join(parent, 'cgroup.subtree_control'), 'utf8'); } catch { return ''; }
 }
-if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf }; return; }
+if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf, closeSpared, doubtOf }; return; }
 
 const ctlDir = process.argv[2];
 const specPath = process.argv[3];
@@ -731,6 +731,9 @@ const termKey = ([pid, st]) => `${pid}:${st}`;
 // step, SIGTERMed at 2051 ms of a 2 s grace and killed the same millisecond, was never said)
 const termOnce = (p, pass = 'stop') => { if (termed.has(termKey(p)) || !same(p)) return false; const rec = { at: Date.now(), pass }; termed.set(termKey(p), rec); try { process.kill(p[0], 'SIGTERM'); rec.ok = true; return true; } catch { return false; } };
 const landed = (k) => !!(termed.get(k) || {}).ok;   // B-d8f4 (unit 1's round, lens 1): a SIGTERM that LANDED — one that threw (EPERM) never makes a process the stop's
+// r8125 (j): «landed» is our own send that returned — or, on the engine's road, the engine's GROUP send: onStop marks every row of our
+// group as landed when the engine signalled the group (the group's send, never each row's own proven one), so a process born between
+// the engine's kill(-pgid) and our listing reads «heard» too; what it starts is then spared, bounded by the same grace (B-e212)
 const rowOf = (pid) => { const r = pid ? statOf(pid) : null; return r && r[0] !== 'Z' ? [Number(pid), Number(r[19]), Number(r[2])] : null; }; // [pid, start, pgid]
 // ── SHIPPED TWIN (B-c134) BEGIN — data/bin/job-wrapper.js carries these lines byte-for-byte (a wrapper copied into a scratch data
 // folder cannot require src/); scripts/test-stop-tree.mjs pins the copy to this source ──
@@ -1031,7 +1034,8 @@ function startedBy(pid, atMs) {
   return !btime || btime * 1000 + st * 10 <= atMs + 1000;   // starttime in USER_HZ (100 a second, /proc's fixed unit)
 }
 /** B-2c5c: WHAT NO STOP OF THIS JOB ENDS, BY THE PARENT CHAIN — the kept-out roots (keptOutHere: the hub of <data>/server.pid and what
- *  the engine's intent names) and everything under them. → (pid) => true when kept (memoised for this call's rows), or null */
+ *  the engine's intent names) and everything under them. → (pid) => true when kept (memoised for this call's rows) — never null —
+ *  carrying the record walk's three reads (B-25a2): `.root(pid, start)` (true / false / null: a doubt), `.chain(pid)`, `.self(pid)` */
 function keptTest() {
   // its read r1: the walk STOPS at this wrapper (M1 — every job process reaches the hub that spawned us); a hub that has not yet written
   // <data>/server.pid (it writes it once it listens, seconds into its boot) is named by its SHAPE — this checkout's server.js (M4); the
@@ -1065,13 +1069,22 @@ function nodeOrUnknown(pid) {
   try { return /node/i.test(path.basename(fs.readlinkSync(`/proc/${pid}/exe`))); } catch { return true; }
 }
 /** B-25a2: a row's OWN read as a root, its doubt said — null when the process the listing named cannot be read as ITSELF now: gone,
- *  a zombie, another start (a recycled pid), or EXITING (PF_EXITING, 0x4, in its stat flags: a process tears its command line down
- *  while it exits, and hubShaped would say «no hub» of a hub in its last instant); else hubShaped's own answer (the wrapper's ONE
- *  command-line read). Its stat read only — never a second read of the command line */
+ *  ended (a zombie: Z / X), another start (a recycled pid), or EXITING (PF_EXITING, 0x4, in its stat flags: a process tears its command
+ *  line down while it exits, and hubShaped would say «no hub» of a hub in its last instant); else hubShaped's own answer (the wrapper's
+ *  ONE command-line read). r8125 (b): when the shape reads «not a hub» the stat line is read ONCE MORE — the two reads disagree (it
+ *  began exiting between them): a doubt, the row left alone. Its stat reads only — never a second read of the command line */
 function hubShape3(pid, start = 0) {
-  const r = statOf(pid);
-  if (!r || r[0] === 'Z' || r[0] === 'X' || (start && Number(r[19]) !== Number(start)) || (Number(r[6]) & 4)) return null;
-  return hubShaped(pid);
+  if (doubtOf(statOf(pid), start)) return null;
+  if (hubShaped(pid)) return true;
+  return doubtOf(statOf(pid), start) ? null : false;
+}
+/** B-25a2 (PURE, r8125 (c)): is a stat line (statOf's split, null when unreadable) NOT the process listed with `start`? gone, ended,
+ *  another start, or exiting by its flags */
+function doubtOf(r, start = 0) {
+  if (!r) return true;   // gone
+  if (r[0] === 'Z' || r[0] === 'X') return true;   // ended (a zombie)
+  if (start && Number(r[19]) !== Number(start)) return true;   // another start: a recycled pid
+  return !!(Number(r[6]) & 4);   // exiting: PF_EXITING in its flags
 }
 function hubShaped(pid) {
   if (!nodeOrUnknown(pid)) return false;   // its read (SHOULD 6): `tail -f server.js` in the checkout is no hub
@@ -1174,8 +1187,9 @@ const stopEsc = new Map();   // B-7ca1: this run's escapees the STOP STEP signal
 const LAST_LOOK = { cut: false };
 // B-25a2 (r7981 (3)): `kept` — the identities (pid AND start: a recycled pid with another start is a new process) this run once kept
 // out of the record, never recorded later in it; held for the run's life, bounded: the first `keptMax` (past it, a row is judged afresh
-// at each walk, as the release judges every row)
-const RECORD = { paceMs: 2000, max: 4096, overMax: 65536, walkMs: 50, rows: new Map(), over: new Map(), cut: false, skip: false, kept: new Set(), keptMax: 4096 };   // over: the members past its rows — EACH ONCE (r6110 (b)), their identities only
+// at each walk, as the release judges every row); `doubt` — of those, the ones kept on a doubt (r8125 (a): counted at the stop when still
+// standing and no reach of the stop signalled them); both pruned of gone identities in the walk's own sweep (r8125 (d))
+const RECORD = { paceMs: 2000, max: 4096, overMax: 65536, walkMs: 50, rows: new Map(), over: new Map(), cut: false, skip: false, kept: new Set(), doubt: new Set(), doubtLeft: 0, keptMax: 4096 };   // over: the members past its rows — EACH ONCE (r6110 (b)), their identities only
 /** B-25a2 (主开发 r7981): WHAT A RECORD WALK KEEPS OUT IS JUDGED FROM ITS LISTING — never from a later read of a row's parents alone.
  *  `rows` in the listing's order (a parent before its children: childTreeOf's queue); `under` the parent each row was LISTED under;
  *  `kept` the identities this run once kept out; `recorded(key)` a row already in the record (judged when it entered, never re-read,
@@ -1189,17 +1203,20 @@ const RECORD = { paceMs: 2000, max: 4096, overMax: 65536, walkMs: 50, rows: new 
  *        instant is the race of the row) is a DOUBT — kept, as what is listed under it;
  *    (3) KEPT ONCE IN A RUN, NEVER RECORDED LATER IN IT: every row kept by (1) or (2) is remembered (`once`), and a row whose identity
  *        this run remembers stays kept whatever its parent now.
- *  → { keep: Set of the pids this walk does not record, once: the identities to remember } */
-function recordKeepOf(rows, { under, kept, recorded = () => false, rootOf, chainOf, selfOf = () => false }) {
-  const pass = new Set(), keep = new Set(), once = [];
+ *  → { keep: Set of the pids this walk does not record, once: the identities to remember, doubt: those of them kept on a doubt (said at
+ *  the stop when still standing and no reach of it signalled them, r8125 (a)) } */
+function recordKeepOf(rows, { under, kept, doubted = new Set(), recorded = () => false, rootOf, chainOf, selfOf = () => false }) {
+  const pass = new Map(), keep = new Set(), once = [], doubt = [];   // pass: pid → 'root' | 'doubt' — what a kept row passes on
   for (const r of rows || []) {
-    const pid = r[0], k = `${r[0]}:${r[1]}`, known = kept.has(k);
-    if (known || pass.has(under.get(pid))) { keep.add(pid); pass.add(pid); if (!known) once.push(k); continue; }   // (1), (3)
+    const pid = r[0], k = `${r[0]}:${r[1]}`, known = kept.has(k), by = pass.get(under.get(pid));
+    if (known || by) { const kind = known ? (doubted.has(k) ? 'doubt' : 'root') : by; keep.add(pid); pass.set(pid, kind); if (!known) { once.push(k); if (kind === 'doubt') doubt.push(k); } continue; }   // (1), (3)
     if (recorded(k)) continue;
-    if (rootOf(pid, r[1]) !== false || chainOf(pid)) { keep.add(pid); pass.add(pid); once.push(k); continue; }   // a root, a doubt, (2)
+    const root = rootOf(pid, r[1]);
+    if (root === true || chainOf(pid)) { keep.add(pid); pass.set(pid, 'root'); once.push(k); continue; }   // a root, or (2) a fresh chain reaching one
+    if (root === null) { keep.add(pid); pass.set(pid, 'doubt'); once.push(k); doubt.push(k); continue; }   // (2) a doubt: left alone, and said at the stop (r8125 (a))
     if (selfOf(pid)) keep.add(pid);   // a launcher of the hub: kept as itself in this walk, judged afresh at the next (as the release)
   }
-  return { keep, once };
+  return { keep, once, doubt };
 }
 function recordWalk() {
   if (!child || exited || stopping || !rung || rung.by === 'cgroup') return;
@@ -1211,14 +1228,16 @@ function recordWalk() {
   const kt = keptTest();   // r6110 (a): WHAT THE STOP KEEPS OUT NEVER ENTERS THE RECORD — the same test (a hub's shape and its chain), at record time
   // B-25a2 (r7981): judged from the LISTING — a row listed under a kept process is kept though that process has gone since, a doubt
   // is left alone, and a row once kept in this run is never recorded later in it (recordKeepOf)
-  const { keep: keptNow, once } = recordKeepOf(tr.rows, { under, kept: RECORD.kept, recorded: (k) => RECORD.rows.has(k) || RECORD.over.has(k), rootOf: kt.root, chainOf: kt.chain, selfOf: kt.self });
+  const { keep: keptNow, once, doubt } = recordKeepOf(tr.rows, { under, kept: RECORD.kept, doubted: RECORD.doubt, recorded: (k) => RECORD.rows.has(k) || RECORD.over.has(k), rootOf: kt.root, chainOf: kt.chain, selfOf: kt.self });
   for (const k of once) if (RECORD.kept.size < RECORD.keptMax) RECORD.kept.add(k);
+  for (const k of doubt) if (RECORD.doubt.size < RECORD.keptMax) RECORD.doubt.add(k);
   for (const r of tr.rows) {
     const k = termKey(r);
     if (RECORD.rows.has(k) || RECORD.over.has(k) || keptNow.has(r[0])) continue;
     if (RECORD.rows.size < RECORD.max) RECORD.rows.set(k, r); else if (RECORD.over.size < RECORD.overMax) RECORD.over.set(k, r);   // past its rows: counted once each
   }
   for (const m of [RECORD.rows, RECORD.over]) for (const [k, r] of m) { if (Date.now() - t0 > 2 * RECORD.walkMs) break; if (!same(r)) m.delete(k); }
+  for (const set of [RECORD.kept, RECORD.doubt]) for (const k of set) { if (Date.now() - t0 > 2 * RECORD.walkMs) break; const [p, st] = k.split(':').map(Number); if (!same([p, st])) set.delete(k); }   // r8125 (d): a gone identity leaves the run's sets
   if (Date.now() - t0 > 2 * RECORD.walkMs) RECORD.skip = true;
 }
 /** the record's members alive NOW — the same pid AND start (the one comparison between a member and a stranger that took its number:
@@ -1232,6 +1251,14 @@ function recordNow() { const out = []; for (const r of RECORD.rows.values()) { c
  *  stop itself is never «spared»; a row whose parent is not in the listing (its starter gone: re-parented) keeps the release's rule
  *  (its first SIGTERM when it is found). Everything spared meets the hard end at the grace's close, as everything left.
  *  → Set of the spared rows' identities (`pid:start`) */
+/** r8125 (h): the close's own spare, ACROSS its rounds — `passes` [{ rows, parents }] in their order: a row a spared (or heard) parent
+ *  forked between two rounds of the kill pass is spared too, its parent read from the round that listed it (killed since, it is no
+ *  row of the next) */
+function closeSpared(passes, { heard }) {
+  const rows = new Map(), parents = new Map();
+  for (const p of passes || []) { for (const r of p.rows || []) rows.set(Number(r[0]), r); for (const [c, pp] of p.parents || []) parents.set(Number(c), Number(pp)); }
+  return sparedOf([...rows.values()], { parentOf: parents, heard });
+}
 function sparedOf(rows, { parentOf, heard }) {
   const byPid = new Map(), spared = new Set();
   for (const r of rows || []) byPid.set(Number(r[0]), r);
@@ -1356,14 +1383,15 @@ async function drainGroup() {
     let lv = lv0.filter(same); const dl = stopAt + stopMs;
     while (lv.length && Date.now() < dl) { await nap(25); lv = lv.filter(same); }
   }
-  const killed = new Set();
+  const killed = new Set(), passes = [];   // r8125 (h): the close's rounds, kept for the spare across them
   for (let pass = 0; pass < 3; pass++) {
     const rawE = mine || taskStop ? escapedOf() : []; sayScan(rawE);
     const esc = mine ? rawE : taskStop ? rawE.filter(ours) : [];
     if (taskStop) for (const p of esc) outKeys.add(termKey(p));   // B-d8f4 (7): …and one the kill pass finds first
     const gl = groupLeft(), pk = new Map([...(gl.parents || []), ...(rawE.parents || [])]);   // B-e212: the kill pass's listing names its parents too
     const more = [...gl, ...esc, ...(stopping ? stopTree.filter(same) : [])].filter((p) => !killed.has(termKey(p)));
-    if (stopping) for (const k of sparedOf(more, { parentOf: pk, heard: (q) => landed(q) || spared.has(q) })) spared.add(k);   // B-e212: met by the hard end, spared until it
+    passes.push({ rows: more, parents: pk });
+    if (stopping) for (const k of closeSpared(passes, { heard: (q) => landed(q) || spared.has(q) })) spared.add(k);   // B-e212: met by the hard end, spared until it (r8125 (h): across the rounds)
     if (!more.length) break;
     for (const p of more) if (killNow(p)) killed.add(termKey(p));
   }
@@ -1408,6 +1436,10 @@ async function ended(code, signal) {
   if (pressureOn) { try { fs.unlinkSync(pressurePath); } catch { } } // the run ended under its own wrapper: the exit record speaks
   const memory = { ...boundRec, ...memoryEnd(code, signal) };
   const drained = scoped() ? await drainScope() : await drainGroup();
+  // r8125 (a): WHAT THE RECORD LEFT ALONE ON A DOUBT and no reach of the stop signalled, still standing (the same pid AND start) outside
+  // the group — said, never silent: the run's reach `doubt` and one line of the job's log
+  RECORD.doubtLeft = stopping && !scoped() ? [...RECORD.doubt].filter((k) => { const [p, st] = k.split(':').map(Number), now = rowOf(p); return !!now && now[1] === st && now[2] !== process.pid && !landed(k); }).length : 0;
+  if (RECORD.doubtLeft) sayOwn(`[job-wrapper] stop: its stop left alone ${RECORD.doubtLeft} process${RECORD.doubtLeft === 1 ? '' : 'es'} it could not judge (listed under one that was ending) — ${RECORD.doubtLeft === 1 ? 'it' : 'they'} may still be running\n`);
   const named = memory.cause === 'oom-bound' ? ` — stopped: used more than ${memory.mb >= 1024 ? Math.round(memory.mb / 102.4) / 10 + ' GB' : memory.mb + ' MB'} (${memory.how})`
     : memory.cause === 'oom' ? ` — killed: out of memory (${memory.how})` : '';
   const end = (drained.left ? ` — ${leftWords(drained.left)}` : forced ? ` — stopped by force: ${forced}` : '') + (drained.scopeUnread ? ` — its scope's list could not be read${typeof drained.scopeUnread === 'string' ? ` (${drained.scopeUnread})` : ''}: what it started may still run` : '');
@@ -1421,7 +1453,7 @@ async function ended(code, signal) {
   }
   drainOwn('end');   // r3732: every own line the drain queued, after what the masker held (its ONE end above)
   sayOwn(`\n[job-wrapper] exit code=${code} signal=${signal || ''}${named}${end}\n`); drainOwn('end');
-  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && !scoped() && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}) } } : {})});
+  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && !scoped() && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft } : {}) } } : {})});
   process.exit(code === null ? 143 : code);
 }
 // THE START (protocol 3): the values first — drained from OUR fd 3 (a socket the hub wrote and ended) on a non-blocking handle

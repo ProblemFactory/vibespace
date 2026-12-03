@@ -602,13 +602,16 @@ function leftRecord(l) {
  *  left (`short` ≤ `n`); a record that says more is a bug in its writer, named for the hub's log ('' = sound). leftRecord clamps
  *  it all the same — the words never say more than were left */
 /** B-1217 (主开发 r5932 (c)): WHAT A STOP COULD NOT LOOK AT — the wrapper's exit record `reach` {unseen: N past its record's rows,
- *  walkCut: its tree walk cut at its bound, lookCut: the machine's last look cut} — PURE; null when it looked at everything */
+ *  walkCut: its tree walk cut at its bound, lookCut: the machine's last look cut; B-25a2 (r8125 (a)) doubt: what its record left alone on
+ *  a doubt, still standing, that no reach signalled} — PURE; null when it looked at everything */
 function reachRecord(r) {
   if (!r || typeof r !== 'object') return null;
   const out = {}, n = Number(r.unseen);
   if (Number.isInteger(n) && n > 0) out.unseen = Math.min(n, 1e6);
   if (r.walkCut === true) out.walkCut = true;
   if (r.lookCut === true) out.lookCut = true;
+  const d = Number(r.doubt);   // B-25a2 (r8125 (a)): what the record left alone on a doubt, still standing, that no reach signalled
+  if (Number.isInteger(d) && d > 0) out.doubt = Math.min(d, 1e6);
   return Object.keys(out).length ? out : null;
 }
 /** its words, one sentence a cause (the journal's and the agent's; the panel's are jobs-layout runReachWords, zh / ja) */
@@ -616,12 +619,15 @@ function reachWords(r) {
   const a = [];
   if (r && (r.unseen || r.walkCut)) a.push(`its stop could not look at ${r.unseen ? `${r.unseen} process${r.unseen === 1 ? '' : 'es'}` : 'every process'} it started — they may still be running`);
   if (r && r.lookCut) a.push('its stop could not check the whole machine for a process that left it at once');
+  if (r && r.doubt) a.push(`its stop left alone ${r.doubt} process${r.doubt === 1 ? '' : 'es'} it could not judge (listed under one that was ending) — ${r.doubt === 1 ? 'it' : 'they'} may still be running`);   // B-25a2 (r8125 (a))
   return a.join('; ');
 }
 function leftRecordFault(l) {
   if (!l || typeof l !== 'object' || !Number.isInteger(l.n) || l.n < 0) return '';
   if (Number.isInteger(l.short) && l.short > l.n) return `its exit record counts more than it left (short ${l.short} of n ${l.n}) — a bug in the wrapper's record, said as ${l.n}`;
   if (Number.isInteger(l.outside) && l.outside > l.n) return `its exit record counts more than it left (outside ${l.outside} of n ${l.n}) — a bug in the wrapper's record, said as ${l.n}`;   // B-7ca1
+  if (Number.isInteger(l.spared) && l.spared > l.n) return `its exit record counts more than it left (spared ${l.spared} of n ${l.n}) — a bug in the wrapper's record, said as ${l.n}`;   // B-e212 (r8125 (g))
+  if (Number.isInteger(l.sparedEnded) && l.sparedEnded > (Number.isInteger(l.spared) ? l.spared : 0)) return `its exit record ends more than it spared (sparedEnded ${l.sparedEnded} of spared ${Number.isInteger(l.spared) ? l.spared : 0}) — a bug in the wrapper's record, said as ${Math.min(l.sparedEnded, Number.isInteger(l.spared) ? l.spared : 0)}`;   // B-e212 (r8125 (g))
   return '';
 }
 /** «the job left 1 process running — it was stopped; to keep a daemon, run it as a service job» · «… stopped by force …» ·
@@ -637,7 +643,7 @@ function leftWords(l) {
   const n = l.n || 0, es = (k) => (k === 1 ? '' : 'es');
   const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const sh = l.short ? ` (${l.short} process${es(l.short)} got less than the full grace)` : ''; // round 12: killed without its grace
-  const sp = l.spared ? ` (${l.spared} left to finish within the grace${l.sparedEnded ? `; ${l.sparedEnded} ended at its close` : ''})` : '';   // B-e212: what a process that heard the stop started, its own work in the grace
+  const sp = l.spared ? ` (${l.spared} left to finish within the grace${l.sparedEnded ? `; ${l.sparedEnded} ended at the grace's close` : ''})` : '';   // B-e212: what a process that heard the stop started, its own work in the grace
   if (l.cleared) return `it left ${n} process${es(n)} running — stopped at ${hhmm(l.cleared)}${sh}${sp}`;
   if (l.gone) return `it left ${n} process${es(n)} running — ${n === 1 ? 'it' : 'they'} had already ended by ${hhmm(l.gone)}`;
   if (l.hubMain) return `its main process was the VibeSpace hub — the ${n} process${es(n)} it left ${n === 1 ? 'is' : 'are'} the hub's (its conversations and helpers): left running, never stopped by this job`;

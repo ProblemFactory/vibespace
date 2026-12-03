@@ -14390,6 +14390,8 @@ export default {
   "left {n} running — stopped at {time}": "留下 {n} 个进程 — 已于 {time} 停止",
   "left {n} running — had already ended by {time}": "留下 {n} 个进程 — 到 {time} 时已自行结束",
   "left {n} running — stopped": "留下 {n} 个进程 — 已停止",
+  "its stop left alone 1 process it could not judge — it may still be running": "停止时有 1 个无法判定的进程被放过——它可能仍在运行",   // B-25a2 (lane bl-jobs, r8125 (a))
+  "its stop left alone {n} processes it could not judge — they may still be running": "停止时有 {n} 个无法判定的进程被放过——它们可能仍在运行",   // B-25a2 (lane bl-jobs, r8125 (a))
   "its stop could not look at 1 process it started — it may still be running": "停止时有 1 个它启动的进程没能查看——它可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at {n} processes it started — they may still be running": "停止时有 {n} 个它启动的进程没能查看——它们可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at every process it started — some may still be running": "停止时没能查看它启动的每一个进程——有些可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
@@ -14399,7 +14401,7 @@ export default {
   "{n} of them outside its group": "其中 {n} 个在它的进程组之外",
   "{n} got less than the full grace": "其中 {n} 个没有得到完整的宽限期",
   "{n} left to finish within the grace": "其中 {n} 个留到宽限期内自行收尾",
-  "{n} ended at its close": "{n} 个在宽限期结束时被强制结束",
+  "{n} ended at the grace's close": "{n} 个在宽限期结束时被强制结束",
   "{name}: cannot prove the previous run is gone ({why}) — not restarted; if it is gone: {ifGone}, then start it again; if it runs: it keeps running": "{name}：无法证明上一次运行已经结束（{why}）— 未重新启动；如果它已结束：{ifGone}，然后再启动它；如果它还在运行：它会继续运行",
   "parked: out of memory twice — raise its bound or fix the job": "已停住：连续两次内存超限 — 提高它的上限或修好这个任务",
   "stopped: used more than {size}": "已停止：内存超限（用了超过 {size}）",

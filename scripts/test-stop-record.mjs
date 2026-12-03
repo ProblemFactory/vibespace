@@ -166,7 +166,7 @@ ok(re.unseen === 2 && re.lookCut === true && !!re.walkCut === !!R2.walkCutSeen, 
 ok(R2.logs.some((l) => l.includes('its stop could not look at') && l.includes('its stop could not check the whole machine for a process that left it at once')), 'the journal says both, one sentence a cause', R2.logs.filter((l) => /could not/.test(l)));
 ok(R2.snap.run && R2.snap.run.reach && R2.snap.run.reach.lookCut === true && R2.snap.run.reach.unseen === re.unseen, 'the snapshot hands the run\'s line its facts', R2.snap.run && R2.snap.run.reach);
 ok(/\[job-wrapper\] stop: its stop could not look at 2 processes it started \(its record holds 1\) — they may be left running/.test(R2.log), 'the job\'s own log says the first reach\'s limit', R2.log.split('\n').filter((l) => /could not look/.test(l)));
-const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.unseen \|\| RECORD\.cut \|\| LAST_LOOK\.cut\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');
+const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.unseen \|\| RECORD\.cut \|\| LAST_LOOK\.cut \|\| RECORD\.doubtLeft\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');
 // 主开发 r7534 (c): A MEMBER THE STOP's REACH SIGNALLED IS NEVER COUNTED — a copy whose stop ALSO reaches the members past the rows
 // (planted into its tree, as an engine's tree read before its signal would hold them) and members that OUTLIVE a SIGTERM (`trap`): the
 // SIGTERM lands, the members stay alive — the count must still say nothing of them (they were looked at); its RED, the count before
@@ -243,6 +243,7 @@ console.log('§5 B-25a2 (主开发 r7981): what a record walk keeps out is judge
 const asModule = (file) => { const argv = process.argv.splice(2); try { return require(file); } finally { process.argv.push(...argv); } };
 const koCopy = (src, tag) => { const f = path.join(D, `ko-${tag}`, 'bin', 'job-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, src); return asModule(f).recordKeepOf; };
 const KO = asModule(path.join(ROOT, 'data/bin/job-wrapper.js')).recordKeepOf;
+const modCopy = (src, tag) => { const f = path.join(D, `mod-${tag}`, 'bin', 'job-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, src); return asModule(f); };
 const MU = (k) => NEVER_A_PID + 3000 + k;
 const [W5, S5, K5, H5, X5, Y5, L5, Z5] = [1, 2, 3, 4, 5, 6, 7, 8].map(MU);
 const R5 = (pid, start = 7000) => [pid, start, pid, 'made-up'];
@@ -254,16 +255,16 @@ const decide = (ko, { rows = LIST5, under = UNDER5, kept = new Set(), root = {},
 const keepOf = (o) => [S5, K5, X5, H5, Y5, L5, Z5].filter((p) => o.keep.has(p)).map((p) => p - NEVER_A_PID);
 const l1 = decide(KO, { root: { [K5]: true } });
 ok(l1.keep.has(K5) && l1.keep.has(H5) && !l1.keep.has(X5) && !l1.keep.has(Y5) && l1.once.includes(id5(H5)), '(1) A ROW LISTED UNDER A KEPT PROCESS IS KEPT, judged from the listing: H, listed under the hub K, is kept though its fresh chain no longer reaches K (K exited after its own read) — and remembered for the run; the plain X and Y are recorded', { keep: keepOf(l1), once: l1.once.length });
-const KO_NOLIST = koCopy(anchored(WRAP, '    if (known || pass.has(under.get(pid))) {', '    if (known) {', 'the walk without its listing'), 'nolist');
+const KO_NOLIST = koCopy(anchored(WRAP, '    if (known || by) {', '    if (known) {', 'the walk without its listing'), 'nolist');
 ok(!decide(KO_NOLIST, { root: { [K5]: true } }).keep.has(H5), 'RED (the walk judged by the fresh chain alone, the release\'s judgement): H is RECORDED (the law above bites)');
 const ROWS2 = [R5(S5), R5(X5), R5(H5)], UNDER2 = new Map([[S5, W5], [X5, S5], [H5, X5]]);
 const l2 = decide(KO, { rows: ROWS2, under: UNDER2, chain: { [H5]: true } });
 ok(l2.keep.has(H5) && !l2.keep.has(X5), '(2) WHEN TWO READS DISAGREE THE ROW IS LEFT ALONE, the other way: H listed under a plain X (the listing says «not under a kept process»), its fresh chain reaches one: H kept', { keep: keepOf(l2) });
-const KO_NOCHAIN = koCopy(anchored(WRAP, 'if (rootOf(pid, r[1]) !== false || chainOf(pid)) {', 'if (rootOf(pid, r[1]) !== false) {', 'the walk without the fresh chain'), 'nochain');
+const KO_NOCHAIN = koCopy(anchored(WRAP, '    if (root === true || chainOf(pid)) {', '    if (root === true) {', 'the walk without the fresh chain'), 'nochain');
 ok(!decide(KO_NOCHAIN, { rows: ROWS2, under: UNDER2, chain: { [H5]: true } }).keep.has(H5), 'RED (the walk judged by its listing alone): H is RECORDED although its chain reaches a kept process (the law above bites)');
 const l3 = decide(KO, { root: { [K5]: null } });
 ok(l3.keep.has(K5) && l3.keep.has(H5) && !l3.keep.has(Y5) && l3.once.includes(id5(K5)) && l3.once.includes(id5(H5)), '(2) A DOUBT IS LEFT ALONE (the hold scene, pure): the hub K exited between the listing and the judgement and its own read cannot be made (null) — K and what is listed under it (H) are kept and remembered; the plain Y is recorded', { keep: keepOf(l3), once: l3.once.length });
-const KO_NODOUBT = koCopy(anchored(WRAP, 'if (rootOf(pid, r[1]) !== false || chainOf(pid)) {', 'if (rootOf(pid, r[1]) === true || chainOf(pid)) {', 'a doubt read as «not a hub»'), 'nodoubt');
+const KO_NODOUBT = koCopy(anchored(WRAP, '    if (root === null) {', '    if (false) {', 'a doubt read as «not a hub»'), 'nodoubt');
 const l3r = decide(KO_NODOUBT, { root: { [K5]: null } });
 ok(!l3r.keep.has(K5) && !l3r.keep.has(H5), 'RED (a doubt read as «not a hub», the release\'s hub test): K and H are RECORDED (the law above bites)', { keep: keepOf(l3r) });
 // (3): walk 1 lists H under the standing hub; at walk 2 the hub is gone and H is listed under S; at walk 3 H's pid holds ANOTHER start
@@ -271,18 +272,33 @@ const later = (ko) => { const w1 = decide(ko, { root: { [K5]: true } }), kept = 
 const l4 = later(KO);
 ok(l4.w2.keep.has(H5) && !l4.w2.keep.has(Y5), '(3) KEPT ONCE IN A RUN, NEVER RECORDED LATER IN IT: at a later walk the hub is gone and H is listed under the job\'s first process S, its chain reaching no kept process — still kept (its identity remembered); Y recorded', { keep: keepOf(l4.w2) });
 ok(!l4.w3.keep.has(H5), '…a RECYCLED pid with another start is a new process: H\'s pid with another start, under S, is recorded', { keep: keepOf(l4.w3) });
-const KO_NOMEM = koCopy(anchored(WRAP, 'known = kept.has(k);', 'known = false;', 'the walk without its memory'), 'nomem');
+const KO_NOMEM = koCopy(anchored(WRAP, 'known = kept.has(k),', 'known = false,', 'the walk without its memory'), 'nomem');
 ok(!later(KO_NOMEM).w2.keep.has(H5), 'RED (the walk without its memory, the release\'s later walk): H, under S now, is RECORDED (the law above bites)');
 const KO_PIDONLY = koCopy(anchored(WRAP, 'k = `${r[0]}:${r[1]}`,', 'k = String(r[0]),', 'an identity by its pid alone'), 'pidonly');
 ok(later(KO_PIDONLY).w3.keep.has(H5), 'RED (an identity by its pid alone): the recycled pid is KEPT, a new process left out of the record (the law above bites)');
 ok(!l1.keep.has(Y5) && !l3.keep.has(Y5) && !l4.w2.keep.has(Y5) && decide(KO).keep.size === 0, 'THE CONTROL: a plain child of the job never under a kept process (Y) is RECORDED as today in every walk above; a listing with no kept process keeps nothing');
-const KO_ALL = koCopy(anchored(WRAP, 'if (rootOf(pid, r[1]) !== false || chainOf(pid)) {', 'if (true) {', 'a walk that keeps every row'), 'all');
+const KO_ALL = koCopy(anchored(WRAP, '    if (root === true || chainOf(pid)) {', '    if (true) {', 'a walk that keeps every row'), 'all');
 ok(decide(KO_ALL).keep.has(Y5), 'RED (a cure gone too far, every row kept): the plain Y is LEFT OUT of the record (the control bites)');
 const ROWS6 = [R5(S5), R5(L5), R5(Z5)], UNDER6 = new Map([[S5, W5], [L5, S5], [Z5, L5]]);
 const l6 = decide(KO, { rows: ROWS6, under: UNDER6, self: { [L5]: true } });
 ok(l6.keep.has(L5) && !l6.keep.has(Z5) && l6.once.length === 0, '(4) NOTHING ELSE MOVES: the hub\'s own launcher L (r1263 (b)) is kept as itself in that walk only, never remembered; its other child Z is the job\'s and recorded, as the release judges it', { keep: keepOf(l6), once: l6.once.length });
-const KO_LPASS = koCopy(anchored(WRAP, '    if (selfOf(pid)) keep.add(pid);', '    if (selfOf(pid)) { keep.add(pid); pass.add(pid); }', 'a launcher that passes its keep-out'), 'lpass');
+const KO_LPASS = koCopy(anchored(WRAP, '    if (selfOf(pid)) keep.add(pid);', '    if (selfOf(pid)) { keep.add(pid); pass.set(pid, \'root\'); }', 'a launcher that passes its keep-out'), 'lpass');
 ok(decide(KO_LPASS, { rows: ROWS6, under: UNDER6, self: { [L5]: true } }).keep.has(Z5), 'RED (a launcher that passes its keep-out to its children): Z is LEFT OUT of the record (the law above bites)');
+// r8125 (a): WHAT IS KEPT ON A DOUBT IS NAMED APART — said at the stop when it still stands and no reach signalled it (the real scene below)
+ok(l3.doubt.length === 2 && l3.doubt.includes(id5(K5)) && l3.doubt.includes(id5(H5)) && l1.doubt.length === 0 && later(KO).w2.doubt.length === 0, 'r8125 (a): the rows kept on a DOUBT are named apart (K, whose own read could not be made, and H listed under it); a row kept by a root names none', { l3: l3.doubt.length, l1: l1.doubt.length });
+// r8125 (c): EACH DOUBT BRANCH, PURE (doubtOf: the stat line read as the process listed?) — gone, ended (a zombie), another start, exiting
+// by its flags — each with its red copy; a live row of the same start with no flag is no doubt
+{
+  const W0 = asModule(path.join(ROOT, 'data/bin/job-wrapper.js')).doubtOf, st = (state, start, flags = 4194560) => { const r = Array(22).fill('0'); r[0] = state; r[6] = String(flags); r[19] = String(start); return r; };
+  const cases = { gone: [null, 77], zombie: [st('Z', 77), 77], dead: [st('X', 77), 77], restart: [st('S', 78), 77], exiting: [st('R', 77, 4194560 | 4), 77], live: [st('S', 77), 77] };
+  const verdicts = (f) => Object.fromEntries(Object.entries(cases).map(([k, [r, start]]) => [k, typeof f === 'function' ? !!f(r, start) : null]));
+  const v = verdicts(W0);
+  ok(v.gone && v.zombie && v.dead && v.restart && v.exiting && v.live === false, 'r8125 (c): a doubt is a stat line gone, ended (Z / X), of another start (a recycled pid) or exiting (PF_EXITING in its flags); a live row of the same start with no flag is none', v);
+  const noZ = modCopy(anchored(WRAP, "  if (r[0] === 'Z' || r[0] === 'X') return true;   // ended (a zombie)\n", '', 'a doubt that reads no zombie'), 'nozombie').doubtOf;
+  const noStart = modCopy(anchored(WRAP, '  if (start && Number(r[19]) !== Number(start)) return true;   // another start: a recycled pid\n', '', 'a doubt that reads no start'), 'nostart').doubtOf;
+  const noExit = modCopy(anchored(WRAP, '  return !!(Number(r[6]) & 4);   // exiting: PF_EXITING in its flags\n', '  return false;\n', 'a doubt that reads no exiting flag'), 'noexit').doubtOf;
+  ok(!verdicts(noZ).zombie && !verdicts(noStart).restart && !verdicts(noExit).exiting, 'RED (each branch cut in its own copy): an ended hub, a recycled pid and an exiting hub each read «not a hub» — its child would enter the record (the laws above bite)', { zombie: verdicts(noZ).zombie, restart: verdicts(noStart).restart, exiting: verdicts(noExit).exiting });
+}
 
 // THE HOLD SCENE ON THE STAND-IN TABLE (the probe's scene, r7951, made a fast leg): the REAL engine over a copy of the tree's wrapper (its
 // pace at 100 ms, its grace placed at 300 ms: a made-up member never ends) in its own data folder; the copy reads /proc through the
@@ -292,14 +308,16 @@ ok(decide(KO_LPASS, { rows: ROWS6, under: UNDER6, self: { [L5]: true } }).keep.h
 // placed ONCE: the first walk whose listing holds H1 says «held» and waits for the suite's word; the suite takes K1 out of the table (the
 // hub exited, H1 re-parented out of the tree) and the copy reads K1 GONE before it judges. Then K2 exits and H2 is re-parented under S
 // (a later walk lists it there: law (3)); then H2 leaves the tree; then the stop. RED: the release's walk, the same scene beside it.
-const STATP = (pid, comm, ppid) => `${pid} (${comm}) S ${ppid} ${pid} ${pid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${2 ** 40} 0 0`;
-const [K1, H1, K2, H2] = [11, 12, 13, 14].map(MU);
+const STATP = (pid, comm, ppid, state = 'S', flags = 4194560) => `${pid} (${comm}) ${state} ${ppid} ${pid} ${pid} 0 -1 ${flags} 0 0 0 0 0 0 0 0 20 0 1 0 ${2 ** 40} 0 0`;
+const [K1, H1, K2, H2, X1, Y1] = [11, 12, 13, 14, 15, 16].map(MU);
 const hubRow = (pid, ppid, kid) => ({ pid, files: { stat: STATP(pid, 'node', ppid), cmdline: `${process.execPath}\0${path.join(D, 'server.js')}\0`, exe: process.execPath, environ: 'HOME=/nowhere\0', [`task/${pid}/children`]: `${kid} ` } });
+// r8125 (c), THE COST AS BUILT: a PLAIN lister X caught in its exit instant (PF_EXITING, its command line torn down) and its plain child Y
+const xRow = (pid, ppid, kid, exiting) => ({ pid, files: { stat: STATP(pid, 'sh', ppid, exiting ? 'R' : 'S', exiting ? 4194560 | 4 : 4194560), cmdline: exiting ? '' : 'sh\0', ...(exiting ? {} : { exe: '/bin/sh' }), environ: 'HOME=/nowhere\0', [`task/${pid}/children`]: `${kid} ` } });
 const kidRow = (pid, ppid) => ({ pid, files: { stat: STATP(pid, 'sleep', ppid), cmdline: 'sleep\0' + '300\0', exe: '/usr/bin/sleep', environ: 'HOME=/nowhere\0', [`task/${pid}/children`]: '' } });
 const RELEASE_WALK = (src) => {
   let t = anchored(src, '  const under = new Map();\n', '', 'the release\'s walk keeps no lister');
   t = anchored(t, ', exclude: keptOutHere(), under });', ', exclude: keptOutHere() });', 'the release\'s listing');
-  t = anchored(t, /^ {2}\/\/ B-25a2 \(r7981\): judged from the LISTING[^]*?\n {2}for \(const k of once\) [^\n]*\n/m, '', 'the release\'s walk: no decision from its listing');
+  t = anchored(t, /^ {2}\/\/ B-25a2 \(r7981\): judged from the LISTING[^]*?\n {2}for \(const k of doubt\) [^\n]*\n/m, '', 'the release\'s walk: no decision from its listing');
   return anchored(t, ' || keptNow.has(r[0])) continue;', ' || (kt && kt(r[0]))) continue;', 'the release\'s walk: the fresh chain of each row');
 };
 const holdScene = async (form, src) => {
@@ -327,16 +345,16 @@ const holdScene = async (form, src) => {
   try {
     out.up = await until(async () => { await E5._sweep(); const st = E5._readStamp(job); if (st && st.pid) addOwn(st.pid); return !!st && E5._verifyAlive(st) && pidIn(SF) > 1; });
     const S = pidIn(SF);
-    put({ strangers: [hubRow(K1, S, H1), kidRow(H1, K1), hubRow(K2, S, H2), kidRow(H2, K2)], adopt: { [S]: [K1, K2] } });
+    put({ strangers: [hubRow(K1, S, H1), kidRow(H1, K1), hubRow(K2, S, H2), kidRow(H2, K2), xRow(X1, S, Y1, false), kidRow(Y1, X1)], adopt: { [S]: [K1, K2, X1] } });
     out.held = (await until(() => !!jsonOf(HELD), 5000)) ? jsonOf(HELD) : null;
-    put({ strangers: [kidRow(H1, 1), hubRow(K2, S, H2), kidRow(H2, K2)], adopt: { [S]: [K2] } });   // K1 exited: H1 re-parented out of the tree
+    put({ strangers: [kidRow(H1, 1), hubRow(K2, S, H2), kidRow(H2, K2), xRow(X1, S, Y1, true), kidRow(Y1, X1)], adopt: { [S]: [K2, X1] } });   // K1 exited: H1 re-parented out of the tree; X in its exit instant
     fs.writeFileSync(GO, '');
     out.gone = (await until(() => !!jsonOf(GONE), 5000)) ? jsonOf(GONE) : null;
     const n0 = out.held ? out.held.n : 0;
     out.judged = await until(() => ((jsonOf(NOTE) || {}).n || 0) > n0, 3000);   // the held walk judged
-    put({ strangers: [kidRow(H1, 1), kidRow(H2, S)], adopt: { [S]: [H2] } });   // K2 exited: H2 re-parented under S
+    put({ strangers: [kidRow(H1, 1), kidRow(H2, S), xRow(X1, S, Y1, true), kidRow(Y1, X1)], adopt: { [S]: [H2, X1] } });   // K2 exited: H2 re-parented under S
     out.laterOk = await until(() => { const w = jsonOf(NOTE); return !!w && w.listed.includes(H2) && !w.listed.includes(K2); }, 3000);   // a later walk LISTED H2 with K2 gone: under S
-    put({ strangers: [kidRow(H1, 1), kidRow(H2, 1)], adopt: {} });   // H2 out of the tree: at the stop only the record reaches H1 and H2
+    put({ strangers: [kidRow(H1, 1), kidRow(H2, 1), kidRow(Y1, 1)], adopt: {} });   // H2 out of the tree, X gone, Y re-parented out: at the stop only the record reaches H1, H2 and Y
     out.outOk = await until(() => { const w = jsonOf(NOTE); return !!w && !w.listed.includes(H2); }, 3000);
     out.ready = await until(() => fs.existsSync(READY) && pidIn(GF) > 1, 5000);
     const gp = pidIn(GF), g = gp > 1 ? { pid: gp, starttime: Number(PI.starttimeOf(gp)), bootId: PI.bootIdOf() } : null;
@@ -345,22 +363,27 @@ const holdScene = async (form, src) => {
     E5.stop(job);
     out.ended = await until(async () => { await E5._sweep(); const r0 = job.runs[job.runs.length - 1]; return !!(r0 && r0.endedAt); }, 15000);
     out.gAlive = g ? PI.aliveIdentity(g) === true : null;
+    { const r0 = job.runs[job.runs.length - 1] || {}, ctl = E5._ctlDir(job, r0.startedAt); out.reach = (jsonOf(path.join(ctl, 'exit.json')) || {}).reach || null; out.saidDoubt = (() => { try { return /\[job-wrapper\] stop: its stop left alone 2 processes it could not judge \(listed under one that was ending\) — they may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })(); }
   } finally { clearInterval(watch); E5.shutdown(); }
   out.ever = (jsonOf(NOTE) || { ever: [] }).ever;
   try { out.sigs = fs.readFileSync(SIG, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')).map(([p, w]) => [Number(p), w]); } catch { out.sigs = []; }
   return out;
 };
-const [B5, B5r] = await Promise.all([holdScene('cure', WRAP), holdScene('release', RELEASE_WALK(WRAP))]);
+const COUNT_CUT = (src) => anchored(src, '  RECORD.doubtLeft = stopping && !scoped() ? ', '  RECORD.doubtLeft = 0 && stopping && !scoped() ? ', 'a stop that counts no doubt');
+const [B5, B5r, B5c] = await Promise.all([holdScene('cure', WRAP), holdScene('release', RELEASE_WALK(WRAP)), holdScene('nocount', COUNT_CUT(WRAP))]);
 const formed5 = (z) => !!z.held && z.held.listed.includes(K1) && z.held.listed.includes(H1) && !!z.gone && z.gone.k1Gone === true && z.judged && z.laterOk && z.outOk && z.ready;
 const sent5 = (z, p) => z.sigs.filter((s) => s[0] === p).map((s) => s[1]);
 const made5 = (z) => [K1, H1, K2, H2].filter((p) => z.ever.includes(p) || sent5(z, p).length).map((p) => p - NEVER_A_PID);
 const facts5 = (z) => ({ form: z.form, up: z.up, held: z.held && z.held.listed.map((p) => (p >= NEVER_A_PID ? `made-up+${p - NEVER_A_PID}` : 'ours')), gone: z.gone, judged: z.judged, laterOk: z.laterOk, outOk: z.outOk, ready: z.ready, ended: z.ended });
 ok(B5.up && B5.ended && formed5(B5) && B5r.up && B5r.ended && formed5(B5r), 'PLANT (its witness, both copies): the first walk that LISTED H1 under the hub K1 held; K1 exited and the copy read it GONE before its judgement; a later walk listed H2 with its hub gone (under the job\'s first process S); then H2 left the tree; the stop ended the run', [facts5(B5), facts5(B5r)]);
 ok(formed5(B5) && made5(B5).length === 0, 'THE HOLD SCENE (the probe\'s, a fast leg on the stand-in table): H1, listed under the hub and judged after the hub\'s exit, NEVER entered the record and the stop signalled none of it; H2, kept while its hub stood and listed under S at a later walk, never entered the record either (law (3)); nor either hub', { madeUpInRecordOrSignalled: made5(B5), sigs: B5.sigs.map(([p, w]) => [p >= NEVER_A_PID ? `made-up+${p - NEVER_A_PID}` : 'ours', w]) });
+ok(formed5(B5) && B5.held.listed.includes(X1) && B5.held.listed.includes(Y1) && !B5.ever.includes(Y1) && sent5(B5, Y1).length === 0, 'r8125 (c) THE COST AS BUILT, pinned: a PLAIN child Y, listed under a plain lister caught in its exit instant (PF_EXITING), is a doubt — never recorded, and the stop (Y out of the tree since, no mark) does not end it', { yInRecord: B5.ever.includes(Y1), ySent: sent5(B5, Y1) });
+ok(!!B5.reach && B5.reach.doubt === 2 && B5.saidDoubt, `r8125 (a): WHAT THE STOP LEFT ALONE ON A DOUBT IS SAID — H1 and Y still stand, no reach signalled them: the run's reach doubt ${B5.reach && B5.reach.doubt}, and the job's log «its stop left alone 2 processes it could not judge (listed under one that was ending) — they may still be running»`, { reach: B5.reach, said: B5.saidDoubt });
+ok(formed5(B5c) && !(B5c.reach && B5c.reach.doubt) && !B5c.saidDoubt && !B5c.ever.includes(Y1), 'RED (a stop that counts no doubt): the same two are left and NOTHING says it (the law above bites)', { reach: B5c.reach, said: B5c.saidDoubt });
 ok(B5.gRecorded && B5.g > 1 && sent5(B5, B5.g).length === 1 && B5.gAlive === false, 'THE CONTROL (real): G, a plain child of the job never under a kept process (its own session, no environment, out of the tree after half a second), was RECORDED and the stop ENDED it, one signal, as today', { gRecorded: B5.gRecorded, sent: sent5(B5, B5.g), gAlive: B5.gAlive });
 ok(formed5(B5r) && B5r.ever.includes(H1) && sent5(B5r, H1).length > 0 && B5r.ever.includes(H2) && sent5(B5r, H2).length > 0, 'RED (the release\'s walk, the same scene): H1 ENTERED the record and the stop SIGNALLED it (the probe\'s race); H2 entered it at the later walk and was signalled too, each a made-up number, so the signal reached nothing (the law above bites)', { madeUpInRecordOrSignalled: made5(B5r) });
 {
-  const rows = ['cure', 'release'].flatMap((form) => { try { return fs.readFileSync(path.join(D, `b25-${form}`, 'reads.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')); } catch { return []; } });
+  const rows = ['cure', 'release', 'nocount'].flatMap((form) => { try { return fs.readFileSync(path.join(D, `b25-${form}`, 'reads.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')); } catch { return []; } });
   ok(rows.some((r) => r[1] === 'table' && Number(r[2]) === K1) && rows.every((r) => r[1] !== 'read' || Number(r[2]) < NEVER_A_PID) && !rows.some((r) => r[1] === 'read' && (Number(r[2]) === process.ppid || Number(r[2]) === 1)), `the scene's stand-in: every made-up row was answered by its table, never opened; nothing this suite did not make was read (${rows.length} reads, ${rows.filter((r) => r[1] === 'refused').length} refused)`);
   ok(SI.adoptOf({ [S5]: [K1, NEVER_A_PID - 5, MU(99)] }, SI.strangersOf([{ pid: K1 }])).get(S5).join() === String(K1) && SI.adoptOf(null, new Map()).size === 0, 'THE KILL LAW (the table\'s adoption): only a made-up stranger the table holds is ever listed as a child of ours; a number a real process can hold, or one the table does not hold, never');
   const ADOPT = path.join(D, 'standin-adopt-any.cjs');
