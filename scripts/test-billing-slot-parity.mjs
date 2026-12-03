@@ -80,9 +80,9 @@ export const ROWS = Object.freeze([
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'crossVerdictNow', 'pool', 1],   // B-d578 F2: crossMoveNow's verdict, shared with the fallback queue's re-judgement
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'gatherPlan', 'pool', 1],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofAtWall', 'pool', 1],
-  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofOnContinue', 'pool', 1],
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofOnContinue', 'pool', 1],   // 主开发 r7990 (3): the member a person's try moves FROM
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'pinRides', 'pool', 1],   // 主开发 r8256 (i): whether a pinned conversation rides off its used-up pin (its link is not its pin)
-  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofPlace', 'pool', 1],   // r8256 (i): the member a rider's try moves FROM (its link goes back there if the try ends unsent)   // 主开发 r7990 (3): the member a person's try moves FROM
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofPlace', 'pool', 1],   // r8256 (i): the member a rider's try moves FROM (its link goes back there if the try ends unsent)
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markProofEnded', 'pool', 1],   // r7999 (3): an unsent try's link goes back only while it still names the marked member
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'claimPressTest', 'pool', 1],   // the owner's ruling of 2026-12-03: the press's try remembers the member its pick's link named, to put it back if the try does not go
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markTryAnswered', 'pool', 1],   // …and its answer asks whether the link still names the marked member at the turn's end (r8810 (a): served on that member)   // 主开发 r6978: the reset mark's proof at a wall skips the member the conversation is on

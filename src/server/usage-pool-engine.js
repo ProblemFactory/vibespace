@@ -5162,7 +5162,8 @@ function markProofOnTyped(id, session, now = Date.now()) {
 function markProofGate(id, session, mp, now = Date.now()) {
   if (!markProofHeld(id, now)) return false;   // markProofHeld ended it and said so (主开发 r7270 (3): one journal line an end)
   let why = null, code = null;
-  if (pinHolds(session)) { why = 'pinned since'; code = 'pinned'; }   // r8256 (i): a rider of a used-up pin is no «pinned since»
+  const pinNow = poolPinOf(session);   // 主开发 r8283 MUST: a try that lands on the conversation's OWN pin (the marked member IS its pin) is no «pinned since»
+  if (pinNow && pinNow.memberId !== mp.member && pinHolds(session)) { why = 'pinned since'; code = 'pinned'; }   // r8256 (i): a rider of a used-up pin is no «pinned since» either
   else {
     const lands = (() => { try { const f = fireIdentityFor(session); return f ? f.key : null; } catch { return null; } })();
     if (lands !== mp.member) { why = 'the conversation no longer lands on it'; code = 'moved'; }
@@ -10626,8 +10627,12 @@ function pinRides(session, poolId = null) {
   try {
     const p = poolPinOf(session, poolId);
     if (!p) return false;
-    const on = sessionBillingMember(session, poolId || session._accountId).id;
-    return !!on && on !== p.memberId;
+    const pid = poolId || session._accountId;
+    const on = sessionBillingMember(session, pid).id;
+    if (!on || on === p.memberId) return false;
+    // 主开发 r8283 (a): «the pin is used up» is asked of the pin's OWN verdict (memberCanServe: the pin's judgement the placing and the
+    // chooser ask), never read from «the link is not the pin» alone — a pin that serves again while its return is still owed is no rider
+    return !memberCanServe(pid, p.memberId, null, null, Date.now(), familyOfModel(sessionModelFor(session)));
   } catch { return false; }
 }
 const pinHolds = (session, poolId = null) => !!poolPinOf(session, poolId) && !pinRides(session, poolId);   // on its own pin: never moved by a try
