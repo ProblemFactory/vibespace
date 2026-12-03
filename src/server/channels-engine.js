@@ -3885,7 +3885,7 @@ function create(deps = {}) {
     for (const id of byId.keys()) {
       const hv = (headRows.get(id) || []).map(viewOf);
       const cv = coldHeadsOf(byId.get(id), ctx);   // B-f37d C4a (主开发 r8567 line 8): a READY account's kept older heads (none: the release's)
-      const merged = cv ? [...hv, ...cv].sort(FO.pageOrder).filter((v) => cv.floor == null || Number(v.lastAt) > cv.floor).slice(0, FO.HEAD_ROWS) : hv;   // r8627: never past the kept floor
+      const merged = cv ? [...hv, ...cv].sort(FO.pageOrder).filter((v) => cv.floor == null || Number(v.lastAt) >= cv.floor).slice(0, FO.HEAD_ROWS) : hv;   // r8627 / r8638: never past the kept floor (its own time kept: the kept heads hold every tie at it)
       heads[id] = merged.map((v) => { out.set(v.key, v); return v.key; });
     }
     // verify r1 (C): `cut` = the tagged rows this answer does NOT carry — a tagged row past the cut that rides as an
@@ -4094,25 +4094,35 @@ function create(deps = {}) {
     if (!hot2.ok) return hot2;
     const ctx = viewCtx(), before = plan.args.before || null;
     const views = attention.walk(() => read.filter(({ x }) => !store.index.has(x.key)).map(({ rec, x }) => coldView(rec, x, ctx)));   // one walk: the judge's switch read once
-    const page = FO.mergePage(hot2.rows, views, before, plan.n);
+    // r8638 MUST: THE CUT — a page never passes a thread it did not try. `cut` = the newest time of a live cold candidate this request
+    // did NOT read, over every ready account in scope (inside its list but below the reach, or the first one beyond its list); every row
+    // at or below it leaves the page (its key unknown against a row at its own time), so a lost line, a thread promoted between the two
+    // steps or a hot row that left never lets an older row of another account carry the cursor past untried threads
+    const tried = new Set(plan.ready.flatMap((a) => a.reach.map((o) => `${a.rec.id}:${o.ord}`)));
+    let cut = -Infinity;
+    for (const a of plan.all) {
+      for (const o of a.c.ords) if (!tried.has(`${a.rec.id}:${o.ord}`) && o.lastAt > cut) cut = o.lastAt;
+      if (!a.c.ords.length) continue;
+      const edge = Math.min(...a.c.ords.map((o) => o.lastAt)), c = cold.candidates(a.rec.id, { lastAt: edge, key: '￿' }, 1);   // the list is tie-complete at its edge
+      if (c) for (const o of c.ords) if (o.lastAt < edge && o.lastAt > cut) cut = o.lastAt;
+    }
+    const page = FO.mergePage(hot2.rows, views, before, plan.n).filter((r) => Number(r.lastAt) > cut);
     const last = page.length ? page[page.length - 1] : null, cur = FO.pageCursor(last);
     const inPage = new Set(page.map((r) => r.key));
     let total = hot2.total;
     for (const a of plan.all) { const k = cold.counts(a.rec.id); if (k) total += k.live; }
-    // r8627 MUST: «more» whenever a last row exists, never only on a FULL page — an unread line, a thread promoted between the two steps
-    // or a hot row removed between them leaves a SHORT page, and the older threads after it stay reachable. A tie at the last row's
-    // time the request did not read (another generation, or beyond a list) counts as one after it (its key unknown: one more ask)
-    const tried = new Set(plan.ready.flatMap((a) => a.reach.map((o) => `${a.rec.id}:${o.ord}`)));
-    const coldAfter = (at) => plan.all.some((a) => { const c = cold.candidates(a.rec.id, { lastAt: at, key: '\uffff' }, 1); return !!(c && c.ords.some((o) => o.lastAt < at || c.gen !== a.c.gen || !tried.has(`${a.rec.id}:${o.ord}`))); });
+    // r8627 / r8638: «more» whenever a last row exists, never only on a FULL page; a tie at the last row's time the request did not read
+    // (another generation) counts as one after it (its key unknown: one more ask)
+    const coldAfter = (at) => plan.all.some((a) => { const c = cold.candidates(a.rec.id, { lastAt: at, key: '￿' }, 1); return !!(c && c.ords.some((o) => o.lastAt < at || c.gen !== a.c.gen || !tried.has(`${a.rec.id}:${o.ord}`))); });
     let next = null;
     if (last) {
-      const more = hot2.next != null || hot2.rows.some((r) => !inPage.has(r.key) && FO.afterCursor(r, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur)) || coldAfter(cur.lastAt);
+      const more = cut > -Infinity || hot2.next != null || hot2.rows.some((r) => !inPage.has(r.key) && FO.afterCursor(r, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur)) || coldAfter(cur.lastAt);
       next = more ? cur : null;
-    } else if (unread) {
-      // every line of this page unread: the cursor still MOVES — past the lines tried, never past one not tried: to the newest edge of
-      // the accounts whose list goes on beyond what was read (each list is tie-complete at its edge)
-      const edges = plan.all.filter((a) => a.c.ords.length).map((a) => ({ a, edge: Math.min(...a.c.ords.map((o) => o.lastAt)) })).filter(({ a, edge }) => { const c = cold.candidates(a.rec.id, { lastAt: edge, key: '\uffff' }, 1); return !!(c && c.ords.some((o) => o.lastAt < edge)); });
-      if (edges.length) next = { lastAt: Math.max(...edges.map((x) => x.edge)), key: '\uffff' };
+    } else {
+      // an EMPTY page (every line unread, every row read away by a promote that moved it up, or every row cut): the cursor still MOVES —
+      // to the oldest time this request tried above every untried one, past its ties (all tried), never past a thread not tried
+      const above = plan.ready.flatMap((a) => a.reach.map((o) => o.lastAt)).filter((t) => t > cut);
+      if (above.length && (cut > -Infinity || hot2.next != null || coldAfter(Math.min(...above)))) next = { lastAt: Math.min(...above), key: '￿' };
     }
     return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
   }

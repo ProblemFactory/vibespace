@@ -29,6 +29,13 @@
 //      its file reaches every readable thread, the segment marked torn as the build marks it (out of every count and page, the
 //      manifest says so). RED: the guard that asked «a full page»
 //   ⑫ keys= under an archive not read: the key's code; a FILTER with an archive in scope: the hot list and searched:false
+//   ⑬ THE TABLE THAT WALKS (主开发 r8638): small worlds, GENERATED and EXHAUSTIVE (no draw) — three accounts (a READY archive, none, a
+//      PENDING archive), up to eight threads each, times that interleave and tie, pages of one to three, and ONE loss of each kind at
+//      EACH position of the walk (a line unread by a failed read, a line torn, a thread promoted between the two steps, a hot row
+//      removed between them, a thread whose time moved up): each world walked to its end through the route's own two steps and the
+//      real store, judged against the same threads all hot less the lost one — every readable thread ONCE, in order, the walk ends,
+//      no cursor twice, no total under what was shown. Every failing cell printed with its world. REDS: the merge with no cut; the
+//      full-page guard of before
 // Run: node scripts/test-channel-cold-lists.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -355,6 +362,154 @@ try {
     const f = await (await serve(wr.e))(`/api/channels/rows?q=${encodeURIComponent('hot thread 1')}`);
     ok(f.status === 200 && f.body.rows.length === 1 && f.body.rows[0].key === `${A}/hot_1` && f.body.total === 1 && f.body.archive && f.body.archive.searched === false && f.body.rows.every((x) => !x.older),
       `a filter with an archive in scope: the hot match (${f.body.rows.map((x) => x.key).join()}), its own total ${f.body.total}, and searched:false — the end row says older mail is not searched here yet`);
+  }
+  console.log('⑬ THE TABLE THAT WALKS (主开发 r8638): small worlds, generated and exhaustive — one loss of each kind at each position of each walk');
+  {
+    const FOC = require(path.join(REPO, 'src/channel-focus.js'));
+    const P = 'fake-poll', Q = 'fake-push', S = 'fake-scan';
+    const at = (x) => T0 - DAY + x * 1000;
+    // the layouts: P a READY archive, Q no archive, S a PENDING one (its hot rows listed, its older mail never read here)
+    const LAYOUTS = {
+      interleaved: { pending: S, cold: { [P]: [100, 90, 90, 70, 60, 40], [S]: [85, 50] }, hot: { [P]: [95, 60], [Q]: [90, 65, 30], [S]: [80] } },
+      sparse: { pending: null, cold: { [P]: [100, 95, 90, 85, 80, 75, 70, 65] }, hot: { [P]: [200], [Q]: [300, 20, 10] } },   // the round's scene: hot rows older than the archive's edge
+    };
+    const build = async (tag, lay, eng = null) => {
+      const ENGM = eng || require(path.join(REPO, ENG_REL));
+      const e = ENGM.create({ dataDir: path.join(ROOT, tag), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => T0, log: quiet, censusTimer: () => ({ cancel() {} }), liveSessions: () => [] });
+      stores.push(e);
+      const recOf = (id) => e.adapterRecords().adapters.find((r) => r.id === id);
+      const archived = Object.keys(lay.cold);
+      for (const id of [...archived, ...Object.keys(lay.hot)]) if (!recOf(id)) throw new Error(`no ${id} account in the fake seam`);   // adapterRecords() seeds the fake accounts
+      await e.store.adapters.update(() => { for (const id of archived) { const r = e.store.adapters.live().adapters.find((x) => x.id === id); r.identity = { email: `${id}@example.invalid` }; r.linkedAt = T0; } });
+      e.store.cold.start();
+      for (const id of archived) {
+        await e.store.cold.ready(id, { owner: CD.ownerOf(recOf(id)), linkedAt: T0 });
+        await e.store.cold.land(id, lay.cold[id].map((x, i) => ({ id: `oc${i}`, title: `Older ${id} ${i}`, participants: 'userL', lastAt: at(x) })));
+        await e.store.cold.settled(id);
+      }
+      await e.store.adapters.update(() => { for (const id of archived) e.store.adapters.live().adapters.find((x) => x.id === id).archive = { next: 1, rows: lay.cold[id].length }; });
+      await e.store.index.update(() => { for (const [id, xs] of Object.entries(lay.hot)) xs.forEach((x, i) => Object.assign(e.store.index.entry(id, `h${i}`), { title: `Hot ${id} ${i}`, named: true, listedAt: T0 - 1, lastAt: at(x) })); });
+      if (lay.pending) { const real = e.store.cold.ready; e.store.cold.ready = (acct, o) => (acct === lay.pending ? new Promise(() => {}) : real(acct, o)); await e.store.cold.forgetMemory(lay.pending); }
+      for (const id of archived) if (id !== lay.pending) await e.coldDoors.coldReady(recOf(id));
+      return { e, recOf };
+    };
+    // the oracle: every hot thread of every account and the READY archive's older threads, in the page's own order
+    const oracle = (lay) => {
+      const t = [];
+      for (const [id, xs] of Object.entries(lay.hot)) xs.forEach((x, i) => t.push({ key: `${id}/h${i}`, lastAt: at(x), hot: true }));
+      for (const [id, xs] of Object.entries(lay.cold)) if (id !== lay.pending) xs.forEach((x, i) => t.push({ key: `${id}/oc${i}`, lastAt: at(x), hot: false }));
+      return t.sort(FOC.pageOrder);
+    };
+    // the route's own two steps, as src/routes/channels.js calls them (rows first, the one question, the awaited merge); `between`
+    // runs where the route awaits — after the question, before the merge
+    const route = async (e, args, between) => { const r = e.rows(args); if (!r.ok) return r; const c = e.rowsCold(args, r); if (between) await between(c); return c ? (c.answer || await e.rowsMerged(c.plan || c)) : r; };
+    const walkOf = async (e, n, hooks = {}) => {
+      const shown = [], seen = new Set(); let next = null, under = 0, repeat = false;
+      for (let p = 0; p < 80; p++) {
+        if (hooks.page) hooks.page(p);
+        const out = await route(e, { view: 'all', adapter: null, q: '', before: next, limit: String(n), keys: null, conv: null }, hooks.between ? (c) => hooks.between(p, c) : null);
+        if (!out.ok) return { failed: out.code, shown };
+        for (const r of out.rows) shown.push(r.key);
+        if (out.total < new Set(shown).size) under++;
+        if (!out.next) return { shown, pages: p + 1, under, repeat };
+        const ck = `${out.next.lastAt}|${out.next.key}`;
+        if (seen.has(ck)) return { shown, pages: p + 1, under, repeat: true };
+        seen.add(ck); next = out.next;
+      }
+      return { shown, unended: true, under, repeat };
+    };
+    const judge = (base, w, loss) => {
+      const bad = [], n = new Map();
+      for (const k of w.shown) n.set(k, (n.get(k) || 0) + 1);
+      for (const t of base) { if (loss && t.key === loss.key) continue; if (n.get(t.key) !== 1) bad.push(`${t.key} shown ${n.get(t.key) || 0} times`); }
+      if (loss) { const c = n.get(loss.key) || 0, may = loss.kind === 'promote' ? [1] : loss.kind === 'torn' ? [0] : [0, 1]; if (!may.includes(c)) bad.push(`${loss.key} (${loss.kind}) shown ${c} times`); }
+      for (const k of n.keys()) if (!base.some((t) => t.key === k)) bad.push(`${k} is no listed thread`);
+      const order = w.shown.filter((k) => !(loss && k === loss.key && loss.kind === 'moved')).map((k) => base.findIndex((t) => t.key === k));
+      if (order.some((x, i) => i && x < order[i - 1])) bad.push(`out of order: ${w.shown.join(' ')}`);
+      if (w.failed) bad.push(`refused ${w.failed}`);
+      if (w.unended) bad.push('the walk did not end');
+      if (w.repeat) bad.push('a cursor came twice');
+      if (w.under) bad.push('a total under what was shown');
+      return bad;
+    };
+    /** ONE world: a layout, a page size, one loss (or none) at the page where its thread stands in the walk with no loss */
+    const world = async (W, lay, n, loss, basePages) => {
+      const { e, recOf } = W, cold = e.store.cold, real = { linesAt: cold.linesAt, candidates: cold.candidates, counts: cold.counts };
+      let tornOrd = null, applied = false;
+      const page = loss ? basePages.get(loss.key) : -1;
+      const hooks = {};
+      if (loss && (loss.kind === 'unread' || loss.kind === 'torn')) {
+        let cur = -1;
+        hooks.page = (p) => { cur = p; };
+        cold.linesAt = async (acct, gen, ords) => {
+          const r = await real.linesAt(acct, gen, ords);
+          const k = cur === page && !applied ? r.rows.findIndex((x) => x.key === loss.key) : -1;
+          if (k >= 0) { applied = true; if (loss.kind === 'torn') tornOrd = ords[k]; r.rows.splice(k, 1); r.unread++; }   // the line lost (rows and ords in step: every other line proved)
+          return r;
+        };
+        if (loss.kind === 'torn') {   // the tear's effect on the store as tearAt lays it: out of every candidate list and count from then on
+          cold.candidates = (acct, b, m) => { const c = real.candidates(acct, b, m); return c && tornOrd != null && acct === P ? { ...c, ords: c.ords.filter((o) => o.ord !== tornOrd) } : c; };
+          cold.counts = (acct) => { const k = real.counts(acct); return k && tornOrd != null && acct === P ? { ...k, live: k.live - 1, dead: k.dead + 1 } : k; };
+        }
+      }
+      const [lacct, lid] = loss ? [loss.key.slice(0, loss.key.indexOf('/')), loss.key.slice(loss.key.indexOf('/') + 1)] : [];
+      let was = null;
+      if (loss && (loss.kind === 'promote' || loss.kind === 'removed' || loss.kind === 'moved')) {
+        hooks.between = async (p) => {
+          if (p !== page || applied) return;
+          applied = true;
+          if (loss.kind === 'promote') { await e.coldDoors.promote(recOf(lacct), lid); return; }
+          const en = e.store.index.live()[loss.key];
+          was = { ...en };
+          if (loss.kind === 'removed') await e.store.index.update((x) => { delete x.conversations[loss.key]; });
+          else await e.store.index.update(() => { e.store.index.entry(lacct, lid).lastAt = at(1000); });   // new mail: the thread's time moves up
+        };
+      }
+      let w;
+      try { w = await walkOf(e, n, hooks); } finally {
+        Object.assign(cold, real);
+        if (loss && loss.kind === 'promote' && applied) { await e.store.index.update((x) => { delete x.conversations[loss.key]; }); await e.coldDoors.removed(lacct); await e.coldDoors.coldReady(recOf(lacct)); }
+        if (loss && loss.kind === 'removed' && was) await e.store.index.update(() => { Object.assign(e.store.index.entry(lacct, lid), { title: was.title, named: true, listedAt: was.listedAt, lastAt: was.lastAt }); });
+        if (loss && loss.kind === 'moved' && was) await e.store.index.update(() => { e.store.index.entry(lacct, lid).lastAt = was.lastAt; });
+      }
+      return { w, applied };
+    };
+    /** a layout's whole table: the no-loss walk at each page size, then every loss at every position → {worlds, fails} */
+    const tableOf = async (name, lay, eng = null, { sizes = [1, 2, 3], stopAtFirst = false } = {}) => {
+      const W = await build(`table13-${name}-${eng ? 'red' : 'g'}`, lay, eng);
+      const base = oracle(lay), fails = [];
+      let worlds = 0;
+      for (const n of sizes) {
+        const b = await world(W, lay, n, null, null);
+        worlds++;
+        const bb = judge(base, b.w, null);
+        if (bb.length) { fails.push({ world: `${name} · pages of ${n} · no loss`, bad: bb }); if (stopAtFirst) return { worlds, fails }; }
+        // the page each thread stands on in the walk with no loss: a loss is laid at THAT request
+        const basePages = new Map(); { let i = 0; for (let p = 0; i < b.w.shown.length; p++) for (let k = 0; k < n && i < b.w.shown.length; k++, i++) basePages.set(b.w.shown[i], p); }
+        for (const t of base) {
+          for (const kind of t.hot ? ['removed', 'moved'] : ['unread', 'torn', 'promote']) {
+            const loss = { key: t.key, kind };
+            const r = await world(W, lay, n, loss, basePages);
+            worlds++;
+            const bad = judge(base, r.w, loss);
+            if (!r.applied) bad.push('the loss was never laid');
+            if (bad.length) { fails.push({ world: `${name} · pages of ${n} · ${kind} of ${t.key} (page ${basePages.get(t.key)})`, bad }); if (stopAtFirst) return { worlds, fails }; }
+          }
+        }
+      }
+      return { worlds, fails };
+    };
+    let worlds = 0; const fails = [];
+    for (const [name, lay] of Object.entries(LAYOUTS)) { const r = await tableOf(name, lay); worlds += r.worlds; fails.push(...r.fails); }
+    for (const f of fails) console.log(`    ✗ cell ${f.world}: ${f.bad.join('; ')}`);
+    ok(worlds >= 150 && fails.length === 0, `THE TABLE THAT WALKS: ${worlds} worlds (2 layouts x pages of 1, 2, 3 x every loss at every position), ${fails.length} failing — every readable thread once, in order, every walk ended, no cursor twice, no total under what was shown`);
+    // THE REDS, each its own engine over the round's own scene (the sparse layout): the first failing cell printed
+    const NOCUT = anchored(ENG_SRC, '    const page = FO.mergePage(hot2.rows, views, before, plan.n).filter((r) => Number(r.lastAt) > cut);\n', '    const page = FO.mergePage(hot2.rows, views, before, plan.n);\n', 'the cut');
+    const rc = await tableOf('sparse', LAYOUTS.sparse, MC.load(ENG_REL, NOCUT, 'no-cut'), { sizes: [2, 3], stopAtFirst: true });
+    ok(rc.fails.length > 0, `RED (the merge with no cut, in a copy): ${rc.fails[0] ? `${rc.fails[0].world} — ${rc.fails[0].bad.slice(0, 2).join('; ')}` : 'no cell failed'}`);
+    const GUARD = anchored(ENG_SRC, '    if (last) {\n      const more = cut > -Infinity ||', '    if (last && page.length >= plan.n) {\n      const more = cut > -Infinity ||', 'the full-page guard');
+    const rg = await tableOf('sparse', LAYOUTS.sparse, MC.load(ENG_REL, GUARD, 'full-page-guard-13'), { sizes: [2, 3], stopAtFirst: true });
+    ok(rg.fails.length > 0, `RED (the full-page guard of before, in a copy): ${rg.fails[0] ? `${rg.fails[0].world} — ${rg.fails[0].bad.slice(0, 2).join('; ')}` : 'no cell failed'}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

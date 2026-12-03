@@ -374,7 +374,6 @@ function create(ctx) {
   /** a removal that FAILED half way, its record still standing: the mark lifted — the account's doors read its archive again */
   function removingFailed(acctId) { const rec = recOf(acctId); if (rec) leaving.delete(rec); acc.delete(acctId); }
   function removed(acctId) {
-    if (acc.has(acctId)) pushWhole();   // C4a: the account's older mail leaves the lists and the counts
     acc.delete(acctId); held.delete(acctId);
     for (const k of [...inflight.keys()]) if (k.startsWith(`${acctId}/`)) inflight.delete(k);
     if (cold && typeof cold.forgetMemory === 'function') return cold.forgetMemory(acctId);

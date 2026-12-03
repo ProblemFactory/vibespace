@@ -194,6 +194,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     // C3 (主开发 r8393 must 2): and on ANOTHER owner or ANOTHER link than the one judged — the binding is judged again
     const other = owner != null && (A.owner === null || String(owner) !== A.owner || (Number(linkedAt) || 0) !== A.linkedAt);
     if (A.ready && A.readyDone && other && !A.pending && !A.merging && !A.owed) {
+      A.tornNow = new Map();   // C4a (r8638): judged again from the manifest
       A.ready = null; A.readyDone = false; A.verdict = null; A.gen = null; A.manifest = null; A.want = null; A.onDisk = false; A.tail = []; A.owedMerge = []; A.full = false; A.listingOwed = false;
     }
     if (A.ready) return A.ready;
@@ -506,6 +507,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       const rows = [];
       let bytes = 0;
       for (const x of r.rows.sort((a, b) => (b.lastAt - a.lastAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) { const n = JSON.stringify(x).length; if (rows.length >= HEADS_MAX || bytes + n > HEADS_MAX_BYTES) break; rows.push(x); bytes += n; }
+      // r8638: the floor's tie run kept WHOLE — when the count or the bytes cut a run of equal times, the cut run leaves (the floor rises)
+      if (rows.length) { const f = rows[rows.length - 1].lastAt, all = c.ords.filter((o) => o.lastAt === f).length, kept = rows.filter((x) => x.lastAt === f).length; if (kept < all && kept < rows.length) { while (rows.length && rows[rows.length - 1].lastAt === f) bytes -= JSON.stringify(rows.pop()).length; } }
       A.heads = { rows, floor: rows.length ? rows[rows.length - 1].lastAt : null, bytes, at: now() };
       return A.heads;
     })().catch((e) => { sayOnce(`heads:${acct}`, `[channels] an account's newest older threads could not be read for the first screen (${(e && e.code) || 'failed'}) — its card pages them instead`); return null; })

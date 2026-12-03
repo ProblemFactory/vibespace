@@ -122,7 +122,8 @@ const shot = async (name) => frontShot(FS, tgt.id, bring, async () => { const { 
 let langScript = null;
 async function load(lang) {
   if (langScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript });
-  langScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${ONBOARDED_SOURCE}; try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` })).result.identifier;
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // the onboarding preset (test-architecture §47), its own script
+  langScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` })).result.identifier;
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   for (let i = 0; i < 160; i++) { try { if (await evaljs('!!(window.app && window.app.wm && window.app.sidebar)')) return true; } catch { } await sleep(250); }
   return false;
