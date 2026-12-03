@@ -861,9 +861,9 @@ const listed = (mod, pid, opts) => (mod && mod.judgeScratch ? mod.judgeScratch(o
     const formed = pid > 0 && alive(pid) && comm(pid).startsWith('vibespace-devic') && !ofThisRun(pid) && !(cwd === R || cwd.startsWith(R + '/'));
     const SCSRC = fs.readFileSync(path.join(REPO, 'scripts', 'scratch.mjs'), 'utf8'), SC_END = '  const births = born.size ? birthRecordsUnder(r, { procRoot, PI: J }) : new Set();';
     const scOld = SCSRC.includes(SC_END) ? await import(pathToFileURL(M.write('scripts/scratch.mjs', SCSRC.replace(SC_END, '  const births = new Set();'), 'birth-off', { esm: true })).href) : null;
-    const left = scOld ? scOld.endDaemonsOf(DR, { passes: 1, settleMs: 50 }) : null;
+    const ended = scOld ? scOld.endDaemonsOf(DR, { passes: 1, settleMs: 50 }) : null;   // r8265 (3): what that end ENDED
     sleepSync(150);
-    ok(gateOf(formed) && !!scOld && !left.includes(pid) && gateOf(alive(pid)), `RED CONTROL (the shared end without the record road — the train at 397ac6c3f): the suite's own daemon whose lineage is cut (pid ${pid}, its parent not of this run, its folder ${cwd || '?'}) is LEFT — said, nothing opened — and still runs: the hosted red`, { formed, ended: left, alive: alive(pid), rec, anchor: !!scOld });
+    ok(gateOf(formed) && !!scOld && !ended.includes(pid) && gateOf(alive(pid)), `RED CONTROL (the shared end without the record road — the train at 397ac6c3f): the suite's own daemon whose lineage is cut (pid ${pid}, its parent not of this run, its folder ${cwd || '?'}) is LEFT — said, nothing opened — and still runs: the hosted red`, { formed, ended, alive: alive(pid), rec, anchor: !!scOld });
     const end = endDaemonsAndWait(DR);
     ok(gateOf(formed) && end.pids.includes(pid) && gateOf(end.gone) && !end.killed && !alive(pid), 'r8020 (1) / r8182: the shared end reads the daemon\'s OWN birth record in the root\'s own state folder and ends that one process — gone on SIGTERM, never killed, nothing of it opened', end);
   }

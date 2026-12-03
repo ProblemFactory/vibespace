@@ -3547,8 +3547,11 @@ await section(async () => {
   ok(gateOf(Object.values(forms).every((v) => bootsOf(v) === 1)) && gateOf(Object.values(notBoots).every((v) => bootsOf(v) === 0)) && judge(forms.patched).spawns === 0,
     `§57c the rule reads every boot form (${Object.keys(forms).join(', ')} — a constant naming the server file, a launcher, the sync forms, a command string, the patched copy) and no comment, fixture string, copy list, git argument, other node script or another API's spawn`);
   // §57d RULE NINE (主开发 2026-11-17 10:04Z): a suite on the boot helper calls NO rooted end of its own — the helper IS the rooted
-  // end (it ends a process by the HOME / daemon root it handed out, by start time, never reading one in an uninterruptible wait);
-  // scratch.mjs endRootedProcesses / endDaemonsOf pick by a cwd or an argv token and kill a bare pid. A suite's own browser carries
+  // end (it selects by what it handed out and by the facts the run holds — lineage, the hub's recorded kin, the session keeper, the
+  // daemon's shape with a tie, the agent's own birth record — signals each by its pid and start, never reading one in an uninterruptible
+  // wait); scratch.mjs endRootedProcesses / endDaemonsOf keep the same laws for a scratch root (r7706 … r8020 (1); their listings
+  // rootedIdsOf / daemonIdsOf are pure, a suite's legs may call them), but a suite on the helper ends through the helper alone (r8265 (4):
+  // this comment said «pick by a cwd or an argv token and kill a bare pid», the enders before r5980 / r7706). A suite's own browser carries
   // the root's HOME instead (hub-boot.mjs rule 9). Counted outside comments and strings.
   // on the helper = an IMPORT STATEMENT of ./hub-boot.mjs outside comments and strings (a fixture string naming it is not)
   const outsideData = (t, re) => { const data = dataRanges(t); return [...t.matchAll(re)].filter((m) => !data.some(([x, y]) => m.index >= x && m.index < y)); };

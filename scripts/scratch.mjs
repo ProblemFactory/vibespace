@@ -1679,24 +1679,25 @@ export function daemonNamed(pid, procRoot = '/proc', read = fs.readFileSync) {
  *  that of each folder inside it, BIRTH_DEPTH folders down, never through a link (a record whose real path leaves the root is not under
  *  it) — and each names ONE process: the one whose pid carries the record's start NOW (stat field 22), on this boot (the record's boot,
  *  where both are read). Nothing of that process is opened; at the signal its start and boot are read again (signalIdentity). A record
- *  missing, unreadable, without a start (`birth: 'unread'`), of another boot, or naming a pid that now carries another start (gone, a
- *  number reused): it names nothing — the shape road stands, as before. Bounded: BIRTH_DIRS folders read at most (the rest are not read:
+ *  missing, unreadable, without a start (`birth: 'unread'`), without its boot, of another boot, or naming a pid that now carries another
+ *  start (gone, a number reused): it names nothing — the shape road stands, as before. Bounded: BIRTH_DIRS folders read at most (the rest are not read:
  *  nothing named). → Set('pid:starttime') */
 export const BIRTH_DEPTH = 5, BIRTH_DIRS = 2000;
 export function birthRecordsUnder(root, { procRoot = '/proc', PI = null, read = fs.readFileSync, depth = BIRTH_DEPTH, maxDirs = BIRTH_DIRS } = {}) {
   const r = path.resolve(String(root || '')), rr = realOf(r), out = new Set();
-  let J = PI, level = [r], dirs = 0;
+  let J = PI, level = [rr], dirs = 0;   // r8265: walked from the root's REAL path — the tie below compares real paths (a linked TMPDIR would name nothing)
   for (let k = 0; k <= depth && level.length; k++) {
     const next = [];
     for (const d of level) {
       if (++dirs > maxDirs) return out;
       const f = path.join(d, 'state', 'agentd.birth');
-      let b = null; try { b = JSON.parse(String(read(f, 'utf8'))); } catch { b = null; }
+      let b = null;
+      if (insideRoot(f, rr)) { try { b = JSON.parse(String(read(f, 'utf8'))); } catch { b = null; } }   // r8265 (1): the TIE BEFORE THE READ — a state folder that leads out of the root (a pipe, a stalled mount behind it) is never opened
       const st = b && /^l\d+$/.test(String(b.start || '')) ? Number(String(b.start).slice(1)) : NaN;
-      if (Number(b && b.pid) > 1 && st > 0 && insideRoot(f, rr)) {
+      if (Number(b && b.pid) > 1 && st > 0 && typeof b.boot === 'string' && b.boot) {   // r8265 (2): a record with no boot names nothing (every agent from 430 writes it)
         J = J || rootedEndJudge('birthRecordsUnder');
         const cur = J.identityOf(Number(b.pid), { procRoot });
-        if (cur && Number(cur.starttime) === st && !(b.boot && cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);
+        if (cur && Number(cur.starttime) === st && !(cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);
       }
       let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { }
       for (const e of ents) if (e.isDirectory() && e.name !== 'node_modules' && e.name !== '.git') next.push(path.join(d, e.name));   // a link is no folder here: never followed

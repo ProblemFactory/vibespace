@@ -846,7 +846,8 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   daemon(6, 1106); fs.mkdirSync(path.join(OUT, 'b6', 'state'), { recursive: true }); fs.writeFileSync(path.join(OUT, 'b6', 'state', 'agentd.birth'), JSON.stringify({ pid: B(6), start: 'l1106', boot: BOOT }));
   fs.mkdirSync(path.join(RB, 'd6'), { recursive: true }); fs.symlinkSync(path.join(OUT, 'b6', 'state'), path.join(RB, 'd6', 'state'));   // a record reached through a LINK in the root pointing OUT of it
   fb(B(7), { starttime: 1107, ppid: 1, comm: 'node', cwd: OUT, env: { HOME: path.join(RB, 'h') }, argv: ['node', path.join(OUT, 'other.js')] }); rec('d7', { pid: B(7), start: 'l1107', boot: BOOT });   // no daemon's shape: the record alone names it (an agent writes it of itself)
-  const LEFT = [2, 3, 4, 6].map(B).join(), NAMED = [1, 7].map(B).join();
+  daemon(8, 1108); rec('d8', { pid: B(8), start: 'l1108' });                                              // r8265 (2): a record WITHOUT its boot
+  const LEFT = [2, 3, 4, 6, 8].map(B).join(), NAMED = [1, 7].map(B).join();
   const nonStat = (seen, pid) => seen.filter((f) => f.includes(`/${pid}/`) && !/\/stat$/.test(f));
   // hub-boot's rootedProcesses and its end
   const hbNear = [];
@@ -876,8 +877,8 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   ok(!hbSelT.some((x) => x.pid === B(1)) && hbNearT.some((x) => x.pid === B(1) && x.near === 'daemon'), 'RED CONTROL (hub-boot, today\'s road — no birth record read): the agent its own record names is left and said (the cost r7914 accepted)', hbSelT.map((x) => `${x.pid}:${x.via}`));
   const SCSRC = fs.readFileSync(path.join(REPO, 'scripts', 'scratch.mjs'), 'utf8');
   const SC_LIST = '  const births = narrow && born.length ? birthRecordsUnder(r, { procRoot, PI: J, read }) : new Set();', SC_END = '  const births = born.size ? birthRecordsUnder(r, { procRoot, PI: J }) : new Set();';
-  const SC_SAME = '        if (cur && Number(cur.starttime) === st && !(b.boot && cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);', SC_IN = '      if (Number(b && b.pid) > 1 && st > 0 && insideRoot(f, rr)) {';
-  ok(SCSRC.includes(SC_LIST) && SCSRC.includes(SC_END) && SCSRC.includes(SC_SAME) && SCSRC.includes(SC_IN), 'CONTROL: the lines the red copies of scratch.mjs are rebuilt from are in it');
+  const SC_SAME = '        if (cur && Number(cur.starttime) === st && !(cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);', SC_IN = "      if (insideRoot(f, rr)) { try { b = JSON.parse(String(read(f, 'utf8'))); } catch { b = null; } }", SC_BOOT = "      if (Number(b && b.pid) > 1 && st > 0 && typeof b.boot === 'string' && b.boot) {";
+  ok(SCSRC.includes(SC_LIST) && SCSRC.includes(SC_END) && SCSRC.includes(SC_SAME) && SCSRC.includes(SC_IN) && SCSRC.includes(SC_BOOT), 'CONTROL: the lines the red copies of scratch.mjs are rebuilt from are in it');
   const scCopy = async (tag, src) => import(pathToFileURL(M.write('scripts/scratch.mjs', src, tag, { esm: true })).href);
   const SC_TODAY = await scCopy('birth-off-scratch', SCSRC.replace(SC_LIST, '  const births = new Set();').replace(SC_END, '  const births = new Set();'));
   const scT = SC_TODAY.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid), scDT = passOf(SC_TODAY);
@@ -885,9 +886,19 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   const SC_PID = await scCopy('birth-pid-alone', SCSRC.replace(SC_SAME, '        if (cur) out.add(`${Number(b.pid)}:${cur.starttime}`);'));
   const scP = SC_PID.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid);
   ok(scP.includes(B(2)) && scP.includes(B(3)), 'RED CONTROL (the record judged by its pid alone, its start and boot unread): the reused number and the record of another boot PLACE their processes (they would be signalled)', scP);
-  const SC_LINK = await scCopy('birth-through-link', SCSRC.replace(SC_IN, '      if (Number(b && b.pid) > 1 && st > 0) {'));
+  const SC_LINK = await scCopy('birth-through-link', SCSRC.replace(SC_IN, "      try { b = JSON.parse(String(read(f, 'utf8'))); } catch { b = null; }"));
   const scL = SC_LINK.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid);
   ok(scL.includes(B(6)), 'RED CONTROL (a record read through a link out of the root): the process a record OUTSIDE the root names is placed', scL);
+  // r8265 (1): THE TIE BEFORE THE READ — the record behind the link is never even opened; RED the tie after the read (7b37c8674's order)
+  const linkRead = (seen) => seen.filter((f) => f === path.join(RB, 'd6', 'state', 'agentd.birth') || f.startsWith(path.join(OUT, 'b6') + path.sep)).length;
+  const SC_AFTER = await scCopy('birth-read-before-tie', SCSRC.replace(SC_IN, "      try { b = JSON.parse(String(read(f, 'utf8'))); } catch { b = null; } if (b && !insideRoot(f, rr)) b = null;"));
+  const countedA = [], creadA = (f, ...a) => { countedA.push(String(f)); return fs.readFileSync(f, ...a); };
+  const scA = SC_AFTER.rootedIdsOf(RB, { procRoot: FB, since: SINCE, read: creadA }).map((x) => x.pid);
+  ok(linkRead(counted) === 0 && linkRead(countedA) >= 1 && !scA.includes(B(6)), `r8265 (1): the state folder that is a link out of the root is never opened (its record read ${linkRead(counted)} time(s)) — RED CONTROL (the tie after the read, 7b37c8674's order): it is opened (${linkRead(countedA)} time(s)), though it still names nothing`, { cure: linkRead(counted), red: linkRead(countedA) });
+  // r8265 (2): A RECORD WITHOUT ITS BOOT NAMES NOTHING (B8 is left above); RED its boot not required (7b37c8674's form)
+  const SC_NOBOOT = await scCopy('birth-no-boot', SCSRC.replace(SC_BOOT, '      if (Number(b && b.pid) > 1 && st > 0) {').replace(SC_SAME, '        if (cur && Number(cur.starttime) === st && !(b.boot && cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);'));
+  const scB = SC_NOBOOT.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid);
+  ok(scB.includes(B(8)), 'RED CONTROL (r8265 (2), the record\'s boot not required — 7b37c8674\'s form): the record without its boot PLACES its process', scB);
 }
 
 // ── ⑫d r7726 (THE HUB's KIN): the hub's end orphans its detached children — their parent is gone before the listing, so lineage finds
