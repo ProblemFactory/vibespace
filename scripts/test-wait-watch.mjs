@@ -166,6 +166,7 @@ console.log('LAW 1 — ONLY A CONVERSATION IN A RUNNING TURN; THE SENDER AT ONE 
   ok('NEVER THE SAME SET TWICE: more messages to the same member ⇒ the entry is not filed again (one entry, its first words)', W.slot().length === 1 && W.slot()[0].text === want, J(W.slot().map((x) => x.text)));
   const took = W.deliver.drainStash(A);
   await W.at(76); await W.at(81);
+  await W.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // B-574d U3b: the drain's write is HANDED to the store writer — read the file once it landed (gate 10 at c7e625b40 read it before, both zones)
   ok('…and once HANDED (drained into the sender\'s turn) the same set is not filed again — the slot remembers the set it handed, in the stash file', gateOf(took.some((x) => x.slot === WATCH.SLOT)) && W.slot().length === 0 && verdictOf(/"__slots"/.test(fs.readFileSync(path.join(W.dir, 'msg-stash.json'), 'utf8'))), J(W.slot()));
   const gy = await pair(W, 'to yank', Y);
   await W.at(142);

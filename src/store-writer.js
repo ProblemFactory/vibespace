@@ -216,24 +216,24 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     return true;
   }
   function sideAnswer(l, side, m) {
-    if (m && m.ev === 'written' && m.own && m.file) { const s0 = stores.get(m.file); if (s0) s0.own = m.own; }
+    if (m && m.ev === 'written' && m.own && m.file) { const s = stores.get(m.file); if (s) s.own = m.own; }
     if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);   // as onMessage (the round's should)
     if (m && m.ev === 'folder' && m.file) { folderReply(path.dirname(m.file), m.dev || null, m.found || null); return; }
     if (!m || !side.inflight || m.id !== side.inflight.id) return;
-    if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); const s0 = stores.get(f.name); if (s0 && s0.forgotten) stores.delete(f.name); schedule(); return; }
+    if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); const s = stores.get(f.name); if (s && s.forgotten) stores.delete(f.name); schedule(); return; }
     if (m.ev !== 'written') return;
     const f = side.inflight; side.inflight = null;
-    const s0 = stores.get(f.name);
-    if (s0) finish(s0, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land);
+    const s = stores.get(f.name);
+    if (s) finish(s, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land);
     // r8169 (2): AN UNLINK IS NEVER UNDONE BY A RENAME THAT LANDS AFTER IT — a store forgotten while its write hung on this thread: its file
     // goes again, on this same thread, the file fenced (the sidelined entry holds it) until the unlink's answer
-    if (s0 && s0.forgotten && !m.err && !f.append) {
+    if (s && s.forgotten && !m.err && !f.append) {
       const id = ++seq; side.inflight = { id, name: f.name, unlink: true, startedAt: now() }; side.posted++;
       try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return; }
-      catch { side.inflight = null; say(`[store-write] ${s0.name}: its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // never a main-thread unlink against the storage that just stalled (the round's should)
+      catch { side.inflight = null; say(`[store-write] ${s.name}: its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // never a main-thread unlink against the storage that just stalled (the round's should)
     }
     sideOver(l, side);
-    if (s0 && s0.forgotten) stores.delete(f.name);
+    if (s && s.forgotten) stores.delete(f.name);
     schedule();
   }
   /** a sidelined thread whose job is over: out of the lane's list, ended */
@@ -251,15 +251,15 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       Atomics.wait(S, 1, Atomics.load(S, 1), Math.min(rest, 50));
     }
     side.inflight = null;
-    const s0 = stores.get(f.name), failed = Atomics.load(S, 2) === 2, cells = { S };
-    if (f.unlink) { sideOver(l, side); if (s0 && s0.forgotten) stores.delete(f.name); return true; }
-    if (s0) { const o = jobOwn(cells); if (o) s0.own = o; finish(s0, failed ? { code: jobErrorCode(cells) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as, f.land); }
-    if (s0 && s0.forgotten && !failed && !f.append) {   // (2) on the exit's road: the unlink handed to that same thread and waited through its cells (the exit writes nothing on the main thread)
+    const s = stores.get(f.name), failed = Atomics.load(S, 2) === 2, cells = { S };
+    if (f.unlink) { sideOver(l, side); if (s && s.forgotten) stores.delete(f.name); return true; }
+    if (s) { const o = jobOwn(cells); if (o) s.own = o; finish(s, failed ? { code: jobErrorCode(cells) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as, f.land); }
+    if (s && s.forgotten && !failed && !f.append) {   // (2) on the exit's road: the unlink handed to that same thread and waited through its cells (the exit writes nothing on the main thread)
       const id = ++seq; side.inflight = { id, name: f.name, unlink: true, startedAt: now() }; side.posted++;
-      try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return settleSide(l, side, deadline, waitedBy); } catch { side.inflight = null; }
+      try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return settleSide(l, side, deadline, waitedBy); } catch { side.inflight = null; say(`[store-write] ${s.name}: at the exit its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // r8243: said as the answer's road says it
     }
     sideOver(l, side);
-    if (s0 && s0.forgotten) stores.delete(f.name);
+    if (s && s.forgotten) stores.delete(f.name);
     return true;
   }
   /** a sidelined thread that ended before its answer: its job is owed again as a lost thread's is (requeueInflight's rule) */
