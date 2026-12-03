@@ -90,7 +90,18 @@ fs.writeFileSync(path.join(BIN, 'agent-browser'), '#!/bin/sh\ncase "$1" in --ver
 const ANNOUNCED_ID = crypto.randomUUID();
 const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: ANNOUNCED_ID, hook_name: 'SessionStart' });
 const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: ANNOUNCED_ID, cwd: ROOT, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\nexec sleep 600\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\necho "$CLAUDE_WEBUI_SESSION_ID $$" >> '${path.join(ROOT, 'fake-claude.pids')}'\nexec sleep 600\n`, { mode: 0o755 });
+// B-1279 (主开发 r8061): a session's spawned environment, read back from THE FAKE CLI's own process — the pid it recorded when it
+// started (its exec keeps the pid), never a listing that opens every process's environment
+const envOf = (webuiId) => {
+  let rows = []; try { rows = fs.readFileSync(path.join(ROOT, 'fake-claude.pids'), 'utf8').split('\n').map((l) => l.trim().split(' ')).filter((x) => x[0] === webuiId && Number(x[1]) > 1); } catch { }
+  for (const [, pid] of rows) {
+    let e; try { e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); } catch { continue; }
+    if (!e.includes(`CLAUDE_WEBUI_SESSION_ID=${webuiId}`)) continue;
+    return Object.fromEntries(e.split('\0').filter(Boolean).map((kv) => { const i = kv.indexOf('='); return [kv.slice(0, i), kv.slice(i + 1)]; }));
+  }
+  return null;
+};
 
 let srv = null;
 const cleanup = () => {
@@ -189,15 +200,6 @@ console.log('\n② Terminate → Resume of one conversation keeps ONE browser ke
     return { err, created: made.length > before ? made[made.length - 1] : null };
   };
   const unknownLines = () => (journal.match(new RegExp(`\\[browser\\] sess-\\d+-\\d+: resuming ${sid.slice(0, 8)} but no previous browser key was recorded`, 'g')) || []).length;
-  const envOf = (webuiId) => {
-    for (const d of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(d)) continue;
-      let e; try { e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); } catch { continue; }
-      if (!e.includes(`CLAUDE_WEBUI_SESSION_ID=${webuiId}`)) continue;
-      return Object.fromEntries(e.split('\0').filter(Boolean).map((kv) => { const i = kv.indexOf('='); return [kv.slice(0, i), kv.slice(i + 1)]; }));
-    }
-    return null;
-  };
 
   const c1 = await create('r1');
   if (ok(!c1.err && !!c1.created, `session 1 created as a RESUME of ${sid} (${c1.err ? 'error: ' + JSON.stringify(c1.err).slice(0, 160) : c1.created?.sessionId})`)) {
@@ -341,15 +343,6 @@ console.log('\n③ a resume whose CLI announces a DIFFERENT conversation id (the
   const metaOf = (conv, webuiId) => { const m = metaFor(conv); return m && m.meta.webuiSessionId === webuiId ? m : null; };
   const bindF = path.join(wt, 'data', 'browser-env', 'bindings.json');
   const bindingOf = (conv) => { try { return JSON.parse(fs.readFileSync(bindF, 'utf8')).byConversation?.[conv]?.key || ''; } catch { return ''; } };
-  const envOf = (webuiId) => {
-    for (const d of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(d)) continue;
-      let e; try { e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); } catch { continue; }
-      if (!e.includes(`CLAUDE_WEBUI_SESSION_ID=${webuiId}`)) continue;
-      return Object.fromEntries(e.split('\0').filter(Boolean).map((kv) => { const i = kv.indexOf('='); return [kv.slice(0, i), kv.slice(i + 1)]; }));
-    }
-    return null;
-  };
   const create = async (reqId, resumeId) => {
     const before = msgs.filter((m) => m.type === 'created').length;
     ws.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: ROOT, cols: 80, rows: 24, reqId, resume: true, resumeId, ignoreNoConvo: true }));
@@ -421,13 +414,17 @@ console.log('\n③ a resume whose CLI announces a DIFFERENT conversation id (the
           for (const f of (fs.existsSync(metaDir) ? fs.readdirSync(metaDir) : [])) { try { const m = JSON.parse(fs.readFileSync(path.join(metaDir, f), 'utf8')); console.log(`    meta ${f}: webui=${m.webuiSessionId} claude=${String(m.claudeSessionId).slice(0, 8)} key=${m.browserKey} for=${String(m.browserKeyFor).slice(0, 8)} sawFirstId=${m.sawFirstId} resumeSpawn=${m.resumeSpawn}`); } catch { } }
           const bufDir = path.join(wt, 'data', 'session-buffers');
           for (const f of (fs.existsSync(bufDir) ? fs.readdirSync(bufDir) : [])) { if (!f.includes(sC.replace(/^sess-/, '')) && f !== 'chat-wrapper.log') continue; try { console.log(`    buffer ${f}: ` + fs.readFileSync(path.join(bufDir, f), 'utf8').slice(-900).replace(/\n/g, ' | ')); } catch { } }
-          const sock = 'cw-' + sC.replace(/^sess-/, '');
-          for (const d of fs.readdirSync('/proc')) {
-            if (!/^\d+$/.test(d)) continue;
-            let c; try { c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').replace(/\0/g, ' '); } catch { continue; }
-            if (!c.includes(sock)) continue;
-            let st = ''; try { st = fs.readFileSync(`/proc/${d}/stat`, 'utf8').split(') ').pop().split(' ').slice(0, 2).join(' '); } catch { }
-            console.log(`    proc ${d} [${st}]: ${c.slice(0, 200)}`);
+          // B-1279: the session's own processes from its own records — each meta's wrapper pid naming this session, and that wrapper's
+          // parent (the dtach master) — never a listing of /proc
+          for (const f of (fs.existsSync(metaDir) ? fs.readdirSync(metaDir) : [])) {
+            if (!f.includes(sC.replace(/^sess-/, ''))) continue;
+            let wp = 0; try { wp = Number(JSON.parse(fs.readFileSync(path.join(metaDir, f), 'utf8')).pid) || 0; } catch { }
+            let pp = 0; try { pp = Number(fs.readFileSync(`/proc/${wp}/stat`, 'utf8').split(') ').pop().split(' ')[1]) || 0; } catch { }
+            for (const d of [wp, pp].filter((x) => x > 1)) {
+              let c = ''; try { c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').replace(/\0/g, ' '); } catch { }
+              let st = ''; try { st = fs.readFileSync(`/proc/${d}/stat`, 'utf8').split(') ').pop().split(' ').slice(0, 2).join(' '); } catch { }
+              console.log(`    proc ${d} [${st}]: ${c.slice(0, 200)}`);
+            }
           }
           const before = msgs.length;
           ws.send(JSON.stringify({ type: 'attach', sessionId: sC }));
@@ -475,15 +472,6 @@ console.log('\n⑤ a session with no browser key gets one on its first browser u
       const s = (frame.sessions || []).find((x) => x && (x.id === webuiId || x.sessionId === webuiId));
       return s ? { seen: true, key: s.browserKey || null } : { seen: false, key: null, why: `the payload names no session ${webuiId}` };
     } finally { try { c.ws.close(); } catch { } }
-  };
-  const envOf = (webuiId) => {
-    for (const d of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(d)) continue;
-      let e; try { e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); } catch { continue; }
-      if (!e.includes(`CLAUDE_WEBUI_SESSION_ID=${webuiId}`)) continue;
-      return Object.fromEntries(e.split('\0').filter(Boolean).map((kv) => { const i = kv.indexOf('='); return [kv.slice(0, i), kv.slice(i + 1)]; }));
-    }
-    return null;
   };
   const create = async (reqId) => {
     const before = msgs.filter((m) => m.type === 'created').length;
