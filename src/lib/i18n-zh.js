@@ -1520,6 +1520,18 @@ export default {
   "sending again": "重新发送中",   // B-bf17 (r8047 (1) / (6)): a re-send said; a network failure in the tree's own words
   "the connection ended before the hub answered — the file may not have arrived; upload it again": "连接在 hub 应答前中断了——文件可能没有送到；请再上传一次",
   "this file could not be read on this device — it may have been moved or deleted since it was picked": "这个文件在本设备上无法读取——它可能在选择之后被移动或删除了",   // B-bf17 (r8059 (A)): a file this device could not read, never said as a lost connection
+  "paused: no connection": "已暂停：没有连接",   // B-e0c3 (r8015 / r8019): an upload that survives a break
+  "going on from {pct}%": "从 {pct}% 继续",
+  "going on from {pct}% — this file was already partly sent": "从 {pct}% 继续——这个文件之前已发送了一部分",
+  "This sign-in already holds {count} unfinished uploads. The oldest, «{name}», was started {age} ago and never finished. Remove it and go on?": "这个登录已有 {count} 个未完成的上传。最早的「{name}」在 {age} 前开始，一直没有完成。移除它并继续吗？",
+  "This sign-in already holds {count} unfinished uploads; the oldest could not be read. Remove it and go on?": "这个登录已有 {count} 个未完成的上传；最早的那个无法读取。移除它并继续吗？",
+  "Too many unfinished uploads": "未完成的上传太多",
+  "Remove it and go on": "移除它并继续",
+  "Upload cancelled — {n} file(s) had landed before it": "已取消上传——在此之前已有 {n} 个文件送达",
+  "Upload cancelled": "已取消上传",
+  "paused at {pct}%: no connection — upload it again to go on from there": "在 {pct}% 暂停：没有连接——再次上传即可从那里继续",
+  "not enough room is left on the hub's disk for this file": "hub 的磁盘剩余空间不足以放下这个文件",
+  "this sign-in already holds {count} unfinished uploads — remove one and go on": "这个登录已有 {count} 个未完成的上传——移除一个再继续",
   "Urgency": "紧急度",
   "Urgency + status": "紧急度 + 状态",
   "Usage meters": "用量仪表",

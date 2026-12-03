@@ -1,6 +1,7 @@
 import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, placeToastsSoon, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
-import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
+import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, pause as pauseUpload, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
+import { resumeRoad } from './upload-resume.js';   // B-e0c3: a file of one piece or more goes on after a break
 // 主开发 r8078 (A) / r8090: NOTHING IS DRAWN OVER A SENTENCE A PERSON MUST READ. The app's toast stack already stands clear of a composer
 // by the tree's own placement (src/lib/utils.js: toastSpot on the phone tier, above the highest composer; toastDeskSpot on the
 // desktop, only where they meet); the upload's line box above the composer is named in both lists (chromeAvoidEls, _composerTop), and
@@ -639,6 +640,7 @@ export class ChatInput {
     const clock = () => performance.now();
     const prog = startProgress({ totalBytes: files.reduce((s, f) => s + (f.size || 0), 0), totalFiles: files.length, at: clock() });
     const batch = {};   // r8047 (2): THIS upload's own row of the line — two uploads at once never write over each other
+    const ctl = new AbortController(); batch.cancel = () => ctl.abort();   // B-e0c3 (r8019 (7)): the line's own Cancel
     const drawLine = () => this._uploadLine(uploadView(prog, clock()), batch);
     drawLine();
     const stopTick = lineTicker(drawLine, this._getWindowSignal ? this._getWindowSignal() : null);   // r8047 (3): bound to the window's own abort signal
@@ -652,11 +654,20 @@ export class ChatInput {
         uploadDirSet, // lane chat-attachments-persist: a chosen folder is never moved
         overwrite: asked.overwrite, // B-1db4: the person's word
         post: postWithProgress, // B-bf17: a sender that reports the bytes it sent — every outcome read as fetch's
-        onBytes: (sent, again) => { (again ? resendUploadBytes : recordUploadBytes)(prog, clock(), sent); drawLine(); },   // r8047 (1): a re-send shown as one
+        onBytes: (sent, how, x) => {   // r8047 (1): a re-send shown as one; B-e0c3: «going on from N %» after a break or a reload
+          if (how === 'from') resendUploadBytes(prog, clock(), sent, null, false, { reload: !!(x && x.reload) });
+          else (how ? resendUploadBytes : recordUploadBytes)(prog, clock(), sent);
+          drawLine();
+        },
         onProgress: (d) => { uploadFilesDone(prog, d); drawLine(); },
+        resume: resumeRoad, signal: ctl.signal,   // B-e0c3: the resume road; the line's Cancel
+        onState: (s) => { if (s.kind === 'paused') pauseUpload(prog); drawLine(); },
       });
       stopTick();
       const { uploaded, failed } = res;
+      // B-e0c3: a pause past its tries ends with a Retry that goes on from what the hub holds (the same file, asked again)
+      const pausedNames = new Set(failed.filter((f) => f && f.code === 'upload_resume_paused').map((f) => f.name));
+      if (pausedNames.size) batch.retry = () => this.uploadFiles(files.filter((f) => pausedNames.has(f._relPath || f.webkitRelativePath || f.name)));
       // B-1db4 (its second read's S): a name standing after an UNKNOWN outcome is `there` (this upload's own earlier placing, most
       // likely: the check found it free) — its path goes in the box like a landed one, and it is said as that, never «not uploaded»
       // (its round's S: a folder upload's `there` rows name its TOP, as a landed folder upload's paths do — never each file's path)
@@ -668,7 +679,8 @@ export class ChatInput {
       // B-3767: nothing landed — the server's own reason, by name; B-3b03 follow-up (a MUST of its round's point 5): a failure the hub
       // REFUSED by name is said in its words (the reader's language), never «couldn't be read» (src/lib/refusal-doors.js)
       const words = uploadOutcomeWords(uploaded, failed, { t, fsErrorText });
-      this._uploadEnd(batch, words, !!words);
+      const said = res.cancelled ? (uploaded.length ? t('Upload cancelled — {n} file(s) had landed before it', { n: uploaded.length }) : t('Upload cancelled')) : words;   // B-e0c3: a Cancel is no failure
+      this._uploadEnd(batch, said, !!said && !res.cancelled);
     } catch (e) {
       stopTick();
       this._uploadEnd(batch, t('Upload failed: {msg}', { msg: e.message }), true);
@@ -793,8 +805,14 @@ export class ChatInput {
     const l2 = document.createElement('span'); l2.textContent = w.l2;
     two.append(l1, l2);
     row.replaceChildren(one, two);
+    if (batch.cancel) row.append(this._uploadRowButton('\u2715', t('Cancel upload'), batch.cancel));   // B-e0c3 (r8019 (7)): the line's own Cancel
     row.className = 'chat-upload-row chat-upload-row-line';
     this._uploadSettle();
+  }
+  _uploadRowButton(text, title, fn) {
+    const b = document.createElement('button'); b.className = 'chat-upload-row-btn'; b.textContent = text; b.title = title;
+    b.onclick = (e) => { e.stopPropagation(); fn(); };
+    return b;
   }
 
   /** a batch's end: its words in its OWN row (an error's look on that row only); no words ⇒ its row goes now. r8059 (B): a failure's
@@ -805,6 +823,7 @@ export class ChatInput {
     if (!msg) { row.remove(); this._uploadSettle(); return; }
     row.className = 'chat-upload-row' + (isError ? ' chat-upload-row-error' : '');
     row.textContent = msg;
+    if (batch.retry) { const go = batch.retry; batch.retry = null; row.append(this._uploadRowButton(t('Retry'), t('Retry'), () => { row.remove(); this._uploadSettle(); go(); })); }   // B-e0c3: goes on from what the hub holds
     this._uploadSettle();
     const leave = () => { if (!row.parentNode) return; row.remove(); this._uploadSettle(); };
     if (isError) row.onclick = leave;

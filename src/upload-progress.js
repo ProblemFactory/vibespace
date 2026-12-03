@@ -28,17 +28,23 @@ function startProgress({ totalBytes = 0, totalFiles = 1, at = 0, filesWord = 'an
 }
 /** a RE-SEND begins (r8047 (1)): the line goes back to `sent` (the bytes answered for before the re-sent files) and, when given, the
  *  files back to `files` (those answered for); the window starts anew from this sample, so the speed and the time left are the
- *  re-send's own; the view says it is a re-send until the batch ends */
-function resend(p, at, sent, files = null) {
+ *  re-send's own; the view says it is a re-send until the batch ends. B-e0c3: `again` false = the line GOES ON from `sent` (the bytes
+ *  the hub already holds — after a break, after a reload): the window anew, nothing said of a re-send; «going on from N %» said
+ *  (`reload`: the file was already partly sent before this page) until the new speed is worked out */
+function resend(p, at, sent, files = null, again = true, { reload = false } = {}) {
   const t = Number(at) || 0, s = Math.min(p.total, Math.max(0, Number(sent) || 0));
-  p.sent = s; p.samples = [[t, s]]; p.startAt = t; p.lastMoveAt = t; p.again = true;
+  p.sent = s; p.samples = [[t, s]]; p.startAt = t; p.lastMoveAt = t; p.paused = false;
+  if (again) p.again = true; else p.goingOn = { pct: p.total ? Math.floor((s / p.total) * 100) : 0, reload: !!reload };
   if (files != null) p.filesDone = Math.min(p.files, Math.max(0, Number(files) || 0));
   return p;
 }
+/** B-e0c3: a PAUSE — a piece got no answer of the hub's; the line says «paused: no connection» (no speed, no time left) until the
+ *  upload goes on (resend with again false) or a byte moves */
+function pause(p) { p.paused = true; return p; }
 /** a sample: the bytes sent so far at `at` (the highest stands; never past the whole); the window keeps WINDOW_MS behind its newest */
 function record(p, at, sent) {
   const t = Number(at) || 0, s = Math.min(p.total, Math.max(p.sent, Number(sent) || 0));
-  if (s > p.sent) p.lastMoveAt = t;
+  if (s > p.sent) { p.lastMoveAt = t; p.paused = false; }
   p.sent = s;
   p.samples.push([t, s]);
   while (p.samples.length > 2 && p.samples[1][0] <= t - WINDOW_MS) p.samples.shift();   // the oldest kept is the last one at or before the window's start
@@ -59,16 +65,17 @@ const roundEta = (ms) => (ms < 60000 ? Math.max(5000, Math.round(ms / 5000) * 50
 function view(p, now) {
   const t = Number(now) || 0;
   const pct = p.total ? Math.min(100, Math.floor((p.sent / p.total) * 100)) : (p.sent ? 100 : 0);
-  const base = { pct, sent: p.sent, total: p.total, filesDone: p.filesDone, files: p.files, filesWord: p.filesWord, speed: null, etaMs: null, stallMs: 0, again: !!p.again };
+  const base = { pct, sent: p.sent, total: p.total, filesDone: p.filesDone, files: p.files, filesWord: p.filesWord, speed: null, etaMs: null, stallMs: 0, again: !!p.again, goingOn: null };
   if (p.ended) return { ...base, phase: p.ended, pct: p.ended === 'done' ? 100 : pct };
   if (p.sent >= p.total) return { ...base, phase: 'writing', pct: 100 };   // every byte sent (a batch of only empty files: at once, r8047 (4))
+  if (p.paused) return { ...base, phase: 'paused' };   // B-e0c3: no answer of the hub's — it goes on by itself
   const w = p.samples.filter(([at]) => at >= t - WINDOW_MS);
   const win = w.length >= 2 ? w : p.samples.slice(-2);
   const span = win.length >= 2 ? win[win.length - 1][0] - win[0][0] : 0;
   const speed = span >= SPEED_MIN_SPAN_MS ? ((win[win.length - 1][1] - win[0][1]) / span) * 1000 : null;
   if (t - p.lastMoveAt >= STALL_MS) return { ...base, phase: 'stalled', stallMs: Math.floor((t - p.lastMoveAt) / 1000) * 1000 };
-  if (t - p.startAt < ETA_AFTER_MS || !speed || speed <= 0) return { ...base, phase: 'working-out', speed: speed && speed > 0 ? speed : null };
+  if (t - p.startAt < ETA_AFTER_MS || !speed || speed <= 0) return { ...base, phase: 'working-out', speed: speed && speed > 0 ? speed : null, goingOn: p.goingOn || null };   // B-e0c3: «going on from N %» while the new speed is worked out
   return { ...base, phase: 'sending', speed, etaMs: roundEta(((p.total - p.sent) / speed) * 1000) };
 }
 
-module.exports = { WINDOW_MS, SPEED_MIN_SPAN_MS, ETA_AFTER_MS, STALL_MS, startProgress, record, resend, filesDone, filesSentOf, fileSentBytes, end, view, roundEta };
+module.exports = { WINDOW_MS, SPEED_MIN_SPAN_MS, ETA_AFTER_MS, STALL_MS, startProgress, record, resend, pause, filesDone, filesSentOf, fileSentBytes, end, view, roundEta };

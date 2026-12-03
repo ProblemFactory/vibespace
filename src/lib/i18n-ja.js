@@ -1519,6 +1519,18 @@ export default {
   "sending again": "再送信中",   // B-bf17 (r8047 (1) / (6)): a re-send said; a network failure in the tree's own words
   "the connection ended before the hub answered — the file may not have arrived; upload it again": "ハブが応答する前に接続が切れました — ファイルは届いていない可能性があります。もう一度アップロードしてください",
   "this file could not be read on this device — it may have been moved or deleted since it was picked": "このファイルはこのデバイスで読み取れません — 選んだ後に移動または削除された可能性があります",   // B-bf17 (r8059 (A)): a file this device could not read, never said as a lost connection
+  "paused: no connection": "一時停止：接続がありません",   // B-e0c3 (r8015 / r8019): an upload that survives a break
+  "going on from {pct}%": "{pct}% から再開",
+  "going on from {pct}% — this file was already partly sent": "{pct}% から再開 — このファイルは以前に一部送信済みです",
+  "This sign-in already holds {count} unfinished uploads. The oldest, «{name}», was started {age} ago and never finished. Remove it and go on?": "このサインインにはすでに未完了のアップロードが {count} 件あります。最も古い「{name}」は {age} 前に始まり、完了していません。それを削除して続けますか？",
+  "This sign-in already holds {count} unfinished uploads; the oldest could not be read. Remove it and go on?": "このサインインにはすでに未完了のアップロードが {count} 件あり、最も古いものは読み取れません。それを削除して続けますか？",
+  "Too many unfinished uploads": "未完了のアップロードが多すぎます",
+  "Remove it and go on": "削除して続ける",
+  "Upload cancelled — {n} file(s) had landed before it": "アップロードを取り消しました — それまでに {n} 個のファイルが届いています",
+  "Upload cancelled": "アップロードを取り消しました",
+  "paused at {pct}%: no connection — upload it again to go on from there": "{pct}% で一時停止：接続がありません — もう一度アップロードするとそこから再開します",
+  "not enough room is left on the hub's disk for this file": "ハブのディスクにこのファイルを置く空き容量がありません",
+  "this sign-in already holds {count} unfinished uploads — remove one and go on": "このサインインにはすでに未完了のアップロードが {count} 件あります — 1 件削除して続けてください",
   "Urgency": "緊急度",
   "Urgency + status": "緊急度 + ステータス",
   "Usage meters": "使用量メーター",

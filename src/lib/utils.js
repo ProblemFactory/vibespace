@@ -1121,23 +1121,29 @@ export async function collectDroppedFiles(dt) {
  *  language. */
 export const UPLOAD_NO_ANSWER = 'the connection ended before the hub answered — the file may not have arrived; upload it again';
 
-export function postWithProgress(url, body, onBytes = null) {
+export function postWithProgress(url, body, onBytes = null, signal = null) {
   return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) { reject(Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' })); return; }   // B-e0c3: the batch's Cancel
     const x = new XMLHttpRequest();
     x.open('POST', url);
     if (onBytes) x.upload.onprogress = (e) => { if (e.lengthComputable) { try { onBytes(e.loaded, e.total); } catch { } } };
     x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, json: async () => JSON.parse(x.responseText) });
     x.onerror = () => reject(Object.assign(new TypeError(UPLOAD_NO_ANSWER), { code: 'upload_no_answer' }));
     x.onabort = () => reject(Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' }));
+    if (signal) signal.addEventListener('abort', () => x.abort(), { once: true });
     x.send(body);
   });
 }
-export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false, post = null, onBytes = null } = {}) {
+export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false, post = null, onBytes = null, resume = null, onState = null, signal = null } = {}) {
   const list = (files || []).filter(Boolean);
-  const CHUNK_FILES = 40, CHUNK_BYTES = 64 * 1024 * 1024;
+  // B-e0c3 (主开发 r8015 / r8019): with the RESUME road handed in (src/lib/upload-resume.js resumeRoad), a file of one piece or more
+  // goes up by it, ONE at a time in the batch's order (its start asked when its turn comes, r8019 (2)), and the other files go in
+  // chunks of at most one piece (r8019 (6): a break re-sends at most about one piece on any road); a caller handing none keeps today's
+  const CHUNK_FILES = 40, CHUNK_BYTES = resume ? resume.piece : 64 * 1024 * 1024;
   const chunks = [];
   let cur = [], curBytes = 0;
   for (const f of list) {
+    if (resume && (f.size || 0) >= resume.from) { if (cur.length) { chunks.push(cur); cur = []; curBytes = 0; } chunks.push({ big: f }); continue; }
     if (cur.length && (cur.length >= CHUNK_FILES || curBytes + (f.size || 0) > CHUNK_BYTES)) { chunks.push(cur); cur = []; curBytes = 0; }
     cur.push(f); curBytes += f.size || 0;
   }
@@ -1163,7 +1169,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     // upload silently landed on the LOCAL server (review finding).
     const url = host ? `/api/upload?host=${encodeURIComponent(host)}` : '/api/upload';
     const mine = bytesOfFiles(chunkFiles), base = answeredBytes;
-    const res = await (post ? post(url, fd, (loaded, total) => { if (onBytes && total > 0) onBytes(base + mine * Math.min(1, loaded / total)); }) : fetch(url, { method: 'POST', body: fd }));
+    const res = await (post ? post(url, fd, (loaded, total) => { if (onBytes && total > 0) onBytes(base + mine * Math.min(1, loaded / total)); }, signal) : fetch(url, { method: 'POST', body: fd }));
     const data = await res.json().catch(() => ({}));
     // row B-422c (r3507): a refusal at file k says what LANDED before it (the server's `landed`, files 1..k−1 in order) — kept as uploaded
     const landedOf = () => (Array.isArray(data.landed) ? data.landed.map((f) => (data.keptWithConversation ? { ...f, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : f)) : []);
@@ -1186,13 +1192,31 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
   const refusedOf = (f, err, unknown) => { const row = { name: _uploadName(f), error: err.message, ...(err.code ? { code: err.code, params: err.params } : {}) }; (unknown && !overwrite && err.code === 'upload_target_stands' ? there : failed).push(row); };
   const _t0 = performance.now();
   const _totalBytes = list.reduce((s2, f) => s2 + (f.size || 0), 0);
-  let done = 0;
+  let done = 0, cancelled = false;
   for (const chunk of chunks) {
+    if (signal && signal.aborted) { cancelled = true; break; }   // B-e0c3: the batch's Cancel — what landed stays, nothing more is sent
+    if (chunk.big) {   // B-e0c3: a file of one piece or more, by the resume road (its pauses and its going on are its own)
+      const f = chunk.big, base = answeredBytes;
+      try {
+        const data = await resume.send(f, { destDir, host, sessionId, uploadDirSet, overwrite, preservePaths: !!preservePaths || _uploadName(f).includes('/'), name: _uploadName(f), base, signal,
+          onBytes: (s, how, x) => { if (onBytes) onBytes(s, how, x); }, onState: (s) => { if (onState) onState(s, f); } });
+        uploaded.push(...(data.files || []).map((x) => (data.keptWithConversation ? { ...x, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : x)));
+      } catch (e) {
+        if (e && e.name === 'AbortError') { cancelled = true; break; }
+        if (e && e.there) there.push({ name: _uploadName(f), error: e.message, code: e.code }); else refusedOf(f, e, afterUnknown);
+      }
+      answeredBytes = base + (f.size || 0);
+      done += 1;
+      if (onBytes) onBytes(answeredBytes);
+      onProgress?.(done, list.length);
+      continue;
+    }
     const before = answeredBytes;   // B-bf17: the bytes answered for before this chunk
     let resent = false;   // r8047 (1): the per-file fallback sends this chunk's bytes AGAIN — said once, at its first file
     try {
       uploaded.push(...await postChunk(chunk));
     } catch (e) {
+      if (e && e.name === 'AbortError') { cancelled = true; break; }   // B-e0c3: a Cancel is no failure and no re-send
       if (chunk.length === 1) {
         refusedOf(chunk[0], await noAnswerWhy(chunk[0], e), afterUnknown);   // r8059 (A): the file's fault or the connection's, by a read
       } else {
@@ -1210,8 +1234,9 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
         for (const f of chunk.slice(landed.length + known)) {
           answeredBytes = before + bytesOfFiles(chunk.slice(0, chunk.indexOf(f)));   // B-bf17: the chunk's files before it are answered for
           if (onBytes && !resent) { resent = true; onBytes(answeredBytes, true); }   // r8047 (1): a re-send, shown as one (the line goes back to here)
+          if (signal && signal.aborted) { cancelled = true; break; }
           try { uploaded.push(...await postChunk([f])); }
-          catch (e2) { refusedOf(f, await noAnswerWhy(f, e2), unknown); }   // r8059 (A)
+          catch (e2) { if (e2 && e2.name === 'AbortError') { cancelled = true; break; } refusedOf(f, await noAnswerWhy(f, e2), unknown); }   // r8059 (A)
         }
       }
     }
@@ -1222,7 +1247,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
   }
   const _dt = (performance.now() - _t0) / 1000;
   if (_dt > 0.5 && _totalBytes > 1048576) metric('upload-mbps', (_totalBytes / 1048576) / _dt);
-  return { uploaded, failed, there };
+  return { uploaded, failed, there, ...(cancelled ? { cancelled: true } : {}) };   // B-e0c3: a Cancel said apart (what landed before it stays)
 }
 // Front-truncate a path-like string: keep the END (the meaningful filename),
 // drop the front with a leading ellipsis. Used for window/taskbar titles so a

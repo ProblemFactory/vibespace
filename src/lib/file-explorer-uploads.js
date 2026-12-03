@@ -1,6 +1,7 @@
 import { escHtml, createPopover, formatSize, uploadFilesBatched, postWithProgress, getStateSync, showToast } from './utils.js';
-import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, filesSentOf, fileSentBytes, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
+import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, pause as pauseUpload, filesDone as uploadFilesDone, filesSentOf, fileSentBytes, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
+import { resumeRoad, RESUME_FROM } from './upload-resume.js';   // B-e0c3: a file of one piece or more goes on after a break
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: asked before anything is sent
 import { listNames, retryAfter } from '../upload-plan.js';
 import { fsErrorText, rowEndLook } from './file-explorer-ops.js';   // B-1db4: a refusal by code in the reader's language · r7975: a transfer row's end look
@@ -192,6 +193,11 @@ export function installExplorerUploads(FileExplorer) {
     // Render upload rows in current view (if we're viewing destDir)
     this._renderItems();
 
+    // B-e0c3 (r8019 (7)): an upload holding a file of one piece or more goes the chat window's road — the resume road for each such file
+    // (its pauses, its going on, the same file after a reload), the others in chunks of at most one piece; small uploads keep the one
+    // multipart below
+    if (files.some((f) => (f.size || 0) >= RESUME_FROM)) return this._uploadByRoad(upload, uploadId, files, names, { destDir, host, isFolder, overwrite });
+
     const xhr = new XMLHttpRequest();
     upload.xhr = xhr;
 
@@ -351,6 +357,46 @@ export function installExplorerUploads(FileExplorer) {
         this._paintUploadLine(upload);
       }
     }
+  },
+
+  /** B-e0c3: the shared road (src/lib/utils.js uploadFilesBatched, with the resume road): its bytes feed the files' rows, the ring and the
+   *  line; a pause says so and goes on by itself; the rows' Cancel (the same press as the multipart's) aborts it — what landed stays */
+  async _uploadByRoad(upload, uploadId, files, names, { destDir, host, isFolder, overwrite }) {
+    const ctl = new AbortController();
+    upload.xhr = { abort: () => ctl.abort() };   // the rows' and the popover's Cancel press, as for the one multipart
+    upload.prog.filesWord = 'answered';
+    const paintBytes = () => {
+      upload.pct = upload.prog.total ? Math.min(100, Math.floor((upload.prog.sent * 100) / upload.prog.total)) : 100;
+      for (const ref of upload.domRefs.values()) { ref.fill.style.width = upload.pct + '%'; ref.pctLabel.textContent = upload.pct + '%'; }
+      if (this._uploadRing) this._uploadRing.setAttribute('stroke-dashoffset', this._ringCircumference * (1 - upload.pct / 100));
+      this._paintUploadLine(upload);
+    };
+    let res = null;
+    try {
+      res = await uploadFilesBatched(files, { destDir, preservePaths: isFolder, host: host || undefined, overwrite, post: postWithProgress, resume: resumeRoad, signal: ctl.signal,
+        onBytes: (s, how, x) => { const now = performance.now(); if (how === 'from') resendUploadBytes(upload.prog, now, s, null, false, { reload: !!(x && x.reload) }); else (how ? resendUploadBytes : recordUploadBytes)(upload.prog, now, s); paintBytes(); },
+        onState: (s) => { if (s.kind === 'paused') pauseUpload(upload.prog); this._paintUploadLine(upload); },
+        onProgress: (d) => { uploadFilesDone(upload.prog, d); this._paintUploadLine(upload); } });
+    } catch (e) { res = { uploaded: [], failed: files.map((f, i) => ({ name: names[i], error: e && e.message })), there: [] }; }
+    this._endUploadLine(upload);
+    const there = res.there || [], uploaded = [...res.uploaded, ...there], failed = res.failed || [];
+    if (there.length) showToast(t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }), { duration: 8000 });
+    if (res.cancelled) {   // a Cancel is no failure: what landed stays, said
+      this._activeUploads.delete(uploadId); this._updateUploadRing();
+      showToast(uploaded.length ? t('Upload cancelled — {n} file(s) had landed before it', { n: uploaded.length }) : t('Upload cancelled'));
+      if (this.currentPath === destDir) this.refresh();
+      return;
+    }
+    if (uploaded.length && failed.length) showToast(t('Uploaded {n}, {failed} not uploaded: {msg} (e.g. {name})', { n: uploaded.length, failed: failed.length, msg: failed[0].code ? fsErrorText(failed[0]) : failed[0].error, name: failed[0].name }), { type: 'error' });
+    if (!uploaded.length && failed[0]?.error) showToast(t('Upload failed: {msg}', { msg: failed[0].code ? fsErrorText(failed[0]) : failed[0].error }), { type: 'error' });
+    this._saveUploadHistory(uploaded.length ? uploaded.map((f) => ({ name: f.name, size: f.size })) : files.map((f, i) => ({ name: names[i], size: f.size })), failed.length ? 'fail' : 'ok');
+    upload.status = !uploaded.length || failed.length ? 'error' : 'done'; upload.pct = 100;
+    for (const ref of upload.domRefs.values()) {
+      ref.fill.style.width = '100%';
+      ref.pctLabel.textContent = !uploaded.length ? t('Failed') : failed.length ? t('{n} failed', { n: failed.length }) : '100%';
+      ref.row.classList.add(upload.status === 'error' ? 'file-upload-error' : 'file-upload-done');
+    }
+    setTimeout(() => { this._activeUploads.delete(uploadId); this._updateUploadRing(); if (uploaded.length) this.refresh(); else if (this.currentPath === destDir) this._renderItems(); }, upload.status === 'error' ? 3000 : 800);
   },
 
   /** B-bf17: the line ends at the hub's answer (or a Cancel): its tick stops and its row dims, as the files' rows do; the row leaves

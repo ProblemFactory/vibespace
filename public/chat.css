@@ -32,6 +32,10 @@
 @container (max-width: 520px) { .chat-upload-row-line .chat-upload-one { display: none; } .chat-upload-row-line .chat-upload-two { display: block; } }
 /* r8047 (2): a row each — two uploads at once never write over each other; a refusal's colour is its own row's */
 .chat-upload-row + .chat-upload-row { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--border); }
+.chat-upload-row-line { display: flex; align-items: center; justify-content: center; gap: 8px; }   /* B-e0c3: the line and its Cancel */
+.chat-upload-row-btn { background: none; border: none; color: var(--text-dim); cursor: pointer; font: inherit; padding: 0 4px; flex-shrink: 0; }
+.chat-upload-row-btn:hover { color: var(--text); }
+.chat-upload-row-error .chat-upload-row-btn { color: var(--red); text-decoration: underline; margin-left: 8px; }
 .chat-upload-row-error { color: var(--red); cursor: pointer; }   /* r8059 (B): a failure's words stand 10 s, or until a tap on them */
 /* Goal indicator in status bar */
 .chat-status-goal { color: var(--accent); font-weight: 600; }

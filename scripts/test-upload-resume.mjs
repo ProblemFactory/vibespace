@@ -25,12 +25,26 @@
 //      end that forgets on a refusal): the whole gone
 //   ⑬ another machine whose write breaks: the staged whole kept, the finish asked again writes it, no piece sent again
 //   ⑭ nothing synchronous on the hub's loop: the store holds no Sync call
+//   THE PAGE's HALF — src/lib/upload-resume.js sendResumable, bundled from its file, over the REAL routes above through a stand-in
+//   network that can cut a piece in the middle of its body and lose an answer:
+//   ⑮ a break: the hub kept what arrived, the answer lost — said «paused», waited out, the page asks what the hub holds and goes on
+//      from it; the whole lands byte for byte — RED (a page that goes on from byte 0): a whole piece sent again
+//   ⑯ the same file picked again (past the tries, then a new page): the start finds what is held, «going on from N% — already partly
+//      sent»; the whole lands
+//   ⑰ r8019 (3) a name made meanwhile, through the page: the person's word finishes it; their «no» removes the staging, nothing placed
+//   ⑱ r8019 (1) the bound's press: the oldest removed by the person's own Cancel route, then the start again
+//   ⑲ the waits: 1, 2, 4, 8, 16, 30 s, then every 30 s; a wait ends at the network's return, at the page shown again or at its
+//      time, and leaves no listener behind; past TRIES the upload stops by name with what is held
+//   ⑳ a Cancel in the middle of a piece: an AbortError, the staging removed at once
+//   ㉑ uploadFilesBatched hands a file of one piece or more to the road, ONE at a time in the batch's order, the others in chunks
+//      of at most one piece (r8019 (6)); a Cancel ends the batch said as cancelled; a lost finish is «there»
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -260,6 +274,130 @@ try {
   ok(pieces13.code === 200 && f13.code !== 200 && kept13.body && kept13.body.held === 5000 && f13b.code === 200 && far && Buffer.compare(far, b13) === 0 && writes === 2,
     `⑬ another machine whose first write broke: the finish refused (${f13.code}), the staged whole kept (held ${kept13.body && kept13.body.held}); asked again it writes the whole there (${f13b.code}, byte for byte ${!!far && Buffer.compare(far, b13) === 0}) — no piece sent again`);
 
+  // ── THE PAGE's HALF ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  const esbuild = require('esbuild');
+  const STUB = { name: 'build-version', setup(bd) { bd.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); bd.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
+  let pageSeq = 0;
+  const bundle = async (text = null) => {
+    const out = path.join(ROOT, `page-${++pageSeq}.mjs`);
+    const stdin = text == null ? { contents: "export { sendResumable, backoffOf, waitBack, TRIES, PIECE, RESUME_FROM, BACKOFF_MS } from './src/lib/upload-resume.js';", resolveDir: REPO, loader: 'js' }
+      : { contents: text, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'upload-resume.copy.js', loader: 'js' };
+    await esbuild.build({ stdin, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: out, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [STUB] });
+    return import(pathToFileURL(out).href);
+  };
+  globalThis.localStorage = { getItem: () => 'en', setItem() { }, removeItem() { } };
+  const PG = await bundle();
+  // the stand-in network between the page and the REAL routes: `cutPiece` (the n-th PUT) carries half its body, then no answer;
+  // `down` (from the n-th call on) nothing answers; every byte the page hands it is counted
+  const routeOfUrl = (method, url) => { const u = new URL(url, 'http://hub'), p = u.pathname; const h = method === 'POST' && p === '/api/upload/resume/start' ? H.start : method === 'PUT' && p === '/api/upload/resume/piece' ? H.piece : method === 'GET' && p === '/api/upload/resume/status' ? H.status : method === 'POST' && p === '/api/upload/resume/finish' ? H.finish : method === 'DELETE' && p === '/api/upload/resume' ? H.cancel : null; return { h, query: Object.fromEntries(u.searchParams) }; };
+  const network = ({ cutPiece = 0, down = 0, onCall = null } = {}) => {
+    const n = { calls: [], sent: 0, puts: 0 };
+    n.call = async (method, url, { json = null, body = null, onBytes = null, signal = null } = {}) => {
+      if (signal && signal.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+      n.calls.push(`${method} ${new URL(url, 'http://hub').pathname.replace('/api/upload/resume', '')}`);
+      if (onCall) { const a = await onCall(method, url, n); if (a) return a; }
+      if (down && n.calls.length >= down) throw Object.assign(new TypeError('no answer'), { code: 'upload_no_answer' });
+      const { h, query } = routeOfUrl(method, url);
+      let stream = null, headers = {};
+      if (body) {
+        const bytes = body.bytes; n.puts++;
+        const cut = cutPiece && n.puts === cutPiece ? Math.floor(bytes.length / 2) : null;
+        n.sent += cut != null ? cut : bytes.length;
+        if (onBytes) { onBytes(Math.floor(bytes.length / 2), bytes.length); if (cut == null) onBytes(bytes.length, bytes.length); }
+        if (signal && signal.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+        headers = { 'content-length': String(bytes.length) }; stream = body2(bytes, cut);
+        if (cut != null) { await call(h, { query, headers, stream }); throw Object.assign(new TypeError('no answer'), { code: 'upload_no_answer' }); }   // the hub kept what arrived; its answer lost
+      }
+      const res = await call(h, { query, b: json || {}, headers, stream });
+      return { ok: res.code >= 200 && res.code < 300, status: res.code, json: async () => res.body };
+    };
+    return n;
+  };
+  const body2 = (bytes, cut) => body(bytes, cut != null ? { cutAt: cut } : {});
+  const fileOfBytes = (name, bytes, mtime = 7) => ({ name, size: bytes.length, lastModified: mtime, slice: (a, z) => ({ bytes: bytes.subarray(a, z) }) });
+  const instant = (log) => async (n) => { log.push(n); };
+  const states = (log) => (s) => log.push(`${s.kind}${s.reload ? '+reload' : ''}@${s.held}`);
+  const sendOf = (M, file, net, o = {}) => { const st = [], waits = [], bytes = []; return M.sendResumable(file, { destDir: DEST, name: file.name, onState: states(st), onBytes: (s, how) => bytes.push([s, how || '']), ...o }, { call: net.call, wait: instant(waits) }).then((d) => ({ d, st, waits, bytes, net }), (e) => ({ e: { code: e.code, name: e.name, params: e.params, there: e.there }, st, waits, bytes, net })); };
+
+  console.log('⑮ a break, waited out, goes on from what the hub holds');
+  const big15 = bytesOf(2 * PG.PIECE + 4096, 15);
+  const r15 = await sendOf(PG, fileOfBytes('p15.bin', big15), network({ cutPiece: 2 }));
+  const placed15 = fs.existsSync(path.join(DEST, 'p15.bin')) ? fs.readFileSync(path.join(DEST, 'p15.bin')) : null;
+  const FROM_ZERO = await bundle(anchored(src('src/lib/upload-resume.js'), "          held = Number(d.held); onBytes(base + held, 'from'); onState({ kind: 'going-on', held, size });", "          held = 0; onState({ kind: 'going-on', held, size });", 'a page that goes on from byte 0'));
+  const r15r = await sendOf(FROM_ZERO, fileOfBytes('p15r.bin', big15), network({ cutPiece: 2 }));
+  ok(r15.d && r15.d.success === true && placed15 && Buffer.compare(placed15, big15) === 0 && r15.st.some((s) => s.startsWith('paused@')) && r15.st.some((s) => s.startsWith('going-on@')) && J(r15.waits) === J([1])
+    && r15.net.sent < big15.length + PG.PIECE / 2 + 1 && r15r.net.sent >= r15.net.sent + PG.PIECE / 2,
+    `⑮ ${big15.length} bytes, the second piece cut in the middle and its answer lost: ${J(r15.st)}; the page asked what the hub holds and went on from it — ${r15.net.sent} bytes sent in all; the whole placed byte for byte — RED (a page that goes on from byte 0): ${r15r.net.sent} bytes sent`);
+
+  console.log('⑯ the same file picked again');
+  const big16 = bytesOf(PG.PIECE + 2048, 16), file16 = fileOfBytes('p16.bin', big16, 16);
+  const first16 = await sendOf(PG, file16, network({ down: 3 }));   // the start and the first piece go through, then nothing answers
+  const again16 = await sendOf(PG, file16, network());
+  const placed16 = fs.existsSync(path.join(DEST, 'p16.bin')) ? fs.readFileSync(path.join(DEST, 'p16.bin')) : null;
+  ok(first16.e && first16.e.code === 'upload_resume_paused' && first16.e.params.held === PG.PIECE && first16.waits.length === PG.TRIES && again16.d && again16.d.success === true && again16.st[0] === `going-on+reload@${PG.PIECE}` && again16.bytes[0][1] === 'from' && placed16 && Buffer.compare(placed16, big16) === 0,
+    `⑯ the network gone after the first piece: ${first16.waits.length} tries, then stopped by name (${first16.e && first16.e.code}, ${first16.e && first16.e.params.held} held); the same file again: «${again16.st[0]}», the line going on from what is held; the whole placed`);
+
+  console.log('⑰ a name made meanwhile, through the page');
+  const b17 = bytesOf(PG.PIECE, 17);
+  const made = (name) => ({ onCall: async (method, url) => { if (method === 'POST' && url.includes('/finish')) fs.writeFileSync(path.join(DEST, name), 'made meanwhile\n'); return null; } });
+  const yes17 = await sendOf(PG, fileOfBytes('m17.bin', b17), network(made('m17.bin')), { ask: { stands: async () => true } });
+  const no17 = await sendOf(PG, fileOfBytes('n17.bin', b17), network(made('n17.bin')), { ask: { stands: async () => false } });
+  await new Promise((r) => setImmediate(r));
+  ok(yes17.d && yes17.d.success === true && Buffer.compare(fs.readFileSync(path.join(DEST, 'm17.bin')), b17) === 0 && no17.e && no17.e.code === 'upload_target_stands' && fs.readFileSync(path.join(DEST, 'n17.bin'), 'utf8') === 'made meanwhile\n' && no17.net.calls.includes('DELETE '),
+    `⑰ the name made while the file went up: the person's word finishes it (placed); their «no» keeps the name and removes the staging (${no17.net.calls.slice(-1)[0]})`);
+
+  console.log('⑱ the bound\'s press');
+  let bounded = 0;
+  const net18 = network({ onCall: async (method, url) => (method === 'POST' && url.includes('/start') && !bounded++ ? { ok: false, status: 409, json: async () => ({ error: 'bound', code: 'upload_resume_bound', params: { count: 20, oldest: { id: 'a'.repeat(32), name: 'old.bin', ageMs: 3600e3 } } }) } : null) });
+  const asked18 = [];
+  const r18 = await sendOf(PG, fileOfBytes('b18.bin', bytesOf(PG.PIECE, 18)), net18, { ask: { bound: async (p) => { asked18.push(p.oldest.name); return true; } } });
+  ok(r18.d && r18.d.success === true && J(asked18) === J(['old.bin']) && J(net18.calls.slice(0, 3)) === J(['POST /start', 'DELETE ', 'POST /start']),
+    `⑱ the bound's refusal asked the person («${asked18[0]}»); their press removed the oldest by their own Cancel route and the start went on (${J(net18.calls.slice(0, 3))})`);
+
+  console.log('⑲ the waits');
+  const steps = Array.from({ length: 8 }, (_, i) => PG.backoffOf(i + 1));
+  const waitRun = async (end) => {
+    const L = { win: new Map(), doc: new Map() }, timers = [];
+    const on = (m) => ({ addEventListener: (k, f) => m.set(k, f), removeEventListener: (k) => m.delete(k) });
+    const win = on(L.win), doc = { ...on(L.doc), visibilityState: 'hidden' };
+    let done = false; const p = PG.waitBack(3, null, { win, doc, setTimeout: (f, ms) => { timers.push([f, ms]); return timers.length; }, clearTimeout: () => { } }).then(() => { done = true; });
+    if (end === 'online') L.win.get('online')(); else if (end === 'visible') { doc.visibilityState = 'visible'; L.doc.get('visibilitychange')(); } else timers[0][0]();
+    await p;
+    return { done, ms: timers[0] && timers[0][1], left: L.win.size + L.doc.size };
+  };
+  const w1 = await waitRun('online'), w2 = await waitRun('visible'), w3 = await waitRun('time');
+  ok(J(steps) === J([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]) && PG.TRIES === 20 && [w1, w2, w3].every((w) => w.done && w.left === 0) && w1.ms === 4000,
+    `⑲ the back-off ${J(steps.map((x) => x / 1000))} s, at most ${PG.TRIES} tries; a wait ends at the network's return, at the page shown again, or at its time (${w1.ms} ms for the third), leaving no listener`);
+
+  console.log('⑳ a Cancel in the middle of a piece');
+  const ctl20 = new AbortController();
+  const net20 = network({ onCall: async (method) => { if (method === 'PUT') ctl20.abort(); return null; } });
+  const r20 = await sendOf(PG, fileOfBytes('c20.bin', bytesOf(PG.PIECE + 10, 20)), net20, { signal: ctl20.signal });
+  await new Promise((r) => setTimeout(r, 0));
+  const leftover20 = fs.readdirSync(resumeDir()).filter((n) => /\.(json|part)$/.test(n)).length;
+  ok(r20.e && r20.e.name === 'AbortError' && net20.calls.includes('DELETE ') && leftover20 === 0 && !fs.existsSync(path.join(DEST, 'c20.bin')),
+    `⑳ the person's Cancel during a piece: an AbortError, the staging removed at once (${leftover20} names left), nothing placed`);
+
+  console.log('㉑ the batched sender takes the road');
+  const U2 = src('src/lib/utils.js');
+  const fnText2 = (text, head) => { const a = text.indexOf(head), z = text.indexOf('\n}\n', a); return text.slice(a, z + 2).replace(/^export (async )?function/, (m, x) => `${x || ''}function`); };
+  const BATCHED = [(U2.match(/^const _uploadName = .*$/m) || [''])[0], fnText2(U2, 'export async function uploadFilesBatched(')].join('\n');
+  const batchRun = async ({ cancelAt = null, lostFinish = false } = {}) => {
+    const posts = [], sends = [], ctl = new AbortController();
+    const resume = { from: PG.RESUME_FROM, piece: PG.PIECE, send: async (f, o) => { sends.push([f.name, o.base]); if (cancelAt === f.name) { ctl.abort(); throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); } if (lostFinish) throw Object.assign(new Error('lost'), { code: 'upload_resume_unknown', there: true }); return { success: true, files: [{ name: f.name, path: `/d/${f.name}`, size: f.size }] }; } };
+    const fetchStub = async (url, o) => { const names = JSON.parse(o.body.get('fileNames')); posts.push(names); return { ok: true, status: 200, json: async () => ({ success: true, files: names.map((n) => ({ name: n, path: `/d/${n}` })) }) }; };
+    const ctx = vm.createContext({ fetch: fetchStub, FormData, performance, metric: () => { }, console });
+    vm.runInContext(BATCHED + '\nglobalThis.__up = uploadFilesBatched;', ctx);
+    const files = [{ name: 'a.txt', size: 3 * 1024 * 1024 }, { name: 'b.txt', size: 3 * 1024 * 1024 }, { name: 'c.txt', size: 3 * 1024 * 1024 }, { name: 'big1.bin', size: PG.PIECE + 1 }, { name: 'd.txt', size: 10 }, { name: 'big2.bin', size: 2 * PG.PIECE }];
+    const r = await ctx.__up(files, { destDir: '/d', resume, signal: ctl.signal });
+    return { posts, sends, r: JSON.parse(JSON.stringify(r)) };
+  };
+  const b21 = await batchRun(), c21 = await batchRun({ cancelAt: 'big1.bin' }), l21 = await batchRun({ lostFinish: true });
+  ok(J(b21.posts) === J([['a.txt', 'b.txt'], ['c.txt'], ['d.txt']]) && J(b21.sends.map((s) => s[0])) === J(['big1.bin', 'big2.bin']) && b21.sends[0][1] === 9 * 1024 * 1024 && b21.r.uploaded.length === 6
+    && c21.r.cancelled === true && J(c21.posts) === J([['a.txt', 'b.txt'], ['c.txt']]) && c21.sends.length === 1
+    && J(l21.r.there.map((x) => x.name)) === J(['big1.bin', 'big2.bin']),
+    `㉑ six files (three of 3 MB, one of a piece and a byte, one small, one of two pieces): chunks ${J(b21.posts)} — never past one piece — and the road for ${J(b21.sends.map((s) => s[0]))} one at a time in order (the first's line from ${b21.sends[0][1]} bytes); a Cancel ends the batch said as cancelled; a lost finish is «there»`);
+
   console.log('⑭ nothing synchronous');
   const URS = src(UR_REL).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
   const syncs = URS.match(/\b\w+Sync\s*\(/g) || [];
@@ -267,6 +405,7 @@ try {
 } catch (e) {
   ok(false, `the walk threw: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : e}`);
 } finally {
+  delete globalThis.localStorage;
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 }
 report();

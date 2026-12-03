@@ -5,7 +5,7 @@
 //   «3 of 8 files · 12.4 MB / 33.0 MB».
 // Sizes by the tree's formatSize (MB with one decimal), a speed a second, a time left in page-time's span words; before there is data
 // «working it out…», a stall «no progress for 12 sec», all sent and no answer «sent, being written…»; a re-send (r8047 (1)) «sending
-// again» in front of line 1; a batch of only empty files no sizes (r8047 (4)).
+// again» in front of line 1; a batch of only empty files no sizes (r8047 (4)); B-e0c3: «paused: no connection», «going on from 62%».
 import { t } from './i18n.js';
 import { span } from './page-time.js';
 import { formatSize } from './utils.js';
@@ -19,6 +19,8 @@ export function uploadLineWords(v) {
   const sizes = v.total ? `${formatSize(v.sent)} / ${formatSize(v.total)}` : '';
   const speed = v.phase !== 'stalled' && v.phase !== 'writing' && v.speed ? t('{size}/s', { size: formatSize(Math.round(v.speed)) }) : '';
   const tail = v.phase === 'sending' ? t('about {span} left', { span: span(v.etaMs) })
+    : v.phase === 'paused' ? t('paused: no connection')   // B-e0c3: it goes on by itself (the network back, the page shown, a back-off)
+      : v.phase === 'working-out' && v.goingOn ? (v.goingOn.reload ? t('going on from {pct}% — this file was already partly sent', { pct: v.goingOn.pct }) : t('going on from {pct}%', { pct: v.goingOn.pct }))
     : v.phase === 'working-out' ? t('working it out…')
       : v.phase === 'stalled' ? t('no progress for {span}', { span: span(v.stallMs) })
         : v.phase === 'writing' ? t('sent, being written…') : '';

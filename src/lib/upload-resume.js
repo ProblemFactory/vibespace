@@ -1,0 +1,155 @@
+// B-e0c3 (主开发 r8015 / r8019, lane bl-scratch — the owner's ask): AN UPLOAD SURVIVES A BREAK AND GOES ON FROM WHERE IT STOPPED — the
+// page's half. A file of one piece or more (RESUME_FROM) goes up through the hub's resume routes (src/routes/files.js, the store
+// src/server/upload-resume.js): its start asked when its turn comes (r8019 (2): a batch holds ONE unfinished upload of its own at a
+// time), pieces of at most PIECE bytes each reporting its bytes, the finish that places it by the upload's own road. A request that
+// gets no answer of the hub's PAUSES the upload («paused: no connection»): it goes on by itself when the network comes back
+// (`online`), when the page is shown again (`visibilitychange`), or at a back-off (1, 2, 4, 8, 16, 30 s, then every 30 s; at most
+// TRIES tries), each try asking first what the hub holds, then sending from there («going on from 62%»). The same file picked again
+// after a reload goes on from what the hub holds. The hub's answers are read by their codes; nothing here holds a path.
+import { showConfirmDialog } from './utils.js';
+import { t } from './i18n.js';
+import { span } from './page-time.js';
+
+export const PIECE = 8 * 1024 * 1024;
+export const RESUME_FROM = PIECE;   // r8019 (6): a file of one piece or more goes this road; smaller ones in batches of at most PIECE
+export const BACKOFF_MS = Object.freeze([1000, 2000, 4000, 8000, 16000, 30000]);
+export const TRIES = 20;
+export const backoffOf = (n) => BACKOFF_MS[Math.min(Math.max(1, n), BACKOFF_MS.length) - 1];
+const NO_ANSWER = 'the connection ended before the hub answered — the file may not have arrived; upload it again';   // src/lib/utils.js UPLOAD_NO_ANSWER's words
+
+const aborted = () => Object.assign(new Error('cancelled'), { name: 'AbortError' });
+const coded = (d, status) => Object.assign(new Error((d && d.error) || `HTTP ${status}`), d && d.code ? { code: d.code, params: d.params || {} } : {}, { answered: true, status });
+
+/** ONE file up the resume road → the finish's answer (/api/upload's own: {success, files, …}) or a throw: a refusal by its code; a
+ *  pause past its tries `upload_resume_paused` {held, size} (its Retry goes on: the same file again); a finish whose answer was lost
+ *  and the upload gone `there` (most likely placed); a Cancel an AbortError (the upload's staging removed).
+ *  deps.call(method, url, { json, body, onBytes, signal }) → { ok, status, json() } — rejects `upload_no_answer` when no answer came
+ *  deps.wait(n, signal) → resolves at the network's return, the page shown again, or the n-th back-off
+ *  o.ask.bound(params) → true: remove the oldest and go on (r8019 (1)); o.ask.stands(name) → true: replace it (r8019 (3)) */
+export async function sendResumable(file, o, deps) {
+  const { destDir, host = '', sessionId = '', uploadDirSet = false, preservePaths = false, name, base = 0, onBytes = () => { }, onState = () => { }, signal = null, ask = {} } = o;
+  let overwrite = !!o.overwrite, id = null, tries = 0;
+  const size = file.size;
+  const read = async (r) => { try { return await r.json(); } catch { return {}; } };
+  const stop = () => { if (signal && signal.aborted) throw aborted(); };
+  const noAnswer = (e) => !!(e && e.code === 'upload_no_answer');
+  const pausedAt = async (held) => {   // a break: said, waited out, at most TRIES times
+    if (++tries > TRIES) throw Object.assign(new Error('paused: no connection — Retry goes on'), { code: 'upload_resume_paused', params: { held, size }, answered: false });
+    onState({ kind: 'paused', held, size });
+    await deps.wait(tries, signal);
+    stop();
+  };
+  try {
+    // START — asked when this file's turn comes
+    let st = null;
+    for (;;) {
+      stop();
+      let r;
+      try { r = await deps.call('POST', `/api/upload/resume/start${host ? `?host=${encodeURIComponent(host)}` : ''}`, { json: { destDir, name, size, mtime: Number(file.lastModified) || 0, sessionId, uploadDirSet, preservePaths, overwrite }, signal }); }
+      catch (e) { if (noAnswer(e)) { await pausedAt(0); continue; } throw e; }
+      const d = await read(r);
+      if (r.ok) { st = d; break; }
+      if (d.code === 'upload_resume_bound' && d.params && d.params.oldest && ask.bound && await ask.bound(d.params)) {
+        // the person's press «remove it and go on»: their own Cancel route on the oldest, then this start again
+        try { await deps.call('DELETE', `/api/upload/resume?id=${encodeURIComponent(d.params.oldest.id)}`, { signal }); } catch (e) { if (!noAnswer(e)) throw e; }
+        continue;
+      }
+      throw coded(d, r.status);
+    }
+    id = st.id; tries = 0;
+    let held = Number(st.held) || 0;
+    if (held > 0) { onBytes(base + held, 'from', { reload: !!st.resumed }); onState({ kind: 'going-on', held, size, reload: !!st.resumed }); }
+    // the PIECES — each sent from the length the hub holds
+    while (held < size) {
+      stop();
+      const at = held, n = Math.min(PIECE, size - at);
+      try {
+        const r = await deps.call('PUT', `/api/upload/resume/piece?id=${id}&offset=${at}`, { body: file.slice(at, at + n), onBytes: (l, t) => { if (t > 0) onBytes(base + at + n * Math.min(1, l / t)); }, signal });
+        const d = await read(r);
+        if (r.ok) { held = Number(d.held); tries = 0; continue; }
+        if (d.params && Number.isSafeInteger(d.params.held) && ['upload_resume_offset', 'upload_piece_cut', 'upload_resume_busy'].includes(d.code)) { held = d.params.held; continue; }   // on from the hub's own length
+        throw coded(d, r.status);
+      } catch (e) {
+        if (!noAnswer(e)) throw e;
+        await pausedAt(held);
+        // what the hub holds now — then on from there
+        try {
+          const r = await deps.call('GET', `/api/upload/resume/status?id=${id}`, { signal }), d = await read(r);
+          if (!r.ok) throw coded(d, r.status);
+          held = Number(d.held); onBytes(base + held, 'from'); onState({ kind: 'going-on', held, size });
+        } catch (e2) { if (!noAnswer(e2)) throw e2; }
+      }
+    }
+    // the FINISH — the whole placed once, by the upload's own road
+    let lost = false;
+    for (;;) {
+      stop();
+      let r;
+      try { r = await deps.call('POST', `/api/upload/resume/finish?id=${id}`, { json: overwrite ? { overwrite: '1' } : {}, signal }); }
+      catch (e) { if (noAnswer(e)) { lost = true; await pausedAt(size); continue; } throw e; }
+      const d = await read(r);
+      if (r.ok && d.success !== false) { id = null; return d; }
+      if (lost && d.code === 'upload_resume_unknown') { id = null; throw Object.assign(new Error('the hub may have placed it — its answer was lost'), { code: 'upload_resume_unknown', there: true, answered: false }); }
+      if (d.code === 'upload_target_stands' && !overwrite && ask.stands && await ask.stands(name)) { overwrite = true; continue; }   // asked then; the reply finishes it
+      if (d.code === 'upload_target_stands') { const was = id; id = null; deps.call('DELETE', `/api/upload/resume?id=${was}`, {}).catch(() => null); }   // the person kept the name: the staged whole goes
+      throw coded(d, r.status);
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError' && id) deps.call('DELETE', `/api/upload/resume?id=${id}`, {}).catch(() => null);   // the person's Cancel: the staging goes at once
+    throw e;
+  }
+}
+
+/** the page's request for the resume road: an XMLHttpRequest (a piece reports its bytes), read as fetch's answer; no answer ⇒ the
+ *  tree's coded sentence (`upload_no_answer`), a Cancel ⇒ AbortError */
+export function xhrCall(method, url, { json = null, body = null, onBytes = null, signal = null } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) { reject(aborted()); return; }
+    const x = new XMLHttpRequest();
+    x.open(method, url);
+    if (json) x.setRequestHeader('Content-Type', 'application/json');
+    if (onBytes) x.upload.onprogress = (e) => { if (e.lengthComputable) { try { onBytes(e.loaded, e.total); } catch { } } };
+    x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, json: async () => JSON.parse(x.responseText) });
+    x.onerror = () => reject(Object.assign(new TypeError(NO_ANSWER), { code: 'upload_no_answer' }));
+    x.onabort = () => reject(aborted());
+    if (signal) signal.addEventListener('abort', () => x.abort(), { once: true });
+    x.send(json ? JSON.stringify(json) : body);
+  });
+}
+
+/** a break waited out: the network back, the page shown again, or the n-th back-off — whichever is first; every listener it set goes
+ *  with it (and with the upload's Cancel) */
+export function waitBack(n, signal, { win = globalThis.window, doc = globalThis.document, setTimeout: st = setTimeout, clearTimeout: ct = clearTimeout } = {}) {
+  return new Promise((resolve) => {
+    let h = null;
+    const vis = () => { if (doc && doc.visibilityState === 'visible') done(); };
+    function done() {
+      ct(h);
+      if (win) win.removeEventListener('online', done);
+      if (doc) doc.removeEventListener('visibilitychange', vis);
+      if (signal) signal.removeEventListener('abort', done);
+      resolve();
+    }
+    h = st(done, backoffOf(n));
+    if (win) win.addEventListener('online', done);
+    if (doc) doc.addEventListener('visibilitychange', vis);
+    if (signal) signal.addEventListener('abort', done);
+  });
+}
+
+/** r8019 (1): THE BOUND's refusal carries ONE press — «remove it and go on» removes the oldest unfinished upload (the person's own
+ *  Cancel route) and the start goes on; a person is never left to wait a day */
+export async function askBound(params) {
+  const o = (params && params.oldest) || {};
+  const message = o.name
+    ? t('This sign-in already holds {count} unfinished uploads. The oldest, «{name}», was started {age} ago and never finished. Remove it and go on?', { count: params.count, name: o.name, age: span(o.ageMs) })
+    : t('This sign-in already holds {count} unfinished uploads; the oldest could not be read. Remove it and go on?', { count: params.count });
+  return !!(await showConfirmDialog({ title: t('Too many unfinished uploads'), message, confirmText: t('Remove it and go on'), danger: true, cancelDefault: true }));
+}
+/** r8019 (3): a name made while the file went up — asked THEN, in the paste's own words; the reply finishes it */
+export async function askStands(name) {
+  return !!(await showConfirmDialog({ title: t('Overwrite?'), message: t('{names} already exist here. Overwrite existing item(s)?', { names: name }), confirmText: t('Overwrite'), danger: true }));
+}
+
+/** the road the callers hand uploadFilesBatched (`resume`): its threshold, the piece (a batch's chunk bound), its sender */
+export const resumeRoad = { from: RESUME_FROM, piece: PIECE, send: (file, o) => sendResumable(file, { ask: { bound: askBound, stands: askStands }, ...o }, { call: xhrCall, wait: waitBack }) };
