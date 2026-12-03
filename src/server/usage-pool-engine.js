@@ -5267,6 +5267,12 @@ function recordRateLimitEvent(session, msg) {
 // row (heldFiveHourOf → /api/usage), dropped at its reset or when the member's own figure or a refusal on it speaks. Memory only.
 const _heldFiveHour = new Map();   // member key → { u, resetsAt (s), from, sid, at, by: 'stream' }
 const _heldFiveHourSaid = new Set();
+// 主开发 r8635 — THE SNAP. A five-hour reset «opens at the account's first request in the block and then snaps to the clock» (the
+// corpus note in src/reading-lag.js): a window's start read as its reset − 5 h can sit one snap either way from its first request.
+// The note names no size; the coarsest step its corpus shows is `resetsAt mod 1800` — thirty minutes. So a window is placed on the
+// member only when its start stands MORE than one snap after the move; inside one snap, either way, it is held (the wrong-member
+// write is the harm the owner met; a held claim waits, bounded, and the row says why). Its twin: data/bin/vibespace-usage
+const FIVE_HOUR_RESET_SNAP_MS = 1800 * 1000;
 /** The five-hour part a record states → { utilization, resetsAt (s) } | null (the representative lane, else unifiedWindows.five_hour) */
 function fiveHourPartOf(ev) {
   if (!ev || ev.guessed) return null;
@@ -5305,16 +5311,16 @@ function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
     // member the conversation went to. A window that BEGAN after that move was not heard there: kept apart (unless the conversation
     // has moved back onto the member since)
     const offAt = slot && slot.key === key && Number(slot.movedAt) > 0 && !(mv && !mv.held && mv.at >= Number(slot.movedAt)) ? Number(slot.movedAt) : 0;
-    const off = offAt > 0 && start != null && start > offAt;
+    const off = offAt > 0 && start != null && start > offAt - FIVE_HOUR_RESET_SNAP_MS;   // r8635: within one snap of the move off, held too
     if (!off && !mv) return null;
-    if (!off && !mv.held && (start != null ? start >= mv.at : now - mv.at >= 18000 * 1000)) return null;   // began after the move (or, with no reset stated, the move is older than any window): its own
+    if (!off && !mv.held && (start != null ? start > mv.at + FIVE_HOUR_RESET_SNAP_MS : now - mv.at > 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS)) return null;   // began MORE than one snap after the move (r8635; or, with no reset stated, the move is older than any window and a snap): its own
     const claim = { u: part.utilization, resetsAt: part.resetsAt, from: off ? (slot.movedTo || null) : mv.held ? null : mv.from, ...(off ? { side: 'left' } : {}), sid: session._webuiId || null, at: now, by: 'stream' };
     _heldFiveHour.set(key, claim);
     if (_heldFiveHour.size > 256) _heldFiveHour.delete(_heldFiveHour.keys().next().value);
     const sayKey = `${key}|${claim.sid}|${claim.resetsAt}`;
     if (!_heldFiveHourSaid.has(sayKey)) {
       _heldFiveHourSaid.add(sayKey); if (_heldFiveHourSaid.size > 512) _heldFiveHourSaid.delete(_heldFiveHourSaid.values().next().value);
-      console.log(`[usage] five-hour: a five-hour window stated on ${nameOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? nameOf(claim.from) : 'another member') + ' before that window began' : mv.held ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + nameOf(mv.from) + ' after that window began'} — not ${nameOf(key)}'s own: kept apart, not counted`);
+      console.log(`[usage] five-hour: a five-hour window stated on ${nameOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? nameOf(claim.from) : 'another member') + (start <= offAt ? ' within one snap of that window\'s start' : ' before that window began') : mv.held ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + nameOf(mv.from) + (start != null && start > mv.at ? ' within one snap of that window\'s start' : ' after that window began')} — not ${nameOf(key)}'s own: kept apart, not counted`);
       global.__vsEvent?.('usage-five-hour-held', `${key}`);
     }
     const windows = ev.windows ? { ...ev.windows, fiveHour: null } : ev.windows;

@@ -691,9 +691,11 @@ function writeUsage(p) {
   // conversation's move onto the member may be the window the program heard on the member it came from: it is KEPT APART (never
   // written, no witness either way) and left beside the reading as `heldFiveHour` for the row; the week and the caps are written
   let held5 = null;
+  // 主开发 r8635 — THE SNAP, the engine's twin (src/server/usage-pool-engine.js): placed only MORE than one snap after the move
+  const FIVE_HOUR_RESET_SNAP_MS = 1800 * 1000;
   if (fiveHour && moveOnto) {
     const r5 = Number(rl.five_hour && rl.five_hour.resets_at) || 0, began = r5 > 0 ? (r5 - 18000) * 1000 : null;
-    if (began != null ? began < moveOnto.movedAt : Date.now() - moveOnto.movedAt < 18000 * 1000) {
+    if (began != null ? began <= moveOnto.movedAt + FIVE_HOUR_RESET_SNAP_MS : Date.now() - moveOnto.movedAt <= 18000 * 1000 + FIVE_HOUR_RESET_SNAP_MS) {
       held5 = { u: Number(rl.five_hour.used_percentage) / 100, resetsAt: r5 || null, from: moveOnto.from || null, at: Date.now(), by: 'statusline' };
       fiveHour = null;
     }
