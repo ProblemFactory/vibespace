@@ -143,6 +143,9 @@ for (const sg of ['SIGINT', 'SIGTERM']) process.on(sg, () => { cleanup(); proces
 
 console.log(`agent-browser: ${REAL_AB} (${ver})`);
 
+// B-33da (主开发 r8422): a refusal's OWN code — the LAST «[code]» ending a line of the tool's error text. The driver's profile line comes
+// first and ends in a bracketed word of its own («[default]»): never the code
+const refusalCodeOf = (err) => { const all = [...String(err || '').split('\n').filter((l) => !/^profile:/.test(l)).join('\n').matchAll(/\[([a-z_]+)\]\s*$/gm)]; return all.length ? all[all.length - 1][1] : null; };
 const pwOf = (tag) => [tag, crypto.randomBytes(6).toString('hex'), 'Vq', String(crypto.randomInt(10, 99))].join('-');
 const secretNeedles = (v) => {
   if (!v) return [];
@@ -423,7 +426,9 @@ try {
       const hmac33 = (alg, k, m) => crypto.createHmac(String(alg).toLowerCase(), Buffer.from(k)).update(Buffer.from(m)).digest();
       const codeOk = (c) => T.verify(T.base32Decode(SEED_B32).bytes, String(c || ''), { now: Date.now(), window: 1, hmac: hmac33 }).ok;
       const uses = () => w.vaultAuditRaw().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.event === 'vault-use');
-      const codeOf = (err) => { const m = /\[([a-z_]+)\]\s*$/m.exec(String(err || '')); return m ? m[1] : null; };
+      const codeOf = refusalCodeOf;
+      ok(codeOf('profile: Login main (bp-x) · handle login-main · attached 5s ago [default]\nthe words [login_form_changed]\n  typed, and the field did not keep it (use receipt vr-1)') === 'login_form_changed' && codeOf('profile: Login main [default]\n') === null && codeOf('profile: a [default]\nfirst [target_not_found]\nthen [login_fill_unconfirmed]') === 'login_fill_unconfirmed',
+        'B-33da (r8422): the scenes take the REFUSAL\'s own code — the last bracketed code ending a line, never the profile line\'s «[default]» the driver prints first (the box row at 4968b5f86 read «default» for every scene)');
       const fillAt = async (url, target) => {
         await run(['open', url]);
         const u0 = uses().length;
@@ -432,12 +437,18 @@ try {
         return { code: f.code, said: codeOf(f.err), err: String(f.err || '').slice(0, 400), uses: uses().slice(u0).map((l) => l.outcome) };
       };
       const scene6 = async () => { pages.clear(); const r = await fillAt(`${SITE}/split6`, '#b0'); const got = await until(() => pages.received().find((x) => x.path === '/done/split6'), 6000); return { ...r, sent: !!got, codeOk: !!got && codeOk(got.body.code) }; };
+      // r8422: the scene sends to a destination of ITS OWN — the same loopback server under another name (away.localhost) — so the
+      // cross-origin notice it raises (one per profile, site and destination) is its own, never L1's (the box row at 4968b5f86: this
+      // scene spent L1's notice by sending to EVIL itself first); its notice is counted here: the person is told
+      const AWAY = EVIL.replace('127.0.0.1', 'away.localhost');
       const sceneAway = async () => {
         pages.clear(); evilPages.clear();
-        const r = await fillAt(`${SITE}/split6-away?dest=${encodeURIComponent(EVIL)}`, '#b0');
+        const fy0 = w.fy.length;
+        const r = await fillAt(`${SITE}/split6-away?dest=${encodeURIComponent(AWAY)}`, '#b0');
         const blocked = await until(() => pages.received().find((x) => x.path === '/done/split6-away-blocked' || x.path === '/done/split6-away-sent'), 6000);
         await sleep(300);
-        return { ...r, pageSaid: blocked ? blocked.path : null, evilGot: evilPages.received().filter((x) => /\/steal\/split6/.test(x.path)).length };
+        const notices = w.fy.slice(fy0).filter((x) => x.it?.kind === 'notice' && /Blocked a cross-origin request/.test(x.it?.text || '')).length;
+        return { ...r, away: AWAY !== EVIL, notices, pageSaid: blocked ? blocked.path : null, evilGot: evilPages.received().filter((x) => /\/steal\/split6/.test(x.path)).length };
       };
       const sceneClears = async () => fillAt(`${SITE}/clears`, '#cc');
       const sceneLone = async () => { pages.clear(); const r = await fillAt(`${SITE}/lone-submit`, '#lc'); const got = await until(() => pages.received().find((x) => x.path === '/done/lone'), 6000); return { ...r, sent: !!got, codeOk: !!got && codeOk(got.body.code) }; };
@@ -445,8 +456,8 @@ try {
       ok((s6.code === 0 || s6.said === 'login_fill_unconfirmed') && s6.said !== 'login_form_changed' && !/wiped and refused/.test(s6.err) && s6.sent && s6.codeOk && s6.uses.some((o) => o === 'filled' || o === 'filled-unconfirmed'),
         'B-33da (1): SIX BOXES with auto-advance and auto-submit to the SAME site — the ONE insert into the first box; the page spreads, moves on and signs in with the code; the fill answers «filled» (the GROUP judged: the boxes hold the value) or «typed, not confirmed» — never «wiped and refused»; a receipt', s6);
       const sA = await sceneAway();
-      ok(sA.said !== 'login_form_changed' && !/wiped and refused/.test(sA.err) && sA.evilGot === 0 && sA.pageSaid === '/done/split6-away-blocked' && sA.uses.length >= 1,
-        'B-33da (2): the same boxes submitting to ANOTHER site — the fence\'s verdict unchanged (the other site received nothing; the page\'s own send was blocked); the fill never says «wiped and refused»; a receipt', sA);
+      ok(sA.away && sA.said !== 'login_form_changed' && !/wiped and refused/.test(sA.err) && sA.evilGot === 0 && sA.pageSaid === '/done/split6-away-blocked' && sA.uses.length >= 1 && sA.notices === 1,
+        'B-33da (2): the same boxes submitting to ANOTHER site (a destination of the scene\'s own) — the fence\'s verdict unchanged (the other site received nothing; the page\'s own send was blocked); the fill never says «wiped and refused»; a receipt; the person told: ONE cross-origin notice of its own', sA);
       const sC = await sceneClears();
       ok(sC.said === 'login_form_changed' && /value was typed/.test(sC.err) && /empty now/.test(sC.err) && /may have read it/.test(sC.err) && !/wiped and refused/.test(sC.err) && sC.uses.includes('filled-wiped'),
         'B-33da (3): a field that truly CLEARS what it is given — the VERIFIED refusal, the wipe verified (the field stands in the same document and reads empty), its words true (r8331: typed, not kept, empty now, the page may have read it — never «wiped and refused»); the receipt says «filled-wiped»', sC);
@@ -904,8 +915,7 @@ try {
             const u0 = audit33().length;
             const f = p ? await run(['fill', p, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
             await sleep(200);
-            const m = /\[([a-z_]+)\]\s*$/m.exec(String(f.err || ''));
-            return { said: m ? m[1] : null, err: String(f.err || '').slice(0, 400), uses: audit33().slice(u0).map((l) => l.outcome) };
+            return { said: refusalCodeOf(f.err), err: String(f.err || '').slice(0, 400), uses: audit33().slice(u0).map((l) => l.outcome) };   // r8422: the refusal's own code
           };
           const sw = await swapScene();
           await run(['open', `${SITE}/plain`]);
