@@ -8,13 +8,14 @@
 //   ② zh: the same view after the page's language is set to zh — the head line in the page's zh words
 //   SHOTS (desktop 1280): the viewer's window in en and zh (--shots <dir> or VS_UI_SHOTS_DIR)
 // Run: node scripts/test-subagent-part-chrome.mjs   (SKIPs without chrome)
-import { execSync, spawn } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratch, freePorts, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
-import { waitPageTarget } from './cdp-page-target.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { startChrome } from './cdp-page-target.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
@@ -22,7 +23,10 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const [PORT, CDP_PORT] = await freePorts(2);
-const wt = scratch('subpart-chrome-wt'), fakeHome = scratch('subpart-chrome-home'), profile = scratch('subpart-chrome-profile');
+// the hub through hub-boot.mjs (§57c) in a minted root holding the tree, the fake home, the browser's home and profile (rule nine: the root's
+// end ends what started under it)
+const root = mintRoot('subpart-chrome'), wt = path.join(root, 't'), fakeHome = path.join(root, 'home'), chromeHome = path.join(root, 'chrome-home'), profile = path.join(root, 'chrome-profile');
+for (const d of [fakeHome, chromeHome, profile]) fs.mkdirSync(d, { recursive: true });
 const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-subagent-part-chrome') : null;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 let failed = 0, passed = 0;
@@ -31,13 +35,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
-for (const f of ['src', 'public', 'server.js', 'data/bin']) execSync(`rm -rf ${wt}/${f} && mkdir -p ${path.dirname(`${wt}/${f}`)} && cp -r ${repo}/${f} ${wt}/${f}`);
+for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) execSync(`rm -rf ${wt}/${f} && mkdir -p ${path.dirname(`${wt}/${f}`)} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 
 // the conversation (a few records) and its finished agent's transcript of 34 MiB, written a block at a time
 const SID = '5b5b5b5b-1111-4222-8333-912e00000001', AID = 'b12e0000000000c1', MiB = 1048576;
-const cwd = scratch('subpart-chrome-proj'); fs.mkdirSync(cwd, { recursive: true });
+const cwd = path.join(root, 'proj'); fs.mkdirSync(cwd, { recursive: true });
 const ts = (i) => new Date(1700000000000 + i * 1000).toISOString();
 const projDir = path.join(fakeHome, '.claude', 'projects', cwd.replace(/[/._]/g, '-'));
 fs.mkdirSync(path.join(projDir, SID, 'subagents'), { recursive: true });
@@ -62,20 +67,17 @@ const AFP = path.join(projDir, SID, 'subagents', `agent-${AID}.jsonl`);
 fs.writeFileSync(AFP.replace(/\.jsonl$/, '.meta.json'), JSON.stringify({ agentType: 'general-purpose', description: 'stand-in helper' }));
 const TOTAL_MB = Math.ceil(fs.statSync(AFP).size / MiB);
 
-let srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1' }, stdio: 'ignore' });
-const ready = async () => { for (let i = 0; i < 120; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/api/home`); if (r.status < 500) return true; } catch { } await sleep(250); } return false; };
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', NO_AUTO_OPEN: '1' } });
+// the browser through THE DOOR (§47h: scripts/cdp-page-target.mjs startChrome — the launch and its page target's wait in one)
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${profile}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, polls: 40, everyMs: 250 });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch { }
-  try { srv && srv.kill('SIGKILL'); } catch { }
-  for (const r of [wt, fakeHome]) { try { endRootedProcesses(r); } catch { } }
+  try { hub.stop(); } catch { }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
-  for (const r of [fakeHome, profile, cwd]) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { } }
 };
 process.on('exit', cleanup);
 
 const WebSocket = require('ws');
-const target = await waitPageTarget(CDP_PORT, { polls: 40, everyMs: 250, child: chrome });
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => ws.on('open', r));
 let seq = 0; const pend = new Map();
@@ -95,7 +97,7 @@ const headOf = (win) => `(() => { const w = app.wm.windows.get(${JSON.stringify(
 const shot = async (name, box) => { if (!SHOTS || !box) return; const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, box.x), y: Math.max(0, box.y), width: Math.max(1, box.w), height: Math.max(1, box.h), scale: 1 } }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); };
 
 try {
-  check('the hub boots', verdictOf(await ready()));
+  check('the hub boots', verdictOf(await hub.ready().then(() => true, () => false)));
   await cdp('Page.enable'); await cdp('Runtime.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
@@ -121,7 +123,6 @@ try {
 } catch (e) {
   check('the run did not throw', false, e && e.stack);
 }
-try { srv.kill('SIGTERM'); } catch { }
 console.log(`\n${failed ? '✗' : '✓'} test-subagent-part-chrome: ${passed} passed, ${failed} failed${SHOTS ? ` · shots: ${SHOTS}` : ''}`);
 console.log(failed ? 'FAIL' : `ALL PASS (${passed})`);
 process.exit(failed ? 1 : 0);

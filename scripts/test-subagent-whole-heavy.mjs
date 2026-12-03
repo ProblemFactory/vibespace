@@ -23,7 +23,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
-const ok = (c, n) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
+const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok(cond, name): the condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 const MiB = 1048576, GiB = 1024 * MiB, SIZE = 400 * MiB;
 const ROOT = scratchDir('subagent-whole-heavy');
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(HOME, { recursive: true });   // the children's home: nothing of the runner's is read
@@ -76,7 +76,7 @@ function runChild(scene) {
     const t0 = Date.now();
     const c = spawn('sh', ['-c', 'ulimit -c 0; exec "$0" "$@"', process.execPath, CHILD, REPO, JSON.stringify(scene)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, HOME } });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; if (out.length > 1 << 20) out = out.slice(-(1 << 19)); }); c.stderr.on('data', (d) => { err += d; if (err.length > 1 << 20) err = err.slice(-(1 << 19)); });
-    const timer = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 10 * 60e3);   // the child this suite started, by its own handle
+    const timer = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 4 * 60e3);   // the child this suite started, by its own handle — inside the gate's budget (test-ci-gate-watchdog's census)
     c.on('exit', (code, signal) => {
       clearTimeout(timer);
       const m = /^RESULT (.*)$/m.exec(out); let res = null; try { res = m ? JSON.parse(m[1]) : null; } catch { }
@@ -105,14 +105,14 @@ try {
   console.log('(1) THE PAGED READ, the reader\'s bound lifted — the whole file in byte pages, in a child');
   if (gate(SIZE * 4 + 2 * GiB, '(1)')) {
     const r = await runChild({ mode: 'paged', fp: FP, max: 2 * GiB });
-    ok(!r.signal && r.res && r.res.end === 'answered' && r.res.n === N && r.res.firstUuid === uid(0) && r.res.lastUuid === uid(N - 1) && r.res.checks === 1 && !r.res.part,
+    ok(!!(!r.signal && r.res && r.res.end === 'answered' && r.res.n === N && r.res.firstUuid === uid(0) && r.res.lastUuid === uid(N - 1) && r.res.checks === 1 && !r.res.part),
       `ANSWERED, the process alive: all ${r.res && r.res.n} of ${N} records in file order, the «✓» one among them (${r.res && r.res.checks}), nothing said of a part — ${r.res && r.res.stats && r.res.stats.pages} pages in ${(r.ms / 1000).toFixed(1)} s${r.signal ? ` — THE CHILD ENDED (${r.signal}: ${r.fatal})` : ''}${r.res && r.res.end !== 'answered' ? ' — ' + JSON.stringify(r.res).slice(0, 200) : ''}${!r.res && !r.signal ? ' — no answer: ' + r.tail : ''}`);
   }
   console.log('(2) THE PAGED READ as the viewer asks it (the reader\'s 32 MiB bound) — the newest part, said');
   if (gate(SIZE * 3 + 2 * GiB, '(2)')) {
     const r = await runChild({ mode: 'paged', fp: FP });
     const p = r.res && r.res.part;
-    ok(!r.signal && r.res && r.res.end === 'answered' && r.res.n > 0 && r.res.n < N && r.res.lastUuid === uid(N - 1) && !!p && p.why === 'too-large' && p.totalBytes === size && p.shownBytes >= 32 * MiB && p.shownBytes < 64 * MiB,
+    ok(!!(!r.signal && r.res && r.res.end === 'answered' && r.res.n > 0 && r.res.n < N && r.res.lastUuid === uid(N - 1) && !!p && p.why === 'too-large' && p.totalBytes === size && p.shownBytes >= 32 * MiB && p.shownBytes < 64 * MiB),
       `ANSWERED IN PART, the process alive: the newest ${r.res && r.res.n} of ${N} records (the last one the file's last), said ${JSON.stringify(p)} in ${(r.ms / 1000).toFixed(1)} s${r.signal ? ` — THE CHILD ENDED (${r.signal}: ${r.fatal})` : ''}${!r.res && !r.signal ? ' — no answer: ' + r.tail : ''}`);
   }
   console.log('(3) THE FRAME STEP — one frame, one synchronous step, within the loop\'s 250 ms at the 32 MiB bound (主开发 r8284 (1))');
