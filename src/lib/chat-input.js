@@ -681,7 +681,7 @@ export class ChatInput {
       // those words — never «Upload failed — no files could be read» beside a toast that says they are there
       const thereOnly = !uploaded.length && !failed.length && there.length > 0;
       const thereWords = there.length ? t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }) : '';
-      if (there.length && !thereOnly) showToast(thereWords, { duration: 8000 });
+      if (there.length && !thereOnly) showToast(t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }), { duration: 8000 });
       if (uploaded.length || there.length) this._insertUploadedPaths(destDir, [...uploaded, ...there], upAt);
       const kept = uploaded.find((f) => f && f.keptDir);   // lane chat-attachments-persist: said, never silent
       if (kept) showToast(t('Kept with this conversation in {dir} — {from} is a temporary folder', { dir: kept.keptDir, from: kept.keptFrom }), { duration: 8000 });

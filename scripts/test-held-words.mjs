@@ -77,6 +77,7 @@ function tableOf(src) {
 
 // NOT A HOLD: a 503 of the tree that is no store held unread — each with its why (a held list's words would be untrue there)
 const NOT_HELD = {
+  upload_dest_unread: 'B-e0c3 (lane bl-scratch, 主开发 r8402 (2)): an upload\'s start could not read the folder it would place in (an errno of the file call) — not a list VibeSpace keeps: the start is refused in its own coded sentence (the folder and the errno\'s code), nothing sent',
   peer_links_off: 'row B-98ea lane B: the asking side not wired on this hub (src/routes/browser.js peer-run) — not a list VibeSpace keeps; its own sentence',
   store_unwired: 'B-4373 unit B: the pool marks\' store is not wired on this hub (src/server/pool-marks.js shared() null — a partial world) — not a list held by a failed read: the mark\'s route refuses in its own sentence, nothing changed',
   'stamp-unread': 'lane bl-accounts (主开发 r7628, the Antigravity read after a turn): the count of an account\'s reads could not be read — only an AUTOMATIC caller of the usage door meets it (the after-turn read, the wall\'s read), said once in the journal; a person\'s Re-check still reads and writes the count again — no person\'s route answers it',
@@ -180,6 +181,7 @@ ok(TABLE.rows.every((c) => LIVE_CODES.has(c)), 'every row of the table names a c
 // ①b THE ENDING (r3123): every code of the tree ending in unread / unreadable, whatever its status — classed by groups, each with its why
 const LEFT_ALONE = [
   ['own', 'row B-f37d C1b / C3: an account\'s cold archive whose read failed — a keyed door refuses it 503 by its own words (C3\'s code table), an agent the same through chanAnswer; no list is held', ['archive-unreadable']],
+  ['own', 'B-e0c3 (主开发 r8402 (2)): an upload\'s start that could not read its destination — the page words it by its code (the folder, the errno\'s code), never a held list', ['upload_dest_unread']],
   ['own', 'row B-2565 U1: the declared connections — the owner\'s routes answer store_unreadable with the hold\'s own words, never a generic list sentence', ['connections_unread']],
   ['not', 'B-4373 unit A: a member-bound pool\'s pick basis (account-pool-auto decideBoundStart — a window whose stated reset passed with no reading since); a state word, never a held list', ['lifted-unread']],
   ['own', 'row B-98ea lane B: the asking side\'s copies of its links (src/server/browser-peer-client.js) — the store\'s own hold words its refusal (hold.words)', ['peer_links_unread']],

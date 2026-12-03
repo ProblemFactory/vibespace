@@ -342,7 +342,8 @@
   "/api/data-folder",
   "/api/chat-attachments/orphans",
   "/api/sessions/stopped",
-  "/api/sessions/resume-stopped/:batchId"
+  "/api/sessions/resume-stopped/:batchId",
+  "/api/upload/resume/status"
  ],
  "windows": {
   "skip": {
