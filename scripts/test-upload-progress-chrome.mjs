@@ -21,9 +21,9 @@
 //      the refusal's words stand in their own row while the second's line moves on beside them
 //   ⑩ r8047 (1): a re-send shown as one — two files sent whole, the answer a proxy's 504 page (made at the Fetch domain's response
 //      stage): «sending again · 0 of 2 files · NN% · …» while the per-file fallback sends them again
-//   ⑪ 主开发 r8078 (A): a TOAST STANDING beside the line — the app's own «Kept with this conversation…» (an upload's end) while the
-//      next upload's line runs: the two boxes never share a place, at every width — RED (the stack at its release place): on a phone
-//      the toast lies over the line
+//   ⑪ 主开发 r8078 (A) / r8090: a TOAST STANDING beside the line — the app's own «Kept with this conversation…» (an upload's end)
+//      while the next upload's line runs: the two boxes never share a place — a phone: the stack LIFTED above the line (RED, the stack
+//      at its release place: the toast lies over the line); a desktop with the chat window low and ASIDE: nothing lifted, apart
 //   (r8078 (B), (C)) ⑥ each file's row says ITS OWN file — sent, its own percent, waiting — never the batch's; ⑦ the popover's bar is
 //      full at «sent, being written…». Every scene starts with no toast and no earlier row standing (the pictures say their own scene)
 // A scene that does not form says NOT FORMED in one line, with what it read.
@@ -304,17 +304,25 @@ try {
         await scene(`⑪ ${tag}`, async () => {
           console.log(`⑪ the chat window: a toast standing beside the line (${tag})`);
           await fresh(sid);
+          if (form === 'desktop') {   // r8090 (2): the window low and on the side AWAY from the stack (its own place: beside the inbox button)
+            await evalJs(`(() => { const v = ${V(sid)}, el = v && v.winInfo && v.winInfo.element; if (!el) return false; Object.assign(el.style, { left: '60px', top: (innerHeight - 420) + 'px', width: '330px', height: '360px' }); return true; })()`);
+          }
           await chatUpload(sid, [[`k-${tag}.txt`, 1024]]); await chatEnd(sid);   // its end: the app's own «Kept with this conversation…», 8 s
+          const STACK = `(() => { const ts = [...document.querySelectorAll('#global-toasts > .global-toast')]; if (!ts.length) return null; const rs = ts.map((x) => x.getBoundingClientRect()); return { top: Math.round(Math.min(...rs.map((r) => r.top))), bottom: Math.round(Math.max(...rs.map((r) => r.bottom))), left: Math.round(Math.min(...rs.map((r) => r.left))), right: Math.round(Math.max(...rs.map((r) => r.right))) }; })()`;
+          const s0 = await poll(STACK, (x) => !!x, { timeout: 8000 });   // the stack's place with no upload box standing: the release's place
           await throttle(RATE); await chatUpload(sid, [[`kl-${tag}.bin`, 12 * MB]]);
-          const PLACES = `(() => { const v = ${V(sid)}, box = v && v._chatInput && v._chatInput._uploadToastEl, ts = [...document.querySelectorAll('#global-toasts > .global-toast')]; if (!box || box.classList.contains('hidden') || !ts.length) return null; const b = box.getBoundingClientRect(), hit = ts.some((x) => { const r = x.getBoundingClientRect(); return r.bottom > b.top + 1 && r.top < b.bottom - 1 && r.right > b.left + 1 && r.left < b.right - 1; }); return { hit, box: [Math.round(b.top), Math.round(b.bottom)], toasts: ts.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }), line: !!box.querySelector('.chat-upload-row-line') }; })()`;
+          const PLACES = `(() => { const v = ${V(sid)}, box = v && v._chatInput && v._chatInput._uploadToastEl, s = ${STACK}; if (!box || box.classList.contains('hidden') || !s) return null; const b = box.getBoundingClientRect(); return { s, box: { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }, line: !!box.querySelector('.chat-upload-row-line') }; })()`;
           const { r, formed } = await poll(PLACES, (x) => x.line, { timeout: 8000 });
+          await evalJs('new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(true))))');   // the placement runs in the frame after it is asked: two of the page's own frames
+          const r1 = (await evalJs(PLACES)) || r;
           await shot(`11-chat-toast.${tag}.png`);
-          if (!formed) { ok(false, `⑪ ${tag}: NOT FORMED — no toast standing beside the line (read: ${J(r)})`); return; }
-          // RED: the stack at its release place (the lift taken away by a style of the suite's own), read in the same page
-          await evalJs(`(() => { const s = document.createElement('style'); s.id = 'vs-red-lift'; s.textContent = '#global-toasts { bottom: calc(var(--taskbar-height) + 14px) !important; }'; document.head.appendChild(s); return true; })()`);
-          const red = await evalJs(PLACES);
-          await evalJs(`(() => { const s = document.getElementById('vs-red-lift'); if (s) s.remove(); return true; })()`);
-          ok(!r.hit && (form !== 'phone' || (red && red.hit)), `⑪ ${tag}: a toast standing and the line running — the boxes apart (toasts ${J(r.toasts)}, the line's box ${J(r.box)}) — RED (the stack at its release place): ${red && red.hit ? 'the toast over the line' : 'apart'}${form === 'phone' ? '' : ' (a desktop: no red asked)'}`);
+          if (!formed || !s0.formed) { ok(false, `⑪ ${tag}: NOT FORMED — no toast standing beside the line (read: ${J(r)} / ${J(s0.r)})`); return; }
+          const meets = (a, b) => a.bottom > b.top + 1 && a.top < b.bottom - 1 && a.right > b.left + 1 && a.left < b.right - 1;
+          const apart = !meets(r1.s, r1.box), red = meets(s0.r, r1.box), moved = r1.s.bottom !== s0.r.bottom;
+          if (form === 'desktop' && red) { ok(false, `⑪ ${tag}: NOT FORMED — the window did not stand aside of the stack (the stack ${J(s0.r)}, the box ${J(r1.box)})`); return; }
+          ok(apart && (form === 'phone' ? moved && red : !moved), form === 'phone'
+            ? `⑪ ${tag}: a toast standing and the line running — the stack stands above the line (its bottom ${s0.r.bottom} → ${r1.s.bottom}), the boxes apart (the line's box ${J(r1.box)}) — RED (the release's place, read in this page with no box): ${red ? 'the toast over the line' : 'apart'}`
+            : `⑪ ${tag}: the chat window low and aside (its box ${J(r1.box)}): the stack stays at its own place (${J(s0.r)} → ${J(r1.s)}), the boxes apart`);
           await throttle(-1); await chatEnd(sid);
         });
       }

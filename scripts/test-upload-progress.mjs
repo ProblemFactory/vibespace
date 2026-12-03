@@ -39,6 +39,9 @@
 //   ⑯ r8047 (4) a batch of only empty files: «sent, being written…» at once, never «0 B / 0 B» or «no progress» — RED (the release's
 //      rule): «no progress» at 6 s
 //   ⑰ r8047 (5) the explorer's line row stays (dimmed) until the listing is drawn again — RED (removed at the answer)
+//   ⑲ 主开发 r8078 / r8090 THE TOASTS' PLACE: the upload's line box is named in the tree's own placement lists (the phone's composer
+//      top, the desktop's avoid list), and the chat input asks the placement again as its rows change and at its window's close
+//      (chat-input.js's own row methods, a spy for the ask) — RED (the window's close not bound): the stack is not asked again
 //   ⑱ r8059 (A) «COULDN'T BE READ» STAYS TRUE, told apart BY A FACT (the page's read of the file's first byte after a single file's
 //      send got no answer): a file this device cannot read says the file's own sentence («couldn't be read»), a lost connection the
 //      connection's — the real sender's text over a stand-in file whose read rejects — REDs: the read cut (the unreadable file said as
@@ -279,7 +282,7 @@ try {
 
   console.log('⑫ the heavy suite\'s premises');
   const PREMISES = {
-    'src/lib/chat-input.js': ['this._uploadToastEl', "'chat-upload-one'", "'chat-upload-two'", "'chat-upload-progress'", "'chat-upload-row chat-upload-row-line'", "' chat-upload-row-error'", 'this._textarea', 'async uploadFiles(', 'LIFT_BOXES.add(el)', "'--vs-toast-lift'",
+    'src/lib/chat-input.js': ['this._uploadToastEl', "'chat-upload-one'", "'chat-upload-two'", "'chat-upload-progress'", "'chat-upload-row chat-upload-row-line'", "' chat-upload-row-error'", 'this._textarea', 'async uploadFiles(', 'placeToastsSoon();', 'if (this._uploadToastEl) placeToastsSoon();',
       'const stopTick = lineTicker(drawLine, this._getWindowSignal ? this._getWindowSignal() : null);'],
     'src/lib/chat-view.js': ['getWindowSignal: () => this.winInfo?._listenerCtl?.signal || null,'],
     'src/lib/file-explorer-uploads.js': ["'file-item file-uploading file-upload-batch'", "'file-upload-batch-one'", "'file-upload-batch-two'", "'upload-active-line'", '_triggerUpload(anchor) {', 'async _uploadFiles(fileList', 'this._activeUploads',
@@ -287,7 +290,6 @@ try {
       "'upload-active-fill'", 'upload.popRef = { l1: pl1, l2: pl2, fill };', 'this._paintFileRows(upload);'],
     'src/lib/file-explorer.js': ['this._uploadBtn = btnUpload;'],
     'public/chat.css': ['.chat-upload-toast { container-type: inline-size; }', '@container (max-width: 520px)'],
-    'public/style.css': ['bottom: max(calc(var(--taskbar-height) + 14px), var(--vs-toast-lift, 0px));'],
     'public/viewers.css': ['container-type: inline-size;', '@container (min-width: 460px)'],
     'scripts/test-upload-progress-chrome.mjs': ["kind === 'chat' ? (r.cw <= 520 ? 'two' : 'one') : (r.cw >= 460 ? 'one' : 'two')"],
   };
@@ -355,7 +357,7 @@ try {
   const ERROR_MS = Number((/^const UPLOAD_ERROR_MS = (\d+);/m.exec(CI_SRC) || [])[1]);
   const rowsRun = (text) => {
     const timers = [];
-    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }), UPLOAD_ERROR_MS: ERROR_MS, LIFT_BOXES: new Set(), liftToasts: () => { } });   // the toasts' lift is the chrome suite's ⑪ (a layout)   // a row's text = its one form (the two-line form left empty)
+    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }), UPLOAD_ERROR_MS: ERROR_MS, placeToastsSoon: () => { } });   // the toasts' place is ⑲'s and the chrome suite's ⑪   // a row's text = its one form (the two-line form left empty)
     const CI = vm.runInContext(`(class { ${text} })`, ctx);
     const ci = Object.create(CI.prototype); ci._element = new FakeNode('div');
     const box = () => ci._uploadToastEl, rows = () => box().children.map((r) => ({ text: r.textContent, err: r.classList.contains('chat-upload-row-error'), line: r.classList.contains('chat-upload-row-line') }));
@@ -413,6 +415,27 @@ try {
   const e17 = endRun(ENDLINE), e17r = endRun(anchored(ENDLINE, "    if (upload.batchRef) upload.batchRef.row.classList.add('file-upload-done');", '    if (upload.batchRef) { upload.batchRef.row.remove(); upload.batchRef = null; }', 'removed at the answer'));   // stale-pins: kept — the earlier form is this RED copy's replacement, never an anchor
   ok(e17.stops === 1 && e17.stays && e17.dim && e17.ended && !e17r.stays,
     `⑰ at the hub's answer: the tick stops (${e17.stops}), the row stays in the listing, dimmed (${e17.stays}, ${e17.dim}), marked ended so the next drawing of the listing leaves it out (⑫) — RED (removed at the answer): the row gone at once (${!e17r.stays})`);
+
+  console.log('⑲ the toasts\' place (r8078 / r8090)');
+  const askRun = (rowsText) => {
+    let asks = 0;
+    const ctx = vm.createContext({ document: { createElement: (tag) => new FakeNode(tag) }, setTimeout: () => 0, uploadLineWords: (v) => ({ one: v.one, l1: '', l2: '' }), UPLOAD_ERROR_MS: ERROR_MS, placeToastsSoon: () => { asks++; } });
+    const CIc = vm.runInContext(`(class { ${rowsText} })`, ctx);
+    const ci = Object.create(CIc.prototype); ci._element = new FakeNode('div');
+    const ac = new AbortController(); ci._getWindowSignal = () => ac.signal;
+    const B = {};
+    ci._uploadLine({ one: 'A 10%' }, B); const atLine = asks;
+    ci._uploadEnd(B, null); const atEnd = asks;
+    ci._uploadLine({ one: 'C 5%' }, {}); const before = asks;
+    ac.abort();
+    return { atLine, atEnd, atClose: asks - before };
+  };
+  const NO_CLOSE = anchored(ROWS, "      if (sig) sig.addEventListener('abort', () => placeToastsSoon(), { once: true });\n", '', "the window's close not bound");
+  const a19 = askRun(ROWS), a19r = askRun(NO_CLOSE);
+  const USRC = src('src/lib/utils.js');
+  const lists19 = USRC.includes("export const chromeAvoidEls = () => document.querySelectorAll('.chat-input-area, .chat-attn-dock, .chat-upload-toast:not(.hidden), .window-controls,") && USRC.includes("document.querySelectorAll('.chat-input-area, .chat-attn-dock, .chat-upload-toast:not(.hidden)')");
+  ok(lists19 && a19.atLine >= 1 && a19.atEnd > a19.atLine && a19.atClose === 1 && a19r.atClose === 0,
+    `⑲ the line box is in both of the placement's lists (${lists19}); the placement asked again when a line stands (${a19.atLine}), when it goes (${a19.atEnd}), at the window's close (${a19.atClose}) — RED (the window's close not bound): ${a19r.atClose} asks at the close`);
 
   console.log('⑱ «couldn\'t be read» stays true (r8059 (A))');
   // a stand-in File: its bytes read (or not) as a browser's File does; a request that carries an unreadable file fails as a cut

@@ -709,7 +709,7 @@ const _toastYields = (t) => toastMayYield({ ...(t._toastKind || {}), action: !!(
  *  a needs card's box (its reply, kept while in use) — each press point, never the whole card (a tall card would leave no
  *  room); chromeAvoidRects takes the part of one its list's scrolled box shows, and SOFT.
  *  (The selector stays INSIDE its DOM query: test-oat-identity's census reads a `.window-` literal anywhere else as a path.) */
-export const chromeAvoidEls = () => document.querySelectorAll('.chat-input-area, .chat-attn-dock, .window-controls, .chat-permission-inline button, .cn-card.cn-open button, .cn-card textarea');
+export const chromeAvoidEls = () => document.querySelectorAll('.chat-input-area, .chat-attn-dock, .chat-upload-toast:not(.hidden), .window-controls, .chat-permission-inline button, .cn-card.cn-open button, .cn-card textarea');   // B-bf17 (主开发 r8078 / r8090): a chat upload's line box above its composer is the composer's too
 /** the viewport rects of the elements `els` that show on this desktop (a window on another one is visibility:hidden); `skip(el)` ⇒ not counted */
 export function avoidRects(els, skip = null) {
   const out = [];
@@ -865,7 +865,7 @@ function _openModalDialog() {
  *  r14: the phone's toasts stood over the strip's answers — the one avoid list's rule on this tier too), viewport px; null when none shows */
 function _composerTop() {
   let top = null;
-  for (const el of document.querySelectorAll('.chat-input-area, .chat-attn-dock')) {
+  for (const el of document.querySelectorAll('.chat-input-area, .chat-attn-dock, .chat-upload-toast:not(.hidden)')) {   // B-bf17 (r8078): an upload's line above the composer
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || r.bottom <= 0 || r.top >= window.innerHeight) continue;
     if (top === null || r.top < top) top = r.top;

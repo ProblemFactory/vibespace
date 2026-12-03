@@ -1,21 +1,11 @@
-import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
+import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, placeToastsSoon, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
 import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
-// 主开发 r8078 (A): NOTHING IS DRAWN OVER A SENTENCE A PERSON MUST READ — the app's toast stack (public/style.css #global-toasts, fixed at
-// the viewport's bottom) stands ABOVE every upload box that sits in the lower half of the screen (a phone: always), through ONE
-// variable on the page's root, --vs-toast-lift (the distance from the viewport's bottom to the highest such box's top); gone when
-// no box stands
-const LIFT_BOXES = new Set();
-function liftToasts() {
-  let lift = 0;
-  const vh = window.innerHeight;
-  for (const el of LIFT_BOXES) {
-    if (!el.isConnected || el.classList.contains('hidden')) { LIFT_BOXES.delete(el); continue; }
-    const r = el.getBoundingClientRect();
-    if (r.width && r.height && r.bottom > vh * 0.5) lift = Math.max(lift, Math.ceil(vh - r.top + 6));
-  }
-  if (lift) document.documentElement.style.setProperty('--vs-toast-lift', `${lift}px`); else document.documentElement.style.removeProperty('--vs-toast-lift');
-}
+// 主开发 r8078 (A) / r8090: NOTHING IS DRAWN OVER A SENTENCE A PERSON MUST READ. The app's toast stack already stands clear of a composer
+// by the tree's own placement (src/lib/utils.js: toastSpot on the phone tier, above the highest composer; toastDeskSpot on the
+// desktop, only where they meet); the upload's line box above the composer is named in both lists (chromeAvoidEls, _composerTop), and
+// the placement is asked again whenever this box's rows change, at its window's close and at this input's dispose — so the stack
+// moves only where the two would meet, comes back when the box is gone by any road, and follows a resize (the placement's own watch)
 const UPLOAD_ERROR_MS = 10000;   // B-bf17 (主开发 r8059 (B)): a failure's words in the chat line stand 10 s, or until a tap on them
 import { UI_ICONS, FILE_ICONS } from './icons.js';
 import { composerSendModes, slashCompletionList } from './agent-meta.js';
@@ -764,6 +754,9 @@ export class ChatInput {
       this._uploadToastEl = document.createElement('div');
       this._uploadToastEl.className = 'chat-upload-toast hidden';
       this._element.appendChild(this._uploadToastEl);
+      // r8090 (1): the toasts' place is asked again when this window closes (its own abort signal) — the box gone, the stack back
+      const sig = this._getWindowSignal ? this._getWindowSignal() : null;
+      if (sig) sig.addEventListener('abort', () => placeToastsSoon(), { once: true });
     }
     return this._uploadToastEl;
   }
@@ -785,8 +778,7 @@ export class ChatInput {
     el.classList.toggle('hidden', !rows.length);
     el.classList.toggle('chat-upload-progress', rows.some((r) => r.classList.contains('chat-upload-row-line')));
     el.classList.toggle('chat-upload-toast-error', rows.some((r) => r.classList.contains('chat-upload-row-error')));
-    if (rows.length) LIFT_BOXES.add(el); else LIFT_BOXES.delete(el);   // r8078 (A): the toasts stand above this box while it stands
-    liftToasts();
+    placeToastsSoon();   // r8078 (A): the toasts' place asked again — clear of this box while it stands, back when it goes
   }
 
   /** B-bf17: an upload's progress line in its own row — ONE line where the line's width holds it, else two (chat.css), never cut; above
@@ -1499,6 +1491,7 @@ export class ChatInput {
   }
 
   dispose() {
+    if (this._uploadToastEl) placeToastsSoon();   // B-bf17 (r8090 (1)): the toasts' place asked again — this input's box is going
     // AN UNSTASHED REWRITE MUST NOT DIE WITH THE VIEW. Ordinary typed text is
     // already in the store when a window closes (the 300ms autosave), but edit
     // mode deliberately keeps that autosave OFF (law ②) — so a view torn down
