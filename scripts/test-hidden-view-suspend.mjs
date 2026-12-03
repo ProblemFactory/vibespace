@@ -886,7 +886,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   if (!NCV) ok('⑦ STAGE B RED control (no wait): the copy could not be built — the control is not the control it says', false, noWaitErr);
   else { const NR = await restoreScene(NCV.prototype, { hiddenByChain: true }); ok(`⑦ STAGE B RED control (the form without the wait): the tab behind its front one asked before its hider stood (${NR.before} ask)`, NR.before === 1, JSON.stringify(NR)); }
   let RCV = null, redErr = null;
-  try { ({ ChatView: RCV } = await import(mutantCopies('stage-b-show', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '      if (this._historyNotShown) { this._askOwedAtShow = false; this._showHistoryNow(); }', '      if (false) { /* STAGE B RED: no ask at the show */ }', 'stage-b-no-show-ask'), 'stage-b-no-show-ask', { esm: true }))); } catch (e) { redErr = String(e && e.message || e); }
+  try { ({ ChatView: RCV } = await import(mutantCopies('stage-b-show', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    if (this._historyNotShown) { this._askOwedAtShow = false; this._showHistoryNow(); }', '    if (false) { /* STAGE B RED: no ask at the show */ }', 'stage-b-no-show-ask'), 'stage-b-no-show-ask', { esm: true }))); } catch (e) { redErr = String(e && e.message || e); }
   if (!RCV) ok('⑦ STAGE B RED control: the copy could not be built — the control is not the control it says', false, redErr);
   else { const R = await scene(RCV.prototype); ok(`⑦ STAGE B RED control (a copy whose un-hide does not ask): the view shown stays without its history (${R.shown.asks} asks)`, R.shown.asks === 0, JSON.stringify(R.shown)); }
   // r7927 (3): the RED of the line kept — the release's form (the asked view answered not_shown removed its line and stopped for good)
@@ -896,11 +896,11 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   else { const R = await scene(SCV.prototype); ok(`⑦ STAGE B RED control (the release's silent end): the asked window answered not_shown again loses its line and asks nothing more (removed ${R.again.removed}, re-ask ${JSON.stringify(R.again.reask)})`, R.again.removed === true && !(R.again.reask && R.again.reask.code === 'not_shown'), JSON.stringify(R.again)); }
   // r7927 (4): a window kept back «not shown» that is HIDDEN AGAIN asks the hub nothing that reads its transcript — the cheap ask's
   // timer, due while it is hidden, cancels and clears the asked mark (its show asks again). RED: a copy without that guard asks
-  const hiddenAsk = (proto) => {
+  const hiddenAsk = (proto, code = 'not_shown') => {
     const v = stageView(proto); let reqs = 0;
     v.ws = { request: () => { reqs++; return () => { }; } };
-    v._historyNotShown = true; v._historyShowAsked = true;
-    v._reask = { code: 'not_shown', tries: 0, due: Date.now() + 2000, owed: false, reloadAt: 0 };
+    v._historyNotShown = code === 'not_shown'; v._historyShowAsked = code === 'not_shown';
+    v._reask = { code, tries: 0, due: Date.now() + 2000, owed: false, reloadAt: 0 };
     v.setHidden('minimized', true);
     v._askHistory();
     clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null;
@@ -911,7 +911,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   let HCV = null, hidErr = null;
   try { ({ ChatView: HCV } = await import(mutantCopies('stage-b-hidden-ask', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (this._reask && this._reask.code && this._suspended) { this._historyShowAsked = false; this._askOwedAtShow = true; this._reaskEvent({ type: 'hidden' }); return; }", "    /* STAGE B RED: a hidden window's cheap ask */", 'stage-b-hidden-ask'), 'stage-b-hidden-ask'))); } catch (e) { hidErr = String(e && e.message || e); }
   if (!HCV) ok('⑦ STAGE B RED control (the hidden ask): the copy could not be built — the control is not the control it says', false, hidErr);
-  else { const R = hiddenAsk(HCV.prototype); ok(`⑦ STAGE B RED control (a copy without the guard): the hidden window's re-ask reads its transcript (${R.reqs} ask)`, R.reqs === 1, JSON.stringify(R)); }
+  else { const R = hiddenAsk(HCV.prototype, 'storage_unread'); ok(`⑦ STAGE B RED control (a copy without the guard — a storage cause: «not shown» alone is also held by the displayed road's own refusal while hidden): the hidden window's re-ask reads its transcript (${R.reqs} ask)`, R.reqs === 1, JSON.stringify(R)); }
   // r8028 (2), THE NEW M2: A WINDOW NOT ON SCREEN ASKS THE HUB NOTHING THAT READS A TRANSCRIPT, WHATEVER CAUSE STANDS. A displayed window's
   // load failed with a STORAGE cause (its re-ask armed, its line «trying again at …»); the person hid it; its re-ask came due THREE times
   // on a clock the leg holds (the leg fires the due itself, the window's own timer cleared): no ask reaches the hub while hidden; its

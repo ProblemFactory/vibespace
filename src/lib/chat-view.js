@@ -3261,13 +3261,7 @@ class ChatView {
       this._tickCollab(); // the ages went stale while hidden — repaint on the first frame back
       this._scheduleAxSync('resume'); // the band is re-derived once the geometry is real again (a suspended view skips the pass)
       this._askOwedChips(); // B-360d: the chip reads owed while it was hidden are asked now, one per name
-      if (this._historyNotShown) { this._askOwedAtShow = false; this._showHistoryNow(); }   // STAGE B: its one ask
-      else if (this._askOwedAtShow) {   // r8028 (2): a re-ask the window ended while hidden (any cause): its show asks ONCE, AT ONCE, its line true
-        this._askOwedAtShow = false;
-        const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
-        if (inner) inner.textContent = t('Loading its saved history…');
-        this._askHistory();
-      }
+      this._showAsks();   // STAGE B: its one ask (r8028: any cause owed)
       // The settle carries the re-tail timer's slack (see reTail below): the
       // scroll handler must not be free to decide in the gap BETWEEN the
       // window expiring and the re-tail running.
@@ -3981,6 +3975,19 @@ class ChatView {
     const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
     if (inner) inner.textContent = words; else this._historyNotLoadedEl = this._renderers.appendSystem(words);
     this._reattach();
+  }
+  /** STAGE B — THE SHOW's ASKS: a window kept back «not shown» asks its one shown attach; one whose re-ask a hidden stop ended (any other
+   *  cause, kept — r8044) asks ONCE, AT ONCE (r8028 (2)) */
+  _showAsks() {
+    if (this._historyNotShown) { this._askOwedAtShow = false; this._showHistoryNow(); }
+    else if (this._askOwedAtShow) this._askOwedNow();
+  }
+  /** r8028 (2): a re-ask the window ended while hidden (any cause, the cause KEPT — r8044): its show asks ONCE, AT ONCE, its line true */
+  _askOwedNow() {
+    this._askOwedAtShow = false;
+    const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
+    if (inner) inner.textContent = t('Loading its saved history…');
+    this._askHistory();
   }
   /** the history loaded (an answer carried it): no more asks, the line gone */
   _historyLoadedNow(msg = null) {

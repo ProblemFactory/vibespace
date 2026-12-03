@@ -1130,8 +1130,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const g1 = await m1(WSH, 'm1'), r1 = await m1(a3f, 'm1-a3f');
       ok(g1.cOk && g1.formed && g1.joins >= 1 && !g1.bDuring && g1.done && g1.first.cause === null && g1.first.n === g1.whole && g1.ready && g1.shown && g1.second.held && g1.page.cause === null && g1.same && g1.page.twice === 0 && g1.whole > 10,
         `STAGE B M1 (two pages, a full rebuild HELD in the chain): the hidden attach of page B JOINED it (${g1.joins} join) and was answered from the settled history (${g1.first.n} of ${g1.whole} messages, no cause); B's later show (its ask, then its re-attach by seq) holds the whole history, once, in order`, JSON.stringify(g1));
-      ok(r1.formed && r1.bDuring && r1.first.cause === 'not_shown' && r1.first.n < r1.whole && r1.first.epoch === r1.epoch && r1.second.held && r1.page.cause === null && r1.page.n < r1.whole
-
+      ok(r1.formed && r1.bDuring && r1.first.cause === 'not_shown' && r1.first.n < r1.whole && r1.first.epoch === r1.epoch && r1.second.held && r1.page.cause === null && r1.page.n < r1.whole,
         `RED (the attach as a3f787d25 had it): page B was answered DURING the hold from the half-built history under the NEW epoch (${r1.first.n} messages, not_shown); its later show resumed by seq («held», no slab) — ${r1.page.n} of ${r1.whole} messages, the line gone: short and unmarked`, JSON.stringify({ r1 }));
       const g2 = await m2(WSH, 'm2-top', 'top'), r2 = await m2(a3f, 'm2-top-a3f', 'top');
       ok(g2.formed && g2.joins >= 1 && g2.fullIn && g2.answered && g2.cause === null && g2.loaded && g2.same && g2.whole > g2.ring && g2.seam,
