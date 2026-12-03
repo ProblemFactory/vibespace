@@ -46,6 +46,8 @@ const TREE = (() => {
     fleetKey: (/\{ key: ([A-Za-z0-9._-]+), path: fleet\.json \}/.exec(src) || [])[1],
     service: svc.metadata.name, serviceContainer: svc.spec.template.spec.containers[0].name,
     policy: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').metadata.name, policyBinding: adm.find((x) => x.kind === 'ValidatingAdmissionPolicyBinding').metadata.name,
+    // 主开发 r8664: the people's binding's own namespace (its selector's name label): the stand-in's fence answers there, and in a namespace another binding selects
+    peopleNs: adm.find((x) => x.kind === 'ValidatingAdmissionPolicyBinding').spec.matchResources.namespaceSelector.matchLabels['kubernetes.io/metadata.name'],
     // K7: the presets' mount in the pod (the chart's default) and the fence's own messages (admission.yaml's validations)
     presetsMount: (/mountPath: \{\{ \$presets\.mountPath \| default "([^"]+)" \}\}/.exec(chart) || [])[1],
     policyMessages: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').spec.validations.map((v) => v.message),
@@ -541,13 +543,17 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   // patch as a write by `writes`, which knows no dry run)
   const realWrites = (as) => [...kubeWrites(as), ...writes(as)].filter((a) => !a.argv.includes('--dry-run=server'));
   const rdActs = acts(KW).slice(b0), rdDry = rdActs.filter((a) => a.prog === 'kubectl' && a.argv.includes('--dry-run=server')).map((a) => a.argv[0]);
-  ok(rd.code === 0 && rr.length === 10 && rr.every((r) => [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && realWrites(rdActs).length === 0 && rdDry.includes('patch') && rdDry.includes('replace'), `read: every row of the read-first list is read and judged «as the tree says» (the fence's own refusal waits for the open's proofs) — and nothing is written (its two probes are server dry runs: ${rdDry.join(', ')})`, { rows: rr.map((r) => `${r[0]}: ${r[1]}`), writes: realWrites(rdActs).map((a) => a.argv.slice(0, 3).join(' ')) });
+  ok(rd.code === 0 && rr.length === 11 && verdictOf(rr, 'the fence\'s binding in the test namespace') === A_.AS_EXPECTED && rr.every((r) => [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && realWrites(rdActs).length === 0 && rdDry.includes('patch') && rdDry.includes('replace'), `read: every row of the read-first list is read and judged «as the tree says» (the fence's own refusal waits for the open's proofs) — and nothing is written (its two probes are server dry runs: ${rdDry.join(', ')})`, { rows: rr.map((r) => `${r[0]}: ${r[1]}`), writes: realWrites(rdActs).map((a) => a.argv.slice(0, 3).join(' ')) });
   ok(/^\| the access rule's refusal \| as the tree says \| .*User "system:serviceaccount:rollout-system:releaser" cannot patch resource "deployments"/m.test(reportOf(KW)) && /^\| the can-i table \| as the tree says \| the platform's default rows only \|$/m.test(reportOf(KW)) && /Conflict/.test(verdictOf(rr, 'a changed object') === A_.AS_TREE ? reportOf(KW) : ''), 'the server\'s own WORDS are kept, word for word (the access rule\'s refusal naming the service; a changed object\'s conflict)');
   // stage — the plan whole, the typed second word, the writes on exactly that plan
   const st = kit(KW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
   scene('the kit\'s «stage»: the plan, the second word, the writes', st);
   const sr = section(KW, 'stage');
   ok(st.code === 0 && /the plan's digest: [0-9a-f]{16} /.test(st.out) && /type yes to run exactly these writes/.test(st.out) && verdictOf(sr, 'the stage.mjs writes') === A_.AS_EXPECTED && verdictOf(sr, 'the prover u-ada') === A_.AS_EXPECTED && verdictOf(sr, 'the held u-bo') === A_.AS_EXPECTED && acts(KW).some((a) => a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server') && a.argv.includes('--plan-sha') === false), 'stage: the plan printed whole with its digest, «yes» typed, the writes run; the prover released and back, the other HELD — judged from the live objects', sr);
+  // 主开发 r8664 (1)(2): the kit's stage binds the fence to the TEST namespace — in its printed plan, behind the same second word, before
+  // the stage's writes: a second binding of the same policy, named from the namespace, selected by the namespace's OWN name label
+  const TB = (stateOf(KW).standing.vapBindings || {})[A_.testBindingName(KNS)], tbSel = TB && TB.spec && TB.spec.matchResources && TB.spec.matchResources.namespaceSelector;
+  ok(verdictOf(sr, 'the fence bound to the test namespace') === A_.AS_EXPECTED && /WRITE bind the fence to the test namespace: ValidatingAdmissionPolicyBinding fleet-release-only-fleet-test/.test(st.out) && st.out.indexOf('WRITE bind the fence') < st.out.indexOf('type yes to run exactly these writes') && !!TB && TB.spec.policyName === TREE.policy && JSON.stringify(tbSel) === JSON.stringify({ matchLabels: { 'kubernetes.io/metadata.name': KNS } }) && stateOf(KW).standing.policyBinding === true, 'r8664: the stage binds the fence to the test namespace — the line in its plan before the second word, a binding of the tree\'s policy named from the namespace and selected by its OWN name label; the people\'s binding untouched', { tb: TB && TB.metadata, sel: tbSel });
   // open — and MEASURE (a): the target reaching the pod, read where the pod reads it
   const op = kit(KW, 'open', { input: 'yes\n' });
   scene('the kit\'s «open» and the measure (a)', op);
@@ -589,7 +595,7 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const cl = kit(KW, 'close', { input: 'yes\n' });
   scene('the kit\'s «close»', cl);
   const cr = section(KW, 'close');
-  ok(cl.code === 0 && ['the close.mjs writes', 'the service at zero', 'the access rule and its binding gone', 'the target gone, as the pods read it'].every((n) => verdictOf(cr, n) === A_.AS_EXPECTED), 'close: the writes on the plan read; the service at 0, the rule gone, the target gone as the pods read it', cr);
+  ok(cl.code === 0 && ['the close.mjs writes', 'the service at zero', 'the access rule and its binding gone', 'the target gone, as the pods read it', 'the fence\'s binding in the test namespace removed'].every((n) => verdictOf(cr, n) === A_.AS_EXPECTED) && !(stateOf(KW).standing.vapBindings || {})[A_.testBindingName(KNS)] && stateOf(KW).standing.policyBinding === true && /WRITE remove the fence's binding in the test namespace: ValidatingAdmissionPolicyBinding fleet-release-only-fleet-test/.test(cl.out), 'close: the writes on the plan read; the service at 0, the rule gone, the target gone as the pods read it; the test binding REMOVED by its exact name (in its plan), the people\'s binding untouched (r8664)', cr);
   // report — the summary and THE ATTENTION, counted on this run
   const rp = kit(KW, 'report');
   scene('the kit\'s «report»: the summary the owner hands back', rp);
@@ -600,7 +606,7 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const NW = kitWorld(); kit(NW, 'read');
   const nb = acts(NW).length, no = kit(NW, 'stage', { input: 'no\n', args: ['--chart', './made-up-chart.tgz'] });
   const nwr = kit(NW, 'report');
-  ok(no.code === 3 && realWrites(acts(NW).slice(nb)).length === 0 && verdictOf(section(NW, 'stage'), 'the second word') === 'not given' && /^INCOMPLETE — 5 step\(s\) with no section \(open, proofs, token-proofs, watch, close\)/m.test(nwr.out) && /^  NOT GIVEN · the second word: nothing written$/m.test(nwr.out) && /^  NO SECTION · open: never run/m.test(nwr.out), 'a second word that is not «yes» writes NOTHING and ends NON-ZERO (主开发 r8642 (1)); the report says INCOMPLETE and names the word not given and every step with no section', { code: no.code, summary: nwr.out.split('\n').slice(0, 8) });
+  ok(no.code === 3 && nwr.code === 1 && realWrites(acts(NW).slice(nb)).length === 0 && verdictOf(section(NW, 'stage'), 'the second word') === 'not given' && /^INCOMPLETE — 5 step\(s\) with no section \(open, proofs, token-proofs, watch, close\)/m.test(nwr.out) && /^  NOT GIVEN · the second word: nothing written$/m.test(nwr.out) && /^  NO SECTION · open: never run/m.test(nwr.out), 'a second word that is not «yes» writes NOTHING and ends NON-ZERO (主开发 r8642 (1)); the report says INCOMPLETE and names the word not given and every step with no section', { code: no.code, summary: nwr.out.split('\n').slice(0, 8) });
   // a step before «read», a report that stands
   const NR = kitWorld(), pre = kit(NR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }), twice = kit(KW, 'read');
   ok(pre.code === 2 && /was not begun by the «read» step/.test(pre.out) && acts(NR).length === 0 && twice.code === 2 && /stands: name a new file/.test(twice.out), 'a step before «read» runs nothing; a report is never overwritten');
@@ -615,6 +621,34 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const PR = kitWorld({ podReadRefused: true }); kit(PR, 'read'); kit(PR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
   const pro = kit(PR, 'open', { input: 'yes\n' }), prr = section(PR, 'open'), prt = reportOf(PR);
   ok(pro.code === 1 && verdictOf(prr, 'the open.mjs writes') === A_.AS_EXPECTED && verdictOf(prr, '(a) a changed target reaching the pod') === A_.NOT_READ && /\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — Error from server \(Forbidden\)/.test(prt) && prt.indexOf('| the open.mjs writes |') < prt.indexOf('| (a) a changed target reaching the pod |') && (prt.match(/^## open — /gm) || []).length === 2, 'r8642 (3): a pod read REFUSED is «not read» with its own words, never «the pod never showed the id» — the open ends non-zero; its writes were written into the report before the wait', { code: pro.code, rows: prr.map((r) => `${r[0]}: ${r[1]}`) });
+  // 主开发 r8664 (4), THE SELECTOR MODELLED: in the world the open left (the test binding stands), the fence's proof P2 asked straight
+  // of the stand-in meets the fence; with the test binding removed, the same proof does not — the fence answers only where a binding
+  // selects the namespace
+  const fk = (W2, argv) => spawnSync(path.join(W2.fake, 'bin', 'kubectl'), argv, { env: envOf(W2), encoding: 'utf8' });
+  const P2 = OP.proofsOf({ id: K_ID, ns: KNS, serviceNs: 'rollout-system', held: `${TREE.prefix}bo` }).find((p) => p.name === 'P2');
+  const withB = fk(PR, P2.argv), unbind = fk(PR, A_.testBindingArgv(KNS).del), withoutB = fk(PR, P2.argv);
+  ok(new RegExp(`ValidatingAdmissionPolicy '${TREE.policy}' with binding '${A_.testBindingName(KNS)}' denied`).test(String(withB.stderr)) && unbind.status === 0 && !/ValidatingAdmissionPolicy/.test(String(withoutB.stderr) + String(withoutB.stdout)), 'r8664 (4): the stand-in models the selector — the fence answers P2 in the test namespace while its binding stands, and not once it is removed', { with: String(withB.stderr).slice(0, 160), without: (String(withoutB.stderr) + String(withoutB.stdout)).slice(0, 160) });
+  // 主开发 r8664 (3), THE READ's ROW: present and equal to what the tree renders — as the tree says; present with other content — a STOP
+  const ADM = JSON.parse(fs.readFileSync(path.join(ROOT, 'deploy/fleet-release/admission.yaml'), 'utf8')), RB = A_.testBindingOf(ADM, KNS);
+  const BE = kitWorld({ standing: { ...kitStanding().standing, vapBindings: { [RB.metadata.name]: RB } } }), be = kit(BE, 'read');
+  const BO = kitWorld({ standing: { ...kitStanding().standing, vapBindings: { [RB.metadata.name]: { ...RB, spec: { ...RB.spec, validationActions: ['Warn'] } } } } }), bo = kit(BO, 'read');
+  ok(be.code === 0 && verdictOf(section(BE, 'read'), 'the fence\'s binding in the test namespace') === A_.AS_TREE && bo.code === 1 && verdictOf(section(BO, 'read'), 'the fence\'s binding in the test namespace') === A_.DIFFERS && /^STOP: the test namespace's fence binding stands with other content/m.test(bo.out), 'r8664 (3): the read says the test binding\'s state — standing as the tree renders it is «as the tree says»; standing with other content is a STOP (absent, «not bound yet», is the full run\'s)', { be: be.code, bo: bo.out.split('\n').filter((l) => /STOP/.test(l)) });
+  // 主开发 r8664 (2): a close after a half-done run (staged, never opened) still removes the test binding; and after a read's STOP the
+  // close is never refused — a cleanup always has a road
+  const HD = kitWorld(); kit(HD, 'read'); kit(HD, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
+  const hdBound = !!(stateOf(HD).standing.vapBindings || {})[A_.testBindingName(KNS)], hdc = kit(HD, 'close', { input: 'yes\n' }), hdGone = !(stateOf(HD).standing.vapBindings || {})[A_.testBindingName(KNS)];
+  const spc = kit(SP, 'close', { input: 'yes\n' });
+  ok(hdBound && hdGone && verdictOf(section(HD, 'close'), 'the fence\'s binding in the test namespace removed') === A_.AS_EXPECTED && !/^REFUSED/m.test(spc.out) && verdictOf(section(SP, 'close'), 'the fence\'s binding in the test namespace removed') === A_.AS_EXPECTED, 'r8664 (2): a close after a run staged and never opened removes the test binding by its name; after a read\'s STOP the close still runs', { hd: hdc.code, sp: spc.code });
+  // 主开发 r8670 (shoulds): a write step on a report begun for ANOTHER namespace is refused; the close never runs in the people's own
+  const onb = acts(NW).length, other = kit(NW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'], ns: 'fleet-other' });
+  const UC = kitWorld({ usersNs: 'fleet-users' }); kit(UC, 'read', { ns: 'fleet-users' }); const ucb = acts(UC).length, ucc = kit(UC, 'close', { input: 'yes\n', ns: 'fleet-users' });
+  ok(other.code === 2 && /^REFUSED: the report was begun for the test namespace fleet-test, not fleet-other/m.test(other.out) && acts(NW).slice(onb).length === 0 && ucc.code === 2 && /^REFUSED: fleet-users: the chart's own namespace for people's workspaces/m.test(ucc.out) && acts(UC).slice(ucb).length === 0, 'r8670: a write step on a report of another namespace, and a close in the people\'s own namespace, are refused by name and run nothing', { other: other.out.split('\n').slice(-2), close: ucc.out.split('\n').slice(-2) });
+  // RED (r8664 (4)): a render selected by a label PUT ON the namespace (removable, and the fence with it): the stage binds it, nothing
+  // selects the test namespace — the fence's proofs DIFFER
+  const PL = kitWorld({}, ['src/fleet-accept-plan.js', 'matchLabels: { [NAME_LABEL]: ns }', "matchLabels: { 'fleet.example/test-fence': 'on' }"]);
+  kit(PL, 'read'); kit(PL, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); kit(PL, 'open', { input: 'yes\n' });
+  const plp = kit(PL, 'proofs'), plr = section(PL, 'proofs');
+  ok(plp.code === 1 && ['P2', 'P3', 'P4'].some((n) => verdictOf(plr, n) === A_.DIFFERS), 'RED: a binding selected by a put-on label selects nothing the test namespace carries — the fence\'s proofs DIFFER (the law above bites)', plr.map((r) => `${r[0]}: ${r[1]}`));
   // 主开发 r8642 (4): a namespace of THREE workspaces, or the chart's own for people's: the read STOPS by name, and the stage after it refuses
   const TH = kitWorld({}, null, { 'u-ada': REL('ada'), 'u-bo': REL('bo'), 'u-cy': REL('cy') }), th = kit(TH, 'read'), thb = acts(TH).length, ths = kit(TH, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
   const UN = kitWorld({ usersNs: 'fleet-users' }), un = kit(UN, 'read', { ns: 'fleet-users' }), unb = acts(UN).length, uns = kit(UN, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'], ns: 'fleet-users' });

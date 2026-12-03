@@ -116,10 +116,17 @@ module.exports = function fake(prog, argv) {
       for (const it of list.items || [list]) {
         if (state.failApply === it.kind) fail(`Error from server (Forbidden): ${it.kind} could not be applied`);
         const k = `${it.metadata.namespace}/${it.metadata.name}`;
-        if (it.kind === 'ConfigMap') { sd.configmaps[k] = it.data; sd.cmrv = sd.cmrv || {}; sd.cmrv[k] = (sd.cmrv[k] || 0) + 1; } else if (it.kind === 'Role') sd.roles[k] = it; else if (it.kind === 'RoleBinding') sd.bindings[k] = it; else fail('the fake applies no ' + it.kind);
+        if (it.kind === 'ConfigMap') { sd.configmaps[k] = it.data; sd.cmrv = sd.cmrv || {}; sd.cmrv[k] = (sd.cmrv[k] || 0) + 1; } else if (it.kind === 'Role') sd.roles[k] = it; else if (it.kind === 'RoleBinding') sd.bindings[k] = it;
+        else if (it.kind === 'ValidatingAdmissionPolicyBinding') (sd.vapBindings = sd.vapBindings || {})[it.metadata.name] = it;   // 主开发 r8664: a binding of the policy (cluster-wide, by its name)
+        else fail('the fake applies no ' + it.kind);
         names.push(`${it.kind.toLowerCase()}/${it.metadata.name}`);
       }
       save(); return say(names.join('\n') + '\n');
+    }
+    if (argv[0] === 'delete' && argv[1] === 'validatingadmissionpolicybinding') {   // 主开发 r8664: a binding removed by its exact name
+      const m = sd.vapBindings || {};
+      if (!m[argv[2]]) { if (argv.includes('--ignore-not-found')) return say(''); fail(`Error from server (NotFound): validatingadmissionpolicybindings.admissionregistration.k8s.io "${argv[2]}" not found`); }
+      delete m[argv[2]]; save(); return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io "${argv[2]}" deleted\n`);
     }
     if (argv[0] === 'delete' && (argv[1] === 'role' || argv[1] === 'rolebinding')) {
       if (state.failDelete === argv[1]) fail(`Error from server (Forbidden): ${argv[1]}s.rbac.authorization.k8s.io "${argv[2]}" is forbidden: the delete was refused`);   // a take-back that FAILS (r7627 (7))
@@ -145,6 +152,11 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'get' && argv[1] === 'configmap' && sd.configmaps[key(argv[2])]) return say(flag('-o') === 'name' ? `configmap/${argv[2]}\n` : JSON.stringify({ kind: 'ConfigMap', metadata: { name: argv[2], namespace: ns, resourceVersion: String((sd.cmrv || {})[key(argv[2])] || 1) }, data: sd.configmaps[key(argv[2])] }));
     if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(`${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy && argv[2] === N.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && argv[2] !== N.policyBinding) {   // 主开发 r8664: another binding of the policy, by its name
+      const b = (sd.vapBindings || {})[argv[2]];
+      if (!b) fail(`Error from server (NotFound): validatingadmissionpolicybindings.admissionregistration.k8s.io "${argv[2]}" not found`);
+      return say(argv.includes('json') ? JSON.stringify(b) + '\n' : `validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
+    }
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding && argv[2] === N.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])] && flag('-o') === 'name') return say(`secret/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
@@ -193,7 +205,13 @@ module.exports = function fake(prog, argv) {
       const allowed = Object.entries(sd.bindings).some(([k, b]) => k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as) && ((sd.roles[`${ns}/${b.roleRef.name}`] || {}).rules || []).some((rule) => rule.resourceNames.includes(dep) && rule.verbs.includes('patch')));
       if (!allowed) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: User "${as}" cannot patch resource "deployments" in API group "apps" in the namespace "${ns}"`);
       const flip = ops.length === 3 && ops[0].op === 'test' && ops[0].path === '/spec/paused' && ops[1].op === 'test' && /annotations/.test(ops[1].path) && ops[2].op === 'replace' && ops[2].path === '/spec/paused' && ops[2].value === false;
-      if (sd.policy && sd.policyBinding && !state.policyOff && !flip) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: ValidatingAdmissionPolicy '${N.policy}' with binding '${N.policyBinding}' denied request: ${(N.policyMessages || []).find((m) => (ops.length === 0 ? /un-pauses/ : ops.some((op) => /^\/metadata\/annotations/.test(op.path)) ? /annotations/ : /spec/).test(m)) || 'made-up'}`);   // K7: the tree's own message of the validation that fails
+      // 主开发 r8664: THE SELECTOR MODELLED — the fence answers only in a namespace a binding of the policy selects: the people's binding its
+      // own namespace (the tree's selector), another binding by its namespaceSelector over the namespace's labels (its OWN name label, set by
+      // the cluster, and any label a leg put on it)
+      const labels = { 'kubernetes.io/metadata.name': ns, ...((state.nsLabels || {})[ns] || {}) };
+      const selects = (b) => { const ml = (((b.spec || {}).matchResources || {}).namespaceSelector || {}).matchLabels || {}; return (b.spec || {}).policyName === N.policy && Object.keys(ml).length > 0 && Object.entries(ml).every(([k, v]) => labels[k] === v); };
+      const by = sd.policyBinding && ns === (N.peopleNs || 'fleet-users') ? N.policyBinding : (Object.values(sd.vapBindings || {}).find(selects) || { metadata: {} }).metadata.name;
+      if (sd.policy && by && !state.policyOff && !flip) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: ValidatingAdmissionPolicy '${N.policy}' with binding '${by}' denied request: ${(N.policyMessages || []).find((m) => (ops.length === 0 ? /un-pauses/ : ops.some((op) => /^\/metadata\/annotations/.test(op.path)) ? /annotations/ : /spec/).test(m)) || 'made-up'}`);   // K7: the tree's own message of the validation that fails
       if (!r || r.deployment.spec.paused !== true) fail('The request is invalid: the test of /spec/paused failed');
       return say(`deployment.apps/${dep} patched (server dry run)\n`);
     }

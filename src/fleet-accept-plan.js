@@ -115,6 +115,36 @@ function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
   return out;
 }
 
+// ── 主开发 r8664: THE FENCE IN THE TEST NAMESPACE — a SECOND binding of the same policy, the test namespace's alone ─────────────────
+/** the label the cluster sets on every namespace itself, its own name — nobody can take it off (a label somebody PUTS ON a namespace
+ *  can be removed, and the fence with it) */
+const NAME_LABEL = 'kubernetes.io/metadata.name';
+/** the test binding's object name, derived from the test namespace's name (the people's binding is never touched) */
+const testBindingName = (ns) => `${O.POLICY}-${ns}`;
+/** the people's binding of the tree's admission.yaml (its JSON form), rendered for the test namespace: the same policy and actions,
+ *  selected by the namespace's OWN NAME label → object | null (no binding of the policy in the tree) */
+function testBindingOf(admission, ns) {
+  const items = admission && (Array.isArray(admission.items) ? admission.items : [admission]);
+  const b = (items || []).find((x) => x && x.kind === 'ValidatingAdmissionPolicyBinding' && x.spec && x.spec.policyName === O.POLICY);
+  if (!b) return null;
+  return { apiVersion: b.apiVersion, kind: b.kind, metadata: { name: testBindingName(ns) }, spec: { ...b.spec, matchResources: { namespaceSelector: { matchLabels: { [NAME_LABEL]: ns } } } } };
+}
+/** what a binding DOES: its policy, its actions, its selector — two bindings that do the same are equal, whatever else they carry */
+const bindingSpecOf = (b) => { const sp = (b && b.spec) || {}; return JSON.stringify({ policyName: sp.policyName, actions: [...(sp.validationActions || [])].sort(), selector: ((sp.matchResources || {}).namespaceSelector) || null }); };
+/** THE READ's row for the test binding (a get -o json answer): absent — not bound yet, the stage binds it (expected, no STOP); present and
+ *  equal to what the tree renders — as the tree says; present with other content — a STOP */
+function testBindingRow(answer, rendered, ns) {
+  const name = 'the fence\'s binding in the test namespace', err = answer ? answer.stderr || answer.stdout || '' : 'not read';
+  if (!rendered) return row(name, DIFFERS, 'the tree\'s admission.yaml holds no binding of the policy: nothing to render');
+  if (!answer || !answer.ok) return /not ?found/i.test(err) ? row(name, AS_EXPECTED, `not bound yet: the stage binds it (${testBindingName(ns)}, selected by the namespace's own name label)`) : row(name, DIFFERS, err);
+  let live = null; try { live = JSON.parse(answer.stdout); } catch { live = null; }
+  return live && bindingSpecOf(live) === bindingSpecOf(rendered) ? row(name, AS_TREE, `${testBindingName(ns)} stands as the tree renders it`) : { ...row(name, DIFFERS, `${testBindingName(ns)} stands with other content: ${bindingSpecOf(live)}`), stop: 'the test namespace\'s fence binding stands with other content' };
+}
+const testBindingArgv = (ns) => ({ get: ['get', 'validatingadmissionpolicybinding', testBindingName(ns), '-o', 'json'], apply: ['apply', '-f', '-', '-o', 'name'], del: ['delete', 'validatingadmissionpolicybinding', testBindingName(ns), '--ignore-not-found'] });
+/** a fence proof asked before the test binding stands is «not yet», never «differs» (the refusal proofs run AFTER the stage) */
+const NOT_YET = 'not yet', FENCE_PROOFS = Object.freeze(['P2', 'P3', 'P4']);
+const notYetRows = (rows, bound, ns) => (bound ? rows : rows.map((r) => (FENCE_PROOFS.includes(r.name) ? { ...r, verdict: NOT_YET, words: `the fence is not bound to ${ns} yet: the stage binds it — ${r.words}` } : r)));
+
 // ── STEP proofs (and token-proofs): the proofs P1–P7 with their WORDS ────────────────────────────────────────────────────────────────
 /** each proof's expected kind beside the kind and the WORDS that came (the fence's refusal must name the policy AND carry one of its
  *  own messages, read from admission.yaml by the runner); P6's table shape judged (its header, exactly one rule) → rows */
@@ -237,26 +267,33 @@ function countsIn(text) {
 /** 主开发 r8642 (2), A STOP FROM THE READ STOPS WHAT FOLLOWS: a write step goes only when the report holds the read's section and that
  *  read named no STOP → { ok } | { ok: false, why } */
 const STOPS_RE = /^<!-- stops (\{[^\n]{2,2000}\}) -->$/gm;
-function readGateOf(text) {
+const HEAD_NS_RE = /^Kit \S+ · the test namespace (\S+) · /m;
+function readGateOf(text, ns = null) {
+  const m = HEAD_NS_RE.exec(String(text || ''));   // r8670 (a should): a write step never runs on a report begun for another namespace
+  if (ns !== null && (!m || m[1] !== S.shown(ns))) return { ok: false, why: `the report was begun for the test namespace ${m ? m[1] : '(none named)'}, not ${S.shown(ns)} — begin a new report for this one` };
   if (!countsIn(text).some((c) => c.step === 'read')) return { ok: false, why: 'the report holds no «read» section (the read was interrupted, or never judged) — begin a new report with «read»' };
   const stops = [];
   for (const m of String(text || '').matchAll(STOPS_RE)) { try { const x = JSON.parse(m[1]); if (x.step === 'read' && Array.isArray(x.stops)) stops.push(...x.stops); } catch { /* not the kit's */ } }
-  return stops.length ? { ok: false, why: `the read named STOP: ${stops.join('; ')} — settle it and begin a new report` } : { ok: true };
+  return stops.length ? { ok: false, why: `the read named STOP: ${stops.join('; ')} — settle it and begin a new report (what a half-done run left, «close» removes: it always runs)` } : { ok: true };
 }
 /** the summary the «report» step prints and appends: FIRST whether the run is complete (r8642 (1): every step with no section and every
  *  row that did not pass, by name), then every row's verdict counted, the measures, the attention */
+/** the rows a step's section must hold (主开发 r8670): each measure and the page's ask — an interrupted step that wrote its section but
+ *  not these is named, never read as passed */
+const EXPECTED_ROWS = Object.freeze([['open', '(a) a changed target reaching the pod'], ['watch', '(b) a press to the stop'], ['watch', '(c) a rebuild'], ['watch', 'the page said it was restarting BEFORE it stopped (a person\'s eyes)']]);
+const ALL_PASSED = 'every step has its section and every row passed';
 function summaryLines(text, own = null) {
   const rows = String(text || '').split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, '')));
   const by = (v) => rows.filter((r) => r[1] === v).length, att = attentionOf([...countsIn(text), ...(own ? [{ commands: 1 }] : [])]);   // the «report» command itself
   const present = new Set(countsIn(text).map((c) => c.step)), missing = STEPS.filter((st) => st !== 'report' && !present.has(st));
-  const notPassed = rows.filter((r) => !passed(r[1]));
-  const head = missing.length || notPassed.some((r) => r[1] !== DIFFERS) ? `INCOMPLETE — ${missing.length} step(s) with no section${missing.length ? ` (${missing.join(', ')})` : ''} · ${notPassed.length} row(s) that did not pass` : notPassed.length ? `NOT ACCEPTED — ${notPassed.length} row(s) differ` : 'every step has its section and every row passed';
-  const named = [...missing.map((st) => `  NO SECTION · ${st}: never run, or interrupted before its section`), ...notPassed.map((r) => `  ${String(r[1]).toUpperCase()} · ${r[0]}: ${r[2]}`)];
+  const notPassed = rows.filter((r) => !passed(r[1])), absent = EXPECTED_ROWS.filter(([st, name]) => present.has(st) && !rows.some((r) => r[0] === name));
+  const head = missing.length || absent.length || notPassed.some((r) => r[1] !== DIFFERS) ? `INCOMPLETE — ${missing.length} step(s) with no section${missing.length ? ` (${missing.join(', ')})` : ''} · ${absent.length} row(s) never written · ${notPassed.length} row(s) that did not pass` : notPassed.length ? `NOT ACCEPTED — ${notPassed.length} row(s) differ` : ALL_PASSED;
+  const named = [...missing.map((st) => `  NO SECTION · ${st}: never run, or interrupted before its section`), ...absent.map(([st, name]) => `  NO ROW · ${name}: its «${st}» section holds none (interrupted before it was written)`), ...notPassed.map((r) => `  ${String(r[1]).toUpperCase()} · ${r[0]}: ${r[2]}`)];
   return [head, ...named, `rows: ${rows.length} — ${by(AS_EXPECTED) + by(AS_TREE) + by('equal')} as expected or as the tree says · ${by(DIFFERS)} differ · ${by('measured')} measured`,
     `the owner's ATTENTION: ${att.commands} command(s), ${att.secondWords} second word(s), ${att.lines} line(s) to read, ${att.questions} question(s), ${att.presses} press(es) — ${att.minutes} min at the stated rates (a command ${RATES.commandMin} min, ${RATES.linesPerMin} lines a minute, a second word ${RATES.secondWordMin} min, a question ${RATES.questionMin} min, the press and the page ${RATES.pressMin} min)`,
     `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
-module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

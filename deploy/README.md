@@ -660,10 +660,18 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   - Every write step shows its plan and waits for you to type `yes`; it then runs exactly that plan.
   - The namespace must be a TEST one: exactly its two test workspaces, and never the chart's own namespace for people's
     workspaces (`fleet-users`). Anything else is a STOP at `read`.
-  - A write step goes only after a `read` that was judged and named no STOP. After a STOP, settle it and begin a new report.
+  - A write step goes only after a `read` that was judged and named no STOP, on a report begun for the same namespace. After a
+    STOP, settle it and begin a new report. `close` always runs (a cleanup always has a road), but never in `fleet-users`.
+  - THE FENCE IN THE TEST NAMESPACE: the fence's binding in `admission.yaml` selects `fleet-users` only. So the kit's `stage`
+    writes a SECOND binding of the same policy for the test namespace, `fleet-release-only-<namespace>`, selected by the
+    namespace's own name label (`kubernetes.io/metadata.name`), which the cluster sets and nobody can take off. It is a line in
+    the stage's printed plan, behind the same `yes`. `close` removes it by that exact name, even after a half-done run. The
+    people's binding is never touched. `read` says its state: absent (the stage binds it), as the tree renders it, or a STOP when
+    it stands with other content. A refusal proof asked before the stage is «not yet».
   - A skip is not a pass. A `yes` not typed, a measure not seen, a pod file never read and a question not answered each end their
-    step with a non-zero code. The `report` names each of them and every step with no section, and its first line then says
-    INCOMPLETE.
+    step with a non-zero code. The `report` names each of them, every step with no section, and every measure or the page's
+    question a step's section lacks (an interrupted step). Its first line then says INCOMPLETE, and `report` ends 0 only when
+    every step and row passed.
   - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
     and the minutes of the rebuild, and asks you once what the page said.
   - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.
