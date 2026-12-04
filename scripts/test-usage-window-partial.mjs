@@ -34,16 +34,19 @@ const DAY = 864e5, Q = 9e5, NOW = Math.floor(Date.now() / Q) * Q - Q;
 const shardOf = (ts) => { const d = new Date(ts); return `events-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.ndjson`; };
 let n = 0;
 const row = (ts, extra = {}) => ({ ts, rid: `req_${++n}`, mid: `msg_${n}`, sid: 's' + (n % 7), cwd: '/w/p' + (n % 3), model: 'claude-sonnet-4-5', be: 'claude', acct: null, atype: 'subscription', mode: 'default', origin: 'main', i: 1200, o: 400, cw5: 900, cw1: 0, cr: 40000, ...extra });
-/** a ledger: one row every 2 h over 100 days; `straddles` ⇒ a pair of rows in one slot, one key, whole prompts 250 000 and 300 000 */
+/** a ledger: one row every 2 h over 100 days; `straddles` ⇒ a person's price row with a long threshold the cells' class set does not name
+ *  (260 000, an account override — the product's own road, setPricing) and a pair of rows in one slot, one key, whole prompts 255 000 and
+ *  265 000: ONE cell (both above 200 000, under 272 000) whose prompts straddle 260 000 — its slot folds from its rows */
 function ledger(sub, straddles) {
   const uh = new UsageHistory({ dataDir: path.join(tmp, sub), homeDir: path.join(tmp, sub + '-home'), scanBudgetBytes: 1, scanYield: () => (gate ? gate.p : Promise.resolve()) });
   uh.ledgerWindowMs = 20 * DAY; uh.ledgerHotMaxBytes = 1e12; uh.earlyWalkMs = 50;
   const evs = [];
   for (let t = NOW - 100 * DAY; t < NOW; t += 2 * 36e5) evs.push(row(t));
-  if (straddles) for (const d of [3, 25, 60]) { const at = Math.floor((NOW - d * DAY) / Q) * Q + 60e3; evs.push(row(at, { sid: 'long-' + d, cr: 249000, i: 1000 }), row(at + 120e3, { sid: 'long-' + d, cr: 299000, i: 1000 })); }
+  if (straddles) for (const d of [3, 25, 60]) { const at = Math.floor((NOW - d * DAY) / Q) * Q + 60e3; evs.push(row(at, { sid: 'long-' + d, cr: 254000 - 900, i: 1000 }), row(at + 120e3, { sid: 'long-' + d, cr: 264000 - 900, i: 1000 })); }
   fs.mkdirSync(uh.dir, { recursive: true });
   for (const ev of evs) fs.appendFileSync(path.join(uh.dir, shardOf(ev.ts)), JSON.stringify(ev) + '\n');
   uh._loadEvents();
+  if (straddles) uh.setPricing({ accounts: { 'sub-straddle-row': { tiers: { sonnet: { input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3, long: { above: 260000, input: 6, output: 22.5, cacheWrite5m: 7.5, cacheWrite1h: 12, cacheRead: 0.6 } } } } } });
   return uh;
 }
 let gate = null;   // the walk held mid-way (its yield waits on this) — the «walk still running» rows
@@ -61,7 +64,8 @@ function drawn(N, d) {
   return { lines: el ? el.kids.map((k) => k.textContent) : [], soFar: N.isEarlyPartial(d) };
 }
 const sumOf = (d) => d && d.totals ? `${d.totals.requests} req / ${Math.round((d.totals.totalTokens || 0) / 1e3)}k tok` : String(d && (d.error || d.code));
-const same = (a, b) => !!(a && b && a.totals && b.totals && a.totals.requests === b.totals.requests && a.totals.totalTokens === b.totals.totalTokens && (a.totals.cost || 0) === (b.totals.cost || 0));
+/** the same totals: requests and tokens exactly, the cost within 1e-9 of itself (a fold of cells and a fold of rows add in another order) */
+const same = (a, b) => !!(a && b && a.totals && b.totals && a.totals.requests === b.totals.requests && a.totals.totalTokens === b.totals.totalTokens && Math.abs((a.totals.cost || 0) - (b.totals.cost || 0)) <= 1e-9 * Math.max(1, Math.abs(b.totals.cost || 0)));
 
 // ── the ledgers and the roads ──
 const plain = ledger('plain', false), strad = ledger('strad', true);
@@ -127,9 +131,9 @@ ok(shortRows.length > 0 && shortRows.every((r) => !lawOf(r, true)), `② RED: th
   for (const days of [7, 30, 90]) {
     const r = await askStrad({ from: fromOf(days) });
     const want = strad.aggregate({ from: Number(fromOf(days)) });
-    outs.push({ days, okk: r.code === 200 && !('early' in r.body) && same(r.body, want) });
+    outs.push({ days, okk: r.code === 200 && !('early' in r.body) && same(r.body, want), route: r.body.totals && [r.body.totals.requests, r.body.totals.totalTokens, r.body.totals.cost], sync: [want.totals.requests, want.totals.totalTokens, want.totals.cost] });
   }
-  ok(outs.every((x) => x.okk), `③ an ask without early=1 is answered as the release's road — the sync fold's totals, no early field (7 / 30 / 90 d: ${outs.map((x) => x.okk).join(' / ')})`);
+  ok(outs.every((x) => x.okk), `③ an ask without early=1 is answered as the release's road — the sync fold's totals, no early field (7 / 30 / 90 d: ${outs.map((x) => x.okk).join(' / ')})`, outs);
 }
 
 // ── ④ one open a shard ──
