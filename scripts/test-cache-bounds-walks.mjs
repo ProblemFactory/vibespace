@@ -411,7 +411,7 @@ console.log('§25–§31 r4: the person is told, stuck workers, the whole-line h
   // the element still goes right under the totals
   const wired = (src) => /body\.appendChild\(renderTiles\(d\)\);\s*const ledgerNote = ledgerNoteEl\(document, d, t(?:, [^\n]*)?\);[^\n]*\s*if \(ledgerNote\) body\.appendChild\(ledgerNote\);/.test(src);
   ok(wired(uw), '§25 the Usage window appends it right under the totals');
-  ok(!wired(uw.replace(/\s*const ledgerNote = ledgerNoteEl\(document, d, t\);\s*if \(ledgerNote\) body\.appendChild\(ledgerNote\);/, '')) && N.ledgerNoteEl(fakeDoc, { totals: {} }, tt) === null, 'control (the r3 window): no line ⇒ RED');
+  ok(!wired(uw.replace(/\s*const ledgerNote = ledgerNoteEl\(document, d, t(?:, [^\n]*)?\);[^\n]*\s*if \(ledgerNote\) body\.appendChild\(ledgerNote\);/, '')) && N.ledgerNoteEl(fakeDoc, { totals: {} }, tt) === null, 'control (the r3 window): no line ⇒ RED');
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   ok(Object.values(N.LEDGER_NOTE_WORDS).every((w) => zh.includes(JSON.stringify(w) + ':') && ja.includes(JSON.stringify(w) + ':')), '§25 both words have zh + ja');
   // §31 (verify #6): the as-of answer carries asOf and the window says it when it lags

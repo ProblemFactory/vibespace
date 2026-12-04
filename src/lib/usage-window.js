@@ -398,8 +398,8 @@ export function openUsageWindow(app, opts = {}) {
           // repaint, never a reload of everything else.
           render();
         },
-        pivotHere,
         partial: isEarlyPartial(d),   // B-cdad: «so far» on every panel of an early answer
+        pivotHere,
       });
     }
     body.appendChild(renderFooter(d));
