@@ -149,8 +149,8 @@ async function readPlacesAsync(dir, shards, sh, off, n, stats = { missing: 0, mi
           nl = buf.indexOf(10, o - base);
           if (buf.length > 64 * CHUNK && nl < 0) break;
         }
-        if (o > 0 && buf[o - base - 1] !== 10) throw stale(`${path.basename(fp)}@${o} does not start a line`);
-        if (nl < 0) throw stale(`${path.basename(fp)}@${o} has no line end`);
+        if (o > 0 && buf[o - base - 1] !== 10) throw stale(`${path.basename(fp)}@${o} does not start a line (read by shard)`);
+        if (nl < 0) throw stale(`${path.basename(fp)}@${o} has no line end (read by shard)`);
         lines[ord[j]] = buf.toString('utf8', o - base, nl);
         if (o - base > ASYNC_CHUNK) { buf = buf.subarray(o - base - 1); base = o - 1; }
       }

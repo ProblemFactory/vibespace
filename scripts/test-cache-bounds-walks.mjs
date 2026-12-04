@@ -407,7 +407,9 @@ console.log('§25–§31 r4: the person is told, stuck workers, the whole-line h
   const el = N.ledgerNoteEl(fakeDoc, a25, tt);
   ok(el && el.className === 'usage-ledger-note' && el.children[0].className === 'usage-ledger-note-partial' && el.children[0].textContent.startsWith(a25.partial.missingRows + ' rows from a missing ledger file'), `§25 the window's element under the totals: "${el && el.children[0].textContent}"`);
   const uw = fs.readFileSync(path.join(REPO, 'src/lib/usage-window.js'), 'utf8');
-  const wired = (src) => /body\.appendChild\(renderTiles\(d\)\);\s*const ledgerNote = ledgerNoteEl\(document, d, t\);\s*if \(ledgerNote\) body\.appendChild\(ledgerNote\);/.test(src);
+  // B-cdad (lane hub-loop-stalls, 主开发 r8851): the window hands the note its options (the fill, the waited time's start, page-time's stamp) —
+  // the element still goes right under the totals
+  const wired = (src) => /body\.appendChild\(renderTiles\(d\)\);\s*const ledgerNote = ledgerNoteEl\(document, d, t(?:, [^\n]*)?\);[^\n]*\s*if \(ledgerNote\) body\.appendChild\(ledgerNote\);/.test(src);
   ok(wired(uw), '§25 the Usage window appends it right under the totals');
   ok(!wired(uw.replace(/\s*const ledgerNote = ledgerNoteEl\(document, d, t\);\s*if \(ledgerNote\) body\.appendChild\(ledgerNote\);/, '')) && N.ledgerNoteEl(fakeDoc, { totals: {} }, tt) === null, 'control (the r3 window): no line ⇒ RED');
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
