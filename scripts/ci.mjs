@@ -1971,6 +1971,7 @@ export const SUITES = [
 // This list is the census's escape hatch and it is deliberately uncomfortable
 // to add to: an entry here is a suite nobody runs.
 export const EXCLUDED = [
+  { name: 'test-usage-window-wait-measure', why: 'A MEASUREMENT (row B-cdad, 主开发 r8851 ruling (1)): an owner-shaped stand-in on /var/tmp (the hot window at its 96 MB bound, 92 days, 14 513 conversations), each road of the Usage window\'s ask timed with no delay and with a STATED delay placed in its own process on every open and read — run alone through `tb gate <worktree> --one test-usage-window-wait-measure`; it exits 1 by design so the kit returns its printed numbers' },
   { name: 'test-ledger-cells-measure', why: 'A MEASUREMENT (row B-360d unit 1, the ruling w0r2kz4cb measures 1, 2 and 4): ~3 M owner-shaped rows placed on /var/tmp, the cells counted and folded, the ledger\'s memory by structure — run alone through `tb gate <worktree> --one test-ledger-cells-measure`; it exits 1 by design so the kit returns its printed numbers' },
   { name: 'test-agentd-real-ssh', why: 'MANUAL: needs a REAL remote host — `node scripts/test-agentd-real-ssh.mjs <hostId>` (hostId from data/hosts.json; key auth + node on the host). No unattended runner can supply one' },
   { name: 'test-agentd-switchover', why: 'MANUAL: needs a REAL remote host id argument (same M2 family as test-agentd-real-ssh)' },
