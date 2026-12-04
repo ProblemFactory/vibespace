@@ -3,7 +3,7 @@
 // (subscription vs API — never mixed), account, model, project, mode, cache
 // efficiency, hour/weekday activity, top sessions. Opened from ⚙ → Usage.
 import { t } from './i18n.js';
-import { num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
+import { num, stampAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { renderDashboard, PRESETS, destroyCharts, panelPivots, ORIGIN_COLS, ORIGIN_ORDER, ORIGIN_META } from './usage-dashboard.js';
 import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
@@ -352,7 +352,7 @@ export function openUsageWindow(app, opts = {}) {
       return;
     }
     body.appendChild(renderTiles(d));
-    const ledgerNote = ledgerNoteEl(document, d, t, Date.now(), { fill: state.fill, sayMs: bounds.say });
+    const ledgerNote = ledgerNoteEl(document, d, t, Date.now(), { fill: state.fill, sayMs: bounds.say, stamp: (ms) => stampAt(ms, { words: true }) });   // B-cdad: a date in a sentence, page-time's one formatter
     if (ledgerNote) body.appendChild(ledgerNote);
     if (state.fill && state.fill.failed && ledgerNote) { // B-cdad: the rest did not come back — a person's Retry asks again
       const again = document.createElement('button'); again.className = 'usage-btn usage-fill-retry'; again.textContent = t('Retry'); again.style.marginLeft = '8px';
@@ -405,7 +405,7 @@ export function openUsageWindow(app, opts = {}) {
   const withPivot = (key, sec) => { pivotHere(key, sec, { note: false }); return sec; };
 
   const prevClose = winInfo.onClose;
-  winInfo.onClose = () => { closed = true; stopTick(); clearTimeout(state.reaskT); state.reaskT = null; state.ledgerLoading = null; destroyCharts(root); for (const io of state.seen.splice(0)) io.disconnect(); prevClose?.(); };
+  winInfo.onClose = () => { closed = true; clearTimeout(state.reaskT); stopTick(); state.reaskT = null; state.ledgerLoading = null; destroyCharts(root); for (const io of state.seen.splice(0)) io.disconnect(); prevClose?.(); };
   winInfo._reloadUsage = load;
   // r3837 (1): THE PAGE FOLLOWS THE PRICES' HOLD. The held sentence says VibeSpace reads them again by itself: when the family's
   // list (the hub's `held-lists`) says the prices' hold started or ended and this window's answer says otherwise, it loads again

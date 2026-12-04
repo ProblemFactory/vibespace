@@ -42,16 +42,16 @@ export const AS_OF_LAG_MS = 60e3; // a walk answers as of its start; more than a
 const hhmm = (ms) => { const x = new Date(ms); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
 const hhmmss = (ms) => { const x = new Date(ms); return [x.getHours(), x.getMinutes(), x.getSeconds()].map((v) => String(v).padStart(2, '0')).join(':'); };
 export const LOADING_REASK_MIN_MS = 1000;
-const ymdhm = (ms) => { const x = new Date(ms); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')} ${hhmm(ms)}`; };
 /** B-cdad: does this answer leave something out (the early answer)? — the window draws «so far» under every total, and asks the rest */
 export const isEarlyPartial = (d) => !!(d && d.early && (Number.isFinite(d.early.olderBefore) || Number(d.early.rowsUnread) > 0 || d.early.walk));
 /** B-cdad: the early answer's lines → [{kind, words, vars}]; `fill` = the window's second ask: {at} while it runs (its waited time
- *  is said from `sayMs`), {failed: 'timeout' | words, waitedMs} when it did not land */
-export function earlyNote(d, { fill = null, now = Date.now(), sayMs = 3000 } = {}) {
+ *  is said from `sayMs`), {failed: 'timeout' | words, waitedMs} when it did not land; `stamp(ms)` = the caller's ONE formatter of a time
+ *  (the window hands page-time's sentence form — this PURE module builds none) */
+export function earlyNote(d, { fill = null, now = Date.now(), sayMs = 3000, stamp = (ms) => String(ms) } = {}) {
   const out = [];
   if (!isEarlyPartial(d)) return out;
   const e = d.early;
-  if (Number.isFinite(e.olderBefore)) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyOlder, vars: { time: ymdhm(e.olderBefore) } });
+  if (Number.isFinite(e.olderBefore)) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyOlder, vars: { time: stamp(e.olderBefore) } });
   if (Number(e.rowsUnread) > 0) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlySlots, vars: { n: Number(e.rowsUnread), k: Number(e.slotsUnread) || 0 } });
   if (e.walk) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyWalk, vars: {} });
   if (fill && fill.failed) out.push({ kind: 'fill-failed', words: fill.failed === 'timeout' ? LEDGER_NOTE_WORDS.fillNotBack : LEDGER_NOTE_WORDS.fillFailed, vars: { n: Math.round((Number(fill.waitedMs) || 0) / 1000), why: String(fill.failed).slice(0, 160) } });
@@ -82,8 +82,8 @@ export function ledgerNote(d, now = Date.now()) {
   return out;
 }
 /** The element under the totals (null when there is nothing to say); `t` = the window's translator. */
-export function ledgerNoteEl(doc, d, t, now = Date.now(), { fill = null, sayMs = 3000 } = {}) {
-  const notes = [...earlyNote(d, { fill, now, sayMs }), ...ledgerNote(d, now)];
+export function ledgerNoteEl(doc, d, t, now = Date.now(), { fill = null, sayMs = 3000, stamp } = {}) {
+  const notes = [...earlyNote(d, { fill, now, sayMs, ...(stamp ? { stamp } : {}) }), ...ledgerNote(d, now)];
   if (!notes.length) return null;
   const el = doc.createElement('div');
   el.className = 'usage-ledger-note';

@@ -123,7 +123,8 @@ const VIEW = `(() => { const r = document.getElementById('win'); const tiles = [
     reading: r.querySelector('.usage-ledger-note-fill-reading')?.textContent || null, failed: r.querySelector('.usage-ledger-note-fill-failed')?.textContent || null, retry: !!r.querySelector('.usage-fill-retry'),
     wait: r.querySelector('.usage-wait-said')?.textContent || null, exportOff: !!r.querySelector('.usage-export')?.disabled, requests: req ? Number(String(req.querySelector('.usage-tile-v').textContent).replace(/[^0-9]/g, '')) : null, empty: r.querySelector('.usage-empty')?.textContent || null }; })()`;
 const view = () => ev(VIEW);
-const ymd = (ms) => { const x = new Date(ms); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+/** the day the older usage starts, in the page's own sentence words (page-time stampAt words: «Nov 14» / «11月14日») */
+const dayWords = (lang) => { const x = new Date(CUT); return lang === 'zh' ? `${x.getMonth() + 1}月${x.getDate()}日` : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 let n = 0;
 try {
   for (const lang of ['en', 'zh']) for (const width of ['desktop', 'phone']) {
@@ -135,8 +136,8 @@ try {
     await ev('(() => { window.__bounds = { fill: 60000 }; return window.__open(); })()');
     const e1 = await until(`(() => { const v = ${VIEW}; return v.soFar > 0 && v.early.length > 0 && !!v.reading; })()`, 15000);
     const v1 = await view();
-    ok(e1 && v1.soFar === v1.tiles && v1.tiles >= 8 && v1.exportOff && v1.early.some((l) => l.includes(ymd(CUT))) && LOG.filter((r) => r.early).length === 1 && LOG.filter((r) => !r.early && !r.only).length === 1,
-      `${tag} ①: «so far» under all ${v1.tiles} tiles, the export held, the partial line naming ${ymd(CUT)} (${JSON.stringify(v1.early)}), «${v1.reading}»; the server saw ${LOG.filter((r) => r.early).length} early ask(s), ${LOG.filter((r) => !r.early && !r.only).length} fill ask(s)`, v1);
+    ok(e1 && v1.soFar === v1.tiles && v1.tiles >= 8 && v1.exportOff && v1.early.some((l) => l.includes(dayWords(lang))) && LOG.filter((r) => r.early).length === 1 && LOG.filter((r) => !r.early && !r.only).length === 1,
+      `${tag} ①: «so far» under all ${v1.tiles} tiles, the export held, the partial line naming ${dayWords(lang)} (${JSON.stringify(v1.early)}), «${v1.reading}»; the server saw ${LOG.filter((r) => r.early).length} early ask(s), ${LOG.filter((r) => !r.early && !r.only).length} fill ask(s)`, v1);
     await shot(`${++n}-early-partial-${width}-${lang}`, width);
     // ② FILLED
     holdFill.release(); holdFill = null;

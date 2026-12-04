@@ -60,7 +60,7 @@ function routeOf(uh) {
 /** what the page draws for an answer: the note's lines (the window's own builder over a minimal document) and «so far» on the tiles */
 function drawn(N, d) {
   const doc = { createElement: () => { const el = { className: '', textContent: '', kids: [], appendChild(x) { this.kids.push(x); return x; } }; return el; } };
-  const el = N.ledgerNoteEl(doc, d, (w, v) => String(w).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : '{' + k + '}')), Date.now(), {});
+  const el = N.ledgerNoteEl(doc, d, (w, v) => String(w).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : '{' + k + '}')), Date.now(), { stamp: (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
   return { lines: el ? el.kids.map((k) => k.textContent) : [], soFar: N.isEarlyPartial(d) };
 }
 const sumOf = (d) => d && d.totals ? `${d.totals.requests} req / ${Math.round((d.totals.totalTokens || 0) / 1e3)}k tok` : String(d && (d.error || d.code));
