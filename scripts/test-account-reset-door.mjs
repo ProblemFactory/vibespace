@@ -938,8 +938,9 @@ const LEGS = {
   // its REAL gate (the engine's beforeClaimFire, wired as server.js wires it) is held at its probe; a second press while it is out asks
   // nothing more and says the check that is running («checking»); released, the one test is delivered once
   async 'press-flight'(T) {
-    // THE OWNER's RULING OF 2026-12-03 (主开发 r8808): ONE TRY A MEMBER WHILE ONE IS OUT — a second press while the first try is out answers
-    // «checking» and sends nothing more; its RED: the engine without that count tries a second conversation on the same account
+    // THE OWNER's RULING OF 2026-12-03 (主开发 r8808 / r8829 (3)): ONE TRY A MEMBER WHILE ONE IS OUT — a second press while the first try is out
+    // is the SAME claim («joined»: that try answers for it) and sends nothing more; its RED: the engine without that count tries a second
+    // conversation on the same account
     const scene = async (tree) => {
       const calls = [];
       const x = engineWorld(tree, { ar: { firePendingMs: 600000, armedIds: () => [], firesOutOn: () => [], resumeBatch: (o) => { calls.push((o && o.markTry && o.markTry.sid) || null); return { ok: true, planned: 1 }; } } });
@@ -955,10 +956,10 @@ const LEGS = {
     };
     const a = await scene(T);
     if (!a || a.refusedClaim) return { ok: false, detail: a ? `claim refused: ${a.refusedClaim}` : 'no press road here (claimPressTest)' };
-    const okA = a.t1 && a.t1.code === 'moved' && a.t2 && a.t2.code === 'checking' && JSON.stringify(a.calls) === JSON.stringify(['s2']);
+    const okA = a.t1 && a.t1.code === 'moved' && a.t2 && a.t2.code === 'joined' && JSON.stringify(a.calls) === JSON.stringify(['s2']);
     const said = (z) => `first press ${JSON.stringify(z.t1)} · second press ${JSON.stringify(z.t2)} · tried ${z.calls.join(',') || 'none'}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail: said(a) };
-    const cp = engineCopyOf(T, "  if (markProofOutFor(key, now)) return { code: 'checking' };   // ONE try a member while one is out", '  // the plant: no try out is counted', 'flight');
+    const cp = engineCopyOf(T, '  { const out = markProofOutFor(key, now), mp0 = out ? _markProofs.get(out) : null;', '  { const out = null, mp0 = null;   // the plant: no try out is counted', 'flight');
     const b = cp.planted ? await scene(cp.M) : null;
     if (!b || b.refusedClaim) { skip(`press-flight RED CONTROL (no out count): ${!b ? 'the plant was not in force' : 'claim refused'} — not judged`); return { ok: okA, detail: said(a) }; }
     const redOk = b.t2 && b.t2.code === 'moved' && b.calls.length === 2;
@@ -1427,6 +1428,79 @@ const LEGS = {
     const ok = page.body && page.body.ok && page.body.test && page.body.test.code === 'tried' && n1 === 1 && seen[0].press === true && seen[0].key === id && Array.isArray(seen[0].lanes)
       && bare.body && bare.body.ok && bare.body.test && bare.body.test.code === 'not-pressed' && seen.length === 1 && !!seen[0].pressed && !WO.isPress(seen[0].pressed);   // the press dies with its request's chain
     return { ok, detail: `a page's press: the test asked ${n1}× (a press inside the call: ${seen[0] && seen[0].press}), answer ${JSON.stringify(page.body && page.body.test)} · no page verdict: asked ${seen.length - n1}×, answer ${JSON.stringify(bare.body && bare.body.test)}` };
+  },
+  // THE OWNER's RULING OF 2026-12-03, THE CURE ROUND (主开发 r8829 (1) (7) (9)): THE TWO NEW DOORS AND THE ROW's TWO ACTS, through the REAL
+  // setupUsage. A job's or an automation's sign-in is refused BY NAME at the try door and at the undo door (nothing asked, the mark
+  // untouched); one press of Undo leaves NOTHING of the mark (its parts, its notes, the row's record) and a second says nothing is left —
+  // never «try again»; one press of Dismiss on a refusal that ended every part takes its notes and the row's record, a second says nothing is
+  // left; the mark's press asks no usage read after it, whatever its answer. Each door's RED: a copy of the routes without that door's refusal
+  async 'mark-doors'(T) {
+    const scene = async (T2) => {
+      const r = reqOf(T2);
+      const { AccountManager } = r('./src/accounts.js');
+      const usageMod = r('./src/usage-routes.js');
+      const root = fs.mkdtempSync(path.join(ROOT, 'hubd-')), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
+      fs.mkdirSync(cacheDir, { recursive: true });
+      const am = new AccountManager({ dataDir });
+      const id = am.createSubscription({ name: 'acct-doors' }).id;
+      fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), CREDS(id), { mode: 0o600 });
+      fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify(reading()));
+      const routes = {}, asked = [], undone = [];
+      const app = { get: (pth, ...f) => { routes['GET ' + pth] = f[f.length - 1]; }, post: (pth, ...f) => { routes['POST ' + pth] = f[f.length - 1]; }, put() { }, delete() { }, use() { }, locals: {} };
+      await quiet(() => usageMod.setupUsage({
+        app, accounts: am, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
+        USAGE_CACHE_FILE: path.join(dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex'), META_DIR: path.join(dataDir, 'session-meta'),
+        AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(dataDir, 'buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: '/bin/false',
+        claimPressTest: (key, lanes) => { asked.push(lanes); return { code: 'waiting' }; }, markTryWithdrawn: (key) => { undone.push(key); },
+      }));
+      const call = (fn, req) => new Promise((res) => setImmediate(() => { const out = { code: 200, body: null }; if (typeof fn !== 'function') return res({ code: 404, body: null }); try { fn({ headers: {}, params: {}, body: {}, ...req }, { status(cd) { out.code = cd; return this; }, json(b) { out.body = b; res(out); return this; } }); } catch (e) { res({ code: 0, body: null, err: e.message }); } }));
+      const PAGE = { 'sec-fetch-site': 'same-origin' }, JOB = { ...PAGE, authorization: 'Bearer ' + ['jbt', 'x'.repeat(24)].join('_') }, KEY = { authorization: 'Bearer ' + ['vsak', 'y'.repeat(24)].join('_') };
+      const R = (p) => routes['POST /api/accounts/:id/reset-claim' + p];
+      const st = r('./src/usage-reset-claim.js').at(dataDir);
+      const rec = () => (typeof st.tryRowOf === 'function' ? st.tryRowOf(id) : 'no-record-verb');
+      const o = {};
+      st.claim(id, [K(T2).five], reading());
+      o.tryJob = await call(R('/try'), { headers: JOB, params: { id } }); o.tryKey = await call(R('/try'), { headers: KEY, params: { id } });
+      o.undoJob = await call(R('/undo'), { headers: JOB, params: { id } }); o.undoKey = await call(R('/undo'), { headers: KEY, params: { id } });
+      o.askedByBearer = asked.length; o.markAfterBearers = !!st.get(id);
+      if (typeof st.noteTryRow === 'function') st.noteTryRow(id, { kind: 'failed', words: 'refused', title: 'c' });
+      o.undo1 = await call(R('/undo'), { headers: PAGE, params: { id } });
+      o.afterUndo = { mark: !!st.get(id), notes: st.outcomesOf(id).length, rec: rec() };
+      o.undo2 = await call(R('/undo'), { headers: PAGE, params: { id } });
+      st.claim(id, [K(T2).five], reading());
+      st.noteLanesRead(id, [{ lane: K(T2).five, at: Date.now() + 1000, refused: true, usedPct: 100 }]);   // the refusal ends the one part
+      if (typeof st.noteTryRow === 'function') st.noteTryRow(id, { kind: 'failed', words: 'refused', title: 'c' });
+      o.beforeDismiss = { mark: !!st.get(id), notes: st.outcomesOf(id).length };
+      o.dismiss1 = await call(R('/dismiss'), { headers: PAGE, params: { id }, body: {} });
+      o.afterDismiss = { notes: st.outcomesOf(id).length, rec: rec() };
+      o.dismiss2 = await call(R('/dismiss'), { headers: PAGE, params: { id }, body: {} });
+      o.press = await call(R(''), { headers: PAGE, params: { id }, body: { lanes: [K(T2).five] } });
+      return o;
+    };
+    const b = (x) => (x && x.body) || {};
+    const forbidden = (x) => !!x && x.code === 403 && b(x).code === 'agent_forbidden';
+    const judge = (o) => forbidden(o.tryJob) && forbidden(o.tryKey) && forbidden(o.undoJob) && forbidden(o.undoKey) && o.askedByBearer === 0 && o.markAfterBearers === true
+      && o.undo1.code === 200 && b(o.undo1).ok === true && !b(o.undo1).nothing && o.afterUndo.mark === false && o.afterUndo.notes === 0 && o.afterUndo.rec === null && b(o.undo2).ok === true && b(o.undo2).nothing === true
+      && o.beforeDismiss.mark === false && o.beforeDismiss.notes >= 1 && b(o.dismiss1).ok === true && !b(o.dismiss1).nothing && o.afterDismiss.notes === 0 && o.afterDismiss.rec === null && b(o.dismiss2).ok === true && b(o.dismiss2).nothing === true
+      && b(o.press).ok === true && !!b(o.press).test && b(o.press).refresh === false;
+    const said = (o) => `the try door: a job ${o.tryJob.code} ${b(o.tryJob).code}, an automation key ${o.tryKey.code} ${b(o.tryKey).code} · the undo door: a job ${o.undoJob.code} ${b(o.undoJob).code}, a key ${o.undoKey.code} ${b(o.undoKey).code} · asked by a Bearer ${o.askedByBearer}, the mark after them ${o.markAfterBearers} · Undo ${JSON.stringify(b(o.undo1))} ⇒ ${JSON.stringify(o.afterUndo)}, again ${JSON.stringify(b(o.undo2))} · Dismiss over ${JSON.stringify(o.beforeDismiss)} ${JSON.stringify(b(o.dismiss1))} ⇒ ${JSON.stringify(o.afterDismiss)}, again ${JSON.stringify(b(o.dismiss2))} · the press's answer asks a read: ${b(o.press).refresh}`;
+    const a = await scene(T);
+    const okA = judge(a);
+    if (path.resolve(T) !== REPO) return { ok: okA, detail: said(a) };
+    const REDS = [
+      ['try-door', "app.post('/api/accounts/:id/reset-claim/try', (req, res) => {\n  if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });", "app.post('/api/accounts/:id/reset-claim/try', (req, res) => {   // the plant: no Bearer refusal at the try door", (o) => !forbidden(o.tryJob) || !forbidden(o.tryKey)],
+      ['undo-door', "app.post('/api/accounts/:id/reset-claim/undo', (req, res) => {\n  if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });", "app.post('/api/accounts/:id/reset-claim/undo', (req, res) => {   // the plant: no Bearer refusal at the undo door", (o) => !forbidden(o.undoJob) || !forbidden(o.undoKey)],
+      ['read-after-press', '    if (body.test) body.refresh = false;', '    // the plant: the release — a read after the press', (o) => b(o.press).refresh === true],
+    ];
+    const reds = [];
+    for (const [tag, from, to, isRed] of REDS) {
+      const cp = fileCopyOf(T, 'src/usage-routes.js', [[from, to]], 'doors-' + tag);
+      const o = cp.planted ? await scene(cp.M) : null;
+      if (!o) { skip(`mark-doors RED CONTROL (${tag}): its plant was not in force — not judged`); continue; }
+      reds.push({ tag, red: isRed(o) });
+    }
+    const redOk = reds.length === REDS.length && reds.every((x) => x.red);
+    return { ok: okA && redOk, detail: `${said(a)} || RED CONTROLS: ${reds.map((x) => `${x.tag} ${x.red ? 'red' : 'NOT red'}`).join(', ')}` };
   },
   // ── ROUND 4 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
   // MUST — THE STAMP TRAVELS WITH THE REFUSAL: a rejection mirrored onto the identity TWIN (the capture's sibling loop) is a

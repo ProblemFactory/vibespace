@@ -115,7 +115,8 @@ try {
   { const F = ids[ROWS.findIndex((r) => r.markTry === 'failed')], G = ids[ROWS.findIndex((r) => r.markTry === 'served')];
     fs.writeFileSync(path.join(wt, 'data', 'usage-reset-claims.json'), JSON.stringify({ v: 1,
       claims: { [F]: { lanes: { 'model:fable': { at: seedAt - 10 * M, by: 'person', before: 98, name: 'Fable' } } }, [G]: { lanes: { 'plan:7d': { at: seedAt - 20 * M, by: 'person', before: 97, servedAt: seedAt - 5 * M } } } },
-      outcomes: { [F]: [{ lane: 'plan:7d', state: 'contradicted', readAt: seedAt - 4 * M, usedPct: 100, claimedAt: seedAt - 10 * M, refused: true, words: VENDOR_WORDS }] }, seen: {} })); }
+      outcomes: { [F]: [{ lane: 'plan:7d', state: 'contradicted', readAt: seedAt - 4 * M, usedPct: 100, claimedAt: seedAt - 10 * M, refused: true }] },
+      rows: { [F]: { kind: 'failed', at: seedAt - 4 * M, words: VENDOR_WORDS, title: 'c' } }, seen: {} })); }   // 主开发 r8829: the row's ONE record (the store's), with the vendor's words
   srv.kill('SIGKILL'); await sleep(400); bootServer();
   check('the server reboots over the seeded readings', verdictOf(await waitServer()));
 
