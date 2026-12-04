@@ -42,7 +42,7 @@ function ledger(sub, straddles) {
   uh.ledgerWindowMs = 20 * DAY; uh.ledgerHotMaxBytes = 1e12; uh.earlyWalkMs = 50;
   const evs = [];
   for (let t = NOW - 100 * DAY; t < NOW; t += 2 * 36e5) evs.push(row(t));
-  if (straddles) for (const d of [3, 25, 60]) { const at = Math.floor((NOW - d * DAY) / Q) * Q + 60e3; evs.push(row(at, { sid: 'long-' + d, cr: 254000 - 900, i: 1000 }), row(at + 120e3, { sid: 'long-' + d, cr: 264000 - 900, i: 1000 })); }
+  if (straddles) for (const d of [3, 25, 60]) { const at = Math.floor((NOW - d * DAY) / Q) * Q + 60e3; evs.push(row(at, { sid: 'long-' + d, cwd: '/w/long', cr: 254000 - 900, i: 1000 }), row(at + 120e3, { sid: 'long-' + d, cwd: '/w/long', cr: 264000 - 900, i: 1000 })); }   // the pair: one key (the same sid and cwd)
   fs.mkdirSync(uh.dir, { recursive: true });
   for (const ev of evs) fs.appendFileSync(path.join(uh.dir, shardOf(ev.ts)), JSON.stringify(ev) + '\n');
   uh._loadEvents();
