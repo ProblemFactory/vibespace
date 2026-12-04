@@ -1338,7 +1338,7 @@ function persistFallbackStamp(session) {
 /** A main-thread assistant record named the model that ANSWERED. */
 function noteServedModel(session, model, rec = null, feed = 'parse') {
   if (!session || !model) return;
-  { const mp = session._webuiId ? _markProofs.get(session._webuiId) : null; if (mp && mp.cause === 'press' && mp.sentAt) (mp.served || (mp.served = new Set())).add(familyOfModel(model) || String(model)); }   // r8810 (a): what the try's turn served, every record
+  { const mp = session._webuiId ? markTryLive(session._webuiId) : null; if (mp && mp.cause === 'press' && mp.sentAt) (mp.served || (mp.served = new Set())).add(familyOfModel(model) || String(model)); }   // r8810 (a): what the try's turn served, every record — a try on record heard too (r8836 C)
   session._servedModel = model;
   session._servedModelAt = Date.now();
   // THE FALLBACK IS OVER THE MOMENT SOMETHING ELSE ANSWERS. The stamp is a
@@ -1361,7 +1361,7 @@ function noteServedModel(session, model, rec = null, feed = 'parse') {
  *  sidechain's reroute says nothing about what the main thread is requesting. */
 function noteModelFallback(session, from, to) {
   if (!session || !to) return;
-  { const mp = session._webuiId ? _markProofs.get(session._webuiId) : null; if (mp && mp.cause === 'press' && mp.sentAt) mp.fallback = true; }   // r8810 (a): another model answered the try
+  { const mp = session._webuiId ? markTryLive(session._webuiId) : null; if (mp && mp.cause === 'press' && mp.sentAt) mp.fallback = true; }   // r8810 (a): another model answered the try (r8836 C: a try on record too)
   // ONE WRITE PER REROUTE, not one per record: the incident announced the same
   // reroute twice (a `fallback` content block, then a `model_refusal_fallback`
   // system record), and a meta write is not free (it re-runs the ledger's
@@ -5028,7 +5028,7 @@ function markProofGate(id, session, mp, now = Date.now()) {
 }
 /** THE PROOF's TURN RAN (noteTurnEnd, a turn not walled): the member served it — its reading settles the mark; the proof is over */
 function markProofRan(session, { sigs = [], slot = null, said = null } = {}) {
-  const id = session && session._webuiId, mp = id ? _markProofs.get(id) : null;
+  const id = session && session._webuiId, mp = id ? (_markProofs.get(id) || markTryLive(id)) : null;   // r8836 C: a try on record is heard whenever its turn ends
   if (!mp) return;
   if (mp.cause === 'press') { markTryAnswered(id, session, mp, { sigs, slot, said }); return; }
   _markProofs.delete(id);
@@ -5037,7 +5037,7 @@ function markProofRan(session, { sigs = [], slot = null, said = null } = {}) {
 /** THE PROOF WAS REFUSED (onWalledTurn: this conversation walled again with its proof out, on the marked member): said once; the mark
  *  has had its proof and asks no more */
 function markProofRefused(session, demoted, sigs, said = null) {
-  const id = session && session._webuiId, mp = id ? _markProofs.get(id) : null;
+  const id = session && session._webuiId, mp = id ? (_markProofs.get(id) || markTryLive(id)) : null;   // r8836 C
   if (!mp) return;
   if (mp.cause === 'press') { markTryRefused(id, session, mp, demoted, sigs, said); return; }
   _markProofs.delete(id);
@@ -5233,6 +5233,16 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
   { const out = markProofOutFor(key, now), mp0 = out ? _markProofs.get(out) : null;
     if (mp0 && mp0.cause === 'press') return markTryJoin(key, out, mp0, marked);
     if (out) return { code: 'checking' }; }   // a wall's proof out on it: ONE a member while one is out
+  // 主开发 r8836 LAW C: THE STORE's RECORD OF A TRY IS THE TRY — before the boot's recovery too: a try on record is joined (its memory
+  // rebuilt from the record when its conversation is here), a SENT record with its conversation not here is joined on the record alone;
+  // only an UNSENT record of a hub before this one is ended first, as the boot would end it (its link back, «not tried»)
+  { let t = null; try { t = resetClaimsStore().tryOf(key); } catch { t = null; }
+    if (t) {
+      const mpL = markTryLive(t.sid);
+      if (mpL) return markTryJoin(key, t.sid, mpL, marked);
+      if (t.sentAt) return markTryJoinRecord(key, t, marked);
+      markTryRecoverOne(key);
+    } }
   // r8830 (b): every part marked now already confirmed by a served try — nothing to try (whoever is stopped), and the confirmation stands
   { let c0 = null; try { c0 = resetClaimsStore().get(key); } catch { c0 = null; } if (c0 && marked.length && marked.every((l) => c0.lanes && c0.lanes[l] && c0.lanes[l].servedAt)) return { code: 'confirmed' }; }
   const pay = pressPayingRefusal(key);
@@ -5286,17 +5296,21 @@ async function markTrySending(sid, mp) {
   if (_markProofs.get(sid) !== mp) return false;
   let st = null; try { st = resetClaimsStore(); } catch { st = null; }
   const at = Date.now();
-  if (!st || !st.noteSent(mp.member, sid, at)) { markTryEnded(sid, mp, { kind: 'not-run', why: 'not-durable' }); return false; }
-  mp.sentAt = at;
+  if (!st || !st.noteSent(mp.member, sid, at)) {
+    let c = null; try { c = st ? st.get(mp.member) : null; } catch { c = null; }
+    const settled = !c || !Object.keys(mp.parts || {}).some((l) => c.lanes && c.lanes[l]);   // r8836 should: a reading answered every part first
+    markTryEnded(sid, mp, { kind: 'not-run', why: settled ? 'settled' : 'not-durable' }); return false;
+  }
   let durable = false; try { durable = (await st.persisted()) !== false; } catch { durable = false; }
-  if (_markProofs.get(sid) !== mp) return false;   // ended while the write went (an undo): nothing is handed
-  if (!durable) { try { st.unsend(mp.member, sid); } catch { } mp.sentAt = null; markTryEnded(sid, mp, { kind: 'not-run', why: 'not-durable' }); return false; }
+  if (_markProofs.get(sid) !== mp) return false;   // ended while the write went (an undo: its link went back, the try unsent in memory — r8836 D)
+  if (!durable) { try { st.unsend(mp.member, sid); } catch { } markTryEnded(sid, mp, { kind: 'not-run', why: 'not-durable' }); return false; }
+  mp.sentAt = at;   // r8836 D: SENT in memory only once the sending is on disk
   return true;
 }
 /** (主开发 r8829 (6)) THE BATCH HANDED NOTHING for the try's one id: NOT SENT — its link back, «not tried» with its reason and «Try again» */
 function markTryBatchEnded(sid, mp, why) {
   if (_markProofs.get(sid) !== mp) return;   // already ended (its gate, an undo)
-  if (mp.sentAt) { try { resetClaimsStore().unsend(mp.member, sid); } catch { } }   // stamped, then nothing handed: its parts are fresh again (A's one undoing)
+  try { resetClaimsStore().unsend(mp.member, sid); } catch { }   // stamped (on disk, maybe not yet in memory), then nothing handed: the parts THIS sending spent are fresh again (A's one undoing; r8836 D)
   mp.sentAt = null;   // whatever was stamped, nothing was handed
   markTryEnded(sid, mp, { kind: 'not-run', why: MARK_TRY_SKIP[String(why || '')] || 'hold' });
 }
@@ -5322,30 +5336,63 @@ function markTryWithdrawn(key) {
   }
   for (const k of [..._markProofSpent]) if (k.startsWith(String(key) + '|')) _markProofSpent.delete(k);   // r8829 (1): nothing of the mark remains, in memory either
 }
-/** (主开发 r8808 (7)) AT BOOT: a try sent before a restart — its conversation back and running ⇒ its answer is awaited again; else «no answer» */
+/** (主开发 r8836 LAW C) THE TRY AS ITS RECORD SAYS IT, AT EVERY MOMENT: the press's try of conversation `sid` — in memory, or rebuilt from the
+ *  store's record ON DEMAND (a hub before this one sent it: the boot's ninety seconds need not pass) when that record went and its conversation
+ *  is here. → mp | null (no try of it, never sent, or its conversation gone: the boot's timer says those) */
+function markTryLive(sid) {
+  const inMem = _markProofs.get(sid);
+  if (inMem) return inMem.cause === 'press' ? inMem : null;
+  const s = activeSessions.get(sid);
+  if (!s) return null;
+  let st = null; try { st = resetClaimsStore(); } catch { return null; }
+  let found = null; try { found = st.tryBySid(sid); } catch { found = null; }
+  if (!found || !found.t.sentAt) return null;
+  const { key, t } = found;
+  const keys = markLanesOf(key, '*').filter((k) => !!t.parts[k.split('|')[1]]);   // the parts the try carried, caps too (r8830 (c))
+  const mp = { member: key, poolId: s._accountId, keys, lanes: Object.keys(t.parts), parts: { ...t.parts }, family: familyOfModel(sessionModelFor(s)) || null, at: t.at, sentAt: t.sentAt, cause: 'press', prev: t.prev || null, title: convName(s, sid), rebuilt: true };
+  _markProofs.set(sid, mp);
+  console.log(`[pool] ${sid}: the reset mark's try on ${key} is on record (sent before this hub started) — rebuilt from its record; its answer is heard whenever its turn ends`);
+  return mp;
+}
+/** a press while a SENT try's conversation is not here: ONE record still — the parts marked now join it on the record (spent at once) */
+function markTryJoinRecord(key, t, marked) {
+  const carried = new Set(Object.keys(t.parts || {}));
+  const fresh = markLanesOf(key, '*').filter((k) => { const [, l] = k.split('|'); return marked.includes(l) && !carried.has(l) && !l.startsWith('model:'); });
+  try { resetClaimsStore().joinTry(key, t.sid, Object.fromEntries(fresh.map((k) => [k.split('|')[1], Number(k.split('|')[2]) || 0]))); } catch { }
+  let r0 = null; try { r0 = resetClaimsStore().tryRowOf(key); } catch { r0 = null; }
+  const title = (r0 && r0.title) || null;
+  markTryRow(key, { kind: 'trying', title });
+  console.log(`[reset-claim] a person marked ${key} again while its try (sent before this hub started) is on record: the same claim — nothing more is sent`);
+  return { code: 'joined', title };
+}
+/** (主开发 r8808 (7)) AT BOOT, for one member: a try on record before a restart — its conversation back and running ⇒ awaited again (rebuilt);
+ *  recorded but never handed ⇒ its link back, «not tried»; sent and its conversation gone or silent ⇒ «no answer» (its parts stay spent: A) */
+function markTryRecoverOne(key) {
+  let st = null; try { st = resetClaimsStore(); } catch { return; }
+  const t = st.tryOf(key);
+  if (!t) return;
+  const s = t.sid ? activeSessions.get(t.sid) : null;
+  const inMem = t.sid ? _markProofs.get(t.sid) : null;
+  if (inMem) {   // a try of this hub, or one rebuilt from its record before this timer (r8836 C): awaited — unless rebuilt and its conversation silent
+    if (inMem.rebuilt && !(s && s._isStreaming)) markTryEnded(t.sid, inMem, { kind: 'no-answer', why: 'restart' });
+    return;
+  }
+  if (!t.sentAt) {   // r8829: recorded, never handed — the link back where it stood, «not tried» (the hub restarted first)
+    if (s && t.prev && t.prev !== key && s._accountId) { try { accounts.ensureSessionPoolLink(s._accountId, t.sid, t.prev, { why: 'mark-try-back' }); } catch (e) { console.warn(`[pool] ${t.sid}: the unsent try could not put the link back on ${t.prev}: ${e.message}`); } }
+    st.clearTry(key, t.sid);
+    markTryRow(key, { kind: 'not-run', why: 'restart', title: s ? convName(s, t.sid) : null });
+    return;
+  }
+  const r0 = st.tryRowOf(key);
+  if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); return; }   // r8829 (2): its answer is on record — a restart changes no sentence
+  if (s && s._isStreaming) { if (markTryLive(t.sid)) markTryRow(key, { kind: 'trying', title: convName(s, t.sid) }); return; }   // its answer awaited again (r8836 C: the same rebuild the press and the turn's end use)
+  st.clearTry(key, t.sid);   // gone or silent: its parts stay spent (the sending wrote it, r8830 A) — no second turn by itself after this restart
+  markTryRow(key, { kind: 'no-answer', why: 'restart' });
+}
+/** the boot's timer (ninety seconds after a start): every member's try on record that nothing heard — gone or silent (r8836 C) */
 function markTryRecover() {
   let st = null; try { st = resetClaimsStore(); } catch { return; }
-  for (const [key] of Object.entries(st.forClients() || {})) {
-    const t = st.tryOf(key);
-    if (!t || (t.sid && _markProofs.has(t.sid))) continue;
-    const s = t.sid ? activeSessions.get(t.sid) : null;
-    if (!t.sentAt) {   // r8829: recorded, never handed — the link back where it stood, «not tried» (the hub restarted first)
-      if (s && t.prev && t.prev !== key && s._accountId) { try { accounts.ensureSessionPoolLink(s._accountId, t.sid, t.prev, { why: 'mark-try-back' }); } catch (e) { console.warn(`[pool] ${t.sid}: the unsent try could not put the link back on ${t.prev}: ${e.message}`); } }
-      st.clearTry(key, t.sid);
-      markTryRow(key, { kind: 'not-run', why: 'restart', title: s ? convName(s, t.sid) : null });
-      continue;
-    }
-    const r0 = st.tryRowOf(key);
-    if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); continue; }   // r8829 (2): its answer is on record — a restart changes no sentence
-    if (s && s._isStreaming) {
-      const fam = familyOfModel(sessionModelFor(s)) || null, keys = markLanesOf(key, '*').filter((k) => !!t.parts[k.split('|')[1]]);   // the parts the try carried, caps too (r8830 (c))
-      _markProofs.set(t.sid, { member: key, poolId: s._accountId, keys, lanes: Object.keys(t.parts), parts: { ...t.parts }, family: fam, at: t.at, sentAt: t.sentAt, cause: 'press', prev: t.prev || null, title: convName(s, t.sid) });
-      markTryRow(key, { kind: 'trying', title: convName(s, t.sid) });   // its answer awaited again: the row says the try is out
-      continue;
-    }
-    st.clearTry(key, t.sid);   // its parts stay spent: the sending wrote it (r8830 A) — no second turn by itself after this restart
-    markTryRow(key, { kind: 'no-answer', why: 'restart' });
-  }
+  for (const [key] of Object.entries(st.forClients() || {})) { try { markTryRecoverOne(key); } catch (e) { console.warn(`[reset-claim] the boot's try recovery failed for ${key}: ${e && e.message}`); } }
 }
 /** B-9a24 U1: the press's test's gate, wired beside beforeAutoResumeFire (server.js picks it for a fire whose `claimOn` names the marked
  *  account): one gate turn, the accounts list read, then claimGate. Fail closed. */

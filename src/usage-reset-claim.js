@@ -147,6 +147,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     if (r.dropped.length) log(`[reset-claim] ${file}: dropped ${r.dropped.length} malformed entr${r.dropped.length === 1 ? 'y' : 'ies'} (${r.dropped.slice(0, 4).join('; ')}${r.dropped.length > 4 ? '; …' : ''}) — the rest kept; it is rewritten now`);
     if (r.aged.length) log(`[reset-claim] ${file}: ${r.aged.length} row${r.aged.length === 1 ? '' : 's'} of a mark's try aged out (a day old) — not kept`);   // r8830 (d)
     var _rewrite = !!r.dropped.length;   // said ONCE: the clean state replaces the bad entries (below, once `save` exists) — never an unread file
+    if (r.aged.length) _rewrite = true;   // r8836 should: a row aged out is rewritten away ONCE (never said at every boot)   // said ONCE: the clean state replaces the bad entries (below, once `save` exists) — never an unread file
   }
   let dirty = false, failSaid = false;
   const W = () => require('./store-writer.js').storeWriter();
@@ -266,7 +267,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
       if (!confirmed) log(`[reset-claim] ${k}: the reset claimed for ${quotaModel.laneText(l)} at ${new Date(claimedAt).toISOString()} is not confirmed — ${r.refused ? `Anthropic refused it at ${new Date(Number(r.at)).toISOString()}` : `its reading at ${new Date(Number(r.at)).toISOString()} still says ${Math.round(used)}% used`}; the claim ends`);   // a number a person reads is rounded where it is said (r5)
       delete c.lanes[l]; moved = true;
     }
-    if (!Object.keys(c.lanes || {}).length) delete state.claims[k];
+    if (!Object.keys(c.lanes || {}).length && !c.try) delete state.claims[k];   // 主开发 r8836 C: a try still on record keeps its claim until the try ends (its refusal, its answer, is heard from the record)
     if (moved) { prune(t); save(); changed(k); }
   }
   function prune(t = now()) {
@@ -310,7 +311,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
       if (c && c.lanes && c.lanes[r.lane]) delete c.lanes[r.lane];
       log(`[usage] ${name || k}: ${quotaModel.laneText(r.lane)} was reset — ${Math.round(r.before)}% → ${Math.round(r.after)}% used, its reset instant unchanged (a reading shows it)`);
     }
-    if (c && !Object.keys(c.lanes || {}).length) delete state.claims[k];
+    if (c && !Object.keys(c.lanes || {}).length && !c.try) delete state.claims[k];   // r8836 C: a try on record keeps it until the try ends
     if (n) { prune(); save(); changed(k); }
     return n;
   }
@@ -366,6 +367,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     const c = state.claims[String(key || '')];
     const ps = Object.fromEntries(Object.entries(isObj(parts) ? parts : {}).filter(([l, a]) => c && c.lanes && c.lanes[l] && Number(a) > 0).map(([l, a]) => [l, Number(a)]));
     if (!c || !sid || !Object.keys(ps).length) return false;
+    if (c.try && c.try.sentAt && c.try.sid !== String(sid)) return false;   // 主开发 r8836 C: a record that was SENT is never replaced by another try
     c.try = { sid: String(sid).slice(0, 80), at: now(), sentAt: null, prev: link != null ? String(link).slice(0, 80) : null, parts: ps };
     save({ act: true });
     return true;
@@ -376,8 +378,9 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     if (isHeld()) return false;
     const c = state.claims[String(key || '')];
     if (!c || !c.try || c.try.sid !== String(sid)) return false;
+    if (!Object.keys(c.try.parts).some((l) => c.lanes[l])) return false;   // r8836: a reading answered every part first — nothing left to send for
     c.try.sentAt = Number(sentAt);
-    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt) e.triedAt = Number(sentAt); }
+    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt && !e.triedAt) e.triedAt = Number(sentAt); }   // r8836: an earlier sending's spent fact is never overwritten (its own unsend could not then take it)
     save({ act: true });
     return true;
   }
@@ -411,6 +414,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     const c = state.claims[String(key || '')];
     if (!c || !c.try || (sid != null && c.try.sid !== String(sid))) return false;
     delete c.try;
+    if (!Object.keys(c.lanes || {}).length) delete state.claims[String(key || '')];   // its parts all settled while it was out: nothing of the claim is left
     save({ act: true });
     return true;
   }
@@ -445,6 +449,11 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     if (done.length) { save({ act: true }); changed(k); }
     return done;
   }
+  /** (主开发 r8836 C) the try of a conversation, found by it → { key, t } | null */
+  function tryBySid(sid) {
+    for (const [k, c] of Object.entries(state.claims)) if (c && c.try && c.try.sid === String(sid)) return { key: k, t: { ...c.try, parts: { ...c.try.parts } } };
+    return null;
+  }
   /** the try's ONE record as it stands → { sid, at, sentAt, prev, parts: {lane: stamp} } | null */
   function tryOf(key) {
     const c = state.claims[String(key || '')];
@@ -459,9 +468,9 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     return out;
   }
   /** Is any of these accounts claimed now? (the pool asks before it weighs whether a claim decided a placement) */
-  const anyClaimed = (ids) => (Array.isArray(ids) ? ids : []).some((id) => !!state.claims[String(id)]);
+  const anyClaimed = (ids) => (Array.isArray(ids) ? ids : []).some((id) => { const c = state.claims[String(id)]; return !!(c && Object.keys(c.lanes || {}).length); });   // a claim kept only for its try on record claims nothing
   return {
-    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, noteSent, unsend, joinTry, clearTry, tryOf, noteTryRow, tryRowOf, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
+    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, noteSent, unsend, joinTry, clearTry, tryOf, tryBySid, noteTryRow, tryRowOf, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
     // r3003 (b): the hold — the person's words while held (null: read), its facts, a torn lift's copy, one read again
     unreadWords: () => (hold ? hold.words() : null), heldFacts: () => (hold ? hold.held() : null), tornCopy: () => { const t = hold && hold.torn(); return t ? t.copy : null; }, readAgain: () => (hold ? hold.again() : Promise.resolve(false)),
     get: (key) => state.claims[String(key)] || null,

@@ -1083,6 +1083,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         if (e.id === tryId && typeof markTry.sending === 'function') {
           let go = false; try { go = (await markTry.sending()) === true; } catch { go = false; }   // r8830 A: the sending is ON DISK before the continue leaves
           if (!go) { putBack(); tryTold = true; skip('withdrawn'); continue; }   // the try ended (an undo, the disk): it said so itself
+          if (rec.stopAsked) { putBack(); skip('stopped'); continue; }   // 主开发 r8836 D: a Stop (or auto-continue off for all) in the wait — nothing handed, its parts fresh
           if (session._isStreaming || !stillSame()) { putBack(); skip('running'); continue; }   // read again after the sending's wait: busy now — nothing handed (its parts fresh again)
         }
         try { ok = deliverContinue(session, verb, prompt, (s2, text) => sentNoted(s2, text, sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))); }   // B-3d90: the batch's continue has its own record too; B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press
