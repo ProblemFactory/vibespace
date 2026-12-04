@@ -959,7 +959,7 @@ const LEGS = {
     const okA = a.t1 && a.t1.code === 'moved' && a.t2 && a.t2.code === 'joined' && JSON.stringify(a.calls) === JSON.stringify(['s2']);
     const said = (z) => `first press ${JSON.stringify(z.t1)} · second press ${JSON.stringify(z.t2)} · tried ${z.calls.join(',') || 'none'}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail: said(a) };
-    const cp = engineCopyOf(T, '  { const out = markProofOutFor(key, now), mp0 = out ? _markProofs.get(out) : null;', '  { const out = null, mp0 = null;   // the plant: no try out is counted', 'flight');
+    const cp = engineCopyOf(T, [['  { const out = markProofOutFor(key, now), mp0 = out ? _markProofs.get(out) : null;', '  { const out = null, mp0 = null;   // the plant: no try out is counted'], ['  { let t = null; try { t = resetClaimsStore().tryOf(key); } catch { t = null; }', '  { let t = null;   // the plant: nor the try on record (主开发 r8836 C)']], null, 'flight');
     const b = cp.planted ? await scene(cp.M) : null;
     if (!b || b.refusedClaim) { skip(`press-flight RED CONTROL (no out count): ${!b ? 'the plant was not in force' : 'claim refused'} — not judged`); return { ok: okA, detail: said(a) }; }
     const redOk = b.t2 && b.t2.code === 'moved' && b.calls.length === 2;

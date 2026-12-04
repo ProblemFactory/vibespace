@@ -108,8 +108,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // conversation's stop cleared as a delivered continue clears it; `batchEnd` = a road of the batch that hands nothing
     const lastTry = (sid) => [...tries].reverse().find((x) => x && String(x.sid) === String(sid)) || null;
     const deliver = async (sid) => { const mt = lastTry(sid); const go = mt && typeof mt.sending === 'function' ? (await mt.sending()) === true : true; if (go) { const s0 = sessions.get(sid); if (s0) s0._stoppedBy = null; } return go; };   // r8830 A: the sending is awaited on disk
+    const sendThenDrop = async (sid) => { const mt = lastTry(sid); if (!mt) return false; const go = typeof mt.sending === 'function' ? await mt.sending() : true; if (typeof mt.ended === 'function') mt.ended('running'); return go; };   // r8836: stamped, then the batch hands nothing
     const batchEnd = (sid, why) => { const mt = lastTry(sid); if (mt && typeof mt.ended === 'function') mt.ended(why); };
-    return { ...st, eng, ar, sessions, notices, arms, lines, disarms, batches, tries, noGo, deliver, batchEnd, mk, wall, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
+    return { ...st, eng, ar, sessions, notices, arms, lines, disarms, batches, tries, noGo, deliver, sendThenDrop, batchEnd, mk, wall, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
   };
   const J = JSON.stringify;
   const w = world();
@@ -801,28 +802,28 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const E = engRed(tag, [[STORE_REQ, `require(${J(file)}).at(path.dirname(USAGE_CACHE_DIR))`], ...engSwaps]);
       return E ? { E, S: require(file) } : null;
     };
-    const axisRed = async (tag, mk, o, n, judge) => { const m = mk(); const got = m ? await axisRun(o, n, m) : null; return { tag, got: got && got.after, red: !!got && judge(got.after) }; };
+    const axisRed = async (tag, mk, o, n, judge) => { const m = mk(); const got = m && m.E ? await axisRun(o, n, m) : null; return { tag, got: got && got.after, red: !!got && judge(got.after) }; };
     const cureReds = [
       await axisRed('dismiss-keeps-the-line', () => withStore('dismiss-keeps-the-line', [['    if (hadRow) delete state.rows[k];', '    /* RED: the row\'s record kept */']]), 'failed, every part ended', 'Dismiss', (g) => g.row === 'failed'),
       await axisRed('undo-keeps-the-failure', () => withStore('undo-keeps-the-failure', [['    delete state.claims[k]; delete state.outcomes[k]; delete state.rows[k];', '    delete state.claims[k];   /* RED: the release — the notes and the row kept */']]), 'failed, a part standing', 'Undo', (g) => g.row === 'failed'),
-      await axisRed('restart-rewrites-a-refusal', () => ({ E: engRed('restart-rewrites-a-refusal', [["  try { resetClaimsStore().clearTry(mp.member, sid); } catch { }   // r8829 (2) / r8830 B", "  /* RED: the try's record kept */   // r8829 (2) / r8830 B"], ["    if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); continue; }", '    /* RED: no answer on record is read */']]) }), 'failed, a part standing', 'a restart', (g) => g.row === 'no-answer'),
+      await axisRed('restart-rewrites-a-refusal', () => ({ E: engRed('restart-rewrites-a-refusal', [["  try { resetClaimsStore().clearTry(mp.member, sid); } catch { }   // r8829 (2) / r8830 B", "  /* RED: the try's record kept */   // r8829 (2) / r8830 B"], ["  if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); return; }", '  /* RED: no answer on record is read */']]) }), 'failed, a part standing', 'a restart', (g) => g.row === 'no-answer'),
       await axisRed('re-mark-strands-the-try', () => withStore('re-mark-strands-the-try', [['      if (!e || !(Number(e.at) >= Number(stamp))) continue;', '      if (!e || Number(e.at) !== Number(stamp)) continue;   /* RED: the release — a re-mark is another claim */']], [["    if (mp0 && mp0.cause === 'press') return markTryJoin(key, out, mp0, marked);", "    /* RED: the release — a second press is another claim */"]]), 'still trying', 'the mark pressed again', (g) => !!g.afterServed && g.afterServed.served === 0),
       await axisRed('confirmed-over-nothing', () => withStore('confirmed-over-nothing', [['      if (!e || !(Number(e.at) >= Number(stamp))) continue;', '      if (!e || Number(e.at) !== Number(stamp)) continue;   /* RED: a re-mark is another claim */']], [["    if (mp0 && mp0.cause === 'press') return markTryJoin(key, out, mp0, marked);", "    /* RED: the release — a second press is another claim */"], ["  markTryRow(mp.member, { kind: 'served', title: mp.title || null, at, ...(done.length ? {} : { none: true }) });", "  markTryRow(mp.member, { kind: 'served', title: mp.title || null, at });   /* RED: «confirmed» whatever was */"]]), 'still trying', 'the mark pressed again', (g) => !!g.afterServed && g.afterServed.served === 0 && g.afterServed.none === false),
       // r8830 A's RED, the release of this cure: the sending marks nothing spent (the live end alone did) — a restart then gives the proof back
-      await axisRed('spent-not-at-the-sending', () => withStore('spent-not-at-the-sending', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt) e.triedAt = Number(sentAt); }', '    /* RED: the release of this cure — the sending marks nothing spent */']]), 'no answer', CHAIN_A, (g) => g.proofs === 1),
-      await axisRed('spent-not-at-the-sending (inside the ninety seconds)', () => withStore('spent-not-at-the-sending-90', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt) e.triedAt = Number(sentAt); }', '    /* RED: the release of this cure — the sending marks nothing spent */']]), 'still trying', CHAIN_B, (g) => g.proofs === 1),
+      await axisRed('spent-not-at-the-sending', () => withStore('spent-not-at-the-sending', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt && !e.triedAt) e.triedAt = Number(sentAt); }   // r8836: an earlier sending\'s spent fact is never overwritten (its own unsend could not then take it)', '    /* RED: the release of this cure — the sending marks nothing spent */']]), 'no answer', CHAIN_A, (g) => g.proofs === 1),
+      await axisRed('spent-not-at-the-sending (inside the ninety seconds)', () => withStore('spent-not-at-the-sending-90', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt && !e.triedAt) e.triedAt = Number(sentAt); }   // r8836: an earlier sending\'s spent fact is never overwritten (its own unsend could not then take it)', '    /* RED: the release of this cure — the sending marks nothing spent */']]), 'still trying', CHAIN_B, (g) => g.proofs === 1),
     ];
     const noFamRed = await (async () => { const E = engRed('family-known-first', [['  const fam0 = mp.family || fams[0] || null;', '  const fam0 = mp.family || null;   /* RED: a family known before the try only */']]); return E ? noFamily(E) : null; })();
     cureReds.push({ tag: 'family-known-first', got: noFamRed, red: !!noFamRed && noFamRed.row === 'no-answer' });
-    const dropRed = await (async () => { const E = engRed('trying-after-a-drop', [["  if (_markProofs.get(sid) !== mp) return;   // already ended (its gate, an undo)\n  if (mp.sentAt) {", '  return;   /* RED: the batch\'s drop not heard */\n  if (mp.sentAt) {']]); return E ? batchDrop(E) : null; })();
+    const dropRed = await (async () => { const E = engRed('trying-after-a-drop', [["  if (_markProofs.get(sid) !== mp) return;   // already ended (its gate, an undo)\n  try { resetClaimsStore().unsend(", '  return;   /* RED: the batch\'s drop not heard */\n  try { resetClaimsStore().unsend(']]); return E ? batchDrop(E) : null; })();
     cureReds.push({ tag: 'trying-after-a-drop', got: dropRed && { row: dropRed.row, on: dropRed.on }, red: !!dropRed && dropRed.row === 'trying' });
     const pickRed = await (async () => { const E = engRed('pick-cannot-go', [[' || _markProofs.has(sid) || !canGo(sid)) continue;', ' || _markProofs.has(sid)) continue;   /* RED: any stopped one */']]); return E ? pickGo(E) : null; })();
     cureReds.push({ tag: 'pick-cannot-go', got: pickRed, red: !!pickRed && pickRed.sid === 'o' });
     // r8830 B's REDS, the release of this cure: one stamp for every part (the newest — the release's markAt) leaves the older part unconfirmed;
     // a record no end clears (and no answer read at the boot) turns a served try into «no answer» at the restart
-    const remarkRed = async (tag, mk, kind, judge) => { const m = mk(); const g = m ? await remarkRun(kind, m) : null; return { tag, got: g, red: !!g && judge(g) }; };
+    const remarkRed = async (tag, mk, kind, judge) => { const m = mk(); const g = m && m.E ? await remarkRun(kind, m) : null; return { tag, got: g, red: !!g && judge(g) }; };
     cureReds.push(await remarkRed('one-stamp-for-every-part', () => ({ E: engRed('one-stamp-for-every-part', [['done = st.confirmLanes(mp.member, mp.parts, at);', "done = st.confirmLanes(mp.member, Object.fromEntries(Object.keys(mp.parts).map((l) => [l, Math.max(0, ...markLanesOf(mp.member, '*').map((k) => Number(k.split('|')[2]) || 0))])), at);   /* RED: one stamp for every part (the release's newest) */"]]) }), 'fewer', (g) => g.confirmed.length < g.want.length));
-    cureReds.push(await remarkRed('a-record-left-behind', () => withStore('a-record-left-behind', [['    delete c.try;\n', '    /* RED: the try\'s record kept */\n']], [["    if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); continue; }", '    /* RED: no answer on record is read */']]), 'the same parts', (g) => g.row !== 'served'));
+    cureReds.push(await remarkRed('a-record-left-behind', () => withStore('a-record-left-behind', [['    delete c.try;\n', '    /* RED: the try\'s record kept */\n']], [["  if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); return; }", '  /* RED: no answer on record is read */']]), 'the same parts', (g) => g.row !== 'served'));
     for (const r of cureReds) ck(`mark try RED (r8829 / r8830, ${r.tag}): the table reads the copy (${J(r.got)})`, r.red);
     // r8830 (c): a join by a conversation whose model is no longer known (a restart, the default model) keeps the cap part the try carried
     {
@@ -841,18 +842,96 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         ck(`mark try (r8830 (c)): after a restart its conversation's model is not known; a press joins the try and its served turn confirms the cap part it carried too (${J({ answer, conf })})`, answer === 'joined' && J(conf) === J(['model:fable', 'plan:7d']));
       }
     }
+    // ══ THE THIRD CURE (主开发 r8836): LAW C — THE STORE's RECORD OF A TRY IS THE TRY. Still trying, a restart, then INSIDE the boot's ninety
+    // seconds (the timer not run): the try's turn served, refused, or the mark pressed again (then the try silent at the timer and a later pick
+    // the batch does not hand — and another conversation's wall). Each red: the tip before it ══
+    const ninety = async (act, { E = engReal, S = null } = {}) => {
+      const v = world({ E, mark: MARKS.week, readM: readFor('week') }); if (!v) return null;
+      const st = (S || RCS).at(v.dataDir);
+      const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+      const b = v.mk('b', v.X, 'sonnet'); b._stoppedBy = { kind: 'quota', at: Date.now() - 10 * 60e3, refusedAt: Date.now() - 10 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+      v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
+      if (await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }))) await v.deliver('a');
+      const w = world({ E, reuse: v }); const sa = { ...s, _isStreaming: true }; w.sessions.set('a', sa); w.sessions.set('b', { ...b });   // the hub restarted, its conversations back; its timer not run
+      const out = {};
+      if (act === 'served') {
+        w.eng.noteServedModel(sa, 'sonnet'); w.cap(() => w.eng.noteTurnEnd(sa)); await new Promise((res) => setImmediate(res));
+        const c = st.get(v.M); out.row = (w.eng.markTryRowFor(v.M) || {}).kind || null; out.confirmed = c ? Object.keys(c.lanes).filter((l) => c.lanes[l].servedAt).length : 0;
+        out.usable = w.eng.quotaVerdictFor(w.P, { model: 'sonnet', only: v.M }).usable === true;
+      } else if (act === 'refused') {
+        w.cap(() => { w.eng.noteWallSignal(sa, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket: 'sevenDay', key: v.M, slot: true, lane: 'plan:7d' }); w.eng.noteTurnEnd(sa); });
+        const r = w.eng.markTryRowFor(v.M) || {}; out.row = r.kind || null; out.presses = r.kind ? (AW.markTryRowWords(r, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act) : [];
+      } else {
+        const raw = JSON.parse(fs.readFileSync(path.join(v.cacheDir, v.M + '.json'), 'utf8'));
+        await new Promise((res) => setTimeout(res, 2));
+        const c2 = st.claim(v.M, ['plan:7d'], raw);
+        out.answer = c2.ok ? ((w.cap(() => w.eng.claimPressTest(v.M, c2.lanes, { pressed: 'p2' })) || {}).code || null) : 'claim:' + c2.code;
+        out.record = (st.tryOf(v.M) || {}).sid || null; out.sent = w.batches.length;
+        sa._isStreaming = false; w.eng.markTryRecover();   // the try's conversation silent at the boot's timer: «no answer» (its parts stay spent)
+        w.cap(() => w.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p3' }));   // a later press picks another conversation…
+        out.later = w.batches.length ? w.batches[w.batches.length - 1].sid : null;
+        if (out.later) { if (await w.capA(() => w.eng.beforeAutoResumeFire(out.later, w.sessions.get(out.later), { personAsked: true }))) await w.sendThenDrop(out.later); }   // …stamped, then not handed
+        const t = w.mk('t', w.X, 'sonnet'); w.wall(t, w.X); out.proofs = w.proofArms('t').length;
+      }
+      return out;
+    };
+    const nine = { served: await ninety('served'), refused: await ninety('refused'), again: await ninety('again') };
+    const nineOk = !!nine.served && nine.served.row === 'served' && nine.served.confirmed === 1 && nine.served.usable === true
+      && !!nine.refused && nine.refused.row === 'failed' && nine.refused.presses.length === 1
+      && !!nine.again && nine.again.answer === 'joined' && nine.again.record === 'a' && nine.again.sent === 0 && nine.again.later === 'b' && nine.again.proofs === 0;
+    console.log(`  THE THIRD CURE's CELLS (r8836 C): still trying · a restart, then inside the ninety seconds —`);
+    for (const [k, g] of Object.entries(nine)) console.log(`    ${k.padEnd(9)} ${J(g)}`);
+    ck(`mark try (r8836 C) THE RECORD IS THE TRY: inside the boot's ninety seconds the try's turn SERVED is heard (row served, its part confirmed, the pool reads Home usable), REFUSED is heard (failed with its press), and the mark pressed again JOINS it (one record, nothing sent) — then, the try silent at the timer and a later pick stamped but not handed, another conversation's wall sends nothing by itself (${J(nine)})`, nineOk);
+    const RECORD_RED_ENG = [['  if (inMem) return inMem.cause === \'press\' ? inMem : null;\n', '  if (inMem) return inMem.cause === \'press\' ? inMem : null;\n  return null;   /* RED: the tip before r8836 — memory only */\n'], ['  { let t = null; try { t = resetClaimsStore().tryOf(key); } catch { t = null; }', '  { let t = null;   /* RED: the record not read at the press */']];
+    const RECORD_RED_STORE = [['    if (c.try && c.try.sentAt && c.try.sid !== String(sid)) return false;   // 主开发 r8836 C: a record that was SENT is never replaced by another try', '    /* RED: a sent record replaced */']];
+    const nineRed = async (tag, act, judge, mk) => { const m = mk(); const g = m && m.E ? await ninety(act, m) : null; return { tag, got: g, red: !!g && judge(g) }; };
+    const reds3 = [
+      await nineRed('record-not-the-try (served)', 'served', (g) => g.row !== 'served', () => ({ E: engRed('record-not-the-try-s', RECORD_RED_ENG) })),
+      await nineRed('record-not-the-try (refused)', 'refused', (g) => g.row !== 'failed', () => ({ E: engRed('record-not-the-try-r', RECORD_RED_ENG) })),
+      await nineRed('record-not-the-try (pressed again)', 'again', (g) => g.answer !== 'joined' || g.sent > 0, () => withStore('record-not-the-try-a', RECORD_RED_STORE, RECORD_RED_ENG)),
+      await nineRed('a-later-sending-takes-the-spent-fact', 'again', (g) => g.proofs === 1, () => withStore('later-sending-overwrites', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt && !e.triedAt) e.triedAt = Number(sentAt); }', '    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt) e.triedAt = Number(sentAt); }   /* RED: the tip — a later sending overwrites */'], ...RECORD_RED_STORE], RECORD_RED_ENG)),
+    ];
+    for (const r of reds3) ck(`mark try RED (r8836, ${r.tag}): the cell reads the copy (${J(r.got)})`, r.red);
+    // r8836 D (the engine): an Undo inside the sending's durable wait puts the link back — the try is SENT in memory only once on disk
+    const undoInWait = async (E = engReal) => {
+      const v = world({ E, mark: MARKS.week, readM: readFor('week') }); if (!v) return null;
+      const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+      v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
+      const g = await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
+      const mt = v.tries[v.tries.length - 1]; const p = mt.sending();   // the sending's durable wait begins…
+      RCS.at(v.dataDir).withdraw(v.M); v.eng.markTryWithdrawn(v.M);   // …and the person's Undo lands inside it
+      const go = await p;
+      return { gate: g, handed: go, on: v.on('a') };
+    };
+    const uw = await undoInWait();
+    const uwRed = await (async () => { const E = engRed('sent-before-the-disk', [['  let durable = false; try { durable = (await st.persisted()) !== false; } catch { durable = false; }\n  if (_markProofs.get(sid) !== mp) return false;', '  mp.sentAt = at;   /* RED: the tip — SENT in memory before the disk */\n  let durable = false; try { durable = (await st.persisted()) !== false; } catch { durable = false; }\n  if (_markProofs.get(sid) !== mp) return false;']]); return E ? undoInWait(E) : null; })();
+    ck(`mark try (r8836 D): an Undo inside the sending's wait hands nothing and puts the link back (${J(uw)}); its RED, SENT in memory before the disk, leaves the link on Home (${J(uwRed)})`, !!uw && uw.handed === false && uw.on === 'X' && !!uwRed && uwRed.on === 'M');
+    // r8836 should: a reading that answered every part before the sending says so — never «its record could not be written»
+    {
+      const v = world({ mark: MARKS.week, readM: readFor('week') });
+      if (v) {
+        const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
+        await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
+        RCS.at(v.dataDir).noteLanesRead(v.M, [{ lane: 'plan:7d', at: Date.now() + 1000, usedPct: 1 }]);   // a reading shows the reset: the mark is answered first
+        const handed = await v.deliver('a');
+        const rr = RCS.at(v.dataDir).tryRowOf(v.M) || {};
+        ck(`mark try (r8836 should): a reading answered every part before the sending — the try says «a reading answered your reset mark first», not that its record could not be written (${J({ handed, row: rr.kind, why: rr.why })})`, handed === false && rr.kind === 'not-run' && rr.why === 'settled');
+      }
+    }
     // r8830 (d): a row aged out (a day) is said at the boot as aged out — never «malformed»
     {
       const d = fs.mkdtempSync(path.join(scr, 'aged-')), file = path.join(d, 'usage-reset-claims.json'), said = [];
       fs.writeFileSync(file, JSON.stringify({ v: 1, claims: {}, outcomes: {}, seen: {}, rows: { 'acct-old': { kind: 'failed', at: Date.now() - 2 * 86400e3, words: 'w' } } }));
-      RCS.create({ file, log: (l) => said.push(String(l)) });
-      ck(`mark try (r8830 (d)): a row a day old is said as aged out at the boot, not as a malformed entry (${J(said)})`, said.some((l) => /aged out/.test(l)) && !said.some((l) => /malformed/.test(l)));
+      const st1 = RCS.create({ file, log: (l) => said.push(String(l)) }); await st1.persisted();
+      const said2 = []; RCS.create({ file, log: (l) => said2.push(String(l)) });   // r8836 should: rewritten away ONCE — the next boot says nothing
+      ck(`mark try (r8830 (d) / r8836): a row a day old is said as aged out at the boot, not as a malformed entry, and rewritten away once — the next boot says nothing (${J({ said, said2 })})`, said.some((l) => /aged out/.test(l)) && !said.some((l) => /malformed/.test(l)) && !said2.some((l) => /aged out/.test(l)));
     }
     // (6) THE REAL BATCH (src/server/auto-resume.js): the try is told `sending` just before its continue is handed and `ended` for a road that
     // hands nothing — a skip after its gate (the person typed in the gap), a refusal at the spend asked again, a try ended meanwhile
     {
       const AR_SRC = fs.readFileSync(path.resolve('src/server/auto-resume.js'), 'utf8');
-      const batchScene = async (mod, { typed = false, reask = true, stopTry = false } = {}) => {
+      const batchScene = async (mod, { typed = false, reask = true, stopTry = false, stopInWait = false } = {}) => {
         const dir = fs.mkdtempSync(path.join(scr, 'arb-'));
         const active = new Map([['a', { backend: 'claude', mode: 'chat', pty: {}, name: 'A1', _slot: 'M', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } }]]);
         const log = [];
@@ -862,7 +941,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
           beforeFire: (id, s2) => { if (typed) s2._isStreaming = true; return true; },
           authorizeSpendBatch: (items) => (items.length === 1 && !reask && log.some((l) => l === 'gate') ? { ok: false, why: 'spend-control-reached' } : { ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + (++seq) })) }),
           renewSpend() { }, releaseSpend() { }, noteBatchSpend() { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }), bulkPaceMs: 5, bulkGateWaitMs: 2000 });
-        const r0 = ar.resumeBatch({ ids: ['a'], pressed: null, markTry: { sid: 'a', member: 'M', verdict: () => ({ usable: true }), sending: () => { log.push('sending'); return !stopTry; }, ended: (why) => log.push('ended:' + why) } });
+        let r0 = null;
+        r0 = ar.resumeBatch({ ids: ['a'], pressed: null, markTry: { sid: 'a', member: 'M', verdict: () => ({ usable: true }), sending: async () => { log.push('sending'); if (stopInWait) ar.stopBatch(r0.batchId); return !stopTry; }, ended: (why) => log.push('ended:' + why) } });   // r8836 D: a Stop asked inside the sending's wait
         log.push('gate');
         const until = Date.now() + 4000;
         while (Date.now() < until && !(ar.batchStatus(r0.batchId) || {}).done) await new Promise((res) => setTimeout(res, 10));
@@ -872,6 +952,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const sc = { handed: await batchScene(AR_MOD), typed: await batchScene(AR_MOD, { typed: true }), refused: await batchScene(AR_MOD, { reask: false }), undone: await batchScene(AR_MOD, { stopTry: true }) };
       ck(`mark try (r8829 (6)) THE REAL BATCH tells the try: handed ⇒ «sending» then the continue (${J(sc.handed)}); the person typed after its gate ⇒ «ended: running», nothing sent (${J(sc.typed)}); the spend asked again refuses ⇒ «ended» (${J(sc.refused)}); the try ended meanwhile ⇒ nothing handed (${J(sc.undone)})`,
         J(sc.handed) === J(['sending', 'sent:a']) && J(sc.typed) === J(['ended:running']) && sc.refused.length === 1 && /^ended:/.test(sc.refused[0]) && J(sc.undone) === J(['sending']));
+      { const sw = await batchScene(AR_MOD, { stopInWait: true });
+        const SW_FROM = "          if (rec.stopAsked) { putBack(); skip('stopped'); continue; }   // 主开发 r8836 D: a Stop (or auto-continue off for all) in the wait — nothing handed, its parts fresh\n";
+        const SWR = AR_SRC.split(SW_FROM).length === 2 ? MPM.load('src/server/auto-resume.js', anchored(AR_SRC, SW_FROM, '', 'stop-in-the-wait'), 'stop-in-the-wait') : null;
+        const swr = SWR ? await batchScene(SWR, { stopInWait: true }) : null;
+        ck(`mark try (r8836 D): a Stop asked in the sending's wait hands nothing — the try told «ended: stopped» (${J(sw)}); its RED, the tip before it, hands the continue anyway (${J(swr)})`, J(sw) === J(['sending', 'ended:stopped']) && !!swr && swr.includes('sent:a')); }
       const HANDED = "        if (e.id === tryId) tryHanded = true;   // r8830 (a): a handed fact — whatever throws below, the try went\n", THROW = "        if (e.id === tryId) throw new Error('PLANT: a throw after the hand');\n";
       const PL = AR_SRC.split(HANDED).length === 2 ? MPM.load('src/server/auto-resume.js', anchored(AR_SRC, HANDED, HANDED + THROW, 'throw-after-hand'), 'throw-after-hand') : null;
       const PLR = AR_SRC.split(HANDED).length === 2 ? MPM.load('src/server/auto-resume.js', anchored(anchored(AR_SRC, HANDED, HANDED + THROW, 'throw-after-hand-red'), '        if (tryId && !settled.has(tryId) && !tryHanded) tryEnded(', '        if (tryId && !settled.has(tryId)) tryEnded(', 'throw-after-hand-red-guard'), 'throw-after-hand-red') : null;   // stale-pins: kept — the red's own text (the finally without the handed fact), never a pin of the product
