@@ -5,7 +5,7 @@
 // (account-usage-routes on a fake app) over a ledger in this instance's shape (scripts/usage-shape-fixture.mjs), its hot window cut at
 // 20 days and its cells STOOD ASIDE — the row road a person meets during the absorb pass after an ingest — so a 30-day view reaches
 // past what the hub holds in memory. The server holds an ask on cue (the first, or the fill) to photograph each state.
-//   ① THE EARLY PARTIAL: the first ask (early=1) answers at once — «so far» under every tile, the partial line naming the day the
+//   ① THE EARLY PARTIAL: the first ask (early=1) answers at once — «so far» under every tile and on every panel, the partial line naming the day the
 //      older usage starts, «Reading the rest… N s» after three seconds; the server saw ONE early ask then ONE fill ask
 //      and the export held (a partial total is never written to a file as the whole)
 //   ② FILLED: the fill lands — no «so far», no partial line, the export open, the totals larger
@@ -121,7 +121,7 @@ const shot = (name, width) => frontShot(FS, tgt.id, bring, async () => { const W
 const VIEW = `(() => { const r = document.getElementById('win'); const tiles = [...r.querySelectorAll('.usage-tile')]; const req = tiles.find((x) => /Requests|请求/.test(x.querySelector('.usage-tile-l')?.textContent || ''));
   return { tiles: tiles.length, soFar: r.querySelectorAll('.usage-tile-p').length, early: [...r.querySelectorAll('.usage-ledger-note-early')].map((n) => n.textContent),
     reading: r.querySelector('.usage-ledger-note-fill-reading')?.textContent || null, failed: r.querySelector('.usage-ledger-note-fill-failed')?.textContent || null, retry: !!r.querySelector('.usage-fill-retry'),
-    wait: r.querySelector('.usage-wait-said')?.textContent || null, exportOff: !!r.querySelector('.usage-export')?.disabled, requests: req ? Number(String(req.querySelector('.usage-tile-v').textContent).replace(/[^0-9]/g, '')) : null, empty: r.querySelector('.usage-empty')?.textContent || null }; })()`;
+    wait: r.querySelector('.usage-wait-said')?.textContent || null, exportOff: !!r.querySelector('.usage-export')?.disabled, panels: r.querySelectorAll('.udash-panel').length, panelsSoFar: r.querySelectorAll('.udash-panel-p').length, requests: req ? Number(String(req.querySelector('.usage-tile-v').textContent).replace(/[^0-9]/g, '')) : null, empty: r.querySelector('.usage-empty')?.textContent || null }; })()`;
 const view = () => ev(VIEW);
 /** the day the older usage starts, in the page's own sentence words (page-time stampAt words: «Nov 14» / «11月14日») */
 const dayWords = (lang) => { const x = new Date(CUT); return lang === 'zh' ? `${x.getMonth() + 1}月${x.getDate()}日` : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
@@ -136,21 +136,21 @@ try {
     await ev('(() => { window.__bounds = { fill: 60000 }; return window.__open(); })()');
     const e1 = await until(`(() => { const v = ${VIEW}; return v.soFar > 0 && v.early.length > 0 && !!v.reading; })()`, 15000);
     const v1 = await view();
-    ok(e1 && v1.soFar === v1.tiles && v1.tiles >= 8 && v1.exportOff && v1.early.some((l) => l.includes(dayWords(lang))) && LOG.filter((r) => r.early).length === 1 && LOG.filter((r) => !r.early && !r.only).length === 1,
-      `${tag} ①: «so far» under all ${v1.tiles} tiles, the export held, the partial line naming ${dayWords(lang)} (${JSON.stringify(v1.early)}), «${v1.reading}»; the server saw ${LOG.filter((r) => r.early).length} early ask(s), ${LOG.filter((r) => !r.early && !r.only).length} fill ask(s)`, v1);
+    ok(e1 && v1.soFar === v1.tiles && v1.tiles >= 8 && v1.panels > 0 && v1.panelsSoFar === v1.panels && v1.exportOff && v1.early.some((l) => l.includes(dayWords(lang))) && LOG.filter((r) => r.early).length === 1 && LOG.filter((r) => !r.early && !r.only).length === 1,
+      `${tag} ①: «so far» under all ${v1.tiles} tiles and on all ${v1.panels} panels, the export held, the partial line naming ${dayWords(lang)} (${JSON.stringify(v1.early)}), «${v1.reading}»; the server saw ${LOG.filter((r) => r.early).length} early ask(s), ${LOG.filter((r) => !r.early && !r.only).length} fill ask(s)`, v1);
     await shot(`${++n}-early-partial-${width}-${lang}`, width);
     // ② FILLED
     holdFill.release(); holdFill = null;
     const e2 = await until(`(() => { const v = ${VIEW}; return v.tiles >= 8 && v.soFar === 0 && v.early.length === 0 && !v.reading; })()`, 30000);
     const v2 = await view();
-    ok(e2 && v2.requests > v1.requests && !v2.exportOff, `${tag} ②: filled — no «so far», no partial line, the export open; requests ${v1.requests} → ${v2.requests}`, v2);
+    ok(e2 && v2.requests > v1.requests && !v2.exportOff && v2.panelsSoFar === 0, `${tag} ②: filled — no «so far», no partial line, the export open; requests ${v1.requests} → ${v2.requests}`, v2);
     await shot(`${++n}-filled-${width}-${lang}`, width);
     // ③ DID NOT COME BACK — the fill held past the window's bound (3 s here)
     holdFill = hold();
     await ev('(() => { window.__bounds = { fill: 3000 }; return window.__open(); })()');
     const e3 = await until(`(() => { const v = ${VIEW}; return !!v.failed && v.retry; })()`, 15000);
     const v3 = await view();
-    ok(e3 && /3/.test(v3.failed) && v3.soFar === v3.tiles && v3.tiles >= 8, `${tag} ③: «${v3.failed}» with a Retry; «so far» kept under all ${v3.tiles} tiles`, v3);
+    ok(e3 && /3/.test(v3.failed) && v3.soFar === v3.tiles && v3.tiles >= 8 && v3.panelsSoFar === v3.panels, `${tag} ③: «${v3.failed}» with a Retry; «so far» kept under all ${v3.tiles} tiles`, v3);
     await shot(`${++n}-not-back-${width}-${lang}`, width);
     holdFill.release(); holdFill = null;
     if (lang === 'en' && width === 'desktop') {

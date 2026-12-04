@@ -520,7 +520,7 @@ function empty(body) {
 
 // ── Panel + grid rendering ──
 
-export function renderDashboard(container, data, panels, { onChange, pivotHere = null }) {
+export function renderDashboard(container, data, panels, { onChange, pivotHere = null, partial = false }) {   // partial: B-cdad — an early answer, «so far» on every panel
   PRICES_HELD = pricesHeldOf(data);   // r3748 should: set for THIS paint before any figure of it is worded (renderPanel sets it again)
   const grid = document.createElement('div');
   grid.className = 'udash-grid';
@@ -528,7 +528,7 @@ export function renderDashboard(container, data, panels, { onChange, pivotHere =
   // styles (var(--accent) etc.) — in a detached tree they resolve to nothing
   // and every chart renders black (real regression).
   container.appendChild(grid);
-  panels.forEach((panel, idx) => renderPanel(grid, data, panels, panel, idx, onChange, pivotHere));
+  panels.forEach((panel, idx) => renderPanel(grid, data, panels, panel, idx, onChange, pivotHere, partial));
   const add = document.createElement('button');
   add.className = 'udash-add';
   add.textContent = '+ ' + t('Add panel');
@@ -537,7 +537,7 @@ export function renderDashboard(container, data, panels, { onChange, pivotHere =
   container.appendChild(grid);
 }
 
-function renderPanel(grid, data, panels, panel, idx, onChange, pivotHere) {
+function renderPanel(grid, data, panels, panel, idx, onChange, pivotHere, partial = false) {
   const mlist = panelMetrics(panel).map(metricOf);
   const dimMeta = DIMENSIONS().find((d) => d.key === panel.dim);
   const card = document.createElement('div');
@@ -549,6 +549,7 @@ function renderPanel(grid, data, panels, panel, idx, onChange, pivotHere) {
   const title = panel.title || (panel.dim === 'total' ? mLabel
     : `${mLabel} · ${dimMeta?.label || panel.dim}${splitMeta ? ` × ${splitMeta.label}` : ''}`);
   head.innerHTML = `<span class="udash-panel-title" title="${escHtml(title)}">${escHtml(title)}</span>`;
+  if (partial) { const p = document.createElement('span'); p.className = 'udash-panel-p'; p.textContent = t('so far'); head.appendChild(p); }   // B-cdad: a panel of an early answer is never read as the whole
   const tools = document.createElement('span');
   tools.className = 'udash-panel-tools';
   const edit = document.createElement('button');

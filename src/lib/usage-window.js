@@ -86,6 +86,7 @@ const fmtNum = (n) => {
 };
 const fmtCost = (n) => '$' + num(n || 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // a ROW's cost (B-d578 P1-b): the priced part, and «+ unknown» / «price unknown» where a provider's model has no price row — never «$0.00»
+let PARTIAL_PAINT = false;   // B-cdad: set at each paint — an early answer's every section title says «so far»
 let PRICES_HELD = false;   // r3145 unit 2: set at each paint from the answer's `prices.held` — every cost reads «prices not known»
 const costOfRow = (r) => costWords(r, t, fmtCost, fmtNum, { pricesHeld: PRICES_HELD });
 const fmtRowCost = (r) => costOfRow(r).text;
@@ -312,6 +313,7 @@ export function openUsageWindow(app, opts = {}) {
     // r3145 unit 2: the person's prices HELD (the costs say «prices not known») or started again from the defaults after torn bytes —
     // said once, in place, at the window's head (the editor's view too)
     PRICES_HELD = pricesHeldOf(state.data);
+    PARTIAL_PAINT = isEarlyPartial(state.data);
     { const pf = state.data && state.data.prices; const said = pf && pf.held ? heldWordsOf({ code: 'prices_unread' }) : pf && pf.torn ? pricesTornWords(pf.torn, t) : null;
       if (said) { const w = document.createElement('div'); w.className = 'usage-warn usage-prices-held'; w.textContent = said; root.appendChild(w); } }
     const body = document.createElement('div'); body.className = 'usage-body';
@@ -397,6 +399,7 @@ export function openUsageWindow(app, opts = {}) {
           render();
         },
         pivotHere,
+        partial: isEarlyPartial(d),   // B-cdad: «so far» on every panel of an early answer
       });
     }
     body.appendChild(renderFooter(d));
@@ -1048,6 +1051,7 @@ function renderFooter(d) {
 function section(title) {
   const s = document.createElement('div'); s.className = 'usage-section';
   const h = document.createElement('div'); h.className = 'usage-section-title'; h.textContent = title;
+  if (PARTIAL_PAINT) { const p = document.createElement('span'); p.className = 'usage-section-p'; p.textContent = t('so far'); h.appendChild(p); }   // B-cdad
   s.appendChild(h); return s;
 }
 function sectionGrid(sections) {
