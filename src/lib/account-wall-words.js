@@ -123,6 +123,7 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
     // THE OWNER's RULING OF 2026-12-03 (主开发 r8808): the press's one try — the conversation that went (named only now), none waiting, or not sent
     case 'moved': return `${t('"{title}" continues on it now — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) })}${test && test.payingUnknown ? ' ' + t('Whether a turn there could be billed past its quota is not known.') : ''}`;
     case 'waiting': return t('No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.');
+    case 'joined': return t('"{title}" is already trying it: your mark joins that try — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) });   // 主开发 r8829 (3): the same claim
     case 'not-sent': { const why = MARK_TRY_NOT_RUN[String((test && test.why) || '')]; return why ? t('Your reset mark was not tried: {why}.', { why: t(why) }) : t('Your reset mark was not tried: it could not be sent.'); }
     case 'tried': return n > 1 ? t('One of {n} stopped conversations is being checked on it, then tried; the others continue once a reading confirms the reset.', { n }) : t('The stopped conversation waiting on it is being checked, then tried.');
     case 'out': return t('A continue on this account was recorded at {at} and has not answered. If nothing has started by {until}, mark it again.', { at: when(test.at), until: when(test.until) });
@@ -147,6 +148,9 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
     default: return '';
   }
 }
+/** 主开发 r8829 (7): NO USAGE READ FOLLOWS A MARK's PRESS, WHATEVER ITS ANSWER — the page asks the ⟳ only for a claim no press tried (the
+ *  machine's own login, the release's road): a stale reading would otherwise end the mark before anything tried it. PURE → boolean */
+export function claimAnswerAsksRead(r) { return !!(r && r.refresh === true && !r.test); }
 export function claimAnsweredWords(r, { t = id, what = '', name = null, when = clockOf } = {}) {
   const disk = notOnDiskWords(r, { t });
   if (r && r.wall) { const w = wallWords(r.wall, { t, name }); return { text: t('Marked {what} as reset — unconfirmed. It still cannot be used now: {why}', { what, why: w.text }), type: 'error', duration: 10000, door: w.door, disk }; }
@@ -190,6 +194,9 @@ const MARK_TRY_NOT_RUN = Object.freeze({
   moved: 'the conversation moved to another account first',
   pinned: 'it was pinned to an account since',
   'not-durable': 'its record could not be written',
+  restart: 'the hub restarted before it went',   // 主开发 r8829: recorded, never handed — its link put back at the start
+  typed: 'the conversation was busy with a turn of its own',   // r8829 (6): the person typed, or its own continue went, after the press
+  'not-delivered': 'its continue could not be handed to the conversation',
 });
 const MARK_TRY_NO_ANSWER = Object.freeze({
   fallback: 'the turn was answered by another model',
@@ -203,6 +210,7 @@ export const MARK_TRY_WORDS = Object.freeze({
   trying: 'Trying {name} now: "{title}" continues on it — you marked it reset; one turn tells.',
   waiting: 'You marked {name} reset: the next new conversation of its pool, or the next one stopped at a limit, tries it.',
   served: '{name} served "{title}" at {when}: your reset mark is confirmed.',
+  servedNone: '{name} served "{title}" at {when}; a reading had already answered your reset mark.',   // 主开发 r8829 (3): «confirmed» only when a part was
   failed: 'The last use of {name} failed ({when}): «{words}»',
   refusedOther: '{name} refused on {limit} ({when}): «{words}» — your reset mark was not tried on it.',
   refusedOtherAny: '{name} refused on a limit your reset mark did not name ({when}): «{words}» — your reset mark was not tried on it.',
@@ -226,7 +234,7 @@ export function markTryRowWords(state, { t = id, name = null, when = clockOf } =
   switch (k) {
     case 'trying': return { text: t(W.trying, { name: nm, title }), presses: [] };
     case 'waiting': return { text: t(W.waiting, { name: nm }), presses: [] };
-    case 'served': return { text: t(W.served, { name: nm, title, when: at() }), presses: [] };
+    case 'served': return { text: t(state.none ? W.servedNone : W.served, { name: nm, title, when: at() }), presses: [] };
     case 'failed': return { text: t(W.failed, { name: nm, when: at(), words: vendor }), presses: state.partsStand ? [{ act: 'undo', label: t(W.undo), title: t(W.undoTitle) }] : [{ act: 'dismiss', label: t(W.dismiss), title: t(W.dismissTitle) }] };
     case 'refused-other': return { text: state.limit ? t(W.refusedOther, { name: nm, when: at(), words: vendor, limit: laneWords(String(state.limit), { t }) }) : t(W.refusedOtherAny, { name: nm, when: at(), words: vendor }), presses: retry() };
     case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: retry() }; }

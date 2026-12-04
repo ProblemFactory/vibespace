@@ -1853,6 +1853,7 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
   if (!isGlobal && typeof claimPressTest === 'function') {
     const press = pressOf(req, 'POST /api/accounts/:id/reset-claim');   // the door's press (test-spend-paths §2b reads a door's `press` const as its mint)
     try { body.test = press ? claimPressTest(key, r.lanes, { pressed: press }) || undefined : { code: 'not-pressed' }; } catch (e) { console.warn(`[reset-claim] the press's test threw: ${e && e.message}`); }
+    if (body.test) body.refresh = false;   // 主开发 r8829 (7): NO USAGE READ FOLLOWS A MARK's PRESS, whatever its answer — a stale reading would end the mark before anything tried it
   }
   const notDurable = () => res.status(503).json({ ...body, code: 'not-durable', error: NOT_DURABLE_WORDS });
   resetClaims.persisted().then((durable) => {
@@ -1872,9 +1873,10 @@ app.post('/api/accounts/:id/reset-claim/try', (req, res) => {
   const key = String(req.params.id || '');
   { const w = typeof resetClaims.unreadWords === 'function' ? resetClaims.unreadWords() : null; if (w) return res.status(503).json({ ok: false, code: 'reset_claims_unread', error: w }); }
   const c = resetClaims.get(key);
-  if (!c || !Object.keys(c.lanes || {}).length) return res.status(409).json({ ok: false, code: 'no-mark', error: 'this account carries no reset mark to try' });
+  const left = Object.entries((c && c.lanes) || {}).filter(([, e]) => !(e && e.servedAt)).map(([l]) => l);   // 主开发 r8829: a part a served try confirmed is not tried again
+  if (!left.length) return res.status(409).json({ ok: false, code: 'no-mark', error: 'this account carries no reset mark to try' });
   let test = null;
-  try { test = typeof claimPressTest === 'function' ? claimPressTest(key, Object.keys(c.lanes), { pressed: press }) : null; } catch (e) { console.warn(`[reset-claim] the try again threw: ${e && e.message}`); }
+  try { test = typeof claimPressTest === 'function' ? claimPressTest(key, left, { pressed: press }) : null; } catch (e) { console.warn(`[reset-claim] the try again threw: ${e && e.message}`); }
   res.json({ ok: !!test, ...(test ? { test } : { code: 'no-try' }) });
 });
 app.post('/api/accounts/:id/reset-claim/undo', (req, res) => {
@@ -1884,16 +1886,17 @@ app.post('/api/accounts/:id/reset-claim/undo', (req, res) => {
   { const w = typeof resetClaims.unreadWords === 'function' ? resetClaims.unreadWords() : null; if (w) return res.status(503).json({ ok: false, code: 'reset_claims_unread', error: w }); }
   const ok = resetClaims.withdraw(key);
   try { if (typeof markTryWithdrawn === 'function') markTryWithdrawn(key); } catch { }
+  // 主开发 r8829 (1): an undo that finds nothing left SAYS SO (`nothing`), never «try again»
   const notDurable = () => res.status(503).json({ ok, code: 'not-durable', error: NOT_DURABLE_WORDS });
-  (ok ? resetClaims.persisted() : Promise.resolve(true)).then((durable) => (durable === false ? notDurable() : res.json({ ok })), notDurable);
+  (ok ? resetClaims.persisted() : Promise.resolve(true)).then((durable) => (durable === false ? notDurable() : res.json({ ok: true, ...(ok ? {} : { nothing: true }) })), notDurable);
 });
 app.post('/api/accounts/:id/reset-claim/dismiss', (req, res) => {
   if (pressBearer(req.headers)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
   const lane = req.body && typeof req.body.lane === 'string' ? req.body.lane.slice(0, 80) : null;
   { const w = typeof resetClaims.unreadWords === 'function' ? resetClaims.unreadWords() : null; if (w) return res.status(503).json({ ok: false, code: 'reset_claims_unread', error: w }); }   // r3003 (b): held — refused by name
-  const ok = resetClaims.dismiss(String(req.params.id || ''), lane);
+  const ok = resetClaims.dismiss(String(req.params.id || ''), lane);   // 主开发 r8829 (1): the row's Dismiss (no lane) takes its notes AND the row's record
   const notDurable = () => res.status(503).json({ ok, code: 'not-durable', error: NOT_DURABLE_WORDS });   // the dismissal applied, not on disk yet (law F)
-  (ok ? resetClaims.persisted() : Promise.resolve(true)).then((durable) => (durable === false ? notDurable() : res.json({ ok })), notDurable);
+  (ok ? resetClaims.persisted() : Promise.resolve(true)).then((durable) => (durable === false ? notDurable() : res.json({ ok: true, ...(ok ? {} : { nothing: true }) })), notDurable);   // nothing left: said, never «try again»
 });
 
 app.post('/api/usage/repair-identity', async (req, res) => {

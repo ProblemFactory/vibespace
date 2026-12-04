@@ -22,7 +22,7 @@ import { overageState, spendControlState } from '../spend-authorizer.js';
 // GPT-5.3-Codex-Spark model cap and `premium`, and the file on disk held the
 // Spark limit at 0 % while the plan limit — the one at 5 % — was gone.
 import * as quotaModel from '../quota-model.js';
-import { wallWords, outcomeText, laneWords, claimConfirmWords, staleLaneAge, markT, claimAnsweredWords, notOnDiskWords } from './account-wall-words.js'; // PURE (lane account-reset-door)
+import { wallWords, outcomeText, laneWords, claimConfirmWords, staleLaneAge, markT, claimAnsweredWords, notOnDiskWords, claimAnswerAsksRead } from './account-wall-words.js'; // PURE (lane account-reset-door)
 import { showUnlock } from './vault-unlock.js'; // a vault wall's door: Unlock… in the toast itself
 import { openOatShapeDialog } from './oat-shape-dialog.js'; // lane oat-add-door: a token with no subscription type — the guided door, never a re-login
 
@@ -195,7 +195,7 @@ export function installUsageMeter(App, ctx = {}) {
       // B-d7c4: no read follows because the usage read's door refuses (the settings could not be read): the answer's code, named in the person's words
       if (!r.refresh && r.refreshRefused) { const why = usageDoorWords(r.refreshRefused); if (why) showToast(why, { duration: 9000 }); }
     } catch (e) { console.warn('[usage] the reset mark\'s answer could not be worded', e); }
-    if (r.refresh && !(r.test && r.test.code === 'moved')) {   // the refresh the dialog promised: what it answered is said (r4), never dropped — none while the mark's try is out (主开发 r8808 (3): no reading ends the mark before its try)
+    if (claimAnswerAsksRead(r)) {   // the refresh the dialog promised: what it answered is said (r4), never dropped — none after a mark's press, whatever its answer (主开发 r8829 (7): no reading ends the mark before its try)
       let rr = null; try { rr = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: key }) }); } catch (e) { rr = { error: String((e && e.message) || e) }; }
       // 主开发 r6988: a read that did NOT run is SAID, with its reason and when — never dropped (a throttled answer carries no error; a null
       // answer is no answer at all)

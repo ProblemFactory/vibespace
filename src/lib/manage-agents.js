@@ -4413,11 +4413,13 @@ export function installManageAgents(App, ctx = {}) {
           .catch(() => null)
           .then((r) => {
             markTryAnswering.delete(target);
-            if (act === 'undo') {
-              if (r && r.ok) showToast(t('Your reset mark on {name} is withdrawn: the account shows its latest reading.', { name: nm }));
+            if (act === 'undo') {   // 主开发 r8829 (1): nothing left is said plainly — never «try again»
+              if (r && r.ok && r.nothing) showToast(t('Nothing is left of your reset mark on {name}: the account shows its latest reading.', { name: nm }));
+              else if (r && r.ok) showToast(t('Your reset mark on {name} is withdrawn: the account shows its latest reading.', { name: nm }));
               else showToast(t('Your reset mark on {name} could not be undone now — try again.', { name: nm }), { type: 'error' });
             } else if (act === 'dismiss') {
-              if (!(r && r.ok)) showToast(t('Your reset mark on {name} could not be undone now — try again.', { name: nm }), { type: 'error' });
+              if (r && r.ok && r.nothing) showToast(t('Nothing is left of your reset mark on {name}: the account shows its latest reading.', { name: nm }));
+              else if (!(r && r.ok)) showToast(t('Your reset mark on {name} could not be undone now — try again.', { name: nm }), { type: 'error' });
             } else {
               const w = r && r.test ? claimTestWords(r.test, { t }) : '';
               if (w) showToast(w);

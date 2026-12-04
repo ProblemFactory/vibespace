@@ -36,6 +36,10 @@ const KEY_RE = /^(?:__global__|[\w-]{1,80})$/;
 // 'fall-unconfirmed' (lane readings-attribution-2 P3, law 3): a lane that fell under an unchanged reset in a reading from a
 // conversation the pool had just moved — shown, never taken as the account's number, until a reading confirms or refutes it
 const OUTCOME_STATES = new Set(['confirmed', 'contradicted', 'reset-seen', 'fall-unconfirmed', 'served']);   // 'served': a try's turn ran on it (主开发 r8808 (10))
+// THE OWNER's RULING OF 2026-12-03 (主开发 r8829): THE ROW's ONE RECORD — what the account's row says of its mark's try lives HERE, never in an
+// engine's memory beside it (two places part ways after a second act: a Dismiss redrew the line, a restart rewrote a refusal as «no answer»)
+const ROW_KINDS = new Set(['trying', 'waiting', 'served', 'failed', 'refused-other', 'not-run', 'no-answer']);
+const ROW_KEEP_MS = 24 * 3600e3;
 const _byFile = new Map();
 
 /** The hub's one store for a data dir (the usage routes and the pool engine read the same claims). `known(key)` = is this
@@ -64,10 +68,13 @@ const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const TRIES_KEEP = 4;   // the try records a claim keeps (one a mark stamp; a person re-marks rarely)
 const short = (v, n = 60) => (typeof v === 'string' && v ? v.slice(0, n) : null);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** the row's one record, shaped (主开发 r8829): its kind, when, and what it names — the vendor's words bounded, one line */
+const rowOf = (r) => ({ kind: r.kind, at: r.at, ...(short(r.why, 40) ? { why: short(r.why, 40) } : {}), ...(short(r.title, 120) ? { title: short(r.title, 120) } : {}),
+  ...(typeof r.words === 'string' && r.words ? { words: r.words.replace(/\s+/g, ' ').trim().slice(0, 200) } : {}), ...(quotaModel.isLaneKey(r.limit) ? { limit: r.limit } : {}), ...(r.none === true ? { none: true } : {}) });
 /** ONE shape check for whatever the file holds → { state, dropped: [why…] } */
 function sanitize(j, t) {
   const dropped = [];
-  const state = { v: 1, claims: {}, outcomes: {}, seen: {} };
+  const state = { v: 1, claims: {}, outcomes: {}, seen: {}, rows: {} };
   if (!isObj(j)) { if (j !== null && j !== undefined) dropped.push('the file is not an object'); return { state, dropped }; }
   if (j.claims !== undefined && !isObj(j.claims)) dropped.push('`claims` is not an object');
   for (const [k, c] of Object.entries(isObj(j.claims) ? j.claims : {})) {
@@ -77,7 +84,7 @@ function sanitize(j, t) {
       const a = isObj(e) ? finite(e.at) : null;
       if (!quotaModel.isLaneKey(l) || !(a > 0)) { dropped.push(`claim ${k}/${String(l).slice(0, 40)}: not a lane claim`); continue; }
       if (a > t + FUTURE_SLACK_MS) { dropped.push(`claim ${k}/${l}: stamped in the future`); continue; }
-      lanes[l] = { at: a, by: 'person', before: finite(e.before), ...(short(e.name) ? { name: short(e.name) } : {}), ...(finite(e.servedAt) > 0 ? { servedAt: e.servedAt } : {}) };   // r8810: a part a served try confirmed
+      lanes[l] = { at: a, by: 'person', before: finite(e.before), ...(short(e.name) ? { name: short(e.name) } : {}), ...(finite(e.servedAt) > 0 ? { servedAt: e.servedAt } : {}), ...(finite(e.triedAt) > 0 ? { triedAt: e.triedAt } : {}) };   // r8810: a part a served try confirmed · r8829 (4): a part a SENT try answered nothing for
     }
     if (Object.keys(lanes).length) {
       // THE OWNER's RULING OF 2026-12-03 (主开发 r8808 (7)): THE TRY's RECORD, keyed to THIS mark's stamp — kept only for a stamp a lane still
@@ -86,7 +93,7 @@ function sanitize(j, t) {
       const tries = {};
       for (const [at, x] of Object.entries(isObj(c.tries) ? c.tries : {}).slice(-TRIES_KEEP)) {
         if (!stamps.has(String(at)) || !isObj(x) || !(finite(x.at) > 0)) { dropped.push(`claim ${k}: a try of no standing mark`); continue; }
-        tries[at] = { at: x.at, sid: short(x.sid, 80), sentAt: finite(x.sentAt) };
+        tries[at] = { at: x.at, sid: short(x.sid, 80), sentAt: finite(x.sentAt), prev: short(x.prev, 80), lanes: Array.isArray(x.lanes) ? x.lanes.filter((l) => quotaModel.isLaneKey(l)).slice(0, 8) : [] };   // r8829: where its link stood, and the parts it carries
       }
       state.claims[k] = { lanes, ...(Object.keys(tries).length ? { tries } : {}) };
     }
@@ -95,9 +102,13 @@ function sanitize(j, t) {
     if (!KEY_RE.test(k) || !Array.isArray(list)) { dropped.push(`outcomes ${String(k).slice(0, 40)}: not a list`); continue; }
     const keep = list.filter((o) => isObj(o) && quotaModel.isLaneKey(o.lane) && OUTCOME_STATES.has(o.state) && finite(o.readAt) > 0).map((o) => ({
       lane: o.lane, state: o.state, readAt: o.readAt, usedPct: finite(o.usedPct), ...(finite(o.before) != null ? { before: o.before } : {}),
-      ...(finite(o.claimedAt) ? { claimedAt: o.claimedAt } : {}), ...(o.refused === true ? { refused: true } : {}), ...(short(o.name) ? { name: short(o.name) } : {}), ...(finite(o.until) ? { until: o.until } : {}), ...(o.refused === true && short(o.words, 200) ? { words: short(o.words, 200) } : {}) }));   // r8808 (10): a refusal's vendor words ride its ONE record
+      ...(finite(o.claimedAt) ? { claimedAt: o.claimedAt } : {}), ...(o.refused === true ? { refused: true } : {}), ...(short(o.name) ? { name: short(o.name) } : {}), ...(finite(o.until) ? { until: o.until } : {}) }));
     if (keep.length < list.length) dropped.push(`outcomes ${k}: ${list.length - keep.length} not an outcome`);
     if (keep.length) state.outcomes[k] = keep;
+  }
+  for (const [k, r] of Object.entries(isObj(j.rows) ? j.rows : {})) {   // r8829: the row's one record (bounded words, a day)
+    if (!KEY_RE.test(k) || !isObj(r) || !ROW_KINDS.has(r.kind) || !(finite(r.at) > 0) || t - r.at > ROW_KEEP_MS) { dropped.push(`row ${String(k).slice(0, 40)}: not a try's row`); continue; }
+    state.rows[k] = rowOf(r);
   }
   if (j.seen !== undefined && !isObj(j.seen)) dropped.push('`seen` is not an object');
   const nowS = Math.floor(t / 1000);
@@ -112,7 +123,7 @@ function sanitize(j, t) {
 
 function create({ file, now = () => Date.now(), log = (...a) => console.log(...a), known = null } = {}) {
   let isKnown = typeof known === 'function' ? known : null, nameFn = null;
-  let state = { v: 1, claims: {}, outcomes: {}, seen: {} };
+  let state = { v: 1, claims: {}, outcomes: {}, seen: {}, rows: {} };
   // B-f276 family (主开发 r3003 (b), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read a failed read
   // or torn bytes as EMPTY with its rewrite mark set, and the save ran AT THE START with no act of anybody: the person's «I reset it»
   // claims, their outcomes and the said-once reset memory gone (a reset said again). HELD: nothing is written over the file; a
@@ -184,7 +195,10 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     const t = now();
     const c = state.claims[k] || { lanes: {} };
     for (const l of want) { const r = known.find((x) => x.lane === l); c.lanes[l] = { at: t, by, before: r.usedPct, ...(r.name ? { name: r.name } : {}) }; }
-    if (c.tries) { const stamps = new Set(Object.values(c.lanes).map((e) => String(e.at))); for (const at of Object.keys(c.tries)) if (!stamps.has(at)) delete c.tries[at]; if (!Object.keys(c.tries).length) delete c.tries; }   // r8808 (7): a new mark never reads an older try
+    // 主开发 r8829 (3): A MARK PRESSED AGAIN WHILE ITS TRY IS OUT IS THE SAME CLAIM — a try's record still standing (every end of a try clears it)
+    // follows the new stamp, its sending and its link's earlier place kept: its served turn confirms every marked part
+    if (c.tries) { const stamps = new Set(Object.values(c.lanes).map((e) => String(e.at))); for (const at of Object.keys(c.tries)) if (!stamps.has(at)) { if (!c.tries[String(t)]) c.tries[String(t)] = { ...c.tries[at], lanes: [...new Set([...(c.tries[at].lanes || []), ...want])] }; delete c.tries[at]; } if (!Object.keys(c.tries).length) delete c.tries; }
+    delete state.rows[k];   // r8829: a new mark replaces the row's last word (the press says its own at once)
     state.claims[k] = c;
     if (state.outcomes[k]) { state.outcomes[k] = state.outcomes[k].filter((o) => !want.includes(o.lane)); if (!state.outcomes[k].length) delete state.outcomes[k]; } // a new claim replaces the lane's last word
     save({ act: true }); changed(k);
@@ -202,7 +216,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     return c ? quotaModel.withResetClaim(raw, c) : raw;
   }
   const safeKnown = (k) => { try { return isKnown(k) !== false; } catch { return true; } };
-  function forget(k) { const had = !!(state.claims[k] || state.outcomes[k] || state.seen[k]); delete state.claims[k]; delete state.outcomes[k]; delete state.seen[k]; if (had) { log(`[reset-claim] ${k}: its claims are dropped — the account is gone or takes no reset claim`); save(); changed(k); } }
+  function forget(k) { const had = !!(state.claims[k] || state.outcomes[k] || state.seen[k] || state.rows[k]); delete state.claims[k]; delete state.outcomes[k]; delete state.seen[k]; delete state.rows[k]; if (had) { log(`[reset-claim] ${k}: its claims are dropped — the account is gone or takes no reset claim`); save(); changed(k); } }
   /** AT A READ (r3): only what is TRUE IN THE RECORD settles here — 7 days, or a refusal stored after the claim (the
    *  record's own `refusedAt`); a stored age never does (the carry rule keeps an unchanged number's older one, and a
    *  sibling's bucket rides a write unmeasured) — the write path's statements do (noteLanesRead) */
@@ -257,9 +271,11 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
       const keep = list.filter((x) => x.resetsAt * 1000 > t - OUTCOME_KEEP_MS); // a window's memory outlives its own reset by a day
       if (keep.length) state.seen[k] = keep; else delete state.seen[k];
     }
+    for (const [k, r] of Object.entries(state.rows)) if (!r || t - (Number(r.at) || 0) > ROW_KEEP_MS) delete state.rows[k];   // r8829: a day
     if (isKnown) {
       const gone = [...new Set([...Object.keys(state.claims), ...Object.keys(state.outcomes), ...Object.keys(state.seen)])].filter((k) => !safeKnown(k));
       for (const k of gone) { delete state.claims[k]; delete state.outcomes[k]; delete state.seen[k]; }
+      for (const k of Object.keys(state.rows)) if (!safeKnown(k)) delete state.rows[k];   // 主开发 r8829: the row's record goes with its account
       if (gone.length) { log(`[reset-claim] dropped what ${gone.length} account${gone.length === 1 ? '' : 's'} held — gone, or taking no reset claim (${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ', …' : ''})`); save(); }
     }
   }
@@ -311,37 +327,41 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     if (n) { save(); changed(k); }
     return n;
   }
-  /** The person read the note: its outcome goes (one lane, or every outcome of the account). */
+  /** The person read the note: its outcome goes (one lane, or every outcome of the account — and then the row's record of its mark's try
+   *  too: 主开发 r8829 (1), after one press of Dismiss nothing of the mark remains). → true (something went) | false (nothing stood, or held) */
   function dismiss(key, lane = null) {
     if (isHeld()) return false;   // HELD: the route refuses by name (unreadWords)
     const k = String(key || '');
-    if (!state.outcomes[k]) return false;
-    state.outcomes[k] = lane ? state.outcomes[k].filter((o) => o.lane !== lane) : [];
-    if (!state.outcomes[k].length) delete state.outcomes[k];
+    const hadRow = !lane && !!state.rows[k];
+    if (!state.outcomes[k] && !hadRow) return false;
+    if (state.outcomes[k]) { state.outcomes[k] = lane ? state.outcomes[k].filter((o) => o.lane !== lane) : []; if (!state.outcomes[k].length) delete state.outcomes[k]; }
+    if (hadRow) delete state.rows[k];
     save({ act: true }); changed(k);
     return true;
   }
   /** THE OWNER's RULING OF 2026-12-03 (主开发 r8808 (5)): THE UNDO — a person's press takes the mark's REMAINING parts and its tries off
    *  (the account then reads its latest reading, as if it had never been marked). An ACT: on disk before the route answers (persisted()).
+   *  主开发 r8829 (1): ONE PRESS LEAVES NOTHING OF THE MARK — its parts, its tries, its outcome notes and the row's record, all at once.
    *  → true (something was withdrawn) | false (nothing stood, or held) */
   function withdraw(key) {
     if (isHeld()) return false;   // HELD: the route refuses by name (unreadWords)
     const k = String(key || '');
-    if (!state.claims[k]) return false;
-    delete state.claims[k];
+    if (!state.claims[k] && !state.outcomes[k] && !state.rows[k]) return false;
+    delete state.claims[k]; delete state.outcomes[k]; delete state.rows[k];
     save({ act: true }); changed(k);
     log(`[reset-claim] ${(() => { try { return (nameFn && nameFn(k)) || k; } catch { return k; } })()}: a person withdrew the reset mark — its parts not yet confirmed are off; the account reads its latest reading`);
     return true;
   }
   /** (主开发 r8808 (7)) THE TRY's RECORD, keyed to the mark's stamp `markAt`: written as an ACT before the try's continue goes (the caller awaits
    *  persisted()), its `sentAt` when the continue was handed, cleared when the try did not go. → true | false (no such mark, or held) */
-  function noteTry(key, markAt, { sid = null, sentAt = null } = {}) {
+  function noteTry(key, markAt, { sid = null, sentAt = null, prev: link = null, lanes = null } = {}) {
     if (isHeld()) return false;
     const c = state.claims[String(key || '')];
     if (!c || !Object.values(c.lanes || {}).some((e) => Number(e.at) === Number(markAt))) return false;
     const tries = c.tries || (c.tries = {});
     const prev = tries[String(markAt)] || null;
-    tries[String(markAt)] = { at: prev ? prev.at : now(), sid: sid != null ? String(sid).slice(0, 80) : (prev ? prev.sid : null), sentAt: sentAt != null ? Number(sentAt) : (prev ? prev.sentAt : null) };
+    tries[String(markAt)] = { at: prev ? prev.at : now(), sid: sid != null ? String(sid).slice(0, 80) : (prev ? prev.sid : null), sentAt: sentAt != null ? Number(sentAt) : (prev ? prev.sentAt : null),
+      prev: link != null ? String(link).slice(0, 80) : (prev ? prev.prev || null : null), lanes: Array.isArray(lanes) ? lanes.filter((l) => quotaModel.isLaneKey(l)).slice(0, 8) : (prev ? prev.lanes || [] : []) };   // r8829: where its link stood; the parts it carries
     const ks = Object.keys(tries); while (ks.length > TRIES_KEEP) delete tries[ks.shift()];
     save({ act: true });
     return true;
@@ -353,16 +373,20 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     save({ act: true });
     return true;
   }
-  /** (主开发 r8808 (10)) THE REFUSAL's ONE RECORD carries the vendor's own words: the newest refused outcome of `lane` gets them (bounded; the
-   *  page escapes them) — the row's «the last use failed» line reads this record, never a second one */
-  function noteOutcomeWords(key, lane, words) {
-    const k = String(key || ''), w = typeof words === 'string' ? words.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-    const list = state.outcomes[k];
-    if (!w || !Array.isArray(list)) return false;
-    const o = list.filter((x) => x && x.lane === lane && x.refused).sort((a, b) => (b.readAt || 0) - (a.readAt || 0))[0];
-    if (!o) return false;
-    o.words = w; save(); changed(k);
+  /** (主开发 r8829) THE ROW's ONE RECORD of its mark's try: what the row says, said once and kept (a restart changes no sentence); its
+   *  Dismiss and the undo take it off with everything else of the mark. → true | false (held) */
+  function noteTryRow(key, row) {
+    if (isHeld()) return false;
+    const k = String(key || '');
+    if (!KEY_RE.test(k) || !isObj(row) || !ROW_KINDS.has(row.kind)) return false;
+    state.rows[k] = rowOf({ ...row, at: finite(row.at) > 0 ? row.at : now() });
+    save({ act: true }); changed(k);
     return true;
+  }
+  /** the row's record as it stands (a day at most) → { kind, at, why?, title?, words?, limit?, none? } | null */
+  function tryRowOf(key) {
+    const r = state.rows[String(key || '')];
+    return r && now() - (Number(r.at) || 0) <= ROW_KEEP_MS ? { ...r } : null;
   }
   /** (主开发 r8808 (10) / r8810 (b)) A SERVED TRY CONFIRMS: every lane in `lanes` still claimed with the try's own stamp `markAt` gets `servedAt`
    *  (the claim's lanes then stand as a FACT the pool's door lays on for every reader, until a reading of that lane speaks) and ONE outcome
@@ -373,11 +397,22 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     const done = [];
     for (const l of Array.isArray(lanes) ? lanes : []) {
       const e = c.lanes && c.lanes[l];
-      if (!e || Number(e.at) !== Number(markAt)) continue;   // settled meanwhile, or re-marked: its own word stands
+      if (!e || !(Number(e.at) >= Number(markAt))) continue;   // settled meanwhile: its own word stands — re-marked during the try: the same claim (r8829 (3))
       e.servedAt = at; done.push(l);
       (state.outcomes[k] = (state.outcomes[k] || []).filter((o) => o.lane !== l)).push({ lane: l, state: 'served', readAt: at, usedPct: null, claimedAt: e.at, ...(e.name ? { name: e.name } : {}) });
     }
     if (done.length) { save({ act: true }); changed(k); }
+    return done;
+  }
+  /** (主开发 r8829 (4)) A SENT TRY ANSWERED NOTHING for these parts: each still claimed under the try's stamp (or a newer one) is marked tried —
+   *  the mark's one proof is spent ON DISK, so no wall or start sends a second by itself after a restart either; a person's press still
+   *  tries it, and a new mark of the part starts clean. → the lanes marked */
+  function noteTried(key, lanes, markAt, at = now()) {
+    const k = String(key || ''), c = state.claims[k];
+    if (!c || isHeld()) return [];
+    const done = [];
+    for (const l of Array.isArray(lanes) ? lanes : []) { const e = c.lanes && c.lanes[l]; if (e && Number(e.at) >= Number(markAt) && !e.servedAt) { e.triedAt = at; done.push(l); } }
+    if (done.length) save({ act: true });
     return done;
   }
   /** the try of the mark as it stands (its newest stamp) → { markAt, at, sid, sentAt } | null */
@@ -399,7 +434,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
   /** Is any of these accounts claimed now? (the pool asks before it weighs whether a claim decided a placement) */
   const anyClaimed = (ids) => (Array.isArray(ids) ? ids : []).some((id) => !!state.claims[String(id)]);
   return {
-    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, clearTry, tryOf, noteOutcomeWords, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
+    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, clearTry, tryOf, noteTryRow, tryRowOf, noteTried, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
     // r3003 (b): the hold — the person's words while held (null: read), its facts, a torn lift's copy, one read again
     unreadWords: () => (hold ? hold.words() : null), heldFacts: () => (hold ? hold.held() : null), tornCopy: () => { const t = hold && hold.torn(); return t ? t.copy : null; }, readAgain: () => (hold ? hold.again() : Promise.resolve(false)),
     get: (key) => state.claims[String(key)] || null,

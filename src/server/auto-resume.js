@@ -834,6 +834,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   }
   /** The loop breaker's quarantine, READ ONLY (canFire would mint a breaker record for a plan). */
   function quarantinedUntil(id, key, now) { const h = fireHoldOf(id, key, now); return h ? h.until : 0; }
+  /** THE OWNER's RULING OF 2026-12-03 (主开发 r8829 (8)): whether a reset mark's try may pick this stopped conversation — one that CAN go on
+   *  `member`: a verb to continue it, not a view, not running, no continue in flight, no breaker hold on that slot (READ ONLY) */
+  function canTry(id, member = null, now = Date.now()) {
+    const s = activeSessions.get(String(id));
+    return !!s && !s.isTmuxView && !!verbFor(s) && !s._isStreaming && !s._arFiring && !fireHoldOf(String(id), member ? String(member) : null, now);
+  }
   /** …and WHY: a continue onto this slot was just rejected ('quarantined'), or one is on its way ('pending'). */
   function fireHoldOf(id, key, now) {
     const r = fires.get(id);
@@ -909,6 +915,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const now = Date.now();
     const plan = stoppedPlan(now, markTry);
     if (markTry) ids = [String(markTry.sid)];   // the try is ONE conversation: its own id, nothing else of the batch
+    // 主开发 r8829 (6): THE TRY IS TOLD what became of its one id — `sending` just before its continue is handed (false: the try ended
+    // meanwhile, nothing is handed), `ended(why)` ONCE for every road that hands nothing (the plan's skip, a refusal, a skip after the gate,
+    // a record or a delivery that failed, a stop, a loop that broke)
+    const tryId = markTry ? String(markTry.sid) : null;
+    let tryTold = false;
+    const tryEnded = (why) => { if (!markTry || tryTold) return; tryTold = true; try { if (typeof markTry.ended === 'function') markTry.ended(String(why || 'lost')); } catch (err) { log('[auto-resume] the mark\'s try could not be told its end: ' + err.message); } };
     let take = plan.eligible;
     if (Array.isArray(ids)) { const want = new Set(ids.map(String)); take = take.filter((e) => want.has(e.id)); }
     const k = limit === null || limit === undefined || limit === '' ? take.length : Math.max(0, Math.floor(Number(limit)) || 0);
@@ -917,7 +929,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const rec = { ok: true, batchId, at: now, planned: chosen.length, left: take.length - chosen.length, resumed: [], skipped: plan.skipped.slice(), planSkipped: plan.skipped.length, failed: [], stopped: [], stopAsked: null, refused: null, done: false };
     batches.set(batchId, rec);
     while (batches.size > 8) batches.delete(batches.keys().next().value);
-    if (!chosen.length) { rec.done = true; return batchStatus(batchId); }
+    if (!chosen.length) { rec.done = true; if (tryId) { const sk = rec.skipped.find((x) => x && String(x.id) === tryId); tryEnded(sk ? sk.why : 'walled'); } return batchStatus(batchId); }
     // ONE AUTHORIZATION FOR THE WHOLE BATCH — each continue bills the slot the engine says it would (fireIdentityFor,
     // the SAME identity every auto-resume charges); a refusal names its bucket and resumes NONE. FAIL CLOSED: no gate
     // wired, a gate that throws, an answer without holds — all refuse.
@@ -944,6 +956,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       if (v && v.ok !== false && Array.isArray(v.holds) && releaseSpend) for (const h of v.holds) { try { releaseSpend(h.sessionId, null, h.hold); } catch { } }
       rec.refused = { why: (v && v.why) || 'refused', detail: (v && v.detail) || null, identity: (v && v.identity) || null, retryAfter: (v && v.retryAfter) || 0, n: chosen.length, need: v && Number.isFinite(v.need) ? v.need : null, left: v && Number.isFinite(v.left) ? v.left : null, slots: v && Array.isArray(v.refusedSlots) ? v.refusedSlots.map((r) => ({ name: (r.identity && (r.identity.name || r.identity.key)) || null, why: r.why })) : null };
       rec.done = true;
+      if (tryId) tryEnded('refused');
       log(`[auto-resume] bulk resume of ${chosen.length} refused by the spend gate — ${rec.refused.why}: ${rec.refused.detail || ''} (none resumed)`);
       return batchStatus(batchId);
     }
@@ -978,8 +991,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         let h = holdOf.get(e.id) || null;
         renew();   // every hold not reached yet lives on while this one waits its turn (U2 cure: a batch outlives one hold's TTL)
         const giveBack = () => { open.delete(e.id); holdOf.delete(e.id); if (h && releaseSpend) { try { releaseSpend(e.id, null, h.hold); } catch (err) { log('[auto-resume] releasing a batch hold failed: ' + err.message); } } h = null; };
-        const skip = (why, until = null, reason = null, member = null, pool = null) => { giveBack(); rec.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why, until, ...(reason ? { reason: String(reason).slice(0, 60) } : {}), ...(member ? { member: String(member).slice(0, 80) } : {}), ...(pool ? { pool: String(pool).slice(0, 80) } : {}) }); };
-        if (busy) { giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'storage-busy' }); continue; }   // F1: answered at once, said by its row
+        const skip = (why, until = null, reason = null, member = null, pool = null) => { giveBack(); rec.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why, until, ...(reason ? { reason: String(reason).slice(0, 60) } : {}), ...(member ? { member: String(member).slice(0, 80) } : {}), ...(pool ? { pool: String(pool).slice(0, 80) } : {}) }); if (e.id === tryId) tryEnded(why); };
+        if (busy) { giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'storage-busy' }); if (e.id === tryId) tryEnded('storage-busy'); continue; }   // F1: answered at once, said by its row
         const session = activeSessions.get(e.id);
         if (!session) { skip('gone'); continue; }
         if (session._isStreaming || session._arFiring) { skip('running'); continue; }   // working, or its own continue is in flight
@@ -1064,10 +1077,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         const carried = { note: e.kind === 'overload' ? '模型过载后的批量恢复' : '因用量停止后的批量恢复' };
         let ok = false;
         const wasArmed = armed.has(e.id), putBack = recordBeforeDelivery(e.id, ident2 ? ident2.key : null, 'timed');   // R9: the record on disk BEFORE the delivery
+        if (!putBack && e.id === tryId) tryEnded('storage-busy');   // 主开发 r8829 (6): the mark's try hears it (its own line: the one below is a red control's anchor)
         if (!putBack) { log(`[auto-resume] ${e.id}: the record of this continue could not be written to auto-resume.json — nothing was sent (the bulk resume ${batchId})`); giveBack(); busy = true; rec.failed.push({ id: e.id, name: e.name, why: 'storage-busy' }); continue; }   // (a hold begun mid-batch too: answered at once, its row said)
+        // 主开发 r8829 (6): the mark's try is SENT from here — unless it ended meanwhile (an undo): then nothing is handed
+        if (e.id === tryId && typeof markTry.sending === 'function') { let go = false; try { go = markTry.sending() === true; } catch { go = false; } if (!go) { putBack(); tryTold = true; skip('withdrawn'); continue; } }
         try { ok = deliverContinue(session, verb, prompt, (s2, text) => sentNoted(s2, text, sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))); }   // B-3d90: the batch's continue has its own record too; B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press
         catch (err) { log(`[auto-resume] ${e.id}: the '${verb.form}' resume verb threw in the bulk resume: ${err.message}`); ok = false; }
-        if (!ok) { putBack(); giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'not-delivered' }); continue; }
+        if (!ok) { putBack(); giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'not-delivered' }); if (e.id === tryId) tryEnded('not-delivered'); continue; }
         open.delete(e.id);   // delivered: its hold becomes the charge below
         // DELIVERED: the hold becomes the charge (on the slot the BATCH authorized for it), the breaker learns a continue
         // went out (a walled answer quarantines that slot like any fire), a wait it superseded is dropped, the fact clears
@@ -1085,6 +1101,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         // every hold that never became a turn goes back — including the ones a crash in the loop left behind
         const settled = new Set([...rec.resumed.map((r) => r.id)]);
         for (const [sid, h] of holdOf) if (!settled.has(sid) && releaseSpend) { try { releaseSpend(sid, null, h.hold); } catch { } }
+        if (tryId && !settled.has(tryId)) tryEnded(rec.stopped.some((x) => x && x.id === tryId) ? 'stopped' : 'lost');   // r8829 (6): a stop, or a loop that broke — never «trying» for it
         rec.done = true; batchRunning = null; stopWakers.delete(batchId);
         if (v.attended && notePressEnd) { try { notePressEnd(batchId, rec.resumed.length); } catch (err) { log('[auto-resume] recording the press\'s end failed: ' + err.message); } }   // (b): how many it delivered
         log(`[auto-resume] bulk resume ${batchId} done: resumed ${rec.resumed.length} · skipped ${rec.skipped.length} · not delivered ${rec.failed.length}${rec.stopped.length ? ` · stopped ${rec.stopped.length}` : ''}`);
@@ -2022,7 +2039,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   return {
     armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
-    bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
+    bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, canTry, // canTry: 主开发 r8829 (8), the reset mark's pick // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW
     askUnpressedRead, UNPRESSED_READ_FLOOR_MS,
     // the follow (r5957): the ladder's state beside the stamp — the engine notes each change, and reads it back after a restart
