@@ -9,10 +9,24 @@ import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { registerWindowType } from './window-types.js';
-import { ledgerNoteEl, ledgerLoadingOf } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
+import { ledgerNoteEl, ledgerLoadingOf, isEarlyPartial } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
+
+// B-cdad (主开发 r8851 ruling (5)): THE PERSON'S WAIT, SAID. The first ask (early=1) is answered at once from what the hub holds and
+// says what it leaves out; the window fills the rest by a second ask. The waited time shows after WAIT_SAY_MS; an ask past its bound is
+// aborted and SAID with a Retry — never an endless «Loading…». A suite hands shorter bounds: openUsageWindow(app, { bounds }).
+const WAIT_SAY_MS = 3000, EARLY_BOUND_MS = 45e3, FILL_BOUND_MS = 120e3;
+/** fetchJson with a deadline → {got, timedOut} (an ask past its bound is aborted — the window says so, never waits on it for ever) */
+async function askBounded(url, ms) {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  let timedOut = false;
+  const tm = ac ? setTimeout(() => { timedOut = true; ac.abort(); }, ms) : null;
+  const got = await fetchJson(url, ac ? { signal: ac.signal } : undefined);
+  clearTimeout(tm);
+  return { got: timedOut ? null : got, timedOut };
+}
 
 // Small vendor logo — accounts and models from BOTH CLIs mix in one dashboard,
 // so every such row/chip carries the backend brand to keep them apart.
@@ -116,7 +130,22 @@ export function openUsageWindow(app, opts = {}) {
     gen: 0,            // bumped by every load: an ask that a load overtook is dropped (the load carries its pivots)
     seen: [],          // the IntersectionObservers of the current paint
     paintedView: null, // the view the last paint drew (a repaint of the same one keeps the scroll)
+    // B-cdad: the drawn answer's range and filters (a switch never shows the old range's numbers as the new range's), the wait's
+    // start and its ticking line, the fill (the second ask: {at} | {failed, waitedMs}), the early ask that did not come back
+    dataKey: null, waitStart: 0, waitT: null, fill: null, notBack: null,
   };
+  const bounds = { say: WAIT_SAY_MS, early: EARLY_BOUND_MS, fill: FILL_BOUND_MS, ...(opts.bounds || {}) };
+  const viewKey = () => JSON.stringify([state.range, state.range === 'custom' ? [state.customFrom, state.customTo] : null, state.backend || '', state.account || '', state.device || '']);
+  const waitWords = () => { const n = Math.floor((Date.now() - state.waitStart) / 1000); return Date.now() - state.waitStart >= bounds.say ? t('Loading… {n} s', { n }) : t('Loading…'); };
+  /** the waited time, said once a second on the line that shows it (a bare loading line, the fill's line) — never a repaint */
+  const tick = () => {
+    if (!alive()) { stopTick(); return; }
+    const el = root.querySelector('.usage-wait-said');
+    if (el && state.loading && !state.data) el.textContent = waitWords();
+    else if (state.fill && !state.fill.failed && Date.now() - state.fill.at >= bounds.say) { const n = root.querySelector('.usage-ledger-note-fill-reading'); if (n) n.textContent = t('Reading the rest… {n} s', { n: Math.floor((Date.now() - state.fill.at) / 1000) }); else render(); }
+  };
+  const armTick = () => { if (!state.waitT) state.waitT = setInterval(tick, 1000); };
+  function stopTick() { if (state.waitT) { clearInterval(state.waitT); state.waitT = null; } }
 
   // The dashboard's saved panels (or the default preset) — split-series
   // panels declare 2-D pivots (bounded ones ride the load, the rest are asked
@@ -148,7 +177,11 @@ export function openUsageWindow(app, opts = {}) {
 
   const load = async () => {
     if (!alive()) return; // a closed window asks nothing (the re-ask, the harvest's reply, a late Retry)
-    state.loading = true; state.gen++; render();
+    state.loading = true; state.gen++;
+    const gen = state.gen, key = viewKey();
+    if (state.dataKey !== key) state.data = null;   // B-cdad (5): another range / filter — its numbers are never drawn as this one's
+    state.fill = null; state.notBack = null; state.waitStart = Date.now(); armTick();
+    render();
     state.loadFrom = null;   // a load picks its own quarter-hour `from` (law 4), kept for this load's pivots asks
     const qs = filterQuery();
     if (qs.has('from') && state.range !== 'custom') { state.loadFrom = Number(qs.get('from')); state.loadFromKey = state.range; }
@@ -165,16 +198,20 @@ export function openUsageWindow(app, opts = {}) {
     // that steered the user away from retrying. Keep the distinction.
     state.loadError = null;
     state.pivotErr = null; // this answer carries every held pivot — a failed ask before it is moot
-    const got = await fetchJson('/api/usage-stats?' + qs.toString());
+    const fq = new URLSearchParams(qs); fq.delete('retry');   // B-cdad: the fill asks the same, whole
+    qs.set('early', '1');   // B-cdad: THE FIRST ASK answers at once from what the hub holds, and says what it leaves out
+    const { got, timedOut } = await askBounded('/api/usage-stats?' + qs.toString(), bounds.early);
     if (!alive()) return; // THE LISTENER LIFECYCLE: nothing a closed window awaited may arm, ask or draw — one loop per open window
+    if (gen !== state.gen) return; // B-cdad: a later load (a range switch) owns the window now
     const ldg = ledgerLoadingOf(got); // ledger-boot-load follow-up: the ledger still LOADING is a state — its words, and the window asks again at its time
     state.ledgerLoading = ldg;
     if (ldg) { state.data = null; state.reaskT = setTimeout(() => { state.reaskT = null; if (alive() && state.ledgerLoading) load(); }, ldg.reaskInMs); }
+    else if (timedOut) { state.data = null; state.notBack = { waitedMs: Date.now() - state.waitStart }; }   // B-cdad: said, with a Retry
     else if (!got || got.error) {
       state.data = null;
       state.loadError = got?.error || t('the server did not answer');
       showToast(t('Could not load usage: {msg}', { msg: state.loadError }), { type: 'error' });
-    } else state.data = got;
+    } else { state.data = got; state.dataKey = key; }
     if (!state.account && state.data?.groups?.account) {
       // Union, not replace: switching to a narrower range must not drop chips
       // for accounts that simply have no data there. Host buckets are DEVICES,
@@ -188,7 +225,19 @@ export function openUsageWindow(app, opts = {}) {
       for (const r of state.data.groups.host) have.set(r.key, r);
       state.deviceOptions = [...have.values()];
     }
-    state.loading = false; render();
+    state.loading = false; stopTick(); render();
+    if (isEarlyPartial(state.data)) fill(gen, fq);   // B-cdad: the rest, by the window's second ask
+  };
+  // B-cdad: THE FILL — the same ask without `early`: the whole answer replaces the early one at once; past its bound, or refused, it is
+  // SAID on the partial line (the early numbers stay, still marked partial) with a Retry that asks again
+  const fill = async (gen, fq) => {
+    state.fill = { at: Date.now() }; armTick();
+    const { got, timedOut } = await askBounded('/api/usage-stats?' + fq.toString(), bounds.fill);
+    if (!alive() || gen !== state.gen) return;
+    stopTick();
+    if (got && !got.error) { state.data = got; state.fill = null; }
+    else state.fill = { failed: timedOut ? 'timeout' : (got && got.error) || t('the server did not answer'), waitedMs: Date.now() - state.fill.at };
+    render();
   };
 
   // ── B-f95d ②: a panel whose pivot the answer lacks shows a wait note and asks
@@ -197,7 +246,7 @@ export function openUsageWindow(app, opts = {}) {
   // One ask at a time, for every held pivot the answer lacks; an asked key the
   // server did not answer is filled empty, so a panel never asks twice.
   const askPivots = async () => {
-    if (state.asking || state.loading || !state.data || state.pivotErr) return;
+    if (state.asking || state.loading || !state.data || state.pivotErr || (state.fill && !state.fill.failed)) return; // B-cdad: a fill in flight carries every held pivot
     const missing = [...state.held].filter((k) => !state.data.pivots?.[k]).slice(0, 8); // the route's cap
     if (!missing.length) return;
     state.asking = true;
@@ -276,7 +325,14 @@ export function openUsageWindow(app, opts = {}) {
       again.onclick = () => { state.attendedRetry = true; load(); };
       box.appendChild(again); body.appendChild(box); return;
     }
-    if (state.loading && !state.data) { body.innerHTML = `<div class="usage-empty">${t('Loading…')}</div>`; return; }
+    if (state.loading && !state.data) { body.innerHTML = `<div class="usage-empty usage-wait-said">${escHtml(waitWords())}</div>`; return; }   // B-cdad: the waited time after three seconds
+    if (state.notBack && !state.data) { // B-cdad: the first ask did not come back inside its bound — said, with a person's Retry
+      const box = document.createElement('div'); box.className = 'usage-empty usage-not-back';
+      box.textContent = t('The usage did not come back in {n} s', { n: Math.round(state.notBack.waitedMs / 1000) });
+      const again = document.createElement('button'); again.className = 'usage-btn'; again.textContent = t('Retry'); again.style.marginLeft = '8px';
+      again.onclick = () => { state.attendedRetry = true; load(); };
+      box.appendChild(again); body.appendChild(box); return;
+    }
     // A FAILED load is not an empty ledger — say so and offer the retry
     if (state.loadError && !state.data) {
       const box = document.createElement('div');
@@ -291,13 +347,18 @@ export function openUsageWindow(app, opts = {}) {
       return;
     }
     const d = state.data;
-    if (!d || !d.totals || !d.totals.requests) {
+    if (!d || !d.totals || (!d.totals.requests && !isEarlyPartial(d))) { // B-cdad: an early answer with nothing read yet is no «no usage»
       body.innerHTML = `<div class="usage-empty">${t('No usage recorded yet for this range. Run some sessions, then re-open this window.')}</div>`;
       return;
     }
     body.appendChild(renderTiles(d));
-    const ledgerNote = ledgerNoteEl(document, d, t);
+    const ledgerNote = ledgerNoteEl(document, d, t, Date.now(), { fill: state.fill, sayMs: bounds.say });
     if (ledgerNote) body.appendChild(ledgerNote);
+    if (state.fill && state.fill.failed && ledgerNote) { // B-cdad: the rest did not come back — a person's Retry asks again
+      const again = document.createElement('button'); again.className = 'usage-btn usage-fill-retry'; again.textContent = t('Retry'); again.style.marginLeft = '8px';
+      again.onclick = () => { state.attendedRetry = true; load(); };
+      (ledgerNote.querySelector('.usage-ledger-note-fill-failed') || ledgerNote).appendChild(again);
+    }
     drawn = new Set();
     if (state.view === 'classic') {
       // The pre-2.96 fixed layout, kept as an escape hatch.
@@ -344,7 +405,7 @@ export function openUsageWindow(app, opts = {}) {
   const withPivot = (key, sec) => { pivotHere(key, sec, { note: false }); return sec; };
 
   const prevClose = winInfo.onClose;
-  winInfo.onClose = () => { closed = true; clearTimeout(state.reaskT); state.reaskT = null; state.ledgerLoading = null; destroyCharts(root); for (const io of state.seen.splice(0)) io.disconnect(); prevClose?.(); };
+  winInfo.onClose = () => { closed = true; stopTick(); clearTimeout(state.reaskT); state.reaskT = null; state.ledgerLoading = null; destroyCharts(root); for (const io of state.seen.splice(0)) io.disconnect(); prevClose?.(); };
   winInfo._reloadUsage = load;
   // r3837 (1): THE PAGE FOLLOWS THE PRICES' HOLD. The held sentence says VibeSpace reads them again by itself: when the family's
   // list (the hub's `held-lists`) says the prices' hold started or ended and this window's answer says otherwise, it loads again
@@ -694,7 +755,8 @@ function labelled(label, el) {
 function renderTiles(d) {
   const T = d.totals;
   const wrap = document.createElement('div'); wrap.className = 'usage-tiles';
-  const tile = (label, value, sub, cls) => `<div class="usage-tile${cls ? ' ' + cls : ''}"><div class="usage-tile-v">${value}</div><div class="usage-tile-l">${label}</div>${sub ? `<div class="usage-tile-s">${sub}</div>` : ''}</div>`;
+  const part = isEarlyPartial(d) ? `<div class="usage-tile-p">${escHtml(t('so far'))}</div>` : '';   // B-cdad: under each total an early answer shortens
+  const tile = (label, value, sub, cls) => `<div class="usage-tile${cls ? ' ' + cls : ''}"><div class="usage-tile-v">${value}</div>${part}<div class="usage-tile-l">${label}</div>${sub ? `<div class="usage-tile-s">${sub}</div>` : ''}</div>`;
   // Codex rollouts don't report cache-write token counts at all — when the view
   // is codex-only, an honest "—" beats a fake 0 (in mixed views the number is
   // the Claude-side sum; codex contributes nothing by construction).

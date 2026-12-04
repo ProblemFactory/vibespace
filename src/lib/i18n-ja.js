@@ -16991,4 +16991,13 @@ export default {
   "reset — a conversation ran on it at {time}; its figure shows at its next reading": "リセット済み — {time} に会話がここで実行されました。数値は次の読み取りで表示されます",   // the owner's ruling of 2026-12-03 (主开发 r8808 (10) / r8810, lane bl-accounts): a part a served try confirmed — no figure
   "{name}: the reset you marked for {what} is confirmed — a conversation ran on it": "{name}：{what}に付けたリセットのマークは確認されました — 会話がここで実行されました",   // the owner's ruling of 2026-12-03 (主开发 r8808 (10) / r8810, lane bl-accounts): a part a served try confirmed — no figure
   "{name}: the reset you marked for {what} is not confirmed — it refused a turn": "{name}：{what}に付けたリセットのマークは確認されませんでした — ターンを拒否しました",   // the owner's ruling of 2026-12-03 (主开发 r8808 (10) / r8810, lane bl-accounts): a part a served try confirmed — no figure
+  "Loading… {n} s": "読み込み中… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "The usage did not come back in {n} s": "使用量が {n} 秒以内に返ってきませんでした",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "so far": "読み込み済み分",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "Partial: the usage before {time} is still being read — these totals and every panel below leave it out": "一部のみ：{time} より前の使用量はまだ読み込み中です — 上の合計と下のすべてのパネルには含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave them out": "一部のみ：{k} 個の15分枠にある古い記録 {n} 件はまだ読み込み中です — 上の合計と下のすべてのパネルには含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "The newest usage is still being read — these numbers are as of the last read": "最新の使用量はまだ読み込み中です — これらの数値は前回の読み込み時点のものです",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "Reading the rest… {n} s": "残りを読み込み中… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "The rest did not come back in {n} s — these totals and every panel below still leave it out": "残りは {n} 秒以内に返ってきませんでした — 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "The rest could not be read ({why}) — these totals and every panel below still leave it out": "残りを読み込めませんでした（{why}）— 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
 };

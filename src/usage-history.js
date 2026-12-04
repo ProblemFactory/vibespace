@@ -24,7 +24,7 @@ const { maskDefaultKeyName } = require('./key-names.js'); // PURE (B-ba7d): a st
 const { runUsageWalk } = require('./usage-walker.js');
 const { timedSync } = require('./timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
 const CB = require('./cache-bounds.js'); // PURE: the ledger's hot window + byte ceiling + the cold columns (B-9428)
-const { coldRows, readLineAt, readLineAtSync, verified: verifiedRow } = require('./usage-cold-walk.js'); // the ledger rows read where they live, verified (B-9428 r2/r3)
+const { coldRows, readLineAt, readLineAtSync, readPlacesAsync, verified: verifiedRow } = require('./usage-cold-walk.js'); // the ledger rows read where they live, verified (B-9428 r2/r3)
 const { Worker, isMainThread } = require('worker_threads');
 const v8 = require('v8');
 const { trackWorker } = require('./worker-memory.js');
@@ -47,7 +47,8 @@ const { isThirdPartyAccount } = require('./provider-ids.js'); // PURE (B-d578 P1
 const billingKeyOf = (x) => (isThirdPartyAccount(x.acct) ? 'provider' /* B-d578 P1-b: a provider's record — its own billing row, whatever the row stored */ : x.atype === 'api' ? 'api-key' : x.atype === 'subscription' ? 'subscription' : x.atype === 'codex-subscription' ? 'chatgpt' : x.atype === 'host' ? 'remote-host' : (x.acct ? 'unknown-account' : (x.be === 'codex' ? 'codex-cli-login' : 'cli-global-login')));
 const loginNameOf = (x) => (x.be === 'codex' ? 'Codex CLI login' : 'Claude CLI login');
 const CELLS_MAX_BYTES = 160 * 1048576, REMOTE_ID_BYTES = 72, REMOTE_IDS_MAX_BYTES = 360 * 1048576;   // B-360d unit 1 (law 11): the census ceilings of the cells and the remote id sets
-const CELL_UNPRICED = Object.freeze({ unpriced: true });   // B-d578 P1-b in the cells: a cell whose model has NO price (priceUnknown) — counted apart, never $0
+const CELL_UNPRICED = Object.freeze({ unpriced: true });
+const SLOT_ROWS_BATCH = 20000;   // B-cdad: the cold rows of straddling slots read in one pass (one open a shard), at most   // B-d578 P1-b in the cells: a cell whose model has NO price (priceUnknown) — counted apart, never $0
 const { UsageCells, SLOT_MS: CELL_SLOT_MS, KEYS: CELL_KEYS, VALS: CELL_VALS } = require('./usage-cells.js'); // PURE (B-360d unit 1): the Usage window's facts as packed counts, built where a row is taken
 const CP = require('./catalog-pricing.js'); // PURE: the price table's three sources — shipped, the installed Claude Code's catalog, the person (lane cli-update-needs-nothing)
 const EH = require('./server/exit-hook.js'); // THE exit hook: a fold worker asleep in a read is never joined (lane usage-fold-worker-exit-hook)
@@ -2300,6 +2301,10 @@ class UsageHistory {
     // cells add) or a rewritten shard is being rebuilt.
     if (c && c.cells && !c.booting && !c.pending && !c.stale && !opts.rows) return this._cellsAsk(opts, signal, c);
     const hotOnly = !c.cold.n || (opts.from && opts.from >= c.cutoff);
+    // B-cdad (主开发 r8851): THE EARLY ANSWER — the Usage window's FIRST ask only (`early`; every other caller is answered as before).
+    // On the row road a range reaching past the hot window answers the hot window's days NOW (memory, on the loop in slices) and says
+    // the older days are still being read (early.olderBefore = the cutoff); the whole fold is the window's next ask.
+    if (opts.early && !hotOnly) { const cut = c.cutoff; return this._hotFold({ ...opts, from: cut }).then((a) => Object.assign(a, { early: { olderBefore: cut } })); }
     const key = JSON.stringify([opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
     if (!this._aggFlights) { this._aggFlights = new Map(); this._queued = 0; }
     const hit = this._aggFlights.get(key);
@@ -2534,7 +2539,7 @@ class UsageHistory {
    *  signal) stops at its next slice — ABORTED. A place gone stale hands each asker to the ROW road once: its walk rebuilds the
    *  cache and re-runs (never the cells road again on the same stale place). */
   _cellsAsk(opts, signal, c, { retried = false } = {}) {
-    const key = JSON.stringify(['cells', opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
+    const key = JSON.stringify(['cells', opts.early ? 'early' : null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
     if (!this._cellFlights) this._cellFlights = new Map();
     let f = this._cellFlights.get(key);
     if (f && f.c === c && f.pricing === this._pricing) { f.job.waiters++; this._onAbort(signal, f.job); }   // the same cache AND the same price table (an ask after a price change never takes the old table's fold)
@@ -2593,33 +2598,70 @@ class UsageHistory {
       this._aggCell(st, U.cell(i), rates[i]);
       if ((i & 4095) === 0) await breathe();
     }
-    // the slots read from their ROWS — hot rows from memory, cold rows one line each at their place (async: never a read on the loop)
-    for (const sl of [...rowSlots].sort((a, b) => a - b)) {
-      const a = Math.max(sl * Q, from || -Infinity), b = Math.min((sl + 1) * Q - 1, to || Infinity);
-      if (a > b) continue;
-      for (const ev of await this._slotRows(a, b)) { const cv = this._cellOfRow(ev); this._aggCell(st, cv, this.priceUnknown(ev.model, ev.acct) ? (this._sayUnpriced(ev.model, ev.acct), CELL_UNPRICED) : this._rateFor(ev.acct, this._tier(ev.model), cv.first, cv.pmin, ev.model)); }
-      await breathe();
+    // the slots read from their ROWS — hot rows from memory; cold rows at their places BY SHARD AND RANGE, one open a shard for a batch
+    // of slots (B-cdad, 主开发 r8851 (1): on a slow folder one open costs from a tenth of a second to seconds — never one a row; async:
+    // never a read on the loop). An EARLY ask (the Usage window's first) reads NO cold row: those slots' older rows are counted and said
+    // (early.slotsUnread / rowsUnread) — the hot rows of every slot are folded as before
+    const early = opts.early ? { slotsUnread: 0, rowsUnread: 0 } : null;
+    const spans = [];
+    for (const sl of [...rowSlots].sort((x, y) => x - y)) { const a = Math.max(sl * Q, from || -Infinity), b = Math.min((sl + 1) * Q - 1, to || Infinity); if (a <= b) spans.push([a, b]); }
+    for (let i0 = 0; i0 < spans.length;) {
+      const batch = this._slotBatch(spans, i0);
+      const cold = early ? null : await this._slotsColdRows(batch);
+      for (let j = 0; j < batch.spans.length; j++) {
+        const [a, b] = batch.spans[j], rows = this._slotHotRows(a, b);
+        if (early) { if (batch.cold[j]) { early.slotsUnread++; early.rowsUnread += batch.cold[j]; } } else for (const ev of cold[j]) rows.push(ev);
+        for (const ev of rows) { const cv = this._cellOfRow(ev); this._aggCell(st, cv, this.priceUnknown(ev.model, ev.acct) ? (this._sayUnpriced(ev.model, ev.acct), CELL_UNPRICED) : this._rateFor(ev.acct, this._tier(ev.model), cv.first, cv.pmin, ev.model)); }
+        await breathe();
+      }
+      i0 += batch.spans.length;
     }
     // a model's provider accounts with an unknown part, in the order the row fold meets them (each account's earliest row)
     if (st.unpricedAt) for (const [m, by] of st.unpricedAt) if (st.dimMeta.model && st.dimMeta.model[m]) st.dimMeta.model[m].unpricedBy = [...by].sort((x, y) => x[1] - y[1]).map(([a]) => a);
     const ans = this._aggEnd(st);
+    if (early && early.rowsUnread) ans.early = early;   // B-cdad: what this early answer leaves out, said on the answer (the route hands it on)
     Object.defineProperty(ans, 'fromCells', { value: { cells: n, rowSlots: rowSlots.size, slots: [...rowSlots] }, enumerable: false });   // a diagnostic: never in the route's JSON
     return ans;
   }
-  /** the rows of [a, b] (one slot): the hot rows from memory, the cold rows read one line each at their place */
-  async _slotRows(a, b) {
-    const c = this._evCache, out = [];
-    for (const ev of this._hotEvents(a, b)) if ((ev.ts || 0) >= a) out.push(ev);
-    if (c.cold.n && a < c.cutoff) {
-      const plan = this._coldWalk(a, b);
-      for (const g of plan.groups) for (let j = 0; j < g.off.length; j++) {
-        const line = await readLineAt(path.join(plan.dir, plan.shards[g.sh[j]]), g.off[j]);
-        if (line === null) throw Object.assign(new Error('a kept row could not be read at its place'), { code: 'STALE' });
-        const ev = verifiedRow(line, g.ts[j], g.rh[j], `${plan.shards[g.sh[j]]}@${g.off[j]}`); // the walk's own check: the WHOLE line's hash + its instant, else STALE
-        if ((ev.ts || 0) >= a && (ev.ts || 0) <= b) out.push(ev);
-      }
+  /** the hot rows of [a, b] (one slot), from memory */
+  _slotHotRows(a, b) { const out = []; for (const ev of this._hotEvents(a, b)) if ((ev.ts || 0) >= a) out.push(ev); return out; }
+  /** B-cdad: slots from i0 in order while their cold rows stay ≤ SLOT_ROWS_BATCH (one slot always) — the plan only, nothing read →
+   *  {spans, plans, cold: [the cold rows each slot holds]} */
+  _slotBatch(spans, i0) {
+    const c = this._evCache, out = { spans: [], plans: [], cold: [] };
+    let n = 0;
+    for (let i = i0; i < spans.length; i++) {
+      const [a, b] = spans[i], plan = c.cold.n && a < c.cutoff ? this._coldWalk(a, b) : null;
+      let k = 0;
+      if (plan) for (const g of plan.groups) k += g.off.length;
+      if (out.spans.length && n + k > SLOT_ROWS_BATCH) break;
+      out.spans.push(spans[i]); out.plans.push(plan); out.cold.push(k); n += k;
     }
     return out;
+  }
+  /** B-cdad (主开发 r8851 (1)): the cold rows of a batch of slots — every place of every slot read BY SHARD AND RANGE, one open a shard
+   *  (readPlacesAsync), each line verified at its place (its whole line's hash + its instant, else STALE, as the one-line road was) →
+   *  [[ev] per slot], each slot's rows in its plan's order */
+  async _slotsColdRows(batch) {
+    const per = batch.spans.map(() => []);
+    let n = 0;
+    for (const k of batch.cold) n += k;
+    if (!n) return per;
+    const sh = new Uint32Array(n), off = new Float64Array(n), ts = new Float64Array(n), rh = new Float64Array(n), slot = new Uint32Array(n);
+    let dir = null, shards = null, i = 0;
+    batch.plans.forEach((plan, j) => {
+      if (!plan) return;
+      dir = plan.dir; shards = plan.shards;
+      for (const g of plan.groups) for (let q = 0; q < g.off.length; q++) { sh[i] = g.sh[q]; off[i] = g.off[q]; ts[i] = g.ts[q]; rh[i] = g.rh[q]; slot[i] = j; i++; }
+    });
+    const lines = await readPlacesAsync(dir, shards, sh, off, n);
+    for (let k = 0; k < n; k++) {
+      if (lines[k] === null) throw Object.assign(new Error('a kept row could not be read at its place'), { code: 'STALE' });
+      const ev = verifiedRow(lines[k], ts[k], rh[k], `${shards[sh[k]]}@${off[k]}`);
+      const [a, b] = batch.spans[slot[k]];
+      if ((ev.ts || 0) >= a && (ev.ts || 0) <= b) per[slot[k]].push(ev);
+    }
+    return per;
   }
   /** ONE ROW as a one-row cell (an edge slot's or a straddling slot's row): its own instant and whole prompt price it, exactly
    *  as _cost prices the row */

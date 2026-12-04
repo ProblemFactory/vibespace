@@ -26,6 +26,14 @@ export const LEDGER_NOTE_WORDS = {
   pausedDrainFailed: 'Usage of {machine} for {month} is held: {held} held events could not be recorded ({error}) — retrying at its next harvest',
   // ledger-boot-load follow-up: the ledger's first load not landed yet is a STATE, never «Could not load usage»
   loading: 'The usage ledger is still loading — next try at {time}',
+  // B-cdad (主开发 r8851): THE EARLY ANSWER (the window's first ask, answered at once from what the hub holds) SAYS what it leaves out,
+  // under the totals — a partial total is never drawn as the whole; the fill (the window's second ask) replaces it
+  earlyOlder: 'Partial: the usage before {time} is still being read — these totals and every panel below leave it out',
+  earlySlots: 'Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave them out',
+  earlyWalk: 'The newest usage is still being read — these numbers are as of the last read',
+  fillReading: 'Reading the rest… {n} s',
+  fillNotBack: 'The rest did not come back in {n} s — these totals and every panel below still leave it out',
+  fillFailed: 'The rest could not be read ({why}) — these totals and every panel below still leave it out',
   loadingRunning: 'The usage ledger is still loading — its first load is running; asked again at {time}',
 };
 /** The remedy's state → its words (a state this window does not know is said as `none`: paused, no claim). */
@@ -34,6 +42,22 @@ export const AS_OF_LAG_MS = 60e3; // a walk answers as of its start; more than a
 const hhmm = (ms) => { const x = new Date(ms); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
 const hhmmss = (ms) => { const x = new Date(ms); return [x.getHours(), x.getMinutes(), x.getSeconds()].map((v) => String(v).padStart(2, '0')).join(':'); };
 export const LOADING_REASK_MIN_MS = 1000;
+const ymdhm = (ms) => { const x = new Date(ms); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')} ${hhmm(ms)}`; };
+/** B-cdad: does this answer leave something out (the early answer)? — the window draws «so far» under every total, and asks the rest */
+export const isEarlyPartial = (d) => !!(d && d.early && (Number.isFinite(d.early.olderBefore) || Number(d.early.rowsUnread) > 0 || d.early.walk));
+/** B-cdad: the early answer's lines → [{kind, words, vars}]; `fill` = the window's second ask: {at} while it runs (its waited time
+ *  is said from `sayMs`), {failed: 'timeout' | words, waitedMs} when it did not land */
+export function earlyNote(d, { fill = null, now = Date.now(), sayMs = 3000 } = {}) {
+  const out = [];
+  if (!isEarlyPartial(d)) return out;
+  const e = d.early;
+  if (Number.isFinite(e.olderBefore)) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyOlder, vars: { time: ymdhm(e.olderBefore) } });
+  if (Number(e.rowsUnread) > 0) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlySlots, vars: { n: Number(e.rowsUnread), k: Number(e.slotsUnread) || 0 } });
+  if (e.walk) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyWalk, vars: {} });
+  if (fill && fill.failed) out.push({ kind: 'fill-failed', words: fill.failed === 'timeout' ? LEDGER_NOTE_WORDS.fillNotBack : LEDGER_NOTE_WORDS.fillFailed, vars: { n: Math.round((Number(fill.waitedMs) || 0) / 1000), why: String(fill.failed).slice(0, 160) } });
+  else if (fill && Number.isFinite(fill.at) && now - fill.at >= sayMs) out.push({ kind: 'fill-reading', words: LEDGER_NOTE_WORDS.fillReading, vars: { n: Math.floor((now - fill.at) / 1000) } });
+  return out;
+}
 /** An answer that says the ledger is still LOADING (ledger-boot-load follow-up) → {words, vars, reaskInMs, nextTryAt}, else null:
  *  the window shows the words (no error toast) and asks again by itself at that time. */
 export function ledgerLoadingOf(got, now = Date.now()) {
@@ -58,8 +82,8 @@ export function ledgerNote(d, now = Date.now()) {
   return out;
 }
 /** The element under the totals (null when there is nothing to say); `t` = the window's translator. */
-export function ledgerNoteEl(doc, d, t, now = Date.now()) {
-  const notes = ledgerNote(d, now);
+export function ledgerNoteEl(doc, d, t, now = Date.now(), { fill = null, sayMs = 3000 } = {}) {
+  const notes = [...earlyNote(d, { fill, now, sayMs }), ...ledgerNote(d, now)];
   if (!notes.length) return null;
   const el = doc.createElement('div');
   el.className = 'usage-ledger-note';

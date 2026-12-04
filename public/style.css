@@ -404,6 +404,8 @@ html, body {
 .usage-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px; container-type: inline-size; }
 .usage-empty { text-align: center; color: var(--text-dim); padding: 40px; }
 .usage-ledger-note { color: var(--text-secondary); font-size: 12px; margin: -6px 0 12px; } /* B-9428 r4: a partial / as-of answer, said */
+.usage-ledger-note-early, .usage-ledger-note-fill-failed { color: var(--yellow); } /* B-cdad: an early answer's partial line — never read as the whole */
+.usage-tile-p { font-size: 9px; color: var(--yellow); margin-top: 1px; } /* B-cdad: «so far» under each total an early answer shortens */
 .usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; margin-bottom: 14px; }
 .usage-tile { background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
 .usage-tile.accent { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--bg-input)); }

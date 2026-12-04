@@ -118,6 +118,48 @@ function* mergedRows(cold, hot) {
   while (!x.done) { yield x.value; x = h.next(); }
 }
 
+/** THE ASYNC READER BY SHARD AND RANGE (B-cdad, 主开发 r8851 (1)): `n` places (sh[], off[]) → lines[] in the places' own order,
+ *  each shard opened ONCE and its places read in ascending order through ASYNC_CHUNK windows (a gap past the window is jumped,
+ *  never read) — never one open a row: on a slow folder one open costs from a tenth of a second to seconds. A place that does not
+ *  start a line throws STALE (as readLinesAt); a vanished shard leaves its lines null, counted in stats.missing. */
+const ASYNC_CHUNK = 256 * 1024;
+async function readPlacesAsync(dir, shards, sh, off, n, stats = { missing: 0, missingShards: new Set() }) {
+  const ord = new Uint32Array(n);
+  for (let i = 0; i < n; i++) ord[i] = i;
+  ord.sort((a, b) => (sh[a] - sh[b]) || (off[a] - off[b]));
+  const lines = new Array(n).fill(null);
+  for (let k = 0; k < n;) {
+    const s = sh[ord[k]];
+    let k2 = k;
+    while (k2 < n && sh[ord[k2]] === s) k2++;
+    const fp = path.join(dir, shards[s]);
+    let fh;
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') { stats.missing += k2 - k; stats.missingShards.add(shards[s]); k = k2; continue; } throw e; }
+    try {
+      let base = -1, buf = Buffer.alloc(0);
+      for (let j = k; j < k2; j++) {
+        const o = off[ord[j]];
+        if (base < 0 || o <= base || o >= base + buf.length) { base = o > 0 ? o - 1 : 0; buf = Buffer.alloc(0); }
+        let nl = buf.length ? buf.indexOf(10, o - base) : -1;
+        while (nl < 0) {
+          const more = Buffer.alloc(ASYNC_CHUNK);
+          const { bytesRead } = await fh.read(more, 0, ASYNC_CHUNK, base + buf.length);
+          if (bytesRead <= 0) break;
+          buf = buf.length ? Buffer.concat([buf, more.subarray(0, bytesRead)]) : more.subarray(0, bytesRead);
+          nl = buf.indexOf(10, o - base);
+          if (buf.length > 64 * CHUNK && nl < 0) break;
+        }
+        if (o > 0 && buf[o - base - 1] !== 10) throw stale(`${path.basename(fp)}@${o} does not start a line`);
+        if (nl < 0) throw stale(`${path.basename(fp)}@${o} has no line end`);
+        lines[ord[j]] = buf.toString('utf8', o - base, nl);
+        if (o - base > ASYNC_CHUNK) { buf = buf.subarray(o - base - 1); base = o - 1; }
+      }
+    } finally { await fh.close(); }
+    k = k2;
+  }
+  return lines;
+}
+
 /** ONE line at a place, ≤ 64 KB a read — async (the meta popup) and sync (a hash hit's string compare on
  *  the loader's pass, verify #4: a hash hit is never an identity). null when it is not a whole line. */
 async function readLineAt(fp, off) {
@@ -153,4 +195,4 @@ function readLineAtSync(fp, off) {
   } finally { fs.closeSync(fd); }
 }
 
-module.exports = { coldRows, hotRows, mergedRows, readLinesAt, readLineAt, readLineAtSync, verified, CHUNK };
+module.exports = { coldRows, hotRows, mergedRows, readLinesAt, readPlacesAsync, readLineAt, readLineAtSync, verified, CHUNK, ASYNC_CHUNK };

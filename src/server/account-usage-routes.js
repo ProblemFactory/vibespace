@@ -240,7 +240,13 @@ app.get('/api/usage-stats', async (req, res) => {
     // ledger-boot-load follow-up: a PERSON'S Retry (retry=1, the Usage window's button) is attended — the first load is tried now
     if (req.query.retry === '1') { try { usageHistory.retryBootLoad?.(); } catch { } }
     usageHistory.scan();
-    await usageHistory.scanSettled();
+    // B-cdad (主开发 r8851): THE EARLY ASK (early=1 — the Usage window's FIRST ask only; every other caller is answered as before): the
+    // walk in flight is awaited at most 1.5 s (usageHistory.earlyWalkMs: a suite's seam) (else this answer is as of the last walk that settled — no half
+    // ledger: a walk appends at its end — and says so: early.walk); the fold answers from memory and says what it left out
+    const early = req.query.early === '1';
+    let walking = false;
+    if (early) { let tm = null; walking = await Promise.race([usageHistory.scanSettled().then(() => false), new Promise((r) => { tm = setTimeout(() => r(true), usageHistory.earlyWalkMs || 1500); })]); clearTimeout(tm); }
+    else await usageHistory.scanSettled();
     const from = req.query.from ? parseInt(req.query.from, 10) : null;
     const to = req.query.to ? parseInt(req.query.to, 10) : null;
     const backend = req.query.backend || null;
@@ -265,13 +271,15 @@ app.get('/api/usage-stats', async (req, res) => {
     req.on?.('close', () => { if (!res.writableEnded) ac.abort(); });
     let answer;
     const rows = req.query.road === 'rows';   // B-360d unit 1: ?road=rows folds the ROWS (the release's road — the same answer, read from the ledger: a check, and the suites that drive the cold worker)
-    try { answer = await usageHistory.aggregateAsync({ from, to, backend, accounts, hostFilter, pivots, ...(rows ? { rows: true } : {}) }, { signal: ac.signal }); } catch (e) {
+    try { answer = await usageHistory.aggregateAsync({ from, to, backend, accounts, hostFilter, pivots, ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal }); } catch (e) {
       // ledger-boot-load follow-up: LOADING is a STATE — its words and the time to ask again (the window does, by itself)
       if (e && e.code === 'LOADING') return res.status(503).json({ error: String(e.message || e), code: 'LOADING', nextTryAt: Number.isFinite(e.nextTryAt) ? e.nextTryAt : null, running: !!e.running });
       return res.status(e && e.code === 'BUSY' ? 429 : 503).json({ error: 'usage summary failed — ' + ((e && e.message) || e) + (e && /ABORTED|FOLD_TOO_BIG|STUCK/.test(e.code || '') ? '' : '; retry'), code: (e && e.code) || null });
     }
     // lane ledger-dedup-law F4: a machine whose usage is NOT being recorded (its shard out of shape) is said in the window —
     // a state the answer carries, never only a console line
+    // B-cdad: what the early answer left out — the older days (olderBefore), straddling slots' older rows, the walk in flight; none: no field
+    if (early) { const e = { ...(answer.early || {}), ...(walking ? { walk: true } : {}) }; answer = { ...answer }; if (Object.keys(e).length) answer.early = e; else delete answer.early; }
     const paused = usageHistory.ingestPaused?.() || [];
     if (paused.length) answer = { ...answer, ingestPaused: paused };
     // r3145 unit 2: the prices' state rides the answer — held: every cost reads «prices not known» on the page (they were priced at the
