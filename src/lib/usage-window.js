@@ -558,8 +558,10 @@ function renderControls(app, state, load, rerender) {
   const priceBtn = document.createElement('button'); priceBtn.className = 'usage-btn'; priceBtn.textContent = t('Pricing…');
   priceBtn.title = t('Edit per-model rates and per-account discounts');
   priceBtn.onclick = () => { state.view = 'pricing'; rerender(); };
-  const csv = document.createElement('button'); csv.className = 'usage-btn'; csv.textContent = t('Export CSV');
+  const csv = document.createElement('button'); csv.className = 'usage-btn usage-export'; csv.textContent = t('Export CSV');
   csv.onclick = () => exportCsv(state.data);
+  // B-cdad: an early answer's partial totals are never written to a file as the whole — the export waits for the rest
+  if (isEarlyPartial(state.data)) { csv.disabled = true; csv.title = t('The export waits until the rest is read'); }
   const refresh = document.createElement('button'); refresh.className = 'usage-btn'; refresh.textContent = t('Refresh');
   refresh.onclick = load;
   bar.append(dashBtn, priceBtn, csv, refresh);
@@ -1073,7 +1075,7 @@ function typeBadge(type, deleted) {
 function emptyLine() { const e = document.createElement('div'); e.className = 'usage-note'; e.textContent = t('No data'); return e; }
 
 function exportCsv(d) {
-  if (!d) return;
+  if (!d || isEarlyPartial(d)) return;   // B-cdad: never a partial file as the whole
   // the lines are PURE usageCsvLines (src/lib/usage-cost-words.js): estCost = the PRICED part, EMPTY for a row whose every request has
   // an unknown price, the unpricedTokens column only when the answer has an unknown part (B-d578 P1-b, r1131 item 4) — and while the
   // person's prices are HELD every estCost EMPTY with a `prices` column saying «prices not known» (r3748 must 1: no cell of the file is

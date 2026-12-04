@@ -7,7 +7,8 @@
 // past what the hub holds in memory. The server holds an ask on cue (the first, or the fill) to photograph each state.
 //   ① THE EARLY PARTIAL: the first ask (early=1) answers at once — «so far» under every tile, the partial line naming the day the
 //      older usage starts, «Reading the rest… N s» after three seconds; the server saw ONE early ask then ONE fill ask
-//   ② FILLED: the fill lands — no «so far», no partial line, the totals larger
+//      and the export held (a partial total is never written to a file as the whole)
+//   ② FILLED: the fill lands — no «so far», no partial line, the export open, the totals larger
 //   ③ DID NOT COME BACK: the fill held past the window's bound — said with its seconds and a Retry; the tiles keep «so far»; the
 //      Retry (the hold lifted) fills it
 //   ④ THE WAITED TIME: the first ask held — «Loading… N s» after three seconds, never a bare «Loading…» for ever
@@ -120,7 +121,7 @@ const shot = (name, width) => frontShot(FS, tgt.id, bring, async () => { const W
 const VIEW = `(() => { const r = document.getElementById('win'); const tiles = [...r.querySelectorAll('.usage-tile')]; const req = tiles.find((x) => /Requests|请求/.test(x.querySelector('.usage-tile-l')?.textContent || ''));
   return { tiles: tiles.length, soFar: r.querySelectorAll('.usage-tile-p').length, early: [...r.querySelectorAll('.usage-ledger-note-early')].map((n) => n.textContent),
     reading: r.querySelector('.usage-ledger-note-fill-reading')?.textContent || null, failed: r.querySelector('.usage-ledger-note-fill-failed')?.textContent || null, retry: !!r.querySelector('.usage-fill-retry'),
-    wait: r.querySelector('.usage-wait-said')?.textContent || null, requests: req ? Number(String(req.querySelector('.usage-tile-v').textContent).replace(/[^0-9]/g, '')) : null, empty: r.querySelector('.usage-empty')?.textContent || null }; })()`;
+    wait: r.querySelector('.usage-wait-said')?.textContent || null, exportOff: !!r.querySelector('.usage-export')?.disabled, requests: req ? Number(String(req.querySelector('.usage-tile-v').textContent).replace(/[^0-9]/g, '')) : null, empty: r.querySelector('.usage-empty')?.textContent || null }; })()`;
 const view = () => ev(VIEW);
 const ymd = (ms) => { const x = new Date(ms); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 let n = 0;
@@ -134,14 +135,14 @@ try {
     await ev('(() => { window.__bounds = { fill: 60000 }; return window.__open(); })()');
     const e1 = await until(`(() => { const v = ${VIEW}; return v.soFar > 0 && v.early.length > 0 && !!v.reading; })()`, 15000);
     const v1 = await view();
-    ok(e1 && v1.soFar === v1.tiles && v1.tiles >= 8 && v1.early.some((l) => l.includes(ymd(CUT))) && LOG.filter((r) => r.early).length === 1 && LOG.filter((r) => !r.early && !r.only).length === 1,
-      `${tag} ①: «so far» under all ${v1.tiles} tiles, the partial line naming ${ymd(CUT)} (${JSON.stringify(v1.early)}), «${v1.reading}»; the server saw ${LOG.filter((r) => r.early).length} early ask(s), ${LOG.filter((r) => !r.early && !r.only).length} fill ask(s)`, v1);
+    ok(e1 && v1.soFar === v1.tiles && v1.tiles >= 8 && v1.exportOff && v1.early.some((l) => l.includes(ymd(CUT))) && LOG.filter((r) => r.early).length === 1 && LOG.filter((r) => !r.early && !r.only).length === 1,
+      `${tag} ①: «so far» under all ${v1.tiles} tiles, the export held, the partial line naming ${ymd(CUT)} (${JSON.stringify(v1.early)}), «${v1.reading}»; the server saw ${LOG.filter((r) => r.early).length} early ask(s), ${LOG.filter((r) => !r.early && !r.only).length} fill ask(s)`, v1);
     await shot(`${++n}-early-partial-${width}-${lang}`, width);
     // ② FILLED
     holdFill.release(); holdFill = null;
     const e2 = await until(`(() => { const v = ${VIEW}; return v.tiles >= 8 && v.soFar === 0 && v.early.length === 0 && !v.reading; })()`, 30000);
     const v2 = await view();
-    ok(e2 && v2.requests > v1.requests, `${tag} ②: filled — no «so far», no partial line; requests ${v1.requests} → ${v2.requests}`, v2);
+    ok(e2 && v2.requests > v1.requests && !v2.exportOff, `${tag} ②: filled — no «so far», no partial line, the export open; requests ${v1.requests} → ${v2.requests}`, v2);
     await shot(`${++n}-filled-${width}-${lang}`, width);
     // ③ DID NOT COME BACK — the fill held past the window's bound (3 s here)
     holdFill = hold();

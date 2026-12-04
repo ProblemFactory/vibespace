@@ -17001,4 +17001,5 @@ export default {
   "Reading the rest… {n} s": "正在读取其余部分… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "其余部分在 {n} 秒内没有返回——以上合计和下方每个面板仍然没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest could not be read ({why}) — these totals and every panel below still leave it out": "其余部分无法读取（{why}）——以上合计和下方每个面板仍然没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "The export waits until the rest is read": "导出要等其余部分读完",   // B-cdad (主开发 r8851): the Usage window's wait, said
 };
