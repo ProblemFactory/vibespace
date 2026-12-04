@@ -1973,8 +1973,9 @@ function create(engineCtx) {
    *  resurface (a hidden pointer of an open request is open again first). → how many were drawn again. */
   function upgradePointers() {
     if (!userTodos || typeof userTodos.reshapeItems !== 'function') return 0;
-    const byItem = new Map();
-    for (const en of Object.values(store.index.live())) for (const r of (en && en.reachRequests) || []) if (r && r.status === 'open' && r.todoId) byItem.set(String(r.todoId), { r, en });
+    const byItem = new Map(), shared = new Set();
+    for (const en of Object.values(store.index.live())) for (const r of (en && en.reachRequests) || []) if (r && r.status === 'open' && r.todoId) { const k = String(r.todoId); if (byItem.has(k)) shared.add(k); byItem.set(k, { r, en }); }
+    for (const k of shared) byItem.delete(k);   // r8841: a pointer TWO open requests share (two askers of one name, filed before the row) stays the pointer — its read answers «many», door-only; never one request's row
     if (!byItem.size) return 0;
     try {
       return userTodos.reshapeItems((it) => {

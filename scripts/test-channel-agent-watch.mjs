@@ -17,9 +17,10 @@
 //      holds at most MAX_AGENT_WATCHES rows of its own and MAX_OPEN_WATCH_REQUESTS wake asks waiting (said with the
 //      count); the For-you item tells the owner the agent's totals; the tray's cap REFUSES the ask (never a request
 //      without an item); the request table drops decided rows first, never an open one; the CLI's default is next-turn
-//   ④c lane wake-approve-card r3 — A POINTER HIDES, NEVER DECIDES: an access request's (rq-) item closed by the person (the
-//      ✓ a stale page draws, «Mark all seen») is HIDDEN — the request stays open; the pointer comes back when the agent asks
-//      again and at the boot reconcile; a decision in the Reach dialog stamps the hidden pointer «approved by you»
+//   ④c lane wake-approve-card r3, RESTATED by 主开发 r8831 / r8841 — AN ACCESS REQUEST'S ITEM IS A DECISION: only its two presses end
+//      it; a person's ✓ (a stale page) or «Mark all seen» is refused by name, the request and its item stay open; the agent's
+//      re-ask is the same request; a POINTER filed before the row (open-channel) the person hid comes back at the boot AND is
+//      drawn again as the row; RED: the release's rows (the ✓ hides the pointer)
 //   ④d lane wake-approve-card r3 — A WAKE ASK HAS A LIFETIME (7 days): filed with its end (the request + the item), the card
 //      says «expires in 7 d»; the refusal at the bound names the oldest ask and its end; past it the sweep expires it
 //      («expired · the agent can ask again», the bound freed); an Approve after its end is refused `expired`; an ask filed
@@ -280,34 +281,64 @@ async function oneStateLeg(ENGM, name, settleTicks = 200) {   // r9: 5 ms ticks 
   ok(cut !== src && r.expired.item === 'expired' && r.expired.request === 'open' && verdictOf(r.again.already), `CONTROL: an engine without the hook — the expired item leaves its request OPEN (${r.expired.request}) and the agent's next ask is «already filed» behind an item nobody can see`, J2s(r));
 }
 
-console.log('④b U2 (r6714 T3): an item two open reach requests share is ONE card with NO Approve — on the real engine; a reach request found by its item');
+// 主开发 r8831 / r8841: THE RELEASE'S ROWS (2.369.431) — the access request filed as a POINTER (open-channel, its identity the
+// conversation's key): the red control of both legs below (an engine over a copy of channels-access with the release's action line)
+const ACCESS_ROW = "          action: { type: 'channel-access-request', id: req.id, adapterId: en.adapterId, convId: en.id, key: en.key },";
+const RELEASE_ROW = "          action: { type: 'open-channel', adapterId: en.adapterId, convId: en.id, key: en.key },";
+const releaseRows = (tag) => MUT.load('src/server/channels-engine.js', editAnchor(engineSource(REPO), ACCESS_ROW, RELEASE_ROW, 'src/server/channels-access.js (the access request\'s action, as 2.369.431 filed it)'), tag);
+console.log('④b U2 (r6714 T3, restated by 主开发 r8831 / r8841): each open reach request is ITS OWN item — two askers of one name on one conversation, two cards each with its presses; a pointer two requests share (filed before the row) still reads {kind: many}, door-only, and the boot never draws it as one request\'s row');
 async function manyLeg(ENGM, name) {
   const { eng } = mkEngine(name, { ENGM });
   await eng.pass(A, { force: true });
   await eng.setAgentDirectory(A, { groups: false });
-  const SECOND = { kind: 'agent', id: 'agent-2', name: 'Worker' };   // the SAME name: a reach item's text names its asker, and the store matches an item by its text — two askers of one name share ONE item (two conversations both called «Worker»)
+  const SECOND = { kind: 'agent', id: 'agent-2', name: 'Worker' };   // the SAME name: on the release the item's identity was the conversation's key — two askers shared ONE item
   const AG2 = { ...SECOND, groups: [], msgLevelFor: () => 'none' };
   await eng.setReach(A, C, { principal: AGENT, level: 'requestable' });
   await eng.setReach(A, C, { principal: SECOND, level: 'requestable' });
   const reqsOf = () => (eng.store.index.peek(KEY) || {}).reachRequests || [];
   const r1 = await eng.request(AG, A, C, 'the first asker');
-  const it1 = (reqsOf()[0] || {}).todoId || null, single = it1 ? eng.requestView(it1) : null;
   const r2 = await eng.request(AG2, A, C, 'the second asker');
-  const items = [...new Set(reqsOf().map((r) => r.todoId))];
-  return { r1: !!(r1 && r1.request), r2: !!(r2 && r2.request), items, single, viaItem: items[0] ? eng.requestView(items[0]) : null, byId: r1 && r1.request ? eng.requestView(r1.request.id) : null };
+  const reqs = reqsOf(), items = [...new Set(reqs.map((r) => r.todoId))];
+  const views = items.map((id) => eng.requestView(id) || {});
+  return { r1: !!(r1 && r1.request), r2: !!(r2 && r2.request), items: items.length, kinds: views.map((v) => v.kind || null), ids: views.map((v) => v.id || null).sort(), reqIds: reqs.map((r) => r.id).sort(), byId: r1 && r1.request ? (eng.requestView(r1.request.id) || {}).kind : null };
+}
+// a pointer TWO open requests share, as a 2.369.431 hub filed it (both requests' todoId on ONE open-channel item) — then the boot
+async function sharedLeg(ENGM, name) {
+  const { eng, userTodos } = mkEngine(name, { ENGM });
+  await eng.pass(A, { force: true });
+  await eng.setAgentDirectory(A, { groups: false });
+  const SECOND = { kind: 'agent', id: 'agent-2', name: 'Worker' }, AG2 = { ...SECOND, groups: [], msgLevelFor: () => 'none' };
+  await eng.setReach(A, C, { principal: AGENT, level: 'requestable' });
+  await eng.setReach(A, C, { principal: SECOND, level: 'requestable' });
+  const reqsOf = () => (eng.store.index.peek(KEY) || {}).reachRequests || [];
+  await eng.request(AG, A, C, 'the first asker'); await eng.request(AG2, A, C, 'the second asker');
+  const [q1, q2] = reqsOf();
+  userTodos.reshapeItems((it) => { if (it.id !== q1.todoId) return false; it.action = { type: 'open-channel', adapterId: A, convId: C, key: KEY }; return true; });
+  await eng.store.index.update(() => { const x = eng.store.index.entry(A, C, { create: false }); const b = x && x.reachRequests.find((r) => r.id === q2.id); if (b) b.todoId = q1.todoId; }, { durable: true });
+  const before = (eng.requestView(q1.todoId) || {}).kind || null;
+  await eng.reconcileAsks();
+  const it = userTodos.get(q1.todoId);
+  return { before, type: it.action.type, aid: it.action.id || null, status: it.status, after: (eng.requestView(q1.todoId) || {}).kind || null };
 }
 {
   const m = await manyLeg(ENG, 'u2-many');
-  ok(gateOf(m.r1) && gateOf(m.r2) && gateOf(m.single) && m.single.kind === 'reach' && gateOf(m.single.id) && m.items.length === 1 && gateOf(m.viaItem) && m.viaItem.kind === 'many' && gateOf(m.byId) && m.byId.kind === 'reach' && m.byId.status === 'open',
-    'r6714 T3: ONE open reach request is found by its For-you item (its reach card); two on ONE conversation from askers of ONE name share ONE item and the read by it answers {kind: many} — door-only, no Approve; each request by its own id is its own card', { single: m.single && m.single.kind, viaItem: m.viaItem, items: m.items.length });
+  ok(gateOf(m.r1) && gateOf(m.r2) && m.items === 2 && J2s(m.kinds) === '["reach","reach"]' && J2s(m.ids) === J2s(m.reqIds) && m.byId === 'reach',
+    'r6714 T3 restated (r8831): two askers of ONE name on ONE conversation file TWO items — each found by its item as ITS request (kind reach, its own presses); each request by its own id is its own card', J2s(m));
+  const mr = await manyLeg(releaseRows('release-rows-4b'), 'u2-many-red');
+  ok(mr.items === 1 && J2s(mr.kinds) === '["many"]', 'RED (the release\'s rows, 2.369.431): the two share ONE item, its read {kind: many} — door-only, no Approve', J2s(mr));
+  const sh = await sharedLeg(ENG, 'u2-shared');
+  ok(sh.before === 'many' && sh.type === 'open-channel' && !sh.aid && sh.status === 'open' && sh.after === 'many', 'a pointer TWO open requests share (filed before the row) still reads {kind: many} — door-only, no Approve — and the boot\'s redraw leaves it the pointer (r8841: never one request\'s row)', J2s(sh));
+  const SKIP = "    for (const k of shared) byItem.delete(k);";
+  const sr = await sharedLeg(MUT.load('src/server/channels-engine.js', editAnchor(engineSource(REPO), SKIP, '', 'src/server/channels-access.js (r8841: the shared pointer kept)'), 'redraw-shared'), 'u2-shared-red');
+  ok(sr.type === 'channel-access-request' && !!sr.aid, 'RED (8f9d57096\'s redraw): the boot draws the shared pointer as ONE request\'s row — its press would decide that one, the other left with no item of its own', J2s(sr));
   const src = engineSource(REPO), anchor = "    if (!direct && viaItem.filter(({ r }) => r.status === 'open').length > 1) return { kind: 'many', todoId: key };\n";
   const cut = editAnchor(src, anchor, '', 'src/server/channels-engine.js + its family files (the many branch)');
-  const mr = await manyLeg(MUT.load('src/server/channels-engine.js', cut, 'no-many'), 'u2-many-red');
-  ok(cut !== src && gateOf(mr.viaItem) && mr.viaItem.kind === 'reach', 'RED (the many branch cut): the shared item reads as ONE of the two requests — a press on its card would decide that one, meant or not', mr.viaItem && mr.viaItem.kind);
+  const mc = await sharedLeg(MUT.load('src/server/channels-engine.js', cut, 'no-many'), 'u2-many-cut');
+  ok(cut !== src && mc.before === 'reach', 'RED (the many branch cut): the shared pointer reads as ONE of the two requests — a press on its card would decide that one, meant or not', J2s(mc));
 }
 
-console.log('④c A POINTER HIDES, NEVER DECIDES (lane wake-approve-card r3): an access request\'s item is a pointer to the Reach dialog');
-async function pointerLeg(ENGM, name) {
+console.log('④c AN ACCESS REQUEST\'S ITEM IS A DECISION (lane wake-approve-card r3\'s «a pointer hides», restated by 主开发 r8831 / r8841)');
+async function decisionLeg(ENGM, name) {
   const { eng, userTodos } = mkEngine(name, { ENGM });
   await eng.pass(A, { force: true });
   await eng.setAgentDirectory(A, { groups: false });
@@ -316,36 +347,51 @@ async function pointerLeg(ENGM, name) {
   const reqOf = () => ((eng.store.index.peek(KEY) || {}).reachRequests || []).find((r) => rq.request && r.id === rq.request.id) || {};
   const todoId = reqOf().todoId;
   if (!todoId) return { rq };
-  const snap = () => { const it = userTodos.get(todoId); return { status: it.status, by: it.resolvedBy, words: FA.settledWords(it), closers: FA.closersOf ? FA.closersOf(it) : null, stamp: (FA.decidedStamp(it) || {}).text || null }; };
+  const snap = () => { const it = userTodos.get(todoId); return { status: it.status, by: it.resolvedBy || null, closers: FA.closersOf(it), stamp: (FA.decidedStamp(it) || {}).text || null }; };
   const open0 = snap();
   let press = null; try { userTodos.setStatus(todoId, 'done', 'user'); press = 'ok'; } catch (e) { press = e.code || e.message; }   // the ✓ a stale page still draws
-  const hidden = { ...snap(), request: reqOf().status };
+  const after = { ...snap(), request: reqOf().status };
   const again = await eng.request(AG, A, C, 'to read the incident thread');   // the agent asks again while it is open
-  const back = { ...snap(), resurfaced: !!again.resurfaced, already: !!again.already, sameId: again.request && again.request.id === rq.request.id };
+  const back = { ...snap(), resurfaced: !!again.resurfaced, already: !!again.already, sameId: !!(again.request && again.request.id === rq.request.id) };
   const seen = userTodos.setStatusMany([todoId], 'dismissed', 'user');   // «Mark all seen» on its band
-  const seenAll = { changed: seen.changed.length, ...snap() };
-  const boot = typeof eng.reconcileAsks === 'function' ? await eng.reconcileAsks() : { resurfaced: 0 };   // the next boot
+  const seenAll = { changed: (seen.changed || []).length, ...snap() };
+  const boot = await eng.reconcileAsks();   // the next boot
   const atBoot = { ...snap(), resurfaced: boot.resurfaced };
-  userTodos.setStatus(todoId, 'dismissed', 'user');   // hidden once more, then decided in the Reach dialog
   const dec = await eng.decideRequest(rq.request.id, true, 'user', { person: true });
   const decided = { ok: dec.ok, request: reqOf().status, ...snap() };
-  return { open0, press, hidden, back, seenAll, atBoot, decided };
+  return { open0, press, after, back, seenAll, atBoot, decided };
+}
+// a POINTER filed before the row (open-channel) the person hid — the boot brings it back and draws it as the row
+async function oldPointerLeg(ENGM, name) {
+  const { eng, userTodos } = mkEngine(name, { ENGM });
+  await eng.pass(A, { force: true });
+  await eng.setAgentDirectory(A, { groups: false });
+  await eng.setReach(A, C, { principal: AGENT, level: 'requestable' });
+  const rq = await eng.request(AG, A, C, 'an old ask');
+  const todoId = (((eng.store.index.peek(KEY) || {}).reachRequests || []).find((r) => r.id === rq.request.id) || {}).todoId;
+  userTodos.reshapeItems((it) => { if (it.id !== todoId) return false; it.action = { type: 'open-channel', adapterId: A, convId: C, key: KEY }; return true; });
+  userTodos.setStatus(todoId, 'dismissed', 'user');   // a pointer hides (its own law, still)
+  const hidden = (() => { const h = userTodos.get(todoId); return `${h.status}/${h.resolvedBy}`; })();   // read NOW (the store's get is the live object the boot reopens)
+  const boot = await eng.reconcileAsks();
+  const it = userTodos.get(todoId);
+  return { hidden, resurfaced: boot.resurfaced, status: it.status, type: it.action.type, aid: it.action.id || null, rid: rq.request.id };
 }
 try {
-  const g = await pointerLeg(ENG, 'e4c');
-  ok(gateOf(g.open0) && g.open0.status === 'open' && J2s(g.open0.closers) === '["hide"]', 'an open access request\'s item offers ONE closer — Hide (no ✓ Mark done)', J2s(g));
-  ok(g.press === 'ok' && g.hidden.status === 'dismissed' && g.hidden.by === 'hidden' && g.hidden.words === 'hidden — nothing was decided' && g.hidden.request === 'open' && J2s(g.hidden.closers) === '[]', 'the ✓ a stale page still sends is a HIDE: the record «hidden — nothing was decided» (never «✓ done»), no ↺ — the request still OPEN in the Reach dialog', J2s(g.hidden));
-  ok(gateOf(g.back.resurfaced) && gateOf(g.back.already) && gateOf(g.back.sameId) && g.back.status === 'open', 'the agent asks again while it is open ⇒ the SAME request, its pointer back in the tray (resurfaced: true) — never a second filing', J2s(g.back));
-  ok(g.seenAll.changed === 1 && g.seenAll.status === 'dismissed' && g.seenAll.by === 'hidden', '«Mark all seen» hides it too (never «done»)', J2s(g.seenAll));
-  ok(g.atBoot.resurfaced === 1 && g.atBoot.status === 'open', 'the next boot reconcile: the request still open ⇒ its hidden pointer comes back', J2s(g.atBoot));
-  ok(gateOf(g.decided.ok) && g.decided.request === 'approved' && g.decided.status === 'done' && g.decided.by === 'allowed' && verdictOf(/^approved by you · (\d+\/\d+ )?\d\d:\d\d$/.test(g.decided.stamp || '')), 'decided in the Reach dialog while hidden ⇒ the pointer takes the decision: «approved by you · HH:MM» (never «hidden» over an answered request)', J2s(g.decided));
-  // CONTROL: the engine whose pointer never comes back (resurface cut) — a hidden pointer stays hidden over an open request
-  const src = engineSource(REPO);
-  const anchor = '  function resurface(req) {\n';
-  const cut = src.split(anchor).length === 2 ? editAnchor(src, anchor, '  function resurface(req) { return false;\n', "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)") : src;
-  const E4 = MUT.load('src/server/channels-engine.js', cut, 'no-resurface');
-  const r = await pointerLeg(E4, 'e4c-red');
-  ok(cut !== src && r.hidden.status === 'dismissed' && !r.back.resurfaced && r.back.status === 'dismissed' && r.atBoot.status === 'dismissed', 'CONTROL: an engine without the resurface — the agent\'s re-ask and the boot leave the pointer hidden over an open request', J2s({ back: r.back, atBoot: r.atBoot }));
+  const g = await decisionLeg(ENG, 'e4c');
+  ok(gateOf(g.open0) && g.open0.status === 'open' && J2s(g.open0.closers) === '[]', 'an open access request\'s item offers NO closer — its two presses are its only end (r8831: a decision row)', J2s(g.open0));
+  ok(g.press === 'decision_row' && g.after.status === 'open' && g.after.request === 'open', 'the ✓ a stale page still sends is REFUSED by name (decision_row): the item stays open, the request open', J2s({ press: g.press, after: g.after }));
+  ok(gateOf(g.back.already) && gateOf(g.back.sameId) && !g.back.resurfaced && g.back.status === 'open', 'the agent asks again while it is open ⇒ the SAME request, its item still open (nothing hidden, nothing to bring back) — never a second filing', J2s(g.back));
+  ok(g.seenAll.changed === 0 && g.seenAll.status === 'open', '«Mark all seen» leaves it open (a decision: never closed by a band\'s sweep)', J2s(g.seenAll));
+  ok(g.atBoot.resurfaced === 0 && g.atBoot.status === 'open', 'the next boot: the item still open — the hide and resurface roads reach no access request\'s row', J2s(g.atBoot));
+  ok(gateOf(g.decided.ok) && g.decided.request === 'approved' && g.decided.status === 'done' && g.decided.by === 'allowed' && verdictOf(/^approved by you · (\d+\/\d+ )?\d\d:\d\d$/.test(g.decided.stamp || '')), 'its press decides it: «approved by you · HH:MM»', J2s(g.decided));
+  const r0 = await decisionLeg(releaseRows('release-rows-4c'), 'e4c-red');
+  ok(r0.press === 'ok' && !!r0.after && r0.after.status === 'dismissed' && r0.after.request === 'open', 'RED (the release\'s rows, 2.369.431): the ✓ is taken — the pointer hidden over an open request, its Approve only in the Reach dialog', J2s(r0.after));
+  const p = await oldPointerLeg(ENG, 'e4c-old');
+  ok(p.hidden === 'dismissed/hidden' && p.resurfaced === 1 && p.status === 'open' && p.type === 'channel-access-request' && p.aid === p.rid, 'a POINTER filed before the row that the person hid: the boot brings it back (resurface) AND draws it as the row — its request\'s id on its action, its two presses', J2s(p));
+  const src = engineSource(REPO), anchor = '  function resurface(req) {\n';
+  const cut = src.split(anchor).length === 2 ? editAnchor(src, anchor, '  function resurface(req) { return false;\n', 'src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)') : src;
+  const pr = await oldPointerLeg(MUT.load('src/server/channels-engine.js', cut, 'no-resurface'), 'e4c-red2');
+  ok(cut !== src && pr.status === 'dismissed' && pr.type === 'open-channel', 'CONTROL: an engine without the resurface — the hidden pointer stays hidden (and is never drawn as the row)', J2s(pr));
 } catch (e) { ok(false, '④c threw on this tree (an API it asks for is missing): ' + ((e && e.message) || e)); }
 
 console.log('④d A WAKE ASK HAS A LIFETIME (lane wake-approve-card r3): 7 days, said on the card, the bound freed at its end');
