@@ -4,6 +4,26 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.433 — 2026-12-04
+
+### The hotfix: two units on 2.369.432, cut once (主开发 r8852, r8853)
+- THE UNITS, picked onto the release de9a7d6d0 commit by commit (rerere off), in this order. Record 3127 (lane
+  card-door-in-chat, one commit): a mail thread is of the single-chat class for the account directory — the mail kind
+  declares caps.directoryClass single, src/channel-acl.js directoryListable reads it, and the account's Edit dialog holds the
+  ONE switch that lists a mail account's subjects to agents. Record 3128 (lane hub-loop-stalls, fourteen commits): the Usage
+  window's first load answered at once and said — the route's early ask, the fold's early answer marked «so far», the
+  window's fill of the rest, its bounded wait with its seconds and its lost reply with Retry; a new fast row
+  (test-usage-window-partial) and two heavy rows (test-usage-window-wait-chrome, test-usage-window-wait-measure). The units'
+  own notes stand in their commit messages and in the kb files they touched; this block is the hotfix's own.
+- NO MEETING. The fifteen picked commits met nothing git did not merge: both units add dictionary rows and kb lines, each in
+  other places; every picked commit has the patch id of its own commit. No spend file is touched; the fast sum stands at
+  2851.933 s under the release's cap of 2852 s.
+- CUT ONCE. The candidate e3e22cdb3: the company scan clean commit by commit and over the whole range; the hosted proof on
+  ci/proof433h (run 47423509211) read against 2.369.432's own proof (run 47284196807).
+- THE DEVICE BUNDLE DID NOT MOVE: of its 681 inputs only src/agentd/version.js changed (the version step); the build at the
+  version step gives 2.369.432's 5437513 bytes, one byte away (the version string, which keeps its length), signed for
+  2.369.433 (sha256 49e6eec6…, key 634fa9b38a807bd4); section 107's base is restated to the same size.
+
 ## 2.369.432 — 2026-12-04
 
 ### The hotfix: two units on 2.369.431, cut twice (主开发 r8824, r8833, r8839, r8842, r8845)

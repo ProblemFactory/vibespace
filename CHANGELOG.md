@@ -2,6 +2,14 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.433 — 2026-12-04
+
+### Changed
+- A mail account's subjects are no longer listed to agents by default: a mail thread now counts as a single chat there (the switch is in the account's Edit).
+
+### Fixed
+- The Usage window shows what it already has at once, marked «so far», then fills in the rest; a wait shows its seconds, and a lost reply says so with Retry.
+
 ## 2.369.432 — 2026-12-04
 
 ### Changed
