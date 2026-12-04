@@ -403,6 +403,7 @@ const CONSENT = Object.freeze({
 
 const caps = Object.freeze({
   receive: 'push',
+  directoryClass: 'kind',   // 主开发 r8849: a single chat by the single-chats switch, a group by the group switch
   pushTransport: 'ws-long-conn',
   mentions: 'people',   // lane attention-rule-at-you: the message's at-user list → mentions (mentionsOf, open_id on both lanes); @所有人 is a broadcast
   pushAckBudgetMs: 3000,           // the vendor's: HTTP 200 within 3 s — we ack after DURABILITY (fence 11)

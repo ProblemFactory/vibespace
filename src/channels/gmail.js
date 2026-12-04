@@ -299,6 +299,7 @@ function clientTypeOf(options, values, { preset: isPreset = false } = {}) {
 
 const caps = Object.freeze({
   receive: 'push',
+  directoryClass: 'single',   // 主开发 r8849 (the owner, 2026-12-04): a mail thread is of the single-chat class — its subject listed to agents only under the single-chats switch
   pushTransport: 'pubsub-pull',
   mentions: 'not-applicable',   // lane attention-rule-at-you: mail has no @ — a To / Cc is the direct address
   pushAckBudgetMs: 10000,          // Pub/Sub's default ack deadline — we ack after the engine answered (fence 11)

@@ -8948,6 +8948,8 @@ export default {
   "This was filed while Task Groups could not be read, and this access comes through a Task Group \u2014 nothing ran. Reject it and let the agent ask again.": "这项请求是在读不到任务组时提交的，而这项权限来自某个任务组——什么都没有运行。请拒绝它，让 agent 重新请求。",
   "Agents see the list of group chats": "agent 可以看到群聊列表",
   "Agents see the list of single chats": "agent 可以看到单聊列表",
+  "Agents see the list of mail subjects": "agent 可以看到邮件主题列表",   // 主开发 r8849 (lane card-door-in-chat): a mail account's ONE directory switch
+  "An agent sees the SUBJECTS of mail threads it cannot read only while this is on, so it can ask you for one. A subject often names people and matters, so it is off unless you turn it on. Never a message, never an address.": "只有打开这一项时，agent 才能看到它读不了的邮件会话的主题，以便向你申请其中一个。邮件主题常常写着人名和事由，所以默认关闭，除非你打开它。绝不显示邮件内容，也绝不显示地址。",   // 主开发 r8849 (lane card-door-in-chat): a mail account's ONE directory switch
   "Yes (the default)": "是（默认）",
   "No (the default)": "否（默认）",
   "Yes": "是",

@@ -49,6 +49,7 @@ const KIND = 'webhook';
 const caps = {
   kind: 'webhook', vendorName: 'Webhook', glyph: 'robot', titleForm: 'name',
   receive: 'push', pushTransport: 'http-inbound', pushAckBudgetMs: 2000, pushOptIn: false,
+  directoryClass: 'kind',   // 主开发 r8849
   history: 'page', olderHistory: 'none', listConversations: true,
   sendAs: ['user'], identityMarking: 'marked', identityMarkingWhere: 'from', identityMarkingText: 'the caller sees from: {name: <the path\'s replyName>} — never an agent',
   policyModes: ['direct', 'review'], policyDefault: 'direct', honestyLine: 'never', sendStartsTurn: false,

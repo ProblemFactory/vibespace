@@ -262,11 +262,19 @@ function validateDirectory(v) {
   for (const k of ['groups', 'singles']) if (v[k] !== undefined && typeof v[k] !== 'boolean') return { ok: false, error: `agentDirectory.${k} must be true or false` };
   return { ok: true, directory: directoryOf({ agentDirectory: v }) };
 }
-/** Does the directory list a conversation of this kind? A single chat (`dm`) ⇒ `singles`; a group / thread ⇒ `groups`. */
-function directoryListable(dir, kind) { const d = dir || DIRECTORY_DEFAULT; return kind === 'dm' ? d.singles === true : d.groups === true; }
+/** THE DIRECTORY CLASS an adapter DECLARES in its registry row (caps.directoryClass — 主开发 r8849, the owner's ruling of 2026-12-04:
+ *  «邮件默认当作单聊吧»): 'kind' = each conversation by its kind (a single chat ⇒ the single-chats switch, a group / thread ⇒ the
+ *  group switch); 'single' = EVERY conversation of the account is of the single-chat class (mail: no contact list, every
+ *  thread a private exchange with particular people). The engine reads the declared word, never an adapter's id or a kind. */
+const directoryClassOf = (caps) => (caps && caps.directoryClass === 'single' ? 'single' : 'kind');   // the registry validates the word (src/channels/index.js DIRECTORY_CLASSES)
+/** Does the directory list a conversation of this kind on an account of this class? A single chat (`dm`), or any conversation
+ *  of a 'single'-class account ⇒ `singles`; a group / thread of a 'kind'-class account ⇒ `groups`. */
+function directoryListable(dir, kind, cls = 'kind') { const d = dir || DIRECTORY_DEFAULT; return cls === 'single' || kind === 'dm' ? d.singles === true : d.groups === true; }
+/** Does the directory list ANY conversation of an account of this class (a 'single'-class account: its single-chats switch alone)? */
+function directoryListsSome(dir, cls = 'kind') { const d = dir || DIRECTORY_DEFAULT; return cls === 'single' ? d.singles === true : d.groups === true || d.singles === true; }
 
 module.exports = {
-  DIRECTORY_DEFAULT, directoryOf, validateDirectory, directoryListable,
+  DIRECTORY_DEFAULT, directoryOf, validateDirectory, directoryListable, directoryClassOf, directoryListsSome,
   LEVELS, RANK, GRANT_ORIGINS, PRINCIPAL_KINDS, EVERYONE_ID, SCOPE_KINDS, NOT_FOUND_TEXT, NOT_VISIBLE_TEXT,
   notFound, notVisible, canSee, canRequest, widen, fromMsgLevel, grantId, validateGrant, principalApplies, scopeApplies,
   effective, applyGrant, removeGrant, approveRequest, grantsFor,

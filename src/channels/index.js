@@ -391,6 +391,9 @@ function undeclaredKey(kind, role, key, bad, tables = ChannelSettings.CHANNEL_SE
   if (key !== want) bad(`caps.${role}.settingKey ${JSON.stringify(key)} is not the ${role} row src/channel-settings.js declares for ${JSON.stringify(kind)} (${want})`);
 }
 
+/** 主开发 r8849: an adapter's DIRECTORY CLASS — 'kind' (a single chat by the single-chats switch, a group / thread by the group switch)
+ *  or 'single' (every conversation of the single-chat class: mail). src/channel-acl.js directoryClassOf reads it. */
+const DIRECTORY_CLASSES = Object.freeze(['kind', 'single']);
 function validateCaps(kind, caps, { channelSettings } = {}) {
   const c = caps || {};
   const bad = (m) => { throw new Error(`channel adapter '${kind}': ${m}`); };
@@ -436,6 +439,8 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
   // offers the profiles' door — never a guess of WHICH profile: the person recognises it by its own name)
   if (c.browserSignIn !== undefined && typeof c.browserSignIn !== 'boolean') bad('caps.browserSignIn must be a boolean (true = the vendor\'s own web app, signed in in a browser profile, can stand for a connected account)');
   if (c.kind !== undefined && c.kind !== kind) bad(`caps.kind ${JSON.stringify(c.kind)} is not the adapter's own kind`);
+  // 主开发 r8849: the DIRECTORY CLASS (DIRECTORY_CLASSES below; src/channel-acl.js reads 'single') — every shipped adapter states it (test-channel-acl's census)
+  if (c.directoryClass !== undefined && !DIRECTORY_CLASSES.includes(c.directoryClass)) bad(`caps.directoryClass must be one of ${DIRECTORY_CLASSES.join('|')} (got ${JSON.stringify(c.directoryClass)})`);
   if (c.mentions !== undefined && !MENTION_CAPS.includes(c.mentions)) bad(`caps.mentions must be one of ${MENTION_CAPS.join('|')} (got ${JSON.stringify(c.mentions)})`);
   if (c.prepareSend !== undefined && typeof c.prepareSend !== 'boolean') bad('caps.prepareSend must be a boolean (true = prepareSend(convId, {text}) decides the mentions when a proposal is made)');
   if (c.prepareSend === true && !(Array.isArray(c.sendAs) && c.sendAs.length)) bad('caps.prepareSend on a read-only adapter (caps.sendAs is empty)');
@@ -1323,4 +1328,5 @@ module.exports = {
   validateConsent, CONSENT_MODES, CONSENT_ROW_KEYS,
   validateVendor,   // lane dc-channels-manifest
   PUSH_TRANSPORTS, HONESTY_LINES, REACH_SOURCES,   // lane webhook-l1-server
+  DIRECTORY_CLASSES,   // 主开发 r8849: an adapter's declared directory class
 };

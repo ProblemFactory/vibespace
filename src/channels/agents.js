@@ -32,6 +32,7 @@ const { isPress } = require('../write-origin.js');   // lane owner-press-attende
 
 const caps = {
   receive: 'poll',
+  directoryClass: 'kind',   // 主开发 r8849 (its reach is msg-acl: no directory lists it)
   glyph: 'robot',   // lane dc-channels-blocks: the touch row's library glyph (closed: chat | mail | robot)
   pushTransport: null, pushAckBudgetMs: null,
   // A no-op pass: discovery only (the roster of live sessions). Slow on

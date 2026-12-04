@@ -25,7 +25,7 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SHOTS = process.env.LCC_SHOTS || '';
+const SHOTS = process.env.LCC_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-lark-consent-chain') : '');   // r8849: the kit's pictures folder too
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 let pass = 0, fail = 0;
@@ -49,6 +49,7 @@ renderChannelsPanel(app, document.getElementById('host'));`;
 }
 await bundle('after.js');
 await bundle('nochain.js', { file: /channels-panel\.js$/, from: '  const chainWords = chanCaps.consentChainText(a.consentChain, { t });', to: "  const chainWords = '';" }).catch((e) => ok(false, 'CONTROL bundle (no chain line)', e.message));
+await bundle('bothswitches.js', { file: /channel-account-dialogs\.js$/, from: "  const mailClass = a.directoryClass === 'single';", to: '  const mailClass = false;' }).catch((e) => ok(false, 'CONTROL bundle (the release\'s Edit dialog: both directory switches)', e.message));   // r8849
 await bundle('noverdict.js', { file: /channel-account-dialogs\.js$/, from: '  if (!scopes.length || !v.show) return null;', to: '  if (!scopes.length) return null;' }).catch((e) => ok(false, 'CONTROL bundle (no narrow verdict)', e.message));
 
 // ── the stub server (synthesized — never anyone's data)
@@ -71,12 +72,13 @@ const posted = [];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o, st = 200) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '760px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style><script>try{localStorage.setItem('vibespace.lang','zh')}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
+  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '760px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style><script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
   if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname === '/api/channels') return json(digestNow());
   if (u.pathname === '/api/channels/rows') { const ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || ''; const rows = convs.filter((c) => !ad || c.adapterId === ad); return json({ rows, next: null, total: rows.length }); }
   if (u.pathname === '/api/channel-groups') return json({ groups: [] });
+  { const cm = /^\/api\/channels\/adapters\/([^/]+)\/config$/.exec(u.pathname); if (cm && req.method === 'GET') { const a = adapters.find((x) => x.id === decodeURIComponent(cm[1])); return a ? json({ config: { label: a.label, options: {}, presets: PRESETS } }) : json({ error: 'no such account' }, 404); } }   // r8849: the Edit dialog's read
   if (u.pathname === '/api/channels/oauth/mount-clients') return json({ clients: [] });
   const m = /^\/api\/channels\/adapters\/([^/]+)\/(reauthorize|auth\/cancel)$/.exec(u.pathname);
   if (m && req.method === 'POST') { req.on('data', () => {}); req.on('end', () => { const id = decodeURIComponent(m[1]); posted.push(`${m[2]} ${id}`); const a = adapters.find((x) => x.id === id); json(m[2] === 'reauthorize' ? { adapter: a, flow: flowOf(id) } : { ok: true, cancelled: true }); }); return; }
@@ -193,6 +195,38 @@ if (fs.existsSync(path.join(dir, 'noverdict.js'))) {
   const X = await dialogOf(c, 'lark:b');
   ok(gateOf(X.narrow) && verdictOf(/11 项额外权限/.test(X.narrow)), 'CONTROL — the dialog without the verdict: the app-road sign-in draws the dead «11 项额外权限» row — leg ② would be red', JSON.stringify(X));
   c.close();
+}
+console.log('§5 主开发 r8849 — THE EDIT DIALOG\'s DIRECTORY SWITCHES by the account\'s DECLARED class (the owner, 2026-12-04: «邮件默认当作单聊吧»)');
+{
+  // two accounts as the engine's view answers them: a MAIL account (its adapter declares every conversation of the single-chat class)
+  // and a CHAT account (each conversation by its kind) — the dialog reads only the declared word
+  const MAIL = acct('gmail:m', 'Work mail', { kind: 'gmail', directoryClass: 'single', agentDirectory: { groups: true, singles: false }, grants: [] });
+  const CHAT = acct('lark:d', 'Lark team', { directoryClass: 'kind', agentDirectory: { groups: true, singles: false }, grants: [] });
+  const saved = adapters; adapters = [MAIL, CHAT];
+  const READY2 = `document.querySelectorAll('.chan-account .chan-sec-head').length === 2`;
+  const DLG = `(() => { const t = document.body.innerText || ''; return { mail: /Agents see the list of mail subjects|agent 可以看到邮件主题列表/.test(t), groups: /Agents see the list of group chats|agent 可以看到群聊列表/.test(t), singles: /Agents see the list of single chats|agent 可以看到单聊列表/.test(t), mailHint: /SUBJECTS of mail threads|邮件会话的主题/.test(t) }; })()`;
+  const editOf = async (pg, id, file) => {
+    await pg.ev(`(() => { document.querySelector('[data-adapter="${id}"] .chan-sec-edit').click(); return 1; })()`);
+    for (let i = 0; i < 40; i++) { await sleep(150); if (await pg.ev(`/Agents see the list of|agent 可以看到/.test(document.body.innerText || '')`)) break; }
+    await sleep(300);
+    const x = await pg.ev(DLG); if (file) await pg.shot(file);
+    await pg.ev(`(() => { const c = [...document.querySelectorAll('.btn-cancel')].pop(); if (c) c.click(); return 1; })()`); await sleep(300);
+    return x;
+  };
+  for (const l of ['en', 'zh']) {
+    const pg = await page(1000, 900, `http://127.0.0.1:${PORT}/?lang=${l}`, { ready: READY2 });
+    const m = await editOf(pg, 'gmail:m', `r8849-${l}-mail-edit.png`), c = await editOf(pg, 'lark:d', `r8849-${l}-chat-edit.png`);
+    ok(!!m && m.mail && m.mailHint && !m.groups && !m.singles && !!c && c.groups && c.singles && !c.mail,
+      `r8849 (${l}): the Edit dialog on a MAIL account draws ONE directory switch — its mail subjects, its hint saying what it covers — and no group / single-chat switch; on a CHAT account both chat switches and no mail one (r8849-${l}-mail-edit / -chat-edit)`, JSON.stringify({ m, c }));
+    pg.close();
+  }
+  if (fs.existsSync(path.join(dir, 'bothswitches.js'))) {
+    const pg = await page(1000, 900, `http://127.0.0.1:${PORT}/?lang=en&b=bothswitches.js`, { ready: READY2 });
+    const r = await editOf(pg, 'gmail:m', 'r8849-red-release-mail-edit.png');
+    ok(!!r && r.groups && r.singles && !r.mail, 'CONTROL — the release\'s dialog: the mail account shows the GROUP switch (which never covered mail) and the single-chat words, no mail switch — the leg above would be red', JSON.stringify(r));
+    pg.close();
+  }
+  adapters = saved;
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass} passed, 0 failed)`);
 process.exit(fail ? 1 : 0);

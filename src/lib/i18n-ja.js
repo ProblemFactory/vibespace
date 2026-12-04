@@ -8947,6 +8947,8 @@ export default {
   "This was filed while Task Groups could not be read, and this access comes through a Task Group \u2014 nothing ran. Reject it and let the agent ask again.": "これはタスクグループを読めない間に出されたもので、このアクセスはタスクグループ経由です — 何も実行していません。却下して、エージェントにもう一度依頼させてください。",
   "Agents see the list of group chats": "エージェントがグループチャットの一覧を見られる",
   "Agents see the list of single chats": "エージェントが個別チャットの一覧を見られる",
+  "Agents see the list of mail subjects": "エージェントがメールの件名の一覧を見られる",   // 主开发 r8849 (lane card-door-in-chat): a mail account's ONE directory switch
+  "An agent sees the SUBJECTS of mail threads it cannot read only while this is on, so it can ask you for one. A subject often names people and matters, so it is off unless you turn it on. Never a message, never an address.": "これがオンのときだけ、エージェントは読めないメールスレッドの件名を見て、その一つをあなたに申請できます。件名には人名や用件が書かれていることが多いので、オンにしない限りオフです。メッセージもアドレスも決して表示しません。",   // 主开发 r8849 (lane card-door-in-chat): a mail account's ONE directory switch
   "Yes (the default)": "はい（既定）",
   "No (the default)": "いいえ（既定）",
   "Yes": "はい",

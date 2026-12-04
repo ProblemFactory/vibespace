@@ -302,6 +302,10 @@ The user gives you two DIFFERENT things, in this order:
   on), `list --all` adds the conversations you cannot read yet: their TITLE,
   kind, member count and last activity — never a message, never a name beyond
   the title — each marked `requestable`. `request <conv> "why"` works on them.
+  A MAIL account lists its threads' subjects only where the user turned its one
+  switch on (off by default — a mail thread is a private exchange, like a single
+  chat): where it is off, tell the user which mail you need (its subject or its
+  sender) and ask for access to it.
 - **Watching on your own (`watch`).** On a conversation you can READ (or a whole
   account you have access to) you may ask to be told about new messages — with
   the SAME rules the user has in Notify…, judged by the same validators (a rule

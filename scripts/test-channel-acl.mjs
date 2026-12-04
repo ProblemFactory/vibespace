@@ -807,5 +807,59 @@ console.log('§R8831 an access request is ANSWERED ON ITS ITEM (主开发 r8831 
   W1.eng.stop(); W0.eng.stop();
   for (const x of copiesA(MA.files, MA.dir, REPO, { minCopies: 2, label: 'r8831 ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
 }
+console.log('§MAIL (主开发 r8849 — the owner, 2026-12-04: «邮件默认当作单聊吧»): for the account directory a MAIL thread is of the single-chat class — a fact its adapter declares');
+{
+  const J = (x) => JSON.stringify(x);
+  // (1) THE PURE TABLE: class × kind × switch (src/channel-acl.js)
+  const D0 = ACL.directoryOf({}), DS = ACL.directoryOf({ agentDirectory: { singles: true } }), DGY = ACL.directoryOf({ agentDirectory: { groups: true, singles: false } }), DGN = ACL.directoryOf({ agentDirectory: { groups: false } });
+  const T = (d, kind, cls) => ACL.directoryListable(d, kind, cls);
+  const CLASSES = require(path.join(REPO, 'src/channels/index.js')).DIRECTORY_CLASSES;
+  ok(J(CLASSES) === '["kind","single"]' && ACL.directoryClassOf({ directoryClass: 'single' }) === 'single' && ACL.directoryClassOf({}) === 'kind' && ACL.directoryClassOf(null) === 'kind'
+    && !T(D0, 'thread', 'single') && T(DS, 'thread', 'single') && !T(DGY, 'thread', 'single') && !T(D0, 'group', 'single')
+    && !T(D0, 'dm', 'kind') && T(DS, 'dm', 'kind') && T(D0, 'group', 'kind') && T(D0, 'thread', 'kind') && !T(DGN, 'group', 'kind')
+    && !ACL.directoryListsSome(D0, 'single') && ACL.directoryListsSome(DS, 'single') && !ACL.directoryListsSome(DGY, 'single') && ACL.directoryListsSome(D0, 'kind') && !ACL.directoryListsSome(ACL.directoryOf({ agentDirectory: { groups: false, singles: false } }), 'kind'),
+    'THE TABLE (pure): a mail-class account lists by its single-chats switch alone (unset: nothing; a stored group yes: still nothing); a chat account as before — a single chat by single chats, a group / thread by groups');
+  // (2) THE CENSUS: every adapter the engine registers states its class (the engine never compares an id or a kind for it)
+  const fakeM = require(path.join(REPO, 'src/channels/fake.js'));
+  const VL = require(path.join(REPO, 'src/channels/registry-list.js'));
+  const shipped = [fakeM.fakePoll, fakeM.fakePush, fakeM.fakeScan, require(path.join(REPO, 'src/channels/agents.js')), require(path.join(REPO, 'src/channels/webhook.js')), ...VL.MANIFESTS.map((m) => require(path.join(REPO, m.adapter)))];
+  const census = (mods) => mods.filter((m) => !(m && m.caps && CLASSES.includes(m.caps.directoryClass))).map((m) => (m && m.kind) || '?');
+  const byClass = Object.fromEntries(shipped.map((m) => [m.kind, m.caps.directoryClass]));
+  ok(census(shipped).length === 0 && byClass.gmail === 'single' && Object.entries(byClass).filter(([, c]) => c === 'single').length === 1, `THE CENSUS: every shipped adapter (${shipped.length}) states its directory class — the one mail vendor (gmail) 'single', the rest 'kind'`, byClass);
+  ok(J(census([...shipped, { kind: 'planted-mail', caps: { receive: 'poll', sendAs: [] } }])) === '["planted-mail"]', 'RED CONTROL: an adapter without the row is named by the census');
+  // (3) EVERY READER on the real engine — a mail-class account (the fake account's caps copied to declare it) vs the release's rule
+  const { mutantCopies: mutantD, copiesCensus: copiesD } = await import('./mutant-copy.mjs');
+  const MD = mutantD('chan-acl-r8849', REPO);
+  const fakeSrc = fs.readFileSync(path.join(REPO, 'src/channels/fake.js'), 'utf-8');
+  const engSrcD = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf-8');
+  const accSrcD = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf-8');
+  const fakeMail = MD.write('src/channels/fake.js', editAnchor(fakeSrc, "    directoryClass: 'kind',   // 主开发 r8849: the fakes' rooms are groups and single chats\n", "    directoryClass: 'single',\n", 'src/channels/fake.js'), 'fake-mail-class', { name: 'fake-mail-class' });
+  const accRel = MD.write('src/server/channels-access.js', editAnchor(accSrcD, '  function dirClassOf(rec) { let c = null;', "  function dirClassOf(rec) { return 'kind'; let c = null;", 'src/server/channels-access.js'), 'access-release-class', { name: 'access-release-class' });
+  const engMail = editAnchor(engSrcD, "require('../channels/fake.js')", `require(${JSON.stringify(fakeMail)})`, 'src/server/channels-engine.js');
+  const ENGMAIL = MD.load('src/server/channels-engine.js', engMail, 'engine-mail-class');
+  const ENGREL9 = MD.load('src/server/channels-engine.js', editAnchor(engMail, "require('./channels-access.js')", `require(${JSON.stringify(accRel)})`, 'src/server/channels-engine.js'), 'engine-mail-release');
+  const readers = async (E, name, dirValue) => {
+    const dataDir = path.join(ROOT, 'r8849-' + name), ut = new UserTodoManager({ dataDir });
+    const eng = E.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, userTodos: ut, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
+    await eng.pass(A, { force: true });
+    if (dirValue) await eng.setAgentDirectory(A, dirValue);
+    const all = eng.listFor(AG, { all: true });
+    const listed = (all.conversations || []).filter((c) => c.adapterId === A && c.directory).map((c) => c.title).sort();
+    const w = await eng.agentWatch(AG, KEY, {});
+    const reach = typeof eng.reachCountFor === 'function' ? eng.reachCountFor(AG) : 'absent';
+    const rq = await eng.request(AG, A, C, 'to read the incident thread');
+    eng.stop();
+    return { listed: listed.length, moreRequestable: all.moreRequestable || 0, watch: w.code || (w.set ? 'set' : null), reach, request: rq.ok ? 'open' : rq.code };
+  };
+  const unset = await readers(ENGMAIL, 'mail-unset', null), on = await readers(ENGMAIL, 'mail-on', { singles: true }), groupsYes = await readers(ENGMAIL, 'mail-groups-yes', { groups: true, singles: false });
+  const chat = await readers(ENG, 'chat-unset', null), rel = await readers(ENGREL9, 'mail-release', null);
+  ok(unset.listed === 0 && unset.moreRequestable === 0 && unset.request === 'not-found' && unset.watch === 'not-found' && unset.reach === null,
+    'a MAIL-class account, the switch unset (every account on a person\'s disk): `list --all` names none of its subjects, nothing more to ask for, the request by title is the uniform not-visible, the watch\'s hint names nothing, the hook\'s count finds nothing', J(unset));
+  ok(on.listed >= 1 && on.request === 'open' && on.watch === 'no-access' && on.reach === 'request', '…its single-chats switch ON: its subjects listed, requestable by title, the watch\'s hint names it, the hook counts it', J(on));
+  ok(groupsYes.listed === 0 && groupsYes.request === 'not-found' && groupsYes.reach === null, '…a stored group value of YES (written before this rule) lists nothing of mail: it never covered mail — mail follows the single-chats value', J(groupsYes));
+  ok(chat.listed >= 1 && chat.request === 'open' && chat.reach === 'request', 'CONTROL: a CHAT account is as before — its groups listed by default, requestable', J(chat));
+  ok(rel.listed >= 1 && rel.request === 'open', 'RED CONTROL (the release\'s rule — the class unread): the mail-class account lists its subjects with the switch unset and a request by title opens', J(rel));
+  for (const x of copiesD(MD.files, MD.dir, REPO, { minCopies: 4, label: 'r8849 ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
+}
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

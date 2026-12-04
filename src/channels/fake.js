@@ -433,6 +433,7 @@ function readFakeRevisions(file) {
 }
 function makeFakeAdapter({ kind, receive, sendAs = ['user'], now = () => Date.now(), feed = false, topicsFile = null, search = false, revisionsFile = null, files = false }) {
   const caps = {
+    directoryClass: 'kind',   // 主开发 r8849: the fakes' rooms are groups and single chats
     receive,
     pushTransport: receive === 'push' ? 'ws-long-conn' : null,
     pushAckBudgetMs: receive === 'push' ? 3000 : null,

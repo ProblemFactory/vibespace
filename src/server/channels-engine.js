@@ -4779,6 +4779,7 @@ function create(deps = {}) {
       reactionPolicy: P.reactionPolicyOf(rec.reactionPolicy),
       judge: rec.judge === 'never' ? 'never' : null,   // lane decision-attention: the account's "never judge" (design §2.8)
       agentDirectory: ACL.directoryOf(rec),   // lane channel-agent-watch W2: may agents see the list of conversations (groups / single chats)
+      directoryClass: registry.has(rec.kind) && registry.capsOf(rec.kind).directoryClass === 'single' ? 'single' : 'kind',   // 主开发 r8849: the class its adapter declares — the Edit dialog draws only the switch that covers something here
       reactions: (() => { const x = live.get(rec.id); const m = x ? Drain.rxMinuteAt(x.rxMinute, t) : { n: 0 }; return { read: reactionsRow(registry.capsOf(rec.kind)).read, add: !!reactionsRow(registry.capsOf(rec.kind)).add, perMinute: reactionsPerMin(), listedThisMinute: m.n, calls60s: x ? (x.rxCalls || []).filter((y) => t - y < 60e3).length : 0 }; })(),
       // P1: what the panel's connect / re-authorize / options controls read.
       connectable: !!mod,

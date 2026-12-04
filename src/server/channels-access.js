@@ -647,9 +647,10 @@ function create(engineCtx) {
    *  by `groups`) */
   function directoryListsAny(rec) {
     if (!rec || rec.enabled === false || msgAclAdapter(rec)) return false;
-    const d = ACL.directoryOf(rec);
-    return d.groups === true || d.singles === true;
+    return ACL.directoryListsSome(ACL.directoryOf(rec), dirClassOf(rec));   // 主开发 r8849: a 'single'-class account (mail) by its single-chats switch alone
   }
+  /** 主开发 r8849: the account's DIRECTORY CLASS — the word its adapter DECLARES (caps.directoryClass; src/channel-acl.js), never its id or a kind. */
+  function dirClassOf(rec) { let c = null; try { c = rec ? registry.capsOf(rec.kind) : null; } catch { c = null; } return ACL.directoryClassOf(c); }
   /** Does a RULE whose access is a reach row match this conversation (its derived grant then decides it with the rest)? */
   function derivesFromRule(en) {
     const ids = CG.ruleIdsWithRows();
@@ -1118,7 +1119,7 @@ function create(engineCtx) {
     if (!rec || !en || rec.enabled === false) return false;
     let mod = null; try { mod = registry.get(rec.kind); } catch {}
     if (mod && mod.reach === 'msg-acl') return false;   // the built-in Agents adapter answers reach with msg-acl (§12.3)
-    return ACL.directoryListable(ACL.directoryOf(rec), en.kind);
+    return ACL.directoryListable(ACL.directoryOf(rec), en.kind, dirClassOf(rec));   // 主开发 r8849: a mail thread is of the single-chat class
   }
   /** The account's directory switches — the Edit dialog's `PUT {agentDirectory:{groups, singles}}`. */
   async function setAgentDirectory(adapterId, value) {
@@ -2166,13 +2167,13 @@ function create(engineCtx) {
         // the selector's floor dropped as drops() drops it — so a row is read from the index only when it can be listed; a row of
         // its own is judged by the release's reader. A kept key is always a row of the map (keysKept: never inside an update).
         const dir = all && !msgAclAdapter(rec) ? ACL.directoryOf(rec) : null;
-        const dirDm = !!dir && dir.singles === true, dirGroups = !!dir && dir.groups === true;
+        const dirDm = !!dir && dir.singles === true, dirGroups = !!dir && dir.groups === true, dirSingle = !!dir && dirClassOf(rec) === 'single';   // 主开发 r8849: every row of a 'single'-class account by its single-chats switch
         const hiddenV = v.level === 'hidden', kind = hiddenV ? 'hidden' : 'visible';
         let floor = sel.floor(kind), below = 0;
         places.forEach((slot, key) => {
           if (oddN && odd.has(key)) return;
           if (ownN && own.has(key)) { const en = live[key]; if (en && en.adapterId === id) { offer(rec, en, reachOf(rec, en), key, slot); floor = sel.floor(kind); } return; }
-          if (hiddenV && !(slot.dm ? dirDm : dirGroups)) return;
+          if (hiddenV && !((dirSingle || slot.dm) ? dirDm : dirGroups)) return;
           if (slot.at < floor) { below++; return; }
           const en = live[key];
           if (!en || en.adapterId !== id) return;

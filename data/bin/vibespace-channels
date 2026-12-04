@@ -288,7 +288,8 @@ const USAGE = `vibespace-channels — read connected channels, PROPOSE replies (
   vibespace-channels list [--all] [--before <conv> | --before-at <ms>]
                                                    ← conversations visible to you (+ send/policy chips), the newest 200 a page —
                                                      past that it says how many more and the --before to page on with;
-                                                     --all also lists the titles you may REQUEST (where the user allows it)
+                                                     --all also lists the titles you may REQUEST (where the user allows it;
+                                                     a mail account's subjects only where the user turned that on — off by default)
   vibespace-channels read <conv> [--limit N] [--since <ms>] [--fresh] [--thread <msg id>] [--around <msg id>] [--versions] [--before <msg id> | --before-at <ms>]
                                                    ← the newest messages stored (at most 200 a call); --before = the page OLDER than that message
                                                      (the read says how many older ones are stored and the --before to page on with)
@@ -455,7 +456,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     // lane pod-oauth-callback: the types no account of which is signed in — the `connect` verb puts their Connect button in the chat
     const notYet = (r.connectable || []).filter((x) => x && x.kind);
     const connectLine = () => { if (notYet.length) console.log(`not connected yet: ${notYet.map((x) => `${x.label} (${x.kind})`).join(', ')} — \`vibespace-channels connect <kind>\` puts a Connect button for the user in this chat`); };
-    if (!rows.length && !dir.length) { console.log(all ? 'no channel conversations are visible or requestable for you right now (the user can grant access, or let agents see an account\'s list).' : 'no channel conversations are visible to you right now (ask the user to grant you access; `list --all` shows what you may request).'); connectLine(); return; }
+    if (!rows.length && !dir.length) { console.log(all ? 'no channel conversations are visible or requestable for you right now (the user can grant access, or let agents see an account\'s list; for mail, tell the user which mail you need — its subject or its sender — and ask for access to it).' : 'no channel conversations are visible to you right now (ask the user to grant you access; `list --all` shows what you may request).'); connectLine(); return; }
     const via = (v) => (v && v !== 'conversation' ? ` via the ${v === 'account' ? 'whole account' : 'rule'}` : '');
     for (const c of rows) {
       const chips = [c.level === 'requestable' ? 'requestable (not readable yet)' : 'visible', c.canSend ? `reply → ${c.policy === 'direct' ? 'sends directly' : 'user approves'}` : `no reply (${c.sendWhy || 'not offered'})`];

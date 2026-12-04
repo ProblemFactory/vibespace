@@ -850,6 +850,9 @@ export async function showEditAccountDialog(app, a, { kinds = null } = {}) {
   const rxPolicy = ['propose', 'direct', 'off'].includes(a.reactionPolicy) ? a.reactionPolicy : 'propose';
   // lane channel-agent-watch W2: may agents see the LIST of this account's conversations (titles only, to ask for one)
   const dir = a.agentDirectory && typeof a.agentDirectory === 'object' ? a.agentDirectory : { groups: true, singles: false };
+  // 主开发 r8849 (the owner, 2026-12-04: «邮件默认当作单聊吧»): an account whose adapter declares every conversation of the single-chat
+  // class (mail) has ONE switch — its mail subjects; the group switch covers nothing there and is not drawn (never a greyed control)
+  const mailClass = a.directoryClass === 'single';
   // lane account-policy-door: the account's SENDING POLICY — the SAME PURE row as its Reach & policy… (one value, two doors)
   const pol = a.policy && typeof a.policy === 'object' ? ownerPolicyModel(app, { grain: 'account', policy: a.policy, tr }) : null;
   // lane guards-door: the guards under the select — the SAME rows as the Reach & policy… row (instance switches: a click applies at once)
@@ -871,10 +874,13 @@ export async function showEditAccountDialog(app, a, { kinds = null } = {}) {
       hint: tr('An agent can propose an emoji reaction on a message; it shows in your name. "As the channel policy allows" sends it directly only where the channel sends replies directly and the agent may send.') }] : []),
     ...(pol ? [{ key: 'policy', label: tr('Sending policy'), type: 'select', value: pol.value || '', options: pol.choices.map((c) => [c.value || '', c.label]), hint: pol.sourceText },
       { key: 'guards', label: tr('Sending guards — every account, applied at once'), type: 'node', node: guardsNode }] : []),
-    { key: 'dirGroups', label: tr('Agents see the list of group chats'), type: 'select', value: dir.groups === false ? 'off' : 'on', options: [['on', tr('Yes (the default)')], ['off', tr('No')]],
-      hint: tr('An agent sees the TITLES of group chats it cannot read, so it can ask you for one. Never a message, never a name beyond the title.') },
-    { key: 'dirSingles', label: tr('Agents see the list of single chats'), type: 'select', value: dir.singles === true ? 'on' : 'off', options: [['off', tr('No (the default)')], ['on', tr('Yes')]],
-      hint: tr('A single chat\'s title is usually the other person\'s name, so it is off unless you turn it on.') },
+    ...(mailClass ? [] : [{ key: 'dirGroups', label: tr('Agents see the list of group chats'), type: 'select', value: dir.groups === false ? 'off' : 'on', options: [['on', tr('Yes (the default)')], ['off', tr('No')]],
+      hint: tr('An agent sees the TITLES of group chats it cannot read, so it can ask you for one. Never a message, never a name beyond the title.') }]),
+    mailClass
+      ? { key: 'dirSingles', label: tr('Agents see the list of mail subjects'), type: 'select', value: dir.singles === true ? 'on' : 'off', options: [['off', tr('No (the default)')], ['on', tr('Yes')]],
+        hint: tr('An agent sees the SUBJECTS of mail threads it cannot read only while this is on, so it can ask you for one. A subject often names people and matters, so it is off unless you turn it on. Never a message, never an address.') }
+      : { key: 'dirSingles', label: tr('Agents see the list of single chats'), type: 'select', value: dir.singles === true ? 'on' : 'off', options: [['off', tr('No (the default)')], ['on', tr('Yes')]],
+        hint: tr('A single chat\'s title is usually the other person\'s name, so it is off unless you turn it on.') },
   ];
   const ctx = mountsDialog(`${tr('Edit')} "${name}"`, fields, tr('Save'), async (v, { close }) => {
     const patch = {};
@@ -885,7 +891,7 @@ export async function showEditAccountDialog(app, a, { kinds = null } = {}) {
     if (a.senderHonestyLine && v.honesty !== honesty) patch.senderHonestyLine = v.honesty === 'on' ? true : v.honesty === 'off' ? false : null;
     if (a.reactions && a.reactions.add && v.reactionPolicy && v.reactionPolicy !== rxPolicy) patch.reactionPolicy = v.reactionPolicy;
     if (pol && v.policy !== undefined && (v.policy || null) !== pol.value) { patch.policy = v.policy || null; patch.base = pol.own; }
-    if ((v.dirGroups === 'on') !== (dir.groups !== false) || (v.dirSingles === 'on') !== (dir.singles === true)) patch.agentDirectory = { groups: v.dirGroups === 'on', singles: v.dirSingles === 'on' };
+    if (mailClass ? (v.dirSingles === 'on') !== (dir.singles === true) : ((v.dirGroups === 'on') !== (dir.groups !== false) || (v.dirSingles === 'on') !== (dir.singles === true))) patch.agentDirectory = { groups: mailClass ? dir.groups !== false : v.dirGroups === 'on', singles: v.dirSingles === 'on' };   // r8849: a mail account's group value kept as it stands (it covers nothing there)
     const switching = switchesClient({ ...a, credentialKey: cfg.credentialKey, customClient: custom ? { appId: custom.appId } : null }, v, '', cfg.presets || spec.presets);
     if (!switching && v.client === 'custom' && v.csec) patch.credential = { appId: v.cid, appSecret: v.csec };   // a held secret's box starts empty: typed = replaced
     if (Object.keys(patch).length) await capi(`/api/channels/adapters/${enc(a.id)}`, { method: 'PUT', body: JSON.stringify(patch) });
