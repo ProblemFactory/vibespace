@@ -29,7 +29,7 @@ export const LEDGER_NOTE_WORDS = {
   // B-cdad (主开发 r8851): THE EARLY ANSWER (the window's first ask, answered at once from what the hub holds) SAYS what it leaves out,
   // under the totals — a partial total is never drawn as the whole; the fill (the window's second ask) replaces it
   earlyOlder: 'Partial: the usage before {time} is still being read — these totals and every panel below leave it out',
-  earlySlots: 'Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave them out',
+  earlySlots: 'Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave those rows out',
   earlyWalk: 'The newest usage is still being read — these numbers are as of the last read',
   fillReading: 'Reading the rest… {n} s',
   fillNotBack: 'The rest did not come back in {n} s — these totals and every panel below still leave it out',

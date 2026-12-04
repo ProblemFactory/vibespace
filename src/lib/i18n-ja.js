@@ -16995,7 +16995,7 @@ export default {
   "The usage did not come back in {n} s": "使用量が {n} 秒以内に返ってきませんでした",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "so far": "読み込み済み分",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "Partial: the usage before {time} is still being read — these totals and every panel below leave it out": "一部のみ：{time} より前の使用量はまだ読み込み中です — 上の合計と下のすべてのパネルには含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
-  "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave them out": "一部のみ：{k} 個の15分枠にある古い記録 {n} 件はまだ読み込み中です — 上の合計と下のすべてのパネルには含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave those rows out": "一部のみ：{k} 個の15分枠にある古い記録 {n} 件はまだ読み込み中です — 上の合計と下のすべてのパネルには含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The newest usage is still being read — these numbers are as of the last read": "最新の使用量はまだ読み込み中です — これらの数値は前回の読み込み時点のものです",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "Reading the rest… {n} s": "残りを読み込み中… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "残りは {n} 秒以内に返ってきませんでした — 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said

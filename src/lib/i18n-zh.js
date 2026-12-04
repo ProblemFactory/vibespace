@@ -16996,7 +16996,7 @@ export default {
   "The usage did not come back in {n} s": "用量在 {n} 秒内没有返回",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "so far": "目前已读",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "Partial: the usage before {time} is still being read — these totals and every panel below leave it out": "不完整：{time} 之前的用量仍在读取——以上合计和下方每个面板都没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
-  "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave them out": "不完整：{k} 个十五分钟段里的 {n} 条较早记录仍在读取——以上合计和下方每个面板都没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave those rows out": "不完整：{k} 个十五分钟段里的 {n} 条较早记录仍在读取——以上合计和下方每个面板都没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The newest usage is still being read — these numbers are as of the last read": "最新的用量仍在读取——这些数字截至上一次读取",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "Reading the rest… {n} s": "正在读取其余部分… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "其余部分在 {n} 秒内没有返回——以上合计和下方每个面板仍然没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
