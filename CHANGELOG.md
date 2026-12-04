@@ -2,6 +2,17 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.432 — 2026-12-04
+
+### Changed
+- Marking an account as reset now tries it at once with one waiting conversation; when that works, the pool moves the waiting conversations onto it.
+- When that try fails, the account's row says the last use failed, with the provider's words and one press, «Undo the reset mark».
+- A reset mark on a single model's limit is tried at once as well.
+- An agent's request to see a conversation can now be approved or denied right on its item: in the chat, in For you and on a phone.
+
+### Fixed
+- In For you, an item with its own buttons no longer repeats the same text under «detail».
+
 ## 2.369.431 — 2026-12-03
 
 ### Fixed

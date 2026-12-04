@@ -4,6 +4,37 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.432 — 2026-12-04
+
+### The hotfix: two units on 2.369.431, cut twice (主开发 r8824, r8833, r8839, r8842, r8845)
+- THE UNITS, picked onto the release f60be147e commit by commit (rerere off), in this order. Unit one (lane bl-accounts,
+  records 3122 to 3125, twelve commits on its base 57562598c inside the release): the reset mark tried at once (the owner's
+  ruling of 2026-12-03) — src/server/usage-pool-engine.js: the press picks one waiting conversation, continues it through
+  auto-resume's batch, a served turn confirms every marked part, then one pool pass; a failed try leaves ONE record on the
+  account's row with the provider's words and its «Undo the reset mark». Unit two (lane card-door-in-chat, records 3120 and
+  3121, two commits): an agent's access request answered on its own item (the row channel-access-request in
+  src/foryou-actions.js, the press on the existing decide route in src/lib/user-todos-actions.js), and a row never says the
+  same words twice (one hunk in src/lib/user-todos-row.js), then record 3126, the first proof's cure (one hunk in
+  src/server/channels-access.js: a pointer two open requests share stays the pointer). The units' own notes stand in their commit messages and in the kb
+  files they touched; this block is the hotfix's own.
+- NO MEETING. The fifteen picked commits met nothing git did not merge: both units add dictionary rows and kb lines, each in
+  other places; every picked commit has the patch id of its own commit. Record 3122 touches a spend file
+  (src/usage-routes.js): its spend hold carried the unit's own cures to the road's one proof at the candidate.
+- CUT TWICE. The first candidate de8ca65ec's hosted proof read test-channel-agent-watch red on both nodes: its older law (a
+  reach request's item door-only) met unit two's answer on the item, and one loss of the unit (a shared pointer redrawn as one
+  request's row) was real; record 3126 cures both. The first cut (its version step, its signed R0, its notes commit) stays a
+  local branch, never pushed. THE SECOND CANDIDATE c8f8ba4a8: the company scan clean commit by commit and over the whole
+  range; test-spend-paths alone at the candidate, both zones; the hosted proof on ci/proof432h2 read against 2.369.431's own
+  proof (run 47184367626) and the first candidate's (run 47272920437); test-account-reset-door-controls read whole on the box.
+- THE DEVICE BUNDLE MOVED BY MORE THAN ITS VERSION: 5437513 bytes, 87 more than 2.369.431's 5437426. Of its 681 inputs two
+  changed: src/agentd/version.js (the version step) and src/quota-model.js (unit one, record 3122): two lines inside
+  withResetClaim — the mark's servedAt for that part read and carried on the returned record; no export added, nothing
+  imported. A device's behaviour does not change: only the hub's claims store hands that view a mark, and nothing under
+  src/agentd reads the new field. Signed for 2.369.432 (sha256 b83f2b93…, key 634fa9b38a807bd4); section 107's base is
+  restated to 5437513.
+- NAMED, NOT CURED HERE: test-pool-mark-proof's tier row states 2.4 s while the suite reads about 12 s alone (its table grew a
+  second axis); the over ratchet stays at 2 and the row's split is the train's.
+
 ## 2.369.431 — 2026-12-03
 
 ### The hotfix: one unit and its test's cure on 2.369.430, cut twice (主开发 r8784, r8793, r8809, r8817, r8819)
