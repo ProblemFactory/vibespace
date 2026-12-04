@@ -98,6 +98,7 @@ const fontDir = scratch('wake-card-fonts');
 const MUT = scratch('wake-card-mut');
 const MUT2 = scratch('wake-card-mut2');
 const MUT3 = scratch('wake-card-mut3');   // r8831: the release's row
+const MUT4 = scratch('wake-card-mut4');   // r8837: the row that says its words twice
 const WORK = path.join(stubDir, 'work', 'ops');
 const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-wake-approve-card-chrome') : scratch('wake-card-shots');   // r8831: the kit's pictures folder (VS_UI_SHOTS_DIR) — was a scratch folder the run threw away
 for (const d of [stubDir, WORK, SHOTS, fontDir]) fs.mkdirSync(d, { recursive: true });
@@ -197,7 +198,8 @@ function mutantBundle(dir, cuts) {
   buildClientBundle({ repo, root: dir, outFile: path.join(dir, 'bundle-mut.js') });   // the PRODUCT's flags (package.json build): a minified mutant boots at the real bundle's cost (主开发 2026-11-20 08:02Z)
   return fs.readFileSync(path.join(dir, 'bundle-mut.js'));
 }
-let NO_CARD = null, NO_CARD_ERR = '', NO_STAMP = null, NO_STAMP_ERR = '', NO_ON_ITEM = null, NO_ON_ITEM_ERR = '';
+let NO_CARD = null, NO_CARD_ERR = '', NO_STAMP = null, NO_STAMP_ERR = '', NO_ON_ITEM = null, NO_ON_ITEM_ERR = '', TWICE = null, TWICE_ERR = '';
+try { TWICE = mutantBundle(MUT4, [['src/lib/user-todos-row.js', '  const saidAbove = !run && !!detail && proposalHtml.includes(escHtml(detail));', '  const saidAbove = false;']]); } catch (e) { TWICE_ERR = String(e && e.message || e).split('\n')[0]; }   // r8837: 8f9d57096's row — its words above the presses AND again in its detail fold
 try { NO_ON_ITEM = mutantBundle(MUT3, [['src/lib/user-todos-row.js', "'channel-held-digest', 'channel-access-request'];", "'channel-held-digest'];"]]); } catch (e) { NO_ON_ITEM_ERR = String(e && e.message || e).split('\n')[0]; }   // r8831: the release's row — an access request not drawn with its presses
 try { NO_CARD = mutantBundle(MUT, [['src/lib/chat-view.js', '    this._needsCards = new NeedsCards(this);\n    this._needsCards.start(winInfo?._listenerCtl?.signal);\n', '']]); } catch (e) { NO_CARD_ERR = String(e && e.message || e).split('\n')[0]; }
 try { NO_STAMP = mutantBundle(MUT2, [['src/lib/chat-needs-card.js', 'const stamp = decidedStamp(e.item, { t });', 'const stamp = null;'], ['src/lib/user-todos-row.js', 'const stamp = item ? decidedStamp(item, { t }) : null;', 'const stamp = null;']]); } catch (e) { NO_STAMP_ERR = String(e && e.message || e).split('\n')[0]; }
@@ -672,7 +674,7 @@ try {
   const RQC = `.cn-card[data-item="${rqItem && rqItem.id}"]`, RQT = `#user-todos-popup .ut-item[data-id="${rqItem && rqItem.id}"]`;
   const LOOK8 = (sel) => `(() => { const c = document.querySelector(${J3(sel)}); if (!c) return null; const cr = c.getBoundingClientRect();
     const b = (q) => { const x = c.querySelector(q); if (!x || !x.offsetParent) return null; const r = x.getBoundingClientRect(); return { word: (x.textContent || '').trim(), w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= cr.left - 0.5 && r.right <= cr.right + 0.5 }; };
-    return { approve: b('.ut-action-proposal[data-answer="approve"]'), deny: b('.ut-action-proposal[data-answer="reject"]'), closers: [...c.querySelectorAll('.ut-done, .ut-dismiss, .ut-hide, .ut-reopen')].filter((x) => x.offsetParent).length,
+    return { approve: b('.ut-action-proposal[data-answer="approve"]'), deny: b('.ut-action-proposal[data-answer="reject"]'), closers: [...c.querySelectorAll('.ut-done, .ut-dismiss, .ut-hide, .ut-reopen')].filter((x) => x.offsetParent).length, folds: [...c.querySelectorAll('.ut-detail-exp')].filter((x) => x.offsetParent).length,
       text: (c.textContent || '').replace(/\\s+/g, ' ').trim(), sideways: document.scrollingElement.scrollWidth > innerWidth + 1 }; })()`;
   const trayAt = (P, open) => P.evalJs(`(() => { const p = document.getElementById('user-todos-popup'); const shown = p && !p.classList.contains('hidden'); if (${open} !== shown) document.getElementById('taskbar-user-todos')?.click(); return true; })()`);
   const WORDS8 = { en: { approve: 'Approve (this session, this conversation)', deny: 'Deny', grant: /lets .+? see this ONE conversation — nothing else; the group defaults are untouched\. Deny tells the agent no\./ },
@@ -687,11 +689,12 @@ try {
     // a phone's tray is an accordion (lane foryou-honest): a folded row opens in place on its first tap — the person's own road to its presses
     const folded = await A.evalJs(`(() => { const row = document.querySelector(${J3(RQT)}); const ans = row && row.querySelector('.ut-body > .ut-exit-answer'); const f = !!row && !row.classList.contains('ut-open') && (!ans || getComputedStyle(ans).display === 'none'); if (f) row.click(); return f; })()`); await sleep(500);
     await A.evalJs(`document.querySelector(${J3(RQT)})?.scrollIntoView({ block: 'center' }); true`); await sleep(500);
-    const tray = await A.evalJs(LOOK8(RQT)); await A.shot(`r8831-${tag}-tray.png`); await trayAt(A, false); await sleep(300);
-    const good = (o) => !!o && !!o.approve && !!o.deny && o.approve.word === w.approve && o.deny.word === w.deny && o.closers === 0 && o.approve.h >= min && o.deny.h >= min && o.approve.inside && o.deny.inside && !o.sideways && w.grant.test(o.text) && !/Reach dialog|对话框里批准或拒绝/.test(o.text);
-    const brief = (o) => (o ? { approve: o.approve, deny: o.deny, closers: o.closers, sideways: o.sideways, grant: w.grant.test(o.text), away: /Reach dialog|对话框里批准或拒绝/.test(o.text) } : null);
+    const tray = await A.evalJs(LOOK8(RQT)); await A.shot(`r8831-${tag}-tray.png`); if (tag === 'zh-390') await A.shot('r8837-zh-390-tray-after.png'); await trayAt(A, false); await sleep(300);
+    const times = (o) => (o ? (o.text.match(new RegExp(w.grant.source, 'g')) || []).length : 0);   // r8837: how many times the row says its words
+    const good = (o) => !!o && !!o.approve && !!o.deny && o.approve.word === w.approve && o.deny.word === w.deny && o.closers === 0 && o.approve.h >= min && o.deny.h >= min && o.approve.inside && o.deny.inside && !o.sideways && w.grant.test(o.text) && !/Reach dialog|对话框里批准或拒绝/.test(o.text) && times(o) === 1 && o.folds === 0;
+    const brief = (o) => (o ? { approve: o.approve, deny: o.deny, closers: o.closers, sideways: o.sideways, grant: w.grant.test(o.text), away: /Reach dialog|对话框里批准或拒绝/.test(o.text), times: times(o), folds: o.folds } : null);
     if (phone) check(`r8831 ⑦a ${tag}: the phone's tray shows the request as a folded row — one tap opens it in place (never away to the conversation)`, folded === true, { folded });
-    check(`r8831 ⑦a ${tag}: the access request's card in the asking chat AND its tray row carry «${w.approve}» / «${w.deny}» (≥ ${min} px, inside the row), no other closer, words that say what Approve grants (r8831-${tag}-chat / -tray${phone ? ': the tray row opened' : ''})`, good(chat) && good(tray), { chat: brief(chat), tray: brief(tray) });
+    check(`r8831 ⑦a ${tag}: the access request's card in the asking chat AND its tray row carry «${w.approve}» / «${w.deny}» (≥ ${min} px, inside the row), no other closer, words that say what Approve grants — ONCE, no fold repeating them (r8837) (r8831-${tag}-chat / -tray${phone ? ': the tray row opened' : ''})`, good(chat) && good(tray), { chat: brief(chat), tray: brief(tray) });
   }
   await A.evalJs(lang0 == null ? `localStorage.removeItem('vibespace.lang'); true` : `localStorage.setItem('vibespace.lang', ${J3(lang0)}); true`); await A.device(1280, 800, { mouse: true });
   if (!NO_ON_ITEM) check('⑦a the release row\'s RED CONTROL bundle builds (its anchor is this unit\'s line)', false, NO_ON_ITEM_ERR);
@@ -701,6 +704,18 @@ try {
     const red = await A.evalJs(LOOK8(RQC)); await A.shot('r8831-red-release-row-1280.png');
     check('RED CONTROL (the release\'s row — an access request not drawn as a proposal): its card offers no Approve / Deny to answer it with', !!red && !red.approve && !red.deny, red);
   } catch (e) { fail++; console.log('  ✗ ⑦a RED threw: ' + (e?.message || e)); } finally { mutant = null; }
+  if (!TWICE) check('⑦a the r8837 RED CONTROL bundle builds (its anchor is this unit\'s line)', false, TWICE_ERR);
+  else try {
+    mutant = servedMutant('twice', TWICE, 'the TWICE mutant (8f9d57096\'s row: its words twice)');
+    await at8('zh', true);
+    await trayAt(A, true); await A.waitFor(`!!document.querySelector(${J3(RQT)})`, 8000);
+    await A.evalJs(`(() => { const row = document.querySelector(${J3(RQT)}); const ans = row && row.querySelector('.ut-body > .ut-exit-answer'); if (row && !row.classList.contains('ut-open') && (!ans || getComputedStyle(ans).display === 'none')) row.click(); return true; })()`); await sleep(500);
+    await A.evalJs(`document.querySelector(${J3(RQT)})?.scrollIntoView({ block: 'center' }); true`); await sleep(500);
+    const tw = await A.evalJs(LOOK8(RQT)); await A.shot('r8837-zh-390-tray-before.png'); await trayAt(A, false);
+    const n2 = tw ? (tw.text.match(new RegExp(WORDS8.zh.grant.source, 'g')) || []).length : 0;
+    check(`RED CONTROL (r8837 — 8f9d57096's row): the zh phone tray row says its words ${n2} times, its detail fold drawn (${tw && tw.folds}) (r8837-zh-390-tray-before)`, n2 === 2 && !!tw && tw.folds === 1, { n2, folds: tw && tw.folds });
+  } catch (e) { fail++; console.log('  ✗ ⑦a r8837 RED threw: ' + (e?.message || e)); } finally { mutant = null; }
+  await A.evalJs(lang0 == null ? `localStorage.removeItem('vibespace.lang'); true` : `localStorage.setItem('vibespace.lang', ${J3(lang0)}); true`); await A.device(1280, 800, { mouse: true });
   await A.load(); await openChat(A); await A.waitFor(`!!document.querySelector(${J3(RQC)})`, 15000);
   // …the press: ONE request decided through the one decide route; the item says what was done and leaves; the Reach dialog's row the same
   const rqPress = await A.restThenPress(`${RQC} .ut-action-proposal[data-answer="approve"]`);
@@ -722,6 +737,8 @@ try {
   const nc = await A.evalJs(`(() => { const c = document.querySelector('.cn-card[data-item="${nw && nw.id}"]'); const m = c && c.querySelector('.ut-meta'); return c ? { text: (m ? m.textContent : '').trim(), metaShown: !!(m && m.offsetParent) } : null; })()`);   // the card's meta line (its age · its end)
   const nwOut = cliLog().split('### ' + wv3 + ' 0 rc=').pop();
   check(`r3 ⑦b: a new wake ask's card says its end — «${((nc && nc.text) || '').match(/expires in [^·]*/) || '—'}» (its meta line: «${nc && nc.text}»)`, !!nc && gateOf(nc.metaShown) && verdictOf(/expires in 7 d/.test(nc.text)), nc);
+  const nwOnce = await A.evalJs(`(() => { const c = document.querySelector('.cn-card[data-item="${nw && nw.id}"]'); if (!c) return null; return { plan: !!c.querySelector('.ut-proposal-plan'), folds: [...c.querySelectorAll('.ut-detail-exp')].filter((x) => x.offsetParent).length }; })()`);
+  check('r8837: the wake request\'s card says its words ONCE — whole above its presses, no detail fold repeating them', !!nwOnce && gateOf(nwOnce.plan) && nwOnce.folds === 0, nwOnce);
   check('…and the agent was told it: «Unanswered, it expires <when> UTC — then you can ask again.»', verdictOf(/Unanswered, it expires \d{4}-\d\d-\d\d \d\d:\d\d UTC — then you can ask again\./.test(nwOut)), nwOut.slice(0, 400));
   if (nw) await A.evalJs(`fetch('/api/channels/reach-requests/${nw.action.id}/deny', { method: 'POST' }).then((r) => r.status)`);   // a wake row wakes — never left standing
   await lap('⑦b done');
