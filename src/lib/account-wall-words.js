@@ -124,6 +124,7 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
     case 'moved': return `${t('"{title}" continues on it now — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) })}${test && test.payingUnknown ? ' ' + t('Whether a turn there could be billed past its quota is not known.') : ''}`;
     case 'waiting': return t('No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.');
     case 'joined': return t('"{title}" is already trying it: your mark joins that try — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) });   // 主开发 r8829 (3): the same claim
+    case 'confirmed': return t('It is confirmed already: a conversation ran on it after your mark.');   // 主开发 r8830 (b): every part marked again was already confirmed by a served try — it stays so
     case 'not-sent': { const why = MARK_TRY_NOT_RUN[String((test && test.why) || '')]; return why ? t('Your reset mark was not tried: {why}.', { why: t(why) }) : t('Your reset mark was not tried: it could not be sent.'); }
     case 'tried': return n > 1 ? t('One of {n} stopped conversations is being checked on it, then tried; the others continue once a reading confirms the reset.', { n }) : t('The stopped conversation waiting on it is being checked, then tried.');
     case 'out': return t('A continue on this account was recorded at {at} and has not answered. If nothing has started by {until}, mark it again.', { at: when(test.at), until: when(test.until) });

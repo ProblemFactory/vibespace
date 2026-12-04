@@ -919,7 +919,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // meanwhile, nothing is handed), `ended(why)` ONCE for every road that hands nothing (the plan's skip, a refusal, a skip after the gate,
     // a record or a delivery that failed, a stop, a loop that broke)
     const tryId = markTry ? String(markTry.sid) : null;
-    let tryTold = false;
+    let tryTold = false, tryHanded = false;   // tryHanded (主开发 r8830 (a)): the continue WENT — a throw after it never says «not tried»
     const tryEnded = (why) => { if (!markTry || tryTold) return; tryTold = true; try { if (typeof markTry.ended === 'function') markTry.ended(String(why || 'lost')); } catch (err) { log('[auto-resume] the mark\'s try could not be told its end: ' + err.message); } };
     let take = plan.eligible;
     if (Array.isArray(ids)) { const want = new Set(ids.map(String)); take = take.filter((e) => want.has(e.id)); }
@@ -1080,10 +1080,15 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         if (!putBack && e.id === tryId) tryEnded('storage-busy');   // 主开发 r8829 (6): the mark's try hears it (its own line: the one below is a red control's anchor)
         if (!putBack) { log(`[auto-resume] ${e.id}: the record of this continue could not be written to auto-resume.json — nothing was sent (the bulk resume ${batchId})`); giveBack(); busy = true; rec.failed.push({ id: e.id, name: e.name, why: 'storage-busy' }); continue; }   // (a hold begun mid-batch too: answered at once, its row said)
         // 主开发 r8829 (6): the mark's try is SENT from here — unless it ended meanwhile (an undo): then nothing is handed
-        if (e.id === tryId && typeof markTry.sending === 'function') { let go = false; try { go = markTry.sending() === true; } catch { go = false; } if (!go) { putBack(); tryTold = true; skip('withdrawn'); continue; } }
+        if (e.id === tryId && typeof markTry.sending === 'function') {
+          let go = false; try { go = (await markTry.sending()) === true; } catch { go = false; }   // r8830 A: the sending is ON DISK before the continue leaves
+          if (!go) { putBack(); tryTold = true; skip('withdrawn'); continue; }   // the try ended (an undo, the disk): it said so itself
+          if (session._isStreaming || !stillSame()) { putBack(); skip('running'); continue; }   // read again after the sending's wait: busy now — nothing handed (its parts fresh again)
+        }
         try { ok = deliverContinue(session, verb, prompt, (s2, text) => sentNoted(s2, text, sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))); }   // B-3d90: the batch's continue has its own record too; B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press
         catch (err) { log(`[auto-resume] ${e.id}: the '${verb.form}' resume verb threw in the bulk resume: ${err.message}`); ok = false; }
         if (!ok) { putBack(); giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'not-delivered' }); if (e.id === tryId) tryEnded('not-delivered'); continue; }
+        if (e.id === tryId) tryHanded = true;   // r8830 (a): a handed fact — whatever throws below, the try went
         open.delete(e.id);   // delivered: its hold becomes the charge below
         // DELIVERED: the hold becomes the charge (on the slot the BATCH authorized for it), the breaker learns a continue
         // went out (a walled answer quarantines that slot like any fire), a wait it superseded is dropped, the fact clears
@@ -1101,7 +1106,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         // every hold that never became a turn goes back — including the ones a crash in the loop left behind
         const settled = new Set([...rec.resumed.map((r) => r.id)]);
         for (const [sid, h] of holdOf) if (!settled.has(sid) && releaseSpend) { try { releaseSpend(sid, null, h.hold); } catch { } }
-        if (tryId && !settled.has(tryId)) tryEnded(rec.stopped.some((x) => x && x.id === tryId) ? 'stopped' : 'lost');   // r8829 (6): a stop, or a loop that broke — never «trying» for it
+        if (tryId && !settled.has(tryId) && !tryHanded) tryEnded(rec.stopped.some((x) => x && x.id === tryId) ? 'stopped' : 'lost');   // r8829 (6): a stop, or a loop that broke — never «trying» for it
         rec.done = true; batchRunning = null; stopWakers.delete(batchId);
         if (v.attended && notePressEnd) { try { notePressEnd(batchId, rec.resumed.length); } catch (err) { log('[auto-resume] recording the press\'s end failed: ' + err.message); } }   // (b): how many it delivered
         log(`[auto-resume] bulk resume ${batchId} done: resumed ${rec.resumed.length} · skipped ${rec.skipped.length} · not delivered ${rec.failed.length}${rec.stopped.length ? ` · stopped ${rec.stopped.length}` : ''}`);

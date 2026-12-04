@@ -65,7 +65,6 @@ function at(dataDir, { known = null, nameOf = null } = {}) {
 }
 
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const TRIES_KEEP = 4;   // the try records a claim keeps (one a mark stamp; a person re-marks rarely)
 const short = (v, n = 60) => (typeof v === 'string' && v ? v.slice(0, n) : null);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** the row's one record, shaped (主开发 r8829): its kind, when, and what it names — the vendor's words bounded, one line */
@@ -73,9 +72,9 @@ const rowOf = (r) => ({ kind: r.kind, at: r.at, ...(short(r.why, 40) ? { why: sh
   ...(typeof r.words === 'string' && r.words ? { words: r.words.replace(/\s+/g, ' ').trim().slice(0, 200) } : {}), ...(quotaModel.isLaneKey(r.limit) ? { limit: r.limit } : {}), ...(r.none === true ? { none: true } : {}) });
 /** ONE shape check for whatever the file holds → { state, dropped: [why…] } */
 function sanitize(j, t) {
-  const dropped = [];
+  const dropped = [], aged = [];
   const state = { v: 1, claims: {}, outcomes: {}, seen: {}, rows: {} };
-  if (!isObj(j)) { if (j !== null && j !== undefined) dropped.push('the file is not an object'); return { state, dropped }; }
+  if (!isObj(j)) { if (j !== null && j !== undefined) dropped.push('the file is not an object'); return { state, dropped, aged }; }
   if (j.claims !== undefined && !isObj(j.claims)) dropped.push('`claims` is not an object');
   for (const [k, c] of Object.entries(isObj(j.claims) ? j.claims : {})) {
     if (!KEY_RE.test(k) || !isObj(c) || !isObj(c.lanes)) { dropped.push(`claim ${String(k).slice(0, 40)}: not a claim`); continue; }
@@ -87,15 +86,16 @@ function sanitize(j, t) {
       lanes[l] = { at: a, by: 'person', before: finite(e.before), ...(short(e.name) ? { name: short(e.name) } : {}), ...(finite(e.servedAt) > 0 ? { servedAt: e.servedAt } : {}), ...(finite(e.triedAt) > 0 ? { triedAt: e.triedAt } : {}) };   // r8810: a part a served try confirmed · r8829 (4): a part a SENT try answered nothing for
     }
     if (Object.keys(lanes).length) {
-      // THE OWNER's RULING OF 2026-12-03 (主开发 r8808 (7)): THE TRY's RECORD, keyed to THIS mark's stamp — kept only for a stamp a lane still
-      // carries (a new mark never reads an older try), bounded, so a restart knows a try went and never makes a second by itself
-      const stamps = new Set(Object.values(lanes).map((e) => String(e.at)));
-      const tries = {};
-      for (const [at, x] of Object.entries(isObj(c.tries) ? c.tries : {}).slice(-TRIES_KEEP)) {
-        if (!stamps.has(String(at)) || !isObj(x) || !(finite(x.at) > 0)) { dropped.push(`claim ${k}: a try of no standing mark`); continue; }
-        tries[at] = { at: x.at, sid: short(x.sid, 80), sentAt: finite(x.sentAt), prev: short(x.prev, 80), lanes: Array.isArray(x.lanes) ? x.lanes.filter((l) => quotaModel.isLaneKey(l)).slice(0, 8) : [] };   // r8829: where its link stood, and the parts it carries
-      }
-      state.claims[k] = { lanes, ...(Object.keys(tries).length ? { tries } : {}) };
+      // 主开发 r8830 LAW B: THE TRY IS ONE RECORD — keyed by the conversation that carries it, each part with its OWN stamp (the stamp it was
+      // carried at), its sending and where its link stood; parts a reading settled meanwhile fall away, a record with none left is no try
+      let tr = null;
+      if (isObj(c.try) && short(c.try.sid, 80) && finite(c.try.at) > 0 && isObj(c.try.parts)) {
+        const parts = Object.fromEntries(Object.entries(c.try.parts).filter(([l, a]) => lanes[l] && finite(a) > 0));
+        if (Object.keys(parts).length) tr = { sid: short(c.try.sid, 80), at: c.try.at, sentAt: finite(c.try.sentAt), prev: short(c.try.prev, 80), parts };
+        else dropped.push(`claim ${k}: a try of no standing part`);
+      } else if (c.try !== undefined) dropped.push(`claim ${k}: not a try`);
+      if (c.tries !== undefined) dropped.push(`claim ${k}: the per-stamp try records of a cure before r8830`);
+      state.claims[k] = { lanes, ...(tr ? { try: tr } : {}) };
     }
   }
   for (const [k, list] of Object.entries(isObj(j.outcomes) ? j.outcomes : {})) {
@@ -107,7 +107,8 @@ function sanitize(j, t) {
     if (keep.length) state.outcomes[k] = keep;
   }
   for (const [k, r] of Object.entries(isObj(j.rows) ? j.rows : {})) {   // r8829: the row's one record (bounded words, a day)
-    if (!KEY_RE.test(k) || !isObj(r) || !ROW_KINDS.has(r.kind) || !(finite(r.at) > 0) || t - r.at > ROW_KEEP_MS) { dropped.push(`row ${String(k).slice(0, 40)}: not a try's row`); continue; }
+    if (isObj(r) && finite(r.at) > 0 && t - r.at > ROW_KEEP_MS) { aged.push(k); continue; }   // r8830 (d): a day old — aged out, said as that (never «malformed»)
+    if (!KEY_RE.test(k) || !isObj(r) || !ROW_KINDS.has(r.kind) || !(finite(r.at) > 0)) { dropped.push(`row ${String(k).slice(0, 40)}: not a try's row`); continue; }
     state.rows[k] = rowOf(r);
   }
   if (j.seen !== undefined && !isObj(j.seen)) dropped.push('`seen` is not an object');
@@ -118,7 +119,7 @@ function sanitize(j, t) {
     if (keep.length < list.length) dropped.push(`seen ${k}: ${list.length - keep.length} not a reset instant`);
     if (keep.length) state.seen[k] = keep.slice(-SEEN_KEEP);
   }
-  return { state, dropped };
+  return { state, dropped, aged };
 }
 
 function create({ file, now = () => Date.now(), log = (...a) => console.log(...a), known = null } = {}) {
@@ -144,6 +145,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     const r = sanitize(st === 'data' ? a.value : null, now());
     state = r.state;
     if (r.dropped.length) log(`[reset-claim] ${file}: dropped ${r.dropped.length} malformed entr${r.dropped.length === 1 ? 'y' : 'ies'} (${r.dropped.slice(0, 4).join('; ')}${r.dropped.length > 4 ? '; …' : ''}) — the rest kept; it is rewritten now`);
+    if (r.aged.length) log(`[reset-claim] ${file}: ${r.aged.length} row${r.aged.length === 1 ? '' : 's'} of a mark's try aged out (a day old) — not kept`);   // r8830 (d)
     var _rewrite = !!r.dropped.length;   // said ONCE: the clean state replaces the bad entries (below, once `save` exists) — never an unread file
   }
   let dirty = false, failSaid = false;
@@ -194,11 +196,16 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     if (low.length) return { ok: false, code: 'too-low', lanes: low };
     const t = now();
     const c = state.claims[k] || { lanes: {} };
-    for (const l of want) { const r = known.find((x) => x.lane === l); c.lanes[l] = { at: t, by, before: r.usedPct, ...(r.name ? { name: r.name } : {}) }; }
-    // 主开发 r8829 (3): A MARK PRESSED AGAIN WHILE ITS TRY IS OUT IS THE SAME CLAIM — a try's record still standing (every end of a try clears it)
-    // follows the new stamp, its sending and its link's earlier place kept: its served turn confirms every marked part
-    if (c.tries) { const stamps = new Set(Object.values(c.lanes).map((e) => String(e.at))); for (const at of Object.keys(c.tries)) if (!stamps.has(at)) { if (!c.tries[String(t)]) c.tries[String(t)] = { ...c.tries[at], lanes: [...new Set([...(c.tries[at].lanes || []), ...want])] }; delete c.tries[at]; } if (!Object.keys(c.tries).length) delete c.tries; }
-    delete state.rows[k];   // r8829: a new mark replaces the row's last word (the press says its own at once)
+    // 主开发 r8830: a mark pressed again while its try is out is the SAME claim — the try's ONE record stays as it is (each part it carries
+    // keeps its own stamp; its served turn confirms them all). A part the out try was SENT with stays SPENT (A: only a new mark with no try
+    // out makes it fresh); a part a served try confirmed stays confirmed (should (b): the pool never loses it in the gap)
+    const sentTry = c.try && c.try.sentAt ? c.try : null;
+    const fresh = want.some((l) => !(c.lanes[l] && c.lanes[l].servedAt));
+    for (const l of want) {
+      const r = known.find((x) => x.lane === l), was = c.lanes[l] || null;
+      c.lanes[l] = { at: t, by, before: r.usedPct, ...(r.name ? { name: r.name } : {}), ...(was && was.servedAt ? { servedAt: was.servedAt } : {}), ...(sentTry && sentTry.parts[l] ? { triedAt: sentTry.sentAt } : {}) };
+    }
+    if (fresh) delete state.rows[k];   // r8829: a new mark replaces the row's last word (the press says its own at once) — not a confirmed part's
     state.claims[k] = c;
     if (state.outcomes[k]) { state.outcomes[k] = state.outcomes[k].filter((o) => !want.includes(o.lane)); if (!state.outcomes[k].length) delete state.outcomes[k]; } // a new claim replaces the lane's last word
     save({ act: true }); changed(k);
@@ -352,24 +359,58 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     log(`[reset-claim] ${(() => { try { return (nameFn && nameFn(k)) || k; } catch { return k; } })()}: a person withdrew the reset mark — its parts not yet confirmed are off; the account reads its latest reading`);
     return true;
   }
-  /** (主开发 r8808 (7)) THE TRY's RECORD, keyed to the mark's stamp `markAt`: written as an ACT before the try's continue goes (the caller awaits
-   *  persisted()), its `sentAt` when the continue was handed, cleared when the try did not go. → true | false (no such mark, or held) */
-  function noteTry(key, markAt, { sid = null, sentAt = null, prev: link = null, lanes = null } = {}) {
+  /** (主开发 r8808 (7) / r8830 B) THE TRY's ONE RECORD: written as an ACT before the try's continue goes (the caller awaits persisted()) —
+   *  the conversation that carries it, where its link stood, and each part it carries with its OWN stamp. → true | false (no such parts, held) */
+  function noteTry(key, { sid = null, prev: link = null, parts = null } = {}) {
     if (isHeld()) return false;
     const c = state.claims[String(key || '')];
-    if (!c || !Object.values(c.lanes || {}).some((e) => Number(e.at) === Number(markAt))) return false;
-    const tries = c.tries || (c.tries = {});
-    const prev = tries[String(markAt)] || null;
-    tries[String(markAt)] = { at: prev ? prev.at : now(), sid: sid != null ? String(sid).slice(0, 80) : (prev ? prev.sid : null), sentAt: sentAt != null ? Number(sentAt) : (prev ? prev.sentAt : null),
-      prev: link != null ? String(link).slice(0, 80) : (prev ? prev.prev || null : null), lanes: Array.isArray(lanes) ? lanes.filter((l) => quotaModel.isLaneKey(l)).slice(0, 8) : (prev ? prev.lanes || [] : []) };   // r8829: where its link stood; the parts it carries
-    const ks = Object.keys(tries); while (ks.length > TRIES_KEEP) delete tries[ks.shift()];
+    const ps = Object.fromEntries(Object.entries(isObj(parts) ? parts : {}).filter(([l, a]) => c && c.lanes && c.lanes[l] && Number(a) > 0).map(([l, a]) => [l, Number(a)]));
+    if (!c || !sid || !Object.keys(ps).length) return false;
+    c.try = { sid: String(sid).slice(0, 80), at: now(), sentAt: null, prev: link != null ? String(link).slice(0, 80) : null, parts: ps };
     save({ act: true });
     return true;
   }
-  function clearTry(key, markAt) {
+  /** (主开发 r8830 LAW A) THE SENDING: the try's record says it went AND every part it carries is SPENT (`triedAt`) — one act, ON DISK BEFORE THE
+   *  CONTINUE LEAVES (the caller awaits persisted()). No end of the try writes «spent»: it is the sending's fact. → true | false */
+  function noteSent(key, sid, sentAt = now()) {
+    if (isHeld()) return false;
     const c = state.claims[String(key || '')];
-    if (!c || !c.tries || !c.tries[String(markAt)]) return false;
-    delete c.tries[String(markAt)]; if (!Object.keys(c.tries).length) delete c.tries;
+    if (!c || !c.try || c.try.sid !== String(sid)) return false;
+    c.try.sentAt = Number(sentAt);
+    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt) e.triedAt = Number(sentAt); }
+    save({ act: true });
+    return true;
+  }
+  /** …and its one undoing: the continue was NOT handed after all (the batch found the conversation busy after the stamp) — the parts this
+   *  sending spent are fresh again. → true | false */
+  function unsend(key, sid) {
+    const c = state.claims[String(key || '')];
+    if (!c || !c.try || c.try.sid !== String(sid) || !c.try.sentAt) return false;
+    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && Number(e.triedAt) === Number(c.try.sentAt)) delete e.triedAt; }
+    c.try.sentAt = null;
+    save({ act: true });
+    return true;
+  }
+  /** (主开发 r8830 LAW B) A PRESS WHILE THE TRY IS OUT JOINS IT: the parts marked now that it does not carry are carried too, each with its own
+   *  stamp — spent at once if the try already went. ONE record still. → the lanes joined */
+  function joinTry(key, sid, parts) {
+    if (isHeld()) return [];
+    const c = state.claims[String(key || '')];
+    if (!c || !c.try || c.try.sid !== String(sid)) return [];
+    const added = [];
+    for (const [l, a] of Object.entries(isObj(parts) ? parts : {})) {
+      if (c.try.parts[l] || !c.lanes[l] || !(Number(a) > 0)) continue;
+      c.try.parts[l] = Number(a); added.push(l);
+      if (c.try.sentAt && !c.lanes[l].servedAt) c.lanes[l].triedAt = c.try.sentAt;
+    }
+    if (added.length) save({ act: true });
+    return added;
+  }
+  /** EVERY END of the try clears its ONE record (r8830 B: no record of it remains to be read after a restart). → true | false */
+  function clearTry(key, sid = null) {
+    const c = state.claims[String(key || '')];
+    if (!c || !c.try || (sid != null && c.try.sid !== String(sid))) return false;
+    delete c.try;
     save({ act: true });
     return true;
   }
@@ -388,40 +429,26 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     const r = state.rows[String(key || '')];
     return r && now() - (Number(r.at) || 0) <= ROW_KEEP_MS ? { ...r } : null;
   }
-  /** (主开发 r8808 (10) / r8810 (b)) A SERVED TRY CONFIRMS: every lane in `lanes` still claimed with the try's own stamp `markAt` gets `servedAt`
+  /** (主开发 r8808 (10) / r8810 (b) / r8830 B) A SERVED TRY CONFIRMS: every part it carries still claimed at (or after) ITS OWN stamp gets `servedAt`
    *  (the claim's lanes then stand as a FACT the pool's door lays on for every reader, until a reading of that lane speaks) and ONE outcome
    *  'served' (no number: nobody read one). A lane a reading settled meanwhile keeps that reading's word. → the lanes confirmed */
-  function confirmLanes(key, lanes, markAt, at = now()) {
+  function confirmLanes(key, parts, at = now()) {   // parts: {lane: the stamp the try carries it at} (主开发 r8830 B)
     const k = String(key || ''), c = state.claims[k];
     if (!c || isHeld()) return [];
     const done = [];
-    for (const l of Array.isArray(lanes) ? lanes : []) {
+    for (const [l, stamp] of Object.entries(isObj(parts) ? parts : {})) {
       const e = c.lanes && c.lanes[l];
-      if (!e || !(Number(e.at) >= Number(markAt))) continue;   // settled meanwhile: its own word stands — re-marked during the try: the same claim (r8829 (3))
+      if (!e || !(Number(e.at) >= Number(stamp))) continue;   // settled meanwhile: its own word stands — re-marked during the try: the same claim (r8829 (3), its OWN stamp: r8830 B)
       e.servedAt = at; done.push(l);
       (state.outcomes[k] = (state.outcomes[k] || []).filter((o) => o.lane !== l)).push({ lane: l, state: 'served', readAt: at, usedPct: null, claimedAt: e.at, ...(e.name ? { name: e.name } : {}) });
     }
     if (done.length) { save({ act: true }); changed(k); }
     return done;
   }
-  /** (主开发 r8829 (4)) A SENT TRY ANSWERED NOTHING for these parts: each still claimed under the try's stamp (or a newer one) is marked tried —
-   *  the mark's one proof is spent ON DISK, so no wall or start sends a second by itself after a restart either; a person's press still
-   *  tries it, and a new mark of the part starts clean. → the lanes marked */
-  function noteTried(key, lanes, markAt, at = now()) {
-    const k = String(key || ''), c = state.claims[k];
-    if (!c || isHeld()) return [];
-    const done = [];
-    for (const l of Array.isArray(lanes) ? lanes : []) { const e = c.lanes && c.lanes[l]; if (e && Number(e.at) >= Number(markAt) && !e.servedAt) { e.triedAt = at; done.push(l); } }
-    if (done.length) save({ act: true });
-    return done;
-  }
-  /** the try of the mark as it stands (its newest stamp) → { markAt, at, sid, sentAt } | null */
+  /** the try's ONE record as it stands → { sid, at, sentAt, prev, parts: {lane: stamp} } | null */
   function tryOf(key) {
     const c = state.claims[String(key || '')];
-    if (!c || !c.tries) return null;
-    const stamps = Object.values(c.lanes || {}).map((e) => Number(e.at)).sort((a, b) => b - a);
-    for (const at of stamps) { const x = c.tries[String(at)]; if (x) return { markAt: at, ...x }; }
-    return null;
+    return c && c.try ? { ...c.try, parts: { ...c.try.parts } } : null;
   }
   /** What the surfaces draw: per key, the lanes still claimed ({lane: at}) and the outcomes kept for the note. */
   function forClients() {
@@ -434,7 +461,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
   /** Is any of these accounts claimed now? (the pool asks before it weighs whether a claim decided a placement) */
   const anyClaimed = (ids) => (Array.isArray(ids) ? ids : []).some((id) => !!state.claims[String(id)]);
   return {
-    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, clearTry, tryOf, noteTryRow, tryRowOf, noteTried, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
+    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, noteSent, unsend, joinTry, clearTry, tryOf, noteTryRow, tryRowOf, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
     // r3003 (b): the hold — the person's words while held (null: read), its facts, a torn lift's copy, one read again
     unreadWords: () => (hold ? hold.words() : null), heldFacts: () => (hold ? hold.held() : null), tornCopy: () => { const t = hold && hold.torn(); return t ? t.copy : null; }, readAgain: () => (hold ? hold.again() : Promise.resolve(false)),
     get: (key) => state.claims[String(key)] || null,
