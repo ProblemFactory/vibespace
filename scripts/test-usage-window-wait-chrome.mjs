@@ -117,7 +117,8 @@ async function load(lang, width) {
   await ev(`(() => { const w = document.getElementById('win'); w.style.width = '${W.w}px'; w.style.height = '${W.h}px'; return true; })()`);
   return up;
 }
-const shot = (name, width) => frontShot(FS, tgt.id, bring, async () => { const W = WIDTHS[width]; await sleep(300); const { result } = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: W.w, height: W.h, scale: 1 } }); fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(result.data, 'base64')); return name; }, { name: `picture ${name}`, say });
+// the picture shows the partial line (on a phone the controls fill half the screen): the line under the totals scrolled into view first
+const shot = (name, width) => frontShot(FS, tgt.id, bring, async () => { const W = WIDTHS[width]; await ev(`(() => { const n = document.querySelector('#win .usage-ledger-note'); if (n) n.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300); const { result } = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: W.w, height: W.h, scale: 1 } }); fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(result.data, 'base64')); return name; }, { name: `picture ${name}`, say });
 const VIEW = `(() => { const r = document.getElementById('win'); const tiles = [...r.querySelectorAll('.usage-tile')]; const req = tiles.find((x) => /Requests|请求/.test(x.querySelector('.usage-tile-l')?.textContent || ''));
   return { tiles: tiles.length, soFar: r.querySelectorAll('.usage-tile-p').length, early: [...r.querySelectorAll('.usage-ledger-note-early')].map((n) => n.textContent),
     reading: r.querySelector('.usage-ledger-note-fill-reading')?.textContent || null, failed: r.querySelector('.usage-ledger-note-fill-failed')?.textContent || null, retry: !!r.querySelector('.usage-fill-retry'),
