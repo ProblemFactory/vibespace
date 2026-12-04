@@ -235,7 +235,14 @@ const ROWS = Object.freeze([
   // ── channels ──
   { type: 'channel-watch-request', identity: 'id', page: 'request', producer: 'src/server/channels-access.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-channels', 'watch --mode wake', 'filed'), scope: 'about', decide: 'person', ends: ['allowed', 'denied', 'expired', 'agent'], showsExpiry: true },   // lane bl-msg B-ae13: + 'agent' — the asker withdrew it («withdrawn by the agent»)
   { type: 'channel-held-digest', identity: 'id', producer: 'src/server/channels-access.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'group', decide: 'person', ends: ['delivered', 'discarded', 'expired'], stamp: 'deliver', showsExpiry: true, verbs: Object.freeze({ approve: i18nKey('Deliver'), reject: i18nKey('Discard'), title: i18nKey('Sends them now, as one block — a billed turn') }) },   // lane wake-approve-card r6: hits a boot found held longer than their window × 24 — Deliver (a billed turn) / Discard, never sent by themselves
-  { type: 'open-channel', identity: 'key', page: 'request', producer: 'src/server/channels-access.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', cli: C('vibespace-channels', 'request', 'filed'), scope: 'about', decide: 'person', closer: 'hide' },
+  { type: 'open-channel', identity: 'key', page: 'request', producer: 'src/server/channels-outbound.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', scope: 'about', decide: 'person', closer: 'hide' },   // r8831: the Outbox's pointer and a group wake's item (channels-outbound, groups-engine); an access request filed before its own row (below) — a pointer until the boot reconcile draws it again as one
+  // 主开发 r8831 (the owner's report «没看到哪里能 approve 这个»; the owner's rule: an ask is answerable where it appears): an agent's ACCESS
+  // REQUEST (rq-) is answered ON ITS ITEM — the chat's card, the tray, the For-you window, the phone's one card — with the Reach
+  // dialog's own two presses, through THE one decide route (src/routes/channels.js POST reach-requests/:id/:verdict: a person's
+  // own page only — any bearer human_only, another site cross_site); the item's line still opens the conversation
+  { type: 'channel-access-request', identity: 'id', page: 'request', producer: 'src/server/channels-access.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-channels', 'request', 'filed'), scope: 'about', decide: 'person', ends: ['allowed', 'denied', 'gone'],
+    endWords: Object.freeze({ gone: i18nKey('the request is gone — the agent can ask again') }),
+    verbs: Object.freeze({ approve: i18nKey('Approve (this session, this conversation)'), reject: i18nKey('Deny'), title: i18nKey('Lets this ONE agent conversation see this ONE conversation — the group defaults stay as they are') }) },
   // lane ui-needs-a-button pick 6: an ACCOUNT's pointer to its COMPOSED messages awaiting approval («New messages awaiting approval
   // on …» — a composed message has no conversation to open): one item per account (its adapterId); its door is THE Outbox
   { type: 'open-outbox', identity: 'adapterId', producer: 'src/server/channels-outbound.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', scope: 'group', door: Object.freeze({ opens: 'outbox', verb: i18nKey('Open the Outbox'), title: i18nKey('Approve, edit or reject each message there') }) },
@@ -281,6 +288,9 @@ const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));
 // list is not kept by hand: test-needs-doors ⑩ reads every producer's stored words in this tree and in the last release (git) — a
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
+  // 主开发 r8831 (lane card-door-in-chat): an access request is answered ON its item — the sentence that sent a person to the Reach dialog,
+  // stored on the items a hub up to 2.369.431 filed, stays drawable (an OPEN one is drawn again as the row at the boot reconcile)
+  'access-request-reach-dialog': Object.freeze({ left: '2.369.431', filedBy: 'src/server/channels-access.js', key: 'Approve or deny from the conversation\'s Reach dialog — this item opens the conversation. Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched.' }),
   // B-627b (主开发 r6629, lane lg-vault-file): the vault's locked item is a head line then ONE LINE A WAITER now — the joined head and its
   // «who — what» rows a hub up to 2.369.426 filed stay drawable
   'vault-blocked-head': Object.freeze({ left: '2.369.428', filedBy: 'src/server/vault-hooks.js', key: 'The vault is locked — waiting on it: {who}. Enter the second password to unlock.' }),

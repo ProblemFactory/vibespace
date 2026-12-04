@@ -50,6 +50,11 @@ function create(engineCtx) {
   } = engineCtx;
   // created AFTER this family: read through the context at call time
   const sendIdentityFor = (...a) => engineCtx.sendIdentityFor(...a);
+  /** 主开发 r8831 (6): an access request's item no longer sends the person away — its last sentence says what Approve grants
+   *  (that ONE conversation to that ONE agent conversation; the group defaults untouched) and names the two presses ON it. */
+  const ACCESS_PRESSES_KEY = 'Approve (this session, this conversation) lets {agent} see this ONE conversation — nothing else; the group defaults are untouched. Deny tells the agent no. Both presses are on this item; its line opens the conversation.';
+  const ACCESS_PRESSES = (agent) => ({ key: i18nKey(ACCESS_PRESSES_KEY), params: { agent: String(agent || '') } });
+  const ACCESS_PRESSES_EN = (agent) => ACCESS_PRESSES_KEY.replace('{agent}', String(agent || ''));
   const proposalsFor = (...a) => engineCtx.proposalsFor(...a);
   const agentProposalView = (...a) => engineCtx.agentProposalView(...a);
   /** Decision 9: external = review, internal = direct. The conversation's
@@ -993,16 +998,16 @@ function create(engineCtx) {
         const item = userTodos.add(INBOX_KEY, {
           origin: 'channels', // B-328d
           text: `${ctx.name || ctx.id} requests access to ${title}`,
-          action: { type: 'open-channel', adapterId: en.adapterId, convId: en.id, key: en.key },   // B-c127: a click opens the conversation (its Reach dialog is there)
+          action: { type: 'channel-access-request', id: req.id, adapterId: en.adapterId, convId: en.id, key: en.key },   // r8831: answered ON the item (the request's id rides it); B-c127: its line opens the conversation
           about: ctx.sessionKey || null,   // lane chat-needs-you-card: the ASKING conversation — its chat draws the card
-          detail: `Agent session ${ctx.name || ''} (${ctx.id}) asks to see ${rec.label || rec.id} · ${title}.\nReason: ${reason}\n\nApprove or deny from the conversation's Reach dialog — this item opens the conversation. Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched.`,
+          detail: `Agent session ${ctx.name || ''} (${ctx.id}) asks to see ${rec.label || rec.id} · ${title}.\nReason: ${reason}\n\n${ACCESS_PRESSES_EN(ctx.name || ctx.id)}`,
           urgency: 'normal', by: 'agent', sessionName: 'Channels',
           i18n: {
             text: { key: i18nKey('{agent} requests access to {title}'), params: { agent: ctx.name || ctx.id, title } },
             detail: [
               { key: i18nKey('Agent session {name} ({id}) asks to see {adapter} · {title}.'), params: { name: ctx.name || '', id: ctx.id, adapter: rec.label || rec.id, title } },
               { key: i18nKey('Reason: {reason}'), params: { reason: String(reason) } },
-              { key: i18nKey('Approve or deny from the conversation\'s Reach dialog — this item opens the conversation. Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched.') },
+              ACCESS_PRESSES(ctx.name || ctx.id),
             ],
             source: INBOX_SOURCE,
           },
@@ -1013,7 +1018,7 @@ function create(engineCtx) {
     await store.index.update(() => { const e2 = store.index.entry(adapterId, convId, { create: false }); if (!e2) return; healP2(e2); e2.reachRequests.push(req); if (e2.reachRequests.length > 50) e2.reachRequests.splice(0, e2.reachRequests.length - 50); }, { durable: true });
     try { store.audit({ kind: 'acl', op: 'request', principal: req.principal, scope: req.scope, why: reason, at: t, by: 'agent' }); } catch {}
     notify([convId]);
-    return { ok: true, request: { ...req }, ...(req.todoId ? { filed: CN.filedLine('open-channel', req.id, OF.tray()) } : {}) };
+    return { ok: true, request: { ...req }, ...(req.todoId ? { filed: CN.filedLine('channel-access-request', req.id, OF.tray()) } : {}) };
   }
   /** A POINTER HIDES, NEVER DECIDES (lane wake-approve-card r3): an access request's item is a pointer to the Reach dialog —
    *  the owner's ✕ Hide (src/user-todos.js: 'dismissed', resolvedBy 'hidden') leaves the request open and decidable there,
@@ -1070,9 +1075,9 @@ function create(engineCtx) {
     for (const k in live) { const x = live[k]; if (x && (x.reachRequests || []).some((r) => r.id === requestId)) { hit = k; break; } }
     const en = hit ? store.index.peek(hit) : null;
     if (!en && (store.index.table('watchRequests') || []).some((r) => r && r.id === requestId)) return decideWatchRequest(requestId, approve, by, { person });
-    if (!en) return { ok: false, code: 'not-found', error: 'No such request' };
+    if (!en) { settleItems(openItemsOf(requestId), 'gone'); return { ok: false, code: 'not-found', error: 'No such request' }; }   // r8831 (3): its item leaves, said «the request is gone»
     const req = en.reachRequests.find((r) => r.id === requestId);
-    if (req.status !== 'open') return { ok: false, code: 'bad-state', error: `request already ${req.status}` };
+    if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }   // r8831 (3): decided elsewhere — its item takes that decision and leaves
     const t = now();
     let grant = null, applied = false, refused = null;
     await store.index.update(() => {
@@ -1891,7 +1896,7 @@ function create(engineCtx) {
     }
     const presses = await reconcilePresses(t);
     const expired = await expireWatchRequests(t);
-    let settled = 0, resurfaced = 0, refiled = 0;
+    let settled = 0, resurfaced = 0, refiled = 0, upgraded = 0;
     if (userTodos && typeof userTodos.get === 'function') {
       for (const r of (store.index.table('watchRequests') || []).filter((x) => x && x.status === 'open' && x.todoId)) {
         let it = null; try { it = userTodos.get(r.todoId); } catch { }
@@ -1907,8 +1912,9 @@ function create(engineCtx) {
         }
       }
       resurfaced = resurfacePointers();
+      upgraded = upgradePointers();   // r8831: a pointer filed before the row is drawn again as the row
     }
-    return { expired, settled, resurfaced, refiled, presses };
+    return { expired, settled, resurfaced, refiled, presses, upgraded };
   }
   /** r16 — NEVER A CARD WITHOUT A DOOR (the r15 acceptance, skep-midflight.mjs (A): a stop inside Deliver's block left the request
    *  'approved' with its card open — a press answered bad-state, ✓ / ✕ were refused, and the next boot held the same rows again in a
@@ -1948,6 +1954,39 @@ function create(engineCtx) {
     }
     if (n) notify([]);
     return n;
+  }
+  /** r8831 (3): the OPEN items of an access request (the new row's, by the request id its action carries) — what a press on a
+   *  request gone from its conversation settles. */
+  function openItemsOf(requestId) {
+    if (!userTodos || typeof userTodos.openItems !== 'function') return [];
+    try { return userTodos.openItems().filter((it) => it && it.sessionKey === INBOX_KEY && it.action && it.action.id === requestId && CN.isDecisionRow(it)).map((it) => it.id); } catch { return []; }   // the row's identity: its request's id (the registry's own read, no type branch)
+  }
+  /** r8831 (3): an access request's item(s) closed with `end` when a press finds its request decided or gone — never a press that does
+   *  nothing while the item stands. An item already closed is left as it is (resolveAnswered skips it). */
+  function settleItems(ids, end) {
+    const live = (ids || []).filter(Boolean);
+    if (!live.length || !userTodos || typeof userTodos.resolveAnswered !== 'function') return;
+    try { userTodos.resolveAnswered(live, end); } catch (e) { log.warn(`[channels] ${live.join(', ')}: an access request's item could not be closed (${(e && e.message) || e})`); }
+  }
+  /** r8831: an OPEN access request whose item was filed BEFORE its own row (a pointer, `open-channel` — answered only in the Reach
+   *  dialog) is drawn again AS the row: the request's id on its action, the words naming the two presses. The boot reconcile, after
+   *  resurface (a hidden pointer of an open request is open again first). → how many were drawn again. */
+  function upgradePointers() {
+    if (!userTodos || typeof userTodos.reshapeItems !== 'function') return 0;
+    const byItem = new Map();
+    for (const en of Object.values(store.index.live())) for (const r of (en && en.reachRequests) || []) if (r && r.status === 'open' && r.todoId) byItem.set(String(r.todoId), { r, en });
+    if (!byItem.size) return 0;
+    try {
+      return userTodos.reshapeItems((it) => {
+        const hit = it && it.status === 'open' && it.sessionKey === INBOX_KEY && it.action ? byItem.get(String(it.id)) : null;   // THE request's own item (its todoId)
+        if (!hit || it.action.id === hit.r.id) return false;   // drawn as the row already: its request's id on its action
+        const agent = (hit.r.principal && (hit.r.principal.name || hit.r.principal.id)) || '';
+        it.action = { type: 'channel-access-request', id: hit.r.id, adapterId: hit.en.adapterId, convId: hit.en.id, key: hit.en.key };
+        if (typeof it.detail === 'string') { const cut = it.detail.lastIndexOf('\n\n'); it.detail = (cut >= 0 ? it.detail.slice(0, cut + 2) : '') + ACCESS_PRESSES_EN(agent); }
+        if (it.i18n && Array.isArray(it.i18n.detail) && it.i18n.detail.length) it.i18n = { ...it.i18n, detail: [...it.i18n.detail.slice(0, -1), ACCESS_PRESSES(agent)] };
+        return true;
+      });
+    } catch (e) { log.warn(`[channels] the access requests filed as pointers could not be drawn again as their row (${(e && e.message) || e})`); return 0; }
   }
   /** Every OPEN access request's hidden pointer back in For you (resurface) → how many came back. The boot reconcile, and
    *  the one-shot 2026-10-closed-access-pointers-hidden (src/server/migrations.js — it runs after the engine started). */

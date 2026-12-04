@@ -667,7 +667,12 @@ question about another machine is the failure the rule exists to stop.
     join judges its path's hold before anything is posted, and r9: AGAIN
     at the write (after the fetch, the path and the peer written with no
     await between) — a wake set while the frame was out refuses the pair.
-    **A POINTER HIDES (round 3):** an access request's item (`open-channel`,
+    **r8831: AN ACCESS REQUEST IS ANSWERED ON ITS ITEM** — filed as `channel-access-request`
+    (`{type, id: <rq- id>, adapterId, convId, key}`, a decision row: Approve / Deny on the item,
+    the same `reach-requests/:id/:verdict` route; a press on a request decided elsewhere answers
+    `bad-state` and closes its item with that decision; on a request gone, `not-found` and the
+    item ends `gone`); an older `open-channel` pointer of an OPEN request is drawn again as the row
+    at the boot reconcile. **A POINTER HIDES (round 3):** an access request's item (`open-channel`,
     a `closer: 'hide'` row — and the Outbox's pointer) closed by the person
     (`POST /api/user-todos/:id`, resolve-many) is stored `dismissed` /
     `resolvedBy:'hidden'` — never «done»; the request stays open; `POST

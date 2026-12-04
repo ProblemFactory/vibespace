@@ -734,5 +734,78 @@ console.log('§U-store the page reader across windows of a few KiB: every record
 }
 for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit one follow ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
 
+console.log('§R8831 an access request is ANSWERED ON ITS ITEM (主开发 r8831 — the owner: «没看到哪里能 approve 这个»): its own row, its words, a press on a request decided or gone, a pointer filed before the row');
+{
+  const FA = require(path.join(REPO, 'src/foryou-actions.js'));
+  const { mutantCopies: mutantA, copiesCensus: copiesA } = await import('./mutant-copy.mjs');
+  const MA = mutantA('chan-acl-r8831', REPO);
+  const accA = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf-8'), engA = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf-8');
+  // THE RELEASE's lines (2.369.431): a decided or gone request answered with nothing done to its item; no pointer drawn again at a boot
+  let relAcc = editAnchor(accA, "    if (!en) { settleItems(openItemsOf(requestId), 'gone'); return { ok: false, code: 'not-found', error: 'No such request' }; }", "    if (!en) return { ok: false, code: 'not-found', error: 'No such request' };", 'src/server/channels-access.js');
+  relAcc = editAnchor(relAcc, "    if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }", "    if (req.status !== 'open') return { ok: false, code: 'bad-state', error: `request already ${req.status}` };", 'src/server/channels-access.js');
+  relAcc = editAnchor(relAcc, '      upgraded = upgradePointers();', '      upgraded = 0;', 'src/server/channels-access.js');
+  const relPath = MA.write('src/server/channels-access.js', relAcc, 'release-431', { name: 'access-release-431' });
+  const ENG431 = MA.load('src/server/channels-engine.js', editAnchor(engA, "require('./channels-access.js')", `require(${JSON.stringify(relPath)})`, 'src/server/channels-engine.js'), 'release-431-engine');
+  const world = async (E, name) => {
+    const dataDir = path.join(ROOT, 'r8831-' + name), userTodos = new UserTodoManager({ dataDir });
+    const eng = E.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, userTodos, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
+    await eng.pass(A, { force: true });
+    await eng.setReach(A, C, { principal: { kind: 'group', id: 'g1', name: 'Ops' }, level: 'requestable' });
+    return { eng, userTodos };
+  };
+  const W1 = await world(ENG, 'cure'), W0 = await world(ENG431, 'release');
+  const AGB = { ...AG, id: 'agent-2', name: 'Worker 2' };
+  // (1) + (4) + (6): THE ROW and THE ITEM
+  const row = FA.ROW_OF['channel-access-request'] || {}, v = FA.verbsOf('channel-access-request') || {};
+  ok(row.card === 'row' && row.decide === 'person' && row.identity === 'id' && row.page === 'request' && v.approve === 'Approve (this session, this conversation)' && v.reject === 'Deny' && JSON.stringify(row.ends) === '["allowed","denied","gone"]',
+    'r8831 (1): the access request has its OWN row — a decision row (its two presses on the item, a person decides), the Reach dialog\'s own words, the one-card page\'s request card', row);
+  const rq = await W1.eng.request(AG, A, C, 'to answer the alert');
+  const it = W1.userTodos.get(rq.request.todoId);
+  ok(gateOf(it) && gateOf(it.action) && it.action.type === 'channel-access-request' && it.action.id === rq.request.id && it.action.adapterId === A && it.action.convId === C && verdictOf(FA.isDecisionRow(it)) && JSON.stringify(FA.closersOf(it)) === '[]',
+    '(1) + (4): the item carries its request\'s id on its own action and the conversation its line opens; a decision row — no ✓ / ✕ / Hide beside its two presses', it && it.action);
+  ok(gateOf(it) && verdictOf(/Approve \(this session, this conversation\) lets Worker see this ONE conversation — nothing else; the group defaults are untouched\. Deny tells the agent no\. Both presses are on this item; its line opens the conversation\.$/.test(it.detail)) && !/Reach dialog/.test(it.detail) && (it.i18n.detail.at(-1) || {}).params.agent === 'Worker',
+    '(6): its words say what Approve grants (that ONE conversation to that ONE agent conversation, the group defaults untouched) and name the two presses on it — never «go to the Reach dialog»', it && it.detail);
+  ok(String(rq.filed || '').endsWith(` (${rq.request.id})`) && verdictOf(/answer it on the card in this conversation/.test(String(rq.filed || ''))), 'the agent\'s one filed line: a card in its conversation (answered there or in the tray), its request named', rq.filed);
+  const yes = await W1.eng.decideRequest(rq.request.id, true, 'user', { person: true });
+  ok(gateOf(yes.ok) && W1.userTodos.get(rq.request.todoId).resolvedBy === 'allowed' && (W1.userTodos.get(rq.request.todoId).decidedBy || (W1.userTodos.get(rq.request.todoId).resolvedFact || {}).decidedBy) === 'person', '(2): the press decides ONE request through the one decide route; its item says «approved» and leaves the open list', W1.userTodos.get(rq.request.todoId));
+  // (3) A REQUEST DECIDED ELSEWHERE while its item stood open (a stop between the two stores' writes, a page that missed the word):
+  // the press says so (bad-state) AND the item takes that decision and leaves — never a press that does nothing while the item stands
+  const decidedElsewhere = async (Wx) => {
+    const r = await Wx.eng.request(AGB, A, C, 'me too');
+    await Wx.eng.store.index.update(() => { const x = Wx.eng.store.index.entry(A, C, { create: false }); const q = x && x.reachRequests.find((y) => y.id === r.request.id); if (q) { q.status = 'denied'; q.decidedAt = Date.now(); } }, { durable: true });
+    const before = Wx.userTodos.get(r.request.todoId).status;
+    const press = await Wx.eng.decideRequest(r.request.id, true, 'user', { person: true });
+    const after = Wx.userTodos.get(r.request.todoId);
+    return { before, code: press.code, status: after.status, by: after.resolvedBy || null };
+  };
+  const d1 = await decidedElsewhere(W1), d0 = await decidedElsewhere(W0);
+  ok(d1.before === 'open' && d1.code === 'bad-state' && d1.status === 'done' && d1.by === 'denied', '(3): a press on a request already decided elsewhere ⇒ said (bad-state: «That request was already decided») and its item takes that decision and leaves', d1);
+  ok(d0.before === 'open' && d0.code === 'bad-state' && d0.status === 'open', 'RED CONTROL (the release, 2.369.431): the same press answers bad-state and LEAVES the item standing — a press that does nothing', d0);
+  // (3) A REQUEST GONE (its conversation's row no longer holds it): the press says so and its item leaves, «the request is gone»
+  const gone = async (Wx) => {
+    const g = Wx.userTodos.add('channels', { origin: 'channels', by: 'agent', sessionName: 'Channels', text: 'Worker requests access to Gone room', action: { type: 'channel-access-request', id: 'rq-gone-00a1b2', adapterId: A, convId: 'fake-poll-gone', key: `${A}/fake-poll-gone` } });
+    const press = await Wx.eng.decideRequest('rq-gone-00a1b2', true, 'user', { person: true });
+    const after = Wx.userTodos.get(g.id);
+    return { code: press.code, status: after.status, by: after.resolvedBy || null, words: FA.endWordsOf('channel-access-request') && FA.endWordsOf('channel-access-request').gone };
+  };
+  const g1 = await gone(W1), g0 = await gone(W0);
+  ok(g1.code === 'not-found' && g1.status === 'done' && g1.by === 'gone' && g1.words === 'the request is gone — the agent can ask again', '(3): a press on a request that is gone ⇒ said («That request is gone») and its item leaves, its record «the request is gone — the agent can ask again»', g1);
+  ok(g0.code === 'not-found' && g0.status === 'open', 'RED CONTROL (the release): the item of a gone request stays standing after the press', g0);
+  // A POINTER FILED BEFORE THE ROW (open-channel, «Approve or deny from the conversation's Reach dialog…»): the boot reconcile draws
+  // it again AS the row — the owner's own item of today becomes answerable where it is, its earlier lines kept
+  const OLD = 'Approve or deny from the conversation\'s Reach dialog — this item opens the conversation. Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched.';
+  const pointer = async (Wx) => {
+    const r = await Wx.eng.request({ ...AG, id: 'agent-3', name: 'Worker 3' }, A, C, 'an old ask');
+    Wx.userTodos.reshapeItems((x) => { if (x.id !== r.request.todoId) return false; x.action = { type: 'open-channel', adapterId: A, convId: C, key: KEY }; x.detail = `Agent session Worker 3 (agent-3) asks to see the fake poll · Ops room.\nReason: an old ask\n\n${OLD}`; x.i18n = { ...x.i18n, detail: [...x.i18n.detail.slice(0, -1), { key: OLD }] }; return true; });
+    await Wx.eng.reconcileAsks();
+    const x = Wx.userTodos.get(r.request.todoId);
+    return { type: x.action.type, id: x.action.id || null, open: x.status === 'open', reason: /Reason: an old ask/.test(x.detail), words: /Both presses are on this item/.test(x.detail) && !/Reach dialog/.test(x.detail), key: (x.i18n.detail.at(-1) || {}).key || null, rid: r.request.id };
+  };
+  const u1 = await pointer(W1), u0 = await pointer(W0);
+  ok(u1.type === 'channel-access-request' && u1.id === u1.rid && u1.open && u1.reason && u1.words && /^Approve \(this session, this conversation\) lets \{agent\}/.test(String(u1.key)), 'a pointer of an OPEN request filed before the row is drawn again AS the row at the boot reconcile: its request id on its action, the two presses named, its reason kept', u1);
+  ok(u0.type === 'open-channel' && !u0.id, 'RED CONTROL (the release): the pointer stays a pointer — its Approve only in the Reach dialog', u0);
+  W1.eng.stop(); W0.eng.stop();
+  for (const x of copiesA(MA.files, MA.dir, REPO, { minCopies: 2, label: 'r8831 ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
+}
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

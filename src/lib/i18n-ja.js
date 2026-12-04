@@ -5098,6 +5098,10 @@ export default {
   "Approve…": "承認…",
   "Open the proposal to approve it": "提案を開いて承認する",
   "Approve (this session, this conversation)": "承認(このセッション、この会話のみ)",
+  "Approve (this session, this conversation) lets {agent} see this ONE conversation — nothing else; the group defaults are untouched. Deny tells the agent no. Both presses are on this item; its line opens the conversation.": "「承認(このセッション、この会話のみ)」は {agent} にこの会話ひとつだけを見せます——それ以外は何も与えません。グループの既定は変わりません。「拒否」はエージェントに断りを伝えます。どちらのボタンもこの項目にあります。項目の見出しを押すとその会話が開きます。",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
+  "Lets this ONE agent conversation see this ONE conversation — the group defaults stay as they are": "このエージェント会話ひとつに、この会話ひとつだけを見せます——グループの既定はそのままです",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
+  "the request is gone — the agent can ask again": "そのリクエストはもうありません——エージェントはもう一度申請できます",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
+  "Approved — that agent conversation can see this conversation now": "承認しました——そのエージェント会話はこの会話を見られるようになりました",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
   "Approve edited": "編集版を承認",
   "Approved": "承認しました",
   "Edit…": "編集…",

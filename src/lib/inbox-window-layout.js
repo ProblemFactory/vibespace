@@ -225,7 +225,7 @@ export function itemView(item, ctx = {}) {
   // lane vault-paste-request: an agent's request for a secret — Paste and save… (THE box, as a dialog) / Refuse, first
   const secretAsk = !resolved && i.action && i.action.type === 'secret-request' && i.action.requestId ? { requestId: String(i.action.requestId) } : null;
   // lane browser-propose: the agent's browser proposal is answered HERE too — Approve / Reject first (the plan is the detail)
-  const proposal = !resolved && i.action && (i.action.type === 'browser-proposal' || i.action.type === 'channel-watch-request') && i.action.id ? { id: i.action.id, shown: String(i.action.shown || '') } : null;   // lane channel-agent-watch: an agent's wake request too
+  const proposal = !resolved && i.action && (i.action.type === 'browser-proposal' || i.action.type === 'channel-watch-request' || i.action.type === 'channel-access-request') && i.action.id ? { id: i.action.id, shown: String(i.action.shown || '') } : null;   // lane channel-agent-watch: an agent's wake request too
   // Layer 0 apps: an agent's install proposal — Install… (THE install dialog, the plan first) / Not now, answered here too
   const appAsk = !resolved && i.action && i.action.type === 'app-install' && i.action.id ? { id: i.action.id, host: i.action.host || 'local' } : null;
   // lane browser-unresponsive: a hung browser's ONE item carries its way out — Restart, first (the profile's id only)

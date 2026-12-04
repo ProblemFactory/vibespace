@@ -107,9 +107,9 @@ const perConv = calls.filter((l) => !/groups, windowMinutes|conversation\(s\)/.t
 ok(calls.length === 3 && calls.filter((l) => /\bchannel\b(?: \}|,| \?)/.test(l.replace(/'channel-(?:message|receipt)'/g, ''))).length === 2, `the per-conversation wake and the receipt hand the ladder their \`channel\` ref (2 of the ${calls.length} channel deliveries; the third is a multi-conversation scope digest)`, calls.map((l) => l.trim().slice(0, 160)).join('\n'));
 const filings = [...eng.matchAll(/userTodos\.add\(INBOX_KEY/g)].map((m) => eng.slice(Math.max(0, m.index - 2000), m.index + 1400));
 const aboutOne = filings.filter((x) => /awaiting approval in|requests access to|has an UNKNOWN outcome/.test(x));
-ok(aboutOne.length === 3 && verdictOf(aboutOne.every((x) => /type: 'open-channel'/.test(x))), `every For-you filing about ONE conversation carries the open-channel action (${aboutOne.length})`);
+ok(aboutOne.length === 3 && verdictOf(aboutOne.every((x) => /type: '(?:open-channel|channel-access-request)'/.test(x))), `every For-you filing about ONE conversation carries the open-channel action — or (主开发 r8831) an access request's own row, its line opening the same conversation (${aboutOne.length})`);
 const acts = read('src/lib/user-todos-actions.js');
-ok(verdictOf(/item\?\.action\?\.type === 'open-channel'[^\n]*app\.openChannel\?\.\(item\.action\.adapterId, item\.action\.convId\)/.test(acts)), 'the For-you jump opens the conversation an open-channel item names (its "channels" group is no session)');
+ok(verdictOf(/\['open-channel', 'channel-access-request'\]\.includes\(item\?\.action\?\.type\)[^\n]*app\.openChannel\?\.\(item\.action\.adapterId, item\.action\.convId\)/.test(acts)), 'the For-you jump opens the conversation an open-channel item names (its "channels" group is no session) — and an access request\'s line too (主开发 r8831 (4))');
 ok(gateOf(/channelRefOf\(msg\.peerChannel\) \|\| view\.ref/.test(rend)) && verdictOf(/this\.app\?\.openChannel\?\.\(ref\.adapterId, ref\.convId\)/.test(rend)), 'the notice renderer draws the ref\'s name as the link through the ONE door');
 
 // ── §2 THE PURE LADDER ────────────────────────────────────────────────────────────────────────────────────────────

@@ -389,7 +389,7 @@ const secretAskHtml = (i, t, detail) => (isSecretAsk(i) ? `<div class="ut-propos
 /** lane browser-propose (2026-09-30): the agent's PROPOSAL, answered where it appears — its words (the card's, line for
  *  line: what Approve runs) ABOVE Approve / Reject, never folded (the exit-ask lesson: a folded detail below the button
  *  read as the whole story). ONE primary (Approve), a quiet Reject; open items only. */
-const PROPOSAL_ACTIONS = ['browser-proposal', 'channel-watch-request', 'channel-api-proposal', 'channel-held-digest'];   // r6: a held digest's Deliver / Discard   // B-2198 part 2: a raw-API proposal too   // lane channel-agent-watch: an agent's wake request is answered the same way
+const PROPOSAL_ACTIONS = ['browser-proposal', 'channel-watch-request', 'channel-api-proposal', 'channel-held-digest', 'channel-access-request'];   // 主开发 r8831: an access request, answered on its item   // r6: a held digest's Deliver / Discard   // B-2198 part 2: a raw-API proposal too   // lane channel-agent-watch: an agent's wake request is answered the same way
 /** lane passkey-ui: a PASSKEY card (`pk-…`) answers with ITS choices (register: Allow once / Not now; sign-in: Allow once /
  *  Always allow / Not now / Never) — the words above them say what the agent may do after; the first = the primary. */
 const PK_CHOICES = ['once', 'always', 'no', 'never'];

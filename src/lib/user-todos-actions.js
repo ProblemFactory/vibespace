@@ -125,6 +125,7 @@ export function mountProposalRows(container, itemOf) {
 }
 /** …and what a press on that card sends, read off its drawn nodes: the ticked conversations, the changed job ticks (an end), the
  *  ids left ticked (a wake's «Allow the ticked ones»). `answer` = the pressed button's data-answer. */
+
 export function proposalPressOf(box, answer) {
   const go = answer === 'terminate', wake = !!(box && box.dataset && box.dataset.kind === 'wake');
   const terminate = go && box ? [...box.querySelectorAll('.ut-ep-check')].filter((x) => x.checked).map((x) => x.dataset.key) : [];
@@ -233,7 +234,7 @@ export function inboxModel(app) {
     if (key === 'accounts') { close(); app._showAgentsDialog?.(); return; }
     // B-c127: an item ABOUT a channel conversation (an approval pointer, a reach request, an unknown outcome) opens
     // THAT conversation — its 'channels' group is no session, and the click used to end in "Session not found"
-    if (item?.action?.type === 'open-channel' && item.action.adapterId && item.action.convId) { close(); app.openChannel?.(item.action.adapterId, item.action.convId); return; }
+    if (['open-channel', 'channel-access-request'].includes(item?.action?.type) && item.action.adapterId && item.action.convId) { close(); app.openChannel?.(item.action.adapterId, item.action.convId); return; }   // r8831 (4): an access request's line still opens it
     // lane ui-needs-a-button pick 6: a pointer whose row declares its DOOR («Open the Outbox») opens THERE — the account's composed
     // messages have no conversation, and its 'channels' group is no session (the click ended in «Session not found»)
     const rd = rowDoorOf(item);
@@ -332,7 +333,7 @@ export function inboxModel(app) {
    *  conversation? (jump's own early returns, in its order) — a tray row's body tap still opens a door; only a jump to the
    *  conversation became «open the row in place» (lane foryou-honest P3-8). */
   const isDoor = (key, item) => !!(item?.jobId || item?.open?.kind === 'plugin-settings' || key === 'jobs' || key === 'accounts' || key === 'machines'
-    || (item?.action?.type === 'open-channel' && item.action.adapterId && item.action.convId) || !!rowDoorOf(item)
+    || (['open-channel', 'channel-access-request'].includes(item?.action?.type) && item.action.adapterId && item.action.convId) || !!rowDoorOf(item)
     || ['vault-unlock', 'vault-use-failed', 'vault-rotate', 'vault-policy-approved', 'vault-store-refused', 'vault-grant-stale'].includes(item?.action?.type));
   /** ✓ / ✕ ON AN ITEM (lane foryou-honest, the stress evaluation's P3-2: one press decided it — no toast, the ↺ two screens
    *  away): the status POST, then ONE toast with Undo for 6 s — the ↺ road (status open) on the same item. */
@@ -704,7 +705,10 @@ export function inboxModel(app) {
       // agent on its next turn; a refusal (locked, the field's rule) is said in the box and a toast — never with the value.
       return postSecretAnswer(rec, answer === 'store' ? 'store' : 'deny', { value: answer === 'store' && extra && typeof extra.value === 'string' ? extra.value : null, name: answer === 'store' && extra && typeof extra.name === 'string' ? extra.name : undefined, note: answer === 'store' && extra && typeof extra.note === 'string' ? extra.note : undefined, login: answer === 'store' && extra && extra.login ? extra.login : null, totp: answer === 'store' && extra && extra.totp ? extra.totp : null, file: answer === 'store' && extra && extra.file ? extra.file : null, decrypt: answer === 'store' && extra && extra.decrypt ? extra.decrypt : null, onRefusal: extra && extra.onRefusal });   /* decrypt: B-0830 U3b */   // totp: lane totp-request-card (the two-step field set's body + the tick)   // name / note: lane vault-entry-description (the owner's words in the box) · login: lane login-request-card (a website login's fields)
     }
-    if (rec && rec.action && ['channel-watch-request', 'channel-held-digest'].includes(rec.action.type)) {
+    if (rec && rec.action && ['channel-watch-request', 'channel-held-digest', 'channel-access-request'].includes(rec.action.type)) {
+      // 主开发 r8831: an agent's ACCESS REQUEST (rq-) answered ON its item — the Reach dialog's two presses, the same decide route; a
+      // request decided or gone elsewhere is SAID («That request was already decided» / «That request is gone») and the server closes its item
+      const access = /^rq-/.test(String(rec.action.id || ''));
       // lane channel-agent-watch W1: an agent asked to be WOKEN by a conversation — Approve writes exactly what the item
       // says, through the access request's own decide route (the one door; never a second approval surface). r6: a held
       // digest (hits a boot found older than their window × 24) is decided on the same route — Deliver / Discard
@@ -716,12 +720,12 @@ export function inboxModel(app) {
         const still = Number(r.stillHeld) || 0;   // r15: what this press did not get to the agent stays in the request — its card stays open with it (never «delivered» for a row still pending)
         const stillWords = still > 0 && r.delivered ? ' · ' + t('{n} held messages stay on the card — Deliver again, or Discard them', { n: still }) : '';
         showToast((answer === 'reject' ? t('Discarded {n} messages — nothing was sent', { n: Number(r.discarded) || 0 }) : r.delivered ? (Number(r.carried) > Number(r.n) ? t('Delivered {n} held messages with {m} newer ones — one turn for the agent', { n: Number(r.n) || 0, m: Number(r.carried) - Number(r.n) }) : t('Delivered {n} messages — one turn for the agent', { n: Number(r.n) || 0 })) : r.why === 'nothing-left' ? t('Nothing was left to deliver — its conversations are gone') : still > 0 && !r.stashed ? t('Not delivered now ({why}) — the {n} messages stay held: Deliver again, or Discard them', { why: r.why || t('refused'), n: still }) : t('Not delivered now ({why}) — they go with its next delivery', { why: r.why || t('refused') })) + droppedWords + stillWords + skippedWords, r.delivered === false && answer !== 'reject' ? { type: 'error' } : undefined); return true; }   // r8: the count the press touched (the decision's own store — exactly the card's); r15: «n» = what went
-      if (r && r.ok) { showToast(answer === 'reject' ? t('Denied — nothing changed') : t('Approved — the agent is woken by it from now on')); return true; }
+      if (r && r.ok) { showToast(answer === 'reject' ? t('Denied — nothing changed') : access ? t('Approved — that agent conversation can see this conversation now') : t('Approved — the agent is woken by it from now on')); return true; }
       // r10: a held Deliver the rule cannot take now (its watcher not running / not woken by it) — the rows stay held, said; or its rule is gone — ended, said
       if (held && r && r.code === 'not-in-effect') { showToast((r.why === 'not-running' ? t('{agent} is not running — the {n} messages stay held: Deliver once it runs, or Discard them', { agent: r.agent || '', n: Number(r.n) || 0 }) : t('{agent} is not woken by this rule now (not in its group, or left out of it) — the {n} messages stay held: Deliver once it is, or Discard them', { agent: r.agent || '', n: Number(r.n) || 0 })) + droppedWords, { type: 'error' }); return false; }   // r13: + the part the press dropped
       if (held && r && r.code === 'rule-gone') { showToast(r.why === 'access-removed' ? t('the access they were held under was removed — {n} messages discarded', { n: Number(r.n) || 0 }) : r.why === 'not-covered' ? (Number(r.convs) > 1 ? t('the rule no longer covers its {m} conversations — {n} messages discarded', { m: Number(r.convs), n: Number(r.n) || 0 }) : t('the rule no longer covers this conversation — {n} messages discarded', { n: Number(r.n) || 0 })) : t('the rule they were held for was removed — {n} messages discarded', { n: Number(r.n) || 0 }), { type: 'error' }); return false; }
       // r4: past its end (either side of the minute sweep) ⇒ ONE 409 `expired` with its end — said in the owner's language
-      showToast((r && r.code === 'expired') ? t('This request expired on {date} — the agent can ask again', { date: clockWords(r.expiredAt) }) : (r && r.code === 'bad-state') ? t('That request was already decided') : (r && r.error) || t('server unreachable'), { type: 'error' });
+      showToast((r && r.code === 'expired') ? t('This request expired on {date} — the agent can ask again', { date: clockWords(r.expiredAt) }) : (r && r.code === 'bad-state') ? t('That request was already decided') : (r && r.code === 'not-found') ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;
     }
     if (rec && rec.action && rec.action.type === 'channel-api-proposal') {

@@ -37,10 +37,11 @@
 // ACCEPTANCE ROUND 4 (主开发): ⑦d THE VAULT'S GRANT REQUEST IS A DECISION ROW — the agent's request for a STORED secret is a card in
 //     the asking chat with its own three verbs (Allow once / For 8 hours / Deny) and NO ✓ / ✕; For 8 hours (the second password
 //     first) records «allowed by you for 8 h · HH:MM» (RED on bec3e3f8: ✓ / ✕ drawn — ✓ «Mark done» denied the request silently)
-// ACCEPTANCE ROUND 3 (主开发 + the owner's items 3–4): ⑦a A POINTER HIDES — the agent's access request (rq-) is a card in the
-//     asking chat with ONE closer, ✕ Hide (on the base: ✓ Mark done / ✕ Dismiss — the ✓ pressed recorded «✓ done» with the request
-//     open); the press records «hidden — nothing was decided», the request stays open in the Reach dialog, the toast has no Undo;
-//     the agent's re-ask brings it back · ⑦b a new wake ask's card says «expires in 7 d», the agent told when it ends · ⑦c THE
+// ACCEPTANCE ROUND 3 (主开发 + the owner's items 3–4), ⑦a RESTATED by 主开发 r8831 (the owner: «没看到哪里能 approve 这个»): AN ACCESS
+//     REQUEST IS ANSWERED ON ITS ITEM — the agent's request (rq-) is a card in the asking chat AND a tray row with the Reach dialog's
+//     own two presses, Approve (this session, this conversation) / Deny, no other closer, its words saying what Approve grants — en
+//     and zh at 1280 and 390 (SHOTS r8831-<lang>-<width>-<chat|tray>.png); RED CONTROL: the release's row (not drawn as a proposal) —
+//     no press on the card; the press decides it, the item leaves, the Reach dialog's row says approved (r8831-en-1280-after-approve) · ⑦b a new wake ask's card says «expires in 7 d», the agent told when it ends · ⑦c THE
 //     VAULT'S TWO ASKS IN THE ASKING CHAT: the paste request's FORM card (the masked field, Save to vault / Refuse, «Wrong name or
 //     kind? Refuse — …», no ✓ / ✕) pasted and saved IN the card (the tray's route; «stored · HH:MM», the value nowhere on the
 //     page), then the run the agent makes with it — its card with Allow once / Deny and no ✓ / ✕ (desk + phone), Deny ⇒ «denied by
@@ -96,8 +97,9 @@ const stubDir = path.join(root, 'stub');
 const fontDir = scratch('wake-card-fonts');
 const MUT = scratch('wake-card-mut');
 const MUT2 = scratch('wake-card-mut2');
+const MUT3 = scratch('wake-card-mut3');   // r8831: the release's row
 const WORK = path.join(stubDir, 'work', 'ops');
-const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : scratch('wake-card-shots');
+const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-wake-approve-card-chrome') : scratch('wake-card-shots');   // r8831: the kit's pictures folder (VS_UI_SHOTS_DIR) — was a scratch folder the run threw away
 for (const d of [stubDir, WORK, SHOTS, fontDir]) fs.mkdirSync(d, { recursive: true });
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 let pass = 0, fail = 0;
@@ -195,7 +197,8 @@ function mutantBundle(dir, cuts) {
   buildClientBundle({ repo, root: dir, outFile: path.join(dir, 'bundle-mut.js') });   // the PRODUCT's flags (package.json build): a minified mutant boots at the real bundle's cost (主开发 2026-11-20 08:02Z)
   return fs.readFileSync(path.join(dir, 'bundle-mut.js'));
 }
-let NO_CARD = null, NO_CARD_ERR = '', NO_STAMP = null, NO_STAMP_ERR = '';
+let NO_CARD = null, NO_CARD_ERR = '', NO_STAMP = null, NO_STAMP_ERR = '', NO_ON_ITEM = null, NO_ON_ITEM_ERR = '';
+try { NO_ON_ITEM = mutantBundle(MUT3, [['src/lib/user-todos-row.js', "'channel-held-digest', 'channel-access-request'];", "'channel-held-digest'];"]]); } catch (e) { NO_ON_ITEM_ERR = String(e && e.message || e).split('\n')[0]; }   // r8831: the release's row — an access request not drawn with its presses
 try { NO_CARD = mutantBundle(MUT, [['src/lib/chat-view.js', '    this._needsCards = new NeedsCards(this);\n    this._needsCards.start(winInfo?._listenerCtl?.signal);\n', '']]); } catch (e) { NO_CARD_ERR = String(e && e.message || e).split('\n')[0]; }
 try { NO_STAMP = mutantBundle(MUT2, [['src/lib/chat-needs-card.js', 'const stamp = decidedStamp(e.item, { t });', 'const stamp = null;'], ['src/lib/user-todos-row.js', 'const stamp = item ? decidedStamp(item, { t }) : null;', 'const stamp = null;']]); } catch (e) { NO_STAMP_ERR = String(e && e.message || e).split('\n')[0]; }
 
@@ -659,32 +662,56 @@ try {
   console.log('⑦ ROUND 3 — a pointer hides; a wake ask says its end; the vault\'s request and its run are cards in the asking chat');
   await A.front(); await A.load(); await openChat(A);
   const J3 = (x) => JSON.stringify(x);
-  // ⑦a A POINTER HIDES, NEVER DECIDES — the agent's access request (rq-): its card offers ✕ Hide only; the press hides it, the
-  // request stays open in the Reach dialog; the agent asking again brings it back. (Whatever closer is drawn is PRESSED — on the
-  // base its ✓: what it records is the finding.)
+  // ⑦a 主开发 r8831 — AN ACCESS REQUEST IS ANSWERED ON ITS ITEM (the owner: «没看到哪里能 approve 这个»; round 3's «a pointer hides»
+  // restated): the agent's request (rq-) is a card in the asking chat AND a tray row with the Reach dialog's own two presses — no
+  // other closer — and words that say what Approve grants; en and zh, at a desk and a phone width. RED CONTROL: the release's row.
   const ANN = 'fake-poll/fake-poll-announce';
   await A.evalJs(`fetch('/api/channels/${ANN}/reach', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ principal: { kind: 'agent', id: ${J3(env && env.sid)} }, level: 'requestable' }) }).then((r) => r.status)`);
   say('now do:request'); await logHas(/### request 0 rc=/);
-  const rqItem = await until(async () => (await api()).open.find((i) => i.action && i.action.type === 'open-channel' && i.action.convId === 'fake-poll-announce') || null);
-  await A.waitFor(`!!document.querySelector('.cn-card[data-item="${rqItem && rqItem.id}"]')`, 15000);
-  await A.evalJs(`document.querySelector('.cn-card[data-item="${rqItem && rqItem.id}"]')?.scrollIntoView({ block: 'center' }); true`); await sleep(400);
-  const hideSel = `.cn-card[data-item="${rqItem && rqItem.id}"] .ut-hide`, tickSel = `.cn-card[data-item="${rqItem && rqItem.id}"] .ut-done`;
-  const has = await A.evalJs(`({ hide: !!document.querySelector(${J3(hideSel)})?.offsetParent, tick: !!document.querySelector(${J3(tickSel)})?.offsetParent })`);
-  const rc0 = await A.evalJs(CARD(rqItem && rqItem.id));
-  await A.shot('r3-chat-pointer-1280.png');
-  check(`r3 ⑦a: the access request's card in the asking chat offers ONE closer, ✕ Hide — no ✓ Mark done (${J3(rc0 && rc0.verbs)})`, !!rqItem && gateOf(has.hide) && !has.tick, { has, verbs: rc0 && rc0.verbs });
-  const rqPress = (has.hide || has.tick) ? await A.restThenPress(has.hide ? hideSel : tickSel) : null;
-  await sleep(900);
-  const rqAfter = ((await api()).resolved || []).find((i) => i.id === (rqItem && rqItem.id)) || null;
+  const rqItem = await until(async () => (await api()).open.find((i) => i.action && i.action.type === 'channel-access-request' && i.action.convId === 'fake-poll-announce') || null);
+  const RQC = `.cn-card[data-item="${rqItem && rqItem.id}"]`, RQT = `#user-todos-popup .ut-item[data-id="${rqItem && rqItem.id}"]`;
+  const LOOK8 = (sel) => `(() => { const c = document.querySelector(${J3(sel)}); if (!c) return null; const cr = c.getBoundingClientRect();
+    const b = (q) => { const x = c.querySelector(q); if (!x || !x.offsetParent) return null; const r = x.getBoundingClientRect(); return { word: (x.textContent || '').trim(), w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= cr.left - 0.5 && r.right <= cr.right + 0.5 }; };
+    return { approve: b('.ut-action-proposal[data-answer="approve"]'), deny: b('.ut-action-proposal[data-answer="reject"]'), closers: [...c.querySelectorAll('.ut-done, .ut-dismiss, .ut-hide, .ut-reopen')].filter((x) => x.offsetParent).length,
+      text: (c.textContent || '').replace(/\\s+/g, ' ').trim(), sideways: document.scrollingElement.scrollWidth > innerWidth + 1 }; })()`;
+  const trayAt = (P, open) => P.evalJs(`(() => { const p = document.getElementById('user-todos-popup'); const shown = p && !p.classList.contains('hidden'); if (${open} !== shown) document.getElementById('taskbar-user-todos')?.click(); return true; })()`);
+  const WORDS8 = { en: { approve: 'Approve (this session, this conversation)', deny: 'Deny', grant: /lets .+? see this ONE conversation — nothing else; the group defaults are untouched\. Deny tells the agent no\./ },
+    zh: { approve: '批准（仅这个会话，仅这个对话）', deny: '拒绝', grant: /只让 .+? 看到这一个对话——别的都不给；组的默认设置不变。「拒绝」会告诉 Agent 不行。/ } };
+  const lang0 = await A.evalJs(`localStorage.getItem('vibespace.lang')`);
+  const at8 = async (l, phone) => { await A.evalJs(`localStorage.setItem('vibespace.lang', ${J3(l)}); true`); await A.device(phone ? 390 : 1280, phone ? 844 : 800, phone ? {} : { mouse: true }); await A.load(); if (phone) await A.evalJs(`app.phoneHome?.hide?.(); true`).catch(() => null); await openChat(A); await A.waitFor(`!!document.querySelector(${J3(RQC)})`, 15000); await A.evalJs(`document.querySelector(${J3(RQC)})?.scrollIntoView({ block: 'center' }); true`); await sleep(500); };
+  for (const l of ['en', 'zh']) for (const phone of [false, true]) {
+    const tag = `${l}-${phone ? 390 : 1280}`, w = WORDS8[l], min = phone ? 44 : 24;
+    await at8(l, phone);
+    const chat = await A.evalJs(LOOK8(RQC)); await A.shot(`r8831-${tag}-chat.png`);
+    await trayAt(A, true); await A.waitFor(`!!document.querySelector(${J3(RQT)})`, 8000);
+    // a phone's tray is an accordion (lane foryou-honest): a folded row opens in place on its first tap — the person's own road to its presses
+    const folded = await A.evalJs(`(() => { const row = document.querySelector(${J3(RQT)}); const ans = row && row.querySelector('.ut-body > .ut-exit-answer'); const f = !!row && !row.classList.contains('ut-open') && (!ans || getComputedStyle(ans).display === 'none'); if (f) row.click(); return f; })()`); await sleep(500);
+    await A.evalJs(`document.querySelector(${J3(RQT)})?.scrollIntoView({ block: 'center' }); true`); await sleep(500);
+    const tray = await A.evalJs(LOOK8(RQT)); await A.shot(`r8831-${tag}-tray.png`); await trayAt(A, false); await sleep(300);
+    const good = (o) => !!o && !!o.approve && !!o.deny && o.approve.word === w.approve && o.deny.word === w.deny && o.closers === 0 && o.approve.h >= min && o.deny.h >= min && o.approve.inside && o.deny.inside && !o.sideways && w.grant.test(o.text) && !/Reach dialog|对话框里批准或拒绝/.test(o.text);
+    const brief = (o) => (o ? { approve: o.approve, deny: o.deny, closers: o.closers, sideways: o.sideways, grant: w.grant.test(o.text), away: /Reach dialog|对话框里批准或拒绝/.test(o.text) } : null);
+    if (phone) check(`r8831 ⑦a ${tag}: the phone's tray shows the request as a folded row — one tap opens it in place (never away to the conversation)`, folded === true, { folded });
+    check(`r8831 ⑦a ${tag}: the access request's card in the asking chat AND its tray row carry «${w.approve}» / «${w.deny}» (≥ ${min} px, inside the row), no other closer, words that say what Approve grants (r8831-${tag}-chat / -tray${phone ? ': the tray row opened' : ''})`, good(chat) && good(tray), { chat: brief(chat), tray: brief(tray) });
+  }
+  await A.evalJs(lang0 == null ? `localStorage.removeItem('vibespace.lang'); true` : `localStorage.setItem('vibespace.lang', ${J3(lang0)}); true`); await A.device(1280, 800, { mouse: true });
+  if (!NO_ON_ITEM) check('⑦a the release row\'s RED CONTROL bundle builds (its anchor is this unit\'s line)', false, NO_ON_ITEM_ERR);
+  else try {
+    mutant = servedMutant('no-on-item', NO_ON_ITEM, 'the NO_ON_ITEM mutant (the release\'s row)');
+    await A.load(); await openChat(A); await A.waitFor(`!!document.querySelector(${J3(RQC)})`, 15000);
+    const red = await A.evalJs(LOOK8(RQC)); await A.shot('r8831-red-release-row-1280.png');
+    check('RED CONTROL (the release\'s row — an access request not drawn as a proposal): its card offers no Approve / Deny to answer it with', !!red && !red.approve && !red.deny, red);
+  } catch (e) { fail++; console.log('  ✗ ⑦a RED threw: ' + (e?.message || e)); } finally { mutant = null; }
+  await A.load(); await openChat(A); await A.waitFor(`!!document.querySelector(${J3(RQC)})`, 15000);
+  // …the press: ONE request decided through the one decide route; the item says what was done and leaves; the Reach dialog's row the same
+  const rqPress = await A.restThenPress(`${RQC} .ut-action-proposal[data-answer="approve"]`);
+  const rqAfter = await until(async () => ((await api()).resolved || []).find((i) => i.id === (rqItem && rqItem.id)) || null, 8000);
+  const stillOpen = (await api()).open.some((i) => i.id === (rqItem && rqItem.id));
   const annView = await (await fetch(`${ORIGIN}/api/channels/${ANN}`)).json().catch(() => ({}));
   const rqReq = ((((annView && annView.conversation) || {}).reach || {}).requests || []).find((r) => r.todoId === (rqItem && rqItem.id)) || null;   // the Reach dialog's own read
-  const rc1 = await A.evalJs(CARD(rqItem && rqItem.id));
-  await A.shot('r3-chat-pointer-hidden-1280.png');
-  check(`…its press HIDES it: the record «${rc1 && rc1.line}» (${rqAfter && rqAfter.resolvedBy}) says nothing about a decision; the request is still ${rqReq && rqReq.status} in the Reach dialog; the toast «${rqPress && rqPress.toast}» offers no Undo`, !!rqAfter && rqAfter.resolvedBy === 'hidden' && !!rc1 && gateOf(/hidden — nothing was decided/.test(rc1.line)) && !!rqReq && rqReq.status === 'open' && gateOf(/Hidden — nothing was decided/.test((rqPress && rqPress.toast) || '')) && !/Undo/.test((rqPress && rqPress.toast) || ''), { pressed: has.hide ? 'hide' : 'tick', by: rqAfter && rqAfter.resolvedBy, status: rqAfter && rqAfter.status, line: rc1 && rc1.line, request: rqReq && rqReq.status, toast: rqPress && rqPress.toast });
-  say('now do:request'); await logHas(/### request 0 rc=[\s\S]*### request 0 rc=/);
-  const rqBack = await until(async () => (await api()).open.find((i) => i.id === (rqItem && rqItem.id)) || null, 8000);
-  const reaskOut = cliLog().split('### request 0 rc=').pop();
-  check('…the agent asks again while it is open ⇒ the SAME request, its pointer back in the tray and the chat (the CLI says so)', !!rqBack && gateOf(/already open/.test(reaskOut)) && verdictOf(/it is back in their For-you tray/.test(reaskOut)), reaskOut.slice(0, 300));
+  await sleep(600); const rc1 = await A.evalJs(CARD(rqItem && rqItem.id));
+  await A.shot('r8831-en-1280-after-approve.png');
+  check(`…its press decides it: the toast «${rqPress && rqPress.toast}», the item ${rqAfter && rqAfter.resolvedBy} and out of the open list, the Reach dialog's row ${rqReq && rqReq.status}, the card's record «${rc1 && rc1.line}» (r8831-en-1280-after-approve)`,
+    !!rqPress && gateOf(rqPress.pressed) && verdictOf(/Approved — that agent conversation can see this conversation now/.test(rqPress.toast || '')) && !!rqAfter && rqAfter.resolvedBy === 'allowed' && !stillOpen && !!rqReq && rqReq.status === 'approved' && !!rc1 && gateOf(rc1.done) && verdictOf(/approved by you/.test(rc1.line)), { rqPress, rqAfter, rqReq, rc1 });
   await lap('⑦a done');
   // ⑦b A WAKE ASK SAYS ITS END — a new ask on the chat whose earlier ask was denied: «expires in 7 d» on its card; the agent told when
   const pollBy = ((await api()).resolved.find((i) => i.id === (wrPoll && wrPoll.id)) || {}).resolvedBy;

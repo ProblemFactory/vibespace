@@ -118,7 +118,7 @@ try {
   // delivery», which read the delivery answer's `r.pending`. It holds over THE PRESS ROAD whose toast this leg reads (the channel-watch /
   // held-digest branch of src/lib/user-todos-actions.js) — restated to that branch (B-87fd r6190, law 9): another card's own answer (the
   // pool's cross-provider ask, «in line») is not this road and may name its own pending
-  const pressRoad = (() => { const a = UA.indexOf("if (rec && rec.action && ['channel-watch-request', 'channel-held-digest'].includes(rec.action.type)) {"); if (a < 0) return ''; const b = UA.indexOf('\n    if (rec && rec.action && ', a + 10); return UA.slice(a, b < 0 ? undefined : b); })();
+  const pressRoad = (() => { const a = UA.indexOf("if (rec && rec.action && ['channel-watch-request', 'channel-held-digest', 'channel-access-request'].includes(rec.action.type)) {"); if (a < 0) return ''; const b = UA.indexOf('\n    if (rec && rec.action && ', a + 10); return UA.slice(a, b < 0 ? undefined : b); })();
   const stillToast = /const stillWords = still > 0 && r\.delivered \? ' · ' \+ t\('\{n\} held messages stay on the card — Deliver again, or Discard them', \{ n: still \}\) : '';/.test(pressRoad) && /\+ droppedWords \+ stillWords \+ skippedWords/.test(pressRoad) && !/r\.pending/.test(pressRoad);
   const notInEffect = /Deliver once it is, or Discard them', \{ agent: r\.agent \|\| '', n: Number\(r\.n\) \|\| 0 \}\)\) \+ droppedWords, \{ type: 'error' \}\)/.test(UA);
   const CARD = read('src/server/channels-access.js');

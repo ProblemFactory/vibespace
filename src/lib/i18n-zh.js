@@ -5099,6 +5099,10 @@ export default {
   "Approve…": "批准…",
   "Open the proposal to approve it": "打开提案后批准",
   "Approve (this session, this conversation)": "批准（仅这个会话，仅这个对话）",
+  "Approve (this session, this conversation) lets {agent} see this ONE conversation — nothing else; the group defaults are untouched. Deny tells the agent no. Both presses are on this item; its line opens the conversation.": "「批准（仅这个会话，仅这个对话）」只让 {agent} 看到这一个对话——别的都不给；组的默认设置不变。「拒绝」会告诉 Agent 不行。两个按钮都在这一项上；点这一项的标题会打开那个对话。",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
+  "Lets this ONE agent conversation see this ONE conversation — the group defaults stay as they are": "只让这一个 Agent 会话看到这一个对话——组的默认设置不变",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
+  "the request is gone — the agent can ask again": "这个请求已不存在——Agent 可以再申请",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
+  "Approved — that agent conversation can see this conversation now": "已批准——那个 Agent 会话现在可以看到这个对话了",   // 主开发 r8831 (lane card-door-in-chat): an access request answered on its item
   "Approve edited": "批准修改后的版本",
   "Approved": "已批准",
   "Edit…": "编辑…",

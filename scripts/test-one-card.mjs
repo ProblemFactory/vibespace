@@ -592,8 +592,8 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ['request', 'cross_site', 'src/routes/channels.js', "if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });"],
     ['request', 'bad-request', 'src/routes/channels.js', "if (v !== 'approve' && v !== 'deny') return bad(res, 400, 'verdict must be approve or deny', { code: 'bad-request' });"],
     ['request', 'host-not-served', 'src/routes/channels.js', "e.status = 501; e.code = 'host-not-served';"],
-    ['request', 'not-found', 'src/server/channels-access.js', "if (!en) return { ok: false, code: 'not-found', error: 'No such request' };"],
-    ['request', 'bad-state', 'src/server/channels-access.js', "if (req.status !== 'open') return { ok: false, code: 'bad-state', error: `request already ${req.status}` };"],
+    ['request', 'not-found', 'src/server/channels-access.js', "if (!en) { settleItems(openItemsOf(requestId), 'gone'); return { ok: false, code: 'not-found', error: 'No such request' }; }"],   // r8831 (3): no request moved; its stranded item leaves
+    ['request', 'bad-state', 'src/server/channels-access.js', "if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }"],   // r8831 (3): no request moved; its item takes the decision it had
     ['request', 'expired', 'src/server/channels-access.js', "const expiredRefusal = (r) => { const end = askEndOf(r); return { ok: false, code: 'expired'"],
     ['request', 'bad-grant', 'src/server/channels-access.js', "{ ok: false, code: 'bad-grant', error: v.error }"],
     ['outbox', 'not-found', 'src/server/channels-outbound.js', "if (!p0) return { ok: false, code: 'not-found', error: 'no such proposal' };"],
@@ -1387,7 +1387,7 @@ const readR = (q) => ({ status: 200, body: { request: q } });
   // ── r6663 THE LAW: a For-you item is drawn by the card of ITS OWN KIND, NAMED by the hub's read (the real askPageView over the real rows) —
   // never by a shared mark; a field that takes a secret only for the vault's own kinds; every kind marked as having a card, drawn and read ──
   const FA7 = require(path.join(REPO, 'src/foryou-actions.js'));
-  const kindItem = { 'secret-request': { type: 'secret-request', requestId: 'sr-1', kind: 'password', name: 'db-password' }, 'channel-watch-request': { type: 'channel-watch-request', id: 'wr-1' }, 'open-channel': { type: 'open-channel', adapterId: 'slack-x', convId: 'C1', key: 'slack-x/C1' } };
+  const kindItem = { 'secret-request': { type: 'secret-request', requestId: 'sr-1', kind: 'password', name: 'db-password' }, 'channel-watch-request': { type: 'channel-watch-request', id: 'wr-1' }, 'open-channel': { type: 'open-channel', adapterId: 'slack-x', convId: 'C1', key: 'slack-x/C1' }, 'channel-access-request': { type: 'channel-access-request', id: 'rq-1', adapterId: 'slack-x', convId: 'C1', key: 'slack-x/C1' } /* 主开发 r8831: an access request answered on its item — the same request card */ };
   const drawnAs = async (view, type) => {
     const item = ITEM({ id: 'ut-k', via: 'channels', action: kindItem[type] }), v = view(item);
     const P = await page({ hash: '#foryou/ut-k', answers: (pth) => (pth.startsWith('/api/user-todos/') ? { status: 200, body: { item, ...v } } : readR(type === 'channel-watch-request' ? WAKE() : REACH())) });
