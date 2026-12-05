@@ -365,7 +365,12 @@ console.log('\n⑥ the box keeps its width (主开发 r8870): a note in the comp
   // own, so a sentence a little narrower than the row sat beside the box (basis 0) and left it the pixels over. MEASURED, never by eye:
   // the field's inner width against its placeholder's one-line width (the canvas, the field's own font), and the note's box against
   // the box's — on a line of its own when one ends where the other begins.
-  ok('setup: chat.css holds THE BOX KEEPS ITS WIDTH block exactly once (the red below strips it: the release)', chatCss.split('/* ── THE BOX KEEPS ITS WIDTH').length === 2 && BOX_BLOCK.test(chatCss) && cssVariant.release !== chatCss);
+  // ONE LAW FOR THE ROW (主开发 r8952): on the train a second cure gave the resumed line a basis of its own (B-882d's follow), so the red
+  // below, stripping the row's law, still kept the box — the line's own rule is folded into the law, and no note's own rule may give it a
+  // basis again (else the red strips one of two and cannot form)
+  const ownRule = (chatCss.match(/^\.chat-resumed-line \{[^}]*\}/m) || [''])[0];
+  ok('setup: ONE law for the row — the resumed line\'s own rule gives it no flex basis or width of its own (the row\'s law does)', !!ownRule && !/\bflex\b|\bwidth\s*:/.test(ownRule), ownRule);
+  ok('setup: chat.css holds THE BOX KEEPS ITS WIDTH block exactly once (the red below strips it: the row\'s law, nothing else keeps the box)', chatCss.split('/* ── THE BOX KEEPS ITS WIDTH').length === 2 && BOX_BLOCK.test(chatCss) && cssVariant.release !== chatCss);
   const MEASURE = `(() => {
     const row = document.querySelector('#frame .chat-input-area'), wrap = row && row.querySelector(':scope > .chat-input-wrap'), ta = row && row.querySelector('textarea'), rl = row && row.querySelector(':scope > .chat-resumed-line');
     if (!row || !wrap || !ta || !rl) return null;
@@ -452,7 +457,7 @@ console.log('\n⑥ the box keeps its width (主开发 r8870): a note in the comp
       const rel = await r.ev(MEASURE);
       await r.shot(`box-width-${lang}-${w}-before.png`, 300);
       r.close();
-      ok(`${w}${phone ? ' (phone)' : ''} ${lang} RED: the release squeezes the box — the note (${rb.w} px) on the box's line, the field ${rel ? rel.field.w : '?'} px, its placeholder cut (${rel ? rel.inner : '?'} < ${rel ? rel.ph : '?'} px)`, Array.isArray(rBetween) && rBetween.length === 0 && !!rel && !ownLine(rel.note, rel.wrap) && !keeps(rel), { rBetween, rb, rel });
+      ok(`${w}${phone ? ' (phone)' : ''} ${lang} RED: the row's law stripped (what the release had) squeezes the box — the note (${rb.w} px) on the box's line, the field ${rel ? rel.field.w : '?'} px, its placeholder cut (${rel ? rel.inner : '?'} < ${rel ? rel.ph : '?'} px)`, Array.isArray(rBetween) && rBetween.length === 0 && !!rel && !ownLine(rel.note, rel.wrap) && !keeps(rel), { rBetween, rb, rel });
     }
   }
 }

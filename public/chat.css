@@ -1044,9 +1044,10 @@
 }
 .chat-stash-strip[hidden] { display: none; }
 /* the manager design's piece 7, rule 3: a conversation a DELIVERY resumed says what resumed it and when (one quiet line) */
-/* B-882d (主开发 r7701, its pictures): a row of its OWN in the input area's wrapping row (as the send hint's) — a long line (a CJK one breaks
-   anywhere) never shares the box's row and crushes it */
-.chat-resumed-line { flex: 0 0 100%; box-sizing: border-box; padding: 3px 10px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+/* its row of its own is THE ROW's LAW above («THE BOX KEEPS ITS WIDTH»: every note takes a line, the box a floor) — B-882d's own rule for
+   this one line (主开发 r7701, its pictures: a long line, a CJK one breaks anywhere, never shares the box's row) is folded into it, ONE law
+   for the row (主开发 r8952: two cures of one row met on the train, and the leg's red could strip only one of them) */
+.chat-resumed-line { box-sizing: border-box; padding: 3px 10px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .chat-resumed-line[hidden] { display: none; }
 .chat-stash-icon { display: inline-flex; flex-shrink: 0; color: var(--accent); }
 .chat-stash-icon svg { width: 12px; height: 12px; }
