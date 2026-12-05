@@ -733,7 +733,7 @@ process.on('uncaughtException', (e) => { if (e && e.code === 'EVSMOUNTSYNC') { c
 });
 process.on('unhandledRejection', (e) => { try { telemetry.record({ kind: 'server-error', name: (e && e.message) || 'unhandledRejection', stack: e && e.stack }); } catch {} console.error('unhandledRejection:', e); });
 
-const memSampler = require('./src/server/memory-sampler.js').create({ record: (ev) => telemetry.record(ev), log: console, caches: () => [...usageHistory.cacheCensus(), require('./src/session-store').jsonlCacheCensus(), usageEstimator.lineCacheCensus(), (() => { const st = channelsWiring.channels && channelsWiring.channels.store; return st && typeof st.dedupCensus === 'function' ? [st.dedupCensus()] : []; })()].flat(), enforce: () => require('./src/server/memory-enforce.js').tick({ activeSessions, usageEstimator }), histories: () => require('./src/history-weight.js').historyCensus(activeSessions.values()) }); // lane server-memory-census: main heap + every worker isolate + external + native every 60 s (started at listen: ONE boot census line); GET /api/sysinfo serverMemory; B-9428: + each bounded cache by name
+const memSampler = require('./src/server/memory-sampler.js').create({ record: (ev) => telemetry.record(ev), log: console, caches: () => [...usageHistory.cacheCensus(), require('./src/session-store').jsonlCacheCensus(), usageEstimator.lineCacheCensus(), (() => { const st = channelsWiring.channels && channelsWiring.channels.store; return st && typeof st.dedupCensus === 'function' ? [st.dedupCensus()] : []; })()].flat(), enforce: () => require('./src/server/memory-enforce.js').tick({ activeSessions, usageEstimator }), histories: () => require('./src/server/history-release.js').census(activeSessions.values()) }); // lane server-memory-census: main heap + every worker isolate + external + native every 60 s (started at listen: ONE boot census line); GET /api/sysinfo serverMemory; B-9428: + each bounded cache by name
 // Server performance metrics — RSS/heap, event-loop lag, live session count. Every 5 min; names-and-numbers only, same ndjson ledger as everything else.
 {
   let lagProbeAt = Date.now();
@@ -1698,7 +1698,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
 let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
-  shuttingDown = true; try { require('./src/store-writer.js').storeWriter().noteSignal(); } catch {} try { require('./src/server/after-turn-read.js').stop(); } catch {} // r6: the stop's grace runs from the signal; owed after-turn usage reads end here, before the settle
+  shuttingDown = true; try { require('./src/store-writer.js').storeWriter().noteSignal(); } catch {} try { require('./src/server/after-turn-read.js').stop(); } catch {} try { require('./src/server/history-release.js').stop(); } catch {} // r6: the stop's grace runs from the signal; owed after-turn usage reads end here, before the settle
   // verify r2: a hand-over in flight settles FIRST (its frame may be in the CLI's inbox while its drain is not on disk — exiting here re-delivered it at the next boot); ≤ 5 s
   // verify r3: the door shuts BEFORE the wait — a press during it started a hand-over nobody waited for
   let n = 0, m = 0; try { stashView.close(); n = stashView.inFlightCount(); } catch { } try { deliver.closeRetries(); m = deliver.retryInFlightCount(); } catch { }   // notify-retry verify r1: the park's retry posts in flight settle too

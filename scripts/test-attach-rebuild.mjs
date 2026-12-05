@@ -979,10 +979,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const LET_CAPS = [...SHOW_CAPS, HWm.LET_GO_CAP];
       const fullRecs = makeRecords(60), ringRecs = makeRecords(3);
       const TITLE = 'Quarterly plan draft for the stand-in team';
-      const letGo = async (tag, { caps = LET_CAPS, prep = null, onRing = null, act = 'pass', HRx = HR, budget = 1, advance = true } = {}) => {
+      const letGo = async (tag, { caps = LET_CAPS, prep = null, onRing = null, act = 'pass', HRx = HR, budget = 1, advance = true, keep = false, full = fullRecs } = {}) => {
         LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
         const hook = { fn: null };
-        const R = rigB(WSH, 1, tag, { ring: ringRecs, full: fullRecs, onRing: async () => { if (hook.fn) await hook.fn(); } }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect();
+        const R = rigB(WSH, 1, tag, { ring: ringRecs, full, onRing: async () => { if (hook.fn) await hook.fn(); } }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect();
         s.name = TITLE;
         if (HRx !== HR) HRx.wire({ activeSessions: R.sessions, createSessionMessages: R.reader, harnessOf: HREG.get, rebuildHistory: NZ.rebuildHistory });
         A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps }));
@@ -996,8 +996,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         if (onRing) hook.fn = () => onRing({ s, A, sid });
         const res = act === 'pass' ? await HRx.pass() : await HRx.releaseHistory(s, sid);
         await turns(5);
-        const out = { loadedOk, w0, res, loaded: s._historyLoaded, cause: s._historyNotLoaded || null, epochMoved: s._normEpoch !== epoch0, frames: A.frames.filter((f) => f.type === 'history-let-go' && f.sessionId === sid).length, w1: HWc.historyCensus([s]).chars, log, ringRaws: R.cnt.ringRaws, full: R.cnt.full - full0 };
-        if (out.loaded === false && out.frames === 1) {   // THE PAGE's ROAD (chat-view _onHistoryLetGo → _reattach): hidden, then shown
+        const out = { R, s, sid, A, clk, loadedOk, w0, res, loaded: s._historyLoaded, cause: s._historyNotLoaded || null, epochMoved: s._normEpoch !== epoch0, frames: A.frames.filter((f) => f.type === 'history-let-go' && f.sessionId === sid).length, w1: HWc.historyCensus([s]).chars, log, ringRaws: R.cnt.ringRaws, full: R.cnt.full - full0 };
+        if (out.loaded === false && out.frames === 1 && !keep) {   // THE PAGE's ROAD (chat-view _onHistoryLetGo → _reattach): hidden, then shown
           A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 2, caps, shown: false }));
           out.hiddenOk = await until(() => R.attached(A, sid).length === 2, 4000);
           out.hiddenCause = (R.attached(A, sid)[1] || {}).historyNotLoaded || null; out.hiddenFull = R.cnt.full - full0; out.hiddenRing = R.cnt.ringRaws;
@@ -1005,7 +1005,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           out.shownOk = await until(() => R.attached(A, sid).length === 3 && s._historyLoaded === true, 4000);
           out.shownFull = R.cnt.full - full0; out.shownCause = (R.attached(A, sid)[2] || {}).historyNotLoaded || null;
         }
-        HRx.setNow(null); HRx.setBudget(HWc.HISTORY_LOADED_PROPOSED_CHARS); HRx.setJournal(null);
+        if (!keep) { HRx.setNow(null); HRx.setBudget(null); HRx.setJournal(null); }
         return out;
       };
       const G = await letGo('c3-go');
@@ -1025,9 +1025,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         'old-page': { caps: SHOW_CAPS },
         rebuild: { prep: ({ s }) => { s._rebuildPromise = new Promise(() => { }); } },
         harness: { prep: ({ s }) => { s.backend = 'codex'; } },
+        attaching: { prep: ({ s }) => { for (const e of s.clients.values()) e.pending = true; } },   // r8975 (1): an entry still in its attach's waits
+        unreadable: { prep: ({ s }) => { s.host = 'machine-away'; } },   // r8975 (4): on a paired machine whose link is not online
       })) { const b = await letGo('c3-bar-' + k, { ...o, act: 'one' }); await turns(3); bars[k] = { why: b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }
       ok(Object.entries(bars).every(([k, b]) => b.why === k && b.loaded === true && b.frames === 0 && b.w),
-        'C3 (memo 2 + r8894 (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring — each said by name, the history kept whole, no frame', JSON.stringify(bars));
+        'C3 (memo 2 + r8894 (4) + r8975 (1) (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring; an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go
       const OFF = await letGo('c3-off', { budget: 0 }), UNDER = await letGo('c3-under', { budget: 1e12 });
       ok(OFF.res.stop === 'off' && OFF.loaded === true && UNDER.res.stop === 'under' && UNDER.loaded === true && OFF.frames + UNDER.frames === 0,
@@ -1038,10 +1040,85 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const { mutantCopies: mcC3 } = await import('./mutant-copy.mjs');
       const { anchored: anchC3 } = await import('./scratch.mjs');
       const hrSrc = fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8');
-      const HRonce = require(mcC3('c3-release', REPO).write('src/server/history-release.js', anchC3(hrSrc, "  why = bar();   // 主开发 r8894 (4): AGAIN", "  why = null;   // C3 RED: the facts read once", 'c3-read-once'), 'c3-read-once'));
+      const HRonce = require(mcC3('c3-release', REPO).write('src/server/history-release.js', anchC3(hrSrc, "  why = bar();   // 主开发 r8894 (4) / r8979 (c): AGAIN", "  why = null;   // C3 RED: the facts read once", 'c3-read-once'), 'c3-read-once'));
       const AGR = await letGo('c3-again-red', { act: 'one', onRing: showDuring, HRx: HRonce });
       ok(AG.res.done === false && AG.res.why === 'shown' && AG.loaded === true && AG.frames === 0 && AGR.res.done === true && AGR.loaded === false,
         'C3 (r8894 (4)): the facts are read AGAIN right before the act — a page that shows the window while its ring is read keeps it whole; RED CONTROL (a copy that reads them once): that window is let go while shown', JSON.stringify({ kept: AG.res, red: AGR.res }));
+      // ── C3's FOLLOW (主开发 r8975 + r8979) on the real attach ──
+      // (2) THE RECOUNT: the resident total after the act is the census's own (never before − after)
+      const residentOf = (R) => HWc.historyCensus(R.sessions.values()).chars;
+      // THE GROWTH HOLE (r8979): a history drawn from its ring takes every live record after it — grown past ONE RING (750 000
+      // characters past the weight stamped at its draw) it is drawn from its ring again by the same act; within the margin, with a turn
+      // running or shown, not; RED: a pass that judges only LOADED histories leaves it
+      const bigText = (n, tag) => ({ type: 'assistant', uuid: `grow-${tag}-${n}`, timestamp: new Date(1788560000000 + n * 1000).toISOString(), message: { id: `msg_grow_${tag}_${n}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `${tag} ${n} ` + 'w'.repeat(200000) }] } });
+      const grow = async (tag, { chars = 900000, prep = null, HRx = HR } = {}) => {
+        const g = await letGo(tag, { keep: true, HRx });   // let go once (its whole history): drawn from its ring, stamped
+        const stamped = Number(g.s._ringChars), w1 = HWc.historyCensus([g.s]).chars;
+        for (let k = 0; k * 200000 < chars; k++) NZ.feedLive(g.s, bigText(k, tag));   // live records while no page shows it
+        await turns(5);
+        const w2 = HWc.historyCensus([g.s]).chars, frames0 = g.A.frames.filter((f) => f.type === 'history-let-go').length;
+        if (prep) { prep(g); await turns(3); }
+        const log = []; HRx.setJournal((l) => log.push(l));
+        const r = await HRx.pass(); await turns(5);
+        const w3 = HWc.historyCensus([g.s]).chars, frames1 = g.A.frames.filter((f) => f.type === 'history-let-go').length;
+        const out = { stamped, w1, w2, w3, again: r.letGo, frames: frames1 - frames0, stop: r.stop, log, loaded: g.s._historyLoaded, resident: r.resident, censusNow: residentOf(g.R) };
+        HRx.setNow(null); HRx.setBudget(null); HRx.setJournal(null);
+        return out;
+      };
+      const GR = await grow('c3-grow');
+      ok(Number.isFinite(GR.stamped) && GR.stamped === GR.w1 && GR.w2 > GR.stamped + 750000 && GR.again === 1 && GR.frames === 1 && GR.w3 < GR.w2 - 750000 && GR.loaded === false
+        && GR.log.length === 1 && /drawn from its ring again/.test(GR.log[0]) && GR.resident === GR.censusNow,
+        `C3 follow (r8979): a history drawn from its ring (stamped ${GR.stamped} at its draw) that took ${GR.w2 - GR.stamped} characters of live records while no page showed it — past ONE RING — is drawn from its ring AGAIN by the same act (${GR.w2} → ${GR.w3}), its page told; the journal says the kind; the pass's resident figure is the census's own after the act (r8975 (2): ${GR.resident})`, JSON.stringify({ ...GR, log: GR.log.map((l) => l.slice(0, 120)) }));
+      const GW = await grow('c3-grow-within', { chars: 400000 });
+      const GRun = await grow('c3-grow-running', { prep: ({ s }) => { s._isStreaming = true; } });
+      const GSh = await grow('c3-grow-shown', { prep: ({ A, sid }) => A.h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: true })) });
+      ok(GW.again === 0 && GRun.again === 0 && GSh.again === 0 && GW.frames + GRun.frames + GSh.frames === 0,
+        'C3 follow (r8979): NOT drawn again — grown less than one ring past its draw; a turn running (between turns only: a turn that runs for hours grows inside itself — named, the window stage closes it); shown on a page', JSON.stringify({ within: [GW.w2 - GW.stamped, GW.stop], running: GRun.stop, shown: GSh.stop }));
+      const scSrcF = fs.readFileSync(path.join(REPO, 'src/shown-clock.js'), 'utf8');
+      const { mutantCopies: mcF } = await import('./mutant-copy.mjs');
+      const { anchored: anchF } = await import('./scratch.mjs');
+      const LOADED_ONLY = require(mcF('c3-follow', REPO).write('src/shown-clock.js', anchF(scSrcF, "    if (!s || typeof s !== 'object') continue;\n    const w = Number(weightOf(s)) || 0;", "    if (!s || typeof s !== 'object' || s._historyLoaded !== true) continue;   // C3 RED: judges only LOADED histories\n    const w = Number(weightOf(s)) || 0;", 'c3-loaded-only'), 'c3-loaded-only'));
+      const planRed = LOADED_ONLY.releaseOrder([{ _historyLoaded: false, _historyNotLoaded: 'not_shown', _ringChars: 1000, _ringAt: 1, clients: new Map(), tag: 'r' }], 1_800_000_000_000, { budget: 1, floorMs: 1000, weightOf: () => 2_000_000, ringOk: () => true });
+      const planOk = HWm.releaseOrder([{ _historyLoaded: false, _historyNotLoaded: 'not_shown', _ringChars: 1000, _ringAt: 1, clients: new Map(), tag: 'r' }], 1_800_000_000_000, { budget: 1, floorMs: 1000, weightOf: () => 2_000_000, ringOk: () => true });
+      ok(planOk.order.length === 1 && planOk.loadedChars === 2_000_000 && planRed.order.length === 0 && planRed.loadedChars === 0 && planRed.stop === 'under',
+        'C3 follow RED CONTROL (a pass that judges only LOADED histories): the grown ring-drawn history is left where nobody looks — no candidate, its weight outside the resident total', JSON.stringify({ ok: { n: planOk.order.length, total: planOk.loadedChars }, red: { n: planRed.order.length, total: planRed.loadedChars, stop: planRed.stop } }));
+      // r8979: a record that arrived BETWEEN turns after a ring-drawn history was drawn again is there ONCE when the window is shown whole
+      {
+        const fullB = [...fullRecs];
+        const g = await letGo('c3-between', { keep: true, full: fullB });
+        const between = { type: 'assistant', uuid: 'between-turns-1', timestamp: new Date(1788570000000).toISOString(), message: { id: 'msg_between_1', role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: 'MARK-between-turns-7 a reply that arrived while no page showed it' }] } };
+        NZ.feedLive(g.s, between); fullB.push(between); await turns(3);   // live into the ring-drawn manager AND in the transcript
+        HR.setNow(null); HR.setBudget(null); HR.setJournal(null);
+        g.A.h.message(JSON.stringify({ type: 'attach', sessionId: g.sid, attachId: 9, caps: LET_CAPS }));
+        const whole = await until(() => g.R.attached(g.A, g.sid).length >= 2 && g.s._historyLoaded === true, 4000);
+        const n = (g.s._normalizer.messages || []).filter((m) => JSON.stringify(m.content || m.text || '').includes('MARK-between-turns-7')).length;
+        ok(whole && n === 1, `C3 follow (r8979): a record that arrived BETWEEN turns while the history was drawn from its ring is there ONCE when the window is shown whole (${n})`, JSON.stringify({ whole, n }));
+      }
+      // r8975 (5): THE FRAME ONLY WHERE IT IS NEWS — the page whose entry an attach replaced while the rebuild ran is not told; a headless sink never
+      {
+        const w1 = { readyState: 1 }, w2 = { readyState: 1 }, w3 = { readyState: 1, _headless: true }, e1 = {}, e2 = {}, e2b = {}, e3 = {};
+        const before = new Map([[w1, e1], [w2, e2], [w3, e3]]), nowC = new Map([[w1, e1], [w2, e2b], [w3, e3]]);
+        const tg = HR.newsTargets(before, nowC);
+        ok(tg.length === 1 && tg[0] === w1, 'C3 follow (r8975 (5)): the frame goes only to the page whose entry is the one it had before the act — not to a page that re-attached under the new epoch during the rebuild, never to a headless sink', JSON.stringify({ n: tg.length }));
+      }
+      // r8975 (6) THE STOP and (7) THE SWITCH read LIVE (the Settings row through the server's reader; the environment name, when set, wins)
+      {
+        HR.stop(); const sp = await letGo('c3-stopped');
+        HR.resetStop();
+        const wired = HR.stats();
+        let setting = true;
+        HR.wire({ activeSessions: new Map(), createSessionMessages: () => null, harnessOf: HREG.get, rebuildHistory: NZ.rebuildHistory, serverSetting: (k) => (k === 'chat.historyRelease' ? setting : undefined), hosts: null });
+        const on1 = HR.budgetNow(); setting = false; const off1 = HR.budgetNow(); const offPass = await HR.pass(); setting = true;
+        const prevEnv = process.env.VIBESPACE_HISTORY_BUDGET; process.env.VIBESPACE_HISTORY_BUDGET = '2Mi';
+        const hrPath = require.resolve(path.join(REPO, 'src/server/history-release.js'));
+        const keepMod = require.cache[hrPath]; delete require.cache[hrPath];
+        const HRenv = require(hrPath); require.cache[hrPath] = keepMod;
+        if (prevEnv === undefined) delete process.env.VIBESPACE_HISTORY_BUDGET; else process.env.VIBESPACE_HISTORY_BUDGET = prevEnv;
+        HRenv.wire({ activeSessions: new Map(), serverSetting: () => false });
+        const envWins = HRenv.budgetNow();
+        ok(sp.res.letGo === 0 && sp.loaded === true && on1 === HWc.HISTORY_LOADED_PROPOSED_CHARS && off1 === 0 && offPass.stop === 'off' && envWins === 2 * 1048576,
+          `C3 follow (r8975 (6) (7)): at the hub's stop the pass lets nothing go; the Settings row read LIVE at each pass — on: the budget ${on1}, off: 0 and the pass «off» (nothing runs); the environment name, when set, WINS over the row (${envWins})`, JSON.stringify({ stopped: sp.res, on1, off1, offPass, envWins, wired: !!wired }));
+      }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }
 
@@ -1868,8 +1945,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   ok(SC.OFF_SCREEN_FLOOR_MS === 10 * 60 * 1000 && !Object.keys(SC).some((k) => /WEIGHT|textWeight|census/i.test(k)) && SC.HISTORY_BUDGET_DEFAULT === HW.HISTORY_LOADED_PROPOSED_CHARS && !/\brequire\(/.test(scSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')),
     'C2 (restated by C3, r8894): the shown clock is PURE (it requires nothing — their census is handed in) and holds no weight and no census; C3\'s budget policy lives here, its default the very number of lane lg-rewind\'s row (never a second one)', JSON.stringify(Object.keys(SC)));
   ok(srvSrc.includes("serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/server/history-release.js').offPart(activeSessions.values()) });") && !srvSrc.includes('history-census')
-    && /function offPart\(sessions\) \{\n  const p = SHOWN\.offScreenPart\(sessions, now\(\), HW\.historyCensus, \{ floorMs \}\);\n  return p \? \{ \.\.\.p, budget \} : null;/.test(fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8'))
-    && railSrc.includes("if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };") && railSrc.includes("const h = c.histories, off = c.historiesOff || null, mi = ") && railSrc.includes("row(tr('chat histories loaded'), null,") && railSrc.includes("row(tr('chat histories off screen'), null,") && railSrc.includes("const now = off && off.at ? { loaded: off.loaded, loadedChars: off.loadedChars } : h;"),
+    && /function offPart\(sessions\) \{\n  const p = SHOWN\.offScreenPart\(sessions, now\(\), HW\.historyCensus, \{ floorMs \}\);\n  return p \? \{ \.\.\.p, budget: budgetNow\(\) \} : null;/.test(fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8'))
+    && railSrc.includes("if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };") && railSrc.includes("const h = c.histories, off = c.historiesOff || null, mi = ") && railSrc.includes("row(resid ? tr('chat histories in memory') : tr('chat histories loaded'), null,") && railSrc.includes("row(tr('chat histories off screen'), null,") && railSrc.includes("const now = off && off.at ? { loaded: off.loaded, loadedChars: off.loadedChars, resident: off.resident, residentChars: off.residentChars } : h;"),
     'C2 (wiring, restated by C3): GET /api/sysinfo hands the off-screen part (historiesOff) beside serverMemory — through the release\'s module (the floor and the budget IN FORCE beside it, C3); the System window draws both rows as characters (never summed into the caches\' heap bytes)');
 }
 
@@ -1906,11 +1983,24 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const R1 = plan(red("  cands.sort((a, b) => (a.since - b.since) || (b.w - a.w));", "  cands.sort((a, b) => (b.since - a.since));   // C3 RED: newest first", 'c3-newest-first'), 1000);
   const R2 = plan(red("  if (heldChars > budget) return out('held-over');", "  /* C3 RED: no held-over stop */", 'c3-no-held-over'), 600);
   const R3 = plan(red("  if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';", "  if (since == null) return 'recent';   // C3 RED: no floor", 'c3-no-floor'), 1000);
-  const R4 = plan(red("  if (end > 0) return end;\n  const at = Number(session._loadedAt) || 0;\n  return at > 0 ? at : null;", "  if (end > 0) return end;\n  return 0;   // C3 RED: never shown = off for ever", 'c3-never-forever'), 1000);
+  const R4 = plan(red("  if (end > 0) return end;\n  const at = Number(session._loadedAt) || Number(session._ringAt) || 0;", "  if (end > 0) return end;\n  return 0;   // C3 RED: never shown = off for ever", 'c3-never-forever'), 1000);
   const R5 = plan(red("if (!(k && k._headless === true) && !(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';", "if (!c) return 'old-page';   /* C3 RED: the caps word not read */", 'c3-no-caps'), 1000);
   ok(JSON.stringify(R1.order) === '["b","a","d","g"]' && R2.stop === null && R2.order.length === 4 && R3.order.includes('e') && R4.order.includes('e') && R5.order.includes('f'),
     'C3 RED CONTROLS: newest first lets go of the window hidden last; without the held-over stop every hidden window goes; without the floor the window loaded 2 min ago goes; «never shown = off for ever» lets the just-loaded one go; without the caps word an older page\'s window goes',
     JSON.stringify({ R1: R1.order, R2: [R2.stop, R2.order], R3: R3.order, R4: R4.order, R5: R5.order }));
+  // C3's FOLLOW (r8975 (1) (4); r8979): THE NEW BARS — an attach still in its waits (its entry down, pending) is a page that shows it; a
+  // history that cannot be read back now is held; a ring-drawn history is resident only past one ring of growth. Each with its red.
+  {
+    const attaching = mk({ _shown: hid(30 * MIN), clients: new Map([[{}, { caps: ['op-seq', 'history-on-show', SC.LET_GO_CAP], pending: true }]]) });
+    const offline = mk({ _shown: hid(30 * MIN) });
+    const ringIn = { _historyLoaded: false, _historyNotLoaded: 'not_shown', _ringChars: 1000, _shown: hid(30 * MIN), clients: cl() };
+    const B = { attaching: SC.letGoBar(attaching, T0, { floorMs: FLOOR, ringOk: true }), offline: SC.letGoBar(offline, T0, { floorMs: FLOOR, ringOk: true, readable: false }),
+      within: SC.letGoBar(ringIn, T0, { floorMs: FLOOR, ringOk: true, weight: 1000 + SC.RING_MARGIN }), grown: SC.letGoBar(ringIn, T0, { floorMs: FLOOR, ringOk: true, weight: 1001 + SC.RING_MARGIN }), kind: SC.residentKind(ringIn, 1001 + SC.RING_MARGIN) };
+    const noPending = red("  if (s.clients && typeof s.clients.values === 'function') for (const c of s.clients.values()) if (c && c.pending === true) return 'attaching';", "  /* C3 RED: an attach in its waits not read */", 'c3-no-attaching');
+    ok(B.attaching === 'attaching' && B.offline === 'unreadable' && B.within === 'ring-within' && B.grown === null && B.kind === 'grown' && SC.RING_MARGIN === 750000
+      && noPending.letGoBar(attaching, T0, { floorMs: FLOOR, ringOk: true }) === null,
+      'C3 follow (PURE): an attach still in its waits holds the history («attaching»; RED: a copy that does not read it lets it go); a history that cannot be read back now is held («unreadable»); a ring-drawn history is a candidate only past ONE RING (750 000 characters) of growth since its draw', JSON.stringify(B));
+  }
   // THE SEAM's TEXT (the load line's form): absent ⇒ the default (lane lg-rewind's number); 0 / off ⇒ off; a number, with Ki / Mi / Gi;
   // anything else ⇒ the default AND said; the floor's seam takes ≥ 1000 ms only
   const B = { none: SC.budgetOf(undefined), empty: SC.budgetOf(' '), zero: SC.budgetOf('0'), off: SC.budgetOf('Off'), n: SC.budgetOf('1048576'), mi: SC.budgetOf('512Mi'), bad: SC.budgetOf('lots'), badSaid: SC.budgetWords('lots'), okSilent: SC.budgetWords('512Mi'), floor: SC.floorOf('2000'), floorBad: SC.floorOf('5') };
@@ -1922,7 +2012,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const cvSrc = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), wsjs = fs.readFileSync(path.join(REPO, 'src/lib/ws.js'), 'utf8');
   const letGoFn = (cvSrc.match(/\n  _onHistoryLetGo\(\) \{\n[\s\S]*?\n  \}\n/) || [''])[0];
   ok(/session\._historyLoaded = false;[^\n]*\n  session\._loadedAt = 0;\n  const done = deps\.rebuildHistory\(session, sid, sm\.raw\(\), \{[^\n]*notLoaded: 'not_shown'/.test(hrSrc) && !/drafts|uploads|saveDraft|stateSync|getSyncStore/i.test(hrSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''))
-    && /if \(hidden && !session\._historyNotLoaded\) \{/.test(wsSrc) && wsSrc.includes("require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory });")
+    && /if \(hidden && !session\._historyNotLoaded\) \{/.test(wsSrc) && wsSrc.includes("require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });")
     && wsjs.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go'];") && wsjs.includes("(d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS }") && fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8').includes('{ const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }') && /this\._seqPoisoned = true;\n    try \{ this\._reattach\(\); \} catch \{ \}/.test(letGoFn) && !/_chatInput|clearDraft|saveDraft|_upload/.test(letGoFn),
     'C3: ONE act (history-release.js clears «loaded» in the turn it rebuilds from the ring as not_shown) wired once by the ws-handler; it touches no page store (the typed words live in the drafts store and the box, an upload in the box); the page says the caps word on its attach AND its create (the creating page\'s client entry keeps it) and, at the frame, re-attaches by the reorder heal\'s road — its box untouched', JSON.stringify({ letGoFn: letGoFn.length }));
 }

@@ -385,8 +385,15 @@ console.log('§7 the weight of a loaded history: the walk, the count at the two 
   const HWN = require(MW.write('src/history-weight.js', editAnchor(read('src/history-weight.js'), '      largest.splice(i, 0, n);', '      largest.splice(i, 0, n); largest[i] = String(s.id) + \':\' + n;', 'src/history-weight.js'), 'named'));
   const redRow = HWN.historyCensus(live);
   ok(JSON.stringify(redRow.largest).includes(SECRET_ID), `RED (the largest named by id): the row would carry «${String(redRow.largest[0]).slice(0, 30)}» — the leg above says so by name`);
-  ok(!/require\(/.test(read('src/history-weight.js')) && /histories: \(\) => require\('\.\/src\/history-weight\.js'\)\.historyCensus\(activeSessions\.values\(\)\)/.test(read('server.js')) && /histories: hist \}\)/.test(read('src/server/memory-sampler.js')),
-    '(d) src/history-weight.js imports nothing (PURE); server.js hands the sampler the live conversations; the sampler hands the row to the census');
+  ok(!/require\(/.test(read('src/history-weight.js')) && /histories: \(\) => require\('\.\/src\/server\/history-release\.js'\)\.census\(activeSessions\.values\(\)\)/.test(read('server.js')) && /const row = HW\.historyCensus\(sessions\);/.test(read('src/server/history-release.js')) && /histories: hist \}\)/.test(read('src/server/memory-sampler.js')),
+    '(d) src/history-weight.js imports nothing (PURE); server.js hands the sampler the live conversations through C3\'s census (this row, its ceiling the budget IN FORCE — C3 follow, 主开发 r8975 (3)); the sampler hands the row to the census');
+  // C3 follow (r8975 (3)): THE CENSUS LINE's CEILING IS THE BUDGET IN FORCE — never 256 M when nothing enforces it (the switch off: no ceiling)
+  { const HRC = require(path.join(REPO, 'src/server/history-release.js'));
+    HRC.setBudget(3 * MB); const onRow = HRC.census([]); const onLine = C.bootLine(C.memoryCensus({ main, workers, smaps: sm, histories: onRow }));
+    HRC.setBudget(0); const offRow = HRC.census([]); const offLine = C.bootLine(C.memoryCensus({ main, workers, smaps: sm, histories: offRow }));
+    HRC.setBudget(null);
+    ok(onRow.ceiling === 3 * MB && /ceiling 3 M characters/.test(onLine) && offRow.ceiling === null && !/ceiling|proposed|256/.test(offLine.slice(offLine.indexOf('; loaded histories'))),
+      `(d) C3 follow (r8975 (3)): the census line says the budget IN FORCE as its ceiling («${onLine.slice(onLine.indexOf('; loaded histories')).slice(0, 120)}») and, the switch off, NO ceiling («${offLine.slice(offLine.indexOf('; loaded histories')).slice(0, 120)}»)`); }
   const sm2 = SAMPLER.create({ readMainMemory: () => main, readSmapsText: () => null, ask: () => [], histories: () => row, log: { log() { }, warn() { } } });
   const s2 = await sm2.sample();
   ok(s2.histories && s2.histories.chars === 72 * MB && typeof s2.loopMs === 'number', '(d) the sampler asks the row on every sample, inside its own loopMs');

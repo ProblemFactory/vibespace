@@ -109,14 +109,16 @@ const offNow = (s, now, floorMs) => {
  *  a part computed now) → { count, chars, floorMin, loaded, loadedChars, at } (counts only; no name, no id) | null */
 function offScreenPart(sessions, now, census, { floorMs = OFF_SCREEN_FLOOR_MS } = {}) {
   if (typeof census !== 'function') return null;
-  const loaded = [], off = [];
+  const loaded = [], off = [], sessions_ = [];
   for (const s of sessions || []) {
+    if (s && typeof s === 'object') sessions_.push(s);
     if (!s || typeof s !== 'object' || !s._historyLoaded) continue;
     loaded.push(s);
     if (offNow(s, now, floorMs)) off.push(s);
   }
-  const c = census(off) || {}, all = census(loaded) || {};
-  return { count: Number(c.loaded) || 0, chars: Number(c.loadedChars) || 0, floorMin: floorMs / 60000, loaded: Number(all.loaded) || 0, loadedChars: Number(all.loadedChars) || 0, at: Number(now) || 0 };
+  const c = census(off) || {}, all = census(loaded) || {}, res = census(sessions_ || []) || {};
+  // r8979 (a): THE RESIDENT figure (whole and ring-drawn together) the pass judges, the loaded beside it — one moment
+  return { count: Number(c.loaded) || 0, chars: Number(c.loadedChars) || 0, floorMin: floorMs / 60000, loaded: Number(all.loaded) || 0, loadedChars: Number(all.loadedChars) || 0, resident: Number(res.conversations) || 0, residentChars: Number(res.chars) || 0, at: Number(now) || 0 };
 }
 
 
@@ -133,6 +135,10 @@ const LET_GO_CAP = 'history-let-go';
  *  character fed). */
 const HISTORY_BUDGET_DEFAULT = 256 * 1048576;
 const OFF_WORDS = new Set(['0', 'off', 'false', 'disabled', 'no']);
+/** THE RING MARGIN (主开发 r8979: one ring): a history drawn from its output ring takes every live record after it and is never trimmed
+ *  with the ring — once it has grown more than one ring (src/chat-ring.js RING_MAX, 750 000 characters) past the weight stamped at its
+ *  draw (`_ringChars`, normalizers rebuildHistory), it is a candidate again: drawn from its ring again, between turns only */
+const RING_MARGIN = 750000;
 
 /** The budget from its seam's text (VIBESPACE_HISTORY_BUDGET, read once at load — the load line's form): absent or empty ⇒ the default;
  *  «0» / off / false / disabled / no ⇒ 0 = OFF (today: nothing is let go — the rollback); a whole number of characters ⇒ it; a number
@@ -163,7 +169,7 @@ function offSince(session) {
   if (!session || shownNow(session)) return null;
   const end = session._shown ? Number(session._shown.endAt) || 0 : 0;
   if (end > 0) return end;
-  const at = Number(session._loadedAt) || 0;
+  const at = Number(session._loadedAt) || Number(session._ringAt) || 0;   // never shown: since it loaded, or since its ring draw
   return at > 0 ? at : null;
 }
 
@@ -172,12 +178,24 @@ function offSince(session) {
  *  ACP histories are never let go in C3); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
  *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting; a PAGE attached that did
  *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'old-page' | null */
-function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false } = {}) {
+/** Is it RESIDENT past what C3 may keep — a history LOADED whole, or one drawn from its ring that has GROWN more than `margin` past
+ *  the weight stamped at its draw (`weight` handed in: lane lg-rewind's count of that conversation) → 'loaded' | 'grown' | null */
+function residentKind(session, weight, margin = RING_MARGIN) {
+  const s = session;
+  if (!s || typeof s !== 'object') return null;
+  if (s._historyLoaded === true) return 'loaded';
+  if (s._historyNotLoaded === 'not_shown' && (Number(weight) || 0) - (Number(s._ringChars) || 0) > margin) return 'grown';
+  return null;
+}
+function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false, readable = true, weight = 0, margin = RING_MARGIN } = {}) {
   const s = session;
   if (!s || typeof s !== 'object') return 'none';
-  if (s._historyLoaded !== true) return 'not-loaded';
+  if (!residentKind(s, weight, margin)) return s._historyNotLoaded === 'not_shown' ? 'ring-within' : 'not-loaded';
   if (!ringOk) return 'harness';
+  if (!readable) return 'unreadable';   // r8975 (4): its history cannot be read back now (a paired machine away and no copy here)
   if (s._rebuildPromise) return 'rebuild';
+  // r8975 (1): AN ATTACH IN ITS WAITS IS A PAGE THAT SHOWS IT — its entry is down (pending) before its awaits, its showing noted after
+  if (s.clients && typeof s.clients.values === 'function') for (const c of s.clients.values()) if (c && c.pending === true) return 'attaching';
   if (shownNow(s)) return 'shown';
   const since = offSince(s);
   if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';
@@ -195,14 +213,14 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false 
  *  total is within the budget) · 'held-over' (the HELD part alone — every loaded history that may not be let go — is over the budget:
  *  NOTHING is let go, memo 2's should: a hub of codex or shown histories would let every hidden claude window go for nothing) ·
  *  null (go: `order` is the list — never empty: over the budget with the held part within it, a candidate stands) */
-function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false } = {}) {
+function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false, readable = () => true, margin = RING_MARGIN } = {}) {
   const cands = [];
-  let loadedChars = 0, heldChars = 0;
+  let loadedChars = 0, heldChars = 0;   // r8979 (a): RESIDENT characters — every conversation's weight, loaded whole or drawn from its ring
   for (const s of sessions || []) {
-    if (!s || typeof s !== 'object' || s._historyLoaded !== true) continue;
+    if (!s || typeof s !== 'object') continue;
     const w = Number(weightOf(s)) || 0;
     loadedChars += w;
-    if (letGoBar(s, now, { floorMs, ringOk: !!ringOk(s) }) === null) cands.push({ s, w, since: offSince(s) });
+    if (letGoBar(s, now, { floorMs, ringOk: !!ringOk(s), readable: readable(s) !== false, weight: w, margin }) === null) cands.push({ s, w, since: offSince(s), kind: residentKind(s, w, margin) });
     else heldChars += w;
   }
   const out = (stop, order = []) => ({ order, loadedChars, heldChars, budget, stop });
@@ -214,4 +232,4 @@ function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs 
 }
 
 module.exports = { OFF_SCREEN_FLOOR_MS, shownClock, noteShown, noteCreator, noteGone, shownNow, offScreenFor, heldVerdict, factsOf, askingNow, offScreenPart,
-  LET_GO_CAP, HISTORY_BUDGET_DEFAULT, budgetOf, budgetWords, floorOf, offSince, letGoBar, releaseOrder };
+  LET_GO_CAP, HISTORY_BUDGET_DEFAULT, RING_MARGIN, budgetOf, budgetWords, floorOf, offSince, residentKind, letGoBar, releaseOrder };

@@ -174,12 +174,12 @@ function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hosts
   });
   return {
     hosts,
-    async create(data, { wait = 0 } = {}) {
+    async create(data, { wait = 0, ws = null } = {}) {   // `ws`: the creating socket (C3 follow: a headless sink)
       spy = factSpy({ hangOpen });
       if (hosts && hosts._onFact) hosts._onFact = spy.turn;
       st = { sent: [], spawned: [], pipes, notices: [], accounts, reads: spy.reads, factDone: spy.settled };
       const before = new Set(active.keys());
-      await handler({ readyState: 1, send: (t) => st.sent.push(JSON.parse(t)) }, { type: 'create', mode: 'chat', backend: 'claude', cwd: CWD, reqId: 'r1', ...data }, new Set());
+      await handler(ws || { readyState: 1, send: (t) => st.sent.push(JSON.parse(t)) }, { type: 'create', mode: 'chat', backend: 'claude', cwd: CWD, reqId: 'r1', ...data }, new Set());
       // a leg that asks for the notice waits for THE FACT (the read settled), bounded — never a fixed window
       if (wait) await within(st.factDone, wait);
       const [id, session] = [...active.entries()].find(([k]) => !before.has(k)) || [];
@@ -1184,6 +1184,26 @@ console.log('— ⑥ RED CONTROLS');
     const mod = withLadder(SRC.replace(from, to), name.replace(/\W+/g, '-').slice(0, 40));
     ok(await red(mod), `MUTANT ${name} ⇒ the leg it breaks goes RED`);
   }
+}
+// C3 OF STAGE C's FOLLOW (主开发 r8975 (8), lane bl-chat-a): THE CREATOR's CAPS, ASKED OF THE BAR — the real create (this suite's
+// harness: nothing executes) with the page's caps words, without them (an older page), and through a headless sink (an agent's or a
+// job's open): the created conversation, loaded at its birth and off screen past the floor, is let go only where its creating page said
+// «history-let-go» — the headless sink is no page and holds nothing
+{
+  const SC = require(path.join(REPO, 'src/shown-clock.js'));
+  const LET = ['op-seq', 'history-on-show', SC.LET_GO_CAP];
+  const T = Date.now(), AGO = T - 11 * 60 * 1000;
+  const barOf = (x) => {
+    const s = x && x.session; if (!s) return 'no-session';
+    s._historyLoaded = true; s._loadedAt = AGO;
+    for (const k of s.clients.keys()) SC.noteGone(s, k, AGO);   // the creating page hid it eleven minutes ago (a headless sink showed nothing)
+    return SC.letGoBar(s, T, { ringOk: true });
+  };
+  const withCaps = await drive(wsCreate, { caps: LET }), without = await drive(wsCreate, {});
+  const headless = await makeCreate(wsCreate).create({}, { ws: { _headless: true, readyState: 1, send() { } } });
+  const bars = { withCaps: barOf(withCaps), without: barOf(without), headless: barOf(headless), capsKept: withCaps.session ? [...withCaps.session.clients.values()].map((e) => e.caps) : null };
+  ok(bars.withCaps === null && bars.without === 'old-page' && bars.headless === null && JSON.stringify(bars.capsKept) === JSON.stringify([LET]),
+    `C3 follow (r8975 (8)): a REAL create with the page's caps keeps them on the creator's entry and its conversation may be let go; without them it is an older page's («old-page»); through a headless sink, no page holds it — ${JSON.stringify(bars)}`);
 }
 process.env.HOME = home0;
 if (cfg0 !== undefined) process.env.CLAUDE_CONFIG_DIR = cfg0;

@@ -1093,6 +1093,15 @@ const SETTINGS_SCHEMA = {
     // (src/lib/bulk-resume.js renderAutoResumeBulk; settings-ui draws it on this tag)
     fact: 'auto-resume-bulk',
   },
+  // C3 of stage C (主开发 r8975 (7), lane bl-chat-a): THE PERSON's SWITCH of the release of loaded chat histories under the hub's budget —
+  // read LIVE at each pass by the hub (src/server/history-release.js budgetNow, through serverSetting); the environment name
+  // VIBESPACE_HISTORY_BUDGET, when set on the hub, wins (the note says so)
+  'chat.historyRelease': {
+    type: 'boolean', default: true,
+    label: t('Let go of chat histories off screen'),
+    description: t('On: when the chat histories loaded on this hub pass their budget (256 Mi characters), a window off screen in every open page for ten minutes or more lets its history go from memory and loads it again when shown (a place scrolled to in old history is not kept). Off: every history stays loaded, as before. A VIBESPACE_HISTORY_BUDGET set on the hub wins over this switch.'),
+    category: t('Chat'), liveApply: true,
+  },
   // lane design-systems-home (design 003 §2 S5): the design system a new design follows when the agent names none
   // (vibespace-design new copies its tokens.css); the chat's design chip preselects it. Read by the hub (serverSetting).
   'design.defaultSystem': {

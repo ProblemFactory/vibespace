@@ -1524,7 +1524,7 @@ class ChatView {
       } else if (msg.type === 'history-ready' && msg.sessionId === sessionId) {
         this._onHistoryReady();   // r1243 item 2: the server loaded it — ask again now (once: a re-ask on its way is that ask)
       } else if (msg.type === 'history-let-go' && msg.sessionId === sessionId) {
-        this._onHistoryLetGo();   // C3 (r8894): the hub let go of this window's history (off screen on every page past the floor)
+        this._onHistoryLetGo(msg);   // C3 (r8894): the hub let go of this window's history (off screen on every page past the floor)
       } else if (msg.type === 'error' && msg.sessionId === sessionId) {
         this._onSessionError(msg);
       } else if (msg.type === 'jobs-updated' && msg.held) {
@@ -4077,8 +4077,9 @@ class ChatView {
    *  own road, the reorder heal's (_reorderStale): the watermark poisoned, no seq asked — hidden, the hub answers from the ring
    *  (not_shown, nothing read) and the view takes that slab; at its showing it asks once and loads the history whole. The box is not
    *  touched: the typed words (the drafts store) and an upload's line live in chat-input, which a re-attach keeps. */
-  _onHistoryLetGo() {
+  _onHistoryLetGo(msg = null) {
     if (this._readOnly || this._disposed) return;
+    if (msg && msg.epoch != null && msg.epoch === this._normEpoch) return;   // r8975 (5): already attached under the new epoch — no news
     try { this._trace('history:let-go', { suspended: !!this._suspended }); } catch { }
     this._seqPoisoned = true;
     try { this._reattach(); } catch { }

@@ -13,13 +13,15 @@ const ss = require('../session-store.js');
 const { shownNow } = require('../shown-clock.js');
 const historyRelease = require('./history-release.js');
 
-/** the conversation ids held by the live sessions: shown on a page (C3: the shown clock), or a turn running */
-function heldOf(activeSessions) {
+/** the conversation ids held by the live sessions: a turn running, or — C3 ON — SHOWN on a page (the shown clock) / — C3 OFF, and a
+ *  terminal-mode conversation in both states (it is never noted shown: r8975 (3)) — a client attached (the base's rule, whole) */
+function heldOf(activeSessions, { on = historyRelease.isOn() } = {}) {
   const out = new Set();
   try {
     for (const s of activeSessions.values()) {
       if (!s) continue;
-      if (!(s._isStreaming === true || shownNow(s))) continue;
+      const attached = !!(s.clients && typeof s.clients.size === 'number' && s.clients.size > 0);
+      if (!(s._isStreaming === true || (on && s.mode === 'chat' ? shownNow(s) : attached))) continue;
       for (const id of [s.claudeSessionId, s.backendSessionId]) if (id) out.add(String(id));   // r1374: under the cache's own key whichever id it is
     }
   } catch { /* a map being changed: the next tick */ }

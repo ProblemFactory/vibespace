@@ -352,7 +352,7 @@ function registerWsHandler(wss, ctx) {
   });
   // C3 OF STAGE C (主开发 r8894): THE RELEASE of loaded histories over their budget (src/server/history-release.js — its act is stage B's
   // hidden-attach road): it needs this hub's sessions, the ring reader, the harness registry and the rebuild — handed once, here
-  require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory });
+  require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });   // r8975: the Settings row read live (serverSetting), a paired machine's link (hosts.linkState)
 
   // Monotonic sequence for layout-sync rebroadcasts (shared across all
   // connections; resets on server restart — clients reset their counter on WS

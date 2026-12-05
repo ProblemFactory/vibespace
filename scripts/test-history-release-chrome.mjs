@@ -2,7 +2,7 @@
 // C3 OF STAGE C ON A REAL PAGE (主开发 r8894 GO; memo 2's «one heavy leg»; lane bl-chat-a): A HUB OVER ITS BUDGET LETS GO OF THE
 // HISTORY OF A WINDOW OFF SCREEN — end to end. A scratch hub (hub-boot.mjs) with a stand-in `claude` (init for the resumed id, then
 // idle — no vendor, VS_NO_REAL_CLI) and headless Chrome over raw CDP; the hub starts with ITS BUDGET set from the very records this
-// suite writes (VIBESPACE_HISTORY_BUDGET = A + C + half of B, characters fed, by lane lg-rewind's own recordWeight) and the floor's
+// suite writes (VIBESPACE_HISTORY_BUDGET = A + C + a quarter of B and D, characters fed, by lane lg-rewind's own recordWeight) and the floor's
 // seam at 2 s (VIBESPACE_HISTORY_FLOOR_MS — the policy's ten minutes are a suite's wait otherwise). Three conversations, each opened
 // through the page's own resume road, then attached by the page's own reconnect road (shown, so loaded whole):
 //   A — small, stays SHOWN (held: on a page);
@@ -12,6 +12,10 @@
 //       typed words live in the box and the drafts store, never in what the act rebuilds);
 //   C — small, opened while the page's attach frames LEAVE OUT the caps word «history-let-go» (an older page), then MINIMIZED: past the
 //       floor too, it is NEVER let go (the red control of the caps rule: the same hub, the same tick, the same off-screen time).
+//   D — long like B, minimized with it, its page's handler of «history-let-go» a no-op (C3's follow, r8975 (8)): let go too (the budget
+//       asks for both), it keeps cards of a DEAD epoch while B stands on the frame's — the frame is what moves a page (the red).
+// THE FOLLOW's legs (r8975 (8)): a turn sent to B while no page shows it (the stand-in answers and writes its transcript as the CLI
+// does), then B shown: every message id distinct, its turns a contiguous run to the newest, the turn's reply there ONCE.
 // The hub's journal names B by its id only, never by its title. Pictures (VS_UI_SHOTS_DIR): B's line at its showing, B loaded with
 // its draft. EVERY WAIT IS ON THE FACT IT JUDGES (主开发 r4340 law 1): its bound is generous and its expiry is a named harness line.
 // Run: node scripts/test-history-release-chrome.mjs
@@ -46,8 +50,8 @@ const { fixtureLitter } = require(path.join(repo, 'src/fixture-guard.js'));
 const HWr = require(path.join(repo, 'src/history-weight.js'));   // lane lg-rewind's weight: the budget is set from the records it counts
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
-const SIDS = { a: fixtureSid('c3a001'), b: fixtureSid('c3b002'), c: fixtureSid('c3c003') };
-const TITLES = { a: 'Alpha notes', b: 'Bravo quarterly plan', c: 'Charlie older page' };
+const SIDS = { a: fixtureSid('c3a001'), b: fixtureSid('c3b002'), c: fixtureSid('c3c003'), d: fixtureSid('c3d004') };
+const TITLES = { a: 'Alpha notes', b: 'Bravo quarterly plan', c: 'Charlie older page', d: 'Delta page that ignores the frame' };
 const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'history-release') : null;
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
@@ -62,6 +66,14 @@ fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh
 sid=""; prev=""
 for a in "$@"; do [ "$prev" = "--resume" ] && sid="$a"; prev="$a"; done
 case " $* " in *" --output-format "*) sleep 1; printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","model":"claude-fable-5","apiKeySource":"none","tools":[],"mcp_servers":[]}\\n' "$sid" "$PWD";; esac
+n=0
+while IFS= read -r line; do
+  n=$((n+1)); ts=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+  rec="{\\"type\\":\\"assistant\\",\\"uuid\\":\\"a-reply-$n-$sid\\",\\"timestamp\\":\\"$ts\\",\\"sessionId\\":\\"$sid\\",\\"cwd\\":\\"$PWD\\",\\"session_id\\":\\"$sid\\",\\"message\\":{\\"id\\":\\"msg_reply_$n\\",\\"role\\":\\"assistant\\",\\"model\\":\\"claude-fable-5\\",\\"content\\":[{\\"type\\":\\"text\\",\\"text\\":\\"REPLY-after-let-go $n\\"}]}}"
+  printf '%s\\n' "$rec" >> ${JSON.stringify(path.join(fakeHome, '.claude', 'projects'))}"/$(printf '%s' "$PWD" | sed 's#[/._]#-#g')/$sid.jsonl"
+  printf '%s\\n' "$rec"
+  printf '{"type":"result","subtype":"success","session_id":"%s","duration_ms":10,"total_cost_usd":0,"is_error":false}\\n' "$sid"
+done
 exec sleep 900
 `, { mode: 0o755 });
 
@@ -78,11 +90,12 @@ const RECS = {
   a: [1, 2, 3, 4].map((i) => rec(SIDS.a, i, i % 2 ? 'user' : 'assistant', i % 2 ? `Question ${i} about the notes` : `Answer ${i}: the next note.`)),
   c: [1, 2, 3, 4].map((i) => rec(SIDS.c, i, i % 2 ? 'user' : 'assistant', i % 2 ? `Question ${i} for the older page` : `Answer ${i}: kept.`)),
   b: Array.from({ length: 300 }, (_, k) => { const i = k + 1; return rec(SIDS.b, i, i % 2 ? 'user' : 'assistant', i === 300 ? B_LAST : `${i % 2 ? 'Question' : 'Answer'} ${i}: ${PARA.repeat(18)}`); }),
+  d: Array.from({ length: 300 }, (_, k) => { const i = k + 1; return rec(SIDS.d, i, i % 2 ? 'user' : 'assistant', `${i % 2 ? 'Question' : 'Answer'} ${i} of Delta: ${PARA.repeat(18)}`); }),
 };
 for (const k of Object.keys(RECS)) fs.writeFileSync(path.join(projDir, SIDS[k] + '.jsonl'), RECS[k].map((r) => JSON.stringify(r)).join('\n') + '\n');
 const W = Object.fromEntries(Object.entries(RECS).map(([k, rs]) => [k, rs.reduce((n, r) => n + HWr.recordWeight(r), 0)]));
-const BUDGET = Math.ceil(W.a + W.c + W.b / 2);
-console.log(`  the histories weigh A ${W.a}, B ${W.b}, C ${W.c} characters; the hub's budget ${BUDGET} (A + C + half of B), its floor 2 s`);
+const BUDGET = Math.ceil(W.a + W.c + (W.b + W.d) / 4);
+console.log(`  the histories weigh A ${W.a}, B ${W.b}, C ${W.c}, D ${W.d} characters; the hub's budget ${BUDGET} (A + C + a quarter of B and D), its floor 2 s`);
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || ''), VIBESPACE_HISTORY_BUDGET: String(BUDGET), VIBESPACE_HISTORY_FLOOR_MS: '2000' } });
 let client = null;
@@ -99,7 +112,7 @@ const SPY = `(() => { window.__letGo = []; window.__attachOut = []; window.__str
   };
   const iv = setInterval(() => { if (!window.app || !app.ws || !app.ws.send || !app.ws.onGlobal || app.ws.__c3) return; app.ws.__c3 = true; clearInterval(iv);
     const s = app.ws.send.bind(app.ws); app.ws.send = (m) => { try { const o = typeof m === 'string' ? JSON.parse(m) : m; if (o && o.type === 'create') window.__creates.push({ resumeId: o.resumeId || null, reqId: o.reqId || null }); } catch { } return s(m); };
-    app.ws.onGlobal((m) => { if (m && m.type === 'history-let-go') window.__letGo.push({ sid: m.sessionId, at: Date.now() }); if (m && (m.type === 'created' || m.type === 'error') && m.reqId) window.__answers.push({ type: m.type, reqId: m.reqId, sessionId: m.sessionId || null }); }); }, 20);
+    app.ws.onGlobal((m) => { if (m && m.type === 'history-let-go') window.__letGo.push({ sid: m.sessionId, epoch: m.epoch == null ? null : m.epoch, at: Date.now() }); if (m && (m.type === 'created' || m.type === 'error') && m.reqId) window.__answers.push({ type: m.type, reqId: m.reqId, sessionId: m.sessionId || null }); }); }, 20);
 })()`;
 
 let cdp = null; const pend = new Map(); let seq = 0;
@@ -156,7 +169,7 @@ try {
   // THE THREE CONVERSATIONS. A resumed window reads its history over HTTP and the creating page never re-attaches (session-lifecycle:
   // «the creator never gets an 'attached' payload»): the hub holds it NOT loaded until an attach. Each window then attaches by the
   // page's own road (the reconnect's: chat-view _reattach) — shown, so the hub loads it whole; C's attach leaves the caps word out
-  const Sa = await living(P, SIDS.a, TITLES.a), Sb = await living(P, SIDS.b, TITLES.b), Sc = await living(P, SIDS.c, TITLES.c);
+  const Sa = await living(P, SIDS.a, TITLES.a), Sb = await living(P, SIDS.b, TITLES.b), Sc = await living(P, SIDS.c, TITLES.c), Sd = await living(P, SIDS.d, TITLES.d);
   const attach = async (S0, strip) => {
     const t0 = await P.ev('Date.now()');
     await P.ev(`(window.__stripLetGo = ${strip ? 'true' : 'false'}, ${VIEW(S0)}._reattach(), true)`);
@@ -164,28 +177,31 @@ try {
     await P.ev('(window.__stripLetGo = false, true)');
     return sent;
   };
-  const aA = Sa && await attach(Sa, false), aB = Sb && await attach(Sb, false), aC = Sc && await attach(Sc, true);
+  const aA = Sa && await attach(Sa, false), aB = Sb && await attach(Sb, false), aC = Sc && await attach(Sc, true), aD = Sd && await attach(Sd, false);
+  // THE RED of the frame (r8975 (8)): D's page IGNORES «history-let-go» (its view's handler a no-op) — it keeps cards of a dead epoch
+  if (Sd) await P.ev(`(${VIEW(Sd)}._onHistoryLetGo = function () { }, true)`);
   const cOld = !!aC && Array.isArray(aC.caps) && aC.caps.includes('history-on-show') && !aC.caps.includes('history-let-go');
   const bCaps = aB ? [aB.caps] : null;
-  const loaded0 = await waitFor('the three histories to be loaded', async () => { const s = await sysinfo(); return s && s.historiesOff && s.historiesOff.loaded === 3 ? s.historiesOff : null; }, 60000, 500);
-  check(`three living conversations, each loaded at its showing (${loaded0 && loaded0.loaded} loaded, ${loaded0 && loaded0.loadedChars} characters fed); B's page said «history-let-go», C's attach left it out; the budget in force is the suite's (${loaded0 && loaded0.budget})`,
-    !!Sa && !!Sb && !!Sc && !!loaded0 && loaded0.loadedChars > BUDGET && loaded0.budget === BUDGET && Array.isArray(bCaps) && bCaps.some((c) => Array.isArray(c) && c.includes('history-let-go')) && !!cOld, { Sa, Sb, Sc, loaded0, aA, aB, aC });
+  const loaded0 = await waitFor('the three histories to be loaded', async () => { const s = await sysinfo(); return s && s.historiesOff && s.historiesOff.loaded === 4 ? s.historiesOff : null; }, 60000, 500);
+  check(`four living conversations, each loaded at its showing (${loaded0 && loaded0.loaded} loaded, ${loaded0 && loaded0.loadedChars} characters fed; resident ${loaded0 && loaded0.residentChars}); B's page said «history-let-go», C's attach left it out; the budget in force is the suite's (${loaded0 && loaded0.budget})`,
+    !!Sa && !!Sb && !!Sc && !!Sd && !!aD && !!loaded0 && loaded0.residentChars >= loaded0.loadedChars && loaded0.loadedChars > BUDGET && loaded0.budget === BUDGET && Array.isArray(bCaps) && bCaps.some((c) => Array.isArray(c) && c.includes('history-let-go')) && !!cOld, { Sa, Sb, Sc, loaded0, aA, aB, aC });
 
   // THE DRAFT in B's box, then B and C off every page (minimized); A stays shown
   const DRAFT = 'a draft typed before the window was let go';
   await P.ev(`(() => { const v = ${VIEW(Sb)}; const ta = v._chatInput._element.querySelector('textarea'); ta.focus(); return 1; })()`);
   await P.S('Input.insertText', { text: DRAFT });   // a real keystroke road (CDP's own text input), not a value set
   const typed = await waitFor('the draft in B\'s box', () => P.ev(`(() => { const v = ${VIEW(Sb)}; return v._chatInput._element.querySelector('textarea').value === ${JSON.stringify(DRAFT)} || null; })()`), 10000, 100);
-  await P.ev(`(() => { app.wm.minimize(${WIN(Sb)}); app.wm.minimize(${WIN(Sc)}); return 1; })()`);
-  const hid = await waitFor('B and C to be off screen', () => P.ev(`(() => { const b = ${VIEW(Sb)}, c = ${VIEW(Sc)}; return b && c && b._suspended === true && c._suspended === true ? true : null; })()`), 15000, 100);
+  await P.ev(`(() => { app.wm.minimize(${WIN(Sb)}); app.wm.minimize(${WIN(Sc)}); app.wm.minimize(${WIN(Sd)}); return 1; })()`);
+  const hid = await waitFor('B, C and D to be off screen', () => P.ev(`(() => { const b = ${VIEW(Sb)}, c = ${VIEW(Sc)}, d = ${VIEW(Sd)}; return b && c && d && b._suspended === true && c._suspended === true && d._suspended === true ? true : null; })()`), 15000, 100);
   const tHide = Date.now();
 
   // THE PASS (the memory census's minute tick starts it): B is let go — the page hears it; the hub holds A and C
   const heard = await waitFor('the hub to let go of B (its census tick runs once a minute)', () => P.ev(`window.__letGo.find((x) => x.sid === ${JSON.stringify(Sb)}) || null`), 150000, 500);
+  const heardD = await waitFor('the hub to let go of D', () => P.ev(`window.__letGo.find((x) => x.sid === ${JSON.stringify(Sd)}) || null`), 90000, 500);
   const after = await sysinfo(), off = after && after.historiesOff;
   const cHeard = await P.ev(`window.__letGo.filter((x) => x.sid === ${JSON.stringify(Sc)}).length`);
-  check(`C3: B — off every page past the floor on a hub over its budget — is LET GO by the pass ${heard ? ((heard.at - tHide) / 1000).toFixed(1) + ' s after its hiding' : 'NEVER'}: the page heard «history-let-go»; the hub holds ${off && off.loaded} histories (A shown, C)`,
-    !!typed && !!hid && !!heard && heard.at - tHide >= 2000 && !!off && off.loaded === 2, { heard, off, tHide });
+  check(`C3: B — off every page past the floor on a hub over its budget — is LET GO by the pass ${heard ? ((heard.at - tHide) / 1000).toFixed(1) + ' s after its hiding' : 'NEVER'}: the page heard «history-let-go» (and D's after it: the budget asked for both); the hub holds ${off && off.loaded} histories loaded whole (A shown, C), resident ${off && off.residentChars} of the budget ${off && off.budget}`,
+    !!typed && !!hid && !!heard && !!heardD && heard.at - tHide >= 2000 && !!off && off.loaded === 2 && off.residentChars <= BUDGET, { heard, heardD, off, tHide });
   check('C3 RED CONTROL (the caps rule): C, off screen as long on the same hub, opened by a page that left out «history-let-go», is NEVER let go', cHeard === 0 && !!off && off.loaded === 2, { cHeard });
   const jl = String(hub.log() || '').split('\n').filter((l) => l.includes('[history-release]'));
   check(`C3 (r8894 (4)): the hub's journal names B by its id only, never by its title — «${(jl[0] || '').slice(0, 160)}»`, jl.length >= 1 && jl.some((l) => l.includes(Sb || '\u0000')) && !jl.some((l) => l.includes(TITLES.b) || l.includes(TITLES.c)), jl);
@@ -194,6 +210,15 @@ try {
   const ringed = await waitFor('B\'s hidden re-attach to be answered not_shown', () => P.ev(`(() => { const v = ${VIEW(Sb)}; return v && v._historyNotShown === true ? true : null; })()`), 30000, 100);
   const reSent = await P.ev(`window.__attachOut.filter((x) => x.sid === ${JSON.stringify(Sb)} && x.at >= ${heard ? heard.at : 0}).map((x) => x.shown)`);
   check('C3: after the frame B re-attached HIDDEN (shown:false) and was answered from its ring («not_shown»)', !!ringed && Array.isArray(reSent) && reSent.length >= 1 && reSent[0] === false, { ringed, reSent });
+  const epochs = await P.ev(`({ b: ${VIEW(Sb)}._normEpoch, d: ${VIEW(Sd)}._normEpoch })`);
+  check(`C3 follow RED CONTROL (r8975 (8)): the frame is what moves a page — B (it re-attached) stands on the frame's epoch (${epochs && epochs.b} = ${heard && heard.epoch}); D, whose page ignores the frame, keeps cards of a DEAD epoch (${epochs && epochs.d} ≠ ${heardD && heardD.epoch})`,
+    !!epochs && !!heard && !!heardD && heard.epoch != null && epochs.b === heard.epoch && epochs.d !== heardD.epoch, { epochs, heard, heardD });
+  // r8975 (8): A TURN ON A LET-GO CONVERSATION WITH NO PAGE SHOWING IT, THEN SHOWN — its records there ONCE (the transcript and the ring meet
+  // at the whole load). The turn goes by the socket (the box keeps its draft); the stand-in answers and writes its transcript as the CLI does
+  const TURN = 'TURN-ON-LET-GO a question while no page shows the window';
+  await P.ev(`(app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(Sb)}, text: ${JSON.stringify(TURN)}, msgId: 'c3-turn-1' }), true)`);
+  const bFile = path.join(projDir, SIDS.b + '.jsonl');
+  const replied = await waitFor('the stand-in\'s reply in B\'s transcript', () => (fs.readFileSync(bFile, 'utf8').includes('REPLY-after-let-go 1') ? true : null), 30000, 200);
 
   // RESTORED: its line, then its whole view at the newest message, the draft still in its box
   await P.ev(`(() => { const ws = window.app.ws.ws, h = ws.onmessage; let once = 0; ws.onmessage = function (e) { if (!once && typeof e.data === 'string' && e.data.startsWith('{"type":"attached"') && e.data.includes(${JSON.stringify(JSON.stringify(Sb))})) { once = 1; setTimeout(() => h.call(ws, e), 1500); return; } return h.call(ws, e); }; return true; })()`);   // THE PICTURE's PLANT: the hub's answer held 1500 ms in the page, so the line stands for the camera
@@ -205,8 +230,15 @@ try {
   await shotOf(P, 'let-go-loaded.en.png', Sb);
   const box = await P.ev(`(() => { const v = ${VIEW(Sb)}; return v._chatInput._element.querySelector('textarea').value; })()`);
   const back = await sysinfo();
-  check(`C3: B SHOWN again says «${line}», then loads WHOLE (its last turn drawn again; the hub holds ${back && back.historiesOff && back.historiesOff.loaded} histories)`, line === 'Loading its saved history…' && !!whole && !!back && back.historiesOff.loaded === 3, { line, whole, back: back && back.historiesOff });
+  check(`C3: B SHOWN again says «${line}», then loads WHOLE (its last turn drawn again; the hub holds ${back && back.historiesOff && back.historiesOff.loaded} histories loaded whole)`, line === 'Loading its saved history…' && !!whole && !!back && back.historiesOff.loaded === 3, { line, whole, back: back && back.historiesOff });
   check(`C3 (r8894 (4)): the draft typed before the let-go is STILL in B's box («${box}») — the act rebuilds the history, never the box`, box === DRAFT, { box });
+  const seen = await P.ev(`(() => { const v = ${VIEW(Sb)}; const nums = [], ids = []; let reply = 0, turn = 0;
+    for (const m of v._messages || []) { ids.push(m.id); const s = JSON.stringify(m); const k = /(?:Question|Answer) (\d+): /.exec(s); if (k) nums.push(Number(k[1])); if (s.includes('REPLY-after-let-go 1')) reply++; if (s.includes(${JSON.stringify(TURN)})) turn++; }
+    return { nums, ids: ids.length, distinctIds: new Set(ids).size, reply, turn }; })()`);
+  const nums = (seen && seen.nums) || [], uniq = [...new Set(nums)].sort((x, y) => x - y);
+  const contiguous = uniq.length > 0 && uniq.length === nums.length && uniq.every((n, i) => i === 0 || n === uniq[i - 1] + 1) && uniq[uniq.length - 1] === 300;
+  check(`C3 follow (r8975 (8)): at the whole load after the let-go, every message id in B's view is DISTINCT (${seen && seen.distinctIds} of ${seen && seen.ids}); B's own turns drawn are a CONTIGUOUS run up to the newest (${uniq[0]}…${uniq[uniq.length - 1]}, none twice, none missing); the turn taken while no page showed it is there ONCE (the reply ${seen && seen.reply}, the question ${seen && seen.turn})`,
+    !!replied && !!seen && seen.ids > 0 && seen.distinctIds === seen.ids && contiguous && seen.reply === 1 && seen.turn <= 1, { replied, seen: seen && { ...seen, nums: undefined }, first: uniq[0], last: uniq[uniq.length - 1], n: nums.length });
   const errs = String(hub.log() || '').split('\n').filter((l) => /\[history-release\].*failed|TypeError|ReferenceError/.test(l));
   check('the hub said no failure of the release', errs.length === 0, errs.slice(0, 3));
 } catch (e) {
