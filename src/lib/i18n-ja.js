@@ -17455,6 +17455,9 @@ export default {
   "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave those rows out": "一部のみ：{k} 個の15分枠にある古い記録 {n} 件はまだ読み込み中です — 上の合計と下のすべてのパネルには含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The newest usage is still being read — these numbers are as of the last read": "最新の使用量はまだ読み込み中です — これらの数値は前回の読み込み時点のものです",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "Reading the rest… {n} s": "残りを読み込み中… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine
+  "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} の {month} の最新の使用量は、台帳ファイルを読み込む間そのマシンで待っています——失われていません：読み込みが終わると記録されます",
+  "The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine's next harvest": "{machine} の {month} の最新の使用量はそのマシンで待っています：台帳ファイルを読めませんでした（{error}）——失われていません：そのマシンの次の収集時に再度確認します",
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "残りは {n} 秒以内に返ってきませんでした — 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest could not be read ({why}) — these totals and every panel below still leave it out": "残りを読み込めませんでした（{why}）— 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The export waits until the rest is read": "エクスポートは残りの読み込みが終わってからです",   // B-cdad (主开发 r8851): the Usage window's wait, said

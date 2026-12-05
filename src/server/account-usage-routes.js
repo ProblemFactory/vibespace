@@ -282,6 +282,10 @@ app.get('/api/usage-stats', async (req, res) => {
     if (early) { const e = { ...(answer.early || {}), ...(walking ? { walk: true } : {}) }; answer = { ...answer }; if (Object.keys(e).length) answer.early = e; else delete answer.early; }
     const paused = usageHistory.ingestPaused?.() || [];
     if (paused.length) answer = { ...answer, ingestPaused: paused };
+    // record 3128's hole (主开发 r8906): a month whose newest usage still WAITS on its paired machine (its ledger file being read or
+    // checked, or not read) is said — never a silent smaller number
+    const waiting = usageHistory.ingestWaiting?.() || [];
+    if (waiting.length) answer = { ...answer, ingestWaiting: waiting };
     // r3145 unit 2: the prices' state rides the answer — held: every cost reads «prices not known» on the page (they were priced at the
     // defaults for the estimate, never shown as the person's); torn / lifted: said once in place
     { const pf = usageHistory.pricesFacts ? usageHistory.pricesFacts() : null; if (pf) answer = { ...answer, prices: pf }; }

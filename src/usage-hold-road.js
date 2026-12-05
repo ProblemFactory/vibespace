@@ -20,6 +20,9 @@ const SHAPE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const SHAPE_MAX_RATIO = 2;
 const SHAPE_RATIO_MIN_BYTES = 64 * 1024 * 1024;
 const SHAPE_RESAMPLE_BYTES = 64 * 1024 * 1024, SHAPE_RESAMPLE_MS = 10 * 60e3; // a shard's sampled shape is read again past either
+// Record 3128's hole (lane hub-loop-stalls, 主开发 r8892 (4) / r8910): a shard's sample is read OFF the loop; past this its read is
+// LATE (said once) — the month keeps answering «judging» and the read lands for a later pass
+const SHAPE_READ_MS = 5000;
 const DUP_LOG_MS = 10 * 60e3; // the ingest's duplicates line: once per host per this, with the counts since the last line
 const REMEDY_RETRY_MS = 10 * 60e3, REMEDY_RETRY_MAX_MS = 6 * 3600e3; // r2: a paused shard's dedup that did not bring it back in shape runs again at a later pause past this (doubling per try)
 // r4: A PAUSE IS A FACT ABOUT ONE SHARD (host × month), never about a host — the batch is split by month at the ingest; a
@@ -176,6 +179,10 @@ class UsageHoldRoad {
     // then queued in the hold behind it); every other month ingests as usual
     for (const shard of shards) {
       const v = this._shapeVerdict(shard), paused = this._pausedShards.has(this._pauseKey(hostId, shard));
+      // record 3128's hole (r8892 (4) line 4): A MONTH WHOSE SHAPE IS BEING READ (or could not be read) WAITS — nothing of it appended
+      // or held, the batch unacked (the device keeps its rows, its cursor unmoved), retryAfter; the batch's other months go on (r9).
+      // It is SAID: the Usage window's ledger note (ingestWaiting), and an unread file once in the journal by month and machine id
+      if (v.wait) { this._waitMonth(b, shard, v); continue; }
       // r7 (e5): a hold listing that FAILS (EIO) is no empty disk — r8: a month that needs its hold (out of shape, paused)
       // waits, unacked (`holdFailed` + `retryAfter`), until the listing's own retry works; one in shape and not paused needs
       // no hold — it goes (r7 refused every month of the batch, the in-shape November too). r9: a hold whose read-back
@@ -195,7 +202,7 @@ class UsageHoldRoad {
     }
     // F1 — every appended shard's rid index ready (a big one loads in steps; the batch waits, the device keeps it — r9: a month
     // that waited for its hold meets it as that month's answer: the rest of the batch is appended already)
-    for (const shard of [...go]) if (!this._ingestIndex(shard)) { if (first) return { added: 0, appended: 0, duplicates: 0, deferred: 'ledger-index-loading', retryAfter: 1, ack: false }; go.splice(go.indexOf(shard), 1); this._holdFailedOf(b, shard, { code: 'ledger-index-loading' }); }
+    for (const shard of [...go]) if (!this._ingestIndex(shard)) { if (first) { for (const sh of shards) this._waitNote(hostId, hostName, sh, 'reading', null); return { added: 0, appended: 0, duplicates: 0, deferred: 'ledger-index-loading', retryAfter: 1, ack: false }; } go.splice(go.indexOf(shard), 1); this._holdFailedOf(b, shard, { code: 'ledger-index-loading' }); this._waitNote(hostId, hostName, shard, 'reading', null); }   // r8910: the batch's months wait SAID while the index is read
     // r8: the held months' rows go on their hold's road (r5: a hold that could not be written is THAT month's — its notice,
     // the answer's `holdFailed` — never stamped on the batch's other months); r8 (residual 3): the month's rid index, when it
     // is in memory, tells the rows the ledger already has
@@ -214,12 +221,15 @@ class UsageHoldRoad {
         const shard = this._shardPath(rec.shard);
         if (shardBuffers[shard]) continue;
         let v; try { v = this._shapeVerdict(shard); } catch { continue; }
+        if (v.wait) continue;   // record 3128's hole: a month still judging (or unread) stays as it is — judged at a later pass
         if (v.ok) this._resume(hostId, shard); else if (rec.drain) this._pause(hostId, hostName || rec.hostName, shard, v);
       }
       // r9: a hold whose count could not be put on disk at its end (the notice store refused its write: `unsaid`) is said
       // again at its machine's every ingest (r8 wrote `unsaid` and never read it)
       for (const h of [...this._holds.values()]) if (h.unsaid && h.host === String(hostId)) this._sayUnsaid(h);
     }
+    for (const shard of go) this._waitDone(hostId, shard);
+    for (const { shard } of hold) this._waitDone(hostId, shard);
     const a = this._appendRemote(shardBuffers, go);
     b.appended += a.appended; b.duplicates += a.duplicates; if (a.lastRid && a.lastTs >= b.lastTs) { b.lastTs = a.lastTs; b.lastRid = a.lastRid; }
     // r8 (e5's stuck pause): a month in shape whose pause holds nothing resumes at its first ingest that recorded it (a pause
@@ -239,7 +249,8 @@ class UsageHoldRoad {
     // first batch waiting; an index still loading — the next second
     if (f.error === 'hold-slow') ra = Math.max(ra, Math.ceil((this.holdAnswerMs || HOLD_ANSWER_MS) / 1000));
     else if (f.error === 'hold-busy') ra = Math.max(ra, this._busyFor(this._holds.get(key)));
-    else if (f.error === 'ledger-index-loading') ra = Math.max(ra, 1);
+    else if (f.error === 'ledger-index-loading' || f.error === 'ledger-shape-judging') ra = Math.max(ra, 1);
+    else if (f.error === 'ledger-shape-unread') ra = Math.max(ra, Math.ceil(SHAPE_READ_MS / 1000));
     if (ra) b.retry.push(ra);
     return f;
   }
@@ -359,14 +370,19 @@ class UsageHoldRoad {
     if (!ix.ino) ix.ino = st.ino;
     if (ix.loading) return false;
     if (st.size === ix.size) return true;
-    if (st.size - ix.size <= (this.ingestIndexInlineBytes || INGEST_IX_INLINE_BYTES)) {
+    // r8910 (record 3128's measure: a first batch's index read was 49 opens and 97 reads of the shard ON THE LOOP): the unread part is
+    // read inline only when it is ONE read — a first read of at most a slice, or a later tail of at most the inline bound (the
+    // walk's own appends between two batches); anything more is read OFF THE LOOP by the module's asynchronous reader, the month
+    // deferred meanwhile (ledger-index-loading) and said in the window
+    const unread = st.size - ix.size;
+    if (unread <= (ix.size > 0 ? (this.ingestIndexInlineBytes || INGEST_IX_INLINE_BYTES) : Math.min(WARM_SLICE_BYTES, this.ingestIndexInlineBytes || INGEST_IX_INLINE_BYTES))) {
       // r7308 (the short-read law): a read the shard answered short is «not read» — the index is dropped and read again at the next
-      // ingest (its stepped twin below does the same), never an index missing the rows it did not read
+      // ingest (its asynchronous twin below does the same), never an index missing the rows it did not read
       try { ix.size = this._readRids(shard, ix, ix.size, st.size); } catch (e) { console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); return false; }
       return true;
     }
-    const gen = (function* (self) { while (ix.size < st.size) { const end = self._readRids(shard, ix, ix.size, st.size, WARM_SLICE_BYTES); if (end === ix.size) break; ix.size = end; yield; } })(this);
-    ix.loading = LD.runStepped(gen, { sliceMs: 20 }).catch((e) => { console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); })
+    ix.loading = LD.eachLineAsync(shard, ix.size, (buf, a, b) => { const rid = LD.ridAt(buf, a, b); if (rid && rid.startsWith('h:') && !ix.over) { ix.rows = (ix.rows || 0) + 1; ix.rids.add(rid); if (ix.rids.size > LD.MAX_IDS) ix.over = true; } })
+      .then((r) => { if (r && !r.missing) ix.size = r.lineEnd; }).catch((e) => { console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); })
       .finally(() => { ix.loading = null; });
     return false;
   }
@@ -402,7 +418,9 @@ class UsageHoldRoad {
    *  before a restart (`_judging`, restorePause) is judged by the index again, never by the sample (`judging` until it is
    *  read — after the ledger loads). */
   _shapeVerdict(shard) {
-    let st; try { st = fs.statSync(shard); } catch { this._judging.delete(shard); return { ok: true }; }
+    // record 3128's hole (r8892 (4) line 5): a shard that does not exist yet is in shape (a new month); a stat that FAILED is no
+    // verdict — «unread», never «in shape» (the release answered {ok: true} for both)
+    let st; try { st = fs.statSync(shard); } catch (e) { this._judging.delete(shard); return e && e.code === 'ENOENT' ? { ok: true } : this._shapeWait(shard, null, e); }
     const ix = this._ingestIx.get(shard), j = this._judging.get(shard);
     if (j && j.ino == null) j.ino = st.ino; // the file the boot found (restorePause judges at once)
     // the ids bound and the size are exact rules of their own: either one judging it out ends a «judging» wait
@@ -417,11 +435,15 @@ class UsageHoldRoad {
     if (ix && !ix.loading && ix.ino === st.ino && ix.size > 0 && ix.rids.size) {
       const ratio = (ix.rows || 0) / ix.rids.size;
       if (ratio > SHAPE_MAX_RATIO) return { ok: false, why: 'ratio', size: st.size, ratio, shard, exact: true };
+      // record 3128's hole (r8892 (4) line 2): ONCE THE INDEX HAS READ THE SHARD its exact count IS the verdict — no sample is read
+      // (the release fell through to the sample whenever the kept one was stale: 16 reads of a MiB on the loop, to repeat this count)
+      return { ok: true, size: st.size, ratio, exact: true };
     }
     let s = this._shapes.get(shard);
     if (!s || s.ino !== st.ino || Math.abs(st.size - s.size) >= SHAPE_RESAMPLE_BYTES || (st.size !== s.size && Date.now() - s.at >= SHAPE_RESAMPLE_MS)) {
-      try { s = { ...LD.shapeOf(shard), at: Date.now() }; } catch { return { ok: true, size: st.size }; }
-      this._shapes.set(shard, s);
+      // r8892 (4) lines 3–5: the sample that remains is read OFF THE LOOP — the month WAITS («judging») while it is read, and a read
+      // that failed answers «unread» with its code: never {ok: true} for a shard nobody read
+      return this._shapeWait(shard, st, null);
     }
     if (s.ratio != null && s.ratio > SHAPE_MAX_RATIO) return { ok: false, why: 'ratio', size: st.size, ratio: s.ratio, shard, hosts: s.hosts };
     return { ok: true, size: st.size, ratio: s.ratio };
@@ -1328,6 +1350,7 @@ class UsageHoldRoad {
     else if (dropped) console.log(`[usage] ${h.base}: the hold of ${h.hostName || h.host} ends with nothing left to record — ${dropped} held row(s) had been dropped past its ${Math.round(this._holdMax() / 2 ** 20)} MiB (said in its notice)`);
     if (!rec) { this._holdEnd(h, this._sayDropped(h, dropped)); return; }
     let v; try { v = this._shapeVerdict(shard); } catch { v = { ok: true }; }
+    if (v.wait) return;   // record 3128's hole: its shape still being read — the month stays as it is, judged at the next pass
     if (v.ok) this._holdEnd(h, this._resumed(h.host, shard, rec, { drained: sum.rows, dropped, gen: h.gen }));
     else this._pause(h.host, rec.hostName, shard, v);
   }
@@ -1370,6 +1393,7 @@ class UsageHoldRoad {
     if (h.retired) { if (this._holds.get(h.key) === h) this._holds.delete(h.key); return; } // r7: a retired generation — nothing held, nothing said
     const shard = this._shardPath(h.base + '.ndjson'), rec = this._pausedShards.get(this._pauseKey(h.host, shard));
     let v; try { v = this._shapeVerdict(shard); } catch { return; }
+    if (v.wait) return;   // record 3128's hole: judged at the next pass, once its shape is read
     if (v.ok) { if (rec) this._resume(h.host, shard); else this._drainHold(h); }
     else if (rec || h.segs.length) this._pause(h.host, (rec && rec.hostName) || h.hostName, shard, v);
     else this._sayDropped(h, this._droppedOf(h));
@@ -1457,6 +1481,7 @@ class UsageHoldRoad {
     for (const rec of [...this._pausedShards.values()]) {
       if (rec.shard !== base) continue;
       let v; try { v = this._shapeVerdict(shard); } catch { continue; }
+      if (v.wait) continue;   // record 3128's hole: never paused, never resumed on a shape nobody read
       if (v.ok) this._resume(rec.host, shard); else this._pause(rec.host, rec.hostName, shard, v);
     }
   }
@@ -1467,6 +1492,7 @@ class UsageHoldRoad {
     const base = path.basename(shard), held = [...this._pausedShards.values()].filter((x) => x.shard === base && !x.drain);
     if (!held.length) { this._remedies.delete(shard); return; }
     let v; try { v = this._shapeVerdict(shard); } catch { v = { ok: false }; }
+    if (v.wait) v = { ok: false };   // record 3128's hole: a shape being read is no verdict — the remedy's own outcome stands alone
     // r3: the run proved there is nothing left to remove (over the bound with no repeats; more distinct rows than the index
     // keeps) ⇒ the remedy stops, said once — never retried
     if (!err && !(r && r.why) && !v.ok && (v.why === 'ids' || (v.why === 'size' && v.proven))) {
@@ -1494,6 +1520,7 @@ class UsageHoldRoad {
     const shard = this._shardPath(shardName);
     if (why === 'ids' || (why === 'ratio' && exact)) this._judging.set(shard, { ino: null, why, ratio: Number(ratio) || null }); // its inode: the verdict's own stat below
     let v; try { v = this._shapeVerdict(shard); } catch { v = { ok: true }; }
+    if (v.wait) return this._pause(hostId, hostName, shard, { ok: false, why: why || 'ratio', exact: !!exact, ratio, size: v.size, shard });   // record 3128's hole: a pause said before the restart stays while its shape is read
     if (!v.ok) return this._pause(hostId, hostName, shard, v);
     // r5: in shape again, but the month's hold is still there — the pause stays, QUIETLY (its notice as it was), until the
     // hold is drained (`restoreHolds` → `_afterHoldLoad` → `_resume`): a resume follows a drain, never precedes it
@@ -1535,6 +1562,46 @@ class UsageHoldRoad {
   }
   /** One event to `onShape` → what it answered (r8: false = a count it could not put on disk). */
   _emitShape(ev) { try { return this.onShape?.(ev); } catch { return false; } }
+  /** RECORD 3128's HOLE (lane hub-loop-stalls, 主开发 r8892 (4) / r8906 / r8910): THE SAMPLE A SHARD OWES, read OFF THE LOOP — ONE
+   *  read a shard (a second asker joins it; LD.shapeOfAsync), its shape kept when it lands (the next pass judges by it). → the
+   *  verdict meanwhile: {ok: false, wait: true, why: 'judging'} while it is read; {…, why: 'unread', code} when the last read (or the
+   *  stat) FAILED — asked again at the next pass. A read past SHAPE_READ_MS is LATE: said once, still «judging». */
+  _shapeWait(shard, st, statErr) {
+    const reads = this._shapeReads || (this._shapeReads = new Map()), fails = this._shapeFails || (this._shapeFails = new Map());
+    const size = st ? st.size : null;
+    if (statErr) return { ok: false, wait: true, why: 'unread', code: statErr.code || 'EREAD', size, shard };
+    let r = reads.get(shard);
+    if (!r) {
+      r = { at: Date.now(), late: false };
+      r.p = LD.shapeOfAsync(shard).then((s) => { this._shapes.set(shard, { ...s, at: Date.now() }); fails.delete(shard); },
+        (e) => { fails.set(shard, { code: (e && e.code) || 'EREAD', at: Date.now() }); })
+        .finally(() => { if (reads.get(shard) === r) reads.delete(shard); });
+      reads.set(shard, r);
+    } else if (!r.late && Date.now() - r.at > SHAPE_READ_MS) {
+      r.late = true;
+      console.warn(`[usage] the usage ledger file ${path.basename(shard)} is slow to read for its shape check (over ${SHAPE_READ_MS / 1000} s) — its month's new usage waits on the paired machine; nothing is dropped`);
+    }
+    const f = fails.get(shard);
+    return f ? { ok: false, wait: true, why: 'unread', code: f.code, size, shard } : { ok: false, wait: true, why: 'judging', size, shard };
+  }
+  /** a batch's month that WAITS (its shape being read, or not read): unacked with its code, kept and said */
+  _waitMonth(b, shard, v) {
+    this._holdFailedOf(b, shard, { code: v.why === 'unread' ? 'ledger-shape-unread' : 'ledger-shape-judging' });
+    this._waitNote(b.hostId, b.hostName, shard, v.why, v.code || null);
+    if (v.why === 'unread') {
+      const said = this._waitSaid || (this._waitSaid = new Set()), key = `${b.hostId}\n${shard}\n${v.code}`;
+      if (!said.has(key)) { said.add(key); console.warn(`[usage] the usage ledger file of ${path.basename(shard).slice(7, 14)} could not be read to judge its shape (${v.code}) — the new usage of machine ${b.hostId} for that month waits on that machine; nothing is dropped`); }   // r8906: the month and the machine by its id only
+    }
+  }
+  /** THE WAITING MONTHS (r8906): host × shard → {host, hostName, month, shard, why: 'reading' | 'judging' | 'unread', code, since,
+   *  lastAt} — kept until that month's rows are appended or held; the Usage window says each (ingestWaiting) */
+  _waitNote(hostId, hostName, shard, why, code) {
+    const m = this._waits || (this._waits = new Map()), key = this._pauseKey(hostId, shard), prev = m.get(key), now = Date.now(), base = path.basename(shard);
+    m.set(key, { host: String(hostId), hostName: hostName || (prev && prev.hostName) || String(hostId), month: base.slice(7, 14), shard: base, why, code: code || null, since: prev ? prev.since : now, lastAt: now });
+  }
+  _waitDone(hostId, shard) { if (this._waits) this._waits.delete(this._pauseKey(hostId, shard)); }
+  /** The months whose new usage WAITS on its paired machine (r8906: said where a person looks — /api/usage-stats `ingestWaiting`) */
+  ingestWaiting() { return this._waits ? [...this._waits.values()].map((r) => ({ ...r })) : []; }
   /** The paused months — host × shard, r4 (the Usage panel's ledger note, /api/usage-stats `ingestPaused`). */
   ingestPaused() { return [...this._pausedShards.values()].map((r) => ({ ...r })); }
   /** THE STREAMING DEDUP of one shard (src/usage-ledger-dedup.js) on the loop in slices — the one door the boot migration

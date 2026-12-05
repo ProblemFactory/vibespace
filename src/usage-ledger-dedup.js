@@ -410,4 +410,38 @@ function runStepped(gen, { sliceMs = SLICE_MS, next = (fn) => setImmediate(fn), 
 /** Drive a generator to its end in the calling turn (a suite; a tool on a stopped instance). */
 function runNow(gen) { let r; do { r = gen.next(); } while (!r.done); return r.value; }
 
-module.exports = { shapeOf, dedupSteps, runStepped, runNow, ridAt, eachLine, eachLineAsync, hostOfRid, STEP_BYTES, LINE_MAX, SAMPLES, SAMPLE_BYTES, MAX_IDS, SLICE_MS, TMP_SUFFIX, SHARD_RE };
+/** Record 3128's hole (lane hub-loop-stalls, 主开发 r8892 (4)): shapeOf OFF THE LOOP — the same windows and the same verdict
+ *  (shapeEnd), read through fs.promises (libuv's pool, never the main thread): one open, the windows, one close. The hub's ingest
+ *  reads a shard's shape here; the synchronous shapeOf stays for its one synchronous caller (the 2026-10 dedup migration at a start). */
+async function shapeOfAsync(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTES } = {}) {
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    const st = await fh.stat();
+    const out = { file, size: st.size, ino: st.ino, mtimeMs: st.mtimeMs, rows: 0, unique: 0, ratio: null, hosts: [], sampled: 0, windows: [] };
+    const seen = new Set(), perHost = new Map();
+    if (!st.size) return out;
+    const whole = st.size <= samples * sampleBytes;
+    const buf = Buffer.alloc(whole ? st.size : sampleBytes);
+    for (let k = 0; k < (whole ? 1 : samples); k++) {
+      const at = whole ? 0 : Math.floor(k * (st.size - sampleBytes) / (samples - 1));
+      let got = 0;
+      for (;;) { const { bytesRead } = await fh.read(buf, got, buf.length - got, at + got); if (!bytesRead) break; got += bytesRead; if (got >= buf.length) break; }
+      if (got <= 0) continue;
+      out.sampled += got; out.windows.push(at);
+      // a window that does not start the file starts mid-row: its first (cut) line is skipped, and so is its last (shapeOf's rule)
+      let a = 0;
+      if (at > 0) { const nl = buf.subarray(0, got).indexOf(10); if (nl < 0) continue; a = nl + 1; }
+      const end = buf.subarray(0, got).lastIndexOf(10);
+      for (let p = a; p < end;) {
+        const nl = buf.indexOf(10, p);
+        if (nl < 0 || nl > end) break;
+        if (nl > p) { const rid = ridAt(buf, p, nl); if (rid) shapeRow(out, seen, perHost, rid); }
+        p = nl + 1;
+      }
+      if (whole && end >= 0 && end < got - 1) { /* a torn last line of the whole file: no row */ }
+    }
+    return shapeEnd(out, seen, perHost);
+  } finally { await fh.close().catch(() => { }); }
+}
+
+module.exports = { shapeOf, shapeOfAsync, dedupSteps, runStepped, runNow, ridAt, eachLine, eachLineAsync, hostOfRid, STEP_BYTES, LINE_MAX, SAMPLES, SAMPLE_BYTES, MAX_IDS, SLICE_MS, TMP_SUFFIX, SHARD_RE };

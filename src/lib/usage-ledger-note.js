@@ -35,6 +35,10 @@ export const LEDGER_NOTE_WORDS = {
   fillNotBack: 'The rest did not come back in {n} s — these totals and every panel below still leave it out',
   fillFailed: 'The rest could not be read ({why}) — these totals and every panel below still leave it out',
   loadingRunning: 'The usage ledger is still loading — its first load is running; asked again at {time}',
+  // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage WAITS on its paired machine — said, never a
+  // silent smaller number: its ledger file being read or checked, or not read (the device keeps the rows; nothing is lost)
+  waitReading: 'The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends',
+  waitUnread: 'The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine\'s next harvest',
 };
 /** The remedy's state → its words (a state this window does not know is said as `none`: paused, no claim). */
 export const PAUSED_WORDS = { running: 'pausedRunning', judging: 'pausedJudging', failed: 'pausedFailed', 'not-rewritten': 'pausedNotRewritten', insufficient: 'pausedStill', 'proven-over': 'pausedProvenOver', ids: 'pausedIds', none: 'pausedNone' };
@@ -78,6 +82,10 @@ export function ledgerNote(d, now = Date.now()) {
     out.push({ kind: 'paused', words, vars });
     if (Number(p.held) > 0 && !draining) out.push({ kind: 'paused', words: LEDGER_NOTE_WORDS.pausedHeld, vars }); // a drain's row says what is held
     if (Number(p.dropped) > 0) out.push({ kind: 'paused', words: p.unchecked ? LEDGER_NOTE_WORDS.pausedDroppedMaybe : LEDGER_NOTE_WORDS.pausedDropped, vars });
+  }
+  for (const w of (d && Array.isArray(d.ingestWaiting) ? d.ingestWaiting : []).slice(0, 4)) {   // record 3128's hole (r8906)
+    const vars = { machine: String(w.hostName || w.host || ''), month: String(w.month || ''), error: String(w.code || '').slice(0, 60) };
+    out.push({ kind: 'waiting', words: w.why === 'unread' ? LEDGER_NOTE_WORDS.waitUnread : LEDGER_NOTE_WORDS.waitReading, vars });
   }
   return out;
 }

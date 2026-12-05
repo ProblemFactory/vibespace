@@ -17456,6 +17456,9 @@ export default {
   "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave those rows out": "不完整：{k} 个十五分钟段里的 {n} 条较早记录仍在读取——以上合计和下方每个面板都没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The newest usage is still being read — these numbers are as of the last read": "最新的用量仍在读取——这些数字截至上一次读取",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "Reading the rest… {n} s": "正在读取其余部分… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine
+  "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} 在 {month} 的最新用量还在那台机器上等待，这边正在读取它的账本文件——没有丢失：读完后就会记录",
+  "The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine's next harvest": "{machine} 在 {month} 的最新用量还在那台机器上等待：它的账本文件读不了（{error}）——没有丢失：那台机器下次收集时会再问一次",
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "其余部分在 {n} 秒内没有返回——以上合计和下方每个面板仍然没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest could not be read ({why}) — these totals and every panel below still leave it out": "其余部分无法读取（{why}）——以上合计和下方每个面板仍然没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The export waits until the rest is read": "导出要等其余部分读完",   // B-cdad (主开发 r8851): the Usage window's wait, said
