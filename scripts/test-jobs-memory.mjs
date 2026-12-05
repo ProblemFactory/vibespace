@@ -517,6 +517,8 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         ""],
       ["    const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';\n    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`;\n",
         "    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${scanned}`;\n"],
+      ["        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);\n",
+        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n"],   // 主开发 r9134: the force's scope kill is an ENDED run's (after every commit here)
     ], "3346c0916e003cc01269114ac0a85490742b039db188e85ff14172d097a04ac9");
     const C04B = asItStood("04b431490", [...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
@@ -539,6 +541,8 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         "    if (spared.size) { l.spared = spared.size; if (sparedEnd.size) l.sparedEnded = sparedEnd.size; else delete l.sparedEnded; }   // B-e212's second road: said as the wrapper's drain says it\n"],
       ["    const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';\n",
         "    const sparedWords = spared.size ? ` (${spared.size} left to finish within the grace${sparedEnd.size ? `; ${sparedEnd.size} ended at the grace's close` : ''})` : '';\n"],
+      ["        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);\n",
+        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n"],   // 主开发 r9134: the force's scope kill is an ENDED run's (after every commit here)
     ], "6f0a450d2badab4d440cbcdcb8c23e3c67b56e0a508a72baa0a4f412686b1b8b");
     const C35AC = asItStood("35ac26fc7", [...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
@@ -551,6 +555,8 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         "      if (live.length) { force = true; for (const id of live) PI.signalIdentity(id, 'SIGKILL'); }\n"],
       ["    // B-e212's second road, (c) and r8477 (3): ONE number for the card and the journal line, the TRUE one — the run's count grows to what\n    // this clear stopped (what it found beyond the record and what it spared are the run's too), so «never more than it left» holds uncut\n    const spN = spared.size, spEndN = sparedEnd.size;\n    if (Number.isInteger(n) && n > (Number(l.n) || 0)) l.n = n;\n",
         "    // B-e212's second road, (c): ONE number for the card and the journal line — never more than the run left (the record's own rule)\n    const spN = Math.min(spared.size, Number.isInteger(l.n) && l.n > 0 ? l.n : spared.size), spEndN = Math.min(sparedEnd.size, spN);\n"],
+      ["        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);\n",
+        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n"],   // 主开发 r9134: the force's scope kill is an ENDED run's (after every commit here)
     ], "2db19f547a2780d2a32d2d4da6a9e80b18e44417fe3c4dbf55bcaad79c063283");
     const red = (anchor, to, tag) => MCt.load('src/jobs.js', anchored(JSRC, anchor, to, `r8475 the table's red: ${tag}`)).JobManager;
     const R_OLD_FIRST = red("{ const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "term(recorded); { const found = await scan(); spare(found, walkPoll(found)); term(found); }   /* RED: the first listing after the soft signal */", 'the first listing after the soft signal');

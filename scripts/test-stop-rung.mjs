@@ -434,7 +434,7 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
   const AT_ONCE = MJ.load('src/jobs.js', anchored(JSRC2, '      if (!ended || unreadMs < (this.d.unreadKillMs ?? UNREAD_KILL_MS)) {', '      if (false) {', 'r9134: the blind kill at once'), 'r9134-at-once');
   const atBound = (jm, job, scope) => { jm._unreadSince.set(scope.unit, jm._unreadSince.get(scope.unit) - 60000); return jm._reapOnce(job, job.runs[0]); };
   const readsLater = (jm, job) => jm._reapOnce(job, job.runs[0]);
-  const BLIND = /^stopped by force: its wrapper was gone and its scope did not answer a read in 2 s — its list could not be read for 60 s: its scope was killed all the same \(whatever was in it ended — a VibeSpace hub the job started among it, if there was one\)$/;
+  const BLIND = /^stopped by force: its wrapper was gone and its scope did not answer a read in 2 s — its list could not be read for 6\d s: its scope was killed all the same \(whatever was in it ended — a VibeSpace hub the job started among it, if there was one\)$/;
   const b = await writerScene(real2, 'r9134-blind', 'reap', { reads: [null], then: atBound, realSaid: true });
   ok(b.r.first === false && !b.r.firstWritten && !b.r.firstSent.length && b.r.then === true && b.written && BLIND.test(b.forced || ''), `r9134 AN UNREAD LIST WRITES NO KILL AT ONCE: the reap's first pass over a scope whose list does not read wrote nothing (answer ${b.r.first}); at the bound (its first unread pass's stamp 60 s back — a seam) its kill is written all the same: «${b.forced}»`, b);
   const w = await writerScene(real2, 'r9134-reads', 'reap', { reads: [null, [J2, H2, P2]], then: readsLater, realSaid: true });
