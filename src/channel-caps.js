@@ -1804,7 +1804,8 @@ function agentsKeptText(auto, { t = defaultT } = {}) {
   const size = agentsSizeText(b);
   return n === 1 ? t('Fetched by agents: 1 file · {size}', { size }) : t('Fetched by agents: {n} files · {size}', { n: n.toLocaleString('en-US'), size });
 }
-const agentsSizeText = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : b >= 1048576 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+// r8529's law on the same card (the pick meets it): a size and its unit stay on one line — a no-break space, as the kept line's
+const agentsSizeText = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)}\u00a0GB` : b >= 1048576 ? `${Math.round(b / 1048576)}\u00a0MB` : `${Math.max(1, Math.round(b / 1024))}\u00a0KB`);
 /** B-3774 (b) (主开发 r8076 (1)): the account removal's sentence COUNTING the files agents fetched through its api door, said BEFORE the
  *  press, whatever its retention — the card's own figure in the same words; '' when there are none. */
 function agentsGoText(auto, { t = defaultT } = {}) {
