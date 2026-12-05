@@ -119,11 +119,12 @@ const dtachArgv = (sessionId) => {
   const sock = fs.readdirSync(path.join(wt, 'data', 'sockets')).find((s) => s.includes(tail));
   if (!sock) return null;
   const want = path.join(wt, 'data', 'sockets', sock);
-  // B-1279 (主开发 r8061): the master by the product's OWN record, never a listing of /proc — the session's wrapper writes its pid and
-  // birth (pid + pidStart: the kernel's start token 'l' + ticks) into its meta as its first act (<wt>/data/session-meta, the file
-  // named by the session); the master is that wrapper's PARENT (dtach runs it), and its own argv names the session's socket. Its
-  // environment is then a process the run shows as its own
-  const metaDir = path.join(wt, 'data', 'session-meta');
+  // B-1279 (主开发 r8061): the master by the product's OWN record, never a listing of /proc — the session's wrapper (data/bin/
+  // pty-wrapper.js) writes its pid and birth (pid + pidStart: the kernel's start token 'l' + ticks) into ITS SIDECAR as its first act,
+  // <wt>/data/session-buffers/<session id>.json (src/ws-create.js metaFileW; read through data/session-meta, the rest line's heavy
+  // read found no master: thirteen legs red); the master is that wrapper's PARENT (dtach runs it), and its own argv
+  // names the session's socket. Its environment is then a process the run shows as its own
+  const metaDir = path.join(wt, 'data', 'session-buffers');
   let metas = []; try { metas = fs.readdirSync(metaDir).filter((f) => f.endsWith('.json') && f.includes(tail)); } catch { }
   for (const f of metas) {
     let m = null; try { m = JSON.parse(fs.readFileSync(path.join(metaDir, f), 'utf8')); } catch { continue; }
