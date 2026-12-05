@@ -7228,17 +7228,28 @@ function create(deps = {}) {
   //    folder (the agent's conversation, the call's id): counted apart («fetched by agents»), never trimmed by the attachments' limit
   //    nor in the sum it judges, gone with the account; the disk's floor is its room (asked before the first byte and every 64 MiB)
   const apiStreamBound = () => AA.boundOf(autoSetting());
+  // the full round's fold (a), 主开发 r9037: READS IN FLIGHT COUNT AGAINST THE FLOOR TOGETHER — each read reserves what it still has to
+  // write of its stated length, and every room check asks the floor for its own need PLUS what the others still reserve (three reads
+  // that each pass alone no longer land under the floor together); a read that ends, kept or not, lets its reservation go
+  const apiInflight = new Set();
   async function apiKeep(s) {
     if (!store.files || typeof store.files.put !== 'function') return { ok: false, code: 'api_stream_unavailable', error: 'this hub keeps no files' };
     let first = true, held = null;
-    const room = async () => { const n = first ? Number(s.stated) || 0 : 0; first = false; const h = await seamFloor({ need: n }); held = h || null; return !h; };
+    const me = { stated: Number(s.stated) > 0 ? Number(s.stated) : 0, got: 0 };
+    const othersOwe = () => { let n = 0; for (const o of apiInflight) if (o !== me && o.stated > 0) n += Math.max(0, o.stated - o.got); return n; };
+    const room = async () => { const n = (first ? me.stated : 0) + othersOwe(); first = false; const h = await seamFloor({ need: n }); held = h || null; return !h; };
+    async function* counted(src) { for await (const c of src) { me.got += c.length; yield c; } }
+    apiInflight.add(me);
+    try { return await apiKeepIn(s, room, () => held, counted); } finally { apiInflight.delete(me); }
+  }
+  async function apiKeepIn(s, room, heldOf, counted) {
     const spec = { account: String(s.cred), kind: Files.API_KIND, conv: String(s.conv), msg: String(s.id), msgAt: Number(s.at) > 0 ? Number(s.at) : now(), att: 'body', name: s.name, mime: s.mime, stated: Number(s.stated) > 0 ? Number(s.stated) : null };
     let r;
-    try { r = await store.files.put({ ...spec, stream: s.stream, bound: s.bound, room }); } catch (e) { return { ok: false, code: 'api_stream_broken', error: String((e && /^api_/.test(String(e.code || '')) && e.message) || (e && e.code) || (e && e.message) || e).slice(0, 200) }; }   // the reason only (the door says the rest)
+    try { r = await store.files.put({ ...spec, stream: counted(s.stream), bound: s.bound, room }); } catch (e) { return { ok: false, code: 'api_stream_broken', error: String((e && /^api_/.test(String(e.code || '')) && e.message) || (e && e.code) || (e && e.message) || e).slice(0, 200) }; }   // the reason only (the door says the rest)
     if (r && r.landed && !adapterRecords().adapters.some((x) => x.id === String(s.cred))) { await store.files.removeApi(String(s.cred)).catch(() => null); return { ok: false, code: 'api_stream_gone' }; }   // r8076 (1): it went with its account
     if (r && r.landed) { autoTallyAsk(String(s.cred)); return { ok: true, bytes: r.bytes, file: r.file }; }
     if (r && r.cut) return { ok: false, code: 'api_stream_too_large', received: r.cut.bytes };
-    if (r && r.held) return { ok: false, code: 'api_stream_disk', held };
+    if (r && r.held) return { ok: false, code: 'api_stream_disk', held: heldOf() };
     if (r && r.gone) return { ok: false, code: 'api_stream_gone' };
     return { ok: false, code: 'api_stream_broken', error: 'it did not land' };
   }
